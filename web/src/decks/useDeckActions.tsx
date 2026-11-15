@@ -130,8 +130,8 @@ export function useDeckActions({
         Buy missing
       </Button>
       {!countReady && (
-        <span id={countReasonId} className="sr-only">
-          Wait for this Deck's missing count before buying cards.
+        <span id={countReasonId} className="max-w-60 text-meta text-text-muted">
+          Wait for this Deck's missing count.
         </span>
       )}
     </>

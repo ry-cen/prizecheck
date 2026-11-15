@@ -25,7 +25,7 @@ for (const [countReady, count, disabled] of [
 ] as const) {
   test(`Buy missing readiness=${countReady}, count=${count}`, async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-    function Harness() {
+    function Harness({ ready = countReady }: { ready?: boolean }) {
       const actions = useDeckActions({
         deckId: "deck",
         detail: {
@@ -33,7 +33,7 @@ for (const [countReady, count, disabled] of [
           deck: { id: "deck", name: "Weekend" },
           checks: { total: count },
         } as DeckDetail,
-        countReady,
+        countReady: ready,
         result: null,
         target: "standard",
         read() {},
@@ -52,9 +52,16 @@ for (const [countReady, count, disabled] of [
       const reason = document.getElementById(
         button.getAttribute("aria-describedby")!
       );
-      expect(reason?.textContent).toBe(
-        "Wait for this Deck's missing count before buying cards."
+      expect(reason?.classList.contains("sr-only")).toBe(false);
+      expect(reason?.textContent).toBe("Wait for this Deck's missing count.");
+      await act(async () =>
+        root!.render(createElement(Harness, { ready: true }))
       );
+      expect(host.querySelector("button")!.disabled).toBe(false);
+      expect(
+        host.querySelector("button")!.hasAttribute("aria-describedby")
+      ).toBe(false);
+      expect(document.getElementById(reason!.id)).toBeNull();
     }
   });
 }

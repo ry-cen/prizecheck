@@ -86,7 +86,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-for (const outcome of ["delayed", "failed"] as const) {
+for (const outcome of ["delayed", "failed", "reconnect"] as const) {
   test(`does not explain a stale acquisition count during a ${outcome} follow-up read`, async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     Object.defineProperty(window, "matchMedia", {
@@ -137,10 +137,24 @@ for (const outcome of ["delayed", "failed"] as const) {
     });
     expect(host.textContent).toContain("Not owned1");
     expect(host.textContent).not.toContain("more copy:");
-    if (outcome === "failed") {
+    if (outcome !== "delayed") {
       await act(async () => reject(new Error("offline")));
       expect(host.textContent).toContain("This Deck couldn't be loaded");
       expect(host.textContent).not.toContain("more copy:");
+      const fresh = detail("1", "2");
+      fresh.deck_list.revision = 3;
+      vi.mocked(getDeck).mockResolvedValueOnce(fresh);
+      if (outcome === "failed") {
+        const retry = Array.from(host.querySelectorAll("button")).find(
+          (button) => button.textContent === "Retry"
+        );
+        expect(retry).toBeDefined();
+        await act(async () => retry!.click());
+      } else {
+        await act(async () => window.dispatchEvent(new Event("online")));
+      }
+      expect(host.textContent).not.toContain("This Deck couldn't be loaded");
+      expect(host.textContent).toContain("counts 1 more copy:");
     } else {
       // Only a full read can restore the note, even when its legitimate difference is the same number.
       const fresh = detail("1", "2");

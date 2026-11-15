@@ -113,6 +113,7 @@ export function DeckBuilderPage({
   const idBase = useId();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [notice, setNotice] = useState("");
+  const [readFailed, setReadFailed] = useState(false);
   const [view, setView] = useState<DeckView>(() =>
     window.matchMedia(MOBILE_QUERY).matches ? "stacked" : "spread"
   );
@@ -168,10 +169,12 @@ export function DeckBuilderPage({
       if (detail.deck_list.revision < shownRevision.current) return null;
       shownRevision.current = detail.deck_list.revision;
       setLoad({ kind: "ready", detail, readinessToGet: detail.to_get });
+      setReadFailed(false);
       setNotice("");
       return detail;
     } catch (cause) {
       if (ticket !== reads.current) return null;
+      setReadFailed(true);
       if (
         cause instanceof DeckError &&
         (cause.status === 404 || cause.status === 422)
@@ -299,6 +302,12 @@ export function DeckBuilderPage({
     void read();
   }, []);
   useDeckListChanged(deckId, () => void read());
+  useEffect(() => {
+    if (!readFailed) return;
+    const retry = () => void read();
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [readFailed, deckId]);
 
   const detail = load.kind === "ready" ? load.detail : null;
   // A Deck that already lists cards opens on its Deck tab and an empty one on Library, picked once from the first read,
@@ -692,9 +701,12 @@ export function DeckBuilderPage({
       </div>
       {rename.status}
       {notice && (
-        <p role="status" className="m-0 text-body text-warning">
-          {notice}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="status" className="m-0 text-body text-warning">
+            {notice}
+          </p>
+          {readFailed && <Button onClick={() => void read()}>Retry</Button>}
+        </div>
       )}
       {edits.notice && (
         <div

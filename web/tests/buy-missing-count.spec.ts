@@ -8,7 +8,7 @@ for (const viewport of [
   { width: 1280, height: 800 },
   { width: 375, height: 812 },
 ]) {
-  for (const outcome of ["delayed", "failed"] as const) {
+  for (const outcome of ["delayed", "failed", "reconnect"] as const) {
     test(`Buy missing waits for the current count (${outcome}, ${viewport.width}px)`, async ({
       collectors,
     }) => {
@@ -65,7 +65,7 @@ print("EDITION" + edition)
         if (route.request().method() !== "GET") return route.fallback();
         arrived();
         await gate;
-        if (outcome === "failed")
+        if (outcome !== "delayed")
           await route.fulfill({
             status: 503,
             contentType: "application/json",
@@ -88,8 +88,13 @@ print("EDITION" + edition)
         }
         await expect(buy).toBeDisabled();
         await expect(buy).toHaveAccessibleDescription(
-          "Wait for this Deck's missing count before buying cards."
+          "Wait for this Deck's missing count."
         );
+        const reason = page.getByText("Wait for this Deck's missing count.", {
+          exact: true,
+        });
+        await expect(reason).toBeVisible();
+        await expect(reason).not.toHaveClass(/\bsr-only\b/);
         // Export remains usable, but cannot offer a stale not-owned count or prepare that export.
         await page.getByRole("button", { name: "Export", exact: true }).click();
         await dialog
@@ -105,7 +110,7 @@ print("EDITION" + edition)
       } finally {
         release();
       }
-      if (outcome === "failed") {
+      if (outcome !== "delayed") {
         await expect(
           page
             .getByRole("status")
@@ -113,6 +118,26 @@ print("EDITION" + edition)
         ).toBeVisible();
         await expect(buy).toBeDisabled();
         await expect(dialog).not.toContainText("Cards you don't own (60)");
+        await dialog.getByRole("button", { name: "Close export" }).click();
+        await page.unroute(url, holdRead);
+        if (outcome === "failed")
+          await page
+            .getByRole("button", { name: "Retry", exact: true })
+            .click();
+        else
+          await page.evaluate(() => window.dispatchEvent(new Event("online")));
+        await expect(buy).toBeEnabled();
+        await expect(
+          page.getByText("Wait for this Deck's missing count.", { exact: true })
+        ).toBeHidden();
+        await expect(buy).not.toHaveAttribute("aria-describedby");
+        await buy.click();
+        await expect(
+          dialog.getByRole("radio", {
+            name: "Cards you don't own (59)",
+            exact: true,
+          })
+        ).toBeChecked();
       } else {
         await expect(
           dialog.getByRole("radio", {
@@ -122,6 +147,10 @@ print("EDITION" + edition)
         ).toBeChecked();
         await dialog.getByRole("button", { name: "Close export" }).click();
         await expect(buy).toBeEnabled();
+        await expect(
+          page.getByText("Wait for this Deck's missing count.", { exact: true })
+        ).toBeHidden();
+        await expect(buy).not.toHaveAttribute("aria-describedby");
         await expect(page.getByText(/ to complete/)).toContainText(
           "59/59 priced"
         );
