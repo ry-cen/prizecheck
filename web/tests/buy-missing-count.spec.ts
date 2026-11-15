@@ -8,7 +8,7 @@ for (const viewport of [
   { width: 1280, height: 800 },
   { width: 375, height: 812 },
 ]) {
-  for (const outcome of ["delayed", "failed", "reconnect"] as const) {
+  for (const outcome of ["delayed", "failed", "reconnect", "target"] as const) {
     test(`Buy missing waits for the current count (${outcome}, ${viewport.width}px)`, async ({
       collectors,
     }) => {
@@ -61,11 +61,16 @@ print("EDITION" + edition)
       const requested = new Promise<void>((resolve) => {
         arrived = resolve;
       });
+      let held = false;
+      let deckReads = 0;
       const holdRead = async (route: Route) => {
         if (route.request().method() !== "GET") return route.fallback();
+        deckReads++;
+        if (held) return route.continue();
+        held = true;
         arrived();
         await gate;
-        if (outcome !== "delayed")
+        if (outcome === "failed" || outcome === "reconnect")
           await route.fulfill({
             status: 503,
             contentType: "application/json",
@@ -78,39 +83,79 @@ print("EDITION" + edition)
         await page.getByRole("button", { name: /^Remove one / }).click();
         await requested;
         await expect(summary).toContainText("Not owned59");
-        // If buying is offered, it must never advertise the previous count as current.
-        if (await buy.isEnabled()) {
-          await buy.click();
-          await expect
-            .soft(dialog)
-            .not.toContainText("Cards you don't own (60)");
-          await dialog.getByRole("button", { name: "Close export" }).click();
-        }
-        await expect(buy).toBeDisabled();
-        await expect(buy).toHaveAccessibleDescription(
-          "Wait for this Deck's missing count."
-        );
-        const reason = page.getByText("Wait for this Deck's missing count.", {
-          exact: true,
-        });
-        await expect(reason).toBeVisible();
-        await expect(reason).not.toHaveClass(/\bsr-only\b/);
-        // Export remains usable, but cannot offer a stale not-owned count or prepare that export.
-        await page.getByRole("button", { name: "Export", exact: true }).click();
-        await dialog
-          .getByRole("radio", { name: "TCGplayer Mass Entry", exact: true })
-          .click();
-        await expect(
-          dialog.getByRole("radio", {
-            name: "Cards you don't own",
+        if (outcome === "target") {
+          await page
+            .getByRole("button", {
+              name: "Target Format: Standard",
+              exact: true,
+            })
+            .click();
+          await page
+            .getByRole("menuitemradio", { name: "Expanded", exact: true })
+            .click();
+          await expect(
+            page.getByRole("button", {
+              name: "Target Format: Expanded",
+              exact: true,
+            })
+          ).toBeVisible();
+          // The command's answer, not its optimistic label, must have landed before releasing the stale GET.
+          await expect(
+            page.getByRole("group", { name: "Target Format and result" })
+          ).not.toHaveAttribute("aria-busy", "true");
+        } else {
+          // If buying is offered, it must never advertise the previous count as current.
+          if (await buy.isEnabled()) {
+            await buy.click();
+            await expect
+              .soft(dialog)
+              .not.toContainText("Cards you don't own (60)");
+            await dialog.getByRole("button", { name: "Close export" }).click();
+          }
+          await expect(buy).toBeDisabled();
+          await expect(buy).toHaveAccessibleDescription(
+            "Wait for this Deck's missing count."
+          );
+          const reason = page.getByText("Wait for this Deck's missing count.", {
             exact: true,
-          })
-        ).toBeDisabled();
-        await expect(dialog).not.toContainText("Cards you don't own (60)");
+          });
+          await expect(reason).toBeVisible();
+          await expect(reason).not.toHaveClass(/\bsr-only\b/);
+          // Export remains usable, but cannot offer a stale not-owned count or prepare that export.
+          await page
+            .getByRole("button", { name: "Export", exact: true })
+            .click();
+          await dialog
+            .getByRole("radio", { name: "TCGplayer Mass Entry", exact: true })
+            .click();
+          await expect(
+            dialog.getByRole("radio", {
+              name: "Cards you don't own",
+              exact: true,
+            })
+          ).toBeDisabled();
+          await expect(dialog).not.toContainText("Cards you don't own (60)");
+        }
       } finally {
         release();
       }
-      if (outcome !== "delayed") {
+      if (outcome === "target") {
+        await expect(buy).toBeEnabled();
+        await expect(
+          page.getByText("Wait for this Deck's missing count.", { exact: true })
+        ).toBeHidden();
+        await expect(page.getByText(/ to complete/)).toContainText(
+          "59/59 priced"
+        );
+        await buy.click();
+        await expect(
+          dialog.getByRole("radio", {
+            name: "Cards you don't own (59)",
+            exact: true,
+          })
+        ).toBeChecked();
+        expect(deckReads).toBeLessThanOrEqual(2);
+      } else if (outcome !== "delayed") {
         await expect(
           page
             .getByRole("status")
