@@ -445,6 +445,8 @@ export function DeckBuilderPage({
   const deckActions = useDeckActions({
     deckId,
     detail,
+    countReady:
+      !edits.busy && load.kind === "ready" && load.readinessToGet !== undefined,
     result: changing ? null : targetResult,
     target: changing ?? detail?.target_format ?? "standard",
     read: () => void read(),
