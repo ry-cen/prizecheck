@@ -17,7 +17,7 @@ import {
   type Pick,
 } from "./importModel";
 import { OWNED_OPTIONS, type OwnedCards } from "./ownedCards";
-import { ReviewLineRow } from "./ReviewLineRow";
+import { LOCKABLE, ReviewLineRow } from "./ReviewLineRow";
 import type { ImportReviewState } from "./useImportReview";
 
 export type OpenPanel = { line: number; kind: "fix" | "edition" } | null;
@@ -137,18 +137,30 @@ export function ReviewStep({
           </dl>
           <div className="flex flex-col gap-1">
             {/* The visible label names the radio group, and the explainer and the counting describe it. */}
-            <p id={ownedLabelId} className="m-0 text-meta text-text-muted">
-              Owned cards
-            </p>
-            <Segmented
-              mode="choice"
-              label="Owned cards"
-              labelledBy={ownedLabelId}
-              describedBy={`${explainerId} ${countingId}`}
-              options={OWNED_OPTIONS}
-              value={owned}
-              onChange={onOwned}
-            />
+            <div className="flex flex-wrap items-baseline gap-2">
+              <p id={ownedLabelId} className="m-0 text-meta text-text-muted">
+                Owned cards
+              </p>
+              {/* The options below can't be pressed while the save runs but look as they did, so this says why. It is
+                  sight only: the save bar's status is what is announced. */}
+              {saving && (
+                <span aria-hidden="true" className="text-meta text-text-muted">
+                  Saving…
+                </span>
+              )}
+            </div>
+            {/* The setting changes what would be saved, so it waits while a save is in flight. */}
+            <fieldset disabled={saving} className={LOCKABLE}>
+              <Segmented
+                mode="choice"
+                label="Owned cards"
+                labelledBy={ownedLabelId}
+                describedBy={`${explainerId} ${countingId}`}
+                options={OWNED_OPTIONS}
+                value={owned}
+                onChange={onOwned}
+              />
+            </fieldset>
             <p id={explainerId} className="m-0 text-meta text-text-muted">
               {explainer}
             </p>
@@ -196,6 +208,7 @@ export function ReviewStep({
                   <ReviewLineRow
                     key={line.line}
                     line={line}
+                    locked={saving}
                     open={open?.line === line.line ? open.kind : null}
                     onToggle={(kind) => onToggle(line.line, kind)}
                     onPick={(pick) => onPick(line.line, pick)}
@@ -243,6 +256,8 @@ export function ReviewStep({
             </>
           ) : saveBlocked !== null ? (
             <strong className="text-warning">{saveBlocked}</strong>
+          ) : saving ? (
+            "Saving…"
           ) : (
             `Ready · ${plural(Number(totals.cards), "card")} · ${plural(review.deck_list.length, "Deck List line")}`
           )}
@@ -258,7 +273,10 @@ export function ReviewStep({
             )}
           </p>
         )}
-        <Button onClick={onBack}>Back to paste</Button>
+        {/* The list is being saved: going back to edit it would change what the save no longer reads. */}
+        <Button onClick={onBack} disabled={saving}>
+          Back to paste
+        </Button>
         <Button
           ref={createButtonRef}
           variant="primary"

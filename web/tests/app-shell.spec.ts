@@ -429,7 +429,9 @@ test.describe("desktop", () => {
     });
     await filters.getByLabel("Set").selectOption({ label: "Fixture Set" });
     await settled;
-    await expect(counts(page, "123 copies · 2 editions")).toBeVisible();
+    await expect(
+      counts(page, "123 matching copies · 2 matching editions")
+    ).toBeVisible();
     await page.getByLabel("Card size").selectOption("medium");
     const names = page.getByRole("button", { name: "Names", exact: true });
     const namesPressed = await names.getAttribute("aria-pressed");
@@ -478,14 +480,23 @@ test.describe("desktop", () => {
         .getByRole("link", { name: `Keep ${s}`, exact: true })
     ).toHaveAttribute("aria-current", "page");
 
-    // Reload restores the Location and search; selection stays local to this visit.
+    // Reload restores this history entry's place as well as its Location and search;
+    // selection stays local to this visit.
+    await page.reload();
+    await expect(heading(page)).toHaveText(`Keep ${s}`);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(700);
+    await expect(selectionBar(page)).toHaveCount(0);
+
+    // Starting a reload at the top keeps the address without carrying a selection.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await page.reload();
     await expect(heading(page)).toHaveText(`Keep ${s}`);
     await expect(
       page.getByRole("searchbox", { name: "Search cards" })
     ).toHaveValue("Keep");
     await expect(selectionBar(page)).toHaveCount(0);
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   });
 
   test("browser Back closes Collection's open dialog instead of leaving it over the page now shown", async ({
@@ -776,10 +787,13 @@ test.describe("phone", () => {
     ).toBeVisible();
     await expect(page.locator("dialog:modal")).toHaveCount(1);
     expect(await bodyLocked()).toBe(true);
+    // Back closes the drawer and stays on Collection (hill-climb m13 P1a); the next Back leaves it.
     await page.goBack();
-    await expect(page).toHaveURL(/\/decks$/);
+    await expect(page).toHaveURL(/\/collection$/);
     await expect(page.locator("dialog:modal")).toHaveCount(0);
     expect(await bodyLocked()).toBe(false);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/decks$/);
     await tab(page, "Catalog").tap();
     await expect(page).toHaveURL(/\/catalog$/);
     await page.goBack();
@@ -1164,6 +1178,9 @@ test("desktop focus clearance is limited to the app shell", async ({
         publicHeader: css.getPropertyValue("--public-header-height").trim(),
         top: css.scrollPaddingTop,
         bottom: css.scrollPaddingBottom,
+        phoneBottom:
+          parseFloat(css.getPropertyValue("--layout-tabbar-height")) +
+          parseFloat(css.getPropertyValue("--space-2")),
         header: parseFloat(css.getPropertyValue("--layout-header-height")),
         ring:
           parseFloat(css.getPropertyValue("--focus-width")) +
@@ -1240,7 +1257,7 @@ test("desktop focus clearance is limited to the app shell", async ({
         expect(css.margin).toBe("0px");
         expect(css.bottomMargin).toBe("0px");
         expect(["auto", "0px"]).toContain(css.top);
-        expect(["auto", "0px"]).toContain(css.bottom);
+        expect(css.bottom).toBe(`${css.phoneBottom}px`);
       }
     }
     await page.keyboard.press("Tab");

@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import { Camera as CameraIcon, Menu as MenuIcon, Plus } from "lucide-react";
 import { useAddToast, type AddedCards } from "../catalog/useAddToast";
@@ -19,6 +20,7 @@ import { LendOfferDialog } from "../loans/LendOfferDialog";
 import { LentOutDialog } from "../loans/LentOutDialog";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { useToastClearance } from "../ui/Toast";
 import { SearchField } from "../ui/SearchField";
 import { PhoneHeaderActions } from "../shell/HeaderActions";
 import { openScanner } from "../shell/openScanner";
@@ -37,6 +39,9 @@ import {
 } from "./GalleryControls";
 import {
   activeFilterCount,
+  borrowedKey,
+  holdingKey,
+  NO_FILTERS,
   plural,
   queryToParams,
   type DisplayPrefs,
@@ -117,7 +122,6 @@ export function Workspace({
   const [lentOpen, setLentOpen] = useState(false);
   // Friends' copies in the collector's Locations (#254): the tree's Borrowed entry.
   const [borrowedCopies, setBorrowedCopies] = useState("0");
-  const [borrowedOpen, setBorrowedOpen] = useState(false);
   // Lend to a Friend… (#258): the selected copies being offered, or null while the dialog is closed.
   const [lending, setLending] = useState<LendRow[] | null>(null);
   const [ownerRevision, setOwnerRevision] = useState<number | null>(null);
@@ -130,6 +134,8 @@ export function Workspace({
     new URL(lastAddress.current, window.location.origin).search
   );
   const view = route.location;
+  // The Borrowed list's own address (?borrowed=1): reload, Back, Forward and a pasted link bring it back.
+  const borrowedOpen = active && route.borrowed;
   const setView = (next: WorkspaceView) => {
     if (next !== view) onNavigate(collectionHref(next, query));
   };
@@ -268,6 +274,27 @@ export function Workspace({
   const narrowed =
     searchText.trim() !== "" || activeFilterCount(prefs.filters) > 0;
   const mobile = useMediaQuery(MOBILE_QUERY);
+  // The toast host and the bars under it stand over the page: the last row scrolls clear of them (a phone's shell
+  // clears them itself, and this page's own bottom padding adds to that).
+  const toastClearance = useToastClearance();
+  // The card keys the desktop inspector wrote to the address. A missing card whose key it wrote is the
+  // collector's own action (a Move, an Inventory Removal) and is dropped without a notice.
+  const inspectedInUrl = useRef<string | null>(null);
+  // The desktop aside's Move… and Remove… use the sheet's flow for the copy the aside shows. `asideAction`
+  // marks that case: the aside is not a sheet, so completion has no sheet to close. `asideRouted` marks a copy
+  // that only the address names (nothing selected), and `keepAsideCard` is true while Cancel restores that
+  // empty selection, which must not drop the copy from the address. `asideReturn` is the opener to refocus
+  // after Cancel.
+  const asideAction = useRef(false);
+  const asideRouted = useRef(false);
+  const keepAsideCard = useRef(false);
+  const asideReturn = useRef<HTMLButtonElement | null>(null);
+  // A Move that leaves copies of the card behind keeps the desktop aside open on it: the card the Move was started
+  // from, until the Move's dialog has closed. A phone's sheet closes after a Move, as it always has.
+  const keepCard = useRef<{ key: string; ordinal: number } | null>(null);
+  const moveFallback = useRef<{ key: string; revision: number | null } | null>(
+    null
+  );
   const selection = useSelection({
     holdings: gallery.holdings,
     byKey: gallery.byKey,
@@ -290,10 +317,50 @@ export function Workspace({
       if (card === null) onCloseCard(next);
       else onNavigate(next, { preserveScroll: true, overlay: true });
     },
+    // The desktop inspector is a side panel: its address writes replace the entry and never add one.
+    onInspect: (card) => {
+      if (!active || mobile) return;
+      if (card === null && keepAsideCard.current) return;
+      const kept = card === null ? keepCard.current : null;
+      const shown = card ?? kept;
+      const key = card?.holding.key ?? kept?.key;
+      const next = collectionHref(view, query, key, shown?.ordinal);
+      // The address may already name the card (a reloaded page): it is still this Move that owns it.
+      if (kept) inspectedInUrl.current = kept.key;
+      if (next === address) return;
+      if (key) inspectedInUrl.current = key;
+      onNavigate(next, { replace: true, preserveScroll: true });
+    },
     scope: selectionScope({ ...galleryQuery, search: searchText.trim() }),
     mobile,
     active,
   });
+  const previousMobile = useRef(mobile);
+  const pendingInspectorResync = useRef(false);
+  useEffect(() => {
+    if (mobile) pendingInspectorResync.current = false;
+    else if (previousMobile.current) pendingInspectorResync.current = true;
+    previousMobile.current = mobile;
+    // Collection stays mounted across tabs. Keep a hidden desktop transition pending until it is shown.
+    if (!active || !pendingInspectorResync.current) return;
+    pendingInspectorResync.current = false;
+    if (!selection.inspected) return;
+    const card = selection.inspected;
+    const next = collectionHref(view, query, card.holding.key, card.ordinal);
+    if (next === address) return;
+    inspectedInUrl.current = card.holding.key;
+    onNavigate(next, { replace: true, preserveScroll: true });
+  }, [active, mobile, selection.inspected, view, query, address, onNavigate]);
+  // Narrowing to the phone layout must not open the details sheet for a card only the desktop inspector wrote.
+  useEffect(() => {
+    if (!active || !mobile || inspectedInUrl.current === null) return;
+    if (route.card !== inspectedInUrl.current) return;
+    inspectedInUrl.current = null;
+    onNavigate(collectionHref(view, query), {
+      replace: true,
+      preserveScroll: true,
+    });
+  }, [active, mobile, route.card, view, query]);
   useEffect(() => {
     // Validate only the complete listing for the addressed Location and settled search.
     if (
@@ -307,7 +374,33 @@ export function Workspace({
     const params = new URL(address, window.location.origin).searchParams;
     const hasCopy = params.has("copy");
     const holding = route.card ? gallery.byKey.get(route.card) : undefined;
+    // Forget what the inspector wrote once the address no longer names that card.
+    if (route.card !== inspectedInUrl.current) inspectedInUrl.current = null;
+    // A Move's follow-up: the source Holding wins while it has copies once the listing is read again (its owner
+    // revision is new); the old listing still holds it, so only then is the fallback dropped.
+    const moved = moveFallback.current;
+    if (moved && holding && gallery.ownerRevision !== moved.revision)
+      moveFallback.current = null;
     if (params.has("card") && !holding) {
+      if (!mobile && route.card && route.card === inspectedInUrl.current) {
+        // The inspected card left the listing (a Move or a removal): that is the collector's own action. The
+        // moved copies' new Holding takes its place when this view still lists it.
+        moveFallback.current = null;
+        if (moved && gallery.byKey.has(moved.key)) {
+          inspectedInUrl.current = moved.key;
+          onNavigate(collectionHref(view, query, moved.key), {
+            replace: true,
+            preserveScroll: true,
+          });
+          return;
+        }
+        inspectedInUrl.current = null;
+        onNavigate(collectionHref(view, query), {
+          replace: true,
+          preserveScroll: true,
+        });
+        return;
+      }
       setCardNotice("This card is unavailable here. Showing your cards.");
       onCloseCard(collectionHref(view, query));
     } else if (
@@ -354,7 +447,6 @@ export function Workspace({
     setSettingsFor(null);
     setAdding(null);
     setLentOpen(false);
-    setBorrowedOpen(false);
     setLending(null);
   }, [active, closeDetails]);
   // Ticket 107: Move, Inventory Removal and Undo, and the desktop tile drag.
@@ -373,26 +465,106 @@ export function Workspace({
   // success follows the existing action flow (clear selection and close the details sheet).
   const sheetAction = useRef<(() => void) | null>(null);
   const sheetActionOpener = useRef<HTMLButtonElement | null>(null);
+  const sheetActionCard = useRef<typeof selection.details>(null);
+  const [sheetActionDone, setSheetActionDone] = useState(false);
+  // A sheet or aside action ends on Cancel, Escape, success or failure of the dialog: nothing of it may
+  // outlive that, or a later selection-bar dialog would act on the stale opener.
+  function endSheetAction() {
+    sheetAction.current = null;
+    sheetActionOpener.current = null;
+    sheetActionCard.current = null;
+    asideAction.current = false;
+    asideRouted.current = false;
+    keepAsideCard.current = false;
+  }
   function openSheetAction(kind: "move" | "remove", opener: HTMLButtonElement) {
-    if (!selection.details || actions.busy || actions.dialog) return;
-    if (kind === "remove" && selection.details.holding.borrowed) return;
+    const subject = selection.details ?? (mobile ? null : selection.inspected);
+    if (!subject || actions.busy || actions.dialog) return;
+    // The desktop aside doesn't offer these while several copies are selected; the selection bar does.
+    if (selection.details === null && selection.summary.copies > 1) return;
+    if (kind === "remove" && subject.holding.borrowed) return;
+    asideReturn.current = null;
+    asideAction.current = selection.details === null;
+    asideRouted.current = asideAction.current && selection.selected.size === 0;
     sheetActionOpener.current = opener;
-    sheetAction.current = selection.selectForAction(selection.details);
+    sheetActionCard.current = subject;
+    sheetAction.current = selection.selectForAction(subject);
     if (kind === "move") actions.openMove();
     else actions.openRemoval();
   }
+  // The Move is about to run: when copies of the card shown remain in its Location afterwards, its details stay.
+  function keepDetailsAfter(destinationId: string) {
+    keepCard.current = null;
+    if (mobile) return;
+    const subject = sheetActionCard.current ?? selection.inspected;
+    if (!subject) return;
+    keepCard.current = { key: subject.holding.key, ordinal: 0 };
+    // Once the listing is read again: the source Holding while it has copies, else the destination's, when this
+    // view lists it (All owned does, a Location doesn't).
+    moveFallback.current = {
+      key: subject.holding.borrowed
+        ? borrowedKey(
+            subject.holding.borrowed.loanId,
+            destinationId,
+            subject.holding.holding.edition_id
+          )
+        : holdingKey(destinationId, subject.holding.holding.edition_id),
+      revision: gallery.ownerRevision,
+    };
+  }
+  function confirmMove(destinationId: string) {
+    keepDetailsAfter(destinationId);
+    actions.confirmMove(destinationId);
+  }
   function cancelInventoryDialog(forced = false) {
     if (actions.busy && !forced) return;
+    keepCard.current = null;
+    moveFallback.current = null;
     actions.closeDialog(forced);
     const restore = sheetAction.current;
-    sheetAction.current = null;
+    // Only a sheet or aside action restores a selection or returns focus; a selection-bar dialog has
+    // neither and leaves focus to the actions hook (Actions).
+    const aside = restore !== null && asideAction.current;
+    keepAsideCard.current = aside && asideRouted.current;
+    if (aside) asideReturn.current = sheetActionOpener.current;
     restore?.();
+    endSheetAction();
   }
   useEffect(() => {
-    if (actions.dialog || !sheetAction.current) return;
-    sheetAction.current = null;
-    selection.closeDetails();
+    if (actions.dialog) return;
+    keepCard.current = null;
+    if (!sheetAction.current) return;
+    // Completion must schedule a commit even if the reload already removed the routed details.
+    setSheetActionDone(true);
+    if (!asideAction.current) selection.closeDetails();
+    endSheetAction();
   }, [actions.dialog, selection.closeDetails]);
+  // Cancelling from the aside puts focus back on the button that opened the dialog. The actions hook
+  // sends it to the selection bar's Actions button when a dialog closes, so this runs after that effect.
+  useEffect(() => {
+    const opener = asideReturn.current;
+    if (actions.dialog || !opener) return;
+    asideReturn.current = null;
+    if (opener.isConnected) opener.focus({ preventScroll: true });
+  }, [actions.dialog]);
+  useLayoutEffect(() => {
+    if (!sheetActionDone || selection.details) return;
+    setSheetActionDone(false);
+    if (active) focusWorkspaceHeading();
+  }, [sheetActionDone, selection.details, active]);
+
+  // A reload temporarily removes the routed card. Keep its existing sheet mounted underneath
+  // its action so remounting a native dialog cannot take the top layer or focus from Move.
+  // Back and breakpoint changes still remove the sheet immediately.
+  const sheetCard =
+    selection.details ??
+    (mobile &&
+    actions.dialog &&
+    sheetAction.current &&
+    route.card === sheetActionCard.current?.holding.key
+      ? sheetActionCard.current
+      : null);
+
   // Lend to a Friend… (#258) closing: its Dialog gives focus back to Actions, but an offer that went out cleared the
   // selection, and Actions with it, so the workspace heading takes focus then rather than the page.
   const lendingOpen = active && lending !== null;
@@ -740,7 +912,10 @@ export function Workspace({
           copies: borrowedCopies,
           onOpen: () => {
             setDrawerOpen(false);
-            setBorrowedOpen(true);
+            onNavigate(collectionHref(view, query, undefined, 0, true), {
+              overlay: true,
+              preserveScroll: true,
+            });
           },
         }}
       />
@@ -844,7 +1019,10 @@ export function Workspace({
             marquee). The bottom padding on a phone keeps the selection strip off the last row. */}
         <main
           ref={marqueeArea}
-          className="box-border flex min-w-0 flex-col select-none px-(--layout-gutter) pt-7 pb-12 phone:pt-5 phone:pb-24"
+          className="box-border flex min-w-0 flex-col select-none px-(--layout-gutter) pt-7 pb-[max(calc(12*var(--spacing)),calc(var(--ws-toast-clearance)+var(--space-6)+var(--space-4)))] phone:pt-5 phone:pb-24"
+          style={
+            { "--ws-toast-clearance": `${toastClearance}px` } as CSSProperties
+          }
           aria-labelledby="ws-heading"
         >
           <div
@@ -859,8 +1037,17 @@ export function Workspace({
             </h1>
             {gallery.totals && (
               <p className="m-0 text-meta text-text-subtle tabular-nums">
-                {plural(gallery.totals.copies, "copy", "copies")} ·{" "}
-                {plural(gallery.totals.editions, "edition", "editions")}
+                {plural(
+                  gallery.totals.copies,
+                  narrowed ? "matching copy" : "copy",
+                  narrowed ? "matching copies" : "copies"
+                )}{" "}
+                ·{" "}
+                {plural(
+                  gallery.totals.editions,
+                  narrowed ? "matching edition" : "edition",
+                  narrowed ? "matching editions" : "editions"
+                )}
                 {gallery.totals.lent > 0 &&
                   ` · ${gallery.totals.lent} lent out`}
                 {gallery.totals.borrowed > 0 &&
@@ -982,19 +1169,29 @@ export function Workspace({
               locationName={locationName}
               emptyMessage={
                 narrowed
-                  ? "No cards match your search or filters."
+                  ? "No copies match your search or filters."
                   : galleryView === "all"
                     ? "Your Collection has no cards yet."
                     : "This Location has no cards."
               }
               emptyAction={
-                galleryView === "all" && !narrowed ? (
+                narrowed ? (
+                  <Button
+                    onClick={() => {
+                      setQuery("");
+                      setFilters(NO_FILTERS);
+                    }}
+                  >
+                    Clear search and filters
+                  </Button>
+                ) : galleryView === "all" ? (
                   <Button onClick={onImport}>
                     Import from another tracker
                   </Button>
                 ) : undefined
               }
               onRetry={gallery.reload}
+              onSelectionActions={() => actions.actionsButton.current?.focus()}
               selected={selection.selected}
               selectMode={selection.selectMode}
               onTile={selection.activate}
@@ -1007,6 +1204,10 @@ export function Workspace({
                 locationPath={locationPath}
                 ownerRevision={gallery.ownerRevision}
                 ownedTotals={ownedTotals}
+                onMove={(opener) => openSheetAction("move", opener)}
+                onRemove={(opener) => openSheetAction("remove", opener)}
+                actionsDisabled={actions.busy}
+                actionsHidden={selection.summary.copies > 1}
               />
             </div>
           </div>
@@ -1073,6 +1274,7 @@ export function Workspace({
         title="Locations"
         closeLabel="Close locations"
         side="left"
+        history
       >
         <div className="flex flex-col gap-4">
           <p
@@ -1149,15 +1351,15 @@ export function Workspace({
         returnFocus={actions.actionsButton}
       />
       <BorrowedDialog
-        open={active && borrowedOpen}
-        onClose={() => setBorrowedOpen(false)}
+        open={borrowedOpen}
+        onClose={() => onCloseCard(collectionHref(view, query))}
         index={index}
         onMoved={() => void loadTree()}
         returnFocus={mobile ? drawerOpener : undefined}
       />
-      {active && selection.details && (
+      {active && sheetCard && (
         <DetailsSheet
-          card={selection.details}
+          card={sheetCard}
           notice={cardNotice}
           onMove={(opener) => openSheetAction("move", opener)}
           onRemove={(opener) => openSheetAction("remove", opener)}
@@ -1178,7 +1380,7 @@ export function Workspace({
           busy={actions.busy}
           progress={actions.progress}
           error={actions.dialogError}
-          onConfirm={actions.confirmMove}
+          onConfirm={confirmMove}
           onCancel={cancelInventoryDialog}
           returnFocus={sheetAction.current ? sheetActionOpener : undefined}
         />

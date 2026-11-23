@@ -65,9 +65,11 @@ export function WillAcceptSelect({
 export function WillAcceptRadios({
   line,
   api,
+  caption,
 }: {
   line: WantListLine;
   api: TradeWantsApi;
+  caption?: string;
 }) {
   const name = useId();
   if (api.state.kind !== "ready") return null;
@@ -75,17 +77,17 @@ export function WillAcceptRadios({
     api.pendingRule?.edition_id === line.edition_id
       ? api.pendingRule.rule
       : (api.state.rules.get(line.edition_id) ?? "edition");
-  return (
+  const radiogroup = (
     <div
       role="radiogroup"
       aria-label={`Will accept for ${cardText(line)}`}
       aria-disabled={api.busy || undefined}
-      className="mt-2 flex min-w-0 flex-col gap-1"
+      className={`${caption ? "" : "mt-2"} flex min-w-0 flex-col gap-1 phone:mt-0 phone:flex-row phone:flex-wrap`}
     >
       {WILL_ACCEPT_OPTIONS.map((option) => (
         <label
           key={option.value}
-          className={`flex min-h-8 min-w-0 cursor-pointer items-center gap-2 rounded-control border px-2 py-1 text-meta phone:min-h-tap ${rule === option.value ? "border-accent-border bg-surface-selected font-semibold text-accent-strong" : "border-border-strong text-text-muted"}`}
+          className={`flex min-h-8 min-w-0 cursor-pointer items-center gap-2 rounded-control border px-2 py-1 text-meta phone:min-h-tap phone:flex-[1_1_auto] ${rule === option.value ? "border-accent-border bg-surface-selected font-semibold text-accent-strong" : "border-border-strong text-text-muted"}`}
         >
           <input
             type="radio"
@@ -104,14 +106,24 @@ export function WillAcceptRadios({
       ))}
     </div>
   );
+  return caption ? (
+    <div className="mt-2 flex min-w-0 flex-col gap-1 phone:mt-0">
+      <p className="m-0 text-meta text-text-muted">{caption}</p>
+      {radiogroup}
+    </div>
+  ) : (
+    radiogroup
+  );
 }
 
 export const TRADE_WANTS_HEADING = "trade-wants";
 
 export function focusTradeWants() {
-  const heading = document.getElementById(TRADE_WANTS_HEADING);
-  heading?.focus({ preventScroll: true });
-  heading?.scrollIntoView({ block: "start" });
+  const target =
+    document.getElementById("trade-wants-add") ??
+    document.getElementById(TRADE_WANTS_HEADING);
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "center" });
 }
 
 export function tradeWantCounts(lines: readonly { quantity: string }[]) {
@@ -122,22 +134,27 @@ export function tradeWantCounts(lines: readonly { quantity: string }[]) {
 }
 
 export function TradeWantsShortcut({ api }: { api: TradeWantsApi }) {
-  if (api.state.kind !== "ready" || api.state.wants.lines.length === 0)
-    return null;
+  if (api.state.kind !== "ready") return null;
   const lines = api.state.wants.lines;
   const { copies, entries } = tradeWantCounts(lines);
   return (
     <p className="m-0 basis-full text-meta text-text-muted">
       <a
         href="#trade-wants"
-        className="inline-flex min-h-tap max-w-full items-center rounded-control text-accent-strong underline wrap-anywhere"
+        className="box-border inline-flex min-h-tap max-w-full items-center justify-center rounded-control border border-border-strong bg-surface-raised px-3 py-1 font-sans text-control font-medium text-text hover:border-control-outline phone:px-4"
         onClick={(event) => {
           event.preventDefault();
           focusTradeWants();
         }}
       >
-        Trade Wants · {copies} {copies === 1 ? "copy" : "copies"} across{" "}
-        {entries} {entries === 1 ? "entry" : "entries"}
+        {entries === 0 ? (
+          "Add a Trade Want"
+        ) : (
+          <>
+            Trade Wants · {copies} {copies === 1 ? "copy" : "copies"} across{" "}
+            {entries} {entries === 1 ? "entry" : "entries"}
+          </>
+        )}
       </a>
       <span className="block">Separate from Deck To get quantities.</span>
     </p>
@@ -237,7 +254,11 @@ export function TradeWantsPanel({ api }: { api: TradeWantsApi }) {
             </ul>
           )}
           <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3">
-            <Button onClick={() => setAdding(true)} className="phone:w-full">
+            <Button
+              id="trade-wants-add"
+              onClick={() => setAdding(true)}
+              className="phone:w-full"
+            >
               Add a card
             </Button>
             <p
@@ -367,6 +388,7 @@ function AddTradeWant({
       title="Add a card"
       closeLabel="Close Add a card"
       size="wide"
+      history
     >
       <div className="flex flex-col gap-3 p-4">
         <SearchField

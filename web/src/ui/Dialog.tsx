@@ -1,9 +1,23 @@
-import React, { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import React, {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { X } from "lucide-react";
 import { noteModalOpener } from "./modalOpener";
 import { focusableIn } from "./focusable";
 import { Icon } from "./Icon";
 import { ScrollArea } from "./ScrollArea";
+import {
+  closeLayer,
+  demoteLayer,
+  layerEntry,
+  openLayer,
+} from "./historyLayers";
+import { focusPageFallback } from "../shell/restorePageFocus";
 
 type Props = {
   /** Shown as a modal while true. The parent owns this state and sets it false in onClose. */
@@ -33,6 +47,9 @@ type Props = {
   /** Where focus goes when it closes. Preferred over whatever had focus when it opened, because Safari
    * doesn't focus a button on click or tap, so the opener isn't always document.activeElement. */
   returnFocus?: React.RefObject<HTMLElement | null>;
+  /** This dialog owns a history entry while open (a layer overlay, docs above). Leave false for a dialog whose
+   * own address owns its entry (a routed overlay) and for a leave guard's question. */
+  history?: boolean;
   children: ReactNode;
 };
 
@@ -86,6 +103,12 @@ function lockScroll(body: HTMLElement) {
  * before the dialog is shown, so it can't be used here), keeps Tab inside, closes on Escape, the close
  * button and a press on the scrim, and returns focus to the element that had it when it opened. It has
  * no entry animation.
+ *
+ * With `history` the dialog is a layer overlay: it owns one browser history entry at the page's address while it
+ * is open. Back closes it exactly as Escape does and leaves the page where it was; closing it any other way removes
+ * the entry again, so the next Back leaves the page. Forward never reopens it, and it is not URL-addressable
+ * (a reload shows the page without it). A dialog whose open state comes from the address (a routed sheet) leaves
+ * `history` off, because its own entry already does this.
  */
 export function Dialog({
   open,
@@ -98,6 +121,7 @@ export function Dialog({
   returnFocus,
   bodyRef,
   bodyClassName,
+  history = false,
   children,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -105,16 +129,71 @@ export function Dialog({
   const pressedScrim = useRef(false);
   const openRef = useRef(open);
   openRef.current = open;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const layer = useRef<string | null>(null);
+  // Set while Back is closing this dialog, so closing it does not pop the entry Back already left.
+  const gone = useRef(false);
+  // The scroll lock this dialog holds while shown, released exactly once (by detaching or by closing).
+  const unlock = useRef<(() => void) | null>(null);
+  const restoreFocus = useRef<(byBack: boolean) => void>(() => {});
+  // A dialog whose owner refuses to close it after its entry went with a page that is gone (a command still
+  // running): hidden, not trapping focus or scrolling, and asked to close after every render until the owner does.
+  const [detached, setDetached] = useState(false);
+  const detachRef = useRef(() => {});
+  detachRef.current = () => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (dialog.open) dialog.close();
+    unlock.current?.();
+    unlock.current = null;
+    restoreFocus.current(true);
+    setDetached(true);
+  };
+  const handleGone = useRef((owner: string | null, jumped?: boolean) => {
+    gone.current = true;
+    layer.current = null;
+    onCloseRef.current();
+    // The owner may refuse (a Move that is running). Back then goes on to leave the page, as it did before dialogs
+    // had entries, and the dialog stays until its command settles. When the page is no longer where the dialog sat
+    // (a second Back, a link, a guard), it is detached instead.
+    setTimeout(() => {
+      gone.current = false;
+      if (!openRef.current || !ref.current?.open) return;
+      // Only a Back that landed on the entry under the layer goes on; a jump off the page restored a plain entry.
+      if (!jumped && owner !== null && layerEntry() === owner)
+        window.history.back();
+      else detachRef.current();
+    }, 0);
+  }).current;
+  // Another modal opened over this one: its entry was taken away on purpose, and it goes on as a plain dialog.
+  const handleDemoted = useRef(() => {
+    layer.current = null;
+  }).current;
+  const requestEntry = useRef(() => openLayer(handleGone, handleDemoted));
+  useEffect(() => {
+    if (detached && open) onCloseRef.current();
+  });
+  useEffect(() => {
+    if (!open && detached) setDetached(false);
+  }, [open, detached]);
 
   useLayoutEffect(() => {
     const dialog = ref.current;
     if (!open || !dialog) return;
     const returnTo =
       returnFocus?.current ??
-      (document.activeElement instanceof HTMLElement
+      (document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
         ? document.activeElement
         : null);
     if (returnTo) noteModalOpener(dialog, returnTo);
+    // Before showModal() and the first focus(): the router records the opener for this page's entry here. Only a
+    // single dialog takes an entry: with another modal already open, a live layer gives its entry up and both go on
+    // as plain dialogs.
+    if (document.querySelector("dialog[open]")) demoteLayer();
+    else if (history && layer.current === null)
+      layer.current = requestEntry.current();
     if (!dialog.open) dialog.showModal();
     const first =
       dialog.querySelector<HTMLElement>("[autofocus], [data-autofocus]") ??
@@ -122,12 +201,32 @@ export function Dialog({
       dialog;
     first.focus();
     // The page behind a modal doesn't scroll.
-    const unlockScroll = lockScroll(dialog.ownerDocument.body);
-    return () => {
-      unlockScroll();
-      if (dialog.open) dialog.close();
+    unlock.current = lockScroll(dialog.ownerDocument.body);
+    restoreFocus.current = (byBack) => {
       if (returnTo?.isConnected && returnTo.getClientRects().length)
         returnTo.focus({ preventScroll: true });
+      else if (!byBack) {
+        // Nothing to return to (a deep-linked sheet): the page's heading, never the body. A moment later, so a
+        // page that gives focus back itself (a control redrawn after a read) goes first.
+        setTimeout(() => {
+          const active = document.activeElement;
+          // A closed dialog's last focus can still read as the active element until the browser's next frame.
+          if (!active || active === document.body || dialog.contains(active))
+            focusPageFallback();
+        }, 0);
+      }
+    };
+    return () => {
+      unlock.current?.();
+      unlock.current = null;
+      if (dialog.open) dialog.close();
+      const byBack = gone.current;
+      gone.current = false;
+      if (layer.current !== null) {
+        closeLayer(layer.current);
+        layer.current = null;
+      }
+      restoreFocus.current(byBack);
     };
   }, [open]);
 
@@ -166,6 +265,7 @@ export function Dialog({
       ref={ref}
       aria-labelledby={titleId}
       className={`${FRAME} ${side === "left" ? LEFT : side === "right" ? RIGHT : size === "wide" ? WIDE : size === "card" ? CARD : size === "card-steps" ? CARD_STEPS : CENTRED}`}
+      style={detached ? { display: "none" } : undefined}
       onKeyDown={onKeyDown}
       onCancel={(event) => {
         // React passes a nested dialog's cancel and close events up to this one (a card popup over Collection's Add

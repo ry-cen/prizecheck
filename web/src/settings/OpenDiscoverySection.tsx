@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   getDiscovery,
   setDiscovery,
@@ -36,7 +36,11 @@ type Load =
  * left today, the sentence for a removed or suspended account, and the GeoNames credit. It shows nothing about other
  * collectors, no radius and no distances.
  */
-export function OpenDiscoverySection() {
+export function OpenDiscoverySection({
+  onDirtyChange,
+}: {
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const headingId = useId();
   const helpId = useId();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
@@ -47,6 +51,16 @@ export function OpenDiscoverySection() {
   const [notice, setNotice] = useState("");
   const [saved, setSaved] = useState("");
 
+  const currentDraft = useRef(draft);
+  currentDraft.current = draft;
+  const savedZip = load.kind === "ready" ? (load.settings.zip ?? "") : "";
+  const pendingZip = useRef(false);
+  const edits = useRef(0);
+  const dirty =
+    load.kind === "ready" && (draft !== savedZip || pendingZip.current);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
   useEffect(() => {
     const controller = new AbortController();
     getDiscovery(controller.signal).then(
@@ -64,13 +78,20 @@ export function OpenDiscoverySection() {
 
   async function save(body: SetDiscovery, done: string) {
     if (pending) return;
+    const submitted = currentDraft.current;
+    const submittedEdits = edits.current;
+    pendingZip.current = body.zip !== undefined;
     setPending(true);
     setNotice("");
     setSaved("");
     try {
       const settings = await setDiscovery(body);
       setLoad({ kind: "ready", settings });
-      setDraft(settings.zip ?? "");
+      if (
+        edits.current === submittedEdits &&
+        (body.zip !== undefined || submitted === savedZip)
+      )
+        setDraft(settings.zip ?? "");
       setSaved(done);
     } catch (cause) {
       if (
@@ -81,6 +102,7 @@ export function OpenDiscoverySection() {
         setAttempt((n) => n + 1);
       else setNotice(discoveryMessage(cause));
     } finally {
+      pendingZip.current = false;
       setPending(false);
     }
   }
@@ -171,7 +193,10 @@ export function OpenDiscoverySection() {
             autoComplete="postal-code"
             maxLength={10}
             value={draft}
-            onChange={(event) => setDraft(event.currentTarget.value)}
+            onChange={(event) => {
+              edits.current += 1;
+              setDraft(event.currentTarget.value);
+            }}
           />
           <Button
             type="submit"

@@ -23,6 +23,9 @@ export type PageEntryFocus = {
   historyFocus?: SavedFocus;
 };
 
+// Headings given focus only because the control that left could not be found (yet).
+const provisional = new WeakSet<Element>();
+
 const modalHistoryFocus = new WeakMap<Element, SavedFocus>();
 
 const entryFocusCleanup = new WeakMap<PageEntryFocus, () => void>();
@@ -118,6 +121,26 @@ function entryHeading(container: HTMLElement): HTMLElement | "loading" | null {
   return heading.matches('[data-page-heading="loading"]') ? "loading" : heading;
 }
 
+/** The shown page's first visible, loaded H1, or its visible `main` when it has none: somewhere for focus to go when
+ * nothing it had can be found. Never scrolls. Returns whether focus is there now. */
+export function focusPageFallback(root: ParentNode = document): boolean {
+  const visible = (element: Element) =>
+    !element.closest("[hidden],[inert],dialog");
+  const heading = [...root.querySelectorAll<HTMLElement>("h1")].find(
+    (element) =>
+      visible(element) && !element.matches('[data-page-heading="loading"]')
+  );
+  const target =
+    heading ??
+    [...root.querySelectorAll<HTMLElement>("main")].find(visible) ??
+    (root instanceof HTMLElement && visible(root) ? root : undefined);
+  if (!target) return false;
+  if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+  target.classList.add("outline-none");
+  target.focus({ preventScroll: true });
+  return document.activeElement === target;
+}
+
 /** Pending until the page's first visible H1 is ready (not marked `data-page-heading="loading"`); no timer.
  * Interaction, focus elsewhere, or effect cleanup by a new navigation end it. */
 function focusPageEntry(
@@ -157,7 +180,8 @@ function focusPageEntry(
       active &&
       active !== document.body &&
       !(request.opener?.isConnected && active === request.opener) &&
-      active !== request.modalOpener
+      active !== request.modalOpener &&
+      !provisional.has(active)
     ) {
       cancel();
       return;
@@ -189,15 +213,23 @@ function focusPageEntry(
   return detach;
 }
 
-/** Back or Forward gives focus back to the saved control. Scroll is the shell's to restore. */
+// The page's own first load is not a traversal: focus there starts where the browser puts it (its skip link).
+let loaded = false;
+/** Back or Forward gives focus back to the saved control. Scroll is the shell's to restore. When that control
+ * can't be found (or none had focus), focus goes to the page's heading instead of staying on the body; the saved
+ * control still takes it over if it appears. */
 export function restorePageFocus(
   container: HTMLElement | null | undefined,
   saved: PageFocus | null | undefined
 ): () => void {
-  if (!container || !saved) return () => {};
-  if ("kind" in saved) return focusPageEntry(container, saved);
+  if (!container) return () => {};
+  if (saved && "kind" in saved) return focusPageEntry(container, saved);
+  const traversal = loaded;
+  loaded = true;
+  if (!saved && !traversal) return () => {};
   let observer: MutationObserver | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let fallback: HTMLElement | null = null;
   const stop = () => {
     observer?.disconnect();
     clearTimeout(timer);
@@ -206,19 +238,33 @@ export function restorePageFocus(
   };
   const attempt = () => {
     const active = document.activeElement;
-    if (active && active !== document.body) return stop();
-    const element = find(container, saved);
-    if (!element || element.closest("[hidden],[inert]")) return;
-    element.focus({ preventScroll: true });
-    if (document.activeElement === element) stop();
+    if (active && active !== document.body && active !== fallback)
+      return stop();
+    const element = saved ? find(container, saved) : null;
+    if (element && !element.closest("[hidden],[inert]")) {
+      element.focus({ preventScroll: true });
+      if (document.activeElement === element) stop();
+      return;
+    }
+    // Not found (yet): the heading, unless a dialog is open or the heading is still loading.
+    if (fallback || document.querySelector("dialog[open]")) return;
+    const heading = entryHeading(container);
+    if (!heading || heading === "loading") return;
+    provisional.add(heading);
+    if (focusPageFallback(container) && document.activeElement === heading) {
+      fallback = heading;
+      if (!saved) stop();
+    }
   };
   attempt();
-  if (document.activeElement === document.body) {
-    observer = new MutationObserver(attempt);
-    observer.observe(container, { childList: true, subtree: true });
-    timer = setTimeout(stop, RESTORE_WINDOW_MS);
-    window.addEventListener("pointerdown", stop, { once: true });
-    window.addEventListener("keydown", stop, { once: true });
+  if (!observer && (saved || document.activeElement === document.body)) {
+    if (saved || !fallback) {
+      observer = new MutationObserver(attempt);
+      observer.observe(container, { childList: true, subtree: true });
+      timer = setTimeout(stop, RESTORE_WINDOW_MS);
+      window.addEventListener("pointerdown", stop, { once: true });
+      window.addEventListener("keydown", stop, { once: true });
+    }
   }
   return stop;
 }

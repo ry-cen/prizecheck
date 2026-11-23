@@ -18,6 +18,34 @@ export function cardCount(n: number): string {
   return n === 1 ? "1 card" : `${n} cards`;
 }
 
+/** "1 copy", "2 copies": a quantity that says what it counts. */
+export function copiesLabel(n: number): string {
+  return n === 1 ? "1 copy" : `${n} copies`;
+}
+
+/**
+ * Where a borrower's copies go until they arrive, and where they arrived: with a Deck the lead before its name ("For
+ * Charizard", "Arrived in Charizard"), without one the whole phrase ("Goes to Unsorted", "Arrived in Unsorted").
+ * The copies arrive when the borrower confirms their own handover, which can come before the lender's, so this reads
+ * the borrower's confirmation (the reader's own on the borrower's side, the other collector's on the lender's) and not
+ * the Loan's state; taking the confirmation back returns the "goes" wording. Past tense after arrival, because the
+ * borrower may Move the copies later and the Loan doesn't follow them.
+ */
+export function borrowedPlace(
+  loan: Pick<
+    LoanView,
+    "state" | "role" | "you_confirmed_handover" | "they_confirmed_handover"
+  >
+): { deck: string; unsorted: string } {
+  const borrowerConfirmed =
+    loan.role === "borrower"
+      ? loan.you_confirmed_handover
+      : loan.they_confirmed_handover;
+  return loan.state === "handed_over" || borrowerConfirmed
+    ? { deck: "Arrived in", unsorted: "Arrived in Unsorted" }
+    : { deck: "For", unsorted: "Goes to Unsorted" };
+}
+
 /** Whether the lender promised anything yet: a Loan they accepted, before or after it closed. */
 function promisedAny(loan: LoanView): boolean {
   return loan.lines.some((line) => line.promised !== "0");
@@ -507,6 +535,56 @@ export function resultText(
     case "no_locks":
     case "settled_elsewhere":
       return RECOVERY_TEXT[outcome.kind];
+    default:
+      return null;
+  }
+}
+
+export function handoverConfirmText(loan: LoanView): string {
+  if (loan.role === "lender") return "Mark as handed over";
+  return loan.lines.reduce(
+    (total, line) => total + Number(line.promised),
+    0
+  ) === 1
+    ? "Yes, I have it"
+    : "Yes, I have them";
+}
+export function returnConfirmText(lender: boolean, copies: number): string {
+  return lender
+    ? copies === 1
+      ? "Yes, it's back"
+      : "Yes, they're back"
+    : copies === 1
+      ? "Yes, I gave it back"
+      : "Yes, I gave them back";
+}
+
+/** Success copy is chosen only after the command's own response confirms it. */
+export function loanStepConfirmation(
+  name: string,
+  loan: LoanView
+): string | null {
+  const proposal = loan.kind === "lend_offer" ? "Lend Offer" : "Borrow Request";
+  switch (name) {
+    case "accept":
+      return `${proposal} accepted.`;
+    case "decline":
+      return `${proposal} declined.`;
+    case "withdraw":
+      return `${proposal} withdrawn.`;
+    case "cancel":
+      return "Loan cancelled.";
+    case "handover":
+      return loan.role === "lender"
+        ? "Marked as handed over."
+        : loanCopies(loan) === 1
+          ? "Confirmed you have it."
+          : "Confirmed you have them.";
+    case "confirm_return":
+      return loan.other.collector_id === null &&
+        loan.pending_return?.you_confirmed
+        ? "Return finished."
+        : "Return confirmed.";
     default:
       return null;
   }

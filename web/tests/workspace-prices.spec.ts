@@ -151,7 +151,7 @@ const tile = (page: Page, prefix: string) =>
   cards(page).getByRole("button", {
     name: new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
   });
-const REPORT = "Report a problem with this card's data";
+const REPORT = "Report card details";
 
 /** Records every price request's Edition ids and the peak number in flight, in both URL forms. */
 async function recordPrices(page: Page) {
@@ -361,14 +361,18 @@ test.describe("desktop", () => {
     );
 
     await link.click();
-    // The catalog reads the report link once; the address becomes the open card's.
-    await expect
-      .poll(() => new URL(page.url()).pathname + new URL(page.url()).search)
-      .toBe(`/catalog?card=${printing}&edition=${ids.normal}`);
-    const report = page.getByRole("region", { name: "Report card metadata" });
+    // The report trigger is consumed once; the open card and Edition remain reloadable.
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === "/catalog" &&
+        url.searchParams.get("card") === printing &&
+        url.searchParams.get("edition") === ids.normal &&
+        !url.searchParams.has("printing")
+    );
+    const report = page.getByRole("region", { name: "Report card details" });
     await expect(report).toBeVisible();
     await expect(
-      report.getByRole("heading", { name: "Report card metadata for Furret" })
+      report.getByRole("heading", { name: "Report card details for Furret" })
     ).toBeVisible();
     const target = report
       .locator("label", { hasText: "What needs fixing" })
@@ -378,10 +382,10 @@ test.describe("desktop", () => {
     await expect(
       report.locator("label", { hasText: "Card Edition" }).locator("select")
     ).toHaveValue(ids.normal);
-    // A reload reopens the card without the report form.
+    // Reload keeps the card open without reopening its one-use report form.
     await page.reload();
     await expect(
-      page.getByRole("region", { name: "Report card metadata" })
+      page.getByRole("region", { name: "Report card details" })
     ).toHaveCount(0);
   });
 });

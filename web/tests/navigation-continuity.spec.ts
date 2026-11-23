@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { type Page } from "@playwright/test";
+import { Pool } from "pg";
 import { randomInt, randomUUID } from "node:crypto";
 import { test, expect } from "./support/collectors";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 import { buildLegalDeck, promoteLegalCatalog } from "./support/legal-deck";
 
-// Navigation and continuity (S14e): Back to a Deck restores
+// Navigation and continuity (S14e): the desktop inspector keeps its card in the address, Back to a Deck restores
 // its scroll, a Friend's Collection opened from the Friends dialog takes heading focus, an address that is no page
 // says so, and a For trade tag gives way before its Location's name.
 
@@ -36,6 +37,190 @@ search.promote(json.loads(sys.argv[1]))`,
     { env: { ...process.env, PYTHONPATH: "api:api/tests" } }
   );
 }
+
+async function signIn(page: Page, path = "/collection") {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    await startAsNewOwner(pool);
+  } finally {
+    await pool.end();
+  }
+  await signInAsOwner(page, path);
+}
+
+async function createLocation(page: Page, name: string): Promise<string> {
+  const response = await page.request.post(`${ORIGIN}/api/location-tree`, {
+    headers: { origin: ORIGIN },
+    data: {
+      name,
+      parent_id: null,
+      parent_version: null,
+      idempotency_key: randomUUID(),
+    },
+  });
+  expect(response.status()).toBe(201);
+  return (await response.json()).location.id as string;
+}
+
+async function addCopies(
+  page: Page,
+  locationId: string,
+  editionId: string,
+  quantity: number
+) {
+  const response = await page.request.post(`${ORIGIN}/api/holdings`, {
+    headers: { origin: ORIGIN },
+    data: {
+      location_id: locationId,
+      edition_id: editionId,
+      quantity: String(quantity),
+      idempotency_key: randomUUID(),
+    },
+  });
+  expect(response.status(), await response.text()).toBe(200);
+}
+
+async function editionOf(sourceId: string): Promise<string> {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    const { rows } = await pool.query(
+      `SELECT e.id FROM catalog_edition e JOIN catalog_printing p ON p.id=e.printing_id
+       WHERE p.source_id=$1 AND e.descriptor->>'finish'='normal'`,
+      [sourceId]
+    );
+    return rows[0].id;
+  } finally {
+    await pool.end();
+  }
+}
+
+const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
+const tiles = (page: Page) => cards(page).getByRole("button");
+const searchOf = (url: string) => new URL(url).searchParams;
+
+test.describe("the desktop inspector's address", () => {
+  test.use({ viewport: DESKTOP });
+
+  test("desktop inspector writes card and a reload keeps it", async ({
+    page,
+    collectors,
+  }) => {
+    promoteCatalog({ "card-1": "Address Abra", "card-2": "Address Zubat" });
+    await startAsNewOwner(collectors.pool);
+    await signInAsOwner(page, "/collection");
+    const leaf = await createLocation(page, "Address binder");
+    await addCopies(page, leaf, await editionOf("card-1"), 2);
+    await addCopies(page, leaf, await editionOf("card-2"), 1);
+    await page.goto(`${ORIGIN}/collection?location=${leaf}`);
+    await expect(tiles(page)).toHaveCount(3);
+    const before = await page.evaluate(() => history.length);
+
+    await tiles(page).nth(1).click();
+    await expect.poll(() => searchOf(page.url()).get("card")).not.toBeNull();
+    const params = searchOf(page.url());
+    expect(params.get("location")).toBe(leaf);
+    expect(params.get("copy")).toBe("1");
+    expect(await page.evaluate(() => history.length)).toBe(before);
+    const inspector = page.getByRole("complementary", { name: "Card details" });
+    const named = await inspector.getByRole("heading").first().innerText();
+
+    await page.reload();
+    await expect(tiles(page)).toHaveCount(3);
+    expect(searchOf(page.url()).get("card")).toBe(params.get("card"));
+    await expect(
+      page.getByRole("complementary", { name: "Card details" })
+    ).toContainText(named);
+
+    // A click on the first copy of another card writes it without `copy`.
+    await tiles(page).nth(2).click();
+    await expect
+      .poll(() => searchOf(page.url()).get("card"))
+      .not.toBe(params.get("card"));
+    expect(searchOf(page.url()).has("copy")).toBe(false);
+    expect(await page.evaluate(() => history.length)).toBe(before);
+
+    // Deselecting, and Escape, take the card out of the address.
+    await tiles(page).nth(2).click();
+    await expect.poll(() => searchOf(page.url()).has("card")).toBe(false);
+    await tiles(page).nth(0).click();
+    await expect.poll(() => searchOf(page.url()).has("card")).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => searchOf(page.url()).has("card")).toBe(false);
+    expect(searchOf(page.url()).get("location")).toBe(leaf);
+    expect(await page.evaluate(() => history.length)).toBe(before);
+  });
+
+  test("a desktop Move of the inspected card drops card without a notice", async ({
+    page,
+    collectors,
+  }) => {
+    promoteCatalog({ "card-1": "Moved Abra" });
+    await startAsNewOwner(collectors.pool);
+    await signInAsOwner(page, "/collection");
+    const from = await createLocation(page, "Move from");
+    await createLocation(page, "Move to");
+    await addCopies(page, from, await editionOf("card-1"), 1);
+    await page.goto(`${ORIGIN}/collection?location=${from}`);
+    await expect(tiles(page)).toHaveCount(1);
+    await tiles(page).first().click();
+    await expect.poll(() => searchOf(page.url()).has("card")).toBe(true);
+
+    await page
+      .getByRole("region", { name: "Selection" })
+      .getByRole("button", { name: "Actions" })
+      .click();
+    await page
+      .getByRole("region", { name: "Selection" })
+      .getByRole("button", { name: "Move…", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Move 1 copy" });
+    await dialog.getByRole("button", { name: "Move to", exact: true }).click();
+    await dialog.getByRole("button", { name: "Move 1 copy" }).click();
+    await expect(tiles(page)).toHaveCount(0);
+    await expect.poll(() => searchOf(page.url()).has("card")).toBe(false);
+    expect(searchOf(page.url()).get("location")).toBe(from);
+    await expect(
+      page.getByText("This card is unavailable here", { exact: false })
+    ).toHaveCount(0);
+  });
+
+  test("a desktop deep link to a missing card still says so", async ({
+    page,
+    collectors,
+  }) => {
+    promoteCatalog({ "card-1": "Deep Abra" });
+    await startAsNewOwner(collectors.pool);
+    await signInAsOwner(page, "/collection");
+    await page.goto(`${ORIGIN}/collection?card=nowhere%3Anothing`);
+    await expect(
+      page.getByText("This card is unavailable here. Showing your cards.")
+    ).toBeVisible();
+    await expect.poll(() => searchOf(page.url()).has("card")).toBe(false);
+  });
+});
+
+test.describe("a phone sheet still pushes", () => {
+  test.use({ viewport: PHONE, hasTouch: true });
+
+  test("a tap pushes the sheet entry and Back closes it", async ({
+    page,
+    collectors,
+  }) => {
+    promoteCatalog({ "card-1": "Sheet Abra" });
+    await startAsNewOwner(collectors.pool);
+    await signInAsOwner(page, "/collection");
+    const leaf = await createLocation(page, "Sheet binder");
+    await addCopies(page, leaf, await editionOf("card-1"), 1);
+    await page.goto(`${ORIGIN}/collection?location=${leaf}`);
+    await expect(tiles(page)).toHaveCount(1);
+    const before = await page.evaluate(() => history.length);
+    await tiles(page).first().tap();
+    await expect.poll(() => searchOf(page.url()).has("card")).toBe(true);
+    expect(await page.evaluate(() => history.length)).toBe(before + 1);
+    await page.goBack();
+    await expect.poll(() => searchOf(page.url()).has("card")).toBe(false);
+  });
+});
 
 for (const viewport of [DESKTOP, PHONE]) {
   test.describe(`Deck scroll at ${viewport.width}`, () => {
@@ -422,9 +607,13 @@ test.describe("For trade tag", () => {
       .locator('[data-testid="for-trade-mark"]')
       .evaluateAll((tags) =>
         tags.map((tag) => {
-          const name = tag.previousElementSibling?.matches(".truncate")
+          const name = tag.previousElementSibling?.matches(
+            "[data-location-name]"
+          )
             ? tag.previousElementSibling
-            : tag.parentElement!.querySelector<HTMLElement>(".truncate")!;
+            : tag.parentElement!.querySelector<HTMLElement>(
+                "[data-location-name]"
+              )!;
           return {
             tag: tag.getBoundingClientRect().width,
             truncated: name.scrollWidth > name.clientWidth,
@@ -439,7 +628,7 @@ test.describe("For trade tag", () => {
       .evaluate((tag) => ({
         tag: tag.getBoundingClientRect().width,
         name: tag
-          .parentElement!.querySelector(".truncate")!
+          .parentElement!.querySelector("[data-location-name]")!
           .getBoundingClientRect().width,
       }));
     expect(selected.name).toBeGreaterThan(selected.tag);

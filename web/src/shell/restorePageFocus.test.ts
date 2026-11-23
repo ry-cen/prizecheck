@@ -58,8 +58,10 @@ it("leaves focus the page or the collector moved elsewhere", async () => {
   const heading = document.createElement("h1");
   heading.tabIndex = -1;
   page.append(heading);
-  const stop = restorePageFocus(page, saved);
+  // The page's own focus (its entry heading) came first; the restore must not take it. A heading that only the
+  // fallback focused yields to the saved control instead (the provisional-fallback test below).
   heading.focus();
+  const stop = restorePageFocus(page, saved);
   link(page, "Open Deck Gardevoir");
   await flush();
   expect(document.activeElement).toBe(heading);
@@ -433,4 +435,74 @@ it("focus moved before the first attempt cancels heading focus when the navigati
   expect(document.activeElement).toBe(moved);
   expect(request.state).toBe("cancelled");
   stop();
+});
+function page() {
+  const container = document.createElement("div");
+  document.body.append(container);
+  return container;
+}
+function heading(container: HTMLElement, text = "Gardevoir") {
+  const h1 = document.createElement("h1");
+  h1.textContent = text;
+  container.append(h1);
+  return h1;
+}
+
+it("null saved focus falls back to the page heading", async () => {
+  // The document's first call is its own load, not a traversal.
+  restorePageFocus(page(), null)();
+  const container = page();
+  const h1 = heading(container);
+  restorePageFocus(container, null);
+  expect(document.activeElement).toBe(h1);
+  expect(h1.tabIndex).toBe(-1);
+});
+
+it("a provisional fallback yields to the saved control when it appears", async () => {
+  const container = page();
+  const h1 = heading(container);
+  link(container, "Open Deck Gardevoir").focus();
+  const saved = saveFocus();
+  container.replaceChildren(h1);
+  const stop = restorePageFocus(container, saved);
+  expect(document.activeElement).toBe(h1);
+  const again = link(container, "Open Deck Gardevoir");
+  await flush();
+  expect(document.activeElement).toBe(again);
+  stop();
+});
+
+it("a provisional fallback stays once the collector pressed a key", async () => {
+  const container = page();
+  const h1 = heading(container);
+  link(container, "Open Deck Gardevoir").focus();
+  const saved = saveFocus();
+  container.replaceChildren(h1);
+  restorePageFocus(container, saved);
+  window.dispatchEvent(new Event("keydown"));
+  link(container, "Open Deck Gardevoir");
+  await flush();
+  expect(document.activeElement).toBe(h1);
+});
+
+it("no fallback while a modal is open", () => {
+  const container = page();
+  heading(container);
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("open", "");
+  document.body.append(dialog);
+  restorePageFocus(container, null);
+  expect(document.activeElement).toBe(document.body);
+});
+
+it("waits for a loading heading before it falls back", async () => {
+  const container = page();
+  const loading = heading(container, "Loading");
+  loading.dataset.pageHeading = "loading";
+  restorePageFocus(container, null);
+  expect(document.activeElement).toBe(document.body);
+  const ready = heading(container, "Gardevoir");
+  loading.remove();
+  await flush();
+  expect(document.activeElement).toBe(ready);
 });

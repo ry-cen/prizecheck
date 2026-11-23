@@ -1,4 +1,4 @@
-import { useCallback, useContext, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { FirstReadContext, useFirstReadSettled } from "../shell/keptRead";
 import {
   SettingsNavigationScope,
@@ -30,6 +30,20 @@ export function SettingsPage({
   email: string | null;
   active: boolean;
 }) {
+  const [privacyDirty, setPrivacyDirty] = useState(false);
+  const [discoveryDirty, setDiscoveryDirty] = useState(false);
+  // Kept pages retain drafts while hidden; only leaving the document loses them.
+  const boundary = useRef(false);
+  boundary.current = privacyDirty || discoveryDirty;
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!boundary.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
   const forward = useContext(SettingsNavigationScope);
   const [settled, setSettled] = useState<ReadonlySet<string>>(() => new Set());
   const report = useCallback<NonNullable<typeof forward>>(
@@ -63,11 +77,14 @@ export function SettingsPage({
         <main className="mx-auto box-border flex max-w-7xl flex-col gap-8 px-7 py-7 phone:px-4 phone:py-5 [&>*]:max-w-3xl">
           <PageHeader title="Settings" />
           <WantListCountingSection />
-          <PrivacySection blocked={<BlockedSection active={active} />}>
+          <PrivacySection
+            onDirtyChange={setPrivacyDirty}
+            blocked={<BlockedSection active={active} />}
+          >
             <HiddenLocationsSection active={active} />
             <ForTradeLocationsSection active={active} />
           </PrivacySection>
-          <OpenDiscoverySection />
+          <OpenDiscoverySection onDirtyChange={setDiscoveryDirty} />
           <SignInsSection active={active} email={email} />
           <PriceCredit className="phone:pb-tabbar" />
         </main>

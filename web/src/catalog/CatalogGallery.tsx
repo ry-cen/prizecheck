@@ -45,9 +45,11 @@ import {
   BROWSE_FAILED,
   batchAddedText,
   CATALOG_UNAVAILABLE,
+  CLEAR_SEARCH,
   earlierBatchFinished,
   FORMAT_NAMES,
   MAX_ADD,
+  NO_MATCH,
   QUEUE_FULL,
   searchHint,
 } from "./catalogText";
@@ -440,7 +442,11 @@ export function CatalogGallery({
       }
     }
     return (
-      <div className="flex flex-wrap items-center gap-2">
+      // aria-live="off" keeps this line quiet inside the gallery's status region when another line already said it.
+      <div
+        aria-live={announce ? undefined : "off"}
+        className="flex flex-wrap items-center gap-2"
+      >
         <p
           role={announce ? "status" : undefined}
           className="m-0 min-w-0 flex-1 text-meta text-text"
@@ -503,11 +509,18 @@ export function CatalogGallery({
         ? claimNotice({ kind: "add", message, undo: null })
         : null;
       // Catalog popup adds have one notice owner, including when the popup closed during the request.
-      if (live && !(latest.current.undoToast && result.from === "popup"))
-        ownToast.current = queueToast.show({ message });
-      const external = latest.current.onAdded?.(result);
+      // This first toast fills the gap while the Undo is looked up, and another toast replaces it. Whoever shows that
+      // one announces the add, once: on the Catalog page this toast speaks and its Undo-bearing replacement stays
+      // quiet (announcedInline); in Collection that toast belongs to Collection and speaks, so this one stays quiet.
+      const interim =
+        live && !(latest.current.undoToast && result.from === "popup");
+      const speaks = interim && latest.current.undoToast;
+      if (interim)
+        ownToast.current = queueToast.show({ message, announce: speaks });
+      const handed = speaks ? { ...result, announcedInline: true } : result;
+      const external = latest.current.onAdded?.(handed);
       const undo = latest.current.undoToast
-        ? latest.current.addToast(result)
+        ? latest.current.addToast(handed)
         : Promise.resolve(external ?? null).then((undo) =>
             undo
               ? observeUndo(undo, (ownerRevision) =>
@@ -772,6 +785,30 @@ export function CatalogGallery({
     }
   }
 
+  // Something the collector typed or chose is narrowing the results, so an empty answer can be widened.
+  const narrowed = text.trim() !== "" || !!format || !!kind || !!setId || owned;
+  // One update for the search and every filter: calling the setters one after another would each start from the
+  // same address and the last would overwrite the others' resets. The Catalog address keeps its mode.
+  function clearSearchAndFilters() {
+    if (view && onViewChange)
+      onViewChange({
+        ...view,
+        q: "",
+        format: null,
+        kind: null,
+        setId: null,
+        owned: false,
+      });
+    else {
+      setLocalText("");
+      setLocalFormat(null);
+      setLocalKind(null);
+      setLocalOwned(false);
+      storeSet(null);
+    }
+    focusAfterCommit("search");
+  }
+
   useFirstReadSettled(browse.first !== null || !!searchError);
   const first = browse.first;
   const unavailable = first !== null && !first.available;
@@ -907,18 +944,20 @@ export function CatalogGallery({
         owned={owned}
         onOwned={setOwned}
       />
+      {/* Outside the status region below: this line is the toast's twin and says nothing of its own. */}
+      {!undoToast &&
+        !card &&
+        recovery.notice?.kind === "add" &&
+        renderAddFeedback(
+          () => {},
+          () =>
+            galleryRoot.current
+              ?.querySelector<HTMLInputElement>('input[type="search"]')
+              ?.focus(),
+          false,
+          "gallery"
+        )}
       <div role="status" className="flex flex-col gap-0.5 text-meta">
-        {!undoToast &&
-          !card &&
-          renderAddFeedback(
-            () => {},
-            () =>
-              galleryRoot.current
-                ?.querySelector<HTMLInputElement>('input[type="search"]')
-                ?.focus(),
-            false,
-            "gallery"
-          )}
         {browse.notice && (
           <p className="m-0 font-medium text-text">{browse.notice}</p>
         )}
@@ -944,9 +983,14 @@ export function CatalogGallery({
         <section aria-label="Catalog results" className="flex flex-col gap-3">
           <p className="m-0 text-meta text-text-subtle">
             {browse.editions.length === 0
-              ? "No cards match this search."
+              ? NO_MATCH
               : `Showing ${browse.editions.length.toLocaleString()} of ${(first.matches ?? browse.editions.length).toLocaleString()} cards`}
           </p>
+          {browse.editions.length === 0 && narrowed && (
+            <div>
+              <Button onClick={clearSearchAndFilters}>{CLEAR_SEARCH}</Button>
+            </div>
+          )}
           {browse.editions.length > 0 && (
             <ul
               ref={tiles}
@@ -1062,7 +1106,8 @@ export function CatalogGallery({
         onAddFailed={
           undoToast
             ? (message) => {
-                queueToast.show({ message });
+                // The Add row closed before it failed, so this is the only place the collector can read why.
+                queueToast.show({ message, sticky: true });
               }
             : undefined
         }
@@ -1070,6 +1115,18 @@ export function CatalogGallery({
         onAdded={added}
         renderAddFeedback={undoToast ? undefined : renderAddFeedback}
         onReported={onReported ?? (() => {})}
+        onReopen={(request) => {
+          // A Borrow Request sent from the card brings the collector back to it, unless this gallery isn't showing.
+          if (!alive.current.mounted || !alive.current.active) return false;
+          if (routed && request.editionId !== null) {
+            // The address names the card again (the Review closed it), which opens it through the sync effect.
+            route.current.onCardRoute?.(
+              { printingId: request.printingId, editionId: request.editionId },
+              route.current.routeCard ? "replace" : "open"
+            );
+          } else setCard(request);
+          return true;
+        }}
         returnFocus={opener}
       />
     </div>
@@ -1101,7 +1158,8 @@ function CatalogTile({
       variant={variantLabel(edition.descriptor)}
       imageUrl={edition.image_url}
       owned={edition.owned}
-      ownedBadgePosition={adding ? "top-right" : "bottom-right"}
+      ownedBadgePosition="names"
+      labelOwned={adding}
       flag={
         unknown
           ? { text: "?", label: `${FORMAT_NAMES[format]} legality unknown` }
