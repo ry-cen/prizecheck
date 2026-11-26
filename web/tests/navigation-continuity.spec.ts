@@ -101,7 +101,7 @@ const searchOf = (url: string) => new URL(url).searchParams;
 test.describe("a desktop card link", () => {
   test.use({ viewport: DESKTOP });
 
-  test("a desktop Move of the linked card drops card without a notice", async ({
+  test("a desktop Move of the linked card closes it with the unavailable notice, as on dev", async ({
     page,
     collectors,
   }) => {
@@ -132,9 +132,10 @@ test.describe("a desktop card link", () => {
     await expect(tiles(page)).toHaveCount(0);
     await expect.poll(() => searchOf(page.url()).has("card")).toBe(false);
     expect(searchOf(page.url()).get("location")).toBe(from);
+    // The collector's own Move is not told apart from any other change that took the card away.
     await expect(
-      page.getByText("This card is unavailable here", { exact: false })
-    ).toHaveCount(0);
+      page.getByText("This card is unavailable here. Showing your cards.")
+    ).toBeVisible();
   });
 
   test("a desktop deep link to a missing card still says so", async ({

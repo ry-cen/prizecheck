@@ -663,3 +663,40 @@ it("a traversal's provisional heading yields no more after a blur and refocus in
   expect(document.activeElement).toBe(h1);
   stop();
 });
+
+it("a blur and refocus of the fallback in the same task ends its exemption while the next heading loads", async () => {
+  const main = document.createElement("main");
+  document.body.append(main);
+  expect(focusPageFallback(document)).toBe(true);
+  const container = loadingPage();
+  const request = createPageEntryFocus();
+  const stop = restorePageFocus(container, request);
+  main.blur();
+  main.focus();
+  container.innerHTML = "<h1>Misty W</h1>";
+  await flush();
+  expect(request.state).toBe("cancelled");
+  expect(document.activeElement).toBe(main);
+  stop();
+});
+
+it("a window blur keeps the fallback's exemption", async () => {
+  const main = document.createElement("main");
+  document.body.append(main);
+  expect(focusPageFallback(document)).toBe(true);
+  const container = loadingPage();
+  const request = createPageEntryFocus();
+  const stop = restorePageFocus(container, request);
+  // Leaving the window blurs the focused element but keeps it active; coming back focuses it again.
+  main.dispatchEvent(new FocusEvent("blur"));
+  main.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  main.dispatchEvent(new FocusEvent("focus"));
+  main.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  await flush();
+  expect(document.activeElement).toBe(main);
+  container.innerHTML = "<h1>Misty W</h1>";
+  await flush();
+  expect(request.state).toBe("completed");
+  expect(document.activeElement).toBe(container.querySelector("h1"));
+  stop();
+});

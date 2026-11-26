@@ -37,16 +37,16 @@ if (typeof window !== "undefined") {
     },
     true
   );
-  // An explicit blur (focus to the body) ends it too; a window blur keeps the active element, so it does not.
+  // An explicit blur (focus to the body) ends it too, at once: focus given back to it in the same task is a choice
+  // made since, not the fallback's. A window blur keeps the active element, so it does not.
   window.addEventListener(
     "focusout",
     (event) => {
-      const left = event.target as Element;
-      if (left !== fallbackHeld) return;
-      setTimeout(() => {
-        if (fallbackHeld === left && document.activeElement !== left)
-          fallbackHeld = null;
-      }, 0);
+      if (
+        event.target === fallbackHeld &&
+        document.activeElement !== fallbackHeld
+      )
+        fallbackHeld = null;
     },
     true
   );

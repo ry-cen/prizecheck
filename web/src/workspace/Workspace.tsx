@@ -72,8 +72,7 @@ import { useUndoToast } from "./UndoToast";
 import { useDebouncedValue } from "./useDebouncedValue";
 import { useGalleryData } from "./useGalleryData";
 import { PendingMoveNotice } from "./PendingMoveNotice";
-import { useInventoryActions, type Committed } from "./useInventoryActions";
-import { readOwnAction, settleOwnAction, type OwnAction } from "./ownAction";
+import { useInventoryActions } from "./useInventoryActions";
 import { useOwnedSets } from "./useOwnedSets";
 import { useSelection } from "./useSelection";
 import { useStaleCollection } from "./useStaleCollection";
@@ -281,11 +280,6 @@ export function Workspace({
   // to refocus after Cancel.
   const asideAction = useRef(false);
   const asideReturn = useRef<HTMLButtonElement | null>(null);
-  // The card the address names, when the collector's own Move or Inventory Removal takes copies of it: if it then
-  // leaves the listing through that action, the card closes without a notice (ownAction.ts). `ownSettled` asks for
-  // the listing to be checked again once the action has settled.
-  const ownActionCard = useRef<OwnAction | null>(null);
-  const [ownSettled, setOwnSettled] = useState(0);
   const selection = useSelection({
     holdings: gallery.holdings,
     byKey: gallery.byKey,
@@ -313,9 +307,6 @@ export function Workspace({
     active,
   });
   useEffect(() => {
-    // Forget the collector's own action once the address names another card, even while the listing loads.
-    if (ownActionCard.current && route.card !== ownActionCard.current.key)
-      ownActionCard.current = null;
     // Validate only the complete listing for the addressed Location and settled search.
     if (
       !active ||
@@ -328,20 +319,7 @@ export function Workspace({
     const params = new URL(address, window.location.origin).searchParams;
     const hasCopy = params.has("copy");
     const holding = route.card ? gallery.byKey.get(route.card) : undefined;
-    const { next, missing } = readOwnAction(
-      ownActionCard.current,
-      gallery.ownerRevision
-    );
-    ownActionCard.current = next;
     if (params.has("card") && !holding) {
-      // The collector's own action is still out: whether it took the card is known when it settles.
-      if (missing === "defer") return;
-      if (missing === "silent" && !mobile) {
-        // The linked card left the listing through the collector's own Move or Removal: close it without a notice,
-        // as its close button does, so a pushed card entry leaves no extra Back step.
-        onCloseCard(collectionHref(view, query));
-        return;
-      }
       setCardNotice("This card is unavailable here. Showing your cards.");
       onCloseCard(collectionHref(view, query));
     } else if (
@@ -374,8 +352,6 @@ export function Workspace({
     query,
     searchText,
     address,
-    gallery.ownerRevision,
-    ownSettled,
   ]);
   // Browser Back or Forward can hide Collection while an overlay is open (it stays mounted, hidden), which
   // would leave a modal or a scroll lock over the page now shown. Leaving closes them all.
@@ -432,35 +408,8 @@ export function Workspace({
     if (kind === "move") actions.openMove();
     else actions.openRemoval();
   }
-  // The collector's own Move or Removal is about to run on the card the address names. It counts only once it has
-  // settled, and only for a stage it committed that took the card's copies; until then a listing without the card
-  // waits.
-  function noteOwnAction(action: () => Promise<Committed>): void {
-    const entry = route.card ? selection.selected.get(route.card) : undefined;
-    const own: OwnAction | null =
-      !mobile && route.card && entry
-        ? { status: "pending", key: route.card, entry }
-        : null;
-    ownActionCard.current = own;
-    // A run that failed outright committed nothing this marker can count.
-    void action()
-      .catch((): Committed => ({}))
-      .then((committed) => {
-        // A later action, Cancel or another card replaced it: this outcome is not the one the marker waits on.
-        if (!own || ownActionCard.current !== own) return;
-        ownActionCard.current = settleOwnAction(own, committed);
-        setOwnSettled((count) => count + 1);
-      });
-  }
-  function confirmMove(destinationId: string) {
-    noteOwnAction(() => actions.confirmMove(destinationId));
-  }
-  function confirmRemoval() {
-    noteOwnAction(() => actions.confirmRemoval());
-  }
   function cancelInventoryDialog(forced = false) {
     if (actions.busy && !forced) return;
-    ownActionCard.current = null;
     actions.closeDialog(forced);
     const restore = sheetAction.current;
     // Only a sheet or aside action restores a selection or returns focus; a selection-bar dialog has
@@ -1318,7 +1267,7 @@ export function Workspace({
           busy={actions.busy}
           progress={actions.progress}
           error={actions.dialogError}
-          onConfirm={confirmMove}
+          onConfirm={actions.confirmMove}
           onCancel={cancelInventoryDialog}
           returnFocus={sheetAction.current ? sheetActionOpener : undefined}
         />
@@ -1330,7 +1279,7 @@ export function Workspace({
           busy={actions.busy}
           progress={actions.progress}
           error={actions.dialogError}
-          onConfirm={confirmRemoval}
+          onConfirm={actions.confirmRemoval}
           onCancel={cancelInventoryDialog}
           returnFocus={sheetAction.current ? sheetActionOpener : undefined}
         />
