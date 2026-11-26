@@ -139,7 +139,7 @@ Keep Funnel off. `--bg` persists the route through reboots. The example dev URL 
 
 The workflow needs no stored registry credential on the dev host. Each deploy pipes the job's short-lived `GITHUB_TOKEN` (`packages: read` and `contents: read`) over SSH. The host logs in to a temporary Docker config, pulls, and deletes the config.
 
-The packages `prizecheck-api`, `prizecheck-auth`, `prizecheck-web` and `prizecheck-scanner-index` are created private and linked to the repository by the first `images` run. If a deploy fails with `Image pull failed`, open each package on GitHub, go to **Package settings → Manage Actions access**, and give `ry-cen/prizecheck` **Read**. A deploy also pulls the `scanner-index` image, so the card scanner's index job is ready to run; start it by hand with `prizecheck-deploy.sh compose run --rm scanner-index`.
+The packages `prizecheck-api`, `prizecheck-auth`, `prizecheck-web` and `prizecheck-scanner-index` are created private and linked to the repository by the first `images` run. If a deploy fails with `Image pull failed`, open each package on GitHub, go to **Package settings → Manage Actions access**, and give `ry-cen/prizecheck` **Read**. A deploy also pulls the `scanner-index` image, so the card scanner's index job is ready to run; start it by hand with `prizecheck-deploy.sh scanner-index-run`.
 
 Optionally, for manual pulls (deploying a specific older commit by hand), store a persistent read-only login. Use a classic personal access token with only the `read:packages` scope:
 
@@ -381,7 +381,7 @@ Then sign in from a tailnet device:
    bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh sign-in-code
    ```
 
-3. After the first sign-in, bind the owner once. Find the account id:
+3. After the first sign-in, bind the owner once. Find the account id (this works on the `base` dataset; while a clone is active `compose exec` is refused, and a named command for it comes with a later release):
 
    ```bash
    bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh compose exec db psql -U prizecheck -d prizecheck -c 'select id, email from "user";'
@@ -406,7 +406,7 @@ bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh tool /app/scripts/rule_rollout
 It applies the newest rules, finishes any unfinished rollout and prints one line per rule. If a rollout failed, Owner controls → **Rules** shows the error; run the same command again to resume it. Then refresh, open **Owner controls**, and start the full English catalog pull. After the pull, build the scanner's index and import the first prices; the daily refresh keeps both current afterwards through its systemd timer.
 
 ```bash
-bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh compose run --rm scanner-index
+bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh scanner-index-run
 ```
 
 ```bash
@@ -455,6 +455,48 @@ The application logs fixed operational messages, not request URLs, codes or cred
 | Sign-in says the code was sent but none appears  | The address isn't `OWNER_EMAIL`, or the send limits were hit (one per minute, five per day). Check `sign-in-code`                                                                                                                                                           |
 | Browser gets `403 Origin required`               | `PUBLIC_ORIGIN` doesn't exactly match the URL in the address bar (scheme, host and port)                                                                                                                                                                                    |
 
+## Datasets, the closed marker and `clone-recover`
+
+The host script runs every Compose call against one **dataset**: a database and a public store directory that go together. `base` is `prizecheck` and `public`, which is all a host has until a later release adds a way to make others. A clone dataset `cYYYYMMDDtHHMMSS` is `prizecheck_<id>` and `public_<id>`. The script derives `PRIZECHECK_DB` and `PRIZECHECK_PUBLIC_DIR` from the pointer file `state/dataset` and exports them for every call, so the env file may not set either (the script refuses it). Production ignores the pointer and always runs `base`.
+
+`state/dataset` is one line, `<active> <previous> <snapshot>`: two dataset ids (the previous one is `-` when there is none) and a real UTC time such as `2026-01-01T00:00:00Z` (or `-`; `2026-02-30T00:00:00Z` is refused). A missing file means `base - -`. Every field is checked before it reaches a path or a query, and anything else (an extra space or field, a missing newline, an unknown id) is refused by every command that reads the pointer. `check-config`, the pre-deploy `readiness` report and `clone-recover` without a marker never read it. Nothing in this release writes the file; edit it by hand only if you know why.
+
+`state/clone-closed` is the closed marker. A dataset switch will write it before it stops the first container and remove it only when the recorded pair serves again, so a switch that dies halfway leaves dev stopped, never serving a half-switched pair. While the marker exists, no command starts anything on the dataset:
+
+- `tool`, `signup-apply`, `init-store`, `catalog-refresh` and `compose` are refused, and so is the deployed-app probe in `readiness` (which reports it as a warning).
+- `compose` is exempt only when its **first argument** is literally `ps`, `logs`, `config`, `images`, `top` or `version`. Nothing else in the line is read: `compose --profile tools ps`, `compose --profile tools run ...`, `compose -f x.yml up` and `compose exec ...` are admitted like the rest, so the marker refuses them.
+- **Raw `docker` commands bypass all of this.** The script cannot see them; use `compose` through it.
+
+Run `clone-recover` on the dev host to clear a marker:
+
+```bash
+bash $P clone-recover
+```
+
+It takes `deploy.lock`, then `state/dataset.lock` exclusively (waiting 60 seconds). With no marker it does nothing and checks nothing else, whatever `state/dataset` holds (even a malformed pointer) and whether or not the data directories are all there. With one, it reads the pointer, checks the cloned-dataset guard below, stops this Compose project's `web`, `auth` and `api` containers and any one-off container (not the database), confirms with `docker inspect` that none is running, then starts the recorded dataset with the release in `state/current` and runs the same smoke checks as a deploy. It removes the marker only when they pass. If anything fails after it has tried to start the release, it stops and confirms the application again before it exits, so a failed recovery never leaves web running; the marker stays either way. A container that no longer exists counts as stopped; a failed listing, stop or check, or a release that does not come up, keeps the marker and exits non-zero.
+
+A `deploy` or `rollback` with the marker present does not start the recorded pair first. It stops and confirms everything the same way, runs as usual on the recorded dataset, and removes the marker once its own release has passed its checks and is recorded. If it fails, at any point (a release that does not start or pass its checks, a state file that cannot be written), the application is stopped and confirmed stopped again on the way out and the marker stays: the old release is not restarted, because the marker says that pair is not safe to serve. A broken release can therefore always be replaced.
+
+**Admission.** Each admitted command takes `state/dataset.lock` shared (waiting up to 2 minutes), checks the marker, reads the pointer, applies the guard to that dataset and holds the lock until it ends; `catalog-refresh` repeats the checks before each container it starts. `deploy`, `rollback`, `backup`, `init-store` and `signup-apply` take `deploy.lock` first and the dataset lock second; switches and recover take the dataset lock exclusively. A command that was waiting for the lock while a switch ran is checked against what the switch left, not against what it read before waiting.
+
+**The cloned-dataset guard.** Unless the dataset is `base`, a command is refused when `MAIL_MODE` is anything but `file` (unset counts as `file`, the Compose default), when any `MAIL_RELAY_*` key is present in the env file, even empty, or when `SIGNUP_MODE` is not `owner-only`. This keeps a copy of real data from mailing anyone.
+
+Each command runs on one configuration. The script copies the env file once, when it starts, and it and Compose read only that copy, so editing the file while a command runs changes nothing that command does. Every Docker process runs with the environment it was started in cleared of every name the compose files use, every key in the env file and every `COMPOSE_*`, `MAIL_*` and `PRIZECHECK_*` name, and then gets the four names the script sets. The project is the script's `--project-name`, taken from `PRIZECHECK_PROJECT` in the env file (`prizecheck-dev` when absent), and the same name filters the containers `clone-recover` and a marked deploy stop. A value exported in the shell therefore changes neither the guard nor what runs. Raw `docker` and `docker compose` commands are not covered.
+
+`PRIZECHECK_PROJECT`, `PRIZECHECK_DATA_DIR`, `MAIL_MODE`, `PRIZECHECK_WEB_BIND` and `PRIZECHECK_WEB_PORT` take plain values only (letters, digits and `. _ / : -`), so the script and Compose cannot read them differently. A trailing ` # comment` after a value is read the way Compose reads it. In a value that is not single-quoted, Compose reads `$NAME` (a name starts with a letter or underscore) and `${...}` as variable references, so the script refuses them; write `$$` for a literal dollar. To be safe the script also refuses a `$` followed by any non-ASCII or control character, even where Compose would keep it literal; write `$$` there. A `$` followed by a digit, an ASCII punctuation mark or a space, or at the end of the value, is literal and allowed, and so is anything in a comment. Any `COMPOSE_*` key is refused too: the script sets those itself. Before it runs anything, the script checks the model Compose renders: it must name the dataset's database, mount only the dataset's directories under `PRIZECHECK_DATA_DIR`, publish the web port on `PRIZECHECK_WEB_BIND` only and, on a clone, send mail to a file only.
+
+**Passing arguments to Compose.** On the `base` dataset `compose` is passed through as before: it is admitted on its first argument and nothing else is parsed. While a clone is the active dataset, `compose` is refused after admission, because a forwarded option or argument could change which files, env file, project or containers a command uses. The first words `ps`, `logs`, `config`, `images`, `top` and `version` still pass unparsed, since they start no container. The workflows that start or change containers are named commands, each with a fixed argument list the script builds itself, usable on `base` and on a clone, admitted and guarded like `tool`:
+
+- `scanner-index-run` runs the scanner's index job once in the current release.
+- `db-restore <dump>` stops the app, recreates the active dataset's database empty and restores a dump from `backups/` into it (the steps under [Restoring the database](#restoring-the-database)).
+- `stack-down` stops and removes the stack's containers and networks; the data stays.
+
+Raw `docker` and `docker compose` commands are still not covered.
+
+From the first stop of a recover, or of a deploy or rollback that began under the marker, until the marker is confirmed gone, any way of ending the run (a failure, a signal, a marker that cannot be removed or a release state file that cannot be written) stops and confirms the application again, and the marker stays. A run in that window cannot end successfully. A kill that cannot be caught leaves the marker, which keeps every other command refused until `clone-recover` runs.
+
+`backup` and the dump a deploy takes before migrating still dump `prizecheck` and archive `public`, whatever the pointer says.
+
 ## Rolling back
 
 Don't cancel a workflow run while its **Deploy on dev host** step is running. The host script keeps going after the connection drops (its output continues in `state/deploy.log`), but the job then reports nothing about the outcome. Check `status` and `deploy.log` on the dev host instead.
@@ -476,27 +518,17 @@ bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh deploy FULL_40_CHAR_COMMIT "$(
 
 ### Restoring the database
 
+These steps restore the `base` dataset. If `state/dataset` names a clone, read [Datasets, the closed marker and `clone-recover`](#datasets-the-closed-marker-and-clone-recover) first.
+
 Use this when an old release can't run against the new schema, or after data damage. It replaces the dev database with a dump, and anything written after the dump is lost. Run these on the dev host with `P=/srv/prizecheck-dev/bin/prizecheck-deploy.sh`:
 
-1. Stop the app:
+1. Restore the dump taken before the deploy you're undoing (`backups/<time>-pre-<commit>.dump`). The command stops the app, recreates the empty database and restores the dump into it. The dump must be a `.dump` file directly inside `backups/`:
 
    ```bash
-   bash $P compose stop api auth web
+   bash $P db-restore /srv/prizecheck-dev/backups/FILE.dump
    ```
 
-2. Recreate the empty database:
-
-   ```bash
-   bash $P compose exec -T db dropdb -U prizecheck prizecheck && bash $P compose exec -T db createdb -U prizecheck prizecheck
-   ```
-
-3. Restore the dump taken before the deploy you're undoing (`backups/<time>-pre-<commit>.dump`):
-
-   ```bash
-   bash $P compose exec -T db pg_restore -U prizecheck -d prizecheck --no-owner < /srv/prizecheck-dev/backups/FILE.dump
-   ```
-
-4. Start the release that matches that schema: `rollback` if it's the previous release, otherwise the manual `deploy` command above.
+2. Start the release that matches that schema: `rollback` if it's the previous release, otherwise the manual `deploy` command above.
 
 If publications changed after the dump, also restore the matching `public` archive, or follow the [public projection recovery](public-projections.md).
 
@@ -528,7 +560,7 @@ Use a cold copy of the whole install, not a logical backup alone: this preserves
 2. On the old host, run the following as root. Keep the old host stopped for the rest of the migration and afterwards.
 
    ```bash
-   bash "$PRIZECHECK_HOME/bin/prizecheck-deploy.sh" compose down
+   bash "$PRIZECHECK_HOME/bin/prizecheck-deploy.sh" stack-down
    ```
 
 3. Prepare the new host using steps 1–4, but leave schedules and the app stopped. Copy the **whole** old `PRIZECHECK_HOME` with numeric ownership, permissions and hidden files. If `PRIZECHECK_DATA_DIR` is outside that tree, cold-copy that directory too. From a trusted operator workstation, with a separate administrative SSH key and verified host keys:

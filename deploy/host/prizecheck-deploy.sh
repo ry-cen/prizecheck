@@ -36,6 +36,16 @@ BACKUP_DIR="$PRIZECHECK_HOME/backups"
 # Persistent registry login for manual operator pulls; CI uses a throwaway one per deploy.
 PERSISTENT_DOCKER_CONFIG="$PRIZECHECK_HOME/docker-config"
 APP_SERVICES=(api auth web)
+# One configuration per run: snapshot_env_file copies the env file once, and everything below (this script's own checks and
+# every Docker process) reads only that copy. SNAP_SCRUB names the caller's variables that must not reach a Docker process.
+SNAP_DIR=""
+SNAP_ENV_FILE=""
+SNAP_PROJECT=prizecheck-dev
+SNAP_SCRUB=()
+DATA_DIR=""
+WEB_BIND=127.0.0.1
+WEB_PORT=8088
+REGISTRY=ghcr.io/ry-cen
 # Images a deploy pulls: the services above, plus the scanner index job, which is only run by hand (`compose run`) but must
 # be pulled while the deploy holds its registry login.
 PULL_SERVICES=(api auth web scanner-index)
@@ -73,21 +83,58 @@ log() {
 die() { log "ERROR: $*" >&2; exit 1; }
 
 cleanup() {
+  local rc=$?
+  # A marked run (a recover, or a deploy or rollback that began under the closed marker) is armed from its first stop until
+  # clear_marker has confirmed the marker gone, and only clear_marker disarms it. Whatever ends the run while it is armed (a
+  # die, an errexit, a signal, even `exit 0`) stops and confirms the application again and keeps the marker; such a run
+  # cannot end successfully.
+  if [[ "${MARKED_RUN:-0}" == 1 ]]; then
+    [[ "$rc" != 0 ]] || rc=1
+    log "The run ended under the closed marker without clearing it: stopping the application again; the marker stays"
+    stop_and_confirm || log "WARNING: could not confirm that every container has stopped; stop them by hand before anything else"
+  fi
   if [[ -n "$SIGNUP_STAGE" && -d "$SIGNUP_STAGE" ]]; then
     rm -rf -- "$SIGNUP_STAGE"
   fi
   if [[ -n "$TEMP_DOCKER_CONFIG" && -d "$TEMP_DOCKER_CONFIG" ]]; then
     rm -rf -- "$TEMP_DOCKER_CONFIG"
   fi
+  if [[ -n "$SNAP_DIR" && -d "$SNAP_DIR" ]]; then
+    rm -rf -- "$SNAP_DIR"
+  fi
+  exit "$rc"
 }
 trap cleanup EXIT
 
+# Names this script owns. A value the caller exported never reaches a Docker process: compose_raw sets these four itself, from
+# the plain (unexported) variables below. Docker processes are the only readers.
+unset PRIZECHECK_DB PRIZECHECK_PUBLIC_DIR PRIZECHECK_IMAGE_TAG PRIZECHECK_SIGNUP_MODE
+PRIZECHECK_DB=prizecheck
+PRIZECHECK_PUBLIC_DIR=public
+PRIZECHECK_IMAGE_TAG=""
+DATASET_BOUND=""
+
 # --- Configuration ----------------------------------------------------------------------------------------------------
 
-# Reads one KEY=value from the env file without sourcing it (values are never printed).
+# Copies the env file once per run, into a private directory that cleanup removes. Everything after this reads only the copy:
+# the script's own checks, and every Docker process (compose_raw passes it as --env-file), so an edit made while the run is
+# going changes nothing it does. Called by main before any command; a second call does nothing.
+snapshot_env_file() {
+  [[ -z "$SNAP_DIR" ]] || return 0
+  if [[ ! -f "$ENV_FILE" ]]; then
+    SNAP_ENV_FILE=""
+    return 0
+  fi
+  SNAP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/prizecheck-config.XXXXXX")" || die "Could not read $ENV_FILE"
+  SNAP_ENV_FILE="$SNAP_DIR/env"
+  cat -- "$ENV_FILE" > "$SNAP_ENV_FILE" 2>/dev/null || die "Could not read $ENV_FILE"
+}
+
+# Reads one KEY=value from the env snapshot without sourcing it (values are never printed).
 env_value() {
   local line
-  line="$(grep -E "^$1=" "$ENV_FILE" | tail -n 1 || true)"
+  [[ -n "$SNAP_ENV_FILE" ]] || return 0
+  line="$(grep -E "^$1=" "$SNAP_ENV_FILE" | tail -n 1 || true)"
   line="${line#*=}"
   # Compose skips spaces after the `=` before it looks for a quote.
   line="${line#"${line%%[![:space:]]*}"}"
@@ -98,6 +145,10 @@ env_value() {
     line="${BASH_REMATCH[1]}"
   elif [[ "$line" =~ $single ]]; then
     line="${BASH_REMATCH[1]}"
+  elif [[ "$line" != \"* && "$line" != \'* ]]; then
+    # Unquoted: Compose cuts the value at the first " #" and trims trailing whitespace.
+    line="${line%% #*}"
+    line="${line%"${line##*[![:space:]]}"}"
   fi
   printf '%s' "$line"
 }
@@ -140,41 +191,182 @@ check_env_file_syntax() {
         die "$ENV_FILE line $number has a quoted value that does not close on the same line"
       fi
     fi
-  done < "$ENV_FILE"
+  done < "$SNAP_ENV_FILE"
 }
 
-# Defence in depth for both environments: whatever the env file says, the rendered Compose model must publish exactly
-# the web port, on $1 (the checked PRIZECHECK_WEB_BIND; always 127.0.0.1 in production). Every published port needs a
-# host_ip, because Compose binds one without it on all interfaces. Skipped, with a note, where Compose is not installed
-# (the repository's tests, `check-config` off-host).
-check_published_ports() {
-  local expected="$1" config binds published bind count=0
+# Flattens the JSON that `compose config --format json` prints into one `path<TAB>value` line per scalar, with the path's
+# parts joined by "/" (arrays by index), so the checks below read the model's structure instead of grepping its text. A string
+# is kept as written, escapes and all: a value with a backslash in it matches nothing and fails closed.
+flatten_model() {
+  awk '
+    function read_string(   out, ch) {
+      i++; out = ""
+      while (i <= n) {
+        ch = substr(text, i, 1)
+        if (ch == "\\") { out = out substr(text, i, 2); i += 2; continue }
+        if (ch == "\"") { i++; return out }
+        out = out ch; i++
+      }
+      return out
+    }
+    function emit(v,   p, k) {
+      p = ""
+      for (k = 1; k <= d; k++) p = p (k > 1 ? "/" : "") key[k]
+      print p "\t" v
+    }
+    BEGIN { RS = "\001" }
+    {
+      text = $0; n = length(text); i = 1; d = 0
+      while (i <= n) {
+        c = substr(text, i, 1)
+        if (c == " " || c == "\t" || c == "\r" || c == "\n") { i++; continue }
+        if (c == "{") { d++; kind[d] = "o"; state[d] = "k"; key[d] = ""; i++; continue }
+        if (c == "[") { d++; kind[d] = "a"; key[d] = 0; i++; continue }
+        if (c == "}" || c == "]") { d--; i++; continue }
+        if (c == ",") { if (kind[d] == "o") state[d] = "k"; else key[d]++; i++; continue }
+        if (c == ":") { state[d] = "v"; i++; continue }
+        if (c == "\"") {
+          str = read_string()
+          if (kind[d] == "o" && state[d] == "k") { key[d] = str; continue }
+          emit(str); continue
+        }
+        j = i
+        while (j <= n && index(",}] \t\r\n", substr(text, j, 1)) == 0) j++
+        emit(substr(text, i, j - i)); i = j
+      }
+    }'
+}
+
+# model_get PATH prints the value at PATH of the flattened model in $MODEL_FLAT; model_paths REGEX prints the paths matching it.
+model_get() { awk -F '\t' -v want="$1" '$1 == want { print substr($0, length(want) + 2); exit }' <<<"$MODEL_FLAT"; }
+model_has() { awk -F '\t' -v want="$1" '$1 == want { found = 1 } END { exit !found }' <<<"$MODEL_FLAT"; }
+model_paths() { awk -F '\t' -v re="$1" '$1 ~ re { print $1 }' <<<"$MODEL_FLAT"; }
+
+# Defence in depth for both environments: whatever the env file says, the model Compose renders for the bound dataset must
+# publish exactly the web port on $WEB_BIND (always 127.0.0.1 in production; every published port needs a host_ip, because
+# Compose binds one without it on all interfaces), name that dataset's database, mount only the dataset's directories at the
+# container paths they belong at, and, on a clone, send no mail. The model is read structurally. Returns 1 with
+# DATASET_PROBLEM set; never prints a rendered value (DATABASE_URL holds the password). Skipped, with a note, where Compose
+# is not installed (the repository's tests, `check-config` off-host).
+# A clone's rendered mail settings are not file-only: say which env-file setting the guard names when it is the cause, otherwise
+# that Compose rendered something the file does not explain.
+clone_mail_problem() {
+  if dataset_guard_problem "$DATASET_ID"; then
+    DATASET_PROBLEM="Dataset $DATASET_ID holds copied data: Compose renders mail settings that are not file-only; check $ENV_FILE"
+  fi
+}
+
+rendered_model_problem() {
+  local config service path value target source want count published bound db_suffix
   if ! find_compose; then
-    log "Note: Docker Compose not found; published-port check skipped"
+    # A clone holds copied data, so it never starts on an unchecked configuration; a host without Compose can still run check-config.
+    if [[ "$DATASET_ID" != base ]]; then
+      DATASET_PROBLEM="Docker Compose is needed to check the configuration of dataset $DATASET_ID and was not found"; return 1
+    fi
+    log "Note: Docker Compose not found; the rendered-model check is skipped"
     return 0
   fi
-  config="$(PRIZECHECK_IMAGE_TAG=none PRIZECHECK_SIGNUP_MODE=owner-only "${COMPOSE[@]}" "${COMPOSE_ARGS[@]}" config --format json 2>/dev/null)" \
-    || die "Docker Compose cannot render the configuration; check $ENV_FILE"
-  # Port targets are numbers; volume targets are strings, so only the ports are counted.
-  published="$(grep -oE '"target": *[0-9]+' <<<"$config" | wc -l | tr -d ' ')"
-  binds="$(grep -oE '"host_ip": *"[^"]*"' <<<"$config" | sed -E 's/^"host_ip": *"//; s/"$//' || true)"
-  while IFS= read -r bind; do
-    [[ -z "$bind" ]] && continue
-    [[ "$bind" == "$expected" ]] || die "The web port must be published on $expected only (PRIZECHECK_WEB_BIND)"
-    count=$((count + 1))
-  done <<<"$binds"
-  [[ "$count" -ge 1 && "$count" -eq "$published" ]] \
-    || die "The web port must be published on $expected only (PRIZECHECK_WEB_BIND)"
+  if ! config="$(PRIZECHECK_IMAGE_TAG=none compose_raw owner-only -- --profile tools config --format json 2>/dev/null)"; then
+    DATASET_PROBLEM="Docker Compose cannot render the configuration; check $ENV_FILE"; return 1
+  fi
+  MODEL_FLAT="$(flatten_model <<<"$config")"
+  for service in api auth web db tools scanner-index; do
+    if [[ -z "$(model_paths "^services/$service/")" ]]; then
+      DATASET_PROBLEM="Compose rendered no $service service; check $ENV_FILE"; return 1
+    fi
+  done
+  # The web port: every rendered port has a host_ip, and each is the checked bind address.
+  published=0; bound=0
+  for path in $(model_paths '^services/[^/]+/ports/[0-9]+/target$'); do
+    published=$((published + 1))
+    value="$(model_get "${path%/target}/host_ip")"
+    [[ "$value" == "$WEB_BIND" ]] || { DATASET_PROBLEM="The web port must be published on $WEB_BIND only (PRIZECHECK_WEB_BIND)"; return 1; }
+    bound=$((bound + 1))
+  done
+  [[ "$published" -ge 1 && "$published" -eq "$bound" ]] \
+    || { DATASET_PROBLEM="The web port must be published on $WEB_BIND only (PRIZECHECK_WEB_BIND)"; return 1; }
+  # The database: every DATABASE_URL names this dataset's, and the services that connect have one.
+  db_suffix="@db:5432/$PRIZECHECK_DB"
+  for service in api auth tools scanner-index; do
+    model_has "services/$service/environment/DATABASE_URL" \
+      || { DATASET_PROBLEM="Compose renders a database other than dataset $DATASET_ID's; check $ENV_FILE"; return 1; }
+  done
+  for path in $(model_paths '^services/[^/]+/environment/DATABASE_URL$'); do
+    value="$(model_get "$path")"
+    [[ "$value" == *"$db_suffix" ]] \
+      || { DATASET_PROBLEM="Compose renders a database other than dataset $DATASET_ID's; check $ENV_FILE"; return 1; }
+  done
+  # The mounts: each bind source is the one directory its container path belongs to.
+  for path in $(model_paths '^services/[^/]+/volumes/[0-9]+/source$'); do
+    source="$(model_get "$path")"
+    target="$(model_get "${path%/source}/target")"
+    case "$target" in
+      /var/lib/prizecheck/public) want="$DATA_DIR/$PRIZECHECK_PUBLIC_DIR" ;;
+      /var/lib/prizecheck/art) want="$DATA_DIR/art" ;;
+      /var/lib/prizecheck/mail) want="$DATA_DIR/mail" ;;
+      /var/lib/postgresql/data) want="$DATA_DIR/postgres" ;;
+      /run/prizecheck/signup) want="$PRIZECHECK_HOME/signup-active" ;;
+      *) want="" ;;
+    esac
+    [[ -n "$want" && "$source" == "$want" ]] \
+      || { DATASET_PROBLEM="Compose mounts a host path outside PRIZECHECK_DATA_DIR's dataset directories; check $ENV_FILE"; return 1; }
+  done
+  # Every required mount is present exactly once, as a bind with exactly this source and target; another type (a tmpfs, a named
+  # volume) or a missing mount fails. The tools service mounts what the API does; production adds the signup proof to auth.
+  local required=(
+    "api|/var/lib/prizecheck/public|$DATA_DIR/$PRIZECHECK_PUBLIC_DIR" "api|/var/lib/prizecheck/art|$DATA_DIR/art"
+    "auth|/var/lib/prizecheck/mail|$DATA_DIR/mail" "db|/var/lib/postgresql/data|$DATA_DIR/postgres"
+    "tools|/var/lib/prizecheck/art|$DATA_DIR/art" "tools|/var/lib/prizecheck/public|$DATA_DIR/$PRIZECHECK_PUBLIC_DIR")
+  [[ "$ENVIRONMENT" != prod ]] || required+=("auth|/run/prizecheck/signup|$PRIZECHECK_HOME/signup-active")
+  local entry kind
+  for entry in "${required[@]}"; do
+    service="${entry%%|*}"; target="${entry#*|}"; source="${target#*|}"; target="${target%%|*}"; count=0
+    for path in $(model_paths "^services/$service/volumes/[0-9]+/target\$"); do
+      [[ "$(model_get "$path")" == "$target" ]] || continue
+      count=$((count + 1))
+      kind="$(model_get "${path%/target}/type")"
+      [[ "$kind" == bind && "$(model_get "${path%/target}/source")" == "$source" ]] || count=-99
+    done
+    [[ "$count" == 1 ]] \
+      || { DATASET_PROBLEM="Compose does not mount $target of $service as the dataset's directory under PRIZECHECK_DATA_DIR; check $ENV_FILE"; return 1; }
+  done
+  # A clone holds copied data: its mail goes to a file, never to a relay.
+  if [[ "$DATASET_ID" != base ]]; then
+    model_has "services/auth/environment/MAIL_MODE" && [[ "$(model_get "services/auth/environment/MAIL_MODE")" == file ]] \
+      || { clone_mail_problem; return 1; }
+    for path in $(model_paths '^services/[^/]+/environment/MAIL_(RELAY_URL|RELAY_TOKEN|MODE)$'); do
+      value="$(model_get "$path")"
+      case "$path" in
+        */MAIL_MODE) [[ "$value" == file ]] ;;
+        *) [[ -z "$value" ]] ;;
+      esac || { clone_mail_problem; return 1; }
+    done
+  fi
 }
+check_rendered_model() { rendered_model_problem || die "$DATASET_PROBLEM"; }
 
 # Portable between GNU and BSD stat, so the config checks also run in the repository's tests on a Mac.
 file_mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 file_owner() { stat -c '%u' "$1" 2>/dev/null || stat -f '%u' "$1"; }
 
-# Sets ENVIRONMENT (dev unless the env file says prod), the compose files it uses, and the compose arguments.
+# The settings every check and every Docker process uses, read once from the env snapshot and assigned nowhere else: the
+# Compose project (PRIZECHECK_PROJECT, prizecheck-dev when it is absent; never the caller's environment), the data root
+# (PRIZECHECK_DATA_DIR without trailing slashes), the web port and bind, the registry and the operator's signup request. It
+# checks nothing and never dies: check_contract_keys and check_signup_config judge the values.
+snapshot_settings() {
+  SNAP_PROJECT="$(trimmed_value PRIZECHECK_PROJECT)"; SNAP_PROJECT="${SNAP_PROJECT:-prizecheck-dev}"
+  DATA_DIR="$(env_value PRIZECHECK_DATA_DIR)"
+  while [[ "$DATA_DIR" == */ ]]; do DATA_DIR="${DATA_DIR%/}"; done
+  WEB_PORT="$(env_value PRIZECHECK_WEB_PORT)"; WEB_PORT="${WEB_PORT:-8088}"
+  WEB_BIND="$(env_value PRIZECHECK_WEB_BIND)"; WEB_BIND="${WEB_BIND:-127.0.0.1}"
+  REGISTRY="$(env_value PRIZECHECK_REGISTRY)"; REGISTRY="${REGISTRY:-ghcr.io/ry-cen}"
+  SIGNUP_CONFIG="$(trimmed_value SIGNUP_MODE)"; SIGNUP_CONFIG="${SIGNUP_CONFIG:-owner-only}"
+}
+
+# Sets ENVIRONMENT (dev unless the env file says prod), the compose files it uses, the settings above and the compose arguments.
 read_environment() {
   ENVIRONMENT=dev
-  if [[ -f "$ENV_FILE" ]]; then
+  if [[ -n "$SNAP_ENV_FILE" ]]; then
     ENVIRONMENT="$(env_value PRIZECHECK_ENVIRONMENT)"; ENVIRONMENT="${ENVIRONMENT:-dev}"
   fi
   case "$ENVIRONMENT" in
@@ -186,7 +378,19 @@ read_environment() {
       GUIDE="docs/deployment-oracle.md" ;;
     *) die "PRIZECHECK_ENVIRONMENT must be dev or prod" ;;
   esac
-  COMPOSE_ARGS=(--project-directory "$PRIZECHECK_HOME" --env-file "$ENV_FILE")
+  snapshot_settings
+  # One configuration for every Docker process. Compose reads the caller's environment ahead of the env file, so each Docker
+  # process runs with every name that could reach it removed: every name the compose files interpolate, every key of the env
+  # snapshot and every exported COMPOSE_*, MAIL_* or PRIZECHECK_* name. Compose is then pinned to the snapshot and the project.
+  SNAP_SCRUB=()
+  local name
+  for name in $( { [[ -z "$SNAP_ENV_FILE" ]] || grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$SNAP_ENV_FILE" | sed 's/=$//'
+                   grep -ohE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "${COMPOSE_FILES[@]}" 2>/dev/null | sed -E 's/^\$\{?//'
+                   compgen -e | grep -E '^(COMPOSE_|MAIL_|PRIZECHECK_)'
+                 } 2>/dev/null | sort -u || true ); do
+    SNAP_SCRUB+=(-u "$name")
+  done
+  COMPOSE_ARGS=(--project-directory "$PRIZECHECK_HOME" --env-file "${SNAP_ENV_FILE:-/dev/null}" --project-name "$SNAP_PROJECT")
   local file
   for file in "${COMPOSE_FILES[@]}"; do
     COMPOSE_ARGS+=(-f "$file")
@@ -253,10 +457,9 @@ check_production_env() {
 # SIGNUP_MODE in the env file is the operator's request (owner-only unless it says public). Compose never reads it: the
 # script computes PRIZECHECK_SIGNUP_MODE for each release (resolve_signup_mode), so the env file may not set that.
 check_signup_config() {
-  if grep -qE '^PRIZECHECK_SIGNUP_MODE=' "$ENV_FILE"; then
+  if grep -qE '^PRIZECHECK_SIGNUP_MODE=' "$SNAP_ENV_FILE"; then
     die "PRIZECHECK_SIGNUP_MODE is computed by the deploy script; remove it from $ENV_FILE (the key to set is SIGNUP_MODE)"
   fi
-  SIGNUP_CONFIG="$(trimmed_value SIGNUP_MODE)"; SIGNUP_CONFIG="${SIGNUP_CONFIG:-owner-only}"
   case "$SIGNUP_CONFIG" in
     owner-only) ;;
     public) [[ "$ENVIRONMENT" == prod ]] || die "SIGNUP_MODE=public is for production only; this environment stays owner-only" ;;
@@ -264,15 +467,67 @@ check_signup_config() {
   esac
 }
 
-# Every check on the env file and the host's files. The only docker use is the published-port check, which is skipped
-# where Compose is not installed, so `check-config` runs anywhere.
+# The settings that decide what runs take plain values only, so this script and Compose cannot read them differently: no `$`,
+# whitespace, quote, `#` or backslash. Names the key, never the value.
+# True when the value holds a $ that Compose might read as a variable reference: followed by an ASCII letter, `_`, `{` or any
+# byte above 127. The match runs bytewise (C locale), so every non-ASCII byte counts.
+dollar_reference_in() {
+  local LC_ALL=C
+  [[ "$1" =~ \$(\{|_|[^0-9[:punct:][:space:]]) ]]
+}
+
+check_contract_keys() {
+  local key value plain='^[A-Za-z0-9._/:-]*$'
+  for key in PRIZECHECK_PROJECT PRIZECHECK_DATA_DIR MAIL_MODE PRIZECHECK_WEB_BIND PRIZECHECK_WEB_PORT; do
+    value="$(env_value "$key")"
+    [[ "$value" =~ $plain ]] || die "$key in $ENV_FILE must be a plain value (letters, digits and . _ / : - only)"
+  done
+  [[ "$SNAP_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "PRIZECHECK_PROJECT in $ENV_FILE must be lowercase letters, digits, - and _"
+  if [[ -n "$DATA_DIR" ]]; then
+    [[ "$DATA_DIR" =~ ^(/[A-Za-z0-9._-]+)+$ && "/$DATA_DIR/" != */./* && "/$DATA_DIR/" != */../* ]] \
+      || die "PRIZECHECK_DATA_DIR in $ENV_FILE must be an absolute path with no . or .. part"
+  fi
+  # Compose expands $VAR and ${VAR} in every value that is not single-quoted, from the caller's environment before the file's
+  # own keys. A comment (a whole line, or after the value) is not part of the value, and $$ is Compose's literal dollar; a $
+  # followed by anything but a letter, an underscore or a brace is literal too.
+  local line key double='^"([^"\\]*)"'
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    case "$value" in
+      \'*) continue ;;
+      \"*) if [[ "$value" =~ $double ]]; then value="${BASH_REMATCH[1]}"; fi ;;
+      *) value="${value%% #*}" ;;
+    esac
+    value="${value//\$\$/}"
+    # What is left is refused where a $ is followed by a letter, an underscore, a brace or any non-ASCII byte (Compose reads some
+    # non-ASCII letters as names); a $ before an ASCII digit, punctuation or space, or at the end, is literal.
+    if dollar_reference_in "$value"; then
+      die "$key in $ENV_FILE contains a variable reference that Compose would expand; write \$\$ for a literal dollar or put the value in single quotes"
+    fi
+  done < "$SNAP_ENV_FILE"
+  # The deploy script sets Compose's own variables; one in the file would be read by Compose and by nothing here.
+  if grep -qE '^COMPOSE_[A-Za-z0-9_]*=' "$SNAP_ENV_FILE"; then
+    die "COMPOSE_* settings are set by the deploy script; remove them from $ENV_FILE"
+  fi
+}
+
+# Every check on the env file and the host's files. The only docker use is the rendered-model check, which is skipped where
+# Compose is not installed, so `check-config` runs anywhere. It never reads state/dataset: the pointer is read under the locks.
 validate_config() {
   [[ -f "$ENV_FILE" ]] || die "Missing $ENV_FILE (copy deploy/host/prizecheck-<dev|prod>.env.example)"
   if [[ "$(file_mode "$ENV_FILE")" != "600" ]]; then
     die "$ENV_FILE must be mode 600"
   fi
+  [[ -n "$SNAP_ENV_FILE" ]] || die "Could not read $ENV_FILE"
   check_env_file_syntax
+  if grep -qE '^(PRIZECHECK_DB|PRIZECHECK_PUBLIC_DIR)=' "$SNAP_ENV_FILE"; then
+    die "PRIZECHECK_DB and PRIZECHECK_PUBLIC_DIR are chosen by the deploy script (state/dataset); remove them from $ENV_FILE"
+  fi
   read_environment
+  check_contract_keys
   local file
   for file in "${COMPOSE_FILES[@]}"; do
     [[ -f "$file" ]] || die "Missing $file"
@@ -289,9 +544,6 @@ validate_config() {
     [[ "$value" != replace-with-* && "${#value}" -ge 32 ]] \
       || die "$key in $ENV_FILE is a placeholder or shorter than 32 characters"
   done
-  DATA_DIR="$(env_value PRIZECHECK_DATA_DIR)"
-  WEB_PORT="$(env_value PRIZECHECK_WEB_PORT)"; WEB_PORT="${WEB_PORT:-8088}"
-  WEB_BIND="$(env_value PRIZECHECK_WEB_BIND)"; WEB_BIND="${WEB_BIND:-127.0.0.1}"
   if [[ "$ENVIRONMENT" == prod ]]; then
     # Docker-published ports bypass the host firewall, so only loopback keeps the app behind Caddy.
     [[ "$WEB_BIND" == 127.0.0.1 ]] \
@@ -307,8 +559,8 @@ validate_config() {
   if [[ "$ENVIRONMENT" == prod ]]; then
     check_production_env
   fi
-  check_published_ports "$WEB_BIND"
-  REGISTRY="$(env_value PRIZECHECK_REGISTRY)"; REGISTRY="${REGISTRY:-ghcr.io/ry-cen}"
+  # This renders the base pair; the dataset the pointer names is rendered again when it is bound, under the locks.
+  check_rendered_model
   [[ -d "$DATA_DIR" ]] || die "Data directory $DATA_DIR is missing (storage not mounted?)"
   local sub
   for sub in postgres public mail art; do
@@ -322,6 +574,44 @@ load_config() {
   compose_cmd
 }
 
+# The two launch points for Docker. Every Docker and Compose process this script starts goes through one of them (and
+# find_compose, compose_version for version probes), under the scrub list: no name the caller exported that Compose or the
+# compose files could read reaches the process. compose_raw then sets the four names this script owns from its own variables.
+# compose_raw MODE [--docker-config DIR] [--timeout SECS] -- ARGS...
+compose_raw() {
+  local mode="$1" pre_env=() pre_cmd=()
+  shift
+  while [[ "${1:-}" != -- ]]; do
+    case "${1:-}" in
+      --docker-config) pre_env+=("DOCKER_CONFIG=$2"); shift 2 ;;
+      --timeout) pre_cmd+=(timeout "$2"); shift 2 ;;
+      *) die "compose_raw: unknown option" ;;
+    esac
+  done
+  shift
+  env ${SNAP_SCRUB[@]+"${SNAP_SCRUB[@]}"} PRIZECHECK_DB="$PRIZECHECK_DB" PRIZECHECK_PUBLIC_DIR="$PRIZECHECK_PUBLIC_DIR" \
+    PRIZECHECK_IMAGE_TAG="${PRIZECHECK_IMAGE_TAG:-}" PRIZECHECK_SIGNUP_MODE="$mode" ${pre_env[@]+"${pre_env[@]}"} \
+    ${pre_cmd[@]+"${pre_cmd[@]}"} "${COMPOSE[@]}" "${COMPOSE_ARGS[@]}" "$@"
+}
+
+# run_docker [--docker-config DIR] -- ARGS...   Every other docker process (logs in, lists, stops, inspects, prunes).
+run_docker() {
+  local pre_env=()
+  while [[ "${1:-}" != -- ]]; do
+    case "${1:-}" in
+      --docker-config) pre_env+=("DOCKER_CONFIG=$2"); shift 2 ;;
+      *) die "run_docker: unknown option" ;;
+    esac
+  done
+  shift
+  env ${SNAP_SCRUB[@]+"${SNAP_SCRUB[@]}"} ${pre_env[@]+"${pre_env[@]}"} docker "$@"
+}
+
+# The Compose version, for the setup log and the readiness report.
+compose_version() {
+  env ${SNAP_SCRUB[@]+"${SNAP_SCRUB[@]}"} "${COMPOSE[@]}" version --short
+}
+
 # Every Compose call passes PRIZECHECK_SIGNUP_MODE explicitly: public only for the release resolve_signup_mode has just
 # approved (the tag in effect), owner-only for everything else. Nothing here runs the readiness check, so a call made
 # inside $(...) cannot lose its result or pollute captured output.
@@ -330,7 +620,7 @@ compose() {
   if [[ -n "$SIGNUP_RESOLVED_FOR" && "$SIGNUP_RESOLVED_FOR" == "${PRIZECHECK_IMAGE_TAG:-}" ]]; then
     mode="$EFFECTIVE_SIGNUP_MODE"
   fi
-  PRIZECHECK_SIGNUP_MODE="$mode" "${COMPOSE[@]}" "${COMPOSE_ARGS[@]}" "$@"
+  compose_raw "$mode" -- "$@"
 }
 
 # --- Signup readiness -------------------------------------------------------------------------------------------------
@@ -425,8 +715,8 @@ signup_proof_problem() {
     rm -rf -- "$SIGNUP_STAGE"; SIGNUP_STAGE=""; PROOF_PROBLEM="cannot stage the readiness proof"; return 1
   fi
   js="$(signup_check_js)"
-  if command -v timeout >/dev/null 2>&1; then prefix=(timeout 120); fi
-  out="$(PRIZECHECK_IMAGE_TAG="$commit" PRIZECHECK_SIGNUP_MODE=public ${prefix[@]+"${prefix[@]}"} "${COMPOSE[@]}" "${COMPOSE_ARGS[@]}" \
+  if command -v timeout >/dev/null 2>&1; then prefix=(--timeout 120); fi
+  out="$(PRIZECHECK_IMAGE_TAG="$commit" compose_raw public ${prefix[@]+"${prefix[@]}"} -- \
     run --rm --no-deps -T -v "$SIGNUP_STAGE:/run/prizecheck/candidate:ro" -e SIGNUP_READINESS_FILE=/run/prizecheck/candidate/readiness.json \
     auth node -e "$js" </dev/null 2>&1)" || status=$?
   line="$(grep '^SIGNUP_CHECK ' <<<"$out" | tail -n 1 || true)"
@@ -525,9 +815,28 @@ commit_signup_carry() {
 
 read_state() { [[ -f "$STATE_DIR/$1" ]] && cat "$STATE_DIR/$1" || true; }
 
+# Replaces the file DEST with CONTENT (and a newline): written to a temporary file next to it, synced, renamed over it, then
+# the directory is synced. Returns 0 only when the exact path DEST is a regular file, not a symlink, holding exactly the new
+# content: mv would move the temporary file into a directory at DEST instead of replacing it, and says nothing. Whatever
+# stands at DEST in that case stays as it was, and no temporary file is left.
+replace_file() {
+  local dest="$1" content="$2" dir tmp
+  dir="$(dirname -- "$dest")"
+  if [[ -L "$dest" ]] || { [[ -e "$dest" ]] && [[ ! -f "$dest" ]]; }; then
+    log "$dest is not a regular file; refusing to replace it"; return 1
+  fi
+  tmp="$(mktemp "$dir/.${dest##*/}.XXXXXX")" || { log "Could not create a temporary file in $dir"; return 1; }
+  if ! printf '%s\n' "$content" > "$tmp" || ! sync "$tmp" || ! mv -f -- "$tmp" "$dest"; then
+    rm -f -- "$tmp"; log "Could not replace $dest"; return 1
+  fi
+  if [[ -L "$dest" || ! -f "$dest" || "$(cat -- "$dest")" != "$content" ]]; then
+    rm -f -- "$tmp" "$dest/${tmp##*/}" 2>/dev/null || true; log "Could not replace $dest"; return 1
+  fi
+  sync "$dir" || { log "Could not sync $dir"; return 1; }
+}
+
 write_state() {
-  printf '%s\n' "$2" > "$STATE_DIR/$1.tmp"
-  mv -f "$STATE_DIR/$1.tmp" "$STATE_DIR/$1"
+  replace_file "$STATE_DIR/$1" "$2" || die "Could not record state/$1"
 }
 
 take_lock() {
@@ -536,6 +845,215 @@ take_lock() {
 }
 
 valid_commit() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
+
+# --- Datasets (dev only) ---------------------------------------------------------------------------------------------
+#
+# A dataset is a pair: one database and one public store directory. `base` is `prizecheck` and `public`; a clone
+# `cYYYYMMDDtHHMMSS` is `prizecheck_<id>` and `public_<id>`. On the dev host state/dataset names the active one; on production
+# the file is ignored and every call gets `base`. The script sets PRIZECHECK_DB and PRIZECHECK_PUBLIC_DIR for every
+# Compose call (as plain variables that compose_raw passes on; compose.deploy.yml defaults them to the base pair, and the env
+# file may not set either).
+#
+# state/clone-closed exists from before a switch stops the first container until the recorded pair serves again.
+# state/dataset.lock keeps commands and switches apart: admitted commands hold it shared until they end, a switch holds it
+# exclusively. Lock order is deploy.lock (fd 9), then dataset.lock (fd 7). Raw `docker` commands bypass all of it.
+DATASET_FILE="$STATE_DIR/dataset"
+CLOSED_MARKER="$STATE_DIR/clone-closed"
+DATASET_LOCK="$STATE_DIR/dataset.lock"
+DATASET_SHARED_WAIT=120
+DATASET_EXCLUSIVE_WAIT=60
+DATASET_LOCK_HELD=""
+DATASET_ID=base
+DATASET_PREVIOUS=-
+DATASET_SNAPSHOT=-
+DATASET_PROBLEM=""
+DATASET_ID_PATTERN='(base|c[0-9]{8}t[0-9]{6})'
+DATASET_TIME_PATTERN='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
+# Set by cmd_deploy and cmd_rollback when they began with the closed marker present.
+MARKED_RUN=0
+HUP_IGNORED=0
+
+valid_dataset_id() { [[ "$1" =~ ^${DATASET_ID_PATTERN}$ ]]; }
+
+# True for a real UTC time written YYYY-MM-DDTHH:MM:SSZ: a month 1-12, a day the month has (leap years included), an hour below 24,
+# a minute and a second below 60.
+valid_utc_time() {
+  local time="$1" year month day hour minute second max
+  [[ "$time" =~ ^${DATASET_TIME_PATTERN}$ ]] || return 1
+  year=$((10#${time:0:4})); month=$((10#${time:5:2})); day=$((10#${time:8:2}))
+  hour=$((10#${time:11:2})); minute=$((10#${time:14:2})); second=$((10#${time:17:2}))
+  (( month >= 1 && month <= 12 && hour < 24 && minute < 60 && second < 60 )) || return 1
+  case "$month" in
+    4|6|9|11) max=30 ;;
+    2) if (( year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) )); then max=29; else max=28; fi ;;
+    *) max=31 ;;
+  esac
+  (( day >= 1 && day <= max ))
+}
+
+# Sets DATASET_ID, DATASET_PREVIOUS and DATASET_SNAPSHOT from state/dataset: one line "<active> <previous|-> <time|->",
+# nothing else, not even an extra space or a missing newline. An absent file is `base - -`; production never reads it.
+# Returns 1 with DATASET_PROBLEM set when the file is malformed.
+read_dataset_problem() {
+  DATASET_ID=base; DATASET_PREVIOUS=-; DATASET_SNAPSHOT=-
+  [[ "$ENVIRONMENT" == dev ]] || return 0
+  if [[ ! -e "$DATASET_FILE" && ! -L "$DATASET_FILE" ]]; then
+    return 0
+  fi
+  local line="" active previous snapshot copy
+  local pattern="^${DATASET_ID_PATTERN} (${DATASET_ID_PATTERN}|-) (${DATASET_TIME_PATTERN}|-)\$"
+  if [[ -L "$DATASET_FILE" || ! -f "$DATASET_FILE" ]]; then
+    DATASET_PROBLEM="$DATASET_FILE must be a regular file"; return 1
+  fi
+  # The file is opened once: everything below checks this copy, so a writer cannot change it between two reads.
+  copy="$(mktemp "${TMPDIR:-/tmp}/prizecheck-dataset.XXXXXX")" || { DATASET_PROBLEM="Could not read $DATASET_FILE"; return 1; }
+  if ! cat -- "$DATASET_FILE" > "$copy" 2>/dev/null; then
+    rm -f -- "$copy"; DATASET_PROBLEM="Could not read $DATASET_FILE"; return 1
+  fi
+  IFS= read -r line < "$copy" || true
+  if [[ ! "$line" =~ $pattern ]]; then
+    rm -f -- "$copy"; DATASET_PROBLEM="$DATASET_FILE is malformed (expected: <active> <previous|-> <snapshot time|->)"; return 1
+  fi
+  read -r active previous snapshot <<<"$line"
+  # Exactly this line and its newline: no further bytes, no NUL, no second line.
+  if ! printf '%s %s %s\n' "$active" "$previous" "$snapshot" | cmp -s - "$copy"; then
+    rm -f -- "$copy"; DATASET_PROBLEM="$DATASET_FILE is malformed (expected one line and nothing else)"; return 1
+  fi
+  rm -f -- "$copy"
+  if [[ "$snapshot" != - ]] && ! valid_utc_time "$snapshot"; then
+    DATASET_PROBLEM="$DATASET_FILE is malformed (the snapshot time is not a real UTC time)"; return 1
+  fi
+  DATASET_ID="$active"
+  # The previous id and the snapshot time are read by the clone commands of a later slice.
+  # shellcheck disable=SC2034
+  DATASET_PREVIOUS="$previous"
+  # shellcheck disable=SC2034
+  DATASET_SNAPSHOT="$snapshot"
+}
+
+# Binds the dataset the pointer names, once per run: sets the database and store directory every Compose call uses (base on
+# production, whatever the pointer or the caller's environment say), checks the clone's store directory, then checks the
+# rendered model against that pair. Called under the locks (or, for the exempt compose subcommands, with none). Returns 1 with
+# DATASET_PROBLEM set. A later reading that names another dataset is refused: one run serves one dataset.
+bind_dataset_problem() {
+  if [[ "$ENVIRONMENT" != dev ]]; then
+    DATASET_ID=base; PRIZECHECK_DB=prizecheck; PRIZECHECK_PUBLIC_DIR=public; DATASET_BOUND=base
+    return 0
+  fi
+  read_dataset_problem || return 1
+  if [[ "$DATASET_ID" == base ]]; then
+    PRIZECHECK_DB=prizecheck; PRIZECHECK_PUBLIC_DIR=public
+  else
+    PRIZECHECK_DB="prizecheck_$DATASET_ID"; PRIZECHECK_PUBLIC_DIR="public_$DATASET_ID"
+  fi
+  # (Base's own store is checked with the other directories by validate_config.)
+  if [[ "$DATASET_ID" != base && ! -d "$DATA_DIR/$PRIZECHECK_PUBLIC_DIR" ]]; then
+    DATASET_PROBLEM="Missing $DATA_DIR/$PRIZECHECK_PUBLIC_DIR, the public store of dataset $DATASET_ID"; return 1
+  fi
+  if [[ -n "$DATASET_BOUND" && "$DATASET_BOUND" != "$DATASET_ID" ]]; then
+    DATASET_PROBLEM="state/dataset changed during this command"; return 1
+  fi
+  DATASET_BOUND="$DATASET_ID"
+  rendered_model_problem
+}
+
+# Re-reads the pointer while the locks are held: it must still name the dataset this run bound.
+dataset_unchanged_problem() {
+  [[ "$ENVIRONMENT" == dev ]] || return 0
+  read_dataset_problem || return 1
+  if [[ "$DATASET_ID" != "$DATASET_BOUND" ]]; then
+    DATASET_PROBLEM="state/dataset changed during this command"; return 1
+  fi
+}
+
+# Replaces state/dataset with `<active> <previous> <snapshot>` (see replace_file). All three fields change together. No command
+# sets the pointer yet; a clone switch and a clone rollback will.
+write_dataset() {
+  local active="$1" previous="$2" snapshot="$3"
+  valid_dataset_id "$active" || die "Refusing to write a malformed dataset id"
+  [[ "$previous" == - ]] || valid_dataset_id "$previous" || die "Refusing to write a malformed previous dataset id"
+  [[ "$snapshot" == - ]] || valid_utc_time "$snapshot" || die "Refusing to write a malformed snapshot time"
+  replace_file "$DATASET_FILE" "$active $previous $snapshot" || die "Could not replace $DATASET_FILE"
+}
+
+marker_present() { [[ -e "$CLOSED_MARKER" || -L "$CLOSED_MARKER" ]]; }
+
+# The cloned-dataset guard. Unless the dataset is `base`, refuse when MAIL_MODE is not file (an absent or empty one is file:
+# that is compose.deploy.yml's default), when any MAIL_RELAY_* key is present at all, or when the requested signup mode is not
+# owner-only. Evaluated by the caller after it holds the dataset lock, against the dataset it has just read; never in
+# load_config. Returns 1 with DATASET_PROBLEM set; messages name keys, never values.
+dataset_guard_problem() {
+  local id="${1:-$DATASET_ID}" mail_mode
+  valid_dataset_id "$id" || { DATASET_PROBLEM="Refusing a malformed dataset id"; return 1; }
+  [[ "$id" != base ]] || return 0
+  mail_mode="$(trimmed_value MAIL_MODE)"
+  if [[ -n "$mail_mode" && "$mail_mode" != file ]]; then
+    DATASET_PROBLEM="Dataset $id holds copied data: MAIL_MODE must be file (or unset) so nothing is mailed"; return 1
+  fi
+  if grep -qE '^MAIL_RELAY_[A-Za-z0-9_]*=' "$SNAP_ENV_FILE"; then
+    DATASET_PROBLEM="Dataset $id holds copied data: no MAIL_RELAY_* key may be set in $ENV_FILE"; return 1
+  fi
+  if [[ "$SIGNUP_CONFIG" != owner-only ]]; then
+    DATASET_PROBLEM="Dataset $id holds copied data: signup must be owner-only"; return 1
+  fi
+}
+dataset_guard() { dataset_guard_problem "$@" || die "$DATASET_PROBLEM"; }
+
+# Takes dataset.lock shared (fd 7) and keeps it until the command ends. Dev only; taken once.
+dataset_lock_shared_problem() {
+  [[ "$ENVIRONMENT" == dev ]] || return 0
+  [[ -z "$DATASET_LOCK_HELD" ]] || return 0
+  exec 7>"$DATASET_LOCK" || { DATASET_PROBLEM="Could not open $DATASET_LOCK"; return 1; }
+  if ! flock -s -w "$DATASET_SHARED_WAIT" 7; then
+    DATASET_PROBLEM="A dataset switch holds $DATASET_LOCK; try again when it has finished"; return 1
+  fi
+  DATASET_LOCK_HELD=shared
+}
+
+# Takes dataset.lock exclusively (switch, rollback, recover): waits 60 s, then gives up. Dev only.
+dataset_lock_exclusive() {
+  [[ "$ENVIRONMENT" == dev ]] || return 0
+  [[ -z "$DATASET_LOCK_HELD" ]] || die "dataset.lock is already held by this command"
+  exec 7>"$DATASET_LOCK" || die "Could not open $DATASET_LOCK"
+  flock -x -w "$DATASET_EXCLUSIVE_WAIT" 7 || die "Another command holds $DATASET_LOCK; gave up after ${DATASET_EXCLUSIVE_WAIT}s"
+  DATASET_LOCK_HELD=exclusive
+}
+
+# The closed marker refuses everything but a deploy, a rollback and clone-recover.
+marker_problem() {
+  [[ "$ENVIRONMENT" == dev ]] || return 0
+  if marker_present; then
+    DATASET_PROBLEM="A dataset switch did not finish (state/clone-closed exists); run clone-recover, or deploy a release, before anything else"
+    return 1
+  fi
+}
+
+# Admission (dev only): the lock shared first; then no closed marker; then the pointer, read and bound now; then the guard
+# against that dataset. Returns 1 with DATASET_PROBLEM set.
+admission_problem() {
+  [[ "$ENVIRONMENT" == dev ]] || return 0
+  dataset_lock_shared_problem || return 1
+  marker_problem || return 1
+  bind_dataset_problem || return 1
+  dataset_guard_problem "$DATASET_ID"
+}
+admit() { admission_problem || die "$DATASET_PROBLEM"; }
+# For a command that already holds the lock and is about to start another container: the marker is still absent and the
+# pointer still names the dataset this run bound.
+admit_recheck() {
+  { marker_problem && dataset_unchanged_problem; } || die "$DATASET_PROBLEM"
+}
+# For a command that has just bound the dataset under both locks (take_dataset_after_deploy_lock).
+admit_after_bind() {
+  { marker_problem && dataset_guard_problem "$DATASET_ID"; } || die "$DATASET_PROBLEM"
+}
+
+# Takes the dataset lock shared after deploy.lock, then reads the pointer: the order every command that takes deploy.lock
+# follows. The reading taken here is the one that counts.
+take_dataset_after_deploy_lock() {
+  dataset_lock_shared_problem || die "$DATASET_PROBLEM"
+  bind_dataset_problem || die "$DATASET_PROBLEM"
+}
 
 bundle_digest() {
   read_environment
@@ -657,7 +1175,7 @@ registry_login_from_stdin() {
     TEMP_DOCKER_CONFIG="$(mktemp -d)"
     PULL_DOCKER_CONFIG="$TEMP_DOCKER_CONFIG"
     link_cli_plugins "$TEMP_DOCKER_CONFIG"
-    printf '%s' "$token" | DOCKER_CONFIG="$TEMP_DOCKER_CONFIG" docker login ghcr.io -u "$user" --password-stdin >/dev/null \
+    printf '%s' "$token" | run_docker --docker-config "$TEMP_DOCKER_CONFIG" -- login ghcr.io -u "$user" --password-stdin >/dev/null \
       || die "GHCR login failed"
   elif [[ -f "$PERSISTENT_DOCKER_CONFIG/config.json" ]]; then
     PULL_DOCKER_CONFIG="$PERSISTENT_DOCKER_CONFIG"
@@ -674,7 +1192,7 @@ link_cli_plugins() {
 
 pull_images() {
   if [[ -n "$PULL_DOCKER_CONFIG" ]]; then
-    DOCKER_CONFIG="$PULL_DOCKER_CONFIG" PRIZECHECK_SIGNUP_MODE=owner-only "${COMPOSE[@]}" "${COMPOSE_ARGS[@]}" pull --quiet "${PULL_SERVICES[@]}"
+    compose_raw owner-only --docker-config "$PULL_DOCKER_CONFIG" -- pull --quiet "${PULL_SERVICES[@]}"
   else
     compose pull --quiet "${PULL_SERVICES[@]}"
   fi
@@ -727,7 +1245,7 @@ prune_backups() {
 }
 
 store_initialized() {
-  [[ -f "$DATA_DIR/public/current.json" && -f "$DATA_DIR/public/records/current.json" ]]
+  [[ -f "$DATA_DIR/$PRIZECHECK_PUBLIC_DIR/current.json" && -f "$DATA_DIR/$PRIZECHECK_PUBLIC_DIR/records/current.json" ]]
 }
 
 # --- Health -------------------------------------------------------------------------------------------------------------
@@ -786,7 +1304,7 @@ PY
   compose exec -T api python -c 'import app.games.pokemon.catalog.catalog, app.catalog_import, app.games.pokemon.prices.price_import, app.games.pokemon.catalog.rule_rollout' \
     || { log "Smoke: API background-job modules fail to import"; return 1; }
   for service in "${APP_SERVICES[@]}"; do
-    image="$(docker inspect --format '{{.Config.Image}}' "$(compose ps -q "$service")" 2>/dev/null || true)"
+    image="$(run_docker -- inspect --format '{{.Config.Image}}' "$(compose ps -q "$service")" 2>/dev/null || true)"
     [[ "$image" == *":$commit" ]] || { log "Smoke: $service runs '$image', expected tag $commit"; return 1; }
   done
 }
@@ -797,23 +1315,21 @@ PY
 # new schema. The interrupted run is reconciled as failed by the next dispatch and counts toward the check's pause.
 CATALOG_REFRESH_LABEL="prizecheck.job=catalog-refresh"
 stop_catalog_refresh_jobs() {
-  local project ids filter=(--filter "label=$CATALOG_REFRESH_LABEL") stop_ids=()
-  project="$(trimmed_value PRIZECHECK_PROJECT)"
-  [[ -z "$project" ]] || filter+=(--filter "label=com.docker.compose.project=$project")
-  if ! ids="$(docker ps -q "${filter[@]}" 2>/dev/null </dev/null)"; then
-    log "Warning: could not list catalog refresh containers (docker ps failed); any running refresh is not stopped"
+  local ids filter=(--filter "label=$CATALOG_REFRESH_LABEL" --filter "label=com.docker.compose.project=$SNAP_PROJECT") stop_ids=()
+  if ! ids="$(run_docker -- ps -q "${filter[@]}" 2>/dev/null </dev/null)"; then
+    log "Warning: could not list catalog refresh containers (listing them failed); any running refresh is not stopped"
     return 0
   fi
   [[ -n "$ids" ]] || return 0
   read -r -a stop_ids <<<"$(tr '\n' ' ' <<<"$ids")"
   log "Stopping catalog refresh containers before the release changes: ${stop_ids[*]}"
-  docker stop "${stop_ids[@]}" >/dev/null || log "Warning: could not stop every catalog refresh container"
+  run_docker -- stop "${stop_ids[@]}" >/dev/null || log "Warning: could not stop every catalog refresh container"
 }
 
 # Starts the application services on a release and checks them. Does not touch state files.
 start_release() {
   local commit="$1"
-  export PRIZECHECK_IMAGE_TAG="$commit"
+  PRIZECHECK_IMAGE_TAG="$commit"
   resolve_signup_mode
   compose up -d --wait --wait-timeout 240 --remove-orphans "${APP_SERVICES[@]}" || { log "Services did not become healthy"; return 1; }
   # Other releases' published proofs are needed only until the new gateway is up.
@@ -837,20 +1353,118 @@ restore_release() {
   fi
 }
 
+# Stops every container of this Compose project that serves or uses a dataset (web, auth, api and one-off containers; not the
+# database) and confirms with `docker inspect` that none is running. A container that no longer exists counts as stopped;
+# a failed listing, a failed stop, or an inspect that cannot show a container gone or stopped is a failure. Returns 1 with
+# the reason logged; never dies, so its caller decides what a failure costs.
+stop_and_confirm() {
+  local project="$SNAP_PROJECT" listing id service oneoff ids=() out rc
+  if ! listing="$(run_docker -- ps --filter "label=com.docker.compose.project=$project" \
+    --format '{{.ID}} {{.Label "com.docker.compose.service"}} {{.Label "com.docker.compose.oneoff"}}' 2>/dev/null </dev/null)"; then
+    log "Could not list the containers of project $project"; return 1
+  fi
+  while read -r id service oneoff; do
+    [[ -n "$id" ]] || continue
+    case "$service" in
+      web|auth|api) ids+=("$id") ;;
+      *) [[ "$oneoff" == True ]] && ids+=("$id") ;;
+    esac
+  done <<<"$listing"
+  if (( ${#ids[@]} )); then
+    log "Stopping ${#ids[@]} container(s) before the dataset can change"
+    run_docker -- stop "${ids[@]}" >/dev/null </dev/null || { log "Could not stop every container"; return 1; }
+  fi
+  for id in ${ids[@]+"${ids[@]}"}; do
+    rc=0
+    out="$(run_docker -- inspect --format '{{.State.Running}}' "$id" 2>&1 </dev/null)" || rc=$?
+    if [[ "$rc" == 0 && "$out" == false ]]; then
+      continue
+    elif [[ "$rc" != 0 && "$out" == *"No such"* ]]; then
+      continue
+    fi
+    log "Could not confirm that container $id has stopped"; return 1
+  done
+}
+
+# HUP is ignored for the whole run under --ssh-gate (a dropped session must not end a deploy); TERM and INT are default.
+restore_signal_traps() {
+  trap - TERM INT
+  if [[ "${HUP_IGNORED:-0}" == 1 ]]; then trap '' HUP; else trap - HUP; fi
+}
+
+# Removes the closed marker, which only a release that has passed its checks may do, and disarms the cleanup only once the
+# marker is confirmed gone: if it cannot be removed the run dies armed, and cleanup stops the application again.
+clear_marker() {
+  # Removing the marker and disarming are one step: a signal that arrived between them would stop a healthy application that no
+  # longer has a marker. The signals are held off for the step (and discarded, as the run is about to finish anyway).
+  trap '' TERM INT HUP
+  rm -f -- "$CLOSED_MARKER" 2>/dev/null || true
+  if marker_present; then
+    restore_signal_traps
+    die "Could not remove $CLOSED_MARKER; the application is stopped again and the marker stays"
+  fi
+  MARKED_RUN=0
+  restore_signal_traps
+  log "Removed the closed marker: the recorded dataset serves again"
+}
+
+# With the closed marker present: stops everything, then starts the pair state/dataset names with the release in
+# state/current, and removes the marker only when that release passes its checks. Without the marker it does nothing. The
+# caller holds deploy.lock and dataset.lock exclusively and has bound the dataset. A failure keeps the marker.
+recover_dataset() {
+  if ! marker_present; then
+    log "No closed marker; nothing to recover"
+    return 0
+  fi
+  log "Recovering: the closed marker is present (recorded dataset: $DATASET_ID)"
+  dataset_guard "$DATASET_ID"
+  # From here until clear_marker has confirmed the marker gone, any exit stops and confirms the application again (cleanup)
+  # and keeps the marker.
+  MARKED_RUN=1
+  stop_and_confirm || die "Could not stop and confirm every container; the closed marker stays"
+  restore_release "$(read_state current)" || die "The recorded dataset $DATASET_ID did not start; the closed marker stays"
+  clear_marker
+}
+
+# A deploy or rollback that began with the marker present must not serve a pair the marker calls unsafe, so when it fails
+# it leaves the application stopped instead of restarting the previous release.
+restore_unless_marked() {
+  if [[ "$MARKED_RUN" == 1 ]]; then
+    log "The closed marker stays and the application stays stopped; the previous release is not restarted"
+    compose stop "${APP_SERVICES[@]}" || true
+    return 0
+  fi
+  restore_release "$1"
+}
+
 prune_images() {
   local keep_current keep_previous ref
   keep_current="$(read_state current)"; keep_previous="$(read_state previous)"
-  docker image ls --format '{{.Repository}}:{{.Tag}}' \
+  run_docker -- image ls --format '{{.Repository}}:{{.Tag}}' \
     | grep -E "^$REGISTRY/prizecheck-(api|auth|web):[0-9a-f]{40}$" \
     | while IFS= read -r ref; do
         case "$ref" in
           *":$keep_current"|*":$keep_previous") ;;
-          *) docker image rm "$ref" >/dev/null 2>&1 || true ;;
+          *) run_docker -- image rm "$ref" >/dev/null 2>&1 || true ;;
         esac
       done
 }
 
 # --- Commands -----------------------------------------------------------------------------------------------------------
+
+# A deploy or rollback that finds the closed marker does not start the recorded pair first: it stops and confirms everything
+# as recover does, runs as usual on the recorded dataset, and removes the marker once its own release has passed its
+# checks and is recorded.
+begin_marked_run() {
+  if [[ "$ENVIRONMENT" == dev ]] && marker_present; then
+    MARKED_RUN=1
+    log "The closed marker is present: stopping everything before this release starts"
+    stop_and_confirm || die "Could not stop and confirm every container; the closed marker stays"
+  fi
+}
+finish_marked_run() {
+  [[ "$MARKED_RUN" != 1 ]] || clear_marker
+}
 
 cmd_deploy() {
   local commit="${1:-}" expected_bundle="${2:-}"
@@ -864,10 +1478,13 @@ cmd_deploy() {
   local unit_problem
   unit_problem="$(host_units_problem)" || log "WARNING: $unit_problem"
   take_lock
+  take_dataset_after_deploy_lock
+  dataset_guard "$DATASET_ID"
+  begin_marked_run
   registry_login_from_stdin
   local current; current="$(read_state current)"
   log "Deploying $commit (current: ${current:-none})"
-  export PRIZECHECK_IMAGE_TAG="$commit"
+  PRIZECHECK_IMAGE_TAG="$commit"
 
   pull_images || die "Image pull failed"
   stop_catalog_refresh_jobs
@@ -882,8 +1499,8 @@ cmd_deploy() {
   # Only a brand-new installation (empty database, empty store, nothing deployed) gets a fresh public store.
   local fresh_store=0
   if ! store_initialized; then
-    if [[ -n "$current" || "$existing" == schema || -n "$(ls -A "$DATA_DIR/public")" ]]; then
-      die "Public projection store at $DATA_DIR/public is missing or incomplete on an existing install; restore it (docs/public-projections.md). If this is a first install whose store initialization failed, run '$SCRIPT_PATH init-store $commit' on the host. Not deploying."
+    if [[ -n "$current" || "$existing" == schema || -n "$(ls -A "$DATA_DIR/$PRIZECHECK_PUBLIC_DIR")" ]]; then
+      die "Public projection store at $DATA_DIR/$PRIZECHECK_PUBLIC_DIR is missing or incomplete on an existing install; restore it (docs/public-projections.md). If this is a first install whose store initialization failed, run '$SCRIPT_PATH init-store $commit' on the host. Not deploying."
     fi
     fresh_store=1
   fi
@@ -898,7 +1515,7 @@ cmd_deploy() {
     if ! compose run --rm --no-deps -T tools /app/scripts/migrate.py; then
       # scripts/migrate.py applies the whole pending batch in one transaction, so nothing from this run was committed.
       log "Migration failed; no migration from this run was committed"
-      restore_release "$current" || true
+      restore_unless_marked "$current" || true
       die "Deployment of $commit failed during migration"
     fi
   else
@@ -918,14 +1535,15 @@ cmd_deploy() {
     if [[ -n "$current" && "$current" != "$commit" ]] && ! restore_rules "$commit" "$current"; then
       log "WARNING: restoring $current's catalog rules failed; Printings may show no_active_rule until the next release applies its rules"
     fi
-    restore_release "$current" || true
+    restore_unless_marked "$current" || true
     die "Deployment of $commit failed; see the log above"
   fi
 
   if [[ "$current" != "$commit" ]]; then
-    [[ -n "$current" ]] && write_state previous "$current"
+    if [[ -n "$current" ]]; then write_state previous "$current"; fi
     write_state current "$commit"
   fi
+  finish_marked_run
   commit_signup_carry "$commit"
   log "Deployed $commit"
   # Bookkeeping after the release is recorded must not turn a successful deploy into a failed job.
@@ -955,6 +1573,9 @@ restore_rules() {
 cmd_rollback() {
   load_config
   take_lock
+  take_dataset_after_deploy_lock
+  dataset_guard "$DATASET_ID"
+  begin_marked_run
   local current previous
   current="$(read_state current)"; previous="$(read_state previous)"
   [[ -n "$previous" ]] || die "No previous release recorded"
@@ -963,17 +1584,18 @@ cmd_rollback() {
   # Restore the catalog rules the previous release knows, with the current release's tool.
   if [[ -n "$current" ]]; then
     if ! restore_rules "$current" "$previous"; then
-      restore_release "$current" || true
+      restore_unless_marked "$current" || true
       die "Rollback to $previous refused: restoring its catalog rules failed; $current was restarted"
     fi
   fi
   if ! start_release "$previous"; then
     compose logs --no-color --tail 50 "${APP_SERVICES[@]}" >&2 || true
-    [[ -n "$current" ]] && restore_release "$current" || true
+    [[ -n "$current" ]] && restore_unless_marked "$current" || true
     die "Rollback to $previous failed"
   fi
   write_state current "$previous"
-  [[ -n "$current" ]] && write_state previous "$current"
+  if [[ -n "$current" ]]; then write_state previous "$current"; fi
+  finish_marked_run
   commit_signup_carry "$previous"
   log "Rolled back to $previous"
   printf '%s rollback %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$previous" >> "$STATE_DIR/history.log" || true
@@ -983,7 +1605,7 @@ cmd_status() {
   load_config
   printf 'current:  %s\nprevious: %s\n' "$(read_state current)" "$(read_state previous)"
   local current; current="$(read_state current)"
-  export PRIZECHECK_IMAGE_TAG="${current:-none}"
+  PRIZECHECK_IMAGE_TAG="${current:-none}"
   compose ps --format 'table {{.Service}}\t{{.Image}}\t{{.Status}}'
   # What the running gateway was started with, not a fresh judgement (signup-apply applies a changed proof).
   local running
@@ -995,7 +1617,7 @@ cmd_setup() {
   [[ -f "$ENV_FILE" ]] || die "Create $ENV_FILE first (deploy/host/prizecheck-<dev|prod>.env.example)"
   chmod 600 "$ENV_FILE"
   read_environment
-  DATA_DIR="$(env_value PRIZECHECK_DATA_DIR)"
+  check_contract_keys
   [[ -n "$DATA_DIR" ]] || die "Set PRIZECHECK_DATA_DIR in $ENV_FILE"
   mkdir -p "$DATA_DIR"/{postgres,public,mail,art} "$STATE_DIR" "$BACKUP_DIR"
   chown "$API_UID:$API_UID" "$DATA_DIR/public" "$DATA_DIR/art"
@@ -1007,7 +1629,7 @@ cmd_setup() {
   chmod 755 "$SIGNUP_DIR" "$SNAPSHOT_DIR"
   # A missing Compose is reported by the readiness report below instead of stopping the rest of the setup.
   if find_compose; then
-    log "Compose: $("${COMPOSE[@]}" version --short)"
+    log "Compose: $(compose_version)"
   else
     log "Docker Compose v2 not found; the readiness report below names the next step"
   fi
@@ -1019,13 +1641,15 @@ cmd_setup() {
 cmd_backup() {
   load_config
   take_lock
+  # Dumps stay specific to the base pair (prizecheck and public) until clone datasets are handled with their own commands.
+  take_dataset_after_deploy_lock
   local current; current="$(read_state current)"
   # The nightly timer starts before the first release (setup installs it), when there is no database to dump.
   if [[ -z "$current" ]]; then
     log "Nothing deployed yet; skipping the backup"
     return 0
   fi
-  export PRIZECHECK_IMAGE_TAG="$current"
+  PRIZECHECK_IMAGE_TAG="$current"
   # A deployed host without a running database is a problem: fail, so the timer unit shows failed.
   if [[ -z "$(compose ps -q db 2>/dev/null </dev/null || true)" ]]; then
     die "No database container is running although release $current is deployed; no backup was made (start the stack, or roll back, then run backup again)"
@@ -1046,9 +1670,11 @@ cmd_init_store() {
   valid_commit "$commit" || die "init-store requires the full commit whose images are on this host"
   load_config
   take_lock
+  take_dataset_after_deploy_lock
+  admit_after_bind
   [[ -z "$(read_state current)" ]] || die "A release has been deployed; restore the store instead (docs/public-projections.md)"
-  [[ -z "$(ls -A "$DATA_DIR/public")" ]] || die "$DATA_DIR/public is not empty; inspect it before initializing"
-  export PRIZECHECK_IMAGE_TAG="$commit"
+  [[ -z "$(ls -A "$DATA_DIR/$PRIZECHECK_PUBLIC_DIR")" ]] || die "$DATA_DIR/$PRIZECHECK_PUBLIC_DIR is not empty; inspect it before initializing"
+  PRIZECHECK_IMAGE_TAG="$commit"
   compose run --rm --no-deps -T tools /app/scripts/init_public_projection.py || die "Public store initialization failed"
   log "Public store initialized; re-run the deploy"
 }
@@ -1118,7 +1744,7 @@ captured_error() {
 }
 
 readiness_docker() {
-  local compose_version
+  local version
   if command -v docker >/dev/null 2>&1; then
     readiness_ok "Docker is installed"
   elif [[ "$ENVIRONMENT" == prod ]]; then
@@ -1128,8 +1754,8 @@ readiness_docker() {
     readiness_missing "Docker is not installed" "enable Docker in the Unraid settings ($GUIDE, step 1)"
   fi
   if find_compose; then
-    compose_version="$("${COMPOSE[@]}" version --short 2>/dev/null || true)"
-    readiness_ok "Docker Compose${compose_version:+ $compose_version}"
+    version="$(compose_version 2>/dev/null || true)"
+    readiness_ok "Docker Compose${version:+ $version}"
   elif [[ "$ENVIRONMENT" == prod ]]; then
     readiness_missing "Docker Compose v2 is not installed" "sudo apt install -y docker-compose-plugin ($GUIDE, step 3)"
   else
@@ -1210,12 +1836,20 @@ readiness_network() {
 
 # After a deploy: the app's own state, read through the tools image. It never fails the report.
 readiness_deployed() {
-  local current="$1" rc=0 signup
-  signup="$(trimmed_value SIGNUP_MODE)"; signup="${signup:-owner-only}"
-  export PRIZECHECK_IMAGE_TAG="$current"
+  local current="$1" rc=0
+  PRIZECHECK_IMAGE_TAG="$current"
   printf '\nAfter the first deploy (release %s)\n' "${current:0:12}"
+  # The env checks ran in a subshell, so nothing they set survived: read the settings again, in this shell, from the
+  # snapshot (the data root, the project, the signup request, the scrub list the probe's container runs under).
+  read_environment
+  # The probe starts a container on the dataset, so it is admitted like any other (the pointer is read here, and only here);
+  # a refusal is a warning, not a failure.
+  if ! admission_problem; then
+    readiness_warning "Could not read the app's state: $DATASET_PROBLEM" "$(readiness_sudo)bash $SCRIPT_PATH status"
+    return 0
+  fi
   compose run --rm --no-deps -T -l prizecheck.job=readiness \
-    -e "READINESS_SIGNUP_MODE=$signup" -e "READINESS_SCRIPT=$(readiness_sudo)bash $SCRIPT_PATH" -e "READINESS_GUIDE=$GUIDE" \
+    -e "READINESS_SIGNUP_MODE=$SIGNUP_CONFIG" -e "READINESS_SCRIPT=$(readiness_sudo)bash $SCRIPT_PATH" -e "READINESS_GUIDE=$GUIDE" \
     tools -m app.host_readiness </dev/null || rc=$?
   if [[ "$rc" != 0 ]]; then
     readiness_warning "Could not read the app's state (the readiness job exited $rc)" "$(readiness_sudo)bash $SCRIPT_PATH status"
@@ -1258,9 +1892,11 @@ cmd_readiness() {
 cmd_signup_apply() {
   load_config
   take_lock
+  take_dataset_after_deploy_lock
+  admit_after_bind
   local current; current="$(read_state current)"
   [[ -n "$current" ]] || die "Nothing deployed yet"
-  export PRIZECHECK_IMAGE_TAG="$current"
+  PRIZECHECK_IMAGE_TAG="$current"
   SIGNUP_RESOLVED_FOR=""
   local before after running
   before="$(cat "$SNAPSHOT_DIR/$current.json" 2>/dev/null || true)"
@@ -1279,9 +1915,10 @@ cmd_signup_apply() {
 
 cmd_tool() {
   load_config
+  admit
   local current; current="$(read_state current)"
   [[ -n "$current" ]] || die "Nothing deployed yet"
-  export PRIZECHECK_IMAGE_TAG="$current"
+  PRIZECHECK_IMAGE_TAG="$current"
   compose run --rm --no-deps tools "$@"
 }
 
@@ -1318,16 +1955,20 @@ cmd_catalog_refresh() {
     log "A deployment holds $STATE_DIR/deploy.lock; skipping this catalog refresh"
     return 0
   fi
+  # Admission (dev only): holds dataset.lock shared until the refresh ends, and refuses while a switch has left its marker.
+  admit
   local current; current="$(read_state current)"
   if [[ -z "$current" ]]; then
     log "Nothing deployed yet; skipping the catalog refresh"
     return 0
   fi
-  export PRIZECHECK_IMAGE_TAG="$current"
+  PRIZECHECK_IMAGE_TAG="$current"
 
   local failed=0 price_rc=0 check_rc=0 check_out="" check_id="" index_rc=0 record_rc=0 run_index=1
   local id_line='^catalog_check_id=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 
+  # `admit` above looked at the marker, the pointer and the guard just before the first container; every later container is
+  # preceded by a fresh look (admit_recheck).
   # The daily price import runs first; whatever it returns, the check and the index still run. Exit 0 (imported, unchanged, or
   # another run holds its lock) changes nothing; every other status fails the refresh at the end.
   compose run --rm --no-deps -T -l "$CATALOG_REFRESH_LABEL" tools /app/scripts/price_import_job.py </dev/null || price_rc=$?
@@ -1357,7 +1998,8 @@ cmd_catalog_refresh() {
     log "Nothing deployed yet; skipping the catalog refresh"
     return 0
   fi
-  export PRIZECHECK_IMAGE_TAG="$current"
+  PRIZECHECK_IMAGE_TAG="$current"
+  admit_recheck
 
   # stdout is exactly one line, catalog_check_id=<uuid>; the check logs to stderr, which passes through to this log.
   check_out="$(compose run --rm --no-deps -T -l "$CATALOG_REFRESH_LABEL" tools -m app.catalog_refresh </dev/null)" || check_rc=$?
@@ -1389,6 +2031,7 @@ cmd_catalog_refresh() {
     failed=1; run_index=0
   fi
   if [[ "$run_index" == 1 ]]; then
+    admit_recheck
     compose run --rm --no-deps -T -l "$CATALOG_REFRESH_LABEL" scanner-index </dev/null || index_rc=$?
     if [[ "$index_rc" != 0 ]]; then
       log "The scanner index job exited with status $index_rc (1 database, 2 systemic failure, 3 another run holds its lock)"
@@ -1399,6 +2042,7 @@ cmd_catalog_refresh() {
         log "A deployment holds $STATE_DIR/deploy.lock; not recording the scanner index status on check $check_id"
         failed=1
       else
+        admit_recheck
         compose run --rm --no-deps -T -l "$CATALOG_REFRESH_LABEL" tools -m app.catalog_refresh --record-index "$check_id" "$index_rc" </dev/null || record_rc=$?
         if [[ "$record_rc" != 0 ]]; then
           log "Could not record the scanner index status on check $check_id (exit $record_rc)"
@@ -1415,16 +2059,34 @@ cmd_catalog_refresh() {
   log "Catalog refresh finished"
 }
 
+# `compose <args>`: the stack's Compose with the script's pinned files, env file and project. It is admitted on the first word
+# only, nothing else is parsed. While a clone is the active dataset it is refused, except for the read-only first words (which
+# start no container): a forwarded option or argument could change what runs in ways this script cannot check, so a clone's
+# container-changing workflows are the named commands below, each with an argv the script builds itself.
 cmd_compose() {
   load_config
-  local current running; current="$(read_state current)"
-  export PRIZECHECK_IMAGE_TAG="${current:-none}"
+  case "${1:-}" in
+    ps|logs|config|images|top|version) bind_dataset_problem || die "$DATASET_PROBLEM" ;;
+    *)
+      admit
+      if [[ "$ENVIRONMENT" == dev && "$DATASET_ID" != base ]]; then
+        die "compose is not available while dataset $DATASET_ID is active; use scanner-index-run, db-restore or stack-down (ps, logs, config, images, top and version still work as the first word)"
+      fi ;;
+  esac
+  # The subcommand for the signup check: the first word that is not an option (or a --profile name).
+  local sub="" skip=0 arg current running
+  for arg in "$@"; do
+    if [[ "$skip" == 1 ]]; then skip=0; continue; fi
+    case "$arg" in
+      --profile) skip=1 ;;
+      -*) ;;
+      *) sub="$arg"; break ;;
+    esac
+  done
+  current="$(read_state current)"
+  PRIZECHECK_IMAGE_TAG="${current:-none}"
   # Only `up` and `create` can start the gateway, so only they re-check the proof. Anything else passes the mode the
   # gateway is running now (owner-only if unknown) and prints nothing extra.
-  local sub="" arg
-  for arg in "$@"; do
-    if [[ "$arg" != -* ]]; then sub="$arg"; break; fi
-  done
   case "$sub" in
     up|create) resolve_signup_mode ;;
     *)
@@ -1437,6 +2099,75 @@ cmd_compose() {
       fi ;;
   esac
   compose "$@"
+}
+
+# The named commands: the workflows the dev guide used to run through `compose`. Each admits like any container-starting
+# command, builds its own argv (no Compose option or argument comes from the caller) and works on base and on a clone.
+
+# Runs the scanner's fingerprint index job once in the current release.
+cmd_scanner_index_run() {
+  [[ $# -eq 0 ]] || die "scanner-index-run takes no arguments"
+  load_config
+  admit
+  local current; current="$(read_state current)"
+  [[ -n "$current" ]] || die "Nothing deployed yet"
+  PRIZECHECK_IMAGE_TAG="$current"
+  compose run --rm scanner-index
+}
+
+# Stops and removes the stack's containers and networks (the data stays).
+cmd_stack_down() {
+  [[ $# -eq 0 ]] || die "stack-down takes no arguments"
+  load_config
+  admit
+  local current; current="$(read_state current)"
+  PRIZECHECK_IMAGE_TAG="${current:-none}"
+  compose down
+}
+
+# Replaces the active dataset's database with a dump from $BACKUP_DIR: stops the application, recreates the database empty,
+# restores the dump. The caller starts the matching release afterwards (rollback or deploy). The only operand is the dump,
+# which must be a regular file named *.dump directly inside $BACKUP_DIR; it is never part of an argv.
+cmd_db_restore() {
+  [[ $# -eq 1 ]] || die "db-restore takes one argument: a dump file in $BACKUP_DIR"
+  local dump="$1" dump_dir backup_dir
+  load_config
+  take_lock
+  take_dataset_after_deploy_lock
+  admit_after_bind
+  [[ "$dump" =~ ^/[A-Za-z0-9._/-]+\.dump$ && "$dump" != *..* && -f "$dump" && ! -L "$dump" && -r "$dump" ]] \
+    && dump_dir="$(cd -- "$(dirname -- "$dump")" && pwd -P)" && backup_dir="$(cd -- "$BACKUP_DIR" && pwd -P)" \
+    && [[ "$dump_dir" == "$backup_dir" ]] \
+    || die "db-restore needs a readable regular file named *.dump directly inside $BACKUP_DIR"
+  local current; current="$(read_state current)"
+  PRIZECHECK_IMAGE_TAG="${current:-none}"
+  log "Restoring $dump into the database of dataset $DATASET_ID"
+  compose stop "${APP_SERVICES[@]}" || die "Could not stop the application"
+  compose exec -T db dropdb -U prizecheck "$PRIZECHECK_DB" </dev/null || die "Could not drop the database"
+  compose exec -T db createdb -U prizecheck "$PRIZECHECK_DB" </dev/null || die "Could not create the database"
+  compose exec -T db pg_restore -U prizecheck -d "$PRIZECHECK_DB" --no-owner < "$dump" || die "pg_restore failed; the database may be partly restored"
+  log "Restored. The application is stopped: start the release that matches this schema (rollback, or deploy)"
+}
+
+# Dev only. With the closed marker present, stops everything, starts the dataset state/dataset names with the release in
+# state/current, and removes the marker once that passes (see recover_dataset); without it, does nothing, before it reads the
+# pointer or checks anything else. It needs no STAGING_CLONE setting.
+cmd_clone_recover() {
+  read_environment
+  [[ "$ENVIRONMENT" == dev ]] || die "clone-recover is for the dev host only"
+  if [[ ! -d "$STATE_DIR" ]]; then
+    log "No closed marker; nothing to recover"
+    return 0
+  fi
+  take_lock
+  dataset_lock_exclusive
+  if ! marker_present; then
+    log "No closed marker; nothing to recover"
+    return 0
+  fi
+  load_config
+  bind_dataset_problem || die "$DATASET_PROBLEM"
+  recover_dataset
 }
 
 usage() {
@@ -1453,7 +2184,11 @@ Usage: $SCRIPT_PATH <command>
   signup-apply                     Re-check the signup readiness proof and restart the gateway on the result
   tool <script> [args]             Run a Python script in the current API image, e.g. tool /app/scripts/bind_owner.py <id>
   catalog-refresh                  Import the TCGCSV prices, check TCGdex for catalog changes (pulling if any), then run the scanner index job
-  compose <args>                   Run docker compose for this stack, e.g. compose logs -f api
+  compose <args>                   Run docker compose for this stack, e.g. compose logs -f api (base dataset; on a clone only ps, logs, config, images, top, version)
+  scanner-index-run                Run the scanner fingerprint index job once in the current release
+  db-restore <dump>                Replace the active database with a dump from the backups directory (stops the application)
+  stack-down                       Stop and remove the stack's containers and networks
+  clone-recover                    Dev only: if a dataset switch left state/clone-closed, restart the recorded dataset
   check-config                     Validate the env file and host files (no containers are touched)
   bundle-digest                    Print the digest CI must send for the installed host files
 EOF
@@ -1462,6 +2197,7 @@ EOF
 ssh_gate() {
   # A dropped SSH session (cancelled job) must not kill a deploy between stopping the app and restarting it.
   trap '' HUP PIPE
+  HUP_IGNORED=1
   # tee -p keeps writing the log file after the SSH side goes away, so the script's own output never breaks.
   mkdir -p "$STATE_DIR"
   if [[ -f "$STATE_DIR/deploy.log" && "$(stat -c %s "$STATE_DIR/deploy.log")" -gt 5000000 ]]; then
@@ -1486,6 +2222,7 @@ ssh_gate() {
 }
 
 main() {
+  snapshot_env_file
   local command="${1:-help}"
   shift || true
   case "$command" in
@@ -1501,6 +2238,10 @@ main() {
     tool) cmd_tool "$@" ;;
     catalog-refresh) cmd_catalog_refresh ;;
     compose) cmd_compose "$@" ;;
+    scanner-index-run) cmd_scanner_index_run "$@" ;;
+    db-restore) cmd_db_restore "$@" ;;
+    stack-down) cmd_stack_down "$@" ;;
+    clone-recover) cmd_clone_recover ;;
     check-config) cmd_check_config ;;
     readiness) cmd_readiness ;;
     bundle-digest) bundle_digest ;;

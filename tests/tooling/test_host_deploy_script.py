@@ -3,6 +3,9 @@ against a scratch PRIZECHECK_HOME. Docker is absent or faked (the published-port
 NODE_ENV=production, or what would expose the web port; a dev file keeps passing as it did. Each case checks the exit code
 and a stable substring of the message (which names a key, never a value)."""
 import hashlib
+import signal
+import shlex
+import re
 import json
 from pathlib import Path
 import os
@@ -11,6 +14,7 @@ import subprocess
 import stat
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,16 +57,84 @@ PROOF = {
     'recoveryVerified': True, 'privacyVerified': True, 'capacityVerified': True, 'providerSignInVerified': ['google'],
     'evidence': 'dated acceptance notes',
 }
+# The model a fake `docker compose config --format json` prints: the same shape Compose renders for compose.deploy.yml (and, with a
+# second -f, compose.prod.yml), computed the way Compose computes it. The env file is parsed as Compose parses it (a quoted pair's
+# inner text, otherwise cut at " #" and right-trimmed) and the process environment beats it. FAKE_RENDER_DATA_DIR, FAKE_RENDER_DB and
+# FAKE_RENDER_MAIL_MODE override a rendered value (a Compose that read the file differently); FAKE_RENDER_PORTS is a JSON list of
+# host_ip values (null: no host_ip) for the web port.
+RENDER = r'''
+def render_model(args, env):
+    envfile, files, profiles, pdir, name, i = None, [], [], '/home/x', 'p', 0
+    while i < len(args):
+        if args[i] == '--env-file': envfile = args[i + 1]; i += 2
+        elif args[i] == '-f': files.append(args[i + 1]); i += 2
+        elif args[i] == '--profile': profiles.append(args[i + 1]); i += 2
+        elif args[i] == '--project-directory': pdir = args[i + 1]; i += 2
+        elif args[i] == '--project-name': name = args[i + 1]; i += 2
+        else: i += 1
+    values = {}
+    if envfile and os.path.exists(envfile):
+        for line in open(envfile).read().splitlines():
+            if '=' not in line or line.lstrip().startswith('#'):
+                continue
+            key, value = line.split('=', 1)
+            value = value.lstrip()
+            if len(value) > 1 and value[0] in ('"', "'") and value.count(value[0]) >= 2:
+                value = value[1:value.index(value[0], 1)]
+            else:
+                value = value.split(' #')[0].rstrip()
+            values[key] = value
+    def get(key, default=''):
+        if env.get(key):
+            return env[key]
+        return values.get(key) or default
+    data = env.get('FAKE_RENDER_DATA_DIR') or get('PRIZECHECK_DATA_DIR', '/srv/data')
+    db = env.get('FAKE_RENDER_DB') or get('PRIZECHECK_DB', 'prizecheck')
+    public = get('PRIZECHECK_PUBLIC_DIR', 'public')
+    mail = env.get('FAKE_RENDER_MAIL_MODE') or get('MAIL_MODE', 'http' if len(files) > 1 else 'file')
+    url = 'postgresql://prizecheck:' + get('POSTGRES_PASSWORD', 'x') + '@db:5432/' + db
+    def bind(source, target):
+        return {'type': 'bind', 'source': source, 'target': target, 'bind': {'create_host_path': True}}
+    auth_volumes = [bind(data + '/mail', '/var/lib/prizecheck/mail')]
+    if len(files) > 1:
+        auth_volumes.append(bind(pdir + '/signup-active', '/run/prizecheck/signup'))
+    hosts = json.loads(env['FAKE_RENDER_PORTS']) if env.get('FAKE_RENDER_PORTS') else [get('PRIZECHECK_WEB_BIND', '127.0.0.1')]
+    ports = [dict(({'host_ip': h} if h else {}), mode='ingress', target=8080, published=str(int(get('PRIZECHECK_WEB_PORT', '8088')) + n),
+                  protocol='tcp') for n, h in enumerate(hosts)]
+    services = {
+        'api': {'environment': {'DATABASE_URL': url}, 'volumes': [bind(data + '/' + public, '/var/lib/prizecheck/public'),
+                                                                   bind(data + ('/mail' if env.get('FAKE_RENDER_SWAP') else '/art'),
+                                                                        '/var/lib/prizecheck/art')]},
+        'auth': {'environment': {'DATABASE_URL': url, 'MAIL_MODE': mail, 'MAIL_RELAY_URL': get('MAIL_RELAY_URL'),
+                                 'MAIL_RELAY_TOKEN': get('MAIL_RELAY_TOKEN')}, 'volumes': auth_volumes},
+        'db': {'volumes': [bind(data + '/postgres', '/var/lib/postgresql/data')]},
+        'web': {'ports': ports},
+    }
+    if 'tools' in profiles:
+        services['scanner-index'] = {'environment': {'DATABASE_URL': url}}
+        services['tools'] = {'environment': {'DATABASE_URL': url}, 'volumes': [bind(data + '/art', '/var/lib/prizecheck/art'),
+                                                                               bind(data + '/' + public, '/var/lib/prizecheck/public')]}
+    for dropped in filter(None, env.get('FAKE_RENDER_DROP', '').split(',')):
+        services.pop(dropped, None)
+    if env.get('FAKE_RENDER_TMPFS'):
+        services['api']['volumes'][0] = {'type': 'tmpfs', 'target': '/var/lib/prizecheck/public'}
+    if env.get('FAKE_RENDER_VOLTYPE'):
+        services['tools']['volumes'][0]['type'] = 'volume'
+    if env.get('FAKE_RENDER_NOSIGNUP'):
+        services['auth']['volumes'] = services['auth']['volumes'][:1]
+    return {'name': name, 'services': {} if env.get('FAKE_RENDER_EMPTY') else services}
+'''
 # A `docker` for the signup tests. `compose run ... auth node -e <js>` runs the script's own readiness check through
 # the gateway's real signup module (tsx), with the environment the auth service would get; every other call is
 # recorded (with the PRIZECHECK_SIGNUP_MODE it was given) and succeeds.
 FAKE_DOCKER = r'''#!PYTHON
 import json, os, subprocess, sys, tempfile
+#RENDER
 args = sys.argv[1:]
 if 'version' in args:
     print('v2'); sys.exit(0)
 if 'config' in args:
-    print('{"services": {"web": {"ports": [{"host_ip": "127.0.0.1", "target": 8080, "published": "8088"}]}}}'); sys.exit(0)
+    print(json.dumps(render_model(args, os.environ), indent=2)); sys.exit(0)
 if 'inspect' in args:
     print('ghcr.io/example/prizecheck-api:' + os.environ['FAKE_COMMIT']); sys.exit(0)
 if 'ps' in args and 'label=prizecheck.job=catalog-refresh' in args:
@@ -124,17 +196,18 @@ with open(os.environ['FAKE_LOG'], 'a') as log:
     snapshots = sorted(os.listdir(os.environ['FAKE_SNAPSHOTS'])) if os.environ.get('FAKE_SNAPSHOTS') else None
     log.write(json.dumps({'args': args, 'mode': os.environ.get('PRIZECHECK_SIGNUP_MODE'), 'snapshots': snapshots,
                           'tag': os.environ.get('PRIZECHECK_IMAGE_TAG')}) + '\n')
-'''.replace('#!PYTHON', '#!' + sys.executable)
+'''.replace('#!PYTHON', '#!' + sys.executable).replace('#RENDER', RENDER)
 # A `docker` for the catalog-refresh tests: every call is logged as JSON; `run ... tools ... app.catalog_refresh` prints the
 # price import (`tools /app/scripts/price_import_job.py`) exits FAKE_PRICE_EXIT, the check id (FAKE_CHECK_STDOUT, default one valid line) and exits FAKE_CHECK_EXIT, `--record-index` exits FAKE_RECORD_EXIT,
 # and the scanner index exits FAKE_INDEX_EXIT.
 FAKE_REFRESH_DOCKER = r'''#!PYTHON
 import json, os, sys
+#RENDER
 args = sys.argv[1:]
 if 'version' in args:
     print('v2'); sys.exit(0)
 if 'config' in args:
-    print('{"services": {"web": {"ports": [{"host_ip": "127.0.0.1", "target": 8080, "published": "8088"}]}}}'); sys.exit(0)
+    print(json.dumps(render_model(args, os.environ), indent=2)); sys.exit(0)
 if 'run' not in args:
     sys.exit(0)
 with open(os.environ['FAKE_LOG'], 'a') as log:
@@ -156,7 +229,7 @@ if 'app.catalog_refresh' in args:
     sys.stderr.write('check log line\n')
     sys.exit(int(os.environ.get('FAKE_CHECK_EXIT', '0')))
 sys.exit(0)
-'''.replace('#!PYTHON', '#!' + sys.executable).replace('CHECK_ID', repr('0f8f6a2c-1b3d-4e5f-8a9b-0c1d2e3f4a5b'))
+'''.replace('#!PYTHON', '#!' + sys.executable).replace('#RENDER', RENDER).replace('CHECK_ID', repr('0f8f6a2c-1b3d-4e5f-8a9b-0c1d2e3f4a5b'))
 # Smoke only needs plausible answers from the web port.
 FAKE_CURL = '''#!/bin/sh
 case " $* " in
@@ -180,13 +253,14 @@ RELAY = ['MAIL_RELAY_URL=https://relay.example/send', 'MAIL_RELAY_TOKEN=token', 
 # answers `ps -q db` unless FAKE_NO_DB, and logs every other call.
 FAKE_HOST_DOCKER = r'''#!PYTHON
 import json, os, sys
+#RENDER
 args = sys.argv[1:]
 if 'version' in args:
     if os.environ.get('FAKE_NO_COMPOSE'):
         sys.exit(1)
     print('v2'); sys.exit(0)
 if 'config' in args:
-    print('{"services": {"web": {"ports": [{"host_ip": "127.0.0.1", "target": 8080, "published": "8088"}]}}}'); sys.exit(0)
+    print(json.dumps(render_model(args, os.environ), indent=2)); sys.exit(0)
 with open(os.environ['FAKE_LOG'], 'a') as log:
     log.write(json.dumps({'args': args, 'tag': os.environ.get('PRIZECHECK_IMAGE_TAG')}) + '\n')
 if 'app.host_readiness' in args:
@@ -199,11 +273,195 @@ if 'ps' in args and '-q' in args:
 if 'pg_dump' in args:
     sys.stdout.write('DUMP')
 sys.exit(0)
-'''.replace('#!PYTHON', '#!' + sys.executable)
+'''.replace('#!PYTHON', '#!' + sys.executable).replace('#RENDER', RENDER)
 # The commands the host script needs, linked into a directory that is the whole PATH of a readiness test, so the machine
 # running the tests (which may have Docker, Tailscale or iptables) cannot change a result.
 HOST_TOOLS = ('dirname', 'readlink', 'grep', 'tail', 'head', 'sed', 'cut', 'tr', 'awk', 'cat', 'chmod', 'mkdir', 'date',
               'id', 'ls', 'mktemp', 'mv', 'rm', 'cmp', 'wc', 'find', 'sort', 'touch', 'ln', 'tee', 'uname', 'env')
+
+# --- Datasets (state/dataset, state/clone-closed, state/dataset.lock) -------------------------------------------------------
+CLONE = 'c20260101t000000'
+SNAPSHOT = '2026-01-01T00:00:00Z'
+POINTER = f'{CLONE} base {SNAPSHOT}\n'
+# A real `flock` (the harness's other shims always succeed), so one command can wait behind another for real. A `-w` wait is
+# multiplied by $FAKE_FLOCK_SCALE, and the first moment a call has to wait is written to $FAKE_FLOCK_LOG with its target.
+FAKE_FLOCK = r"""#!PYTHON
+import fcntl, os, subprocess, sys, time
+args = sys.argv[1:]
+mode, nonblocking, wait = fcntl.LOCK_EX, False, None
+while args and args[0].startswith('-'):
+    flag = args.pop(0)
+    if flag == '-s': mode = fcntl.LOCK_SH
+    elif flag == '-x': mode = fcntl.LOCK_EX
+    elif flag == '-n': nonblocking = True
+    elif flag == '-w': wait = float(args.pop(0)) * float(os.environ.get('FAKE_FLOCK_SCALE', '1'))
+    else: sys.exit(64)
+target = args.pop(0)
+fd = int(target) if target.isdigit() else os.open(target, os.O_RDWR | os.O_CREAT, 0o600)
+with open(os.environ['FAKE_FLOCK_LOG'], 'a') as log:
+    log.write('call ' + ' '.join(sys.argv[1:]) + '\n')
+deadline = None if wait is None else time.time() + wait
+announced = False
+while True:
+    try:
+        fcntl.flock(fd, mode | fcntl.LOCK_NB)
+        break
+    except OSError:
+        if nonblocking or (deadline is not None and time.time() >= deadline):
+            sys.exit(1)
+        if not announced:
+            announced = True
+            with open(os.environ['FAKE_FLOCK_LOG'], 'a') as log:
+                log.write('blocked ' + str(target) + '\n')
+        time.sleep(0.02)
+sys.exit(subprocess.call(args) if args else 0)
+""".replace('#!PYTHON', '#!' + sys.executable)
+# A `docker` with container state in $FAKE_STATE ({"containers": {id: {service, project, oneoff, running}}}). Every call but
+# `version` is logged with the dataset it was given. Failures are switched by FAKE_LIST_FAIL, FAKE_STOP_FAIL, FAKE_STOP_NOOP (stop
+# succeeds, nothing stops), FAKE_VANISH (a container id removed when stopped), FAKE_INSPECT_FAIL and FAKE_UP_FAIL_TAG (`up` of
+# that release fails).
+FAKE_DATASET_DOCKER = r"""#!PYTHON
+import hashlib, json, os, sys
+#RENDER
+args = sys.argv[1:]
+env = os.environ
+sub, rest = (args[0] if args else ''), args[1:]
+if sub == 'compose':
+    i = 1
+    while i < len(args) and args[i] in ('--project-directory', '--env-file', '-f', '--project-name', '-p', '--profile'):
+        i += 2
+    sub, rest = (args[i] if i < len(args) else ''), args[i + 1:]
+if env.get('FAKE_NO_COMPOSE') and args[:2] == ['compose', 'version']:
+    sys.exit(1)
+if sub == 'version':
+    print('v2'); sys.exit(0)
+seen = {k: v for k, v in env.items() if k.startswith('MAIL_') or k in ('COMPOSE_PROJECT_NAME', 'PRIZECHECK_PROJECT', 'COMPOSE_FILE')}
+project = args[args.index('--project-name') + 1] if '--project-name' in args else None
+envfile = args[args.index('--env-file') + 1] if '--env-file' in args else None
+envfile_sha = hashlib.sha256(open(envfile, 'rb').read()).hexdigest() if envfile and os.path.exists(envfile) else None
+with open(env['FAKE_LOG'], 'a') as log:
+    log.write(json.dumps({'args': args, 'db': env.get('PRIZECHECK_DB'), 'public': env.get('PRIZECHECK_PUBLIC_DIR'),
+                          'tag': env.get('PRIZECHECK_IMAGE_TAG'), 'seen': seen, 'project': project, 'envfile': envfile,
+                          'envfile_sha': envfile_sha, 'files': [args[i + 1] for i, a in enumerate(args) if a == '-f'],
+                          'project_directory': args[args.index('--project-directory') + 1] if '--project-directory' in args else None,
+                          'canaries': {k: v for k, v in env.items() if v == 'canary'},
+                          'docker_config': env.get('DOCKER_CONFIG')}) + '\n')
+# A call is held (until a signal ends it) the first time FAKE_BLOCK_AT's subcommand runs.
+if env.get('FAKE_BLOCK_AT') == sub and not os.path.exists(env['FAKE_LOG'] + '.blocked'):
+    open(env['FAKE_LOG'] + '.blocked', 'w').close()
+    import time
+    time.sleep(120)
+# The env file is edited the first time the named subcommand runs (a run must not see it).
+if env.get('FAKE_EDIT_ENV_AT') == sub and not os.path.exists(env['FAKE_LOG'] + '.edited'):
+    open(env['FAKE_LOG'] + '.edited', 'w').close()
+    kept = [l for l in open(env['FAKE_ENV_FILE']).read().splitlines()
+            if l.split('=')[0] not in ('PRIZECHECK_PROJECT', 'MAIL_MODE', 'PRIZECHECK_DATA_DIR')]
+    open(env['FAKE_ENV_FILE'], 'w').write('\n'.join(kept + ['PRIZECHECK_PROJECT=other', 'MAIL_MODE=http',
+                                                             'PRIZECHECK_DATA_DIR=/elsewhere']) + '\n')
+if sub == 'config':
+    if env.get('FAKE_RENDER_FAIL'):
+        sys.exit(1)
+    print(json.dumps(render_model(args, os.environ), indent=2)); sys.exit(0)
+if sub == 'run' and env.get('FAKE_MARKER_AT'):  # the closed marker appears while this container runs
+    token = env['FAKE_MARKER_AT']
+    hit = {'price': '/app/scripts/price_import_job.py' in args, 'index': 'scanner-index' in args,
+           'check': 'app.catalog_refresh' in args and '--record-index' not in args}[token]
+    if hit:
+        open(env['FAKE_MARKER'], 'w').close()
+if sub == 'run' and 'app.catalog_refresh' in args and '--record-index' not in args:
+    print('catalog_check_id=0f8f6a2c-1b3d-4e5f-8a9b-0c1d2e3f4a5b'); sys.exit(0)
+if sub == 'run' and env.get('FAKE_RUN_HOLD'):  # a container that runs until the test says so
+    import time
+    open(env['FAKE_RUN_HOLD'] + '.started', 'w').close()
+    for _ in range(600):
+        if os.path.exists(env['FAKE_RUN_HOLD'] + '.release'):
+            break
+        time.sleep(0.05)
+state = json.load(open(env['FAKE_STATE']))
+containers = state['containers']
+def save():
+    json.dump(state, open(env['FAKE_STATE'], 'w'))
+if args[0] == 'ps':
+    if '--format' not in args:
+        sys.exit(0)
+    if env.get('FAKE_LIST_FAIL'):
+        sys.exit(1)
+    project = [a for a in args if a.startswith('label=com.docker.compose.project=')][0].split('=', 2)[2]
+    for cid, c in containers.items():
+        if c['running'] and c['project'] == project:
+            print(cid, c['service'], 'True' if c['oneoff'] else 'False')
+    sys.exit(0)
+if args[0] == 'stop':
+    if env.get('FAKE_STOP_FAIL'):
+        sys.exit(1)
+    for cid in rest:
+        if cid == env.get('FAKE_VANISH'):
+            containers.pop(cid, None)
+        elif cid in containers and not env.get('FAKE_STOP_NOOP'):
+            containers[cid]['running'] = False
+    save(); sys.exit(0)
+if args[0] == 'inspect':
+    if '{{.Config.Image}}' in args:
+        print('ghcr.io/example/prizecheck-api:' + state.get('tag', '')); sys.exit(0)
+    if env.get('FAKE_INSPECT_FAIL'):
+        print('Cannot connect to the Docker daemon'); sys.exit(1)
+    if args[-1] not in containers:
+        print('Error: No such object: ' + args[-1]); sys.exit(1)
+    print('true' if containers[args[-1]]['running'] else 'false'); sys.exit(0)
+if sub == 'stop':
+    for c in containers.values():
+        if c['service'] in ('web', 'auth', 'api'):
+            c['running'] = False
+    save(); sys.exit(0)
+if sub == 'up':
+    if 'api' in rest and env.get('FAKE_UP_FAIL_TAG') and env.get('FAKE_UP_FAIL_TAG') == env.get('PRIZECHECK_IMAGE_TAG'):
+        sys.exit(1)
+    if 'api' in rest:
+        state['tag'] = env.get('PRIZECHECK_IMAGE_TAG')  # what `docker inspect` of a started container reports
+    for service in rest:
+        if service in ('api', 'auth', 'web', 'db'):
+            containers.setdefault('up-' + service, {'service': service, 'project': 'prizecheck-dev', 'oneoff': False})['running'] = True
+    save(); sys.exit(0)
+if sub == 'ps':
+    print('container'); sys.exit(0)
+if sub == 'exec':
+    if 'pg_dump' in args:
+        sys.stdout.write('DUMP')
+    elif 'web' in args:
+        sys.stdout.write(open(env['FAKE_INDEX']).read())
+    elif 'printenv' in args:
+        print(env.get('FAKE_AUTH_MODE', ''))
+    sys.exit(0)
+if sub == 'run' and rest and rest[-1] == '-':
+    print(env.get('FAKE_TOOLS_OUT', 'schema').replace(',', '\n'))
+sys.exit(0)
+""".replace('#!PYTHON', '#!' + sys.executable).replace('#RENDER', RENDER)
+# Smoke answers; FAKE_SMOKE_FAIL makes every health route answer 500.
+FAKE_DATASET_CURL = """#!/bin/sh
+case " $* " in
+  *" -w "*) if [ -n "$FAKE_SMOKE_FAIL" ]; then printf 500; else case "$*" in *locations*) printf 401;; *unknown-smoke-token*) printf 404;; *) printf 200;; esac; fi;;
+  *) cat "$FAKE_INDEX";;
+esac
+"""
+# Records what it was asked to sync, and whether the pointer and its temporary file existed at that moment.
+# An `mv` that first makes a directory at its destination when FAKE_MV_MKDIR is set (a directory that appears between two checks).
+FAKE_MV = '''#!/bin/sh
+if [ -n "$FAKE_MV_MKDIR" ]; then for last; do :; done; mkdir -p "$last"; fi
+exec REALMV "$@"
+'''
+# An `rm` that, after removing the closed marker, sends the signal named by FAKE_RM_TERM to its parent (the script).
+FAKE_RM = '''#!/bin/sh
+REALRM "$@"; rc=$?
+case "$*" in *clone-closed*) if [ -n "$FAKE_RM_TERM" ]; then kill -"$FAKE_RM_TERM" $PPID; fi ;; esac
+exit $rc
+'''
+FAKE_SYNC = """#!/bin/sh
+[ -z "$FAKE_SYNC_FAIL" ] || exit 1
+if [ -d "$1" ]; then kind=dir; else kind=file; fi
+if [ -e "$1/dataset" ] || [ -e "$(dirname "$1")/dataset" ]; then target=1; else target=0; fi
+if ls -A "$(dirname "$1")"/.dataset.* >/dev/null 2>&1 || ls -A "$1"/.dataset.* >/dev/null 2>&1; then temp=1; else temp=0; fi
+printf '%s target=%s temp=%s\\n' "$kind" "$target" "$temp" >> "$FAKE_SYNC_LOG"
+"""
 
 
 def tee_keeps_writing():
@@ -352,14 +610,12 @@ class HostDeployScriptTest(unittest.TestCase):
         (None publishes it without a host_ip)."""
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
-        model = Path(scratch.name) / 'model.json'
-        ports = ', '.join(('{"host_ip": "%s", ' % ip if ip else '{') + '"target": 8080, "published": "%d"}' % (8088 + i)
-                          for i, ip in enumerate(host_ips))
-        model.write_text('{"services": {"web": {"ports": [%s]}}}\n' % ports)
         docker = Path(scratch.name) / 'docker'
-        docker.write_text('#!/bin/sh\ncase " $* " in *" version "*) echo v2; exit 0;; esac\ncat "$FAKE_MODEL"\n')
+        docker.write_text(('#!PYTHON\nimport json, os, sys\n#RENDER\nargs = sys.argv[1:]\nif "version" in args:\n    print("v2"); sys.exit(0)\n'
+                           'print(json.dumps(render_model(args, os.environ), indent=2))\n')
+                          .replace('#!PYTHON', '#!' + sys.executable).replace('#RENDER', RENDER))
         docker.chmod(docker.stat().st_mode | stat.S_IXUSR)
-        return {'PATH': f'{scratch.name}:{os.environ["PATH"]}', 'FAKE_MODEL': str(model)}
+        return {'PATH': f'{scratch.name}:{os.environ["PATH"]}', 'FAKE_RENDER_PORTS': json.dumps(list(host_ips))}
 
     def test_production_asserts_the_rendered_web_port_is_on_loopback(self):
         result = self.run_script(self.make_home(PROD), **self.fake_docker('0.0.0.0'))
@@ -1649,6 +1905,1083 @@ class HostDeployScriptTest(unittest.TestCase):
         self.assertTrue(any(name.endswith('-manual.dump') for name in names))
         self.assertTrue(any(name.endswith('-public.tar.gz') for name in names))
         self.assertTrue(any('pg_dump' in call['args'] for call in self.fake_calls()))
+
+    # --- Datasets: the pointer, the closed marker, admission, recover and the cloned-dataset guard -------------------------
+
+    def ds_home(self, lines=DEV, pointer=None, marker=False, current=COMMIT, previous=None):
+        """A dev home with its state directory; the pointer's clone store directory exists when the pointer names a clone."""
+        home = self.make_home(lines)
+        (home / 'state').mkdir()
+        if current:
+            (home / 'state/current').write_text(current + '\n')
+        if previous:
+            (home / 'state/previous').write_text(previous + '\n')
+        if pointer is not None:
+            (home / 'state/dataset').write_bytes(pointer.encode())
+            for name in pointer.split(' ')[:1]:
+                if name.startswith('c') and len(name) == 16:
+                    (home / f'data/public_{name}').mkdir()
+        if marker:
+            (home / 'state/clone-closed').write_text('')
+        return home
+
+    def ds_env(self, home, containers=None, **extra):
+        """The fake_env PATH with the dataset docker, a real flock, a curl that can fail and a recording sync."""
+        env = self.fake_env(home, **extra)
+        bin_dir = Path(env['PATH'].split(':')[0])
+        # `find` and `tar` are stubs because the backup's pruning uses GNU find options a Mac lacks.
+        for name, body in (('docker', FAKE_DATASET_DOCKER), ('flock', FAKE_FLOCK), ('curl', FAKE_DATASET_CURL), ('sync', FAKE_SYNC),
+                           ('find', '#!/bin/sh\nexit 0\n'), ('mv', FAKE_MV.replace('REALMV', shutil.which('mv'))),
+                           ('rm', FAKE_RM.replace('REALRM', shutil.which('rm'))),
+                           ('tar', '#!/bin/sh\nprintf "%s\\n" "$*" > "$FAKE_TAR_LOG"\n: > "$4"\n')):
+            (bin_dir / name).write_text(body)
+            (bin_dir / name).chmod(0o755)
+        self.ds_bin = bin_dir
+        self.flock_log = bin_dir / 'flock.log'
+        self.sync_log = bin_dir / 'sync.log'
+        self.state_file = bin_dir / 'containers.json'
+        self.state_file.write_text(json.dumps({'containers': containers or {}}))
+        return {**env, 'FAKE_TAR_LOG': str(bin_dir / 'tar.log'), 'FAKE_STATE': str(self.state_file), 'FAKE_FLOCK_LOG': str(self.flock_log),
+                'FAKE_SYNC_LOG': str(self.sync_log), 'PRIZECHECK_SYSTEMD_RUN_DIR': str(home / 'no-systemd')}
+
+    @staticmethod
+    def ds_containers(**running):
+        """The dev project's three services and a database, plus a one-off tools container, a container of another project
+        and a stopped one. Pass id=False to leave a container out of the running set."""
+        base = {'w1': ('web', 'prizecheck-dev', False), 'a1': ('auth', 'prizecheck-dev', False),
+                'p1': ('api', 'prizecheck-dev', False), 'd1': ('db', 'prizecheck-dev', False),
+                'o1': ('tools', 'prizecheck-dev', True), 'x1': ('web', 'other-project', False)}
+        return {cid: {'service': v[0], 'project': v[1], 'oneoff': v[2], 'running': running.get(cid, True)}
+                for cid, v in base.items()}
+
+    def ds_run(self, home, *command, env=None, **extra):
+        env = env if env is not None else self.ds_env(home, **extra)
+        result = subprocess.run(['bash', str(home / 'bin/prizecheck-deploy.sh'), *command], capture_output=True, text=True,
+                                timeout=60, stdin=subprocess.DEVNULL, env={**os.environ, 'HOME': str(home), **env})
+        return result.returncode, result.stdout + result.stderr
+
+    def ds_calls(self):
+        if not self.fake_log.exists():
+            return []
+        return [json.loads(line) for line in self.fake_log.read_text().splitlines() if line.startswith('{')]
+
+    @staticmethod
+    def ds_sub(call):
+        args = call['args']
+        if args[0] != 'compose':
+            return args[0]
+        i = 1
+        while i < len(args) and args[i] in ('--project-directory', '--env-file', '-f', '--project-name', '-p', '--profile'):
+            i += 2
+        return args[i] if i < len(args) else ''
+
+    def ds_touching(self):
+        """The calls that start, stop, run or read a container: everything but rendering and listing the stack."""
+        return [call for call in self.ds_calls() if self.ds_sub(call) in ('run', 'up', 'stop', 'exec', 'pull', 'inspect', 'ps')
+                and not (self.ds_sub(call) == 'ps' and call['args'][0] == 'compose')]
+
+    def ds_names(self, calls):
+        """Each call as one word; `confirm` is the stop check on a container, `smoke-image` the release-tag check."""
+        names = []
+        for call in calls:
+            name = call['args'][0] if call['args'][0] != 'compose' else self.ds_sub(call)
+            if name == 'inspect':
+                name = 'smoke-image' if '{{.Config.Image}}' in call['args'] else 'confirm'
+            names.append(name)
+        return names
+
+    def ds_running(self):
+        return sorted(cid for cid, c in json.loads(self.state_file.read_text())['containers'].items() if c['running'])
+
+    def ds_ups(self):
+        return [call['tag'] for call in self.ds_calls() if self.ds_sub(call) == 'up' and 'api' in call['args']]
+
+    def test_the_dataset_defaults_are_the_base_pair_and_a_clone_pair_follows_the_pointer(self):
+        for pointer, db, public in ((None, 'prizecheck', 'public'), (f'base {CLONE} {SNAPSHOT}\n', 'prizecheck', 'public'),
+                                    (POINTER, f'prizecheck_{CLONE}', f'public_{CLONE}')):
+            home = self.ds_home(pointer=pointer)
+            code, output = self.ds_run(home, 'compose', 'ps', PRIZECHECK_DB='inherited', PRIZECHECK_PUBLIC_DIR='inherited')
+            self.assertEqual(code, 0, output)
+            call = [c for c in self.ds_calls() if self.ds_sub(c) == 'ps'][-1]
+            self.assertEqual((call['db'], call['public']), (db, public), pointer)
+
+    def test_production_ignores_the_pointer_and_whatever_the_caller_exports(self):
+        for pointer in (POINTER, 'garbage'):
+            home = self.ds_home(PROD, pointer=pointer)
+            code, output = self.ds_run(home, 'compose', 'ps', PRIZECHECK_DB='inherited', PRIZECHECK_PUBLIC_DIR='inherited')
+            self.assertEqual(code, 0, output)
+            call = [c for c in self.ds_calls() if self.ds_sub(c) == 'ps'][-1]
+            self.assertEqual((call['db'], call['public']), ('prizecheck', 'public'))
+
+    def test_every_malformed_pointer_is_refused_before_it_reaches_a_path_or_a_query(self):
+        good = ['base - -\n', f'{CLONE} base {SNAPSHOT}\n', f'base {CLONE} {SNAPSHOT}\n', f'{CLONE} - -\n',
+                'base - 2024-02-29T23:59:59Z\n', 'base - 2000-02-29T00:00:00Z\n', 'base - 2026-12-31T00:00:00Z\n']
+        bad = ['', '\n', 'base - -', 'base - - \n', 'base  - -\n', ' base - -\n', 'base - -\r\n', 'base - -\nbase - -\n',
+               'base - - x\n', 'base -\n', 'BASE - -\n', 'main - -\n', 'c2026010t000000 - -\n', 'c20260101t00000 - -\n',
+               'c20260101T000000 - -\n', f'{CLONE}x - -\n', f"{CLONE}';DROP - -\n", '../public - -\n', 'base - 2026-01-01\n',
+               'base - 2026-01-01T00:00:00\n', 'base c2026 -\n', 'base base-\n', 'base - -\x00\n', f'- base {SNAPSHOT}\n',
+               f'base - {SNAPSHOT} \n',
+               # Well-formed shapes that are not real UTC times.
+               'base - 2026-02-30T00:00:00Z\n', 'base - 2026-13-01T00:00:00Z\n', 'base - 2026-00-10T00:00:00Z\n',
+               'base - 2025-02-29T00:00:00Z\n', 'base - 1900-02-29T00:00:00Z\n', 'base - 2026-04-31T00:00:00Z\n',
+               'base - 2026-01-00T00:00:00Z\n', 'base - 2026-01-01T24:00:00Z\n', 'base - 2026-01-01T00:60:00Z\n',
+               'base - 2026-01-01T00:00:60Z\n']
+        for pointer in good:
+            home = self.ds_home(pointer=pointer)
+            code, output = self.ds_run(home, 'compose', 'ps')
+            self.assertEqual(code, 0, f'{pointer!r}: {output}')
+        for pointer in bad:
+            home = self.ds_home(pointer=pointer)
+            code, output = self.ds_run(home, 'compose', 'ps')
+            self.assertNotEqual(code, 0, repr(pointer))
+            self.assertIn('state/dataset' if 'state/dataset' in output else 'dataset', output)
+            self.assertIn('malformed', output, repr(pointer))
+            # The configuration is rendered before the pointer is read; nothing else runs.
+            self.assertEqual([c for c in self.ds_calls() if self.ds_sub(c) != 'config'], [], repr(pointer))
+
+    def test_a_pointer_that_is_a_symlink_or_a_directory_is_refused(self):
+        home = self.ds_home()
+        (home / 'state/dataset').symlink_to(home / 'elsewhere')
+        code, output = self.ds_run(home, 'compose', 'ps')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('regular file', output)
+        home = self.ds_home()
+        (home / 'state/dataset').mkdir()
+        code, output = self.ds_run(home, 'compose', 'ps')
+        self.assertNotEqual(code, 0, output)
+
+    def test_a_clone_whose_store_directory_is_missing_is_refused(self):
+        home = self.ds_home(pointer=POINTER)
+        (home / f'data/public_{CLONE}').rmdir()
+        code, output = self.ds_run(home, 'compose', 'ps')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn(f'public_{CLONE}', output)
+
+    def test_an_env_file_that_names_the_database_or_the_store_directory_is_refused(self):
+        for lines in (PROD, DEV):
+            for key in ('PRIZECHECK_DB', 'PRIZECHECK_PUBLIC_DIR'):
+                self.assertRefused([*lines, f'{key}=elsewhere'], key)
+                self.assertRefused([*lines, f'{key}='], key)
+            code, output = self.check(lines)
+            self.assertEqual(code, 0, output)
+        # A longer key that merely starts the same way is another key.
+        code, output = self.check([*DEV, 'PRIZECHECK_DB_NOTE=x'])
+        self.assertEqual(code, 0, output)
+
+    def test_the_unsafe_clone_settings_are_each_refused_and_base_passes_them_all(self):
+        unsafe = {'MAIL_MODE=http': 'MAIL_MODE', 'MAIL_MODE=console': 'MAIL_MODE', 'MAIL_MODE=File': 'MAIL_MODE',
+                  'MAIL_RELAY_URL=https://relay.example/send': 'MAIL_RELAY_', 'MAIL_RELAY_TOKEN=': 'MAIL_RELAY_',
+                  'MAIL_RELAY_URL=': 'MAIL_RELAY_'}
+        for setting, name in unsafe.items():
+            lines = [*without(DEV, 'MAIL_MODE'), setting] if setting.startswith('MAIL_MODE') else [*DEV, setting]
+            home = self.ds_home(lines, pointer=POINTER)
+            code, output = self.ds_run(home, 'tool', '/app/scripts/x.py')
+            self.assertNotEqual(code, 0, setting)
+            self.assertIn(name, output, setting)
+            self.assertEqual(self.ds_touching(), [], setting)
+            self.assertNotIn('relay.example', output)
+            for pointer in (None, 'base - -\n', f'base {CLONE} {SNAPSHOT}\n'):
+                home = self.ds_home(lines, pointer=pointer)
+                code, output = self.ds_run(home, 'tool', '/app/scripts/x.py')
+                self.assertEqual(code, 0, f'{setting} on base: {output}')
+        # What passes on a clone: file mail, mail left unset or empty, and no relay key.
+        for lines in (DEV, without(DEV, 'MAIL_MODE'), [*without(DEV, 'MAIL_MODE'), 'MAIL_MODE=']):
+            home = self.ds_home(lines, pointer=POINTER)
+            code, output = self.ds_run(home, 'tool', '/app/scripts/x.py')
+            self.assertEqual(code, 0, output)
+        # An absent MAIL_MODE counts as file only because compose.deploy.yml defaults it to file.
+        self.assertIn('MAIL_MODE: ${MAIL_MODE:-file}', (ROOT / 'compose.deploy.yml').read_text())
+
+    def ds_driver(self, home, body, **extra):
+        """Runs `body` in a copy of the script whose last line (`main "$@"`) is replaced, so a function can be called alone."""
+        text = SCRIPT.read_text().rstrip('\n')
+        self.assertTrue(text.endswith('\nmain "$@"'))
+        driver = home / 'bin/driver.sh'
+        driver.write_text(text[:-len('main "$@"')] + body + '\n')
+        env = self.ds_env(home, **extra)
+        result = subprocess.run(['bash', str(driver)], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+                                env={**os.environ, 'HOME': str(home), **env})
+        return result.returncode, result.stdout + result.stderr
+
+    def test_the_guard_refuses_a_clone_whose_requested_signup_is_not_owner_only(self):
+        home = self.ds_home(pointer=POINTER)
+        body = ('snapshot_env_file; read_environment; validate_config >/dev/null 2>&1 || true; SIGNUP_CONFIG=$1; '
+                'if dataset_guard_problem "$2"; then echo pass; else echo "refused: $DATASET_PROBLEM"; fi')
+        for config, dataset, expected in (('owner-only', CLONE, 'pass'), ('public', CLONE, 'refused'), ('public', 'base', 'pass'),
+                                          ('owner-only', 'base', 'pass'), ('local-public', CLONE, 'refused')):
+            code, output = self.ds_driver(home, body.replace('$1', config).replace('$2', dataset))
+            self.assertEqual(code, 0, output)
+            self.assertTrue(output.strip().splitlines()[-1].startswith(expected), (config, dataset, output))
+        code, output = self.ds_driver(home, body.replace('$1', 'public').replace('$2', CLONE))
+        self.assertIn('signup must be owner-only', output)
+
+    def test_write_dataset_replaces_all_three_fields_with_a_synced_temp_file_and_rename(self):
+        home = self.ds_home()
+        body = (f'write_dataset {CLONE} base {SNAPSHOT}; cat "$DATASET_FILE"; '
+                f'write_dataset base {CLONE} -; cat "$DATASET_FILE"')
+        code, output = self.ds_driver(home, body)
+        self.assertEqual(code, 0, output)
+        self.assertEqual((home / 'state/dataset').read_text(), f'base {CLONE} -\n')
+        self.assertEqual(sorted(path.name for path in (home / 'state').glob('.dataset.*')), [])
+        self.assertIn(f'{CLONE} base {SNAPSHOT}\nbase {CLONE} -\n', output)
+        # The temporary file is synced before the rename, and the directory after it.
+        self.assertEqual(self.sync_log.read_text().splitlines()[:2], ['file target=0 temp=1', 'dir target=1 temp=0'])
+        self.assertEqual(len(self.sync_log.read_text().splitlines()), 4)
+
+    def test_write_dataset_refuses_a_malformed_field_and_leaves_the_pointer_alone(self):
+        home = self.ds_home(pointer=POINTER)
+        for args in (f'BASE base -', f'{CLONE} nope -', f'{CLONE} base 2026-01-01', "'base ; x' - -", f'{CLONE} {CLONE}x -',
+                     f'{CLONE} base 2026-02-30T00:00:00Z', f'{CLONE} base 2025-02-29T00:00:00Z', f'{CLONE} base 2026-01-01T24:00:00Z'):
+            code, output = self.ds_driver(home, f'write_dataset {args}')
+            self.assertNotEqual(code, 0, args)
+            self.assertEqual((home / 'state/dataset').read_text(), POINTER, args)
+        self.assertEqual(sorted(path.name for path in (home / 'state').glob('.dataset.*')), [])
+        # A sync that fails is a failed write; the old pointer stays.
+        code, output = self.ds_driver(home, 'write_dataset base - -', FAKE_SYNC_FAIL='1')
+        self.assertNotEqual(code, 0, output)
+        self.assertEqual((home / 'state/dataset').read_text(), POINTER)
+
+    def test_with_the_closed_marker_every_entry_command_is_refused_and_starts_nothing(self):
+        entries = [('tool', '/app/scripts/x.py'), ('signup-apply',), ('init-store', COMMIT), ('catalog-refresh',), ('compose',),
+                   ('compose', 'up', '-d'), ('compose', '--profile', 'tools', 'run', '--rm', 'tools', 'x'),
+                   ('compose', '-f', 'x.yml', 'up'), ('compose', 'exec', 'api', 'sh'), ('compose', 'run', 'tools'),
+                   ('compose', 'down'), ('compose', 'stop'), ('scanner-index-run',), ('stack-down',), ('db-restore', '/nowhere/x.dump')]
+        for entry in entries:
+            home = self.ds_home(marker=True, pointer=POINTER)
+            code, output = self.ds_run(home, *entry)
+            self.assertNotEqual(code, 0, entry)
+            self.assertIn('clone-closed', output, entry)
+            self.assertEqual(self.ds_touching(), [], entry)
+            self.assertEqual([c for c in self.ds_calls() if self.ds_sub(c) not in ('config',)], [], entry)
+            self.assertTrue((home / 'state/clone-closed').exists())
+
+    def test_the_read_only_compose_subcommands_are_exempt_from_admission_and_take_no_lock(self):
+        for sub in ('ps', 'logs', 'config', 'images', 'top', 'version'):
+            home = self.ds_home(marker=True, pointer=POINTER)
+            code, output = self.ds_run(home, 'compose', sub)
+            self.assertEqual(code, 0, f'{sub}: {output}')
+            self.assertFalse(self.flock_log.exists() and 'state/dataset.lock' in self.flock_log.read_text(), sub)
+        # The exemption is the literal first argument: `--profile tools ps` is admitted (and refused under the marker), like `-f x.yml ps`.
+        home = self.ds_home(marker=True)
+        code, output = self.ds_run(home, 'compose', '--profile', 'tools', 'ps')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('clone-closed', output)
+        home = self.ds_home(marker=True)
+        code, output = self.ds_run(home, 'compose', '-f', 'x.yml', 'ps')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('clone-closed', output)
+
+    def test_admission_holds_dataset_lock_shared_until_the_command_ends(self):
+        home = self.ds_home()
+        code, output = self.ds_run(home, 'tool', '/app/scripts/x.py')
+        self.assertEqual(code, 0, output)
+        self.assertIn('call -s -w 120 7', self.flock_log.read_text())
+        # Production takes no dataset lock at all.
+        home = self.ds_home(PROD)
+        code, output = self.ds_run(home, 'tool', '/app/scripts/x.py')
+        self.assertEqual(code, 0, output)
+        self.assertFalse(self.flock_log.exists() and 'dataset.lock' in self.flock_log.read_text())
+        self.assertNotIn('call -s -w 120 7', self.flock_log.read_text() if self.flock_log.exists() else '')
+
+    def ds_queued(self, home, command, release):
+        """Holds dataset.lock exclusively as a switch would, starts `command`, waits until it is really waiting, runs
+        `release()` (a switch ending or dying) and lets go of the lock. Returns (exit code, output)."""
+        import fcntl
+        env = self.ds_env(home)
+        lock = os.open(str(home / 'state/dataset.lock'), os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            process = subprocess.Popen(['bash', str(home / 'bin/prizecheck-deploy.sh'), *command], stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL,
+                                       env={**os.environ, 'HOME': str(home), **env})
+            deadline = time.time() + 30
+            while time.time() < deadline and not (self.flock_log.exists() and 'blocked 7' in self.flock_log.read_text()):
+                if process.poll() is not None:
+                    self.fail('the command ended instead of waiting for the lock: ' + process.stdout.read())
+                time.sleep(0.05)
+            self.assertIn('blocked 7', self.flock_log.read_text(), 'the command never waited for dataset.lock')
+            self.assertIsNone(process.poll())
+            release()
+        finally:
+            os.close(lock)
+        output, _ = process.communicate(timeout=60)
+        return process.returncode, output
+
+    def test_a_command_already_waiting_when_a_switch_dies_is_refused_by_the_marker(self):
+        home = self.ds_home(pointer=POINTER)
+        code, output = self.ds_queued(home, ('tool', '/app/scripts/x.py'), lambda: (home / 'state/clone-closed').write_text(''))
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('clone-closed', output)
+        self.assertEqual(self.ds_touching(), [])
+
+    def test_a_command_queued_on_base_is_guarded_against_the_clone_a_switch_installed(self):
+        lines = [*without(DEV, 'MAIL_MODE'), 'MAIL_MODE=http']
+
+        def switch():
+            (home / f'data/public_{CLONE}').mkdir()
+            (home / 'state/dataset').write_text(POINTER)
+
+        home = self.ds_home(lines, pointer='base - -\n')
+        code, output = self.ds_queued(home, ('tool', '/app/scripts/x.py'), switch)
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('MAIL_MODE must be file', output)
+        self.assertEqual(self.ds_touching(), [])
+        # Control: the same queue with no switch is admitted on base, with these settings.
+        home = self.ds_home(lines, pointer='base - -\n')
+        code, output = self.ds_queued(home, ('tool', '/app/scripts/x.py'), lambda: None)
+        self.assertEqual(code, 0, output)
+        self.assertTrue([c for c in self.ds_calls() if self.ds_sub(c) == 'run'])
+        # And the command queued on base runs against the clone's database once the switch has finished safely.
+        home = self.ds_home(pointer='base - -\n')
+        code, output = self.ds_queued(home, ('tool', '/app/scripts/x.py'), lambda: [
+            (home / f'data/public_{CLONE}').mkdir(), (home / 'state/dataset').write_text(POINTER)])
+        self.assertEqual(code, 0, output)
+        self.assertEqual([c['db'] for c in self.ds_calls() if self.ds_sub(c) == 'run'], [f'prizecheck_{CLONE}'])
+
+    def test_an_exclusive_user_waits_sixty_seconds_for_dataset_lock_and_then_gives_up(self):
+        import fcntl
+        home = self.ds_home(pointer=POINTER, marker=True)
+        env = self.ds_env(home, FAKE_FLOCK_SCALE='0.02', containers=self.ds_containers())
+        lock = os.open(str(home / 'state/dataset.lock'), os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        try:
+            code, output = self.ds_run(home, 'clone-recover', env=env)
+        finally:
+            os.close(lock)
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('gave up after 60s', output)
+        self.assertIn('call -x -w 60 7', self.flock_log.read_text())
+        self.assertTrue((home / 'state/clone-closed').exists())
+        self.assertEqual(self.ds_touching(), [])
+        # deploy.lock comes first: its call is logged before the dataset lock's.
+        calls = [line for line in self.flock_log.read_text().splitlines() if line.startswith('call')]
+        self.assertEqual([c.split()[-1] for c in calls if c.split()[-1] in ('7', '9')], ['9', '7'])
+
+    def test_clone_recover_without_the_marker_touches_no_container(self):
+        home = self.ds_home(pointer=POINTER)
+        code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers())
+        self.assertEqual(code, 0, output)
+        self.assertIn('nothing to recover', output)
+        self.assertEqual(self.ds_touching(), [])
+        self.assertEqual(self.ds_running(), ['a1', 'd1', 'o1', 'p1', 'w1', 'x1'])
+
+    def test_clone_recover_is_refused_on_production(self):
+        home = self.ds_home(PROD, pointer=POINTER, marker=True)
+        code, output = self.ds_run(home, 'clone-recover')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('dev host only', output)
+        self.assertEqual(self.ds_touching(), [])
+        self.assertTrue((home / 'state/clone-closed').exists())
+
+    def test_clone_recover_stops_only_this_projects_containers_confirms_then_starts_the_recorded_pair(self):
+        home = self.ds_home(pointer=POINTER, marker=True)
+        code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers())
+        self.assertEqual(code, 0, output)
+        calls = self.ds_touching()
+        stops = [c['args'] for c in calls if c['args'][0] == 'stop']
+        self.assertEqual(stops, [['stop', 'w1', 'a1', 'p1', 'o1']])  # not the database, not another project's web
+        self.assertIn('label=com.docker.compose.project=prizecheck-dev', [a for c in calls if c['args'][0] == 'ps' for a in c['args']])
+        names = self.ds_names(calls)
+        self.assertLess(names.index('stop'), names.index('confirm'))
+        self.assertLess(max(i for i, n in enumerate(names) if n == 'confirm'), names.index('up'))
+        self.assertEqual(sum(1 for n in names if n == 'confirm'), 4)
+        up = [c for c in calls if self.ds_sub(c) == 'up' and 'api' in c['args']][0]
+        self.assertEqual((up['tag'], up['db'], up['public']), (COMMIT, f'prizecheck_{CLONE}', f'public_{CLONE}'))
+        self.assertFalse((home / 'state/clone-closed').exists())
+        self.assertEqual((home / 'state/dataset').read_text(), POINTER)
+        self.assertIn('x1', self.ds_running())
+
+    def test_a_failed_stop_keeps_the_marker_and_starts_nothing(self):
+        for failure in ({'FAKE_STOP_FAIL': '1'}, {'FAKE_STOP_NOOP': '1'}, {'FAKE_INSPECT_FAIL': '1'}, {'FAKE_LIST_FAIL': '1'}):
+            home = self.ds_home(pointer=POINTER, marker=True)
+            code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers(), **failure)
+            self.assertNotEqual(code, 0, failure)
+            self.assertIn('the closed marker stays', output, failure)
+            self.assertTrue((home / 'state/clone-closed').exists(), failure)
+            self.assertEqual(self.ds_ups(), [], failure)
+
+    def test_a_missing_api_container_counts_as_stopped(self):
+        containers = self.ds_containers()
+        del containers['p1']
+        home = self.ds_home(pointer=POINTER, marker=True)
+        code, output = self.ds_run(home, 'clone-recover', containers=containers)
+        self.assertEqual(code, 0, output)
+        self.assertFalse((home / 'state/clone-closed').exists())
+        self.assertEqual(self.ds_ups(), [COMMIT])
+        # One that disappears between the stop and the inspect is stopped too.
+        home = self.ds_home(pointer=POINTER, marker=True)
+        code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers(), FAKE_VANISH='p1')
+        self.assertEqual(code, 0, output)
+        self.assertFalse((home / 'state/clone-closed').exists())
+
+    def test_a_recorded_pair_that_does_not_start_or_pass_smoke_keeps_the_marker(self):
+        for failure in ({'FAKE_UP_FAIL_TAG': COMMIT}, {'FAKE_SMOKE_FAIL': '1'}):
+            home = self.ds_home(pointer=POINTER, marker=True)
+            code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers(), **failure)
+            self.assertNotEqual(code, 0, failure)
+            self.assertIn('the closed marker stays', output)
+            self.assertTrue((home / 'state/clone-closed').exists(), failure)
+        home = self.ds_home(pointer=POINTER, marker=True, current=None)
+        code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers())
+        self.assertNotEqual(code, 0, output)
+        self.assertTrue((home / 'state/clone-closed').exists())
+
+    def test_clone_recover_applies_the_guard_before_it_stops_or_starts_anything(self):
+        home = self.ds_home([*without(DEV, 'MAIL_MODE'), 'MAIL_MODE=http'], pointer=POINTER, marker=True)
+        code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers())
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('MAIL_MODE', output)
+        self.assertEqual(self.ds_touching(), [])
+        self.assertTrue((home / 'state/clone-closed').exists())
+
+    def ds_deploy(self, home, commit, **extra):
+        env = self.ds_env(home, containers=extra.pop('containers', None) or self.ds_containers(), **{'FAKE_COMMIT': commit, **extra})
+        store = 'public'
+        pointer = (home / 'state/dataset')
+        if pointer.exists() and pointer.read_text().startswith('c'):
+            store = 'public_' + pointer.read_text().split()[0]
+        for path in ('current.json', 'records/current.json'):
+            (home / 'data' / store / path).parent.mkdir(parents=True, exist_ok=True)
+            (home / 'data' / store / path).write_text('{}')
+        digest = self.ds_run(home, 'bundle-digest', env=env)[1].strip().splitlines()[-1]
+        return self.ds_run(home, 'deploy', commit, digest, env=env)
+
+    def test_a_deploy_over_the_marker_stops_first_never_starts_the_recorded_pair_and_clears_the_marker(self):
+        home = self.ds_home(pointer=POINTER, marker=True)
+        # The recorded pair's release cannot start at all.
+        code, output = self.ds_deploy(home, OTHER, FAKE_UP_FAIL_TAG=COMMIT)
+        self.assertEqual(code, 0, output)
+        self.assertFalse((home / 'state/clone-closed').exists())
+        self.assertEqual((home / 'state/current').read_text().strip(), OTHER)
+        self.assertEqual(set(self.ds_ups()), {OTHER})
+        names = self.ds_names(self.ds_touching())
+        self.assertLess(names.index('stop'), names.index('up'))
+        self.assertLess(max(i for i, n in enumerate(names) if n == 'confirm'), names.index('up'))
+        self.assertEqual({c['db'] for c in self.ds_calls() if self.ds_sub(c) == 'up'}, {f'prizecheck_{CLONE}'})
+
+    def test_a_deploy_or_rollback_over_the_marker_that_fails_leaves_the_application_stopped_and_the_marker(self):
+        home = self.ds_home(pointer=POINTER, marker=True)
+        code, output = self.ds_deploy(home, OTHER, FAKE_UP_FAIL_TAG=OTHER)
+        self.assertNotEqual(code, 0, output)
+        self.assertTrue((home / 'state/clone-closed').exists())
+        self.assertEqual((home / 'state/current').read_text().strip(), COMMIT)
+        self.assertNotIn(COMMIT, self.ds_ups())  # the previous release is not restarted
+        self.assertEqual([cid for cid in self.ds_running() if cid in ('w1', 'a1', 'p1', 'up-web', 'up-auth', 'up-api')], [])
+        # Rollback: the previous release fails its checks.
+        home = self.ds_home(pointer=POINTER, marker=True, previous=OTHER)
+        env = self.ds_env(home, containers=self.ds_containers(), FAKE_SMOKE_FAIL='1')
+        code, output = self.ds_run(home, 'rollback', env=env)
+        self.assertNotEqual(code, 0, output)
+        self.assertTrue((home / 'state/clone-closed').exists())
+        self.assertEqual((home / 'state/current').read_text().strip(), COMMIT)
+        self.assertNotIn(COMMIT, self.ds_ups())
+
+    def test_a_rollback_over_the_marker_clears_it_once_the_previous_release_is_recorded(self):
+        home = self.ds_home(pointer=POINTER, marker=True, previous=OTHER)
+        code, output = self.ds_run(home, 'rollback', containers=self.ds_containers(), FAKE_COMMIT=OTHER)
+        self.assertEqual(code, 0, output)
+        self.assertFalse((home / 'state/clone-closed').exists())
+        self.assertEqual((home / 'state/current').read_text().strip(), OTHER)
+        names = self.ds_names(self.ds_touching())
+        self.assertLess(names.index('stop'), names.index('up'))
+        self.assertEqual(set(self.ds_ups()), {OTHER})
+
+    def test_a_deploy_that_fails_without_the_marker_still_restarts_the_running_release(self):
+        home = self.ds_home(pointer=POINTER)
+        code, output = self.ds_deploy(home, OTHER, FAKE_UP_FAIL_TAG=OTHER)
+        self.assertNotEqual(code, 0, output)
+        self.assertIn(COMMIT, self.ds_ups())
+        self.assertEqual((home / 'state/current').read_text().strip(), COMMIT)
+        self.assertFalse((home / 'state/clone-closed').exists())
+
+    def test_a_deploy_or_rollback_of_a_clone_with_unsafe_settings_is_refused_before_anything_starts(self):
+        lines = [*without(DEV, 'MAIL_MODE'), 'MAIL_MODE=http']
+        home = self.ds_home(lines, pointer=POINTER, previous=OTHER)
+        code, output = self.ds_deploy(home, OTHER)
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('MAIL_MODE', output)
+        self.assertEqual(self.ds_touching(), [])
+        code, output = self.ds_run(home, 'rollback')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('MAIL_MODE', output)
+        self.assertEqual(self.ds_touching(), [])
+        # The same settings deploy on base.
+        home = self.ds_home(lines, pointer=None)
+        code, output = self.ds_deploy(home, OTHER)
+        self.assertEqual(code, 0, output)
+
+    def test_the_store_checks_follow_the_pointer_in_both_initialization_states(self):
+        # The clone's store is initialized and base's is not: a deploy over an existing install still goes ahead.
+        home = self.ds_home(pointer=POINTER)
+        code, output = self.ds_deploy(home, OTHER)
+        self.assertEqual(code, 0, output)
+        self.assertFalse((home / 'data/public/current.json').exists())
+        # The clone's store is empty and base's is initialized: the install is refused, naming the clone's store.
+        home = self.ds_home(pointer=POINTER)
+        env = self.ds_env(home, containers=self.ds_containers(), FAKE_COMMIT=OTHER)
+        for path in ('current.json', 'records/current.json'):
+            (home / 'data/public' / path).parent.mkdir(parents=True, exist_ok=True)
+            (home / 'data/public' / path).write_text('{}')
+        digest = self.ds_run(home, 'bundle-digest', env=env)[1].strip().splitlines()[-1]
+        code, output = self.ds_run(home, 'deploy', OTHER, digest, env=env)
+        self.assertNotEqual(code, 0, output)
+        self.assertIn(f'public_{CLONE} is missing or incomplete', output)
+        # init-store checks the clone's directory, not base's.
+        home = self.ds_home(pointer=POINTER, current=None)
+        (home / 'data/public/keep').write_text('x')
+        code, output = self.ds_run(home, 'init-store', COMMIT)
+        self.assertEqual(code, 0, output)
+        run = [c for c in self.ds_calls() if self.ds_sub(c) == 'run'][-1]
+        self.assertEqual(run['public'], f'public_{CLONE}')
+        home = self.ds_home(pointer=POINTER, current=None)
+        (home / f'data/public_{CLONE}/keep').write_text('x')
+        code, output = self.ds_run(home, 'init-store', COMMIT)
+        self.assertNotEqual(code, 0, output)
+        self.assertIn(f'public_{CLONE} is not empty', output)
+
+    def test_backups_stay_specific_to_base_while_the_pointer_names_a_clone(self):
+        home = self.ds_home(pointer=POINTER)
+        env = self.ds_env(home, containers=self.ds_containers())
+        code, output = self.ds_run(home, 'backup', env=env)
+        self.assertEqual(code, 0, output)
+        dumps = [c['args'] for c in self.ds_calls() if 'pg_dump' in c['args']]
+        self.assertEqual(len(dumps), 1)
+        self.assertEqual(dumps[0][dumps[0].index('-d') + 1], 'prizecheck')
+        self.assertTrue((self.ds_bin / 'tar.log').read_text().strip().endswith(' public'), (self.ds_bin / 'tar.log').read_text())
+        # The dump a deploy makes before migrating is the same.
+        home = self.ds_home(pointer=POINTER)
+        code, output = self.ds_deploy(home, OTHER, FAKE_TOOLS_OUT='schema,999_pending.sql')
+        self.assertEqual(code, 0, output)
+        dumps = [c['args'] for c in self.ds_calls() if 'pg_dump' in c['args']]
+        self.assertEqual([d[d.index('-d') + 1] for d in dumps], ['prizecheck'])
+
+    def test_the_readiness_probe_of_the_deployed_app_is_admitted_and_a_refusal_is_only_a_warning(self):
+        home = self.ds_home()
+        code, output = self.ds_run(home, 'readiness')
+        self.assertEqual(code, 0, output)
+        self.assertTrue([c for c in self.ds_calls() if 'app.host_readiness' in c['args']])
+        self.assertIn('call -s -w 120 7', self.flock_log.read_text())
+        home = self.ds_home(marker=True)
+        code, output = self.ds_run(home, 'readiness')
+        self.assertEqual(code, 0, output)
+        self.assertIn('clone-closed', output)
+        self.assertEqual([c for c in self.ds_calls() if 'app.host_readiness' in c['args']], [])
+
+    def test_catalog_refresh_looks_at_the_marker_again_before_each_container(self):
+        # The marker appears while the first, second or third container runs: no later container starts.
+        expected = {'price': 1, 'check': 2, 'index': 3}
+        for token, containers in expected.items():
+            home = self.ds_home(pointer=POINTER)
+            env = self.ds_env(home, FAKE_MARKER_AT=token, FAKE_MARKER=str(home / 'state/clone-closed'))
+            code, output = self.ds_run(home, 'catalog-refresh', env=env)
+            self.assertNotEqual(code, 0, f'{token}: {output}')
+            self.assertIn('clone-closed', output, token)
+            runs = [c['args'] for c in self.ds_calls() if self.ds_sub(c) == 'run']
+            self.assertEqual(len(runs), containers, f'{token}: {runs}')
+            self.assertEqual(any('--record-index' in a for a in runs[-1]), False, token)
+        # Control: with no marker the refresh starts all four (import, check, index, record).
+        home = self.ds_home(pointer=POINTER)
+        code, output = self.ds_run(home, 'catalog-refresh')
+        self.assertEqual(code, 0, output)
+        self.assertEqual(len([c for c in self.ds_calls() if self.ds_sub(c) == 'run']), 4)
+
+    def test_the_shared_dataset_lock_is_held_until_the_admitted_command_ends(self):
+        import fcntl
+        home = self.ds_home()
+        hold = str(home / 'hold')
+        env = {**os.environ, 'HOME': str(home), **self.ds_env(home, FAKE_RUN_HOLD=hold)}
+        process = subprocess.Popen(['bash', str(home / 'bin/prizecheck-deploy.sh'), 'tool', '/app/scripts/x.py'], stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, env=env)
+        try:
+            deadline = time.time() + 30
+            while time.time() < deadline and not Path(hold + '.started').exists():
+                if process.poll() is not None:
+                    self.fail('the command ended before its container started: ' + process.stdout.read())
+                time.sleep(0.05)
+            self.assertTrue(Path(hold + '.started').exists())
+            lock = os.open(str(home / 'state/dataset.lock'), os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                with self.assertRaises(BlockingIOError):  # a switch cannot take the lock while the container runs
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)  # another admitted command can
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                Path(hold + '.release').write_text('')
+                process.communicate(timeout=60)
+                self.assertEqual(process.returncode, 0)
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # released once the command ended
+            finally:
+                os.close(lock)
+        finally:
+            Path(hold + '.release').write_text('')
+            if process.poll() is None:
+                process.kill()
+
+    def ds_app_running(self):
+        """The running containers that serve or use a dataset: everything but the database and other projects' containers."""
+        return [cid for cid in self.ds_running() if cid not in ('d1', 'x1', 'up-db')]
+
+    def test_every_failure_after_a_marked_start_leaves_the_application_stopped_and_the_marker(self):
+        # Recover: the release does not start, fails its checks, or has no state/current.
+        for failure in ({'FAKE_UP_FAIL_TAG': COMMIT}, {'FAKE_SMOKE_FAIL': '1'}):
+            home = self.ds_home(pointer=POINTER, marker=True)
+            code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers(), **failure)
+            self.assertNotEqual(code, 0, failure)
+            self.assertTrue((home / 'state/clone-closed').exists(), failure)
+            self.assertEqual(self.ds_app_running(), [], (failure, output))
+        # A marked rollback with state/previous but no state/current: nothing to restore, and the previous release fails its checks.
+        home = self.ds_home(pointer=POINTER, marker=True, current=None, previous=OTHER)
+        code, output = self.ds_run(home, 'rollback', containers=self.ds_containers(), FAKE_SMOKE_FAIL='1')
+        self.assertNotEqual(code, 0, output)
+        self.assertTrue((home / 'state/clone-closed').exists())
+        self.assertEqual(self.ds_app_running(), [], output)
+        # A release that passes its checks but whose state cannot be recorded.
+        home = self.ds_home(pointer=POINTER, marker=True)
+        (home / 'state/previous').mkdir()
+        code, output = self.ds_deploy(home, OTHER)
+        self.assertNotEqual(code, 0, output)
+        self.assertTrue((home / 'state/clone-closed').exists())
+        self.assertEqual((home / 'state/current').read_text().strip(), COMMIT)
+        self.assertEqual(self.ds_app_running(), [], output)
+        home = self.ds_home(pointer=POINTER, marker=True, current=None, previous=OTHER)
+        (home / 'state/current').mkdir()
+        code, output = self.ds_run(home, 'rollback', containers=self.ds_containers(), FAKE_COMMIT=OTHER)
+        self.assertNotEqual(code, 0, output)
+        self.assertTrue((home / 'state/clone-closed').exists())
+        self.assertEqual(self.ds_app_running(), [], output)
+        # Control: an unmarked run that fails the same way keeps what it started (no marker, nothing to protect).
+        home = self.ds_home(pointer=POINTER)
+        (home / 'state/previous').mkdir()
+        code, output = self.ds_deploy(home, OTHER)
+        self.assertNotEqual(code, 0, output)
+        self.assertNotEqual(self.ds_app_running(), [])
+
+    def test_inherited_mail_and_project_variables_never_reach_compose(self):
+        inherited = {'PRIZECHECK_DATA_DIR': 'canary', 'MAIL_MODE': 'http', 'MAIL_RELAY_URL': '', 'MAIL_RELAY_TOKEN': 'x', 'MAIL_FROM': 'a@example.com', 'MAIL_NEW': '1',
+                     'COMPOSE_PROJECT_NAME': 'other-project', 'PRIZECHECK_PROJECT': 'other-project', 'COMPOSE_FILE': '/nowhere.yml'}
+        for command in (('tool', '/app/scripts/x.py'), ('scanner-index-run',), ('compose', 'ps')):
+            home = self.ds_home(pointer=POINTER)
+            code, output = self.ds_run(home, *command, **inherited)
+            self.assertEqual(code, 0, f'{command}: {output}')
+            calls = self.ds_calls()
+            self.assertTrue([c for c in calls if self.ds_sub(c) in ('run', 'ps')], command)
+            for call in calls:
+                if call['args'][0] == 'compose' or call['args'][0] == 'config':
+                    self.assertEqual(call['seen'], {}, (command, call))
+                    self.assertEqual(call['canaries'], {}, (command, call))
+                    self.assertEqual(call['project'], 'prizecheck-dev', (command, call))
+        # The guard reads the env file, which is what Compose now sees: a clone whose file has no relay key passes, one that has fails.
+        home = self.ds_home([*DEV, 'MAIL_RELAY_URL='], pointer=POINTER)
+        code, output = self.ds_run(home, 'tool', '/app/scripts/x.py')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('MAIL_RELAY_*', output)
+
+    def test_one_project_name_serves_compose_and_the_label_filter(self):
+        home = self.ds_home(pointer=POINTER, marker=True)
+        code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers(), COMPOSE_PROJECT_NAME='other-project',
+                                   PRIZECHECK_PROJECT='other-project')
+        self.assertEqual(code, 0, output)
+        listing = [c for c in self.ds_calls() if c['args'][0] == 'ps' and '--format' in c['args']]
+        self.assertTrue(any('label=com.docker.compose.project=prizecheck-dev' in c['args'] for c in listing), listing)
+        self.assertEqual(self.ds_app_running().count('x1'), 0)
+        self.assertIn('x1', self.ds_running())  # the other project's container is untouched
+        self.assertNotIn('w1', self.ds_running()[:0] or [])
+        self.assertTrue(all(c['project'] == 'prizecheck-dev' for c in self.ds_calls() if c['args'][0] == 'compose'))
+        # A project of its own in the env file is the one used.
+        home = self.ds_home([*DEV, 'PRIZECHECK_PROJECT=mine'], pointer=POINTER)
+        code, output = self.ds_run(home, 'compose', 'ps', COMPOSE_PROJECT_NAME='other-project')
+        self.assertEqual(code, 0, output)
+        self.assertEqual({c['project'] for c in self.ds_calls() if c['args'][0] == 'compose'}, {'mine'})
+
+    def test_readiness_binds_the_dataset_before_its_deployed_app_probe(self):
+        # Production: whatever the caller exports, the probe sees the base pair.
+        home = self.ds_home(PROD)
+        code, output = self.ds_run(home, 'readiness', PRIZECHECK_DB='inherited', PRIZECHECK_PUBLIC_DIR='inherited')
+        self.assertEqual(code, 0, output)
+        probes = [c for c in self.ds_calls() if 'app.host_readiness' in c['args']]
+        self.assertEqual([(c['db'], c['public']) for c in probes], [('prizecheck', 'public')])
+        # Dev: the clone's pair, from the pointer.
+        home = self.ds_home(pointer=POINTER)
+        code, output = self.ds_run(home, 'readiness', PRIZECHECK_DB='inherited')
+        self.assertEqual(code, 0, output)
+        probes = [c for c in self.ds_calls() if 'app.host_readiness' in c['args']]
+        self.assertEqual([(c['db'], c['public']) for c in probes], [(f'prizecheck_{CLONE}', f'public_{CLONE}')])
+
+    def test_clone_recover_without_the_marker_ignores_a_malformed_pointer(self):
+        for pointer in ('garbage\n', 'base - 2026-02-30T00:00:00Z\n'):
+            home = self.ds_home(pointer=pointer)
+            code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers())
+            self.assertEqual(code, 0, f'{pointer!r}: {output}')
+            self.assertIn('nothing to recover', output)
+            self.assertEqual(self.ds_touching(), [])
+            self.assertEqual((home / 'state/dataset').read_text(), pointer)
+        # With the marker, the pointer is read (and refused when malformed); nothing is started and the marker stays.
+        home = self.ds_home(pointer='garbage\n', marker=True)
+        code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers())
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('malformed', output)
+        self.assertEqual(self.ds_ups(), [])
+        self.assertTrue((home / 'state/clone-closed').exists())
+        # Every other command still refuses a malformed pointer.
+        home = self.ds_home(pointer='garbage\n')
+        code, output = self.ds_run(home, 'tool', '/app/scripts/x.py')
+        self.assertNotEqual(code, 0, output)
+
+    def test_write_dataset_refuses_a_directory_in_place_of_the_pointer(self):
+        home = self.ds_home()
+        (home / 'state/dataset').mkdir()
+        code, output = self.ds_driver(home, f'write_dataset {CLONE} base {SNAPSHOT}')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('not a regular file', output)
+        self.assertEqual(sorted(path.name for path in (home / 'state/dataset').iterdir()), [])
+        self.assertEqual(sorted(path.name for path in (home / 'state').glob('.dataset.*')), [])
+
+    def test_the_pointer_is_opened_once_by_the_reader(self):
+        text = SCRIPT.read_text()
+        reader = text[text.index('read_dataset_problem() {'):text.index('\n}\n', text.index('read_dataset_problem() {'))]
+        self.assertEqual(reader.count('cat -- "$DATASET_FILE"'), 1)
+        self.assertNotIn('< "$DATASET_FILE"', reader)
+        self.assertNotIn('cmp -s - "$DATASET_FILE"', reader)
+
+
+    def test_every_docker_launch_goes_through_the_four_wrappers(self):
+        lines = SCRIPT.read_text().splitlines()
+        owner, found = None, set()
+        for line in lines:
+            match = re.match(r'^([a-z_]+)\(\) \{', line)
+            if match:
+                owner = match.group(1)
+            if owner == 'usage':
+                continue
+            code = line.split('#')[0]
+            if re.search(r'\bdocker compose\b|\bdocker "\$@"|"\$\{COMPOSE\[@\]\}"', code):
+                found.add(owner)
+        self.assertEqual(found, {'find_compose', 'compose_raw', 'run_docker', 'compose_version'})
+
+    @staticmethod
+    def canary_names():
+        """Every name the compose files interpolate, plus Compose's own and the project name."""
+        names = {'COMPOSE_PROJECT_NAME', 'COMPOSE_FILE', 'COMPOSE_ENV_FILES', 'COMPOSE_PROFILES', 'PRIZECHECK_PROJECT', 'MAIL_NEW'}
+        for name in ('compose.deploy.yml', 'compose.prod.yml'):
+            names.update(re.findall(r'\$\{?([A-Za-z_][A-Za-z0-9_]*)', (ROOT / name).read_text()))
+        return sorted(names)
+
+    def test_no_caller_variable_reaches_any_docker_process_and_each_reads_the_one_snapshot(self):
+        canaries = {name: 'canary' for name in self.canary_names()}
+        self.assertGreater(len(canaries), 20)
+        commands = (('tool', '/app/scripts/x.py'), ('compose', 'ps'), ('scanner-index-run',), ('stack-down',), ('status',),
+                    ('readiness',), ('clone-recover',), ('check-config',))
+        total = 0
+        for command in commands:
+            home = self.ds_home(pointer=POINTER, marker=command == ('clone-recover',))
+            self.ds_run(home, *command, containers=self.ds_containers(), **canaries)
+            digest = hashlib.sha256((home / 'prizecheck.env').read_bytes()).hexdigest()
+            for call in self.ds_calls():
+                total += 1
+                self.assertEqual(call['canaries'], {}, (command, call))
+                if call['args'][0] == 'compose':
+                    self.assertEqual(call['project'], 'prizecheck-dev', (command, call))
+                    self.assertEqual(call['envfile_sha'], digest, (command, call))
+                    self.assertNotEqual(call['envfile'], str(home / 'prizecheck.env'), (command, call))
+                    self.assertEqual(os.path.realpath(call['project_directory']), os.path.realpath(home), (command, call))
+                    self.assertEqual([Path(f).name for f in call['files']], ['compose.deploy.yml'], (command, call))
+                    self.assertNotEqual(os.path.realpath(call['envfile']), os.path.realpath(home / 'prizecheck.env'))
+        self.assertGreater(total, 10)
+
+    def test_an_env_file_edited_mid_run_changes_nothing_the_run_does(self):
+        home = self.ds_home(pointer=POINTER, marker=True)
+        code, output = self.ds_deploy(home, OTHER, FAKE_EDIT_ENV_AT='up', FAKE_UP_FAIL_TAG=OTHER)
+        self.assertTrue(Path(str(self.fake_log) + '.edited').exists())
+        self.assertNotIn('other', (home / 'prizecheck.env').read_text().replace('PRIZECHECK_PROJECT=other', '') )
+        compose = [c for c in self.ds_calls() if c['args'][0] == 'compose']
+        self.assertGreater(len(compose), 3)
+        self.assertEqual({c['project'] for c in compose}, {'prizecheck-dev'})
+        self.assertEqual(len({c['envfile_sha'] for c in compose}), 1)
+        listings = [c for c in self.ds_calls() if c['args'][0] == 'ps' and '--format' in c['args']]
+        self.assertTrue(listings)
+        self.assertTrue(all('label=com.docker.compose.project=prizecheck-dev' in c['args'] for c in listings), listings)
+        self.assertEqual(self.ds_app_running(), [])
+        self.assertTrue((home / 'state/clone-closed').exists())
+
+    def named_argv(self, call):
+        """The Compose arguments after the pinned prefix (project directory, env file, project name and files)."""
+        args = call['args']
+        i = 1
+        while args[i] in ('--project-directory', '--env-file', '--project-name', '-f'):
+            i += 2
+        return args[i:]
+
+    def test_on_a_clone_every_admitted_compose_form_is_refused_and_the_read_only_first_words_pass_unparsed(self):
+        refused = (('--profile', 'tools', 'run', '--rm', 'tools', 'x'), ('-f', 'x.yml', 'up'), ('exec', 'api', 'sh'),
+                   ('run', '--name', 'x', '--project-name', 'evil-project', 'tools'), ('run', '--env', 'x', '--project-name', 'evil-project', 'tools'),
+                   ('up', '-d'), ('down',), ('stop',), ('--profile', 'tools', 'ps'), ('--project-name', 'evil-project', 'ps'), ())
+        for form in refused:
+            home = self.ds_home(pointer=POINTER)
+            code, output = self.ds_run(home, 'compose', *form)
+            self.assertNotEqual(code, 0, (form, output))
+            self.assertIn('compose is not available', output, form)
+            self.assertEqual(self.ds_touching(), [], form)
+            self.assertFalse([c for c in self.ds_calls() if 'evil-project' in c['args']], form)
+        for form in (('ps',), ('logs', '-f', 'api'), ('logs', '--tail', '5', 'api'), ('config',), ('images',), ('top',), ('version',)):
+            home = self.ds_home(pointer=POINTER)
+            code, output = self.ds_run(home, 'compose', *form)
+            self.assertEqual(code, 0, (form, output))
+            if form[0] != 'version':  # the fake answers a version probe before it logs
+                self.assertEqual(self.named_argv([c for c in self.ds_calls() if c['args'][0] == 'compose' and self.ds_sub(c) == form[0]][-1])[:len(form)], list(form))
+        # On base the passthrough is as it was: nothing is parsed.
+        for form in (('--profile', 'tools', 'run', '--rm', 'tools', 'x'), ('exec', 'api', 'sh'), ('up', '-d')):
+            home = self.ds_home()
+            code, output = self.ds_run(home, 'compose', *form)
+            self.assertEqual(code, 0, (form, output))
+            self.assertTrue([c for c in self.ds_calls() if self.ds_sub(c) == [f for f in form if not f.startswith('-') and f != 'tools'][0]], form)
+        home = self.ds_home(PROD)
+        code, output = self.ds_run(home, 'compose', 'up', '-d')
+        self.assertEqual(code, 0, output)
+
+    def test_each_named_command_runs_exactly_its_fixed_argv_with_the_pinned_project(self):
+        for pointer, db in ((None, 'prizecheck'), (POINTER, f'prizecheck_{CLONE}')):
+            for command, expected in ((('scanner-index-run',), [['run', '--rm', 'scanner-index']]), (('stack-down',), [['down']])):
+                home = self.ds_home(pointer=pointer)
+                code, output = self.ds_run(home, *command, containers=self.ds_containers(), COMPOSE_PROJECT_NAME='other')
+                self.assertEqual(code, 0, (command, output))
+                calls = [c for c in self.ds_calls() if self.ds_sub(c) in ('run', 'down')]
+                self.assertEqual([self.named_argv(c) for c in calls], expected, command)
+                self.assertEqual({c['project'] for c in calls}, {'prizecheck-dev'})
+            home = self.ds_home(pointer=pointer)
+            home = home.resolve()
+            dump = home / 'backups/2026-pre-abc.dump'
+            dump.parent.mkdir(exist_ok=True)
+            dump.write_text('x')
+            code, output = self.ds_run(home, 'db-restore', str(dump), containers=self.ds_containers())
+            self.assertEqual(code, 0, output)
+            calls = [self.named_argv(c) for c in self.ds_calls() if c['args'][0] == 'compose' and self.ds_sub(c) in ('stop', 'exec')]
+            self.assertEqual(calls, [['stop', 'api', 'auth', 'web'], ['exec', '-T', 'db', 'dropdb', '-U', 'prizecheck', db],
+                                     ['exec', '-T', 'db', 'createdb', '-U', 'prizecheck', db],
+                                     ['exec', '-T', 'db', 'pg_restore', '-U', 'prizecheck', '-d', db, '--no-owner']])
+        # Extra operands and bad dumps are refused before anything runs.
+        home = self.ds_home(pointer=POINTER).resolve()
+        (home / 'backups').mkdir(exist_ok=True)
+        good = home / 'backups/a.dump'
+        good.write_text('x')
+        (home / 'backups/link.dump').symlink_to(good)
+        (home / 'backups/dir.dump').mkdir()
+        (home / 'backups/a.txt').write_text('x')
+        outside = home / 'elsewhere.dump'
+        outside.write_text('x')
+        for command in (('scanner-index-run', '--rm'), ('stack-down', '-v'), ('db-restore',), ('db-restore', str(good), 'extra'),
+                        ('db-restore', 'backups/a.dump'), ('db-restore', str(home / 'backups/missing.dump')),
+                        ('db-restore', str(home / 'backups/link.dump')), ('db-restore', str(home / 'backups/dir.dump')),
+                        ('db-restore', str(home / 'backups/a.txt')), ('db-restore', str(outside)),
+                        ('db-restore', str(home / 'backups/../elsewhere.dump'))):
+            code, output = self.ds_run(home, *command, containers=self.ds_containers())
+            self.assertNotEqual(code, 0, (command, output))
+        self.assertEqual(self.ds_touching(), [])
+
+    def test_the_contract_keys_are_read_as_compose_reads_them_and_plain_values_only(self):
+        home = self.ds_home([*(l for l in DEV if not l.startswith('PRIZECHECK_PROJECT=')), 'PRIZECHECK_PROJECT=mine   # the dev stack'],
+                            pointer=POINTER)
+        code, output = self.ds_run(home, 'compose', 'ps')
+        self.assertEqual(code, 0, output)
+        self.assertEqual({c['project'] for c in self.ds_calls() if c['args'][0] == 'compose'}, {'mine'})
+        for line, key in (('PRIZECHECK_PROJECT=${HOME}', 'PRIZECHECK_PROJECT'), ('MAIL_MODE=file;x', 'MAIL_MODE'),
+                          ('PRIZECHECK_WEB_BIND=$X', 'PRIZECHECK_WEB_BIND'), ('POSTGRES_PASSWORD=a$b', 'POSTGRES_PASSWORD'),
+                          ('OWNER_EMAIL="$X"', 'OWNER_EMAIL'), ('PRIZECHECK_WEB_PORT=80 88', 'PRIZECHECK_WEB_PORT')):
+            lines = [l for l in DEV if not l.startswith(key + '=')] + [line]
+            code, output = self.ds_run(self.ds_home(lines), 'check-config')
+            self.assertNotEqual(code, 0, line)
+            self.assertIn(key, output)
+            self.assertNotIn(line.split('=', 1)[1], output)
+
+    def test_a_compose_key_in_the_env_file_is_refused_on_both_environments(self):
+        for lines in (DEV, PROD):
+            code, output = self.ds_run(self.ds_home([*lines, 'COMPOSE_PROJECT_NAME=x']), 'check-config')
+            self.assertNotEqual(code, 0, output)
+            self.assertIn('COMPOSE_*', output)
+
+    def test_a_rendered_model_that_differs_from_the_checked_settings_is_refused(self):
+        for knobs, message in (({'FAKE_RENDER_DATA_DIR': '/elsewhere'}, 'outside PRIZECHECK_DATA_DIR'),
+                               ({'FAKE_RENDER_SWAP': '1'}, 'outside PRIZECHECK_DATA_DIR'),
+                               ({'FAKE_RENDER_DB': 'other'}, 'database other than'),
+                               ({'FAKE_RENDER_MAIL_MODE': 'http'}, 'file-only'),
+                               ({'FAKE_RENDER_EMPTY': '1'}, 'no api service'),
+                               ({'FAKE_RENDER_DROP': 'tools,scanner-index'}, 'no tools service'),
+                               ({'FAKE_RENDER_DROP': 'scanner-index'}, 'no scanner-index service'),
+                               ({'FAKE_RENDER_TMPFS': '1'}, 'does not mount'),
+                               ({'FAKE_RENDER_VOLTYPE': '1'}, 'does not mount'),
+                               ({'FAKE_RENDER_PORTS': '["0.0.0.0"]'}, 'web port')):
+            home = self.ds_home(pointer=POINTER)
+            code, output = self.ds_run(home, 'compose', 'ps', **knobs)
+            self.assertNotEqual(code, 0, (knobs, output))
+            self.assertIn(message, output, knobs)
+        home = self.ds_home(pointer=POINTER)
+        code, output = self.ds_run(home, 'compose', 'ps')
+        self.assertEqual(code, 0, output)
+
+    def test_a_marker_that_cannot_be_removed_leaves_the_application_stopped(self):
+        def home_with_unremovable_marker():
+            home = self.ds_home(pointer=POINTER, previous=OTHER)
+            (home / 'state/clone-closed').mkdir()
+            (home / 'state/clone-closed/keep').write_text('')
+            return home
+        home = home_with_unremovable_marker()
+        code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers())
+        self.assertNotEqual(code, 0, output)
+        self.assertTrue((home / 'state/clone-closed').exists())
+        self.assertEqual(self.ds_app_running(), [], output)
+        home = home_with_unremovable_marker()
+        code, output = self.ds_deploy(home, OTHER)
+        self.assertNotEqual(code, 0, output)
+        self.assertEqual(self.ds_app_running(), [], output)
+        home = home_with_unremovable_marker()
+        code, output = self.ds_run(home, 'rollback', containers=self.ds_containers())
+        self.assertNotEqual(code, 0, output)
+        self.assertEqual(self.ds_app_running(), [], output)
+
+    def test_replace_file_replaces_exactly_the_named_path_or_fails_clean(self):
+        home = self.ds_home()
+        state = home / 'state'
+        def leftovers(directory):
+            return sorted(p.name for p in directory.glob('.*'))
+        # A directory at the destination, a symlink at it, and a directory that appears between the check and the rename.
+        (state / 'a').mkdir()
+        code, output = self.ds_driver(home, 'replace_file "$STATE_DIR/a" x')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('not a regular file', output)
+        (state / 'target').write_text('t')
+        (state / 'b').symlink_to(state / 'target')
+        code, output = self.ds_driver(home, 'replace_file "$STATE_DIR/b" x')
+        self.assertNotEqual(code, 0, output)
+        self.assertEqual((state / 'target').read_text(), 't')
+        code, output = self.ds_driver(home, 'replace_file "$STATE_DIR/c" x', FAKE_MV_MKDIR='1')
+        self.assertNotEqual(code, 0, output)
+        self.assertEqual(list((state / 'c').iterdir()), [], output)
+        self.assertEqual(leftovers(state), [])
+        # Normally: a synced temporary file, then the rename, then the directory.
+        code, output = self.ds_driver(home, 'replace_file "$STATE_DIR/d" hello')
+        self.assertEqual(code, 0, output)
+        self.assertEqual((state / 'd').read_text(), 'hello\n')
+        self.assertEqual(leftovers(state), [])
+        syncs = self.sync_log.read_text().splitlines()
+        self.assertGreaterEqual(len(syncs), 2, syncs)
+
+    def test_a_marked_run_cannot_end_successfully_and_a_signal_stops_the_application(self):
+        for body, codes in (('MARKED_RUN=1; exit 0', {1}), ('MARKED_RUN=1; kill -TERM $$; sleep 5', {143, -15}),
+                            ('MARKED_RUN=1; false', {1})):
+            home = self.ds_home(pointer=POINTER, marker=True)
+            code, output = self.ds_driver(home, f'snapshot_env_file; load_config; {body}', FAKE_STATE_DUMMY='1')
+            self.assertIn(code, codes, (body, output))
+            self.assertIn('ended under the closed marker', output)
+            self.assertTrue((home / 'state/clone-closed').exists())
+        # An unmarked run is untouched.
+        home = self.ds_home(pointer=POINTER)
+        code, output = self.ds_driver(home, 'snapshot_env_file; load_config; exit 0')
+        self.assertEqual(code, 0, output)
+
+    def test_a_termination_to_the_process_group_while_docker_is_blocked_stops_the_application(self):
+        home = self.ds_home(pointer=POINTER, marker=True)
+        env = self.ds_env(home, containers=self.ds_containers(), FAKE_BLOCK_AT='up')
+        log = open(home / 'run.log', 'w')
+        proc = subprocess.Popen(['bash', str(home / 'bin/prizecheck-deploy.sh'), 'clone-recover'], stdout=log, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, start_new_session=True, env={**os.environ, 'HOME': str(home), **env})
+        blocked = Path(str(self.fake_log) + '.blocked')
+        for _ in range(300):
+            if blocked.exists():
+                break
+            time.sleep(0.1)
+        self.assertTrue(blocked.exists())
+        os.killpg(proc.pid, signal.SIGTERM)
+        try:
+            proc.wait(timeout=60)
+        finally:
+            log.close()
+        output = (home / 'run.log').read_text()
+        self.assertNotEqual(proc.returncode, 0, output)
+        self.assertTrue((home / 'state/clone-closed').exists(), output)
+        self.assertEqual(self.ds_app_running(), [], output)
+        self.assertIn('ended under the closed marker', output)
+
+    def test_pre_deploy_readiness_and_check_config_do_not_read_the_pointer(self):
+        results = []
+        for pointer in (None, 'garbage\n'):
+            home = self.ds_home(pointer=pointer, current=None)
+            for command in ('readiness', 'check-config'):
+                code, output = self.ds_run(home, command)
+                results.append((command, code, re.sub(r'\d{4}-\d\d-\d\dT[\d:]+Z', 'T', output.replace(str(home), 'H'))))
+        for n in range(2):
+            self.assertEqual(results[n], results[n + 2], results)
+
+    def test_clone_recover_checks_nothing_but_the_marker_until_the_marker_is_there(self):
+        home = self.ds_home(pointer=POINTER)
+        shutil.rmtree(home / 'data/art')
+        code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers())
+        self.assertEqual(code, 0, output)
+        self.assertIn('nothing to recover', output)
+        home = self.ds_home(pointer=POINTER, marker=True)
+        shutil.rmtree(home / 'data/art')
+        code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers())
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('Missing', output)
+        self.assertTrue((home / 'state/clone-closed').exists())
+
+    def test_production_pulls_with_the_config_the_script_chose_and_nothing_the_caller_exported(self):
+        home = self.ds_home(PROD)
+        chosen = str(home / 'chosen-config')
+        code, output = self.ds_driver(home, f'snapshot_env_file; load_config; PULL_DOCKER_CONFIG={chosen}; pull_images; compose ps',
+                                      DOCKER_CONFIG='/caller-config')
+        self.assertEqual(code, 0, output)
+        pulls = [c for c in self.ds_calls() if self.ds_sub(c) == 'pull']
+        self.assertEqual([c['docker_config'] for c in pulls], [chosen])
+        others = [c for c in self.ds_calls() if self.ds_sub(c) == 'ps' and c['args'][0] == 'compose']
+        self.assertTrue(others)
+
+
+    def test_production_must_render_the_signup_proof_mount_as_a_bind(self):
+        home = self.ds_home(PROD)
+        code, output = self.ds_run(home, 'check-config')
+        self.assertEqual(code, 0, output)
+        code, output = self.ds_run(home, 'check-config', FAKE_RENDER_NOSIGNUP='1')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('does not mount /run/prizecheck/signup', output)
+
+    def test_a_clone_is_never_bound_without_a_successful_render(self):
+        body = 'snapshot_env_file; load_config; find_compose() { return 1; }; if bind_dataset_problem; then echo bound; else echo "refused: $DATASET_PROBLEM"; fi'
+        code, output = self.ds_driver(self.ds_home(pointer=POINTER), body)
+        self.assertEqual(code, 0, output)
+        self.assertIn('refused: Docker Compose is needed', output)
+        code, output = self.ds_driver(self.ds_home(), body)
+        self.assertIn('bound', output.splitlines())
+        # A render that fails refuses too.
+        code, output = self.ds_run(self.ds_home(pointer=POINTER), 'compose', 'ps', FAKE_RENDER_FAIL='1')
+        self.assertNotEqual(code, 0, output)
+
+    def test_a_signal_between_removing_the_marker_and_disarming_stops_nothing(self):
+        for name in ('TERM', 'INT', 'HUP'):
+            home = self.ds_home(pointer=POINTER, marker=True)
+            code, output = self.ds_run(home, 'clone-recover', containers=self.ds_containers(), FAKE_RM_TERM=name)
+            self.assertEqual(code, 0, (name, output))
+            self.assertFalse((home / 'state/clone-closed').exists(), name)
+            names = self.ds_names(self.ds_touching())
+            self.assertGreater(max(i for i, n in enumerate(names) if n == 'up'), max(i for i, n in enumerate(names) if n == 'stop'), (name, names))
+            self.assertNotEqual(self.ds_app_running(), [], name)
+
+    def test_a_dollar_is_refused_only_where_compose_would_interpolate_it(self):
+        def lines(extra, drop=()):
+            return [l for l in DEV if not l.startswith(drop)] + extra
+        for extra, drop in ((['SCANNER_INDEX_CONTACT=a$$b@example.com'], ()), (['# costs $5 or ${MORE}'], ()),
+                            (['SCANNER_INDEX_CONTACT=ok@example.com # see $HOME'], ()), (["SCANNER_INDEX_CONTACT='a$b@example.com'"], ()),
+                            (['SCANNER_INDEX_CONTACT="a$$b@example.com" # $x'], ()),
+                            (['SCANNER_INDEX_CONTACT=synthetic$5example'], ()), (['SCANNER_INDEX_CONTACT=synthetic-example$'], ()),
+                            (['SCANNER_INDEX_CONTACT=a$-b@example.com'], ()), (['SCANNER_INDEX_CONTACT=a$.b$:c$ d'], ()),
+                            (['SCANNER_INDEX_CONTACT="a$5b"'], ())):
+            code, output = self.ds_run(self.ds_home(lines(extra, drop)), 'check-config')
+            self.assertEqual(code, 0, (extra, output))
+        for extra in (['SCANNER_INDEX_CONTACT=a$b@example.com'], ['SCANNER_INDEX_CONTACT=${B}@example.com'],
+                      ['SCANNER_INDEX_CONTACT="a$b@example.com"'], ['SCANNER_INDEX_CONTACT=a$$$b@example.com'],
+                      ['SCANNER_INDEX_CONTACT=a$\u212Asuffix'], ['SCANNER_INDEX_CONTACT=a$\u017Fsuffix'], ['SCANNER_INDEX_CONTACT=a$_x']):
+            code, output = self.ds_run(self.ds_home(lines(extra)), 'check-config')
+            self.assertNotEqual(code, 0, extra)
+            self.assertIn('SCANNER_INDEX_CONTACT', output)
+        code, output = self.ds_run(self.ds_home([*PROD, 'DISCORD_NOTE=x # costs $5', 'GOOGLE_NOTE=a$$b']), 'check-config')
+        self.assertEqual(code, 0, output)
 
 
 if __name__ == '__main__':

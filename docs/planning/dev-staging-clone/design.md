@@ -45,7 +45,14 @@ A **dataset** is a pair: one database and one public store directory. `base` is 
 `cYYYYMMDDtHHMMSS` is `prizecheck_<id>` and `public_<id>`. `state/dataset` on dev holds the active id, the previous one
 (`base -` when absent) and the newest snapshot time ever applied, replaced together by one fsynced rename. A rollback swaps the
 ids and keeps the time. The host script derives `PRIZECHECK_DB` and `PRIZECHECK_PUBLIC_DIR`
-from it for every Compose call; the env file may not set either. An id must match `^(base|c[0-9]{8}t[0-9]{6})$` before it
+from it for every Compose call; the env file may not set either.
+Each command runs on one configuration: the script copies the env file once at start, and it and Compose read only that copy.
+Every `docker` and Compose process runs with the caller's environment cleared of every name the compose files interpolate,
+every env-file key and every `COMPOSE_*`, `MAIL_*` and `PRIZECHECK_*` name, then gets the four names the script sets. The project
+is pinned with `--project-name`, and the same name filters every container listing. The settings that decide what runs are
+`PRIZECHECK_PROJECT`, `PRIZECHECK_DATA_DIR`, `MAIL_MODE`, `PRIZECHECK_WEB_BIND` and `PRIZECHECK_WEB_PORT`. They take plain values
+only, so the script and Compose cannot read them differently. The model Compose renders must name the bound database, mount only
+the dataset's directories under `PRIZECHECK_DATA_DIR`, and, on a clone, render file-only mail. An id must match `^(base|c[0-9]{8}t[0-9]{6})$` before it
 reaches SQL or a path. `compose.deploy.yml` uses `${PRIZECHECK_DB:-prizecheck}` and `${PRIZECHECK_PUBLIC_DIR:-public}`, so
 production renders exactly as now; on production the script ignores the file.
 
@@ -57,18 +64,27 @@ Renaming databases and directories instead would be two non-atomic changes that 
 crash state, and it survives a reboot: `web` has been stopped with `compose stop`, which `unless-stopped` honours, so after
 power loss nothing is reachable. There is no boot unit. Dev stays down until something recovers it; that is accepted.
 
-- **Recover** (`clone-recover`, and the first step of `clone-import` and `clone-now`, under `deploy.lock`): if the marker
+- **Recover** (`clone-recover`, and the first step of `clone-import` and `clone-now`, under `deploy.lock`; takes `dataset.lock` exclusively; with no marker it does
+  nothing, before it reads the pointer or checks the rest of the configuration): if the marker
   exists, stop `web`, `auth`, `api` and one-off containers, confirm with `docker inspect` that none runs, start the pair
   `state/dataset` names with `restore_release`, remove the marker only if that passes. Before the pointer commit that is the
   old pair; after it, the new one. A failed stop or start keeps the marker.
 - **Deploy and rollback of a release** do not start the recorded pair first: with the marker present they stop and confirm
   the same way, run as usual on the recorded dataset, and remove the marker once their own start passes. A broken release can
   therefore always be replaced.
+- **Cleanup:** from the first stop of a marked run until the marker is confirmed gone, any exit, including a failure to remove
+  the marker or to record the release, stops and confirms the application again. A run cannot end successfully in that window.
+  Release state files are replaced only at their exact path. Removing the marker and disarming this cleanup are one step,
+  with TERM, INT and HUP held off, so a signal cannot stop a healthy application that no longer has a marker.
 - **Admission** (`admit`, dev only): take `state/dataset.lock` shared, **then** refuse if the marker exists, read `state/dataset`,
   apply the guard below to that dataset, and hold the lock until the command ends. Every `tool`, `signup-apply`,
   `init-store`, `catalog-refresh` and `compose` call goes through it. Exempt is `compose` whose **first argument** is
-  literally `ps`, `logs`, `config`, `images`, `top` or `version`. Nothing is parsed further, so `compose --profile tools run
-  ...` is admitted like the rest. The refresh re-checks before each container. Recover, switch and deploy use an internal
+  literally `ps`, `logs`, `config`, `images`, `top` or `version`. Admission looks at the first argument only, so `compose --profile tools ps` is admitted like the rest. On `base` the
+  passthrough is as before and nothing else is parsed. While a clone is the active dataset an admitted `compose` is refused,
+  because a forwarded option or argument could change the files, env file, project or containers in ways the script cannot
+  check. The container-changing workflows are named commands whose argv the script builds itself (`scanner-index-run`,
+  `db-restore <dump>`, `stack-down`), admitted and guarded, on `base` and on a clone. The exempt first words (`ps`, `logs`,
+  `config`, `images`, `top`, `version`) take no lock, read the pointer without it and pass unparsed. The refresh re-checks before each container. Recover, switch and deploy use an internal
   start that skips admission.
 - **Dataset lock:** switch, rollback and recover take it exclusively, waiting 60 s, then give up. Order is `clone.lock`,
   `deploy.lock`, `dataset.lock`. A deploy holds `deploy.lock`, which excludes the switch.

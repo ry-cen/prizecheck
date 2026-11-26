@@ -21,7 +21,7 @@ x-app-hardening: &app-hardening
     - ALL
 
 x-api-environment: &api-environment
-  DATABASE_URL: postgresql://prizecheck:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/prizecheck
+  DATABASE_URL: postgresql://prizecheck:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${PRIZECHECK_DB:-prizecheck}
   INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?INTERNAL_AUTH_SECRET is required}
   PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN is required}
   PUBLIC_PROJECTION_ADAPTER: filesystem
@@ -68,7 +68,7 @@ services:
     init: true
     environment: *api-environment
     volumes:
-      - ${PRIZECHECK_DATA_DIR}/public:/var/lib/prizecheck/public
+      - ${PRIZECHECK_DATA_DIR}/${PRIZECHECK_PUBLIC_DIR:-public}:/var/lib/prizecheck/public
       - ${PRIZECHECK_DATA_DIR}/art:/var/lib/prizecheck/art
     networks: [backend, egress]
     depends_on:
@@ -92,7 +92,7 @@ services:
     read_only: true
     tmpfs: [/tmp]
     environment:
-      DATABASE_URL: postgresql://prizecheck:${POSTGRES_PASSWORD}@db:5432/prizecheck
+      DATABASE_URL: postgresql://prizecheck:${POSTGRES_PASSWORD}@db:5432/${PRIZECHECK_DB:-prizecheck}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET}
       OWNER_EMAIL: ${OWNER_EMAIL:?OWNER_EMAIL is required}
@@ -182,7 +182,7 @@ services:
       PRICE_IMPORT_CONTACT: ${PRICE_IMPORT_CONTACT:-${OWNER_EMAIL}}
     volumes:
       - ${PRIZECHECK_DATA_DIR}/art:/var/lib/prizecheck/art
-      - ${PRIZECHECK_DATA_DIR}/public:/var/lib/prizecheck/public
+      - ${PRIZECHECK_DATA_DIR}/${PRIZECHECK_PUBLIC_DIR:-public}:/var/lib/prizecheck/public
     networks: [backend, egress]
     depends_on:
       db:
@@ -204,7 +204,7 @@ services:
     read_only: true
     tmpfs: [/tmp]
     environment:
-      DATABASE_URL: postgresql://prizecheck:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/prizecheck
+      DATABASE_URL: postgresql://prizecheck:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${PRIZECHECK_DB:-prizecheck}
       SCANNER_INDEX_CONTACT: ${SCANNER_INDEX_CONTACT:-${OWNER_EMAIL}}
     networks: [backend, egress]
     depends_on:
