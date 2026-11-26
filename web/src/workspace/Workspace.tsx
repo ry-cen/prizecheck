@@ -72,7 +72,8 @@ import { useUndoToast } from "./UndoToast";
 import { useDebouncedValue } from "./useDebouncedValue";
 import { useGalleryData } from "./useGalleryData";
 import { PendingMoveNotice } from "./PendingMoveNotice";
-import { useInventoryActions } from "./useInventoryActions";
+import { useInventoryActions, type Committed } from "./useInventoryActions";
+import { readOwnAction, settleOwnAction, type OwnAction } from "./ownAction";
 import { useOwnedSets } from "./useOwnedSets";
 import { useSelection } from "./useSelection";
 import { useStaleCollection } from "./useStaleCollection";
@@ -280,11 +281,11 @@ export function Workspace({
   // to refocus after Cancel.
   const asideAction = useRef(false);
   const asideReturn = useRef<HTMLButtonElement | null>(null);
-  // The card the address names, when the collector's own Move or Inventory Removal took copies of it: if it then
-  // leaves the listing, the address drops it without a notice.
-  const ownActionCard = useRef<{ key: string; revision: number | null } | null>(
-    null
-  );
+  // The card the address names, when the collector's own Move or Inventory Removal takes copies of it: if it then
+  // leaves the listing through that action, the card closes without a notice (ownAction.ts). `ownSettled` asks for
+  // the listing to be checked again once the action has settled.
+  const ownActionCard = useRef<OwnAction | null>(null);
+  const [ownSettled, setOwnSettled] = useState(0);
   const selection = useSelection({
     holdings: gallery.holdings,
     byKey: gallery.byKey,
@@ -327,20 +328,18 @@ export function Workspace({
     const params = new URL(address, window.location.origin).searchParams;
     const hasCopy = params.has("copy");
     const holding = route.card ? gallery.byKey.get(route.card) : undefined;
-    const own = ownActionCard.current;
-    // Consumed on the first settled listing that reflects the action (a new owner revision), whether or not the
-    // card survived it: a partial Move leaves nothing armed for a later, unrelated removal.
-    const ownGone =
-      !!own && gallery.ownerRevision !== own.revision && !mobile && !holding;
-    if (own && gallery.ownerRevision !== own.revision)
-      ownActionCard.current = null;
+    const { next, missing } = readOwnAction(
+      ownActionCard.current,
+      gallery.ownerRevision
+    );
+    ownActionCard.current = next;
     if (params.has("card") && !holding) {
-      if (ownGone) {
-        // The linked card left the listing through the collector's own Move or Removal: drop it without a notice.
-        onNavigate(collectionHref(view, query), {
-          replace: true,
-          preserveScroll: true,
-        });
+      // The collector's own action is still out: whether it took the card is known when it settles.
+      if (missing === "defer") return;
+      if (missing === "silent" && !mobile) {
+        // The linked card left the listing through the collector's own Move or Removal: close it without a notice,
+        // as its close button does, so a pushed card entry leaves no extra Back step.
+        onCloseCard(collectionHref(view, query));
         return;
       }
       setCardNotice("This card is unavailable here. Showing your cards.");
@@ -376,6 +375,7 @@ export function Workspace({
     searchText,
     address,
     gallery.ownerRevision,
+    ownSettled,
   ]);
   // Browser Back or Forward can hide Collection while an overlay is open (it stays mounted, hidden), which
   // would leave a modal or a scroll lock over the page now shown. Leaving closes them all.
@@ -432,21 +432,31 @@ export function Workspace({
     if (kind === "move") actions.openMove();
     else actions.openRemoval();
   }
-  // The collector's own Move or Removal is about to run on the card the address names: when it leaves the listing,
-  // the address drops it without a notice.
-  function noteOwnAction() {
-    ownActionCard.current =
-      !mobile && route.card && selection.selected.has(route.card)
-        ? { key: route.card, revision: gallery.ownerRevision }
+  // The collector's own Move or Removal is about to run on the card the address names. It counts only once it has
+  // settled, and only for a stage it committed that took the card's copies; until then a listing without the card
+  // waits.
+  function noteOwnAction(action: () => Promise<Committed>): void {
+    const entry = route.card ? selection.selected.get(route.card) : undefined;
+    const own: OwnAction | null =
+      !mobile && route.card && entry
+        ? { status: "pending", key: route.card, entry }
         : null;
+    ownActionCard.current = own;
+    // A run that failed outright committed nothing this marker can count.
+    void action()
+      .catch((): Committed => ({}))
+      .then((committed) => {
+        // A later action, Cancel or another card replaced it: this outcome is not the one the marker waits on.
+        if (!own || ownActionCard.current !== own) return;
+        ownActionCard.current = settleOwnAction(own, committed);
+        setOwnSettled((count) => count + 1);
+      });
   }
   function confirmMove(destinationId: string) {
-    noteOwnAction();
-    actions.confirmMove(destinationId);
+    noteOwnAction(() => actions.confirmMove(destinationId));
   }
   function confirmRemoval() {
-    noteOwnAction();
-    actions.confirmRemoval();
+    noteOwnAction(() => actions.confirmRemoval());
   }
   function cancelInventoryDialog(forced = false) {
     if (actions.busy && !forced) return;

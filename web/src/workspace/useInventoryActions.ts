@@ -98,6 +98,14 @@ type Options = {
 
 type FocusTarget = "heading" | "actions";
 
+/** The stages one Move or Inventory Removal committed itself, each with what it moved and the owner revision its
+ * commit made. A stage a recovered operation had already committed before is not counted, nor one whose outcome is
+ * unknown. */
+export type Committed = {
+  owned?: { items: readonly SelectedGroup[]; revision: number };
+  borrowed?: { items: readonly BorrowedMoveItem[]; revision: number };
+};
+
 /** A failure whose refresh may empty the selection: its toast text and the selection it was about. */
 type Carried = { toastText: string; selection: Selection; mixed: boolean };
 
@@ -447,7 +455,8 @@ export function useInventoryActions({
       target: ActionTarget,
       groups: SelectedGroup[],
       borrowed: BorrowedMoveItem[],
-      surface: "dialog" | "bar"
+      surface: "dialog" | "bar",
+      report: Committed
     ) => {
       if (
         recoveryOwner.current !== userId ||
@@ -561,6 +570,9 @@ export function useInventoryActions({
         }
       };
       setProgress(held.op.target.kind === "move" ? "Moving…" : "Removing…");
+      // Only a stage this run commits is reported: one a recovered operation already holds is older work.
+      const hadBorrowed = !!held.state.borrowedResult;
+      const hadOwned = !!held.state.ownedResult;
       try {
         // Initial storage is established before even preparing a manifest.
         if (held.op.noUndo) await checkpoint(false);
@@ -728,6 +740,17 @@ export function useInventoryActions({
           setRecovery({ held, blocked: true });
         }
       } finally {
+        const { borrowedResult, ownedResult } = held.state;
+        if (!hadBorrowed && borrowedResult)
+          report.borrowed = {
+            items: held.op.borrowed,
+            revision: borrowedResult.owner_revision,
+          };
+        if (!hadOwned && ownedResult)
+          report.owned = {
+            items: held.op.owned,
+            revision: ownedResult.owner_revision,
+          };
         if (active()) finish();
       }
     },
@@ -744,15 +767,24 @@ export function useInventoryActions({
     ]
   );
 
+  /** Runs a Move or Removal, resolving with the stages it committed once it has settled (nothing when it did not
+   * run). */
   const run = useCallback(
-    async (...args: Parameters<typeof runLocked>) => {
+    async (
+      target: ActionTarget,
+      groups: SelectedGroup[],
+      borrowed: BorrowedMoveItem[],
+      surface: "dialog" | "bar"
+    ): Promise<Committed> => {
+      const report: Committed = {};
+      const args = [target, groups, borrowed, surface, report] as const;
       if (
         lockRequest.current ||
         busyRef.current ||
         !account.current.active ||
         account.current.userId !== userId
       )
-        return;
+        return report;
       lockRequest.current = true;
       try {
         await withMoveWriter(userId, async () => {
@@ -763,7 +795,7 @@ export function useInventoryActions({
         });
       } catch (error) {
         if (!account.current.active || account.current.userId !== userId)
-          return;
+          return report;
         if (error instanceof MoveInAnotherTab) {
           setOtherTab(true);
           try {
@@ -789,6 +821,7 @@ export function useInventoryActions({
       } finally {
         lockRequest.current = false;
       }
+      return report;
     },
     [runLocked, userId, store]
   );
@@ -812,9 +845,10 @@ export function useInventoryActions({
     setDialog(null);
     setDialogError("");
   }, []);
+  /** Resolves with what the Move committed once it has settled. */
   const confirmMove = useCallback(
     (destinationId: string) =>
-      void run(
+      run(
         { kind: "move", destinationId },
         selectedGroups(live.current.selection.selected),
         selectedBorrowed(live.current.selection.selected),
@@ -822,9 +856,10 @@ export function useInventoryActions({
       ),
     [run]
   );
+  /** Resolves with what the Removal committed once it has settled. */
   const confirmRemoval = useCallback(
     () =>
-      void run(
+      run(
         { kind: "remove" },
         selectedGroups(live.current.selection.selected),
         [],

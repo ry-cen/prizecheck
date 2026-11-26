@@ -552,15 +552,17 @@ export function DeckBuilderPage({
       selectedLine !== undefined &&
       BigInt(copy) <= selectedLine.quantity);
   const sheetLine = editionId && validCopy ? (selectedLine ?? null) : null;
-  // Wait for the Deck read before rejecting a direct link. Later edits also invalidate removed copies.
+  // Wait for the Deck read before rejecting a direct link. Later edits also invalidate removed copies. The sheet
+  // closes as its close button does: a sheet this page pushed goes back to the Deck's own entry, so the next Back
+  // leaves the Deck, and a direct link is replaced in place.
   useEffect(() => {
     if (
       load.kind === "ready" &&
       (editionId !== null || copy !== null) &&
       !sheetLine
     )
-      onNavigate(sheetClosedAddress, { replace: true, preserveScroll: true });
-  }, [load.kind, editionId, copy, sheetLine, sheetClosedAddress, onNavigate]);
+      onCloseCard(sheetClosedAddress);
+  }, [load.kind, editionId, copy, sheetLine, sheetClosedAddress, onCloseCard]);
   // A change that failed while the copy sheet was open was explained inside it. When the sheet closes, the page's
   // banner takes focus, which brings it into view; a failure that arrives with the sheet already closed is scrolled to
   // if it would sit off screen (focus stays with the collector).

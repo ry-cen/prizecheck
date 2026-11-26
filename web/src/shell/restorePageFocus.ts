@@ -270,11 +270,25 @@ export function restorePageFocus(
   let observer: MutationObserver | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let fallback: HTMLElement | null = null;
+  let stopped = false;
   const stop = () => {
+    stopped = true;
     observer?.disconnect();
     clearTimeout(timer);
     window.removeEventListener("pointerdown", stop);
     window.removeEventListener("keydown", stop);
+    window.removeEventListener("focusout", left, true);
+  };
+  // The heading is only provisional while focus stays on it. Focus leaving it (to another control, or a blur) is
+  // a choice made since, so focus that comes back to it later is the collector's too and is never taken over. A
+  // window blur keeps the active element, so it does not count.
+  const left = (event: FocusEvent) => {
+    if (
+      fallback &&
+      event.target === fallback &&
+      document.activeElement !== fallback
+    )
+      stop();
   };
   const attempt = () => {
     const active = document.activeElement;
@@ -296,13 +310,19 @@ export function restorePageFocus(
     }
   };
   attempt();
-  if (!observer && (saved || document.activeElement === document.body)) {
+  // The first attempt may already have ended it (the saved control was there): nothing is left to watch.
+  if (
+    !stopped &&
+    !observer &&
+    (saved || document.activeElement === document.body)
+  ) {
     if (saved || !fallback) {
       observer = new MutationObserver(attempt);
       observer.observe(container, { childList: true, subtree: true });
       timer = setTimeout(stop, RESTORE_WINDOW_MS);
       window.addEventListener("pointerdown", stop, { once: true });
       window.addEventListener("keydown", stop, { once: true });
+      window.addEventListener("focusout", left, true);
     }
   }
   return stop;

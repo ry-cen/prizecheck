@@ -284,7 +284,8 @@ async function mount(initial = fresh(1, "2", "2")) {
 }
 async function renderPage(
   address = "/decks/deck",
-  onNavigate: (to: string, options?: object) => void = () => {}
+  onNavigate: (to: string, options?: object) => void = () => {},
+  onCloseCard: (to: string) => void = () => {}
 ) {
   await act(async () =>
     root!.render(
@@ -292,7 +293,7 @@ async function renderPage(
         deckId: "deck",
         address,
         onNavigate,
-        onCloseCard() {},
+        onCloseCard,
         onAllDecks() {},
         onReplaceList() {},
         onWantList() {},
@@ -836,5 +837,19 @@ test("picking a layout replaces the address, keeping the rest of it, and adds no
   navigate.mockClear();
   await renderPage("/decks/deck?layout=list", navigate);
   await act(async () => choose("List").click());
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+test("a copy sheet whose card is no longer in the Deck closes as its close button does, adding no Back step", async () => {
+  await mount();
+  const navigate = vi.fn();
+  const close = vi.fn();
+  // The sheet's card left the Deck List (its last copy removed from the sheet, or a link to a card not in it).
+  await renderPage(
+    "/decks/deck?layout=list&edition=missing&copy=1",
+    navigate,
+    close
+  );
+  expect(close).toHaveBeenCalledWith("/decks/deck?layout=list");
   expect(navigate).not.toHaveBeenCalled();
 });

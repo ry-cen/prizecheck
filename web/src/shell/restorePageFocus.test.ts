@@ -628,3 +628,38 @@ it("an explicit blur ends the fallback's exemption", async () => {
   expect(document.activeElement).toBe(main);
   stop();
 });
+
+it("a traversal's provisional heading yields no more once focus moved to another control and back", async () => {
+  const container = page();
+  const h1 = heading(container);
+  link(container, "Open Deck Gardevoir").focus();
+  const saved = saveFocus();
+  container.replaceChildren(h1);
+  const other = document.createElement("button");
+  document.body.append(other);
+  const stop = restorePageFocus(container, saved);
+  expect(document.activeElement).toBe(h1);
+  // Assistive technology moves to another control, then back to the heading, before the saved control remounts.
+  other.focus();
+  h1.focus();
+  link(container, "Open Deck Gardevoir");
+  await flush();
+  expect(document.activeElement).toBe(h1);
+  stop();
+});
+
+it("a traversal's provisional heading yields no more after a blur and refocus in the same task", async () => {
+  const container = page();
+  const h1 = heading(container);
+  link(container, "Open Deck Gardevoir").focus();
+  const saved = saveFocus();
+  container.replaceChildren(h1);
+  const stop = restorePageFocus(container, saved);
+  expect(document.activeElement).toBe(h1);
+  h1.blur();
+  h1.focus();
+  link(container, "Open Deck Gardevoir");
+  await flush();
+  expect(document.activeElement).toBe(h1);
+  stop();
+});

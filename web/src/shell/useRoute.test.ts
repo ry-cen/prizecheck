@@ -705,3 +705,35 @@ test("closing a directly opened routed sheet with no layer asks a blocking guard
   expect(ask).toHaveBeenCalledTimes(1);
   expect(here()).toBe("/r5-direct?card=A");
 });
+
+// A page that finds its open sheet invalid (the copy it showed was removed) closes it with closeOverlay, as the
+// sheet's close button does. The validation can run again before the Back lands.
+test("closing an invalidated pushed sheet, twice before its Back lands, leaves the page in one more Back", async () => {
+  await startAt("/r6-decks");
+  await act(async () => route.navigate("/r6-decks/deck"));
+  const deck = entryNow();
+  await act(async () =>
+    route.navigate("/r6-decks/deck?edition=e", {
+      overlay: true,
+      preserveScroll: true,
+    })
+  );
+  await act(async () => {
+    route.closeOverlay("/r6-decks/deck");
+    route.closeOverlay("/r6-decks/deck");
+  });
+  await until(() => expect(entryNow()).toBe(deck));
+  expect(here()).toBe("/r6-decks/deck");
+  await act(async () => window.history.back());
+  await until(() => expect(here()).toBe("/r6-decks"));
+});
+
+test("closing an invalidated sheet opened by a direct link replaces it, so one Back leaves the page", async () => {
+  await startAt("/r6-elsewhere");
+  // A link from another page straight to the sheet: no sheet entry of the page's own sits under it.
+  await act(async () => route.navigate("/r6-decks/deck?edition=e"));
+  await act(async () => route.closeOverlay("/r6-decks/deck"));
+  expect(here()).toBe("/r6-decks/deck");
+  await act(async () => window.history.back());
+  await until(() => expect(here()).toBe("/r6-elsewhere"));
+});
