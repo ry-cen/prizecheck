@@ -39,8 +39,6 @@ import {
 } from "./GalleryControls";
 import {
   activeFilterCount,
-  borrowedKey,
-  holdingKey,
   NO_FILTERS,
   plural,
   queryToParams,
@@ -277,22 +275,14 @@ export function Workspace({
   // The toast host and the bars under it stand over the page: the last row scrolls clear of them (a phone's shell
   // clears them itself, and this page's own bottom padding adds to that).
   const toastClearance = useToastClearance();
-  // The card keys the desktop inspector wrote to the address. A missing card whose key it wrote is the
-  // collector's own action (a Move, an Inventory Removal) and is dropped without a notice.
-  const inspectedInUrl = useRef<string | null>(null);
   // The desktop aside's Move… and Remove… use the sheet's flow for the copy the aside shows. `asideAction`
-  // marks that case: the aside is not a sheet, so completion has no sheet to close. `asideRouted` marks a copy
-  // that only the address names (nothing selected), and `keepAsideCard` is true while Cancel restores that
-  // empty selection, which must not drop the copy from the address. `asideReturn` is the opener to refocus
-  // after Cancel.
+  // marks that case: the aside is not a sheet, so completion has no sheet to close. `asideReturn` is the opener
+  // to refocus after Cancel.
   const asideAction = useRef(false);
-  const asideRouted = useRef(false);
-  const keepAsideCard = useRef(false);
   const asideReturn = useRef<HTMLButtonElement | null>(null);
-  // A Move that leaves copies of the card behind keeps the desktop aside open on it: the card the Move was started
-  // from, until the Move's dialog has closed. A phone's sheet closes after a Move, as it always has.
-  const keepCard = useRef<{ key: string; ordinal: number } | null>(null);
-  const moveFallback = useRef<{ key: string; revision: number | null } | null>(
+  // The card the address names, when the collector's own Move or Inventory Removal took copies of it: if it then
+  // leaves the listing, the address drops it without a notice.
+  const ownActionCard = useRef<{ key: string; revision: number | null } | null>(
     null
   );
   const selection = useSelection({
@@ -317,51 +307,14 @@ export function Workspace({
       if (card === null) onCloseCard(next);
       else onNavigate(next, { preserveScroll: true, overlay: true });
     },
-    // The desktop inspector is a side panel: its address writes replace the entry and never add one.
-    onInspect: (card) => {
-      if (!active || mobile) return;
-      if (card === null && keepAsideCard.current) return;
-      const kept = card === null ? keepCard.current : null;
-      const shown = card ?? kept;
-      const key = card?.holding.key ?? kept?.key;
-      const next = collectionHref(view, query, key, shown?.ordinal);
-      // The address may already name the card (a reloaded page): it is still this Move that owns it.
-      if (kept) inspectedInUrl.current = kept.key;
-      if (next === address) return;
-      if (key) inspectedInUrl.current = key;
-      onNavigate(next, { replace: true, preserveScroll: true });
-    },
     scope: selectionScope({ ...galleryQuery, search: searchText.trim() }),
     mobile,
     active,
   });
-  const previousMobile = useRef(mobile);
-  const pendingInspectorResync = useRef(false);
   useEffect(() => {
-    if (mobile) pendingInspectorResync.current = false;
-    else if (previousMobile.current) pendingInspectorResync.current = true;
-    previousMobile.current = mobile;
-    // Collection stays mounted across tabs. Keep a hidden desktop transition pending until it is shown.
-    if (!active || !pendingInspectorResync.current) return;
-    pendingInspectorResync.current = false;
-    if (!selection.inspected) return;
-    const card = selection.inspected;
-    const next = collectionHref(view, query, card.holding.key, card.ordinal);
-    if (next === address) return;
-    inspectedInUrl.current = card.holding.key;
-    onNavigate(next, { replace: true, preserveScroll: true });
-  }, [active, mobile, selection.inspected, view, query, address, onNavigate]);
-  // Narrowing to the phone layout must not open the details sheet for a card only the desktop inspector wrote.
-  useEffect(() => {
-    if (!active || !mobile || inspectedInUrl.current === null) return;
-    if (route.card !== inspectedInUrl.current) return;
-    inspectedInUrl.current = null;
-    onNavigate(collectionHref(view, query), {
-      replace: true,
-      preserveScroll: true,
-    });
-  }, [active, mobile, route.card, view, query]);
-  useEffect(() => {
+    // Forget the collector's own action once the address names another card, even while the listing loads.
+    if (ownActionCard.current && route.card !== ownActionCard.current.key)
+      ownActionCard.current = null;
     // Validate only the complete listing for the addressed Location and settled search.
     if (
       !active ||
@@ -374,27 +327,16 @@ export function Workspace({
     const params = new URL(address, window.location.origin).searchParams;
     const hasCopy = params.has("copy");
     const holding = route.card ? gallery.byKey.get(route.card) : undefined;
-    // Forget what the inspector wrote once the address no longer names that card.
-    if (route.card !== inspectedInUrl.current) inspectedInUrl.current = null;
-    // A Move's follow-up: the source Holding wins while it has copies once the listing is read again (its owner
-    // revision is new); the old listing still holds it, so only then is the fallback dropped.
-    const moved = moveFallback.current;
-    if (moved && holding && gallery.ownerRevision !== moved.revision)
-      moveFallback.current = null;
+    const own = ownActionCard.current;
+    // Consumed on the first settled listing that reflects the action (a new owner revision), whether or not the
+    // card survived it: a partial Move leaves nothing armed for a later, unrelated removal.
+    const ownGone =
+      !!own && gallery.ownerRevision !== own.revision && !mobile && !holding;
+    if (own && gallery.ownerRevision !== own.revision)
+      ownActionCard.current = null;
     if (params.has("card") && !holding) {
-      if (!mobile && route.card && route.card === inspectedInUrl.current) {
-        // The inspected card left the listing (a Move or a removal): that is the collector's own action. The
-        // moved copies' new Holding takes its place when this view still lists it.
-        moveFallback.current = null;
-        if (moved && gallery.byKey.has(moved.key)) {
-          inspectedInUrl.current = moved.key;
-          onNavigate(collectionHref(view, query, moved.key), {
-            replace: true,
-            preserveScroll: true,
-          });
-          return;
-        }
-        inspectedInUrl.current = null;
+      if (ownGone) {
+        // The linked card left the listing through the collector's own Move or Removal: drop it without a notice.
         onNavigate(collectionHref(view, query), {
           replace: true,
           preserveScroll: true,
@@ -433,6 +375,7 @@ export function Workspace({
     query,
     searchText,
     address,
+    gallery.ownerRevision,
   ]);
   // Browser Back or Forward can hide Collection while an overlay is open (it stays mounted, hidden), which
   // would leave a modal or a scroll lock over the page now shown. Leaving closes them all.
@@ -474,8 +417,6 @@ export function Workspace({
     sheetActionOpener.current = null;
     sheetActionCard.current = null;
     asideAction.current = false;
-    asideRouted.current = false;
-    keepAsideCard.current = false;
   }
   function openSheetAction(kind: "move" | "remove", opener: HTMLButtonElement) {
     const subject = selection.details ?? (mobile ? null : selection.inspected);
@@ -485,55 +426,42 @@ export function Workspace({
     if (kind === "remove" && subject.holding.borrowed) return;
     asideReturn.current = null;
     asideAction.current = selection.details === null;
-    asideRouted.current = asideAction.current && selection.selected.size === 0;
     sheetActionOpener.current = opener;
     sheetActionCard.current = subject;
     sheetAction.current = selection.selectForAction(subject);
     if (kind === "move") actions.openMove();
     else actions.openRemoval();
   }
-  // The Move is about to run: when copies of the card shown remain in its Location afterwards, its details stay.
-  function keepDetailsAfter(destinationId: string) {
-    keepCard.current = null;
-    if (mobile) return;
-    const subject = sheetActionCard.current ?? selection.inspected;
-    if (!subject) return;
-    keepCard.current = { key: subject.holding.key, ordinal: 0 };
-    // Once the listing is read again: the source Holding while it has copies, else the destination's, when this
-    // view lists it (All owned does, a Location doesn't).
-    moveFallback.current = {
-      key: subject.holding.borrowed
-        ? borrowedKey(
-            subject.holding.borrowed.loanId,
-            destinationId,
-            subject.holding.holding.edition_id
-          )
-        : holdingKey(destinationId, subject.holding.holding.edition_id),
-      revision: gallery.ownerRevision,
-    };
+  // The collector's own Move or Removal is about to run on the card the address names: when it leaves the listing,
+  // the address drops it without a notice.
+  function noteOwnAction() {
+    ownActionCard.current =
+      !mobile && route.card && selection.selected.has(route.card)
+        ? { key: route.card, revision: gallery.ownerRevision }
+        : null;
   }
   function confirmMove(destinationId: string) {
-    keepDetailsAfter(destinationId);
+    noteOwnAction();
     actions.confirmMove(destinationId);
+  }
+  function confirmRemoval() {
+    noteOwnAction();
+    actions.confirmRemoval();
   }
   function cancelInventoryDialog(forced = false) {
     if (actions.busy && !forced) return;
-    keepCard.current = null;
-    moveFallback.current = null;
+    ownActionCard.current = null;
     actions.closeDialog(forced);
     const restore = sheetAction.current;
     // Only a sheet or aside action restores a selection or returns focus; a selection-bar dialog has
     // neither and leaves focus to the actions hook (Actions).
     const aside = restore !== null && asideAction.current;
-    keepAsideCard.current = aside && asideRouted.current;
     if (aside) asideReturn.current = sheetActionOpener.current;
     restore?.();
     endSheetAction();
   }
   useEffect(() => {
-    if (actions.dialog) return;
-    keepCard.current = null;
-    if (!sheetAction.current) return;
+    if (actions.dialog || !sheetAction.current) return;
     // Completion must schedule a commit even if the reload already removed the routed details.
     setSheetActionDone(true);
     if (!asideAction.current) selection.closeDetails();
@@ -1392,7 +1320,7 @@ export function Workspace({
           busy={actions.busy}
           progress={actions.progress}
           error={actions.dialogError}
-          onConfirm={actions.confirmRemoval}
+          onConfirm={confirmRemoval}
           onCancel={cancelInventoryDialog}
           returnFocus={sheetAction.current ? sheetActionOpener : undefined}
         />

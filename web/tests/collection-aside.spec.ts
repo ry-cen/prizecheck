@@ -242,13 +242,15 @@ test("cancelling from an aside opened by its address keeps the card in view", as
   promoteCatalog({ "card-1": "Aside Abra" });
   await signIn(page);
   const source = await createLocation(page, "Linked binder", null);
-  await addCopies(page, source, await editionOf("card-1"), 2);
+  const edition = await editionOf("card-1");
+  await addCopies(page, source, edition, 2);
   await page.reload();
   await expect(tiles(page)).toHaveCount(2);
-  await tiles(page).first().click();
-  await expect(page).toHaveURL(/[?&]card=/);
-  const address = page.url();
-  await page.reload();
+  const address = new URL(
+    `/collection?card=${encodeURIComponent(`${source}:${edition}`)}`,
+    page.url()
+  ).href;
+  await page.goto(address);
   await expect(aside(page)).toContainText("Aside Abra");
   await expect(page.getByRole("region", { name: "Selection" })).toHaveCount(0);
   await aside(page)

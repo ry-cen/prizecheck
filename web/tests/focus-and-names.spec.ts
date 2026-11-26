@@ -93,10 +93,13 @@ for (const [label, options] of [
         const gate = new Promise<void>((resolve) => {
           release = resolve;
         });
-        await page.route("**/api/catalog/printings/*", async (route) => {
-          await gate;
-          await route.continue();
-        });
+        await page.route(
+          "**/api/pokemon/catalog/printings/*",
+          async (route) => {
+            await gate;
+            await route.continue();
+          }
+        );
         const results = page.getByRole("region", { name: "Catalog results" });
         await results.getByRole("button", { name: /Iono/ }).first().click();
         const loading = page
@@ -122,7 +125,7 @@ for (const [label, options] of [
         await expect(
           page.locator('[role="status"]', { hasText: "Loading card details…" })
         ).toHaveCount(0);
-        await page.unroute("**/api/catalog/printings/*");
+        await page.unroute("**/api/pokemon/catalog/printings/*");
       }
     });
   });

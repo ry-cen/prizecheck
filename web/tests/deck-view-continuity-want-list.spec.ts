@@ -135,7 +135,8 @@ for (const viewport of [
     });
     try {
       const firstCost = page.waitForResponse(
-        (response) => new URL(response.url()).pathname === "/api/want-list/cost"
+        (response) =>
+          new URL(response.url()).pathname === "/api/pokemon/want-list/cost"
       );
       await page.goto(`${ORIGIN}/decks/want-list`);
       await firstCost;

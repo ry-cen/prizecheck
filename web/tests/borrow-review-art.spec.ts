@@ -27,7 +27,7 @@ for (const viewport of [
     await signInAsOwner(page, "/catalog");
     await befriend(page, friend.page);
     // Supply an available image on exactly one Edition, leaving the other genuinely without art.
-    await page.route("**/api/catalog/printings/*", async (route) => {
+    await page.route("**/api/pokemon/catalog/printings/*", async (route) => {
       const response = await route.fetch();
       const body = await response.json();
       for (const edition of body.printing.editions) {

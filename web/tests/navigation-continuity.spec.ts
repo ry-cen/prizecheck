@@ -7,7 +7,7 @@ import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 import { buildLegalDeck, promoteLegalCatalog } from "./support/legal-deck";
 
-// Navigation and continuity (S14e): the desktop inspector keeps its card in the address, Back to a Deck restores
+// Navigation and continuity (S14e): Back to a Deck restores
 // its scroll, a Friend's Collection opened from the Friends dialog takes heading focus, an address that is no page
 // says so, and a For trade tag gives way before its Location's name.
 
@@ -98,59 +98,10 @@ const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
 const tiles = (page: Page) => cards(page).getByRole("button");
 const searchOf = (url: string) => new URL(url).searchParams;
 
-test.describe("the desktop inspector's address", () => {
+test.describe("a desktop card link", () => {
   test.use({ viewport: DESKTOP });
 
-  test("desktop inspector writes card and a reload keeps it", async ({
-    page,
-    collectors,
-  }) => {
-    promoteCatalog({ "card-1": "Address Abra", "card-2": "Address Zubat" });
-    await startAsNewOwner(collectors.pool);
-    await signInAsOwner(page, "/collection");
-    const leaf = await createLocation(page, "Address binder");
-    await addCopies(page, leaf, await editionOf("card-1"), 2);
-    await addCopies(page, leaf, await editionOf("card-2"), 1);
-    await page.goto(`${ORIGIN}/collection?location=${leaf}`);
-    await expect(tiles(page)).toHaveCount(3);
-    const before = await page.evaluate(() => history.length);
-
-    await tiles(page).nth(1).click();
-    await expect.poll(() => searchOf(page.url()).get("card")).not.toBeNull();
-    const params = searchOf(page.url());
-    expect(params.get("location")).toBe(leaf);
-    expect(params.get("copy")).toBe("1");
-    expect(await page.evaluate(() => history.length)).toBe(before);
-    const inspector = page.getByRole("complementary", { name: "Card details" });
-    const named = await inspector.getByRole("heading").first().innerText();
-
-    await page.reload();
-    await expect(tiles(page)).toHaveCount(3);
-    expect(searchOf(page.url()).get("card")).toBe(params.get("card"));
-    await expect(
-      page.getByRole("complementary", { name: "Card details" })
-    ).toContainText(named);
-
-    // A click on the first copy of another card writes it without `copy`.
-    await tiles(page).nth(2).click();
-    await expect
-      .poll(() => searchOf(page.url()).get("card"))
-      .not.toBe(params.get("card"));
-    expect(searchOf(page.url()).has("copy")).toBe(false);
-    expect(await page.evaluate(() => history.length)).toBe(before);
-
-    // Deselecting, and Escape, take the card out of the address.
-    await tiles(page).nth(2).click();
-    await expect.poll(() => searchOf(page.url()).has("card")).toBe(false);
-    await tiles(page).nth(0).click();
-    await expect.poll(() => searchOf(page.url()).has("card")).toBe(true);
-    await page.keyboard.press("Escape");
-    await expect.poll(() => searchOf(page.url()).has("card")).toBe(false);
-    expect(searchOf(page.url()).get("location")).toBe(leaf);
-    expect(await page.evaluate(() => history.length)).toBe(before);
-  });
-
-  test("a desktop Move of the inspected card drops card without a notice", async ({
+  test("a desktop Move of the linked card drops card without a notice", async ({
     page,
     collectors,
   }) => {
@@ -159,11 +110,13 @@ test.describe("the desktop inspector's address", () => {
     await signInAsOwner(page, "/collection");
     const from = await createLocation(page, "Move from");
     await createLocation(page, "Move to");
-    await addCopies(page, from, await editionOf("card-1"), 1);
-    await page.goto(`${ORIGIN}/collection?location=${from}`);
+    const edition = await editionOf("card-1");
+    await addCopies(page, from, edition, 1);
+    await page.goto(
+      `${ORIGIN}/collection?location=${from}&card=${encodeURIComponent(`${from}:${edition}`)}`
+    );
     await expect(tiles(page)).toHaveCount(1);
     await tiles(page).first().click();
-    await expect.poll(() => searchOf(page.url()).has("card")).toBe(true);
 
     await page
       .getByRole("region", { name: "Selection" })

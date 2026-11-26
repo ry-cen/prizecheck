@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { RESTORE_WINDOW_MS } from "./restorePageScroll";
 import {
   createPageEntryFocus,
+  focusPageFallback,
   restorePageFocus,
   saveFocus,
 } from "./restorePageFocus";
@@ -505,4 +506,125 @@ it("waits for a loading heading before it falls back", async () => {
   loading.remove();
   await flush();
   expect(document.activeElement).toBe(ready);
+});
+
+it("the fallback focus a closing dialog gives the page does not cancel the page's heading focus", async () => {
+  // A phone's opener is hidden on the new page, so the dialog that started the navigation has nowhere to return
+  // focus and puts it on the page (Dialog's fallback) while the page still shows its loading heading.
+  const shell = document.createElement("div");
+  const opener = document.createElement("button");
+  const modal = document.createElement("dialog");
+  modal.setAttribute("open", "");
+  const inside = document.createElement("button");
+  modal.append(inside);
+  const page = document.createElement("main");
+  shell.append(opener, modal, page);
+  document.body.append(shell);
+  noteModalOpener(modal, opener);
+  inside.focus();
+  saveFocus();
+  const request = createPageEntryFocus();
+  modal.remove();
+  opener.hidden = true;
+  page.innerHTML = '<h1 data-page-heading="loading">Loading</h1>';
+  const stop = restorePageFocus(page, request);
+  expect(focusPageFallback(document)).toBe(true);
+  expect(document.activeElement).toBe(page);
+  page.innerHTML = "<h1>Misty W</h1>";
+  await flush();
+  expect(document.activeElement).toBe(page.querySelector("h1"));
+  expect(request.state).toBe("completed");
+  stop();
+});
+
+it("a focusin the fallback did not make still cancels heading focus", async () => {
+  const page = document.createElement("main");
+  const other = document.createElement("button");
+  document.body.append(page, other);
+  const request = createPageEntryFocus();
+  const stop = restorePageFocus(page, request);
+  other.focus();
+  page.innerHTML = "<h1>Misty W</h1>";
+  await flush();
+  expect(document.activeElement).toBe(other);
+  expect(request.state).toBe("cancelled");
+  stop();
+});
+
+/** A page whose heading is still loading, for a page entry to wait on. */
+function loadingPage() {
+  const container = page();
+  container.innerHTML = '<h1 data-page-heading="loading">Loading</h1>';
+  return container;
+}
+
+it("fallback focus stops counting once focus has left it", async () => {
+  const main = document.createElement("main");
+  const other = document.createElement("button");
+  document.body.append(main, other);
+  expect(focusPageFallback(document)).toBe(true);
+  expect(document.activeElement).toBe(main);
+  other.focus();
+  const container = loadingPage();
+  const request = createPageEntryFocus();
+  const stop = restorePageFocus(container, request);
+  // Page code focuses the old fallback element again: that is not the fallback's focus any more.
+  main.focus();
+  container.innerHTML = "<h1>Misty W</h1>";
+  await flush();
+  expect(request.state).toBe("cancelled");
+  expect(document.activeElement).toBe(main);
+  stop();
+});
+
+it("a traversal's fallback heading stops counting once focus leaves it", async () => {
+  // The document's first call is its own load, not a traversal.
+  restorePageFocus(page(), null)();
+  const container = page();
+  const h1 = heading(container);
+  restorePageFocus(container, null);
+  expect(document.activeElement).toBe(h1);
+  const other = document.createElement("button");
+  document.body.append(other);
+  other.focus();
+  const next = loadingPage();
+  const request = createPageEntryFocus();
+  h1.focus();
+  const stop = restorePageFocus(next, request);
+  next.innerHTML = "<h1>Misty W</h1>";
+  await flush();
+  expect(request.state).toBe("cancelled");
+  expect(document.activeElement).toBe(h1);
+  stop();
+});
+
+it("a control a focus handler redirects to during the fallback still cancels", async () => {
+  const main = document.createElement("main");
+  const other = document.createElement("button");
+  document.body.append(main, other);
+  main.addEventListener("focus", () => other.focus());
+  const container = loadingPage();
+  const request = createPageEntryFocus();
+  const stop = restorePageFocus(container, request);
+  focusPageFallback(document);
+  expect(document.activeElement).toBe(other);
+  expect(request.state).toBe("cancelled");
+  stop();
+});
+
+it("an explicit blur ends the fallback's exemption", async () => {
+  const main = document.createElement("main");
+  document.body.append(main);
+  expect(focusPageFallback(document)).toBe(true);
+  main.blur();
+  await flush();
+  const container = loadingPage();
+  const request = createPageEntryFocus();
+  const stop = restorePageFocus(container, request);
+  main.focus();
+  container.innerHTML = "<h1>Misty W</h1>";
+  await flush();
+  expect(request.state).toBe("cancelled");
+  expect(document.activeElement).toBe(main);
+  stop();
 });

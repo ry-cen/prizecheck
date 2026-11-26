@@ -244,7 +244,8 @@ for (const size of SIZES) {
     expect(label).not.toBe("");
     const tile = cards(page).getByRole("button", { name: label, exact: true });
     await tile.click();
-    await expect(page).toHaveURL(/[?&]card=/);
+    // A phone's sheet has its own address; the desktop aside has none.
+    if (size.phone) await expect(page).toHaveURL(/[?&]card=/);
     const saved = await scroll(page);
     const address = page.url();
     // Away to Catalog and back: the tab returns to the same address, and the page to the same place.
@@ -252,12 +253,15 @@ for (const size of SIZES) {
     await expect(page).toHaveURL(/\/catalog/);
     await tab(page, "Collection").click();
     await expect(page).toHaveURL(address);
-    // The card's details are back: the aside on a desktop, the sheet on a phone.
-    const details = size.phone
-      ? page.getByRole("dialog", { name: "Boss's Orders", exact: true })
-      : page.getByRole("complementary", { name: "Card details" });
-    await expect(details).toBeVisible();
-    await expect(details).toContainText("Boss's Orders");
+    // A phone's sheet is back with its address.
+    if (size.phone) {
+      const details = page.getByRole("dialog", {
+        name: "Boss's Orders",
+        exact: true,
+      });
+      await expect(details).toBeVisible();
+      await expect(details).toContainText("Boss's Orders");
+    }
     // Before anything is clicked, so no auto-scroll can hide a lost position: the same tile is in view.
     await expect(tile).toBeInViewport();
     await expect
@@ -307,55 +311,4 @@ test("Back from a card's sheet restores the listing's scroll", async ({
   await expect
     .poll(async () => Math.abs((await scroll(page)) - saved))
     .toBeLessThanOrEqual(2);
-});
-
-test.describe("the aside follows a moved copy of either kind", () => {
-  test.use({ viewport: SIZES[0].viewport });
-  const aside = (page: Page) =>
-    page.getByRole("complementary", { name: "Card details" });
-
-  async function moveFirst(page: Page, tile: RegExp, destination: string) {
-    await cards(page).getByRole("button", { name: tile }).first().click();
-    await aside(page)
-      .getByRole("button", { name: "Move…", exact: true })
-      .click();
-    const dialog = page.getByRole("dialog", { name: "Move 1 copy" });
-    await dialog
-      .getByRole("button", { name: destination, exact: true })
-      .click();
-    await dialog.getByRole("button", { name: "Move 1 copy" }).click();
-    await expect(dialog).toHaveCount(0);
-  }
-
-  test("the last Borrowed Copy moves where an owned copy of the card sits: the aside shows the borrowed one", async ({
-    page,
-    collectors,
-  }) => {
-    const { box, loan, iono } = await setup(page, collectors, SIZES[0], 1, {
-      lent: 1,
-      ownIono: true,
-    });
-    await page.goto(`${ORIGIN}/collection`);
-    await moveFirst(page, /Iono.*borrowed from Misty W/, "M13 Box");
-    await expect(aside(page)).toContainText("Iono");
-    await expect(aside(page)).toContainText("borrowed from Misty W");
-    await expect(aside(page)).toContainText("M13 Box");
-    expect(params(page).get("card")).toBe(`borrowed:${loan}:${box}:${iono}`);
-  });
-
-  test("the last owned copy moves where a Borrowed Copy of the card sits: the aside shows the owned one", async ({
-    page,
-    collectors,
-  }) => {
-    const { home, box, iono } = await setup(page, collectors, SIZES[0], 1, {
-      lent: 1,
-      ownIono: true,
-    });
-    await page.goto(`${ORIGIN}/collection`);
-    await moveFirst(page, /^Iono(?!.*borrowed)/, "Unsorted");
-    await expect(aside(page)).toContainText("Iono");
-    await expect(aside(page)).not.toContainText("borrowed from");
-    expect(params(page).get("card")).toBe(`${home}:${iono}`);
-    expect(box).not.toBe(home);
-  });
 });

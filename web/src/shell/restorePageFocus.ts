@@ -23,8 +23,36 @@ export type PageEntryFocus = {
   historyFocus?: SavedFocus;
 };
 
-// Headings given focus only because the control that left could not be found (yet).
-const provisional = new WeakSet<Element>();
+// The element focusPageFallback gave focus to, for as long as it keeps it: a page entry's heading focus waits
+// through it. Any other element taking focus ends it.
+let fallbackHeld: Element | null = null;
+// The element focusPageFallback is focusing, during that call only.
+let fallingBackTo: Element | null = null;
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "focusin",
+    (event) => {
+      if (event.target !== fallingBackTo && event.target !== fallbackHeld)
+        fallbackHeld = null;
+    },
+    true
+  );
+  // An explicit blur (focus to the body) ends it too; a window blur keeps the active element, so it does not.
+  window.addEventListener(
+    "focusout",
+    (event) => {
+      const left = event.target as Element;
+      if (left !== fallbackHeld) return;
+      setTimeout(() => {
+        if (fallbackHeld === left && document.activeElement !== left)
+          fallbackHeld = null;
+      }, 0);
+    },
+    true
+  );
+}
+const holdsFallback = (element: Element | null) =>
+  !!element && element === fallbackHeld && element.isConnected;
 
 const modalHistoryFocus = new WeakMap<Element, SavedFocus>();
 
@@ -137,7 +165,13 @@ export function focusPageFallback(root: ParentNode = document): boolean {
   if (!target) return false;
   if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
   target.classList.add("outline-none");
-  target.focus({ preventScroll: true });
+  fallingBackTo = target;
+  try {
+    target.focus({ preventScroll: true });
+  } finally {
+    fallingBackTo = null;
+  }
+  if (document.activeElement === target) fallbackHeld = target;
   return document.activeElement === target;
 }
 
@@ -166,7 +200,13 @@ function focusPageEntry(
     detach();
   };
   const focused = (event: FocusEvent) => {
-    if (event.target !== target) cancel();
+    // The fallback's own focus is not the collector's choice; a control a focus handler redirects to during it is.
+    if (
+      event.target !== target &&
+      event.target !== fallingBackTo &&
+      !holdsFallback(event.target as Element)
+    )
+      cancel();
   };
   const attempt = () => {
     if (detached || request.state !== "pending") {
@@ -181,7 +221,7 @@ function focusPageEntry(
       active !== document.body &&
       !(request.opener?.isConnected && active === request.opener) &&
       active !== request.modalOpener &&
-      !provisional.has(active)
+      !holdsFallback(active)
     ) {
       cancel();
       return;
@@ -250,7 +290,6 @@ export function restorePageFocus(
     if (fallback || document.querySelector("dialog[open]")) return;
     const heading = entryHeading(container);
     if (!heading || heading === "loading") return;
-    provisional.add(heading);
     if (focusPageFallback(container) && document.activeElement === heading) {
       fallback = heading;
       if (!saved) stop();

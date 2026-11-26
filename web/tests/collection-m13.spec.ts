@@ -200,36 +200,6 @@ for (const size of SIZES) {
       await expect(source).toHaveAttribute("aria-pressed", "true");
     });
 
-    test("a Move from the card's details keeps the desktop aside open while copies remain, and closes it when none do", async ({
-      page,
-    }) => {
-      test.skip(size.phone, "a phone's sheet closes after a Move");
-      await seed(page, 3);
-      await openCard(page);
-      await expect(panel(page)).toContainText("3 copies here");
-      await moveOneFromPanel(page, 3);
-      // Two copies of the card remain in Source binder: the aside stays, with the new count, and the card is in
-      // the address.
-      await expect(panel(page)).toContainText(CARD);
-      await expect(panel(page)).toContainText("2 copies here");
-      await expect(page).toHaveURL(/[?&]card=/);
-      await expect(page.locator("#ws-heading")).toBeFocused();
-      // A reload reopens the same card.
-      await page.reload();
-      await expect(panel(page)).toContainText("2 copies here");
-      await expect(page).toHaveURL(/[?&]card=/);
-
-      await moveOneFromPanel(page, 2);
-      await expect(panel(page)).toContainText("1 copy here");
-      await moveOneFromPanel(page, 1);
-      // The last copy left Source binder but is still in All owned, in Destination binder: the aside follows it.
-      await expect(panel(page)).toContainText(CARD);
-      await expect(panel(page)).toContainText("3 copies here");
-      await expect(panel(page)).toContainText("Destination binder");
-      await expect(page).toHaveURL(/[?&]card=/);
-      await expect(page.locator("#ws-heading")).toBeFocused();
-    });
-
     test("in a Location, moving the last copy out closes the desktop aside", async ({
       page,
     }) => {
@@ -266,7 +236,7 @@ for (const size of SIZES) {
     test("Back and Forward with the Move dialog open leave it working", async ({
       page,
     }) => {
-      // A desktop aside writes its address with replace, so its Back leaves Collection altogether.
+      // The desktop aside has no address of its own.
       test.skip(!size.phone, "the aside has no history entry of its own");
       await seed(page, 3);
       await openCard(page);
@@ -347,40 +317,3 @@ for (const size of SIZES) {
     });
   });
 }
-
-test.describe("Collection m13 on a desktop selection bar", () => {
-  test.use({ viewport: { width: 1280, height: 800 } });
-
-  test("a selection-bar Move keeps the inspected card open while copies remain", async ({
-    page,
-  }) => {
-    promoteCatalog({ "card-1": CARD });
-    await signIn(page);
-    const source = await createLocation(page, "Source binder");
-    await createLocation(page, "Destination binder");
-    await addCopies(page, source, await editionOf("card-1"), 3);
-    await page.reload();
-    await expect(tiles(page)).toHaveCount(3);
-    await tiles(page).nth(0).click();
-    await tiles(page)
-      .nth(1)
-      .click({ modifiers: ["ControlOrMeta"] });
-    await expect(bar(page)).toContainText("2 copies selected");
-    await bar(page).getByRole("button", { name: "Actions" }).click();
-    await bar(page).getByRole("button", { name: "Move…", exact: true }).click();
-    const dialog = page.getByRole("dialog", {
-      name: "Move 2 copies",
-      exact: true,
-    });
-    await dialog
-      .getByRole("button", { name: "Destination binder", exact: true })
-      .click();
-    await dialog
-      .getByRole("button", { name: "Move 2 copies", exact: true })
-      .click();
-    await expect(dialog).toHaveCount(0);
-    await expect(aside(page)).toContainText(CARD);
-    await expect(aside(page)).toContainText("1 copy here");
-    await expect(bar(page)).toHaveCount(0);
-  });
-});
