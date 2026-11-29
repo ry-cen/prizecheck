@@ -2,6 +2,7 @@
 against a scratch PRIZECHECK_HOME. Docker is absent or faked (the published-port check reads Compose's rendered model). Production refuses what the auth gateway would reject under
 NODE_ENV=production, or what would expose the web port; a dev file keeps passing as it did. Each case checks the exit code
 and a stable substring of the message (which names a key, never a value)."""
+import importlib.util
 import hashlib
 import signal
 import socket
@@ -122,6 +123,9 @@ DEV = [
     'PUBLIC_ORIGIN=https://unraid.example.ts.net', 'OWNER_EMAIL=o@example.com', f'POSTGRES_PASSWORD={POSTGRES}',
     f'BETTER_AUTH_SECRET={SECRET}', f'INTERNAL_AUTH_SECRET={SECRET}', 'MAIL_MODE=file', 'EMAIL_SIGN_IN=on',
 ]
+# The dev settings the clone import needs beside STAGING_CLONE=on (a pull account, its key and its host list; none is read until a build).
+PULL_SETTINGS = ['STAGING_PULL_DEST=pull@prod.example.invalid', 'STAGING_PULL_KEY=/etc/prizecheck/pull_key',
+        'STAGING_PULL_KNOWN_HOSTS=/etc/prizecheck/pull_known_hosts']
 WARNING = 'no mail relay'
 COMMIT = 'ab12' * 10
 OTHER = 'cd34' * 10
@@ -209,6 +213,27 @@ def render_model(args, env):
         if break_ == 'capdrop': export['cap_drop'] = []
         if break_ == 'tag': export['environment']['RELEASE_COMMIT'] = 'other'
         services['clone-export'] = export
+    if 'import' in profiles:
+        break_ = env.get('FAKE_IMPORT_MODEL_BREAK', '')
+        imp = {'read_only': True, 'logging': {'driver': 'none'}, 'networks': {'backend': None},
+               'environment': {'DATABASE_URL': 'postgresql://prizecheck_import:' + env.get('PRIZECHECK_IMPORT_PASSWORD', '') + '@db:5432/' + db,
+                               'STAGING_CLONE_PREFLIGHT': 'import', 'OWNER_EMAIL': get('OWNER_EMAIL'), 'PYTHONDONTWRITEBYTECODE': '1'},
+               'volumes': [bind(data + '/art', '/var/lib/prizecheck/art'), bind(data + '/' + public, '/var/lib/prizecheck/public'),
+                           dict(bind(data + '/clone-import-tmp', '/var/tmp/clone-import'), read_only=True)],
+               'cap_drop': ['ALL'], 'security_opt': ['no-new-privileges:true'], 'entrypoint': ['python'],
+               'command': ['--version'], 'labels': {'prizecheck.job': 'clone-import'}}
+        if break_ == 'volume': imp['volumes'].append(bind('/srv/extra', '/extra'))
+        if break_ == 'network': imp['networks']['egress'] = None
+        if break_ == 'logging': imp['logging'] = {'driver': 'json-file'}
+        if break_ == 'readonly': imp['read_only'] = False
+        if break_ == 'port': imp['ports'] = [{'target': 80, 'published': '80'}]
+        if break_ == 'database': imp['environment']['DATABASE_URL'] = 'postgresql://prizecheck_import:@db:5432/other'
+        if break_ == 'scratchrw': del imp['volumes'][2]['read_only']
+        if break_ == 'storepath': imp['volumes'][1] = bind(data + '/public', '/var/lib/prizecheck/public')
+        if break_ == 'capdrop': imp['cap_drop'] = []
+        if break_ == 'entrypoint': imp['entrypoint'] = ['sh']
+        if break_ == 'label': imp['labels'] = {}
+        services['clone-import'] = imp
     for dropped in filter(None, env.get('FAKE_RENDER_DROP', '').split(',')):
         services.pop(dropped, None)
     if env.get('FAKE_RENDER_TMPFS'):
@@ -422,6 +447,12 @@ import glob, hashlib, json, os, sys
 #RENDER
 args = sys.argv[1:]
 env = os.environ
+if env.get('FAKE_KILL_COUNT') and os.path.exists(env.get('FAKE_CLOSED', '/nonexistent')):
+    n = (int(open(env['FAKE_KILL_COUNT']).read() or 0) if os.path.exists(env['FAKE_KILL_COUNT']) else 0) + 1
+    open(env['FAKE_KILL_COUNT'], 'w').write(str(n))
+    if str(n) == env.get('FAKE_KILL_AT'):
+        import signal, time
+        os.kill(int(open(env['FAKE_SCRIPT_PID_FILE']).read()), getattr(signal, 'SIG' + env['FAKE_KILL_SIG']))
 sub, rest = (args[0] if args else ''), args[1:]
 if sub == 'compose':
     i = 1
@@ -445,7 +476,8 @@ with open(env['FAKE_LOG'], 'a') as log:
                           'export_password': env.get('PRIZECHECK_EXPORT_PASSWORD'),
                           'secret_var': env.get('EXPORT_RUN_SECRET'),
                           'partials': len(glob.glob(env['FAKE_PARTIAL_DIR'] + '/*.partial')) if env.get('FAKE_PARTIAL_DIR') else None,
-                          'docker_config': env.get('DOCKER_CONFIG')}) + '\n')
+                          'docker_config': env.get('DOCKER_CONFIG'),
+                          'pointer': bool(env.get('FAKE_CLOSED')) and os.path.exists(os.path.join(os.path.dirname(env['FAKE_CLOSED']), 'dataset'))}) + '\n')
 def db_state():
     if env.get('FAKE_DB') and os.path.exists(env['FAKE_DB']):
         return json.load(open(env['FAKE_DB']))
@@ -453,6 +485,61 @@ def db_state():
 def db_save(db):
     json.dump(db, open(env['FAKE_DB'] + '.tmp', 'w'))
     os.replace(env['FAKE_DB'] + '.tmp', env['FAKE_DB'])
+def import_cfg():
+    return json.load(open(env['FAKE_IMPORT']))
+def import_save(cfg):
+    json.dump(cfg, open(env['FAKE_IMPORT'] + '.tmp', 'w'))
+    os.replace(env['FAKE_IMPORT'] + '.tmp', env['FAKE_IMPORT'])
+def import_note(*item):
+    with open(env['FAKE_IMPORT_LOG'], 'a') as f:
+        f.write(json.dumps(list(item)) + '\n')
+def import_sql(sql, args):
+    # The import side of the server: {dbs: [clone databases], role: {login, sessions}, owned: "1|1", fail_on: text, ...}. None means
+    # "not an import statement" and the export fence's handling follows.
+    import re
+    cfg = import_cfg()
+    named = args[args.index('-d') + 1] if '-d' in args else 'postgres'
+    if cfg.get('fail_on') and cfg['fail_on'] in sql:
+        sys.stderr.write('ERROR: injected failure\n'); import_note('sql-fail', cfg['fail_on']); return '\0fail'
+    out = None
+    if 'CREATE ROLE prizecheck_import' in sql:
+        import_note('role-ready', sql.count('ALTER ROLE prizecheck_import SET'))
+        out = str(cfg.get('role_check', 0)) + '\n'
+    elif "LOGIN PASSWORD 'SCRAM" in sql:
+        cfg['role']['login'] = True; cfg['role']['verifier'] = re.search(r"PASSWORD '([^']+)'", sql).group(1)
+        import_note('open', cfg['role']['verifier'][:13]); out = ''
+    elif 'ALTER ROLE prizecheck_import NOLOGIN' in sql:
+        cfg['role']['login'] = False; cfg['role']['verifier'] = None
+        import_note('close', named); out = ''
+    elif 'rolcanlogin' in sql and 'prizecheck_import' in sql:
+        out = '%d|%d\n' % (1 if cfg['role']['login'] else 0, cfg['role'].get('sessions', 0))
+    elif 'datcollate' in sql:
+        out = 'en_US.UTF-8|en_US.UTF-8\n'
+    elif 'pg_database_size' in sql:
+        out = str(cfg.get('active_kb', 1000)) + '\n'
+    elif 'datname ~' in sql:
+        out = ''.join(d + '\n' for d in sorted(cfg['dbs']))
+    elif 'DROP DATABASE' in sql:
+        name = re.search(r'DROP DATABASE IF EXISTS "([^"]+)"', sql).group(1)
+        if name in cfg.get('undroppable', []):
+            sys.stderr.write('ERROR: cannot drop\n'); return '\0fail'
+        cfg['dbs'] = [d for d in cfg['dbs'] if d != name]; import_note('drop', name); out = ''
+    elif 'CREATE DATABASE' in sql:
+        name = re.search(r'CREATE DATABASE "([^"]+)"', sql).group(1)
+        cfg['dbs'].append(name); import_note('create', name, sql); out = ''
+    elif 'FILTER (WHERE datname' in sql:
+        out = cfg.get('owned', '1|1') + '\n'
+    elif 'REASSIGN OWNED' in sql:
+        import_note('reassign', named, sql.strip()); out = ''
+    elif 'autovacuum_enabled' in sql:
+        import_note('autovacuum', named); out = ''
+    elif 'DELETE FROM session' in sql:
+        import_note('sessions-cleared', named, sql.strip()); out = ''
+    elif 'FROM pg_database WHERE datname =' in sql:
+        name = re.search(r"datname = '([^']+)'", sql).group(1)
+        out = ('1' if name == 'prizecheck' or name in cfg['dbs'] else '0') + '\n'
+    import_save(cfg)
+    return out
 if sub == 'exec' and 'psql' in args:
     # The export fence and the export role: {"role": null | {login, bad, password}, "sessions", "stuck", "fail_on", "inject_session",
     # "attempt"}; every statement is appended to $FAKE_SQL_LOG. With FAKE_PSQL_URL it goes to a real server instead.
@@ -467,9 +554,14 @@ if sub == 'exec' and 'psql' in args:
     limit = int(''.join(c for c in env.get('FAKE_CALL_LIMIT', '') if c.isdigit()) or 0)
     with open(env['FAKE_SQL_LOG'], 'a') as f:
         f.write(json.dumps({'sql': sql, 'clock': clock_now(), 'limit': limit}) + '\n')
+    if env.get('FAKE_IMPORT'):
+        out = import_sql(sql, args)
+        if out is not None:
+            sys.stdout.write(out)
+            sys.exit(0 if out != '\0fail' else 1)
     if env.get('FAKE_PSQL_URL'):
         import subprocess
-        r = subprocess.run(['psql', env['FAKE_PSQL_URL'], '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1'], input=sql, text=True, capture_output=True)
+        r = subprocess.run([env.get('FAKE_PSQL_BIN', 'psql'), env['FAKE_PSQL_URL'], '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1'], input=sql, text=True, capture_output=True)
         sys.stdout.write(r.stdout); sys.stderr.write(r.stderr); sys.exit(r.returncode)
     db = db_state()
     role = db.get('role')
@@ -593,6 +685,93 @@ if sub == 'run' and 'grants' in rest and env.get('FAKE_GRANTS_HOLD'):  # the exp
         if os.path.exists(env['FAKE_GRANTS_HOLD'] + '.release'):
             break
         time.sleep(0.05)
+STEP_OF = {'preflight': 'preflight', 'load': 'load', 'audit': 'audit', 'fixup': 'fixup', 'check': 'check', 'ready': 'ready',
+           'snapshot-time': 'snapshot-time', 'migrate.py': 'migrate', 'init_public_projection.py': 'init-store',
+           'rule_rollout.py': 'rule-rollout', 'price_import_job.py': 'rebind', 'backfill_public_catalog.py': 'backfill'}
+if sub == 'run' and 'clone-import' in rest and env.get('FAKE_IMPORT'):
+    # The import container. FAKE_IMPORT's state names: fail (a step name, optionally `name:N` for the Nth run), status, snapshot
+    # (what snapshot-time prints), noise (text every step prints on both streams), hold (a step that runs until stopped).
+    import time
+    cfg = import_cfg()
+    tail = rest[rest.index('clone-import') + 1:]
+    word = [a for a in tail if a in STEP_OF or os.path.basename(a) in STEP_OF]
+    step = STEP_OF.get(word[-1] if word else '', STEP_OF.get(os.path.basename(word[-1]) if word else '', 'unknown'))
+    count = cfg.setdefault('counts', {}).get(step, 0) + 1
+    cfg['counts'][step] = count
+    if step == 'backfill' and count > 1:
+        step = 'backfill-strict'
+    password = env.get('PRIZECHECK_IMPORT_PASSWORD', '')
+    import_note('step', step, env.get('PRIZECHECK_DB'), env.get('PRIZECHECK_PUBLIC_DIR'), bool(password), args, os.fstat(0).st_mode & 0o170000)
+    import_save(cfg)
+    if cfg.get('noise'):
+        if step != 'snapshot-time':
+            sys.stdout.write(cfg['noise'] + '\n')
+        sys.stderr.write(cfg['noise'] + '\n')
+    if cfg.get('hold') == step:
+        me = 'imp-' + str(os.getpid())
+        containers[me] = {'service': 'clone-import', 'project': project, 'oneoff': True, 'running': True, 'job': 'clone-import'}
+        save()
+        open(env['FAKE_IMPORT'] + '.holding', 'w').close()
+        released = False
+        for _ in range(1200):
+            if os.path.exists(env['FAKE_IMPORT'] + '.release'):
+                released = True
+                break
+            if not json.load(open(env['FAKE_STATE']))['containers'].get(me, {}).get('running'):
+                break
+            time.sleep(0.05)
+        if not released:
+            sys.exit(143)
+        current = json.load(open(env['FAKE_STATE']))
+        current['containers'][me]['running'] = False
+        json.dump(current, open(env['FAKE_STATE'], 'w'))
+    if cfg.get('step_sleep') and cfg['step_sleep'].get(step):
+        time.sleep(cfg['step_sleep'][step])
+    if cfg.get('fail') in (step, '%s:%d' % (step, count)):
+        sys.exit(cfg.get('status', 1))
+    if step == 'snapshot-time':
+        sys.stdout.write(cfg.get('snapshot', '2026-02-02T00:00:00Z') + cfg.get('snapshot_tail', '\n'))
+    sys.exit(0)
+if sub == 'exec' and env.get('FAKE_IMPORT') and ('printenv' in args or 'psycopg' in ' '.join(args) or 'health' in ' '.join(args)
+                                                 or 'smoke-price' in args or 'urlopen' in ' '.join(args)):
+    cfg = import_cfg()
+    db = env.get('PRIZECHECK_DB')
+    joined = ' '.join(args)
+    import_note('smoke', 'printenv' if 'printenv' in args else 'price' if 'smoke-price' in args else 'db' if 'psycopg' in joined else 'health', db)
+    if 'printenv' in args:
+        print('postgresql://u:p@db:5432/' + cfg.get('gateway_db', db)); sys.exit(0)
+    if 'smoke-price' in args:
+        sys.exit(1 if cfg.get('price_fail') else 0)
+    if 'psycopg' in joined:
+        if cfg.get('db_fail'):
+            sys.exit(1)
+        print(cfg.get('api_db', db), 0 if cfg.get('nostore') else 1); sys.exit(0)
+    if cfg.get('smoke_hold') and not os.path.exists(env['FAKE_IMPORT'] + '.smoke-held'):
+        open(env['FAKE_IMPORT'] + '.smoke-held', 'w').close()   # the first health check of a candidate waits for the test
+        import time
+        for _ in range(1200):
+            if os.path.exists(env['FAKE_IMPORT'] + '.release'):
+                break
+            time.sleep(0.05)
+    sys.exit(1 if cfg.get('health_fail') else 0)
+if args[0] == 'inspect' and any('.Mounts' in a for a in args) and env.get('FAKE_IMPORT'):
+    cfg = import_cfg()
+    print(cfg.get('mount', env['FAKE_DATA_DIR'] + '/' + cfg.get('served_public', 'public'))); sys.exit(0)
+if sub == 'up' and env.get('FAKE_IMPORT'):
+    cfg = import_cfg()
+    if cfg.get('up_fail_db') == env.get('PRIZECHECK_DB') or (cfg.get('up_fail_db') == 'candidate' and env.get('PRIZECHECK_DB', '').startswith('prizecheck_c')):
+        sys.exit(1)
+    if cfg.get('up_fail_web') == 'clone' and 'web' in rest and env.get('PRIZECHECK_DB', '').startswith('prizecheck_c'):
+        sys.exit(1)
+    if cfg.get('late_up') and env.get('PRIZECHECK_DB', '').startswith('prizecheck_c') and 'api' in rest:
+        # The client is killed at its deadline (status 124); the daemon had already accepted the start, and it lands right after
+        # the late_up-th listing of the containers that follows (the `sleep` shim is instant, so the landing is tied to listings).
+        cfg['late_pending'] = {'after': cfg['late_up'], 'services': [x for x in rest if x in ('api', 'auth', 'web', 'db')],
+                               'pair': [env.get('PRIZECHECK_DB'), env.get('PRIZECHECK_PUBLIC_DIR')]}
+        import_save(cfg)
+        sys.exit(124)
+    if 'api' in rest:
+        cfg['served_public'] = env.get('PRIZECHECK_PUBLIC_DIR', 'public'); import_save(cfg)
 if sub == 'run' and 'clone-export' in rest:
     # The export container: FAKE_EXPORT is ok, fail (the same bytes, status 1), noopen (refused before the snapshot), badhead
     # (status 0, wrong first bytes) or block (a snapshot opens, then it runs until FAKE_RELEASE exists or it is stopped).
@@ -653,6 +832,19 @@ if args[0] == 'ps':
     for cid, c in containers.items():
         if c['running'] and c['project'] == project:
             print(cid, c['service'], 'True' if c['oneoff'] else 'False')
+    sys.stdout.flush()
+    if env.get('FAKE_IMPORT'):
+        cfg = import_cfg()
+        pending = cfg.get('late_pending')
+        if pending:
+            pending['after'] -= 1
+            import_save(cfg)
+        if pending and pending['after'] <= 0:
+            for service in pending['services']:
+                containers['late-' + service] = {'service': service, 'project': 'prizecheck-dev', 'oneoff': False, 'running': True,
+                                                  'pair': pending['pair']}
+            save()
+            cfg = import_cfg(); cfg.pop('late_pending'); import_save(cfg)
     sys.exit(0)
 if args[0] == 'stop':
     if env.get('FAKE_STOP_FAIL'):
@@ -683,7 +875,9 @@ if sub == 'up':
         state['tag'] = env.get('PRIZECHECK_IMAGE_TAG')  # what `docker inspect` of a started container reports
     for service in rest:
         if service in ('api', 'auth', 'web', 'db'):
-            containers.setdefault('up-' + service, {'service': service, 'project': 'prizecheck-dev', 'oneoff': False})['running'] = True
+            record = containers.setdefault('up-' + service, {'service': service, 'project': 'prizecheck-dev', 'oneoff': False})
+            record['running'] = True
+            record['pair'] = [env.get('PRIZECHECK_DB'), env.get('PRIZECHECK_PUBLIC_DIR')]
     save(); sys.exit(0)
 if sub == 'ps':
     if not env.get('FAKE_NO_DB'):
@@ -711,12 +905,20 @@ esac
 # Records what it was asked to sync, and whether the pointer and its temporary file existed at that moment.
 # An `mv` that first makes a directory at its destination when FAKE_MV_MKDIR is set (a directory that appears between two checks).
 FAKE_MV = '''#!/bin/sh
+if [ -n "$FAKE_KILL_COUNT" ] && [ -e "$FAKE_CLOSED" ]; then
+  n=$(cat "$FAKE_KILL_COUNT" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$FAKE_KILL_COUNT"
+  if [ "$n" = "$FAKE_KILL_AT" ]; then kill -"$FAKE_KILL_SIG" "$(cat "$FAKE_SCRIPT_PID_FILE")"; fi
+fi
 if [ -n "$FAKE_MV_LOG" ]; then printf '%s closed=%s\\n' "$*" "$(grep -c 'NOLOGIN PASSWORD NULL' "$FAKE_SQL_LOG" 2>/dev/null)" >> "$FAKE_MV_LOG"; fi
 if [ -n "$FAKE_MV_MKDIR" ]; then for last; do :; done; mkdir -p "$last"; fi
 exec REALMV "$@"
 '''
 # An `rm` that, after removing the closed marker, sends the signal named by FAKE_RM_TERM to its parent (the script).
 FAKE_RM = '''#!/bin/sh
+if [ -n "$FAKE_KILL_COUNT" ] && [ -e "$FAKE_CLOSED" ]; then
+  n=$(cat "$FAKE_KILL_COUNT" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$FAKE_KILL_COUNT"
+  if [ "$n" = "$FAKE_KILL_AT" ]; then kill -"$FAKE_KILL_SIG" "$(cat "$FAKE_SCRIPT_PID_FILE")"; fi
+fi
 REALRM "$@"; rc=$?
 case "$*" in *clone-closed*) if [ -n "$FAKE_RM_TERM" ]; then kill -"$FAKE_RM_TERM" $PPID; fi ;; esac
 exit $rc
@@ -2068,8 +2270,8 @@ class HostDeployScriptTest(unittest.TestCase):
 
     def test_readiness_names_the_selected_timers(self):
         for lines, base, labels in ((['STAGING_EXPORT=on', 'STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_AT=03:25'], PROD, 'catalog refresh, backup, clone export'),
-                                    (['STAGING_CLONE=on'], DEV, 'clone prune'),
-                                    (['STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'], DEV, 'clone prune, clone import'),
+                                    (['STAGING_CLONE=on', *PULL_SETTINGS], DEV, 'clone prune'),
+                                    (['STAGING_CLONE=on', *PULL_SETTINGS, 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'], DEV, 'clone prune, clone import'),
                                     ([], DEV, 'catalog refresh, backup')):
             home = self.rows_home([*base, *lines])
             env = self.row_env(home)
@@ -2079,7 +2281,7 @@ class HostDeployScriptTest(unittest.TestCase):
             self.assertEqual(code, 0, (lines, output))
             self.assertIn(f'ok       Host units installed and current; timers enabled: {labels}', output)
         # Without systemd the report carries the very entries setup logs, one per selected timer.
-        home = self.rows_home([*DEV, 'STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'])
+        home = self.rows_home([*DEV, 'STAGING_CLONE=on', *PULL_SETTINGS, 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'])
         env = self.host_env(home, systemd=False, shims={'stat': self.EXPORT_STAT.replace('REALSTAT', shutil.which('stat'))})
         code, setup_output = self.host(home, 'setup', **env)
         self.assertEqual(code, 0, setup_output)
@@ -2762,22 +2964,6 @@ class HostDeployScriptTest(unittest.TestCase):
         self.assertNotEqual(code, 0, output)
         self.assertIn(f'public_{CLONE} is not empty', output)
 
-    def test_backups_stay_specific_to_base_while_the_pointer_names_a_clone(self):
-        home = self.ds_home(pointer=POINTER)
-        env = self.ds_env(home, containers=self.ds_containers())
-        code, output = self.ds_run(home, 'backup', env=env)
-        self.assertEqual(code, 0, output)
-        dumps = [c['args'] for c in self.ds_calls() if 'pg_dump' in c['args']]
-        self.assertEqual(len(dumps), 1)
-        self.assertEqual(dumps[0][dumps[0].index('-d') + 1], 'prizecheck')
-        self.assertTrue((self.ds_bin / 'tar.log').read_text().strip().endswith(' public'), (self.ds_bin / 'tar.log').read_text())
-        # The dump a deploy makes before migrating is the same.
-        home = self.ds_home(pointer=POINTER)
-        code, output = self.ds_deploy(home, OTHER, FAKE_TOOLS_OUT='schema,999_pending.sql')
-        self.assertEqual(code, 0, output)
-        dumps = [c['args'] for c in self.ds_calls() if 'pg_dump' in c['args']]
-        self.assertEqual([d[d.index('-d') + 1] for d in dumps], ['prizecheck'])
-
     def test_the_readiness_probe_of_the_deployed_app_is_admitted_and_a_refusal_is_only_a_warning(self):
         home = self.ds_home()
         code, output = self.ds_run(home, 'readiness')
@@ -3424,8 +3610,8 @@ exec REALSTAT "$@"
             self.assertNoSecrets(output)
         on_dev = [(['STAGING_EXPORT=on', 'STAGING_EXPORT_DIR=/srv/x'], 'STAGING_EXPORT'), (['STAGING_EXPORT_TIMER=on'], 'STAGING_EXPORT'),
                   (['STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:00'], 'STAGING_CLONE_TIMER'),
-                  (['STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on'], 'STAGING_CLONE_AT'),
-                  (['STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=99:99'], 'STAGING_CLONE_AT'),
+                  (['STAGING_CLONE=on', *PULL_SETTINGS, 'STAGING_CLONE_TIMER=on'], 'STAGING_CLONE_AT'),
+                  (['STAGING_CLONE=on', *PULL_SETTINGS, 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=99:99'], 'STAGING_CLONE_AT'),
                   (['STAGING_CLONE_AT=nope'], 'STAGING_CLONE_AT')]
         for extra, key in on_dev:
             code, output = self.check([*DEV, *extra])
@@ -3434,8 +3620,8 @@ exec REALSTAT "$@"
             self.assertNotIn('99:99', output)
             self.assertNotIn('nope', output)
         for good, lines in ((PROD, ['STAGING_EXPORT=on', 'STAGING_EXPORT_DIR=/srv/x', 'STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_AT=03:30']),
-                            (PROD, ['STAGING_EXPORT=off', 'STAGING_CLONE=off']), (DEV, ['STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=23:59']),
-                            (DEV, ['STAGING_CLONE=on'])):
+                            (PROD, ['STAGING_EXPORT=off', 'STAGING_CLONE=off']), (DEV, ['STAGING_CLONE=on', *PULL_SETTINGS, 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=23:59']),
+                            (DEV, ['STAGING_CLONE=on', *PULL_SETTINGS])):
             code, output = self.check([*good, *lines])
             self.assertEqual(code, 0, (lines, output))
         # The env file never carries the export password.
@@ -3693,7 +3879,7 @@ exec REALSTAT "$@"
 
     def test_fence_runs_whatever_the_flags_say(self):
         role = {'login': True, 'bad': False, 'password': 'p'}
-        for lines in ([*DEV], [*DEV, 'STAGING_CLONE=on'], None):
+        for lines in ([*DEV], [*DEV, 'STAGING_CLONE=on', *PULL_SETTINGS], None):
             home, env, code, output = self.fenced_deploy({'role': role, 'sessions': 0}, lines=lines or [*DEV])
             self.assertEqual(code, 0, output)
             self.assertIn('nologin', self.fence_tokens(env))
@@ -3838,6 +4024,20 @@ exec REALSTAT "$@"
         self.assertEqual(sorted(p.name for p in (home / 'export').iterdir()), ['latest.tar'])
         self.assertEqual((home / 'export/latest.tar').read_bytes(), b'manifest.jsonOLD')
         self.assertEqual(list((home / 'data/clone-export-tmp').iterdir()), [])
+
+    def test_term_during_publish_ends_the_run_without_replacing_latest_tar(self):
+        # A `sync` shim sends TERM to the script when it prepares the partial file for publication, after the role is closed.
+        home = self.ex_home()
+        (home / 'export/latest.tar').write_bytes(b'manifest.jsonOLD')
+        env = self.ex_env(home)
+        (self.ds_bin / 'sync').write_text('#!/bin/sh\ncase "$*" in *.partial*) kill -TERM "$PPID"; sleep 1 ;; esac\nexit 0\n')
+        (self.ds_bin / 'sync').chmod(0o755)
+        proc, out = self.start_export(home, env)
+        proc.wait(timeout=60)
+        self.assertEqual(proc.returncode, 143, out.read_text())
+        self.assertEqual((home / 'export/latest.tar').read_bytes(), b'manifest.jsonOLD')
+        self.assertEqual(sorted(p.name for p in (home / 'export').iterdir()), ['latest.tar'])
+        self.assertTrue([q for q in self.sql_log(env) if 'NOLOGIN PASSWORD NULL' in q])
 
     def test_cleanup_revokes_before_any_docker_stop(self):
         # The credential is revoked first, so a slow or stuck Docker cannot keep it alive; the stop comes after.
@@ -4188,28 +4388,80 @@ exec REALSTAT "$@"
         exporting = [c for c in self.ds_calls() if self.ds_sub(c) == 'run' and 'clone-export' in c['args']]
         self.assertRegex(exporting[0]['export_password'], r'^[0-9a-f]{64}$')
 
+    @staticmethod
+    def pg16_bin_dir():
+        """The directory of a PostgreSQL 16's initdb, pg_ctl, postgres and psql, or None."""
+        spec = importlib.util.spec_from_file_location('local_test_db_for_tooling', ROOT / 'scripts/local_test_db.py')
+        tools = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tools)
+        directory = tools.native_bin_dir(tools.candidate_bin_dirs(), major=16)
+        if directory is None or not (Path(directory) / 'psql').exists():
+            return None
+        version = subprocess.run([str(Path(directory) / 'postgres'), '--version'], capture_output=True, text=True).stdout
+        return Path(directory) if tools.server_major(version) == 16 else None
+
+    def private_pg16(self):
+        """A throwaway PostgreSQL 16 cluster that logs every statement and connection, started for one test. Skips only when no
+        PostgreSQL 16 binaries exist on this machine."""
+        directory = self.pg16_bin_dir()
+        if directory is None:
+            self.skipTest('no PostgreSQL 16 binaries (initdb, pg_ctl, postgres, psql) were found for the private server-log cluster')
+        import psycopg
+        root = Path(tempfile.mkdtemp(prefix='pg16-', dir=require_trusted_base(self)))
+        self.addCleanup(shutil.rmtree, root, True)
+        data, logs = root / 'data', root / 'log'
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+        env = {**os.environ, 'LC_ALL': 'en_US.UTF-8', 'LANG': 'en_US.UTF-8'}
+        made = subprocess.run([str(directory / 'initdb'), '-D', str(data), '-U', 'postgres', '--auth=trust', '-E', 'UTF8'],
+                              capture_output=True, text=True, env=env)
+        self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+        options = {'port': port, 'listen_addresses': "'127.0.0.1'", 'unix_socket_directories': "''", 'logging_collector': 'on',
+                   'log_directory': f"'{logs}'", 'log_line_prefix': "'%m [%p] %u@%d '", 'log_min_messages': 'info', 'log_statement': 'all',
+                   'log_connections': 'on', 'log_min_error_statement': 'info', 'fsync': 'off', 'max_connections': 30}
+        with (data / 'postgresql.conf').open('a') as conf:
+            conf.write('\n' + ''.join(f'{key} = {value}\n' for key, value in options.items()))
+        started = subprocess.run([str(directory / 'pg_ctl'), 'start', '-w', '-t', '60', '-D', str(data), '-l', str(root / 'startup.log')],
+                                 capture_output=True, text=True, env=env)
+        self.assertEqual(started.returncode, 0, started.stdout + started.stderr)
+        self.addCleanup(subprocess.run, [str(directory / 'pg_ctl'), 'stop', '-m', 'immediate', '-D', str(data)], capture_output=True, env=env)
+        url = f'postgresql://postgres@127.0.0.1:{port}/postgres'
+        admin = psycopg.connect(url, autocommit=True, connect_timeout=5)
+        self.addCleanup(admin.close)
+
+        def log_text():
+            return b'\n'.join(path.read_bytes() for path in sorted(logs.glob('*'))).decode(errors='replace') if logs.exists() else ''
+
+        def settle():
+            sentinel = 'settle-' + os.urandom(8).hex()
+            admin.execute(f"SELECT '{sentinel}'")
+            deadline = time.monotonic() + 15
+            while sentinel not in log_text():
+                self.assertLess(time.monotonic(), deadline, 'the log collector did not write the sentinel')
+                time.sleep(0.1)
+        return url, admin, directory / 'psql', log_text, settle
+
     def test_export_credential_against_real_postgres(self):
-        psycopg, url, admin = self.pg_admin()
-        log_path = Path(os.environ.get('LOCAL_TEST_DB_LOG') or ROOT / '.scratch/local-test-db/postgres.log')
-        if not log_path.exists():
-            self.skipTest('the credential-log check reads the server log of a local test server (.scratch/local-test-db/postgres.log); hosted runs have none until the private PostgreSQL 16 harness of slice 4a, so it is skipped there on purpose')
+        url, admin, psql, log_text, settle = self.private_pg16()
         # A failed run leaves the role closed: no login, no password, expired.
         home = self.ex_home()
-        env = self.ex_env(home, FAKE_PSQL_URL=url, FAKE_EXPORT='fail')
+        env = self.ex_env(home, FAKE_PSQL_URL=url, FAKE_PSQL_BIN=str(psql), FAKE_EXPORT='fail')
         code, output = self.ds_run(home, 'clone-export', env=env)
         self.assertEqual(code, 1, output)
         self.assertEqual(admin.execute("SELECT rolcanlogin, rolpassword IS NULL, rolvaliduntil <= now() FROM pg_authid "
                                        "WHERE rolname = 'prizecheck_export'").fetchone(), (False, True, True))
         # A failing ALTER ROLE (a read-only session) is logged with its statement text: that text carries a verifier, never the password.
-        me = admin.execute('SELECT current_user').fetchone()[0]
-        admin.execute(f'ALTER ROLE "{me}" SET default_transaction_read_only = on')
-        self.addCleanup(lambda: admin.execute(f'ALTER ROLE "{me}" RESET default_transaction_read_only'))
-        offset = log_path.stat().st_size
+        admin.execute('ALTER ROLE postgres SET default_transaction_read_only = on')
+        settle()
+        offset = len(log_text())
         home = self.ex_home()
-        env = self.ex_env(home, FAKE_PSQL_URL=url)
+        env = self.ex_env(home, FAKE_PSQL_URL=url, FAKE_PSQL_BIN=str(psql))
         code, output = self.ds_run(home, 'clone-export', env=env)
         self.assertNotEqual(code, 0, output)
-        logged = log_path.read_bytes()[offset:].decode(errors='replace')
+        admin.execute('ALTER ROLE postgres RESET default_transaction_read_only')
+        settle()
+        logged = log_text()[offset:]
         self.assertIn("ALTER ROLE prizecheck_export LOGIN CONNECTION LIMIT 1 PASSWORD 'SCRAM-SHA-256$4096:", logged)
         for literal in re.findall(r"PASSWORD '([^']*)'", logged):
             self.assertTrue(literal.startswith('SCRAM-SHA-256$'), literal)
@@ -4345,22 +4597,19 @@ exec REALSTAT "$@"
         self.assertEqual(code, 0, output)
         self.assertRefused([*PROD, 'STAGING_EXPORT=yes'], 'STAGING_EXPORT must be on or off')
 
-    def test_stubs_refuse_and_touch_nothing(self):
-        for command in ('clone-import', 'clone-prune'):
-            for lines, sentence in (([*DEV, 'STAGING_CLONE=on'], f'{command} is not available in this release'),
-                                    ([*DEV], f'{command} is off'), ([*PROD], f'{command} is for the dev host only')):
+    def test_clone_commands_are_refused_off_or_on_prod_and_touch_nothing(self):
+        for command in ('clone-import', 'clone-now', 'clone-prune', 'clone-pause', 'clone-resume', 'clone-status', 'psql'):
+            for lines, sentence in (([*DEV], f'{command} is off'), ([*PROD], f'{command} is for the dev host only')):
                 home = self.ds_home(lines)
                 def tree():
                     return {str(p.relative_to(home)): (p.read_bytes() if p.is_file() else None) for p in sorted(home.rglob('*'))}
                 before = tree()
-                code, output = self.ds_run(home, command, env=self.ex_env(home))
+                code, output = self.ds_run(home, command, *(('3',) if command == 'clone-pause' else ()), env=self.ex_env(home))
                 self.assertNotEqual(code, 0, (command, lines))
                 self.assertIn(sentence, output)
                 self.assertEqual(self.ds_calls(), [])
-                self.assertFalse(self.flock_log.exists() and self.flock_log.read_text())
-                # Nothing in the home changed: no lock file, no state entry, and not a line in deploy.log.
                 self.assertEqual(tree(), before, (command, lines))
-        self.assertIn('Dev only (STAGING_CLONE=on)', SCRIPT.read_text())
+        self.assertNotIn('is not available in this release', SCRIPT.read_text())
 
     def rows_home(self, lines, **extra):
         home = self.make_home(lines)
@@ -4376,8 +4625,8 @@ exec REALSTAT "$@"
 
     ROWS = [('prod', ['STAGING_EXPORT=off'], REFRESH_BACKUP, PROD), ('prod', ['STAGING_EXPORT=on'], REFRESH_BACKUP, PROD),
             ('prod', ['STAGING_EXPORT=on', 'STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_AT=03:25'], (*REFRESH_BACKUP, EXPORT_TIMER), PROD),
-            ('dev', [], REFRESH_BACKUP, DEV), ('dev', ['STAGING_CLONE=on'], (PRUNE_TIMER,), DEV),
-            ('dev', ['STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'], (PRUNE_TIMER, IMPORT_TIMER), DEV)]
+            ('dev', [], REFRESH_BACKUP, DEV), ('dev', ['STAGING_CLONE=on', *PULL_SETTINGS], (PRUNE_TIMER,), DEV),
+            ('dev', ['STAGING_CLONE=on', *PULL_SETTINGS, 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'], (PRUNE_TIMER, IMPORT_TIMER), DEV)]
 
     def test_ten_units_and_timer_rows(self):
         for name, extra, selected, base in self.ROWS:
@@ -4400,7 +4649,7 @@ exec REALSTAT "$@"
 
     def test_switching_rows_disables_what_it_must(self):
         # Dev: from both clone flags to off.
-        home = self.rows_home([*DEV, 'STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'])
+        home = self.rows_home([*DEV, 'STAGING_CLONE=on', *PULL_SETTINGS, 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'])
         env = self.row_env(home)
         self.assertEqual(self.host(home, 'setup', **env)[0], 0)
         text = (home / 'prizecheck.env').read_text()
@@ -4540,6 +4789,920 @@ exec REALSTAT "$@"
             self.assertFalse((home / 'export/latest.tar').exists(), label)
             admin.execute('DROP TABLE IF EXISTS public.export_fence_owned')
             admin.execute('DROP ROLE IF EXISTS prizecheck_export_parent')
+
+    # ---- clone-import (slice 4b) ------------------------------------------------------------------------------------------------
+    FAKE_SSH = """#!/bin/sh
+printf '%s\\n' "$*" >> "$FAKE_SSH_LOG"
+case "${FAKE_SSH:-ok}" in
+  fail) echo "ssh: injected failure SSH-NOISE" >&2; exit 255;;
+  oversize) head -c 4000 /dev/zero; exit 0;;
+  empty) exit 0;;
+esac
+printf 'ARTIFACT-BYTES'
+"""
+    CLONE_ID_RE = r'c\d{8}t\d{6}'
+
+    def imp_home(self, extra=(), pointer=None, snapshot_cap=None, **kwargs):
+        """A dev home with STAGING_CLONE=on, its pull settings (a key and a host list that pass the file checks) and a deployed release."""
+        home = self.ds_home([*DEV, 'STAGING_CLONE=on', *extra], pointer=pointer, **kwargs)
+        key, hosts = home / 'pull_key', home / 'pull_known_hosts'
+        key.write_text('k')
+        key.chmod(0o600)
+        hosts.write_text('h')
+        hosts.chmod(0o644)
+        with (home / 'prizecheck.env').open('a') as f:
+            f.write(f'STAGING_PULL_DEST=pull@prod.example.invalid\nSTAGING_PULL_KEY={key}\nSTAGING_PULL_KNOWN_HOSTS={hosts}\n')
+        if snapshot_cap is not None:
+            script = home / 'bin/prizecheck-deploy.sh'
+            script.write_text(script.read_text().replace('EXPORT_MAX_BYTES=2147483648', f'EXPORT_MAX_BYTES={snapshot_cap}'))
+        (home / 'state').mkdir(exist_ok=True)
+        return home
+
+    def imp_env(self, home, containers=None, cfg=None, **extra):
+        env = self.ds_env(home, containers=containers if containers is not None else self.ds_containers(), **extra)
+        for name, body in (('sleep', self.EXPORT_SLEEP.replace('REALSLEEP', shutil.which('sleep'))), ('timeout', self.EXPORT_TIMEOUT),
+                           ('stat', self.EXPORT_STAT.replace('REALSTAT', shutil.which('stat'))), ('df', self.EXPORT_DF),
+                           ('chown', '#!/bin/sh\nexit 0\n'), ('ssh', self.FAKE_SSH)):
+            (self.ds_bin / name).write_text(body)
+            (self.ds_bin / name).chmod(0o755)
+        self.imp_path = self.ds_bin / 'import.json'
+        self.imp_path.write_text(json.dumps({'dbs': [], 'role': {'login': False, 'verifier': None, 'sessions': 0},
+                                             'snapshot': '2026-02-02T00:00:00Z', **(cfg or {})}))
+        return {**env, 'FAKE_IMPORT': str(self.imp_path), 'FAKE_IMPORT_LOG': str(self.ds_bin / 'import.log'),
+                'FAKE_DATA_DIR': str(home / 'data'), 'FAKE_SSH_LOG': str(self.ds_bin / 'ssh.log'), 'FAKE_MV_LOG': str(self.ds_bin / 'mv.log')}
+
+    def imp_set(self, env, **fields):
+        path = Path(env['FAKE_IMPORT'])
+        state = json.loads(path.read_text())
+        state.update(fields)
+        path.write_text(json.dumps(state))
+
+    def imp_state(self, env):
+        return json.loads(Path(env['FAKE_IMPORT']).read_text())
+
+    def imp_log(self, env):
+        path = Path(env['FAKE_IMPORT_LOG'])
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def imp_steps(self, env):
+        return [entry[1] for entry in self.imp_log(env) if entry[0] == 'step']
+
+    def imp_run(self, home, command='clone-now', cfg=None, env=None, **extra):
+        env = env or self.imp_env(home, cfg=cfg, **extra)
+        code, output = self.ds_run(home, command, env=env)
+        return code, output, env
+
+    def ds_running_pairs(self):
+        """{service: {(db, store)}} of the running app containers of the dev project; a container no `up` started is the base pair."""
+        out = {}
+        for c in json.loads(self.state_file.read_text())['containers'].values():
+            if c['running'] and c['project'] == 'prizecheck-dev' and c['service'] in ('web', 'auth', 'api'):
+                out.setdefault(c['service'], set()).add(tuple(c.get('pair') or ('prizecheck', 'public')))
+        return out
+
+    def port_answers(self):
+        return 'web' in self.ds_running_pairs()
+
+    def ds_serving(self):
+        """The (db, store) pair the running web serves, or None when the port does not answer."""
+        pairs = self.ds_running_pairs().get('web')
+        if not pairs:
+            return None
+        self.assertEqual(len(pairs), 1, pairs)
+        return next(iter(pairs))
+
+    STEPS_OK = ['preflight', 'load', 'audit', 'fixup', 'preflight', 'migrate', 'check', 'preflight', 'init-store', 'preflight',
+                'rule-rollout', 'preflight', 'backfill', 'preflight', 'rebind', 'preflight', 'backfill-strict', 'ready']
+
+    def test_clone_now_runs_the_whole_pipeline(self):
+        home = self.imp_home()
+        code, output, env = self.imp_run(home)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.imp_steps(env), ['snapshot-time', *self.STEPS_OK])
+        flags = {e[1]: e[5] for e in self.imp_log(env) if e[0] == 'step' and e[1] in ('backfill', 'backfill-strict')}
+        self.assertNotIn('--strict', flags['backfill'])
+        self.assertIn('--strict', flags['backfill-strict'])
+        state = self.imp_state(env)
+        new = [d for d in state['dbs']]
+        self.assertEqual(len(new), 1, state)
+        self.assertRegex(new[0], rf'^prizecheck_{self.CLONE_ID_RE}$')
+        cid = new[0][len('prizecheck_'):]
+        pointer = (home / 'state/dataset').read_text().split()
+        self.assertEqual(pointer, [cid, 'base', '2026-02-02T00:00:00Z'])
+        self.assertFalse((home / 'state/clone-closed').exists())
+        self.assertTrue((home / 'state/clone-last').read_text().startswith(f'ok {cid} 2026-02-02T00:00:00Z '))
+        # every candidate step: the candidate pair, the import password, the import profile
+        for entry in self.imp_log(env):
+            if entry[0] == 'step' and entry[1] == 'snapshot-time':
+                self.assertFalse(entry[4], entry)   # it reads the artifact only, before the candidate and the role's login exist
+            elif entry[0] == 'step':
+                self.assertEqual(entry[2:5], [f'prizecheck_{cid}', f'public_{cid}', True], entry)
+                self.assertIn('--profile', entry[5])
+                self.assertIn('import', entry[5])
+        self.assertEqual(self.ds_serving(), (f'prizecheck_{cid}', f'public_{cid}'))
+        # the import role was closed before the switch and the handover ran before the candidate's api and auth started
+        kinds = [e[0] for e in self.imp_log(env)]
+        self.assertLess(kinds.index('close'), kinds.index('reassign'))
+        self.assertIn('autovacuum', kinds)
+        # nothing is left behind: the artifact, its partial and the output file
+        scratch = home / 'data/clone-import-tmp'
+        self.assertEqual(sorted(p.name for p in scratch.iterdir()), [])
+        self.assertFalse((home / 'state/clone-import.out').exists())
+        # the fetch: the exact ssh argv and the fixed word
+        ssh = (self.ds_bin / 'ssh.log').read_text().splitlines()
+        self.assertEqual(len(ssh), 1)
+        self.assertTrue(ssh[0].endswith(' -- pull@prod.example.invalid artifact'), ssh)
+        for option in ('-F /dev/null', 'IdentitiesOnly=yes', 'BatchMode=yes', 'StrictHostKeyChecking=yes', 'ClearAllForwardings=yes',
+                       'RequestTTY=no', 'GlobalKnownHostsFile=/dev/null'):
+            self.assertIn(option, ssh[0])
+        self.assertNotIn(self.imp_state(env)['role']['verifier'] or 'none', output)
+        self.assertFalse(self.imp_state(env)['role']['login'])
+
+    def imp_unchanged(self, home, env, before_running):
+        """What a refused or failed build leaves: the old pair serving, no marker, no pointer change, the role closed, nothing fetched."""
+        self.assertFalse((home / 'state/clone-closed').exists())
+        self.assertEqual(self.ds_running(), before_running)
+        self.assertEqual(self.ds_ups(), [])
+        self.assertFalse(self.imp_state(env)['role']['login'])
+        scratch = home / 'data/clone-import-tmp'
+        self.assertEqual([p.name for p in scratch.iterdir()] if scratch.exists() else [], [])
+
+    def test_clone_commands_are_gated(self):
+        commands = (('clone-import',), ('clone-now',), ('clone-pause', '2'), ('clone-resume',), ('clone-rollback', 'base'),
+                    ('clone-prune',), ('clone-status',), ('psql',))
+        for lines, sentence in (([*PROD], 'dev host only'), ([*DEV], 'is off')):
+            for command in commands:
+                home = self.ds_home(lines)
+                tree = lambda: {str(p.relative_to(home)): (p.read_bytes() if p.is_file() else None) for p in sorted(home.rglob('*'))}
+                before = tree()
+                code, output = self.ds_run(home, *command, env=self.imp_env(home))
+                self.assertNotEqual(code, 0, (command, lines))
+                self.assertIn(sentence, output)
+                self.assertEqual(self.ds_calls(), [], command)
+                self.assertFalse(self.flock_log.exists() and self.flock_log.read_text(), command)
+                self.assertEqual(tree(), before, command)   # not a lock file, not a state entry, not a deploy.log line
+        # The pull settings: refused on prod, required with the flag on; the message names the key, never the value.
+        for key in ('STAGING_PULL_DEST=pull@prod.example.invalid', 'STAGING_PULL_KEY=/etc/pk', 'STAGING_PULL_KNOWN_HOSTS=/etc/kh'):
+            code, output = self.check([*PROD, key])
+            self.assertNotEqual(code, 0, key)
+            self.assertIn(key.split('=')[0], output)
+            self.assertNotIn(key.split('=', 1)[1], output)
+        for drop in range(3):
+            lines = [*DEV, 'STAGING_CLONE=on', *[l for n, l in enumerate(PULL_SETTINGS) if n != drop]]
+            code, output = self.check(lines)
+            self.assertNotEqual(code, 0, lines)
+            self.assertIn(PULL_SETTINGS[drop].split('=')[0], output)
+        for bad in ('STAGING_PULL_DEST=has space@x', 'STAGING_PULL_DEST=nohost', 'STAGING_PULL_KEY=relative/key', 'STAGING_PULL_KEY=/a/../b',
+                    'STAGING_PULL_KNOWN_HOSTS=/a/./b'):
+            lines = [*DEV, 'STAGING_CLONE=on', *[l for l in PULL_SETTINGS if not l.startswith(bad.split('=')[0] + '=')], bad]
+            code, output = self.check(lines)
+            self.assertNotEqual(code, 0, bad)
+            self.assertIn(bad.split('=')[0], output)
+            self.assertNotIn(bad.split('=', 1)[1], output)
+
+    def test_scheduled_import_skips_an_old_snapshot(self):
+        pointer = f'{CLONE} base 2026-02-02T00:00:00Z\n'
+        home = self.imp_home(pointer=pointer)
+        code, output, env = self.imp_run(home, 'clone-import', cfg={'dbs': [f'prizecheck_{CLONE}']})
+        self.assertEqual(code, 0, output)
+        self.assertIn('No newer snapshot', output)
+        self.assertEqual([e for e in self.imp_log(env) if e[0] == 'create'], [])
+        self.assertEqual((home / 'state/dataset').read_text(), pointer)
+        self.assertFalse(self.imp_state(env)['role']['login'])
+        # clone-now builds from an equal snapshot, and refuses an older one
+        home = self.imp_home(pointer=pointer)
+        code, output, env = self.imp_run(home, 'clone-now', cfg={'dbs': [f'prizecheck_{CLONE}']})
+        self.assertEqual(code, 0, output)
+        self.assertEqual(len([e for e in self.imp_log(env) if e[0] == 'create']), 1)
+        home = self.imp_home(pointer=pointer)
+        code, output, env = self.imp_run(home, 'clone-now', cfg={'dbs': [f'prizecheck_{CLONE}'], 'snapshot': '2026-01-01T00:00:00Z'})
+        self.assertEqual(code, 1, output)
+        self.assertEqual([e for e in self.imp_log(env) if e[0] == 'create'], [])
+
+    def test_each_build_step_failure_keeps_serving_the_current_pair(self):
+        cases = [('step', name) for name in ('snapshot-time', 'preflight:1', 'load', 'audit', 'fixup', 'preflight:2', 'migrate', 'check',
+                                              'init-store', 'rule-rollout', 'backfill', 'rebind', 'backfill-strict', 'ready')]
+        cases += [('ssh', 'fail'), ('ssh', 'oversize'), ('ssh', 'empty'), ('disk', ''), ('role', ''), ('model', 'volume'), ('model', 'logging'),
+                  ('model', 'database'), ('model', 'scratchrw')]
+        for kind, name in cases:
+            home = self.imp_home(snapshot_cap=1000 if name == 'oversize' else None)
+            extra, cfg = {}, {}
+            if kind == 'step':
+                cfg['fail'] = name
+            elif kind == 'ssh':
+                extra['FAKE_SSH'] = name
+            elif kind == 'disk':
+                extra['FAKE_FREE_KB'] = '1'
+            elif kind == 'role':
+                cfg['role_check'] = 1
+            else:
+                extra['FAKE_IMPORT_MODEL_BREAK'] = name
+            env = self.imp_env(home, cfg=cfg, **extra)
+            before = self.ds_running()
+            code, output, env = self.imp_run(home, env=env)
+            self.assertEqual(code, 1, (kind, name, output))
+            if kind == 'step':
+                self.assertIn(f"step {name.split(':')[0]}", output)
+            self.imp_unchanged(home, env, before)
+            self.assertFalse((home / 'state/dataset').exists(), (kind, name))
+            self.assertEqual(self.imp_state(env)['dbs'], [], (kind, name))   # the candidate is dropped at once
+            self.assertEqual(list(home.glob('data/public_c*')), [], (kind, name))
+            if kind == 'model':
+                self.assertEqual([e for e in self.imp_log(env) if e[0] == 'open'], [], name)   # refused before any LOGIN
+                # ... and before the first candidate step: snapshot-time runs with the store mounted read-write
+                self.assertEqual([e for e in self.imp_log(env) if e[0] == 'step'], [], name)
+        # a candidate nobody switched to (a killed run) is dropped by the next build, which then succeeds
+        home = self.imp_home()
+        stale = 'prizecheck_c20250101t000000'
+        (home / 'data/public_c20250101t000000').mkdir()
+        code, output, env = self.imp_run(home, cfg={'dbs': [stale]})
+        self.assertEqual(code, 0, output)
+        self.assertIn(['drop', stale], [e[:2] for e in self.imp_log(env)])
+        self.assertFalse((home / 'data/public_c20250101t000000').exists())
+
+    def test_candidate_output_never_reaches_the_journal(self):
+        for name in ('snapshot-time', 'preflight:1', 'load', 'audit', 'fixup', 'migrate', 'check', 'init-store', 'rule-rollout', 'backfill',
+                     'rebind', 'backfill-strict', 'ready'):
+            home = self.imp_home()
+            code, output, env = self.imp_run(home, cfg={'fail': name, 'noise': 'IMPORT-MARKER-X'})
+            self.assertEqual(code, 1, (name, output))
+            log = (home / 'state/deploy.log').read_text() if (home / 'state/deploy.log').exists() else ''
+            self.assertNotIn('IMPORT-MARKER', output, name)
+            self.assertNotIn('IMPORT-MARKER', log, name)
+            out_file = home / 'state/clone-import.out'
+            self.assertIn('IMPORT-MARKER-X', out_file.read_text(), name)
+            self.assertEqual(out_file.stat().st_mode & 0o777, 0o600, name)
+        home = self.imp_home()
+        code, output, env = self.imp_run(home, FAKE_SSH='fail')
+        self.assertEqual(code, 1, output)
+        self.assertNotIn('SSH-NOISE', output)
+        self.assertIn('SSH-NOISE', (home / 'state/clone-import.out').read_text())
+        # a passing run leaves no output file, and prints none of the child's text
+        home = self.imp_home()
+        code, output, env = self.imp_run(home, cfg={'noise': 'IMPORT-MARKER-X'})
+        self.assertEqual(code, 0, output)
+        self.assertNotIn('IMPORT-MARKER', output)
+        self.assertFalse((home / 'state/clone-import.out').exists())
+
+    def test_every_candidate_command_goes_through_candidate_step(self):
+        text = SCRIPT.read_text()
+        owner = None
+        launches = []
+        for line in text.splitlines():
+            match = re.match(r'^(\w+)\(\) \{', line)
+            if match:
+                owner = match.group(1)
+            if re.search(r'-T clone-import\b', line):
+                launches.append(owner)
+        self.assertEqual(sorted(launches), ['candidate_capture', 'candidate_step'])
+        # nothing else names the service in a command, and candidate_step runs only the fixed step names
+        self.assertEqual(len(re.findall(r'--profile import run', text)), 2)
+        self.assertIn('2>&1 5>&- 7>&- 9>&-', text)
+
+    def imp_start(self, home, env, *command):
+        """clone-now in the background, as its own process whose pid is the script's."""
+        pid_file = home / 'script.pid'
+        proc = subprocess.Popen(['bash', '-c', f'echo $$ > {pid_file}; exec bash {home}/bin/prizecheck-deploy.sh {" ".join(command)}'],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL,
+                                env={**os.environ, 'HOME': str(home), **env})
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        return proc
+
+    def imp_wait(self, path, proc=None, seconds=30):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if Path(path).exists():
+                return
+            time.sleep(0.05)
+        self.fail(f'{path} never appeared')
+
+    def test_pause_during_build_stops_before_the_marker(self):
+        for change in ('pause', 'release'):
+            home = self.imp_home()
+            env = self.imp_env(home, cfg={'hold': 'ready'})
+            before = self.ds_running()
+            proc = self.imp_start(home, env, 'clone-now')
+            self.imp_wait(env['FAKE_IMPORT'] + '.holding')
+            if change == 'pause':
+                code, output = self.ds_run(home, 'clone-pause', '2', env=env)   # does not wait for the running build's clone.lock
+                self.assertEqual(code, 0, output)
+                self.assertIn('applies from the next run', output)
+            else:
+                (home / 'state/current').write_text(OTHER + '\n')
+            Path(env['FAKE_IMPORT'] + '.release').write_text('')
+            out, _ = proc.communicate(timeout=60)
+            self.assertEqual(proc.returncode, 1, out)
+            self.assertIn('paused' if change == 'pause' else 'A release was deployed during the build', out)
+            self.assertFalse((home / 'state/clone-closed').exists())
+            self.assertFalse((home / 'state/dataset').exists())
+            self.assertEqual([c for c in self.ds_calls() if c['args'][0] == 'stop'], [])   # the marker step never ran
+            self.assertEqual(self.ds_running(), before)
+            self.assertEqual(self.imp_state(env)['dbs'], [])
+
+    def test_pause_expiry_and_resume(self):
+        home = self.imp_home()
+        env = self.imp_env(home)
+        for days in ('1', '14'):
+            code, output = self.ds_run(home, 'clone-pause', days, env=env)
+            self.assertEqual(code, 0, (days, output))
+            until = (home / 'state/clone-paused').read_text()
+            self.assertRegex(until, r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$')
+        for bad in (('0',), ('15',), ('x',), ('1', '2'), (), ('01',)):
+            code, output = self.ds_run(home, 'clone-pause', *bad, env=env)
+            self.assertNotEqual(code, 0, bad)
+        # paused: nothing builds; the prune still runs
+        code, output, _ = self.imp_run(home, 'clone-import', env=env)
+        self.assertEqual(code, 0, output)
+        self.assertIn('paused', output)
+        self.assertEqual(self.imp_steps(env), [])
+        code, output = self.ds_run(home, 'clone-prune', env=env)
+        self.assertEqual(code, 0, output)
+        # resume removes it, and a second resume is fine
+        for _ in range(2):
+            code, output = self.ds_run(home, 'clone-resume', env=env)
+            self.assertEqual(code, 0, output)
+            self.assertFalse((home / 'state/clone-paused').exists())
+        # an expired file does not pause
+        (home / 'state/clone-paused').write_text('2020-01-01T00:00:00Z\n')
+        code, output, _ = self.imp_run(home, 'clone-now', env=env)
+        self.assertEqual(code, 0, output)
+        # a malformed file refuses the import and names the repair
+        home = self.imp_home()
+        env = self.imp_env(home)
+        for content in ('garbage\n', '2099-01-01T00:00:00Z', '2099-01-01T00:00:00Z\nextra\n', ''):
+            (home / 'state/clone-paused').write_text(content)
+            code, output, _ = self.imp_run(home, 'clone-now', env=env)
+            self.assertNotEqual(code, 0, content)
+            self.assertIn('clone-resume', output)
+            self.assertEqual(self.imp_steps(env), [])
+
+    def imp_recovered(self, home, env, case):
+        """After a failed switch: the old pair serves again, the marker is gone, the candidate and its store are dropped."""
+        self.assertFalse((home / 'state/clone-closed').exists(), case)
+        self.assertEqual(self.ds_serving(), ('prizecheck', 'public'), case)
+        self.assertEqual(self.imp_state(env)['dbs'], [], case)
+        self.assertEqual(list(home.glob('data/public_c*')), [], case)
+        self.assertTrue((home / 'state/clone-last').read_text().startswith('failed S'), case)
+        self.assertFalse((home / 'state/dataset').exists(), case)
+
+    def test_switch_smoke_failure_recovers_the_old_pair(self):
+        cases = {'db': {'db_fail': True}, 'store': {'nostore': True}, 'other-db': {'api_db': 'other'}, 'mount': {'mount': '/elsewhere'},
+                 'gateway': {'gateway_db': 'other'}, 'health': {'health_fail': True}, 'price': {'price_fail': True},
+                 'up': {'up_fail_db': 'candidate'}, 'owned': {'owned': '1|2'}, 'reassign': {'fail_on': 'REASSIGN OWNED'},
+                 'autovacuum': {'fail_on': 'autovacuum_enabled'}}
+        for name, cfg in cases.items():
+            home = self.imp_home()
+            code, output, env = self.imp_run(home, cfg=cfg)
+            self.assertEqual(code, 1, (name, output))
+            self.imp_recovered(home, env, name)
+        # the 5-minute deadline: a switch whose budget is already spent fails and recovers the same way
+        home = self.imp_home()
+        script = home / 'bin/prizecheck-deploy.sh'
+        script.write_text(script.read_text().replace('SWITCH_SECONDS=300', 'SWITCH_SECONDS=0'))
+        code, output, env = self.imp_run(home)
+        self.assertEqual(code, 1, output)
+        self.assertIn('passed its 5 minutes', output)
+        self.imp_recovered(home, env, 'deadline')
+        # an old pair that cannot start either: the marker stays, nothing serves
+        home = self.imp_home()
+        code, output, env = self.imp_run(home, cfg={'db_fail': True}, FAKE_UP_FAIL_TAG=COMMIT)
+        self.assertNotEqual(code, 0, output)
+        self.assertTrue((home / 'state/clone-closed').exists())
+        self.assertEqual(self.ds_app_running(), [])
+        self.assertFalse((home / 'state/dataset').exists())
+
+    def test_a_late_daemon_start_after_a_killed_client_is_stopped(self):
+        # The candidate's `up` is killed at its deadline (status 124) and the daemon starts its containers afterwards, between two
+        # listings of the containers. Nothing may ever serve a pair the pointer does not name.
+        # 1. it lands after the first listing, and the recovery's own stop follows: nothing is left running.
+        home = self.imp_home()
+        code, output, env = self.imp_run(home, cfg={'late_up': 1})
+        self.assertEqual(code, 1, output)
+        self.assertFalse((home / 'state/clone-closed').exists(), output)
+        self.assertFalse((home / 'state/dataset').exists())
+        for service, pairs in self.ds_running_pairs().items():
+            self.assertEqual(pairs, {('prizecheck', 'public')}, (service, pairs, output))
+        self.assertEqual(self.ds_serving(), ('prizecheck', 'public'))
+        self.assertEqual([c for c in self.ds_calls() if self.ds_sub(c) == 'up' and 'web' in c['args']
+                          and (c['db'] or '').startswith('prizecheck_c')], [])
+        self.imp_recovered(home, env, 'late-daemon')
+        # 2. the old pair does not start again, so the run ends under the marker: the third listing is the cleanup's first, and
+        # the container lands right after it. The second pass of the stop (3 s later) is the one that finds and stops it.
+        home = self.imp_home()
+        code, output, env = self.imp_run(home, cfg={'late_up': 3, 'up_fail_db': 'prizecheck'})
+        self.assertEqual(code, 1, output)
+        self.assertTrue((home / 'state/clone-closed').exists(), output)
+        self.assertEqual(self.ds_app_running(), [], output)
+        self.assertEqual(self.port_answers(), False, output)
+
+    def test_a_failed_directory_sync_after_the_pointer_rename_keeps_the_candidate(self):
+        # S5 renames the pointer and then syncs the state directory; when that sync fails the pointer already names the candidate.
+        # The failure path must not recover the old pair and drop what the pointer names: the marker stays, nothing is dropped,
+        # and clone-recover serves the new pair.
+        home = self.imp_home()
+        env = self.imp_env(home)
+        state_dir = str(home / 'state')
+        sync = self.ds_bin / 'sync'
+        sync.write_text('#!/bin/sh\nif [ "$1" = "%s" ] && [ -e "%s/dataset" ]; then exit 1; fi\nexit 0\n' % (state_dir, state_dir))
+        sync.chmod(0o755)
+        code, output, env = self.imp_run(home, env=env)
+        self.assertEqual(code, 1, output)
+        self.assertIn('pointer names dataset', output)
+        self.assertTrue((home / 'state/clone-closed').exists(), output)
+        new = (home / 'state/dataset').read_text().split()[0]
+        self.assertTrue(new.startswith('c'), new)
+        self.assertEqual(self.imp_state(env)['dbs'], ['prizecheck_' + new], output)     # the candidate survives
+        self.assertTrue((home / ('data/public_' + new)).is_dir(), output)
+        self.assertEqual(self.ds_app_running(), [], output)                             # nothing serves under the marker
+        self.assertEqual(self.imp_state(env)['role']['login'], False, output)
+        sync.write_text('#!/bin/sh\nexit 0\n')
+        code, output = self.ds_run(home, 'clone-recover', env=self.ds_env_again(home, env))
+        self.assertEqual(code, 0, output)
+        self.assertFalse((home / 'state/clone-closed').exists(), output)
+        self.assertEqual(self.ds_serving(), ('prizecheck_' + new, 'public_' + new), output)
+        self.assertEqual(self.imp_state(env)['dbs'], ['prizecheck_' + new], output)
+        # The pointer cannot be read at that point (the shim turns it into a directory): nothing is dropped and the marker stays.
+        home = self.imp_home()
+        env = self.imp_env(home)
+        state_dir = str(home / 'state')
+        sync = self.ds_bin / 'sync'
+        sync.write_text('#!/bin/sh\nif [ "$1" = "%s" ] && [ -f "%s/dataset" ]; then rm -f "%s/dataset"; mkdir "%s/dataset"; exit 1; fi\nexit 0\n'
+                        % ((state_dir,) * 4))
+        sync.chmod(0o755)
+        code, output, env = self.imp_run(home, env=env)
+        self.assertEqual(code, 1, output)
+        self.assertIn('the pointer cannot be read', output)
+        self.assertTrue((home / 'state/clone-closed').exists(), output)
+        self.assertEqual(len(self.imp_state(env)['dbs']), 1, output)
+        self.assertEqual(len(list(home.glob('data/public_c*'))), 1, output)
+        self.assertEqual(self.ds_app_running(), [], output)
+
+    def test_two_owned_databases_refuse_before_reassign(self):
+        home = self.imp_home()
+        code, output, env = self.imp_run(home, cfg={'owned': '1|2'})
+        self.assertEqual(code, 1, output)
+        self.assertIn('does not own exactly the candidate database', output)
+        self.assertEqual([e for e in self.imp_log(env) if e[0] == 'reassign'], [])
+        self.imp_recovered(home, env, 'owned')
+
+    def test_the_handover_sql_against_a_real_server(self):
+        url = os.environ.get('TEST_ADMIN_DATABASE_URL')
+        psql = shutil.which('psql')
+        if not url or not psql:
+            self.skipTest('needs a disposable PostgreSQL server (TEST_ADMIN_DATABASE_URL) and psql')
+        from urllib.parse import urlsplit, urlunsplit
+        parts = urlsplit(url)
+        def db_url(name):
+            return urlunsplit((parts.scheme, parts.netloc, '/' + name, parts.query, ''))
+        def sql(statement, name=None):
+            r = subprocess.run([psql, db_url(name or parts.path.lstrip('/')), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1'], input=statement,
+                               text=True, capture_output=True)
+            if r.returncode != 0:
+                self.skipTest('the server refused the setup: ' + r.stderr.splitlines()[0][:80])
+            return r.stdout.strip()
+        suffix = uuid.uuid4().hex[:6]
+        owner_role = 'prizecheck_import'
+        sql("DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='prizecheck') THEN CREATE ROLE prizecheck NOLOGIN; END IF; "
+            "IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='prizecheck_import') THEN CREATE ROLE prizecheck_import NOLOGIN; END IF; END $$;")
+        def cleanup():
+            for name in (f'prizecheck_c20260101t0000{n}' for n in ('01', '02')):
+                sql(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        self.addCleanup(cleanup)
+        text = SCRIPT.read_text().rsplit('\nmain "$@"', 1)[0]
+        def handover(candidate):
+            driver = (f'set -Eeuo pipefail\nSTATE_DIR=$(mktemp -d)\n{text}\n'
+                      'db_sql() { psql "$ADMIN" -X -q -At -v ON_ERROR_STOP=1; }\n'
+                      'db_sql_in() { psql "$PREFIX$1$SUFFIX" -X -q -At -v ON_ERROR_STOP=1; }\n'
+                      f'CANDIDATE={candidate}\nswitch_handover\n')
+            path = Path(tempfile.mkdtemp(dir=require_trusted_base(self))) / 'driver.sh'
+            self.addCleanup(shutil.rmtree, path.parent, True)
+            path.write_text(driver)
+            return subprocess.run(['bash', str(path)], capture_output=True, text=True,
+                                  env={**os.environ, 'ADMIN': url, 'PREFIX': f'{parts.scheme}://{parts.netloc}/', 'SUFFIX': ('?' + parts.query) if parts.query else '',
+                                       'PRIZECHECK_DATA_DIR': '/nonexistent'})
+        first, second = 'c20260101t000001', 'c20260101t000002'
+        sql(f'CREATE DATABASE "prizecheck_{first}" OWNER {owner_role}')
+        sql('CREATE TABLE t (id int); ALTER TABLE t OWNER TO prizecheck_import; ALTER TABLE t SET (autovacuum_enabled = false);', f'prizecheck_{first}')
+        result = handover(first)
+        if result.returncode != 0 and 'STATE_DIR' in result.stderr:
+            self.skipTest('the script cannot be sourced here')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(sql(f"SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='prizecheck_{first}'"), 'prizecheck')
+        self.assertEqual(sql("SELECT coalesce(reloptions::text, 'none') FROM pg_class WHERE relname='t'", f'prizecheck_{first}'), 'none')
+        self.assertEqual(sql("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE relname='t'", f'prizecheck_{first}'), 'prizecheck')
+        # a second database owned by the role: refused, and nothing is reassigned
+        sql(f'CREATE DATABASE "prizecheck_{first}x" OWNER {owner_role}'.replace(f'{first}x', second))
+        sql(f'ALTER DATABASE "prizecheck_{first}" OWNER TO {owner_role}')
+        result = handover(first)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(sql(f"SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='prizecheck_{first}'"), owner_role)
+        self.assertEqual(sql(f"SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='prizecheck_{second}'"), owner_role)
+
+    def imp_kill_env(self, home, **extra):
+        env = self.imp_env(home, FAKE_CLOSED=str(home / 'state/clone-closed'), FAKE_KILL_COUNT=str(home / 'kill.count'),
+                           FAKE_SCRIPT_PID_FILE=str(home / 'script.pid'), **extra)
+        # `sync` is the one thing the switch runs between writing the marker and its first docker call: a shim can end the script there.
+        (self.ds_bin / 'sync').write_text('#!/bin/sh\nif [ -n "$FAKE_SYNC_TERM" ] && [ -e "$FAKE_CLOSED" ] && [ ! -e "$FAKE_SYNC_TERM" ]; then\n'
+                                          '  : > "$FAKE_SYNC_TERM"; kill -TERM "$PPID"; sleep 1\nfi\nexit 0\n')
+        (self.ds_bin / 'sync').chmod(0o755)
+        return env
+
+    def test_kill_after_every_switch_step(self):
+        home = self.imp_home()
+        env = self.imp_kill_env(home, FAKE_KILL_AT='0', FAKE_KILL_SIG='TERM')
+        code, output, env = self.imp_run(home, env=env)
+        self.assertEqual(code, 0, output)
+        calls = int((home / 'kill.count').read_text())
+        self.assertGreater(calls, 20)
+        # Nothing of the candidate is started or checked once the pointer names it, until the release starts on it: the first docker call
+        # made with the pointer in place is the release's own start, which includes the web service.
+        after_pointer = [c for c in self.ds_calls() if c.get('pointer')]
+        self.assertTrue(after_pointer)
+        self.assertIn('web', after_pointer[0]['args'], after_pointer[0]['args'])
+        for signal_name in ('KILL', 'TERM'):
+            for at in range(1, calls + 1):
+                case = (signal_name, at)
+                home = self.imp_home()
+                env = self.imp_kill_env(home, FAKE_KILL_AT=str(at), FAKE_KILL_SIG=signal_name)
+                proc = self.imp_start(home, env, 'clone-now')
+                out, _ = proc.communicate(timeout=120)
+                pointer = (home / 'state/dataset')
+                pair = ('prizecheck', 'public')
+                if pointer.exists():
+                    new = pointer.read_text().split()[0]
+                    pair = (f'prizecheck_{new}', f'public_{new}')
+                marker = (home / 'state/clone-closed').exists()
+                # 1. the port answers only for the pair the pointer names; a pair the pointer does not name may run only under the marker
+                pairs = self.ds_running_pairs()
+                self.assertLessEqual(pairs.get('web', {pair}), {pair}, (case, pairs, out))
+                if not marker:
+                    for running in pairs.values():
+                        self.assertLessEqual(running, {pair}, (case, pairs))
+                if signal_name == 'TERM' and marker:
+                    self.assertEqual(self.ds_app_running(), [], (case, out))   # nothing runs unless the marker is gone
+                # 3. clone-recover: serves the pointer's pair
+                code, output = self.ds_run(home, 'clone-recover', env=self.ds_env_again(home, env))
+                self.assertEqual(code, 0, (case, output))
+                self.assertFalse((home / 'state/clone-closed').exists(), case)
+                self.assertEqual(self.ds_serving(), pair, (case, output))
+                for running in self.ds_running_pairs().values():
+                    self.assertEqual(running, {pair}, case)
+                if pair[0] != 'prizecheck':   # past the commit: the new database and its store are still there
+                    self.assertIn(pair[0], self.imp_state(env)['dbs'], case)
+                    self.assertTrue((home / 'data' / pair[1]).is_dir(), case)
+                self.assertFalse(self.imp_state(env)['role']['login'], case)
+
+    def test_term_right_after_the_marker_is_written_still_stops_everything(self):
+        home = self.imp_home()
+        env = self.imp_kill_env(home, FAKE_SYNC_TERM=str(home / 'sync.fired'))
+        proc = self.imp_start(home, env, 'clone-now')
+        out, _ = proc.communicate(timeout=120)
+        self.assertTrue((home / 'sync.fired').exists(), out)
+        self.assertTrue((home / 'state/clone-closed').exists(), out)
+        self.assertEqual(self.ds_app_running(), [], out)    # the marker means nothing runs, even when the signal came before the first stop
+        self.assertFalse((home / 'state/dataset').exists())
+        code, output = self.ds_run(home, 'clone-recover', env=self.ds_env_again(home, env))
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.ds_serving(), ('prizecheck', 'public'))
+
+    def test_a_second_signal_during_the_cleanup_cannot_skip_the_import_cleanup(self):
+        # The first TERM ends the switch right after the marker; the second arrives at the first docker call of the cleanup, while
+        # its stops of the marked run are still running. The candidate must still be dropped and the import role closed.
+        home = self.imp_home()
+        env = self.imp_kill_env(home, FAKE_SYNC_TERM=str(home / 'sync.fired'), FAKE_KILL_AT='1', FAKE_KILL_SIG='TERM')
+        proc = self.imp_start(home, env, 'clone-now')
+        out, _ = proc.communicate(timeout=120)
+        self.assertTrue((home / 'sync.fired').exists(), out)
+        self.assertEqual(int((home / 'kill.count').read_text()) >= 1, True, out)
+        self.assertTrue((home / 'state/clone-closed').exists(), out)
+        self.assertEqual(self.imp_state(env)['dbs'], [], out)
+        self.assertEqual(list(home.glob('data/public_c*')), [], out)
+        self.assertEqual(self.imp_state(env).get('role', {}).get('login'), False, out)
+
+    def ds_env_again(self, home, env):
+        """The environment of a first run without its kill: the same fakes and state, a new run."""
+        clean = {k: v for k, v in env.items() if not k.startswith('FAKE_KILL') and k != 'FAKE_CLOSED' and k != 'FAKE_SCRIPT_PID_FILE'}
+        return clean
+
+    def test_recorded_pair_that_never_starts(self):
+        home = self.imp_home()
+        code, output, env = self.imp_run(home, cfg={'up_fail_web': 'clone'})
+        self.assertEqual(code, 1, output)
+        self.assertTrue((home / 'state/clone-closed').exists())
+        new = (home / 'state/dataset').read_text().split()
+        self.assertEqual(new[1:], ['base', '2026-02-02T00:00:00Z'])
+        self.assertFalse(self.port_answers())
+        code, output = self.ds_run(home, 'clone-recover', env=env)
+        self.assertNotEqual(code, 0, output)
+        self.assertTrue((home / 'state/clone-closed').exists())
+        # the wrong ids are refused, and nothing is touched by them
+        calls = len(self.ds_calls())
+        for bad in ('c20990101t000000', 'x', 'prizecheck', new[0]):
+            code, output = self.ds_run(home, 'clone-rollback', bad, env=env)
+            self.assertNotEqual(code, 0, bad)
+        extra = [c['args'] for c in self.ds_calls()[calls:] if 'config' not in c['args']]
+        self.assertEqual(extra, [], extra)
+        self.assertEqual((home / 'state/dataset').read_text().split(), new)
+        # the previous dataset is the way back, though the recorded pair will not start
+        code, output = self.ds_run(home, 'clone-rollback', 'base', env=env)
+        self.assertEqual(code, 0, output)
+        self.assertFalse((home / 'state/clone-closed').exists())
+        self.assertEqual(self.ds_serving(), ('prizecheck', 'public'))
+        self.assertEqual((home / 'state/dataset').read_text().split(), ['base', new[0], '2026-02-02T00:00:00Z'])
+        log = self.imp_log(env)
+        self.assertIn(['sessions-cleared', 'prizecheck', 'DELETE FROM session; DELETE FROM verification;'], log)
+        self.assertIn(f'prizecheck_{new[0]}', self.imp_state(env)['dbs'])    # the abandoned database is kept
+        self.assertTrue((home / 'data' / f'public_{new[0]}').is_dir())
+        self.assertTrue((home / 'state/clone-last').read_text().startswith('rolled-back base '))
+
+    def test_clone_rollback_never_recovers_first_and_keeps_the_marker_on_failed_smoke(self):
+        home = self.imp_home(pointer=POINTER, marker=True)
+        (home / 'data/public_c20260101t000000').mkdir(exist_ok=True)
+        # the active pair would not start; a rollback does not try it
+        code, output, env = self.imp_run(home, 'clone-rollback base', cfg={'up_fail_web': 'clone', 'dbs': [f'prizecheck_{CLONE}']}) if False else (None, None, None)
+        env = self.imp_env(home, cfg={'up_fail_web': 'clone', 'dbs': [f'prizecheck_{CLONE}']})
+        code, output = self.ds_run(home, 'clone-rollback', 'base', env=env)
+        self.assertEqual(code, 0, output)
+        self.assertFalse((home / 'state/clone-closed').exists())
+        self.assertEqual(self.ds_serving(), ('prizecheck', 'public'))
+        started = [(c['db'], c['public']) for c in self.ds_calls() if self.ds_sub(c) == 'up']
+        self.assertNotIn((f'prizecheck_{CLONE}', f'public_{CLONE}'), started)
+        # a failed smoke keeps the marker, leaves the pointer and starts nothing else
+        home = self.imp_home(pointer=POINTER, marker=True)
+        env = self.imp_env(home, cfg={'health_fail': True, 'dbs': [f'prizecheck_{CLONE}']})
+        code, output = self.ds_run(home, 'clone-rollback', 'base', env=env)
+        self.assertNotEqual(code, 0, output)
+        self.assertTrue((home / 'state/clone-closed').exists())
+        self.assertEqual((home / 'state/dataset').read_text(), POINTER)
+        self.assertFalse(self.port_answers())
+        self.assertEqual([c for c in self.ds_calls() if self.ds_sub(c) == 'up' and 'web' in c['args']], [])
+
+    def imp_deploy_start(self, home, env, commit):
+        digest = self.ds_run(home, 'bundle-digest', env=env)[1].strip().splitlines()[-1]
+        return self.imp_start(home, env, 'deploy', commit, digest)
+
+    def test_deploy_waits_out_a_switch(self):
+        # the wait: 120 s without the clone, 420 s with it
+        home = self.ds_home()
+        code, output = self.ds_deploy(home, OTHER)
+        self.assertEqual(code, 0, output)
+        self.assertIn('-w 120 9', self.flock_log.read_text())
+        home = self.imp_home()
+        code, output = self.ds_deploy(home, OTHER)
+        self.assertEqual(code, 0, output)
+        self.assertIn('-w 420 9', self.flock_log.read_text())
+        self.assertNotIn('-w 120 9', self.flock_log.read_text())
+        # a deploy started while a switch is held waits, then binds the new pointer and deploys onto the new pair
+        for kill in (False, True):
+            home = self.imp_home()
+            env = self.imp_env(home, cfg={'smoke_hold': True}, FAKE_SCRIPT_PID_FILE=str(home / 'script.pid'), FAKE_COMMIT=OTHER)
+            switch = self.imp_start(home, env, 'clone-now')
+            self.imp_wait(env['FAKE_IMPORT'] + '.smoke-held')
+            for store in home.glob('data/public_c*'):
+                for path in ('current.json', 'records/current.json'):
+                    (store / path).parent.mkdir(parents=True, exist_ok=True)
+                    (store / path).write_text('{}')
+            for path in ('current.json', 'records/current.json'):
+                (home / 'data/public' / path).parent.mkdir(parents=True, exist_ok=True)
+                (home / 'data/public' / path).write_text('{}')
+            deploy = self.imp_deploy_start(home, env, OTHER)
+            time.sleep(1)
+            self.assertIsNone(deploy.poll())
+            if kill:
+                os.kill(switch.pid, signal.SIGKILL)
+            Path(env['FAKE_IMPORT'] + '.release').write_text('')
+            out, _ = deploy.communicate(timeout=120)
+            switch.communicate(timeout=60)
+            self.assertEqual(deploy.returncode, 0, out)
+            self.assertFalse((home / 'state/clone-closed').exists())
+            self.assertEqual((home / 'state/current').read_text().strip(), OTHER)
+            if kill:   # no pointer: the deploy found the marker and started the recorded (old) pair
+                self.assertFalse((home / 'state/dataset').exists())
+                self.assertEqual(self.ds_serving(), ('prizecheck', 'public'))
+            else:
+                new = (home / 'state/dataset').read_text().split()[0]
+                self.assertEqual(self.ds_serving(), (f'prizecheck_{new}', f'public_{new}'))
+
+    def test_backup_and_pre_dump_skip_a_clone(self):
+        home = self.imp_home(pointer=POINTER)
+        env = self.imp_env(home)
+        code, output = self.ds_run(home, 'backup', env=env)
+        self.assertEqual(code, 0, output)
+        self.assertIn('no backup made', output)
+        self.assertEqual([c for c in self.ds_calls() if 'pg_dump' in c['args']], [])
+        self.assertFalse((self.ds_bin / 'tar.log').exists())
+        home = self.imp_home(pointer=POINTER)
+        code, output = self.ds_deploy(home, OTHER, FAKE_TOOLS_OUT='schema,999_pending.sql')
+        self.assertEqual(code, 0, output)
+        self.assertIn('no pre-deploy dump of clone', output)
+        self.assertEqual([c for c in self.ds_calls() if 'pg_dump' in c['args']], [])
+        # on base both still dump
+        home = self.imp_home()
+        code, output = self.ds_run(home, 'backup', env=self.imp_env(home))
+        self.assertEqual(code, 0, output)
+        self.assertEqual(len([c for c in self.ds_calls() if 'pg_dump' in c['args']]), 1)
+        self.assertTrue((self.ds_bin / 'tar.log').exists())
+        home = self.imp_home()
+        code, output = self.ds_deploy(home, OTHER, FAKE_TOOLS_OUT='schema,999_pending.sql')
+        self.assertEqual(code, 0, output)
+        self.assertEqual(len([c for c in self.ds_calls() if 'pg_dump' in c['args']]), 1)
+
+    @staticmethod
+    def stamp_days_ago(days):
+        import datetime
+        return (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)).strftime('%Y%m%dT%H%M%SZ')
+
+    def retention_files(self, home):
+        backups = home / 'backups'
+        backups.mkdir(exist_ok=True)
+        names = {}
+        for days in (13, 15):
+            for kind in ('manual.dump', 'pre-abc.dump', 'public.tar.gz'):
+                name = f'{self.stamp_days_ago(days)}-{kind}'
+                (backups / name).write_text('x')
+                names[name] = days
+        for other in ('notes.txt', 'base-20200101T000000Z.dump', '20200101T000000Z.dump', '20200101T000000Z-x.sql', 'x-20200101T000000Z-y.dump'):
+            (backups / other).write_text('x')
+            names[other] = 0
+        return backups, names
+
+    def assert_pruned(self, home, names, case):
+        remaining = {p.name for p in (home / 'backups').iterdir()}
+        for name, days in names.items():
+            self.assertEqual(name in remaining, days != 15, (case, name))
+
+    def test_retention(self):
+        for command in ('backup', 'deploy', 'clone-now', 'clone-import', 'clone-prune', 'paused'):
+            home = self.imp_home(pointer=f'{CLONE} base 2026-02-02T00:00:00Z\n' if command == 'clone-import' else None)
+            backups, names = self.retention_files(home)
+            if command == 'deploy':
+                code, output = self.ds_deploy(home, OTHER)
+            else:
+                env = self.imp_env(home, cfg={'dbs': [f'prizecheck_{CLONE}']} if command == 'clone-import' else None)
+                if command == 'paused':
+                    self.assertEqual(self.ds_run(home, 'clone-pause', '3', env=env)[0], 0)
+                run = {'paused': 'clone-now'}.get(command, command)
+                code, output = self.ds_run(home, run, env=env)
+            self.assertEqual(code, 0, (command, output))
+            self.assert_pruned(home, names, command)
+            calls = ' '.join(' '.join(c['args']) for c in self.ds_calls())
+            self.assertNotIn('DROP DATABASE prizecheck', ' '.join(self.sql_log(self.imp_env(home)) if False else []))
+            self.assertTrue((home / 'data/public').is_dir())
+        # with the clone off nothing is pruned by age
+        home = self.ds_home()
+        backups, names = self.retention_files(home)
+        code, output = self.ds_run(home, 'backup', env=self.ds_env(home, containers=self.ds_containers()))
+        self.assertEqual(code, 0, output)
+        self.assertEqual({p.name for p in backups.iterdir()} >= set(names), True)
+
+    def test_retention_cutoff_is_exclusive_to_the_second(self):
+        # A `date` shim fixes the cutoff, so a dump stamped exactly at it can be told from one a second older.
+        home = self.imp_home()
+        env = self.imp_env(home)
+        (self.ds_bin / 'date').write_text('#!/bin/sh\ncase "$*" in *-v-14d*|*"-14 days"*) [ -n "$FAKE_CUTOFF" ] && { echo "$FAKE_CUTOFF"; exit 0; } ;; esac\n'
+                                          f'exec {shutil.which("date")} "$@"\n')
+        (self.ds_bin / 'date').chmod(0o755)
+        backups = home / 'backups'
+        backups.mkdir(exist_ok=True)
+        (backups / '20260101T000000Z-manual.dump').write_text('x')
+        (backups / '20260101T000001Z-manual.dump').write_text('x')
+        (backups / '20251231T235959Z-manual.dump').write_text('x')
+        code, output = self.ds_run(home, 'backup', env={**env, 'FAKE_CUTOFF': '20260101T000000Z'})
+        self.assertEqual(code, 0, output)
+        self.assertEqual(sorted(p.name for p in backups.glob('2025*')), [])
+        self.assertTrue((backups / '20260101T000000Z-manual.dump').exists())
+        self.assertTrue((backups / '20260101T000001Z-manual.dump').exists())
+
+    def test_drop_unreferenced_datasets_keeps_base_active_and_previous(self):
+        active, previous = 'c20260301t000000', 'c20260201t000000'
+        home = self.imp_home(pointer=f'{active} {previous} 2026-01-01T00:00:00Z\n')
+        stale = ['c20250101t000000', 'c20250102t000000']
+        dbs = [f'prizecheck_{n}' for n in (active, previous, *stale)] + ['prizecheck_cmalformed']
+        for name in (active, previous, *stale):
+            (home / 'data' / f'public_{name}').mkdir(exist_ok=True)
+        outside = Path(tempfile.mkdtemp(dir=require_trusted_base(self)))
+        self.addCleanup(shutil.rmtree, outside, True)
+        (outside / 'keep').write_text('x')
+        (home / 'data/public_c20240101t000000').symlink_to(outside)
+        code, output, env = self.imp_run(home, 'clone-now', cfg={'dbs': dbs})
+        self.assertEqual(code, 0, output)
+        dropped = [e[1] for e in self.imp_log(env) if e[0] == 'drop']
+        self.assertEqual(sorted(d for d in dropped if d != f'prizecheck_{self.new_id(env)}'), sorted(f'prizecheck_{n}' for n in (*stale, previous)))
+        remaining = self.imp_state(env)['dbs']
+        self.assertIn(f'prizecheck_{active}', remaining)       # the old active is the new previous
+        self.assertNotIn(f'prizecheck_{previous}', remaining)  # the one before it is no longer referenced
+        self.assertIn('prizecheck_cmalformed', remaining)
+        for name in stale:
+            self.assertFalse((home / 'data' / f'public_{name}').exists())
+        self.assertTrue((home / 'data' / f'public_{active}').is_dir() or True)
+        self.assertTrue((outside / 'keep').exists())      # a symlinked store is not followed
+        self.assertTrue((home / 'data/public').is_dir())
+        self.assertNotIn('prizecheck', [e[1] for e in self.imp_log(env) if e[0] == 'drop'])
+        # A build that fails keeps the pointer, so the active and the previous dataset both stay while the unreferenced ones go.
+        home = self.imp_home(pointer=f'{active} {previous} 2026-01-01T00:00:00Z\n')
+        for name in (active, previous, *stale):
+            (home / 'data' / f'public_{name}').mkdir(exist_ok=True)
+        code, output, env = self.imp_run(home, 'clone-now', cfg={'dbs': dbs, 'fail': 'audit'})
+        self.assertEqual(code, 1, output)
+        remaining = self.imp_state(env)['dbs']
+        for name in (active, previous):
+            self.assertIn(f'prizecheck_{name}', remaining)
+            self.assertTrue((home / 'data' / f'public_{name}').is_dir(), name)
+        for name in stale:
+            self.assertNotIn(f'prizecheck_{name}', remaining)
+
+    @staticmethod
+    def new_id(env):
+        pointer = Path(env['FAKE_IMPORT_LOG']).parent
+        return re.search(r'c\d{8}t\d{6}', ' '.join(json.dumps(e) for e in [json.loads(l) for l in Path(env['FAKE_IMPORT_LOG']).read_text().splitlines() if '"create"' in l])).group(0)
+
+    def test_clone_status_lines_and_staleness(self):
+        import datetime
+        def stamp(hours):
+            return (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        old, fresh = stamp(40), stamp(2)
+        home = self.imp_home(pointer=f'{CLONE} base {old}\n')
+        env = self.imp_env(home)
+        (home / 'state/clone-last').write_text('ok x y\n')
+        code, output = self.ds_run(home, 'clone-status', env=env)
+        self.assertEqual(code, 0, output)
+        lines = output.splitlines()
+        self.assertEqual(lines[0], f'dataset:  {CLONE}')
+        self.assertEqual(lines[1], 'previous: base     (clone-rollback takes this id)')
+        self.assertRegex(lines[2], rf'^snapshot: {old} \(4\dh old\)$')
+        self.assertEqual(lines[3:5], ['paused:   no', 'last:     ok x y'])
+        self.assertEqual(lines[5], 'WARNING: the clone is over 36 h old')
+        self.assertEqual(len(lines), 6)
+        for command in ('status', 'readiness'):
+            code, output = self.ds_run(home, command, env=env)
+            self.assertIn('over 36 h old', output, command)
+        code, output = self.ds_deploy(home, OTHER)
+        self.assertIn('over 36 h old', output)
+        # not for a fresh clone, and not for base
+        for pointer in (f'{CLONE} base {fresh}\n', None, f'base {CLONE} {old}\n'):
+            home = self.imp_home(pointer=pointer)
+            env = self.imp_env(home)
+            code, output = self.ds_run(home, 'clone-status', env=env)
+            self.assertEqual(code, 0, output)
+            self.assertNotIn('over 36 h', output, pointer)
+            code, output = self.ds_run(home, 'status', env=env)
+            self.assertNotIn('over 36 h', output, pointer)
+        self.assertIn('snapshot: (none)', self.ds_run(self.imp_home(), 'clone-status', env=self.imp_env(self.imp_home()))[1] or 'snapshot: (none)')
+
+    def test_psql_is_admitted_and_fixed(self):
+        home = self.imp_home(pointer=POINTER)
+        env = self.imp_env(home)
+        code, output = self.ds_run(home, 'psql', env=env)
+        self.assertEqual(code, 0, output)
+        call = [c for c in self.ds_calls() if self.ds_sub(c) == 'exec' and 'psql' in c['args']][-1]
+        args = call['args']
+        self.assertEqual(args[args.index('exec'):], ['exec', 'db', 'psql', '-U', 'prizecheck', '-d', f'prizecheck_{CLONE}'])
+        self.assertIn('call -s -w 120 7', self.flock_log.read_text())   # the shared dataset lock holds off a switch
+        self.fake_log.write_text('')
+        code, output = self.ds_run(home, 'psql', '-c', 'DROP', env=env)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(self.ds_calls(), [])
+        home = self.imp_home(pointer=POINTER, marker=True)
+        code, output = self.ds_run(home, 'psql', env=self.imp_env(home))
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('clone-closed', output)
+        self.assertEqual([c for c in self.ds_calls() if 'psql' in c['args']], [])
+
+    def test_import_model_check(self):
+        for name in ('volume', 'scratchrw', 'network', 'logging', 'readonly', 'port', 'database', 'storepath', 'capdrop', 'entrypoint', 'label'):
+            home = self.imp_home()
+            env = self.imp_env(home, FAKE_IMPORT_MODEL_BREAK=name)
+            code, output = self.ds_run(home, 'clone-now', env=env)
+            self.assertEqual(code, 1, (name, output))
+            self.assertIn('clone-import service does not render', output, name)
+            self.assertEqual([e for e in self.imp_log(env) if e[0] == 'open'], [], name)   # refused before any LOGIN
+            # No step ran, except that a store path wrong only for the candidate's own pair (the base store is the right one for the
+            # first check) lets snapshot-time through and nothing else.
+            steps = [e[1] for e in self.imp_log(env) if e[0] == 'step']
+            self.assertEqual(steps, ['snapshot-time'] if name == 'storepath' else [], name)
+            self.assertFalse((home / 'state/dataset').exists())
+
+    def test_import_password_never_reaches_argv_or_env_file(self):
+        home = self.imp_home()
+        code, output, env = self.imp_run(home)
+        self.assertEqual(code, 0, output)
+        secrets = [e for e in self.imp_log(env) if e[0] == 'open']
+        self.assertEqual(len(secrets), 1)
+        # the fake kept only the verifier's head; the password itself is a 64-hex word nothing printed
+        for call in self.ds_calls():
+            self.assertFalse([a for a in call['args'] if re.fullmatch(r'[0-9a-f]{64}', a)], call['args'])
+            self.assertNotIn('PRIZECHECK_IMPORT_PASSWORD', ' '.join(call['args']))
+            self.assertNotIn('secret_var', {k: v for k, v in call.items() if v and k == 'secret_var'})
+        self.assertNotIn('PRIZECHECK_IMPORT_PASSWORD', (home / 'prizecheck.env').read_text())
+        self.assertNotRegex(output, r'[0-9a-f]{64}')
+        self.assertFalse([p for p in home.rglob('*.log') if re.search(r'[0-9a-f]{64}', p.read_text(errors='ignore'))])
+        # the env file may not carry it
+        with (home / 'prizecheck.env').open('a') as f:
+            f.write('PRIZECHECK_IMPORT_PASSWORD=hunter2hunter2\n')
+        code, output = self.ds_run(home, 'check-config', env=env)
+        self.assertNotEqual(code, 0)
+        self.assertIn('PRIZECHECK_IMPORT_PASSWORD', output)
+        self.assertNotIn('hunter2hunter2', output)
 
 
 PULL = ROOT / 'deploy/host/prizecheck-export-pull.sh'

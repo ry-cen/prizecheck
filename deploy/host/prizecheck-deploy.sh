@@ -64,6 +64,9 @@ STAGING_CLONE_TIMER=off
 STAGING_EXPORT_DIR=""
 STAGING_EXPORT_AT=""
 STAGING_CLONE_AT=""
+STAGING_PULL_DEST=""
+STAGING_PULL_KEY=""
+STAGING_PULL_KNOWN_HOSTS=""
 STAGING_PROBLEM=""
 WEB_BIND=127.0.0.1
 WEB_PORT=8088
@@ -106,6 +109,9 @@ die() { log "ERROR: $*" >&2; exit 1; }
 
 cleanup() {
   local rc=$?
+  # A second signal must not cut the cleanup short: the stops of a marked run below can take a while, and import_cleanup must
+  # still run after them.
+  if [[ "${IMPORT_ARMED:-0}" == 1 ]]; then trap '' TERM INT HUP; fi
   # A marked run (a recover, or a deploy or rollback that began under the closed marker) is armed from its first stop until
   # clear_marker has confirmed the marker gone, and only clear_marker disarms it. Whatever ends the run while it is armed (a
   # die, an errexit, a signal, even `exit 0`) stops and confirms the application again and keeps the marker; such a run
@@ -113,7 +119,15 @@ cleanup() {
   if [[ "${MARKED_RUN:-0}" == 1 ]]; then
     [[ "$rc" != 0 ]] || rc=1
     log "The run ended under the closed marker without clearing it: stopping the application again; the marker stays"
-    stop_and_confirm || log "WARNING: could not confirm that every container has stopped; stop them by hand before anything else"
+    # Recovery gets its own budget: the switch's deadline would make every call below die at once.
+    unset SWITCH_DEADLINE
+    stop_settled || log "WARNING: could not confirm that every container has stopped; stop them by hand before anything else"
+  fi
+  # A clone build is armed from just before its first state change and never disarmed: whatever ends it (a die, an errexit, a
+  # signal, even `exit 0`) stops its containers, closes the import role, removes its partial file and, when it failed, drops a
+  # candidate that never became the active dataset. Every step is idempotent; a failure is logged and makes the status 1.
+  if [[ "${IMPORT_ARMED:-0}" == 1 ]]; then
+    import_cleanup "$rc" || rc=1
   fi
   # A clone-export run is armed from just before its first state change and never disarmed: whatever ends it (a die, an errexit,
   # a signal, even `exit 0`) removes the partial file, closes the export role, stops the export container and empties the scratch
@@ -137,8 +151,15 @@ trap cleanup EXIT
 
 # Names this script owns. A value the caller exported never reaches a Docker process: compose_raw sets these four itself, from
 # the plain (unexported) variables below. Docker processes are the only readers.
-# PRIZECHECK_EXPORT_PASSWORD is the fifth: only clone-export sets it, inside the one subshell that runs the export container.
-unset PRIZECHECK_DB PRIZECHECK_PUBLIC_DIR PRIZECHECK_IMAGE_TAG PRIZECHECK_SIGNUP_MODE PRIZECHECK_EXPORT_PASSWORD EXPORT_RUN_SECRET
+# PRIZECHECK_EXPORT_PASSWORD is the fifth: only clone-export sets it, inside the one subshell that runs the export container;
+# PRIZECHECK_IMPORT_PASSWORD likewise, for the one subshell that runs a clone-import container.
+unset PRIZECHECK_DB PRIZECHECK_PUBLIC_DIR PRIZECHECK_IMAGE_TAG PRIZECHECK_SIGNUP_MODE PRIZECHECK_EXPORT_PASSWORD EXPORT_RUN_SECRET \
+  PRIZECHECK_IMPORT_PASSWORD IMPORT_RUN_SECRET SWITCH_DEADLINE
+IMPORT_ARMED=0
+IMPORT_CANDIDATE=""
+IMPORT_PARTIAL=""
+IMPORT_OUT="$STATE_DIR/clone-import.out"
+KILLED_CLIENT=0
 EXPORT_ARMED=0
 EXPORT_EXPIRES=""
 EXPORT_PARTIAL=""
@@ -402,6 +423,9 @@ snapshot_settings() {
   STAGING_EXPORT_DIR="$(trimmed_value STAGING_EXPORT_DIR)"
   STAGING_EXPORT_AT="$(trimmed_value STAGING_EXPORT_AT)"
   STAGING_CLONE_AT="$(trimmed_value STAGING_CLONE_AT)"
+  STAGING_PULL_DEST="$(trimmed_value STAGING_PULL_DEST)"
+  STAGING_PULL_KEY="$(trimmed_value STAGING_PULL_KEY)"
+  STAGING_PULL_KNOWN_HOSTS="$(trimmed_value STAGING_PULL_KNOWN_HOSTS)"
 }
 
 # Sets ENVIRONMENT (dev unless the env file says prod), the compose files it uses, the settings above and the compose arguments.
@@ -428,7 +452,7 @@ read_environment() {
   for name in $( { [[ -z "$SNAP_ENV_FILE" ]] || grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$SNAP_ENV_FILE" | sed 's/=$//'
                    grep -ohE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "${COMPOSE_FILES[@]}" 2>/dev/null | sed -E 's/^\$\{?//'
                    compgen -e | grep -E '^(COMPOSE_|MAIL_|PRIZECHECK_)'
-                 } 2>/dev/null | grep -vxF PRIZECHECK_EXPORT_PASSWORD | sort -u || true ); do
+                 } 2>/dev/null | grep -vxF -e PRIZECHECK_EXPORT_PASSWORD -e PRIZECHECK_IMPORT_PASSWORD | sort -u || true ); do
     SNAP_SCRUB+=(-u "$name")
   done
   COMPOSE_ARGS=(--project-directory "$PRIZECHECK_HOME" --env-file "${SNAP_ENV_FILE:-/dev/null}" --project-name "$SNAP_PROJECT")
@@ -522,6 +546,13 @@ check_contract_keys() {
     value="$(env_value "$key")"
     [[ "$value" =~ $plain ]] || die "$key in $ENV_FILE must be a plain value (letters, digits and . _ / : - only)"
   done
+  # The three pull settings are plain too; the destination is the one that also carries an @ (user@host).
+  for key in STAGING_PULL_KEY STAGING_PULL_KNOWN_HOSTS; do
+    value="$(env_value "$key")"
+    [[ "$value" =~ $plain ]] || die "$key in $ENV_FILE must be a plain value (letters, digits and . _ / : - only)"
+  done
+  value="$(env_value STAGING_PULL_DEST)"
+  [[ "$value" =~ ^[A-Za-z0-9._/:@-]*$ ]] || die "STAGING_PULL_DEST in $ENV_FILE must be a plain value (letters, digits and . _ / : @ - only)"
   [[ "$SNAP_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "PRIZECHECK_PROJECT in $ENV_FILE must be lowercase letters, digits, - and _"
   if [[ -n "$DATA_DIR" ]]; then
     [[ "$DATA_DIR" =~ ^(/[A-Za-z0-9._-]+)+$ && "/$DATA_DIR/" != */./* && "/$DATA_DIR/" != */../* ]] \
@@ -587,6 +618,26 @@ staging_settings_problem() {
       STAGING_PROBLEM="STAGING_EXPORT and STAGING_EXPORT_TIMER are for the production host only"; return 1
     fi
   fi
+  # The pull settings belong to the dev host's import: refused on production, required with STAGING_CLONE=on, and a file path is an
+  # absolute one with no . or .. part. The files themselves are checked by the clone commands, not here.
+  if [[ "$ENVIRONMENT" == prod ]]; then
+    for key in STAGING_PULL_DEST STAGING_PULL_KEY STAGING_PULL_KNOWN_HOSTS; do
+      if [[ -n "${!key}" ]]; then STAGING_PROBLEM="$key is for the dev host only"; return 1; fi
+    done
+  fi
+  if [[ -n "$STAGING_PULL_DEST" && ! "$STAGING_PULL_DEST" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$ ]]; then
+    STAGING_PROBLEM="STAGING_PULL_DEST must be user@host (no port, no option)"; return 1
+  fi
+  for key in STAGING_PULL_KEY STAGING_PULL_KNOWN_HOSTS; do
+    if [[ -n "${!key}" ]] && { [[ ! "${!key}" =~ ^(/[A-Za-z0-9._-]+)+$ ]] || [[ "/${!key}/" == */./* || "/${!key}/" == */../* ]]; }; then
+      STAGING_PROBLEM="$key must be an absolute path with no . or .. part"; return 1
+    fi
+  done
+  if [[ "$STAGING_CLONE" == on ]]; then
+    for key in STAGING_PULL_DEST STAGING_PULL_KEY STAGING_PULL_KNOWN_HOSTS; do
+      if [[ -z "${!key}" ]]; then STAGING_PROBLEM="STAGING_CLONE=on needs $key"; return 1; fi
+    done
+  fi
   if [[ "$STAGING_EXPORT" == on && -z "$STAGING_EXPORT_DIR" ]]; then
     STAGING_PROBLEM="STAGING_EXPORT=on needs STAGING_EXPORT_DIR"; return 1
   fi
@@ -622,6 +673,9 @@ check_reserved_keys() {
 check_no_export_password_key() {
   if grep -qE '^PRIZECHECK_EXPORT_PASSWORD=' "$SNAP_ENV_FILE"; then
     die "PRIZECHECK_EXPORT_PASSWORD is made for each run by clone-export; remove it from $ENV_FILE"
+  fi
+  if grep -qE '^PRIZECHECK_IMPORT_PASSWORD=' "$SNAP_ENV_FILE"; then
+    die "PRIZECHECK_IMPORT_PASSWORD is made for each run by clone-import; remove it from $ENV_FILE"
   fi
 }
 
@@ -729,6 +783,20 @@ compose() {
   local mode=owner-only
   if [[ -n "$SIGNUP_RESOLVED_FOR" && "$SIGNUP_RESOLVED_FOR" == "${PRIZECHECK_IMAGE_TAG:-}" ]]; then
     mode="$EFFECTIVE_SIGNUP_MODE"
+  fi
+  if [[ -n "${SWITCH_DEADLINE:-}" ]]; then
+    # A clone switch's one 5-minute budget: every call gets what is left of it, and a client that is killed at the deadline can still
+    # leave a daemon start behind (KILLED_CLIENT makes the stops run twice).
+    local remaining rc=0
+    remaining=$(( SWITCH_DEADLINE - $(date +%s) ))
+    if (( remaining <= 0 )); then
+      KILLED_CLIENT=1
+      log "ERROR: the switch passed its 5 minutes"
+      return 1
+    fi
+    compose_raw "$mode" --timeout "$remaining" -- "$@" || rc=$?
+    if [[ "$rc" == 124 || "$rc" == 137 ]]; then KILLED_CLIENT=1; fi
+    return "$rc"
   fi
   compose_raw "$mode" -- "$@"
 }
@@ -949,9 +1017,13 @@ write_state() {
   replace_file "$STATE_DIR/$1" "$2" || die "Could not record state/$1"
 }
 
+# A dev host with the clone on waits up to 420 s: a clone switch holds the lock for its 5 minutes plus the lock waits. The recovery
+# of a failed switch can take longer, and a deploy that waits through it may then fail with the message below; that fails safe.
 take_lock() {
+  local wait=120
+  if [[ "$ENVIRONMENT" == dev && "$STAGING_CLONE" == on ]]; then wait=420; fi
   exec 9>"$STATE_DIR/deploy.lock"
-  flock -w 120 9 || die "Another deployment holds $STATE_DIR/deploy.lock"
+  flock -w "$wait" 9 || die "Another deployment holds $STATE_DIR/deploy.lock"
 }
 
 valid_commit() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
@@ -1807,6 +1879,8 @@ cmd_deploy() {
   take_lock
   take_dataset_after_deploy_lock
   dataset_guard "$DATASET_ID"
+  prune_old_dumps || log "WARNING: the dump pruning failed"
+  if ! clone_stale_problem; then log "WARNING: $CLONE_STALE_NOTE"; fi
   begin_marked_run
   registry_login_from_stdin
   local current; current="$(read_state current)"
@@ -1836,7 +1910,11 @@ cmd_deploy() {
   if [[ -n "$pending" ]]; then
     log "Pending migrations: $(tr '\n' ' ' <<<"$pending")"
     if [[ "$existing" == schema ]]; then
-      backup_database "pre-${commit:0:12}" "pre-*"
+      if [[ "$DATASET_ID" == base ]]; then
+        backup_database "pre-${commit:0:12}" "pre-*"
+      else
+        log "no pre-deploy dump of clone $DATASET_ID"
+      fi
     fi
     # Stop the old release so it never serves against a half-migrated schema (see docs/operations/release.md, 026).
     compose stop "${APP_SERVICES[@]}" || true
@@ -1937,6 +2015,10 @@ cmd_status() {
   local current; current="$(read_state current)"
   PRIZECHECK_IMAGE_TAG="${current:-none}"
   compose ps --format 'table {{.Service}}\t{{.Image}}\t{{.Status}}'
+  read_environment
+  if [[ "$ENVIRONMENT" == dev && "$STAGING_CLONE" == on ]] && read_dataset_problem && ! clone_stale_problem; then
+    printf 'WARNING: %s (clone-status shows the dataset)\n' "$CLONE_STALE_NOTE"
+  fi
   # What the running gateway was started with, not a fresh judgement (signup-apply applies a changed proof).
   local running
   running="$(compose exec -T auth printenv SIGNUP_MODE 2>/dev/null </dev/null || true)"
@@ -1964,6 +2046,7 @@ setup_preflight() {
   fi
   local paths=("$DATA_DIR" "$DATA_DIR/postgres" "$DATA_DIR/public" "$DATA_DIR/mail" "$DATA_DIR/art" "$STATE_DIR" "$BACKUP_DIR" "$SIGNUP_DIR" "$SNAPSHOT_DIR")
   (( ! export_on )) || paths+=("$DATA_DIR/clone-export-tmp")
+  [[ "$ENVIRONMENT" != dev || "$STAGING_CLONE" != on ]] || paths+=("$DATA_DIR/clone-import-tmp")
   local ancestor
   for path in "${paths[@]}"; do
     if [[ -L "$path" ]] || [[ -e "$path" && ! -d "$path" ]]; then
@@ -1992,6 +2075,9 @@ cmd_setup() {
   if [[ "$ENVIRONMENT" == prod && "$STAGING_EXPORT" == on ]]; then
     ensure_export_scratch
   fi
+  if [[ "$ENVIRONMENT" == dev && "$STAGING_CLONE" == on ]]; then
+    ensure_import_scratch
+  fi
   # The readiness proof goes in signup/; signup-active/ holds the validated copy the gateway reads (no secrets in either).
   mkdir -p "$SIGNUP_DIR" "$SNAPSHOT_DIR"
   chown 0:0 "$SIGNUP_DIR" "$SNAPSHOT_DIR"
@@ -2012,6 +2098,11 @@ cmd_backup() {
   take_lock
   # Dumps stay specific to the base pair (prizecheck and public) until clone datasets are handled with their own commands.
   take_dataset_after_deploy_lock
+  prune_old_dumps || log "WARNING: the dump pruning failed"
+  if [[ "$DATASET_ID" != base ]]; then
+    log "Dataset $DATASET_ID is a clone: its data is reproducible (clone-now, clone-rollback); no backup made"
+    return 0
+  fi
   local current; current="$(read_state current)"
   # The nightly timer starts before the first release (setup installs it), when there is no database to dump.
   if [[ -z "$current" ]]; then
@@ -2223,6 +2314,9 @@ readiness_deployed() {
   if ! admission_problem; then
     readiness_warning "Could not read the app's state: $DATASET_PROBLEM" "$(readiness_sudo)bash $SCRIPT_PATH status"
     return 0
+  fi
+  if ! clone_stale_problem; then
+    readiness_warning "$CLONE_STALE_NOTE" "$(readiness_sudo)bash $SCRIPT_PATH clone-status"
   fi
   compose run --rm --no-deps -T -l prizecheck.job=readiness \
     -e "READINESS_SIGNUP_MODE=$SIGNUP_CONFIG" -e "READINESS_SCRIPT=$(readiness_sudo)bash $SCRIPT_PATH" -e "READINESS_GUIDE=$GUIDE" \
@@ -3001,6 +3095,11 @@ cmd_clone_export() {
     exit 1
   fi
   export_close before-publish || { log "Could not close the export role; not publishing"; exit 1; }
+  # The close left its note-only handlers in place: restore the real ones, so a signal during the size check or the publish ends the
+  # run instead of being recorded and ignored.
+  trap 'exit 143' TERM
+  trap 'exit 130' INT
+  trap 'exit 129' HUP
   if [[ "$EXPORT_CANCELLED" == 1 ]]; then
     log "The export was cancelled while its role was closing; latest.tar is unchanged"
     exit 143
@@ -3021,23 +3120,825 @@ cmd_clone_export() {
   esac
 }
 
-# Dev only, and only with STAGING_CLONE=on. The import and the prune arrive in a later slice; until then each refuses, before it
-# touches a container, a lock or a file.
+# --- clone-import and the dataset switch (dev) ----------------------------------------------------------------------------------
+#
+# Dev only, and only with STAGING_CLONE=on (design: docs/planning/dev-staging-clone/design.md, "Import (dev)"). clone-import (the timer)
+# and clone-now (by hand) build a sanitized clone as a candidate dataset without serving it, then switch to it under the closed
+# marker. The build holds clone.lock only; the switch also takes deploy.lock and dataset.lock and has one 5-minute budget. Every
+# command run against a candidate prints only a fixed step name and a status: whatever the child prints goes to a root-only file.
+IMPORT_ROLE=prizecheck_import
+IMPORT_LABEL="prizecheck.job=clone-import"
+IMPORT_STEPS="preflight load audit fixup migrate check init-store rule-rollout backfill rebind backfill-strict ready"
+# The two backfill runs are the same script; the second one adds --strict, which fails on a recovery conflict or an undelivered target.
+IMPORT_BACKFILL_STRICT_ARGS=(--strict)
+CLONE_PAUSED_FILE="$STATE_DIR/clone-paused"
+CLONE_LAST_FILE="$STATE_DIR/clone-last"
+CLONE_STALE_HOURS=36
+CLONE_DUMP_DAYS=14
+SWITCH_SECONDS=300
+CLONE_STALE_NOTE=""
+IMPORT_PROBLEM=""
+PULL_PROBLEM=""
+CAPTURED=""
+BUILD_ACTIVE=""
+BUILD_PREVIOUS=""
+BUILD_SNAPSHOT=""
+BUILD_CURRENT=""
+BUILD_NEW_SNAPSHOT=""
+CANDIDATE=""
+CLONE_MODE=""
+# Fixed programs run in the candidate's API container (they print one fixed shape).
+SMOKE_DB_PY='import os, psycopg
+with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5) as c:
+    name = c.execute("SELECT current_database()").fetchone()[0]
+print(name, int(os.path.exists(os.path.join(os.environ["PUBLIC_PROJECTION_DIR"], "current.json"))))'
+SMOKE_HEALTH_PY="import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else 1)"
+
 # A refusal that writes nothing, not even the deploy log.
 refuse() { printf '%s ERROR: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; exit 1; }
 
-cmd_clone_import() {
+# The gates of every clone command that works on a clone: dev, with STAGING_CLONE=on. They come before any lock, container or file.
+clone_gate() {
   read_environment
-  [[ "$ENVIRONMENT" == dev ]] || refuse "clone-import is for the dev host only"
-  [[ "$STAGING_CLONE" == on ]] || refuse "clone-import is off: set STAGING_CLONE=on in $ENV_FILE"
-  refuse "clone-import is not available in this release"
+  [[ "$ENVIRONMENT" == dev ]] || refuse "$1 is for the dev host only"
+  [[ "$STAGING_CLONE" == on ]] || refuse "$1 is off: set STAGING_CLONE=on in $ENV_FILE"
+}
+
+use_dataset() {
+  if [[ "$1" == base ]]; then
+    PRIZECHECK_DB=prizecheck; PRIZECHECK_PUBLIC_DIR=public
+  else
+    PRIZECHECK_DB="prizecheck_$1"; PRIZECHECK_PUBLIC_DIR="public_$1"
+  fi
+}
+
+# --- Times -------------------------------------------------------------------------------------------------------------------
+# GNU date first, then BSD date (the repository's tests run on a Mac).
+utc_stamp_days_ago() {
+  date -u -d "-$1 days" +%Y%m%dT%H%M%SZ 2>/dev/null || date -u -v-"$1"d +%Y%m%dT%H%M%SZ
+}
+utc_time_after_days() {
+  date -u -d "+$1 days" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+"$1"d +%Y-%m-%dT%H:%M:%SZ
+}
+utc_epoch() {
+  date -u -d "$1" +%s 2>/dev/null || date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s
+}
+
+# state/clone-paused: one line, an expiry time. Prints `active <until>`, `expired` or `none`; returns 1 (printing nothing) for a file
+# that is not exactly one real UTC time.
+pause_state() {
+  local file="$CLONE_PAUSED_FILE" line="" now
+  if [[ ! -e "$file" && ! -L "$file" ]]; then printf 'none\n'; return 0; fi
+  [[ -f "$file" && ! -L "$file" ]] || return 1
+  IFS= read -r line < "$file" || true
+  valid_utc_time "$line" || return 1
+  printf '%s\n' "$line" | cmp -s - "$file" || return 1
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  if [[ "$line" < "$now" ]]; then printf 'expired\n'; else printf 'active %s\n' "$line"; fi
+}
+
+# True (0) unless the active dataset is a clone whose snapshot is over 36 hours old; then 1 with CLONE_STALE_NOTE set. Reads the
+# pointer's fields as the caller has already read them (DATASET_ID, DATASET_SNAPSHOT).
+clone_stale_problem() {
+  CLONE_STALE_NOTE=""
+  [[ "$ENVIRONMENT" == dev && "$DATASET_ID" != base && "$DATASET_SNAPSHOT" != - ]] || return 0
+  local taken now
+  taken="$(utc_epoch "$DATASET_SNAPSHOT")" || return 0
+  now="$(date -u +%s)"
+  if (( now - taken > CLONE_STALE_HOURS * 3600 )); then
+    CLONE_STALE_NOTE="the clone is over $CLONE_STALE_HOURS h old"
+    return 1
+  fi
+}
+
+# --- Retention ---------------------------------------------------------------------------------------------------------------
+# With the clone on, dumps and store archives whose file-name time is over 14 days old are removed, wherever they came from. Nothing
+# else in the directory is touched. It never touches a database or a store.
+prune_old_dumps() {
+  [[ "$ENVIRONMENT" == dev && "$STAGING_CLONE" == on ]] || return 0
+  local cutoff file name removed=0 failed=0 pattern='^([0-9]{8}T[0-9]{6}Z)-.+\.(dump|tar\.gz)$'
+  cutoff="$(utc_stamp_days_ago "$CLONE_DUMP_DAYS")" || cutoff=""
+  [[ "$cutoff" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || { log "Could not compute the retention cutoff; no dump was pruned"; return 1; }
+  for file in "$BACKUP_DIR"/*; do
+    [[ -f "$file" && ! -L "$file" ]] || continue
+    name="${file##*/}"
+    [[ "$name" =~ $pattern ]] || continue
+    if [[ "${BASH_REMATCH[1]}" < "$cutoff" ]]; then
+      if rm -f -- "$file"; then removed=$((removed + 1)); else failed=1; fi
+    fi
+  done
+  if (( removed > 0 )); then log "Removed $removed dump file(s) older than $CLONE_DUMP_DAYS days"; fi
+  return "$failed"
+}
+
+# --- Datasets: the database calls and the drops ------------------------------------------------------------------------------
+# db_sql against one dataset's database: the name is validated before it reaches psql.
+db_sql_in() {
+  [[ "$1" =~ ^prizecheck(_c[0-9]{8}t[0-9]{6})?$ ]] || die "Refusing a malformed database name"
+  compose exec -T db psql -X -q -At -v ON_ERROR_STOP=1 -U prizecheck -d "$1"
+}
+
+# Drops every clone database and store directory but `base`, KEEP_A and KEEP_B (the active and the previous dataset). Names are
+# found by pattern and checked again before they reach SQL or a path; `prizecheck` and `public` are never in either list. Returns 1
+# (and logs) when a listing or a drop fails.
+drop_unreferenced_datasets() {
+  local keep_a="$1" keep_b="$2" names name id dir failed=0 pattern='^prizecheck_(c[0-9]{8}t[0-9]{6})$' dir_pattern='^public_(c[0-9]{8}t[0-9]{6})$'
+  names="$(db_sql 2>/dev/null <<<"SELECT datname FROM pg_database WHERE datname ~ '^prizecheck_c[0-9]{8}t[0-9]{6}\$' ORDER BY 1;")" \
+    || { log "Could not list the clone databases"; return 1; }
+  while IFS= read -r name; do
+    [[ "$name" =~ $pattern ]] || continue
+    id="${BASH_REMATCH[1]}"
+    valid_dataset_id "$id" || continue
+    [[ "$id" != "$keep_a" && "$id" != "$keep_b" ]] || continue
+    if db_sql >/dev/null 2>&1 <<<"DROP DATABASE IF EXISTS \"prizecheck_$id\" WITH (FORCE);"; then
+      log "Dropped the unreferenced clone database $id"
+    else
+      log "Could not drop the clone database $id"; failed=1
+    fi
+  done <<<"$names"
+  for dir in "$DATA_DIR"/public_c*; do
+    [[ -d "$dir" && ! -L "$dir" ]] || continue
+    [[ "${dir##*/}" =~ $dir_pattern ]] || continue
+    id="${BASH_REMATCH[1]}"
+    valid_dataset_id "$id" || continue
+    [[ "$id" != "$keep_a" && "$id" != "$keep_b" ]] || continue
+    if rm -rf -- "$dir"; then log "Removed the unreferenced clone store $id"; else log "Could not remove the clone store $id"; failed=1; fi
+  done
+  return "$failed"
+}
+
+# Drops one candidate that never became active: its database (WITH (FORCE)) and its store. Logs; returns 1 on a failure.
+drop_candidate() {
+  local id="$1" rc=0 dir
+  valid_dataset_id "$id" && [[ "$id" != base ]] || return 1
+  if ! db_sql >/dev/null 2>&1 <<<"DROP DATABASE IF EXISTS \"prizecheck_$id\" WITH (FORCE);"; then
+    log "Could not drop the candidate database $id"; rc=1
+  fi
+  dir="$DATA_DIR/public_$id"
+  if [[ -L "$dir" ]]; then
+    log "The candidate store $id is a symlink; left as it is"; rc=1
+  elif [[ -e "$dir" ]]; then
+    rm -rf -- "$dir" || { log "Could not remove the candidate store $id"; rc=1; }
+  fi
+  if [[ "$rc" == 0 ]]; then log "Dropped the candidate $id"; fi
+  return "$rc"
+}
+
+# --- The import role ---------------------------------------------------------------------------------------------------------
+# Created NOLOGIN when absent, given the five server-log defaults every time, and refused when it holds any privilege, membership,
+# database or parameter right it must not have. It logs in only during a build, with a per-run password.
+import_role_ready() {
+  local out
+  out="$(db_sql 2>/dev/null <<EOF
+DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'prizecheck_import') THEN
+    CREATE ROLE prizecheck_import NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  END IF;
+END \$\$;
+ALTER ROLE prizecheck_import SET log_min_messages = panic;
+ALTER ROLE prizecheck_import SET log_min_error_statement = panic;
+ALTER ROLE prizecheck_import SET log_error_verbosity = terse;
+ALTER ROLE prizecheck_import SET log_statement = none;
+ALTER ROLE prizecheck_import SET log_min_duration_statement = -1;
+SELECT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)::int
+       + (SELECT count(*) FROM pg_auth_members m WHERE m.member = r.oid OR m.roleid = r.oid)
+       + (SELECT count(*) FROM pg_database WHERE datdba = r.oid)
+       + (SELECT count(*) FROM unnest(ARRAY['log_min_messages', 'log_min_error_statement', 'log_error_verbosity', 'log_statement',
+                                            'log_min_duration_statement']) AS p WHERE has_parameter_privilege('prizecheck_import', p, 'SET'))
+  FROM pg_roles r WHERE r.rolname = 'prizecheck_import';
+EOF
+)" || die "Could not create or check the import role"
+  [[ "$out" == 0 ]] || die "the import role has privileges, memberships or databases it must not have"
+}
+
+# Opens the role for this run: a fresh 64-hex password, sent as a SCRAM-SHA-256 verifier on psql's stdin (so no statement, error or
+# server log can quote it), valid for six hours at most.
+import_open_role() {
+  local verifier
+  [[ "$-" != *a* && ":${SHELLOPTS:-}:" != *:allexport:* ]] || die "clone-import refuses to run with auto-export (set -a) on"
+  IMPORT_RUN_SECRET="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+  [[ "$IMPORT_RUN_SECRET" =~ ^[0-9a-f]{64}$ ]] || die "Could not generate the import password"
+  command -v python3 >/dev/null 2>&1 || die "python3 is required to open the import role"
+  verifier="$(scram_verifier <<<"$IMPORT_RUN_SECRET")" || die "Could not prepare the import credential"
+  [[ "$verifier" =~ ^SCRAM-SHA-256\$4096:[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$ ]] || die "Could not prepare the import credential"
+  printf "ALTER ROLE %s LOGIN PASSWORD '%s' VALID UNTIL '%s';\n" "$IMPORT_ROLE" "$verifier" "$(utc_in 21600)" | db_sql >/dev/null 2>&1 \
+    || die "Could not open the import role for this run"
+}
+
+# The artifact's scratch directory: a real directory owned by root, group the API's, mode 750 (the import container reads it
+# read-only). setup makes it when STAGING_CLONE=on, and every build repairs it.
+ensure_import_scratch() {
+  local dir="$DATA_DIR/clone-import-tmp" uid trusted=0 u
+  if [[ -L "$dir" || ( -e "$dir" && ! -d "$dir" ) ]]; then
+    die "$dir must be a directory, not a symlink or a file"
+  fi
+  mkdir -p -- "$dir"
+  chown "0:$API_UID" "$dir"
+  chmod 750 "$dir"
+  uid="$(file_owner "$dir")"
+  for u in $EXPORT_TRUSTED_UIDS; do
+    if [[ "$uid" == "$u" ]]; then trusted=1; fi
+  done
+  if [[ -L "$dir" || ! -d "$dir" || "$trusted" != 1 || "$(file_mode "$dir")" != 750 ]]; then
+    die "$dir must be a directory owned by root with mode 750"
+  fi
+}
+
+# pull_file_problem PATH NAME MASK: a regular file (not a symlink) owned by root whose mode has none of the MASK bits. Sets
+# PULL_PROBLEM; never prints a path's content.
+pull_file_problem() {
+  local path="$1" name="$2" mask="$3" uid trusted=0 u
+  if [[ ! -f "$path" || -L "$path" ]]; then PULL_PROBLEM="$name must be a regular file, not a symlink"; return 1; fi
+  uid="$(file_owner "$path")"
+  for u in $EXPORT_TRUSTED_UIDS; do
+    if [[ "$uid" == "$u" ]]; then trusted=1; fi
+  done
+  if [[ "$trusted" != 1 ]]; then PULL_PROBLEM="$name must be owned by root"; return 1; fi
+  if (( 8#$(file_mode "$path") & 8#$mask )); then PULL_PROBLEM="$name has a mode that is too open"; return 1; fi
+}
+
+# The clone-import service as Compose renders it for --profile import, under the candidate pair, must be exactly the isolated one in
+# compose.deploy.yml: read-only, no logging, the database network only, no port, the candidate's own database, three binds. Returns 1
+# with IMPORT_PROBLEM set; never prints a rendered value (DATABASE_URL holds the password's place).
+import_model_problem() {
+  local config path value base="services/clone-import" names entries count i source target kind ro art=0 store=0 scratch=0
+  local want_db="$PRIZECHECK_DB" want_store="$PRIZECHECK_PUBLIC_DIR"
+  # The service is checked for the pair this command renders it under: the globals, or the candidate's own when a caller has set them.
+  IMPORT_PROBLEM="The clone-import service does not render as compose.deploy.yml defines it; check $COMPOSE_FILE"
+  if ! config="$(compose_raw owner-only -- --profile import config --format json 2>/dev/null)"; then
+    IMPORT_PROBLEM="Docker Compose cannot render the clone-import service; check $ENV_FILE"; return 1
+  fi
+  MODEL_FLAT="$(flatten_model <<<"$config")"
+  [[ -n "$(model_paths "^$base/")" ]] || return 1
+  [[ "$(model_get "$base/read_only")" == true && "$(model_get "$base/logging/driver")" == none ]] || return 1
+  names="$(model_paths "^$base/networks/" | awk -F/ '{ print $4 }' | sort -u | tr '\n' ' ')"
+  [[ "$names" == "backend " && -z "$(model_paths "^$base/ports")" ]] || return 1
+  value="$(model_get "$base/environment/DATABASE_URL")"
+  [[ "$value" == "postgresql://$IMPORT_ROLE:"* && "$value" == *"@db:5432/$want_db" ]] || return 1
+  [[ "$(model_get "$base/environment/STAGING_CLONE_PREFLIGHT")" == import ]] || return 1
+  model_has "$base/environment/OWNER_EMAIL" || return 1
+  entries="$(model_paths "^$base/volumes/" | awk -F/ '{ print $4 }' | sort -u | tr '\n' ' ')"
+  [[ "$entries" == "0 1 2 " ]] || return 1
+  for i in 0 1 2; do
+    kind="$(model_get "$base/volumes/$i/type")"; source="$(model_get "$base/volumes/$i/source")"
+    target="$(model_get "$base/volumes/$i/target")"; ro="$(model_get "$base/volumes/$i/read_only")"
+    [[ "$kind" == bind ]] || return 1
+    case "$target" in
+      /var/lib/prizecheck/art) [[ "$source" == "$DATA_DIR/art" && "$ro" != true ]] || return 1; art=$((art + 1)) ;;
+      /var/lib/prizecheck/public) [[ "$source" == "$DATA_DIR/$want_store" && "$ro" != true ]] || return 1; store=$((store + 1)) ;;
+      /var/tmp/clone-import) [[ "$source" == "$DATA_DIR/clone-import-tmp" && "$ro" == true ]] || return 1; scratch=$((scratch + 1)) ;;
+      *) return 1 ;;
+    esac
+  done
+  [[ "$art" == 1 && "$store" == 1 && "$scratch" == 1 ]] || return 1
+  count=0
+  for path in $(model_paths "^$base/cap_drop/[0-9]+\$"); do if [[ "$(model_get "$path")" == ALL ]]; then count=$((count + 1)); fi; done
+  [[ "$count" -ge 1 ]] || return 1
+  count=0
+  for path in $(model_paths "^$base/security_opt/[0-9]+\$"); do if [[ "$(model_get "$path")" == no-new-privileges:true ]]; then count=$((count + 1)); fi; done
+  [[ "$count" -ge 1 ]] || return 1
+  [[ "$(model_get "$base/entrypoint/0")" == python && -z "$(model_paths "^$base/entrypoint/1")" ]] || return 1
+  [[ "$(model_get "$base/labels/prizecheck.job")" == clone-import ]] || return 1
+  IMPORT_PROBLEM=""
+}
+
+# --- Child output ------------------------------------------------------------------------------------------------------------
+# candidate_step NAME -- ARGS...: the only way a command runs against a candidate. NAME is one of the fixed steps; the child's
+# stdout and stderr go to the root-only output file, never to this script's output or the journal, and the child holds none of this
+# script's locks. The script prints the step name and a status, then dies on a failure. It never reads, prints or greps the file.
+candidate_step() {
+  local name="$1" rc=0
+  shift
+  [[ "${1:-}" == -- ]] || die "unknown clone step"
+  shift
+  case " $IMPORT_STEPS " in *" $name "*) ;; *) die "unknown clone step" ;; esac
+  printf '== %s ==\n' "$name" >>"$IMPORT_OUT"
+  # shellcheck disable=SC2030,SC2031 # the secret is exported only inside this subshell, on purpose: the parent never holds it in its environment
+  ( export PRIZECHECK_IMPORT_PASSWORD="${IMPORT_RUN_SECRET:-}"; compose --profile import run --rm --no-deps -T clone-import "$@" ) \
+    </dev/null >>"$IMPORT_OUT" 2>&1 5>&- 7>&- 9>&- || rc=$?
+  if [[ "$rc" == 0 ]]; then
+    log "clone step $name: ok"
+  else
+    log "clone step $name: failed (status $rc)"
+    die "The clone build stopped at step $name; dev keeps serving $BUILD_ACTIVE"
+  fi
+}
+
+# candidate_capture snapshot-time -- ARGS...: as candidate_step, except the child's stdout is returned in CAPTURED (its stderr goes
+# to the output file). Only the snapshot time is read this way.
+candidate_capture() {
+  local name="$1" rc=0
+  shift
+  [[ "${1:-}" == -- && "$name" == snapshot-time ]] || die "unknown clone step"
+  shift
+  printf '== %s ==\n' "$name" >>"$IMPORT_OUT"
+  # shellcheck disable=SC2030,SC2031 # the secret is exported only inside this subshell, on purpose: the parent never holds it in its environment
+  CAPTURED="$( ( export PRIZECHECK_IMPORT_PASSWORD="${IMPORT_RUN_SECRET:-}"; compose --profile import run --rm --no-deps -T clone-import "$@" ) \
+    </dev/null 2>>"$IMPORT_OUT" 5>&- 7>&- 9>&- )" || rc=$?
+  if [[ "$rc" == 0 ]]; then
+    log "clone step $name: ok"
+  else
+    CAPTURED=""
+    log "clone step $name: failed (status $rc)"
+    die "The clone build stopped at step $name; dev keeps serving $BUILD_ACTIVE"
+  fi
+}
+
+# --- Cleanup -----------------------------------------------------------------------------------------------------------------
+# Stops and confirms twice (3 s apart) when a client was killed at a deadline: a daemon start already accepted can still land after.
+stop_settled() {
+  stop_and_confirm || return 1
+  if [[ "$KILLED_CLIENT" == 1 ]]; then
+    sleep 3
+    stop_and_confirm || return 1
+  fi
+}
+
+# The EXIT cleanup of a clone build (see cleanup). Never disarmed; idempotent; returns 1 when any step failed.
+import_cleanup() {
+  local rc="$1" failed=0 scratch="$DATA_DIR/clone-import-tmp"
+  trap '' TERM INT HUP
+  unset SWITCH_DEADLINE
+  stop_labelled_and_confirm "$IMPORT_LABEL" || failed=1
+  unset IMPORT_RUN_SECRET
+  if ! db_sql >/dev/null 2>&1 <<EOF
+DO \$\$ BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'prizecheck_import') THEN
+    ALTER ROLE prizecheck_import NOLOGIN PASSWORD NULL;
+  END IF;
+END \$\$;
+EOF
+  then
+    log "WARNING: could not close the import role; run: ALTER ROLE $IMPORT_ROLE NOLOGIN PASSWORD NULL"; failed=1
+  fi
+  if [[ -n "$IMPORT_PARTIAL" ]]; then rm -f -- "$IMPORT_PARTIAL" || failed=1; fi
+  # The artifact never outlives the run; the output file stays after a failure, for the operator to read.
+  if [[ ! -L "$scratch" ]]; then rm -f -- "$scratch/artifact.tar" || failed=1; fi
+  if [[ "$rc" == 0 ]]; then rm -f -- "$IMPORT_OUT" || failed=1; fi
+  # A candidate that never became the active dataset is dropped now, so rows nobody has audited do not sit in a database for a day.
+  if [[ "$rc" != 0 && -n "$IMPORT_CANDIDATE" ]]; then
+    if read_dataset_problem; then
+      if [[ "$DATASET_ID" != "$IMPORT_CANDIDATE" ]]; then drop_candidate "$IMPORT_CANDIDATE" || failed=1; fi
+    else
+      log "The pointer cannot be read; the candidate $IMPORT_CANDIDATE is left for the next run"; failed=1
+    fi
+  fi
+  return "$failed"
+}
+
+# The previous run's artifact and output file are removed first, by whoever holds clone.lock next.
+clone_remove_leftovers() {
+  local scratch="$DATA_DIR/clone-import-tmp"
+  if [[ -d "$scratch" && ! -L "$scratch" ]]; then
+    rm -f -- "$scratch/artifact.tar" "$scratch/artifact.tar.partial" || die "Could not remove the previous artifact"
+  fi
+  rm -f -- "$IMPORT_OUT" || die "Could not remove the previous output file"
+}
+
+# Takes clone.lock (fd 5, non-blocking). Returns 1 when another clone command holds it; dies when the lock cannot be probed.
+clone_lock() {
+  local rc=0
+  exec 5>"$STATE_DIR/clone.lock"
+  flock -n 5 || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    1) return 1 ;;
+    *) die "Could not take $STATE_DIR/clone.lock (flock exited $rc)" ;;
+  esac
+}
+
+# --- The build ---------------------------------------------------------------------------------------------------------------
+run_clone_build() {
+  local scratch="$DATA_DIR/clone-import-tmp" partial artifact size_bytes size_kb need active_kb free collate ctype id lc
+  # B1: the pointer is read without a lock: only a switch moves it, and a switch needs clone.lock.
+  read_dataset_problem || die "$DATASET_PROBLEM"
+  BUILD_ACTIVE="$DATASET_ID"; BUILD_PREVIOUS="$DATASET_PREVIOUS"; BUILD_SNAPSHOT="$DATASET_SNAPSHOT"
+  BUILD_CURRENT="$(read_state current)"
+  if [[ -z "$BUILD_CURRENT" ]]; then
+    log "Nothing deployed yet; skipping the clone"
+    exit 0
+  fi
+  # B2
+  CANDIDATE="c$(date -u +%Y%m%dt%H%M%S)"
+  valid_dataset_id "$CANDIDATE" && [[ "$CANDIDATE" != base ]] || die "Refusing a malformed candidate id"
+  if [[ "$CANDIDATE" == "$BUILD_ACTIVE" || "$CANDIDATE" == "$BUILD_PREVIOUS" ]]; then
+    die "A dataset with this id exists; try again in a second"
+  fi
+  dataset_guard "$CANDIDATE"
+  # B3: from here every exit runs the cleanup. The output file exists, private, before anything writes to it.
+  IMPORT_CANDIDATE="$CANDIDATE"
+  IMPORT_ARMED=1
+  trap 'exit 143' TERM
+  trap 'exit 130' INT
+  trap 'exit 129' HUP
+  ( umask 077; : >"$IMPORT_OUT" ) || die "Could not create the output file"
+  # B4
+  PRIZECHECK_IMAGE_TAG="$BUILD_CURRENT"
+  [[ -n "$(compose ps -q db 2>/dev/null </dev/null || true)" ]] || die "No database container is running; the clone does not start it"
+  # B5, B6
+  drop_unreferenced_datasets "$BUILD_ACTIVE" "$BUILD_PREVIOUS" || die "Could not drop the unreferenced clone datasets"
+  import_role_ready
+  # B7: fetch. The word `artifact` is fixed; the forced command on the other side ignores it.
+  ensure_import_scratch
+  pull_file_problem "$STAGING_PULL_KEY" STAGING_PULL_KEY 077 || die "$PULL_PROBLEM"
+  pull_file_problem "$STAGING_PULL_KNOWN_HOSTS" STAGING_PULL_KNOWN_HOSTS 022 || die "$PULL_PROBLEM"
+  partial="$scratch/artifact.tar.partial"
+  artifact="$scratch/artifact.tar"
+  [[ ! -e "$partial" && ! -L "$partial" ]] || die "$partial already exists"
+  ( umask 077; : >"$partial" ) || die "Could not create the partial artifact"
+  IMPORT_PARTIAL="$partial"
+  local pipe_status=()
+  set +e
+  timeout --kill-after=10s 1800 ssh -F /dev/null -i "$STAGING_PULL_KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
+    -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$STAGING_PULL_KNOWN_HOSTS" -o GlobalKnownHostsFile=/dev/null \
+    -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ClearAllForwardings=yes -o RequestTTY=no \
+    -T -- "$STAGING_PULL_DEST" artifact </dev/null 2>>"$IMPORT_OUT" 5>&- | head -c "$((EXPORT_MAX_BYTES + 1))" >"$partial"
+  pipe_status=("${PIPESTATUS[@]}")
+  set -e
+  size_bytes="$(file_size "$partial")" || die "Could not read the partial artifact"
+  if (( size_bytes > EXPORT_MAX_BYTES )); then
+    die "the artifact passes the size cap"
+  fi
+  [[ "${pipe_status[0]}" == 0 ]] || { log "clone step fetch: failed"; die "The clone build stopped at step fetch; dev keeps serving $BUILD_ACTIVE"; }
+  (( size_bytes >= 1 )) || { log "clone step fetch: failed (empty)"; die "The clone build stopped at step fetch; dev keeps serving $BUILD_ACTIVE"; }
+  publish_artifact "$partial" "$artifact" || die "Could not publish the fetched artifact"
+  IMPORT_PARTIAL=""
+  log "clone step fetch: ok"
+  # B8: the snapshot time is the one thing read from a child (stdout: exactly one line of a real UTC time). The service is checked
+  # first, for the pair this command renders it under, like every other candidate command.
+  import_model_problem || die "$IMPORT_PROBLEM"
+  candidate_capture snapshot-time -- /app/scripts/staging_clone.py snapshot-time /var/tmp/clone-import/artifact.tar
+  if [[ "$CAPTURED" == *$'\n'* ]] || ! valid_utc_time "$CAPTURED"; then die "The artifact's snapshot time is not a real UTC time"; fi
+  BUILD_NEW_SNAPSHOT="$CAPTURED"
+  if [[ "$CLONE_MODE" == scheduled ]]; then
+    if [[ "$BUILD_SNAPSHOT" != - ]] && ! (( $(utc_epoch "$BUILD_NEW_SNAPSHOT") > $(utc_epoch "$BUILD_SNAPSHOT") )); then
+      log "No newer snapshot; nothing to do"
+      exit 0
+    fi
+  elif [[ "$BUILD_SNAPSHOT" != - ]] && (( $(utc_epoch "$BUILD_NEW_SNAPSHOT") < $(utc_epoch "$BUILD_SNAPSHOT") )); then
+    die "the artifact is older than the active clone"
+  fi
+  # B9: disk. The filesystem of the database needs twice the active database plus the artifact.
+  size_kb=$(( ($(file_size "$artifact") + 1023) / 1024 ))
+  if [[ "$BUILD_ACTIVE" == base ]]; then id=prizecheck; else id="prizecheck_$BUILD_ACTIVE"; fi
+  db_int "SELECT pg_database_size(datname) / 1024 FROM pg_database WHERE datname = '$id';" || die "Could not measure the active database"
+  active_kb="$DB_INT"
+  need=$(( 2 * active_kb + size_kb ))
+  free="$(free_kb "$DATA_DIR/postgres")"
+  if [[ ! "$free" =~ ^[0-9]+$ ]] || (( free < need )); then
+    log "Not enough free disk for a clone"
+    exit 1
+  fi
+  # B10: the candidate.
+  lc="$(db_sql 2>/dev/null <<<"SELECT datcollate || '|' || datctype FROM pg_database WHERE datname = 'prizecheck';")" || die "Could not read the database locale"
+  collate="${lc%%|*}"; ctype="${lc#*|}"
+  [[ "$collate" =~ ^[A-Za-z0-9._@-]+$ && "$ctype" =~ ^[A-Za-z0-9._@-]+$ ]] || die "The database locale is not a plain name"
+  db_sql >/dev/null 2>&1 <<<"CREATE DATABASE \"prizecheck_$CANDIDATE\" OWNER $IMPORT_ROLE TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE '$collate' LC_CTYPE '$ctype';" \
+    || die "Could not create the candidate database"
+  [[ ! -e "$DATA_DIR/public_$CANDIDATE" && ! -L "$DATA_DIR/public_$CANDIDATE" ]] || die "$DATA_DIR/public_$CANDIDATE already exists"
+  mkdir -m 700 -- "$DATA_DIR/public_$CANDIDATE" || die "Could not create the candidate store"
+  chown "$API_UID:$API_UID" "$DATA_DIR/public_$CANDIDATE"
+  chmod 700 "$DATA_DIR/public_$CANDIDATE"
+  build_candidate_steps
+  # B12
+  db_sql >/dev/null 2>&1 <<<"ALTER ROLE $IMPORT_ROLE NOLOGIN PASSWORD NULL;" || die "Could not close the import role"
+  [[ "$(db_sql 2>/dev/null <<<"SELECT (SELECT count(*) FROM pg_roles WHERE rolname = '$IMPORT_ROLE' AND rolcanlogin) || '|' || (SELECT count(*) FROM pg_stat_activity WHERE usename = '$IMPORT_ROLE');")" == "0|0" ]] \
+    || die "The import role is still open"
+  # B13
+  rm -f -- "$artifact" "$IMPORT_OUT"
+  log "The clone $CANDIDATE is built (snapshot $BUILD_NEW_SNAPSHOT)"
+}
+
+# B10 (model check, then the login) and B11 (every candidate step), under the candidate pair.
+build_candidate_steps() {
+  local PRIZECHECK_DB="prizecheck_$CANDIDATE" PRIZECHECK_PUBLIC_DIR="public_$CANDIDATE"
+  import_model_problem || die "$IMPORT_PROBLEM"
+  import_open_role
+  local py=/app/scripts/staging_clone.py
+  candidate_step preflight -- "$py" preflight
+  candidate_step load -- "$py" load /var/tmp/clone-import/artifact.tar
+  candidate_step audit -- "$py" audit /var/tmp/clone-import/artifact.tar
+  candidate_step fixup -- "$py" fixup
+  candidate_step preflight -- "$py" preflight
+  candidate_step migrate -- /app/scripts/migrate.py
+  candidate_step check -- "$py" check
+  candidate_step preflight -- "$py" preflight
+  candidate_step init-store -- /app/scripts/init_public_projection.py
+  candidate_step preflight -- "$py" preflight
+  candidate_step rule-rollout -- /app/scripts/rule_rollout.py resume
+  candidate_step preflight -- "$py" preflight
+  candidate_step backfill -- /app/scripts/backfill_public_catalog.py
+  candidate_step preflight -- "$py" preflight
+  candidate_step rebind -- /app/scripts/price_import_job.py --rebind-only
+  candidate_step preflight -- "$py" preflight
+  candidate_step backfill-strict -- /app/scripts/backfill_public_catalog.py ${IMPORT_BACKFILL_STRICT_ARGS[@]+"${IMPORT_BACKFILL_STRICT_ARGS[@]}"}
+  candidate_step ready -- "$py" ready
+}
+
+# --- The candidate smoke -----------------------------------------------------------------------------------------------------
+# Under the pair PRIZECHECK_DB/PRIZECHECK_PUBLIC_DIR names, with the API and the gateway up on it (never the web service): the API
+# reads dataset $1's database and a store with a current.json, mounts that dataset's store directory, the gateway names the same
+# database, the health route answers and a price reads back. Returns 1 with the reason logged; prints no value.
+candidate_smoke() {
+  local id="$1" db=prizecheck store=public out mount
+  if [[ "$id" != base ]]; then db="prizecheck_$id"; store="public_$id"; fi
+  out="$(compose exec -T api python -c "$SMOKE_DB_PY" </dev/null 2>/dev/null)" || { log "Candidate smoke: the API cannot read its database"; return 1; }
+  [[ "$out" == "$db 1" ]] || { log "Candidate smoke: the API serves another dataset or a store without a current.json"; return 1; }
+  mount="$(run_docker -- inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/prizecheck/public"}}{{.Source}}{{end}}{{end}}' \
+    "$(compose ps -q api </dev/null)" 2>/dev/null </dev/null)" || { log "Candidate smoke: cannot inspect the API's store mount"; return 1; }
+  [[ "$mount" == "$DATA_DIR/$store" ]] || { log "Candidate smoke: the API mounts another store directory"; return 1; }
+  out="$(compose exec -T auth printenv DATABASE_URL </dev/null 2>/dev/null)" || { log "Candidate smoke: the gateway's database is unreadable"; return 1; }
+  [[ "$out" == *"@db:5432/$db" ]] || { log "Candidate smoke: the gateway names another database"; return 1; }
+  compose exec -T api python -c "$SMOKE_HEALTH_PY" </dev/null >/dev/null 2>&1 || { log "Candidate smoke: the API health route did not answer"; return 1; }
+  compose exec -T api python /app/scripts/staging_clone.py smoke-price </dev/null >/dev/null 2>&1 || { log "Candidate smoke: no price reads back"; return 1; }
+}
+
+# --- The switch --------------------------------------------------------------------------------------------------------------
+# A failure before the pointer commit (S5): the old pair serves again (recover_dataset starts it and clears the marker only when it
+# passes), the candidate is dropped and the failure is recorded. Exits 1. If recovery fails it dies, and the marker and the stopped
+# application stay.
+switch_fail() {
+  local step="$1"
+  unset SWITCH_DEADLINE
+  # S5 can fail after the rename (the directory sync): the pointer may already name the candidate. Read it again, and recover and
+  # drop only while it still names the dataset this run started from; otherwise nothing is dropped and the marker stays, so the
+  # next clone-recover serves whichever pair the pointer names.
+  if ! read_dataset_problem; then
+    die "The switch failed at step $step and the pointer cannot be read ($DATASET_PROBLEM); the closed marker and the candidate stay"
+  fi
+  if [[ "$DATASET_ID" != "$BUILD_ACTIVE" ]]; then
+    die "The switch failed at step $step but the pointer names dataset $DATASET_ID; the closed marker and the candidate stay, run clone-recover"
+  fi
+  log "The switch failed at step $step; restoring dataset $BUILD_ACTIVE"
+  use_dataset "$BUILD_ACTIVE"
+  DATASET_ID="$BUILD_ACTIVE"
+  stop_settled || die "Could not stop and confirm every container; the closed marker stays"
+  recover_dataset
+  drop_candidate "$CANDIDATE" || true
+  replace_file "$CLONE_LAST_FILE" "failed $step $(date -u +%Y-%m-%dT%H:%M:%SZ)" || log "Could not record state/clone-last"
+  exit 1
+}
+
+# Between steps: the 5-minute budget.
+switch_deadline_check() {
+  if (( $(date +%s) >= SWITCH_DEADLINE )); then
+    KILLED_CLIENT=1
+    log "ERROR: the switch passed its 5 minutes"
+    return 1
+  fi
+}
+
+# S3: the import role owns exactly the candidate database; it is handed to the app role with everything in it, and the options the
+# load set on every table (autovacuum off) are reset.
+switch_handover() {
+  local db="prizecheck_$CANDIDATE" out
+  out="$(db_sql 2>/dev/null <<<"SELECT count(*) FILTER (WHERE datname = '$db') || '|' || count(*) FROM pg_database WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = '$IMPORT_ROLE');")" || return 1
+  [[ "$out" == "1|1" ]] || { log "The import role does not own exactly the candidate database"; return 1; }
+  db_sql_in "$db" >/dev/null 2>&1 <<<"REASSIGN OWNED BY $IMPORT_ROLE TO prizecheck;" || return 1
+  db_sql_in "$db" >/dev/null 2>&1 <<'SQL' || return 1
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT n.nspname AS schema_name, c.relname AS table_name
+             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'm') AND c.reloptions @> ARRAY['autovacuum_enabled=false']
+  LOOP
+    EXECUTE format('ALTER TABLE %I.%I RESET (autovacuum_enabled, toast.autovacuum_enabled)', r.schema_name, r.table_name);
+  END LOOP;
+END $$;
+SQL
+}
+
+# S4: the API and the gateway on the candidate pair, then the candidate smoke.
+switch_candidate_smoke() {
+  use_dataset "$CANDIDATE"
+  compose up -d --no-deps --wait --wait-timeout 120 api auth || { log "The candidate's API and gateway did not become healthy"; return 1; }
+  candidate_smoke "$CANDIDATE"
+}
+
+run_clone_switch() {
+  local rc=0 snapshot="$BUILD_NEW_SNAPSHOT" paused late=0
+  # S0: the locks, in order: deploy.lock (non-blocking), then dataset.lock (60 s). Then the 5-minute budget.
+  exec 9>"$STATE_DIR/deploy.lock"
+  flock -n 9 || rc=$?
+  case "$rc" in
+    0) ;;
+    1) log "A deployment is running; the candidate is dropped at the next run"; exit 1 ;;
+    *) die "Could not take $STATE_DIR/deploy.lock (flock exited $rc)" ;;
+  esac
+  dataset_lock_exclusive
+  SWITCH_DEADLINE=$(( $(date +%s) + SWITCH_SECONDS ))
+  DATASET_BOUND=""
+  bind_dataset_problem || die "$DATASET_PROBLEM"
+  [[ "$DATASET_ID" == "$BUILD_ACTIVE" ]] || die "state/dataset changed during the build"
+  # S1: a pause or a release that arrived during the build stops the switch before the marker is written.
+  paused="$(pause_state)" || die "state/clone-paused is malformed; run clone-resume"
+  if [[ "$paused" == active* ]]; then
+    log "Cloning was paused during the build"; exit 1
+  fi
+  if [[ "$(read_state current)" != "$BUILD_CURRENT" ]]; then
+    log "A release was deployed during the build"; exit 1
+  fi
+  # S2: armed before the marker is written; only clear_marker disarms.
+  MARKED_RUN=1
+  : > "$CLOSED_MARKER"
+  sync "$STATE_DIR"
+  stop_and_confirm || die "Could not stop and confirm every container; the closed marker stays"
+  switch_deadline_check || switch_fail S2
+  # S3, S4
+  switch_handover || switch_fail S3
+  switch_deadline_check || switch_fail S3
+  switch_candidate_smoke || switch_fail S4
+  switch_deadline_check || switch_fail S4
+  # S5: the commit point.
+  replace_file "$DATASET_FILE" "$CANDIDATE $BUILD_ACTIVE $snapshot" || switch_fail S5
+  DATASET_ID="$CANDIDATE"; DATASET_BOUND="$CANDIDATE"
+  # S6: past the commit nothing goes back: a failure dies armed, the marker stays, and recovery starts the new pair.
+  start_release "$BUILD_CURRENT" || die "The new dataset $CANDIDATE did not start; the closed marker stays (clone-recover retries; clone-rollback returns to the previous dataset)"
+  # S7
+  clear_marker
+  unset SWITCH_DEADLINE
+  # S8, S9
+  replace_file "$CLONE_LAST_FILE" "ok $CANDIDATE $snapshot $(date -u +%Y-%m-%dT%H:%M:%SZ)" || { log "Could not record state/clone-last"; late=1; }
+  exec 7>&- 9>&-
+  DATASET_LOCK_HELD=""
+  drop_unreferenced_datasets "$CANDIDATE" "$BUILD_ACTIVE" || { log "Could not drop every unreferenced dataset"; late=1; }
+  log "Serving dataset $CANDIDATE (snapshot $snapshot)"
+  return "$late"
+}
+
+# --- The commands ------------------------------------------------------------------------------------------------------------
+# The shared start of clone-import and clone-now.
+clone_build_and_switch() {
+  CLONE_MODE="$1"
+  local paused
+  [[ "$-" != *x* && ":${SHELLOPTS:-}:" != *:xtrace:* ]] || refuse "clone-import refuses to run with shell tracing on"
+  load_config
+  if ! clone_lock; then
+    log "Another clone command is running"
+    if [[ "$CLONE_MODE" == manual ]]; then exit 1; fi
+    exit 0
+  fi
+  clone_remove_leftovers
+  prune_old_dumps || log "WARNING: the dump pruning failed"
+  # Recover first: a switch that did not finish leaves the marker, and nothing else may run on a dataset until it is recovered.
+  exec 9>"$STATE_DIR/deploy.lock"
+  flock -w 120 9 || die "Another deployment holds $STATE_DIR/deploy.lock"
+  dataset_lock_exclusive
+  if marker_present; then
+    bind_dataset_problem || die "$DATASET_PROBLEM"
+    recover_dataset
+  fi
+  exec 7>&- 9>&-
+  DATASET_LOCK_HELD=""; DATASET_BOUND=""
+  paused="$(pause_state)" || die "state/clone-paused is malformed; run clone-resume"
+  if [[ "$paused" == active* ]]; then
+    log "Cloning is paused until ${paused#active }"
+    exit 0
+  fi
+  run_clone_build
+  run_clone_switch
+}
+
+cmd_clone_import() {
+  [[ $# -eq 0 ]] || refuse "clone-import takes no arguments"
+  clone_gate clone-import
+  clone_build_and_switch scheduled
+}
+
+cmd_clone_now() {
+  [[ $# -eq 0 ]] || refuse "clone-now takes no arguments"
+  clone_gate clone-now
+  clone_build_and_switch manual
+}
+
+# clone-rollback <id>: back to the previous dataset (the one clone-status prints). It never recovers first, so a recorded pair that
+# will not start can still be replaced. A failed smoke keeps the marker and never restarts the other pair.
+cmd_clone_rollback() {
+  [[ $# -eq 1 && "$1" =~ ^${DATASET_ID_PATTERN}$ ]] || refuse "clone-rollback takes the previous dataset id clone-status prints"
+  local id="$1" old_active old_snapshot current db store exists
+  clone_gate clone-rollback
+  load_config
+  clone_lock || { log "Another clone command is running"; exit 1; }
+  clone_remove_leftovers
+  prune_old_dumps || log "WARNING: the dump pruning failed"
+  read_dataset_problem || die "$DATASET_PROBLEM"
+  if [[ "$id" != "$DATASET_PREVIOUS" || "$DATASET_PREVIOUS" == - ]]; then
+    die "clone-rollback takes the previous dataset clone-status prints ($DATASET_PREVIOUS)"
+  fi
+  old_active="$DATASET_ID"; old_snapshot="$DATASET_SNAPSHOT"
+  db=prizecheck; store=public
+  if [[ "$id" != base ]]; then db="prizecheck_$id"; store="public_$id"; fi
+  [[ -d "$DATA_DIR/$store" && ! -L "$DATA_DIR/$store" ]] || die "The store of dataset $id is missing"
+  exists="$(db_sql 2>/dev/null <<<"SELECT count(*) FROM pg_database WHERE datname = '$db';")" || die "Could not look for the database of dataset $id"
+  [[ "$exists" == 1 ]] || die "The database of dataset $id is missing"
+  dataset_guard "$id"
+  current="$(read_state current)"
+  [[ -n "$current" ]] || die "Nothing deployed yet; there is nothing to roll back to"
+  PRIZECHECK_IMAGE_TAG="$current"
+  # The previous dataset's schema may be behind the running release: migrate it as the app role before it serves.
+  use_dataset "$id"
+  compose run --rm --no-deps -T tools /app/scripts/migrate.py </dev/null || die "Migrating dataset $id failed; nothing was changed"
+  take_lock
+  dataset_lock_exclusive
+  [[ "$(read_state current)" == "$current" ]] || die "A release was deployed during the rollback; nothing was changed"
+  read_dataset_problem || die "$DATASET_PROBLEM"
+  [[ "$DATASET_ID" == "$old_active" && "$DATASET_PREVIOUS" == "$id" ]] || die "state/dataset changed during the rollback; nothing was changed"
+  MARKED_RUN=1
+  if ! marker_present; then
+    : > "$CLOSED_MARKER"
+    sync "$STATE_DIR"
+  fi
+  stop_and_confirm || die "Could not stop and confirm every container; the closed marker stays"
+  db_sql_in "$db" >/dev/null 2>&1 <<<"DELETE FROM session; DELETE FROM verification;" || die "Could not clear the sessions of dataset $id; the closed marker stays"
+  compose up -d --no-deps --wait --wait-timeout 120 api auth || die "The API and gateway of dataset $id did not become healthy; the closed marker stays"
+  candidate_smoke "$id" || die "The smoke of dataset $id failed; the closed marker stays"
+  write_dataset "$id" "$old_active" "$old_snapshot"
+  DATASET_ID="$id"; DATASET_BOUND="$id"
+  start_release "$current" || die "Dataset $id did not start; the closed marker stays"
+  clear_marker
+  replace_file "$CLONE_LAST_FILE" "rolled-back $id $(date -u +%Y-%m-%dT%H:%M:%SZ)" || { log "Could not record state/clone-last"; exit 1; }
+  log "Rolled back to dataset $id"
+}
+
+# clone-pause <days>: no clone build switches for 1 to 14 days. No lock: a build holds clone.lock for hours and a pause must reach it.
+cmd_clone_pause() {
+  [[ $# -eq 1 && "$1" =~ ^([1-9]|1[0-4])$ ]] || refuse "clone-pause takes a number of days from 1 to 14"
+  clone_gate clone-pause
+  mkdir -p "$STATE_DIR"
+  local until
+  until="$(utc_time_after_days "$1")" || die "Could not compute the end of the pause"
+  valid_utc_time "$until" || die "Could not compute the end of the pause"
+  replace_file "$CLONE_PAUSED_FILE" "$until" || die "Could not record state/clone-paused"
+  log "Cloning is paused until $until"
+  log "A switch already past its pause check finishes; the pause applies from the next run"
+}
+
+cmd_clone_resume() {
+  [[ $# -eq 0 ]] || refuse "clone-resume takes no arguments"
+  clone_gate clone-resume
+  mkdir -p "$STATE_DIR"
+  if [[ -e "$CLONE_PAUSED_FILE" || -L "$CLONE_PAUSED_FILE" ]]; then
+    rm -f -- "$CLONE_PAUSED_FILE"
+    [[ ! -e "$CLONE_PAUSED_FILE" && ! -L "$CLONE_PAUSED_FILE" ]] || die "Could not remove state/clone-paused"
+  fi
+  log "Cloning is no longer paused"
+}
+
+cmd_clone_status() {
+  [[ $# -eq 0 ]] || refuse "clone-status takes no arguments"
+  clone_gate clone-status
+  read_dataset_problem || die "$DATASET_PROBLEM"
+  local snapshot="(none)" paused last=none line taken
+  if [[ "$DATASET_SNAPSHOT" != - ]]; then
+    taken="$(utc_epoch "$DATASET_SNAPSHOT")" || taken=""
+    if [[ -n "$taken" ]]; then
+      snapshot="$DATASET_SNAPSHOT ($(( ($(date -u +%s) - taken) / 3600 ))h old)"
+    else
+      snapshot="$DATASET_SNAPSHOT"
+    fi
+  fi
+  if paused="$(pause_state)"; then
+    case "$paused" in
+      active*) paused="until ${paused#active }" ;;
+      expired) paused=expired ;;
+      *) paused=no ;;
+    esac
+  else
+    paused="malformed (run clone-resume)"
+  fi
+  if [[ -f "$CLONE_LAST_FILE" && ! -L "$CLONE_LAST_FILE" ]]; then
+    IFS= read -r line < "$CLONE_LAST_FILE" || true
+    [[ -z "$line" ]] || last="$line"
+  fi
+  printf 'dataset:  %s\n' "$DATASET_ID"
+  printf 'previous: %s     (clone-rollback takes this id)\n' "$DATASET_PREVIOUS"
+  printf 'snapshot: %s\n' "$snapshot"
+  printf 'paused:   %s\n' "$paused"
+  printf 'last:     %s\n' "$last"
+  if ! clone_stale_problem; then printf 'WARNING: %s\n' "$CLONE_STALE_NOTE"; fi
+}
+
+# psql on the active dataset: admitted like any command that touches it, so its shared dataset lock holds off a switch while the
+# session is open. Nothing the caller types on the command line reaches psql.
+cmd_psql() {
+  [[ $# -eq 0 ]] || refuse "psql takes no arguments"
+  clone_gate psql
+  load_config
+  admit
+  local current; current="$(read_state current)"
+  PRIZECHECK_IMAGE_TAG="${current:-none}"
+  compose exec db psql -U prizecheck -d "$PRIZECHECK_DB"
 }
 
 cmd_clone_prune() {
-  read_environment
-  [[ "$ENVIRONMENT" == dev ]] || refuse "clone-prune is for the dev host only"
-  [[ "$STAGING_CLONE" == on ]] || refuse "clone-prune is off: set STAGING_CLONE=on in $ENV_FILE"
-  refuse "clone-prune is not available in this release"
+  [[ $# -eq 0 ]] || refuse "clone-prune takes no arguments"
+  clone_gate clone-prune
+  load_config
+  if ! clone_lock; then
+    log "Another clone command is running; it prunes first"
+    return 0
+  fi
+  clone_remove_leftovers
+  prune_old_dumps
 }
 
 usage() {
@@ -3060,8 +3961,14 @@ Usage: $SCRIPT_PATH <command>
   stack-down                       Stop and remove the stack's containers and networks
   clone-recover                    Dev only: if a dataset switch left state/clone-closed, restart the recorded dataset
   clone-export                     Production only (STAGING_EXPORT=on): write a sanitized copy of the data for dev into the export directory
-  clone-import                     Dev only (STAGING_CLONE=on): not available in this release
-  clone-prune                      Dev only (STAGING_CLONE=on): not available in this release
+  clone-import                     Dev only (STAGING_CLONE=on): build the newest production copy and switch dev to it (the timer runs it)
+  clone-now                        Dev only (STAGING_CLONE=on): the same by hand; also takes a snapshot older than the active one
+  clone-rollback <id>              Dev only (STAGING_CLONE=on): return to the previous dataset clone-status prints
+  clone-pause <days>               Dev only (STAGING_CLONE=on): no switch for 1 to 14 days
+  clone-resume                     Dev only (STAGING_CLONE=on): end a pause
+  clone-status                     Dev only: the active and previous dataset, snapshot age, pause and the last run
+  psql                             Dev only: an interactive psql on the active dataset
+  clone-prune                      Dev only (STAGING_CLONE=on): remove dumps and store archives older than 14 days, and the previous run's leftover artifact and output file
   check-config                     Validate the env file and host files (no containers are touched)
   bundle-digest                    Print the digest CI must send for the installed host files
 EOF
@@ -3118,8 +4025,14 @@ main() {
     stack-down) cmd_stack_down "$@" ;;
     clone-recover) cmd_clone_recover ;;
     clone-export) cmd_clone_export "$@" ;;
-    clone-import) cmd_clone_import ;;
-    clone-prune) cmd_clone_prune ;;
+    clone-import) cmd_clone_import "$@" ;;
+    clone-now) cmd_clone_now "$@" ;;
+    clone-rollback) cmd_clone_rollback "$@" ;;
+    clone-pause) cmd_clone_pause "$@" ;;
+    clone-resume) cmd_clone_resume "$@" ;;
+    clone-status) cmd_clone_status "$@" ;;
+    psql) cmd_psql "$@" ;;
+    clone-prune) cmd_clone_prune "$@" ;;
     check-config) cmd_check_config ;;
     readiness) cmd_readiness ;;
     bundle-digest) bundle_digest ;;

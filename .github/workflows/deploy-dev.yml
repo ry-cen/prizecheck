@@ -30,9 +30,9 @@ jobs:
     # Off until the one-time host, Tailscale and secret setup is done: set the repository variable DEV_DEPLOY_ENABLED=true.
     if: vars.DEV_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
-    # Above the host script's worst case (lock wait, pull, backup, migration, health waits, restore), so the job
-    # doesn't give up on a deploy that is still running on the dev host.
-    timeout-minutes: 30
+    # Above the host script's worst case (a lock wait of up to seven minutes behind a dataset switch, pull, backup,
+    # migration, health waits, restore), so the job doesn't give up on a deploy that is still running on the dev host.
+    timeout-minutes: 35
     environment:
       name: dev
       url: ${{ vars.DEV_PUBLIC_URL }}

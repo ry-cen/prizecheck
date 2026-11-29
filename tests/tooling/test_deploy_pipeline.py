@@ -369,9 +369,33 @@ class DeployPipelineTest(unittest.TestCase):
             'logging': {'driver': 'none'}, 'security_opt': ['no-new-privileges:true'], 'cap_drop': ['ALL']})
         # No other service is in the export profile or discards its logs, and nothing else mounts the scratch directory.
         self.assertEqual(re.findall(r'(?m)^\s+profiles: \[export\]$', COMPOSE_DEV).__len__(), 1)
-        self.assertEqual(COMPOSE_DEV.count('driver: none'), 1)
+        self.assertEqual(COMPOSE_DEV.count('driver: none'), 2)   # the export and the import services
         self.assertEqual(COMPOSE_DEV.count('clone-export-tmp'), 1)
         self.assertEqual(COMPOSE_DEV.count('PRIZECHECK_EXPORT_PASSWORD'), 1)
+
+    def test_clone_import_service_is_isolated(self):
+        service = self.service_block('clone-import')
+        self.assertEqual(service, {
+            'image': '${PRIZECHECK_REGISTRY:-ghcr.io/ry-cen}/prizecheck-api:${PRIZECHECK_IMAGE_TAG}', 'profiles': ['import'], 'init': 'true',
+            'read_only': 'true', 'tmpfs': ['/tmp'], 'entrypoint': ['python'], 'command': ['--version'],
+            'labels': {'prizecheck.job': 'clone-import'},
+            'environment': {'<<': '*api-environment',
+                            'DATABASE_URL': 'postgresql://prizecheck_import:${PRIZECHECK_IMPORT_PASSWORD:-}@db:5432/${PRIZECHECK_DB:-prizecheck}',
+                            'OWNER_EMAIL': '${OWNER_EMAIL:-}', 'STAGING_CLONE_PREFLIGHT': 'import', 'PYTHONDONTWRITEBYTECODE': '1'},
+            'volumes': ['${PRIZECHECK_DATA_DIR}/art:/var/lib/prizecheck/art',
+                        '${PRIZECHECK_DATA_DIR}/${PRIZECHECK_PUBLIC_DIR:-public}:/var/lib/prizecheck/public',
+                        '${PRIZECHECK_DATA_DIR}/clone-import-tmp:/var/tmp/clone-import:ro'],
+            'networks': ['backend'], 'logging': {'driver': 'none'}, 'security_opt': ['no-new-privileges:true'], 'cap_drop': ['ALL']})
+        self.assertEqual(len(re.findall(r'(?m)^\s+profiles: \[import\]$', COMPOSE_DEV)), 1)
+        self.assertEqual(COMPOSE_DEV.count('clone-import-tmp'), 1)
+        self.assertEqual(COMPOSE_DEV.count('PRIZECHECK_IMPORT_PASSWORD'), 1)
+        self.assertNotIn('ports:', COMPOSE_DEV[COMPOSE_DEV.index('\n  clone-import:\n'):COMPOSE_DEV.index('\nnetworks:\n')])
+
+    def test_dev_deploy_timeout_covers_the_lock_wait(self):
+        # The host script waits up to 420 s for a dataset switch, so the job's cap must exceed the old 30 minutes.
+        job = DEV[DEV.index('\n  deploy:\n'):]
+        job = job[:job.index('\n  rollback:\n')] if '\n  rollback:\n' in job else job
+        self.assertGreaterEqual(int(one(r'(?m)^    timeout-minutes: (\d+)$', job)), 35)
 
     def test_the_new_units(self):
         prefix = 'ExecStart=/bin/bash /opt/prizecheck-prod/bin/prizecheck-deploy.sh '
@@ -417,15 +441,16 @@ class DeployPipelineTest(unittest.TestCase):
         self.assertNotIn('ipam', COMPOSE_DEV)
 
     def test_the_only_compose_changes_for_the_dataset_pointer_are_two_substitutions(self):
-        # Three connection strings name the database; the api and tools services mount the public store directory.
-        self.assertEqual(COMPOSE_DEV.count(DB_SUBSTITUTION), 3)
-        self.assertEqual(COMPOSE_DEV.count(STORE_SUBSTITUTION), 2)
+        # Four connection strings name the database (the import service's is the fourth); the api, tools and import services mount
+        # the public store directory.
+        self.assertEqual(COMPOSE_DEV.count(DB_SUBSTITUTION), 4)
+        self.assertEqual(COMPOSE_DEV.count(STORE_SUBSTITUTION), 3)
         old = without_dataset_substitutions(COMPOSE_DEV)
         self.assertNotIn('PRIZECHECK_DB', old)
         self.assertNotIn('PRIZECHECK_PUBLIC_DIR', old)
         # The clone-export service's own string keeps the literal name: it always reads the production database.
-        self.assertEqual(len(re.findall(r'(?m)@db:5432/prizecheck$', old)), 4)
-        self.assertEqual(old.count('${PRIZECHECK_DATA_DIR}/public:/var/lib/prizecheck/public'), 2)
+        self.assertEqual(len(re.findall(r'(?m)@db:5432/prizecheck$', old)), 5)
+        self.assertEqual(old.count('${PRIZECHECK_DATA_DIR}/public:/var/lib/prizecheck/public'), 3)
         # The database service's own name, its health check and the in-container directory stay as they were.
         self.assertIn('POSTGRES_DB: prizecheck\n', COMPOSE_DEV)
         self.assertIn('pg_isready -h 127.0.0.1 -U prizecheck -d prizecheck"', COMPOSE_DEV)
@@ -514,6 +539,25 @@ class DeployPipelineTest(unittest.TestCase):
                 self.assertEqual(json.loads(late.stdout)['name'], 'late-name')
             else:
                 self.assertIn('unknown flag', late.stderr)
+            # The import profile: the one service, with the isolation the host script's model check reads.
+            command = [*compose, '--project-directory', str(project), '--env-file', str(project / 'prizecheck.env'), '--project-name',
+                       'prizecheck-dev', '-f', str(scratch / 'new.yml'), '--profile', 'import', 'config', '--format', 'json']
+            imported = subprocess.run(command, capture_output=True, text=True, timeout=120,
+                                      env={**clean, 'PRIZECHECK_IMAGE_TAG': 'ab' * 20, 'PRIZECHECK_SIGNUP_MODE': 'owner-only',
+                                           'PRIZECHECK_DB': 'prizecheck_c20260101t000000', 'PRIZECHECK_PUBLIC_DIR': 'public_c20260101t000000'})
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            service = json.loads(imported.stdout)['services']['clone-import']
+            self.assertTrue(service['environment']['DATABASE_URL'].startswith('postgresql://prizecheck_import:@db:5432/prizecheck_c2026'))
+            self.assertEqual(service['entrypoint'], ['python'])
+            self.assertTrue(service['read_only'])
+            self.assertEqual(sorted(service['networks']), ['backend'])
+            self.assertEqual(service['logging']['driver'], 'none')
+            self.assertEqual(service['cap_drop'], ['ALL'])
+            self.assertNotIn('ports', service)
+            mounts = {v['target']: (v['source'], v.get('read_only', False)) for v in service['volumes']}
+            self.assertEqual(mounts['/var/lib/prizecheck/public'][0], '/srv/prizecheck-test/public_c20260101t000000')
+            self.assertEqual(mounts['/var/tmp/clone-import'], ('/srv/prizecheck-test/clone-import-tmp', True))
+            self.assertNotIn('clone-import', render('new.yml')['services'])
             # And the variables reach exactly the services that name a database or a store.
             clone = render('new.yml', PRIZECHECK_DB='prizecheck_c20260101t000000', PRIZECHECK_PUBLIC_DIR='public_c20260101t000000')
             base = render('new.yml')
@@ -762,6 +806,22 @@ class DeployPipelineTest(unittest.TestCase):
         self.assertNotIn('output', caddy)
         self.assertNotIn('Cross-Origin', caddy)
         self.assertNotIn('encode', caddy)
+
+
+class RealComposeStopSurvivesRestartTest(unittest.TestCase):
+    """Opt in with PRIZECHECK_REAL_DOCKER_RESTART=1 where a Docker daemon is available: a stopped container stays stopped."""
+
+    @unittest.skipUnless(os.environ.get('PRIZECHECK_REAL_DOCKER_RESTART') == '1' and shutil.which('docker'),
+                         'needs PRIZECHECK_REAL_DOCKER_RESTART=1 and a Docker daemon')
+    def test_a_stopped_container_stays_stopped(self):
+        name = 'prizecheck-restart-probe'
+
+        def docker(*args):
+            return subprocess.run(['docker', *args], capture_output=True, text=True, timeout=120)
+        self.addCleanup(docker, 'rm', '-f', name)
+        self.assertEqual(docker('run', '-d', '--restart', 'no', '--name', name, 'busybox', 'sleep', '3600').returncode, 0)
+        self.assertEqual(docker('stop', name).returncode, 0)
+        self.assertEqual(docker('inspect', '--format', '{{.State.Running}}', name).stdout.strip(), 'false')
 
 
 if __name__ == '__main__':

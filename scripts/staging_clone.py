@@ -3,9 +3,10 @@
 ``export`` writes a tar of the rows ``staging_clone_policy.POLICY`` allows, transformed, from one read-only snapshot. ``load``
 replays the migration ledger the artifact names onto an empty candidate database, loads the rows and fixes the sequences.
 ``audit`` recomputes every transform on the candidate and refuses the artifact on any difference. Neither this script nor the
-policy imports ``app``. Nothing here reads a row value into a message: an error names a table, a column, a rule or a count.
+policy imports ``app``, except ``ready`` and ``smoke-price``, which import it inside ``_app`` only. Nothing here reads a row value into a message: an error names a table, a column, a rule or a count.
 
-Environment: DATABASE_URL always, RELEASE_COMMIT for ``export``, OWNER_EMAIL for ``fixup``. Exit status: 0 done, 1 refused,
+Environment: DATABASE_URL always, RELEASE_COMMIT for ``export``, OWNER_EMAIL for ``fixup``,
+STAGING_CLONE_PREFLIGHT=import on dev (``load``, ``audit``, ``fixup``, ``check`` and ``ready`` then run ``preflight`` first). Exit status: 0 done, 1 refused,
 2 unexpected. A database error is reported as its SQLSTATE, table and constraint names only, because PostgreSQL's DETAIL line
 quotes the offending row.
 """
@@ -23,6 +24,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import time
 from uuid import UUID
 import zlib
 
@@ -44,6 +46,11 @@ STATEMENT_TIMEOUT_MS = 600_000
 IDLE_TIMEOUT_MS = 120_000
 CHUNK = 1 << 20
 EXPORT_ROLE = "prizecheck_export"
+IMPORT_ROLE = "prizecheck_import"
+# The import role's log settings, installed by the host with ALTER ROLE ... SET (docs/planning/dev-staging-clone/design.md, "Server log").
+IMPORT_DEFAULTS = (("log_min_messages", "panic"), ("log_min_error_statement", "panic"), ("log_error_verbosity", "terse"),
+                   ("log_statement", "none"), ("log_min_duration_statement", "-1"))
+PREFLIGHT_VARIABLE = "STAGING_CLONE_PREFLIGHT"
 LEDGER_TABLE = "schema_migration"
 STAGING_DESCRIPTOR_PREFIX = "Staging variant "
 
@@ -936,6 +943,15 @@ def _set_sequences(conn):
         conn.execute(sql.SQL("ALTER SEQUENCE {} RESTART WITH {}").format(sql.Identifier(name), sql.Literal(1 if highest is None else int(highest) + 1)))
 
 
+def _disable_autovacuum(conn):
+    """Turns autovacuum (and its TOAST table's) off on every public base table of the replayed schema, in the load's transaction,
+    so no background ANALYZE reads a row (and may log it through an expression statistic) before the audit has passed it. A
+    partitioned table cannot take the option, so only the leaves (relkind r) get it. The host resets it when it switches the
+    candidate in. PostgreSQL's anti-wraparound autovacuum ignores the option; that residual path is accepted in the design."""
+    for (name,) in conn.execute("SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' ORDER BY relname").fetchall():
+        conn.execute(sql.SQL("ALTER TABLE {} SET (autovacuum_enabled = false, toast.autovacuum_enabled = false)").format(sql.Identifier(name)))
+
+
 def load(conn, tar, manifest, migrations, policy=None):
     """Loads the artifact's rows into the replayed candidate in one transaction: the schema must equal the manifest, every table is
     truncated, triggers are off while the rows go in foreign-key order, counts and hashes are checked, deferred constraints run,
@@ -946,6 +962,7 @@ def load(conn, tar, manifest, migrations, policy=None):
     try:
         _claim(conn)                  # one transaction from here to the commit: the claim, the replay and the rows
         _replay(conn, migrations, names)
+        _disable_autovacuum(conn)
         _compare_inventory(conn, manifest)
         if _ledger_names(conn) != set(manifest["ledger"]):
             raise CloneRefused("the candidate ledger differs from the artifact's")
@@ -1387,6 +1404,152 @@ def apply_grants(conn, role):
     return len(statements)
 
 
+# --------------------------------------------------------------------------------------------------------------- preflight
+
+
+def preflight(conn):
+    """Refuses unless this session is the import role with the log settings the host gave it: a role that is not a superuser, has
+    no other privilege or membership and cannot change those settings, on PostgreSQL 16, each setting at its value and set by the
+    role (``source = user``), so a database-level or session-level value is not mistaken for it. Every refusal names a parameter
+    or an attribute, never a value."""
+    problems = []
+    user, version = conn.execute("SELECT current_user, current_setting('server_version_num')::int / 10000").fetchone()
+    if user != IMPORT_ROLE:
+        problems.append("the session is not the import role")
+    if version != 16:
+        problems.append("the server is not PostgreSQL 16")
+    settings = {name: (value, source) for name, value, source in conn.execute(
+        "SELECT name, setting, source FROM pg_settings WHERE name = ANY(%s)", ([name for name, _ in IMPORT_DEFAULTS],))}
+    for name, wanted in IMPORT_DEFAULTS:
+        value, source = settings.get(name, (None, None))
+        if value != wanted:
+            problems.append(f"parameter {name} is not at its required value")
+        elif source != "user":
+            problems.append(f"parameter {name} is not set by the import role")
+    flags = conn.execute("SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls FROM pg_roles WHERE rolname = current_user").fetchone()
+    for flag, held in zip(("rolsuper", "rolcreatedb", "rolcreaterole", "rolreplication", "rolbypassrls"), flags or (True,) * 5):
+        if held:
+            problems.append(f"the import role has attribute {flag}")
+    members = conn.execute("SELECT count(*) FROM pg_auth_members WHERE member = (SELECT oid FROM pg_roles WHERE rolname = current_user)").fetchone()[0]
+    if members:
+        problems.append("the import role is a member of another role")
+    for name, _ in IMPORT_DEFAULTS:
+        if conn.execute("SELECT has_parameter_privilege(current_user, %s, 'SET')", (name,)).fetchone()[0]:
+            problems.append(f"the import role may set parameter {name}")
+    conn.rollback()
+    if problems:
+        _fail(problems)
+
+
+# ---------------------------------------------------------------------------------------------------------------- ready
+
+
+def _app():
+    """The application modules ``ready`` and ``smoke-price`` reuse. Imported here and nowhere else: this script otherwise never
+    imports ``app``, so ``load`` and ``audit`` cannot be changed by it."""
+    api = str(Path(__file__).resolve().parents[1] / "api")
+    if api not in sys.path:
+        sys.path.insert(0, api)
+    from app.games.pokemon.catalog import public_catalog
+    from app.games.pokemon.prices import catalog_targets, prices
+    from app.public_projection import public_record_store
+    return public_catalog, catalog_targets, prices, public_record_store
+
+
+def _app_connection(conn):
+    """A connection like ``conn`` whose rows are dicts, which is what the application functions read."""
+    from psycopg.rows import dict_row
+    return psycopg.connect(conninfo_for(conn, conn.info.dbname), row_factory=dict_row)
+
+
+def _rule_problems(conn, catalog_targets):
+    """Each rule kind's state must point at the release's newest registered version, with the release's own code digest, and a
+    rollout of that activation must be finished. Both use what ``rule_rollout.apply_newest_rules`` uses to decide."""
+    problems, active = [], []
+    for kind in (catalog_targets.LIVE, catalog_targets.MATCHING):
+        newest = max(catalog_targets.REGISTRIES[kind])
+        row = conn.execute("SELECT s.activation_id, a.version, a.code_digest FROM catalog_rule_state s"
+                           " JOIN catalog_rule_activation a ON a.id = s.activation_id WHERE s.kind = %s", (kind,)).fetchone()
+        if row is None or row[1] != newest:
+            problems.append(f"the {kind} rule is not at this release's newest version")
+        elif row[2] != catalog_targets.code_digest(kind, newest):
+            problems.append(f"the {kind} rule's code digest differs from this release's")
+        if row is not None:
+            active.append(row[0])
+    unfinished = conn.execute("SELECT count(*) FROM catalog_rule_rollout WHERE activation_id = ANY(%s) AND phase <> 'done'", (active,)).fetchone()[0]
+    if unfinished:
+        problems.append(f"rule rollouts not finished: {unfinished}")
+    return problems
+
+
+def _image_differences(conn, public_catalog, public_record_store):
+    """How many published Printings carry an image other than the one the catalog rebuild makes for them now. A Printing with no
+    published record counts."""
+    store, last, different = public_record_store(), None, 0
+    while True:
+        ids = [row["printing_id"] for row in conn.execute(
+            "SELECT printing_id FROM catalog_printing_metadata WHERE (%s::uuid IS NULL OR printing_id > %s::uuid) ORDER BY printing_id LIMIT 500", (last, last))]
+        conn.commit()
+        if not ids:
+            return different
+        last = ids[-1]
+        built = public_catalog.build_values(conn, [("printing", printing) for printing in ids])
+        conn.commit()
+        wanted = {}
+        for target in built.values():
+            for key, value in target.values.items():
+                if isinstance(value, dict) and "image_url" in value:
+                    wanted[key] = value["image_url"]
+        records = store.read_all(list(wanted), deadline=time.monotonic() + public_catalog.CHUNK_SECONDS).records
+        for key, image in wanted.items():
+            stored = records[key].value
+            if not isinstance(stored, dict) or stored.get("image_url") != image:
+                different += 1
+
+
+def _price_problem(conn, prices):
+    """None when the lowest Edition id that has a verified binding and a stored price reads back as available through the public price
+    reader, else a fixed sentence."""
+    row = conn.execute(
+        "SELECT e.id FROM catalog_edition e JOIN catalog_edition_metadata m ON m.edition_id = e.id AND m.mapping_state = 'verified'"
+        " JOIN edition_price_binding b ON b.edition_id = e.id AND b.product_id = m.product_id AND b.mapping_revision = m.mapping_revision"
+        " AND b.reason IS NULL AND b.sub_type_name IS NOT NULL"
+        " JOIN tcgplayer_price p ON p.product_id = b.product_id AND p.sub_type_name = b.sub_type_name WHERE p.market_price > 0"
+        " ORDER BY e.id LIMIT 1").fetchone()
+    conn.rollback()
+    if row is None:
+        return "no Edition has a stored price"
+    views = prices.stored_edition_quotes([row[0]], wait_seconds=10.0)
+    if views is None or views[row[0]].status != "quote":
+        return "the stored price of the first priced Edition does not read back as available"
+    return None
+
+
+def ready(conn):
+    """Refuses unless the rebuilt clone is ready to serve: the rule state, the rollouts, the published images and one price (see
+    ``_rule_problems``, ``_image_differences``, ``_price_problem``). Run after ``preflight``; imports ``app`` only here."""
+    public_catalog, catalog_targets, prices, public_record_store = _app()
+    problems = _rule_problems(conn, catalog_targets)
+    conn.rollback()
+    with _app_connection(conn) as wide:
+        differences = _image_differences(wide, public_catalog, public_record_store)
+    if differences:
+        problems.append(f"published Printing images that differ from the rebuilt catalog: {differences}")
+    price = _price_problem(conn, prices)
+    if price:
+        problems.append(price)
+    if problems:
+        _fail(problems)
+
+
+def smoke_price(conn):
+    """The price condition of ``ready`` alone, as the application role."""
+    _, _, prices, _ = _app()
+    problem = _price_problem(conn, prices)
+    if problem:
+        raise CloneRefused(problem)
+
+
 # ----------------------------------------------------------------------------------------------------------------------- CLI
 
 
@@ -1442,9 +1605,26 @@ def _open_artifact(path):
         raise
 
 
+def _connect_checked(import_session):
+    """A new connection; for an import session (``STAGING_CLONE_PREFLIGHT=import``) one that has passed ``preflight`` on a connection
+    of its own first, so the working connection is opened only for a role whose log settings are proven."""
+    if import_session:
+        with psycopg.connect(_database_url()) as checking:
+            preflight(checking)
+    return psycopg.connect(_database_url())
+
+
+USAGE = ("usage: staging_clone.py export | load FILE | audit FILE | fixup | check | grants [ROLE] | preflight | snapshot-time FILE"
+         " | ready | smoke-price")
+
+
 def run(argv):
     command, args = (argv[0] if argv else ""), argv[1:]
     now = datetime.now(timezone.utc)
+    mode = os.environ.get(PREFLIGHT_VARIABLE)
+    if mode is not None and mode != "import":
+        raise CloneRefused(f"{PREFLIGHT_VARIABLE} must be import or unset")
+    import_session = mode == "import"
     if command == "export" and not args:
         with psycopg.connect(_database_url()) as conn:
             export(conn, sys.stdout.buffer, os.environ.get("RELEASE_COMMIT", ""), _migrations())
@@ -1452,22 +1632,22 @@ def run(argv):
     elif command == "load" and len(args) == 1:
         with _open_artifact(args[0]) as tar:
             manifest = read_manifest(tar, now)
-            with psycopg.connect(_database_url()) as conn:
+            with _connect_checked(import_session) as conn:
                 load(conn, tar, manifest, _migrations())
         print(f"loaded {sum(record['rows'] for record in manifest['tables'].values())} rows", file=sys.stderr)
     elif command == "audit" and len(args) == 1:
         with _open_artifact(args[0]) as tar:
             manifest = read_manifest(tar, now)
-        with psycopg.connect(_database_url()) as conn:
+        with _connect_checked(import_session) as conn:
             audit(conn, POLICY, manifest)
             conn.rollback()
         print("audit passed", file=sys.stderr)
     elif command == "fixup" and not args:
-        with psycopg.connect(_database_url()) as conn:
+        with _connect_checked(import_session) as conn:
             fixup(conn, os.environ.get("OWNER_EMAIL"))
         print("fixup done", file=sys.stderr)
     elif command == "check" and not args:
-        with psycopg.connect(_database_url()) as conn:
+        with _connect_checked(import_session) as conn:
             check_policy(conn, POLICY, exact=True)
             conn.rollback()
         print("policy matches the schema", file=sys.stderr)
@@ -1475,8 +1655,24 @@ def run(argv):
         with psycopg.connect(_database_url()) as conn:
             count = apply_grants(conn, args[0] if args else EXPORT_ROLE)
         print(f"applied {count} statements and checked the effective privileges", file=sys.stderr)
+    elif command == "preflight" and not args:
+        with psycopg.connect(_database_url()) as conn:
+            preflight(conn)
+        print("preflight passed", file=sys.stderr)
+    elif command == "snapshot-time" and len(args) == 1:
+        with _open_artifact(args[0]) as tar:
+            manifest = read_manifest(tar, now)
+        print(_parse_time(manifest["snapshot_at"]).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    elif command == "ready" and not args:
+        with _connect_checked(import_session) as conn:
+            ready(conn)
+        print("ready", file=sys.stderr)
+    elif command == "smoke-price" and not args:
+        with psycopg.connect(_database_url()) as conn:
+            smoke_price(conn)
+        print("price reads back", file=sys.stderr)
     else:
-        print("usage: staging_clone.py export | load FILE | audit FILE | fixup | check | grants [ROLE]", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
     return 0
 

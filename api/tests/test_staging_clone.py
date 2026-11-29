@@ -16,7 +16,7 @@ import sys
 import tarfile
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -2151,3 +2151,250 @@ def test_cli_exit_codes(world, monkeypatch, tmp_path, capsys):
     assert sc.main(["check"]) == 2
     seen = capsys.readouterr()
     assert "unexpected ValueError" in seen.err and "secret" not in seen.err + seen.out
+
+
+# --------------------------------------------------------------------------------------------- slice 4a: the import session
+
+
+def plain_login(world, monkeypatch):
+    """A LOGIN role with no log defaults and no privilege on anything the candidate holds, and DATABASE_URL naming the candidate as
+    that role. Roles belong to the whole server, so the name is unique to the test."""
+    candidate = world.new_candidate()
+    name = "tcg_plain_" + uuid4().hex[:12]
+    password = uuid4().hex
+    with psycopg.connect(world.admin, autocommit=True) as conn:
+        conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(sql.Identifier(name), sql.Literal(password)))
+    world.roles.append(name)
+    url = make_conninfo(candidate, user=name, password=password)
+    monkeypatch.setenv("DATABASE_URL", url)
+    return candidate, url
+
+
+@pytest.fixture(autouse=True)
+def _role_cleanup(request):
+    yield
+    world = request.node.funcargs.get("world")
+    if world is not None and getattr(world, "roles", None):
+        with psycopg.connect(world.admin, autocommit=True) as conn:
+            for name in world.roles:
+                conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(name)))
+
+
+World.roles = ()
+
+
+def _roles(world):
+    if not world.roles:
+        world.roles = []
+    return world.roles
+
+
+def test_preflight_refuses_without_the_role_defaults(world, monkeypatch, tmp_path, capsys):
+    seed()
+    data = export_bytes(world.source)
+    artifact = tmp_path / "artifact.tar"
+    artifact.write_bytes(data)
+    _roles(world)
+    candidate, url = plain_login(world, monkeypatch)
+    with psycopg.connect(url) as conn:
+        with pytest.raises(sc.CloneRefused) as raised:
+            sc.preflight(conn)
+    text = str(raised.value)
+    assert "the session is not the import role" in text and "parameter log_min_messages is not at its required value" in text
+    # every command an import session runs refuses before it does any work, and before the claim: the candidate stays empty
+    monkeypatch.setenv("STAGING_CLONE_PREFLIGHT", "import")
+    monkeypatch.setenv("OWNER_EMAIL", OWNER_EMAIL)
+    for command in (["load", str(artifact)], ["audit", str(artifact)], ["fixup"], ["check"], ["ready"], ["preflight"]):
+        capsys.readouterr()
+        assert sc.main(command) == 1, command
+        seen = capsys.readouterr()
+        assert "the session is not the import role" in seen.err, (command, seen.err)
+    assert scalar(candidate, "SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace") == 0
+    # any other value is refused, whatever the command
+    for value in ("", "on", "Import"):
+        monkeypatch.setenv("STAGING_CLONE_PREFLIGHT", value)
+        capsys.readouterr()
+        assert sc.main(["check"]) == 1
+        assert "STAGING_CLONE_PREFLIGHT must be import or unset" in capsys.readouterr().err
+
+
+def test_load_disables_autovacuum_on_every_table(world, tmp_path):
+    seed()
+    data = export_bytes(world.source)
+    url, manifest, _ = clone(world, data)
+    tables = rows(url, "SELECT c.relname, c.reloptions, t.reloptions FROM pg_class c LEFT JOIN pg_class t ON t.oid = c.reltoastrelid"
+                       " WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') ORDER BY 1")
+    assert len(tables) > 100 and {name for name, _, _ in tables} >= {sc.LEDGER_TABLE, "holding", "location"}
+    for name, options, toast in tables:
+        assert "autovacuum_enabled=false" in (options or []), name
+        assert toast is None or "autovacuum_enabled=false" in toast, name
+    # replay alone (a manual rebuild) leaves the option off
+    plain = world.new_candidate()
+    with psycopg.connect(plain) as conn:
+        sc.replay(conn, MIGRATIONS, sorted(manifest["ledger"]))
+    assert scalar(plain, "SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'"
+                         " AND coalesce(reloptions, '{}') @> ARRAY['autovacuum_enabled=false']") == 0
+    # a failed load leaves nothing: the options went in the load's own transaction
+    broken = world.new_candidate()
+    tampered = retar(data, lambda m, members: m["tables"]["location"].update(rows=m["tables"]["location"]["rows"] + 1))
+    with pytest.raises(sc.CloneRefused):
+        install(broken, tampered)
+    # only the ledger table the claim committed on its own remains, and it holds no option
+    assert rows(broken, "SELECT relname, reloptions FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'") == [(sc.LEDGER_TABLE, None)]
+
+
+def test_snapshot_time_prints_only_the_time(world, monkeypatch, tmp_path, capsys):
+    seed()
+    data = export_bytes(world.source)
+    zone = timezone(timedelta(hours=2))
+    taken = (datetime.now(timezone.utc) - timedelta(hours=1)).replace(microsecond=0)
+    artifact = tmp_path / "artifact.tar"
+    artifact.write_bytes(retar(data, lambda m, members: m.update(snapshot_at=taken.astimezone(zone).isoformat())))
+    capsys.readouterr()
+    assert sc.main(["snapshot-time", str(artifact)]) == 0
+    seen = capsys.readouterr()
+    assert seen.out == taken.strftime("%Y-%m-%dT%H:%M:%SZ") + "\n" and seen.err == ""
+    old = tmp_path / "old.tar"
+    old.write_bytes(retar(data, lambda m, members: m.update(snapshot_at=(datetime.now(timezone.utc) - timedelta(hours=37)).isoformat())))
+    assert sc.main(["snapshot-time", str(old)]) == 1
+    seen = capsys.readouterr()
+    assert seen.out == "" and "over 36 hours old" in seen.err
+    assert sc.main(["snapshot-time"]) == 2 and sc.main(["snapshot-time", str(old), "x"]) == 2
+
+
+# -------------------------------------------------------------------------------------------------------- ready, smoke-price
+
+
+def priced(url, monkeypatch, facts):
+    """Gives one Edition a verified mapping, a binding at its mapping revision and a stored TCGCSV price."""
+    execute(url, """UPDATE catalog_edition_metadata SET mapping_state='verified', mapping_reason=NULL, mapping_basis='matching_rule', product_id=4242,
+      quote_variant='holo-1', matching_activation_id=%s, auto_closed=true, accepted_fingerprint='f1' WHERE edition_id=%s""",
+            active_activation(url, MATCHING), facts["edition"])
+    execute(url, """INSERT INTO edition_price_binding(edition_id,product_id,mapping_revision,sub_type_name)
+      SELECT edition_id, 4242, mapping_revision, 'Holofoil' FROM catalog_edition_metadata WHERE edition_id = %s
+      ON CONFLICT (edition_id) DO UPDATE SET product_id = 4242, mapping_revision = EXCLUDED.mapping_revision, sub_type_name = 'Holofoil', reason = NULL""",
+            facts["edition"])
+    execute(url, """INSERT INTO tcgplayer_price(product_id,sub_type_name,market_price,low_price,mid_price,seen_at,source_updated_at)
+      VALUES (4242,'Holofoil',1.5,1,2,now(),now()) ON CONFLICT (product_id,sub_type_name) DO NOTHING""")
+
+
+def ready_world(world, monkeypatch, tmp_path, *, price=True):
+    facts = seed()
+    type_markers(facts)
+    url, manifest, data = clone(world)
+    monkeypatch.setenv("RELEASE_COMMIT", COMMIT)          # the release applies its newest rules, as the deploy's rule-rollout step does
+    run_rollout_and_backfill(url, monkeypatch, tmp_path)
+    if price:
+        priced(url, monkeypatch, facts)
+    return url, facts
+
+
+def active_activation(url, kind):
+    return scalar(url, "SELECT activation_id FROM catalog_rule_state WHERE kind = %s", kind)
+
+
+def activate_again(kind, user, version, digest=None, source="owner", commit=None):
+    from app.games.pokemon.prices.catalog_targets import record_activation
+    with connect() as conn, conn.transaction():
+        return record_activation(conn, kind, version, user, "https://example.org/rule", "Reviewed against the target", source=source,
+                                 release_commit=commit, digest=digest)
+
+
+def break_rollout(url, phase, activation):
+    """Writes the row the rollout code writes for an unfinished or a failed rollout of one activation; it must change one row."""
+    fields = "phase = 'failed', failed_phase = 'deliver', finished_at = NULL" if phase == "failed" else "phase = 'deliver', finished_at = NULL"
+    with psycopg.connect(url) as conn:
+        assert conn.execute(f"UPDATE catalog_rule_rollout SET {fields} WHERE activation_id = %s", (activation,)).rowcount == 1
+
+
+def case_passes(world, url, facts):
+    pass
+
+
+def case_older_rule(world, url, facts):
+    activate_again(MATCHING, facts["ash"], 1)
+
+
+def case_older_live_rule_is_still_the_newest(world, url, facts):
+    # the live registry holds one version, so reactivating it is the current state with a new activation: still ready
+    activate_again(LIVE, facts["ash"], 1)
+
+
+def case_digest_mismatch(world, url, facts):
+    from app.games.pokemon.prices.catalog_targets import REGISTRIES
+    activate_again(MATCHING, facts["ash"], max(REGISTRIES[MATCHING]), digest="0" * 64)
+
+
+def case_unfinished_rollout(world, url, facts):
+    break_rollout(url, "deliver", active_activation(url, MATCHING))
+
+
+def case_failed_rollout(world, url, facts):
+    break_rollout(url, "failed", active_activation(url, MATCHING))
+
+
+def case_failed_rollout_of_an_inactive_activation(world, url, facts):
+    from app.games.pokemon.prices.catalog_targets import REGISTRIES
+    old = active_activation(url, MATCHING)
+    activate_again(MATCHING, facts["ash"], max(REGISTRIES[MATCHING]))
+    assert active_activation(url, MATCHING) != old
+    break_rollout(url, "failed", old)
+
+
+def case_image_changed(world, url, facts):
+    from app.public_projection import public_record_store
+    from app.public_records import catalog_printing_key
+    store, ref = public_record_store(), scalar(url, "SELECT public_ref FROM catalog_printing WHERE id = %s", facts["printing"])
+    key = catalog_printing_key(ref)
+    current = store.read_records([key], deadline=time.monotonic() + 10).records[key]
+    assert current.value["image_url"] != "https://img.example/changed.png"
+    store.compare_and_swap({key: current.version}, {key: {**current.value, "image_url": "https://img.example/changed.png"}},
+                           deadline=time.monotonic() + 10)
+
+
+READY_CASES = {
+    "passes": (case_passes, 0, ""),
+    "an older matching rule": (case_older_rule, 1, "marketplace_matching rule is not at this release's newest version"),
+    "an unfinished rollout": (case_unfinished_rollout, 1, "rule rollouts not finished: 1"),
+    "a failed rollout": (case_failed_rollout, 1, "rule rollouts not finished: 1"),
+    "a failed rollout of an inactive activation": (case_failed_rollout_of_an_inactive_activation, 0, ""),
+    "a digest mismatch": (case_digest_mismatch, 1, "marketplace_matching rule's code digest differs"),
+    "a changed published image": (case_image_changed, 1, "published Printing images that differ from the rebuilt catalog: 1"),
+}
+
+
+@pytest.mark.parametrize("case", list(READY_CASES))
+def test_ready(world, monkeypatch, tmp_path, capsys, case):
+    url, facts = ready_world(world, monkeypatch, tmp_path)
+    change, status, sentence = READY_CASES[case]
+    change(world, url, facts)
+    capsys.readouterr()
+    assert sc.main(["ready"]) == status
+    seen = capsys.readouterr()
+    assert sentence in seen.err
+    for stream in (seen.out, seen.err):
+        assert "zqx" not in stream.lower() and "img.example" not in stream and "4242" not in stream, stream
+
+
+def test_ready_refuses_a_store_with_no_prices(world, monkeypatch, tmp_path, capsys):
+    url, facts = ready_world(world, monkeypatch, tmp_path, price=False)
+    capsys.readouterr()
+    assert sc.main(["ready"]) == 1
+    seen = capsys.readouterr()
+    assert "no Edition has a stored price" in seen.err and "zqx" not in (seen.out + seen.err).lower()
+
+
+def test_smoke_price(world, monkeypatch, tmp_path, capsys):
+    url, facts = ready_world(world, monkeypatch, tmp_path, price=False)
+    capsys.readouterr()
+    assert sc.main(["smoke-price"]) == 1
+    assert "no Edition has a stored price" in capsys.readouterr().err
+    priced(url, monkeypatch, facts)
+    assert sc.main(["smoke-price"]) == 0
+    # the price condition alone: a broken published image does not stop it
+    case_image_changed(world, url, facts)
+    assert sc.main(["smoke-price"]) == 0
+    assert sc.main(["smoke-price", "x"]) == 2
+    # a price that no longer reads back as available
+    execute(url, "UPDATE tcgplayer_price SET market_price = 0 WHERE product_id = 4242")
+    assert sc.main(["smoke-price"]) == 1

@@ -243,6 +243,38 @@ services:
     cap_drop:
       - ALL
 
+  # Dev only, run by `prizecheck-deploy.sh clone-import` (docs/deployment-dev.md). It connects as the import role to one candidate
+  # database and writes the candidate's own store; the artifact it reads is mounted read-only. Database network only (no fetch
+  # happens in it); nothing it prints reaches a container log (the script keeps it in a root-only file).
+  clone-import:
+    image: ${PRIZECHECK_REGISTRY:-ghcr.io/ry-cen}/prizecheck-api:${PRIZECHECK_IMAGE_TAG}
+    profiles: [import]
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    entrypoint: ["python"]
+    command: ["--version"]
+    labels:
+      prizecheck.job: clone-import
+    environment:
+      <<: *api-environment
+      DATABASE_URL: postgresql://prizecheck_import:${PRIZECHECK_IMPORT_PASSWORD:-}@db:5432/${PRIZECHECK_DB:-prizecheck}
+      # The fixup step names the owner's account from this.
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      STAGING_CLONE_PREFLIGHT: import
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ${PRIZECHECK_DATA_DIR}/art:/var/lib/prizecheck/art
+      - ${PRIZECHECK_DATA_DIR}/${PRIZECHECK_PUBLIC_DIR:-public}:/var/lib/prizecheck/public
+      - ${PRIZECHECK_DATA_DIR}/clone-import-tmp:/var/tmp/clone-import:ro
+    networks: [backend]
+    logging:
+      driver: none
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
 networks:
   # PostgreSQL and the API's private listener: no route outside the host.
   backend:

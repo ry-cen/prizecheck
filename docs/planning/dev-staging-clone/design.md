@@ -118,7 +118,7 @@ Raw `docker` commands bypass this; the guide says so.
    on the success path and in the exit cleanup together; no call gets more time than is left, and the unit's `TimeoutStopSec`
    allows for it. A session still there, or a spent budget, fails the run (a session count is the only thing the message
    says); the credential still expires on its own at `VALID UNTIL`. A cleanup removes the partial file before any Docker call and
-   empties the scratch directory last, and ignores a second signal while it closes. The script
+   empties the scratch directory last. A TERM, INT or HUP that arrives while it closes is recorded rather than acted on, so the close runs to the end; the run then publishes nothing and exits 143. The script
    turns auto-export off first and refuses `set -a`/`allexport`, so the password reaches only the container. It checks the
    export directory and every directory above it (root-owned, not group- or other-writable, no symlink) in `setup`, before
    the run, and again before publishing.
@@ -676,6 +676,27 @@ npm run check && npm run guardrails
 Stop and report if: a listed column or table differs from the live schema, a transform cannot be made idempotent, a
 foreign-key cycle has no deferrable edge, real production-shaped fixtures break an audit rule that a trigger allows, or a
 step needs a file outside the four.
+
+## Slice 4 decisions
+
+These were settled while slice 4 was planned and built. They override earlier text in this document where the two differ.
+
+- **Import service.** Compose gains a `clone-import` service in the `import` profile. It connects with the import role's URL, has no egress and uses `logging: none`, and mounts the artifact scratch read-only. It also gets `OWNER_EMAIL`, because the fixup step names the owner's account from it.
+- **Import role.** `clone-import` creates `prizecheck_import` and sets its role defaults on every build; `setup` does not, matching the export role. The role can log in only during a build, with a password made for that run.
+- **Autovacuum.** The load turns autovacuum off for each candidate table, toast tables included, inside its own transaction, and the switch turns it back on. Tables that `migrate.py` creates later are not covered, because their rows come from rows the audit has already passed.
+- **Failed builds.** A failed build drops its candidate at once. Its output file, `state/clone-import.out` (root-only), and the artifact stay until the next clone command, which removes them first.
+- **Anti-wraparound.** The remaining anti-wraparound autovacuum path is accepted. Running the audit inside the load's transaction would close it; that is a slice 1 change, left for later.
+- **Pull settings.** The dev env file gains `STAGING_PULL_DEST`, `STAGING_PULL_KEY` and `STAGING_PULL_KNOWN_HOSTS`. They are refused on production and required on dev when `STAGING_CLONE=on`.
+- **Switch deadline.** The switch's five-minute limit is enforced as a timeout on each call, not by a watchdog.
+- **Smoke check.** The candidate smoke check covers the API mount and auth's database URL as well as health.
+- **Status.** `clone-status` reads its state from `state/clone-last`. It warns when the active clone is older than 36 hours.
+- **Readiness.** `ready` imports the app lazily.
+- **Strict backfill.** `scripts/backfill_public_catalog.py --strict` fails the build on any conflict or pending row. The default behaviour is unchanged.
+- **Deploy timeout.** A deploy waits up to seven minutes for a running switch, so the dev deploy job's timeout goes from 30 to 35 minutes.
+- **Backups.** Backups and pre-deploy dumps skip clones, and dumps older than 14 days are pruned.
+- **Daemon-restart test.** The kill test across a Docker daemon restart is opt-in locally. If it can't run, it becomes a pilot step on the dev host before the timers are enabled.
+- **Locks.** The lock order is clone.lock, then deploy.lock, then dataset.lock. A build holds only clone.lock, so a deploy can run during a build, and the switch then refuses. Child processes close all three lock descriptors.
+- **Dropping datasets.** `base` is never dropped. A candidate is dropped only when no pointer references it, or when it never became active.
 
 ## Threats
 
