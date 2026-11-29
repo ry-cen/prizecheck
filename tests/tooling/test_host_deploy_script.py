@@ -4,6 +4,7 @@ NODE_ENV=production, or what would expose the web port; a dev file keeps passing
 and a stable substring of the message (which names a key, never a value)."""
 import hashlib
 import signal
+import socket
 import shlex
 import re
 import json
@@ -12,6 +13,7 @@ import os
 import shutil
 import subprocess
 import stat
+import uuid
 import sys
 import tempfile
 import time
@@ -20,17 +22,90 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'deploy/host/prizecheck-deploy.sh'
 UNITS = ('prizecheck-catalog-refresh.service', 'prizecheck-catalog-refresh.timer', 'prizecheck-backup.service',
-         'prizecheck-backup.timer')
+         'prizecheck-backup.timer', 'prizecheck-clone-export.service', 'prizecheck-clone-export.timer',
+         'prizecheck-clone-import.service', 'prizecheck-clone-import.timer', 'prizecheck-clone-prune.service',
+         'prizecheck-clone-prune.timer')
+TIMERS = tuple(unit for unit in UNITS if unit.endswith('.timer'))
+REFRESH_BACKUP = ('prizecheck-catalog-refresh.timer', 'prizecheck-backup.timer')
+EXPORT_TIMER, IMPORT_TIMER, PRUNE_TIMER = ('prizecheck-clone-export.timer', 'prizecheck-clone-import.timer', 'prizecheck-clone-prune.timer')
+
+
+# The export path and the pull helper trust only root; a test copy of either script trusts the user running the tests as well (one
+# marked line is rewritten, so nothing about a real host changes). The fixtures must sit where every ancestor is the user's or
+# root's, not group/other-writable and not a symlink, so they cannot live under /tmp (which is where the hosted gate copies the
+# checkout).
+TEST_UID = os.getuid()
+
+
+def chain_is_trusted(path):
+    path = Path(path)
+    for part in (path, *path.parents):
+        if part.is_symlink():
+            return False
+        info = part.stat()
+        if info.st_uid not in (0, TEST_UID) or info.st_mode & 0o022:
+            return False
+    return True
+
+
+_TRUSTED_BASE = []
+
+
+def trusted_base():
+    """A directory whose whole ancestor chain is trusted for this user, or None."""
+    if not _TRUSTED_BASE:
+        found = None
+        for candidate in (Path.home(), ROOT, Path(tempfile.gettempdir())):
+            candidate = Path(os.path.realpath(candidate))
+            if chain_is_trusted(candidate) and os.access(candidate, os.W_OK):
+                found = candidate
+                break
+        _TRUSTED_BASE.append(found)
+    return _TRUSTED_BASE[0]
+
+
+def require_trusted_base(case):
+    base = trusted_base()
+    if base is None:
+        reason = 'no directory with a trusted ancestor chain for this user (not under /tmp, no group/other-writable ancestor)'
+        if os.environ.get('PRIZECHECK_REQUIRE_TEST_DATABASE'):
+            case.fail(reason)
+        case.skipTest(reason)
+    return base
+
+
+def trusted_copy(text, uids=None):
+    """The script text with its one trusted-uid line widened to the test user (or to `uids`)."""
+    wanted = uids if uids is not None else f'0 {TEST_UID}'
+    out = text.replace('EXPORT_TRUSTED_UIDS="0"', f'EXPORT_TRUSTED_UIDS="{wanted}"').replace('\nTRUSTED_UIDS="0"', f'\nTRUSTED_UIDS="{wanted}"')
+    assert uids == '0' or out != text
+    return out
+
+
+def timer_calls(selected):
+    """What setup asks systemd for, in HOST_TIMERS order: enable the selected timers, disable the rest."""
+    return [('enable --now ' if timer in selected else 'disable --now ') + timer for timer in TIMERS]
+def mark_timers_enabled(state, timers=(TIMERS[0], TIMERS[1])):
+    """The state a fake systemctl keeps once setup has enabled these timers (default: refresh and backup)."""
+    state = Path(state)
+    state.write_text('')
+    for timer in timers:
+        Path(f'{state}.{timer}').write_text('')
+
+
 # A `systemctl` that logs its arguments (printf, never echo: dash's echo eats -n) and keeps "enabled" in a state file.
 FAKE_SYSTEMCTL = '''#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE_SYSTEMCTL_LOG"
+for last; do :; done
 case "$1" in
+  disable) rm -f "$FAKE_SYSTEMCTL_STATE.$last" ;;
   enable)
     : > "$FAKE_SYSTEMCTL_STATE"
+    : > "$FAKE_SYSTEMCTL_STATE.$last"
     # Whether the old cron file still exists the moment each timer is enabled.
     if [ -e "$PRIZECHECK_CRON_BACKUP_FILE" ]; then cron=present; else cron=absent; fi
     printf '%s\n' "$* cron-$cron" >> "$FAKE_SYSTEMCTL_LOG.cron" ;;
-  is-enabled) [ -e "$FAKE_SYSTEMCTL_STATE" ]; exit $? ;;
+  is-enabled) [ -e "$FAKE_SYSTEMCTL_STATE" ] && [ -e "$FAKE_SYSTEMCTL_STATE.$last" ]; exit $? ;;
 esac
 exit 0
 '''
@@ -114,6 +189,26 @@ def render_model(args, env):
         services['scanner-index'] = {'environment': {'DATABASE_URL': url}}
         services['tools'] = {'environment': {'DATABASE_URL': url}, 'volumes': [bind(data + '/art', '/var/lib/prizecheck/art'),
                                                                                bind(data + '/' + public, '/var/lib/prizecheck/public')]}
+    if 'export' in profiles:
+        break_ = env.get('FAKE_EXPORT_MODEL_BREAK', '')
+        export = {'read_only': True, 'logging': {'driver': 'none'}, 'networks': {'backend': None},
+                  'environment': {'DATABASE_URL': 'postgresql://prizecheck_export:' + env.get('PRIZECHECK_EXPORT_PASSWORD', '') + '@db:5432/prizecheck',
+                                  'RELEASE_COMMIT': env.get('PRIZECHECK_IMAGE_TAG', ''), 'TMPDIR': '/var/tmp/clone-export',
+                                  'PYTHONDONTWRITEBYTECODE': '1'},
+                  'volumes': [bind(data + '/clone-export-tmp', '/var/tmp/clone-export')], 'cap_drop': ['ALL'],
+                  'security_opt': ['no-new-privileges:true'], 'entrypoint': ['python'],
+                  'command': ['/app/scripts/staging_clone.py', 'export'], 'labels': {'prizecheck.job': 'clone-export'}}
+        if break_ == 'volume': export['volumes'].append(bind('/srv/extra', '/extra'))
+        if break_ == 'store': export['volumes'].append(bind(data + '/art', '/var/lib/prizecheck/art'))
+        if break_ == 'envkey': export['environment']['INTERNAL_AUTH_SECRET'] = 'x'
+        if break_ == 'network': export['networks']['egress'] = None
+        if break_ == 'logging': export['logging'] = {'driver': 'json-file'}
+        if break_ == 'readonly': export['read_only'] = False
+        if break_ == 'port': export['ports'] = [{'target': 80, 'published': '80'}]
+        if break_ == 'database': export['environment']['DATABASE_URL'] = 'postgresql://prizecheck_export:@db:5432/other'
+        if break_ == 'capdrop': export['cap_drop'] = []
+        if break_ == 'tag': export['environment']['RELEASE_COMMIT'] = 'other'
+        services['clone-export'] = export
     for dropped in filter(None, env.get('FAKE_RENDER_DROP', '').split(',')):
         services.pop(dropped, None)
     if env.get('FAKE_RENDER_TMPFS'):
@@ -147,6 +242,8 @@ if 'ps' in args and 'label=prizecheck.job=catalog-refresh' in args:
     sys.exit(0)
 if 'ps' in args and '-q' in args:
     print('container'); sys.exit(0)
+if 'exec' in args and 'psql' in args:  # the export fence: no export role exists
+    sys.stdin.read(); print(0); sys.exit(0)
 if 'exec' in args and 'printenv' in args:
     print(os.environ.get('FAKE_AUTH_MODE', '')); sys.exit(0)
 if 'exec' in args and 'web' in args:
@@ -321,7 +418,7 @@ sys.exit(subprocess.call(args) if args else 0)
 # succeeds, nothing stops), FAKE_VANISH (a container id removed when stopped), FAKE_INSPECT_FAIL and FAKE_UP_FAIL_TAG (`up` of
 # that release fails).
 FAKE_DATASET_DOCKER = r"""#!PYTHON
-import hashlib, json, os, sys
+import glob, hashlib, json, os, sys
 #RENDER
 args = sys.argv[1:]
 env = os.environ
@@ -345,7 +442,97 @@ with open(env['FAKE_LOG'], 'a') as log:
                           'envfile_sha': envfile_sha, 'files': [args[i + 1] for i, a in enumerate(args) if a == '-f'],
                           'project_directory': args[args.index('--project-directory') + 1] if '--project-directory' in args else None,
                           'canaries': {k: v for k, v in env.items() if v == 'canary'},
+                          'export_password': env.get('PRIZECHECK_EXPORT_PASSWORD'),
+                          'secret_var': env.get('EXPORT_RUN_SECRET'),
+                          'partials': len(glob.glob(env['FAKE_PARTIAL_DIR'] + '/*.partial')) if env.get('FAKE_PARTIAL_DIR') else None,
                           'docker_config': env.get('DOCKER_CONFIG')}) + '\n')
+def db_state():
+    if env.get('FAKE_DB') and os.path.exists(env['FAKE_DB']):
+        return json.load(open(env['FAKE_DB']))
+    return {'role': None, 'sessions': 0}
+def db_save(db):
+    json.dump(db, open(env['FAKE_DB'] + '.tmp', 'w'))
+    os.replace(env['FAKE_DB'] + '.tmp', env['FAKE_DB'])
+if sub == 'exec' and 'psql' in args:
+    # The export fence and the export role: {"role": null | {login, bad, password}, "sessions", "stuck", "fail_on", "inject_session",
+    # "attempt"}; every statement is appended to $FAKE_SQL_LOG. With FAKE_PSQL_URL it goes to a real server instead.
+    import re
+    sql = sys.stdin.read()
+    def clock_now():
+        return int(open(env['FAKE_CLOCK']).read().split()[0]) if env.get('FAKE_CLOCK') else 0
+    def clock_add(n):
+        if env.get('FAKE_CLOCK'):
+            moved = clock_now() + n
+            open(env['FAKE_CLOCK'], 'w').write('%d 0\n' % moved)
+    limit = int(''.join(c for c in env.get('FAKE_CALL_LIMIT', '') if c.isdigit()) or 0)
+    with open(env['FAKE_SQL_LOG'], 'a') as f:
+        f.write(json.dumps({'sql': sql, 'clock': clock_now(), 'limit': limit}) + '\n')
+    if env.get('FAKE_PSQL_URL'):
+        import subprocess
+        r = subprocess.run(['psql', env['FAKE_PSQL_URL'], '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1'], input=sql, text=True, capture_output=True)
+        sys.stdout.write(r.stdout); sys.stderr.write(r.stderr); sys.exit(r.returncode)
+    db = db_state()
+    role = db.get('role')
+    # "slow": every call takes that many seconds on the fake clock; one that outlasts its timeout is killed (status 124, no effect)
+    # after the timeout plus at most the kill-after delay.
+    if env.get('FAKE_REVOKE_HOLD') and 'NOLOGIN PASSWORD NULL VALID UNTIL' in sql and not os.path.exists(env['FAKE_REVOKE_HOLD'] + '.started'):
+        import time  # the first revoke is held until the test releases it (signals sent meanwhile must not end it)
+        open(env['FAKE_REVOKE_HOLD'] + '.started', 'w').close()
+        for _ in range(1200):
+            if os.path.exists(env['FAKE_REVOKE_HOLD'] + '.release'):
+                break
+            time.sleep(0.05)
+    slow = db.get('slow', 0)
+    if slow:
+        if limit and slow > limit:
+            clock_add(min(slow, limit + 10)); sys.exit(124)
+        clock_add(slow)
+    if db.get('fail_on') and db['fail_on'] in sql:
+        sys.stderr.write('ERROR: injected failure\n'); sys.exit(1)
+    if 'CREATE ROLE' in sql:
+        if role is None:
+            role = db['role'] = {'login': False, 'bad': False, 'password': None}
+        print(1 if role['bad'] else 0)
+    elif 'FROM pg_authid' in sql:
+        print(1 if role is None or (not role['login'] and role['password'] is None and role.get('expired')) else 0)
+    elif 'PASSWORD NULL' in sql:
+        if role is None and 'DO ' not in sql:
+            sys.stderr.write('ERROR: role does not exist\n'); sys.exit(1)
+        if role is not None and not db.get('revoke_noop'):  # revoke_noop: statements that succeed and change nothing
+            role['login'] = False; role['password'] = None; role['expired'] = "'-infinity'" in sql
+    elif 'LOGIN CONNECTION LIMIT' in sql:
+        if role is None:
+            sys.stderr.write('ERROR: role does not exist\n'); sys.exit(1)
+        role['login'] = True; role['password'] = re.search(r"PASSWORD '(SCRAM-SHA-256\$[^']+)'", sql).group(1)
+        role['valid_until'] = re.search(r"VALID UNTIL '([^']+)'", sql).group(1); role['expired'] = False
+    elif 'NOLOGIN' in sql and 'ALTER ROLE' in sql:
+        if role is None:
+            sys.stderr.write('ERROR: role does not exist\n'); sys.exit(1)
+        role['login'] = False
+        if db.get('inject_session'):
+            db['sessions'] += 1  # a backend that authenticated just before the commit
+    elif 'pg_terminate_backend' in sql:
+        if db.get('attempt'):
+            accepted = bool(role and role['login'])
+            db['attempt_result'] = 'accepted' if accepted else 'refused'
+            if accepted:
+                db['sessions'] += 1
+        if db.get('term_fail'):
+            sys.stderr.write('ERROR: termination failed\n'); sys.exit(1)
+        n = db['sessions']
+        if db.get('linger'):
+            db['linger'] -= 1  # this request leaves the sessions where they are
+        elif not db.get('stuck'):
+            db['sessions'] = 0
+        print(n)
+    elif 'rolcanlogin' in sql:
+        print('t' if role and role['login'] else 'f')
+    elif 'FROM pg_stat_activity' in sql:
+        print(db['sessions'])
+    elif 'FROM pg_roles WHERE rolname' in sql:
+        print(0 if role is None else 1)
+    db_save(db)
+    sys.exit(0)
 # A call is held (until a signal ends it) the first time FAKE_BLOCK_AT's subcommand runs.
 if env.get('FAKE_BLOCK_AT') == sub and not os.path.exists(env['FAKE_LOG'] + '.blocked'):
     open(env['FAKE_LOG'] + '.blocked', 'w').close()
@@ -380,7 +567,83 @@ if sub == 'run' and env.get('FAKE_RUN_HOLD'):  # a container that runs until the
 state = json.load(open(env['FAKE_STATE']))
 containers = state['containers']
 def save():
-    json.dump(state, open(env['FAKE_STATE'], 'w'))
+    json.dump(state, open(env['FAKE_STATE'] + '.tmp', 'w'))
+    os.replace(env['FAKE_STATE'] + '.tmp', env['FAKE_STATE'])
+if args[0] == 'ps' and '-q' in args and any(a.startswith('label=prizecheck.job=') for a in args):
+    if env.get('FAKE_LABEL_LIST_FAIL'):
+        sys.exit(1)
+    job = [a for a in args if a.startswith('label=prizecheck.job=')][0].split('=', 2)[2]
+    wanted = [a for a in args if a.startswith('label=com.docker.compose.project=')][0].split('=', 2)[2]
+    for cid, c in containers.items():
+        if c.get('job') == job and c['running'] and c['project'] == wanted:
+            print(cid)
+    sys.exit(0)
+if sub == 'run' and 'grants' in rest and env.get('FAKE_GRANTS_REAL'):  # the real policy grants, applied to the server FAKE_PSQL_URL names
+    import subprocess, tempfile
+    scratch = tempfile.mkdtemp()
+    real = dict(os.environ, DATABASE_URL=env['FAKE_PSQL_URL'], INTERNAL_AUTH_SECRET='x' * 64, PUBLIC_PROJECTION_DIR=scratch,
+                CATALOG_PROCESS_FIXTURE_DIR=scratch, MAIL_FILE=scratch + '/mail', PYTHONPATH=env['FAKE_GRANTS_REAL'] + '/api:' + env['FAKE_GRANTS_REAL'] + '/scripts')
+    r = subprocess.run([sys.executable, env['FAKE_GRANTS_REAL'] + '/scripts/staging_clone.py', 'grants'], cwd=env['FAKE_GRANTS_REAL'] + '/api',
+                       env=real, capture_output=True, text=True)
+    sys.stderr.write(r.stderr); sys.exit(r.returncode)
+if sub == 'run' and 'grants' in rest and env.get('FAKE_GRANTS_HOLD'):  # the export's grants call, held until the test says so
+    import time
+    open(env['FAKE_GRANTS_HOLD'] + '.started', 'w').close()
+    for _ in range(1200):
+        if os.path.exists(env['FAKE_GRANTS_HOLD'] + '.release'):
+            break
+        time.sleep(0.05)
+if sub == 'run' and 'clone-export' in rest:
+    # The export container: FAKE_EXPORT is ok, fail (the same bytes, status 1), noopen (refused before the snapshot), badhead
+    # (status 0, wrong first bytes) or block (a snapshot opens, then it runs until FAKE_RELEASE exists or it is stopped).
+    import time
+    mode = env.get('FAKE_EXPORT', 'ok')
+    me = 'exp-' + str(os.getpid())
+    containers[me] = {'service': 'clone-export', 'project': project, 'oneoff': True, 'running': True, 'job': 'clone-export'}
+    save()
+    def finish(code):
+        current = json.load(open(env['FAKE_STATE']))
+        if me in current['containers']:
+            current['containers'][me]['running'] = False
+            json.dump(current, open(env['FAKE_STATE'] + '.tmp', 'w'))
+            os.replace(env['FAKE_STATE'] + '.tmp', env['FAKE_STATE'])
+        sys.exit(code)
+    def stopped():
+        return not json.load(open(env['FAKE_STATE']))['containers'].get(me, {}).get('running')
+    db = db_state()
+    role = db.get('role')
+    password = env.get('PRIZECHECK_EXPORT_PASSWORD', '')
+    def scram_ok(secret, verifier):
+        import base64, hmac
+        head, stored = verifier.split('$', 2)[1:]
+        iters, salt = head.split(':'); key = stored.split(':')[0]
+        salted = hashlib.pbkdf2_hmac('sha256', secret.encode(), base64.b64decode(salt), int(iters))
+        ckey = hmac.new(salted, b'Client Key', hashlib.sha256).digest()
+        return base64.b64encode(hashlib.sha256(ckey).digest()).decode() == key
+    if not (role and role['login'] and password and role['password'] and scram_ok(password, role['password'])):
+        sys.stderr.write('database error: password authentication failed\n'); finish(1)
+    if mode == 'noopen':
+        sys.stderr.write('refused: x\n'); finish(1)
+    if env.get('FAKE_EXPORT_NOISE'):
+        sys.stderr.write('Container one Created\nContainer one Started\n')
+    if env.get('FAKE_CHMOD_ANCESTOR'):  # a directory above the export directory becomes writable while the export runs
+        os.chmod(env['FAKE_CHMOD_ANCESTOR'], 0o775)
+    gate = env.get('FAKE_EXPORT_OPEN_GATE')
+    for _ in range(1200 if gate else 0):
+        if os.path.exists(gate) or stopped():
+            break
+        time.sleep(0.05)
+    sys.stderr.write('snapshot open\n'); sys.stderr.flush()
+    if mode == 'block':
+        for _ in range(1200):
+            if os.path.exists(env.get('FAKE_RELEASE', '/nonexistent')) or stopped():
+                break
+            time.sleep(0.05)
+        finish(143)
+    sys.stdout.buffer.write((b'badhead' if mode == 'badhead' else b'manifest.json') + b'\0' * 100 + b'ARTIFACT-BYTES-7f3c')
+    sys.stdout.buffer.flush()
+    sys.stderr.write('exported holding: 3 rows\n'); sys.stderr.flush()
+    finish(1 if mode == 'fail' else 0)
 if args[0] == 'ps':
     if '--format' not in args:
         sys.exit(0)
@@ -423,7 +686,9 @@ if sub == 'up':
             containers.setdefault('up-' + service, {'service': service, 'project': 'prizecheck-dev', 'oneoff': False})['running'] = True
     save(); sys.exit(0)
 if sub == 'ps':
-    print('container'); sys.exit(0)
+    if not env.get('FAKE_NO_DB'):
+        print('container')
+    sys.exit(0)
 if sub == 'exec':
     if 'pg_dump' in args:
         sys.stdout.write('DUMP')
@@ -446,6 +711,7 @@ esac
 # Records what it was asked to sync, and whether the pointer and its temporary file existed at that moment.
 # An `mv` that first makes a directory at its destination when FAKE_MV_MKDIR is set (a directory that appears between two checks).
 FAKE_MV = '''#!/bin/sh
+if [ -n "$FAKE_MV_LOG" ]; then printf '%s closed=%s\\n' "$*" "$(grep -c 'NOLOGIN PASSWORD NULL' "$FAKE_SQL_LOG" 2>/dev/null)" >> "$FAKE_MV_LOG"; fi
 if [ -n "$FAKE_MV_MKDIR" ]; then for last; do :; done; mkdir -p "$last"; fi
 exec REALMV "$@"
 '''
@@ -478,13 +744,13 @@ def without(lines, *keys):
 
 class HostDeployScriptTest(unittest.TestCase):
     def make_home(self, lines, mode=0o600):
-        scratch = tempfile.TemporaryDirectory()
+        scratch = tempfile.TemporaryDirectory(dir=require_trusted_base(self))
         self.addCleanup(scratch.cleanup)
-        home = Path(scratch.name)
+        home = Path(os.path.realpath(scratch.name))
         (home / 'bin').mkdir()
         for name in ('compose.deploy.yml', 'compose.prod.yml'):
             (home / name).write_bytes((ROOT / name).read_bytes())
-        (home / 'bin/prizecheck-deploy.sh').write_bytes(SCRIPT.read_bytes())
+        (home / 'bin/prizecheck-deploy.sh').write_text(trusted_copy(SCRIPT.read_text()))
         for unit in UNITS:
             (home / 'bin' / unit).write_bytes((ROOT / 'deploy/host' / unit).read_bytes())
         for sub in ('postgres', 'public', 'mail', 'art'):
@@ -1111,7 +1377,7 @@ class HostDeployScriptTest(unittest.TestCase):
         self.assertIn('Configuration OK (dev)', output)
 
     def test_the_bundle_digest_covers_the_overlay_only_in_production(self):
-        script = SCRIPT.read_bytes()
+        script = trusted_copy(SCRIPT.read_text()).encode()  # the copy each test home runs
         deploy = (ROOT / 'compose.deploy.yml').read_bytes()
         overlay = (ROOT / 'compose.prod.yml').read_bytes()
         dev = self.run_script(self.make_home(DEV), 'bundle-digest')
@@ -1172,8 +1438,7 @@ class HostDeployScriptTest(unittest.TestCase):
                              (ROOT / f'deploy/host/prizecheck-{name}.timer').read_text())
         for unit in UNITS:
             self.assertEqual((home / 'units' / unit).stat().st_mode & 0o777, 0o644)
-        self.assertEqual(self.systemctl_calls(), ['daemon-reload', 'enable --now prizecheck-catalog-refresh.timer',
-                                                  'enable --now prizecheck-backup.timer'])
+        self.assertEqual(self.systemctl_calls(), ['daemon-reload', *timer_calls(REFRESH_BACKUP)])
         self.assertIn('Installed', result.stdout)
         # Setup alone is a complete check of the result.
         result = self.run_script(home, 'check-config', **env)
@@ -1194,8 +1459,7 @@ class HostDeployScriptTest(unittest.TestCase):
         result = self.run_script(home, 'setup', **env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('# changed', (home / 'units/prizecheck-backup.timer').read_text())
-        self.assertEqual(self.systemctl_calls(), ['daemon-reload', 'enable --now prizecheck-catalog-refresh.timer',
-                                                  'enable --now prizecheck-backup.timer'])
+        self.assertEqual(self.systemctl_calls(), ['daemon-reload', *timer_calls(REFRESH_BACKUP)])
         for unit in UNITS:
             if unit != 'prizecheck-backup.timer':
                 self.assertEqual(stamps[unit], (home / 'units' / unit).stat().st_mtime_ns, unit)
@@ -1256,6 +1520,32 @@ class HostDeployScriptTest(unittest.TestCase):
             self.assertIn(f'Missing {(home / "bin").resolve() / missing}', result.stdout + result.stderr)
             self.assertIn('with the other host files', result.stdout + result.stderr)
             self.assertEqual(self.systemctl_calls(), [])
+
+    def test_setup_refuses_a_directory_or_symlink_where_a_unit_goes(self):
+        # mv would move the unit INTO a directory, or write through a symlink: setup refuses, and touches nothing there.
+        for kind in ('directory', 'symlink'):
+            for unit in ('prizecheck-clone-export.service', 'prizecheck-catalog-refresh.timer'):
+                home = self.make_home(PROD)
+                env = self.systemd_env(home)
+                units = home / 'units'
+                units.mkdir()
+                dest = units / unit
+                outside = home / 'outside.txt'
+                outside.write_text('untouched\n')
+                if kind == 'directory':
+                    dest.mkdir()
+                    (dest / 'keep').write_text('keep\n')
+                else:
+                    dest.symlink_to(outside)
+                result = self.run_script(home, 'setup', **env)
+                self.assertNotEqual(result.returncode, 0, (kind, unit, result.stdout))
+                self.assertIn('is a directory or a symlink', result.stdout + result.stderr)
+                if kind == 'directory':
+                    self.assertEqual(sorted(p.name for p in dest.iterdir()), ['keep'])
+                else:
+                    self.assertTrue(dest.is_symlink())
+                    self.assertEqual(outside.read_text(), 'untouched\n')
+                self.assertEqual(self.systemctl_calls(), [])
 
     def test_setup_skips_the_timer_without_systemd(self):
         home = self.make_home(PROD)
@@ -1652,7 +1942,7 @@ class HostDeployScriptTest(unittest.TestCase):
         self.assertIn('ok       Docker is installed', output)
         self.assertIn('ok       Docker Compose v2', output)
         self.assertIn('ok       The env file and host files pass check-config', output)
-        self.assertIn('ok       The catalog refresh and backup timers are installed and enabled', output)
+        self.assertIn('ok       Host units installed and current; timers enabled: catalog refresh, backup', output)
         self.assertIn('This host is ready for the first deploy (docs/deployment-oracle.md, "Perform the first release")', output)
         self.assertNotIn('missing', output)
         # Detection that can be wrong only warns: no tailscale, Caddy or iptables here.
@@ -1770,11 +2060,43 @@ class HostDeployScriptTest(unittest.TestCase):
         code, output = self.host(home, 'setup', **env)
         self.assertEqual(code, 0, output)
         script = (home / 'bin/prizecheck-deploy.sh').resolve()
-        self.assertIn(f"warning  No systemd on this host: the two jobs need User Scripts entries", output)
-        self.assertIn(f"next: daily catalog refresh, schedule '0 4 * * *': bash {script} catalog-refresh", output)
-        self.assertIn(f"next: nightly backup, schedule '17 3 * * *': bash {script} backup", output)
+        self.assertIn("warning  No systemd on this host: these jobs need User Scripts entries", output)
+        self.assertIn(f"next: daily catalog refresh, schedule '0 4 * * *':  bash {script} catalog-refresh", output)
+        self.assertIn(f"next: nightly backup, schedule '17 3 * * *':        bash {script} backup", output)
         self.assertFalse((home / 'units').exists())
         self.assertIn('ready for the first deploy', output)
+
+    def test_readiness_names_the_selected_timers(self):
+        for lines, base, labels in ((['STAGING_EXPORT=on', 'STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_AT=03:25'], PROD, 'catalog refresh, backup, clone export'),
+                                    (['STAGING_CLONE=on'], DEV, 'clone prune'),
+                                    (['STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'], DEV, 'clone prune, clone import'),
+                                    ([], DEV, 'catalog refresh, backup')):
+            home = self.rows_home([*base, *lines])
+            env = self.row_env(home)
+            code, output = self.host(home, 'setup', **env)
+            self.assertEqual(code, 0, (lines, output))
+            code, output = self.host(home, 'readiness', **env)
+            self.assertEqual(code, 0, (lines, output))
+            self.assertIn(f'ok       Host units installed and current; timers enabled: {labels}', output)
+        # Without systemd the report carries the very entries setup logs, one per selected timer.
+        home = self.rows_home([*DEV, 'STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'])
+        env = self.host_env(home, systemd=False, shims={'stat': self.EXPORT_STAT.replace('REALSTAT', shutil.which('stat'))})
+        code, setup_output = self.host(home, 'setup', **env)
+        self.assertEqual(code, 0, setup_output)
+        logged = re.findall(r'^\S+Z   (\S.*)$', setup_output, re.M)
+        code, report = self.host(home, 'readiness', **env)
+        self.assertEqual(code, 0, report)
+        reported = re.findall(r'^         next: (\S.*)$', report, re.M)
+        self.assertEqual(len(logged), 2, setup_output)
+        self.assertEqual(reported[:2], logged)   # the report's other warnings (the network ones) follow
+        self.assertIn('clone prune', reported[0])
+        self.assertIn('clone import', reported[1])
+        self.assertNotIn('catalog-refresh', report)
+        # A setting the timers cannot be chosen from is a missing item, not a guess.
+        (home / 'prizecheck.env').write_text((home / 'prizecheck.env').read_text() + 'STAGING_CLONE_TIMER=maybe\n')
+        code, report = self.host(home, 'readiness', **env)
+        self.assertEqual(code, 1, report)
+        self.assertIn('Timers: STAGING_CLONE_TIMER must be on or off', report)
 
     def test_readiness_network_checks_only_warn(self):
         home, env = self.ready_home()
@@ -1783,7 +2105,7 @@ class HostDeployScriptTest(unittest.TestCase):
         shims = {'tailscale': '#!/bin/sh\nexit 0\n', 'iptables': f"#!/bin/sh\nprintf '%s' '{accept}'\n"}
         env = self.host_env(home, shims=shims)
         env['FAKE_SYSTEMCTL_STATE'] = str(home / 'enabled')
-        (home / 'enabled').write_text('')
+        mark_timers_enabled(home / 'enabled')
         code, output = self.host(home, 'readiness', **env)
         self.assertEqual(code, 0, output)
         self.assertIn('ok       Tailscale is up', output)
@@ -1941,7 +2263,8 @@ class HostDeployScriptTest(unittest.TestCase):
         self.sync_log = bin_dir / 'sync.log'
         self.state_file = bin_dir / 'containers.json'
         self.state_file.write_text(json.dumps({'containers': containers or {}}))
-        return {**env, 'FAKE_TAR_LOG': str(bin_dir / 'tar.log'), 'FAKE_STATE': str(self.state_file), 'FAKE_FLOCK_LOG': str(self.flock_log),
+        return {'FAKE_SQL_LOG': str(bin_dir / 'sql.log'), 'FAKE_DB': str(bin_dir / 'db.json'),
+                **env, 'FAKE_TAR_LOG': str(bin_dir / 'tar.log'), 'FAKE_STATE': str(self.state_file), 'FAKE_FLOCK_LOG': str(self.flock_log),
                 'FAKE_SYNC_LOG': str(self.sync_log), 'PRIZECHECK_SYSTEMD_RUN_DIR': str(home / 'no-systemd')}
 
     @staticmethod
@@ -2982,6 +3305,1473 @@ class HostDeployScriptTest(unittest.TestCase):
             self.assertIn('SCANNER_INDEX_CONTACT', output)
         code, output = self.ds_run(self.ds_home([*PROD, 'DISCORD_NOTE=x # costs $5', 'GOOGLE_NOTE=a$$b']), 'check-config')
         self.assertEqual(code, 0, output)
+
+    # ---- clone-export (slice 3) -------------------------------------------------------------------------------------------------
+    # With FAKE_CLOCK naming a file (`<seconds> 0`, the script's EXPORT_CLOCK), a sleep advances that clock by its whole seconds.
+    EXPORT_SLEEP = '''#!/bin/sh
+if [ -n "${FAKE_CLOCK:-}" ]; then
+  read now rest < "$FAKE_CLOCK"; n="${1%%.*}"; [ -n "$n" ] || n=0
+  printf '%s 0\\n' $((now + n)) > "$FAKE_CLOCK"
+fi
+exec REALSLEEP 0.03
+'''
+    # `timeout [--kill-after=K] SECONDS cmd...`: runs cmd at once, with FAKE_CALL_LIMIT=SECONDS, and appends `SECONDS K CLOCK` to
+    # FAKE_TIMEOUT_LOG (the clock is 0 without FAKE_CLOCK).
+    EXPORT_TIMEOUT = '''#!/bin/sh
+kill=0
+while [ "${1#--}" != "$1" ]; do case "$1" in --kill-after=*) kill="${1#--kill-after=}"; kill="${kill%s}";; esac; shift; done
+secs="$1"; shift
+if [ -n "${FAKE_TIMEOUT_LOG:-}" ]; then
+  now=0; if [ -n "${FAKE_CLOCK:-}" ]; then read now rest < "$FAKE_CLOCK"; fi
+  printf '%s %s %s\\n' "$secs" "$kill" "$now" >> "$FAKE_TIMEOUT_LOG"
+fi
+FAKE_CALL_LIMIT="$secs" exec "$@"
+'''
+    EXPORT_STAT = """#!/bin/sh
+for arg in "$@"; do case "$arg" in *%u*) for path; do case "$path" in *clone-export-tmp) echo 10001; exit 0;; esac; done;; esac; done
+exec REALSTAT "$@"
+"""
+    EXPORT_DF = '#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted\\nfake 1 1 %s 1%% /\\n" "${FAKE_FREE_KB:-9999999}"\n'
+
+    def ex_home(self, extra=(), **kwargs):
+        """A prod home with the export on, an export directory (mode 750) beside the data directory, and a deployed release."""
+        home = self.ds_home([*PROD, 'STAGING_EXPORT=on', *extra], **kwargs)
+        # The directory is added after make_home wrote PRIZECHECK_DATA_DIR, so name it from the home itself.
+        export = home / 'export'
+        export.mkdir(mode=0o750)
+        export.chmod(0o750)
+        with (home / 'prizecheck.env').open('a') as f:
+            f.write(f'STAGING_EXPORT_DIR={export}\n')
+        return home
+
+    def ex_env(self, home, containers=None, **extra):
+        env = self.ds_env(home, containers=containers if containers is not None else {'d1': {'service': 'db', 'project': 'prizecheck-prod', 'oneoff': False, 'running': True}}, **extra)
+        for name, body in (('sleep', self.EXPORT_SLEEP.replace('REALSLEEP', shutil.which('sleep'))), ('timeout', self.EXPORT_TIMEOUT),
+                           ('stat', self.EXPORT_STAT.replace('REALSTAT', shutil.which('stat'))), ('df', self.EXPORT_DF),
+                           ('chown', '#!/bin/sh\nexit 0\n'), ('find', '#!/bin/sh\nexec REALFIND "$@"\n'.replace('REALFIND', shutil.which('find')))):
+            (self.ds_bin / name).write_text(body)
+            (self.ds_bin / name).chmod(0o755)
+        mv_log = self.ds_bin / 'mv.log'
+        return {**env, 'FAKE_MV_LOG': str(mv_log), 'PRIZECHECK_ENVIRONMENT': 'prod'}
+
+    def ex_run(self, home, *command, containers=None, **extra):
+        env = self.ex_env(home, containers=containers, **extra)
+        code, output = self.ds_run(home, *(command or ('clone-export',)), env=env)
+        return code, output, env
+
+    def sql_log(self, env):
+        path = Path(env['FAKE_SQL_LOG'])
+        return [json.loads(line)['sql'] for line in path.read_text().splitlines()] if path.exists() else []
+
+    def set_db(self, env, **fields):
+        path = Path(env['FAKE_DB'])
+        state = json.loads(path.read_text()) if path.exists() else {'role': None, 'sessions': 0}
+        state.update(fields)
+        path.write_text(json.dumps(state))
+
+    def db_state(self, env):
+        path = Path(env['FAKE_DB'])
+        return json.loads(path.read_text()) if path.exists() else {'role': None, 'sessions': 0}
+
+    def timeline(self, env):
+        """The docker calls in order, each psql call carrying its statement: ('sql', text), ('grants', tag), ('export', None),
+        ('stop', ids), ('up', services), ('run', args) and ('other', sub)."""
+        statements = iter(self.sql_log(env))
+        out = []
+        for call in self.ds_calls():
+            args, sub = call['args'], self.ds_sub(call)
+            if sub == 'exec' and 'psql' in args:
+                out.append(('sql', next(statements, '')))
+            elif sub == 'run' and 'grants' in args:
+                out.append(('grants', call['tag']))
+            elif sub == 'run' and 'clone-export' in args:
+                out.append(('export', call['export_password']))
+            elif args[0] == 'stop':
+                out.append(('stop', args[1:]))
+            elif sub == 'up':
+                out.append(('up', [a for a in args if a in ('db', 'api', 'auth', 'web')]))
+            elif sub == 'run':
+                out.append(('run', args))
+            else:
+                out.append(('other', sub))
+        return out
+
+    @staticmethod
+    def first(timeline, kind, text=''):
+        for i, (k, v) in enumerate(timeline):
+            if k == kind and (not text or (isinstance(v, str) and text in v)):
+                return i
+        return None
+
+    def test_staging_settings_refusals(self):
+        on_prod = [(['STAGING_EXPORT=maybe'], 'STAGING_EXPORT'), (['STAGING_EXPORT=on'], 'STAGING_EXPORT_DIR'),
+                   (['STAGING_EXPORT=on', 'STAGING_EXPORT_DIR=/srv/x/../y'], 'STAGING_EXPORT_DIR'),
+                   (['STAGING_EXPORT=on', 'STAGING_EXPORT_DIR=relative/dir'], 'STAGING_EXPORT_DIR'),
+                   (['STAGING_EXPORT=on', 'STAGING_EXPORT_DIR=/srv/./y'], 'STAGING_EXPORT_DIR'),
+                   (['STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_AT=03:30'], 'STAGING_EXPORT_TIMER'),
+                   (['STAGING_EXPORT=on', 'STAGING_EXPORT_DIR=/srv/x', 'STAGING_EXPORT_TIMER=on'], 'STAGING_EXPORT_AT'),
+                   (['STAGING_EXPORT=on', 'STAGING_EXPORT_DIR=/srv/x', 'STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_AT=24:00'], 'STAGING_EXPORT_AT'),
+                   (['STAGING_EXPORT=on', 'STAGING_EXPORT_DIR=/srv/x', 'STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_AT=3:30'], 'STAGING_EXPORT_AT'),
+                   (['STAGING_CLONE=on'], 'STAGING_CLONE'), (['STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:00'], 'STAGING_CLONE')]
+        for extra, key in on_prod:
+            code, output = self.check([*PROD, *extra])
+            self.assertNotEqual(code, 0, extra)
+            self.assertIn(key, output, extra)
+            for line in extra:
+                value = line.split('=', 1)[1]
+                if value not in ('on', 'maybe') and len(value) > 3:
+                    self.assertNotIn(value, output, extra)
+            self.assertNoSecrets(output)
+        on_dev = [(['STAGING_EXPORT=on', 'STAGING_EXPORT_DIR=/srv/x'], 'STAGING_EXPORT'), (['STAGING_EXPORT_TIMER=on'], 'STAGING_EXPORT'),
+                  (['STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:00'], 'STAGING_CLONE_TIMER'),
+                  (['STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on'], 'STAGING_CLONE_AT'),
+                  (['STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=99:99'], 'STAGING_CLONE_AT'),
+                  (['STAGING_CLONE_AT=nope'], 'STAGING_CLONE_AT')]
+        for extra, key in on_dev:
+            code, output = self.check([*DEV, *extra])
+            self.assertNotEqual(code, 0, extra)
+            self.assertIn(key, output, extra)
+            self.assertNotIn('99:99', output)
+            self.assertNotIn('nope', output)
+        for good, lines in ((PROD, ['STAGING_EXPORT=on', 'STAGING_EXPORT_DIR=/srv/x', 'STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_AT=03:30']),
+                            (PROD, ['STAGING_EXPORT=off', 'STAGING_CLONE=off']), (DEV, ['STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=23:59']),
+                            (DEV, ['STAGING_CLONE=on'])):
+            code, output = self.check([*good, *lines])
+            self.assertEqual(code, 0, (lines, output))
+        # The env file never carries the export password.
+        code, output = self.check([*PROD, 'PRIZECHECK_EXPORT_PASSWORD=hunter2hunter2'])
+        self.assertNotEqual(code, 0)
+        self.assertIn('PRIZECHECK_EXPORT_PASSWORD', output)
+        self.assertNotIn('hunter2hunter2', output)
+
+    def test_export_password_never_reaches_argv_or_env_file(self):
+        home = self.ex_home()
+        code, output, env = self.ex_run(home, PRIZECHECK_EXPORT_PASSWORD='caller-secret-value')
+        self.assertEqual(code, 0, output)
+        self.assertNotIn('caller-secret-value', output)
+        sql = [s for s in self.sql_log(env) if 'LOGIN CONNECTION LIMIT 1' in s]
+        self.assertEqual(len(sql), 1)
+        self.assertIn("PASSWORD 'SCRAM-SHA-256$4096:", sql[0])
+        self.assertRegex(sql[0], r"VALID UNTIL '\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\+00'")
+        password = next(c['export_password'] for c in self.ds_calls() if c['export_password'])
+        self.assertRegex(password, r'^[0-9a-f]{64}$')
+        for text in self.sql_log(env):
+            self.assertNotIn(password, text)
+        self.assertNotIn(password, output)
+        calls = self.ds_calls()
+        exporting = [c for c in calls if self.ds_sub(c) == 'run' and 'clone-export' in c['args']]
+        self.assertEqual(len(exporting), 1)
+        self.assertEqual(exporting[0]['export_password'], password)
+        for call in calls:
+            self.assertNotIn(password, json.dumps(call['args']))
+            self.assertNotIn('caller-secret-value', json.dumps(call['args']))
+            if call is not exporting[0]:
+                self.assertIn(call['export_password'], (None, ''), call['args'])
+        self.assertNotIn(password, (home / 'prizecheck.env').read_text())
+        self.assertNotIn(password, '\n'.join(str(p) for p in home.rglob('*.log') if p.is_file() and password in p.read_text(errors='ignore')))
+
+    def test_clone_export_refused_off_prod_and_without_the_flag(self):
+        home = self.ds_home([*DEV, 'STAGING_CLONE=on'])
+        code, output = self.ds_run(home, 'clone-export', env=self.ex_env(home))
+        self.assertNotEqual(code, 0)
+        self.assertIn('production host only', output)
+        self.assertEqual(self.ds_calls(), [])
+        self.assertFalse(self.flock_log.exists() and self.flock_log.read_text())
+        home = self.ds_home([*PROD])
+        code, output = self.ds_run(home, 'clone-export', env=self.ex_env(home))
+        self.assertNotEqual(code, 0)
+        self.assertIn('STAGING_EXPORT', output)
+        self.assertEqual(self.ds_touching(), [])
+        self.assertFalse(self.flock_log.exists() and self.flock_log.read_text())
+        self.assertFalse((home / 'data/clone-export-tmp').exists())
+
+    def hold(self, path):
+        """Hold an exclusive lock on PATH for the life of the returned file object."""
+        import fcntl
+        handle = open(path, 'w')
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        self.addCleanup(handle.close)
+        return handle
+
+    def test_clone_export_skips(self):
+        cases = [('nothing deployed', {'current': None}, None, 'Nothing deployed yet'),
+                 ('another export', {}, 'clone-export.lock', 'Another export holds'),
+                 ('a refresh', {}, 'catalog-refresh.lock', 'A catalog refresh is running'),
+                 ('a deploy', {}, 'deploy.lock', 'A deployment holds')]
+        for name, kwargs, lock, sentence in cases:
+            home = self.ex_home(**kwargs)
+            (home / 'state').mkdir(exist_ok=True)
+            handle = self.hold(home / 'state' / lock) if lock else None
+            code, output, env = self.ex_run(home)
+            self.assertEqual(code, 0, (name, output))
+            self.assertIn(sentence, output, name)
+            self.assertFalse([s for s in self.sql_log(env) if 'LOGIN CONNECTION LIMIT' in s], name)
+            self.assertFalse([c for c in self.ds_calls() if self.ds_sub(c) == 'run' and 'clone-export' in c['args']], name)
+            self.assertFalse((home / 'export/latest.tar').exists(), name)
+            if handle:
+                handle.close()
+
+    def test_clone_export_low_disk_exits_1(self):
+        for free in ('100', '4194303'):
+            home = self.ex_home()
+            code, output, env = self.ex_run(home, FAKE_FREE_KB=free)
+            self.assertEqual(code, 1, output)
+            self.assertIn('less than 4 GiB free', output)
+            self.assertEqual(self.sql_log(env), [])
+        home = self.ex_home()
+        code, output, env = self.ex_run(home, FAKE_FREE_KB='4194304')
+        self.assertEqual(code, 0, output)
+
+    def test_clone_export_publishes(self):
+        home = self.ex_home()
+        code, output, env = self.ex_run(home)
+        self.assertEqual(code, 0, output)
+        latest = home / 'export/latest.tar'
+        data = latest.read_bytes()
+        self.assertEqual(data, b'manifest.json' + b'\0' * 100 + b'ARTIFACT-BYTES-7f3c')
+        self.assertEqual(latest.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(latest.stat().st_gid, (home / 'export').stat().st_gid)
+        self.assertEqual(sorted(p.name for p in (home / 'export').iterdir()), ['latest.tar'])
+        scratch = home / 'data/clone-export-tmp'
+        self.assertEqual(list(scratch.iterdir()), [])
+        self.assertEqual(scratch.stat().st_mode & 0o777, 0o700)
+        self.assertIn('export: exported holding: 3 rows', output)
+        self.assertNotIn('ARTIFACT-BYTES-7f3c', output)
+        timeline = self.timeline(env)
+        create, grants = self.first(timeline, 'sql', 'CREATE ROLE'), self.first(timeline, 'grants')
+        login, export = self.first(timeline, 'sql', 'LOGIN CONNECTION LIMIT 1'), self.first(timeline, 'export')
+        closed = self.first(timeline, 'sql', 'NOLOGIN PASSWORD NULL')
+        self.assertTrue(None not in (create, grants, login, export, closed), timeline)
+        # The close before publishing is the only close: the exit cleanup sees EXPORT_CLOSED and does only its file steps, so a second
+        # revoke would mean the remote steps ran twice within one budget.
+        revokes = [i for i, (kind, value) in enumerate(timeline) if kind == 'sql' and 'NOLOGIN PASSWORD NULL VALID UNTIL' in value]
+        self.assertEqual(len(revokes), 1, timeline)
+        self.assertTrue(create < grants < login < export < closed, timeline)
+        self.assertEqual(timeline[grants][1], COMMIT)
+        grant_call = [c for c in self.ds_calls() if self.ds_sub(c) == 'run' and 'grants' in c['args']][0]
+        self.assertIn('tools', grant_call['args'])
+        self.assertIn('/app/scripts/staging_clone.py', grant_call['args'])
+        # The role is closed before the rename: the mv shim counts the closing statements it has seen.
+        moves = [l for l in Path(env['FAKE_MV_LOG']).read_text().splitlines() if 'latest.tar' in l]
+        self.assertEqual(len(moves), 1)
+        self.assertRegex(moves[0], r'closed=[1-9]')
+        # Compose's own progress lines before the snapshot do not stop it.
+        home = self.ex_home()
+        code, output, env = self.ex_run(home, FAKE_EXPORT_NOISE='1')
+        self.assertEqual(code, 0, output)
+        self.assertTrue((home / 'export/latest.tar').exists())
+
+    def test_clone_export_leaves_the_old_artifact_when_the_role_cannot_be_closed(self):
+        home = self.ex_home()
+        (home / 'export/latest.tar').write_bytes(b'manifest.jsonOLD')
+        _, _, env = self.ex_run(home)  # a first run, to create the role
+        (home / 'export/latest.tar').write_bytes(b'manifest.jsonOLD')
+        env = self.ex_env(home)
+        self.set_db(env, fail_on='NOLOGIN PASSWORD NULL')
+        code, output = self.ds_run(home, 'clone-export', env=env)
+        self.assertEqual(code, 1, output)
+        self.assertEqual((home / 'export/latest.tar').read_bytes(), b'manifest.jsonOLD')
+        self.assertEqual([p.name for p in (home / 'export').iterdir() if p.name != 'latest.tar'], [])
+
+    def test_cancelled_attempt_leaves_latest_tar(self):
+        for mode in ('fail', 'noopen', 'badhead', 'block'):
+            home = self.ex_home()
+            old = b'manifest.jsonPREVIOUS-ARTIFACT'
+            (home / 'export/latest.tar').write_bytes(old)
+            release = home / 'release'
+            env = self.ex_env(home, FAKE_EXPORT=mode, FAKE_RELEASE=str(release))
+            if mode == 'block':
+                # A stopped container: the test stops it while the export waits.
+                proc = subprocess.Popen(['bash', str(home / 'bin/prizecheck-deploy.sh'), 'clone-export'], stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, env={**os.environ, 'HOME': str(home), **env})
+                for _ in range(200):
+                    if 'snapshot open' in (self.ds_bin / 'containers.json').read_text() or any(
+                            c['args'][0] == 'compose' and 'clone-export' in c['args'] for c in self.ds_calls()):
+                        break
+                    time.sleep(0.05)
+                time.sleep(1.0)
+                state = json.loads(self.state_file.read_text())
+                for c in state['containers'].values():
+                    if c.get('job') == 'clone-export':
+                        c['running'] = False
+                self.state_file.write_text(json.dumps(state))
+                output, _ = proc.communicate(timeout=60)
+                code = proc.returncode
+            else:
+                code, output = self.ds_run(home, 'clone-export', env=env)
+            self.assertEqual(code, 1, (mode, output))
+            self.assertEqual((home / 'export/latest.tar').read_bytes(), old, mode)
+            self.assertEqual(sorted(p.name for p in (home / 'export').iterdir()), ['latest.tar'], mode)
+            self.assertEqual(list((home / 'data/clone-export-tmp').iterdir()), [], mode)
+            self.assertTrue([s for s in self.sql_log(env) if 'NOLOGIN PASSWORD NULL' in s], mode)
+            self.assertNotIn('ARTIFACT-BYTES-7f3c', output)
+
+    def fence_tokens(self, env):
+        """The calls of a deploy or rollback as short tokens, in order."""
+        tokens = []
+        statements = iter(self.sql_log(env))
+        for call in self.ds_calls():
+            args, sub = call['args'], self.ds_sub(call)
+            if sub == 'exec' and 'psql' in args:
+                sql = next(statements, '')
+                if 'FROM pg_roles WHERE rolname' in sql and 'count(*)' in sql and 'usesysid' not in sql:
+                    tokens.append('role-count')
+                elif 'NOLOGIN' in sql:
+                    tokens.append('nologin-close' if 'DO ' in sql else 'nologin')
+                elif 'pg_terminate_backend' in sql:
+                    tokens.append('terminate')
+                elif 'pg_stat_activity' in sql:
+                    tokens.append('count')
+                else:
+                    tokens.append('sql')
+            elif args[0] == 'ps' and any(a.startswith('label=prizecheck.job=clone-export') for a in args):
+                tokens.append('labels')
+            elif args[0] == 'stop':
+                tokens.append('stop')
+            elif args[0] == 'inspect':
+                tokens.append('inspect')
+            elif sub == 'up' and 'db' in args:
+                tokens.append('up-db')
+            elif sub == 'run' and 'rules' in ' '.join(args) or sub == 'run' and 'restore' in ' '.join(args):
+                tokens.append('restore-rules')
+            elif sub == 'run' and args[-1] == '-':
+                tokens.append('migration-state')
+            elif sub == 'exec' and 'pg_dump' in args:
+                tokens.append('pre-dump')
+        return tokens
+
+    EXPORT_CONTAINER = {'x1': {'service': 'clone-export', 'project': 'prizecheck-dev', 'oneoff': True, 'running': True, 'job': 'clone-export'}}
+
+    def fenced_deploy(self, db, lines=DEV, containers=None, command='deploy', **extra):
+        home = self.ds_home(lines, previous=OTHER if command == 'rollback' else None)
+        db_file, sql_log = home / 'db.json', home / 'sql.log'
+        db_file.write_text(json.dumps(db))
+        env = self.ds_env(home, containers=containers if containers is not None else self.ds_containers(), FAKE_DB=str(db_file),
+                          FAKE_SQL_LOG=str(sql_log), FAKE_COMMIT=OTHER, **extra)
+        if command == 'deploy':
+            for path in ('current.json', 'records/current.json'):
+                (home / 'data/public' / path).parent.mkdir(parents=True, exist_ok=True)
+                (home / 'data/public' / path).write_text('{}')
+            digest = self.ds_run(home, 'bundle-digest', env=env)[1].strip().splitlines()[-1]
+            code, output = self.ds_run(home, 'deploy', OTHER, digest, env=env)
+        else:
+            code, output = self.ds_run(home, command, env=env)
+        return home, env, code, output
+
+    FENCE = ['role-count', 'nologin', 'terminate', 'count', 'labels', 'count']
+
+    def test_deploy_fence(self):
+        role = {'login': True, 'bad': False, 'password': 'p'}
+        cases = [('no role', {'role': None, 'sessions': 0}, {}, ['role-count']),
+                 ('a role, no session', {'role': role, 'sessions': 0}, {}, ['role-count', 'nologin', 'terminate', 'count', 'labels', 'count']),
+                 ('a role with sessions', {'role': role, 'sessions': 3}, {},
+                  ['role-count', 'nologin', 'terminate', 'count', 'labels', 'count']),
+                 ('an empty database', {'role': role, 'sessions': 0}, {'FAKE_TOOLS_OUT': 'empty'},
+                  ['role-count', 'nologin', 'terminate', 'count', 'labels', 'count'])]
+        for name, db, extra, fence in cases:
+            home, env, code, output = self.fenced_deploy(db, containers=self.ds_containers(), **extra)
+            self.assertEqual(code, 0, (name, output))
+            tokens = self.fence_tokens(env)
+            start = tokens.index('up-db')
+            self.assertEqual(tokens[start + 1:start + 1 + len(fence)], fence, (name, tokens))
+            self.assertLess(start + len(fence), tokens.index('migration-state'), (name, tokens))
+            # The role's single NOLOGIN call is its own psql call: no other statement carries it.
+            statements = [q for q in self.sql_log(env) if 'NOLOGIN' in q]
+            self.assertEqual(len(statements), 1 if db['role'] else 0, name)
+            if statements:
+                self.assertEqual(statements[0].strip(), "ALTER ROLE prizecheck_export NOLOGIN PASSWORD NULL VALID UNTIL '-infinity';")
+            self.assertEqual(self.db_state(env)['sessions'], 0, name)
+
+    def test_deploy_fence_stops_the_export_container(self):
+        role = {'login': True, 'bad': False, 'password': 'p'}
+        containers = {**self.ds_containers(), **self.EXPORT_CONTAINER}
+        home, env, code, output = self.fenced_deploy({'role': role, 'sessions': 1}, containers=containers)
+        self.assertEqual(code, 0, output)
+        self.assertNotIn('x1', self.ds_running())
+        tokens = self.fence_tokens(env)
+        self.assertEqual(tokens[tokens.index('labels'):tokens.index('labels') + 4], ['labels', 'stop', 'inspect', 'count'])
+
+    def test_fence_runs_whatever_the_flags_say(self):
+        role = {'login': True, 'bad': False, 'password': 'p'}
+        for lines in ([*DEV], [*DEV, 'STAGING_CLONE=on'], None):
+            home, env, code, output = self.fenced_deploy({'role': role, 'sessions': 0}, lines=lines or [*DEV])
+            self.assertEqual(code, 0, output)
+            self.assertIn('nologin', self.fence_tokens(env))
+        # Prod with the export off still fences.
+        home = self.ds_home([*PROD, 'STAGING_EXPORT=off'])
+        db_file = home / 'db.json'
+        db_file.write_text(json.dumps({'role': role, 'sessions': 0}))
+        env = self.ds_env(home, containers=self.ds_containers(), FAKE_DB=str(db_file), FAKE_SQL_LOG=str(home / 'sql.log'), FAKE_COMMIT=OTHER)
+        for path in ('current.json', 'records/current.json'):
+            (home / 'data/public' / path).parent.mkdir(parents=True, exist_ok=True)
+            (home / 'data/public' / path).write_text('{}')
+        digest = self.ds_run(home, 'bundle-digest', env=env)[1].strip().splitlines()[-1]
+        code, output = self.ds_run(home, 'deploy', OTHER, digest, env=env)
+        self.assertEqual(code, 0, output)
+        self.assertIn('nologin', self.fence_tokens(env))
+
+    def test_in_flight_session_is_drained(self):
+        role = {'login': True, 'bad': False, 'password': 'p'}
+        containers = {**self.ds_containers(), **self.EXPORT_CONTAINER}
+        home, env, code, output = self.fenced_deploy({'role': role, 'sessions': 0, 'inject_session': True}, containers=containers)
+        self.assertEqual(code, 0, output)
+        tokens = self.fence_tokens(env)
+        self.assertEqual(tokens[tokens.index('nologin') + 1], 'terminate')
+        self.assertEqual(self.db_state(env)['sessions'], 0)
+        self.assertNotIn('x1', self.ds_running())
+        # A container that stays running fails the deploy before anything changes.
+        home, env, code, output = self.fenced_deploy({'role': role, 'sessions': 0}, containers=containers, FAKE_STOP_NOOP='1')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('export fence failed', output)
+        self.assertNotIn('migration-state', self.fence_tokens(env))
+
+    def test_login_between_nologin_and_drain(self):
+        role = {'login': True, 'bad': False, 'password': 'p'}
+        home, env, code, output = self.fenced_deploy({'role': role, 'sessions': 0, 'attempt': True})
+        self.assertEqual(code, 0, output)
+        state = self.db_state(env)
+        self.assertEqual(state['attempt_result'], 'refused')
+        self.assertEqual(state['sessions'], 0)
+        self.assertEqual(state['role']['login'], False)
+        # The order that makes the refusal true: NOLOGIN is committed in a call before the terminate call.
+        tokens = self.fence_tokens(env)
+        self.assertLess(tokens.index('nologin'), tokens.index('terminate'))
+
+    def test_session_that_will_not_end_fails_before_changing_anything(self):
+        role = {'login': True, 'bad': False, 'password': 'p'}
+        home, env, code, output = self.fenced_deploy({'role': role, 'sessions': 2, 'stuck': True})
+        self.assertEqual(code, 1, output)
+        self.assertIn('did not end within 10 s', output)
+        tokens = self.fence_tokens(env)
+        self.assertEqual(tokens.count('terminate'), 21)
+        self.assertEqual(tokens.count('count'), 20)
+        for forbidden in ('migration-state', 'restore-rules', 'pre-dump'):
+            self.assertNotIn(forbidden, tokens)
+        self.assertEqual([c for c in self.ds_calls() if self.ds_sub(c) == 'stop' or c['args'][0] == 'stop'], [])
+        self.assertEqual((home / 'state/current').read_text().strip(), COMMIT)
+        # The same for a rollback.
+        home, env, code, output = self.fenced_deploy({'role': role, 'sessions': 2, 'stuck': True}, command='rollback')
+        self.assertEqual(code, 1, output)
+        self.assertNotIn('restore-rules', self.fence_tokens(env))
+        self.assertEqual((home / 'state/current').read_text().strip(), COMMIT)
+
+    def test_fence_query_failure_is_a_failed_deploy(self):
+        role = {'login': True, 'bad': False, 'password': 'p'}
+        for text in ('FROM pg_roles WHERE rolname', "ALTER ROLE prizecheck_export NOLOGIN PASSWORD NULL VALID UNTIL '-infinity';"):
+            home, env, code, output = self.fenced_deploy({'role': role, 'sessions': 0, 'fail_on': text})
+            self.assertNotEqual(code, 0, (text, output))
+            self.assertIn('export fence failed', output)
+            self.assertNotIn('migration-state', self.fence_tokens(env), text)
+        home, env, code, output = self.fenced_deploy({'role': role, 'sessions': 0}, FAKE_LABEL_LIST_FAIL='1')
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('export fence failed', output)
+        self.assertNotIn('migration-state', self.fence_tokens(env))
+        # A failed role count is not the same as no role: nothing proceeds.
+        self.assertNotIn('Deployed', output)
+
+    def test_rollback_fences_before_restoring_rules(self):
+        role = {'login': True, 'bad': False, 'password': 'p'}
+        home, env, code, output = self.fenced_deploy({'role': role, 'sessions': 1}, command='rollback')
+        self.assertEqual(code, 0, output)
+        tokens = self.fence_tokens(env)
+        self.assertEqual(tokens[:6], ['role-count', 'nologin', 'terminate', 'count', 'labels', 'count'], tokens)
+        if 'restore-rules' in tokens:
+            self.assertLess(tokens.index('nologin'), tokens.index('restore-rules'))
+
+    def start_export(self, home, env):
+        out = home / 'export-run.log'
+        handle = open(out, 'w')
+        self.addCleanup(handle.close)
+        proc = subprocess.Popen(['bash', str(home / 'bin/prizecheck-deploy.sh'), 'clone-export'], stdout=handle, stderr=subprocess.STDOUT,
+                                text=True, stdin=subprocess.DEVNULL, env={**os.environ, 'HOME': str(home), **env}, start_new_session=True)
+        self.addCleanup(lambda: proc.poll() is None and os.killpg(proc.pid, signal.SIGKILL))
+        return proc, out
+
+    @staticmethod
+    def wait_for(predicate, seconds=15):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if predicate():
+                return True
+            time.sleep(0.05)
+        return False
+
+    def lock_free(self, path):
+        import fcntl
+        with open(path, 'a') as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return False
+            return True
+
+    def test_export_releases_deploy_lock_only_after_snapshot_open(self):
+        home = self.ex_home()
+        gate, release = home / 'gate', home / 'release'
+        env = self.ex_env(home, FAKE_EXPORT='block', FAKE_EXPORT_OPEN_GATE=str(gate), FAKE_RELEASE=str(release))
+        proc, out = self.start_export(home, env)
+        lock = home / 'state/deploy.lock'
+        self.assertTrue(self.wait_for(lambda: any(c['args'][0] == 'compose' and 'clone-export' in c['args'] and 'run' in c['args']
+                                                  for c in self.ds_calls())))
+        time.sleep(0.5)
+        self.assertFalse(self.lock_free(lock), 'deploy.lock is released before the snapshot is open')
+        gate.write_text('')
+        self.assertTrue(self.wait_for(lambda: 'deploy.lock released' in out.read_text()), out.read_text())
+        # The container is still running, and the lock is free: the child holds no descriptor of it.
+        running = [c for c in json.loads(self.state_file.read_text())['containers'].values() if c.get('job') == 'clone-export' and c['running']]
+        self.assertEqual(len(running), 1)
+        self.assertTrue(self.wait_for(lambda: self.lock_free(lock), 5), 'deploy.lock stays held after the snapshot opened')
+        release.write_text('')
+        proc.wait(timeout=30)
+
+    def test_export_cleanup_runs_on_term(self):
+        home = self.ex_home()
+        (home / 'export/latest.tar').write_bytes(b'manifest.jsonOLD')
+        env = self.ex_env(home, FAKE_EXPORT='block', FAKE_RELEASE=str(home / 'never'))
+        proc, out = self.start_export(home, env)
+        self.assertTrue(self.wait_for(lambda: 'deploy.lock released' in out.read_text()), out.read_text())
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=60)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertTrue([q for q in self.sql_log(env) if 'NOLOGIN PASSWORD NULL' in q])
+        self.assertEqual([c for c in json.loads(self.state_file.read_text())['containers'].values() if c.get('job') == 'clone-export' and c['running']], [])
+        self.assertEqual(sorted(p.name for p in (home / 'export').iterdir()), ['latest.tar'])
+        self.assertEqual((home / 'export/latest.tar').read_bytes(), b'manifest.jsonOLD')
+        self.assertEqual(list((home / 'data/clone-export-tmp').iterdir()), [])
+
+    def test_cleanup_revokes_before_any_docker_stop(self):
+        # The credential is revoked first, so a slow or stuck Docker cannot keep it alive; the stop comes after.
+        home = self.ex_home()
+        env = self.ex_env(home, FAKE_EXPORT='block', FAKE_RELEASE=str(home / 'never'))
+        proc, out = self.start_export(home, env)
+        self.assertTrue(self.wait_for(lambda: 'deploy.lock released' in out.read_text()), out.read_text())
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=60)
+        timeline = self.timeline(env)
+        revoke = self.first(timeline, 'sql', "NOLOGIN PASSWORD NULL VALID UNTIL '-infinity'")
+        stop = self.first(timeline, 'stop')
+        self.assertTrue(None not in (revoke, stop), timeline)
+        self.assertLess(revoke, stop, timeline)
+        self.assertEqual(self.db_state(env)['role']['password'], None)
+        self.assertTrue(self.db_state(env)['role']['expired'])
+
+    def test_login_is_always_bounded_and_an_unconfirmed_revoke_says_when_it_expires(self):
+        home = self.ex_home()
+        _, _, env = self.ex_run(home)  # a first run creates the role
+        env = self.ex_env(home)
+        self.set_db(env, fail_on='NOLOGIN PASSWORD NULL')
+        before = len(self.sql_log(env))
+        code, output = self.ds_run(home, 'clone-export', env=env)
+        self.assertEqual(code, 1, output)
+        login = [q for q in self.sql_log(env)[before:] if 'LOGIN CONNECTION LIMIT 1' in q]
+        self.assertEqual(len(login), 1)
+        # VALID UNTIL is in the very statement that grants LOGIN.
+        match = re.search(r"VALID UNTIL '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\+00'", login[0])
+        self.assertTrue(match, login[0])
+        self.assertIn(f'expires on its own at {match.group(1)}+00', output)
+        # Three tries when the run closes the role, three more in the cleanup the failed close triggers.
+        self.assertEqual(len([q for q in self.sql_log(env)[before:] if 'NOLOGIN PASSWORD NULL VALID UNTIL' in q]), 6)
+
+    def test_a_revoke_that_does_not_take_effect_is_not_reported_as_done(self):
+        # Every statement succeeds but the role stays open: the confirmation query catches it, after three tries, in every cleanup.
+        home = self.ex_home()
+        _, _, env = self.ex_run(home)
+        env = self.ex_env(home)
+        self.set_db(env, revoke_noop=True)
+        before = len(self.sql_log(env))
+        code, output = self.ds_run(home, 'clone-export', env=env)
+        self.assertEqual(code, 1, output)
+        self.assertIn('could not confirm that the export credential is revoked', output)
+        self.assertRegex(output, r'expires on its own at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\+00')
+        self.assertGreaterEqual(len([q for q in self.sql_log(env)[before:] if 'FROM pg_authid' in q]), 3)
+
+    def fake_clock(self, home, start=1000):
+        """Gives this home's script a clock file (EXPORT_CLOCK) the fake sleep and the fake psql advance; returns its path."""
+        clock = home / 'clock'
+        clock.write_text(f'{start} 0\n')
+        script = home / 'bin/prizecheck-deploy.sh'
+        text = script.read_text()
+        self.assertIn('EXPORT_CLOCK=/proc/uptime', text)
+        script.write_text(text.replace('EXPORT_CLOCK=/proc/uptime', f'EXPORT_CLOCK={clock}'))
+        return clock
+
+    def timed_close(self, mode, slow=25):
+        """A clone-export whose database calls take `slow` seconds on a fake clock from the moment the snapshot opens, so the close
+        starts with a slow Docker. Returns (code, output, env, home, clock, close_start)."""
+        home = self.ex_home()
+        clock = self.fake_clock(home)
+        gate = home / 'gate'
+        env = self.ex_env(home, FAKE_EXPORT=mode, FAKE_EXPORT_OPEN_GATE=str(gate), FAKE_CLOCK=str(clock),
+                          FAKE_TIMEOUT_LOG=str(home / 'timeouts.log'))
+        proc, out = self.start_export(home, env)
+        self.assertTrue(self.wait_for(lambda: any(c['args'][0] == 'compose' and 'clone-export' in c['args'] and 'run' in c['args']
+                                                  for c in self.ds_calls())), out.read_text())
+        self.set_db(env, slow=slow)
+        gate.write_text('')
+        proc.wait(timeout=60)
+        entries = [json.loads(line) for line in Path(env['FAKE_SQL_LOG']).read_text().splitlines()]
+        starts = [e['clock'] for e in entries if 'NOLOGIN PASSWORD NULL' in e['sql']]
+        self.assertTrue(starts, entries)
+        return proc.returncode, out.read_text(), env, home, clock, starts[0]
+
+    def test_the_close_never_runs_past_its_budget(self):
+        budget = int(re.search(r'^EXPORT_CLOSE_BUDGET_SECONDS=(\d+)', SCRIPT.read_text(), re.M).group(1))
+        self.assertEqual(budget, 60)
+        for mode in ('fail', 'ok'):
+            code, output, env, home, clock, start = self.timed_close(mode)
+            self.assertEqual(code, 1, (mode, output))
+            deadline = start + budget
+            records = [tuple(int(x) for x in line.split()) for line in Path(env['FAKE_TIMEOUT_LOG']).read_text().splitlines()]
+            close = [(secs, kill, now) for secs, kill, now in records if now >= start and secs <= 30]   # the export container's own bound is longer
+            self.assertTrue(close, (mode, records))
+            for secs, kill, now in close:
+                self.assertGreaterEqual(secs, 1, (mode, records))
+                self.assertLessEqual(now + secs + kill, deadline, (mode, records))
+            self.assertLessEqual(int(clock.read_text().split()[0]) - start, budget, (mode, output))
+            self.assertEqual(output.count(f'ran out of its {budget} s budget'), 1, (mode, output))
+            self.assertFalse(list((home / 'export').glob('*.partial')), mode)
+            self.assertFalse((home / 'export/latest.tar').exists(), mode)
+            self.assertEqual(list((home / 'data/clone-export-tmp').iterdir()), [], mode)
+            # The revoke is the first call of the close.
+            timeline = self.timeline(env)
+            exported = self.first(timeline, 'export')
+            self.assertIn('NOLOGIN PASSWORD NULL', timeline[exported + 1][1], (mode, timeline))
+
+    def test_cleanup_removes_the_partial_before_any_docker_call(self):
+        home = self.ex_home()
+        env = self.ex_env(home, FAKE_EXPORT='block', FAKE_RELEASE=str(home / 'never'), FAKE_PARTIAL_DIR=str(home / 'export'))
+        # The fake docker notes, on every call after the export container started, whether a partial file is still there.
+        proc, out = self.start_export(home, env)
+        self.assertTrue(self.wait_for(lambda: 'deploy.lock released' in out.read_text()), out.read_text())
+        self.assertTrue(list((home / 'export').glob('*.partial')))
+        calls_before = len(self.ds_calls())
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=60)
+        after = self.ds_calls()[calls_before:]
+        self.assertTrue(after)
+        self.assertEqual([c.get('partials') for c in after][:1], [0], after[:1])
+        self.assertFalse(list((home / 'export').glob('*.partial')))
+
+    def test_a_failed_exporter_goes_to_the_cleanup_before_any_docker_call_sees_the_partial(self):
+        home = self.ex_home()
+        env = self.ex_env(home, FAKE_EXPORT='fail', FAKE_PARTIAL_DIR=str(home / 'export'))
+        code, output = self.ds_run(home, 'clone-export', env=env)
+        self.assertEqual(code, 1, output)
+        self.assertIn('The export exited with status 1', output)
+        calls = self.ds_calls()
+        started = [i for i, c in enumerate(calls) if c['args'][0] == 'compose' and 'clone-export' in c['args'] and 'run' in c['args']]
+        self.assertTrue(started, calls)
+        after = calls[started[0] + 1:]
+        self.assertTrue(after)
+        self.assertEqual({c.get('partials') for c in after}, {0}, after)
+        self.assertNotIn('Could not close the export role', output)
+        self.assertFalse(list((home / 'export').glob('*.partial')))
+
+    def test_a_term_held_in_the_before_publication_close_does_not_publish(self):
+        home = self.ex_home()
+        (home / 'export/latest.tar').write_bytes(b'manifest.jsonOLD')
+        hold = home / 'hold'
+        env = self.ex_env(home, FAKE_REVOKE_HOLD=str(hold))
+        proc, out = self.start_export(home, env)
+        self.assertTrue(self.wait_for(lambda: Path(str(hold) + '.started').exists()), out.read_text())
+        os.kill(proc.pid, signal.SIGTERM)   # the script alone; the close is the revoke that is held
+        time.sleep(0.5)
+        self.assertIsNone(proc.poll(), out.read_text())
+        Path(str(hold) + '.release').write_text('')
+        proc.wait(timeout=60)
+        self.assertEqual(proc.returncode, 143, out.read_text())
+        self.assertIn('cancelled while its role was closing', out.read_text())
+        self.assertEqual((home / 'export/latest.tar').read_bytes(), b'manifest.jsonOLD')
+        self.assertFalse(list((home / 'export').glob('*.partial')))
+        state = self.db_state(env)
+        self.assertIsNone(state['role']['password'])
+        self.assertTrue(state['role']['expired'])
+
+    def test_a_slot_never_outlasts_the_time_that_really_remains(self):
+        """The deadline and each reading are whole seconds, so one second is held back: no slot plus its grace passes the real
+        deadline, whatever fraction the clock was at when the budget began."""
+        text = SCRIPT.read_text()
+        funcs = ''.join(re.search(rf'^{name}\(\) \{{.*?^\}}\n', text, re.M | re.S).group(0) for name in ('now_s', 'export_close_begin', 'close_slot'))
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        clock = home / 'clock'
+        cases = [(1000.01, 1048.99, 5)]
+        for start in (1000.00, 1000.01, 1000.5, 1000.99):
+            for step in range(0, 6000, 37):
+                for grace in (0, 5, 10):
+                    cases.append((start, start + step / 100, grace))
+        lines = []
+        for start, now, grace in cases:
+            lines.append(f'printf "%s 0\\n" {start:.2f} >"$EXPORT_CLOCK"; EXPORT_CLOSE_DEADLINE=""; EXPORT_CLOSE_SHORT=0; export_close_begin; '
+                         f'printf "%s 0\\n" {now:.2f} >"$EXPORT_CLOCK"; if close_slot 30 {grace}; then echo "$CLOSE_SLOT"; else echo none; fi')
+        script = home / 'run.sh'
+        script.write_text(f'EXPORT_CLOSE_BUDGET_SECONDS=60\nEXPORT_CLOCK={clock}\nEXPORT_CLOSE_SHORT=0\nEXPORT_CLOSE_DEADLINE=""\n{funcs}\n' + '\n'.join(lines) + '\n')
+        run = subprocess.run(['bash', str(script)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        got = run.stdout.split()
+        self.assertEqual(len(got), len(cases))
+        granted = 0
+        for (start, now, grace), slot in zip(cases, got):
+            if slot == 'none':
+                continue
+            granted += 1
+            remaining = start + 60 - now
+            self.assertLessEqual(int(slot) + grace, remaining + 1e-9, (start, now, grace, slot))
+        self.assertGreater(granted, 100)
+        self.assertEqual(got[0], '6', got[0])   # the reviewer's case: 11.02 s really remain, 5 s of them are the grace
+
+    def test_a_second_term_does_not_cut_the_close_short(self):
+        home = self.ex_home()
+        hold = home / 'hold'
+        env = self.ex_env(home, FAKE_EXPORT='block', FAKE_RELEASE=str(home / 'never'), FAKE_REVOKE_HOLD=str(hold))
+        proc, out = self.start_export(home, env)
+        self.assertTrue(self.wait_for(lambda: 'deploy.lock released' in out.read_text()), out.read_text())
+        # The script alone gets the signals (not the export container with it), so the cleanup is what runs the revoke.
+        os.kill(proc.pid, signal.SIGTERM)
+        # The revoke is now held inside the fake psql; a second TERM and an INT arrive while it runs.
+        self.assertTrue(self.wait_for(lambda: Path(str(hold) + '.started').exists()), out.read_text())
+        time.sleep(1.0)   # (bash 3.2 ends a run that is closing from a default TERM, however long after the first signal)
+        os.kill(proc.pid, signal.SIGTERM)
+        os.kill(proc.pid, signal.SIGINT)
+        os.kill(proc.pid, signal.SIGHUP)
+        time.sleep(0.3)
+        self.assertIsNone(proc.poll(), ('a second signal ended the close', out.read_text()))
+        Path(str(hold) + '.release').write_text('')
+        proc.wait(timeout=60)
+        state = self.db_state(env)
+        self.assertIsNone(state['role']['password'])
+        self.assertTrue(state['role']['expired'])
+        self.assertEqual([c for c in json.loads(self.state_file.read_text())['containers'].values() if c.get('job') == 'clone-export' and c['running']], [])
+
+    def test_stale_partials_are_removed_before_the_space_check(self):
+        home = self.ex_home()
+        export = home / 'export'
+        stale = [export / 'c20260101t010101.tar.partial', export / 'c20260102t020202.tar.partial']
+        keep = [export / 'notes.partial', export / 'c1t1.tar.partial']
+        for path in (*stale, *keep):
+            path.write_bytes(b'x')
+        directory = export / 'c20260103t030303.tar.partial'
+        directory.mkdir()
+        (export / 'latest.tar').write_bytes(b'manifest.jsonOLD')
+        code, output, env = self.ex_run(home, FAKE_FREE_KB='100')
+        self.assertEqual(code, 1, output)
+        self.assertIn('less than 4 GiB free', output)
+        self.assertIn('Removed 2 stale partial export(s)', output)
+        self.assertFalse(any(path.exists() for path in stale))
+        self.assertTrue(all(path.exists() for path in keep))
+        self.assertTrue(directory.is_dir())
+        self.assertEqual((export / 'latest.tar').read_bytes(), b'manifest.jsonOLD')
+        self.assertEqual(self.sql_log(env), [])
+
+    def test_clone_export_unit_gives_the_cleanup_time(self):
+        budget = int(re.search(r'^EXPORT_CLOSE_BUDGET_SECONDS=(\d+)', SCRIPT.read_text(), re.M).group(1))
+        unit = (SCRIPT.parent / 'prizecheck-clone-export.service').read_text()
+        stop = re.search(r'^TimeoutStopSec=(\S+)$', unit, re.M)
+        self.assertTrue(stop, unit)
+        value = stop.group(1)
+        seconds = int(value[:-3]) * 60 if value.endswith('min') else int(value[:-1]) if value.endswith('s') else int(value)
+        self.assertGreaterEqual(seconds, budget + 60)
+
+    def test_cleanup_waits_for_a_session_that_survives_the_first_terminate_requests(self):
+        home = self.ex_home()
+        _, _, env = self.ex_run(home)
+        env = self.ex_env(home, FAKE_EXPORT='fail')
+        self.set_db(env, sessions=1, linger=3)
+        before = len(self.sql_log(env))
+        code, output = self.ds_run(home, 'clone-export', env=env)
+        self.assertEqual(code, 1, output)
+        self.assertNotIn('session(s) when the close ended', output)
+        self.assertEqual(self.db_state(env)['sessions'], 0)
+        terminates = [q for q in self.sql_log(env)[before:] if 'pg_terminate_backend' in q]
+        self.assertGreaterEqual(len(terminates), 4, terminates)
+
+    def test_sessions_that_never_end_fail_the_run_and_only_their_count_is_said(self):
+        for extra, said in (({'stuck': True}, '2 session(s)'), ({'term_fail': True}, 'an unknown number of session(s)')):
+            home = self.ex_home()
+            _, _, env = self.ex_run(home)
+            (home / 'export/latest.tar').unlink()
+            env = self.ex_env(home)
+            self.set_db(env, sessions=2, **extra)
+            code, output = self.ds_run(home, 'clone-export', env=env)
+            self.assertEqual(code, 1, (extra, output))
+            self.assertIn(f'The export role still has {said} when the close ended', output)
+            self.assertFalse((home / 'export/latest.tar').exists(), extra)
+            # The success path (the export itself fine) refuses to publish, and the cleanup says it again.
+            self.assertGreaterEqual(output.count('when the close ended'), 2, output)
+
+    def test_auto_export_never_puts_the_secret_in_a_child_environment(self):
+        # `bash -a script` and SHELLOPTS=allexport turn auto-export on before the script's first line.
+        for how in ('flag', 'shellopts'):
+            home = self.ex_home()
+            env = self.ex_env(home, **({'SHELLOPTS': 'allexport'} if how == 'shellopts' else {}))
+            argv = ['bash', *(['-a'] if how == 'flag' else []), str(home / 'bin/prizecheck-deploy.sh'), 'clone-export']
+            result = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+                                    env={**os.environ, 'HOME': str(home), **env})
+            # (Under SHELLOPTS the test's own `sync` shim, a bash script with set -u, trips on its unset switch after the export has
+            # finished; that is the shim, so only the flag run must end 0.)
+            if how == 'flag':
+                self.assertEqual(result.returncode, 0, (how, result.stdout + result.stderr))
+            calls = self.ds_calls()
+            self.assertTrue(calls)
+            for call in calls:
+                self.assertIn(call['secret_var'], (None, ''), (how, call['args']))
+            exporting = [c for c in calls if self.ds_sub(c) == 'run' and 'clone-export' in c['args']]
+            self.assertRegex(exporting[0]['export_password'], r'^[0-9a-f]{64}$')
+            self.fake_log.unlink()
+
+    def break_export_chain(self, home, how):
+        """Makes the export directory's path untrustworthy in one way; returns anything the run needs (env additions)."""
+        if how == 'parent-group-writable':
+            home.chmod(0o775)
+        elif how == 'parent-world-writable':
+            home.chmod(0o757)
+        elif how == 'parent-sticky-world-writable':
+            home.chmod(0o1777)
+        elif how == 'symlinked-ancestor':
+            (home / 'real').mkdir()
+            (home / 'real/export').mkdir(mode=0o750)
+            (home / 'link').symlink_to(home / 'real')
+            text = (home / 'prizecheck.env').read_text()
+            (home / 'prizecheck.env').write_text(text.replace(f'STAGING_EXPORT_DIR={home / "export"}', f'STAGING_EXPORT_DIR={home / "link/export"}'))
+        elif how == 'untrusted-owner':
+            (home / 'bin/prizecheck-deploy.sh').write_text(trusted_copy(SCRIPT.read_text(), '12345'))
+
+    CHAIN_BREAKS = (('parent-group-writable', 'writable by its group or others'), ('parent-world-writable', 'writable by its group or others'),
+                    ('parent-sticky-world-writable', 'writable by its group or others'), ('symlinked-ancestor', 'is a symlink'),
+                    ('untrusted-owner', 'must be owned by root'))
+
+    def test_the_export_directory_chain_is_checked_by_clone_export(self):
+        for how, sentence in self.CHAIN_BREAKS:
+            home = self.ex_home()
+            self.break_export_chain(home, how)
+            code, output, env = self.ex_run(home)
+            self.assertNotEqual(code, 0, (how, output))
+            self.assertIn(sentence, output, how)
+            self.assertFalse([q for q in self.sql_log(env) if 'LOGIN CONNECTION LIMIT' in q], how)
+            self.assertFalse((home / 'export/latest.tar').exists(), how)
+
+    def test_the_export_directory_chain_is_checked_by_setup(self):
+        for how, sentence in self.CHAIN_BREAKS:
+            home = self.rows_home([*PROD, 'STAGING_EXPORT=on'])
+            self.break_export_chain(home, how)
+            code, output = self.host(home, 'setup', **self.row_env(home))
+            self.assertNotEqual(code, 0, (how, output))
+            self.assertIn(sentence, output, how)
+
+    def test_the_export_directory_chain_is_checked_again_before_publication(self):
+        home = self.ex_home()
+        (home / 'export/latest.tar').write_bytes(b'manifest.jsonOLD')
+        code, output, env = self.ex_run(home, FAKE_CHMOD_ANCESTOR=str(home))
+        self.assertEqual(code, 1, output)
+        self.assertIn('writable by its group or others; latest.tar is unchanged', output)
+        self.assertEqual((home / 'export/latest.tar').read_bytes(), b'manifest.jsonOLD')
+        self.assertEqual(sorted(p.name for p in (home / 'export').iterdir()), ['latest.tar'])
+
+    def test_clone_export_refuses_shell_tracing(self):
+        home = self.ex_home()
+        code, output, env = self.ex_run(home, SHELLOPTS='xtrace')
+        self.assertNotEqual(code, 0)
+        self.assertIn('shell tracing', output)
+        self.assertFalse([q for q in self.sql_log(env) if 'LOGIN CONNECTION LIMIT' in q])
+        self.assertFalse([c for c in self.ds_calls() if self.ds_sub(c) == 'run' and 'clone-export' in c['args']])
+
+    def test_a_caller_exported_secret_variable_is_not_inherited(self):
+        home = self.ex_home()
+        code, output, env = self.ex_run(home, EXPORT_RUN_SECRET='caller-secret-value')
+        self.assertEqual(code, 0, output)
+        for call in self.ds_calls():
+            self.assertNotIn('caller-secret-value', json.dumps(call))
+            # The script's own variable is never exported, so no child (psql, compose, the export) sees it.
+            self.assertIn(call['secret_var'], (None, ''), call['args'])
+        for text in self.sql_log(env):
+            self.assertNotIn('caller-secret-value', text)
+        exporting = [c for c in self.ds_calls() if self.ds_sub(c) == 'run' and 'clone-export' in c['args']]
+        self.assertRegex(exporting[0]['export_password'], r'^[0-9a-f]{64}$')
+
+    def test_export_credential_against_real_postgres(self):
+        psycopg, url, admin = self.pg_admin()
+        log_path = Path(os.environ.get('LOCAL_TEST_DB_LOG') or ROOT / '.scratch/local-test-db/postgres.log')
+        if not log_path.exists():
+            self.skipTest('the credential-log check reads the server log of a local test server (.scratch/local-test-db/postgres.log); hosted runs have none until the private PostgreSQL 16 harness of slice 4a, so it is skipped there on purpose')
+        # A failed run leaves the role closed: no login, no password, expired.
+        home = self.ex_home()
+        env = self.ex_env(home, FAKE_PSQL_URL=url, FAKE_EXPORT='fail')
+        code, output = self.ds_run(home, 'clone-export', env=env)
+        self.assertEqual(code, 1, output)
+        self.assertEqual(admin.execute("SELECT rolcanlogin, rolpassword IS NULL, rolvaliduntil <= now() FROM pg_authid "
+                                       "WHERE rolname = 'prizecheck_export'").fetchone(), (False, True, True))
+        # A failing ALTER ROLE (a read-only session) is logged with its statement text: that text carries a verifier, never the password.
+        me = admin.execute('SELECT current_user').fetchone()[0]
+        admin.execute(f'ALTER ROLE "{me}" SET default_transaction_read_only = on')
+        self.addCleanup(lambda: admin.execute(f'ALTER ROLE "{me}" RESET default_transaction_read_only'))
+        offset = log_path.stat().st_size
+        home = self.ex_home()
+        env = self.ex_env(home, FAKE_PSQL_URL=url)
+        code, output = self.ds_run(home, 'clone-export', env=env)
+        self.assertNotEqual(code, 0, output)
+        logged = log_path.read_bytes()[offset:].decode(errors='replace')
+        self.assertIn("ALTER ROLE prizecheck_export LOGIN CONNECTION LIMIT 1 PASSWORD 'SCRAM-SHA-256$4096:", logged)
+        for literal in re.findall(r"PASSWORD '([^']*)'", logged):
+            self.assertTrue(literal.startswith('SCRAM-SHA-256$'), literal)
+        self.assertNotRegex(logged, r"PASSWORD '[0-9a-f]{64}'")
+
+    def test_export_model_check(self):
+        for broken in ('volume', 'store', 'envkey', 'network', 'logging', 'readonly', 'port', 'database', 'capdrop', 'tag'):
+            home = self.ex_home()
+            code, output, env = self.ex_run(home, FAKE_EXPORT_MODEL_BREAK=broken)
+            self.assertNotEqual(code, 0, (broken, output))
+            self.assertFalse([q for q in self.sql_log(env) if 'LOGIN CONNECTION LIMIT' in q], broken)
+            self.assertFalse([c for c in self.ds_calls() if self.ds_sub(c) == 'run' and 'clone-export' in c['args']], broken)
+            self.assertFalse((home / 'export/latest.tar').exists(), broken)
+
+    def test_role_with_privileges_or_memberships_is_refused(self):
+        home = self.ex_home()
+        env = self.ex_env(home)
+        self.set_db(env, role={'login': False, 'bad': True, 'password': None})
+        code, output = self.ds_run(home, 'clone-export', env=env)
+        self.assertNotEqual(code, 0, output)
+        self.assertFalse([q for q in self.sql_log(env) if 'LOGIN CONNECTION LIMIT' in q])
+        self.assertFalse([c for c in self.ds_calls() if self.ds_sub(c) == 'run' and 'clone-export' in c['args']])
+        self.assertFalse((home / 'export/latest.tar').exists())
+
+    def test_publish_refuses_a_directory_or_symlink_at_latest_tar(self):
+        home = self.ex_home()
+        (home / 'export/latest.tar').mkdir()
+        (home / 'export/latest.tar/keep').write_text('x')
+        code, output, env = self.ex_run(home)
+        self.assertEqual(code, 1, output)
+        self.assertEqual(sorted(p.name for p in (home / 'export/latest.tar').iterdir()), ['keep'])
+        self.assertEqual(sorted(p.name for p in (home / 'export').iterdir()), ['latest.tar'])
+        home = self.ex_home()
+        other = home / 'elsewhere'
+        other.write_bytes(b'precious')
+        (home / 'export/latest.tar').symlink_to(other)
+        code, output, env = self.ex_run(home)
+        self.assertEqual(code, 1, output)
+        self.assertEqual(other.read_bytes(), b'precious')
+        self.assertTrue((home / 'export/latest.tar').is_symlink())
+        # A directory that appears between the check and the move: the partial is not left inside it.
+        home = self.ex_home()
+        code, output, env = self.ex_run(home, FAKE_MV_MKDIR='1')
+        self.assertEqual(code, 1, output)
+        self.assertTrue((home / 'export/latest.tar').is_dir())
+        self.assertEqual(list((home / 'export/latest.tar').iterdir()), [])
+
+    def test_deploy_before_during_and_after_export_registration(self):
+        # Before: no role, nothing to fence.
+        home, env, code, output = self.fenced_deploy({'role': None, 'sessions': 0})
+        self.assertEqual(code, 0, output)
+        # During: the export holds deploy.lock while its grants call is blocked; a deploy waits, then fences and stops the export.
+        home = self.ex_home()
+        hold = home / 'grants-hold'
+        env = self.ex_env(home, FAKE_GRANTS_HOLD=str(hold), FAKE_EXPORT='block', FAKE_RELEASE=str(home / 'never'), FAKE_COMMIT=OTHER)
+        proc, out = self.start_export(home, env)
+        self.assertTrue(self.wait_for(lambda: Path(str(hold) + '.started').exists()))
+        for path in ('current.json', 'records/current.json'):
+            (home / 'data/public' / path).parent.mkdir(parents=True, exist_ok=True)
+            (home / 'data/public' / path).write_text('{}')
+        digest = self.ds_run(home, 'bundle-digest', env=env)[1].strip().splitlines()[-1]
+        deploy = subprocess.Popen(['bash', str(home / 'bin/prizecheck-deploy.sh'), 'deploy', OTHER, digest], stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, env={**os.environ, 'HOME': str(home), **env})
+        self.addCleanup(lambda: deploy.poll() is None and deploy.kill())
+        self.assertTrue(self.wait_for(lambda: self.flock_log.exists() and 'blocked 9' in self.flock_log.read_text()), 'the deploy did not wait')
+        Path(str(hold) + '.release').write_text('')
+        output, _ = deploy.communicate(timeout=90)
+        proc.wait(timeout=60)
+        self.assertEqual(deploy.returncode, 0, output)
+        self.assertIn('nologin', self.fence_tokens(env))
+        self.assertFalse((home / 'export/latest.tar').exists())
+        # After: the role exists with NOLOGIN.
+        self.assertFalse(self.db_state(env)['role']['login'])
+
+    def host_fingerprint(self, home):
+        """Everything setup could change under the home: each path's type, mode, mtime and bytes (the home itself and the unit
+        directory included), and the systemctl calls made so far."""
+        import stat as stat_
+        seen = {}
+        for path in [home, *sorted(home.rglob('*'))]:
+            info = path.lstat()
+            body = path.read_bytes() if stat_.S_ISREG(info.st_mode) else (os.readlink(path) if stat_.S_ISLNK(info.st_mode) else None)
+            seen[str(path.relative_to(home))] = (stat_.S_IFMT(info.st_mode), info.st_mode & 0o7777, info.st_mtime_ns, body)
+        calls = self.systemctl_log.read_text() if self.systemctl_log.exists() else ''
+        return seen, calls
+
+    # (name, env file lines added to the production file, what to do to the home, the sentence the refusal says)
+    SETUP_REFUSALS = (
+        ('export prefix', ['export PRIZECHECK_EXPORT_PASSWORD=leakedvalue1'], None, 'must be KEY=value'),
+        ('indented key', ['  PRIZECHECK_WEB_PORT=leakedvalue1'], None, 'must be KEY=value'),
+        ('colon form', ['PRIZECHECK_WEB_PORT: leakedvalue1'], None, 'must be KEY=value'),
+        ('unclosed quote', ['PRIZECHECK_WEB_PORT="leakedvalue1'], None, 'does not close on the same line'),
+        ('db key', ['PRIZECHECK_DB=leakedvalue1'], None, 'chosen by the deploy script'),
+        ('signup mode key', ['PRIZECHECK_SIGNUP_MODE=leakedvalue1'], None, 'computed by the deploy script'),
+        ('export password key', ['PRIZECHECK_EXPORT_PASSWORD=leakedvalue1'], None, 'is made for each run'),
+        ('compose key', ['COMPOSE_FILE=leakedvalue1'], None, 'COMPOSE_* settings'),
+        ('bad flag', ['STAGING_EXPORT=leakedvalue1'], None, 'STAGING_EXPORT must be on or off'),
+        ('empty flag', ['STAGING_EXPORT='], None, 'STAGING_EXPORT must be on or off'),
+        ('broken export chain', ['STAGING_EXPORT=on'], lambda self, home: self.break_export_chain(home, 'parent-group-writable'), 'writable by its group or others'),
+        ('file where a directory goes', [], lambda self, home: ((home / 'data/public').rmdir(), (home / 'data/public').write_text('leakedvalue1')), 'must be a directory'),
+        ('unknown unit token', [], lambda self, home: (home / 'bin/prizecheck-backup.timer').write_text(
+            (home / 'bin/prizecheck-backup.timer').read_text() + '# @NOT_A_TOKEN@\n'), 'placeholder this script does not know'),
+        ('data dir under a regular file', [], lambda self, home: ((home / 'blocker').write_text('leakedvalue1'), (home / 'prizecheck.env').write_text(
+            (home / 'prizecheck.env').read_text().replace(f'PRIZECHECK_DATA_DIR={home / "data"}', f'PRIZECHECK_DATA_DIR={home / "blocker/data"}'))), 'is not a directory'),
+        ('directory where a unit goes', [], lambda self, home: (home / 'units/prizecheck-backup.timer').mkdir(parents=True), 'is a directory or a symlink'),
+    )
+
+    def test_setup_refusals_change_nothing_on_the_host(self):
+        for name, lines, damage, sentence in self.SETUP_REFUSALS:
+            home = self.rows_home([*PROD, *lines])
+            (home / 'prizecheck.env').chmod(0o644)
+            (home / 'state').mkdir(exist_ok=True)
+            (home / 'state/deploy.log').write_text('earlier line\n')
+            env = self.row_env(home)
+            if damage:
+                damage(self, home)
+            before = self.host_fingerprint(home)
+            code, output = self.host(home, 'setup', **env)
+            self.assertNotEqual(code, 0, (name, output))
+            self.assertIn(sentence, output, name)
+            self.assertNotIn('leakedvalue1', output, name)
+            self.assertEqual(self.host_fingerprint(home), before, name)
+            self.assertEqual((home / 'prizecheck.env').stat().st_mode & 0o777, 0o644, name)
+            self.assertEqual((home / 'state/deploy.log').read_text(), 'earlier line\n', name)
+            self.assertEqual(self.systemctl_calls(), [], name)
+
+    def test_a_flag_that_is_present_but_empty_is_refused(self):
+        for key in ('STAGING_EXPORT', 'STAGING_EXPORT_TIMER', 'STAGING_CLONE', 'STAGING_CLONE_TIMER'):
+            for value in ('', '""', "''"):
+                self.assertRefused([*PROD, f'{key}={value}'], f'{key} must be on or off')
+        # Absent is off, and on and off are the only words.
+        code, output = self.check([*PROD])
+        self.assertEqual(code, 0, output)
+        self.assertRefused([*PROD, 'STAGING_EXPORT=yes'], 'STAGING_EXPORT must be on or off')
+
+    def test_stubs_refuse_and_touch_nothing(self):
+        for command in ('clone-import', 'clone-prune'):
+            for lines, sentence in (([*DEV, 'STAGING_CLONE=on'], f'{command} is not available in this release'),
+                                    ([*DEV], f'{command} is off'), ([*PROD], f'{command} is for the dev host only')):
+                home = self.ds_home(lines)
+                def tree():
+                    return {str(p.relative_to(home)): (p.read_bytes() if p.is_file() else None) for p in sorted(home.rglob('*'))}
+                before = tree()
+                code, output = self.ds_run(home, command, env=self.ex_env(home))
+                self.assertNotEqual(code, 0, (command, lines))
+                self.assertIn(sentence, output)
+                self.assertEqual(self.ds_calls(), [])
+                self.assertFalse(self.flock_log.exists() and self.flock_log.read_text())
+                # Nothing in the home changed: no lock file, no state entry, and not a line in deploy.log.
+                self.assertEqual(tree(), before, (command, lines))
+        self.assertIn('Dev only (STAGING_CLONE=on)', SCRIPT.read_text())
+
+    def rows_home(self, lines, **extra):
+        home = self.make_home(lines)
+        export = home / 'export'
+        export.mkdir(mode=0o750)
+        export.chmod(0o750)
+        with (home / 'prizecheck.env').open('a') as f:
+            f.write(f'STAGING_EXPORT_DIR={export}\n')
+        return home
+
+    def row_env(self, home):
+        return self.host_env(home, shims={'stat': self.EXPORT_STAT.replace('REALSTAT', shutil.which('stat'))})
+
+    ROWS = [('prod', ['STAGING_EXPORT=off'], REFRESH_BACKUP, PROD), ('prod', ['STAGING_EXPORT=on'], REFRESH_BACKUP, PROD),
+            ('prod', ['STAGING_EXPORT=on', 'STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_AT=03:25'], (*REFRESH_BACKUP, EXPORT_TIMER), PROD),
+            ('dev', [], REFRESH_BACKUP, DEV), ('dev', ['STAGING_CLONE=on'], (PRUNE_TIMER,), DEV),
+            ('dev', ['STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'], (PRUNE_TIMER, IMPORT_TIMER), DEV)]
+
+    def test_ten_units_and_timer_rows(self):
+        for name, extra, selected, base in self.ROWS:
+            home = self.rows_home([*base, *extra])
+            env = self.row_env(home)
+            code, output = self.host(home, 'setup', **env)
+            self.assertEqual(code, 0, (extra, output))
+            for unit in UNITS:
+                installed = (home / 'units' / unit).read_text()
+                self.assertNotIn('@STAGING_', installed, unit)
+                self.assertNotIn(str(home / 'bin'), installed.split('ExecStart=')[0])
+            calls = [c for c in self.systemctl_log.read_text().splitlines() if c.startswith(('enable', 'disable'))]
+            self.assertEqual(calls, timer_calls(selected), (extra, calls))
+            for timer, at in ((EXPORT_TIMER, '03:25'), (IMPORT_TIMER, '04:40')):
+                text = (home / 'units' / timer).read_text()
+                if timer in selected:
+                    self.assertIn(f'OnCalendar=*-*-* {at}:00 UTC', text)
+            code, output = self.host(home, 'readiness', **env)
+            self.assertNotIn('Timers:', output, (extra, output))
+
+    def test_switching_rows_disables_what_it_must(self):
+        # Dev: from both clone flags to off.
+        home = self.rows_home([*DEV, 'STAGING_CLONE=on', 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'])
+        env = self.row_env(home)
+        self.assertEqual(self.host(home, 'setup', **env)[0], 0)
+        text = (home / 'prizecheck.env').read_text()
+        (home / 'prizecheck.env').write_text('\n'.join(l for l in text.splitlines() if not l.startswith('STAGING_CLONE')) + '\n')
+        code, output = self.host(home, 'readiness', **env)
+        self.assertIn('differs from the host file', output)  # the timer's file was rendered for the old settings
+        self.systemctl_log.write_text('')
+        code, output = self.host(home, 'setup', **env)
+        self.assertEqual(code, 0, output)
+        calls = [c for c in self.systemctl_log.read_text().splitlines() if c.startswith(('enable', 'disable'))]
+        self.assertEqual(calls, timer_calls(REFRESH_BACKUP))
+        for timer in (IMPORT_TIMER, PRUNE_TIMER, EXPORT_TIMER):
+            self.assertFalse(Path(f'{env["FAKE_SYSTEMCTL_STATE"]}.{timer}').exists(), timer)
+        for timer in REFRESH_BACKUP:
+            self.assertTrue(Path(f'{env["FAKE_SYSTEMCTL_STATE"]}.{timer}').exists(), timer)
+        # Prod: from the export timer on to off.
+        home = self.rows_home([*PROD, 'STAGING_EXPORT=on', 'STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_AT=03:25'])
+        env = self.row_env(home)
+        self.assertEqual(self.host(home, 'setup', **env)[0], 0)
+        self.assertTrue(Path(f'{env["FAKE_SYSTEMCTL_STATE"]}.{EXPORT_TIMER}').exists())
+        text = (home / 'prizecheck.env').read_text()
+        (home / 'prizecheck.env').write_text(text.replace('STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_TIMER=off'))
+        # An unselected timer left enabled is a readiness problem with its own sentence.
+        code, output = self.host(home, 'readiness', **env)
+        self.assertIn(f'{EXPORT_TIMER} is enabled but this host', output)
+        code, output = self.host(home, 'setup', **env)
+        self.assertEqual(code, 0, output)
+        self.assertFalse(Path(f'{env["FAKE_SYSTEMCTL_STATE"]}.{EXPORT_TIMER}').exists())
+        code, output = self.host(home, 'readiness', **env)
+        self.assertNotIn('Timers:', output)
+        # A changed time makes the timer stale.
+        text = (home / 'prizecheck.env').read_text()
+        (home / 'prizecheck.env').write_text(text.replace('STAGING_EXPORT_TIMER=off', 'STAGING_EXPORT_TIMER=on').replace('03:25', '05:10'))
+        code, output = self.host(home, 'readiness', **env)
+        self.assertIn('differs from the host file', output)
+
+    # ---- the fence against a real PostgreSQL --------------------------------------------------------------------------------------
+    def pg_admin(self):
+        """The disposable server: TEST_ADMIN_DATABASE_URL (local runs) or RECOVERY_TEST_DATABASE_URL (the integration gates). Without
+        either, the test is skipped unless PRIZECHECK_REQUIRE_TEST_DATABASE is set, which the integration environment says when a
+        database is required: then every missing piece, and a server that cannot be reached, fails instead of skipping."""
+        required = bool(os.environ.get('PRIZECHECK_REQUIRE_TEST_DATABASE'))
+        def unavailable(reason):
+            if required:
+                self.fail(f'a test database is required here: {reason}')
+            self.skipTest(reason)
+        url = os.environ.get('TEST_ADMIN_DATABASE_URL') or os.environ.get('RECOVERY_TEST_DATABASE_URL')
+        if not url:
+            unavailable('needs a disposable server: TEST_ADMIN_DATABASE_URL or RECOVERY_TEST_DATABASE_URL (python3 scripts/local_test_db.py run --local -- ...)')
+        if not shutil.which('psql'):
+            unavailable('needs psql on PATH')
+        try:
+            import psycopg
+        except ImportError:
+            unavailable('needs psycopg')
+        try:
+            admin = psycopg.connect(url, autocommit=True, connect_timeout=3)
+        except psycopg.OperationalError as error:
+            unavailable(f'the server named by the test database URL is not reachable: {type(error).__name__}')
+        self.addCleanup(admin.close)
+        exists = admin.execute("SELECT count(*) FROM pg_roles WHERE rolname IN ('prizecheck_export', 'prizecheck_export_parent')").fetchone()[0]
+        self.assertEqual(exists, 0, 'prizecheck_export exists on this server; use a disposable one')
+
+        def clean():
+            for stmt in ("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'prizecheck_export'",
+                         'DROP TABLE IF EXISTS public.export_fence_owned, public.export_fence_a, public.export_fence_b',
+                         "DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'prizecheck_export') THEN DROP OWNED BY prizecheck_export; END IF; END $$",
+                         'DROP ROLE IF EXISTS prizecheck_export', 'DROP ROLE IF EXISTS prizecheck_export_parent'):
+                admin.execute(stmt)
+        self.addCleanup(clean)
+        return psycopg, url, admin
+
+    @staticmethod
+    def as_role(psycopg, url, password):
+        info = psycopg.conninfo.conninfo_to_dict(url)
+        info.update(user='prizecheck_export', password=password, connect_timeout='5')
+        return psycopg.connect(**info)
+
+    def test_fence_against_real_postgres(self):
+        psycopg, url, admin = self.pg_admin()
+        admin.execute("CREATE ROLE prizecheck_export LOGIN PASSWORD 'pw-of-the-test'")
+        session = self.as_role(psycopg, url, 'pw-of-the-test')
+        session.execute('BEGIN ISOLATION LEVEL REPEATABLE READ')
+        session.execute('SELECT 1')
+        self.assertEqual(admin.execute("SELECT count(*) FROM pg_stat_activity WHERE usename = 'prizecheck_export'").fetchone()[0], 1)
+        home, env, code, output = self.fenced_deploy({'role': None, 'sessions': 0}, FAKE_PSQL_URL=url)
+        self.assertEqual(code, 0, output)
+        self.assertIn('migration-state', self.fence_tokens(env))
+        self.assertEqual(admin.execute("SELECT count(*) FROM pg_stat_activity WHERE usename = 'prizecheck_export'").fetchone()[0], 0)
+        self.assertEqual(admin.execute("SELECT rolcanlogin FROM pg_roles WHERE rolname = 'prizecheck_export'").fetchone()[0], False)
+        with self.assertRaises(psycopg.Error):
+            session.execute('SELECT 1')
+        with self.assertRaises(psycopg.OperationalError) as caught:
+            self.as_role(psycopg, url, 'pw-of-the-test')
+        # The fence also clears the password, so the server refuses the old one as a failed authentication.
+        self.assertIn('password authentication failed', str(caught.exception))
+        self.assertEqual(admin.execute("SELECT rolpassword IS NULL, rolvaliduntil <= now() FROM pg_authid WHERE rolname = 'prizecheck_export'").fetchone(),
+                         (True, True))
+        session.close()
+        # With no role at all, the deploy passes and creates nothing.
+        admin.execute('DROP ROLE prizecheck_export')
+        home, env, code, output = self.fenced_deploy({'role': None, 'sessions': 0}, FAKE_PSQL_URL=url)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(admin.execute("SELECT count(*) FROM pg_roles WHERE rolname = 'prizecheck_export'").fetchone()[0], 0)
+
+    def test_role_creation_check_against_real_postgres(self):
+        psycopg, url, admin = self.pg_admin()
+        # The script creates the role NOLOGIN with no privilege; it has nothing, so a table it can read needs an explicit grant.
+        admin.execute('CREATE TABLE public.export_fence_a (id int)')
+        admin.execute('CREATE TABLE public.export_fence_b (id int)')
+        # The one table the policy's grants always name; the real migration ledger is bigger, this is enough for the grants to run.
+        admin.execute('CREATE TABLE public.schema_migration (name text)')
+        self.addCleanup(lambda: admin.execute('DROP TABLE IF EXISTS public.schema_migration'))
+        home = self.ex_home()
+        env = self.ex_env(home, FAKE_PSQL_URL=url, FAKE_EXPORT='noopen', FAKE_GRANTS_REAL=str(ROOT))
+        code, output = self.ds_run(home, 'clone-export', env=env)
+        self.assertEqual(code, 1, output)
+        self.assertIn('applied', output)  # the policy's own grants ran and checked the role's effective privileges
+        row = admin.execute("SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls FROM pg_roles "
+                            "WHERE rolname = 'prizecheck_export'").fetchone()
+        self.assertEqual(row, (False, False, False, False, False, False))
+        # The policy grants USAGE on public and SELECT only on the tables its policy names; neither test table is one.
+        self.assertTrue(admin.execute("SELECT has_schema_privilege('prizecheck_export', 'public', 'USAGE')").fetchone()[0])
+        for table in ('export_fence_a', 'export_fence_b'):
+            self.assertFalse(admin.execute(f"SELECT has_table_privilege('prizecheck_export', 'public.{table}', 'SELECT')").fetchone()[0])
+        # A role that owns a table, or belongs to another role, is refused before it can log in.
+        for setup, label in (("CREATE TABLE public.export_fence_owned (id int); ALTER TABLE public.export_fence_owned OWNER TO prizecheck_export", 'owns'),
+                             ("CREATE ROLE prizecheck_export_parent NOLOGIN; GRANT prizecheck_export_parent TO prizecheck_export", 'member')):
+            for statement in setup.split('; '):
+                admin.execute(statement)
+            home = self.ex_home()
+            env = self.ex_env(home, FAKE_PSQL_URL=url)
+            code, output = self.ds_run(home, 'clone-export', env=env)
+            self.assertNotEqual(code, 0, (label, output))
+            self.assertFalse([q for q in self.sql_log(env) if 'LOGIN CONNECTION LIMIT' in q], label)
+            self.assertFalse([c for c in self.ds_calls() if self.ds_sub(c) == 'run' and 'clone-export' in c['args']], label)
+            self.assertFalse((home / 'export/latest.tar').exists(), label)
+            admin.execute('DROP TABLE IF EXISTS public.export_fence_owned')
+            admin.execute('DROP ROLE IF EXISTS prizecheck_export_parent')
+
+
+PULL = ROOT / 'deploy/host/prizecheck-export-pull.sh'
+# The helper trusts only directories that belong to root or to the script's owner and that nobody else can write, so its tests live in
+# the checkout (not in /tmp, which anyone can write). The checkout's own ancestors are the test user's or root's.
+
+
+def pull_fixture_dir(case, prefix, uids=None):
+    """A fresh directory (letters and digits only: the helper refuses other characters) under a trusted base, holding a copy of the
+    helper that trusts the test user as well as root, or only `uids` when given."""
+    base = require_trusted_base(case)
+    directory = base / f'{prefix}{uuid.uuid4().hex}'
+    directory.mkdir(mode=0o755)
+    case.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+    puller = directory / 'pull.sh'
+    puller.write_text(trusted_copy(PULL.read_text(), uids))
+    puller.chmod(0o755)
+    return directory.resolve(), puller.resolve()
+
+
+class ExportPullHelperTest(unittest.TestCase):
+    def setUp(self):
+        # The helper accepts only [A-Za-z0-9._/-] in the path it is given, and a temporary directory of this machine may not.
+        self.dir, self.puller = pull_fixture_dir(self, 'pull')
+        self.artifact = self.dir / 'x/latest.tar'
+        self.artifact.parent.mkdir()
+        self.artifact.write_bytes(b'manifest.json\0\1\2binary\xff' * 5)
+
+    def pull(self, *args, **env):
+        result = subprocess.run([str(self.puller), *args], capture_output=True, timeout=30, stdin=subprocess.DEVNULL, env={**os.environ, **env})
+        return result.returncode, result.stdout, result.stderr
+
+    def test_pull_helper_refusals(self):
+        code, out, err = self.pull(str(self.artifact))
+        self.assertEqual((code, out, err), (0, self.artifact.read_bytes(), b''))
+        # SSH_ORIGINAL_COMMAND is never read.
+        for ask in ('id', f'cat {self.dir}/x/other', 'sh -c "echo pwned"', f'{self.artifact} /etc/passwd'):
+            code, out, err = self.pull(str(self.artifact), SSH_ORIGINAL_COMMAND=ask)
+            self.assertEqual((code, out), (0, self.artifact.read_bytes()), ask)
+        other = self.dir / 'x/other.tar'
+        other.write_bytes(b'other')
+        for args in ((), (str(self.artifact), 'extra'), ('relative/latest.tar',), (str(self.dir / 'x/../x/latest.tar'),),
+                     (f'{self.dir}/x/./latest.tar',), (str(other),), (str(self.dir / 'x/latest.tar.bak'),),
+                     (f'{self.dir}/x/latest.tar\n/etc/passwd',), (str(self.dir / 'x/lat est/latest.tar'),), ('',)):
+            code, out, err = self.pull(*args, SSH_ORIGINAL_COMMAND=f'cat {other}')
+            self.assertNotEqual(code, 0, args)
+            self.assertEqual(out, b'', args)
+        link = self.dir / 'y/latest.tar'
+        link.parent.mkdir()
+        link.symlink_to(other)
+        code, out, err = self.pull(str(link))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, b'')
+        code, out, err = self.pull(str(self.dir / 'missing/latest.tar'))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, b'')
+        # A file over 2 GiB (sparse) is refused without being read.
+        big = self.dir / 'big/latest.tar'
+        big.parent.mkdir()
+        with big.open('wb') as f:
+            f.truncate(2147483649)
+        code, out, err = self.pull(str(big))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, b'')
+        # Exactly the cap is served; check only that it is not refused.
+        with big.open('r+b') as f:
+            f.truncate(2147483648)
+        proc = subprocess.Popen([str(self.puller), str(big)], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL)
+        head = proc.stdout.read(16)
+        proc.kill()
+        proc.wait()
+        proc.stdout.close()
+        self.assertEqual(head, b'\0' * 16)
+
+    def test_pull_helper_refuses_untrusted_ancestors(self):
+        # A group- or other-writable directory anywhere above the artifact, a symlinked one, or the artifact itself writable by others.
+        for label, mode in (('group-writable', 0o775), ('world-writable', 0o757), ('world-writable-sticky', 0o1777)):
+            for depth in ('parent', 'grandparent'):
+                base = self.dir / f'{label}-{depth}'
+                (base / 'a').mkdir(parents=True)
+                (base / 'a/latest.tar').write_bytes(b'manifest.jsonX')
+                (base if depth == 'grandparent' else base / 'a').chmod(mode)
+                code, out, err = self.pull(str(base / 'a/latest.tar'))
+                self.assertNotEqual(code, 0, (label, depth))
+                self.assertEqual(out, b'', (label, depth))
+                (base if depth == 'grandparent' else base / 'a').chmod(0o755)
+                code, out, err = self.pull(str(base / 'a/latest.tar'))
+                self.assertEqual((code, out), (0, b'manifest.jsonX'), (label, depth, err))
+        real = self.dir / 'real'
+        (real / 'a').mkdir(parents=True)
+        (real / 'a/latest.tar').write_bytes(b'manifest.jsonX')
+        (self.dir / 'link').symlink_to(real)
+        code, out, err = self.pull(str(self.dir / 'link/a/latest.tar'))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, b'')
+        loose = self.dir / 'loose/latest.tar'
+        loose.parent.mkdir()
+        loose.write_bytes(b'manifest.jsonX')
+        loose.chmod(0o666)
+        code, out, err = self.pull(str(loose))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, b'')
+        # Only root's ownership counts in production: a helper that trusts nobody the fixtures belong to refuses all of them.
+        other_dir, other_puller = pull_fixture_dir(self, 'pullother', uids='0')
+        (other_dir / 'x').mkdir()
+        (other_dir / 'x/latest.tar').write_bytes(b'manifest.jsonX')
+        result = subprocess.run([str(other_puller), str(other_dir / 'x/latest.tar')], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b'')
+        # /tmp is writable by everyone: an artifact there is refused whatever its own directory looks like.
+        with tempfile.TemporaryDirectory(prefix='pull', dir='/tmp') as tmp:
+            artifact = Path(tmp).resolve() / 'latest.tar'
+            artifact.write_bytes(b'manifest.jsonX')
+            code, out, err = self.pull(str(artifact))
+            self.assertNotEqual(code, 0)
+            self.assertEqual(out, b'')
+
+
+
+def _sshd_tools():
+    found = {}
+    for name in ('sshd', 'ssh', 'ssh-keygen'):
+        path = shutil.which(name) or next((str(Path(d) / name) for d in ('/usr/sbin', '/usr/local/sbin', '/usr/bin') if (Path(d) / name).exists()), None)
+        if path is None:
+            return None
+        found[name] = path
+    return found
+
+
+class ExportPullSshTest(unittest.TestCase):
+    """The pull helper behind a real sshd, restricted exactly as the guide's key line says: the key can do nothing but read the artifact."""
+
+    def setUp(self):
+        tools = _sshd_tools()
+        if tools is None:
+            self.skipTest('needs sshd, ssh and ssh-keygen')
+        self.tools = tools
+        self.dir, self.puller = pull_fixture_dir(self, 'sshpull')
+        self.artifact = self.dir / 'x/latest.tar'
+        self.artifact.parent.mkdir()
+        self.artifact.write_bytes(b'manifest.json' + bytes(range(256)) * 20)
+        for name in ('host', 'client', 'client2'):
+            subprocess.run([tools['ssh-keygen'], '-q', '-t', 'ed25519', '-N', '', '-f', str(self.dir / name)], check=True)
+        self.port = self.free_port()
+        self.authorized = self.dir / 'authorized_keys'
+        pub = (self.dir / 'client.pub').read_text().strip()
+        pub2 = (self.dir / 'client2.pub').read_text().strip()
+        command = f'{self.puller} {self.artifact}'
+        self.options = self.key_options('127.0.0.1', command)
+        self.authorized.write_text(f'{self.options} {pub}\n{self.key_options("192.0.2.1", command)} {pub2}\n')
+        config = self.dir / 'sshd_config'
+        config.write_text('\n'.join([f'HostKey {self.dir / "host"}', f'AuthorizedKeysFile {self.authorized}', f'PidFile {self.dir / "sshd.pid"}',
+                                     'StrictModes no', 'UsePAM no', 'PasswordAuthentication no', 'KbdInteractiveAuthentication no',
+                                     'ListenAddress 127.0.0.1', f'Port {self.port}', 'LogLevel ERROR', 'Subsystem sftp /bin/echo SFTP-SERVER-RAN']) + '\n')
+        self.sshd = subprocess.Popen([tools['sshd'], '-D', '-e', '-f', str(config)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(self.stop_sshd)
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            if self.sshd.poll() is not None:
+                self.fail('sshd could not start unprivileged: ' + (self.sshd.stdout.read() or ''))
+            with socket.socket() as probe:
+                probe.settimeout(0.2)
+                if probe.connect_ex(('127.0.0.1', self.port)) == 0:
+                    break
+            time.sleep(0.05)
+        (self.dir / 'known_hosts').write_text('[127.0.0.1]:%d %s\n' % (self.port, (self.dir / 'host.pub').read_text().rsplit(' ', 1)[0].strip()))
+
+    @staticmethod
+    def key_options(origin, command):
+        return f'restrict,from="{origin}",command="{command}"'
+
+    def stop_sshd(self):
+        if self.sshd.poll() is None:
+            self.sshd.kill()
+        self.sshd.wait()
+        if self.sshd.stdout:
+            self.sshd.stdout.close()
+
+    @staticmethod
+    def free_port():
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            return sock.getsockname()[1]
+
+    def ssh_args(self, key='client', *extra):
+        return [self.tools['ssh'], '-i', str(self.dir / key), '-p', str(self.port), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
+                '-o', f'UserKnownHostsFile={self.dir / "known_hosts"}', '-o', 'IdentitiesOnly=yes', '-o', 'ConnectTimeout=5', '-F', '/dev/null', *extra]
+
+    def ssh(self, *command, key='client', extra=()):
+        result = subprocess.run([*self.ssh_args(key, *extra), '127.0.0.1', *command], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+        return result.returncode, result.stdout, result.stderr
+
+    def test_the_key_can_do_nothing_but_read_the_artifact(self):
+        data = self.artifact.read_bytes()
+        for command in (('id',), ('/bin/sh', '-c', '"echo pwned"'), ('-s', 'sftp'), ('cat', '/etc/passwd')):
+            code, out, err = self.ssh(*command) if command[0] != '-s' else self.ssh('sftp', extra=('-s',))
+            self.assertEqual(out, data, (command, code, err))
+            self.assertEqual(code, 0, (command, err))
+        code, out, err = self.ssh(extra=('-tt',))
+        self.assertIn(out, (data, b''))
+        self.assertNotIn(b'pwned', out)
+        # A reverse forward is refused.
+        result = subprocess.run([*self.ssh_args('client', '-N', '-o', 'ExitOnForwardFailure=yes', '-R', f'0:127.0.0.1:{self.port}'), '127.0.0.1'],
+                                capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+        self.assertNotEqual(result.returncode, 0)
+        # A local forward never reaches its target.
+        with socket.socket() as target:
+            target.bind(('127.0.0.1', 0))
+            target.listen(5)
+            target.settimeout(2.0)
+            local = self.free_port()
+            proc = subprocess.Popen([*self.ssh_args('client', '-N', '-L', f'{local}:127.0.0.1:{target.getsockname()[1]}'), '127.0.0.1'],
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
+            try:
+                for _ in range(100):
+                    with socket.socket() as probe:
+                        probe.settimeout(0.2)
+                        if probe.connect_ex(('127.0.0.1', local)) == 0:
+                            break
+                    time.sleep(0.05)
+                time.sleep(0.5)
+                with self.assertRaises(socket.timeout):
+                    connection, _ = target.accept()
+            finally:
+                proc.kill()
+                proc.wait()
+                proc.stdout.close()
+                proc.stderr.close()
+        # The key limited to another address is refused here.
+        code, out, err = self.ssh('id', key='client2')
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, b'')
 
 
 if __name__ == '__main__':

@@ -1139,19 +1139,252 @@ def fixup(conn, owner_email):
 # -------------------------------------------------------------------------------------------------------------------- grants
 
 
-def grants(policy, role, ledger=None, existing=None):
-    """SQL for the export role: everything revoked, then SELECT on each table the exporter reads and the ledger's name column.
+def grants(policy, role, ledger=None, existing=None, schemas=("public",), database=None):
+    """SQL for the export role: everything revoked in every given schema (tables, sequences, functions, the schema itself, default
+    privileges) and on the database, then USAGE on public and SELECT on each table the exporter reads and the ledger's name column.
     Given the database's ``ledger`` and ``existing`` tables, only active entries of tables that exist are named."""
     if ledger is not None:
         policy = active_policy(policy, ledger)
     if not ROLE_NAME.match(role):
         raise CloneRefused("role name is not a plain identifier")
     who = quote_ident(role)
-    statements = [f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {who}"]
+    statements = []
+    if database is not None:
+        statements.append(f"REVOKE ALL ON DATABASE {quote_ident(database)} FROM {who}")
+    for schema in schemas:
+        name = quote_ident(schema)
+        for kind in ("TABLES", "SEQUENCES", "FUNCTIONS"):
+            statements.append(f"REVOKE ALL ON ALL {kind} IN SCHEMA {name} FROM {who}")
+            statements.append(f"ALTER DEFAULT PRIVILEGES IN SCHEMA {name} REVOKE ALL ON {kind} FROM {who}")
+        statements.append(f"REVOKE ALL ON SCHEMA {name} FROM {who}")
+    statements.append(f"GRANT USAGE ON SCHEMA public TO {who}")
     statements += [f"GRANT SELECT ON TABLE {quote_ident(table)} TO {who}" for table, entry in sorted(policy.items())
                    if entry.action in ("copy", "change") and (existing is None or table in existing)]
     statements.append(f"GRANT SELECT (name) ON TABLE {quote_ident(LEDGER_TABLE)} TO {who}")
     return statements
+
+
+SYSTEM_SCHEMAS = "nspname NOT IN ('pg_catalog', 'information_schema') AND nspname NOT LIKE 'pg\\_toast%' AND nspname NOT LIKE 'pg\\_temp\\_%'"
+
+# The role may hold exactly what the policy gives it, and nothing else. "Nothing else" is judged by one rule, not one branch per
+# kind of object: every ACL entry in the server that names the role or PUBLIC is read from every catalog that stores ACLs
+# (ACL_CATALOGS; a test proves the list is the server's own), with the built-in default standing in for a NULL ACL, and each entry
+# must be in the allowlist (``_acl_allowed``). The role's own footprint (pg_shdepend, which sees every database) is checked
+# against the same list of allowed objects, and every other database the role can connect to is audited for PUBLIC entries.
+
+FIRST_USER_OID = 16384  # objects below it were made by initdb (information_schema included)
+# (catalog, ACL column, owner column, acldefault code, shared across databases). The owner column and the code are None where the
+# server has no default: a NULL ACL there means no entry at all.
+ACL_CATALOGS = (
+    ("pg_class", "relacl", "relowner", "r", False),  # the code is "s" for a sequence
+    ("pg_attribute", "attacl", None, None, False),
+    ("pg_proc", "proacl", "proowner", "f", False),
+    ("pg_namespace", "nspacl", "nspowner", "n", False),
+    ("pg_database", "datacl", "datdba", "d", True),
+    ("pg_tablespace", "spcacl", "spcowner", "t", True),
+    ("pg_type", "typacl", "typowner", "T", False),
+    ("pg_language", "lanacl", "lanowner", "l", False),
+    ("pg_largeobject_metadata", "lomacl", "lomowner", "L", False),
+    ("pg_foreign_data_wrapper", "fdwacl", "fdwowner", "F", False),
+    ("pg_foreign_server", "srvacl", "srvowner", "S", False),
+    ("pg_default_acl", "defaclacl", None, None, False),
+    ("pg_parameter_acl", "paracl", None, None, True),
+)
+# Not scanned for live privileges: the initdb baseline that built-in objects are compared with.
+ACL_BASELINE = ("pg_init_privs", "initprivs")
+
+# Per catalog: FROM clause, object oid, sub-object id, schema, object name, column name, a flag for the allowlist, the ACL
+# expression (a NULL ACL replaced by its default) and an extra WHERE. Built-in objects are compared with their baseline.
+_RELKINDS = "('r','p','v','m','f','S')"
+ACL_SHAPES = {
+    "pg_class": ("pg_class o JOIN pg_namespace n ON n.oid = o.relnamespace", "o.oid", "0", "n.nspname", "o.relname", "''", "o.relkind::text",
+                 "coalesce(o.relacl, acldefault(CASE WHEN o.relkind = 'S' THEN 's'::\"char\" ELSE 'r'::\"char\" END, o.relowner))", f"o.relkind IN {_RELKINDS}", True),
+    "pg_attribute": ("pg_attribute o JOIN pg_class c ON c.oid = o.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace", "o.attrelid",
+                     "o.attnum::int", "n.nspname", "c.relname", "o.attname::text", "''", "o.attacl",
+                     "o.attacl IS NOT NULL AND NOT o.attisdropped", True),  # system columns (attnum < 0) included: no grant on one is ever allowed
+    "pg_proc": ("pg_proc o JOIN pg_namespace n ON n.oid = o.pronamespace", "o.oid", "0", "n.nspname", "o.proname", "''", "o.prosecdef::text",
+                "coalesce(o.proacl, acldefault('f', o.proowner))", "true", True),
+    "pg_namespace": ("pg_namespace o", "o.oid", "0", "''", "o.nspname", "''", "''", "coalesce(o.nspacl, acldefault('n', o.nspowner))", "true", False),
+    "pg_database": ("pg_database o", "o.oid", "0", "''", "o.datname", "''", "''", "coalesce(o.datacl, acldefault('d', o.datdba))", "true", False),
+    "pg_tablespace": ("pg_tablespace o", "o.oid", "0", "''", "o.spcname", "''", "''", "coalesce(o.spcacl, acldefault('t', o.spcowner))", "true", False),
+    "pg_type": ("pg_type o JOIN pg_namespace n ON n.oid = o.typnamespace", "o.oid", "0", "n.nspname", "o.typname", "''", "''",
+                "coalesce(o.typacl, acldefault('T', o.typowner))", "true", True),
+    "pg_language": ("pg_language o", "o.oid", "0", "''", "o.lanname", "''", "o.lanpltrusted::text",
+                    "coalesce(o.lanacl, acldefault('l', o.lanowner))", "true", True),
+    "pg_largeobject_metadata": ("pg_largeobject_metadata o", "o.oid", "0", "''", "o.oid::text", "''", "''",
+                                "coalesce(o.lomacl, acldefault('L', o.lomowner))", "true", False),
+    "pg_foreign_data_wrapper": ("pg_foreign_data_wrapper o", "o.oid", "0", "''", "o.fdwname", "''", "''",
+                                "coalesce(o.fdwacl, acldefault('F', o.fdwowner))", "true", False),
+    "pg_foreign_server": ("pg_foreign_server o", "o.oid", "0", "''", "o.srvname", "''", "''",
+                          "coalesce(o.srvacl, acldefault('S', o.srvowner))", "true", False),
+    "pg_default_acl": ("pg_default_acl o LEFT JOIN pg_namespace n ON n.oid = o.defaclnamespace", "o.oid", "0", "coalesce(n.nspname, '')",
+                       "o.defaclobjtype::text", "''", "o.defaclobjtype::text", "o.defaclacl", "o.defaclacl IS NOT NULL", False),
+    "pg_parameter_acl": ("pg_parameter_acl o", "o.oid", "0", "''", "o.parname", "''", "''", "o.paracl", "o.paracl IS NOT NULL", False),
+}
+ACL_KINDS = {"pg_class": "relation", "pg_attribute": "column", "pg_proc": "routine", "pg_namespace": "schema", "pg_database": "database",
+             "pg_tablespace": "tablespace", "pg_type": "type", "pg_language": "language", "pg_largeobject_metadata": "large object",
+             "pg_foreign_data_wrapper": "foreign-data wrapper", "pg_foreign_server": "foreign server", "pg_default_acl": "default privileges",
+             "pg_parameter_acl": "parameter"}
+
+
+def _acl_sql(catalog):
+    """One statement for one ACL catalog: every entry that names the role (%(role)s, an oid) or PUBLIC, one row each. A built-in object
+    (oid below FIRST_USER_OID) is returned only when the entry is not in its initdb baseline: the PUBLIC entries of its pg_init_privs
+    row, or its built-in default when it has none."""
+    from_clause, oid, subid, nsp, name, col, flag, acl, where, baseline = ACL_SHAPES[catalog]
+    entry = next(e for e in ACL_CATALOGS if e[0] == catalog)
+    if catalog == "pg_class":
+        default = "acldefault(CASE WHEN o.relkind = 'S' THEN 's'::\"char\" ELSE 'r'::\"char\" END, o.relowner)"
+    elif entry[2]:
+        default = f"acldefault('{entry[3]}', o.{entry[2]})"
+    else:
+        default = None  # no built-in default: without a pg_init_privs row the baseline is empty
+    init_class = "pg_class" if catalog == "pg_attribute" else catalog  # pg_init_privs records a column against its relation
+    init = f"i.classoid = '{init_class}'::regclass AND i.objoid = {oid} AND i.objsubid = {subid} AND i.privtype = 'i'"
+    match = "b.grantee = 0 AND b.privilege_type = a.privilege_type AND NOT b.is_grantable"
+    in_baseline = f"EXISTS (SELECT 1 FROM pg_init_privs i, aclexplode(i.initprivs) b WHERE {init} AND {match})"
+    if default:
+        in_baseline += f" OR (NOT EXISTS (SELECT 1 FROM pg_init_privs i WHERE {init}) AND EXISTS (SELECT 1 FROM aclexplode({default}) b WHERE {match}))"
+    if catalog == "pg_class":
+        # initdb grants SELECT on the information_schema views to PUBLIC from information_schema.sql, and pg_init_privs does not
+        # record those grants. This one named rule is their baseline: a view or base table of that schema, owned by the bootstrap superuser, with
+        # PUBLIC SELECT and nothing else.
+        in_baseline += (" OR (o.relkind IN ('v', 'r') AND n.nspname = 'information_schema' AND o.relowner = 10 AND a.privilege_type = 'SELECT')")
+    baseline_ok = f"(a.grantee = 0 AND NOT a.is_grantable AND ({in_baseline}))" if baseline else "false"
+    limit = f"AND ({oid} >= {FIRST_USER_OID} OR NOT {baseline_ok})" if baseline else ""
+    return (f"SELECT {nsp}, {name}, {col}, {oid}::bigint, {subid}, a.privilege_type, a.grantee = 0, a.is_grantable, {flag} "
+            f"FROM {from_clause}, LATERAL aclexplode({acl}) a WHERE {where} AND a.grantee IN (%(role)s, 0) {limit}")
+
+
+def _acl_allowed(catalog, nsp, name, col, privilege, flag, oid, readable, ledger_ok, public_grantee):
+    """The allowlist: True when this entry (for the role or PUBLIC) may exist. Built-in objects reach this function only when they
+    differ from their baseline, so for those catalogs a built-in object never passes."""
+    if catalog in ("pg_class", "pg_attribute", "pg_proc", "pg_type", "pg_language") and oid < FIRST_USER_OID:
+        return False
+    if catalog == "pg_class":
+        return flag != "S" and nsp == "public" and name in readable and privilege == "SELECT"
+    if catalog == "pg_attribute":
+        return ledger_ok and nsp == "public" and name == LEDGER_TABLE and col == "name" and privilege == "SELECT"
+    if catalog == "pg_proc":
+        return privilege == "EXECUTE" and flag != "true"
+    if catalog == "pg_namespace":
+        return name in ("pg_catalog", "information_schema", "public") and privilege == "USAGE"
+    if catalog == "pg_database":
+        return privilege in ("CONNECT", "TEMPORARY")
+    if catalog == "pg_type":
+        return privilege == "USAGE"
+    if catalog == "pg_language":
+        return privilege == "USAGE" and flag == "true"
+    if catalog == "pg_default_acl":
+        return public_grantee and ((flag == "f" and privilege == "EXECUTE") or (flag == "T" and privilege == "USAGE"))
+    return False
+
+
+def _acl_problems(conn, role_oid, readable, ledger_ok, shared):
+    """Allowlist problems for the entries of every ACL catalog in the connected database (and, when ``shared``, the shared ones)."""
+    problems, definers = set(), set()
+    for catalog, _acl, _owner, _code, is_shared in ACL_CATALOGS:
+        if is_shared and not shared:
+            continue
+        for nsp, name, col, oid, subid, privilege, public_grantee, grantable, flag in conn.execute(_acl_sql(catalog), {"role": role_oid}):
+            label = ".".join(part for part in (nsp, name, col) if part)
+            if catalog == "pg_proc" and flag == "true" and not grantable:
+                definers.add(label)
+                continue
+            if grantable or not _acl_allowed(catalog, nsp, name, col, privilege, flag, oid, readable, ledger_ok, public_grantee):
+                problems.add(f"{privilege}{' WITH GRANT OPTION' if grantable else ''} on {ACL_KINDS[catalog]} {label}")
+    if definers:
+        problems.add(f"{len(definers)} SECURITY DEFINER routine(s) the role can execute: " + ", ".join(sorted(definers)[:10]))
+    return problems
+
+
+def privilege_problems(conn, policy, role, ledger=None, existing=None):
+    """What the role holds beyond reading the policy's tables, as identifiers only. Three parts: (A) the role's own footprint in the
+    server (pg_shdepend, every database), (B) every ACL entry for the role or PUBLIC in this database and the shared catalogs, and
+    (B') PUBLIC entries in every other database the role can connect to. The role holds no membership, ownership or attribute (the
+    caller's precondition), so these are its whole effective privileges."""
+    if ledger is not None:
+        policy = active_policy(policy, ledger)
+    readable = {table for table, entry in policy.items() if entry.action in ("copy", "change") and (existing is None or table in existing)}
+    readable.discard(LEDGER_TABLE)
+    row = conn.execute("SELECT oid FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
+    if row is None:
+        return ["the export role does not exist"]
+    role_oid = row[0]
+    problems = set()
+    database, database_oid = conn.execute("SELECT current_database(), (SELECT oid FROM pg_database WHERE datname = current_database())").fetchone()
+    # (A) The footprint: a grant, an ownership or a policy naming the role, in any database. A grant leaves a row here whether it was
+    # made on a table, a column or anything else; only the policy's own objects are allowed.
+    allowed = set()
+    for (oid,) in conn.execute("SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = ANY(%s)",
+                               (sorted(readable),)):
+        allowed.add(("pg_class", oid, 0))
+    for (oid, attnum) in conn.execute("SELECT c.oid, a.attnum FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                                      "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'name' "
+                                      "WHERE n.nspname = 'public' AND c.relname = %s", (LEDGER_TABLE,)):
+        allowed.add(("pg_class", oid, attnum))
+    for (oid,) in conn.execute("SELECT oid FROM pg_namespace WHERE nspname = 'public'"):
+        allowed.add(("pg_namespace", oid, 0))
+    for dbid, classid, objid, objsubid, deptype, datname, described in conn.execute(
+            """SELECT d.dbid, d.classid::regclass::text, d.objid, d.objsubid, d.deptype, (SELECT datname FROM pg_database WHERE oid = d.dbid),
+                      CASE WHEN d.dbid IN (0, %(db)s) THEN pg_describe_object(d.classid, d.objid, d.objsubid) END
+               FROM pg_shdepend d WHERE d.refclassid = 'pg_authid'::regclass AND d.refobjid = %(role)s""", {"role": role_oid, "db": database_oid}):
+        if deptype == "a" and dbid == database_oid and (classid, objid, objsubid) in allowed:
+            continue
+        if dbid not in (0, database_oid):
+            problems.add(f"{'policy referencing the role' if deptype == 'r' else deptype + ' footprint'} in database {datname}")
+        elif deptype == "r":
+            problems.add(f"policy referencing the role on {described}")
+        else:
+            problems.add(f"{'ownership of' if deptype == 'o' else 'privilege on'} {described}")
+    # (B) and (C).
+    problems |= _acl_problems(conn, role_oid, readable, True, True)
+    for table in sorted(readable):
+        if not conn.execute("SELECT has_table_privilege(%s, %s, 'SELECT')", (role, f"public.{quote_ident(table)}")).fetchone()[0]:
+            problems.add(f"no SELECT on public.{table}")
+    if conn.execute("SELECT to_regclass('public.schema_migration') IS NOT NULL").fetchone()[0] and not conn.execute(
+            "SELECT has_column_privilege(%s, 'public.schema_migration', 'name', 'SELECT')", (role,)).fetchone()[0]:
+        problems.add("no SELECT on public.schema_migration.name")
+    # (D) Large objects bypass their ACLs when this is on. The server-level value must be off, and no per-role or per-database
+    # override may set it (pg_db_role_setting is a shared catalog, so this sees every database's rows). The export role cannot
+    # override it itself at connection start: it is a superuser-only setting, and the role is not a superuser.
+    if conn.execute("SELECT current_setting('lo_compat_privileges')").fetchone()[0] != "off":
+        problems.add("lo_compat_privileges is on")
+    if conn.execute("SELECT EXISTS (SELECT 1 FROM pg_db_role_setting s, unnest(s.setconfig) AS c WHERE c LIKE 'lo\\_compat\\_privileges=%')").fetchone()[0]:
+        problems.add("lo_compat_privileges is set by a role or database setting")
+    # (B') PUBLIC entries in every other database the role can connect to leave no footprint on the role.
+    others = [name for (name,) in conn.execute(
+        "SELECT datname FROM pg_database WHERE datallowconn AND oid <> %s AND has_database_privilege(%s, oid, 'CONNECT') ORDER BY 1",
+        (database_oid, role))]
+    for other in others:
+        try:
+            with psycopg.connect(conninfo_for(conn, other)) as there:
+                problems |= {f"{problem} (database {other})" for problem in _acl_problems(there, role_oid, set(), False, False)}
+        except psycopg.Error:
+            problems.add(f"cannot audit database {other}")
+    return sorted(problems)
+
+
+def conninfo_for(conn, database):
+    """The connection's own parameters with another database name."""
+    return psycopg.conninfo.make_conninfo(conn.info.dsn, dbname=database, password=conn.info.password)
+
+
+def apply_grants(conn, role):
+    """Resets the role's privileges in every schema, grants the policy's, and refuses (rolling back) when the role still has any
+    effective privilege beyond them. Commits only a clean result; returns the number of statements."""
+    schemas = [name for (name,) in conn.execute(f"SELECT nspname FROM pg_namespace WHERE {SYSTEM_SCHEMAS} ORDER BY 1")]
+    database = conn.execute("SELECT current_database()").fetchone()[0]
+    ledger, existing = _ledger_names(conn), set(inventory(conn))
+    statements = grants(POLICY, role, ledger, existing, schemas, database)
+    for statement in statements:
+        conn.execute(statement)
+    problems = privilege_problems(conn, POLICY, role, ledger, existing)
+    if problems:
+        conn.rollback()
+        raise CloneRefused("the export role has privileges the policy does not give it: " + "; ".join(sorted(problems)[:20]))
+    conn.commit()
+    return len(statements)
 
 
 # ----------------------------------------------------------------------------------------------------------------------- CLI
@@ -1240,11 +1473,8 @@ def run(argv):
         print("policy matches the schema", file=sys.stderr)
     elif command == "grants" and len(args) <= 1:
         with psycopg.connect(_database_url()) as conn:
-            statements = grants(POLICY, args[0] if args else EXPORT_ROLE, _ledger_names(conn), set(inventory(conn)))
-            for statement in statements:
-                conn.execute(statement)
-            conn.commit()
-        print(f"applied {len(statements)} statements", file=sys.stderr)
+            count = apply_grants(conn, args[0] if args else EXPORT_ROLE)
+        print(f"applied {count} statements and checked the effective privileges", file=sys.stderr)
     else:
         print("usage: staging_clone.py export | load FILE | audit FILE | fixup | check | grants [ROLE]", file=sys.stderr)
         return 2

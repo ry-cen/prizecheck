@@ -1172,9 +1172,7 @@ def test_export_role(world):
         conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD 'exportpass'").format(sql.Identifier(role)))
     try:
         with psycopg.connect(world.source) as conn:
-            for statement in sc.grants(policy.POLICY, role):
-                conn.execute(statement)
-            conn.commit()
+            sc.apply_grants(conn, role)
         url = make_conninfo(world.source, user=role, password="exportpass")
         data = export_bytes(url)
         assert opened(data).getmember("manifest.json")
@@ -1192,6 +1190,359 @@ def test_export_role(world):
             conn.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
         with psycopg.connect(admin, autocommit=True) as conn:
             conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
+
+
+def test_export_role_effective_privileges(world):
+    """The reset covers every schema and the preflight counts PUBLIC: a grant left behind in another schema is removed, one the
+    reset cannot remove (to PUBLIC, or by another grantor) is refused."""
+    seed()
+    role = "clone_export_" + uuid4().hex[:12]
+    with psycopg.connect(world.admin, autocommit=True) as conn:
+        conn.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(role)))
+    try:
+        with psycopg.connect(world.source, autocommit=True) as conn:
+            conn.execute("CREATE SCHEMA other_stuff")
+            conn.execute("CREATE TABLE other_stuff.t (id int)")
+            conn.execute("CREATE SEQUENCE other_stuff.s")
+            conn.execute(sql.SQL("GRANT USAGE, CREATE ON SCHEMA other_stuff TO {}").format(sql.Identifier(role)))
+            conn.execute(sql.SQL("GRANT UPDATE, SELECT ON other_stuff.t TO {}").format(sql.Identifier(role)))
+            conn.execute(sql.SQL("GRANT USAGE ON SEQUENCE other_stuff.s TO {}").format(sql.Identifier(role)))
+            conn.execute(sql.SQL("GRANT INSERT ON holding TO {}").format(sql.Identifier(role)))
+            conn.execute(sql.SQL("ALTER DEFAULT PRIVILEGES IN SCHEMA other_stuff GRANT SELECT ON TABLES TO {}").format(sql.Identifier(role)))
+            conn.execute(sql.SQL("GRANT CREATE ON DATABASE {} TO {}").format(sql.Identifier(conn.info.dbname), sql.Identifier(role)))
+        with psycopg.connect(world.source) as conn:
+            before = sc.privilege_problems(conn, policy.POLICY, role)
+            assert any("other_stuff.t" in p for p in before) and any("sequence" in p for p in before) and "CREATE on schema other_stuff" in before
+            assert any("database" in p.lower() for p in before), before   # the database-level CREATE is named
+            sc.apply_grants(conn, role)                       # clean after the reset
+            assert sc.privilege_problems(conn, policy.POLICY, role, sc._ledger_names(conn), set(sc.inventory(conn))) == []
+        with psycopg.connect(world.source, autocommit=True) as conn:
+            conn.execute("GRANT UPDATE ON other_stuff.t TO PUBLIC")
+        with psycopg.connect(world.source) as conn:
+            message = refused(lambda: sc.apply_grants(conn, role), "other_stuff.t")
+        with psycopg.connect(world.source) as conn:
+            assert "other_stuff.t" in "; ".join(sc.privilege_problems(conn, policy.POLICY, role))
+        with psycopg.connect(world.source, autocommit=True) as conn:
+            conn.execute("REVOKE UPDATE ON other_stuff.t FROM PUBLIC")
+        with psycopg.connect(world.source) as conn:
+            sc.apply_grants(conn, role)
+        # A SECURITY DEFINER routine keeps PUBLIC's default EXECUTE, which the role has too: refused, by name. An invoker routine is not.
+        with psycopg.connect(world.source, autocommit=True) as conn:
+            conn.execute("CREATE FUNCTION public.clone_probe_definer() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'")
+            conn.execute("CREATE FUNCTION public.clone_probe_invoker() RETURNS int LANGUAGE sql AS 'SELECT 1'")
+        try:
+            with psycopg.connect(world.source) as conn:
+                message = refused(lambda: sc.apply_grants(conn, role), "public.clone_probe_definer")
+                assert "1 SECURITY DEFINER" in message and "clone_probe_invoker" not in message
+            with psycopg.connect(world.source, autocommit=True) as conn:
+                conn.execute("DROP FUNCTION public.clone_probe_definer()")
+            with psycopg.connect(world.source) as conn:
+                sc.apply_grants(conn, role)
+            # The same outside the public schema (an extension's schema is just another schema).
+            with psycopg.connect(world.source, autocommit=True) as conn:
+                conn.execute("CREATE FUNCTION other_stuff.clone_probe_ext_definer() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'")
+            with psycopg.connect(world.source) as conn:
+                refused(lambda: sc.apply_grants(conn, role), "other_stuff.clone_probe_ext_definer")
+        finally:
+            with psycopg.connect(world.source, autocommit=True) as conn:
+                conn.execute("DROP FUNCTION IF EXISTS other_stuff.clone_probe_ext_definer()")
+                conn.execute("DROP FUNCTION IF EXISTS public.clone_probe_definer()")
+                conn.execute("DROP FUNCTION IF EXISTS public.clone_probe_invoker()")
+    finally:
+        with psycopg.connect(world.source, autocommit=True) as conn:
+            conn.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
+            conn.execute("DROP SCHEMA IF EXISTS other_stuff CASCADE")
+        with psycopg.connect(world.admin, autocommit=True) as conn:
+            conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
+
+
+def privilege_role(world):
+    """A fresh export-like role, reset by apply_grants, plus a function that lists its privilege problems. Returns (role, problems)."""
+    seed()
+    role = "clone_export_" + uuid4().hex[:12]
+    with psycopg.connect(world.admin, autocommit=True) as conn:
+        conn.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(role)))
+    with psycopg.connect(world.source) as conn:
+        sc.apply_grants(conn, role)
+
+    def problems():
+        with psycopg.connect(world.source) as conn:
+            return sc.privilege_problems(conn, policy.POLICY, role, sc._ledger_names(conn), set(sc.inventory(conn)))
+    assert problems() == []   # a clean database, with the release policy's grants, passes
+    return role, problems
+
+
+def drop_privilege_role(world, role):
+    with psycopg.connect(world.source, autocommit=True) as conn:
+        conn.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
+    with psycopg.connect(world.admin, autocommit=True) as conn:
+        conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
+
+
+def planted(world, problems, plant, undo, fragment):
+    """Runs the plant statements, asserts that a problem naming ``fragment`` appears, then undoes them and asserts a clean result."""
+    with psycopg.connect(world.source, autocommit=True) as conn:
+        for statement in plant:
+            conn.execute(statement)
+    try:
+        found = problems()
+        assert any(fragment in problem for problem in found), (fragment, found)
+        assert not any("'" in problem or "=" in problem for problem in found), found   # identifiers only
+    finally:
+        with psycopg.connect(world.source, autocommit=True) as conn:
+            for statement in undo:
+                conn.execute(statement)
+    assert problems() == []
+
+
+def test_acl_catalogs_are_the_servers_acl_catalogs(world):
+    """The allowlist is only as complete as its catalog list: it must be the server's own list of ACL columns."""
+    with psycopg.connect(world.source) as conn:
+        server = set(conn.execute(
+            """SELECT c.relname, a.attname FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+               WHERE a.atttypid = 'aclitem[]'::regtype AND c.relnamespace = 'pg_catalog'::regnamespace AND c.relkind = 'r'""").fetchall())
+    ours = {(catalog, column) for catalog, column, *_ in sc.ACL_CATALOGS} | {sc.ACL_BASELINE}
+    assert server == ours, (sorted(server - ours), sorted(ours - server))
+    assert set(sc.ACL_SHAPES) == {entry[0] for entry in sc.ACL_CATALOGS} and set(sc.ACL_KINDS) == set(sc.ACL_SHAPES)
+
+
+def test_builtin_privileges_must_match_the_initdb_baseline(world):
+    role, problems = privilege_role(world)
+    try:
+        for grant, revoke, fragment in (
+                ("GRANT EXECUTE ON FUNCTION pg_read_file(text) TO PUBLIC", "REVOKE EXECUTE ON FUNCTION pg_read_file(text) FROM PUBLIC", "EXECUTE on routine pg_catalog.pg_read_file"),
+                ("GRANT UPDATE ON pg_catalog.pg_description TO PUBLIC", "REVOKE UPDATE ON pg_catalog.pg_description FROM PUBLIC", "UPDATE on relation pg_catalog.pg_description"),
+                # initdb grants PUBLIC SELECT on information_schema's views and its three base tables without a pg_init_privs row: that
+                # one grant is the baseline, and any other privilege or entry on them is refused.
+                ("GRANT INSERT ON information_schema.tables TO PUBLIC", "REVOKE INSERT ON information_schema.tables FROM PUBLIC", "INSERT on relation information_schema.tables"),
+                ("GRANT REFERENCES ON information_schema.sql_features TO PUBLIC", "REVOKE REFERENCES ON information_schema.sql_features FROM PUBLIC", "REFERENCES on relation information_schema.sql_features"),
+                (f'GRANT SELECT ON information_schema.tables TO "{role}"', f'REVOKE SELECT ON information_schema.tables FROM "{role}"', "SELECT on relation information_schema.tables"),
+                # The rule is for information_schema only: the same PUBLIC SELECT on a restricted catalog table is refused.
+                ("GRANT SELECT ON pg_catalog.pg_authid TO PUBLIC", "REVOKE SELECT ON pg_catalog.pg_authid FROM PUBLIC", "SELECT on relation pg_catalog.pg_authid"),
+                (f'GRANT SELECT ON information_schema.sql_sizing TO "{role}"', f'REVOKE SELECT ON information_schema.sql_sizing FROM "{role}"', "SELECT on relation information_schema.sql_sizing")):
+            try:
+                with psycopg.connect(world.source, autocommit=True) as conn:
+                    conn.execute(grant)
+                    conn.execute(revoke)
+            except psycopg.Error as error:
+                pytest.skip(f"the server refuses {grant}: {error.sqlstate}")
+            planted(world, problems, [grant], [revoke], fragment)
+        # ... and for views and base tables only: a sequence created there by the bootstrap superuser gets no baseline.
+        try:
+            with psycopg.connect(world.source, autocommit=True) as conn:
+                conn.execute("CREATE SEQUENCE information_schema.clone_probe_seq")
+        except psycopg.Error as error:
+            pytest.skip(f"the server refuses a sequence in information_schema: {error.sqlstate}")
+        try:
+            planted(world, problems, ["GRANT SELECT ON SEQUENCE information_schema.clone_probe_seq TO PUBLIC"],
+                    ["DROP SEQUENCE information_schema.clone_probe_seq"], "SELECT on relation information_schema.clone_probe_seq")
+        finally:
+            with psycopg.connect(world.source, autocommit=True) as conn:
+                conn.execute("DROP SEQUENCE IF EXISTS information_schema.clone_probe_seq")
+        # The rule is for objects the bootstrap superuser owns: the same views under another owner get no baseline.
+        stranger = "clone_probe_owner_" + uuid4().hex[:8]
+        with psycopg.connect(world.source, autocommit=True) as conn:
+            bootstrap = conn.execute("SELECT pg_get_userbyid(10)").fetchone()[0]
+        try:
+            with psycopg.connect(world.admin, autocommit=True) as conn:
+                conn.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(stranger)))
+            with psycopg.connect(world.source, autocommit=True) as conn:
+                conn.execute(sql.SQL("ALTER VIEW information_schema.tables OWNER TO {}").format(sql.Identifier(stranger)))
+                conn.execute(sql.SQL("ALTER VIEW information_schema.tables OWNER TO {}").format(sql.Identifier(bootstrap)))
+        except psycopg.Error as error:
+            pytest.skip(f"the server refuses a changed owner on an information_schema view: {error.sqlstate}")
+        try:
+            planted(world, problems, [f'ALTER VIEW information_schema.tables OWNER TO "{stranger}"'],
+                    [f'ALTER VIEW information_schema.tables OWNER TO "{bootstrap}"'], "SELECT on relation information_schema.tables")
+        finally:
+            with psycopg.connect(world.source, autocommit=True) as conn:
+                conn.execute(sql.SQL("ALTER VIEW information_schema.tables OWNER TO {}").format(sql.Identifier(bootstrap)))
+            with psycopg.connect(world.admin, autocommit=True) as conn:
+                conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(stranger)))
+        # A grant option on a built-in is refused too (PostgreSQL does not allow one for PUBLIC, so it goes to the role).
+        planted(world, problems, [f'GRANT SELECT ON information_schema.tables TO "{role}" WITH GRANT OPTION'], [f'REVOKE ALL ON information_schema.tables FROM "{role}"'],
+                "WITH GRANT OPTION on relation information_schema.tables")
+    finally:
+        drop_privilege_role(world, role)
+
+
+def test_a_large_object_bypass_setting_is_refused_wherever_it_is_set(world):
+    """lo_compat_privileges bypasses every large object ACL: no role, database or ALL-roles setting may turn it on."""
+    role, problems = privilege_role(world)
+    database = sql.Identifier(world.source_name).as_string()
+    who = sql.Identifier(role).as_string()
+    overrides = [
+        (f"ALTER ROLE {who} IN DATABASE {database} SET lo_compat_privileges = on", f"ALTER ROLE {who} IN DATABASE {database} RESET lo_compat_privileges"),
+        (f"ALTER ROLE ALL IN DATABASE {database} SET lo_compat_privileges = on", f"ALTER ROLE ALL IN DATABASE {database} RESET lo_compat_privileges"),
+        (f"ALTER ROLE {who} SET lo_compat_privileges = on", f"ALTER ROLE {who} RESET lo_compat_privileges"),
+        (f"ALTER DATABASE {database} SET lo_compat_privileges = on", f"ALTER DATABASE {database} RESET lo_compat_privileges"),
+        (f"ALTER ROLE {who} IN DATABASE {database} SET lo_compat_privileges = off", f"ALTER ROLE {who} IN DATABASE {database} RESET lo_compat_privileges"),
+    ]
+    try:
+        for plant, undo in overrides:
+            with psycopg.connect(world.admin, autocommit=True) as conn:
+                try:
+                    conn.execute(plant)
+                except psycopg.Error as error:
+                    pytest.skip(f"the test server refuses {plant}: {error.sqlstate}")
+            try:
+                found = problems()
+                assert any("lo_compat_privileges is set by a role or database setting" in p for p in found), (plant, found)
+            finally:
+                with psycopg.connect(world.admin, autocommit=True) as conn:
+                    conn.execute(undo)
+            assert problems() == []
+    finally:
+        drop_privilege_role(world, role)
+
+
+def test_the_export_role_cannot_turn_the_large_object_bypass_on_at_connection(world):
+    """The audit trusts that the role cannot set lo_compat_privileges itself: it is a superuser-only setting."""
+    role, problems = privilege_role(world)
+    try:
+        password = uuid4().hex
+        with psycopg.connect(world.admin, autocommit=True) as conn:
+            conn.execute(sql.SQL("ALTER ROLE {} LOGIN PASSWORD {}").format(sql.Identifier(role), sql.Literal(password)))
+        try:
+            with psycopg.connect(make_conninfo(world.source, user=role, password=password, options="-c lo_compat_privileges=on")) as there:
+                value = there.execute("SELECT current_setting('lo_compat_privileges')").fetchone()[0]
+            assert value == "off", "the role turned the bypass on at connection start"
+        except psycopg.Error:
+            pass   # refused at startup: the expected outcome
+        try:
+            with psycopg.connect(make_conninfo(world.source, user=role, password=password)) as there:
+                there.execute("SET lo_compat_privileges = on")
+                assert there.execute("SELECT current_setting('lo_compat_privileges')").fetchone()[0] == "off"
+        except psycopg.Error:
+            pass   # refused: the expected outcome
+    finally:
+        drop_privilege_role(world, role)
+
+
+def test_a_grant_on_a_system_column_is_refused(world):
+    role, problems = privilege_role(world)
+    who = f'"{role}"'
+    try:
+        planted(world, problems, ["GRANT SELECT (ctid) ON schema_migration TO PUBLIC"], ["REVOKE SELECT (ctid) ON schema_migration FROM PUBLIC"],
+                "SELECT on column public.schema_migration.ctid")
+        planted(world, problems, [f"GRANT SELECT (xmin) ON schema_migration TO {who}"], [f"REVOKE SELECT (xmin) ON schema_migration FROM {who}"],
+                "SELECT on column public.schema_migration.xmin")
+    finally:
+        drop_privilege_role(world, role)
+
+
+def test_the_role_must_be_able_to_read_the_policy_tables(world):
+    role, problems = privilege_role(world)
+    try:
+        planted(world, problems, [f'REVOKE SELECT ON holding FROM "{role}"'], [f'GRANT SELECT ON holding TO "{role}"'], "no SELECT on public.holding")
+    finally:
+        drop_privilege_role(world, role)
+
+
+def test_ledger_columns_are_allowlisted(world):
+    role, problems = privilege_role(world)
+    try:
+        planted(world, problems, ["GRANT SELECT (applied_at) ON schema_migration TO PUBLIC"], ["REVOKE SELECT (applied_at) ON schema_migration FROM PUBLIC"],
+                "SELECT on column public.schema_migration.applied_at")
+        planted(world, problems, [f'GRANT SELECT (applied_at) ON schema_migration TO "{role}"'], [f'REVOKE SELECT (applied_at) ON schema_migration FROM "{role}"'],
+                "SELECT on column public.schema_migration.applied_at")
+        planted(world, problems, [f'GRANT UPDATE (name) ON schema_migration TO "{role}"'], [f'REVOKE UPDATE (name) ON schema_migration FROM "{role}"'],
+                "UPDATE on column public.schema_migration.name")
+        planted(world, problems, [f'GRANT INSERT (name) ON schema_migration TO "{role}"'], [f'REVOKE INSERT (name) ON schema_migration FROM "{role}"'],
+                "INSERT on column public.schema_migration.name")
+        planted(world, problems, [f'GRANT SELECT (quantity) ON holding TO "{role}"'], [f'REVOKE SELECT (quantity) ON holding FROM "{role}"'], "column public.holding.quantity")
+        with psycopg.connect(world.source, autocommit=True) as conn:
+            conn.execute("GRANT SELECT (applied_at) ON schema_migration TO PUBLIC")
+        try:
+            with psycopg.connect(world.source) as conn:
+                refused(lambda: sc.apply_grants(conn, role), "public.schema_migration.applied_at")
+        finally:
+            with psycopg.connect(world.source, autocommit=True) as conn:
+                conn.execute("REVOKE SELECT (applied_at) ON schema_migration FROM PUBLIC")
+        with psycopg.connect(world.source) as conn:
+            sc.apply_grants(conn, role)
+    finally:
+        drop_privilege_role(world, role)
+
+
+def test_allowlist_covers_every_object_class(world):
+    role, problems = privilege_role(world)
+    who = f'"{role}"'
+    try:
+        with psycopg.connect(world.source, autocommit=True) as conn:
+            conn.execute("CREATE TABLE clone_probe_other (id int)")
+            conn.execute("CREATE SEQUENCE clone_probe_seq")
+            conn.execute("CREATE TYPE clone_probe_type AS (x int)")
+        try:
+            planted(world, problems, ["GRANT SELECT ON clone_probe_other TO PUBLIC"], ["REVOKE SELECT ON clone_probe_other FROM PUBLIC"], "SELECT on relation public.clone_probe_other")
+            planted(world, problems, [f"GRANT USAGE ON SEQUENCE clone_probe_seq TO {who}"], [f"REVOKE USAGE ON SEQUENCE clone_probe_seq FROM {who}"], "USAGE on relation public.clone_probe_seq")
+            planted(world, problems, [f"GRANT USAGE ON TYPE clone_probe_type TO {who}"], [f"REVOKE USAGE ON TYPE clone_probe_type FROM {who}"], "clone_probe_type")
+            planted(world, problems, [f"GRANT SELECT ON holding TO {who} WITH GRANT OPTION"], [f"REVOKE ALL ON holding FROM {who}", f"GRANT SELECT ON holding TO {who}"], "WITH GRANT OPTION on relation public.holding")
+            planted(world, problems, [f"CREATE POLICY clone_probe_policy ON holding TO {who}"], ["DROP POLICY clone_probe_policy ON holding"], "policy referencing the role")
+            planted(world, problems, ["ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO PUBLIC"], ["ALTER DEFAULT PRIVILEGES REVOKE SELECT ON TABLES FROM PUBLIC"], "default privileges")
+            planted(world, problems, [f"GRANT CREATE ON SCHEMA public TO {who}"], [f"REVOKE CREATE ON SCHEMA public FROM {who}"], "CREATE on schema public")
+            database = sql.Identifier(world.source_name).as_string()
+            planted(world, problems, [f"GRANT CREATE ON DATABASE {database} TO {who}"], [f"REVOKE ALL ON DATABASE {database} FROM {who}"], "CREATE on database")
+        finally:
+            with psycopg.connect(world.source, autocommit=True) as conn:
+                conn.execute("DROP TYPE IF EXISTS clone_probe_type")
+                conn.execute("DROP SEQUENCE IF EXISTS clone_probe_seq")
+                conn.execute("DROP TABLE IF EXISTS clone_probe_other")
+        # A large object, a foreign server and a parameter privilege.
+        with psycopg.connect(world.source, autocommit=True) as conn:
+            lo = conn.execute("SELECT lo_create(0)").fetchone()[0]
+        try:
+            planted(world, problems, [f"GRANT SELECT ON LARGE OBJECT {lo} TO PUBLIC"], [f"REVOKE SELECT ON LARGE OBJECT {lo} FROM PUBLIC"], f"SELECT on large object {lo}")
+        finally:
+            with psycopg.connect(world.source, autocommit=True) as conn:
+                conn.execute(f"SELECT lo_unlink({lo})")
+        with psycopg.connect(world.source, autocommit=True) as conn:
+            conn.execute("CREATE FOREIGN DATA WRAPPER clone_probe_fdw")
+            conn.execute("CREATE SERVER clone_probe_srv FOREIGN DATA WRAPPER clone_probe_fdw")
+        try:
+            planted(world, problems, ["GRANT USAGE ON FOREIGN SERVER clone_probe_srv TO PUBLIC"], ["REVOKE USAGE ON FOREIGN SERVER clone_probe_srv FROM PUBLIC"], "USAGE on foreign server clone_probe_srv")
+            planted(world, problems, ["GRANT USAGE ON FOREIGN DATA WRAPPER clone_probe_fdw TO PUBLIC"], ["REVOKE USAGE ON FOREIGN DATA WRAPPER clone_probe_fdw FROM PUBLIC"], "USAGE on foreign-data wrapper clone_probe_fdw")
+        finally:
+            with psycopg.connect(world.source, autocommit=True) as conn:
+                conn.execute("DROP SERVER IF EXISTS clone_probe_srv")
+                conn.execute("DROP FOREIGN DATA WRAPPER IF EXISTS clone_probe_fdw")
+        planted(world, problems, [f"GRANT SET ON PARAMETER log_statement TO {who}"], [f"REVOKE SET ON PARAMETER log_statement FROM {who}"], "SET on parameter log_statement")
+        # Another database: a grant to the role, and a PUBLIC-only grant that leaves no footprint on the role.
+        other = "clone_probe_" + uuid4().hex[:10]
+        try:
+            with psycopg.connect(world.admin, autocommit=True) as conn:
+                conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(other)))
+        except psycopg.Error as error:
+            pytest.skip(f"the test server forbids CREATE DATABASE: {error.sqlstate}")
+        other_url = make_conninfo(world.source, dbname=other)
+        try:
+            with psycopg.connect(other_url, autocommit=True) as conn:
+                conn.execute("CREATE TABLE t (id int)")
+            with psycopg.connect(other_url, autocommit=True) as conn:
+                conn.execute(f"GRANT SELECT ON t TO {who}")
+            found = problems()
+            assert any("footprint" in p and other in p for p in found), found
+            with psycopg.connect(other_url, autocommit=True) as conn:
+                conn.execute(f"REVOKE ALL ON t FROM {who}")
+                conn.execute("GRANT SELECT ON t TO PUBLIC")
+            found = problems()
+            assert any("SELECT on relation public.t" in p and other in p for p in found), found
+            with psycopg.connect(other_url, autocommit=True) as conn:
+                conn.execute("REVOKE ALL ON t FROM PUBLIC")
+            assert problems() == []
+            # A grant on the public schema there has the same object id as the allowed one here; only its database tells them apart.
+            with psycopg.connect(other_url, autocommit=True) as conn:
+                conn.execute(f"GRANT CREATE ON SCHEMA public TO {who}")
+            found = problems()
+            assert any("footprint" in p and other in p for p in found), found
+            with psycopg.connect(other_url, autocommit=True) as conn:
+                conn.execute(f"REVOKE ALL ON SCHEMA public FROM {who}")
+            assert problems() == []
+        finally:
+            with psycopg.connect(world.admin, autocommit=True) as conn:
+                conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(other)))
+    finally:
+        drop_privilege_role(world, role)
 
 
 def test_event_string_aborts(world):

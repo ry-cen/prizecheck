@@ -289,19 +289,110 @@ class DeployPipelineTest(unittest.TestCase):
         self.assertIn('## Moving dev to a new host', guide)
         self.assertIn('tar --numeric-owner', guide)
 
-    def test_digest_file_lists_match_the_host_script(self):
-        units = ('deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer '
-                 'deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer')
-        self.assertIn(f'cat compose.deploy.yml deploy/host/prizecheck-deploy.sh {units} | sha256sum', DEV)
-        self.assertIn(f'cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh {units} | sha256sum', PROD)
-        # The host script concatenates in the same order, and the guides quote the same recipe.
-        self.assertIn('HOST_UNITS=("$REFRESH_SERVICE" "$REFRESH_TIMER" "$BACKUP_SERVICE" "$BACKUP_TIMER")', SCRIPT)
+    def host_units(self):
+        """HOST_UNITS from the script, in order: the unit variable names resolved to their file names."""
+        names = dict(re.findall(r'(?m)^([A-Z_]+_(?:SERVICE|TIMER))=(\S+)$', SCRIPT))
+        body = re.search(r'(?s)^HOST_UNITS=\((.*?)\)$', SCRIPT, re.M).group(1)
+        return [names[variable] for variable in re.findall(r'"\$([A-Z_]+)"', body)]
+
+    def test_digest_lists_follow_host_units(self):
+        units = self.host_units()
+        self.assertEqual(len(units), 10)
+        self.assertEqual(units, [f'prizecheck-{job}.{kind}' for job in ('catalog-refresh', 'backup', 'clone-export', 'clone-import', 'clone-prune')
+                                 for kind in ('service', 'timer')])
+        paths = [f'deploy/host/{unit}' for unit in units]
+        recipe = ' '.join(paths)
+        # Both workflows' digest lines.
+        self.assertIn(f'cat compose.deploy.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', DEV)
+        self.assertIn(f'cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', PROD)
+        # The host script concatenates in the same order.
         self.assertIn('cat "${COMPOSE_FILES[@]}" "$SCRIPT_PATH" "${files[@]}" | sha256sum', SCRIPT)
-        self.assertIn(f'cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh {units} | sha256sum',
-                      (ROOT / 'docs/deployment-oracle.md').read_text())
-        self.assertIn(f'cat compose.deploy.yml deploy/host/prizecheck-deploy.sh {units} | sha256sum',
-                      (ROOT / 'docs/deployment-dev.md').read_text())
         self.assertIn('"$PRIZECHECK_HOME/compose.prod.yml"', SCRIPT)
+        oracle = (ROOT / 'docs/deployment-oracle.md').read_text()
+        dev = (ROOT / 'docs/deployment-dev.md').read_text()
+        self.assertIn(f'cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', oracle)
+        self.assertIn(f'cat compose.deploy.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', dev)
+        # The guides' scp and install lists name the same units in the same order (and the pull helper, which is not digested).
+        for guide in (oracle, dev):
+            scp = next(line for line in guide.splitlines() if line.startswith('scp ') and 'prizecheck-deploy.sh' in line)
+            self.assertEqual(re.findall(r'deploy/host/(prizecheck-[a-z-]+\.(?:service|timer))', scp), units)
+        self.assertIn('deploy/host/prizecheck-export-pull.sh', oracle)
+        install = next(line for line in oracle.splitlines() if line.startswith('sudo install -m 0644 prizecheck-catalog-refresh.service'))
+        self.assertEqual(re.findall(r'(prizecheck-[a-z-]+\.(?:service|timer))', install), units)
+        self.assertNotIn('prizecheck-export-pull.sh', recipe)
+
+    @staticmethod
+    def service_block(name):
+        """The lines of one service of compose.deploy.yml, parsed as a small YAML subset (maps, lists, inline lists, scalars)."""
+        start = COMPOSE_DEV.index(f'\n  {name}:\n') + 1
+        end = re.search(r'(?m)^\S', COMPOSE_DEV[start:]).start() + start if re.search(r'(?m)^\S', COMPOSE_DEV[start:]) else len(COMPOSE_DEV)
+        lines = [line for line in COMPOSE_DEV[start:end].splitlines() if line.strip() and not line.strip().startswith('#')][1:]
+
+        def value(text):
+            text = text.strip()
+            if text.startswith('['):
+                return [part.strip().strip('"') for part in text[1:-1].split(',') if part.strip()]
+            return text.strip('"')
+
+        def parse(i, indent):
+            result = None
+            while i < len(lines):
+                line = lines[i]
+                depth = len(line) - len(line.lstrip())
+                if depth < indent:
+                    break
+                text = line.strip()
+                if text.startswith('- '):
+                    result = [] if result is None else result
+                    result.append(value(text[2:]))
+                    i += 1
+                    continue
+                key, _, rest = text.partition(':')
+                result = {} if result is None else result
+                if rest.strip():
+                    result[key] = value(rest)
+                    i += 1
+                else:
+                    result[key], i = parse(i + 1, depth + 1)
+            return result, i
+        return parse(0, 4)[0]
+
+    def test_clone_export_service_is_isolated(self):
+        service = self.service_block('clone-export')
+        self.assertEqual(service, {
+            'image': '${PRIZECHECK_REGISTRY:-ghcr.io/ry-cen}/prizecheck-api:${PRIZECHECK_IMAGE_TAG}', 'profiles': ['export'], 'init': 'true',
+            'read_only': 'true', 'tmpfs': ['/tmp'], 'entrypoint': ['python'], 'command': ['/app/scripts/staging_clone.py', 'export'],
+            'labels': {'prizecheck.job': 'clone-export'},
+            'environment': {'DATABASE_URL': 'postgresql://prizecheck_export:${PRIZECHECK_EXPORT_PASSWORD:-}@db:5432/prizecheck',
+                            'RELEASE_COMMIT': '${PRIZECHECK_IMAGE_TAG:-}', 'TMPDIR': '/var/tmp/clone-export', 'PYTHONDONTWRITEBYTECODE': '1'},
+            'volumes': ['${PRIZECHECK_DATA_DIR}/clone-export-tmp:/var/tmp/clone-export'], 'networks': ['backend'],
+            'logging': {'driver': 'none'}, 'security_opt': ['no-new-privileges:true'], 'cap_drop': ['ALL']})
+        # No other service is in the export profile or discards its logs, and nothing else mounts the scratch directory.
+        self.assertEqual(re.findall(r'(?m)^\s+profiles: \[export\]$', COMPOSE_DEV).__len__(), 1)
+        self.assertEqual(COMPOSE_DEV.count('driver: none'), 1)
+        self.assertEqual(COMPOSE_DEV.count('clone-export-tmp'), 1)
+        self.assertEqual(COMPOSE_DEV.count('PRIZECHECK_EXPORT_PASSWORD'), 1)
+
+    def test_the_new_units(self):
+        prefix = 'ExecStart=/bin/bash /opt/prizecheck-prod/bin/prizecheck-deploy.sh '
+        for job, timeout in (('export', '20min'), ('import', '4h'), ('prune', '10min')):
+            service = (ROOT / f'deploy/host/prizecheck-clone-{job}.service').read_text()
+            self.assertIn(f'{prefix}clone-{job}\n', service)
+            for line in ('Wants=docker.service', 'After=docker.service', 'Type=oneshot', 'User=root', 'Environment=HOME=/root',
+                         'StandardOutput=journal', 'StandardError=journal', 'KillMode=control-group', f'TimeoutStartSec={timeout}'):
+                self.assertIn(line + '\n', service, (job, line))
+            timer = (ROOT / f'deploy/host/prizecheck-clone-{job}.timer').read_text()
+            self.assertIn('Persistent=true\n', timer)
+            self.assertIn('WantedBy=timers.target\n', timer)
+            self.assertNotRegex(timer, r'(?m)^(OnBootSec|OnStartupSec|OnActiveSec)=')
+            calendar = one(r'(?m)^OnCalendar=(.*)$', timer)
+            if job == 'prune':
+                self.assertEqual(calendar, 'daily')
+                self.assertIn('RandomizedDelaySec=1h\n', timer)
+            else:
+                token = '@STAGING_EXPORT_AT@' if job == 'export' else '@STAGING_CLONE_AT@'
+                self.assertEqual(calendar, f'*-*-* {token}:00 UTC')
+                self.assertNotRegex(timer, r'\d\d:\d\d')
 
     def test_the_prod_edge_addresses_agree(self):
         compose = uncommented(COMPOSE_PROD)
@@ -332,17 +423,20 @@ class DeployPipelineTest(unittest.TestCase):
         old = without_dataset_substitutions(COMPOSE_DEV)
         self.assertNotIn('PRIZECHECK_DB', old)
         self.assertNotIn('PRIZECHECK_PUBLIC_DIR', old)
-        self.assertEqual(len(re.findall(r'(?m)@db:5432/prizecheck$', old)), 3)
+        # The clone-export service's own string keeps the literal name: it always reads the production database.
+        self.assertEqual(len(re.findall(r'(?m)@db:5432/prizecheck$', old)), 4)
         self.assertEqual(old.count('${PRIZECHECK_DATA_DIR}/public:/var/lib/prizecheck/public'), 2)
         # The database service's own name, its health check and the in-container directory stay as they were.
         self.assertIn('POSTGRES_DB: prizecheck\n', COMPOSE_DEV)
         self.assertIn('pg_isready -h 127.0.0.1 -U prizecheck -d prizecheck"', COMPOSE_DEV)
         self.assertEqual(COMPOSE_DEV.count('PUBLIC_PROJECTION_DIR: /var/lib/prizecheck/public'), 1)
-        # Against the committed file, while it still lacks the substitutions.
+        # Against the slice-2 commit's file: the only addition since is the clone-export service block.
         if shutil.which('git'):
-            head = subprocess.run(['git', 'show', 'HEAD:compose.deploy.yml'], cwd=ROOT, capture_output=True, text=True)
-            if head.returncode == 0 and 'PRIZECHECK_DB' not in head.stdout:
-                self.assertEqual(old, head.stdout)
+            base = subprocess.run(['git', 'show', '51843da9:compose.deploy.yml'], cwd=ROOT, capture_output=True, text=True)
+            if base.returncode == 0:
+                start = COMPOSE_DEV.index('  # Production only, run by `prizecheck-deploy.sh clone-export`')
+                end = COMPOSE_DEV.index('networks:\n  # PostgreSQL and the API')
+                self.assertEqual(COMPOSE_DEV[:start] + COMPOSE_DEV[end:], base.stdout)
 
     def real_compose(self):
         """The command for a real Compose: the plugin, or the standalone binary. Skips only where neither it nor docker exists;
@@ -360,15 +454,17 @@ class DeployPipelineTest(unittest.TestCase):
         env_text = ('PRIZECHECK_DATA_DIR=/srv/prizecheck-test\nPOSTGRES_PASSWORD=' + 'a1b2c3d4e5' * 4 + '\nBETTER_AUTH_SECRET=' + 'f6e5d4c3b2' * 4
                     + '\nINTERNAL_AUTH_SECRET=' + 'f6e5d4c3b2' * 4 + '\nOWNER_EMAIL=o@example.com\nPUBLIC_ORIGIN=https://prizecheck.example.com\n'
                     'PRIZECHECK_PROJECT=prizecheck-prod\nMAIL_MODE=http\nPRIZECHECK_WEB_BIND=127.0.0.1\n')
-        # The baseline is the file at the slice-2 base commit; the reversed substitutions stand in only where that commit is not
-        # in this clone, and must agree with it where it is.
-        reversed_text = without_dataset_substitutions(COMPOSE_DEV)
-        shown = subprocess.run(['git', 'show', 'eb331e6b:compose.deploy.yml'], cwd=ROOT, capture_output=True, text=True) if shutil.which('git') else None
+        # The baseline is the compose file at the slice-2 commit. This slice adds exactly the clone-export service (profile export),
+        # so the file without that block must equal it, and the --profile tools model of the new file must equal the old one.
+        service_start = COMPOSE_DEV.index('  # Production only, run by `prizecheck-deploy.sh clone-export`')
+        service_end = COMPOSE_DEV.index('networks:\n  # PostgreSQL and the API')
+        without_export = COMPOSE_DEV[:service_start] + COMPOSE_DEV[service_end:]
+        shown = subprocess.run(['git', 'show', '51843da9:compose.deploy.yml'], cwd=ROOT, capture_output=True, text=True) if shutil.which('git') else None
         if shown is not None and shown.returncode == 0:
-            self.assertEqual(shown.stdout, reversed_text)
+            self.assertEqual(shown.stdout, without_export)
             baseline = shown.stdout
         else:
-            baseline = reversed_text
+            baseline = without_export
         with tempfile.TemporaryDirectory() as scratch:
             scratch = Path(scratch)
             project = scratch / 'project'

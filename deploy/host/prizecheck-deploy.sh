@@ -10,20 +10,32 @@
 #   status
 # The operator runs the other subcommands directly on the host (see `help`).
 set -Eeuo pipefail
+# Auto-export off before anything else runs: `bash -a`, SHELLOPTS=allexport or a caller's `set -a` would otherwise put every variable
+# this script assigns, the export password's included, into the environment of each child.
+set +a
 umask 077
 
 SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 PRIZECHECK_HOME="$(dirname "$(dirname "$SCRIPT_PATH")")"
 # The host's systemd units travel with this script in bin/, are part of the bundle digest (in this order), and are installed
-# by `setup`: the daily catalog refresh (ADR 0018) and the nightly backup. The directories and the old backup cron file can be
-# overridden so tests need no systemd; production uses the defaults.
+# by `setup`: the daily catalog refresh (ADR 0018), the nightly backup and the three staging-clone jobs (the export on production,
+# the import and the prune on dev). The directories and the old backup cron file can be overridden so tests need no systemd;
+# production uses the defaults.
 UNIT_SOURCE_DIR="$(dirname "$SCRIPT_PATH")"
 REFRESH_SERVICE=prizecheck-catalog-refresh.service
 REFRESH_TIMER=prizecheck-catalog-refresh.timer
 BACKUP_SERVICE=prizecheck-backup.service
 BACKUP_TIMER=prizecheck-backup.timer
-HOST_UNITS=("$REFRESH_SERVICE" "$REFRESH_TIMER" "$BACKUP_SERVICE" "$BACKUP_TIMER")
-HOST_TIMERS=("$REFRESH_TIMER" "$BACKUP_TIMER")
+CLONE_EXPORT_SERVICE=prizecheck-clone-export.service
+CLONE_EXPORT_TIMER=prizecheck-clone-export.timer
+CLONE_IMPORT_SERVICE=prizecheck-clone-import.service
+CLONE_IMPORT_TIMER=prizecheck-clone-import.timer
+CLONE_PRUNE_SERVICE=prizecheck-clone-prune.service
+CLONE_PRUNE_TIMER=prizecheck-clone-prune.timer
+# This order is the digest order (bundle_digest, both deploy workflows and both guides).
+HOST_UNITS=("$REFRESH_SERVICE" "$REFRESH_TIMER" "$BACKUP_SERVICE" "$BACKUP_TIMER" "$CLONE_EXPORT_SERVICE" "$CLONE_EXPORT_TIMER"
+  "$CLONE_IMPORT_SERVICE" "$CLONE_IMPORT_TIMER" "$CLONE_PRUNE_SERVICE" "$CLONE_PRUNE_TIMER")
+HOST_TIMERS=("$REFRESH_TIMER" "$BACKUP_TIMER" "$CLONE_EXPORT_TIMER" "$CLONE_IMPORT_TIMER" "$CLONE_PRUNE_TIMER")
 SYSTEMD_RUN_DIR="${PRIZECHECK_SYSTEMD_RUN_DIR:-/run/systemd/system}"
 SYSTEMD_UNIT_DIR="${PRIZECHECK_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
 # The nightly backup used to be a cron entry made by hand (docs/deployment-oracle.md); `setup` removes it once the timer is on.
@@ -43,6 +55,16 @@ SNAP_ENV_FILE=""
 SNAP_PROJECT=prizecheck-dev
 SNAP_SCRUB=()
 DATA_DIR=""
+# The staging-clone settings (design: docs/planning/dev-staging-clone/design.md), read once by snapshot_settings. A flag is on or off
+# (absent is off); the times are UTC HH:MM and live in the env file, never in the repository.
+STAGING_EXPORT=off
+STAGING_EXPORT_TIMER=off
+STAGING_CLONE=off
+STAGING_CLONE_TIMER=off
+STAGING_EXPORT_DIR=""
+STAGING_EXPORT_AT=""
+STAGING_CLONE_AT=""
+STAGING_PROBLEM=""
 WEB_BIND=127.0.0.1
 WEB_PORT=8088
 REGISTRY=ghcr.io/ry-cen
@@ -93,6 +115,13 @@ cleanup() {
     log "The run ended under the closed marker without clearing it: stopping the application again; the marker stays"
     stop_and_confirm || log "WARNING: could not confirm that every container has stopped; stop them by hand before anything else"
   fi
+  # A clone-export run is armed from just before its first state change and never disarmed: whatever ends it (a die, an errexit,
+  # a signal, even `exit 0`) removes the partial file, closes the export role, stops the export container and empties the scratch
+  # directory, the close within one budget (EXPORT_CLOSE_BUDGET_SECONDS). Every step is idempotent, and a failure is logged and
+  # makes the exit status 1.
+  if [[ "${EXPORT_ARMED:-0}" == 1 ]]; then
+    export_close cleanup || rc=1
+  fi
   if [[ -n "$SIGNUP_STAGE" && -d "$SIGNUP_STAGE" ]]; then
     rm -rf -- "$SIGNUP_STAGE"
   fi
@@ -108,7 +137,12 @@ trap cleanup EXIT
 
 # Names this script owns. A value the caller exported never reaches a Docker process: compose_raw sets these four itself, from
 # the plain (unexported) variables below. Docker processes are the only readers.
-unset PRIZECHECK_DB PRIZECHECK_PUBLIC_DIR PRIZECHECK_IMAGE_TAG PRIZECHECK_SIGNUP_MODE
+# PRIZECHECK_EXPORT_PASSWORD is the fifth: only clone-export sets it, inside the one subshell that runs the export container.
+unset PRIZECHECK_DB PRIZECHECK_PUBLIC_DIR PRIZECHECK_IMAGE_TAG PRIZECHECK_SIGNUP_MODE PRIZECHECK_EXPORT_PASSWORD EXPORT_RUN_SECRET
+EXPORT_ARMED=0
+EXPORT_EXPIRES=""
+EXPORT_PARTIAL=""
+EXPORT_SCRATCH=""
 PRIZECHECK_DB=prizecheck
 PRIZECHECK_PUBLIC_DIR=public
 PRIZECHECK_IMAGE_TAG=""
@@ -361,6 +395,13 @@ snapshot_settings() {
   WEB_BIND="$(env_value PRIZECHECK_WEB_BIND)"; WEB_BIND="${WEB_BIND:-127.0.0.1}"
   REGISTRY="$(env_value PRIZECHECK_REGISTRY)"; REGISTRY="${REGISTRY:-ghcr.io/ry-cen}"
   SIGNUP_CONFIG="$(trimmed_value SIGNUP_MODE)"; SIGNUP_CONFIG="${SIGNUP_CONFIG:-owner-only}"
+  STAGING_EXPORT="$(trimmed_value STAGING_EXPORT)"; STAGING_EXPORT="${STAGING_EXPORT:-off}"
+  STAGING_EXPORT_TIMER="$(trimmed_value STAGING_EXPORT_TIMER)"; STAGING_EXPORT_TIMER="${STAGING_EXPORT_TIMER:-off}"
+  STAGING_CLONE="$(trimmed_value STAGING_CLONE)"; STAGING_CLONE="${STAGING_CLONE:-off}"
+  STAGING_CLONE_TIMER="$(trimmed_value STAGING_CLONE_TIMER)"; STAGING_CLONE_TIMER="${STAGING_CLONE_TIMER:-off}"
+  STAGING_EXPORT_DIR="$(trimmed_value STAGING_EXPORT_DIR)"
+  STAGING_EXPORT_AT="$(trimmed_value STAGING_EXPORT_AT)"
+  STAGING_CLONE_AT="$(trimmed_value STAGING_CLONE_AT)"
 }
 
 # Sets ENVIRONMENT (dev unless the env file says prod), the compose files it uses, the settings above and the compose arguments.
@@ -387,7 +428,7 @@ read_environment() {
   for name in $( { [[ -z "$SNAP_ENV_FILE" ]] || grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$SNAP_ENV_FILE" | sed 's/=$//'
                    grep -ohE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "${COMPOSE_FILES[@]}" 2>/dev/null | sed -E 's/^\$\{?//'
                    compgen -e | grep -E '^(COMPOSE_|MAIL_|PRIZECHECK_)'
-                 } 2>/dev/null | sort -u || true ); do
+                 } 2>/dev/null | grep -vxF PRIZECHECK_EXPORT_PASSWORD | sort -u || true ); do
     SNAP_SCRUB+=(-u "$name")
   done
   COMPOSE_ARGS=(--project-directory "$PRIZECHECK_HOME" --env-file "${SNAP_ENV_FILE:-/dev/null}" --project-name "$SNAP_PROJECT")
@@ -457,9 +498,7 @@ check_production_env() {
 # SIGNUP_MODE in the env file is the operator's request (owner-only unless it says public). Compose never reads it: the
 # script computes PRIZECHECK_SIGNUP_MODE for each release (resolve_signup_mode), so the env file may not set that.
 check_signup_config() {
-  if grep -qE '^PRIZECHECK_SIGNUP_MODE=' "$SNAP_ENV_FILE"; then
-    die "PRIZECHECK_SIGNUP_MODE is computed by the deploy script; remove it from $ENV_FILE (the key to set is SIGNUP_MODE)"
-  fi
+  check_reserved_keys
   case "$SIGNUP_CONFIG" in
     owner-only) ;;
     public) [[ "$ENVIRONMENT" == prod ]] || die "SIGNUP_MODE=public is for production only; this environment stays owner-only" ;;
@@ -478,7 +517,8 @@ dollar_reference_in() {
 
 check_contract_keys() {
   local key value plain='^[A-Za-z0-9._/:-]*$'
-  for key in PRIZECHECK_PROJECT PRIZECHECK_DATA_DIR MAIL_MODE PRIZECHECK_WEB_BIND PRIZECHECK_WEB_PORT; do
+  for key in PRIZECHECK_PROJECT PRIZECHECK_DATA_DIR MAIL_MODE PRIZECHECK_WEB_BIND PRIZECHECK_WEB_PORT STAGING_EXPORT STAGING_EXPORT_TIMER \
+    STAGING_CLONE STAGING_CLONE_TIMER STAGING_EXPORT_DIR STAGING_EXPORT_AT STAGING_CLONE_AT; do
     value="$(env_value "$key")"
     [[ "$value" =~ $plain ]] || die "$key in $ENV_FILE must be a plain value (letters, digits and . _ / : - only)"
   done
@@ -514,8 +554,77 @@ check_contract_keys() {
   fi
 }
 
+# The staging-clone settings. Sets STAGING_PROBLEM and returns 1 on the first refusal; messages name keys, never values. Used by
+# validate_config and cmd_setup (they die) and host_units_problem (it prints), so all three judge the same snapshot the same way.
+staging_settings_problem() {
+  local key at_pattern='^([01][0-9]|2[0-3]):[0-5][0-9]$'
+  STAGING_PROBLEM=""
+  for key in STAGING_EXPORT STAGING_EXPORT_TIMER STAGING_CLONE STAGING_CLONE_TIMER; do
+    # Absent means off; a key that is there but empty is a mistake, not a default.
+    if [[ -n "$SNAP_ENV_FILE" ]] && grep -qE "^$key=" "$SNAP_ENV_FILE" && [[ -z "$(trimmed_value "$key")" ]]; then
+      STAGING_PROBLEM="$key must be on or off"; return 1
+    fi
+    case "${!key}" in
+      on|off) ;;
+      *) STAGING_PROBLEM="$key must be on or off"; return 1 ;;
+    esac
+  done
+  for key in STAGING_EXPORT_AT STAGING_CLONE_AT; do
+    if [[ -n "${!key}" && ! "${!key}" =~ $at_pattern ]]; then
+      STAGING_PROBLEM="$key must be a UTC time written HH:MM"; return 1
+    fi
+  done
+  if [[ -n "$STAGING_EXPORT_DIR" ]]; then
+    [[ "$STAGING_EXPORT_DIR" =~ ^(/[A-Za-z0-9._-]+)+$ && "/$STAGING_EXPORT_DIR/" != */./* && "/$STAGING_EXPORT_DIR/" != */../* ]] \
+      || { STAGING_PROBLEM="STAGING_EXPORT_DIR must be an absolute path with no . or .. part"; return 1; }
+  fi
+  if [[ "$ENVIRONMENT" == prod ]]; then
+    if [[ "$STAGING_CLONE" == on || "$STAGING_CLONE_TIMER" == on ]]; then
+      STAGING_PROBLEM="STAGING_CLONE and STAGING_CLONE_TIMER are for the dev host only"; return 1
+    fi
+  else
+    if [[ "$STAGING_EXPORT" == on || "$STAGING_EXPORT_TIMER" == on ]]; then
+      STAGING_PROBLEM="STAGING_EXPORT and STAGING_EXPORT_TIMER are for the production host only"; return 1
+    fi
+  fi
+  if [[ "$STAGING_EXPORT" == on && -z "$STAGING_EXPORT_DIR" ]]; then
+    STAGING_PROBLEM="STAGING_EXPORT=on needs STAGING_EXPORT_DIR"; return 1
+  fi
+  if [[ "$STAGING_EXPORT_TIMER" == on && "$STAGING_EXPORT" != on ]]; then
+    STAGING_PROBLEM="STAGING_EXPORT_TIMER=on needs STAGING_EXPORT=on"; return 1
+  fi
+  if [[ "$STAGING_CLONE_TIMER" == on && "$STAGING_CLONE" != on ]]; then
+    STAGING_PROBLEM="STAGING_CLONE_TIMER=on needs STAGING_CLONE=on"; return 1
+  fi
+  if [[ "$STAGING_EXPORT_TIMER" == on && -z "$STAGING_EXPORT_AT" ]]; then
+    STAGING_PROBLEM="STAGING_EXPORT_TIMER=on needs STAGING_EXPORT_AT"; return 1
+  fi
+  if [[ "$STAGING_CLONE_TIMER" == on && -z "$STAGING_CLONE_AT" ]]; then
+    STAGING_PROBLEM="STAGING_CLONE_TIMER=on needs STAGING_CLONE_AT"; return 1
+  fi
+}
+
 # Every check on the env file and the host's files. The only docker use is the rendered-model check, which is skipped where
 # Compose is not installed, so `check-config` runs anywhere. It never reads state/dataset: the pointer is read under the locks.
+# The export password is made for each run; a key of that name in the env file is a leftover or an attempt to fix one. Setup checks
+# it before it writes anything.
+# The two keys the deploy script computes itself (Compose would read them from the env file otherwise). Used by validate_config,
+# check_signup_config and setup's preflight, so all three refuse the same way.
+check_reserved_keys() {
+  if grep -qE '^(PRIZECHECK_DB|PRIZECHECK_PUBLIC_DIR)=' "$SNAP_ENV_FILE"; then
+    die "PRIZECHECK_DB and PRIZECHECK_PUBLIC_DIR are chosen by the deploy script (state/dataset); remove them from $ENV_FILE"
+  fi
+  if grep -qE '^PRIZECHECK_SIGNUP_MODE=' "$SNAP_ENV_FILE"; then
+    die "PRIZECHECK_SIGNUP_MODE is computed by the deploy script; remove it from $ENV_FILE (the key to set is SIGNUP_MODE)"
+  fi
+}
+
+check_no_export_password_key() {
+  if grep -qE '^PRIZECHECK_EXPORT_PASSWORD=' "$SNAP_ENV_FILE"; then
+    die "PRIZECHECK_EXPORT_PASSWORD is made for each run by clone-export; remove it from $ENV_FILE"
+  fi
+}
+
 validate_config() {
   [[ -f "$ENV_FILE" ]] || die "Missing $ENV_FILE (copy deploy/host/prizecheck-<dev|prod>.env.example)"
   if [[ "$(file_mode "$ENV_FILE")" != "600" ]]; then
@@ -523,11 +632,11 @@ validate_config() {
   fi
   [[ -n "$SNAP_ENV_FILE" ]] || die "Could not read $ENV_FILE"
   check_env_file_syntax
-  if grep -qE '^(PRIZECHECK_DB|PRIZECHECK_PUBLIC_DIR)=' "$SNAP_ENV_FILE"; then
-    die "PRIZECHECK_DB and PRIZECHECK_PUBLIC_DIR are chosen by the deploy script (state/dataset); remove them from $ENV_FILE"
-  fi
+  check_reserved_keys
+  check_no_export_password_key
   read_environment
   check_contract_keys
+  staging_settings_problem || die "$STAGING_PROBLEM"
   local file
   for file in "${COMPOSE_FILES[@]}"; do
     [[ -f "$file" ]] || die "Missing $file"
@@ -584,7 +693,7 @@ compose_raw() {
   while [[ "${1:-}" != -- ]]; do
     case "${1:-}" in
       --docker-config) pre_env+=("DOCKER_CONFIG=$2"); shift 2 ;;
-      --timeout) pre_cmd+=(timeout "$2"); shift 2 ;;
+      --timeout) pre_cmd+=(timeout --kill-after=10s "$2"); shift 2 ;;
       *) die "compose_raw: unknown option" ;;
     esac
   done
@@ -596,15 +705,16 @@ compose_raw() {
 
 # run_docker [--docker-config DIR] -- ARGS...   Every other docker process (logs in, lists, stops, inspects, prunes).
 run_docker() {
-  local pre_env=()
+  local pre_env=() pre_cmd=()
   while [[ "${1:-}" != -- ]]; do
     case "${1:-}" in
       --docker-config) pre_env+=("DOCKER_CONFIG=$2"); shift 2 ;;
+      --timeout) pre_cmd+=(timeout --kill-after=5s "$2"); shift 2 ;;
       *) die "run_docker: unknown option" ;;
     esac
   done
   shift
-  env ${SNAP_SCRUB[@]+"${SNAP_SCRUB[@]}"} ${pre_env[@]+"${pre_env[@]}"} docker "$@"
+  env ${SNAP_SCRUB[@]+"${SNAP_SCRUB[@]}"} ${pre_env[@]+"${pre_env[@]}"} ${pre_cmd[@]+"${pre_cmd[@]}"} docker "$@"
 }
 
 # The Compose version, for the setup log and the readiness report.
@@ -1076,6 +1186,17 @@ render_unit() {
   # systemd splits ExecStart on spaces and reads % as a specifier, so the script must live at a plain path.
   [[ "$SCRIPT_PATH" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "$SCRIPT_PATH cannot go in a systemd unit (spaces, '%' and other special characters are not allowed); install the host files under a plain path such as /opt/prizecheck-prod/bin"
   [[ -f "$source" ]] || die "Missing $source; install it with the other host files ($GUIDE, 'Updating the host files')"
+  if [[ "$unit" == *.timer ]]; then
+    # The times of the staging-clone timers are settings, so the public unit files carry placeholders. An absent time renders as
+    # 00:00; that timer is disabled then (staging_settings_problem requires the time for a timer that is on).
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line//@STAGING_EXPORT_AT@/${STAGING_EXPORT_AT:-00:00}}"
+      line="${line//@STAGING_CLONE_AT@/${STAGING_CLONE_AT:-00:00}}"
+      [[ ! "$line" =~ @[A-Za-z0-9_]+@ ]] || die "$source has a placeholder this script does not know"
+      printf '%s\n' "$line"
+    done < "$source"
+    return
+  fi
   if [[ "$unit" != *.service ]]; then
     cat "$source"
     return
@@ -1091,15 +1212,95 @@ render_unit() {
   (( found )) || die "$source has no ExecStart line to render"
 }
 
-unit_installed_current() {
-  [[ -f "$SYSTEMD_UNIT_DIR/$1" ]] && render_unit "$1" | cmp -s - "$SYSTEMD_UNIT_DIR/$1"
+# Renders UNIT into $SNAP_DIR/units once per run and sets PREPARED_UNIT to that file; returns 1 when it cannot be rendered. The render
+# runs in a subshell, so its die ends only the render. With a second argument (loud) the reason is shown; otherwise it is dropped,
+# for the readers that only compare (readiness, check-config, deploy).
+prepared_unit() {
+  [[ -n "$SNAP_DIR" ]] || return 1
+  PREPARED_UNIT="$SNAP_DIR/units/$1"
+  [[ ! -f "$PREPARED_UNIT" ]] || return 0
+  mkdir -p -- "$SNAP_DIR/units" || return 1
+  if [[ -n "${2:-}" ]]; then
+    ( render_unit "$1" > "$PREPARED_UNIT" ) || { rm -f -- "$PREPARED_UNIT"; return 1; }
+  else
+    ( render_unit "$1" > "$PREPARED_UNIT" ) 2>/dev/null || { rm -f -- "$PREPARED_UNIT"; return 1; }
+  fi
 }
 
-# The commands for a host without systemd (Unraid), where the operator schedules the two jobs in the User Scripts plugin.
+unit_installed_current() {
+  [[ -f "$SYSTEMD_UNIT_DIR/$1" && ! -L "$SYSTEMD_UNIT_DIR/$1" ]] && prepared_unit "$1" && cmp -s "$PREPARED_UNIT" "$SYSTEMD_UNIT_DIR/$1"
+}
+
+# Everything install_host_units would refuse, found before setup writes anything: the ten sources exist and render, the unit directory
+# and each destination are absent or what a unit file is (not a directory or a symlink). The rendered files stay in $SNAP_DIR/units.
+# Does nothing without systemd.
+prepare_host_units() {
+  has_systemd || return 0
+  local unit dest
+  for unit in "${HOST_UNITS[@]}"; do
+    [[ -f "$UNIT_SOURCE_DIR/$unit" ]] || die "Missing $UNIT_SOURCE_DIR/$unit; install the host units with the other host files ($GUIDE, 'Updating the host files') and run setup again"
+  done
+  for unit in "${HOST_UNITS[@]}"; do
+    prepared_unit "$unit" loud || die "Could not render $unit"
+  done
+  if [[ -L "$SYSTEMD_UNIT_DIR" ]] || [[ -e "$SYSTEMD_UNIT_DIR" && ! -d "$SYSTEMD_UNIT_DIR" ]]; then
+    die "$SYSTEMD_UNIT_DIR must be a directory, not a symlink or a file"
+  fi
+  for unit in "${HOST_UNITS[@]}"; do
+    dest="$SYSTEMD_UNIT_DIR/$unit"
+    if [[ -L "$dest" ]] || [[ -e "$dest" && ! -f "$dest" ]]; then
+      die "$dest is a directory or a symlink; remove it and run setup again"
+    fi
+  done
+}
+
+# The timers this host runs, one name per line, from the env snapshot alone:
+#   prod: refresh and backup, plus clone-export when STAGING_EXPORT and STAGING_EXPORT_TIMER are on
+#   dev, STAGING_CLONE off: refresh and backup
+#   dev, STAGING_CLONE on: clone-prune, plus clone-import when STAGING_CLONE_TIMER is on
+# Every other timer is disabled by install_host_units and reported by host_units_problem when it is enabled.
+selected_timers() {
+  if [[ "$ENVIRONMENT" == prod ]]; then
+    printf '%s\n' "$REFRESH_TIMER" "$BACKUP_TIMER"
+    if [[ "$STAGING_EXPORT" == on && "$STAGING_EXPORT_TIMER" == on ]]; then printf '%s\n' "$CLONE_EXPORT_TIMER"; fi
+  elif [[ "$STAGING_CLONE" == on ]]; then
+    printf '%s\n' "$CLONE_PRUNE_TIMER"
+    if [[ "$STAGING_CLONE_TIMER" == on ]]; then printf '%s\n' "$CLONE_IMPORT_TIMER"; fi
+  else
+    printf '%s\n' "$REFRESH_TIMER" "$BACKUP_TIMER"
+  fi
+}
+timer_selected() { selected_timers | grep -qxF -- "$1"; }
+
+# The commands for a host without systemd (Unraid), where the operator schedules the jobs in the User Scripts plugin: only the
+# entries this host's settings select. The times of the clone jobs are in the private runbook, not here.
 print_user_scripts() {
-  log "No systemd on this host; installing no units. Add these two entries in the User Scripts plugin (custom schedules; Unraid reads them in the server's time zone):"
-  log "  daily catalog refresh, schedule '0 4 * * *':  bash $SCRIPT_PATH catalog-refresh"
-  log "  nightly backup, schedule '17 3 * * *':        bash $SCRIPT_PATH backup"
+  local timer
+  log "No systemd on this host; installing no units. Add these entries in the User Scripts plugin (custom schedules; Unraid reads them in the server's time zone):"
+  for timer in $(selected_timers); do
+    log "  $(user_script_entry "$timer")"
+  done
+}
+
+# What one timer's User Scripts entry says (no timestamp), for setup's log and the readiness report alike.
+user_script_entry() {
+  case "$1" in
+    "$REFRESH_TIMER") printf "daily catalog refresh, schedule '0 4 * * *':  bash %s catalog-refresh" "$SCRIPT_PATH" ;;
+    "$BACKUP_TIMER") printf "nightly backup, schedule '17 3 * * *':        bash %s backup" "$SCRIPT_PATH" ;;
+    "$CLONE_PRUNE_TIMER") printf 'clone prune, daily at the time in your private runbook:  bash %s clone-prune' "$SCRIPT_PATH" ;;
+    "$CLONE_IMPORT_TIMER") printf 'clone import, at the time in your private runbook:       bash %s clone-import' "$SCRIPT_PATH" ;;
+    "$CLONE_EXPORT_TIMER") printf 'clone export, at the time in your private runbook:       bash %s clone-export' "$SCRIPT_PATH" ;;
+  esac
+}
+
+timer_label() {
+  case "$1" in
+    "$REFRESH_TIMER") printf 'catalog refresh' ;;
+    "$BACKUP_TIMER") printf 'backup' ;;
+    "$CLONE_EXPORT_TIMER") printf 'clone export' ;;
+    "$CLONE_IMPORT_TIMER") printf 'clone import' ;;
+    "$CLONE_PRUNE_TIMER") printf 'clone prune' ;;
+  esac
 }
 
 install_host_units() {
@@ -1108,8 +1309,9 @@ install_host_units() {
     return 0
   fi
   local unit
+  # Setup has rendered and checked everything (prepare_host_units); this only installs the rendered files.
   for unit in "${HOST_UNITS[@]}"; do
-    [[ -f "$UNIT_SOURCE_DIR/$unit" ]] || die "Missing $UNIT_SOURCE_DIR/$unit; install the host units with the other host files ($GUIDE, 'Updating the host files') and run setup again"
+    prepared_unit "$unit" loud || die "Could not render $unit"
   done
   mkdir -p "$SYSTEMD_UNIT_DIR"
   local changed=0 tmp timer
@@ -1117,11 +1319,14 @@ install_host_units() {
     if unit_installed_current "$unit"; then
       continue
     fi
+    # mv would move the new file INTO a directory, or write through a symlink, at the destination: neither is a unit this script made.
+    if [[ -d "$SYSTEMD_UNIT_DIR/$unit" || -L "$SYSTEMD_UNIT_DIR/$unit" ]]; then
+      die "$SYSTEMD_UNIT_DIR/$unit is a directory or a symlink; remove it and run setup again"
+    fi
     tmp="$(mktemp "$SYSTEMD_UNIT_DIR/.$unit.XXXXXX")"
-    # A subshell, so that render_unit's die cannot skip the cleanup of the temp file.
-    (render_unit "$unit" > "$tmp") || { rm -f "$tmp"; die "Could not render $unit"; }
+    cat -- "$SNAP_DIR/units/$unit" > "$tmp" || { rm -f "$tmp"; die "Could not write $unit"; }
     chmod 0644 "$tmp"
-    mv -f "$tmp" "$SYSTEMD_UNIT_DIR/$unit"
+    mv -f -- "$tmp" "$SYSTEMD_UNIT_DIR/$unit" || { rm -f "$tmp"; die "Could not install $unit"; }
     log "Installed $SYSTEMD_UNIT_DIR/$unit"
     changed=1
   done
@@ -1129,11 +1334,16 @@ install_host_units() {
     systemctl daemon-reload || die "systemctl daemon-reload failed"
   fi
   for timer in "${HOST_TIMERS[@]}"; do
-    systemctl enable --now "$timer" || die "Could not enable $timer"
-    if (( changed )); then
-      log "Timer installed and enabled ($timer)"
+    if timer_selected "$timer"; then
+      systemctl enable --now "$timer" || die "Could not enable $timer"
+      if (( changed )); then
+        log "Timer installed and enabled ($timer)"
+      else
+        log "Timer already installed; enabled ($timer)"
+      fi
     else
-      log "Timer already installed; enabled ($timer)"
+      systemctl disable --now "$timer" || die "Could not disable $timer"
+      log "Timer disabled: this host's settings do not select it ($timer)"
     fi
   done
   # The timer replaces the hand-made cron entry; leaving both would back up twice.
@@ -1148,11 +1358,16 @@ install_host_units() {
 host_units_problem() {
   has_systemd || return 0
   local unit timer
+  staging_settings_problem || { printf '%s\n' "$STAGING_PROBLEM"; return 1; }
   for unit in "${HOST_UNITS[@]}"; do
     unit_installed_current "$unit" || { printf '%s\n' "$SYSTEMD_UNIT_DIR/$unit is missing or differs from the host file; run '$SCRIPT_PATH setup'"; return 1; }
   done
   for timer in "${HOST_TIMERS[@]}"; do
-    systemctl is-enabled --quiet "$timer" || { printf '%s\n' "$timer is not enabled; run '$SCRIPT_PATH setup'"; return 1; }
+    if timer_selected "$timer"; then
+      systemctl is-enabled --quiet "$timer" || { printf '%s\n' "$timer is not enabled; run '$SCRIPT_PATH setup'"; return 1; }
+    elif systemctl is-enabled --quiet "$timer"; then
+      printf '%s\n' "$timer is enabled but this host's settings do not select it; run '$SCRIPT_PATH setup'"; return 1
+    fi
   done
 }
 
@@ -1386,6 +1601,118 @@ stop_and_confirm() {
   done
 }
 
+# --- Export role and fence ------------------------------------------------------------------------------------------------
+#
+# Production's clone-export (docs/deployment-oracle.md, "Exporting a sanitized copy for dev") logs in as one role, only while an
+# export runs. Every deploy and rollback, on both hosts and whatever the STAGING_* settings say, first closes that door: the
+# role cannot log in, its sessions are gone and its container is stopped, before anything else changes.
+EXPORT_ROLE=prizecheck_export
+EXPORT_LABEL="prizecheck.job=clone-export"
+EXPORT_FENCE_FAILED="the export fence failed; nothing was changed"
+DB_INT=""
+
+# The only way this script talks SQL to PostgreSQL: the statements come on stdin (never in an argv), against the `postgres`
+# database, which no dataset binds. Roles and pg_stat_activity are cluster-wide. Returns psql's status.
+db_sql() {
+  compose exec -T db psql -X -q -At -v ON_ERROR_STOP=1 -U prizecheck -d postgres
+}
+
+# db_int SQL: runs one statement; DB_INT is its output, which must be exactly a whole number, else it returns 1.
+db_int() {
+  local out
+  out="$(db_sql <<<"$1" 2>/dev/null)" || return 1
+  [[ "$out" =~ ^[0-9]+$ ]] || return 1
+  DB_INT="$out"
+}
+
+export_session_count() {
+  db_int "SELECT count(*) FROM pg_stat_activity WHERE usesysid = (SELECT oid FROM pg_roles WHERE rolname='$EXPORT_ROLE');"
+}
+export_terminate() {
+  db_int "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usesysid = (SELECT oid FROM pg_roles WHERE rolname='$EXPORT_ROLE');"
+}
+# At most 20 counts, 0.5 s apart (iterations, not seconds): 0 when no session of the role is left, 1 when one will not end,
+# 2 when a query failed.
+export_drain() {
+  local i
+  for i in $(seq 1 20); do
+    export_session_count || return 2
+    [[ "$DB_INT" != 0 ]] || return 0
+    export_terminate || return 2
+    sleep 0.5
+  done
+  return 1
+}
+
+# set_bound [SECS|--budget]: BOUND is the --timeout option for one docker call: none, a fixed number of seconds, or what the export
+# close budget has left (close_slot). Returns 1 when the budget has no time left. Never call it inside $(...): the once-only
+# "ran out" flag would be lost with the subshell.
+set_bound() {
+  BOUND=()
+  case "${1:-}" in
+    "") ;;
+    --budget) close_slot 30 5 || return 1; BOUND=(--timeout "$CLOSE_SLOT") ;;
+    *) BOUND=(--timeout "$1") ;;
+  esac
+}
+
+# confirm_stopped ID [SECS|--budget]: 0 when `docker inspect` shows the container stopped or gone; a failed inspect is not a confirmation.
+confirm_stopped() {
+  local out rc=0
+  set_bound "${2:-}" || return 1
+  out="$(run_docker ${BOUND[@]+"${BOUND[@]}"} -- inspect --format '{{.State.Running}}' "$1" 2>&1 </dev/null)" || rc=$?
+  if [[ "$rc" == 0 && "$out" == false ]]; then
+    return 0
+  elif [[ "$rc" != 0 && "$out" == *"No such"* ]]; then
+    return 0
+  fi
+  return 1
+}
+
+# Stops every running container of this project with the label LABEL and confirms each with `docker inspect`; none, or one that
+# no longer exists, is fine. A failed listing, stop or confirmation returns 1 with the reason logged.
+stop_labelled_and_confirm() {
+  local label="$1" ids id stop_ids=()
+  set_bound "${2:-}" || { log "Could not list the containers labelled $label"; return 1; }
+  if ! ids="$(run_docker ${BOUND[@]+"${BOUND[@]}"} -- ps -q --filter "label=$label" --filter "label=com.docker.compose.project=$SNAP_PROJECT" 2>/dev/null </dev/null)"; then
+    log "Could not list the containers labelled $label"; return 1
+  fi
+  [[ -n "$ids" ]] || return 0
+  read -r -a stop_ids <<<"$(tr '\n' ' ' <<<"$ids")"
+  log "Stopping the containers labelled $label: ${stop_ids[*]}"
+  set_bound "${2:-}" || { log "Could not stop every container labelled $label"; return 1; }
+  run_docker ${BOUND[@]+"${BOUND[@]}"} -- stop "${stop_ids[@]}" >/dev/null </dev/null || { log "Could not stop every container labelled $label"; return 1; }
+  for id in "${stop_ids[@]}"; do
+    confirm_stopped "$id" "${2:-}" || { log "Could not confirm that container $id has stopped"; return 1; }
+  done
+}
+
+# The fence (design: "Export (production, read-only)"). Any failed query, or an answer that is not the expected integer, is a failed
+# deploy; it never counts as a missing role. The call that sets NOLOGIN is its own psql call, so it is committed before anything
+# else: no new session can authenticate after it, one that authenticated just before belongs to an already running container, and
+# the labelled stop below ends that container. The only way to start one is clone-export under deploy.lock, which the caller holds.
+export_fence() {
+  local rc=0
+  db_int "SELECT count(*) FROM pg_roles WHERE rolname='$EXPORT_ROLE';" || die "$EXPORT_FENCE_FAILED"
+  if [[ "$DB_INT" == 0 ]]; then
+    log "No export role; nothing to fence"
+    return 0
+  fi
+  [[ "$DB_INT" == 1 ]] || die "$EXPORT_FENCE_FAILED"
+  db_sql <<<"ALTER ROLE $EXPORT_ROLE NOLOGIN PASSWORD NULL VALID UNTIL '-infinity';" >/dev/null 2>&1 || die "$EXPORT_FENCE_FAILED"
+  export_terminate || die "$EXPORT_FENCE_FAILED"
+  export_drain || rc=$?
+  case "$rc" in
+    0) ;;
+    1) die "export sessions did not end within 10 s; nothing was changed" ;;
+    *) die "$EXPORT_FENCE_FAILED" ;;
+  esac
+  stop_labelled_and_confirm "$EXPORT_LABEL" || die "$EXPORT_FENCE_FAILED"
+  export_session_count || die "$EXPORT_FENCE_FAILED"
+  [[ "$DB_INT" == 0 ]] || die "export sessions did not end within 10 s; nothing was changed"
+  log "The export role is closed: no login, no session, no export container"
+}
+
 # HUP is ignored for the whole run under --ssh-gate (a dropped session must not end a deploy); TERM and INT are default.
 restore_signal_traps() {
   trap - TERM INT
@@ -1489,6 +1816,7 @@ cmd_deploy() {
   pull_images || die "Image pull failed"
   stop_catalog_refresh_jobs
   compose up -d --wait --wait-timeout 120 db || die "PostgreSQL did not become healthy"
+  export_fence
 
   local state existing pending
   state="$(migration_state)" || die "Could not read migration state"
@@ -1581,6 +1909,8 @@ cmd_rollback() {
   [[ -n "$previous" ]] || die "No previous release recorded"
   log "Rolling back from ${current:-none} to $previous. Migrations are not reversed: $previous runs against the current schema."
   stop_catalog_refresh_jobs
+  PRIZECHECK_IMAGE_TAG="${current:-$previous}"
+  export_fence
   # Restore the catalog rules the previous release knows, with the current release's tool.
   if [[ -n "$current" ]]; then
     if ! restore_rules "$current" "$previous"; then
@@ -1613,16 +1943,55 @@ cmd_status() {
   printf 'signup:   %s requested, gateway running %s\n' "$SIGNUP_CONFIG" "${running:-unknown}"
 }
 
-cmd_setup() {
-  [[ -f "$ENV_FILE" ]] || die "Create $ENV_FILE first (deploy/host/prizecheck-<dev|prod>.env.example)"
-  chmod 600 "$ENV_FILE"
+# Everything setup can refuse, in order, before it changes anything on the host: it writes nothing outside $SNAP_DIR, calls no
+# systemctl and no Docker. The messages name keys and paths, never values.
+setup_preflight() {
+  [[ -e "$ENV_FILE" || -L "$ENV_FILE" ]] || die "Create $ENV_FILE first (deploy/host/prizecheck-<dev|prod>.env.example)"
+  [[ -f "$ENV_FILE" && ! -L "$ENV_FILE" ]] || die "$ENV_FILE must be a regular file, not a symlink or a directory"
+  [[ -n "$SNAP_ENV_FILE" ]] || die "Could not read $ENV_FILE"
+  check_env_file_syntax
+  check_reserved_keys
+  check_no_export_password_key
   read_environment
   check_contract_keys
+  staging_settings_problem || die "$STAGING_PROBLEM"
   [[ -n "$DATA_DIR" ]] || die "Set PRIZECHECK_DATA_DIR in $ENV_FILE"
+  local export_on=0 path
+  if [[ "$ENVIRONMENT" == prod && "$STAGING_EXPORT" == on ]]; then
+    export_on=1
+    # The export directory is made by the runbook (its group is the pull account's); setup only checks it.
+    export_dir_problem || die "$EXPORT_PROBLEM"
+  fi
+  local paths=("$DATA_DIR" "$DATA_DIR/postgres" "$DATA_DIR/public" "$DATA_DIR/mail" "$DATA_DIR/art" "$STATE_DIR" "$BACKUP_DIR" "$SIGNUP_DIR" "$SNAPSHOT_DIR")
+  (( ! export_on )) || paths+=("$DATA_DIR/clone-export-tmp")
+  local ancestor
+  for path in "${paths[@]}"; do
+    if [[ -L "$path" ]] || [[ -e "$path" && ! -d "$path" ]]; then
+      die "$path must be a directory, not a symlink or a file"
+    fi
+    # The nearest ancestor that exists is what mkdir -p will build under: it must be a directory (a symlink to one is how a host
+    # is usually laid out) that can be entered and written.
+    ancestor="$path"
+    while [[ ! -e "$ancestor" && ! -L "$ancestor" && "$ancestor" != / && "$ancestor" != . ]]; do ancestor="$(dirname -- "$ancestor")"; done
+    if [[ "$ancestor" != "$path" ]]; then
+      [[ -d "$ancestor" ]] || die "$path cannot be created: $ancestor is not a directory"
+      [[ -x "$ancestor" && -w "$ancestor" ]] || die "$path cannot be created: $ancestor cannot be entered and written"
+    fi
+  done
+  prepare_host_units
+}
+
+cmd_setup() {
+  setup_preflight
+  chmod 600 "$ENV_FILE"
+  LOG_TO_FILE=1
   mkdir -p "$DATA_DIR"/{postgres,public,mail,art} "$STATE_DIR" "$BACKUP_DIR"
   chown "$API_UID:$API_UID" "$DATA_DIR/public" "$DATA_DIR/art"
   chown "$AUTH_UID:$AUTH_UID" "$DATA_DIR/mail"
   chmod 700 "$DATA_DIR/public" "$DATA_DIR/mail" "$DATA_DIR/art" "$STATE_DIR" "$BACKUP_DIR"
+  if [[ "$ENVIRONMENT" == prod && "$STAGING_EXPORT" == on ]]; then
+    ensure_export_scratch
+  fi
   # The readiness proof goes in signup/; signup-active/ holds the validated copy the gateway reads (no secrets in either).
   mkdir -p "$SIGNUP_DIR" "$SNAPSHOT_DIR"
   chown 0:0 "$SIGNUP_DIR" "$SNAPSHOT_DIR"
@@ -1784,15 +2153,22 @@ readiness_env() {
 readiness_sudo() { if [[ "$ENVIRONMENT" == prod ]]; then printf 'sudo '; fi; }
 
 readiness_units() {
+  if ! staging_settings_problem; then
+    readiness_missing "Timers: $STAGING_PROBLEM" "fix it in $ENV_FILE, then run: $(readiness_sudo)bash $SCRIPT_PATH setup"
+    return 0
+  fi
+  local timer entries=() labels="" entry
+  for timer in $(selected_timers); do
+    entries+=("$(user_script_entry "$timer")")
+    labels="${labels:+$labels, }$(timer_label "$timer")"
+  done
   if ! has_systemd; then
-    readiness_warning "No systemd on this host: the two jobs need User Scripts entries" \
-      "daily catalog refresh, schedule '0 4 * * *': bash $SCRIPT_PATH catalog-refresh" \
-      "nightly backup, schedule '17 3 * * *': bash $SCRIPT_PATH backup"
+    readiness_warning "No systemd on this host: these jobs need User Scripts entries" "${entries[@]}"
     return 0
   fi
   capture check_host_units
   if [[ "$CAPTURED_RC" == 0 ]]; then
-    readiness_ok "The catalog refresh and backup timers are installed and enabled"
+    readiness_ok "Host units installed and current; timers enabled: $labels"
   else
     readiness_missing "Timers: $(captured_error)" "$(readiness_sudo)bash $SCRIPT_PATH setup"
   fi
@@ -1862,6 +2238,7 @@ cmd_readiness() {
     read_environment
   else
     ENVIRONMENT=dev; GUIDE="docs/deployment-unraid.md"
+    snapshot_settings
   fi
   printf 'Host readiness (%s)\n\nBefore the first deploy\n' "$ENVIRONMENT"
   readiness_docker
@@ -2170,6 +2547,499 @@ cmd_clone_recover() {
   recover_dataset
 }
 
+# --- clone-export (production) --------------------------------------------------------------------------------------------
+#
+# Writes a sanitized copy of production's data as one tar, latest.tar in STAGING_EXPORT_DIR (design: "Export (production,
+# read-only)"). The export container logs in as the prizecheck_export role, which can log in only between the LOGIN below and the end
+# of the run, and reads one repeatable-read snapshot. deploy.lock is held only until that snapshot is open. The tar goes to a partial
+# file and replaces latest.tar only after a status of 0 and the shape checks: every other outcome leaves latest.tar as it was.
+EXPORT_MIN_FREE_KB=4194304   # 4 GiB, twice the artifact cap (2 GiB); a pilot-tunable default
+EXPORT_MAX_BYTES=2147483648
+EXPORT_HARD_LIMIT_SECONDS=7200   # the export role's login expires this long after a run opens it, whatever else fails
+EXPORT_CLOSE_BUDGET_SECONDS=60   # every step that closes an export (revoke, stop, settle) shares this much time, from the first
+EXPORT_CLOCK=/proc/uptime        # monotonic seconds, so a wall-clock jump cannot stretch the budget (tests rewrite this line)
+EXPORT_CLOSE_DEADLINE=""
+EXPORT_CLOSED=0
+EXPORT_CANCELLED=0   # a TERM, INT or HUP arrived while the close was running
+EXPORT_CLOSE_SHORT=0
+CLOSE_SLOT=0
+EXPORT_PROBLEM=""
+
+file_size() { stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"; }
+file_inode() { stat -c '%i' "$1" 2>/dev/null || stat -f '%i' "$1"; }
+file_group() { stat -c '%g' "$1" 2>/dev/null || stat -f '%g' "$1"; }
+free_kb() { df -Pk -- "$1" | awk 'NR == 2 { print $4 }'; }
+
+# lock_held FILE: true while another process holds the lock FILE. Only probed, never held. Only flock's status 1 means "held".
+lock_held() {
+  local rc=0
+  flock -n "$1" true || rc=$?
+  case "$rc" in
+    0) return 1 ;;
+    1) return 0 ;;
+    *) die "Could not probe $1 (flock exited $rc)" ;;
+  esac
+}
+
+# The uids whose ownership the export path may rely on: root only. The tests run a copy of this script with the next line rewritten
+# (it is the one line that differs); there is no variable, flag or file that changes it on a real host.
+EXPORT_TRUSTED_UIDS="0"
+
+# trusted_chain_problem PATH: every component from / down to PATH is owned by a trusted uid, writable by no group or other user
+# (a sticky world-writable directory such as /tmp is refused too) and not a symlink. Sets CHAIN_PROBLEM and returns 1 otherwise.
+trusted_chain_problem() {
+  local path="$1" file_uid mode uid trusted
+  CHAIN_PROBLEM=""
+  [[ "$path" == /* ]] || { CHAIN_PROBLEM="$path is not an absolute path"; return 1; }
+  while :; do
+    [[ -n "$path" ]] || path=/
+    if [[ -L "$path" ]]; then CHAIN_PROBLEM="$path is a symlink"; return 1; fi
+    file_uid="$(file_owner "$path")" || { CHAIN_PROBLEM="$path cannot be inspected"; return 1; }
+    mode="$(file_mode "$path")" || { CHAIN_PROBLEM="$path cannot be inspected"; return 1; }
+    trusted=0
+    for uid in $EXPORT_TRUSTED_UIDS; do
+      if [[ "$file_uid" == "$uid" ]]; then trusted=1; fi
+    done
+    (( trusted )) || { CHAIN_PROBLEM="$path must be owned by root"; return 1; }
+    if (( 8#$mode & 8#022 )); then CHAIN_PROBLEM="$path must not be writable by its group or others"; return 1; fi
+    [[ "$path" != / ]] || return 0
+    path="${path%/*}"
+  done
+}
+
+# The export directory: it exists, is a real directory (not a symlink) that no group member or other user can write and no other
+# user can read, is outside $DATA_DIR, and so is every directory above it: all owned by root, none writable by anyone else, none a
+# symlink. Sets EXPORT_PROBLEM and returns 1.
+export_dir_problem() {
+  local dir="$STAGING_EXPORT_DIR" mode real data_real
+  if [[ -z "$dir" || -L "$dir" || ! -d "$dir" ]]; then
+    EXPORT_PROBLEM="STAGING_EXPORT_DIR must be an existing directory, not a symlink"; return 1
+  fi
+  if ! trusted_chain_problem "$dir"; then
+    EXPORT_PROBLEM="STAGING_EXPORT_DIR: $CHAIN_PROBLEM"; return 1
+  fi
+  mode=$((8#$(file_mode "$dir")))
+  if (( mode & 8#027 )); then
+    EXPORT_PROBLEM="STAGING_EXPORT_DIR must not be writable by its group or others, nor readable by others"; return 1
+  fi
+  real="$(cd -- "$dir" && pwd -P)" || { EXPORT_PROBLEM="STAGING_EXPORT_DIR cannot be entered"; return 1; }
+  data_real="$(cd -- "$DATA_DIR" && pwd -P)" || data_real="$DATA_DIR"
+  if [[ "$dir" == "$DATA_DIR" || "$dir" == "$DATA_DIR"/* || "$real" == "$data_real" || "$real" == "$data_real"/* ]]; then
+    EXPORT_PROBLEM="STAGING_EXPORT_DIR must be outside PRIZECHECK_DATA_DIR"; return 1
+  fi
+}
+
+# $DATA_DIR/clone-export-tmp: the export's scratch directory, a real directory owned by the API's user, mode 700. It is not a store;
+# the export stages compressed tables there before it writes the tar.
+ensure_export_scratch() {
+  local dir="$DATA_DIR/clone-export-tmp"
+  if [[ -L "$dir" || ( -e "$dir" && ! -d "$dir" ) ]]; then
+    die "$dir must be a directory, not a symlink or a file"
+  fi
+  mkdir -p -- "$dir"
+  chown "$API_UID:$API_UID" "$dir"
+  chmod 700 "$dir"
+  if [[ -L "$dir" || ! -d "$dir" || "$(file_owner "$dir")" != "$API_UID" || "$(file_mode "$dir")" != 700 ]]; then
+    die "$dir must be a directory owned by uid $API_UID with mode 700"
+  fi
+  EXPORT_SCRATCH="$dir"
+}
+
+# The clone-export service as Compose renders it for --profile export must be exactly the isolated one in compose.deploy.yml:
+# read-only, the database network only, no port, the four settings and nothing else, one scratch bind, no capability. Returns 1 with
+# EXPORT_PROBLEM set; never prints a rendered value (DATABASE_URL holds the password's place).
+export_model_problem() {
+  local config path value base="services/clone-export" names count entries
+  EXPORT_PROBLEM="The clone-export service does not render as compose.deploy.yml defines it; check $COMPOSE_FILE"
+  if ! config="$(compose_raw owner-only -- --profile export config --format json 2>/dev/null)"; then
+    EXPORT_PROBLEM="Docker Compose cannot render the clone-export service; check $ENV_FILE"; return 1
+  fi
+  MODEL_FLAT="$(flatten_model <<<"$config")"
+  [[ -n "$(model_paths "^$base/")" ]] || return 1
+  [[ "$(model_get "$base/read_only")" == true && "$(model_get "$base/logging/driver")" == none ]] || return 1
+  names="$(model_paths "^$base/networks/" | awk -F/ '{ print $4 }' | sort -u | tr '\n' ' ')"
+  [[ "$names" == "backend " && -z "$(model_paths "^$base/ports")" ]] || return 1
+  names="$(model_paths "^$base/environment/" | awk -F/ '{ print $4 }' | sort -u | tr '\n' ' ')"
+  [[ "$names" == "DATABASE_URL PYTHONDONTWRITEBYTECODE RELEASE_COMMIT TMPDIR " ]] || return 1
+  value="$(model_get "$base/environment/DATABASE_URL")"
+  [[ "$value" == "postgresql://$EXPORT_ROLE:"* && "$value" == *"@db:5432/prizecheck" ]] || return 1
+  [[ "$(model_get "$base/environment/RELEASE_COMMIT")" == "$PRIZECHECK_IMAGE_TAG" ]] || return 1
+  [[ "$(model_get "$base/environment/TMPDIR")" == /var/tmp/clone-export && "$(model_get "$base/environment/PYTHONDONTWRITEBYTECODE")" == 1 ]] || return 1
+  entries="$(model_paths "^$base/volumes/" | awk -F/ '{ print $4 }' | sort -u | tr '\n' ' ')"
+  [[ "$entries" == "0 " && "$(model_get "$base/volumes/0/type")" == bind \
+    && "$(model_get "$base/volumes/0/source")" == "$DATA_DIR/clone-export-tmp" \
+    && "$(model_get "$base/volumes/0/target")" == /var/tmp/clone-export ]] || return 1
+  count=0
+  for path in $(model_paths "^$base/cap_drop/[0-9]+\$"); do if [[ "$(model_get "$path")" == ALL ]]; then count=$((count + 1)); fi; done
+  [[ "$count" -ge 1 ]] || return 1
+  count=0
+  for path in $(model_paths "^$base/security_opt/[0-9]+\$"); do if [[ "$(model_get "$path")" == no-new-privileges:true ]]; then count=$((count + 1)); fi; done
+  [[ "$count" -ge 1 ]] || return 1
+  [[ "$(model_get "$base/entrypoint/0")" == python && -z "$(model_paths "^$base/entrypoint/1")" ]] || return 1
+  [[ "$(model_get "$base/command/0")" == /app/scripts/staging_clone.py && "$(model_get "$base/command/1")" == export \
+    && -z "$(model_paths "^$base/command/2")" ]] || return 1
+  [[ "$(model_get "$base/labels/prizecheck.job")" == clone-export ]] || return 1
+  EXPORT_PROBLEM=""
+}
+
+# publish_artifact SRC DEST: replaces exactly the path DEST with SRC (mode 0640, DEST's directory's group), or refuses and leaves
+# whatever stands there as it was. Returns 1 when nothing was published, 2 when DEST was replaced but the directory could not be
+# synced. A directory or symlink at DEST is refused; mv would move SRC into a directory and say nothing, so the result is checked
+# by inode, and anything moved into a directory is removed again.
+publish_artifact() {
+  local src="$1" dest="$2" dir inode name
+  dir="$(dirname -- "$dest")"
+  name="${src##*/}"
+  if [[ -L "$dest" ]] || { [[ -e "$dest" ]] && [[ ! -f "$dest" ]]; }; then
+    log "$dest is not a regular file; refusing to replace it"; return 1
+  fi
+  if ! chgrp "$(file_group "$dir")" "$src" || ! chmod 0640 "$src" || ! sync "$src"; then
+    log "Could not prepare $src for publication"; return 1
+  fi
+  inode="$(file_inode "$src")"
+  if ! mv -f -- "$src" "$dest" || [[ -L "$dest" || ! -f "$dest" || "$(file_inode "$dest")" != "$inode" ]]; then
+    if [[ -n "$name" && -d "$dest" && ! -L "$dest" ]]; then
+      rm -f -- "$dest/$name" || true
+    fi
+    log "Could not replace $dest"; return 1
+  fi
+  [[ "$src" != "$EXPORT_PARTIAL" ]] || EXPORT_PARTIAL=""
+  sync "$dir" || return 2
+}
+
+# Seconds on the monotonic clock (the integer part of the first field of EXPORT_CLOCK); wall time when that file cannot be read.
+now_s() {
+  local up=""
+  if [[ -r "$EXPORT_CLOCK" ]] && read -r up _ <"$EXPORT_CLOCK" && [[ "$up" =~ ^[0-9]+ ]]; then
+    printf '%s\n' "${up%%.*}"
+  else
+    date -u +%s
+  fi
+}
+
+# The close phase has one deadline, set when it begins and never moved: EXPORT_CLOSE_BUDGET_SECONDS for the revoke, the container
+# stop and the session settle together, on the success path and in the EXIT cleanup alike.
+export_close_begin() {
+  [[ -n "$EXPORT_CLOSE_DEADLINE" ]] || EXPORT_CLOSE_DEADLINE=$(( $(now_s) + EXPORT_CLOSE_BUDGET_SECONDS ))
+}
+
+# close_slot CAP GRACE: CLOSE_SLOT becomes the time one bounded call may take: CAP, or what is left of the budget minus GRACE (the
+# call's kill-after delay), and the function returns 0 when that is at least 1 second. Otherwise it returns 1 and records that the
+# budget is spent (export_close says so, once per run: its callers redirect this function's output). It sets variables, so it is
+# never called inside $(...).
+close_slot() {
+  local cap="$1" grace="$2" left
+  export_close_begin
+  # One second is held back for the clock's granularity: the deadline and the reading are both truncated to whole seconds, so each
+  # can be up to a second off, and the time left is never more than the truth minus this one second.
+  left=$(( EXPORT_CLOSE_DEADLINE - $(now_s) - 1 - grace ))
+  if (( left > cap )); then left="$cap"; fi
+  if (( left >= 1 )); then CLOSE_SLOT="$left"; return 0; fi
+  [[ "$EXPORT_CLOSE_SHORT" == 2 ]] || EXPORT_CLOSE_SHORT=1   # 2: already said
+  return 1
+}
+
+# One psql call inside the close budget (compose_raw kills what is still running 10 s after its timeout, hence the grace of 10).
+# Returns 124 when the budget has no time left for it.
+db_sql_bounded() {
+  close_slot 20 10 || return 124
+  compose_raw owner-only --timeout "$CLOSE_SLOT" -- exec -T db psql -X -q -At -v ON_ERROR_STOP=1 -U prizecheck -d postgres
+}
+
+# db_query_bounded: SQL on stdin; its output lands in DB_OUT. Not a command substitution, so close_slot's flag survives.
+db_query_bounded() {
+  local rc=0
+  DB_OUT=""
+  db_sql_bounded >"$SNAP_DIR/close.out" 2>/dev/null || rc=$?
+  [[ "$rc" != 0 ]] || DB_OUT="$(cat "$SNAP_DIR/close.out")"
+  return "$rc"
+}
+
+# Revokes the export credential: no login, no password, already expired, and no session left. Up to three tries, each inside the
+# close budget. This runs FIRST among the close steps that need Docker, so a credential cannot outlive the run because Docker is
+# slow. Returns 1 (and says when the credential expires anyway) when the revoke cannot be confirmed.
+export_revoke() {
+  for _ in 1 2 3; do
+    if db_sql_bounded >/dev/null 2>&1 <<EOF
+DO \$\$ BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = '$EXPORT_ROLE') THEN
+    ALTER ROLE $EXPORT_ROLE NOLOGIN PASSWORD NULL VALID UNTIL '-infinity';
+  END IF;
+END \$\$;
+EOF
+    then
+      db_sql_bounded >/dev/null 2>&1 <<<"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usesysid = (SELECT oid FROM pg_roles WHERE rolname='$EXPORT_ROLE');" || true
+      if db_query_bounded 2>/dev/null <<EOF
+SELECT CASE WHEN NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$EXPORT_ROLE') THEN 1
+            ELSE (SELECT count(*) FROM pg_authid WHERE rolname = '$EXPORT_ROLE' AND NOT rolcanlogin AND rolpassword IS NULL
+                  AND rolvaliduntil <= now()) END;
+EOF
+      then
+        [[ "$DB_OUT" != 1 ]] || return 0
+      fi
+    fi
+    [[ "$EXPORT_CLOSE_SHORT" == 0 ]] || break
+  done
+  log "WARNING: could not confirm that the export credential is revoked; it expires on its own at ${EXPORT_EXPIRES:-the time recorded when the run opened it} (run: ALTER ROLE $EXPORT_ROLE NOLOGIN PASSWORD NULL)"
+  return 1
+}
+
+# Until the export role has no session: rounds (at most 30) that terminate the role's sessions (a failed termination fails the
+# round) and count what is left, inside the close budget. Returns 1, saying only how many are left, when the budget or the rounds
+# run out.
+export_settle() {
+  local round left=""
+  for ((round = 0; round < 30; round++)); do
+    if db_sql_bounded >/dev/null 2>&1 <<<"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usesysid = (SELECT oid FROM pg_roles WHERE rolname='$EXPORT_ROLE');"; then
+      if db_query_bounded <<<"SELECT count(*) FROM pg_stat_activity WHERE usesysid = (SELECT oid FROM pg_roles WHERE rolname='$EXPORT_ROLE');" && [[ "$DB_OUT" =~ ^[0-9]+$ ]]; then
+        [[ "$DB_OUT" != 0 ]] || return 0
+        left="$DB_OUT"
+      fi
+    fi
+    close_slot 1 0 || break
+    sleep 1
+  done
+  log "The export role still has ${left:-an unknown number of} session(s) when the close ended"
+  return 1
+}
+
+# The two local steps of a cleanup. They never wait on Docker or on the budget.
+export_remove_partial() {
+  [[ -n "$EXPORT_PARTIAL" ]] || return 0
+  rm -f -- "$EXPORT_PARTIAL" || { log "WARNING: could not remove the partial export"; return 1; }
+}
+
+export_empty_scratch() {
+  [[ -n "$EXPORT_SCRATCH" && -d "$EXPORT_SCRATCH" && ! -L "$EXPORT_SCRATCH" ]] || return 0
+  find "$EXPORT_SCRATCH" -mindepth 1 -delete || { log "WARNING: could not empty the export scratch directory"; return 1; }
+}
+
+# export_close MODE: closes the export, in an order that bounds the damage of a slow Docker. MODE cleanup (the EXIT trap) removes
+# the partial file first, before any Docker call, and empties the scratch directory last, even when the budget is spent. MODE
+# before-publish (the success path) only closes. Once the remote steps have all succeeded (EXPORT_CLOSED), a later call skips them.
+# Returns 1 when any step failed (the reasons are logged).
+export_close() {
+  local mode="$1" failed=0 remote=0
+  # From here a signal cannot cut the close short, on either path: the budget bounds it, and the exit cleanup runs after it. It is
+  # recorded, not dropped: the run then ends without publishing (EXPORT_CANCELLED).
+  trap 'EXPORT_CANCELLED=1' TERM INT HUP
+  export_close_begin
+  [[ "$mode" != cleanup ]] || export_remove_partial || failed=1
+  if [[ "$EXPORT_CLOSED" != 1 ]]; then
+    export_revoke || remote=1
+    stop_labelled_and_confirm "$EXPORT_LABEL" --budget || remote=1
+    export_settle || remote=1
+    (( remote )) || EXPORT_CLOSED=1
+  fi
+  if [[ "$EXPORT_CLOSE_SHORT" == 1 ]]; then
+    EXPORT_CLOSE_SHORT=2
+    log "The export close ran out of its $EXPORT_CLOSE_BUDGET_SECONDS s budget"
+  fi
+  [[ "$mode" != cleanup ]] || export_empty_scratch || failed=1
+  return $(( failed || remote ))
+}
+
+# SCRAM-SHA-256 verifier (RFC 7677 form, as PostgreSQL stores it) of the password on stdin: the server never sees the password, so
+# no statement, error message or log can quote it. The password is read from stdin, never an argument.
+scram_verifier() {
+  # shellcheck disable=SC2016  # the program is Python, not shell
+  python3 -c '
+import base64, hashlib, hmac, os, sys
+password = sys.stdin.read().rstrip("\n").encode()
+salt = os.urandom(16)
+salted = hashlib.pbkdf2_hmac("sha256", password, salt, 4096)
+client = hmac.new(salted, b"Client Key", hashlib.sha256).digest()
+server = hmac.new(salted, b"Server Key", hashlib.sha256).digest()
+b64 = lambda data: base64.b64encode(data).decode()
+print("SCRAM-SHA-256$4096:%s$%s:%s" % (b64(salt), b64(hashlib.sha256(client).digest()), b64(server)))
+'
+}
+
+# utc_in SECONDS: the UTC time that far from now, as PostgreSQL reads it.
+utc_in() {
+  local at=$(( $(date -u +%s) + $1 ))
+  date -u -d "@$at" '+%Y-%m-%d %H:%M:%S+00' 2>/dev/null || date -u -r "$at" '+%Y-%m-%d %H:%M:%S+00'
+}
+
+# The role and its grants (design: "Export (production, read-only)"): created NOLOGIN when absent, refused when it holds any
+# privilege, membership or object, then granted by the release's own reviewed policy (staging_clone.py grants).
+export_role_ready() {
+  local out
+  out="$(db_sql 2>/dev/null <<EOF
+DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$EXPORT_ROLE') THEN
+    CREATE ROLE $EXPORT_ROLE NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  END IF;
+END \$\$;
+SELECT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)::int
+       + (SELECT count(*) FROM pg_auth_members m WHERE m.member = r.oid OR m.roleid = r.oid)
+       + (SELECT count(*) FROM pg_class WHERE relowner = r.oid)
+       + (SELECT count(*) FROM pg_namespace WHERE nspowner = r.oid)
+       + (SELECT count(*) FROM pg_database WHERE datdba = r.oid)
+       + (SELECT count(*) FROM pg_proc WHERE proowner = r.oid)
+       + (SELECT count(*) FROM pg_shdepend WHERE refclassid = 'pg_authid'::regclass AND refobjid = r.oid AND deptype = 'o')
+  FROM pg_roles r WHERE r.rolname = '$EXPORT_ROLE';
+EOF
+)" || die "Could not create or check the export role"
+  [[ "$out" == 0 ]] || die "the export role has privileges or memberships it must not have"
+  compose run --rm --no-deps -T tools /app/scripts/staging_clone.py grants </dev/null || die "Could not grant the export role its read access"
+}
+
+cmd_clone_export() {
+  [[ $# -eq 0 ]] || die "clone-export takes no arguments"
+  read_environment
+  [[ "$ENVIRONMENT" == prod ]] || die "clone-export is for the production host only"
+  # xtrace would write the password to the journal.
+  [[ "$-" != *x* && ":${SHELLOPTS:-}:" != *:xtrace:* ]] || die "clone-export refuses to run with shell tracing on"
+  load_config
+  [[ "$STAGING_EXPORT" == on ]] || die "clone-export is off: set STAGING_EXPORT=on in $ENV_FILE"
+  export_dir_problem || die "$EXPORT_PROBLEM"
+  ensure_export_scratch
+  local lock_rc=0
+  exec 6>"$STATE_DIR/clone-export.lock"
+  flock -n 6 || lock_rc=$?
+  case "$lock_rc" in
+    0) ;;
+    1) log "Another export holds $STATE_DIR/clone-export.lock; nothing to do"; return 0 ;;
+    *) die "Could not take $STATE_DIR/clone-export.lock (flock exited $lock_rc)" ;;
+  esac
+  # Under the lock, no export is writing: a partial file still here is left over from a run that could not remove it.
+  local stale n=0 dir
+  while IFS= read -r stale; do
+    [[ "${stale##*/}" =~ ^c[0-9]{8}t[0-9]{6}\.tar\.partial$ ]] || continue
+    rm -f -- "$stale" && n=$((n + 1))
+  done < <(find "$STAGING_EXPORT_DIR" -maxdepth 1 -type f -name 'c*.tar.partial')
+  if (( n > 0 )); then log "Removed $n stale partial export(s)"; fi
+  for dir in "$STAGING_EXPORT_DIR" "$EXPORT_SCRATCH"; do
+    if [[ "$(free_kb "$dir")" -lt "$EXPORT_MIN_FREE_KB" ]]; then
+      log "Skipping the export: less than 4 GiB free"
+      exit 1
+    fi
+  done
+  if [[ -z "$(read_state current)" ]]; then
+    log "Nothing deployed yet; skipping the export"
+    return 0
+  fi
+  if lock_held "$STATE_DIR/catalog-refresh.lock"; then
+    log "A catalog refresh is running; skipping the export"
+    return 0
+  fi
+  exec 9>"$STATE_DIR/deploy.lock"
+  lock_rc=0
+  flock -n 9 || lock_rc=$?
+  case "$lock_rc" in
+    0) ;;
+    1) log "A deployment holds $STATE_DIR/deploy.lock; skipping the export"; return 0 ;;
+    *) die "Could not take $STATE_DIR/deploy.lock (flock exited $lock_rc)" ;;
+  esac
+  local current; current="$(read_state current)"
+  [[ -n "$current" ]] || { log "Nothing deployed yet; skipping the export"; return 0; }
+  PRIZECHECK_IMAGE_TAG="$current"
+  # From here every exit stops the export container, closes the role and removes the partial file (cleanup). A signal ends the run
+  # through a real handler: the default termination would run the cleanup in the signal's own context, where bash cannot ignore the
+  # repeat signals the close relies on (bash 3.2 dies on the second one).
+  trap 'exit 143' TERM
+  trap 'exit 130' INT
+  trap 'exit 129' HUP
+  EXPORT_ARMED=1
+  bind_dataset_problem || die "$DATASET_PROBLEM"
+  export_model_problem || die "$EXPORT_PROBLEM"
+  [[ -n "$(compose ps -q db 2>/dev/null </dev/null || true)" ]] || die "No database container is running; the export does not start it"
+  export_role_ready
+  find "$EXPORT_SCRATCH" -mindepth 1 -delete || die "Could not empty $EXPORT_SCRATCH"
+  local id verifier export_pid status=0
+  id="c$(date -u +%Y%m%dt%H%M%S)"
+  valid_dataset_id "$id" || die "Refusing a malformed export id"
+  EXPORT_PARTIAL="$STAGING_EXPORT_DIR/$id.tar.partial"
+  [[ ! -e "$EXPORT_PARTIAL" && ! -L "$EXPORT_PARTIAL" ]] || die "$EXPORT_PARTIAL already exists"
+  # The cleartext password lives in a variable of this script's own (unset, so never exported, at the top of the script), is turned into a SCRAM-SHA-256 verifier
+  # on python's stdin, and reaches nothing but the export client's environment, inside the launch subshell below. The SQL carries
+  # only the verifier, so no statement, error or server log can quote the password.
+  [[ "$-" != *a* && ":${SHELLOPTS:-}:" != *:allexport:* ]] || die "clone-export refuses to run with auto-export (set -a) on"
+  EXPORT_RUN_SECRET="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+  [[ "$EXPORT_RUN_SECRET" =~ ^[0-9a-f]{64}$ ]] || die "Could not generate the export password"
+  command -v python3 >/dev/null 2>&1 || die "python3 is required to open the export role"
+  verifier="$(scram_verifier <<<"$EXPORT_RUN_SECRET")" || die "Could not prepare the export credential"
+  [[ "$verifier" =~ ^SCRAM-SHA-256\$4096:[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$ ]] || die "Could not prepare the export credential"
+  # The login is always bounded: VALID UNTIL, set in the same statement as LOGIN, is the backstop if every cleanup step fails.
+  EXPORT_EXPIRES="$(utc_in "$EXPORT_HARD_LIMIT_SECONDS")" || die "Could not compute the export credential's expiry"
+  printf "ALTER ROLE %s LOGIN CONNECTION LIMIT 1 PASSWORD '%s' VALID UNTIL '%s';\n" "$EXPORT_ROLE" "$verifier" "$EXPORT_EXPIRES" | db_sql >/dev/null 2>&1 \
+    || die "Could not open the export role for this run"
+  # The child holds neither lock: a leaked fd would keep deploy.lock held for the whole export. The log file exists before the poll
+  # below reads it (the child's own redirect could come after the first read).
+  : >"$SNAP_DIR/export.err"
+  ( export PRIZECHECK_EXPORT_PASSWORD="$EXPORT_RUN_SECRET"
+    compose_raw owner-only --timeout 600 -- --profile export run --rm --no-deps -T clone-export
+  ) >"$EXPORT_PARTIAL" 2>"$SNAP_DIR/export.err" </dev/null 6>&- 9>&- &
+  export_pid=$!
+  local i result opened=0
+  for ((i = 0; i < 150; i++)); do
+    result="$(awk '/^snapshot open$/ { print "open"; exit } /^(refused:|database error|unexpected)/ { print "failed"; exit }' "$SNAP_DIR/export.err")"
+    if [[ "$result" == open ]]; then opened=1; break; fi
+    [[ -z "$result" ]] || break
+    if ! kill -0 "$export_pid" 2>/dev/null; then
+      [[ "$(awk '/^snapshot open$/ { print "open"; exit }' "$SNAP_DIR/export.err")" != open ]] || opened=1
+      break
+    fi
+    sleep 0.2
+  done
+  if [[ "$opened" != 1 ]]; then
+    log "The export did not open its snapshot within 30 s; stopping it"
+    exit 1
+  fi
+  # Closing the descriptor, not `flock -u 9`: unlocking would release the lock for every process sharing the open file, which
+  # would also hide a descriptor a child had inherited.
+  exec 9>&-
+  log "Export snapshot open; deploy.lock released"
+  wait "$export_pid" || status=$?
+  local line
+  while IFS= read -r line || [[ -n "$line" ]]; do log "export: $line"; done < "$SNAP_DIR/export.err"
+  unset EXPORT_RUN_SECRET verifier
+  # A failed exporter goes straight to the EXIT cleanup, which removes the partial file before any Docker call.
+  if [[ "$status" != 0 ]]; then
+    log "The export exited with status $status; latest.tar is unchanged"
+    exit 1
+  fi
+  export_close before-publish || { log "Could not close the export role; not publishing"; exit 1; }
+  if [[ "$EXPORT_CANCELLED" == 1 ]]; then
+    log "The export was cancelled while its role was closing; latest.tar is unchanged"
+    exit 143
+  fi
+  local size=0
+  if [[ ! -L "$EXPORT_PARTIAL" && -f "$EXPORT_PARTIAL" ]]; then size="$(file_size "$EXPORT_PARTIAL")"; fi
+  if (( size < 1 || size > EXPORT_MAX_BYTES )) || [[ "$(head -c 13 -- "$EXPORT_PARTIAL")" != manifest.json ]]; then
+    log "The export is not a tar of the expected size and shape; latest.tar is unchanged"
+    exit 1
+  fi
+  export_dir_problem || { log "$EXPORT_PROBLEM; latest.tar is unchanged"; exit 1; }
+  local publish_rc=0
+  publish_artifact "$EXPORT_PARTIAL" "$STAGING_EXPORT_DIR/latest.tar" || publish_rc=$?
+  case "$publish_rc" in
+    0) log "Export published ($id)" ;;
+    2) log "Export published ($id) but the directory could not be synced"; exit 1 ;;
+    *) log "The export could not be published; latest.tar is unchanged"; exit 1 ;;
+  esac
+}
+
+# Dev only, and only with STAGING_CLONE=on. The import and the prune arrive in a later slice; until then each refuses, before it
+# touches a container, a lock or a file.
+# A refusal that writes nothing, not even the deploy log.
+refuse() { printf '%s ERROR: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; exit 1; }
+
+cmd_clone_import() {
+  read_environment
+  [[ "$ENVIRONMENT" == dev ]] || refuse "clone-import is for the dev host only"
+  [[ "$STAGING_CLONE" == on ]] || refuse "clone-import is off: set STAGING_CLONE=on in $ENV_FILE"
+  refuse "clone-import is not available in this release"
+}
+
+cmd_clone_prune() {
+  read_environment
+  [[ "$ENVIRONMENT" == dev ]] || refuse "clone-prune is for the dev host only"
+  [[ "$STAGING_CLONE" == on ]] || refuse "clone-prune is off: set STAGING_CLONE=on in $ENV_FILE"
+  refuse "clone-prune is not available in this release"
+}
+
 usage() {
   cat <<EOF
 Usage: $SCRIPT_PATH <command>
@@ -2189,6 +3059,9 @@ Usage: $SCRIPT_PATH <command>
   db-restore <dump>                Replace the active database with a dump from the backups directory (stops the application)
   stack-down                       Stop and remove the stack's containers and networks
   clone-recover                    Dev only: if a dataset switch left state/clone-closed, restart the recorded dataset
+  clone-export                     Production only (STAGING_EXPORT=on): write a sanitized copy of the data for dev into the export directory
+  clone-import                     Dev only (STAGING_CLONE=on): not available in this release
+  clone-prune                      Dev only (STAGING_CLONE=on): not available in this release
   check-config                     Validate the env file and host files (no containers are touched)
   bundle-digest                    Print the digest CI must send for the installed host files
 EOF
@@ -2222,9 +3095,11 @@ ssh_gate() {
 }
 
 main() {
-  snapshot_env_file
   local command="${1:-help}"
   shift || true
+  # Until setup commits to host changes, a refusal must not write even the deploy log.
+  [[ "$command" != setup ]] || LOG_TO_FILE=0
+  snapshot_env_file
   case "$command" in
     --ssh-gate) ssh_gate ;;
     deploy) cmd_deploy "$@" ;;
@@ -2242,6 +3117,9 @@ main() {
     db-restore) cmd_db_restore "$@" ;;
     stack-down) cmd_stack_down "$@" ;;
     clone-recover) cmd_clone_recover ;;
+    clone-export) cmd_clone_export "$@" ;;
+    clone-import) cmd_clone_import ;;
+    clone-prune) cmd_clone_prune ;;
     check-config) cmd_check_config ;;
     readiness) cmd_readiness ;;
     bundle-digest) bundle_digest ;;

@@ -387,7 +387,15 @@ class SelectTests(unittest.TestCase):
 
     def test_grants(self):
         statements = sc.grants(policy.POLICY, 'prizecheck_export')
-        self.assertEqual(statements[0], 'REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "prizecheck_export"')
+        self.assertEqual(statements[0], 'REVOKE ALL ON ALL TABLES IN SCHEMA "public" FROM "prizecheck_export"')
+        # Every kind of object in every named schema is reset, and the schema itself, before anything is granted.
+        for kind in ('TABLES', 'SEQUENCES', 'FUNCTIONS'):
+            self.assertIn(f'ALTER DEFAULT PRIVILEGES IN SCHEMA "public" REVOKE ALL ON {kind} FROM "prizecheck_export"', statements)
+        self.assertIn('REVOKE ALL ON SCHEMA "public" FROM "prizecheck_export"', statements)
+        other = sc.grants(policy.POLICY, 'prizecheck_export', schemas=('public', 'extra'), database='d')
+        self.assertEqual(other[0], 'REVOKE ALL ON DATABASE "d" FROM "prizecheck_export"')
+        self.assertIn('REVOKE ALL ON ALL TABLES IN SCHEMA "extra" FROM "prizecheck_export"', other)
+        self.assertLess(other.index('REVOKE ALL ON SCHEMA "extra" FROM "prizecheck_export"'), other.index('GRANT USAGE ON SCHEMA public TO "prizecheck_export"'))
         self.assertIn('GRANT SELECT (name) ON TABLE "schema_migration" TO "prizecheck_export"', statements)
         granted = {s.split('"')[1] for s in statements if s.startswith('GRANT SELECT ON TABLE')}
         self.assertEqual({t for t, e in policy.POLICY.items() if e.action in ('copy', 'change')}, granted)
@@ -487,6 +495,67 @@ class GrantTests(unittest.TestCase):
         active = sc.active_policy(extra, {'900_drop.sql'})
         self.assertNotIn('zz_retired', active)
         self.assertIn('zz_future', active)
+
+
+class FakeResult:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
+    def fetchall(self):
+        return list(self.rows)
+
+    def __iter__(self):
+        return iter(self.rows)
+
+
+class FakePrivilegeConnection:
+    """Answers privilege_problems' queries from a table of canned rows, keyed by a fragment of the SQL."""
+
+    def __init__(self, acl_rows):
+        self.acl_rows = acl_rows   # catalog -> rows of (nsp, name, col, oid, subid, privilege, public, grantable, flag)
+
+    def execute(self, query, params=None):
+        for catalog, rows in self.acl_rows.items():
+            if f"FROM {catalog} o" in query:
+                return FakeResult(rows)
+        if "FROM pg_roles" in query:
+            return FakeResult([(4242,)])
+        if "current_database()" in query and "pg_database" in query:
+            return FakeResult([("d", 7)])
+        if "pg_shdepend" in query:
+            return FakeResult([(0, 'pg_database', 99, 0, 'a', None, "database d")])
+        if "has_table_privilege" in query or "has_column_privilege" in query:
+            return FakeResult([(True,)])
+        if "to_regclass" in query:
+            return FakeResult([(True,)])
+        if "pg_db_role_setting" in query:
+            return FakeResult([(False,)])
+        if "lo_compat_privileges" in query:
+            return FakeResult([("off",)])
+        return FakeResult([])
+
+
+class PrivilegeProblemTests(unittest.TestCase):
+    def test_privilege_problems_never_prints_a_value(self):
+        secret = "s3cr3t-value=1'"
+        rows = {"pg_class": [("public", "holding", "", 20000, 0, "UPDATE", True, False, "r"), ("public", "other", "", 20001, 0, "SELECT", False, True, "r")],
+                "pg_proc": [("public", "danger", "", 20002, 0, "EXECUTE", True, False, "true")],
+                "pg_attribute": [("public", "schema_migration", "applied_at", 20003, 2, "SELECT", True, False, "")]}
+        problems = sc.privilege_problems(FakePrivilegeConnection(rows), policy.POLICY, "prizecheck_export")
+        text = "\n".join(problems)
+        self.assertNotIn(secret, text)
+        self.assertEqual(sorted(problems), problems)
+        self.assertIn("UPDATE on relation public.holding", problems)
+        self.assertIn("SELECT WITH GRANT OPTION on relation public.other", problems)
+        self.assertIn("SELECT on column public.schema_migration.applied_at", problems)
+        self.assertIn("1 SECURITY DEFINER routine(s) the role can execute: public.danger", problems)
+        self.assertIn("privilege on database d", problems)   # the footprint names an object, never a value
+        # Every problem is built from a fixed phrase and the identifiers the catalog gave.
+        for problem in problems:
+            self.assertRegex(problem, r"^[A-Za-z0-9_ ().,:\-]+$")
 
 
 if __name__ == '__main__':

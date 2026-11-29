@@ -216,6 +216,33 @@ services:
     cap_drop:
       - ALL
 
+  # Production only, run by `prizecheck-deploy.sh clone-export` (docs/deployment-oracle.md). Read-only; the database network
+  # only; no store, art or mail mount and no auth secret; nothing it prints reaches a container log.
+  clone-export:
+    image: ${PRIZECHECK_REGISTRY:-ghcr.io/ry-cen}/prizecheck-api:${PRIZECHECK_IMAGE_TAG}
+    profiles: [export]
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    entrypoint: ["python"]
+    command: ["/app/scripts/staging_clone.py", "export"]
+    labels:
+      prizecheck.job: clone-export
+    environment:
+      DATABASE_URL: postgresql://prizecheck_export:${PRIZECHECK_EXPORT_PASSWORD:-}@db:5432/prizecheck
+      RELEASE_COMMIT: ${PRIZECHECK_IMAGE_TAG:-}
+      TMPDIR: /var/tmp/clone-export
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ${PRIZECHECK_DATA_DIR}/clone-export-tmp:/var/tmp/clone-export
+    networks: [backend]
+    logging:
+      driver: none
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
 networks:
   # PostgreSQL and the API's private listener: no route outside the host.
   backend:

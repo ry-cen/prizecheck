@@ -100,17 +100,34 @@ Raw `docker` commands bypass this; the guide says so.
 
 1. Check free disk; take `clone-export.lock`; skip if nothing is deployed, or the refresh lock is held at that moment. A
    refresh that starts later only adds load: the export reads one snapshot. Take `deploy.lock` without waiting, else skip.
-2. Under `deploy.lock`: apply the SELECT grants the policy names (`staging_clone.py grants`) to `prizecheck_export`, set the
-   role `LOGIN`, start the labelled `clone-export` container, wait until the exporter prints `snapshot open` (its first stderr line, right after its first query and before any check; 30 s, else stop it and skip), release
+2. Under `deploy.lock`: create the role `prizecheck_export` when it is absent (`NOLOGIN`, no privilege; refused when it owns
+   an object, holds a privilege or belongs to another role, or can run a `SECURITY DEFINER` routine, PUBLIC's default execute
+   included). The role may hold exactly the policy's grants and nothing else: every ACL entry that names the role or PUBLIC is
+   read from every catalog that stores ACLs (a test proves the list is the server's own) and must be on one allowlist. A
+   built-in object matches only its initdb baseline, and the role's own footprint in every database must be the policy's
+   tables, the ledger's `name` column and the `public` schema. When the check refuses, revoke what it names, or run `DROP
+   OWNED BY prizecheck_export` in each database and drop the role, then rerun. Apply the SELECT grants the policy names (`staging_clone.py
+   grants`) to it, set the role `LOGIN` with a password made for this run (the server is sent only its SCRAM-SHA-256 verifier, with `VALID UNTIL` two hours ahead in the same statement), start the labelled `clone-export` container, wait until the exporter prints `snapshot open` (its first stderr line, right after its first query and before any check; 30 s, else stop it and skip), release
    `deploy.lock`.
 3. The container is read-only, on the database network only, with no store mount, auth secret or egress, and `logging: none`
-   so the binary stdout reaches no container log. It runs `staging_clone.py export` under a 10-minute limit.
-4. The host writes `<id>.tar.partial`, checks exit status 0, and moves it over `latest.tar`. Anything else removes the
+   so the binary stdout reaches no container log. It runs `staging_clone.py export` under a 10-minute limit. Its one bind is
+   `clone-export-tmp` in the data directory (owned by the API's user, mode 700, emptied before and after each run), where
+   the exporter stages compressed tables; it is not a store.
+4. When the container has stopped, whatever the outcome, the host revokes the credential, then stops any labelled container
+   and ends the role's sessions, re-checking until none is left. These steps share one 60 s budget (`EXPORT_CLOSE_BUDGET_SECONDS`),
+   on the success path and in the exit cleanup together; no call gets more time than is left, and the unit's `TimeoutStopSec`
+   allows for it. A session still there, or a spent budget, fails the run (a session count is the only thing the message
+   says); the credential still expires on its own at `VALID UNTIL`. A cleanup removes the partial file before any Docker call and
+   empties the scratch directory last, and ignores a second signal while it closes. The script
+   turns auto-export off first and refuses `set -a`/`allexport`, so the password reaches only the container. It checks the
+   export directory and every directory above it (root-owned, not group- or other-writable, no symlink) in `setup`, before
+   the run, and again before publishing.
+5. The host writes `<id>.tar.partial`, checks exit status 0, and moves it over `latest.tar`. Anything else removes the
    partial.
 
 **Cancellation is a database fence.** Deploy and rollback run it right after `compose up -d --wait db` and before
 `migration_state`, whatever the `STAGING_*` flags say now. No role named `prizecheck_export`: nothing can be exporting,
-continue; this is a fresh install or the first release. Otherwise commit `ALTER ROLE ... NOLOGIN` by itself, then terminate
+continue; this is a fresh install or the first release. Otherwise commit `ALTER ROLE ... NOLOGIN PASSWORD NULL VALID UNTIL '-infinity'` by itself, then terminate
 the role's sessions, then read `pg_stat_activity` until it has none (10 s, else fail before changing anything), then stop
 labelled containers. A query that fails is a failed deploy, not a missing role. Step 2 needs `deploy.lock`, so no export can
 start behind the fence, none can hold a read lock under migration DDL, and a terminated export exits non-zero and publishes
@@ -129,6 +146,9 @@ Dev pulls over the tailnet with SSH. Production opens no connection.
   test asks for `id`, a shell, `sftp` and a port forward and expects the artifact, or a refusal, each time.
 - Only that account and root can read the artifact. The existing `--ssh-gate` is not extended.
 - Dev pins prod's host key, uses a root-only key made for this, refuses prompts, and sets a timeout and a size cap.
+
+The forced command is `deploy/host/prizecheck-export-pull.sh`, a separate script installed root-owned beside the other host
+files. It is not part of the bundle digest, because the deploy never runs it; it changes only with a reviewed commit.
 
 Account names, paths, modes, addresses and exact times are in the owner's private runbook, not in this public file.
 
@@ -257,7 +277,9 @@ timers are enabled.
   way back is `clone-rollback` or `clone-now`. The guide's restore steps apply to `base` only and say to check `clone-status`
   first.
 - `STAGING_EXPORT` and `STAGING_CLONE` permit the commands by hand; `STAGING_EXPORT_TIMER` and `STAGING_CLONE_TIMER` (each
-  refused without its partner) enable a timer. Every row is exact: `install_host_units` disables what it does not name, and
+  refused without its partner) enable a timer. The time of the export and import timers comes from `STAGING_EXPORT_AT` and
+  `STAGING_CLONE_AT` (UTC, `HH:MM`) in that host's env file, which the unit files take as placeholders; the prune timer is
+  daily. Until slice 4 `clone-import` and `clone-prune` are stubs that refuse with "not available in this release". Every row is exact: `install_host_units` disables what it does not name, and
   `host_units_problem` checks the same table.
 
   | Host and flags | Enabled timers |
@@ -712,8 +734,8 @@ step needs a file outside the four.
 1. Take a last dev backup; the first clone replaces dev's data.
 2. Review the tailnet policy. Recommended: give the dev host its own tag, then one grant from that tag to prod tcp:22,
    keeping the owner's own access rule.
-3. On prod, after the release that carries the exporter: reinstall the host files, create the user, directory, export role
-   and key line, set `STAGING_EXPORT=on` (no timer), run `setup`. Run one export by hand; record its time, size and load.
+3. On prod, after the release that carries the exporter: reinstall the host files, create the user, directory
+   and key line (`clone-export` creates the export role itself), set `STAGING_EXPORT=on` (no timer), run `setup`. Run one export by hand; record its time, size and load.
 4. On dev: reinstall the host files, create the key, pin prod's host key from a trusted session, confirm the key returns only
    the artifact whatever it asks for. Set `STAGING_CLONE=on` (no timer), run `setup`, `clone-now`, sign in.
 5. When the measurements look right, set the two `_TIMER` flags and run `setup` on each host. Remove `base` after a week of
