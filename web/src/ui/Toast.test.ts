@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement as h } from "react";
+import { act, createElement as h, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import {
@@ -8,6 +8,11 @@ import {
   useToast,
   useToastClearance,
 } from "./Toast";
+import {
+  restorePageFocus,
+  saveFocus,
+  type SavedFocus,
+} from "../shell/restorePageFocus";
 
 test("the toast version counts shows synchronously, including shows dismissed before render", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -462,5 +467,136 @@ test("onExpire runs when a toast expires or its page changes, not when it is dis
     expect(onExpire).toHaveBeenCalledTimes(2);
   } finally {
     await page.cleanup();
+  }
+});
+
+// Back with focus in a confirmation: the shell (a child of the provider, so its layout effect runs first) restores the
+// destination page's focus while the toast leaves for the pathname change.
+function backWithToast() {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  window.history.replaceState(null, "", "/decks/1");
+  const host = document.createElement("div");
+  const page = document.createElement("div");
+  page.innerHTML = "<h1>Collection</h1>";
+  document.body.append(page, host);
+  const root = createRoot(host);
+  const box = {} as { kit: ReturnType<typeof useToast> };
+  let saved: SavedFocus | null = null;
+  function ShellProbe({ path }: { path: string }) {
+    box.kit = useToast();
+    useLayoutEffect(() => restorePageFocus(page, saved), [path]);
+    return null;
+  }
+  const render = () =>
+    act(async () =>
+      root.render(
+        h(
+          ToastProvider,
+          null,
+          h(ShellProbe, { path: window.location.pathname })
+        )
+      )
+    );
+  return {
+    page,
+    box,
+    render,
+    save(value: SavedFocus | null) {
+      saved = value;
+    },
+    dismiss: () =>
+      host.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]'),
+    text: () => host.querySelector("#app-toasts")?.textContent ?? "",
+    async back() {
+      window.history.pushState(null, "", "/collection");
+      await render();
+    },
+    async cleanup() {
+      await act(async () => root.unmount());
+      host.remove();
+      page.remove();
+      window.history.replaceState(null, "", "/");
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
+test("Back from a focused confirmation's Dismiss gives focus to the destination page's heading, never the body", async () => {
+  const shell = backWithToast();
+  try {
+    await shell.render();
+    await act(async () => {
+      shell.box.kit.show({ message: "Added to Trade Wants", focus: true });
+    });
+    expect(document.activeElement).toBe(shell.dismiss());
+    await shell.back();
+    expect(shell.text()).toBe("");
+    expect(document.activeElement).toBe(shell.page.querySelector("h1"));
+  } finally {
+    await shell.cleanup();
+  }
+});
+
+test("Back from a focused confirmation's Dismiss gives focus back to the entry's saved control once it remounts", async () => {
+  const shell = backWithToast();
+  try {
+    const open = document.createElement("button");
+    open.textContent = "Open Deck Gardevoir";
+    shell.page.append(open);
+    open.focus();
+    shell.save(saveFocus());
+    open.remove();
+    await shell.render();
+    await act(async () => {
+      shell.box.kit.show({ message: "Added to Trade Wants", focus: true });
+    });
+    await shell.back();
+    // The heading holds focus until the control the entry was left from is drawn again.
+    expect(document.activeElement).toBe(shell.page.querySelector("h1"));
+    const again = document.createElement("button");
+    again.textContent = "Open Deck Gardevoir";
+    await act(async () => {
+      shell.page.append(again);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement).toBe(again);
+  } finally {
+    await shell.cleanup();
+  }
+});
+
+test("a pathname change leaves focus outside the toast where it is", async () => {
+  const shell = backWithToast();
+  try {
+    const elsewhere = document.createElement("button");
+    elsewhere.textContent = "Elsewhere";
+    document.body.append(elsewhere);
+    await shell.render();
+    await act(async () => {
+      shell.box.kit.show({ message: "Added to Trade Wants" });
+    });
+    elsewhere.focus();
+    await shell.back();
+    expect(shell.text()).toBe("");
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  } finally {
+    await shell.cleanup();
+  }
+});
+
+test("Back from a focused routed toast's Dismiss also gives focus to the destination page's heading", async () => {
+  const shell = backWithToast();
+  try {
+    await shell.render();
+    await act(async () => {
+      shell.box.kit.show({ message: "Sent.", route: "/decks/1", focus: true });
+    });
+    expect(document.activeElement).toBe(shell.dismiss());
+    await shell.back();
+    expect(shell.text()).toBe("");
+    expect(document.activeElement).toBe(shell.page.querySelector("h1"));
+  } finally {
+    await shell.cleanup();
   }
 });

@@ -132,8 +132,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [lifts, setLifts] = useState<Lifts>({});
   // Shell renders this provider on navigation. Only callers that explicitly opt in lose their feedback on leaving.
   const path = window.location.pathname;
+  // The pathname the toast is judged against: the one it was first drawn on, so a toast shown just before its own
+  // navigation (Deleted, Removed, Added) survives it.
+  const [baseline, setBaseline] = useState<{
+    rev: number;
+    path: string;
+  } | null>(null);
+  const expires =
+    !!toast && !toast.action && !toast.secondaryAction && !toast.sticky;
+  // A confirmation whose page has changed leaves in the same commit as the new page, before the page's layout
+  // effects run, as a routed toast for another page does: focus on its Dismiss falls to the body first, so Back's
+  // focus restorer treats it as no choice of the collector's and gives focus to the page's saved control or heading.
+  const leaving =
+    expires &&
+    !toast.route &&
+    baseline?.rev === toast.rev &&
+    baseline.path !== path;
   const visible =
-    toast && (!toast.route || toast.route === path) ? toast : null;
+    toast && (!toast.route || toast.route === path) && !leaving ? toast : null;
   const lift = Object.values(lifts).reduce((sum, px) => sum + (px ?? 0), 0);
   const [height, setHeight] = useState(0);
   const next = useRef(0);
@@ -143,11 +159,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const latest = useRef(toast);
   latest.current = toast;
   const revision = useRef(0);
-  // The pathname the toast is judged against: the one it was first drawn on, so a toast shown just before its own
-  // navigation (Deleted, Removed, Added) survives it.
-  const baseline = useRef<{ rev: number; path: string } | null>(null);
-  const expires =
-    !!toast && !toast.action && !toast.secondaryAction && !toast.sticky;
   const api = useMemo<ToastApi>(() => {
     const firstButton = () =>
       host.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
@@ -192,18 +203,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // follows that route instead, and one with an action stays.
   useLayoutEffect(() => {
     if (!toast) {
-      baseline.current = null;
+      if (baseline) setBaseline(null);
       return;
     }
-    if (baseline.current?.rev !== toast.rev) {
-      baseline.current = { rev: toast.rev, path };
+    if (baseline?.rev !== toast.rev) {
+      setBaseline({ rev: toast.rev, path });
       return;
     }
-    if (expires && !toast.route && baseline.current.path !== path) {
+    if (leaving) {
       setToast(null);
       toast.onExpire?.();
     }
-  }, [toast, path, expires]);
+  }, [toast, path, leaving, baseline]);
 
   // ...and after a while. Focus inside the toast (Dismiss, after `focus`) would fall to the page, so it goes to the
   // page heading first, as the skip link does.
