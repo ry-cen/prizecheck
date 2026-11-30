@@ -36,10 +36,12 @@ export function inviteUrl(token: string): string {
 export function PrivacySection({
   blocked,
   children,
+  onDirtyChange,
 }: {
   /** Blocked collectors (#248), first in the section. */
   blocked?: ReactNode;
   children?: ReactNode;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   useSettingsSectionSettled("privacy", load.kind !== "loading");
@@ -64,7 +66,19 @@ export function PrivacySection({
   const handleInput = useRef<HTMLInputElement>(null);
   const handleForm = useRef<HTMLFormElement>(null);
   const currentHandle = useRef("");
-
+  const nameEdits = useRef(0);
+  const handleEdits = useRef(0);
+  const profile = load.kind === "ready" ? load.profile : null;
+  const dirty =
+    !!profile &&
+    (name !== profile.display_name ||
+      handle !== profile.handle ||
+      (busy &&
+        (pending.current?.action === "display_name" ||
+          pending.current?.action === "handle")));
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
   function setHandleNotice(message: string) {
     setHandleFeedback(message ? { kind: "request", message } : null);
   }
@@ -131,8 +145,19 @@ export function PrivacySection({
     setHandleNotice("");
     setLinkNotice("");
     setStatus("");
+    const submittedNameEdits = nameEdits.current;
+    const submittedHandleEdits = handleEdits.current;
     try {
-      show(await send(key));
+      const updated = await send(key);
+      setLoad({ kind: "ready", profile: updated });
+      if (nameEdits.current === submittedNameEdits) {
+        setName(updated.display_name);
+        currentName.current = updated.display_name;
+      }
+      if (handleEdits.current === submittedHandleEdits) {
+        setHandleText(updated.handle);
+        currentHandle.current = updated.handle;
+      }
       pending.current = null;
       setStatus(saved);
     } catch (cause) {
@@ -179,7 +204,6 @@ export function PrivacySection({
   }
 
   const headingId = `${base}-heading`;
-  const profile = load.kind === "ready" ? load.profile : null;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
       <h2 id={headingId} className="m-0 text-heading font-semibold">
@@ -236,6 +260,7 @@ export function PrivacySection({
                   aria-describedby={`${base}-name-help${nameNotice ? ` ${base}-name-error` : ""}`}
                   onChange={(event) => {
                     const value = event.target.value;
+                    nameEdits.current += 1;
                     setName(value);
                     currentName.current = value;
                     if (value.trim() && [...value.trim()].length <= 40) {
@@ -304,6 +329,7 @@ export function PrivacySection({
                   aria-describedby={`${base}-handle-help${handleNotice ? ` ${base}-handle-error` : ""}`}
                   onChange={(event) => {
                     const value = event.target.value;
+                    handleEdits.current += 1;
                     setHandleText(value);
                     currentHandle.current = value;
                     if (/^[a-zA-Z0-9_]{3,20}$/.test(value.trim()))
@@ -323,8 +349,9 @@ export function PrivacySection({
               >
                 Friends can find you by typing your Handle exactly. 3 to 20
                 letters, digits and underscores.
-                {profile.handle_change_available_at &&
-                  ` You can change your Handle again on ${profileDate(profile.handle_change_available_at)}.`}
+                {profile.handle_change_available_at
+                  ? ` You can change your Handle again on ${profileDate(profile.handle_change_available_at)}.`
+                  : " You can change your Handle once every 30 days."}
               </p>
               {handleNotice && (
                 <p

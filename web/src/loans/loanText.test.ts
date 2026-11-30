@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { LoanView } from "../social_generated";
-import { lineOut, loanHeadline, loanRoleFact, waitingText } from "./loanText";
+import {
+  borrowedPlace,
+  copiesLabel,
+  loanStepConfirmation,
+  handoverConfirmText,
+  returnConfirmText,
+  lineOut,
+  loanHeadline,
+  loanRoleFact,
+  waitingText,
+} from "./loanText";
 
 describe("the Loan role fact", () => {
   for (const role of ["lender", "borrower"] as const) {
@@ -192,5 +202,117 @@ describe("pending-return headlines", () => {
     const loan = returning("borrower", true, "1");
     loan.awaiting_choice = "1";
     expect(loanHeadline(loan)).toBe("Sam wrote off 1 card you have");
+  });
+});
+
+describe("Loan confirmation labels", () => {
+  it("counts promised copies across lines for handover", () => {
+    const loan = returning("borrower", false, "1");
+    loan.lines = [{ ...loan.lines[0], promised: "1" }];
+    expect(handoverConfirmText(loan)).toBe("Yes, I have it");
+    loan.lines.push({ ...loan.lines[0], edition_id: "other" });
+    expect(handoverConfirmText(loan)).toBe("Yes, I have them");
+    loan.lines = [{ ...loan.lines[0], promised: "2" }];
+    expect(handoverConfirmText(loan)).toBe("Yes, I have them");
+    expect(handoverConfirmText({ ...loan, role: "lender" })).toBe(
+      "Mark as handed over"
+    );
+  });
+  it.each([
+    [true, 1, "Yes, it's back"],
+    [true, 2, "Yes, they're back"],
+    [false, 1, "Yes, I gave it back"],
+    [false, 2, "Yes, I gave them back"],
+  ] as const)(
+    "labels lender=%s returning %s copies",
+    (lender, copies, label) => {
+      expect(returnConfirmText(lender, copies)).toBe(label);
+    }
+  );
+});
+
+it("confirms the performed step in Loan terms, preserving singular receipt wording", () => {
+  const loan = {
+    kind: "borrow_request",
+    role: "borrower",
+    lines: [{ promised: "1", requested: "1" }],
+    other: { collector_id: "friend" },
+  } as LoanView;
+  expect(loanStepConfirmation("accept", loan)).toBe("Borrow Request accepted.");
+  expect(loanStepConfirmation("decline", loan)).toBe(
+    "Borrow Request declined."
+  );
+  expect(loanStepConfirmation("handover", loan)).toBe("Confirmed you have it.");
+  expect(
+    loanStepConfirmation("handover", {
+      ...loan,
+      lines: [{ ...loan.lines[0], promised: "2" }],
+    })
+  ).toBe("Confirmed you have them.");
+  expect(loanStepConfirmation("confirm_return", loan)).toBe(
+    "Return confirmed."
+  );
+});
+
+describe("quantity labels", () => {
+  it.each([
+    [1, "1 copy"],
+    [2, "2 copies"],
+    [0, "0 copies"],
+  ])("labels %s as %s", (count, label) => {
+    expect(copiesLabel(count)).toBe(label);
+  });
+});
+
+describe("where a borrower's copies are", () => {
+  const goes = { deck: "For", unsorted: "Goes to Unsorted" };
+  const arrived = { deck: "Arrived in", unsorted: "Arrived in Unsorted" };
+  const loan = (
+    state: LoanView["state"],
+    role: LoanView["role"],
+    you: boolean,
+    they: boolean
+  ) => ({
+    state,
+    role,
+    you_confirmed_handover: you,
+    they_confirmed_handover: they,
+  });
+  for (const state of ["requested", "accepted"] as const)
+    it(`says where they will go while the Loan is ${state} and nobody confirmed`, () => {
+      expect(borrowedPlace(loan(state, "borrower", false, false))).toEqual(
+        goes
+      );
+    });
+  it("says where they arrived once the borrower confirmed first, though the Loan is still accepted", () => {
+    expect(borrowedPlace(loan("accepted", "borrower", true, false))).toEqual(
+      arrived
+    );
+  });
+  it("still says where they will go when only the lender confirmed", () => {
+    expect(borrowedPlace(loan("accepted", "borrower", false, true))).toEqual(
+      goes
+    );
+  });
+  it("goes back to where they will go when the borrower takes the confirmation back", () => {
+    expect(borrowedPlace(loan("accepted", "borrower", true, false))).toEqual(
+      arrived
+    );
+    expect(borrowedPlace(loan("accepted", "borrower", false, false))).toEqual(
+      goes
+    );
+  });
+  it("says where they arrived once handed over", () => {
+    expect(borrowedPlace(loan("handed_over", "borrower", true, true))).toEqual(
+      arrived
+    );
+  });
+  it("reads the borrower's confirmation from the lender's side too", () => {
+    expect(borrowedPlace(loan("accepted", "lender", false, true))).toEqual(
+      arrived
+    );
+    expect(borrowedPlace(loan("accepted", "lender", true, false))).toEqual(
+      goes
+    );
   });
 });

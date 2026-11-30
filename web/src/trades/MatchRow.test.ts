@@ -63,6 +63,21 @@ it.each([false, true])(
           })
         )
       );
+      expect(host.querySelector("h3")?.textContent?.trim()).toBe("Misty");
+      expect(host.querySelector("h3 button, button h3")).toBeNull();
+      const header = host.querySelector("button[aria-expanded]")!;
+      expect(
+        document
+          .getElementById(header.getAttribute("aria-labelledby")!)
+          ?.textContent?.trim()
+      ).toBe(row.display_name);
+      const description = header
+        .getAttribute("aria-describedby")!
+        .split(" ")
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(" ");
+      expect(description).toContain("@misty");
+      expect(description).toContain("Misty has 1 card you want");
       const proposals = [...host.querySelectorAll("button")].filter(
         (node) => node.textContent === "Propose trade"
       );

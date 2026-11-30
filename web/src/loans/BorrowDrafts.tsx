@@ -1,3 +1,4 @@
+import { variantLabel } from "../ui/variantLabel";
 import { useFlowGuard, useLoanRecovery, useDurableSend } from "./LoanRecovery";
 import { PendingLoanNotice } from "./PendingLoanNotice";
 import { refusalError, type FlowOutcome } from "./loanIntents";
@@ -120,9 +121,17 @@ type DraftsApi = {
     lendable: string,
     deckId?: string | null
   ) => void;
-  /** Opens the composer on the draft to one Friend. */
-  review: (friendId: string, opener?: HTMLElement | null) => void;
+  /** Opens the composer on the draft to one Friend. `onSent` runs once if that composer sends the request (not when it
+   * is closed unsent, and not when a recovered send finishes), with the confirmation that was to be said. It returns
+   * true when it took over saying it, so the toast stays quiet and doesn't take focus. */
+  review: (
+    friendId: string,
+    opener?: HTMLElement | null,
+    options?: ReviewOptions
+  ) => void;
 };
+
+export type ReviewOptions = { onSent?: (message: string) => boolean };
 
 const DraftsContext = createContext<DraftsApi | null>(null);
 
@@ -310,6 +319,11 @@ export function BorrowDraftsProvider({
   );
 
   const opener = useRef<HTMLElement | null>(null);
+  // What to do when the composer now open sends: set by the Review that opened it, gone when any composer opens
+  // without one or closes unsent.
+  const onSent = useRef<ReviewOptions["onSent"]>(undefined);
+  // The composer closed because the request was sent and the callback took the focus back: the page's h1 stays out.
+  const handedBack = useRef(false);
   const { store } = useLoanRecovery();
   const guard = useFlowGuard();
   const toast = useToast();
@@ -332,6 +346,7 @@ export function BorrowDraftsProvider({
         if (guard.live(tok))
           toast.show({
             message: RECOVERY_TEXT.blockedDraft.replace("{name}", name),
+            sticky: true,
           });
         return;
       }
@@ -411,8 +426,9 @@ export function BorrowDraftsProvider({
           },
           friend.display_name
         ),
-      review: (friendId, from) => {
+      review: (friendId, from, options) => {
         opener.current = from ?? null;
+        onSent.current = options?.onSent;
         setComposing(friendId);
       },
     }),
@@ -425,12 +441,18 @@ export function BorrowDraftsProvider({
   useEffect(() => {
     if (composing !== null && !draft) setComposing(null);
   }, [composing, draft]);
+  // A composer that is gone without sending (Keep draft, Discard, a refusal, an emptied draft) leaves no return behind.
+  useEffect(() => {
+    if (composing === null) onSent.current = undefined;
+  }, [composing]);
   // After the composer's Dialog has given focus back to its opener: if the opener is gone, the page's h1 takes it.
   // This runs before the toast host's own effect, so a toast that asks for focus still gets it.
   const composerOpen = draft !== undefined;
   const wasOpen = useRef(composerOpen);
   useLayoutEffect(() => {
-    if (wasOpen.current && !composerOpen) focusPageHeading();
+    if (wasOpen.current && !composerOpen && !handedBack.current)
+      focusPageHeading();
+    handedBack.current = false;
     wasOpen.current = composerOpen;
   }, [composerOpen]);
   return (
@@ -461,6 +483,14 @@ export function BorrowDraftsProvider({
           )}
           onChange={(update) => change(draft.friend.collector_id, update)}
           onClose={() => setComposing(null)}
+          onSent={(message) => {
+            const sent = onSent.current;
+            onSent.current = undefined;
+            setComposing(null);
+            const taken = sent?.(message) === true;
+            handedBack.current = taken;
+            return taken;
+          }}
           onOpenLoan={onOpenLoan}
           returnFocus={opener}
         />
@@ -537,7 +567,7 @@ function BorrowTray({
     if (!guard.live(tok)) return;
     if (o.kind === "done" || o.kind === "voided") noteLoansChanged();
     const message = resultText(o);
-    if (message) toast.show({ message });
+    if (message) toast.show({ message, sticky: o.kind !== "done" });
   }
 
   useLayoutEffect(() => {
@@ -627,6 +657,7 @@ function BorrowTray({
         title="Borrow Requests"
         closeLabel="Close Borrow Requests"
         returnFocus={listOpener}
+        history
       >
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {drafts.map((draft) => (
@@ -671,6 +702,7 @@ function BorrowComposer({
   onRetry,
   onChange,
   onClose,
+  onSent,
   onOpenLoan,
   returnFocus,
 }: {
@@ -680,6 +712,8 @@ function BorrowComposer({
   onRetry: () => void;
   onChange: (update: (draft: Draft | undefined) => Draft | null) => void;
   onClose: () => void;
+  /** Closes the composer because its request was sent: true when the Review that opened it took over the confirmation. */
+  onSent: (message: string) => boolean;
   onOpenLoan: (id: string) => void;
   returnFocus: RefObject<HTMLElement | null>;
 }) {
@@ -754,6 +788,7 @@ function BorrowComposer({
         toast.show({
           message: sendMessage(cause, name, cardName),
           focus: true,
+          sticky: true,
         });
         return;
       }
@@ -796,16 +831,21 @@ function BorrowComposer({
     if (o.kind === "done" || o.kind === "voided") noteLoansChanged();
     if (o.kind === "done") {
       const id = threadIdOf(o.response);
+      const message = recovered
+        ? RECOVERY_TEXT.done
+        : `Borrow Request sent to ${endSentence(name)}`;
       onChange(() => null);
-      onClose();
+      // A recovered send finishes as it always did. A new one may hand the collector back to the card it was asked
+      // from, which then says it (the toast waits behind that card's dialog) and keeps focus.
+      let handedBack = false;
+      if (recovered) onClose();
+      else handedBack = onSent(message);
       toast.show({
-        message: recovered
-          ? RECOVERY_TEXT.done
-          : `Borrow Request sent to ${endSentence(name)}`,
+        message,
         ...(id
           ? { action: { label: "View", onAction: () => onOpenLoan(id) } }
           : {}),
-        focus: true,
+        ...(handedBack ? { announce: false } : { focus: true }),
       });
     } else if (o.kind === "voided" && o.refusal)
       refused(refusalError(o.refusal));
@@ -857,6 +897,7 @@ function BorrowComposer({
       title={`Borrow Request to ${name}`}
       closeLabel="Close Borrow Request"
       returnFocus={returnFocus}
+      history
     >
       <div ref={form} className="flex flex-col gap-4">
         <p
@@ -1123,6 +1164,26 @@ function useDraftCap(
   }, [drafts, friend, card, cap, limit, lendable, deckId, current]);
 }
 
+function cardRef(card: DraftCard): string {
+  const finish = variantLabel(card.descriptor);
+  return `${card.set_code} ${card.collector_number}${finish === "Normal" ? "" : `, ${finish}`}`;
+}
+
+export function askControlLabel(
+  text: "Ask" | "Ask to borrow",
+  friend: DraftFriend,
+  card: DraftCard
+): { button: string; stepper: string } {
+  const reference = cardRef(card);
+  return {
+    button:
+      text === "Ask"
+        ? `Ask ${friend.display_name} for ${card.name} (${reference})`
+        : `Ask to borrow ${card.name} from ${friend.display_name} (${reference})`,
+    stepper: `Copies of ${card.name} to ask ${friend.display_name} for (${reference})`,
+  };
+}
+
 /**
  * **Ask** (Get from Friends) or **Ask to borrow** (the card popup, a Friend's Collection): adds one copy to the
  * Friend's draft, then turns into a stepper up to what the Friend could lend; stepping to 0 takes the line out.
@@ -1173,15 +1234,12 @@ export function AskControl({
     previous.current = quantity;
   }, [quantity]);
   if (!drafts || (cap < 1 && quantity === 0)) return null;
-  const name =
-    text === "Ask"
-      ? `Ask ${friend.display_name} for ${card.name}`
-      : `Ask to borrow ${card.name} from ${friend.display_name}`;
+  const label = askControlLabel(text, friend, card);
   if (quantity === 0)
     return (
       <Button
         ref={ask}
-        aria-label={name}
+        aria-label={label.button}
         aria-disabled={!current}
         className="aria-disabled:opacity-45"
         onClick={() => {
@@ -1203,7 +1261,7 @@ export function AskControl({
   return (
     <span ref={group} className="inline-flex">
       <Stepper
-        label={`Copies of ${card.name} to ask ${friend.display_name} for`}
+        label={label.stepper}
         value={quantity}
         min={0}
         max={current ? cap : quantity}

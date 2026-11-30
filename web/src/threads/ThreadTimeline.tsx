@@ -40,7 +40,7 @@ function ThreadTimelineContent({
   const [finePointer, setFinePointer] = useState(false);
   useEffect(() => {
     if (!window.matchMedia) return;
-    const media = window.matchMedia("(pointer: fine)");
+    const media = window.matchMedia("(pointer: fine) and (hover: hover)");
     const update = () => setFinePointer(media.matches);
     update();
     media.addEventListener("change", update);
@@ -281,7 +281,10 @@ function ThreadTimelineContent({
       if (cause instanceof SocialError && cause.status < 500) {
         release();
         setMessage(threadMessageError(cause));
-      } else setMessage("The answer was lost. Retry sends the same message.");
+      } else
+        setMessage(
+          "Couldn't confirm it was sent. Check your connection and retry."
+        );
     } finally {
       posting.current = false;
       if (alive.current) {
@@ -302,7 +305,7 @@ function ThreadTimelineContent({
       className="flex min-w-0 flex-col gap-3 border-t border-border pt-4"
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 ref={title} tabIndex={-1} className="text-heading">
+        <h2 ref={title} tabIndex={-1} className="text-heading font-semibold">
           Chat and changes
         </h2>
         {moderation && (
@@ -397,8 +400,14 @@ function ThreadTimelineContent({
       ) : null}
       {(checkingPermission || permissionFailed) && (
         <p role="status">
-          {permissionFailed ? "Chat couldn't be checked." : "Checking chat…"}{" "}
-          <Button onClick={() => setAttempt((n) => n + 1)}>Retry</Button>
+          {permissionFailed ? (
+            <>
+              Chat couldn't be checked.{" "}
+              <Button onClick={() => setAttempt((n) => n + 1)}>Retry</Button>
+            </>
+          ) : (
+            "Checking chat…"
+          )}
         </p>
       )}
       {message && <p role="alert">{message}</p>}
