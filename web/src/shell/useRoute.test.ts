@@ -3,7 +3,7 @@ import { act, createElement, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { useLeaveGuard, useRoute, type Route } from "./useRoute";
-import { closeLayer, openLayer } from "../ui/historyLayers";
+import { closeLayer, openLayer, pendingPathname } from "../ui/historyLayers";
 import { restorePageFocus } from "./restorePageFocus";
 
 let route: Route;
@@ -250,6 +250,37 @@ test("U18 a close that never lands is given up after a moment, with what was que
   await act(async () => new Promise((r) => setTimeout(r, 1700)));
   expect(spy).toHaveBeenCalledTimes(1);
   expect(here()).toBe("/u18");
+});
+
+test("U18b a page change queued behind a layer is reported as pending until it lands, and not after it is dropped", async () => {
+  await startAt("/u18b");
+  expect(pendingPathname()).toBeNull();
+  let token = "";
+  await act(async () => {
+    token = layer()!;
+  });
+  await act(async () => {
+    closeLayer(token);
+    route.navigate("/u18b-first?tab=1");
+    route.navigate("/u18b-next?tab=2");
+    expect(pendingPathname()).toBe("/u18b-next");
+  });
+  await until(() => expect(here()).toBe("/u18b-next?tab=2"));
+  expect(pendingPathname()).toBeNull();
+
+  await act(async () => {
+    token = layer()!;
+  });
+  const traversals = stubTraversals();
+  traversals.hold();
+  await act(async () => {
+    closeLayer(token);
+    route.navigate("/u18b-dropped");
+  });
+  expect(pendingPathname()).toBe("/u18b-dropped");
+  await act(async () => new Promise((r) => setTimeout(r, 1700)));
+  expect(here()).toBe("/u18b-next?tab=2");
+  expect(pendingPathname()).toBeNull();
 });
 
 test("U19 Forward onto a closed layer's entry bounces back once", async () => {

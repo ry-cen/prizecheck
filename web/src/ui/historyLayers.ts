@@ -20,6 +20,10 @@ export type LayerRouter = {
   entry(): string;
   /** Takes the live layer's entry away (another modal is opening over it); a no-op with no live layer. */
   demote(): void;
+  /** The pathname of the page change the router has queued and not yet made (a push or replace waiting for a layer's
+   * entry to come down), or null when none is waiting. It is read from the queue, so a change that lands or is
+   * dropped is no longer reported. */
+  pending?(): string | null;
 };
 
 let router: LayerRouter | null = null;
@@ -47,6 +51,12 @@ export function closeLayer(token: string): void {
 
 export function layerAddress(): string | null {
   return router ? router.address() : null;
+}
+
+/** The pathname a queued page change will show, or null when none is waiting (or there is no router). A toast shown
+ * just before its own navigation is judged against it, not against the page the navigation is leaving. */
+export function pendingPathname(): string | null {
+  return router?.pending?.() ?? null;
 }
 
 /** The id of the current history entry, or null without a router. A layer belongs to the entry it sat on. */

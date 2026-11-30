@@ -11,6 +11,7 @@ import {
 } from "react";
 import { X } from "lucide-react";
 import { Icon } from "./Icon";
+import { pendingPathname } from "./historyLayers";
 
 export type ToastAction = {
   label: string;
@@ -132,11 +133,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [lifts, setLifts] = useState<Lifts>({});
   // Shell renders this provider on navigation. Only callers that explicitly opt in lose their feedback on leaving.
   const path = window.location.pathname;
-  // The pathname the toast is judged against: the one it was first drawn on, so a toast shown just before its own
-  // navigation (Deleted, Removed, Added) survives it.
+  // The pathname the toast is judged against, so a toast shown just before its own navigation (Deleted, Removed,
+  // Added) survives it: the one it was first drawn on, or the one a page change the router has queued will show (a
+  // navigation from a dialog with a history entry waits for that entry to come down). `from` is the page it was drawn
+  // on while that change is still on its way.
   const [baseline, setBaseline] = useState<{
     rev: number;
     path: string;
+    from?: string;
   } | null>(null);
   const expires =
     !!toast && !toast.action && !toast.secondaryAction && !toast.sticky;
@@ -147,7 +151,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     expires &&
     !toast.route &&
     baseline?.rev === toast.rev &&
-    baseline.path !== path;
+    baseline.path !== path &&
+    baseline.from !== path;
   const visible =
     toast && (!toast.route || toast.route === path) && !leaving ? toast : null;
   const lift = Object.values(lifts).reduce((sum, px) => sum + (px ?? 0), 0);
@@ -207,6 +212,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (baseline?.rev !== toast.rev) {
+      const ahead = pendingPathname();
+      setBaseline(
+        ahead !== null && ahead !== path
+          ? { rev: toast.rev, path: ahead, from: path }
+          : { rev: toast.rev, path }
+      );
+      return;
+    }
+    // The queued change landed, or was dropped while the page stayed put: judge against the page shown now.
+    if (
+      baseline.from !== undefined &&
+      (path === baseline.path ||
+        (path === baseline.from && pendingPathname() !== baseline.path))
+    ) {
       setBaseline({ rev: toast.rev, path });
       return;
     }

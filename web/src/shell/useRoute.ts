@@ -690,6 +690,16 @@ export function useRoute(): Route {
             request({ k: "demote", token });
           });
         },
+        // The last queued page change is the one that will show (several pushes keep only the latest). A change
+        // leaves the queue when it is made or when a traversal of the collector's drops everything queued.
+        pending: () => {
+          for (let i = queue.ops.length - 1; i >= 0; i--) {
+            const op = queue.ops[i];
+            if (op.k === "push" || op.k === "replace")
+              return new URL(op.to, window.location.href).pathname;
+          }
+          return null;
+        },
       }),
     [scrolls]
   );
