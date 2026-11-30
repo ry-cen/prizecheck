@@ -353,6 +353,7 @@ function DetailsPopup({
       onNext={() => {}}
       cardKey={card?.edition_id ?? ""}
       returnFocus={opener}
+      history
       art={card && <CardArt url={card.image_url} name={card.name} />}
     >
       {card && shown && (

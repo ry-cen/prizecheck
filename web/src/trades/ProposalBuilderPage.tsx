@@ -343,14 +343,16 @@ export function ProposalBuilderPage({
   const sent = useRef(false);
   const terminalRef = useRef<TerminalSend | null>(null);
   const [terminal, setTerminal] = useState<TerminalSend | null>(null);
-  const opening = useRef({ proposal, cash });
+  const opening = useRef({ proposal, cash, initialMessage });
   const changed = useRef(false);
-  changed.current = proposalDraftChanged(
-    opening.current.proposal,
-    opening.current.cash,
-    proposal,
-    cash
-  );
+  changed.current =
+    proposalDraftChanged(
+      opening.current.proposal,
+      opening.current.cash,
+      proposal,
+      cash
+    ) ||
+    (!counter && initialMessage !== opening.current.initialMessage);
   // The guard reads these: it is made once. A collector who is gone (a 404 after load) can't be sent to, so nothing asks.
   const reachable = useRef(false);
   reachable.current = party !== null && theirs.kind !== "missing";
@@ -369,6 +371,8 @@ export function ProposalBuilderPage({
   const returnTo = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const sendButtonRef = useRef<HTMLButtonElement>(null);
+  const sendGroupRef = useRef<HTMLDivElement>(null);
+  const sendGroupId = useId();
   const reviewRegionRef = useRef<HTMLElement>(null);
   const reviewNoticeRef = useRef<HTMLParagraphElement>(null);
   const sendMessageRef = useRef<HTMLParagraphElement>(null);
@@ -1229,6 +1233,20 @@ export function ProposalBuilderPage({
       }}
     >
       <section aria-label="Proposal" className="flex min-w-0 flex-col gap-4">
+        {phone && (
+          <a
+            href={`#${sendGroupId}`}
+            className="box-border inline-flex min-h-tap items-center self-start rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline hover:bg-surface-selected"
+            onClick={(event) => {
+              event.preventDefault();
+              const group = sendGroupRef.current;
+              group?.scrollIntoView({ block: "center" });
+              group?.focus({ preventScroll: true });
+            }}
+          >
+            Jump to Send
+          </a>
+        )}
         {lifecycle &&
           (reviewNeeded ||
             lifecycle.phase === "read_failed" ||
@@ -1380,7 +1398,35 @@ export function ProposalBuilderPage({
             other={name}
           />
         )}
-        <div className="flex flex-wrap items-center gap-3">
+        {!counter && (
+          <TextArea
+            label="Message (optional)"
+            value={initialMessage}
+            maxLength={4000}
+            readOnly={busy || terminal !== null || key.current !== null}
+            onChange={(event) => {
+              if (
+                sending.current ||
+                terminalRef.current ||
+                key.current !== null
+              )
+                return;
+              setInitialMessage(event.target.value);
+            }}
+          />
+        )}
+        <div
+          ref={sendGroupRef}
+          {...(phone
+            ? {
+                id: sendGroupId,
+                role: "group",
+                "aria-label": "Send",
+                tabIndex: -1,
+              }
+            : {})}
+          className="flex flex-wrap items-center gap-3"
+        >
           <Button
             variant="primary"
             ref={sendButtonRef}
@@ -1416,23 +1462,6 @@ export function ProposalBuilderPage({
             </p>
           )}
         </div>
-        {!counter && (
-          <TextArea
-            label="Message (optional)"
-            value={initialMessage}
-            maxLength={4000}
-            readOnly={busy || terminal !== null || key.current !== null}
-            onChange={(event) => {
-              if (
-                sending.current ||
-                terminalRef.current ||
-                key.current !== null
-              )
-                return;
-              setInitialMessage(event.target.value);
-            }}
-          />
-        )}
 
         <p
           role="alert"
@@ -1538,8 +1567,8 @@ export function ProposalBuilderPage({
         <div className="flex flex-col gap-4">
           <p className="m-0 text-body">
             {counter
-              ? `Your changes aren't kept. ${name}'s Trade Proposal stays as it was.`
-              : "Your changes aren't kept."}
+              ? `Your unsent changes will be discarded. ${name}'s Trade Proposal stays as it was.`
+              : "Your unsent changes will be discarded."}
           </p>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button

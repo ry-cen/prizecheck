@@ -1,7 +1,11 @@
 import {
+  createContext,
+  useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type RefObject,
@@ -26,6 +30,7 @@ import {
   copyCard,
   useBorrowDrafts,
   type DraftFriend,
+  type ReviewOptions,
 } from "../loans/BorrowDrafts";
 import { lendableText } from "../social/friendCards";
 import { FriendsWhoHaveThis } from "../social/FriendsWhoHaveThis";
@@ -100,9 +105,24 @@ type Props = {
   /** Catalog keeps a failure reachable when its Add row closed during the request. */
   onAddFailed?: (message: string) => void;
   renderAddFeedback?: AddFeedbackRenderer;
-  /** A metadata report was sent: My metadata reports reads again. */
+  /** A metadata report was sent: My card reports reads again. */
   onReported: () => void;
+  /** A Borrow Request reviewed from this popup was sent, so the popup closed for the composer: the card to open again.
+   * Returns true when it did. The popup then puts focus back on that lender's control and says the request was sent. */
+  onReopen?: (request: CardRequest) => boolean;
   returnFocus?: RefObject<HTMLElement | null>;
+};
+
+/** Where a Borrow Request sent from this popup's Review brings the collector back to: the card to show, the lender
+ * row to put focus on, and what to say. `focused` is set once that row has had its turn. */
+type Comeback = {
+  key: string;
+  friendId: string;
+  editionId: string;
+  message: string;
+  focused: boolean;
+  /** The confirmation has been put on screen once; it is not put back after the collector clears it. */
+  said: boolean;
 };
 
 const HEADING = "m-0 text-meta font-semibold text-text-muted";
@@ -156,6 +176,7 @@ export function CatalogCardPopup({
   renderAddFeedback,
   returnFocus,
   onEditionShown,
+  onReopen,
 }: Props) {
   const open = request !== null;
   // The popup outlives its keyed AddRows, so delayed failures follow the currently open modal.
@@ -178,6 +199,8 @@ export function CatalogCardPopup({
     selectedId: null,
     report: null,
   });
+  const comeback = useRef<Comeback | null>(null);
+  const [sentNote, setSentNote] = useState("");
   const focusReport = useRef(false);
   const reported = useRef<string | null>(request?.editionId ?? null);
   if (card.key !== cardKey) {
@@ -194,6 +217,33 @@ export function CatalogCardPopup({
   const reportRef = useRef<HTMLDivElement>(null);
 
   const ready = details.state === "ready" ? details : null;
+  const sentNoteRef = useRef<HTMLParagraphElement>(null);
+  // A card opened again by a send says so once, in a line that is on screen empty first (the lender rows' own block),
+  // so it is announced when its words arrive. It goes with the card, and with the collector's next click in it.
+  useEffect(() => {
+    const back = comeback.current;
+    if (!open || (back && back.key !== cardKey)) {
+      comeback.current = null;
+      setSentNote("");
+      return;
+    }
+    if (back && !back.said && ready) {
+      back.said = true;
+      setSentNote(back.message);
+    }
+  }, [open, cardKey, ready !== null]);
+  useEffect(() => {
+    if (!sentNote) return;
+    const clear = (event: Event) => {
+      const dialog = sentNoteRef.current?.closest("dialog");
+      if (event.target instanceof Node && dialog?.contains(event.target))
+        setSentNote("");
+    };
+    // Capturing: a press that replaces its own control (Ask turning into a stepper) has left the dialog by the time a
+    // bubbling listener runs.
+    document.addEventListener("click", clear, true);
+    return () => document.removeEventListener("click", clear, true);
+  }, [sentNote]);
   // Without the browse read, the gallery row still knows its own Edition's copies; the others read "unknown".
   const editions = (ready?.editions ?? []).map((edition) =>
     ready?.browse !== "ok" &&
@@ -291,7 +341,7 @@ export function CatalogCardPopup({
               <button
                 type="button"
                 className={REPORT_LINK}
-                aria-label="Report Printing metadata"
+                aria-label="Report Printing details"
                 aria-expanded={
                   report?.kind === "metadata" && report.editionId === null
                 }
@@ -299,7 +349,7 @@ export function CatalogCardPopup({
                   toggleReport({ kind: "metadata", editionId: null })
                 }
               >
-                Printing metadata
+                Printing details
               </button>
               <span aria-hidden="true">·</span>
               <button
@@ -344,9 +394,11 @@ export function CatalogCardPopup({
           <Button onClick={reload}>Retry</Button>
         </div>
       ) : !ready ? (
-        <p role="status" className="m-0 text-body text-text-muted">
-          Loading card details…
-        </p>
+        open ? (
+          <p role="status" className="m-0 text-body text-text-muted">
+            Loading card details…
+          </p>
+        ) : null
       ) : (
         <>
           <div className="flex flex-col gap-1">
@@ -431,31 +483,76 @@ export function CatalogCardPopup({
             <SelectedEdition edition={selected} />
           )}
           <Where where={where} places={places} />
-          <FriendsWhoHaveThis
-            printingId={ready.printing.id}
-            editionId={selected?.id ?? null}
-            action={(copy) => (
-              <>
-                <AskControl
-                  friend={copy}
-                  card={copyCard(copy, null)}
-                  cap={copyCap(copy)}
-                  lendable={lendableText(copy)}
-                  text="Ask to borrow"
-                />
-                <ReviewDraft
-                  friend={copy}
-                  onReview={(review) => {
-                    // The popup is modal and the drafts tray sits behind it: it closes, giving focus back to the
-                    // tile, and the composer opens over the page with that tile as its opener.
-                    const opener = returnFocus?.current ?? null;
-                    onClose();
-                    review(opener);
-                  }}
-                />
-              </>
-            )}
-          />
+          <p
+            ref={sentNoteRef}
+            role="status"
+            className="m-0 min-w-0 break-words text-meta text-text empty:sr-only"
+          >
+            {sentNote}
+          </p>
+          <ReviewOwnersProvider>
+            <FriendsWhoHaveThis
+              printingId={ready.printing.id}
+              editionId={selected?.id ?? null}
+              action={(copy) => (
+                // One group per row, so on a phone Review wraps with its row's control, never alone.
+                <LenderControls
+                  comeback={comeback}
+                  cardKey={cardKey}
+                  friendId={copy.collector_id}
+                  editionId={copy.edition_id}
+                >
+                  <AskControl
+                    friend={copy}
+                    card={copyCard(
+                      copy,
+                      editions.find((edition) => edition.id === copy.edition_id)
+                        ?.imageUrl ?? null
+                    )}
+                    cap={copyCap(copy)}
+                    lendable={lendableText(copy)}
+                    text="Ask to borrow"
+                  />
+                  <ReviewDraft
+                    friend={copy}
+                    editionId={copy.edition_id}
+                    onReview={(review) => {
+                      // The popup is modal and the drafts tray sits behind it: it closes, giving focus back to the
+                      // tile, and the composer opens over the page with that tile as its opener. Sending from it
+                      // brings the collector back to this card (the Edition now picked), on this lender's control.
+                      const opener = returnFocus?.current ?? null;
+                      const shown = selected?.id ?? request?.editionId ?? null;
+                      const back: CardRequest | null = request && {
+                        ...request,
+                        editionId: shown,
+                        row:
+                          request.row?.edition_id === shown
+                            ? request.row
+                            : null,
+                      };
+                      onClose();
+                      review(opener, {
+                        onSent: (message) => {
+                          if (!back || !onReopen) return false;
+                          comeback.current = {
+                            key: `${back.printingId}:${back.editionId ?? ""}`,
+                            friendId: copy.collector_id,
+                            editionId: copy.edition_id,
+                            message,
+                            focused: false,
+                            said: false,
+                          };
+                          if (onReopen(back)) return true;
+                          comeback.current = null;
+                          return false;
+                        },
+                      });
+                    }}
+                  />
+                </LenderControls>
+              )}
+            />
+          </ReviewOwnersProvider>
           <AskToTrade printingId={ready.printing.id} />
         </>
       )}
@@ -466,29 +563,154 @@ export function CatalogCardPopup({
   );
 }
 
-/** Review beside Ask to borrow once a draft to this Friend exists: the drafts tray's Review, which the modal popup
- * covers. */
+/** One lender row's controls. When a Borrow Request sent from this card brought the collector back to it, focus goes to
+ * the first control here once the row is drawn (the popup's own opening focus has been given by then), unless the
+ * collector has already moved focus into the card. */
+function LenderControls({
+  comeback,
+  cardKey,
+  friendId,
+  editionId,
+  children,
+}: {
+  comeback: RefObject<Comeback | null>;
+  cardKey: string;
+  friendId: string;
+  editionId: string;
+  children: ReactNode;
+}) {
+  const group = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const back = comeback.current;
+    if (
+      !back ||
+      back.focused ||
+      back.key !== cardKey ||
+      back.friendId !== friendId ||
+      back.editionId !== editionId
+    )
+      return;
+    back.focused = true;
+    // After the composer's own dialog has given focus back (it runs in the same commit as the send).
+    queueMicrotask(() => {
+      const control = group.current?.querySelector<HTMLElement>(
+        "button:not(:disabled)"
+      );
+      const active = document.activeElement;
+      const idle =
+        !active ||
+        active === document.body ||
+        active === group.current?.closest("dialog") ||
+        active.hasAttribute("data-autofocus");
+      if (control?.isConnected && idle) control.focus();
+    });
+  });
+  return (
+    <span ref={group} className="inline-flex items-center gap-x-2 empty:hidden">
+      {children}
+    </span>
+  );
+}
+
+/** Which row of each Friend carries Review: one per Friend with a draft, however many of their finishes are in it. A
+ * claim is made per Friend and tier: "drafted" by rows that are in the draft, "first" by every visible row of a Friend
+ * with a draft, so the first one in list order (the first to claim, in layout order) holds each. */
+type ReviewTier = "drafted" | "first";
+
+type ReviewOwners = {
+  /** `${tier}:${friend's collector id}` to the key of the row that holds that claim. */
+  owners: Record<string, string>;
+  claim: (tier: ReviewTier, friendId: string, rowKey: string) => void;
+  release: (tier: ReviewTier, friendId: string, rowKey: string) => void;
+};
+
+const ReviewOwnersContext = createContext<ReviewOwners | null>(null);
+
+function ReviewOwnersProvider({ children }: { children: ReactNode }) {
+  const [owners, setOwners] = useState<Record<string, string>>({});
+  const claim = useCallback(
+    (tier: ReviewTier, friendId: string, rowKey: string) =>
+      setOwners((current) =>
+        `${tier}:${friendId}` in current
+          ? current
+          : { ...current, [`${tier}:${friendId}`]: rowKey }
+      ),
+    []
+  );
+  const release = useCallback(
+    (tier: ReviewTier, friendId: string, rowKey: string) =>
+      setOwners((current) => {
+        const { [`${tier}:${friendId}`]: held, ...rest } = current;
+        return held === rowKey ? rest : current;
+      }),
+    []
+  );
+  const value = useMemo(
+    () => ({ owners, claim, release }),
+    [owners, claim, release]
+  );
+  return (
+    <ReviewOwnersContext.Provider value={value}>
+      {children}
+    </ReviewOwnersContext.Provider>
+  );
+}
+
+/** Holds a tier's claim while `active`; a row that goes inactive or leaves gives it up, and an active row takes over. */
+function useReviewClaim(
+  reviews: ReviewOwners | null,
+  tier: ReviewTier,
+  friendId: string,
+  rowKey: string,
+  active: boolean
+) {
+  const vacant = reviews ? !(`${tier}:${friendId}` in reviews.owners) : true;
+  const claim = reviews?.claim;
+  const release = reviews?.release;
+  useLayoutEffect(() => {
+    if (!active || !release) return;
+    return () => release(tier, friendId, rowKey);
+  }, [active, release, tier, friendId, rowKey]);
+  useLayoutEffect(() => {
+    if (active && vacant) claim?.(tier, friendId, rowKey);
+  }, [active, vacant, claim, tier, friendId, rowKey]);
+}
+
+/** The drafts tray's Review, which the modal popup covers, once the Friend has a draft: beside the stepper of a row that
+ * is in it (the first such row when several are), or, when none of the Friend's rows here is, beside the Friend's first
+ * row, which keeps its Ask to borrow. A Friend's other rows never have a Review. */
 function ReviewDraft({
   friend,
+  editionId,
   onReview,
 }: {
   friend: DraftFriend;
-  onReview: (review: (opener: HTMLElement | null) => void) => void;
+  editionId: string;
+  onReview: (
+    review: (opener: HTMLElement | null, options?: ReviewOptions) => void
+  ) => void;
 }) {
   const drafts = useBorrowDrafts();
-  if (
-    !drafts ||
-    !drafts.drafts.some(
-      (draft) => draft.friend.collector_id === friend.collector_id
-    )
-  )
-    return null;
+  const reviews = useContext(ReviewOwnersContext);
+  const friendId = friend.collector_id;
+  const rowKey = `${friendId}:${editionId}`;
+  const hasDraft =
+    drafts?.drafts.some((draft) => draft.friend.collector_id === friendId) ??
+    false;
+  const drafted = (drafts?.quantity(friendId, editionId) ?? 0) > 0;
+  useReviewClaim(reviews, "drafted", friendId, rowKey, drafted);
+  useReviewClaim(reviews, "first", friendId, rowKey, hasDraft);
+  const draftedOwner = reviews?.owners[`drafted:${friendId}`];
+  const holder = draftedOwner ?? reviews?.owners[`first:${friendId}`];
+  if (!drafts || !hasDraft || holder !== rowKey) return null;
   return (
     <Button
       variant="primary"
       aria-label={`Review Borrow Request to ${friend.display_name}`}
       onClick={() =>
-        onReview((opener) => drafts.review(friend.collector_id, opener))
+        onReview((opener, options) =>
+          drafts.review(friend.collector_id, opener, options)
+        )
       }
     >
       Review
@@ -660,6 +882,15 @@ function Where({
   );
 }
 
+/** Whether the browser says the device is offline. A request that fails with no answer while this is true is called
+ * offline; the browser's report is the only evidence, so nothing polls. */
+const offlineNow = () => typeof navigator !== "undefined" && !navigator.onLine;
+
+/** How long the Add control stays disabled after an add commits. A second tap inside this window is the same press
+ * arriving twice, not a second add: the first request often finishes in tens of milliseconds, so without the window the
+ * second tap would add a hidden extra copy under the first one's message. */
+export const ADD_GUARD_MS = 600;
+
 /** The Add row's last trouble: the Edition it was for, and what to say about it. */
 type AddNote = {
   editionId: string;
@@ -730,7 +961,25 @@ function AddRows({
     leaves[0];
   const [count, setCount] = useState(1);
   const [busy, setBusy] = useState(false);
+  // The Editions whose Add is in flight or inside the guard window after it committed, each with its own cooldown. A ref,
+  // so a second activation in the same tick as the first is blocked before any re-render; `settling` mirrors the
+  // cooldowns for the control's look, so the handler and aria-disabled always agree.
+  const guarded = useRef(new Set<string>());
+  const guardTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const [settling, setSettling] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  useEffect(
+    () => () => {
+      for (const timer of guardTimers.current.values()) clearTimeout(timer);
+      guardTimers.current.clear();
+    },
+    []
+  );
   const [done, setDone] = useState("");
+  // What a press on the copies stepper says, with the stepper's name: only a press speaks, so the count going back to
+  // 1 after an add stays quiet and the add's own message is the only thing heard.
+  const [stepped, setStepped] = useState("");
   const words = (of: PopupEdition) =>
     `${cardName} ${variantLabel(of.descriptor)}`;
   // The last add's trouble: the Edition it was for (an add that may have completed stays resendable, kept by the
@@ -741,7 +990,7 @@ function AddRows({
           editionId: of.id,
           words: words(of),
           retry: true,
-          text: addFailed("", true),
+          text: addFailed("", true, offlineNow()),
         }
       : null;
   const [note, setNote] = useState<AddNote | null>(() => heldNote(edition));
@@ -769,12 +1018,14 @@ function AddRows({
       : addMayHaveCompletedFor(note.words);
 
   async function add() {
-    if (!location || busy) return;
+    if (!location || busy || guarded.current.has(edition.id)) return;
+    guarded.current.add(edition.id);
     const request = ++latestAdd.current;
     onAddStarted?.();
     setBusy(true);
     setUndoing(false);
     setDone("");
+    setStepped("");
     setUndo(null);
     setNote(null);
     const sent = edition;
@@ -787,6 +1038,25 @@ function AddRows({
     );
     setBusy(false);
     if (outcome.ok) {
+      // The Add control stays disabled for a moment, so a quick second tap doesn't add a hidden extra copy.
+      if (mounted.current) {
+        const editionId = sent.id;
+        clearTimeout(guardTimers.current.get(editionId));
+        guarded.current.add(editionId);
+        setSettling((current) => new Set(current).add(editionId));
+        guardTimers.current.set(
+          editionId,
+          setTimeout(() => {
+            guardTimers.current.delete(editionId);
+            guarded.current.delete(editionId);
+            setSettling((current) => {
+              const next = new Set(current);
+              next.delete(editionId);
+              return next;
+            });
+          }, ADD_GUARD_MS)
+        );
+      }
       // A batch that may have completed earlier is settled first (#196): its copies are reported, and this press's
       // are not sent until the next one.
       const copiesAdded = outcome.items.reduce(
@@ -829,15 +1099,16 @@ function AddRows({
       )
         setUndo(() => offered);
     } else {
+      guarded.current.delete(sent.id);
       if (onAddFailed && (!mounted.current || shown.current !== sent.id)) {
-        onAddFailed(addFailed(outcome.code, outcome.retry));
+        onAddFailed(addFailed(outcome.code, outcome.retry, offlineNow()));
         return;
       }
       setNote({
         editionId: sent.id,
         words: words(sent),
         retry: outcome.retry,
-        text: addFailed(outcome.code, outcome.retry),
+        text: addFailed(outcome.code, outcome.retry, offlineNow()),
       });
       if (outcome.code === "LOCATION_NOT_FOUND") places.reload();
     }
@@ -891,16 +1162,20 @@ function AddRows({
         <Stepper
           label="Copies to add"
           value={count}
-          onChange={setCount}
+          onChange={(next) => {
+            setCount(next);
+            setStepped(`Copies to add ${next}`);
+          }}
           min={1}
           max={MAX_ADD}
           disabled={!usable}
+          announceValue={false}
         />
         <Button
           ref={addButton}
           variant="primary"
           disabled={!usable || !location}
-          aria-disabled={busy || undefined}
+          aria-disabled={busy || settling.has(edition.id) || undefined}
           onClick={() => void add()}
         >
           Add {count}
@@ -911,6 +1186,9 @@ function AddRows({
           This Edition is unavailable, so it can't be added.
         </p>
       )}
+      <p aria-live="polite" className="sr-only">
+        {stepped}
+      </p>
       {renderAddFeedback ? (
         renderAddFeedback(onUndone, () => addButton.current?.focus())
       ) : (
@@ -931,6 +1209,20 @@ function AddRows({
       <p role="alert" className="m-0 text-meta text-danger">
         {failure}
       </p>
+      {/* The same add, sent again under its own key, so a copy that did go through is not added twice. */}
+      {note?.retry && note.editionId === edition.id && (
+        <div>
+          <Button
+            onClick={() => {
+              // This button leaves while the add runs: focus goes to Add, which is beside it.
+              addButton.current?.focus();
+              void add();
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
