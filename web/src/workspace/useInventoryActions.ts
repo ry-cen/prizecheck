@@ -78,6 +78,9 @@ export type ToastState = {
   unavailable: boolean;
   /** The collector acted on the toast (Undo, Dismiss Undo): its first usable button takes focus. */
   focus?: boolean;
+  /** A failure or outcome with no Undo to press that has no other home: it stays until dismissed or replaced,
+   * where a plain confirmation leaves on its own. */
+  sticky?: boolean;
 };
 
 type Options = {
@@ -636,6 +639,9 @@ export function useInventoryActions({
               !op.noUndo && state.ownedResult
                 ? (state.ownedResult.undo_id ?? undefined)
                 : undefined,
+            // The Undo lookup below is still out: the toast stays until it answers, so the answer has a toast to
+            // attach Undo to. The answer sets its lifetime.
+            sticky: !op.noUndo && !!state.ownedResult,
           });
           live.current.reloadGallery();
           void live.current.reloadTree();
@@ -655,7 +661,9 @@ export function useInventoryActions({
                 ? newest
                 : null;
             setToast((current) =>
-              current?.id === id ? { ...current, entry: mine } : current
+              current?.id === id
+                ? { ...current, entry: mine, sticky: false }
+                : current
             );
           }
           return;
@@ -857,6 +865,8 @@ export function useInventoryActions({
         undoId: result.undoId,
         entry: null,
         unavailable: false,
+        // Stays until the Undo lookup below answers; the answer sets its lifetime.
+        sticky: true,
       });
       live.current.reloadGallery();
       void live.current.reloadTree();
@@ -864,7 +874,9 @@ export function useInventoryActions({
       const entries = await readUndo().catch(() => [] as UndoEntry[]);
       const mine = entries[0]?.id === result.undoId ? entries[0] : null;
       setToast((current) =>
-        current && current.id === id ? { ...current, entry: mine } : current
+        current && current.id === id
+          ? { ...current, entry: mine, sticky: false }
+          : current
       );
       return null;
     },
@@ -901,6 +913,7 @@ export function useInventoryActions({
         message: "Undo unavailable. Refresh before continuing.",
         entry: null,
         unavailable: true,
+        sticky: true,
       });
       return;
     }
@@ -967,6 +980,7 @@ export function useInventoryActions({
           entry: entries[0] ?? null,
           unavailable: false,
           focus: true,
+          sticky: true,
         });
       } else if (!(cause instanceof MoveError) || cause.status >= 500) {
         // Unknown outcome (no response or a server error): the same key makes a retry apply once.
@@ -982,6 +996,7 @@ export function useInventoryActions({
           entry: null,
           unavailable: false,
           focus: true,
+          sticky: true,
         });
         live.current.reloadGallery();
         void live.current.reloadTree();
@@ -1007,6 +1022,7 @@ export function useInventoryActions({
         message: "Undo unavailable. Refresh before continuing.",
         entry: null,
         unavailable: true,
+        sticky: true,
       });
       return;
     }
@@ -1070,6 +1086,7 @@ export function useInventoryActions({
               {
                 ...current,
                 message: "Couldn't dismiss this Undo. Try again.",
+                sticky: true,
               },
               turn.since
             );
@@ -1150,6 +1167,7 @@ export function useInventoryActions({
         unavailable: failure.mixed
           ? false
           : (toastLive.current?.unavailable ?? false),
+        sticky: true,
       });
       // The bar and Actions unmount with the selection; focus would fall to <body>.
       focusAfter.current = "heading";

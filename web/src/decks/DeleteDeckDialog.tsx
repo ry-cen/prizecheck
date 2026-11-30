@@ -118,6 +118,7 @@ export function DeleteDeckDialog({
       closeLabel="Close Delete Deck"
       returnFocus={returnFocus}
       bodyClassName="flex flex-col gap-3"
+      history
     >
       <form onSubmit={submit} className="flex flex-col gap-3">
         <p className="m-0 text-body wrap-anywhere">

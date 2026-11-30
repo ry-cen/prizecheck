@@ -358,7 +358,8 @@ for (const kind of ["borrow", "lend", "borrowed move"] as const) {
       await f.close();
       expect(f.host.querySelector("dialog[open]")).toBeNull();
       await act(async () => f.button("Navigate").click());
-      expect(window.location.pathname).toBe("/decks");
+      // The closed review's history entry comes down first (hill-climb m13 P1a), so the page changes a moment later.
+      await vi.waitFor(() => expect(window.location.pathname).toBe("/decks"));
       expect(
         window.dispatchEvent(new Event("beforeunload", { cancelable: true }))
       ).toBe(true);

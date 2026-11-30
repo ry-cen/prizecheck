@@ -49,11 +49,14 @@ vi.mock("./TradeWantsPanel", () => ({
   WillAcceptSelect: () => null,
   WillAcceptRadios: () => null,
 }));
+const costRead = vi.hoisted(() => ({
+  load: { kind: "unavailable" } as { kind: string },
+}));
 vi.mock("./WantListCost", async () => {
   const { createContext } = await import("react");
   return {
     WantListCostContext: createContext(null),
-    useWantListCost: () => null,
+    useWantListCost: () => costRead.load,
     useTotalCostSuffix: () => "",
     CostSummary: () => null,
     LineCost: () => null,
@@ -174,6 +177,8 @@ beforeEach(() => {
   window.history.replaceState(null, "", `/decks/want-list?deck=${deck}`);
   vi.mocked(getWantList).mockResolvedValue(list);
   answer = response(false);
+  costRead.load = { kind: "unavailable" };
+  trade.state = { kind: "failed" };
 });
 afterEach(() => vi.unstubAllGlobals());
 const cases: {
@@ -512,3 +517,180 @@ it("Get from Friends on All Decks waits for the waiting read", async () => {
     expect(vi.mocked(AskControl).mock.calls.at(-1)![0].current).toBe(false);
   });
 });
+
+it("a scoped view labels the need Needs and puts Open Deck in the summary", async () => {
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(h(WantListView, { onOpenDeck: vi.fn(), onNavigate: vi.fn() }))
+    );
+    const summary = host.querySelector("section")!;
+    expect(summary.querySelector("dt")?.textContent).toBe("Needs");
+    expect(summary.querySelector("h2")?.parentElement).toBe(summary);
+    const lines = host.querySelector('ul[aria-label="What Charizard needs"]')!;
+    expect(lines.nextElementSibling?.textContent).toContain(
+      "Choose which versions you would accept"
+    );
+    expect(summary.querySelector("dd")?.textContent).toBe("3 cards");
+    expect(
+      summary
+        .querySelector('a[aria-label="Open Deck Charizard"]')
+        ?.getAttribute("href")
+    ).toBe(`/decks/${deck}`);
+    expect(host.querySelector("h3")?.className).toContain("sr-only");
+    expect(summary.textContent).not.toContain("Counting:");
+    expect(host.lastElementChild?.lastElementChild?.textContent).toContain(
+      "Counting:"
+    );
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it.each(["rows", "tiles"] as const)(
+  "%s labels missing copies as needed and keeps ownership explicit",
+  async (layout) => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      for (const [need, held, owned, ownership] of [
+        ["4", "0", "0", "None owned"],
+        ["2", "2", "2", "Have 2 in this Deck"],
+        ["1", "3", "3", "Have 3 in this Deck"],
+      ]) {
+        await act(async () =>
+          root.render(
+            h(NeededLines, {
+              layout,
+              section: {
+                ...section,
+                lines: [{ ...line, quantity: "4", need, held, owned }],
+              },
+              deckName: () => "Charizard",
+              swap,
+              trade,
+              borrowFor: null,
+              byCard: new Map(),
+            })
+          )
+        );
+        expect(host.textContent).toContain(`Need ${need} of 4`);
+        expect(host.textContent).toContain(ownership);
+      }
+    } finally {
+      await act(async () => root.unmount());
+    }
+  }
+);
+
+// The restore of a history position (restorePageScroll) keeps its wait open while the page says it is still loading.
+it.each([
+  {
+    name: "prices are being checked",
+    arrange: () => (costRead.load = { kind: "checking" }),
+    loading: true,
+  },
+  {
+    name: "Trade Wants are loading",
+    arrange: () => (trade.state = { kind: "loading" }),
+    loading: true,
+  },
+  {
+    name: "Friends' cards are being read",
+    arrange: () => (answer = response(true)),
+    loading: true,
+  },
+  { name: "everything has arrived", arrange: () => {}, loading: false },
+])("the Want List says it is loading while $name: $loading", async (test) => {
+  test.arrange();
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(h(WantListView, { onOpenDeck: vi.fn(), onNavigate: vi.fn() }))
+    );
+    expect(host.querySelector("[data-page-loading]") !== null).toBe(
+      test.loading
+    );
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("the Want List says it is loading while its own read is in flight", async () => {
+  vi.mocked(getWantList).mockReturnValue(new Promise(() => {}));
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(h(WantListView, { onOpenDeck: vi.fn(), onNavigate: vi.fn() }))
+    );
+    expect(host.querySelector("[data-page-loading]")).not.toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+// The Friends' cards read has its own lifecycle: loading from mount until its first answer or failure, loading again
+// while a refresh is in flight, and settled on any terminal outcome.
+it.each([
+  {
+    name: "a remount with no answer yet",
+    read: () => ({
+      friends: { kind: "none" } as const,
+      pending: pendingApi({ kind: "loading", deckId: deck }, vi.fn()),
+    }),
+    loading: true,
+  },
+  {
+    name: "a first read that failed",
+    read: () => ({
+      friends: { kind: "none" } as const,
+      pending: pendingApi({ kind: "failed", deckId: deck }, vi.fn()),
+    }),
+    loading: false,
+  },
+  {
+    name: "a first answer with no Friends",
+    read: () => ({
+      friends: {
+        kind: "ready",
+        hasFriends: false,
+        pending: false,
+        byCard: new Map(),
+      } as const,
+      pending: pendingApi(ready(), vi.fn()),
+    }),
+    loading: false,
+  },
+  {
+    name: "a refresh in flight after an answer",
+    read: () => response(true, ready()),
+    loading: true,
+  },
+  {
+    name: "a refresh that failed after an answer",
+    read: () => response(true, ready(true)),
+    loading: false,
+  },
+])(
+  "the Want List loading marker follows the Friends' read: $name",
+  async (test) => {
+    answer = test.read();
+    const host = document.createElement("div"),
+      root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          h(WantListView, { onOpenDeck: vi.fn(), onNavigate: vi.fn() })
+        )
+      );
+      expect(host.querySelector("[data-page-loading]") !== null).toBe(
+        test.loading
+      );
+    } finally {
+      await act(async () => root.unmount());
+    }
+  }
+);

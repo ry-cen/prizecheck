@@ -41,7 +41,7 @@ import {
   withoutTrailingSlash,
   type PageId,
 } from "./shell/routes";
-import { useRoute } from "./shell/useRoute";
+import { useRoute, withoutListOverlays } from "./shell/useRoute";
 import { DeadEnd } from "./public/DeadEnd";
 import { LandingPage } from "./public/LandingPage";
 import { LoadingScreen } from "./public/LoadingScreen";
@@ -392,6 +392,9 @@ function App() {
           <DeckBuilderPage
             key={deckId}
             deckId={deckId}
+            address={address}
+            onNavigate={navigate}
+            onCloseCard={closeOverlay}
             onAllDecks={() => navigate(pageDef("decks").path)}
             onReplaceList={() => navigate(replacePath(deckId))}
             onWantList={() => navigate(wantListPath(deckId))}
@@ -464,7 +467,7 @@ function App() {
   }
   const tabAddress = (id: PageId) =>
     id === "collection"
-      ? collectionAddress.current
+      ? withoutListOverlays(collectionAddress.current)
       : id === "catalog"
         ? catalogAddress.current
         : pageDef(id).path;

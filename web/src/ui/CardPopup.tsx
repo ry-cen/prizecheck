@@ -39,6 +39,9 @@ type Props = {
   /** A quiet footer under both columns (Catalog's report links). */
   footer?: ReactNode;
   returnFocus?: RefObject<HTMLElement | null>;
+  /** Back closes the popup and stays on the page (see Dialog). Leave false when the popup's own address owns its
+   * history entry (the Catalog's routed card). */
+  history?: boolean;
 };
 
 /** Arrow keys that belong to the focused control (text, a select, a slider or a menu) never step. */
@@ -70,6 +73,7 @@ export function CardPopup({
   children,
   footer,
   returnFocus,
+  history = false,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const previous = useRef<HTMLButtonElement>(null);
@@ -143,6 +147,7 @@ export function CardPopup({
       // Stepping keeps the phone sheet full height, so › stays under the finger while the next card loads.
       size={position ? "card-steps" : "card"}
       returnFocus={returnFocus}
+      history={history}
       headerActions={
         position && (
           <div

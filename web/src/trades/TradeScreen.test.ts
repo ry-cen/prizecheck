@@ -791,3 +791,150 @@ it("names ticked Deck switches only when they are shown", async () => {
   );
   expect(disclosure.textContent).not.toContain("Deck switches are private");
 });
+
+it("on a phone, puts one action group with a copy count and Review cards before the cards, and Decline still asks inline", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(max-width: 760px)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  const card = (edition_id: string, name: string, copies: string) => ({
+    edition_id,
+    name,
+    set_code: "PAL",
+    set_name: "Paldea Evolved",
+    collector_number: "185",
+    descriptor: { finish: "normal" },
+    image_url: null,
+    copies,
+  });
+  vi.mocked(getTrade).mockResolvedValue({
+    ...trade,
+    actions: ["accept", "counter", "decline"],
+    you_give: [card("a", "Iono", "2"), card("b", "Arven", "1")],
+    you_get: [card("c", "Boss's Orders", "1")],
+  });
+  await act(async () =>
+    root.render(
+      h(ToastProvider, {
+        children: h(TradeScreen, {
+          tradeId: "item",
+          onAllTrades: vi.fn(),
+          onNavigate: vi.fn(),
+        }),
+      })
+    )
+  );
+  const groups = host.querySelectorAll(
+    '[role="group"][aria-label="Trade actions"]'
+  );
+  expect(groups).toHaveLength(1);
+  const cards = host.querySelector('[aria-label="Cards in this Trade"]')!;
+  const follows = (a: Element, b: Element) =>
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(follows(groups[0], cards)).toBe(true);
+  expect(host.textContent).toContain("You give 3 cards · You get 1 card");
+  const review = [...host.querySelectorAll("a")].find(
+    (link) => link.textContent === "Review cards"
+  )!;
+  expect(follows(review, groups[0])).toBe(true);
+  cards.scrollIntoView = vi.fn();
+  await act(async () => review.click());
+  expect(document.activeElement).toBe(cards);
+  const decline = [...groups[0].querySelectorAll("button")].find(
+    (button) => button.textContent === "Decline"
+  )!;
+  await act(async () => decline.click());
+  expect(declineTrade).not.toHaveBeenCalled();
+  const sure = host.querySelector('[role="group"][aria-label="Decline"]')!;
+  expect(follows(sure, cards)).toBe(true);
+  expect(document.activeElement).toBe(sure.querySelector("p"));
+  expect(host.querySelectorAll('[aria-label="Trade actions"]')).toHaveLength(0);
+});
+
+it.each([
+  [
+    "you pay, with cards both ways",
+    { payer: "you", cents: "500" },
+    3,
+    1,
+    "You give 3 cards and $5.00 · You get 1 card",
+  ],
+  [
+    "they pay, with cards both ways",
+    { payer: "them", cents: "1250" },
+    3,
+    1,
+    "You give 3 cards · You get 1 card and $12.50",
+  ],
+  [
+    "you pay and get cards only",
+    { payer: "you", cents: "500" },
+    0,
+    2,
+    "You give $5.00 · You get 2 cards",
+  ],
+  [
+    "they pay and you give cards only",
+    { payer: "them", cents: "1250" },
+    2,
+    0,
+    "You give 2 cards · You get $12.50",
+  ],
+  ["no cash", null, 2, 1, "You give 2 cards · You get 1 card"],
+] as const)(
+  "on a phone the summary before Accept includes the cash: %s",
+  async (_, cash, give, get, text) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 760px)",
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const line = (edition_id: string, copies: number) => ({
+      edition_id,
+      name: edition_id,
+      set_code: "PAL",
+      set_name: "Paldea Evolved",
+      collector_number: "185",
+      descriptor: { finish: "normal" },
+      image_url: null,
+      copies: String(copies),
+    });
+    // Three printings of copies split across lines: copies are counted, not lines.
+    const lines = (n: number, prefix: string) =>
+      n === 0
+        ? []
+        : n === 3
+          ? [line(`${prefix}1`, 2), line(`${prefix}2`, 1)]
+          : [line(`${prefix}1`, n)];
+    vi.mocked(getTrade).mockResolvedValue({
+      ...trade,
+      actions: ["accept", "counter", "decline"],
+      you_give: lines(give, "g"),
+      you_get: lines(get, "r"),
+      cash,
+    });
+    await act(async () =>
+      root.render(
+        h(ToastProvider, {
+          children: h(TradeScreen, {
+            tradeId: "item",
+            onAllTrades: vi.fn(),
+            onNavigate: vi.fn(),
+          }),
+        })
+      )
+    );
+    const summary = [...host.querySelectorAll("p")].find((p) =>
+      p.textContent?.startsWith("You give")
+    )!;
+    expect(summary.textContent).toBe(text);
+    const actions = host.querySelector('[aria-label="Trade actions"]')!;
+    expect(
+      !!(
+        summary.compareDocumentPosition(actions) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true);
+  }
+);

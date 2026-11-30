@@ -16,6 +16,7 @@ import React, {
   useRef,
   useState,
   type ReactNode,
+  type CSSProperties,
 } from "react";
 import {
   ArrowLeftRight,
@@ -33,7 +34,7 @@ import { BorrowDraftsProvider } from "../loans/BorrowDrafts";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { takeLandingToast } from "../scanner/ui/landing";
-import { ToastProvider, useToast } from "../ui/Toast";
+import { ToastProvider, useToast, useToastClearance } from "../ui/Toast";
 import { FriendsButton, FriendsProvider } from "../social/FriendsDrawer";
 import {
   Badge,
@@ -159,6 +160,7 @@ function ShellFrame({
   other = null,
 }: Props) {
   const toast = useToast();
+  const toastClearance = useToastClearance();
   // The page's overlay scroll bar (DocumentScrollbar) clears the sticky header and the phone tab bar while the shell is up.
   useLayoutEffect(() => {
     document.documentElement.dataset.appShell = "";
@@ -204,6 +206,7 @@ function ShellFrame({
   );
   const containers = useRef(new Map<PageId, HTMLDivElement>());
   const otherContainer = useRef<HTMLDivElement>(null);
+  const phoneNavigation = useRef<HTMLElement>(null);
   const restoredFocusEntry = useRef<string | null>(null);
   const current = pageDef(page);
   // The page whose tab is current: none while another page is shown.
@@ -288,6 +291,7 @@ function ShellFrame({
     if (!(await onSignOut()))
       toast.show({
         message: "Couldn't sign out. Check your connection and try again.",
+        sticky: true,
       });
   }
   // The skip link moves focus to the shown page's heading.
@@ -300,6 +304,12 @@ function ShellFrame({
     if (!heading.hasAttribute("tabindex"))
       heading.setAttribute("tabindex", "-1");
     heading.focus();
+  }
+
+  // The phone's second skip link moves focus to the first tab of the bottom bar, past the page's own controls.
+  function skipToNavigation(event: React.MouseEvent) {
+    event.preventDefault();
+    phoneNavigation.current?.querySelector("a")?.focus();
   }
 
   const allowed = (id: PageId) => id !== "owner" || owner;
@@ -333,11 +343,13 @@ function ShellFrame({
         current={showing}
         onSignOut={() => void signOut()}
       >
-        {/* Keep a touch row above the tab clearance for fixed feedback. The former price-credit
-            footer supplied that space; moving its text to Settings must not remove it. */}
+        {/* Keep the final row scrollable above phone feedback, including wrapped toasts and lifted bars. */}
         <div
           data-app-shell=""
-          className="min-h-dvh bg-bg font-sans text-text scheme-dark phone:pb-[calc(var(--layout-tabbar-height)+var(--target-touch))]"
+          style={
+            { "--toast-clearance": `${toastClearance}px` } as CSSProperties
+          }
+          className="min-h-dvh bg-bg font-sans text-text scheme-dark phone:pb-[calc(var(--layout-tabbar-height)+max(var(--target-touch),calc(var(--toast-clearance)+var(--space-2))))]"
         >
           <a
             href="#main-content"
@@ -345,6 +357,13 @@ function ShellFrame({
             className="fixed left-2 top-2 z-(--layer-modal) inline-flex min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline focus:translate-y-0"
           >
             Skip to main content
+          </a>
+          <a
+            href="#main-views"
+            onClick={skipToNavigation}
+            className="fixed left-2 top-2 z-(--layer-modal) hidden min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline focus:translate-y-0 phone:inline-flex"
+          >
+            Skip to navigation
           </a>
 
           {/* Desktop header: sticky, so the tabs are in reach wherever the page is scrolled. At compact widths the gaps and
@@ -449,6 +468,8 @@ function ShellFrame({
 
           {/* Phone bottom tab bar. */}
           <nav
+            ref={phoneNavigation}
+            id="main-views"
             aria-label="Main views"
             className="fixed inset-x-0 bottom-0 z-(--layer-sticky) hidden h-tabbar border-t border-border bg-surface phone:flex"
           >

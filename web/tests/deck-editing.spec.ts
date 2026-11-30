@@ -564,11 +564,18 @@ test.describe("on a desktop", () => {
     );
     const stepper = popup.getByRole("group", { name: "Deck List copies" });
     await expect(stepper).toContainText("0 on Deck List");
-    await expect(stepper.getByRole("button", { name: "−1" })).toBeDisabled();
+    await expect(
+      stepper.getByRole("button", {
+        name: "−1, Remove one Pikachu",
+        exact: true,
+      })
+    ).toBeDisabled();
     await expectPageChecks(page, "deck builder, library card popup");
 
     for (let tap = 0; tap < 10; tap++)
-      await stepper.getByRole("button", { name: "+1" }).click();
+      await stepper
+        .getByRole("button", { name: "+1, Add one Pikachu", exact: true })
+        .click();
     await expect(stepper).toContainText("10 on Deck List");
     release();
     await expect.poll(() => listed(built)).toEqual({ "edit-3": 10 });
@@ -584,9 +591,16 @@ test.describe("on a desktop", () => {
     );
     await expect.poll(() => listed(built)).toEqual({ "edit-3": 1 });
     await expect(stepper).toContainText("1 on Deck List");
-    await stepper.getByRole("button", { name: "−1" }).click();
+    await stepper
+      .getByRole("button", { name: "−1, Remove one Pikachu", exact: true })
+      .click();
     await expect.poll(() => listed(built)).toEqual({});
-    await expect(stepper.getByRole("button", { name: "−1" })).toBeDisabled();
+    await expect(
+      stepper.getByRole("button", {
+        name: "−1, Remove one Pikachu",
+        exact: true,
+      })
+    ).toBeDisabled();
 
     // ‹ › and the arrow keys step through the library's results.
     await expect(
@@ -618,14 +632,18 @@ test.describe("on a desktop", () => {
     const sheet = page.getByRole("dialog", { name: "Charmander" });
     const stepper = sheet.getByRole("group", { name: "Deck List copies" });
     await expect(stepper).toContainText("2 on Deck List");
-    await stepper.getByRole("button", { name: "+1" }).click();
+    await stepper
+      .getByRole("button", { name: "+1, Add one Charmander", exact: true })
+      .click();
     await expect(stepper).toContainText("3 on Deck List");
     await expect.poll(() => listed(built)).toEqual({ "edit-1": 3 });
     // The sheet has two status lines (this feedback and the swap list's loading line), so pick the feedback by its text.
     await expect(
       sheet.getByRole("status").filter({ hasText: "Added 1 Charmander." })
     ).toBeVisible();
-    await stepper.getByRole("button", { name: "−1" }).click();
+    await stepper
+      .getByRole("button", { name: "−1, Remove one Charmander", exact: true })
+      .click();
     await expect.poll(() => listed(built)).toEqual({ "edit-1": 2 });
 
     // Swap this copy for: functionally identical Editions.
@@ -847,7 +865,7 @@ test.describe("on a phone", () => {
     const popup = page.getByRole("dialog", { name: "Charmander" });
     await popup
       .getByRole("group", { name: "Deck List copies" })
-      .getByRole("button", { name: "+1" })
+      .getByRole("button", { name: "+1, Add one Charmander", exact: true })
       .tap();
     await expect.poll(() => listed(built)).toEqual({ "edit-1": 1 });
     await popup.getByRole("button", { name: "Close card details" }).tap();
@@ -884,7 +902,9 @@ test.describe("on a phone", () => {
     const stepper = popup.getByRole("group", { name: "Deck List copies" });
     await expect(stepper).toContainText("1 on Deck List");
     await expectPageChecks(page, "phone library card popup");
-    await stepper.getByRole("button", { name: "+1" }).tap();
+    await stepper
+      .getByRole("button", { name: "+1, Add one Charmander", exact: true })
+      .tap();
     await expect.poll(() => listed(built)).toEqual({ "edit-1": 2 });
     await popup.getByRole("button", { name: "Close card details" }).tap();
     await expect(page.getByRole("tab", { name: "Deck 2/60" })).toBeVisible();
