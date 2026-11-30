@@ -13,6 +13,7 @@ import { HiddenLocationsSection } from "./HiddenLocationsSection";
 import { OpenDiscoverySection } from "./OpenDiscoverySection";
 import { PrivacySection } from "./PrivacySection";
 import { WantListCountingSection } from "./WantListCountingSection";
+import { useReportSettingsUnsaved } from "./settingsUnsaved";
 
 /**
  * The Settings page (/settings, #207), opened from the desktop avatar menu and the phone account sheet. It replaced
@@ -32,6 +33,12 @@ export function SettingsPage({
 }) {
   const [privacyDirty, setPrivacyDirty] = useState(false);
   const [discoveryDirty, setDiscoveryDirty] = useState(false);
+  const [privacyUnsaved, setPrivacyUnsaved] = useState<readonly string[]>([]);
+  const [discoveryUnsaved, setDiscoveryUnsaved] = useState<readonly string[]>(
+    []
+  );
+  // The shell says what is unsaved while this page is hidden (settingsUnsaved.ts).
+  useReportSettingsUnsaved([...privacyUnsaved, ...discoveryUnsaved]);
   // Kept pages retain drafts while hidden; only leaving the document loses them.
   const boundary = useRef(false);
   boundary.current = privacyDirty || discoveryDirty;
@@ -79,12 +86,16 @@ export function SettingsPage({
           <WantListCountingSection />
           <PrivacySection
             onDirtyChange={setPrivacyDirty}
+            onUnsavedChange={setPrivacyUnsaved}
             blocked={<BlockedSection active={active} />}
           >
             <HiddenLocationsSection active={active} />
             <ForTradeLocationsSection active={active} />
           </PrivacySection>
-          <OpenDiscoverySection onDirtyChange={setDiscoveryDirty} />
+          <OpenDiscoverySection
+            onDirtyChange={setDiscoveryDirty}
+            onUnsavedChange={setDiscoveryUnsaved}
+          />
           <SignInsSection active={active} email={email} />
           <PriceCredit className="phone:pb-tabbar" />
         </main>

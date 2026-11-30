@@ -37,11 +37,14 @@ export function PrivacySection({
   blocked,
   children,
   onDirtyChange,
+  onUnsavedChange,
 }: {
   /** Blocked collectors (#248), first in the section. */
   blocked?: ReactNode;
   children?: ReactNode;
   onDirtyChange?: (dirty: boolean) => void;
+  /** Which fields hold a change that isn't saved (their labels), so the shell can say so while Settings is hidden. */
+  onUnsavedChange?: (fields: readonly string[]) => void;
 }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   useSettingsSectionSettled("privacy", load.kind !== "loading");
@@ -69,16 +72,25 @@ export function PrivacySection({
   const nameEdits = useRef(0);
   const handleEdits = useRef(0);
   const profile = load.kind === "ready" ? load.profile : null;
-  const dirty =
+  // A save still in flight counts as unsaved until it settles.
+  const nameUnsaved =
     !!profile &&
     (name !== profile.display_name ||
-      handle !== profile.handle ||
-      (busy &&
-        (pending.current?.action === "display_name" ||
-          pending.current?.action === "handle")));
+      (busy && pending.current?.action === "display_name"));
+  const handleUnsaved =
+    !!profile &&
+    (handle !== profile.handle ||
+      (busy && pending.current?.action === "handle"));
+  const dirty = nameUnsaved || handleUnsaved;
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    onUnsavedChange?.([
+      ...(nameUnsaved ? ["Display Name"] : []),
+      ...(handleUnsaved ? ["Handle"] : []),
+    ]);
+  }, [nameUnsaved, handleUnsaved, onUnsavedChange]);
   function setHandleNotice(message: string) {
     setHandleFeedback(message ? { kind: "request", message } : null);
   }
@@ -252,6 +264,7 @@ export function PrivacySection({
               <div className="min-w-0 flex-[1_1_16rem]">
                 <TextField
                   label="Display Name"
+                  data-unsaved-field="display-name"
                   ref={nameInput}
                   aria-invalid={nameInvalid || undefined}
                   value={name}
@@ -319,6 +332,7 @@ export function PrivacySection({
               <div className="min-w-0 flex-[1_1_16rem]">
                 <TextField
                   label="Handle"
+                  data-unsaved-field="handle"
                   ref={handleInput}
                   aria-invalid={handleInvalid || undefined}
                   value={handle}

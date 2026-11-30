@@ -46,7 +46,13 @@ import {
   SettingsNavigationScope,
   useSettingsNavigation,
 } from "../settings/settingsNavigation";
+import {
+  SettingsUnsavedScope,
+  unsavedFieldKey,
+  unsavedNotice,
+} from "../settings/settingsUnsaved";
 import { AccountSheetProvider, Avatar } from "./AccountSheet";
+import { SettingsUnsavedCue } from "./SettingsUnsavedCue";
 import { PhoneHeaderActions } from "./HeaderActions";
 import { PageStandInContext, type PageStandIn } from "./PageFrame";
 import {
@@ -214,6 +220,44 @@ function ShellFrame({
   const otherKey = other?.key ?? null;
   // Sign-ins in the account sheet opens Settings at its Sign-ins section (#246, #326).
   const settingsNavigation = useSettingsNavigation(showing === "settings");
+  // Settings holds drafts while another page is shown; say which are unsaved in a strip under the header (not a toast),
+  // announced once when it appears, and offer the way back. Never shown while Settings is on screen.
+  const [unsavedFields, setUnsavedFields] = useState<readonly string[]>([]);
+  const reportUnsaved = useCallback(
+    (next: readonly string[]) =>
+      setUnsavedFields((previous) =>
+        previous.length === next.length &&
+        previous.every((field, index) => field === next[index])
+          ? previous
+          : next
+      ),
+    []
+  );
+  const unsavedMessage = unsavedNotice(unsavedFields);
+  const cueShown = showing !== "settings" && unsavedMessage !== null;
+  const [cueHeight, setCueHeight] = useState(0);
+  const [cueStatus, setCueStatus] = useState("");
+  const cueWasShown = useRef(false);
+  useEffect(() => {
+    // Said when the cue appears; a shorter list while it is up (a save landing elsewhere) updates the strip only.
+    if (!cueShown) setCueStatus("");
+    else if (!cueWasShown.current) setCueStatus(unsavedMessage ?? "");
+    cueWasShown.current = cueShown;
+  }, [cueShown, unsavedMessage]);
+  // "Back to Settings" puts focus on the first field still unsaved once Settings is shown; any other navigation, or an
+  // entry that doesn't land on Settings, drops the intent (a guard that refuses the return leaves it for the next one).
+  const returnFocus = useRef(false);
+  // Browser Back and Forward are never the cue's own return (that goes through navigate, which pushes), so a refused
+  // return can't turn a later traversal onto Settings into a jump to a field.
+  useEffect(() => {
+    const drop = () => {
+      returnFocus.current = false;
+    };
+    window.addEventListener("popstate", drop);
+    return () => window.removeEventListener("popstate", drop);
+  }, []);
+  const unsavedNow = useRef(unsavedFields);
+  unsavedNow.current = unsavedFields;
   // What Collection's page area shows instead of Collection (PageFrame): its code loading late, or failed to load.
   const [collectionStandIns, setCollectionStandIns] = useState<
     ReadonlySet<PageStandIn>
@@ -273,6 +317,25 @@ function ShellFrame({
     };
   }, [page, path, otherKey, entry]);
 
+  // After the layout effect above (restorePageFocus), so the field wins over the heading it focused.
+  useEffect(() => {
+    if (!returnFocus.current) return;
+    returnFocus.current = false;
+    if (showing !== "settings") return;
+    const container = containers.current.get("settings");
+    if (!container) return;
+    const keys = new Set(unsavedNow.current.map(unsavedFieldKey));
+    const field = [
+      ...container.querySelectorAll<HTMLElement>("[data-unsaved-field]"),
+    ].find((input) => keys.has(input.dataset.unsavedField ?? null));
+    const target = field ?? container.querySelector<HTMLElement>("h1");
+    if (!target) return;
+    if (!field && !target.hasAttribute("tabindex"))
+      target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center" });
+  }, [showing, entry]);
+
   usePageTitle(
     () => (other ? otherContainer.current : containers.current.get(page)),
     other?.label || current.label,
@@ -282,6 +345,7 @@ function ShellFrame({
   );
 
   function go(next: PageId) {
+    returnFocus.current = false;
     if (next !== "settings") settingsNavigation.cancel();
     // A page with item addresses (Decks: /decks/<id>) goes back to its own address when its tab is pressed
     // again; App ignores a press that would not change the address.
@@ -293,6 +357,10 @@ function ShellFrame({
         message: "Couldn't sign out. Check your connection and try again.",
         sticky: true,
       });
+  }
+  function backToSettings() {
+    go("settings");
+    returnFocus.current = true;
   }
   // The skip link moves focus to the shown page's heading.
   function skipToContent(event: React.MouseEvent) {
@@ -323,7 +391,7 @@ function ShellFrame({
   ];
   const mounted = mountedPages(showing, visited, warm, owner);
 
-  return (
+  const shell = (
     <SettingsNavigationScope value={settingsNavigation.scope}>
       <AccountSheetProvider
         email={email}
@@ -347,10 +415,26 @@ function ShellFrame({
         <div
           data-app-shell=""
           style={
-            { "--toast-clearance": `${toastClearance}px` } as CSSProperties
+            {
+              "--toast-clearance": `${toastClearance}px`,
+              "--settings-cue-height": `${cueHeight}px`,
+            } as CSSProperties
           }
-          className="min-h-dvh bg-bg font-sans text-text scheme-dark phone:pb-[calc(var(--layout-tabbar-height)+max(var(--target-touch),calc(var(--toast-clearance)+var(--space-2))))]"
+          className={
+            cueHeight > 0
+              ? "min-h-dvh bg-bg font-sans text-text scheme-dark phone:pb-[calc(var(--layout-tabbar-height)+max(var(--target-touch),calc(var(--toast-clearance)+var(--space-2))))] [--layout-sticky-top:calc(var(--layout-header-height)_+_var(--settings-cue-height))] phone:[--layout-sticky-top:0px]"
+              : "min-h-dvh bg-bg font-sans text-text scheme-dark phone:pb-[calc(var(--layout-tabbar-height)+max(var(--target-touch),calc(var(--toast-clearance)+var(--space-2))))]"
+          }
         >
+          {/* Said once, when the unsaved-changes strip appears; its own live region, apart from the toast host. */}
+          <p
+            role="status"
+            aria-live="polite"
+            data-testid="settings-unsaved-status"
+            className="sr-only"
+          >
+            {cueStatus}
+          </p>
           <a
             href="#main-content"
             onClick={skipToContent}
@@ -439,6 +523,14 @@ function ShellFrame({
             </header>
           )}
 
+          {cueShown && unsavedMessage && (
+            <SettingsUnsavedCue
+              message={unsavedMessage}
+              onBack={backToSettings}
+              onHeight={setCueHeight}
+            />
+          )}
+
           {mounted.map((def) => (
             <div
               key={def.id}
@@ -497,6 +589,9 @@ function ShellFrame({
         </div>
       </AccountSheetProvider>
     </SettingsNavigationScope>
+  );
+  return (
+    <SettingsUnsavedScope value={reportUnsaved}>{shell}</SettingsUnsavedScope>
   );
 }
 

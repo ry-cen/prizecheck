@@ -38,8 +38,11 @@ type Load =
  */
 export function OpenDiscoverySection({
   onDirtyChange,
+  onUnsavedChange,
 }: {
   onDirtyChange?: (dirty: boolean) => void;
+  /** The zip code's label while its change isn't saved, nothing otherwise (see PrivacySection). */
+  onUnsavedChange?: (fields: readonly string[]) => void;
 }) {
   const headingId = useId();
   const helpId = useId();
@@ -61,6 +64,9 @@ export function OpenDiscoverySection({
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    onUnsavedChange?.(dirty ? ["Zip code"] : []);
+  }, [dirty, onUnsavedChange]);
   useEffect(() => {
     const controller = new AbortController();
     getDiscovery(controller.signal).then(
@@ -189,6 +195,7 @@ export function OpenDiscoverySection({
         >
           <TextField
             label={ZIP_LABEL}
+            data-unsaved-field="zip"
             inputMode="numeric"
             autoComplete="postal-code"
             maxLength={10}
