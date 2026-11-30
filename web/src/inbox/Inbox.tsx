@@ -501,6 +501,7 @@ function InboxDialog({
       closeLabel="Close Inbox"
       side="right"
       returnFocus={opener}
+      history
     >
       {open && (
         <div className="flex flex-col gap-4">

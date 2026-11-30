@@ -7,10 +7,16 @@ import type { EditFeedback } from "./useDeckListEdits";
  * blocked (a Deck List can go over 60); −1 stops at none.
  */
 export function DeckListStepper({
+  cardName,
   quantity,
+  unconfirmed = 0n,
   onChange,
 }: {
+  /** The card the buttons change, named label-first (WCAG 2.5.3): "−1, Remove one Tangela". */
+  cardName: string;
   quantity: bigint;
+  /** A change sent without an answer, which may not have been saved: marked beside the count, which doesn't include it. */
+  unconfirmed?: bigint;
   onChange: (delta: bigint) => void;
 }) {
   return (
@@ -19,14 +25,31 @@ export function DeckListStepper({
       aria-label="Deck List copies"
       className="flex flex-wrap items-center gap-2"
     >
-      <Button disabled={quantity <= 0n} onClick={() => onChange(-1n)}>
+      <Button
+        aria-label={`−1, Remove one ${cardName}`}
+        disabled={quantity <= 0n}
+        onClick={() => onChange(-1n)}
+      >
         −1
       </Button>
-      <span aria-live="polite" className="text-body tabular-nums">
+      {/* Not live: the edit's one message (EditFeedbackLine, or the toast) says what changed. */}
+      <span className="text-body tabular-nums">
         <strong className="font-semibold">{quantity.toString()}</strong> on Deck
         List
       </span>
-      <Button onClick={() => onChange(1n)}>+1</Button>
+      <Button
+        aria-label={`+1, Add one ${cardName}`}
+        onClick={() => onChange(1n)}
+      >
+        +1
+      </Button>
+      {unconfirmed !== 0n && (
+        <span className="text-meta text-warning">
+          {unconfirmed > 0n ? "+" : "−"}
+          {(unconfirmed < 0n ? -unconfirmed : unconfirmed).toString()} not
+          confirmed
+        </span>
+      )}
     </div>
   );
 }
@@ -45,8 +68,10 @@ export function EditFeedbackLine({
   const shown = feedback && feedback.id > since ? feedback : null;
   return (
     <div className="flex min-h-control flex-wrap items-center gap-2 text-meta">
-      <p role="status" className="m-0 min-w-0 grow">
-        {shown?.message ?? ""}
+      {/* The polite region stays mounted. Each completed edit draws its words in a new span keyed by the feedback id, so
+          the same words twice in a row (+1, then +1) are still new content in the region and are announced again. */}
+      <p role="status" data-edit-feedback className="m-0 min-w-0 grow">
+        {shown && <span key={shown.id}>{shown.message}</span>}
       </p>
       {shown && (shown.undo || shown.busy) && (
         <Button

@@ -34,6 +34,11 @@ import {
   ReplaceReviewDestination,
   WillBecomeSurplus,
 } from "./ReplaceParts";
+import {
+  draftIsUnapplied,
+  usePasteLeaveGuard,
+  type Pending,
+} from "./PasteLeaveGuard";
 import { ReviewStep, type OpenPanel } from "./ReviewStep";
 import { useImportReview } from "./useImportReview";
 
@@ -41,6 +46,13 @@ type Choices = { picks: Map<number, Pick>; drops: Set<number> };
 type FocusNext = "heading" | "textArea" | "nameField" | null;
 /** Where focus goes once the next review lands: past the fixed line, or back on its own action button. */
 type FocusAfter = { line: number; same: boolean } | null;
+
+const CHANGED_TEXT =
+  "Some cards changed in the catalog. The review is up to date now: check it and save again.";
+const CREATE_MAY_HAVE_TEXT =
+  "Creation may have completed. Press Create Deck again to check safely.";
+const REPLACE_MAY_HAVE_TEXT =
+  "Replacing may have completed. Press Replace Deck List again to check safely.";
 
 /**
  * Import a decklist (/decks/import, #212): paste a list, name the new Deck and choose its Target Format, then check
@@ -84,6 +96,16 @@ export function ImportPage({
   );
   const [updated, setUpdated] = useState(false);
   const defaulted = useRef(false);
+  // Set once a save has landed (or there was nothing to save), so the page that follows it isn't asked about.
+  const applied = useRef(false);
+  // Whether the collector is still on this page: a save that lands after they left doesn't take them anywhere.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const pendingSave = useRef<{ payloadKey: string; key: string } | null>(null);
   const previousChoices = useRef<Choices>({
@@ -108,6 +130,45 @@ export function ImportPage({
   );
   const toast = useToast();
   const review = state.review;
+
+  // A draft that hasn't been saved, or a save that hasn't finished, is asked about before an in-app leave and warned
+  // about on a reload. Leaving mid-save would hide whether it worked, and a failure would lose the draft and its retry.
+  const held = useRef<Pending>("none");
+  held.current = saving
+    ? "saving"
+    : draftIsUnapplied({ text, picks: picks.size, drops: drops.size })
+      ? "unapplied"
+      : "none";
+  const {
+    dialog: leaveDialog,
+    settle,
+    left,
+  } = usePasteLeaveGuard(
+    () => (applied.current ? "none" : held.current),
+    publication
+      ? { kind: "copy" }
+      : replace
+        ? { kind: "replace", deckName: replace.name }
+        : { kind: "new" }
+  );
+
+  /** The collector is no longer here: the page unmounted, or they accepted Leave and it is about to. */
+  const gone = () => !mounted.current || left();
+
+  /** A save that landed: opens the saved Deck, unless the collector is answering the leave question, which then decides. */
+  function landed(open: () => void) {
+    applied.current = true;
+    if (!gone()) settle({ kind: "landed", open });
+  }
+
+  /**
+   * A save that failed. If the collector is still here, the open leave question (if any) says so with `message`; if
+   * they already left, their pasted list is gone, so a toast that stays says that, in `left`.
+   */
+  function failed(message: string, left: string) {
+    if (!gone()) settle({ kind: "failed", message });
+    else toast.show({ message: left, sticky: true });
+  }
 
   // A step starts at the top, with focus where the collector goes next.
   useLayoutEffect(() => {
@@ -290,30 +351,40 @@ export function ImportPage({
       });
       pendingSave.current = null;
       offerUndo(toast, result, review.totals.cards, onAllDecks);
-      onOpenDeck(result.deck_id);
+      landed(() => onOpenDeck(result.deck_id));
     } catch (cause) {
       if (cause instanceof DeckError && cause.status < 500) {
         pendingSave.current = null;
+        let message = CHANGED_TEXT;
         if (
           cause.code === "LOCATION_NAME_CONFLICT" ||
           cause.code === "INVALID_LOCATION_NAME"
-        ) {
-          setNameMessage(
+        )
+          message =
             cause.code === "LOCATION_NAME_CONFLICT"
               ? "Choose a different Deck name."
-              : "Enter a valid Deck name."
-          );
-          backToPaste("nameField");
-        } else {
-          setSaveMessage(
-            "Some cards changed in the catalog. The review is up to date now: check it and save again."
-          );
-          state.retry();
+              : "Enter a valid Deck name.";
+        if (!gone()) {
+          if (message === CHANGED_TEXT) {
+            setSaveMessage(message);
+            state.retry();
+          } else {
+            setNameMessage(message);
+            backToPaste("nameField");
+          }
         }
-      } else
-        setSaveMessage(
-          "Creation may have completed. Press Create Deck again to check safely."
+        failed(
+          message,
+          // A copy has no pasted list: what the collector loses is the changes they made in the review.
+          `Your Deck wasn't created. ${publication ? "Your review changes weren't kept." : "Your pasted list wasn't kept."}`
         );
+      } else {
+        if (!gone()) setSaveMessage(CREATE_MAY_HAVE_TEXT);
+        failed(
+          CREATE_MAY_HAVE_TEXT,
+          "Creating your Deck may not have finished. Check All Decks."
+        );
+      }
     } finally {
       setSaving(false);
     }
@@ -323,7 +394,7 @@ export function ImportPage({
   async function saveReplace(answer: ImportReplace) {
     // Nothing listed before and nothing now: there is no batch to send.
     if (answer.changes.length === 0) {
-      onOpenDeck(answer.deck_id);
+      landed(() => onOpenDeck(answer.deck_id));
       return;
     }
     setSaving(true);
@@ -347,24 +418,39 @@ export function ImportPage({
       });
       pendingSave.current = null;
       offerReplaceUndo(toast, answer, result);
-      onOpenDeck(answer.deck_id);
+      landed(() => onOpenDeck(answer.deck_id));
     } catch (cause) {
       if (cause instanceof DeckError && cause.status < 500) {
         pendingSave.current = null;
-        // A deleted Deck: its builder says so.
-        if (cause.status === 404) onOpenDeck(answer.deck_id);
-        else {
-          setSaveMessage(
+        // A deleted Deck: its builder says so, to a collector who stayed. One who left hears it as a toast.
+        if (cause.status === 404) {
+          if (gone())
+            toast.show({
+              message: `${replace?.name}'s Deck List wasn't replaced. Your pasted list wasn't kept.`,
+              sticky: true,
+            });
+          else landed(() => onOpenDeck(answer.deck_id));
+        } else {
+          const message =
             cause.code === "STALE_DECK_LIST"
               ? STALE_REPLACE_TEXT
-              : "Some cards changed in the catalog. The review is up to date now: check it and save again."
+              : CHANGED_TEXT;
+          if (!gone()) {
+            setSaveMessage(message);
+            state.retry();
+          }
+          failed(
+            message,
+            `${replace?.name}'s Deck List wasn't replaced. Your pasted list wasn't kept.`
           );
-          state.retry();
         }
-      } else
-        setSaveMessage(
-          "Replacing may have completed. Press Replace Deck List again to check safely."
+      } else {
+        if (!gone()) setSaveMessage(REPLACE_MAY_HAVE_TEXT);
+        failed(
+          REPLACE_MAY_HAVE_TEXT,
+          `Replacing ${replace?.name}'s Deck List may not have finished. Open ${replace?.name} to check.`
         );
+      }
     } finally {
       setSaving(false);
     }
@@ -372,102 +458,109 @@ export function ImportPage({
 
   if (step === "review" && review)
     return (
-      <ReviewStep
-        review={review}
-        state={state}
-        destination={
-          replace ? (
-            <ReplaceReviewDestination name={replace.name} />
-          ) : (
-            <p className="m-0 text-body">
-              New Deck <strong className="font-semibold">{name}</strong> ·
-              Target Format{" "}
-              <strong className="font-semibold">
-                {formatLabel(targetFormat)}
-              </strong>
-            </p>
-          )
-        }
-        sidePanel={
-          replace && review.replace ? (
-            <WillBecomeSurplus
-              rows={review.replace.surplus}
-              name={replace.name}
-            />
-          ) : undefined
-        }
-        saveLabel={replace ? "Replace Deck List" : "Create Deck"}
-        saveBlocked={saveBlocked}
-        owned={owned}
-        onOwned={(next) => {
-          setSaveMessage("");
-          setOwned(next);
-        }}
-        filter={filter}
-        onFilter={setFilter}
-        open={open}
-        onToggle={(line, kind) =>
-          setOpen((previous) =>
-            previous?.line === line && previous.kind === kind
-              ? null
-              : { line, kind }
-          )
-        }
-        onPick={pick}
-        onDrop={drop}
-        onRestore={restore}
-        onEdition={chooseEdition}
-        actionRef={(line) => (element) => {
-          if (element) actionButtons.current.set(line, element);
-          else actionButtons.current.delete(line);
-        }}
-        headingRef={heading}
-        createButtonRef={createButton}
-        saving={saving}
-        saveMessage={saveMessage}
-        onBack={() => backToPaste(publication ? "nameField" : "textArea")}
-        onCreate={() => void save()}
-      />
+      <>
+        <ReviewStep
+          review={review}
+          state={state}
+          destination={
+            replace ? (
+              <ReplaceReviewDestination name={replace.name} />
+            ) : (
+              <p className="m-0 text-body">
+                New Deck <strong className="font-semibold">{name}</strong> ·
+                Target Format{" "}
+                <strong className="font-semibold">
+                  {formatLabel(targetFormat)}
+                </strong>
+              </p>
+            )
+          }
+          sidePanel={
+            replace && review.replace ? (
+              <WillBecomeSurplus
+                rows={review.replace.surplus}
+                name={replace.name}
+              />
+            ) : undefined
+          }
+          saveLabel={replace ? "Replace Deck List" : "Create Deck"}
+          saveBlocked={saveBlocked}
+          owned={owned}
+          onOwned={(next) => {
+            setSaveMessage("");
+            setOwned(next);
+          }}
+          filter={filter}
+          onFilter={setFilter}
+          open={open}
+          onToggle={(line, kind) =>
+            setOpen((previous) =>
+              previous?.line === line && previous.kind === kind
+                ? null
+                : { line, kind }
+            )
+          }
+          onPick={pick}
+          onDrop={drop}
+          onRestore={restore}
+          onEdition={chooseEdition}
+          actionRef={(line) => (element) => {
+            if (element) actionButtons.current.set(line, element);
+            else actionButtons.current.delete(line);
+          }}
+          headingRef={heading}
+          createButtonRef={createButton}
+          saving={saving}
+          saveMessage={saveMessage}
+          onBack={() => backToPaste(publication ? "nameField" : "textArea")}
+          onCreate={() => void save()}
+        />
+        {leaveDialog}
+      </>
     );
   return (
-    <PasteStep
-      text={text}
-      onText={typeText}
-      name={name}
-      onName={(next) => {
-        setName(next);
-        setNameMessage("");
-        pendingSave.current = null;
-      }}
-      nameMessage={nameMessage}
-      targetFormat={targetFormat}
-      onTargetFormat={setTargetFormat}
-      state={state}
-      canReview={canReview}
-      onReview={startReview}
-      onAllDecks={onAllDecks}
-      textAreaRef={textArea}
-      nameRef={nameField}
-      {...(replace
-        ? {
-            heading: `Replace ${replace.name}'s list`,
-            back: {
-              label: replace.name,
-              href: `/decks/${encodeURIComponent(replace.deckId)}`,
-              onClick: () => onOpenDeck(replace.deckId),
-            },
-            destination: <ReplacePasteDestination name={replace.name} />,
-          }
-        : {})}
-      {...(publication
-        ? {
-            heading: "Copy to my Decks",
-            intro:
-              "Copy a Published Deck into a new Deck of your own. You'll check every card before anything is saved.",
-            source: <CopySource state={state} updated={updated} />,
-          }
-        : {})}
-    />
+    <>
+      <PasteStep
+        text={text}
+        onText={typeText}
+        name={name}
+        onName={(next) => {
+          setName(next);
+          setNameMessage("");
+          pendingSave.current = null;
+        }}
+        nameMessage={nameMessage}
+        targetFormat={targetFormat}
+        onTargetFormat={setTargetFormat}
+        state={state}
+        canReview={canReview}
+        onReview={startReview}
+        onAllDecks={onAllDecks}
+        locked={saving}
+        textAreaRef={textArea}
+        nameRef={nameField}
+        {...(replace
+          ? {
+              heading: `Replace ${replace.name}'s list`,
+              back: {
+                label: replace.name,
+                href: `/decks/${encodeURIComponent(replace.deckId)}`,
+                onClick: () => onOpenDeck(replace.deckId),
+              },
+              destination: <ReplacePasteDestination name={replace.name} />,
+            }
+          : {})}
+        {...(publication
+          ? {
+              heading: "Copy to my Decks",
+              intro:
+                "Copy a Published Deck into a new Deck of your own. You'll check every card before anything is saved.",
+              source: <CopySource state={state} updated={updated} />,
+            }
+          : {})}
+      />
+      {leaveDialog}
+    </>
   );
 }
 

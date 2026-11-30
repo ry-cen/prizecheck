@@ -1,3 +1,4 @@
+import { useToast } from "../ui/Toast";
 import { useFlowGuard, useLoanRecovery, useDurableSend } from "./LoanRecovery";
 import { PendingLoanNotice } from "./PendingLoanNotice";
 import { refusalError, type FlowOutcome } from "./loanIntents";
@@ -60,6 +61,11 @@ import { Stepper } from "../ui/Stepper";
 import { TextField } from "../ui/TextField";
 import { readDecks, useBorrowDrafts } from "./BorrowDrafts";
 import {
+  borrowedPlace,
+  copiesLabel,
+  loanStepConfirmation,
+  handoverConfirmText,
+  returnConfirmText,
   dayAfter,
   dayText,
   lineEdition,
@@ -161,6 +167,7 @@ export function LoanScreen({
   onAllLoans: () => void;
   onOpenDeck: (id: string) => void;
 }) {
+  const toast = useToast();
   const drafts = useBorrowDrafts();
   const { store, blockerFor, accountName, accountId } = useLoanRecovery();
   const guard = useFlowGuard();
@@ -206,10 +213,56 @@ export function LoanScreen({
   const authority = useLoanCommand<{
     name: string;
     key: string;
+    ticket: number;
     call: (key: string) => Promise<LoanView>;
   }>();
   const retained = authority.command;
   const refreshAfterCommand = useRef(false);
+  const shown = useRef<{ loan: LoanView; side: LoanSide } | null>(null);
+  const epoch = useRef(0);
+  const replacement = useRef<"idle" | "wanted" | "inFlight">("idle");
+  const confirmed = useRef(new Set<string>());
+  const ticket = () => epoch.current;
+  function canFail(t: number) {
+    return t === epoch.current;
+  }
+  /** Every writer carries the ticket from when its request was first issued.
+   * Revisions order one round; overlapping different rounds require one fresh read. */
+  function adopt(
+    loan: LoanView,
+    side: LoanSide,
+    t: number,
+    replacementRead = false
+  ): "adopted" | "stale" | "conflict" {
+    const conflict = () => {
+      if (!replacementRead && replacement.current === "idle") {
+        replacement.current = "wanted";
+        setAttempt((n) => n + 1);
+      } else if (replacementRead && !shown.current && canFail(t)) {
+        setLoad({ kind: "failed" });
+      }
+      return "conflict" as const;
+    };
+    if (side.loan_id !== loan.loan_id) return conflict();
+    const current = shown.current;
+    if (
+      current &&
+      current.loan.loan_id === loan.loan_id &&
+      loan.revision < current.loan.revision
+    )
+      return "stale";
+    if (current && t !== epoch.current) {
+      if (current.loan.loan_id !== loan.loan_id) return conflict();
+      if (loan.revision === current.loan.revision) return "stale";
+    }
+    function showLoan() {
+      shown.current = { loan, side };
+      epoch.current += 1;
+      setLoad({ kind: "ready", loan, side });
+    }
+    showLoan();
+    return "adopted";
+  }
   const commandPending = authority.pending || durable.fence.pending;
   const roundId = load.kind === "ready" ? load.loan.loan_id : null;
   const recovery = [
@@ -254,6 +307,9 @@ export function LoanScreen({
 
   useEffect(() => {
     const controller = new AbortController();
+    const isReplacement = replacement.current === "wanted";
+    if (isReplacement) replacement.current = "inFlight";
+    const t = ticket();
     Promise.all([
       getLoan(loanId, controller.signal),
       getLoan(loanId, controller.signal).then((view) =>
@@ -262,6 +318,7 @@ export function LoanScreen({
     ]).then(
       ([loan, side]) => {
         if (controller.signal.aborted) return;
+        if (isReplacement) replacement.current = "idle";
         if (ownsCommand()) {
           refreshAfterCommand.current = true;
           return;
@@ -271,6 +328,7 @@ export function LoanScreen({
           onCanonicalLoan(loan.thread_id);
           return;
         }
+        if (adopt(loan, side, t, isReplacement) !== "adopted") return;
         if (reloading.current) {
           reloading.current = false;
           focusNext.current = "heading";
@@ -283,24 +341,29 @@ export function LoanScreen({
           focusNext.current = "heading";
           focusInitialHeading.current = false;
         }
-        setLoad({ kind: "ready", loan, side });
         setPromised(promiseStart(loan, side));
         setAnswerDate(loan.return_by ?? "");
       },
       (cause) => {
         if (controller.signal.aborted) return;
+        if (isReplacement) replacement.current = "idle";
         if (ownsCommand()) {
           refreshAfterCommand.current = true;
           return;
         }
-        setLoad(
-          cause instanceof SocialError && cause.status === 404
-            ? { kind: "missing" }
-            : { kind: "failed" }
-        );
+        if (canFail(t))
+          setLoad(
+            cause instanceof SocialError && cause.status === 404
+              ? { kind: "missing" }
+              : { kind: "failed" }
+          );
       }
     );
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (isReplacement && replacement.current === "inFlight")
+        replacement.current = "wanted";
+    };
   }, [loanId, attempt]);
   const lastPulse = useRef(pulseChanged);
   useEffect(() => {
@@ -555,15 +618,31 @@ export function LoanScreen({
     focusNext.current = "ask";
     setAsking(step);
   }
-  async function durableOutcome(o: FlowOutcome, source: "send" | "recovery") {
+  function confirmOnce(id: string, message: string) {
+    if (confirmed.current.has(id)) return;
+    confirmed.current.add(id);
+    toast.show({
+      message,
+      route: `${LOANS_PATH}/${encodeURIComponent(loan.thread_id)}`,
+    });
+  }
+  async function durableOutcome(
+    o: FlowOutcome,
+    kind: "start_return" | "write_off"
+  ) {
     setNotice("");
     if (o.kind === "done" || o.kind === "voided") {
       refreshInbox();
       onLoanChanged();
     }
     if (o.kind === "done") {
+      confirmOnce(
+        kind + ":" + loan.loan_id,
+        kind === "start_return" ? "Return recorded." : "Write-off recorded."
+      );
       refreshAfterCommand.current = false;
       const tok = guard.capture();
+      const t = ticket();
       try {
         const [fresh, freshSide] = await Promise.all([
           getLoan(loan.thread_id),
@@ -572,12 +651,11 @@ export function LoanScreen({
         if (!guard.live(tok)) return;
         focusNext.current = "heading";
         closeModes();
-        setLoad({ kind: "ready", loan: fresh, side: freshSide });
-        setPromised(promiseStart(fresh, freshSide));
+        if (adopt(fresh, freshSide, t) === "adopted")
+          setPromised(promiseStart(fresh, freshSide));
         setMessage("");
-        setNotice(source === "recovery" ? (resultText(o) ?? "") : "");
       } catch {
-        if (guard.live(tok)) setLoad({ kind: "failed" });
+        if (guard.live(tok) && canFail(t)) setLoad({ kind: "failed" });
       }
     } else if ((o.kind === "voided" || o.kind === "pending") && o.refusal) {
       const cause = refusalError(o.refusal);
@@ -629,14 +707,16 @@ export function LoanScreen({
     setBusy(true);
     setMessage("");
     setNotice("");
+    const scope = kind + ":" + loan.loan_id;
+    confirmed.current.delete(scope);
     const o = await durable.send({
       kind,
-      scope: kind + ":" + loan.loan_id,
+      scope,
       path: `/api/loans/${loan.thread_id}/${kind === "start_return" ? "returns" : "write-off"}`,
       fields,
     });
     if (!guard.live(tok)) return;
-    if (o) await durableOutcome(o, "send");
+    if (o) await durableOutcome(o, kind);
     if (guard.live(tok)) setBusy(false);
   }
   /** Runs one step: the answer replaces the Loan, and its own side is read again. */
@@ -654,6 +734,7 @@ export function LoanScreen({
     const command = retained.current ?? {
       name,
       key: keys.current.get(name) ?? crypto.randomUUID(),
+      ticket: ticket(),
       call,
     };
     if (!authority.beginAttempt()) return "unknown";
@@ -683,10 +764,12 @@ export function LoanScreen({
       release();
       focusNext.current = "heading";
       closeModes();
-      setLoad({ kind: "ready", loan: next, side: nextSide });
-      setPromised(promiseStart(next, nextSide));
+      if (adopt(next, nextSide, command.ticket) === "adopted")
+        setPromised(promiseStart(next, nextSide));
       refreshInbox();
       onLoanChanged();
+      const confirmation = loanStepConfirmation(command.name, loan);
+      if (confirmation) confirmOnce(command.key, confirmation);
       return "applied";
     } catch (cause) {
       if (!outcomeUnknown(cause)) release();
@@ -851,6 +934,7 @@ export function LoanScreen({
   ];
 
   const deck = side.deck;
+  const place = borrowedPlace(loan);
   const facts: ReactNode[] = [
     loanRoleFact(loan),
     loan.role === "borrower" &&
@@ -858,7 +942,7 @@ export function LoanScreen({
     loan.state !== "offered" ? (
       deck ? (
         <>
-          For{" "}
+          {place.deck}{" "}
           <a
             href={`/decks/${encodeURIComponent(deck.id)}`}
             onClick={(event) => {
@@ -872,7 +956,7 @@ export function LoanScreen({
           </a>
         </>
       ) : (
-        "Goes to Unsorted"
+        place.unsorted
       )
     ) : null,
     loan.overdue_since
@@ -1187,9 +1271,13 @@ export function LoanScreen({
         >
           {finishing
             ? "Finish return"
-            : lender
-              ? "Yes, they're back"
-              : "Yes, I gave them back"}
+            : returnConfirmText(
+                lender,
+                loan.pending_return!.lines.reduce(
+                  (total, line) => total + Number(line.copies),
+                  0
+                )
+              )}
         </Button>
       </div>
     ) : handing ? (
@@ -1211,12 +1299,12 @@ export function LoanScreen({
                   readSide: getLoanSide,
                 },
                 (fresh, freshSide) =>
-                  setLoad({ kind: "ready", loan: fresh, side: freshSide })
+                  adopt(fresh, freshSide, retained.current?.ticket ?? -1)
               )
             )
           }
         >
-          {loan.role === "lender" ? "Mark as handed over" : "Yes, I have them"}
+          {handoverConfirmText(loan)}
         </Button>
       </div>
     ) : loan.actions.includes("start_return") ? (
@@ -1453,7 +1541,10 @@ export function LoanScreen({
         key={view.operationId}
         view={view}
         onOutcome={(o) => {
-          void durableOutcome(o, "recovery");
+          void durableOutcome(
+            o,
+            view.kind === "write_off" ? "write_off" : "start_return"
+          );
         }}
       />
     ))
@@ -1631,7 +1722,7 @@ function LoanLine({
   else
     count = (
       <span className="text-heading font-semibold tabular-nums">
-        {accepted ? line.promised : line.requested}
+        {copiesLabel(Number(accepted ? line.promised : line.requested))}
         {accepted && line.promised !== line.requested && (
           <span className="text-meta font-normal text-text-muted">
             {" "}
@@ -1714,6 +1805,7 @@ function LoanLine({
           onNext={() => {}}
           cardKey={line.edition_id}
           returnFocus={detailsButton}
+          history
           art={<CardArt url={line.image_url} name={line.name} />}
         >
           <p className="m-0 text-body wrap-anywhere">{edition}</p>

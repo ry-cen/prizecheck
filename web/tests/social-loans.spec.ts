@@ -329,7 +329,9 @@ test("a Borrow Request drafted on the Want List is sent for a Deck, accepted in 
   await expect(needsYou.getByRole("link")).toHaveCount(1);
   await expect(needsYou.getByRole("link")).toContainText("Ash K");
   await expect(needsYou.getByRole("link")).toContainText("Borrow Request");
-  await expect(needsYou.getByRole("link")).toContainText("Lending 3");
+  await expect(needsYou.getByRole("link")).toContainText(
+    "Lending 2 Iono, 1 Boss's Orders to Ash K"
+  );
   await expect(lender.getByRole("main")).not.toContainText(deckName);
   await test.info().attach("loan-row-after", {
     body: await needsYou.innerText(),
@@ -412,7 +414,7 @@ test("a Borrow Request drafted on the Want List is sent for a Deck, accepted in 
     .click();
   await expect(
     page.getByRole("region", { name: "Pending" }).getByRole("link")
-  ).toContainText("Borrowing 2");
+  ).toContainText("Borrowing 2 Iono from Misty W");
   await expectPageChecks(page, "the Loans tab on a phone");
   await page.setViewportSize(DESKTOP);
   await page.goto(`${ORIGIN}/decks/want-list`);
@@ -447,7 +449,7 @@ test("a Borrow Request drafted on the Want List is sent for a Deck, accepted in 
     .click();
   await lender
     .getByRole("region", { name: "Selection" })
-    .getByRole("button", { name: "Inventory Removal…" })
+    .getByRole("button", { name: "Remove…" })
     .click();
   const removal = lender.getByRole("dialog", {
     name: "Remove 1 copy from your Collection",
@@ -657,7 +659,7 @@ test("a Borrow Request drafted from a Friend's Collection and the card popup is 
     for (const name of ["Boss's Orders", "Iono"])
       await page
         .getByRole("button", {
-          name: `Ask to borrow ${name} from Misty W`,
+          name: `Ask to borrow ${name} from Misty W (PAL ${name === "Iono" ? "185" : "172"})`,
           exact: true,
         })
         .click();

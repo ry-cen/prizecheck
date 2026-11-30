@@ -461,9 +461,13 @@ test.describe("desktop", () => {
       .click();
     const strip = page.getByRole("region", { name: "Selection" });
     await strip.getByRole("button", { name: "Actions" }).click();
-    await strip.getByRole("button", { name: "Inventory Removal…" }).click();
+    await strip.getByRole("button", { name: "Remove…" }).click();
     await expect(page.locator("dialog:modal")).toHaveCount(1);
 
+    // The first Back closes the dialog on Collection (hill-climb m13 P1a); the second leaves the page.
+    await page.goBack();
+    await expect(page.locator("dialog:modal")).toHaveCount(0);
+    await expect(heading(page)).toHaveText("All owned");
     await page.goBack();
     await expect(heading(page)).toHaveText("This deck isn't published anymore");
     await expect(page.locator("dialog:modal")).toHaveCount(0);

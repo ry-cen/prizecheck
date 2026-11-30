@@ -15,7 +15,7 @@ import {
   useCollectionFeedback,
   writeError,
 } from "./CollectionWrites";
-import { ToastProvider } from "../../ui/Toast";
+import { TOAST_LIFETIME_MS, ToastProvider } from "../../ui/Toast";
 import { CollectionError } from "./collection";
 vi.mock("../../ui/Dialog", () => ({
   Dialog: ({ children }: { children: React.ReactNode }) =>
@@ -573,7 +573,7 @@ describe("Undo toast operation", () => {
         await act(async () => f.feedback("Added newer copies"));
         await act(async () => {
           complete();
-          await vi.runAllTimersAsync();
+          await vi.advanceTimersByTimeAsync(TOAST_LIFETIME_MS - 1);
         });
         expect(document.body.textContent).toContain("Added newer copies");
         expect(document.body.textContent).not.toContain("Undone");
