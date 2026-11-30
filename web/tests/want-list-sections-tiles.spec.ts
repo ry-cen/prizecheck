@@ -434,10 +434,16 @@ for (const height of [800, 600]) {
               zIndex: style.zIndex,
             };
           };
+          const header = document.querySelector(
+            "[data-app-shell] > header.sticky"
+          );
+          if (!header) throw new Error("desktop sticky app header not found");
+          // A row counts as fully visible only below the sticky app header.
+          const visibleTop = header.getBoundingClientRect().bottom;
           return elements.map((element, index) => {
             const box = element.getBoundingClientRect();
             const fullyVisible =
-              box.top >= 0 &&
+              box.top >= visibleTop &&
               box.bottom <= innerHeight &&
               box.left >= 0 &&
               box.right <= innerWidth;
