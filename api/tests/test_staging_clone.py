@@ -57,8 +57,23 @@ def admin_url():
     return url
 
 
+# The databases this process made. The privilege audit reads every other database the export role can connect to, which on the
+# shared test server includes other workers' databases, made and dropped all the time; reading them would make these tests depend
+# on that churn and get in the way of those workers' own CREATE and DROP DATABASE. So these tests audit only their own (the
+# autouse fixture below), and test_the_audit_lists_every_connectable_database checks the unscoped listing.
+OWN_DATABASES = set()
+LIST_OTHER_DATABASES = sc.other_databases
+
+
+@pytest.fixture(autouse=True)
+def _audit_only_own_databases(monkeypatch):
+    monkeypatch.setattr(sc, "other_databases", lambda conn, role, database_oid: [
+        row for row in LIST_OTHER_DATABASES(conn, role, database_oid) if row[1] in OWN_DATABASES])
+
+
 def create(admin, template=None):
     name = "tcg_clone_" + uuid4().hex
+    OWN_DATABASES.add(name)
     with psycopg.connect(admin, autocommit=True) as conn:
         conn.execute(sql.SQL("CREATE DATABASE {}" + (" TEMPLATE {}" if template else "")).format(
             *([sql.Identifier(name)] + ([sql.Identifier(template)] if template else []))))
@@ -1509,6 +1524,7 @@ def test_allowlist_covers_every_object_class(world):
         planted(world, problems, [f"GRANT SET ON PARAMETER log_statement TO {who}"], [f"REVOKE SET ON PARAMETER log_statement FROM {who}"], "SET on parameter log_statement")
         # Another database: a grant to the role, and a PUBLIC-only grant that leaves no footprint on the role.
         other = "clone_probe_" + uuid4().hex[:10]
+        OWN_DATABASES.add(other)
         try:
             with psycopg.connect(world.admin, autocommit=True) as conn:
                 conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(other)))
@@ -1542,6 +1558,95 @@ def test_allowlist_covers_every_object_class(world):
             with psycopg.connect(world.admin, autocommit=True) as conn:
                 conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(other)))
     finally:
+        drop_privilege_role(world, role)
+
+
+def probe_database(world):
+    """A new empty database of this test's own, which the scoped audit reads."""
+    name = "clone_probe_" + uuid4().hex[:10]
+    OWN_DATABASES.add(name)
+    with psycopg.connect(world.admin, autocommit=True) as conn:
+        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+    return name
+
+
+def test_the_audit_lists_every_connectable_database(world):
+    """The production listing, unscoped: another database the role can connect to is listed; one it cannot, or that does not take
+    connections, is not."""
+    role, problems = privilege_role(world)
+    listed, closed = probe_database(world), probe_database(world)
+    try:
+        with psycopg.connect(world.admin, autocommit=True) as conn:
+            conn.execute(sql.SQL("ALTER DATABASE {} WITH ALLOW_CONNECTIONS false").format(sql.Identifier(closed)))
+        with psycopg.connect(world.source) as conn:
+            own = conn.execute("SELECT oid FROM pg_database WHERE datname = current_database()").fetchone()[0]
+            names = [name for _oid, name in LIST_OTHER_DATABASES(conn, role, own)]
+        assert listed in names and closed not in names and world.source_name not in names
+        with psycopg.connect(world.admin, autocommit=True) as conn:
+            conn.execute(sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(sql.Identifier(listed)))
+        with psycopg.connect(world.source) as conn:
+            assert listed not in [name for _oid, name in LIST_OTHER_DATABASES(conn, role, own)]
+    finally:
+        drop(world.admin, listed, closed)
+        drop_privilege_role(world, role)
+
+
+def test_a_database_dropped_before_the_audit_reaches_it_is_not_a_refusal(world, monkeypatch):
+    """Listed, then dropped before the audit connects (another session's DROP DATABASE between the two): nothing is left to read."""
+    role, problems = privilege_role(world)
+    probe = probe_database(world)
+    conninfo_for = sc.conninfo_for
+
+    def drop_first(conn, database):
+        if database == probe:
+            drop(world.admin, probe)
+        return conninfo_for(conn, database)
+    monkeypatch.setattr(sc, "conninfo_for", drop_first)
+    try:
+        assert problems() == []
+    finally:
+        drop(world.admin, probe)
+        drop_privilege_role(world, role)
+
+
+def test_a_database_dropped_while_the_audit_reads_it_is_not_a_refusal(world, monkeypatch):
+    """Dropped WITH (FORCE) while the audit is connected to it: the audit's session is ended, and the database is gone."""
+    role, problems = privilege_role(world)
+    probe = probe_database(world)
+    acl_problems = sc._acl_problems
+
+    def drop_during(conn, *args):
+        if conn.info.dbname == probe:
+            drop(world.admin, probe)
+        return acl_problems(conn, *args)
+    monkeypatch.setattr(sc, "_acl_problems", drop_during)
+    try:
+        assert problems() == []
+    finally:
+        drop(world.admin, probe)
+        drop_privilege_role(world, role)
+
+
+def test_a_database_that_still_exists_but_cannot_be_audited_is_refused(world, monkeypatch):
+    role, problems = privilege_role(world)
+    probe = probe_database(world)
+    conninfo_for = sc.conninfo_for
+    monkeypatch.setattr(sc, "conninfo_for", lambda conn, database: make_conninfo(conninfo_for(conn, database), user="clone_no_such_role")
+                        if database == probe else conninfo_for(conn, database))
+    try:
+        assert f"cannot audit database {probe}" in problems()
+        # So is one dropped and made again under the same name since the listing: it is not the database that was listed.
+        def remake(conn, database):
+            if database == probe:
+                drop(world.admin, probe)
+                with psycopg.connect(world.admin, autocommit=True) as admin:
+                    admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(probe)))
+                return make_conninfo(conninfo_for(conn, database), user="clone_no_such_role")
+            return conninfo_for(conn, database)
+        monkeypatch.setattr(sc, "conninfo_for", remake)
+        assert f"cannot audit database {probe}" in problems()
+    finally:
+        drop(world.admin, probe)
         drop_privilege_role(world, role)
 
 
