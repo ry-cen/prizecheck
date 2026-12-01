@@ -500,7 +500,7 @@ The script finds its home as the parent of its `bin/` directory, so keep that la
 From your workstation, in a checkout of the commit you're going to deploy (step 14), copy the host files to the `ubuntu` user's home. Use the tailnet address:
 
 ```bash
-scp compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-prod.env.example ubuntu@100.x.y.z:
+scp compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-clone-export.service deploy/host/prizecheck-clone-export.timer deploy/host/prizecheck-clone-import.service deploy/host/prizecheck-clone-import.timer deploy/host/prizecheck-clone-prune.service deploy/host/prizecheck-clone-prune.timer deploy/host/prizecheck-export-pull.sh deploy/host/prizecheck-prod.env.example ubuntu@100.x.y.z:
 ```
 
 On the instance, install them as root:
@@ -514,7 +514,8 @@ sudo install -m 0755 prizecheck-deploy.sh /opt/prizecheck-prod/bin/prizecheck-de
 ```
 
 ```bash
-sudo install -m 0644 prizecheck-catalog-refresh.service prizecheck-catalog-refresh.timer prizecheck-backup.service prizecheck-backup.timer prizecheck-prod.env.example /opt/prizecheck-prod/bin/
+sudo install -m 0644 prizecheck-catalog-refresh.service prizecheck-catalog-refresh.timer prizecheck-backup.service prizecheck-backup.timer prizecheck-clone-export.service prizecheck-clone-export.timer prizecheck-clone-import.service prizecheck-clone-import.timer prizecheck-clone-prune.service prizecheck-clone-prune.timer prizecheck-prod.env.example /opt/prizecheck-prod/bin/
+sudo install -m 0755 prizecheck-export-pull.sh /opt/prizecheck-prod/bin/
 ```
 
 Run `setup`:
@@ -526,7 +527,7 @@ sudo bash /opt/prizecheck-prod/bin/prizecheck-deploy.sh setup
 `setup` stops with an error if the env file (step 6) or a unit file is missing. Otherwise it:
 
 - creates `data/` (PostgreSQL, the public projection store, mail, card art), `state/`, `backups/`, `signup/` and `signup-active/`, with the owners the containers need. `data/art/` holds the card pictures the API fetched from TCGdex on first request (ADR 0020); it is regenerable, so `backup` leaves it out on purpose, and deploys refuse to run without it;
-- installs the two timers' units into `/etc/systemd/system/` (rewriting each service's `ExecStart` to the installed script's own path), reloads systemd and enables the catalog refresh timer and the nightly backup timer. A unit is written only when its content differs. [The daily jobs](#the-daily-jobs) describe what they run;
+- installs all ten unit files (the refresh, the backup and the three staging-clone jobs, each a service and a timer) into `/etc/systemd/system/` (rewriting each service's `ExecStart` to the installed script's own path), reloads systemd and enables exactly the timers this host's settings select: the catalog refresh and the nightly backup, plus `prizecheck-clone-export.timer` when `STAGING_EXPORT=on` and `STAGING_EXPORT_TIMER=on`; every other timer is disabled. A unit is written only when its content differs, and a directory or symlink where a unit file belongs stops `setup`. [The daily jobs](#the-daily-jobs) describe what they run;
 - removes `/etc/cron.d/prizecheck-backup` if an earlier version of this guide made it, and logs that, so the backup never runs twice;
 - ends with the readiness report, which `setup` also runs for you. Run it alone with `sudo bash /opt/prizecheck-prod/bin/prizecheck-deploy.sh readiness`.
 
@@ -580,6 +581,8 @@ Before the first release it lists only the host items. Fix every `missing` line 
 
 ### 14. Perform the first release
 
+Every release (this one included) starts with the [export fence](#exporting-a-sanitized-copy-for-dev): before it stops, backs up or migrates anything, the deploy closes the export role and cancels any export that is running. It logs "No export role; nothing to fence" until an export has run once.
+
 1. Confirm the host files match the commit you'll deploy. On the instance:
 
    ```bash
@@ -589,7 +592,7 @@ Before the first release it lists only the host items. Fix every `missing` line 
    On your workstation, in the same commit:
 
    ```bash
-   cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer | sha256sum
+   cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-clone-export.service deploy/host/prizecheck-clone-export.timer deploy/host/prizecheck-clone-import.service deploy/host/prizecheck-clone-import.timer deploy/host/prizecheck-clone-prune.service deploy/host/prizecheck-clone-prune.timer | sha256sum
    ```
 
 2. Choose the commit. It must be a `dev` commit that includes the change that introduced production. It doesn't need a dev deploy: Deploy prod builds the images when they're missing. `main` is fast-forwarded, never merged:
@@ -747,7 +750,7 @@ The count must be `0`. Caddy may well log that the upstream refused the connecti
 
 ## The daily jobs
 
-`setup` (step 12) installs two systemd timers. They exist before the first release: a run before it logs that nothing is deployed yet and exits 0.
+`setup` (step 12) installs the host's systemd units and enables the timers its settings select: the two below, and `prizecheck-clone-export.timer` only when [the export](#exporting-a-sanitized-copy-for-dev) is switched on. They exist before the first release: a run before it logs that nothing is deployed yet and exits 0.
 
 **Daily catalog refresh.** `prizecheck-catalog-refresh.timer` runs `prizecheck-deploy.sh catalog-refresh`, which imports the TCGCSV prices, then checks TCGdex for catalog changes, then runs the scanner index. Before the first release it logs "Nothing deployed yet; skipping the catalog refresh". The check records a failed check (CATALOG_RULES_INACTIVE, exit 2) until a deploy has applied both catalog rules ([ADR 0021](adr/0021-deploy-applies-newest-catalog-rules.md); step 16 finishes an unfinished rollout by hand), so it starts no pull on its own. The price import ([#355](https://github.com/ry-cen/prizecheck/issues/355)) is a step of the deployed release's script: the installed `prizecheck-deploy.sh` must be that release's copy (see "Updating the host files"), because an older script runs the check and the index only, and the daily prices would silently stop being imported.
 
@@ -813,15 +816,44 @@ Nothing is carried when the running release is owner-only, when the proof names 
 
 `SIGNUP_MODE` accepts only `owner-only` and `public`, and `public` only in production. `PRIZECHECK_SIGNUP_MODE` is computed by the script for each release; the env file may not set it.
 
+## Exporting a sanitized copy for dev
+
+Production can write a sanitized copy of its data (the policy is in `docs/planning/dev-staging-clone/design.md`) for the dev host to pull. It is off until you turn it on. The account name, the export directory's path, the addresses and the time live in your private runbook and the env file, never in this repository.
+
+**The flags**, in `prizecheck.env` (commented out and `off` in `deploy/host/prizecheck-prod.env.example`). Each flag is `on`, `off` or absent (absent means `off`); production refuses `STAGING_CLONE*` set to `on`, and `check-config` and `setup` name the key they refuse, never its value:
+
+| Key                    | Meaning                                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- |
+| `STAGING_EXPORT`       | `on` lets `clone-export` run. Needs `STAGING_EXPORT_DIR`.                                                 |
+| `STAGING_EXPORT_DIR`   | An absolute path with no `.` or `..` part, outside `PRIZECHECK_DATA_DIR`. Holds `latest.tar`.             |
+| `STAGING_EXPORT_TIMER` | `on` also runs it daily from `prizecheck-clone-export.timer`. Needs `STAGING_EXPORT=on` and the time.     |
+| `STAGING_EXPORT_AT`    | The UTC time, `HH:MM`, rendered into the timer. Changing it makes the installed timer stale: run `setup`. |
+
+**The export directory** is made by you (the runbook), not by `setup`: a real directory (not a symlink), owned by root, with no group or other write bit and no other-read bit (mode `0750` with the pull account's group, for example), outside `PRIZECHECK_DATA_DIR`. Every directory from `/` down to it must also be owned by root, writable by no group or other user (a sticky world-writable directory such as `/tmp` is refused too) and not a symlink. `setup` checks all of this before it writes anything, and `clone-export` checks it before it starts and again just before it publishes; either refuses otherwise. `clone-export` publishes `latest.tar` there as root, mode `0640`, in the directory's group. `setup` also creates `$PRIZECHECK_DATA_DIR/clone-export-tmp` (owned by the API user, mode `0700`), the export's scratch space; it is not a store, and `clone-export` empties it on every run. Free space: each of the two filesystems needs at least 4 GiB free (twice the artifact's 2 GiB cap), or the run logs "Skipping the export: less than 4 GiB free" and exits 1. That floor is a default to tune once the first runs show the real size.
+
+**What `clone-export` does.** It runs only on production, and only with `STAGING_EXPORT=on`. It takes its own lock, skips quietly while a deploy or a catalog refresh runs or before the first release, creates the `prizecheck_export` role (no login) when it is missing, refuses a role that holds any privilege beyond the release's read grants, any membership or object, or that can run any `SECURITY DEFINER` routine, and refuses any server or per-role setting of `lo_compat_privileges` (which would let any role read large objects) (PUBLIC's default execute counts; the message gives only the count and the routine names, and the privilege refusal names objects only, never values; to recover, revoke what it names, or run `DROP OWNED BY prizecheck_export` in each database and drop the role, then run again), grants it read access to exactly the tables the release's reviewed policy lists, then lets it log in with a one-off password, for this run only, and runs the export container. The server is sent only a SCRAM-SHA-256 verifier of that password (computed on the host with `python3`), never the password, so no statement, error or server log can quote it; the password itself reaches only the export container's environment. The login carries `VALID UNTIL` two hours ahead (`EXPORT_HARD_LIMIT_SECONDS` in the script), set in the same statement that allows it, so a run that dies without cleaning up still cannot log in after that. `clone-export` refuses to run with shell tracing (`set -x`, `SHELLOPTS=xtrace`) or auto-export (`set -a`, `bash -a`, `SHELLOPTS=allexport`) on; the script turns auto-export off as its first step, and the export password never enters the environment of any command but the export container's. The export holds `deploy.lock` only until its snapshot is open, then releases it, so a deploy waits at most that long. Every cleanup removes the partial file first (it makes no Docker call), then revokes the credential (no login, no password, already expired, sessions ended; up to three bounded tries), then stops containers, and empties the scratch directory last. The revoke, the stop and the session re-check share one 60-second budget (`EXPORT_CLOSE_BUDGET_SECONDS`), on success and on every other path: no call gets more time than is left, a spent budget is logged once, and the unit's `TimeoutStopSec=3min` leaves systemd's own stop deadline well beyond it. A TERM, INT or HUP during the cleanup does not cut it short: it is recorded, the cleanup finishes, and the run publishes nothing and exits 143. Sessions still there at the end, or a budget that ran out, fail the run (the message gives only a session count) and nothing is published; if the revoke cannot be confirmed, the run exits 1 and logs when the credential expires on its own. The role cannot log in again once the run ends, and the run replaces `latest.tar` only after the container exited 0 and the file passed its size and shape checks. Every other outcome leaves the old `latest.tar` as it was and removes the partial file.
+
+**Install the pull helper** with the other host files (step 12): `prizecheck-export-pull.sh`, root-owned, mode `0755`, in `/opt/prizecheck-prod/bin/`. It prints exactly one file (the path its key names) and refuses anything else; it reads no environment and no other file. The helper trusts only root (uid 0): there is no setting, flag or environment variable that adds another owner. It also refuses unless the artifact and every directory from it up to `/` belong to root, are not group- or other-writable and are not symlinks, so whoever can write one of them cannot swap the file under it. Then give the dev host's key to an unprivileged account that can read the export directory (the account and the key are in your private runbook). That account must not own or be able to write its own `authorized_keys` or the directory holding it, nor any directory on the way to the export directory: make its home and `.ssh` root-owned (mode `0755` and `0644` file) or point `AuthorizedKeysFile` at a root-owned copy, or the account could replace the forced command with its own. The line in that account's `authorized_keys`:
+
+```text
+restrict,from="<dev-host-tailnet-address>",command="/opt/prizecheck-prod/bin/prizecheck-export-pull.sh <export-dir>/latest.tar" ssh-ed25519 <public-key> <comment>
+```
+
+`restrict` turns off forwarding, a terminal and every other feature; `from=` limits the key to the dev host; `command=` ignores whatever the caller asks for. Whatever the client requests (`id`, a shell, `sftp`, a forward) it gets the artifact bytes or a refusal.
+
+**The fence.** Every deploy and rollback, on both hosts and whatever the flags say, first closes the export's door: right after the database is up (before the migration check) a deploy, and after the catalog refresh containers are stopped a rollback, set the role to no-login, no password and expired in its own committed statement, end its sessions, stop any container labelled `prizecheck.job=clone-export` and check that the role has no session left. A running export is cancelled this way, and its `latest.tar` stays as it was. The log says "No export role; nothing to fence" when the role does not exist yet, or "The export role is closed: no login, no session, no export container". If a session will not end within 10 seconds, or any query fails, the deploy stops with "the export fence failed; nothing was changed" before it stops the application, backs up, migrates or changes any state.
+
+**The timer row.** `setup` enables, and disables the rest of, the timers its host's settings select. On production: the refresh and the backup, plus `prizecheck-clone-export.timer` when `STAGING_EXPORT=on` and `STAGING_EXPORT_TIMER=on`. The dev rows are in [the dev guide](deployment-dev.md#staging-clone-timers-and-commands). After editing the flags or the time, run `setup`: it installs the changed unit and enables or disables the timers; `check-config` reports a timer that is enabled but not selected, or the reverse.
+
 ## Updating the host files
 
-`compose.deploy.yml`, `compose.prod.yml`, `prizecheck-deploy.sh` and the four systemd units (the catalog refresh and the nightly backup) run on the instance as root, so CI never ships them. A stolen deploy key can only deploy images from GHCR with the files you installed. CI sends the digest of the commit's copies, and the host refuses to deploy if its own differ:
+`compose.deploy.yml`, `compose.prod.yml`, `prizecheck-deploy.sh` and the ten systemd units (the catalog refresh, the nightly backup and the three staging-clone jobs) run on the instance as root, so CI never ships them. A stolen deploy key can only deploy images from GHCR with the files you installed. CI sends the digest of the commit's copies, and the host refuses to deploy if its own differ:
 
 ```text
 ERROR: Host deployment files differ from commit ...; reinstall compose.deploy.yml compose.prod.yml prizecheck-deploy.sh and the host units (docs/deployment-oracle.md, 'Updating the host files')
 ```
 
-When a commit changes any of these files, repeat the `scp` and `install` commands in step 12 from that commit, run `setup` (it installs a changed unit into systemd and reloads it, and does nothing else when nothing changed), then re-run the failed workflow run. The digest covers only those seven files (the digest order is the compose files, the script, the refresh service, the refresh timer, the backup service, the backup timer): `deploy/oracle/Caddyfile` isn't checked, and the deploy never touches `/etc/caddy/Caddyfile`. Reinstall and reload it yourself (step 7) when a commit changes it. The release that ships catalog rule rollout (ADR 0021, #377) changes the bundle digest: reinstall before the first deploy of it.
+When a commit changes any of these files, repeat the `scp` and `install` commands in step 12 from that commit, run `setup` (it installs a changed unit into systemd and reloads it, and does nothing else when nothing changed), then re-run the failed workflow run. A deploy and a rollback also run the export fence (see [Exporting a sanitized copy for dev](#exporting-a-sanitized-copy-for-dev)); reinstalling the host files changes nothing about it. The digest covers only those thirteen files (the digest order is the compose files, the script, then the refresh, backup, clone-export, clone-import and clone-prune units, each service before its timer). `prizecheck-export-pull.sh` is not in the digest: the deploy never runs it, and it runs without root: `deploy/oracle/Caddyfile` isn't checked, and the deploy never touches `/etc/caddy/Caddyfile`. Reinstall and reload it yourself (step 7) when a commit changes it. The release that ships catalog rule rollout (ADR 0021, #377) changes the bundle digest: reinstall before the first deploy of it.
 
 ## Viewing logs
 

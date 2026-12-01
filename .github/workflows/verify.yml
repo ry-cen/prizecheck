@@ -25,9 +25,12 @@ permissions:
 jobs:
   # The default checks, in one job: no database and no browser. A pull request needs the same npm and Python installs
   # for every step, so one job pays for them once. Each step is named for the check it runs.
+  # The cap is a hang guard. The tooling tests in the Lint step run one after another, and the host deploy script's tests
+  # (tests/tooling/test_host_deploy_script.py) take most of their time: about 12 to 14 minutes of the job once the staging
+  # clone's tests landed, where the whole job used to take about 5.
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:

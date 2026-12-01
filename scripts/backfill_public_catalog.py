@@ -15,7 +15,11 @@ resets, repairs or initializes the store itself, and it never touches Published 
 
 Exit codes: 0 rebuilt, 1 the store or database is unreachable or delivery could not finish, 3 another
 drain held the delivery lock for the whole wait (retry later; nothing is wrong).
+
+--strict also exits 1 when the run found a recovery conflict or left a target undelivered, printing only the
+counts; the host's staging clone import uses it as its final check. Without it the behaviour is unchanged.
 """
+import argparse
 import sys
 from pathlib import Path
 
@@ -25,7 +29,10 @@ from app.games.pokemon.catalog.public_catalog import RebuildBusy, backfill  # no
 from app.public_projection import ProjectionUnavailable  # noqa: E402
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description='Rebuild the public catalog records from PostgreSQL.')
+    parser.add_argument('--strict', action='store_true', help='exit 1 when any recovery conflict or undelivered target remains')
+    args = parser.parse_args(argv)
     try:
         result = backfill()
     except RebuildBusy:
@@ -37,6 +44,9 @@ def main():
         return 1
     print(f'Public catalog records rebuilt: {result.written} written, {result.unchanged} unchanged, '
           f'{result.conflicts} recovery conflicts, highest stored revision {result.store_max}')
+    if args.strict and (result.conflicts or result.pending):
+        print(f'Strict: {result.conflicts} recovery conflicts and {result.pending} undelivered targets remain.', file=sys.stderr)
+        return 1
     return 0
 
 
