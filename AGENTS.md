@@ -6,7 +6,17 @@ Use `dev` as the integration branch. Update `main` from `dev` when the user auth
 
 Show collectors only what helps them decide or act. Leave data-source and provenance names (TCGdex, TCGplayer, marketplace IDs), fetch and check times, cache or refresh state, internal reasons and record IDs out of the UI, even when the API returns them. Owner and admin review screens are exempt, and so are legally required credits such as the Published Deck page's not-endorsed notice. If you aren't sure something belongs, leave it out and ask.
 
-## Agent skills
+## Agent workflow
+
+Nontrivial work, meaning anything beyond a typo, a one-line change or a small doc tweak, starts with `/pstack:poteto-mode` and follows the playbook it picks. The project pins pstack; setup, the skill mapping and what is left out are in [docs/agents/pstack.md](docs/agents/pstack.md). Prizecheck's rules override pstack's:
+
+- The owner types `/pstack:poteto-mode`; pstack's skills cannot be loaded with the Skill tool. An agent without it (a T3 Code delegate, a headless run, a subagent) reads `~/.claude/plugins/cache/prizecheck-pstack/pstack/<version>/skills/poteto-mode/SKILL.md` and `docs/harness/claude-code.md` in that plugin folder once per session and follows them with these overrides. If they are not installed, see Setup in [docs/agents/pstack.md](docs/agents/pstack.md). Codex and other agents without pstack follow CLAUDE.md and these overrides.
+- The owner approves every commit, push, pull request, merge, deploy, workflow run and ticket state change. No pstack principle or autonomy rule overrides that.
+- Do not use the Shipping, Babysit, Autopilot-full, Autopilot-stack or Autonomous run playbooks, or worktree cleanup's forced removal.
+- Opening a PR stops at a local branch with commits made per CLAUDE.md and a drafted pull request body for the owner.
+- In a poteto-mode run, poteto-mode chooses its subagents, models and review panels, and that choice overrides the owner's personal implementer, reviewer and advisor routing (owner decision, 2026-11-30). Outside poteto-mode runs that routing is unchanged. Agents do not run `setup-pstack`; it writes per-user config and is the owner's call. A kickoff that includes pstack's `worker.md` overrides it in so many words: no push or pull request, commits and PR body per CLAUDE.md steps 4 and 5, and the full owner-approval list above stands over worker.md's no-questions and stop rules, so the agent reports back instead of acting (wording in Kickoffs, [docs/agents/pstack.md](docs/agents/pstack.md)).
+- Prove behaviour with `/verify-prizecheck`; acceptance follows [docs/agents/verification.md](docs/agents/verification.md).
+- Use `CONTEXT.md` terms and name ADR conflicts per [docs/agents/domain.md](docs/agents/domain.md). Tickets follow [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) and [docs/agents/triage-labels.md](docs/agents/triage-labels.md).
 
 ### Issue tracker
 
@@ -22,4 +32,4 @@ This is a single-context repository using root `CONTEXT.md` and system-wide ADRs
 
 ### Verification
 
-For checks, browser failures, or harness changes, read `docs/agents/verification.md`.
+For checks, browser failures, or harness changes, read `docs/agents/verification.md`. `/verify-prizecheck` (`.claude/skills/verify-prizecheck/`) is the short path for driving a web or API flow through it.
