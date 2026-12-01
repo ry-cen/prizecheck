@@ -21,7 +21,7 @@ x-app-hardening: &app-hardening
     - ALL
 
 x-api-environment: &api-environment
-  DATABASE_URL: postgresql://prizecheck:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/prizecheck
+  DATABASE_URL: postgresql://prizecheck:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${PRIZECHECK_DB:-prizecheck}
   INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:?INTERNAL_AUTH_SECRET is required}
   PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN is required}
   PUBLIC_PROJECTION_ADAPTER: filesystem
@@ -68,7 +68,7 @@ services:
     init: true
     environment: *api-environment
     volumes:
-      - ${PRIZECHECK_DATA_DIR}/public:/var/lib/prizecheck/public
+      - ${PRIZECHECK_DATA_DIR}/${PRIZECHECK_PUBLIC_DIR:-public}:/var/lib/prizecheck/public
       - ${PRIZECHECK_DATA_DIR}/art:/var/lib/prizecheck/art
     networks: [backend, egress]
     depends_on:
@@ -92,7 +92,7 @@ services:
     read_only: true
     tmpfs: [/tmp]
     environment:
-      DATABASE_URL: postgresql://prizecheck:${POSTGRES_PASSWORD}@db:5432/prizecheck
+      DATABASE_URL: postgresql://prizecheck:${POSTGRES_PASSWORD}@db:5432/${PRIZECHECK_DB:-prizecheck}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET}
       OWNER_EMAIL: ${OWNER_EMAIL:?OWNER_EMAIL is required}
@@ -182,7 +182,7 @@ services:
       PRICE_IMPORT_CONTACT: ${PRICE_IMPORT_CONTACT:-${OWNER_EMAIL}}
     volumes:
       - ${PRIZECHECK_DATA_DIR}/art:/var/lib/prizecheck/art
-      - ${PRIZECHECK_DATA_DIR}/public:/var/lib/prizecheck/public
+      - ${PRIZECHECK_DATA_DIR}/${PRIZECHECK_PUBLIC_DIR:-public}:/var/lib/prizecheck/public
     networks: [backend, egress]
     depends_on:
       db:
@@ -204,13 +204,72 @@ services:
     read_only: true
     tmpfs: [/tmp]
     environment:
-      DATABASE_URL: postgresql://prizecheck:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/prizecheck
+      DATABASE_URL: postgresql://prizecheck:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${PRIZECHECK_DB:-prizecheck}
       SCANNER_INDEX_CONTACT: ${SCANNER_INDEX_CONTACT:-${OWNER_EMAIL}}
     networks: [backend, egress]
     depends_on:
       db:
         condition: service_healthy
     logging: *logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # Production only, run by `prizecheck-deploy.sh clone-export` (docs/deployment-oracle.md). Read-only; the database network
+  # only; no store, art or mail mount and no auth secret; nothing it prints reaches a container log.
+  clone-export:
+    image: ${PRIZECHECK_REGISTRY:-ghcr.io/ry-cen}/prizecheck-api:${PRIZECHECK_IMAGE_TAG}
+    profiles: [export]
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    entrypoint: ["python"]
+    command: ["/app/scripts/staging_clone.py", "export"]
+    labels:
+      prizecheck.job: clone-export
+    environment:
+      DATABASE_URL: postgresql://prizecheck_export:${PRIZECHECK_EXPORT_PASSWORD:-}@db:5432/prizecheck
+      RELEASE_COMMIT: ${PRIZECHECK_IMAGE_TAG:-}
+      TMPDIR: /var/tmp/clone-export
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ${PRIZECHECK_DATA_DIR}/clone-export-tmp:/var/tmp/clone-export
+    networks: [backend]
+    logging:
+      driver: none
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # Dev only, run by `prizecheck-deploy.sh clone-import` (docs/deployment-dev.md). It connects as the import role to one candidate
+  # database and writes the candidate's own store; the artifact it reads is mounted read-only. Database network only (no fetch
+  # happens in it); nothing it prints reaches a container log (the script keeps it in a root-only file).
+  clone-import:
+    image: ${PRIZECHECK_REGISTRY:-ghcr.io/ry-cen}/prizecheck-api:${PRIZECHECK_IMAGE_TAG}
+    profiles: [import]
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    entrypoint: ["python"]
+    command: ["--version"]
+    labels:
+      prizecheck.job: clone-import
+    environment:
+      <<: *api-environment
+      DATABASE_URL: postgresql://prizecheck_import:${PRIZECHECK_IMPORT_PASSWORD:-}@db:5432/${PRIZECHECK_DB:-prizecheck}
+      # The fixup step names the owner's account from this.
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      STAGING_CLONE_PREFLIGHT: import
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ${PRIZECHECK_DATA_DIR}/art:/var/lib/prizecheck/art
+      - ${PRIZECHECK_DATA_DIR}/${PRIZECHECK_PUBLIC_DIR:-public}:/var/lib/prizecheck/public
+      - ${PRIZECHECK_DATA_DIR}/clone-import-tmp:/var/tmp/clone-import:ro
+    networks: [backend]
+    logging:
+      driver: none
     security_opt:
       - no-new-privileges:true
     cap_drop:
