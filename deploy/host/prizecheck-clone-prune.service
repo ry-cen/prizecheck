@@ -1,0 +1,17 @@
+[Unit]
+Description=PrizeCheck prune of old dev clone datasets (dev only)
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# Runs as root with a bash invocation, as the nightly backup does (prizecheck-backup.service).
+User=root
+Environment=HOME=/root
+ExecStart=/bin/bash /opt/prizecheck-prod/bin/prizecheck-deploy.sh clone-prune
+# Output goes to the journal: journalctl -u prizecheck-clone-prune
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=10min
+# Stopping the unit ends the script, whose cleanup stops the job's container and closes what it opened.
+KillMode=control-group

@@ -528,6 +528,7 @@ def main(argv=None):
             workers = [database_url(args.admin_url, database) for database in names if database.startswith(name+'_gw')]
             env = dict(inherited_environment(),
               DATABASE_URL=database_url(args.admin_url, name), RECOVERY_TEST_DATABASE_URL=args.admin_url,
+              PRIZECHECK_REQUIRE_TEST_DATABASE='1',
               API_PORT=str(api), AUTH_PORT=str(auth), WEB_PORT=str(web),
               API_ORIGIN=f'http://127.0.0.1:{api}', TEST_ORIGIN=f'http://localhost:{web}',
               TEST_SIGNUP_PORT=str(signup), TEST_SECONDARY_AUTH_PORT=str(secondary), TEST_UNAVAILABLE_AUTH_PORT=str(unavailable),

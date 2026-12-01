@@ -1,0 +1,19 @@
+[Unit]
+Description=PrizeCheck export of a sanitized copy of production data for the dev host (production only)
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# Runs as root with a bash invocation, as the nightly backup does (prizecheck-backup.service).
+User=root
+Environment=HOME=/root
+ExecStart=/bin/bash /opt/prizecheck-prod/bin/prizecheck-deploy.sh clone-export
+# Output goes to the journal: journalctl -u prizecheck-clone-export
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=20min
+# systemd's stop signal reaches the script's cleanup, which has one 60 s budget to close the export: this leaves it more than that.
+TimeoutStopSec=3min
+# Stopping the unit ends the script, whose cleanup stops the job's container and closes what it opened.
+KillMode=control-group

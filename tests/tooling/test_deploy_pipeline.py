@@ -5,8 +5,12 @@ up the client-IP chain (compose.prod.yml, deploy/docker/nginx.conf, deploy/oracl
 no YAML library is available to the tooling tests."""
 import ipaddress
 import json
+import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,6 +54,16 @@ def one(pattern, text):
     found = re.findall(pattern, text)
     assert len(found) == 1, (pattern, found)
     return found[0]
+
+
+DB_SUBSTITUTION = '/${PRIZECHECK_DB:-prizecheck}'
+STORE_SUBSTITUTION = '/${PRIZECHECK_PUBLIC_DIR:-public}:'
+
+
+def without_dataset_substitutions(text):
+    """compose.deploy.yml as it was before the dataset pointer: the two substitutions undone."""
+    return text.replace(DB_SUBSTITUTION, '/prizecheck').replace(STORE_SUBSTITUTION, '/public:')
+
 
 
 class DeployPipelineTest(unittest.TestCase):
@@ -275,19 +289,134 @@ class DeployPipelineTest(unittest.TestCase):
         self.assertIn('## Moving dev to a new host', guide)
         self.assertIn('tar --numeric-owner', guide)
 
-    def test_digest_file_lists_match_the_host_script(self):
-        units = ('deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer '
-                 'deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer')
-        self.assertIn(f'cat compose.deploy.yml deploy/host/prizecheck-deploy.sh {units} | sha256sum', DEV)
-        self.assertIn(f'cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh {units} | sha256sum', PROD)
-        # The host script concatenates in the same order, and the guides quote the same recipe.
-        self.assertIn('HOST_UNITS=("$REFRESH_SERVICE" "$REFRESH_TIMER" "$BACKUP_SERVICE" "$BACKUP_TIMER")', SCRIPT)
+    def host_units(self):
+        """HOST_UNITS from the script, in order: the unit variable names resolved to their file names."""
+        names = dict(re.findall(r'(?m)^([A-Z_]+_(?:SERVICE|TIMER))=(\S+)$', SCRIPT))
+        body = re.search(r'(?s)^HOST_UNITS=\((.*?)\)$', SCRIPT, re.M).group(1)
+        return [names[variable] for variable in re.findall(r'"\$([A-Z_]+)"', body)]
+
+    def test_digest_lists_follow_host_units(self):
+        units = self.host_units()
+        self.assertEqual(len(units), 10)
+        self.assertEqual(units, [f'prizecheck-{job}.{kind}' for job in ('catalog-refresh', 'backup', 'clone-export', 'clone-import', 'clone-prune')
+                                 for kind in ('service', 'timer')])
+        paths = [f'deploy/host/{unit}' for unit in units]
+        recipe = ' '.join(paths)
+        # Both workflows' digest lines.
+        self.assertIn(f'cat compose.deploy.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', DEV)
+        self.assertIn(f'cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', PROD)
+        # The host script concatenates in the same order.
         self.assertIn('cat "${COMPOSE_FILES[@]}" "$SCRIPT_PATH" "${files[@]}" | sha256sum', SCRIPT)
-        self.assertIn(f'cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh {units} | sha256sum',
-                      (ROOT / 'docs/deployment-oracle.md').read_text())
-        self.assertIn(f'cat compose.deploy.yml deploy/host/prizecheck-deploy.sh {units} | sha256sum',
-                      (ROOT / 'docs/deployment-dev.md').read_text())
         self.assertIn('"$PRIZECHECK_HOME/compose.prod.yml"', SCRIPT)
+        oracle = (ROOT / 'docs/deployment-oracle.md').read_text()
+        dev = (ROOT / 'docs/deployment-dev.md').read_text()
+        self.assertIn(f'cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', oracle)
+        self.assertIn(f'cat compose.deploy.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', dev)
+        # The guides' scp and install lists name the same units in the same order (and the pull helper, which is not digested).
+        for guide in (oracle, dev):
+            scp = next(line for line in guide.splitlines() if line.startswith('scp ') and 'prizecheck-deploy.sh' in line)
+            self.assertEqual(re.findall(r'deploy/host/(prizecheck-[a-z-]+\.(?:service|timer))', scp), units)
+        self.assertIn('deploy/host/prizecheck-export-pull.sh', oracle)
+        install = next(line for line in oracle.splitlines() if line.startswith('sudo install -m 0644 prizecheck-catalog-refresh.service'))
+        self.assertEqual(re.findall(r'(prizecheck-[a-z-]+\.(?:service|timer))', install), units)
+        self.assertNotIn('prizecheck-export-pull.sh', recipe)
+
+    @staticmethod
+    def service_block(name):
+        """The lines of one service of compose.deploy.yml, parsed as a small YAML subset (maps, lists, inline lists, scalars)."""
+        start = COMPOSE_DEV.index(f'\n  {name}:\n') + 1
+        end = re.search(r'(?m)^\S', COMPOSE_DEV[start:]).start() + start if re.search(r'(?m)^\S', COMPOSE_DEV[start:]) else len(COMPOSE_DEV)
+        lines = [line for line in COMPOSE_DEV[start:end].splitlines() if line.strip() and not line.strip().startswith('#')][1:]
+
+        def value(text):
+            text = text.strip()
+            if text.startswith('['):
+                return [part.strip().strip('"') for part in text[1:-1].split(',') if part.strip()]
+            return text.strip('"')
+
+        def parse(i, indent):
+            result = None
+            while i < len(lines):
+                line = lines[i]
+                depth = len(line) - len(line.lstrip())
+                if depth < indent:
+                    break
+                text = line.strip()
+                if text.startswith('- '):
+                    result = [] if result is None else result
+                    result.append(value(text[2:]))
+                    i += 1
+                    continue
+                key, _, rest = text.partition(':')
+                result = {} if result is None else result
+                if rest.strip():
+                    result[key] = value(rest)
+                    i += 1
+                else:
+                    result[key], i = parse(i + 1, depth + 1)
+            return result, i
+        return parse(0, 4)[0]
+
+    def test_clone_export_service_is_isolated(self):
+        service = self.service_block('clone-export')
+        self.assertEqual(service, {
+            'image': '${PRIZECHECK_REGISTRY:-ghcr.io/ry-cen}/prizecheck-api:${PRIZECHECK_IMAGE_TAG}', 'profiles': ['export'], 'init': 'true',
+            'read_only': 'true', 'tmpfs': ['/tmp'], 'entrypoint': ['python'], 'command': ['/app/scripts/staging_clone.py', 'export'],
+            'labels': {'prizecheck.job': 'clone-export'},
+            'environment': {'DATABASE_URL': 'postgresql://prizecheck_export:${PRIZECHECK_EXPORT_PASSWORD:-}@db:5432/prizecheck',
+                            'RELEASE_COMMIT': '${PRIZECHECK_IMAGE_TAG:-}', 'TMPDIR': '/var/tmp/clone-export', 'PYTHONDONTWRITEBYTECODE': '1'},
+            'volumes': ['${PRIZECHECK_DATA_DIR}/clone-export-tmp:/var/tmp/clone-export'], 'networks': ['backend'],
+            'logging': {'driver': 'none'}, 'security_opt': ['no-new-privileges:true'], 'cap_drop': ['ALL']})
+        # No other service is in the export profile or discards its logs, and nothing else mounts the scratch directory.
+        self.assertEqual(re.findall(r'(?m)^\s+profiles: \[export\]$', COMPOSE_DEV).__len__(), 1)
+        self.assertEqual(COMPOSE_DEV.count('driver: none'), 2)   # the export and the import services
+        self.assertEqual(COMPOSE_DEV.count('clone-export-tmp'), 1)
+        self.assertEqual(COMPOSE_DEV.count('PRIZECHECK_EXPORT_PASSWORD'), 1)
+
+    def test_clone_import_service_is_isolated(self):
+        service = self.service_block('clone-import')
+        self.assertEqual(service, {
+            'image': '${PRIZECHECK_REGISTRY:-ghcr.io/ry-cen}/prizecheck-api:${PRIZECHECK_IMAGE_TAG}', 'profiles': ['import'], 'init': 'true',
+            'read_only': 'true', 'tmpfs': ['/tmp'], 'entrypoint': ['python'], 'command': ['--version'],
+            'labels': {'prizecheck.job': 'clone-import'},
+            'environment': {'<<': '*api-environment',
+                            'DATABASE_URL': 'postgresql://prizecheck_import:${PRIZECHECK_IMPORT_PASSWORD:-}@db:5432/${PRIZECHECK_DB:-prizecheck}',
+                            'OWNER_EMAIL': '${OWNER_EMAIL:-}', 'STAGING_CLONE_PREFLIGHT': 'import', 'PYTHONDONTWRITEBYTECODE': '1'},
+            'volumes': ['${PRIZECHECK_DATA_DIR}/art:/var/lib/prizecheck/art',
+                        '${PRIZECHECK_DATA_DIR}/${PRIZECHECK_PUBLIC_DIR:-public}:/var/lib/prizecheck/public',
+                        '${PRIZECHECK_DATA_DIR}/clone-import-tmp:/var/tmp/clone-import:ro'],
+            'networks': ['backend'], 'logging': {'driver': 'none'}, 'security_opt': ['no-new-privileges:true'], 'cap_drop': ['ALL']})
+        self.assertEqual(len(re.findall(r'(?m)^\s+profiles: \[import\]$', COMPOSE_DEV)), 1)
+        self.assertEqual(COMPOSE_DEV.count('clone-import-tmp'), 1)
+        self.assertEqual(COMPOSE_DEV.count('PRIZECHECK_IMPORT_PASSWORD'), 1)
+        self.assertNotIn('ports:', COMPOSE_DEV[COMPOSE_DEV.index('\n  clone-import:\n'):COMPOSE_DEV.index('\nnetworks:\n')])
+
+    def test_dev_deploy_timeout_covers_the_lock_wait(self):
+        # The host script waits up to 420 s for a dataset switch, so the job's cap must exceed the old 30 minutes.
+        job = DEV[DEV.index('\n  deploy:\n'):]
+        job = job[:job.index('\n  rollback:\n')] if '\n  rollback:\n' in job else job
+        self.assertGreaterEqual(int(one(r'(?m)^    timeout-minutes: (\d+)$', job)), 35)
+
+    def test_the_new_units(self):
+        prefix = 'ExecStart=/bin/bash /opt/prizecheck-prod/bin/prizecheck-deploy.sh '
+        for job, timeout in (('export', '20min'), ('import', '4h'), ('prune', '10min')):
+            service = (ROOT / f'deploy/host/prizecheck-clone-{job}.service').read_text()
+            self.assertIn(f'{prefix}clone-{job}\n', service)
+            for line in ('Wants=docker.service', 'After=docker.service', 'Type=oneshot', 'User=root', 'Environment=HOME=/root',
+                         'StandardOutput=journal', 'StandardError=journal', 'KillMode=control-group', f'TimeoutStartSec={timeout}'):
+                self.assertIn(line + '\n', service, (job, line))
+            timer = (ROOT / f'deploy/host/prizecheck-clone-{job}.timer').read_text()
+            self.assertIn('Persistent=true\n', timer)
+            self.assertIn('WantedBy=timers.target\n', timer)
+            self.assertNotRegex(timer, r'(?m)^(OnBootSec|OnStartupSec|OnActiveSec)=')
+            calendar = one(r'(?m)^OnCalendar=(.*)$', timer)
+            if job == 'prune':
+                self.assertEqual(calendar, 'daily')
+                self.assertIn('RandomizedDelaySec=1h\n', timer)
+            else:
+                token = '@STAGING_EXPORT_AT@' if job == 'export' else '@STAGING_CLONE_AT@'
+                self.assertEqual(calendar, f'*-*-* {token}:00 UTC')
+                self.assertNotRegex(timer, r'\d\d:\d\d')
 
     def test_the_prod_edge_addresses_agree(self):
         compose = uncommented(COMPOSE_PROD)
@@ -311,6 +440,203 @@ class DeployPipelineTest(unittest.TestCase):
             self.assertIn(kept, COMPOSE_DEV)
         self.assertNotIn('ipam', COMPOSE_DEV)
 
+    def test_the_only_compose_changes_for_the_dataset_pointer_are_two_substitutions(self):
+        # Four connection strings name the database (the import service's is the fourth); the api, tools and import services mount
+        # the public store directory.
+        self.assertEqual(COMPOSE_DEV.count(DB_SUBSTITUTION), 4)
+        self.assertEqual(COMPOSE_DEV.count(STORE_SUBSTITUTION), 3)
+        old = without_dataset_substitutions(COMPOSE_DEV)
+        self.assertNotIn('PRIZECHECK_DB', old)
+        self.assertNotIn('PRIZECHECK_PUBLIC_DIR', old)
+        # The clone-export service's own string keeps the literal name: it always reads the production database.
+        self.assertEqual(len(re.findall(r'(?m)@db:5432/prizecheck$', old)), 5)
+        self.assertEqual(old.count('${PRIZECHECK_DATA_DIR}/public:/var/lib/prizecheck/public'), 3)
+        # The database service's own name, its health check and the in-container directory stay as they were.
+        self.assertIn('POSTGRES_DB: prizecheck\n', COMPOSE_DEV)
+        self.assertIn('pg_isready -h 127.0.0.1 -U prizecheck -d prizecheck"', COMPOSE_DEV)
+        self.assertEqual(COMPOSE_DEV.count('PUBLIC_PROJECTION_DIR: /var/lib/prizecheck/public'), 1)
+        # Against the slice-2 commit's file: the only addition since is the clone-export service block.
+        if shutil.which('git'):
+            base = subprocess.run(['git', 'show', '51843da9:compose.deploy.yml'], cwd=ROOT, capture_output=True, text=True)
+            if base.returncode == 0:
+                start = COMPOSE_DEV.index('  # Production only, run by `prizecheck-deploy.sh clone-export`')
+                end = COMPOSE_DEV.index('networks:\n  # PostgreSQL and the API')
+                self.assertEqual(COMPOSE_DEV[:start] + COMPOSE_DEV[end:], base.stdout)
+
+    def real_compose(self):
+        """The command for a real Compose: the plugin, or the standalone binary. Skips only where neither it nor docker exists;
+        docker without Compose is a failure."""
+        if shutil.which('docker') and subprocess.run(['docker', 'compose', 'version'], capture_output=True).returncode == 0:
+            return ['docker', 'compose']
+        if shutil.which('docker-compose'):
+            return ['docker-compose']
+        if shutil.which('docker'):
+            self.fail('docker is installed but has no Compose (the plugin or docker-compose): the render comparison cannot run')
+        self.skipTest('needs Compose (docker compose or docker-compose)')
+
+    def test_docker_renders_the_same_production_and_dev_model_as_before(self):
+        compose = self.real_compose()
+        env_text = ('PRIZECHECK_DATA_DIR=/srv/prizecheck-test\nPOSTGRES_PASSWORD=' + 'a1b2c3d4e5' * 4 + '\nBETTER_AUTH_SECRET=' + 'f6e5d4c3b2' * 4
+                    + '\nINTERNAL_AUTH_SECRET=' + 'f6e5d4c3b2' * 4 + '\nOWNER_EMAIL=o@example.com\nPUBLIC_ORIGIN=https://prizecheck.example.com\n'
+                    'PRIZECHECK_PROJECT=prizecheck-prod\nMAIL_MODE=http\nPRIZECHECK_WEB_BIND=127.0.0.1\n')
+        # The baseline is the compose file at the slice-2 commit. This slice adds exactly the clone-export service (profile export),
+        # so the file without that block must equal it, and the --profile tools model of the new file must equal the old one.
+        service_start = COMPOSE_DEV.index('  # Production only, run by `prizecheck-deploy.sh clone-export`')
+        service_end = COMPOSE_DEV.index('networks:\n  # PostgreSQL and the API')
+        without_export = COMPOSE_DEV[:service_start] + COMPOSE_DEV[service_end:]
+        shown = subprocess.run(['git', 'show', '51843da9:compose.deploy.yml'], cwd=ROOT, capture_output=True, text=True) if shutil.which('git') else None
+        if shown is not None and shown.returncode == 0:
+            self.assertEqual(shown.stdout, without_export)
+            baseline = shown.stdout
+        else:
+            baseline = without_export
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch = Path(scratch)
+            project = scratch / 'project'
+            project.mkdir()
+            (project / 'prizecheck.env').write_text(env_text)
+            (scratch / 'old.yml').write_text(baseline)
+            (scratch / 'new.yml').write_text(COMPOSE_DEV)
+            (scratch / 'prod.yml').write_text(COMPOSE_PROD)
+            clean = {key: value for key, value in os.environ.items() if not key.startswith(('PRIZECHECK_', 'COMPOSE_', 'MAIL_'))}
+
+            def render(*files, **extra):
+                command = [*compose, '--project-directory', str(project), '--env-file', str(project / 'prizecheck.env'), '--profile', 'tools']
+                for file in files:
+                    command += ['-f', str(scratch / file)]
+                result = subprocess.run([*command, 'config', '--format', 'json'], capture_output=True, text=True, timeout=120,
+                                        env={**clean, 'PRIZECHECK_IMAGE_TAG': 'ab' * 20, 'PRIZECHECK_SIGNUP_MODE': 'owner-only', **extra})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                model = json.loads(result.stdout)
+                # The tools profile is active: the services that name the database and the store are all there.
+                for service in ('api', 'auth', 'web', 'db', 'tools', 'scanner-index'):
+                    self.assertIn(service, model['services'], (files, sorted(model['services'])))
+                return model
+
+            for old_files, new_files in ((('old.yml', 'prod.yml'), ('new.yml', 'prod.yml')), (('old.yml',), ('new.yml',))):
+                old = render(*old_files)
+                # Unset (the defaults), or set to the base pair as the host script does: the same model.
+                self.assertEqual(render(*new_files), old, new_files)
+                self.assertEqual(render(*new_files, PRIZECHECK_DB='prizecheck', PRIZECHECK_PUBLIC_DIR='public'), old, new_files)
+            # The script's rendered-model check reads these fields, so a real Compose must print each one.
+            real = render('new.yml')
+            for service in ('api', 'auth'):
+                self.assertTrue(real['services'][service]['environment']['DATABASE_URL'].endswith('@db:5432/prizecheck'), service)
+            targets = {(service, volume['target']): volume['source'] for service, spec in real['services'].items()
+                       for volume in spec.get('volumes', []) if volume.get('type') == 'bind'}
+            for key, source in ((('api', '/var/lib/prizecheck/public'), 'public'), (('api', '/var/lib/prizecheck/art'), 'art'),
+                                (('auth', '/var/lib/prizecheck/mail'), 'mail'), (('db', '/var/lib/postgresql/data'), 'postgres')):
+                self.assertEqual(targets[key], '/srv/prizecheck-test/' + source, key)
+            self.assertTrue(all(port.get('host_ip') == '127.0.0.1' for port in real['services']['web']['ports']))
+            self.assertEqual(real['services']['auth']['environment']['MAIL_MODE'], 'http')
+            # A project name given after the subcommand is either rejected by this Compose or wins over the one given before it; it
+            # is never ignored. Other versions may take the second path, which is why a clone refuses forwarded Compose arguments altogether.
+            command = [*compose, '--project-directory', str(project), '--env-file', str(project / 'prizecheck.env'), '--project-name',
+                       'prizecheck-dev', '-f', str(scratch / 'new.yml'), '--profile', 'tools', 'config', '--project-name', 'late-name', '--format', 'json']
+            late = subprocess.run(command, capture_output=True, text=True, timeout=120,
+                                  env={**clean, 'PRIZECHECK_IMAGE_TAG': 'ab' * 20, 'PRIZECHECK_SIGNUP_MODE': 'owner-only'})
+            if late.returncode == 0:
+                self.assertEqual(json.loads(late.stdout)['name'], 'late-name')
+            else:
+                self.assertIn('unknown flag', late.stderr)
+            # The import profile: the one service, with the isolation the host script's model check reads.
+            command = [*compose, '--project-directory', str(project), '--env-file', str(project / 'prizecheck.env'), '--project-name',
+                       'prizecheck-dev', '-f', str(scratch / 'new.yml'), '--profile', 'import', 'config', '--format', 'json']
+            imported = subprocess.run(command, capture_output=True, text=True, timeout=120,
+                                      env={**clean, 'PRIZECHECK_IMAGE_TAG': 'ab' * 20, 'PRIZECHECK_SIGNUP_MODE': 'owner-only',
+                                           'PRIZECHECK_DB': 'prizecheck_c20260101t000000', 'PRIZECHECK_PUBLIC_DIR': 'public_c20260101t000000'})
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            service = json.loads(imported.stdout)['services']['clone-import']
+            self.assertTrue(service['environment']['DATABASE_URL'].startswith('postgresql://prizecheck_import:@db:5432/prizecheck_c2026'))
+            self.assertEqual(service['entrypoint'], ['python'])
+            self.assertTrue(service['read_only'])
+            self.assertEqual(sorted(service['networks']), ['backend'])
+            self.assertEqual(service['logging']['driver'], 'none')
+            self.assertEqual(service['cap_drop'], ['ALL'])
+            self.assertNotIn('ports', service)
+            mounts = {v['target']: (v['source'], v.get('read_only', False)) for v in service['volumes']}
+            self.assertEqual(mounts['/var/lib/prizecheck/public'][0], '/srv/prizecheck-test/public_c20260101t000000')
+            self.assertEqual(mounts['/var/tmp/clone-import'], ('/srv/prizecheck-test/clone-import-tmp', True))
+            self.assertNotIn('clone-import', render('new.yml')['services'])
+            # And the variables reach exactly the services that name a database or a store.
+            clone = render('new.yml', PRIZECHECK_DB='prizecheck_c20260101t000000', PRIZECHECK_PUBLIC_DIR='public_c20260101t000000')
+            base = render('new.yml')
+            for service in ('api', 'auth', 'scanner-index'):
+                url = clone['services'][service]['environment']['DATABASE_URL']
+                self.assertTrue(url.endswith('@db:5432/prizecheck_c20260101t000000'), (service, url))
+                self.assertTrue(base['services'][service]['environment']['DATABASE_URL'].endswith('@db:5432/prizecheck'), service)
+            for service in ('api', 'tools'):
+                sources = [volume['source'] for volume in clone['services'][service]['volumes'] if volume['target'] == '/var/lib/prizecheck/public']
+                self.assertEqual(sources, ['/srv/prizecheck-test/public_c20260101t000000'], service)
+                base_sources = [volume['source'] for volume in base['services'][service]['volumes'] if volume['target'] == '/var/lib/prizecheck/public']
+                self.assertEqual(base_sources, ['/srv/prizecheck-test/public'], service)
+
+    def test_the_dollar_rule_matches_what_a_real_compose_interpolates(self):
+        compose = self.real_compose()
+        # (value as written in the env file, whether the host script refuses it). Compose prints a literal `$` as `$$`.
+        cases = (('synthetic$5example', False), ('synthetic-example$', False), ('a$-b', False), ('a$.b', False), ('a$ b', False),
+                 ('a$:b', False), ('a$$b', False), ('"a$5b"', False), ('"a$-b"', False), ('a$x', True), ('a$_x', True),
+                 ('a${x}', True), ('"a$x"', True), ('a$$$b', True), ("'a$x'", False), ('a$\u212Asuffix', True),
+                 ('a$\u017Fsuffix', True), ('a$\u00e9b', True), ('a$\u00a3b', True))
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch = Path(scratch)
+            (scratch / 'd.yml').write_text('services:\n  a:\n    image: x\n    environment:\n      V: ${V-UNSET}\n')
+            for value, refused in cases:
+                (scratch / 'e.env').write_text(f'V={value}\n')
+                result = subprocess.run([*compose, '--env-file', str(scratch / 'e.env'), '-f', str(scratch / 'd.yml'), 'config', '--format', 'json'],
+                                        capture_output=True, text=True, timeout=60, env={k: v for k, v in os.environ.items() if k != 'V'})
+                self.assertEqual(result.returncode, 0, (value, result.stderr))
+                rendered = json.loads(result.stdout)['services']['a']['environment']['V']
+                inner = value[1:-1] if value[0] in '"\'' else value
+                literal = inner if value[0] == "'" else inner.replace('$$', '$')
+                interpolated = rendered != literal.replace('$', '$$')
+                if interpolated:
+                    self.assertTrue(refused, (value, rendered))  # the rule never lets a real reference through
+                else:
+                    # The script may refuse more than Compose reads: any $ before a non-ASCII byte is refused as a precaution.
+                    self.assertTrue(not refused or any(ord(c) > 127 for c in value), (value, rendered))
+
+    def test_the_host_script_orders_its_locks_and_admits_the_dataset_commands(self):
+        def body(start, end):
+            return SCRIPT[SCRIPT.index(start):SCRIPT.index(end)]
+
+        # deploy.lock (take_lock) comes before dataset.lock in every command that takes both.
+        for start, end in (('cmd_deploy() {', 'restore_rules() {'), ('cmd_rollback() {', 'cmd_status() {'),
+                           ('cmd_backup() {', 'cmd_init_store() {'), ('cmd_init_store() {', 'cmd_sign_in_code() {'),
+                           ('cmd_signup_apply() {', 'cmd_tool() {'), ('cmd_clone_recover() {', 'usage() {'), ('cmd_db_restore() {', 'cmd_clone_recover() {')):
+            text = body(start, end)
+            self.assertLess(text.index('take_lock'), min(text.index(name) for name in ('take_dataset_after_deploy_lock', 'dataset_lock_exclusive') if name in text), start)
+        self.assertIn('admit\n', body('cmd_tool() {', 'cmd_catalog_refresh() {'))
+        compose = body('cmd_compose() {', 'cmd_clone_recover() {')
+        self.assertIn('ps|logs|config|images|top|version) bind_dataset_problem || die', compose)
+        self.assertLess(compose.index('admit'), compose.index('resolve_signup_mode'))
+        # `compose` is admitted on its first word only; a clone refuses it after admission and before anything reaches Docker.
+        self.assertIn('is not available while dataset', compose)
+        self.assertLess(compose.index('*)\n      admit'), compose.index('is not available while dataset'))
+        self.assertLess(compose.index('is not available while dataset'), compose.index('compose "$@"'))
+        self.assertNotIn('compose_passthrough_problem', SCRIPT)
+        self.assertIn('flock -x -w "$DATASET_EXCLUSIVE_WAIT" 7', SCRIPT)
+        self.assertIn('DATASET_EXCLUSIVE_WAIT=60', SCRIPT)
+        self.assertIn('clone-recover) cmd_clone_recover ;;', SCRIPT)
+        self.assertIn('clone-recover ', body('usage() {', 'ssh_gate() {'))
+        # The forced SSH command still reaches only deploy, rollback and status.
+        self.assertNotIn('clone-recover', body('ssh_gate() {', 'main() {'))
+        # The guard is called by the callers once they hold the lock, never from load_config or validate_config.
+        self.assertNotIn('dataset_guard', body('validate_config() {', 'load_config() {'))
+        self.assertNotIn('dataset_guard', body('load_config() {', 'compose() {'))
+        # Admission wraps the dataset commands, and the lock-taking commands never go through it at dispatch.
+        main = body('main() {', 'main "$@"')
+        self.assertNotIn('admit', main)
+
+    def test_the_dev_guide_documents_the_pointer_the_marker_recover_and_admission(self):
+        guide = (ROOT / 'docs/deployment-dev.md').read_text()
+        section = guide[guide.index('## Datasets, the closed marker and `clone-recover`'):guide.index('## Rolling back')]
+        for text in ('state/dataset', 'state/clone-closed', 'clone-recover', 'PRIZECHECK_DB', 'PRIZECHECK_PUBLIC_DIR', 'Admission',
+                     'Raw `docker` commands bypass all of this', 'ps', 'logs', 'config', 'images', 'top', 'version', 'MAIL_RELAY_*',
+                     'MAIL_MODE', 'owner-only', '`catalog-refresh` repeats the checks'):
+            self.assertIn(text, section)
+        self.assertNotRegex(section, r'\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b')
+
     def test_signup_mode_comes_only_from_the_host_script(self):
         compose = uncommented(COMPOSE_DEV)
         # The default is owner-only; the env file's own SIGNUP_MODE is never interpolated, and the script refuses a
@@ -320,7 +646,8 @@ class DeployPipelineTest(unittest.TestCase):
         self.assertIn('SIGNUP_READINESS_FILE: /run/prizecheck/signup/${PRIZECHECK_IMAGE_TAG:-none}.json', compose)
         # Only production mounts the validated proof copy, as a read-only directory (a missing file would become a directory).
         self.assertIn('- ./signup-active:/run/prizecheck/signup:ro', uncommented(COMPOSE_PROD))
-        self.assertIn('PRIZECHECK_SIGNUP_MODE="$mode" "${COMPOSE[@]}" "${COMPOSE_ARGS[@]}" "$@"', SCRIPT)
+        self.assertIn('PRIZECHECK_SIGNUP_MODE="$mode"', SCRIPT)
+        self.assertIn('"${COMPOSE[@]}" "${COMPOSE_ARGS[@]}" "$@"', SCRIPT)
         self.assertIn('SIGNUP_MODE=owner-only', PROD_ENV)
 
     def test_the_tools_service_gets_the_price_import_contact(self):
@@ -464,7 +791,7 @@ class DeployPipelineTest(unittest.TestCase):
 
     def test_a_failed_deploy_restores_the_running_releases_rules_before_restarting_it(self):
         deploy = SCRIPT[SCRIPT.index('failed its health checks; rolling back'):SCRIPT.index('Deployment of $commit failed; see the log above')]
-        self.assertLess(deploy.index('restore_rules "$commit" "$current"'), deploy.index('restore_release "$current"'))
+        self.assertLess(deploy.index('restore_rules "$commit" "$current"'), deploy.index('restore_unless_marked "$current"'))
 
     def test_caddy_forwards_the_visitor_address_and_logs_no_requests(self):
         caddy = uncommented(CADDYFILE)
@@ -479,6 +806,22 @@ class DeployPipelineTest(unittest.TestCase):
         self.assertNotIn('output', caddy)
         self.assertNotIn('Cross-Origin', caddy)
         self.assertNotIn('encode', caddy)
+
+
+class RealComposeStopSurvivesRestartTest(unittest.TestCase):
+    """Opt in with PRIZECHECK_REAL_DOCKER_RESTART=1 where a Docker daemon is available: a stopped container stays stopped."""
+
+    @unittest.skipUnless(os.environ.get('PRIZECHECK_REAL_DOCKER_RESTART') == '1' and shutil.which('docker'),
+                         'needs PRIZECHECK_REAL_DOCKER_RESTART=1 and a Docker daemon')
+    def test_a_stopped_container_stays_stopped(self):
+        name = 'prizecheck-restart-probe'
+
+        def docker(*args):
+            return subprocess.run(['docker', *args], capture_output=True, text=True, timeout=120)
+        self.addCleanup(docker, 'rm', '-f', name)
+        self.assertEqual(docker('run', '-d', '--restart', 'no', '--name', name, 'busybox', 'sleep', '3600').returncode, 0)
+        self.assertEqual(docker('stop', name).returncode, 0)
+        self.assertEqual(docker('inspect', '--format', '{{.State.Running}}', name).stdout.strip(), 'false')
 
 
 if __name__ == '__main__':
