@@ -3,6 +3,7 @@ against a scratch PRIZECHECK_HOME. Docker is absent or faked (the published-port
 NODE_ENV=production, or what would expose the web port; a dev file keeps passing as it did. Each case checks the exit code
 and a stable substring of the message (which names a key, never a value)."""
 import importlib.util
+import concurrent.futures
 import hashlib
 import signal
 import socket
@@ -5319,38 +5320,54 @@ printf 'ARTIFACT-BYTES'
         after_pointer = [c for c in self.ds_calls() if c.get('pointer')]
         self.assertTrue(after_pointer)
         self.assertIn('web', after_pointer[0]['args'], after_pointer[0]['args'])
-        for signal_name in ('KILL', 'TERM'):
-            for at in range(1, calls + 1):
-                case = (signal_name, at)
-                home = self.imp_home()
-                env = self.imp_kill_env(home, FAKE_KILL_AT=str(at), FAKE_KILL_SIG=signal_name)
-                proc = self.imp_start(home, env, 'clone-now')
-                out, _ = proc.communicate(timeout=120)
-                pointer = (home / 'state/dataset')
-                pair = ('prizecheck', 'public')
-                if pointer.exists():
-                    new = pointer.read_text().split()[0]
-                    pair = (f'prizecheck_{new}', f'public_{new}')
-                marker = (home / 'state/clone-closed').exists()
-                # 1. the port answers only for the pair the pointer names; a pair the pointer does not name may run only under the marker
-                pairs = self.ds_running_pairs()
-                self.assertLessEqual(pairs.get('web', {pair}), {pair}, (case, pairs, out))
-                if not marker:
-                    for running in pairs.values():
-                        self.assertLessEqual(running, {pair}, (case, pairs))
-                if signal_name == 'TERM' and marker:
-                    self.assertEqual(self.ds_app_running(), [], (case, out))   # nothing runs unless the marker is gone
-                # 3. clone-recover: serves the pointer's pair
-                code, output = self.ds_run(home, 'clone-recover', env=self.ds_env_again(home, env))
-                self.assertEqual(code, 0, (case, output))
-                self.assertFalse((home / 'state/clone-closed').exists(), case)
-                self.assertEqual(self.ds_serving(), pair, (case, output))
-                for running in self.ds_running_pairs().values():
-                    self.assertEqual(running, {pair}, case)
-                if pair[0] != 'prizecheck':   # past the commit: the new database and its store are still there
-                    self.assertIn(pair[0], self.imp_state(env)['dbs'], case)
-                    self.assertTrue((home / 'data' / pair[1]).is_dir(), case)
-                self.assertFalse(self.imp_state(env)['role']['login'], case)
+        # The cases share nothing: each gets its own home, fake bin directory and test instance (the helpers keep their fakes on the
+        # instance), so they run a few at a time. Run one after another they took most of the CI job's time budget.
+        cases = [(signal_name, at) for signal_name in ('KILL', 'TERM') for at in range(1, calls + 1)]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(2, min(8, os.cpu_count() or 2))) as pool:
+            futures = {case: pool.submit(self.run_kill_case, *case) for case in cases}
+            for case in cases:
+                with self.subTest(case=case):
+                    futures[case].result()
+
+    def run_kill_case(self, signal_name, at):
+        """One kill case of test_kill_after_every_switch_step, on a fresh instance of this test so its fakes are its own."""
+        worker = type(self)(self._testMethodName)
+        try:
+            worker.check_kill_case(signal_name, at)
+        finally:
+            worker.doCleanups()
+
+    def check_kill_case(self, signal_name, at):
+        case = (signal_name, at)
+        home = self.imp_home()
+        env = self.imp_kill_env(home, FAKE_KILL_AT=str(at), FAKE_KILL_SIG=signal_name)
+        proc = self.imp_start(home, env, 'clone-now')
+        out, _ = proc.communicate(timeout=120)
+        pointer = (home / 'state/dataset')
+        pair = ('prizecheck', 'public')
+        if pointer.exists():
+            new = pointer.read_text().split()[0]
+            pair = (f'prizecheck_{new}', f'public_{new}')
+        marker = (home / 'state/clone-closed').exists()
+        # 1. the port answers only for the pair the pointer names; a pair the pointer does not name may run only under the marker
+        pairs = self.ds_running_pairs()
+        self.assertLessEqual(pairs.get('web', {pair}), {pair}, (case, pairs, out))
+        if not marker:
+            for running in pairs.values():
+                self.assertLessEqual(running, {pair}, (case, pairs))
+        if signal_name == 'TERM' and marker:
+            self.assertEqual(self.ds_app_running(), [], (case, out))   # nothing runs unless the marker is gone
+        # 3. clone-recover: serves the pointer's pair
+        code, output = self.ds_run(home, 'clone-recover', env=self.ds_env_again(home, env))
+        self.assertEqual(code, 0, (case, output))
+        self.assertFalse((home / 'state/clone-closed').exists(), case)
+        self.assertEqual(self.ds_serving(), pair, (case, output))
+        for running in self.ds_running_pairs().values():
+            self.assertEqual(running, {pair}, case)
+        if pair[0] != 'prizecheck':   # past the commit: the new database and its store are still there
+            self.assertIn(pair[0], self.imp_state(env)['dbs'], case)
+            self.assertTrue((home / 'data' / pair[1]).is_dir(), case)
+        self.assertFalse(self.imp_state(env)['role']['login'], case)
 
     def test_term_right_after_the_marker_is_written_still_stops_everything(self):
         home = self.imp_home()
