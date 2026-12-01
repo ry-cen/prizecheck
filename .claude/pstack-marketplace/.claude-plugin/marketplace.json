@@ -1,0 +1,17 @@
+{
+  "name": "prizecheck-pstack",
+  "owner": { "name": "Prizecheck" },
+  "description": "Prizecheck's pinned copy of pstack, the agent workflow skills. See docs/agents/pstack.md.",
+  "plugins": [
+    {
+      "name": "pstack",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/cursor/plugins.git",
+        "path": "harness/pstack/claude-code",
+        "sha": "eb55343ae3a4756eb49fee9367d1e870992414b4"
+      },
+      "description": "pstack 0.15.50 for Claude Code, pinned to cursor/plugins eb55343a."
+    }
+  ]
+}

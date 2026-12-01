@@ -16,6 +16,47 @@
       "Bash(gh run view:*)",
       "Bash(gh run list:*)"
     ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh pr ready:*)",
+      "Bash(gh workflow run:*)",
+      "Bash(gh release:*)",
+      "mcp__t3-code__pull_request_create",
+      "mcp__t3-code__pull_request_merge",
+      "mcp__t3-code__pull_request_update",
+      "Bash(gh run rerun:*)",
+      "Bash(gh run cancel:*)",
+      "mcp__t3-code__ci_rerun",
+      "Bash(gh issue close:*)",
+      "Bash(gh issue reopen:*)",
+      "Bash(gh issue edit:*)",
+      "Bash(gh issue create:*)",
+      "Bash(gh issue comment:*)",
+      "mcp__t3-code__set_issue_state",
+      "mcp__t3-code__create_issue",
+      "mcp__t3-code__comment_on_issue",
+      "Bash(gh pr close:*)",
+      "Bash(gh pr edit:*)",
+      "Bash(gh pr reopen:*)",
+      "Bash(gh pr comment:*)",
+      "Bash(gh pr review:*)",
+      "mcp__t3-code__pull_request_review",
+      "mcp__t3-code__pull_request_respond"
+    ],
     "deny": ["Read(./.env)", "Read(./.env.*)"]
+  },
+  "extraKnownMarketplaces": {
+    "prizecheck-pstack": {
+      "source": {
+        "source": "directory",
+        "path": "./.claude/pstack-marketplace"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "pstack@prizecheck-pstack": true,
+    "pstack@cursor-plugins": false
   }
 }
