@@ -38,14 +38,21 @@ def _edition(conn, context, loaded):
 
 def _edition_next(conn, context, loaded, ignored_reviews=()):
     current, facts, elsewhere = _edition(conn, context, loaded)
-    if (current.state != 'quarantined' or current.reason not in ('candidate_changed', 'physical_conflict')
+    if (current.state != 'quarantined' or current.reason not in ('candidate_changed', 'candidate_conflict', 'physical_conflict')
             or facts['correspondence'] != 'source_candidate' or context.matching is None
             or facts['fingerprint'] in loaded['rejected_fingerprints']):
         return None
     if current.reason == 'physical_conflict' and _contested(conn, loaded['printing_id'], ignored_reviews):
         return None
     if current.basis == 'matching_rule':
-        return targets.default_accept_edition(current, facts, loaded['rejected_fingerprints'], context.matching, elsewhere)
+        accepted = targets.default_accept_edition(current, facts, loaded['rejected_fingerprints'], context.matching, elsewhere)
+        # A block that repeats one product under every finish key was a conflict before ADR 0027; the active rule now
+        # reads it. It releases such an Edition only when the block names that one product, the one it already held.
+        if current.reason == 'candidate_conflict' and (
+                targets.only_product(facts['lookup']) != current.product_id
+                or accepted is None or accepted.product_id != current.product_id):
+            return None
+        return accepted
     if (current.reason == 'physical_conflict' and current.basis == 'maintainer'
             and (facts['fingerprint'] == current.accepted_fingerprint
                  or targets._projection_fp(facts) == current.accepted_projection
@@ -64,7 +71,7 @@ def classify(conn, context, loaded, ignored_reviews=()):
     if loaded['kind'] == 'edition':
         new = _edition_next(conn, context, loaded, ignored_reviews)
         if new is not None:
-            return ('default_accepted' if loaded['reason'] == 'candidate_changed' else 'released'), None
+            return ('released' if loaded['reason'] == 'physical_conflict' else 'default_accepted'), None
     elif loaded['state'] == 'suspended' and loaded['reason'] == 'identity_review_pending':
         row = conn.execute(targets.PRINTING_SELECT, (loaded['printing_id'],)).fetchone()
         current = targets.printing_state(row)
