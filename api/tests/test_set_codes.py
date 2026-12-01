@@ -24,7 +24,7 @@ def imported_sets():
 def test_every_row_names_an_imported_set_with_its_name_and_a_well_formed_code():
     imported = imported_sets()
     rows = [line.split("\t") for line in set_codes.PATH.read_text().splitlines() if line and not line.startswith("#")]
-    assert len(rows) == len(set_codes.CODES) == 136
+    assert len(rows) == len(set_codes.CODES) == 137
     for set_id, code, name, _ in rows:
         assert set_id in imported, set_id
         assert name == imported[set_id], set_id
