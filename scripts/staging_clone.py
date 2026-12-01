@@ -1370,16 +1370,32 @@ def privilege_problems(conn, policy, role, ledger=None, existing=None):
     if conn.execute("SELECT EXISTS (SELECT 1 FROM pg_db_role_setting s, unnest(s.setconfig) AS c WHERE c LIKE 'lo\\_compat\\_privileges=%')").fetchone()[0]:
         problems.add("lo_compat_privileges is set by a role or database setting")
     # (B') PUBLIC entries in every other database the role can connect to leave no footprint on the role.
-    others = [name for (name,) in conn.execute(
-        "SELECT datname FROM pg_database WHERE datallowconn AND oid <> %s AND has_database_privilege(%s, oid, 'CONNECT') ORDER BY 1",
-        (database_oid, role))]
-    for other in others:
+    for other_oid, other in other_databases(conn, role, database_oid):
         try:
             with psycopg.connect(conninfo_for(conn, other)) as there:
                 problems |= {f"{problem} (database {other})" for problem in _acl_problems(there, role_oid, set(), False, False)}
         except psycopg.Error:
-            problems.add(f"cannot audit database {other}")
+            if still_connectable(conn, role, other_oid, other):
+                problems.add(f"cannot audit database {other}")
     return sorted(problems)
+
+
+_CONNECTABLE = "datallowconn AND datconnlimit <> -2 AND has_database_privilege(%(role)s, oid, 'CONNECT')"
+
+
+def other_databases(conn, role, database_oid):
+    """(oid, name) of every database other than this one the role can connect to. A database DROP DATABASE has marked invalid
+    (datconnlimit -2) takes no connection from anyone, so it holds nothing the role could reach."""
+    return conn.execute(f"SELECT oid, datname FROM pg_database WHERE oid <> %(db)s AND {_CONNECTABLE} ORDER BY datname",
+                        {"db": database_oid, "role": role}).fetchall()
+
+
+def still_connectable(conn, role, oid, name):
+    """Whether a database the audit could not read still takes the role's connections: the one listed (by oid) or one made since
+    under its name. False only when it was dropped, is being dropped, or stopped taking the role's connections since the listing,
+    so a database that went away mid-audit is not a refusal. Needs a fresh snapshot per statement (READ COMMITTED)."""
+    return conn.execute(f"SELECT EXISTS (SELECT 1 FROM pg_database WHERE (oid = %(oid)s OR datname = %(name)s) AND {_CONNECTABLE})",
+                        {"oid": oid, "name": name, "role": role}).fetchone()[0]
 
 
 def conninfo_for(conn, database):
