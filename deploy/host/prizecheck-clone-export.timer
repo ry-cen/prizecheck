@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the PrizeCheck clone export daily (production only; the time is STAGING_EXPORT_AT in the env file)
+
+[Timer]
+OnCalendar=*-*-* @STAGING_EXPORT_AT@:00 UTC
+# A run missed while the host was off runs once at the next start. There is no OnBootSec: a boot alone starts nothing.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
