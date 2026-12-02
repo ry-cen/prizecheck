@@ -8,12 +8,16 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
+from app.core.art.store import ArtFetcher, RateLimiter
+from app.games.pokemon.art import route as art_route
+from app.games.pokemon.art.hosts import ALLOWED_HOST
 from app.games.pokemon.catalog.catalog import CatalogError, TCGdexSource, claim_run, execute_run, user_agent
 from app.games.pokemon.catalog.catalog_refresh import main, record_index, run_check
 from app.games.pokemon.prices.catalog_targets import LIVE, MATCHING, activate_rule
-from app.main import connect
-from test_catalog import Source, reset_catalog
+from app.main import app, connect
+from test_catalog import Source, headers, reset_catalog
 from test_catalog_excluded_series import PHYSICAL, PocketSource
 from test_catalog_excluded_series import run as import_run
 
@@ -526,3 +530,86 @@ def test_a_run_that_finishes_while_it_is_being_marked_interrupted_keeps_its_real
     with connect() as conn:
         assert _wait_for_pull(Racing(conn), run_id, None) == ("succeeded", None)
     assert run_row(run_id)["outcome"] == "succeeded" and run_row(run_id)["error"] is None
+
+
+IMAGE = "https://assets.tcgdex.net/en/test/test/2"
+LISTED = [{"id": "test-1", "localId": "1", "name": "Grass Energy"},
+          {"id": "test-2", "localId": "2", "name": "Pikachu", "image": IMAGE}]
+
+
+def tcgdex_list(cards):
+    """The real TCGdexSource over a brief card list of `cards`, with an empty excluded series."""
+    def handler(request):
+        bodies = {"/v2/en/cards": cards, "/v2/en/series/tcgp": {"id": "tcgp", "sets": [{"id": "P-A"}]},
+                  "/v2/en/sets/P-A": {"id": "P-A", "serie": {"id": "tcgp"}, "cards": []}}
+        path = request.url.path
+        return httpx.Response(200, json=bodies[path]) if path in bodies else httpx.Response(404)
+
+    source = TCGdexSource(attempts=1, max_backoff=0)
+    source.client = httpx.Client(transport=httpx.MockTransport(handler))
+    return source
+
+
+class Imaged(Listed):
+    """The full records once TCGdex has a scan for test-2."""
+    def fetch(self, source_id):
+        card = super().fetch(source_id)
+        if source_id == "test-2":
+            card["image"] = IMAGE
+        return card
+
+
+def test_an_image_tcgdex_adds_to_an_imported_printing_is_pulled_and_becomes_its_art(monkeypatch, tmp_path):
+    fetched = []
+
+    def upstream(request):
+        fetched.append(str(request.url))
+        return httpx.Response(200, content=b"RIFF\x08\0\0\0WEBP" + b"\0" * 8, headers={"content-type": "image/webp"})
+
+    monkeypatch.setenv("ART_STORE_DIR", str(tmp_path))
+    monkeypatch.setattr(art_route, "_fetcher", ArtFetcher(allowed_host=ALLOWED_HOST, transport=httpx.MockTransport(upstream),
+                                                          limiter=RateLimiter(100000)))
+    client = TestClient(app)
+
+    def art(pid):
+        path = f"/api/art/{pid}/small"
+        return client.get(path, headers=headers("art-reader", "GET", path), follow_redirects=False)
+
+    def marketplace(conn, pid):
+        return conn.execute("""SELECT m.mapping_state, m.mapping_revision, pm.live_state, pm.live_revision FROM catalog_edition e
+          JOIN catalog_edition_metadata m ON m.edition_id=e.id JOIN catalog_printing_metadata pm ON pm.printing_id=e.printing_id
+          WHERE e.printing_id=%s ORDER BY e.id""", (pid,)).fetchall()
+
+    seed()  # imported while TCGdex had no scan for either card
+    with connect() as conn:
+        pid = conn.execute("SELECT id FROM catalog_printing WHERE source_id='test-2'").fetchone()["id"]
+        before = marketplace(conn, pid)
+    assert art(pid).status_code == 404
+
+    code, _, row, pull = check(tcgdex_list(LISTED), launcher(Imaged(ids=SEED)))
+    assert code == 0 and len(pull.children) == 1
+    assert (row["outcome"], row["new_count"], row["removed_count"], row["error_code"]) == ("pull_started", 0, 0, None)
+    assert run_row(row["catalog_run_id"])["outcome"] == "succeeded"
+
+    # Collectors now see the TCGdex scan, and the art store fetches and stores it.
+    assert art(pid).status_code == 200 and fetched == [IMAGE + "/low.webp"]
+    with connect() as conn:
+        assert conn.execute("SELECT tcgdex_url FROM catalog_printing_art WHERE printing_id=%s",
+                            (pid,)).fetchone()["tcgdex_url"] == IMAGE
+        # The display row keeps what was first written (migration 016); the active generation carries the scan.
+        assert conn.execute("SELECT image_url FROM catalog_printing_display WHERE printing_id=%s",
+                            (pid,)).fetchone()["image_url"] is None
+        # A new scan is not a physical change: no review, no quarantine or suspension, no mapping or Live revision.
+        assert conn.execute("SELECT count(*) AS n FROM catalog_review").fetchone()["n"] == 0
+        assert marketplace(conn, pid) == before
+
+    # The catalog has the image now, so the next check starts nothing.
+    code, _, row, pull = check(tcgdex_list(LISTED), launcher(Imaged(ids=SEED)))
+    assert code == 0 and not pull.children and row["outcome"] == "no_change"
+
+
+def test_a_listed_image_the_imported_record_already_had_starts_no_pull():
+    reset_catalog()
+    import_run(Imaged(ids=SEED))
+    code, _, row, pull = check(tcgdex_list(LISTED))
+    assert code == 0 and not pull.children and row["outcome"] == "no_change"
