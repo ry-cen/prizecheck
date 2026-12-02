@@ -373,8 +373,7 @@ def test_harmless_enrichment_keeps_reviewed_inputs_and_refresh_durability(repair
     record = json.loads(json.dumps(w['record']))
     for variant in record['variants_detailed']:
         variant['variantId'] = 'enriched-' + ('pc' if variant.get('stamp') else 'regular')
-        # Both fields are excluded from source_descriptor. In contrast,
-        # thirdParty is retained in legacy descriptors and must not drift here.
+        # Both fields are excluded from source_descriptor.
         variant.setdefault('pricing', {})['cardmarket'] = {'productId': 123456, 'avg': 1.25}
     run(Records(record))
     enriched = rows(w)
@@ -397,21 +396,22 @@ def test_harmless_enrichment_keeps_reviewed_inputs_and_refresh_durability(repair
 
 
 @pytest.mark.parametrize('apply', [False, True])
-def test_cardmarket_descriptor_drift_requires_renewed_correspondence_review(repair_world, apply):
+def test_cardmarket_id_drift_is_enrichment_the_reviewed_repair_accepts(repair_world, apply):
+    # ADR 0026: a changed Cardmarket ID leaves each variant its Edition, so the reviewed inputs still hold.
     w = repair_world
     original = rows(w)
     record = json.loads(json.dumps(w['record']))
     for variant in record['variants_detailed']:
         variant['thirdParty']['cardmarket'] = 123456
     run(Records(record))
-    unresolved = rows(w)
-    assert [(r['id'], r['descriptor']) for r in unresolved] == [(r['id'], r['descriptor']) for r in original]
-    assert all(r['mapping_candidate']['correspondence'] == 'unresolved' for r in unresolved)
-    assert all(r['mapping_state'] == 'quarantined' for r in unresolved)
-    before, history = snapshot(), decisions()
-    with pytest.raises(ValueError, match='source evidence changed'):
-        w['repair'](OWNER, apply=apply)
-    assert snapshot() == before and decisions() == history
+    drifted = rows(w)
+    assert [(r['id'], r['descriptor']) for r in drifted] == [(r['id'], r['descriptor']) for r in original]
+    for before, after in zip(original, drifted, strict=True):
+        assert after['mapping_candidate']['correspondence'] == 'source_candidate'
+        assert rule_projection(after['mapping_candidate']) == rule_projection(before['mapping_candidate'])
+        assert (after['mapping_state'], after['product_id']) == (before['mapping_state'], before['product_id'])
+    w['repair'](OWNER, apply=apply)
+    assert bool(decisions()) == apply
 
 
 def test_already_correct_upstream_inputs_are_noop_without_owner_decisions(repair_world):

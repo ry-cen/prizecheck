@@ -1,0 +1,31 @@
+# Recognise a Card Edition by its physical facets when TCGdex changes its marketplace IDs
+
+**Status:** proposed 2026-12-01 for [#706](https://github.com/ry-cen/prizecheck/issues/706). It refines [ADR 0007](0007-edition-marketplace-metadata-boundary.md) and [ADR 0025](0025-accept-source-metadata-by-default.md)'s protection of owner mappings, and supersedes one sentence of [ADR 0025](0025-accept-source-metadata-by-default.md): "Variant descriptor differences, including thirdParty and unknown facets, are not normalized away." That sentence now holds for unknown facets only.
+
+**Context.** TCGdex lists each variant's marketplace IDs in `variants_detailed[].thirdParty`. `source_descriptor` keeps them, so they reach the Variant Descriptor that a Card Edition stores as its key. Review identity already set them aside: `MUTABLE_SOURCE_KEYS` lists `thirdParty`, so a review's fingerprint ignores it. The import did not. It compared each stored descriptor with the source descriptors, `thirdParty` included, and a stored descriptor with no equal counted as a lost variant. A lost variant raises `variant_ambiguity` and quarantines the Printing's Editions with `physical_conflict`, which removes their prices.
+
+On the 2026-11-09 pull TCGdex added `thirdParty` to many variants and changed it on others. On 2026-12-01 production had 1,515 pending `variant_ambiguity` reviews. In 1,018 of them only `thirdParty` had changed. In the other 497 the card changed physically, for example normal to holo, a stamp added or a foil changed. On the same day 22,882 stored Editions on 12,742 Printings carried `thirdParty` in their descriptor, and 116 Holdings were on them.
+
+**Decision.** A variant's physical facets are its descriptor without `MUTABLE_SOURCE_KEYS`, as `physical_review_evidence` computes them. Reviews and Edition matching now use that one definition. `catalog.editions_of` decides which stored Edition each source variant is, for the import's lost-variant check and for the Edition's mapping candidate:
+
+1. A variant whose source descriptor equals the descriptor of one of the Printing's Editions is that Edition.
+2. Otherwise a variant is a TCGdex Edition with the same physical facets when no Edition took that variant by rule 1, that variant is the only variant of the Printing with those facets, and that Edition is the only TCGdex Edition of the Printing with them. This is ADR 0007's "proven one-to-one" correspondence. The TCGdex Editions are every Edition of the Printing, active or not, except the owner-settled ones.
+3. Any other variant is no Edition. A stored Edition that no variant is still counts as lost and raises `variant_ambiguity` for a person to decide.
+
+An owner-settled Edition is one the owner approved, with a Catalog Override (an approved missing-card report), or replaced with `deprecate_edition` or `deprecate_printing`. `catalog.OWNER_SETTLED` is that definition, and the lost-variant check and the mapping candidate both read it, so the two sides always find the same Editions. Owner-settled Editions match by rule 1 only. Without that, an approved Edition with a TCGdex Edition's facets, or a replaced physical twin, would make the TCGdex Edition's facets look shared, and the TCGdex Edition would lose its variant whenever its marketplace IDs changed. Production had none of either on 2026-12-01, but approved missing-card reports ([#705](https://github.com/ry-cen/prizecheck/issues/705)) will add them. The lost-variant check already left owner-settled Editions out: it reads only active Editions with no Catalog Override, and a replaced Edition is inactive.
+
+Stored descriptors and their keys never change, so no Holding, override or public reference moves. A new Edition stores the variant's own descriptor, `thirdParty` included, as before. Rule 2 already recognises a stored descriptor whatever marketplace IDs it holds, so leaving them out of new keys would change no outcome. It would also need a second rule for physical twins, below.
+
+Physical twins are variants of one Printing that only their marketplace IDs tell apart. On 2026-12-01 production had four such Printings: hgss2-82, sv03-125, sv10-096 and sv10.5b-034. Their stored Editions and their source variants have the same twins. Twins keep separate Editions and match by rule 1 only. When a twin's marketplace IDs change, no stored Edition is provably that twin, so the Printing goes to a person.
+
+A matched variant's own lookup data, `thirdParty` included, becomes its Edition's mapping candidate. A changed Cardmarket ID leaves the matching rule's inputs unchanged, so the Edition stays verified. A changed `thirdParty.tcgplayer` is a changed candidate. It follows ADR 0025: the active rule verifies the Edition again, or the Edition is quarantined with `candidate_changed`.
+
+An owner mapping (`mapping_basis` `maintainer`) whose changed candidate names exactly the owner's product, with no conflict and correspondence `source_candidate`, agrees with the owner. `catalog_targets.names_owner_product` is that test. The import accepts such a candidate and the Edition stays verified with the owner's product and quote variant. A candidate that names any other product, or more than one, quarantines the Edition as before. No rule's `code_digest` covers this test, so no rule activation changes.
+
+**Consequences.** The next import raises no `variant_ambiguity` for the 1,018 marketplace-ID-only reviews, so review settlement closes them as `stale`. Imports never lift a quarantine (ADR 0025), so their Editions stay quarantined until the owner runs `python scripts/settle_review_backlog.py --owner USER_ID --apply`. That command also releases a `physical_conflict` owner mapping whose candidate now names exactly the owner's product; production had one on 2026-12-01. The 497 physical changes stay pending. Tests: `api/tests/test_variant_identity.py`.
+
+**Rejected options.**
+
+- Rewrite stored descriptor keys without `thirdParty`. That changes Edition identity under 116 Holdings and merges the four twin Printings' Editions.
+- Drop `thirdParty` from source descriptors only. Editions stored with `thirdParty` would still count as lost whenever TCGdex changed their IDs.
+- Compare physical facets alone, without rule 1. The four twin Printings would stop matching, and the lost-variant check would quarantine them.

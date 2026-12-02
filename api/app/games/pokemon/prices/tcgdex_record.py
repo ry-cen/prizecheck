@@ -6,8 +6,8 @@ from .catalog_targets import MatchingRulesV3
 
 
 def source_descriptor(variant: dict) -> dict:
-    # Existing descriptor correspondence stays intact until the target-datastore
-    # preflight: no cleaned keys, aliases or compatibility mapping are applied.
+    # The variant's own descriptor, thirdParty included, which a new Edition stores as its key. Which stored Edition a
+    # variant is compares physical facets only (catalog.editions_of, ADR 0026).
     descriptor = {key: value for key, value in variant.items()
                   if key not in ("variantId", "pricing", "cardmarket", "tcgplayer") and value is not None}
     if isinstance(descriptor.get("stamps"), list):
