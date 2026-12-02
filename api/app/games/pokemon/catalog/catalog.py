@@ -45,8 +45,7 @@ class CatalogError(Exception):
     pass
 
 
-# Review identity deliberately excludes mutable lookup and quote information.
-# Descriptor correspondence remains unchanged until the target-datastore preflight.
+# Physical identity, of a review and of an Edition, excludes mutable lookup and quote information (ADR 0026).
 MUTABLE_SOURCE_KEYS = frozenset(("variantId", "pricing", "card_pricing", "cardmarket", "tcgplayer", "thirdParty", "tcgOnline"))
 PHYSICAL_VARIANT_KEYS = frozenset(("finish", "type", "subtype", "size", "stamp", "stamps", "foil", "foilPattern"))
 
@@ -116,14 +115,42 @@ def source_metadata(record):
     }
 
 
-def variant_descriptors(record: dict) -> tuple[list[dict], bool]:
+# An Edition the owner approved (a missing-card report) or replaced. A source variant is one only by an equal descriptor.
+OWNER_SETTLED = """(EXISTS (SELECT 1 FROM catalog_override co WHERE co.edition_id=e.id)
+  OR EXISTS (SELECT 1 FROM catalog_edition_replacement er WHERE er.edition_id=e.id))"""
+
+
+def editions_of(variants: list[dict], stored: list[dict], settled: list[dict] = ()) -> dict[str, int]:
+    """Which source variant each stored Edition descriptor is: {descriptor key: index into ``variants``} (ADR 0026).
+
+    ``stored`` and ``settled`` are the Printing's Edition descriptors, ``settled`` those that are ``OWNER_SETTLED``. A
+    variant whose source descriptor equals a stored or settled descriptor is that Edition. Otherwise a variant that no
+    Edition has claimed is the stored Edition with the same physical facets (``physical_review_evidence``) when each is
+    the only one of ``variants`` and ``stored`` with them, so a variant keeps its Edition when TCGdex adds or changes its
+    marketplace IDs. Variants that only their marketplace IDs tell apart match exactly or not at all.
+    """
+    keys = [json.dumps(source_descriptor(item), sort_keys=True) for item in variants]
+    physical = [json.dumps(physical_review_evidence(source_descriptor(item)), sort_keys=True) for item in variants]
+    found = {key: keys.index(key) for key in (json.dumps(value, sort_keys=True) for value in (*stored, *settled))
+             if keys.count(key) == 1}
+    stored_physical = [json.dumps(physical_review_evidence(value), sort_keys=True) for value in stored]
+    for value, facets in zip(stored, stored_physical):
+        key = json.dumps(value, sort_keys=True)
+        if (key not in found and stored_physical.count(facets) == 1 and physical.count(facets) == 1
+                and physical.index(facets) not in found.values()):
+            found[key] = physical.index(facets)
+    return found
+
+
+def variant_descriptors(record: dict, stored: list[dict] = (), settled: list[dict] = ()) -> tuple[list[dict], bool]:
+    """The Edition descriptor of each source variant: the stored descriptor of the Edition it is, else its own."""
     detailed = record.get("variants_detailed")
     if detailed is not None:
         if not isinstance(detailed, list):
             return [{"kind": "unspecified", "label": "Unspecified Variant"}], True
-        descriptors = []
+        variants, descriptors = distinct_variants(detailed), []
         unclassified = False
-        for item in distinct_variants(detailed):
+        for item in variants:
             if not isinstance(item, dict):
                 return [{"kind": "unspecified", "label": "Unspecified Variant"}], True
             if any(key not in PHYSICAL_VARIANT_KEYS and key not in MUTABLE_SOURCE_KEYS for key in item):
@@ -135,6 +162,9 @@ def variant_descriptors(record: dict) -> tuple[list[dict], bool]:
         keys = [json.dumps(value, sort_keys=True) for value in descriptors]
         if len(keys) != len(set(keys)):
             raise CatalogError(f"Descriptor collision on {record.get('id')} requires review before promotion")
+        stored_by_key = {json.dumps(value, sort_keys=True): value for value in (*stored, *settled)}
+        for key, index in editions_of(variants, stored, settled).items():
+            descriptors[index] = stored_by_key[key]
         if descriptors:
             return descriptors, unclassified
     variants = record.get("variants")
@@ -303,17 +333,18 @@ def normalize(record: dict) -> dict:
     }
 
 
-def edition_metadata(record, descriptor, physical_conflict):
+def edition_metadata(record, descriptor, physical_conflict, stored, settled=()):
     """Classify source lookup/quote data for one existing Edition without changing identity.
 
-    Only one exact variant match is attributed to an Edition. Record-level data is
-    printing-level evidence, and unresolved or Unspecified Editions get no quote. The one exception is the card's
-    TCGplayer block, which a matched variant without its own block reads (``priced_variant``).
+    Only the variant ``editions_of`` finds for this Edition among the Printing's ``stored`` and ``settled`` descriptors
+    is attributed to it. Record-level data is printing-level evidence, and unresolved or Unspecified Editions get no quote. The one
+    exception is the card's TCGplayer block, which a matched variant without its own block reads (``priced_variant``).
     """
     detailed = record.get("variants_detailed")
     detailed = distinct_variants(detailed) if isinstance(detailed, list) else []
-    exact = [variant for variant in detailed if isinstance(variant, dict) and source_descriptor(variant) == descriptor]
-    variant = exact[0] if len(exact) == 1 else {}
+    variants = [item for item in detailed if isinstance(item, dict)]
+    index = editions_of(variants, stored, settled).get(json.dumps(descriptor, sort_keys=True))
+    variant = variants[index] if index is not None else {}
     if physical_conflict or descriptor.get("kind") == "unspecified" or detailed and not variant:
         correspondence = "unresolved"
     elif variant:
@@ -381,9 +412,13 @@ def store_source_metadata(conn, printing_id, record, physical_conflict=False, id
     if changed or identity_flags or context.waiting(printing_id):
         refresh_printing(conn, context, printing_id)
     updated = []
-    for edition in conn.execute("""SELECT e.id,e.descriptor,m.mapping_candidate AS previous FROM catalog_edition e
-      LEFT JOIN catalog_edition_metadata m ON m.edition_id=e.id WHERE e.printing_id=%s""", (printing_id,)).fetchall():
-        item = edition_metadata(record, edition["descriptor"], physical_conflict)
+    stored_editions = conn.execute(f"""SELECT e.id,e.descriptor,m.mapping_candidate AS previous,{OWNER_SETTLED} AS settled
+      FROM catalog_edition e LEFT JOIN catalog_edition_metadata m ON m.edition_id=e.id WHERE e.printing_id=%s""",
+                                   (printing_id,)).fetchall()
+    stored = [edition["descriptor"] for edition in stored_editions if not edition["settled"]]
+    settled = [edition["descriptor"] for edition in stored_editions if edition["settled"]]
+    for edition in stored_editions:
+        item = edition_metadata(record, edition["descriptor"], physical_conflict, stored, settled)
         # Quotes are keyed on the mapping revision, so it moves only when a matching-rule input moved.
         previous = edition["previous"]
         bump = int(bool(previous) and inputs_moved(previous, item["mapping_candidate"]))
@@ -632,7 +667,7 @@ def _promote(conn, run_id: UUID, first, records, normalized, set_details, raw, b
             prior_reviews.setdefault(review["source_id"], []).append(review)
         linked_sources = {row["source_id"] for row in conn.execute("SELECT source_id FROM catalog_source_reference")}
         displays = {row["printing_id"]: row for row in conn.execute("SELECT * FROM catalog_printing_display")}
-        manual_matches, old_descriptors = {}, {}
+        manual_matches, old_descriptors, stored_descriptors = {}, {}, {}
         if old_id:
             for row in conn.execute("""SELECT gp.printing_id,gp.set_id,gp.display_name,gp.set_name,gp.collector_number
               FROM catalog_generation_printing gp JOIN catalog_printing p ON p.id=gp.printing_id
@@ -643,6 +678,10 @@ def _promote(conn, run_id: UUID, first, records, normalized, set_details, raw, b
               WHERE ge.generation_id=%s AND ge.active
                 AND NOT EXISTS (SELECT 1 FROM catalog_override co WHERE co.edition_id=e.id)""", (old_id,)):
                 old_descriptors.setdefault(row["printing_id"], set()).add(json.dumps(row["descriptor"], sort_keys=True))
+            # Every Edition a Printing has, split as store_source_metadata splits them, so both find the same Editions.
+            for row in conn.execute(f"""SELECT e.printing_id,e.descriptor,{OWNER_SETTLED} AS settled FROM catalog_edition e
+              JOIN catalog_generation_printing gp ON gp.printing_id=e.printing_id WHERE gp.generation_id=%s""", (old_id,)):
+                stored_descriptors.setdefault(row["printing_id"], ([], []))[row["settled"]].append(row["descriptor"])
         previous_records = PreviousRecords(conn, old_id)
         for item in normalized:
             source_id = item["source_id"]
@@ -705,6 +744,7 @@ def _promote(conn, run_id: UUID, first, records, normalized, set_details, raw, b
                 queue_review('name_change', 'Source name changed; identity review required', candidate, existing["printing_id"])
                 name_changed = True
             if existing and old_id:
+                item['descriptors'] = variant_descriptors(records[source_id], *stored_descriptors.get(existing['printing_id'], ()))[0]
                 new_descriptors={json.dumps(d,sort_keys=True) for d in item['descriptors']}
                 if old_descriptors.get(existing['printing_id'], set())-new_descriptors:item['ambiguous']=True
             if item["ambiguous"]:
