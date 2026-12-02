@@ -200,9 +200,8 @@ def test_physical_contradiction_beside_quote_change_still_reaches_review():
                for row in after.values())
 
 
-def test_variant_third_party_change_is_reviewed_until_the_preflight_gate():
-    # ADR 0007: product IDs remain inside existing variant descriptors. Ignoring them
-    # would be a compatibility key, which waits for the target-datastore preflight.
+def test_variant_third_party_change_keeps_its_edition_without_review():
+    # ADR 0026: product IDs stay inside the stored descriptor, but the variant is still that Edition.
     reset_catalog()
     record = furret()
     record["variants_detailed"][0]["thirdParty"] = {"tcgplayer": 219333}
@@ -210,7 +209,7 @@ def test_variant_third_party_change_is_reviewed_until_the_preflight_gate():
     before = by_type(editions())
     record["variants_detailed"][0]["thirdParty"] = {"tcgplayer": 555}
     run(Records(record))
-    assert [row["kind"] for row in reviews()] == ["variant_ambiguity"]
+    assert reviews() == []
     after = by_type(editions())
     assert {row["id"] for row in after.values()} == {row["id"] for row in before.values()}
 
