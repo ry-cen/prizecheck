@@ -1,10 +1,10 @@
 """The scheduled catalog change check (ADR 0018, #339): `python -m app.catalog_refresh`.
 
 It reads TCGdex's card list (the importer's own enumeration, exclusions included), compares the ids with the active
-generation's live Printings and records one `catalog_check` row. If the ids differ it starts a pull through the owner
-dispatch, waits for that run to end and exits with a code the host script (`prizecheck-deploy.sh catalog-refresh`) reads.
-It fetches no card and changes no catalog data itself; a changed existing card still reaches `catalog_review` through the
-pull. The pull runs as a child of this process, so the process stays up until the child has exited.
+generation's live Printings and records one `catalog_check` row. If the ids differ, or the list gives an image for a live
+Printing whose last fetched record had none (#707), it starts a pull through the owner dispatch, waits for that run to end
+and exits with a code the host script (`prizecheck-deploy.sh catalog-refresh`) reads. It fetches no card and changes no
+catalog data itself; a changed existing card still reaches `catalog_review` through the pull. The pull runs as a child of this process, so the process stays up until the child has exited.
 
 `python -m app.catalog_refresh --record-index <check id> <exit code>` writes the scanner index job's exit status on a
 check row (the host cannot write the row itself).
@@ -72,6 +72,18 @@ def catalog_ids(conn, excluded=frozenset()) -> set[str]:
       JOIN catalog_printing p ON p.id = gp.printing_id
       WHERE s.singleton AND NOT gp.tombstoned AND p.source = 'tcgdex'""").fetchall()
     return {row["source_id"] for row in rows} - set(excluded)
+
+
+def unimaged_ids(conn) -> set[str]:
+    """Source ids of the active generation's live TCGdex Printings whose last fetched record gave no image (#707). The
+    stored record, not the generation's image_url, so an image a pull fetched but did not show cannot start a pull daily."""
+    rows = conn.execute("""SELECT gp.source_id FROM catalog_state s
+      JOIN catalog_generation_printing gp ON gp.generation_id = s.active_generation
+      JOIN catalog_printing p ON p.id = gp.printing_id
+      LEFT JOIN catalog_printing_metadata m ON m.printing_id = p.id
+      WHERE s.singleton AND NOT gp.tombstoned AND p.source = 'tcgdex'
+        AND coalesce(m.source_record->>'image', '') NOT LIKE 'https://%%'""").fetchall()
+    return {row["source_id"] for row in rows}
 
 
 def pause_failures(conn) -> list[dict]:
@@ -175,11 +187,13 @@ def run_check(conn, source=None, out=None) -> int:
             _finish(conn, check_id, "failed", error=code)
             return EXIT_CHECK_FAILED
         excluded = getattr(source, "excluded_ids", frozenset())
+        imaged = getattr(source, "imaged_ids", frozenset())
 
         def compare() -> bool:
             current = catalog_ids(conn, excluded)
             counts["new"], counts["removed"] = len(source_ids - current), len(current - source_ids)
-            return bool(counts["new"] or counts["removed"])
+            counts["images"] = len(unimaged_ids(conn) & imaged) if imaged else 0
+            return bool(counts["new"] or counts["removed"] or counts["images"])
 
         different = compare()
         conn.commit()
@@ -213,7 +227,8 @@ def run_check(conn, source=None, out=None) -> int:
             _finish(conn, check_id, "pull_running", counts["new"], counts["removed"])
             return EXIT_OK
 
-        log.info("check %s: %d new, %d removed; started pull %s", check_id, counts["new"], counts["removed"], dispatched.run_id)
+        log.info("check %s: %d new, %d removed, %d new images; started pull %s", check_id, counts["new"], counts["removed"],
+                 counts["images"], dispatched.run_id)
         result, error = _wait_for_pull(conn, dispatched.run_id, dispatched.child)
         _finish(conn, check_id, "pull_started", counts["new"], counts["removed"], error, dispatched.run_id)
         return EXIT_OK if result == OUTCOME_SUCCEEDED else EXIT_PULL_FAILED
