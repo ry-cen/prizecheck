@@ -73,7 +73,7 @@ def test_decided_review_is_never_settled(status):
     assert reviews()[0]['status'] == status and audit() == []
 
 
-def test_third_party_drift_stays_pending():
+def test_third_party_drift_opens_no_review():
     reset_catalog()
     first = furret()
     first['variants_detailed'][0]['thirdParty'] = {'tcgplayer': 219333}
@@ -82,7 +82,7 @@ def test_third_party_drift_stays_pending():
     changed['variants_detailed'][0]['thirdParty'] = {'tcgplayer': 999}
     run(Records(changed))
     run(Records(changed))
-    assert reviews()[0]['status'] == 'pending' and audit() == []
+    assert reviews() == [] and audit() == []
 
 
 def test_linked_source_closes_pending_source_match():

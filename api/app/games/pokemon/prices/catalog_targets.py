@@ -647,6 +647,13 @@ def _projection_fp(facts):
                                                  "card_tcgplayer": facts.get("card_tcgplayer")}))
 
 
+def names_owner_product(current, facts):
+    """The candidate names exactly the product the owner chose for this Edition: it agrees with the owner (ADR 0026)."""
+    problem, found = MatchingRulesV1.products(facts["lookup"])
+    return (current.basis == "maintainer" and facts["correspondence"] == "source_candidate" and problem is None
+            and list(found.values()) == [current.product_id])
+
+
 def default_accept_edition(current, facts, rejections, active, verified_elsewhere):
     """Re-verify a rule mapping against current evidence; owner choices are never followed."""
     if (current.basis != 'matching_rule' or active is None
@@ -712,6 +719,8 @@ def evaluate_edition(current, facts, rejections, active, verified_elsewhere):
                 {"correspondence": facts["correspondence"], "candidate": facts["lookup"]})):
             # A candidate stored before the card-level ID was kept gains it: enrichment, not a change. A later change or
             # removal of the value moves the projection and quarantines as usual.
+            return replace(current, accepted_fingerprint=candidate_fp, accepted_projection=projection_fp)
+        if names_owner_product(current, facts):
             return replace(current, accepted_fingerprint=candidate_fp, accepted_projection=projection_fp)
         problem, found = MatchingRulesV1.products(facts["lookup"])
         if facts["correspondence"] == "unresolved":

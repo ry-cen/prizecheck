@@ -48,7 +48,8 @@ def _edition_next(conn, context, loaded, ignored_reviews=()):
         return targets.default_accept_edition(current, facts, loaded['rejected_fingerprints'], context.matching, elsewhere)
     if (current.reason == 'physical_conflict' and current.basis == 'maintainer'
             and (facts['fingerprint'] == current.accepted_fingerprint
-                 or targets._projection_fp(facts) == current.accepted_projection)
+                 or targets._projection_fp(facts) == current.accepted_projection
+                 or targets.names_owner_product(current, facts))
             and not elsewhere(current.product_id, current.quote_variant)):
         return replace(current, state='verified', reason=None)
     return None

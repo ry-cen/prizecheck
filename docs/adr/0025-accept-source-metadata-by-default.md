@@ -1,6 +1,6 @@
 # Accept rule-verified source metadata by default
 
-Status: Accepted, at the owner's request on 2026-11-11. Refines ADR 0007.
+Status: Accepted, at the owner's request on 2026-11-11. Refines ADR 0007. Its sentence on variant descriptor differences is superseded for `thirdParty` by [ADR 0026](0026-recognise-editions-by-physical-facets.md), which also lets an owner mapping, at import and in the settlement command, take a changed candidate that names exactly the owner's product.
 
 The owner should review current conflicts, rather than obsolete source evidence. During import, pending reconciliation reviews become `stale` when their kind is no longer raised, or `superseded` when a newer review key carries the same kind (including reviews inserted in that import). A conflict raised again under an automatically closed review's own key reopens the same row. Automatically closed rows never count as owner decisions. `retained`, `confirmed` and `corrected` decisions remain unchanged. A current `source_match` still requires manual confirmation; equality of match fields is not independent physical evidence.
 
