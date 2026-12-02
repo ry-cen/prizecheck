@@ -170,6 +170,8 @@ class TCGdexSource:
         self.client = httpx.Client(timeout=20, follow_redirects=False, headers={"User-Agent": user_agent()},
                                    limits=httpx.Limits(max_connections=MAX_WORKERS, max_keepalive_connections=MAX_WORKERS))
         self.excluded_sets, self.excluded_ids = frozenset(), frozenset()
+        # Ids the brief list gives an image, which the change check compares with the stored records (#707).
+        self.imaged_ids = frozenset()
 
     def _response(self, url: str):
         for attempt in range(self.attempts):
@@ -196,6 +198,8 @@ class TCGdexSource:
         if len(set(ids)) != len(ids):
             raise CatalogError("Duplicate English source ID")
         self.excluded_sets, self.excluded_ids = self._excluded_series()
+        self.imaged_ids = frozenset(item["id"] for item in data if isinstance(item.get("image"), str)
+                                    and item["image"].startswith("https://")) - self.excluded_ids
         return set(ids) - self.excluded_ids
 
     def _excluded_series(self) -> tuple[frozenset[str], frozenset[str]]:
