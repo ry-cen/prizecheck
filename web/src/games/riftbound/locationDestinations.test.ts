@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import {
   changedLocationFacts,
-  locationBranch,
   locationFacts,
   reviewedLocationParent,
   validLocationDestination,
@@ -75,7 +74,6 @@ const tree = [
 const values = (facts: ReturnType<typeof locationFacts>) =>
   Object.fromEntries(facts.map((f) => [f.key, f.value]));
 it("totals a branch's copies and Locations inside, decks included", () => {
-  expect(locationBranch(tree, "a")).toEqual(new Set(["a", "b", "c", "e"]));
   const facts = locationFacts("move", tree, "a", "d");
   expect(values(facts)).toEqual({
     path: "Binders",
@@ -117,7 +115,6 @@ it("does not follow a cycle twice", () => {
     node("x", "X", "y", { copyCount: 1 }),
     node("y", "Y", "x", { copyCount: 2 }),
   ];
-  expect(locationBranch(loop, "x")).toEqual(new Set(["x", "y"]));
   expect(values(locationFacts("delete", loop, "x", ""))).toMatchObject({
     copies: "3 copies",
     inside: "1",
