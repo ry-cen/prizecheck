@@ -10,6 +10,7 @@ export default defineConfig({
       "web/src/catalog/**/*.test.ts",
       "web/src/decks/**/*.test.ts",
       "web/src/loans/**/*.test.ts",
+      "web/src/owner/**/*.test.ts",
       "web/src/scanner/**/*.test.ts",
       "web/src/social/**/*.test.ts",
       "web/src/trades/**/*.test.ts",
