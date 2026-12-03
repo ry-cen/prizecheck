@@ -851,3 +851,76 @@ it("forgets isolated additions when a stale Deck List clears the pending edits",
   ]);
   edits.dispose();
 });
+it("keeps the Deck's Location when a Deck List change answers without one, as the Riftbound API does", async () => {
+  const initial = (await deckFixture("a").deck("deck-1", signal))!;
+  const { location: _location, ...list } = initial;
+  const id = initial.lines[0].edition.id;
+  let resolve!: (answer: typeof list) => void;
+  const change = vi.fn(
+    () =>
+      new Promise<typeof list>((r) => {
+        resolve = r;
+      })
+  );
+  const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+  edits.adjust(id, 1);
+  const renamed = {
+    ...initial.location,
+    name: "Renamed meanwhile",
+    version: initial.location.version + 1,
+  };
+  edits.acceptLocation(renamed);
+  resolve({
+    listRevision: initial.listRevision + 1,
+    lines: initial.lines.map((line) =>
+      line.edition.id === id ? { ...line, quantity: line.quantity + 1 } : line
+    ),
+  });
+  await vi.waitFor(() => expect(edits.busy).toBe(false));
+  expect(edits.detail.location).toEqual(renamed);
+  expect(edits.detail.listRevision).toBe(initial.listRevision + 1);
+  expect(edits.quantity(id)).toBe(initial.lines[0].quantity + 1);
+  edits.adjust(id, 1);
+  expect(change).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      deckId: initial.location.id,
+      listRevision: initial.listRevision + 1,
+    }),
+    expect.anything()
+  );
+  edits.dispose();
+});
+describe("a Deck deleted elsewhere", () => {
+  const gone =
+    "This Deck isn't available any more, so your last changes weren't saved.";
+  it("stops a Deck List change for good instead of offering a Retry that is refused again", async () => {
+    const initial = (await deckFixture("a").deck("deck-1", signal))!;
+    const change = vi
+      .fn<DeckWriter["changeDeckList"]>()
+      .mockRejectedValue(new DeckError("DECK_NOT_FOUND"));
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+    edits.adjust(initial.lines[0].edition.id, 1);
+    await vi.waitFor(() => expect(edits.error).toBe(gone));
+    expect(edits.canRetry).toBe(false);
+    expect(edits.busy).toBe(false);
+    expect(edits.quantity(initial.lines[0].edition.id)).toBe(
+      initial.lines[0].quantity
+    );
+    expect(change).toHaveBeenCalledTimes(1);
+    edits.dispose();
+  });
+  it("says so when the reread after a stale Deck List finds no Deck", async () => {
+    const initial = (await deckFixture("a").deck("deck-1", signal))!;
+    const change = vi
+      .fn<DeckWriter["changeDeckList"]>()
+      .mockRejectedValue(new DeckError("STALE_DECK_LIST"));
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+    edits.reload = async () => null;
+    edits.adjust(initial.lines[0].edition.id, 1);
+    await vi.waitFor(() => expect(edits.error).toBe(gone));
+    expect(edits.canRetry).toBe(false);
+    expect(edits.busy).toBe(false);
+    expect(change).toHaveBeenCalledTimes(1);
+    edits.dispose();
+  });
+});
