@@ -13,6 +13,7 @@ import type { BrowserContextOptions, Page } from "@playwright/test";
 import { expect, test } from "./support/collectors";
 import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";
+import { propose } from "./support/trades";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 const HIDDEN_MARK = "Hidden from Friends";
@@ -390,12 +391,36 @@ test.describe("phone", () => {
   });
 });
 
-test("Trades views keep their title and switch in place across navigation", async ({
+test("Trades views and an open Trade keep their title and switch in place across navigation", async ({
   page,
+  collectors,
 }, testInfo) => {
   test.slow();
+  const ids = seedCatalog();
   await noArtwork(page);
   await signInAsOwner(page, "/trades");
+  // A Trade to open: the owner proposes one Iono PAL 185 for Jordan's PAL 254.
+  const jordan = await collectors.signIn();
+  await nameCollector(jordan.page, "Jordan P");
+  await befriend(page, jordan.page);
+  await hold(
+    page,
+    await forTradeBinder(page, "Owner Shelf"),
+    ids["PAL 185"],
+    1
+  );
+  await hold(
+    jordan.page,
+    await forTradeBinder(jordan.page, "Jordan Shelf"),
+    ids["PAL 254"],
+    1
+  );
+  const trade = await propose(
+    page,
+    await accountId(jordan.page),
+    [[ids["PAL 185"], 1]],
+    [[ids["PAL 254"], 1]]
+  );
   const views = [
     { name: "Trades", path: "/trades" },
     { name: "Find trades", path: "/trades/find" },
@@ -424,13 +449,25 @@ test("Trades views keep their title and switch in place across navigation", asyn
     // Retry the whole comparison so every attempt visits and remeasures all views.
     await expect(async () => {
       const measurements = [];
-      for (const [index, view] of views.entries()) {
-        await tab(view.name).click();
-        await current(index);
+      for (const [index, view] of [
+        ...views,
+        { name: "Open Trade", path: `/trades/${trade}` },
+      ].entries()) {
+        if (index < views.length) {
+          await tab(view.name).click();
+          await current(index);
+        } else {
+          await page.goto(`${ORIGIN}${view.path}`);
+          await expect(
+            page.getByRole("list", { name: /^You (give|get)$/ })
+          ).toHaveCount(2);
+          await expect(tab("Trades")).toHaveAttribute("aria-selected", "true");
+        }
+        // The open Trade's own title is the page's h1, so the Trades title is an h2 there, styled the same.
         const title = page.getByRole("heading", {
           name: "Trades",
           exact: true,
-          level: 1,
+          level: index < views.length ? 1 : 2,
         });
         const heading = await title.boundingBox();
         const control = await switcher().boundingBox();
@@ -482,10 +519,10 @@ test("Trades views keep their title and switch in place across navigation", asyn
         }
         expect(measured.typography).toEqual(baseline.typography);
         expect(measured.control.height).toBe(baseline.control.height);
-        if (width < 1440)
-          expect(measured.control.width).toBe(baseline.control.width);
+        expect(measured.control.width).toBe(baseline.control.width);
       }
     }).toPass({ timeout: 15_000 });
+    // The comparison ends on the open Trade, where the selected Trades tab goes back to the list.
     // Complete the round trip twice, then restore each address through history.
     for (let round = 0; round < 2; round++) {
       for (const index of [0, 1, 2, 0]) {

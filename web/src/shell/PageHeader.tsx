@@ -2,6 +2,9 @@ import type { ReactNode, Ref } from "react";
 
 type Props = {
   title: string;
+  /** 2 when another heading on the page is its h1 (an open Trade's title, which the tab title, skip link and page-entry
+   * focus use); the title looks the same either way. */
+  level?: 1 | 2;
   /** The title stands in while the page's data loads; page-entry focus waits for the real one (restorePageFocus). */
   loading?: boolean;
   /** The h1, for a page that moves focus to it (it then takes focus by script only: tabIndex -1). */
@@ -18,21 +21,23 @@ type Props = {
  * right. Pages on the kit use it; old pages keep their own heading until their redesign ticket. */
 export function PageHeader({
   title,
+  level = 1,
   loading,
   actions,
   headingRef,
   titleAction,
   titleEditor,
 }: Props) {
+  const Heading = level === 2 ? "h2" : "h1";
   const heading = (
-    <h1
+    <Heading
       ref={headingRef}
       data-page-heading={loading ? "loading" : undefined}
       tabIndex={headingRef ? -1 : undefined}
       className={titleEditor ? "sr-only" : "m-0 text-display font-semibold"}
     >
       {title}
-    </h1>
+    </Heading>
   );
   return (
     <div className="mb-5 flex flex-wrap items-center gap-4">
