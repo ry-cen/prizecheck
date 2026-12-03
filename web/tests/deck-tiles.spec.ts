@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { signInAsOwner } from "./support/sign-in";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
@@ -135,6 +135,8 @@ test.describe("on a desktop", () => {
     );
     await expect(tileA).not.toContainText("Nothing to get");
     await expect(empty).toContainText("Empty: plan a list");
+    // An empty Deck has no cost to complete to show.
+    await expect(empty).not.toContainText("to complete");
     await expect(empty.locator("img")).toHaveCount(0);
 
     // The three tiles share one row.
@@ -279,7 +281,7 @@ test.describe("on a phone", () => {
     hasTouch: true,
   });
 
-  test("On a phone the tiles sit two to a row with a 16 px gutter and no sideways scroll", async ({
+  test("On a phone each tile spans the row, one under another with a 16 px gap and no sideways scroll", async ({
     page,
   }) => {
     promoteLegalCatalog();
@@ -288,7 +290,7 @@ test.describe("on a phone", () => {
     const built = await buildLegalDeck(page, "Tiles");
     await emptyDeck(page);
     await emptyDeck(page);
-    // The longest Target Format Pill ("Gym Leader Challenge · ✕ Not legal") truncates inside its tile.
+    // A Gym Leader Challenge Deck's Pill ("GLC · ✕ Not legal") stays inside its tile.
     const read = await page.request.get(`${ORIGIN}/api/decks/${built.deckId}`);
     const target = await page.request.put(
       `${ORIGIN}/api/decks/${built.deckId}/deck-list/target-format`,
@@ -312,15 +314,39 @@ test.describe("on a phone", () => {
           [0, 1, 2].map((n) => tiles.nth(n).boundingBox())
         );
         return {
-          sameRow: Math.round(a!.y) === Math.round(b!.y),
-          gutter: Math.round(b!.x - (a!.x + a!.width)),
-          wrapped: c!.y >= a!.y + a!.height,
+          width: Math.round(a!.width),
+          sameColumn: [b, c].every(
+            (box) => Math.round(box!.x) === Math.round(a!.x)
+          ),
+          gap: Math.round(b!.y - (a!.y + a!.height)),
         };
       })
-      .toEqual({ sameRow: true, gutter: 16, wrapped: true });
+      .toEqual({ width: 375 - 32, sameColumn: true, gap: 16 });
 
     const mine = tile(page, built.deckName);
     await expect(mine).toContainText("0 of 60 cards in this Deck");
+    // A phone's Format Pill ends the tile's last line at its right edge, so an empty Deck's tile is no taller than its
+    // cover and every Pill in the column shares one right edge.
+    const empty = tiles.filter({ hasText: "Empty: plan a list" }).first();
+    const pillOf = (t: Locator) =>
+      t.getByText(/ · /).filter({ visible: true }).boundingBox();
+    await expect
+      .poll(async () => {
+        const [mineBox, emptyBox] = await Promise.all([
+          pillOf(mine),
+          pillOf(empty),
+        ]);
+        const cover = await empty.evaluate((li) =>
+          Math.round(li.firstElementChild!.getBoundingClientRect().bottom)
+        );
+        return {
+          rightEdges:
+            Math.round(mineBox!.x + mineBox!.width) -
+            Math.round(emptyBox!.x + emptyBox!.width),
+          besideCover: Math.round(emptyBox!.y + emptyBox!.height) <= cover,
+        };
+      })
+      .toEqual({ rightEdges: 0, besideCover: true });
     await expectTouchTarget(
       mine.getByRole("link", { name: built.deckName, exact: true })
     );
@@ -397,9 +423,6 @@ for (const count of [1, 6, 22]) {
     const main = decksMain(page);
     await page.goto(`${ORIGIN}/decks`);
     await expect(deckIndex(page).getByRole("listitem")).toHaveCount(count);
-    await main
-      .getByRole("textbox", { name: "Deck name", exact: true })
-      .fill("Unsaved Deck name");
     for (const width of layoutWidths) {
       await page.setViewportSize({
         width,
@@ -415,8 +438,8 @@ for (const count of [1, 6, 22]) {
         )
         .toBe(true);
       await expect(
-        main.getByRole("textbox", { name: "Deck name", exact: true })
-      ).toHaveValue("Unsaved Deck name");
+        main.getByRole("button", { name: "New Deck", exact: true })
+      ).toBeVisible();
       await expectTouchTarget(
         tile(page, built.deckName).getByRole("link", {
           name: built.deckName,
@@ -439,11 +462,24 @@ for (const count of [1, 6, 22]) {
             };
           })
         )
-        .toMatchObject(
-          width > 760
-            ? { artWidth: 64, horizontal: true }
-            : { horizontal: false }
-        );
+        .toEqual({ artWidth: width <= 760 ? 48 : 64, horizontal: true });
+      // Every Format Pill in a row of tiles sits on one line, whatever each tile above it holds.
+      await expect
+        .poll(() =>
+          deckIndex(page).evaluate((nav) => {
+            const rows = new Map<number, Set<number>>();
+            for (const li of nav.querySelectorAll("li")) {
+              const top = Math.round(li.getBoundingClientRect().top);
+              const pill = li.lastElementChild!.getBoundingClientRect();
+              rows.set(
+                top,
+                (rows.get(top) ?? new Set()).add(Math.round(pill.bottom))
+              );
+            }
+            return [...rows.values()].every((bottoms) => bottoms.size === 1);
+          })
+        )
+        .toBe(true);
     }
   });
 }

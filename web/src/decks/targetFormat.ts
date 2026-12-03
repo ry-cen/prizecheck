@@ -4,6 +4,7 @@ import type {
   FormatIssue,
 } from "../format_checks_generated";
 import {
+  FORMAT_SHORT_NAMES,
   POKEMON_FORMATS,
   STANDING_TONES,
   STANDING_WORDS,
@@ -24,6 +25,11 @@ export function formatLabel(format: string): string {
   return (
     TARGET_FORMATS.find((entry) => entry.value === format)?.label ?? format
   );
+}
+
+/** The Format's short name, for a deck card's Pill ("GLC"). */
+export function formatShortLabel(format: TargetFormat): string {
+  return FORMAT_SHORT_NAMES[format];
 }
 
 /** The result for `format` in a format-checks body, picked by name: never by position. */
