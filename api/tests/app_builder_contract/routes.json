@@ -640,6 +640,30 @@
     "list[app.games.pokemon.prices.metadata_reviews.MetadataRuleView]"
   ],
   [
+    "/api/admin/edition-proposals",
+    ["GET"],
+    "proposal_sets",
+    "app.games.pokemon.prices.edition_proposals",
+    "proposal_sets",
+    "list[app.games.pokemon.prices.edition_proposals.ProposalSetSummary]"
+  ],
+  [
+    "/api/admin/edition-proposals/sets/{set_id}",
+    ["GET"],
+    "proposal_set",
+    "app.games.pokemon.prices.edition_proposals",
+    "proposal_set",
+    "<class 'app.games.pokemon.prices.edition_proposals.ProposalSetView'>"
+  ],
+  [
+    "/api/admin/edition-proposals/sets/{set_id}/decision",
+    ["POST"],
+    "decide",
+    "app.games.pokemon.prices.edition_proposals",
+    "decide",
+    "<class 'app.games.pokemon.prices.edition_proposals.ProposalDecisionResult'>"
+  ],
+  [
     "/api/catalog/attribute-reports",
     ["POST"],
     "submit_report",

@@ -33,6 +33,8 @@ import staging_clone as sc  # noqa: E402
 import staging_clone_policy as policy  # noqa: E402
 
 from app.main import connect  # noqa: E402
+from app.games.pokemon.catalog import catalog  # noqa: E402
+from app.games.pokemon.prices import catalog_targets  # noqa: E402
 from test_catalog_metadata import Records  # noqa: E402
 from test_catalog_reconciliation import run as catalog_run  # noqa: E402
 from app.games.pokemon.prices.catalog_targets import LIVE, MATCHING, activate_rule  # noqa: E402
@@ -1991,7 +1993,12 @@ def older_release(world, monkeypatch, last):
     with psycopg.connect(older) as conn:
         sc.replay(conn, MIGRATIONS, ledger)
     monkeypatch.setenv("DATABASE_URL", older)
-    facts = seed()
+    with monkeypatch.context() as patch:
+        # The seed runs this release's catalog import, which reads Edition proposal decisions (migration 168). An older
+        # ledger has no such table, and no decisions either.
+        patch.setattr(catalog, "OWNER_APPROVED", "false")
+        patch.setattr(catalog_targets, "OWNER_APPROVED", "false")
+        facts = seed()
     with psycopg.connect(older) as conn:
         older_policy = trimmed(conn)
     buffer = io.BytesIO()

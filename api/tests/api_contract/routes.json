@@ -565,6 +565,27 @@
  ],
  [
   [
+   "GET"
+  ],
+  "/api/admin/edition-proposals",
+  "proposal_sets"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/admin/edition-proposals/sets/{set_id}",
+  "proposal_set"
+ ],
+ [
+  [
+   "POST"
+  ],
+  "/api/admin/edition-proposals/sets/{set_id}/decision",
+  "decide"
+ ],
+ [
+  [
    "POST"
   ],
   "/api/catalog/attribute-reports",
