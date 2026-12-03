@@ -5,9 +5,13 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import UUID
-from app.location_tree import error
+from app.core.game_runtime import RootUnsorted
+from app.location_tree import TreeNode, error, lock_tree_owner
 from app.borrowed_copies import borrowed_in
 from app.copy_allocation import held_for_line
+
+# Decks on one index page.
+PAGE_SIZE = 30
 
 
 def deck_cursor_encode(user_id, revision, row, *, secret: Callable[[], bytes]):
@@ -78,3 +82,47 @@ def index_counts(conn, user_id: str, deck_ids: list[UUID]) -> dict[UUID, IndexCo
         total[1] += held_for_line(row['quantity'], held.get((row['deck_id'], row['edition_id']), 0))
     return {deck_id: IndexCounts(totals[deck_id][0], totals[deck_id][1], lines[deck_id], picks.get(deck_id))
             for deck_id in deck_ids}
+
+
+class DeckIndexRow(TreeNode):
+    """One Deck on the Decks index: its place in the Location tree, the copies on its Deck List (``deck_list_total``)
+    and how many of those it holds (``in_deck``: per line, the lesser of the line and the Deck's copies)."""
+    deck_list_total: str
+    in_deck: str
+
+
+@dataclass(frozen=True)
+class DeckPage:
+    """One page of the owner's Decks by name. ``counts`` has the lines and cover pick behind each Deck's counts, for a
+    game that draws more on a row."""
+    revision: int
+    decks: list[DeckIndexRow]
+    counts: dict[UUID, IndexCounts]
+    next_cursor: str | None
+
+
+def deck_page(conn, user_id: str, cursor: str | None, *, cursor_secret: Callable[[], bytes],
+              root_unsorted: RootUnsorted) -> DeckPage:
+    """Read one page of the Decks index under the owner lock (``lock_tree_owner``) in the caller's transaction. The
+    cursor binds the owner and revision: a page read after a change answers 409 INVENTORY_CHANGED."""
+    revision = lock_tree_owner(conn, user_id, root_unsorted)
+    key = deck_cursor_decode(cursor, user_id, revision, secret=cursor_secret) if cursor else None
+    after = 'AND (lower(name),id) > (%s,%s)' if key else ''
+    page = conn.execute(f"""SELECT id,name,kind,parent_id,version,lower(name) AS sort_name
+      FROM location WHERE owner_id=%s AND kind='deck' {after}
+      ORDER BY lower(name),id LIMIT {PAGE_SIZE + 1}""", (user_id, *key) if key else (user_id,)).fetchall()
+    shown = page[:PAGE_SIZE]
+    ids = [row['id'] for row in shown]
+    # Read ancestors for only the bounded page, preserving nested Deck depth.
+    depths = {row['id']: row['depth'] for row in conn.execute("""WITH RECURSIVE ancestors AS (
+      SELECT id AS deck_id,id,parent_id,1 AS depth FROM location WHERE owner_id=%s AND id=ANY(%s)
+      UNION ALL SELECT a.deck_id,l.id,l.parent_id,a.depth+1 FROM location l JOIN ancestors a ON l.id=a.parent_id
+      WHERE l.owner_id=%s AND a.depth<12)
+      SELECT deck_id AS id,max(depth) AS depth FROM ancestors GROUP BY deck_id""", (user_id, ids, user_id)).fetchall()}
+    counted = index_counts(conn, user_id, ids)
+    return DeckPage(
+        revision=revision,
+        decks=[DeckIndexRow(**row, depth=depths[row['id']], deck_list_total=str(counted[row['id']].deck_list_total),
+                            in_deck=str(counted[row['id']].in_deck)) for row in shown],
+        counts=counted,
+        next_cursor=deck_cursor_encode(user_id, revision, shown[-1], secret=cursor_secret) if len(page) > PAGE_SIZE else None)
