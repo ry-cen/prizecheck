@@ -222,7 +222,6 @@ describe("serialized Deck edits", () => {
       ) => new Promise<DeckDetail>((resolve) => resolves.push(resolve))
     );
     const writer = {
-      owner: "a",
       changeDeckList: change,
     };
     const edits = new DeckEdits(detail, writer, () => {});
@@ -261,11 +260,7 @@ describe("serialized Deck edits", () => {
           })
       );
     const changed = vi.fn();
-    const edits = new DeckEdits(
-      detail,
-      { owner: "a", changeDeckList: change },
-      changed
-    );
+    const edits = new DeckEdits(detail, { changeDeckList: change }, changed);
     edits.adjust("1", 1);
     await vi.waitFor(() =>
       expect(edits.error).toBe(
@@ -293,11 +288,7 @@ it("retains unambiguous stale intent at the new revision and drops intent when q
       .fn<DeckWriter["changeDeckList"]>()
       .mockRejectedValueOnce(new DeckError("STALE_DECK_LIST"))
       .mockResolvedValue({ ...fresh, listRevision: 3 });
-    const edits = new DeckEdits(
-      initial,
-      { owner: "a", changeDeckList: change },
-      () => {}
-    );
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     edits.reload = async () => fresh;
     edits.adjust(initial.lines[0].edition.id, 1);
     await vi.waitFor(() =>
@@ -497,11 +488,7 @@ it("releases a definitive retained re-add refusal, accepts ownership reads and s
       return api.changeDeckList(input, opts);
     })
     .mockImplementation(api.changeDeckList);
-  const edits = new DeckEdits(
-    initial,
-    { owner: "a", changeDeckList: change },
-    () => {}
-  );
+  const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = (s) => api.deck("deck-1", s);
   edits.adjust("retained", -1);
   edits.adjust("retained", 1);
@@ -540,11 +527,7 @@ for (const mixed of [false, true]) {
       await new Promise<void>((resolve) => releases.push(resolve));
       return api.changeDeckList(input, opts);
     });
-    const edits = new DeckEdits(
-      initial,
-      { owner: "a", changeDeckList: change },
-      () => {}
-    );
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     edits.reload = (s) => api.deck("deck-1", s);
     edits.adjust("retained", -1);
     edits.adjust("retained", 1);
@@ -590,11 +573,7 @@ it("keeps a new-line total changed after dispatch and retries kept edits only af
       throw new DeckError("EDITION_UNAVAILABLE");
     })
     .mockImplementation(api.changeDeckList);
-  const edits = new DeckEdits(
-    initial,
-    { owner: "a", changeDeckList: change },
-    () => {}
-  );
+  const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = vi
     .fn()
     .mockRejectedValueOnce(new Error("Read failed"))
@@ -629,7 +608,6 @@ it("applies rename Locations immediately while busy and rejects older Location a
   const edits = new DeckEdits(
     initial,
     {
-      owner: "a",
       changeDeckList: () =>
         new Promise<DeckDetail>((r) => {
           resolve = r;
@@ -685,11 +663,7 @@ it("isolates ambiguous additions so an available new Edition survives repeated b
       return api.changeDeckList(input, opts);
     })
     .mockImplementation(api.changeDeckList);
-  const edits = new DeckEdits(
-    initial,
-    { owner: "a", changeDeckList: change },
-    () => {}
-  );
+  const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = (s) => api.deck("deck-1", s);
   edits.adjust("retained", -1);
   edits.adjust("retained", 1);
@@ -724,11 +698,7 @@ for (const failed of [false, true])
         throw new DeckError("EDITION_UNAVAILABLE");
       })
       .mockImplementation(api.changeDeckList);
-    const edits = new DeckEdits(
-      initial,
-      { owner: "a", changeDeckList: change },
-      () => {}
-    );
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     let reads = 0;
     edits.reload = async (s) => {
       reads++;
@@ -782,11 +752,7 @@ for (const reclick of ["again", "to zero"])
     const api = deckFixture("a");
     const initial = (await api.deck("deck-1", signal))!;
     const { change, releases } = gatedWriter(api, 2);
-    const edits = new DeckEdits(
-      initial,
-      { owner: "a", changeDeckList: change },
-      () => {}
-    );
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     edits.reload = (s) => api.deck("deck-1", s);
     edits.adjust("retained", -1);
     edits.adjust("retained", 1);
@@ -816,11 +782,7 @@ it("flushes ordinary totals first, then isolates and drops each of two refused a
   const api = deckFixture("a");
   const initial = (await api.deck("deck-1", signal))!;
   const { change, releases } = gatedWriter(api, 2);
-  const edits = new DeckEdits(
-    initial,
-    { owner: "a", changeDeckList: change },
-    () => {}
-  );
+  const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = (s) => api.deck("deck-1", s);
   edits.adjust("1", 1);
   edits.adjust("missing", 1);
@@ -866,11 +828,7 @@ it("forgets isolated additions when a stale Deck List clears the pending edits",
     }
     return api.changeDeckList(input, opts);
   });
-  const edits = new DeckEdits(
-    initial,
-    { owner: "a", changeDeckList: change },
-    () => {}
-  );
+  const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = (s) => api.deck("deck-1", s);
   edits.adjust("1", 1);
   edits.adjust("missing", 1);

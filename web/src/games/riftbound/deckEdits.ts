@@ -37,7 +37,7 @@ export class DeckEdits {
   }
   constructor(
     public detail: DeckDetail,
-    private writer: Pick<DeckWriter, "owner" | "changeDeckList">,
+    private writer: Pick<DeckWriter, "changeDeckList">,
     private changed: () => void
   ) {}
   acceptLocation(location: DeckDetail["location"]) {
@@ -129,11 +129,7 @@ export class DeckEdits {
             quantity,
           })),
         },
-        key: JSON.stringify([
-          "riftbound",
-          this.writer.owner,
-          crypto.randomUUID(),
-        ]),
+        key: crypto.randomUUID(),
       };
       const sent = this.attempt;
       const result = await this.writer.changeDeckList(sent.input, {
@@ -141,7 +137,10 @@ export class DeckEdits {
         idempotencyKey: sent.key,
       });
       if (!this.alive) return;
-      this.installDetail(result);
+      this.installDetail({
+        ...result,
+        location: result.location ?? this.detail.location,
+      });
       for (const c of sent.input.changes) {
         if (this.totals.get(c.editionId) === c.quantity)
           this.totals.delete(c.editionId);
