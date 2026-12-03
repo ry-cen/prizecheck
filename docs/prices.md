@@ -26,6 +26,47 @@ mapping.
 
 **Matching rule versions.** TCGdex repeats a card's whole TCGplayer block (one entry per finish) inside every variant. Matching rule v1 refuses any block with more than one product. v2 reads only the entry the reviewed finish table names for the Edition's descriptor and then applies every v1 check to it. Live TCGdex variants also list their `thirdParty` IDs, which reach the Edition descriptor; v1 and v2 read that key as an extra facet, so those Editions named no finish. v3 sets `thirdParty` aside before reading the finish and otherwise applies v2; the lookup's `thirdParty.tcgplayer` is still checked against the selected product. TCGdex also often keeps the TCGplayer block on the card instead of inside each variant: a variant with no block of its own borrows the card's block (`tcgdex_record.priced_variant`, decided by `MatchingRulesV3.borrowed_block` so v3's digest covers it), only when it is a plain finish the reviewed finish table covers, the block has a product for that finish, and no sibling variant reads as the same finish once `thirdParty` is set aside. Stamped, subtype and special-foil variants, finishes the block does not list, and such contending siblings borrow nothing. The import applies this whichever matching rule is active; it changes the candidate a v1 or v2 activation reads as well, which is acceptable because a release applies only its newest matching version. Activation re-evaluates unverified Editions, and also gives a matching-rule Edition verified without a quote variant the one the new rule names, when its accepted candidate is unchanged and the rule confirms the same product (`catalog_targets.complete_quote_variant`). Its state, product and basis stay as they are; its `matching_activation_id` becomes the activation that named the variant. Deploying a release applies its newest matching version ([ADR 0021](adr/0021-deploy-applies-newest-catalog-rules.md)): a batched, resumable rollout re-evaluates unverified Editions and completes quote variants. Before it evaluates a batch, it gives candidates stored before the import kept the card-level TCGplayer ID (`mapping_candidate.card_tcgplayer`, read by v5 and later) that key, rebuilt from the stored `source_record.thirdParty` by the import's own function (`catalog_targets.card_tcgplayer_candidate`); this is enrichment and moves no mapping revision.
 
+## Editions proposed from TCGplayer subtypes (#705)
+
+TCGdex is the only source of Edition variants, so a new set whose TCGdex data is incomplete misses Editions or names a
+finish wrongly, and those Editions go unpriced (Delta Reign had no reverse holo Editions, and ten normal Editions whose
+products TCGplayer sells only as Holofoil and Reverse Holofoil were `uncovered_variant`). `app.games.pokemon.prices.edition_proposals`
+derives proposals on every read from the active catalog and the TCGCSV rows; nothing is stored until the owner decides.
+For each verified Edition's product, a Normal, Holofoil or Reverse Holofoil subtype that no Edition of the Printing binds is:
+
+- a **correction** (`correct_finish`) when exactly one plain normal or holo Edition on the product binds nothing because
+  its finish is not offered, exactly one Normal or Holofoil subtype is free, and no other Edition of the Printing has
+  that subtype's finish and no Edition row shows it. Approval rewrites the Edition's `descriptor` to that finish, every other key kept, and
+  republishes its public record. Its id, identity (`descriptor_key`), public reference, holdings and mapping stay
+  ([ADR 0027](adr/0027-owner-corrected-finish.md)). Every surface then shows the new finish, and `sub_type_for` binds it
+  from the descriptor as it binds any Edition.
+- an **addition** (`add_edition`) when no plain Edition of the Printing has that finish and no Edition row of the
+  Printing, active or not, shows the new descriptor's physical facets. Approval creates the Edition with the sibling's
+  descriptor and that finish, as an owner-approved missing-card Edition (report and `catalog_override`), with a
+  maintainer mapping to the same product.
+
+Special Editions (stamps, foils, sizes, the Unspecified Variant), vintage subtypes, a finish an Edition already has
+(however it is mapped) and a key an Edition row holds (a corrected Edition's identity) are never proposed. A Printing
+with a labelled missing-card Edition (`{label: "Reverse Holo"}`) gets no proposal: its finishes are a person's to read. The owner sees each set under Owner controls, Metadata, TCGplayer finishes,
+with the product, its number and every subtype's market price, and approves or rejects the set's proposals in one
+decision (`POST /api/admin/edition-proposals/sets/{set_id}/decision`). The decision binds to a digest of the proposal
+keys, kinds, descriptors, products and offered subtype names (not market prices), re-detects under the catalog lock
+(409 `PROPOSALS_CHANGED` when any of those moved; the screen then reloads the set) and is stored append-only in
+`edition_proposal_decision`, one per Printing, product and subtype, so a rejected proposal stays away. An approval
+rebinds after commit, and every later price import keeps the binding.
+
+Each Edition an approved decision names is owner-approved (`catalog_targets.OWNER_APPROVED`), and the owner owns it
+([ADR 0027](adr/0027-owner-corrected-finish.md)). The catalog import carries it as it was and never re-evaluates its
+mapping, so no TCGdex candidate quarantines it, and a Printing that returns after a tombstone gets it back active. It
+claims TCGdex variants by one ordered rule (`catalog.owner_claims`), each step over the variants no earlier step
+claimed: the variant that is exactly its identity, then the variants that show its finish, then those with its
+identity's finish that no other Edition row is exactly. Flag-only records' `{finish: …}` read as the same finish. It
+claims by its identity only while no other owned Edition shows that finish. One claimed variant is that Edition. Two
+(TCGdex lists the old finish beside the corrected one), or one variant two owned Editions claim, send the Printing to a
+person (`variant_ambiguity`) and create no Edition, as does a record that lists no variant at all. Every path that
+creates an Edition (a proposal, a missing-card approval, the import) refuses a finish an Edition row of the Printing
+already shows.
+
 ## Private reads
 
 `app.games.pokemon.prices.prices.private_edition_quotes(edition_ids, budget)` reads every requested Edition in one

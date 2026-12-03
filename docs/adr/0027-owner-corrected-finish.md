@@ -1,0 +1,58 @@
+# The owner owns the Card Editions they approve from TCGplayer's finishes
+
+**Status:** proposed 2026-12-01 for [#705](https://github.com/ry-cen/prizecheck/issues/705). It refines [ADR 0007](0007-edition-marketplace-metadata-boundary.md), [ADR 0025](0025-accept-source-metadata-by-default.md) and [ADR 0026](0026-recognise-editions-by-physical-facets.md). It supersedes migration 021's comment "never rewrite descriptors" for the one owner decision below.
+
+**Context.** TCGdex is the only source of Card Edition variants. On 2026-12-01 TCGdex listed one generated normal variant per Delta Reign (`me06`) card. TCGplayer sold most of those cards as Normal and Reverse Holofoil, and ten of them only as Holofoil and Reverse Holofoil. The set had no reverse holo Editions, and the ten normal Editions bound no price (`uncovered_variant`). #705 lets the owner approve a set's proposals, derived from TCGplayer's price subtypes, in one decision: add the missing Editions, and correct the finish of an Edition TCGdex named wrongly.
+
+A correction has to show collectors the finish TCGplayer sells, price the Edition, and leave its holdings where they are. A later TCGdex import must never undo, duplicate or silently quarantine what the owner approved, whatever TCGdex lists: the corrected finish, the old one, both, the added variant or not, with or without `thirdParty` or a pricing block.
+
+Two earlier designs kept matching the owner's Editions against TCGdex variants (a "rule 0" ahead of ADR 0026's rules) and kept evaluating their mappings from TCGdex candidates. Each review found another TCGdex shape that reached them: a variant with no pricing block quarantined an added Edition (`candidate_changed`), a variant listed then dropped quarantined it (`physical_conflict`), the old finish with `thirdParty` beside the corrected one created a second Edition, and an inactive Edition with the added Edition's facets took its variant. The premise was wrong, not the shapes.
+
+**Decision.**
+
+_Two descriptors._ `catalog_edition.descriptor_key` is an Edition's identity: the descriptor it was created with. It never changes. `catalog_edition.descriptor` is what collectors see, and the price binding reads it. They agree except on an Edition whose finish the owner corrected. An approved `correct_finish` proposal rewrites `descriptor` to the same descriptor with the finish replaced under the same key (`type` or `finish`), every other key kept. The Edition's id, identity, public reference, holdings and mapping stay. Its public record is republished at a new public revision, and the catalog revision moves, as it does for an addition, so an open Catalog page reloads. Only an Edition whose `descriptor_key` is its descriptor's JSON is ever corrected. The `edition_proposal_decision` row is the audit; the Edition row is the state.
+
+_The owner owns what they approve._ An owner-approved Edition is one an approved `edition_proposal_decision` names: a corrected Edition, or one an approved addition created (`catalog_targets.OWNER_APPROVED`). The import and the matching rules treat it as the owner's:
+
+1. **Carried.** Each import carries it into the new generation as it was, active or not, as it carries an `approve_edition` override. A tombstone withdrew it with its Printing, so when the Printing returns it returns active, even when the Printing returns for a person's review. It is never part of the lost-variant check.
+2. **Never re-evaluated.** `catalog_targets.refresh_editions` skips it, so no import, rule activation or rule rollout changes its mapping state, product, quote variant or mapping revision. No candidate quarantines it, whether `candidate_changed`, `candidate_conflict`, `duplicate_mapping` or `physical_conflict`. Only an owner action changes its mapping, such as a metadata review decision. Its mapping candidate is still stored, for the owner to read.
+3. **Claims its variants** (`catalog.owner_claims`). One ordered rule. Each step claims only variants no earlier step claimed, and an owned Edition keeps claiming across steps:
+   1. _Its identity, exactly._ The variant whose descriptor is the Edition's `descriptor_key`.
+   2. _The finish it shows._ Every variant that shows the finish the Edition shows (`catalog.facets`: the physical facets, without `MUTABLE_SOURCE_KEYS`, so `thirdParty`, `variantId` and pricing are ignored, with the flags path's `{finish: …}` read as `{type: …}` and a missing size as standard).
+   3. _Its identity's finish._ Every variant with the finish of the Edition's identity, unless another Edition row's descriptor is exactly that variant. This covers a corrected Edition while TCGdex still lists the old finish with other marketplace IDs, and leaves a twin that only its marketplace IDs tell apart to its own Edition.
+
+   An Edition claims by its identity (steps 1 and 3) only when no other owned Edition shows its identity's finish: an Edition the owner added with that finish is the variant's Edition, not the corrected one.
+   - It claims exactly one variant, and no other owned Edition claims that variant: the variant is that Edition. No Edition is created and nothing goes to review.
+   - It claims two or more, or two owned Editions claim one variant: the Printing raises `variant_ambiguity` for a person, and the import creates no Edition on it. TCGdex listing the old finish beside the corrected one is this case.
+   - It claims none: it stays as it was.
+
+4. **Everything else is ADR 0026.** Variants no owned Edition claims are matched to the Printing's other Editions by ADR 0026's rules, unchanged (they compare facets as TCGdex wrote them, not as step 2 reads them), and an unmatched one becomes a new TCGdex Edition. Since any variant that shows an owned Edition's finish is claimed, no TCGdex Edition is ever created with it.
+5. **A record with no variant goes to a person.** When TCGdex lists no variant of a Printing that has owned Editions (no `variants_detailed` and no finish flag), the Printing raises `variant_ambiguity` and the import creates no Unspecified Edition, as it does when a TCGdex Edition's variant is lost.
+
+Claims apply to records without `variants_detailed` too: the flags path's `{finish: …}` descriptors go through the same steps.
+
+_Duplicates are the finish collectors see._ Every path that creates an Edition compares `catalog.facets` of the descriptor each Edition row of the Printing shows, active or not. A proposal is never made for a finish an Edition row shows, nor for a key an Edition row holds, so a Normal Edition is never proposed with a corrected Edition's identity and every proposal can be approved (`edition_proposals.propose`). Each finish is proposed at most once per Printing, by a correction or an addition, whichever product offers it. Approval checks again, counting the decision's earlier proposals: one that would show a finish another Edition row of the Printing shows refuses the whole decision with 409 `PROPOSALS_CHANGED`. A missing-card approval of such a finish is refused with 409 `POSSIBLE_DUPLICATE` (`missing_cards.decide_report`), as is one whose key an Edition row holds. The import gets this from the claims above.
+
+_A labelled Edition gets no proposal._ The missing-card screens approve Editions as `{label: "Reverse Holo"}`: a person's words, not a finish. Proposals skip a Printing with such an Edition row (any label but the Unspecified Variant's), active or not. Reading the words as finishes was rejected: a label such as "Poke Ball Reverse" names a special Edition that a plain reverse addition would sit beside, and a misread label shows collectors a finish twice. A skipped Printing loses only a proposal; the owner can still add an Edition from a missing-card report.
+
+_Missing-card Editions are not owner-owned._ An Edition approved from a missing-card report (`catalog_override` `approve_edition`) is carried and matched as ADR 0026 says: by an equal descriptor only. It carries no owner mapping. It starts unmapped, and the matching rule maps it once TCGdex lists its descriptor, so owning it would freeze it unmapped. ADR 0026 also requires that it not hide a TCGdex variant with its facets and other marketplace IDs. Additions from proposals are missing-card Editions too, and they are owner-owned because a decision names them.
+
+_A block that repeats one product._ TCGdex repeats a card's TCGplayer block once per finish key, and Delta Reign's blocks name one product under each (`catalog_targets.only_product`). For a TCGdex Edition the active rule verified, such a block is no longer `candidate_conflict`. It is `candidate_changed`, so the active rule re-verifies the Edition (ADR 0025). It is `duplicate_mapping` when another Printing holds that product. A block naming two different products is still `candidate_conflict`. The owner's settlement command (`metadata_settlement`) releases an Edition quarantined `candidate_conflict` before this rule only when its block names exactly one product (`only_product`), the one it already held, and the active rule verifies it to that product. A block that also names a second product stays quarantined. Production had 18 of them on 2026-12-01.
+
+**Consequences.** Every collector surface shows the corrected finish with no change of its own, and the binding prices it from the descriptor with no special case. A corrected Edition reads as holo, so it is never proposed again. The proposal digest binds keys, kinds, descriptors, products and offered subtype names, not market prices, so a daily price import does not invalidate a decision the owner is about to make. The production census of pending `variant_ambiguity` reviews still releases 1,018 and keeps 497 for a person, since no Edition there is owner-approved. Tests: `api/tests/test_edition_proposals.py` and `api/tests/test_variant_identity.py`.
+
+Limits, each a follow-up:
+
+- When TCGdex names another product for an owned Edition, nothing tells the owner. The mapping holds, and the candidate is stored for the metadata review.
+- An inactive Edition row with an owned Edition's facets stays inactive. Restoring or retiring it is the catalog review's job.
+- A Printing sent to a person by an ambiguous claim keeps every Edition it had. The person's decision on the review does not change an owned Edition.
+- When TCGplayer sells a corrected Edition's old finish again, no Edition with that finish is proposed, since it would need the corrected Edition's key. A person can add it from a missing-card report with its own descriptor.
+- A set whose TCGdex records list only variant flags gets no proposals, since none of its Editions is verified to a product.
+
+**Rejected options.**
+
+- Matching owner-approved Editions inside ADR 0026's rules ("rule 0") and evaluating their mappings like any other Edition's (#705 v1 and v2). Every TCGdex shape the rules did not foresee reached the owner's Editions: a quarantine, a second Edition, or a lost variant.
+- An overlay table (`catalog_edition_finish`) that the import and the binding read, with `descriptor` unchanged. Collectors would keep seeing Normal on a card TCGplayer sells only as Holofoil unless about 40 read sites learned the overlay, and any site that missed it would disagree with the rest.
+- Rewriting `descriptor_key` too. Identity would change under Holdings and published references (ADR 0007, ADR 0026).
+- A reviewed price subtype in the binding, with the Edition left normal (the first #705 attempt). TCGdex's later holo variant read as a lost variant and quarantined the Edition, and the screen offered a holo addition that could never be decided.
+- Making missing-card Editions owner-owned. See the decision above.

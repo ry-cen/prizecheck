@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, HttpUrl
 
 from app.games.pokemon.catalog.card_identity import card_identity_key
+from app.games.pokemon.catalog.catalog import facets
 from app.db import connect
 from app.identity import require_owner, verified_user
 from app.games.pokemon.catalog.public_catalog import publish_catalog_best_effort
@@ -233,7 +234,10 @@ def decide_report(report_id: UUID, payload: DecisionInput, user_id: str = Depend
             descriptor_key, descriptor = _valid_descriptor(payload.descriptor or report["descriptor"])
             if descriptor == {"label": "Unspecified Variant"}:
                 raise HTTPException(422, {"code": "DISTINCT_VARIANT_REQUIRED", "message": "Use the existing Unspecified Variant when the physical variant is uncertain."})
-            if conn.execute("SELECT 1 FROM catalog_edition WHERE printing_id=%s AND descriptor_key=%s", (printing_id, descriptor_key)).fetchone():
+            # A duplicate is a finish collectors would see twice: any Edition row that shows the same physical facets,
+            # whatever its identity (an owner correction rewrites what an Edition shows, ADR 0027), or holds this key.
+            rows = conn.execute("SELECT descriptor_key,descriptor FROM catalog_edition WHERE printing_id=%s", (printing_id,)).fetchall()
+            if any(row["descriptor_key"] == descriptor_key or facets(row["descriptor"]) == facets(descriptor) for row in rows):
                 raise HTTPException(409, {"code": "POSSIBLE_DUPLICATE", "message": "Descriptor already exists; review the candidate."})
         # Take the commit-ordered public revision before any catalog or metadata row is written.
         conn.execute("SELECT catalog_begin_correction()")
