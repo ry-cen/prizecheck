@@ -440,7 +440,24 @@ for (const count of [1, 6, 22]) {
             };
           })
         )
-        .toEqual({ artWidth: 64, horizontal: true });
+        .toEqual({ artWidth: width <= 760 ? 48 : 64, horizontal: true });
+      // Every Format Pill in a row of tiles sits on one line, whatever each tile above it holds.
+      await expect
+        .poll(() =>
+          deckIndex(page).evaluate((nav) => {
+            const rows = new Map<number, Set<number>>();
+            for (const li of nav.querySelectorAll("li")) {
+              const top = Math.round(li.getBoundingClientRect().top);
+              const pill = li.lastElementChild!.getBoundingClientRect();
+              rows.set(
+                top,
+                (rows.get(top) ?? new Set()).add(Math.round(pill.bottom))
+              );
+            }
+            return [...rows.values()].every((bottoms) => bottoms.size === 1);
+          })
+        )
+        .toBe(true);
     }
   });
 }

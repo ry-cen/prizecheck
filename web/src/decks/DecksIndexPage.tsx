@@ -525,12 +525,16 @@ function DeckTile({
   // An empty Deck says only that: no cost and no progress to show.
   const empty = deck.deck_list_total === "0";
   return (
-    // One 12 px step for the tile's inset and between its parts.
-    <li className="relative grid min-w-0 grid-cols-[64px_minmax(0,1fr)] content-start gap-3 rounded-card border border-border bg-surface p-3 hover:border-control-outline">
+    // One 12 px step for the tile's inset and between its parts. The Pill's row is last and takes the height a taller
+    // neighbour gives the tile, so every Pill in a desktop row sits on the tile's bottom edge. A phone's smaller cover
+    // keeps the tile as short as its text.
+    <li
+      className={`relative grid min-w-0 grid-cols-[64px_minmax(0,1fr)] gap-3 rounded-card border border-border bg-surface p-3 hover:border-control-outline phone:grid-cols-[48px_minmax(0,1fr)] ${empty ? "grid-rows-[auto_1fr]" : "grid-rows-[auto_auto_1fr]"}`}
+    >
       <CopyArt
         name={cover?.name ?? ""}
         imageUrl={cover?.image_url ?? null}
-        className="row-span-2 self-start phone:row-span-3"
+        className="row-[1/-2] self-start phone:row-[1/-1]"
       />
       <a
         href={`/decks/${encodeURIComponent(deck.id)}`}
@@ -587,7 +591,7 @@ function DeckTile({
       )}
       {/* The Pill spans the tile under the cover, so a result reads on one line; a longer one wraps rather than clip. A
           phone's full-width tile has room for it beside the cover, which keeps the tile short. */}
-      <span className="col-span-2 flex min-w-0 [&>span]:h-auto [&>span]:min-h-6 [&>span]:whitespace-normal [&>span>span]:overflow-visible [&>span>span]:whitespace-normal [&>span>span]:text-clip phone:col-span-1 phone:col-start-2">
+      <span className="col-span-2 row-[-2/-1] flex min-w-0 self-end [&>span]:h-auto [&>span]:min-h-6 [&>span]:whitespace-normal [&>span>span]:overflow-visible [&>span>span]:whitespace-normal [&>span>span]:text-clip phone:col-span-1 phone:col-start-2">
         <Pill tone={status?.tone === "ok" ? "ok" : "neutral"}>
           {status ? (
             <>

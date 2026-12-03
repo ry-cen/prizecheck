@@ -40,7 +40,7 @@ export function DecksPage({
   const panelId = `${idBase}-panel`;
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
   return (
-    <main className="mx-auto box-border flex w-full min-w-0 max-w-[1536px] flex-col gap-6 px-7 py-7 phone:px-4 phone:py-5">
+    <main className="mx-auto box-border flex w-full min-w-0 max-w-[1536px] flex-col gap-6 px-7 py-7 phone:gap-4 phone:px-4 phone:py-5">
       {/* The switch sits right under the title, closer than the page's sections are to each other. */}
       <div className="flex min-w-0 flex-col gap-2 border-b border-border pb-2 [&>div:first-child]:mb-0 phone:[&>div:first-child>div]:ml-auto phone:[&>div:first-child>div]:basis-auto">
         <PageHeader
@@ -62,7 +62,7 @@ export function DecksPage({
         />
         {/* The switch grows into the row, so the view's buttons sit at its right end, or start the next line when
             they don't fit beside it (a phone). The row aligns tops because the switch keeps room for its scroll rail
-            below; a wrapped line takes the same room under the buttons. */}
+            below; a wrapped line keeps 12 px under the buttons with the divider's padding, the same as above them. */}
         <div className="flex min-w-0 flex-wrap items-start gap-x-3">
           <div className="min-w-0 grow">
             <Segmented
@@ -81,7 +81,7 @@ export function DecksPage({
           </div>
           <div
             ref={setActions}
-            className="flex flex-wrap items-center gap-2 empty:hidden phone:pb-3"
+            className="flex flex-wrap items-center gap-2 empty:hidden phone:pb-1"
           />
         </div>
       </div>
