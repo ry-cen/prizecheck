@@ -2,9 +2,10 @@
 // the Riftbound backend (app.riftbound_main), a signing relay, the real gateway and a dedicated vite.
 //
 // The relay stands in for the gateway-to-backend identity hop, which is undecided (#531): the gateway forwards no
-// x-internal-* header today, so every real Catalog read is a 401. The relay signs one fixed synthetic principal with a
-// secret generated per run (held in memory only) and refuses any request that already carries identity. It proves
-// Catalog reads for that one principal; identity propagation and per-user authorization are not proven here.
+// x-internal-* header today, so every real Riftbound read is a 401. The relay signs `relay.principal`, a synthetic
+// principal the spec chooses, with a secret generated per run (held in memory only) and refuses any request that
+// already carries identity. It proves reads and writes for the principals it signs; identity propagation and per-user
+// authorization are not proven here.
 //
 // Diagnostics name only the phase and the process, never a URL, environment, cookie, header or child output.
 import { execFileSync, type ChildProcess } from "node:child_process";
@@ -39,12 +40,19 @@ export type RiftboundStack = {
   authDatabaseUrl: string;
   relay: {
     mode: RelayMode;
+    /** The principal the relay signs; a spec may change it between page loads to act as another collector. */
+    principal: string;
     calls: number;
     identityHeadersSeen: number;
     upstream: UpstreamCall[];
   };
   seed(name: "empty" | "unaccepted" | "populated"): Record<string, string[]>;
   sql(statement: string): Promise<void>;
+  /** Rows a read of the Riftbound database returns, with `$n` parameters. */
+  query(
+    statement: string,
+    params?: unknown[]
+  ): Promise<Record<string, unknown>[]>;
   stop(): Promise<void>;
 };
 
@@ -223,6 +231,7 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
     // Relay.
     const relay: RiftboundStack["relay"] = {
       mode: "sign",
+      principal: PRINCIPAL,
       calls: 0,
       identityHeadersSeen: 0,
       upstream: [],
@@ -251,6 +260,8 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
           "accept-encoding": "identity",
         };
         if (req.headers.accept) headers.accept = String(req.headers.accept);
+        if (req.headers["content-type"])
+          headers["content-type"] = String(req.headers["content-type"]);
         if (relay.mode === "sign") {
           const pathname = new URL(target, "http://relay").pathname;
           let decoded = pathname;
@@ -261,10 +272,11 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
           }
           const stamp = String(Math.floor(Date.now() / 1000));
           const digest = createHash("sha256").update(body).digest("hex");
-          headers["x-internal-user"] = PRINCIPAL;
+          const principal = relay.principal;
+          headers["x-internal-user"] = principal;
           headers["x-internal-time"] = stamp;
           headers["x-internal-signature"] = createHmac("sha256", secret)
-            .update(`${method}\n${decoded}\n${digest}\n${PRINCIPAL}\n${stamp}`)
+            .update(`${method}\n${decoded}\n${digest}\n${principal}\n${stamp}`)
             .digest("hex");
         }
         const noBody = method === "GET" || method === "HEAD";
@@ -429,6 +441,14 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
         const pool = new Pool({ connectionString: databaseUrl });
         try {
           await pool.query(statement);
+        } finally {
+          await pool.end();
+        }
+      },
+      query: async (statement, params = []) => {
+        const pool = new Pool({ connectionString: databaseUrl });
+        try {
+          return (await pool.query(statement, params)).rows;
         } finally {
           await pool.end();
         }

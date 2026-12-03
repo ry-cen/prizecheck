@@ -42,10 +42,10 @@ Frozen visual reference: Pokémon M7 `ed1231d521dc1210e2ab4ca558e5b2fb9952b1d1`;
 | Surface | Reference under web/src | Riftbound composition | Capability / defect handling |
 | --- | --- | --- | --- |
 | Single-copy selection bar | workspace/SelectionBar.tsx | CollectionView.tsx | Locally mirrors the centred floating M7 pill: “1 copy selected · 1 edition · 1 location”, with Move…/Remove…/Clear selection inside Actions. Inspector reserves bottom space; phone pill clears tabs. No Pokémon runtime hooks, Loans or multi-select. |
-| Add dialog | catalog Add composition, ui/Stepper.tsx, ui/Dialog.tsx | CollectionWrites.tsx, RiftboundApp.tsx | Leaf path picker, Unsorted default, 1–99 Stepper, confirm Add N copies. Single Add has no Undo. |
+| Add dialog | catalog Add composition, ui/Stepper.tsx, ui/Dialog.tsx | CollectionWrites.tsx, RiftboundApp.tsx | Leaf path picker, Unsorted default, 1–99 Stepper, confirm Add N copies. The fixture's single Add has no Undo; the connected entry's batch Add offers one. |
 | Move dialog | workspace/InventoryDialogs.tsx | CollectionWrites.tsx | Leaf picker excludes source, shows paths, explicit Move 1 copy confirmation. |
 | Remove dialog | workspace/InventoryDialogs.tsx | CollectionWrites.tsx | “Remove 1 copy from your Collection”, explicit Remove 1 copy confirmation. |
-| Undo toast | workspace/UndoToast.tsx, ui/Toast.tsx | CollectionWrites.tsx | Shared ToastProvider, Undo and Dismiss Undo actions, confirmed success only. Fixture-only core semantics; no real routes claimed. |
+| Undo toast | inventoryUndoLifecycle.ts, ui/Toast.tsx | CollectionWrites.tsx | shared-primitive: `useUndoNotice` draws the notice and `useUndoExpiry` expires its offer for both games. Undo; "Undo unavailable" with Dismiss Undo after an incompatible Undo; confirmed success only. |
 | M7 defect 1 avoidance | workspace stale-action/detail composition | CollectionView.tsx | Phone details sheet closes while action dialog is mounted. Stale error stays in that sole dialog; reload reads the current version without reopening inspector/detail. |
 | Inspector nits and clamp | workspace/Inspector.tsx:285 | CollectionView.tsx | Muted Variant label with separate value, dashed empty card, clamp guarded against max(1,pages), no heading-focus transfer for automatic clamp. |
 
@@ -68,11 +68,11 @@ Contract column:
 
 | Pokémon page or feature (route) | Riftbound status | Contract | Gate or note |
 | --- | --- | --- | --- |
-| Catalog browse, search, filters, card detail (`/catalog`) | partial: #670 | fixture-only in the fixture entry; the dev-only connected entry (`connected/`, #686) reads the real Catalog API as a local proof | Facet shape D4 is undecided. Pokémon smart search and infinite loading are intentional differences. Collection, Locations and Decks have no connected entry; only the fixture entry (`local/`) supplies them. Identity propagation stays open (#531). |
+| Catalog browse, search, filters, card detail (`/catalog`) | partial: #670 | fixture-only in the fixture entry; the dev-only connected entry (`connected/`, #686) reads the real Catalog API as a local proof | Facet shape D4 is undecided. Pokémon smart search and infinite loading are intentional differences. The connected entry supplies Collection and Locations too (WP-D2, [connected-collection.md](connected-collection.md)); Decks only from the fixture entry (`local/`). Identity propagation stays open (#531). |
 | Catalog Add mode and add queue | partial: single Add from card detail (#672 WP2) | verified semantics, fixture store | Batch add and the add queue are not built (batch Add writes an Undo in core). |
-| Collection gallery, inspector, Locations tree (`/collection`) | partial: #672 WP1 | verified semantics, fixture store | Missing: filters and sort (D4), card size, Names and Prices toggles (no price API), multi-select and marquee. |
-| Move, Remove, Undo | partial: one copy (#672 WP2) | verified semantics, fixture store | Multi-copy and multi-source moves are not built. Commit without Undo and Put away (Deck) are left out. |
-| Location create, rename, move, delete (Collection sidebar `+` and gear) | partial: **WP3 fixture commands** | verified (`api/app/location_tree.py`), fixture store | Unsorted opens only a neutral message through the shared row tools; the recorded CONTEXT/code conflict needs an owner decision. The `create_unsorted_child` conversion is left out for the same reason. |
+| Collection gallery, inspector, Locations tree (`/collection`) | partial: #672 WP1 | real API in the connected entry (WP-B, WP-D2); fixture store in `local/` | Missing: filters and sort (D4), card size, Names and Prices toggles (no price API), multi-select and marquee. |
+| Move, Remove, Undo | partial: one copy (#672 WP2) | real API in the connected entry (WP-C, WP-D2); fixture store in `local/` | Multi-copy and multi-source moves are not built. Commit without Undo and Put away (Deck) are left out. |
+| Location create, rename, move, delete (Collection sidebar `+` and gear) | partial: **WP3 fixture commands**, real API in the connected entry (WP-D2) | verified (`api/app/location_tree.py`), fixture store; the API refuses changes to the root Unsorted with `UNSORTED_FIXED` | Unsorted opens only a neutral message through the shared row tools; the recorded CONTEXT/code conflict needs an owner decision. The `create_unsorted_child` conversion is left out for the same reason. |
 | Hidden Locations and For trade (Location settings) | missing | gated | Friends and Trading capabilities; no Riftbound social backend. |
 | Borrowed and Lent entries | missing | gated | Loans backend and social graph. |
 | Decks list, Deck editor, Library (`/decks`, `/decks/<id>`) | partial (fixture): #663 WP1 | verified generic semantics, provisional fixture contract | See decks-slice.md. Real Riftbound Deck shape/routes remain #534 / owner. Game sections, counts and targets remain gated. |
@@ -90,7 +90,7 @@ Contract column:
 ### Shared reuse candidates (not done; each needs a narrow, reviewed shared change)
 
 - `workspace/CreateLocationDialog.tsx` calls `createLocation` from `location_generated` directly. If it took an injected `create` function, both games could share the dialog. Left alone for now because the UI hill-climb is actively changing `workspace/*`.
-- `workspace/SelectionBar.tsx`, `InventoryDialogs.tsx` and `UndoToast.tsx` carry Pokémon runtime hooks (galleryModel, useInventoryActions). Riftbound mirrors them locally. Splitting them into presentation-only parts would make one shared component possible.
+- `workspace/SelectionBar.tsx` and `InventoryDialogs.tsx` carry Pokémon runtime hooks (galleryModel, useInventoryActions). Riftbound mirrors them locally. Splitting them into presentation-only parts would make one shared component possible. The Undo toast went this way in WP-D2 (`inventoryUndoLifecycle.ts`).
 - `workspace/LocationNav.tsx` and `locationTree.ts` are already shared through explicit props, including `hrefFor`, which Riftbound supplies as a `#riftbound:` address.
 
 ### How to propagate a Pokémon UI change
