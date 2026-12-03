@@ -1,5 +1,6 @@
 import { useToast } from "../ui/Toast";
 import { noticeTurn, undoDismissals } from "../inventoryUndoNotice";
+import { useUndoExpiry, type UndoNotice } from "../inventoryUndoLifecycle";
 import {
   MoveServerClock,
   MoveInAnotherTab,
@@ -65,22 +66,10 @@ const LABEL_CACHE_FLOOR = 1_000;
 export const RESTORE_TREE_WAIT_MS = 3_000;
 
 /** The success and Undo toast. `entry` is the newest Undo record, or null when none is offered. */
-export type ToastState = {
+export type ToastState = UndoNotice<UndoEntry> & {
   /** The Undo record this notice is about, known even when Undo can't be offered (the list read failed, or a newer
    * record exists). Dismiss deletes it, so a later restore can't offer it again. */
   undoId?: string;
-  /** A delayed notice: the host version when its work began. The mirror draws it only while no other owner has shown since. */
-  since?: number;
-  id: number;
-  message: string;
-  entry: UndoEntry | null;
-  /** The API refused this Undo as incompatible: it shows as unavailable and can be dismissed. */
-  unavailable: boolean;
-  /** The collector acted on the toast (Undo, Dismiss Undo): its first usable button takes focus. */
-  focus?: boolean;
-  /** A failure or outcome with no Undo to press that has no other home: it stays until dismissed or replaced,
-   * where a plain confirmation leaves on its own. */
-  sticky?: boolean;
 };
 
 type Options = {
@@ -1102,27 +1091,7 @@ export function useInventoryActions({
     setToast(null);
   }, [showToast, startTurn]);
 
-  // An Undo record expires after ten minutes; its button goes with it.
-  const entryId = toast?.entry?.id;
-  const entryExpires = toast?.entry?.expires_at;
-  useEffect(() => {
-    if (!entryId || !entryExpires) return;
-    const timer = window.setTimeout(
-      () =>
-        setToast((current) =>
-          current?.entry?.id === entryId
-            ? {
-                ...current,
-                message: "Undo expired.",
-                entry: null,
-                unavailable: false,
-              }
-            : current
-        ),
-      Math.max(0, Date.parse(entryExpires) - Date.now())
-    );
-    return () => window.clearTimeout(timer);
-  }, [entryId, entryExpires]);
+  useUndoExpiry(toast?.entry?.id, toast?.entry?.expires_at, setToast);
 
   // Runs after the commit that closed a dialog or changed the toast, once the dialog has left the
   // top layer, so the page is no longer inert and focus can move. A toast the collector acted on takes
