@@ -284,6 +284,10 @@ def test_migration_merges_subtitled_identities_and_keeps_every_reference(project
                 # And the TCGCSV products the matching rules' set paths read, with migration 152.
                 legacy.setattr(catalog_targets_module, "set_path_facts", lambda conn, rule, row: {})
                 legacy.setattr(catalog_targets_module, "v6_set_path_facts", lambda conn, rule, row: {})
+                # And the owner's finish decisions, with migration 168: no Edition is owner-approved before it.
+                legacy.setattr(catalog_targets_module, "OWNER_APPROVED", "false")
+                legacy.setattr(catalog_module, "CARRIED", catalog_module.CARRIED.replace(catalog_module.OWNER_APPROVED, "false"))
+                legacy.setattr(catalog_module, "OWNER_APPROVED", "false")
                 import_into(conn, *LEGACY_RECORDS)
             ids = seed_legacy_extras(conn)
             conn.commit()
