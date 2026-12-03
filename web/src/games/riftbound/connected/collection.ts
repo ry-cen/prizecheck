@@ -59,14 +59,27 @@ function count(text: string): Quantity {
   return parsed;
 }
 
-function edition(holding: HoldingView): Edition {
-  const finish = holding.descriptor.finish;
+/** The card display fields a Holding carries, and a Deck List line with it. */
+type CardDisplay = Pick<
+  HoldingView,
+  | "edition_id"
+  | "printing_id"
+  | "printing_name"
+  | "set_id"
+  | "set_name"
+  | "set_code"
+  | "collector_number"
+  | "descriptor"
+>;
+
+export function edition(card: CardDisplay): Edition {
+  const finish = card.descriptor.finish;
   return {
-    id: holding.edition_id,
-    printingId: holding.printing_id,
-    name: holding.printing_name,
-    set: { id: holding.set_id, name: holding.set_name, code: holding.set_code },
-    number: holding.collector_number,
+    id: card.edition_id,
+    printingId: card.printing_id,
+    name: card.printing_name,
+    set: { id: card.set_id, name: card.set_name, code: card.set_code },
+    number: card.collector_number,
     finish: finishLabel(
       typeof finish === "string" && finish ? finish : "unspecified"
     ),
