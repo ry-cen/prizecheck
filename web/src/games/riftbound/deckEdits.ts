@@ -3,7 +3,13 @@ const deleted = (e: unknown) =>
   e instanceof DeckError && e.code === "DECK_NOT_FOUND";
 /** A single Deck's write queue. Pending totals are absolute; clicks during a request accumulate against the visible total. */
 export class DeckEdits {
-  private alive = true;
+  private phase: "open" | "gone" | "disposed" = "open";
+  private get alive() {
+    return this.phase === "open";
+  }
+  get gone() {
+    return this.phase === "gone";
+  }
   private controller = new AbortController();
   private totals = new Map<string, number>();
   private attempt?: {
@@ -37,12 +43,12 @@ export class DeckEdits {
     }
     return dropped;
   }
-  /** The Deck was deleted elsewhere, so nothing queued can be saved and a Retry would be refused again. */
-  private gone() {
+  /** The Deck was deleted elsewhere, so nothing queued or added later can be saved. */
+  private deckDeleted() {
+    this.phase = "gone";
     this.totals.clear();
     this.isolate.clear();
     this.attempt = undefined;
-    this.paused = true;
     this.error =
       "This Deck isn't available any more, so your last changes weren't saved.";
   }
@@ -110,7 +116,7 @@ export class DeckEdits {
     }
   }
   dispose() {
-    this.alive = false;
+    this.phase = "disposed";
     this.controller.abort();
   }
   private async flush() {
@@ -163,7 +169,7 @@ export class DeckEdits {
           "That card can't be added any more. Your other changes were saved.";
     } catch (e) {
       if (!this.alive) return;
-      if (deleted(e)) this.gone();
+      if (deleted(e)) this.deckDeleted();
       else if (e instanceof DeckError && e.code === "STALE_DECK_LIST") {
         try {
           const fresh = await this.writerRead();
@@ -187,7 +193,7 @@ export class DeckEdits {
             ? "This Deck changed, so your last change wasn't saved. It's up to date now: try again."
             : "This Deck changed, so your last change wasn't saved. Review the refreshed Deck List.";
         } catch (reread) {
-          if (this.alive && deleted(reread)) this.gone();
+          if (this.alive && deleted(reread)) this.deckDeleted();
           else if (this.alive) {
             this.paused = true;
             this.error =
@@ -228,7 +234,7 @@ export class DeckEdits {
           this.reconcile(fresh, true);
           this.needsReload = false;
         } catch (reread) {
-          if (this.alive && deleted(reread)) this.gone();
+          if (this.alive && deleted(reread)) this.deckDeleted();
           else if (this.alive && this.totals.size) {
             this.paused = true;
             this.error =
@@ -241,7 +247,7 @@ export class DeckEdits {
           "Your last Deck List change may not have been saved. Try again to check safely.";
       }
     } finally {
-      if (this.alive) {
+      if (this.phase !== "disposed") {
         this.running = false;
         this.changed();
         if (!this.paused) void this.flush();

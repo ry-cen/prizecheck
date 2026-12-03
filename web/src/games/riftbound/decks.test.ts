@@ -909,6 +909,51 @@ describe("a Deck deleted elsewhere", () => {
     expect(change).toHaveBeenCalledTimes(1);
     edits.dispose();
   });
+  it("ignores edits once the Deck is gone, so no Retry comes back", async () => {
+    const initial = (await deckFixture("a").deck("deck-1", signal))!;
+    const id = initial.lines[0].edition.id;
+    const change = vi
+      .fn<DeckWriter["changeDeckList"]>()
+      .mockRejectedValue(new DeckError("DECK_NOT_FOUND"));
+    const reload = vi.fn(async () => initial);
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+    edits.reload = reload;
+    edits.adjust(id, 1);
+    await vi.waitFor(() => expect(edits.error).toBe(gone));
+    edits.adjust(id, 1);
+    expect(edits.quantity(id)).toBe(initial.lines[0].quantity);
+    expect(edits.canRetry).toBe(false);
+    edits.retry();
+    await Promise.resolve();
+    expect(edits.busy).toBe(false);
+    expect(edits.error).toBe(gone);
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+    edits.dispose();
+  });
+  it("says so when the reread after a refused card finds no Deck, and ignores later edits", async () => {
+    const initial = (await deckFixture("a").deck("deck-1", signal))!;
+    const added = "not-on-the-list";
+    expect(initial.lines.some((l) => l.edition.id === added)).toBe(false);
+    const change = vi
+      .fn<DeckWriter["changeDeckList"]>()
+      .mockRejectedValue(new DeckError("EDITION_UNAVAILABLE"));
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+    edits.reload = async () => null;
+    edits.adjust(added, 1);
+    await vi.waitFor(() => expect(edits.error).toBe(gone));
+    await vi.waitFor(() => expect(edits.busy).toBe(false));
+    expect(edits.quantity(added)).toBe(0);
+    edits.adjust(initial.lines[0].edition.id, 1);
+    expect(edits.quantity(initial.lines[0].edition.id)).toBe(
+      initial.lines[0].quantity
+    );
+    expect(edits.canRetry).toBe(false);
+    edits.retry();
+    await Promise.resolve();
+    expect(change).toHaveBeenCalledTimes(1);
+    edits.dispose();
+  });
   it("says so when the reread after a stale Deck List finds no Deck", async () => {
     const initial = (await deckFixture("a").deck("deck-1", signal))!;
     const change = vi

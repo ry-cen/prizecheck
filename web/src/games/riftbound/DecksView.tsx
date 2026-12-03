@@ -385,6 +385,7 @@ function Editor({
                     </p>
                     <Button
                       aria-label={`Add ${e.name} ${e.finish}`}
+                      disabled={edits.gone}
                       onClick={() => edits.adjust(e.id, 1)}
                     >
                       + Add
@@ -507,7 +508,7 @@ function Editor({
           <div className="flex items-center gap-3">
             <Button
               aria-label="Decrease quantity"
-              disabled={!edits.quantity(line.edition.id)}
+              disabled={edits.gone || !edits.quantity(line.edition.id)}
               onClick={() => edits.adjust(line.edition.id, -1)}
             >
               −1
@@ -515,6 +516,7 @@ function Editor({
             <span>{edits.quantity(line.edition.id)} on Deck List</span>
             <Button
               aria-label="Increase quantity"
+              disabled={edits.gone}
               onClick={() => edits.adjust(line.edition.id, 1)}
             >
               +1
