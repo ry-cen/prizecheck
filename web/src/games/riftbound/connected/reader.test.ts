@@ -233,7 +233,7 @@ describe("connected reader", () => {
   });
 
   it("the connected entry never imports fixtures", () => {
-    for (const file of ["main.tsx", "reader.ts"]) {
+    for (const file of ["main.tsx", "reader.ts", "collection.ts"]) {
       const text = readFileSync(
         `web/src/games/riftbound/connected/${file}`,
         "utf8"

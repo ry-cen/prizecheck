@@ -1,0 +1,350 @@
+import {
+  applyRiftboundUndo,
+  batchAddRiftboundHoldings,
+  commitRiftboundMove,
+  createRiftboundLocation,
+  deleteRiftboundLocation,
+  dismissRiftboundUndo,
+  editRiftboundLocation,
+  getRiftboundCollectionHoldings,
+  getRiftboundEditionDistribution,
+  getRiftboundLocationTree,
+  listRiftboundUndo,
+  removeRiftboundInventory,
+  RiftboundInventoryError,
+  stageRiftboundMove,
+  startRiftboundMove,
+  type HoldingView,
+  type LocationCommandResult,
+  type MoveResult,
+  type RiftboundHoldingQuery,
+  type RiftboundUndoEntry,
+} from "../inventory_generated";
+import { indexLocations, inTreeOrder } from "../../../workspace/locationTree";
+import type { Edition } from "../catalog";
+import {
+  CollectionError,
+  isCollectionErrorCode,
+  pageHoldings,
+  type CollectionPage,
+  type CollectionQuery,
+  type CollectionReader,
+  type CollectionWriter,
+  type HoldingRow,
+  type LocationNode,
+  type LocationResult,
+  type SelectionItem,
+  type SelectionResult,
+  type UndoRecord,
+  type WriteOptions,
+} from "../collection";
+import { parseQuantity, ZERO, type Quantity } from "../quantity";
+import { finishLabel } from "./reader";
+
+/** An answer that breaks the API's contract, such as a quantity that isn't a whole number: a failed read. */
+export class UnreadableAnswer extends Error {}
+
+/** The API's search limit (Pydantic max_length, in code points). No card name is longer, so a longer search matches nothing. */
+export const MAX_SEARCH = 120;
+/** Staged Move items per request. The gateway refuses bodies over 16 KiB; the largest item is under 180 bytes. */
+export const STAGE_ITEMS = 80;
+/** Holdings come 500 to a page. A 409 INVENTORY_CHANGED or CATALOG_CHANGED means the Collection or the Catalog changed
+ * between pages, so the listing starts again, at most this many times in all. */
+const LISTING_ATTEMPTS = 3;
+const TILES_PER_PAGE = 24n;
+
+function count(text: string): Quantity {
+  const parsed = parseQuantity(text);
+  if (parsed === null) throw new UnreadableAnswer();
+  return parsed;
+}
+
+function edition(holding: HoldingView): Edition {
+  const finish = holding.descriptor.finish;
+  return {
+    id: holding.edition_id,
+    printingId: holding.printing_id,
+    name: holding.printing_name,
+    set: { id: holding.set_id, name: holding.set_name, code: holding.set_code },
+    number: holding.collector_number,
+    finish: finishLabel(
+      typeof finish === "string" && finish ? finish : "unspecified"
+    ),
+    // image_url names an art path the Riftbound API does not serve, so no art is shown.
+    art: null,
+    domain: null,
+    type: null,
+    orientation: null,
+  };
+}
+
+const row = (holding: HoldingView): HoldingRow => ({
+  edition: edition(holding),
+  locationId: holding.location_id,
+  quantity: count(holding.quantity),
+  version: holding.version,
+});
+
+const codePoints = (text: string) => [...text].length;
+
+/** One page of copy tiles: the Holdings are read page by page only until they cover it. */
+async function readListing(
+  query: CollectionQuery,
+  signal: AbortSignal
+): Promise<CollectionPage> {
+  const search = query.search.replaceAll("\u0000", "").trim();
+  const filter: RiftboundHoldingQuery = {
+    location_id: query.location === "all" ? undefined : query.location,
+    name: search || undefined,
+  };
+  const everything = () =>
+    getRiftboundCollectionHoldings({}, undefined, signal);
+  if (codePoints(search) > MAX_SEARCH) {
+    const all = await everything();
+    return {
+      rows: [],
+      totals: { copies: ZERO, editions: 0 },
+      pages: 1,
+      collectionEmpty: all.totals?.holdings === 0,
+    };
+  }
+  const first = await getRiftboundCollectionHoldings(filter, undefined, signal);
+  if (!first.totals) throw new UnreadableAnswer();
+  const copies = count(first.totals.copies);
+  const rows = first.holdings.map(row);
+  const wanted = BigInt(query.page) * TILES_PER_PAGE;
+  let covered = rows.reduce((total, r) => total + BigInt(r.quantity), 0n);
+  let cursor = first.next_cursor;
+  while (cursor && covered < wanted) {
+    const next = await getRiftboundCollectionHoldings(filter, cursor, signal);
+    const more = next.holdings.map(row);
+    rows.push(...more);
+    covered += more.reduce((total, r) => total + BigInt(r.quantity), 0n);
+    cursor = next.next_cursor;
+  }
+  const filtered =
+    filter.location_id !== undefined || filter.name !== undefined;
+  return {
+    rows: pageHoldings(rows, query.page),
+    totals: { copies, editions: first.totals.editions },
+    pages: Math.max(1, Number((BigInt(copies) + 23n) / TILES_PER_PAGE)),
+    collectionEmpty:
+      first.totals.holdings === 0 &&
+      (!filtered || (await everything()).totals?.holdings === 0),
+  };
+}
+
+const restartable = (error: unknown) =>
+  error instanceof RiftboundInventoryError &&
+  error.status === 409 &&
+  (error.code === "INVENTORY_CHANGED" || error.code === "CATALOG_CHANGED");
+
+/** The Collection as the Riftbound API serves it to one signed-in collector. */
+export function connectedCollectionReader(owner: string): CollectionReader {
+  return {
+    scope: "riftbound",
+    owner,
+    async locations(signal) {
+      const tree = await getRiftboundLocationTree(signal);
+      const nodes: LocationNode[] = tree.locations.map((node) => ({
+        id: node.id,
+        name: node.name,
+        kind: node.kind,
+        parent_id: node.parent_id,
+        version: node.version,
+        depth: node.depth,
+        copyCount: count(node.copy_count),
+      }));
+      // The API lists by depth, then name; pickers and the sidebar read tree order.
+      return inTreeOrder(indexLocations(nodes));
+    },
+    async list(query, signal) {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await readListing(query, signal);
+        } catch (error) {
+          if (attempt < LISTING_ATTEMPTS && restartable(error)) continue;
+          throw error;
+        }
+      }
+    },
+    async holdings(editionId, signal) {
+      return (
+        await getRiftboundEditionDistribution(editionId, signal)
+      ).holdings.map(row);
+    },
+  };
+}
+
+/** A refusal the Collection names becomes its CollectionError; anything else stays a failure to save. */
+async function command<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (
+      error instanceof RiftboundInventoryError &&
+      isCollectionErrorCode(error.code)
+    )
+      throw new CollectionError(error.code);
+    throw error;
+  }
+}
+
+const undoRecord = (entry: RiftboundUndoEntry): UndoRecord => ({
+  id: entry.id,
+  action: entry.action,
+  expiresAt: entry.expires_at,
+});
+
+/** The write's Undo record while it is the newest, since Undo applies the newest record alone. The change is confirmed
+ * either way, so a failed read offers no Undo rather than failing the change. */
+async function offered(
+  undoId: string | null,
+  signal: AbortSignal
+): Promise<UndoRecord | undefined> {
+  if (!undoId) return undefined;
+  try {
+    const [newest] = await listRiftboundUndo(signal);
+    return newest?.id === undoId ? undoRecord(newest) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const located = (result: LocationCommandResult): LocationResult => ({
+  location: result.location,
+  ownerRevision: result.owner_revision,
+});
+
+const manifestGone = (error: unknown) =>
+  error instanceof RiftboundInventoryError &&
+  (error.code === "MOVE_MANIFEST_NOT_FOUND" ||
+    error.code === "MOVE_MANIFEST_EXPIRED");
+
+/** Changes to the same collector's Collection and Locations, through the Riftbound API. */
+export function connectedCollectionWriter(owner: string): CollectionWriter {
+  // A Move or Removal stages its copies as one selection, then commits it under the attempt's key. The commit's replay
+  // record names the selection, so a retry of the same attempt commits the selection it staged: an answer lost on the
+  // way back replays instead of applying twice. The selection is staged again only when the API no longer has it, which
+  // also means no commit under this key applied (a replay is answered before the selection is looked up).
+  const staged = new Map<string, string>();
+  async function selection(
+    items: SelectionItem[],
+    { signal, idempotencyKey }: WriteOptions,
+    commit: (manifestId: string) => Promise<MoveResult>
+  ): Promise<SelectionResult> {
+    const settle = async (manifestId: string) => {
+      const result = await commit(manifestId);
+      staged.delete(idempotencyKey);
+      return {
+        ownerRevision: result.owner_revision,
+        undo: await offered(result.undo_id, signal),
+      };
+    };
+    const earlier = staged.get(idempotencyKey);
+    if (earlier) {
+      try {
+        return await settle(earlier);
+      } catch (error) {
+        if (!manifestGone(error)) throw error;
+        staged.delete(idempotencyKey);
+      }
+    }
+    signal.throwIfAborted();
+    const manifest = await startRiftboundMove();
+    for (let start = 0; start < items.length; start += STAGE_ITEMS) {
+      signal.throwIfAborted();
+      await stageRiftboundMove(
+        manifest.id,
+        items.slice(start, start + STAGE_ITEMS).map((item) => ({
+          edition_id: item.editionId,
+          source_id: item.sourceId,
+          quantity: item.quantity,
+          expected_version: item.expectedVersion,
+        }))
+      );
+    }
+    staged.set(idempotencyKey, manifest.id);
+    signal.throwIfAborted();
+    return settle(manifest.id);
+  }
+  return {
+    owner,
+    add: (input, { signal, idempotencyKey }) =>
+      command(async () => {
+        const added = await batchAddRiftboundHoldings({
+          location_id: input.locationId,
+          idempotency_key: idempotencyKey,
+          items: [{ edition_id: input.editionId, quantity: input.quantity }],
+        });
+        return {
+          ownerRevision: added.owner_revision,
+          undo: await offered(added.undo_id, signal),
+        };
+      }),
+    move: ({ items, destinationId }, options) =>
+      command(() =>
+        selection(items, options, (manifestId) =>
+          commitRiftboundMove(manifestId, destinationId, options.idempotencyKey)
+        )
+      ),
+    remove: ({ items }, options) =>
+      command(() =>
+        selection(items, options, (manifestId) =>
+          removeRiftboundInventory(manifestId, options.idempotencyKey)
+        )
+      ),
+    undoList: ({ signal }) =>
+      command(async () => (await listRiftboundUndo(signal)).map(undoRecord)),
+    undo: (id, { idempotencyKey }) =>
+      command(async () => ({
+        ownerRevision: (await applyRiftboundUndo(id, idempotencyKey))
+          .owner_revision,
+      })),
+    dismissUndo: (id) => command(() => dismissRiftboundUndo(id)),
+    createLocation: (input, { idempotencyKey }) =>
+      command(async () =>
+        located(
+          await createRiftboundLocation({
+            name: input.name,
+            parent_id: input.parentId,
+            parent_version: input.parentVersion,
+            conversion: input.conversion,
+            idempotency_key: idempotencyKey,
+          })
+        )
+      ),
+    editLocation: (input, { idempotencyKey }) =>
+      command(async () =>
+        located(
+          await editRiftboundLocation(input.id, {
+            name: input.name,
+            parent_id: input.parentId,
+            parent_version: input.parentVersion,
+            version: input.version,
+            idempotency_key: idempotencyKey,
+          })
+        )
+      ),
+    deleteLocation: (input, { idempotencyKey }) =>
+      command(async () => {
+        const deleted = await deleteRiftboundLocation(input.id, {
+          name: input.confirmName,
+          version: input.version,
+          idempotency_key: idempotencyKey,
+        });
+        return {
+          ownerRevision: deleted.owner_revision,
+          deletedId: deleted.deleted_id,
+        };
+      }),
+  };
+}
+
+/** The connected entry's Collection and Locations for one signed-in collector. */
+export function connectedCollection(owner: string) {
+  return {
+    collection: connectedCollectionReader(owner),
+    writer: connectedCollectionWriter(owner),
+  };
+}
