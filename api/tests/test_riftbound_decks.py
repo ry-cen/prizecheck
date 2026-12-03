@@ -13,8 +13,8 @@ from app.games.pokemon.runtime import POKEMON
 from riftbound_catalog_seed import seed
 from test_riftbound_catalog_read_api import POKEMON_SECRET, entry, rb, route_table, signed  # noqa: F401
 from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401
-from test_riftbound_inventory_writes import (ABSENT, BEYOND_DOUBLE, LARGEST, add, call, counts, editions, game,  # noqa: F401
-                                             games, ok, pokemon_edition, refused, remove, revision, select, tree)
+from test_riftbound_inventory_writes import (ABSENT, BEYOND_DOUBLE, LARGEST, add, call, commit, counts, editions,  # noqa: F401
+                                             game, games, ok, pokemon_edition, refused, remove, revision, select, tree)
 
 DECK_ROUTES = [('POST', '/api/decks'), ('GET', '/api/decks'), ('GET', f'/api/decks/{ABSENT}'),
                ('PATCH', f'/api/decks/{ABSENT}'), ('DELETE', f'/api/decks/{ABSENT}'),
@@ -165,6 +165,64 @@ def test_a_deck_is_created_renamed_listed_read_changed_and_deleted_to_unsorted(g
     assert counts(game, user, normal) == {root['id']: '2', shelf['location']['id']: '4'}
     assert refused(detail(game, user, deck['id'])) == (404, 'DECK_NOT_FOUND')
     assert refused(change(game, user, deck['id'], 3, [(normal, 1)])) == (404, 'DECK_NOT_FOUND')
+    assert index(game, user)['decks'] == [] and sorted(tree(game, user)) == ['Shelf', 'Unsorted']
+
+
+def test_copies_put_into_a_deck_beyond_its_list_grow_the_list_and_stale_its_revision(game):
+    normal, foil, _ = editions(game.url)
+    user = str(uuid4())
+    root = tree(game, user)['Unsorted']['id']
+    deck = ok(create(game, user, 'Dragons'), 201)['location']['id']
+    ok(change(game, user, deck, 1, [(normal, 1)]))
+
+    # An Add of more copies than the line asks for raises the line to the copies held.
+    ok(add(game, user, deck, [(normal, 3)]))
+    read = ok(detail(game, user, deck))
+    assert (read['deck_list']['revision'], lines(read)) == (3, {normal: '3'})
+    assert refused(change(game, user, deck, 2, [(normal, 4)])) == (409, 'STALE_DECK_LIST')
+    # A Move in of an Edition the list lacks starts its line.
+    ok(add(game, user, root, [(foil, 2)]))
+    ok(commit(game, user, select(game, user, [(root, foil, 2)]), deck))
+    read = ok(detail(game, user, deck))
+    assert (read['deck_list']['revision'], lines(read)) == (4, {normal: '3', foil: '2'})
+    assert refused(change(game, user, deck, 3, [(normal, 4)])) == (409, 'STALE_DECK_LIST')
+    # Copies that stay within their line leave the list and its revision alone.
+    ok(remove(game, user, select(game, user, [(deck, normal, 1)])))
+    ok(add(game, user, deck, [(normal, 1)]))
+    assert ok(detail(game, user, deck))['deck_list'] == read['deck_list']
+    assert lines(ok(change(game, user, deck, 4, [(normal, 4)]))) == {normal: '4', foil: '2'}
+
+
+def test_a_deck_moves_into_another_location_and_back_to_the_top(game):
+    user = str(uuid4())
+    deck = ok(create(game, user, 'Dragons'), 201)['location']
+    shelf = ok(call(game, 'POST', '/api/location-tree', user, {'name': 'Shelf', 'idempotency_key': str(uuid4())}),
+               201)['location']
+    moved = ok(edit(game, user, deck, parent_id=shelf['id'], parent_version=shelf['version']))['location']
+    assert (moved['parent_id'], moved['depth'], moved['version']) == (shelf['id'], 2, deck['version'] + 1)
+    assert ok(detail(game, user, deck['id']))['deck'] == moved
+    assert [(row['id'], row['parent_id']) for row in index(game, user)['decks']] == [(deck['id'], shelf['id'])]
+    assert tree(game, user)['Dragons']['parent_id'] == shelf['id']
+    top = ok(edit(game, user, moved, parent_id=None))['location']
+    assert (top['parent_id'], ok(detail(game, user, deck['id']))['deck']['parent_id']) == (None, None)
+
+
+def test_deleting_a_nested_deck_puts_its_copies_in_the_root_unsorted(game):
+    normal, foil, _ = editions(game.url)
+    user = str(uuid4())
+    root = tree(game, user)['Unsorted']['id']
+    shelf = ok(call(game, 'POST', '/api/location-tree', user, {'name': 'Shelf', 'idempotency_key': str(uuid4())}),
+               201)['location']
+    deck = ok(create(game, user, 'Dragons'), 201)['location']
+    nested = ok(edit(game, user, deck, parent_id=shelf['id'], parent_version=shelf['version']))['location']
+    ok(add(game, user, deck['id'], [(normal, 3), (foil, 1)]))
+    ok(add(game, user, root, [(normal, 2)]))
+
+    deleted = ok(delete(game, user, nested))
+    assert (deleted['deleted_id'], deleted['unsorted_id'], deleted['edition_count'], deleted['copy_count']) == (
+        deck['id'], root, 2, '4')
+    assert (counts(game, user, normal), counts(game, user, foil)) == ({root: '5'}, {root: '1'})
+    assert refused(detail(game, user, deck['id'])) == (404, 'DECK_NOT_FOUND')
     assert index(game, user)['decks'] == [] and sorted(tree(game, user)) == ['Shelf', 'Unsorted']
 
 
