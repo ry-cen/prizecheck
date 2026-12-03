@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { signInAsOwner } from "./support/sign-in";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
@@ -325,6 +325,28 @@ test.describe("on a phone", () => {
 
     const mine = tile(page, built.deckName);
     await expect(mine).toContainText("0 of 60 cards in this Deck");
+    // A phone's Format Pill ends the tile's last line at its right edge, so an empty Deck's tile is no taller than its
+    // cover and every Pill in the column shares one right edge.
+    const empty = tiles.filter({ hasText: "Empty: plan a list" }).first();
+    const pillOf = (t: Locator) =>
+      t.getByText(/ · /).filter({ visible: true }).boundingBox();
+    await expect
+      .poll(async () => {
+        const [mineBox, emptyBox] = await Promise.all([
+          pillOf(mine),
+          pillOf(empty),
+        ]);
+        const cover = await empty.evaluate((li) =>
+          Math.round(li.firstElementChild!.getBoundingClientRect().bottom)
+        );
+        return {
+          rightEdges:
+            Math.round(mineBox!.x + mineBox!.width) -
+            Math.round(emptyBox!.x + emptyBox!.width),
+          besideCover: Math.round(emptyBox!.y + emptyBox!.height) <= cover,
+        };
+      })
+      .toEqual({ rightEdges: 0, besideCover: true });
     await expectTouchTarget(
       mine.getByRole("link", { name: built.deckName, exact: true })
     );

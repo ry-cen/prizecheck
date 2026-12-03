@@ -506,6 +506,10 @@ export function DecksIndexPage({
   );
 }
 
+// A long result wraps inside its Pill rather than clip.
+const PILL_WRAPS =
+  "[&>span]:h-auto [&>span]:min-h-6 [&>span]:whitespace-normal [&>span>span]:overflow-visible [&>span>span]:whitespace-normal [&>span>span]:text-clip";
+
 function DeckTile({
   deck,
   facts,
@@ -524,12 +528,26 @@ function DeckTile({
   const factsId = useId();
   // An empty Deck says only that: no cost and no progress to show.
   const empty = deck.deck_list_total === "0";
+  const pill = (
+    <Pill tone={status?.tone === "ok" ? "ok" : "neutral"}>
+      {status ? (
+        <>
+          {format} · <span aria-hidden="true">{status.mark}</span> {status.text}
+        </>
+      ) : result === "unavailable" ? (
+        `${format} · Result unavailable`
+      ) : (
+        `${format} · Checking…`
+      )}
+    </Pill>
+  );
   return (
     // One 12 px step for the tile's inset and between its parts. The Pill's row is last and takes the height a taller
-    // neighbour gives the tile, so every Pill in a desktop row sits on the tile's bottom edge. A phone's smaller cover
-    // keeps the tile as short as its text.
+    // neighbour gives the tile, so every Pill in a desktop row sits on the tile's bottom edge. A phone's one column has
+    // no neighbours to line up with, so there the Pill ends the tile's last line instead: after the progress bar, or
+    // after "Empty: plan a list", which leaves an empty Deck's tile no taller than its 48 px cover.
     <li
-      className={`relative grid min-w-0 grid-cols-[64px_minmax(0,1fr)] gap-3 rounded-card border border-border bg-surface p-3 hover:border-control-outline phone:grid-cols-[48px_minmax(0,1fr)] ${empty ? "grid-rows-[auto_1fr]" : "grid-rows-[auto_auto_1fr]"}`}
+      className={`relative grid min-w-0 grid-cols-[64px_minmax(0,1fr)] gap-3 rounded-card border border-border bg-surface p-3 hover:border-control-outline phone:grid-cols-[48px_minmax(64px,1fr)_auto] ${empty ? "grid-rows-[auto_1fr] phone:grid-rows-[auto]" : "grid-rows-[auto_auto_1fr] phone:grid-rows-[auto_auto]"}`}
     >
       <CopyArt
         name={cover?.name ?? ""}
@@ -547,7 +565,7 @@ function DeckTile({
         // The whole tile is the link's tap area, the cover included (decorative). The facts sit inside the link so its
         // phone tap height spans the name and the facts rather than padding the name alone; its accessible name stays
         // the Deck's name and the facts are its description.
-        className="group flex min-w-0 flex-col gap-1 no-underline after:absolute after:inset-0 after:rounded-card phone:min-h-tap"
+        className="group flex min-w-0 flex-col gap-1 no-underline after:absolute after:inset-0 after:rounded-card phone:col-span-2 phone:min-h-tap"
       >
         <span className="text-body font-semibold text-text wrap-anywhere group-hover:text-accent-strong">
           {deck.name}
@@ -555,10 +573,17 @@ function DeckTile({
         <span
           id={factsId}
           aria-hidden="true"
-          className="flex flex-wrap gap-x-2 gap-y-0.5 text-meta tabular-nums text-text-muted"
+          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta tabular-nums text-text-muted"
         >
           {empty ? (
-            <span>Empty: plan a list</span>
+            <>
+              <span>Empty: plan a list</span>
+              <span
+                className={`ml-auto hidden min-w-0 phone:flex ${PILL_WRAPS}`}
+              >
+                {pill}
+              </span>
+            </>
           ) : (
             <>
               <span>{`${deck.in_deck} of ${deck.deck_list_total} cards in this Deck`}</span>
@@ -579,7 +604,7 @@ function DeckTile({
       {!empty && (
         <span
           aria-hidden="true"
-          className="col-start-2 h-1 overflow-hidden rounded-round bg-border"
+          className="col-start-2 h-1 overflow-hidden rounded-round bg-border phone:self-center"
         >
           <span
             className="block h-full bg-accent"
@@ -589,21 +614,11 @@ function DeckTile({
           />
         </span>
       )}
-      {/* The Pill spans the tile under the cover, so a result reads on one line; a longer one wraps rather than clip. A
-          phone's full-width tile has room for it beside the cover, which keeps the tile short. */}
-      <span className="col-span-2 row-[-2/-1] flex min-w-0 self-end [&>span]:h-auto [&>span]:min-h-6 [&>span]:whitespace-normal [&>span>span]:overflow-visible [&>span>span]:whitespace-normal [&>span>span]:text-clip phone:col-span-1 phone:col-start-2">
-        <Pill tone={status?.tone === "ok" ? "ok" : "neutral"}>
-          {status ? (
-            <>
-              {format} · <span aria-hidden="true">{status.mark}</span>{" "}
-              {status.text}
-            </>
-          ) : result === "unavailable" ? (
-            `${format} · Result unavailable`
-          ) : (
-            `${format} · Checking…`
-          )}
-        </Pill>
+      {/* The Pill spans the tile under the cover, so a result reads on one line; a longer one wraps rather than clip. */}
+      <span
+        className={`col-span-2 row-[-2/-1] flex min-w-0 self-end ${PILL_WRAPS} phone:col-span-1 phone:col-start-3 phone:self-center ${empty ? "phone:hidden" : ""}`}
+      >
+        {pill}
       </span>
     </li>
   );
