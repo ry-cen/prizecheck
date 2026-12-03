@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectedDecks, CountTooLarge, UnknownRefusal } from "./decks";
+import { connectedDecks, CountTooLarge } from "./decks";
 import { UnreadableAnswer } from "./collection";
 import { DeckError } from "../decks";
-import type {
-  DeckIndexRow,
-  DeckListLineView,
-  LineOwnership,
+import {
+  RiftboundDeckError,
+  type DeckIndexRow,
+  type DeckListLineView,
+  type LineOwnership,
 } from "../decks_generated";
 
 type Call = { method: string; path: string; body?: unknown };
@@ -486,7 +487,7 @@ describe("connected Deck commands", () => {
     ] as const) {
       route = () => refused(status, code);
       const error = await change();
-      expect(error).toBeInstanceOf(UnknownRefusal);
+      expect(error).toBeInstanceOf(RiftboundDeckError);
       expect(error).not.toBeInstanceOf(DeckError);
       expect(error).toMatchObject({
         status,

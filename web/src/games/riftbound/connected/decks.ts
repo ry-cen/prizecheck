@@ -33,17 +33,6 @@ export class CountTooLarge extends Error {
   }
 }
 
-/** An API failure the Decks screen has no name for: a code outside DeckErrorCode, or none (a server or gateway
- * failure). The screen can't tell whether the change applied, so it offers a retry under the same key. */
-export class UnknownRefusal extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string
-  ) {
-    super(code);
-  }
-}
-
 function count(text: string): number {
   const exact = parseQuantity(text);
   if (exact === null) throw new UnreadableAnswer();
@@ -78,15 +67,14 @@ const located = (result: LocationCommandResult) => ({
   ownerRevision: result.owner_revision,
 });
 
-/** A refusal the Decks screen names becomes its DeckError; any other API failure becomes an UnknownRefusal. */
+/** A refusal the Decks screen names becomes its DeckError; anything else stays a failure whose outcome is unknown. */
 async function call<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (!(error instanceof RiftboundDeckError)) throw error;
-    throw isDeckErrorCode(error.code)
-      ? new DeckError(error.code)
-      : new UnknownRefusal(error.status, error.code);
+    if (error instanceof RiftboundDeckError && isDeckErrorCode(error.code))
+      throw new DeckError(error.code);
+    throw error;
   }
 }
 
