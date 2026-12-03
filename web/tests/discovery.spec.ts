@@ -66,6 +66,7 @@ promote({'card-1': ${JSON.stringify(hostileName)}})`,
     const suffix = randomUUID().slice(0, 8);
     const privateName = `Hidden ${suffix}`;
     const title = `Public & friends ${suffix}`;
+    await page.getByRole("button", { name: "New Deck", exact: true }).click();
     await page.getByLabel("Deck name").fill(privateName);
     await page
       .getByRole("button", { name: "Create Deck", exact: true })

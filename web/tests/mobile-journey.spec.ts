@@ -40,6 +40,7 @@ test("mobile collector can search, Add, Move, Undo, check and publish a physical
       .getByRole("link", { name: "Decks", exact: true })
       .tap();
     const name = "Mobile private " + randomUUID().slice(0, 8);
+    await page.getByRole("button", { name: "New Deck", exact: true }).tap();
     await page.getByLabel("Deck name").fill(name);
     await page.getByRole("button", { name: "Create Deck", exact: true }).tap();
     // The deck builder plans the Deck List; its Holdings, with Move and Undo, live in Collection under the Deck's

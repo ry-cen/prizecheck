@@ -26,6 +26,20 @@ test.setTimeout(60_000);
 const tabs = (page: Page) =>
   page.getByRole("navigation", { name: "Main views" });
 const main = (page: Page) => page.locator("#main-content");
+const newDeck = (page: Page) =>
+  main(page).getByRole("button", { name: "New Deck", exact: true });
+/** Cancel closes the New Deck dialog; its history entry comes down a moment later, restoring the page's scroll. */
+async function cancelNewDeck(page: Page) {
+  await page
+    .getByRole("dialog", { name: "New Deck" })
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => history.state?.prizecheckLayers?.length ?? 0)
+    )
+    .toBe(0);
+}
 async function createDeck(page: Page, name: string) {
   const response = await page.request.post(
     new URL("/api/decks", page.url()).href,
@@ -288,9 +302,11 @@ test("root state survives tab switches; details unmount, Back remounts them, and
   await page.reload();
   await warmed(page);
   await tabs(page).getByRole("link", { name: "Decks", exact: true }).click();
+  await newDeck(page).click();
   await main(page)
     .getByRole("textbox", { name: "Deck name" })
     .fill("Unsubmitted draft");
+  await cancelNewDeck(page);
   await page.evaluate(() => {
     document.body.style.minHeight = "4000px";
     window.scrollTo(0, 350);
@@ -299,10 +315,13 @@ test("root state survives tab switches; details unmount, Back remounts them, and
     .getByRole("link", { name: "Collection", exact: true })
     .click();
   await tabs(page).getByRole("link", { name: "Decks", exact: true }).click();
+  await expect(newDeck(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(350);
+  await newDeck(page).click();
   await expect(
     main(page).getByRole("textbox", { name: "Deck name" })
   ).toHaveValue("Unsubmitted draft");
-  expect(await page.evaluate(() => window.scrollY)).toBe(350);
+  await cancelNewDeck(page);
   await main(page).getByRole("link", { name, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/decks/${id}$`));
   await tabs(page).getByRole("link", { name: "Loans", exact: true }).click();
@@ -310,10 +329,13 @@ test("root state survives tab switches; details unmount, Back remounts them, and
   await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(name);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await tabs(page).getByRole("link", { name: "Decks", exact: true }).click();
+  await expect(newDeck(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await newDeck(page).click();
   await expect(
     main(page).getByRole("textbox", { name: "Deck name" })
   ).toHaveValue("");
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await cancelNewDeck(page);
   // Simulate the router's History API navigation without reloading the document.
   await page.evaluate((locationId) => {
     history.pushState(null, "", `/collection?location=${locationId}`);

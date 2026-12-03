@@ -106,7 +106,7 @@ async function pageLook(page: Page, path: "/decks" | "/collection") {
   await expectBaseRing(await addProbeLink(page, "main"));
   await expectBaseRing(
     path === "/decks"
-      ? page.getByRole("textbox", { name: "Deck name" })
+      ? page.getByRole("button", { name: "New Deck", exact: true })
       : page.getByRole("searchbox", { name: "Search cards" })
   );
 }

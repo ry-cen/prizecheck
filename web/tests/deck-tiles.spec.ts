@@ -397,9 +397,6 @@ for (const count of [1, 6, 22]) {
     const main = decksMain(page);
     await page.goto(`${ORIGIN}/decks`);
     await expect(deckIndex(page).getByRole("listitem")).toHaveCount(count);
-    await main
-      .getByRole("textbox", { name: "Deck name", exact: true })
-      .fill("Unsaved Deck name");
     for (const width of layoutWidths) {
       await page.setViewportSize({
         width,
@@ -415,8 +412,8 @@ for (const count of [1, 6, 22]) {
         )
         .toBe(true);
       await expect(
-        main.getByRole("textbox", { name: "Deck name", exact: true })
-      ).toHaveValue("Unsaved Deck name");
+        main.getByRole("button", { name: "New Deck", exact: true })
+      ).toBeVisible();
       await expectTouchTarget(
         tile(page, built.deckName).getByRole("link", {
           name: built.deckName,

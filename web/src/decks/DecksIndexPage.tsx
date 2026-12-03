@@ -19,8 +19,10 @@ import {
   setPublishedDeckVisibility,
   type OwnedPublication,
 } from "../publications_generated";
+import { Plus } from "lucide-react";
 import { Button } from "../ui/Button";
 import { CopyArt } from "../ui/CopyTile";
+import { Dialog } from "../ui/Dialog";
 import { Pill } from "../ui/Pill";
 import { TextField } from "../ui/TextField";
 import { figureText } from "./DeckCostLine";
@@ -56,8 +58,8 @@ const LINK =
  * copies) with how many of its Deck List's copies it holds ("41 of 60 cards in this Deck"), its cost to complete and one Target
  * Format Pill. Each tile reads its result and its cost on its own (the Deck's format-checks and cost routes), two
  * tiles at a time. Below, **Published Decks** lists every publication, those whose Deck was
- * deleted included, with Make Listed or Unlisted and Revoke. Import a list, beside Create Deck, opens /decks/import
- * (#212). Opening a Deck shows the deck builder at /decks/<id> (#176).
+ * deleted included, with Make Listed or Unlisted and Revoke. New Deck names a Deck in a dialog; Import a list, beside
+ * it, opens /decks/import (#212). Opening a Deck shows the deck builder at /decks/<id> (#176).
  */
 export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
   const idBase = useId();
@@ -92,6 +94,8 @@ export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
     []
   );
   const factGenerations = useRef(new Map<string, number>());
+  const [creating, setCreating] = useState(false);
+  const newDeck = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [formMessage, setFormMessage] = useState("");
@@ -351,6 +355,7 @@ export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
       });
       pending.current = null;
       setName("");
+      setCreating(false);
       onOpenDeck(result.location.id);
     } catch (cause) {
       if (cause instanceof DeckError && cause.status < 500) {
@@ -365,6 +370,12 @@ export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
     } finally {
       setBusy(false);
     }
+  }
+
+  // The typed name and its idempotency key outlive a close, so reopening offers the same draft and retries it safely.
+  function closeNewDeck() {
+    setCreating(false);
+    setFormMessage("");
   }
 
   const names = new Map(decks.map((deck) => [deck.id, deck.name]));
@@ -383,46 +394,24 @@ export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
           >
             Your Decks
           </h2>
-          <form
-            onSubmit={create}
-            className="flex min-w-0 flex-wrap items-center gap-2"
-            aria-label="New Deck"
-          >
-            <div className="w-64 max-w-full phone:w-full [&>label]:flex-row [&>label]:items-center [&>label>span]:shrink-0 [&_input]:min-w-0 [&_input]:flex-1">
-              <TextField
-                label="Deck name"
-                required
-                maxLength={120}
-                value={name}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  pending.current = null;
-                }}
-              />
-            </div>
-            <Button
-              type="submit"
-              variant="primary"
-              aria-disabled={busy || undefined}
-            >
-              Create Deck
-            </Button>
+          <div className="flex flex-wrap items-center gap-2">
             <Button onClick={() => onNavigate("/decks/import")}>
               Import a list
             </Button>
-            {formMessage && (
-              <p
-                role="status"
-                className="m-0 basis-full text-body text-warning"
-              >
-                {formMessage}
-              </p>
-            )}
-          </form>
+            <Button
+              ref={newDeck}
+              variant="primary"
+              icon={Plus}
+              onClick={() => setCreating(true)}
+            >
+              New Deck
+            </Button>
+          </div>
         </div>
         {loaded && decks.length === 0 ? (
           <p className="m-0 text-body text-text-muted">
-            No Decks yet. Name one above to start its Deck List.
+            No Decks yet. Start one with New Deck, or Import a list you already
+            have.
           </p>
         ) : (
           <nav aria-label="Deck index">
@@ -456,6 +445,45 @@ export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
           </div>
         )}
       </section>
+      <Dialog
+        open={creating}
+        onClose={closeNewDeck}
+        title="New Deck"
+        closeLabel="Close New Deck"
+        returnFocus={newDeck}
+        history
+      >
+        <form onSubmit={create} className="flex flex-col gap-3">
+          <TextField
+            label="Deck name"
+            required
+            maxLength={120}
+            data-autofocus
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              pending.current = null;
+            }}
+          />
+          {formMessage && (
+            <p role="status" className="m-0 text-body text-warning">
+              {formMessage}
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="quiet" onClick={closeNewDeck}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              aria-disabled={busy || undefined}
+            >
+              Create Deck
+            </Button>
+          </div>
+        </form>
+      </Dialog>
       <PublishedDecks
         active={active}
         deckNames={names}
