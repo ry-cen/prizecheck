@@ -3,12 +3,29 @@ from fastapi import APIRouter
 
 from app import location_tree
 from app.core.game_runtime import Capability, GameRuntime
-from app.core.inventory import collection_routes
+from app.core.inventory import collection_routes, holdings, moves
 from app.core.routing import only
+
+
+def joined(*routers: APIRouter) -> APIRouter:
+    """One router holding the routes of ``routers``, in order, as ``only`` holds the routes it picks."""
+    router = APIRouter()
+    for part in routers:
+        router.routes.extend(part.routes)
+    return router
+
 
 ROUTES: dict[Capability, APIRouter] = {
     Capability.COLLECTION_READS: collection_routes.router,
     Capability.LOCATION_TREE_READ: only(location_tree.router, 'tree'),
+    # The batch Add's Undo record is undone through the Moves routes, so they are one capability. No single Add and no
+    # Move without Undo.
+    Capability.COLLECTION_WRITES: joined(
+        only(holdings.router, 'add_holdings'),
+        only(moves.router, 'start_move', 'stage_items', 'cancel_move', 'commit_move', 'remove_inventory',
+             'list_undo', 'dismiss_undo', 'undo_inventory')),
+    # Not Hidden or For trade: those need Friends and Trading.
+    Capability.LOCATION_COMMANDS: only(location_tree.router, 'create_location', 'edit_location', 'delete_location'),
 }
 
 

@@ -1,6 +1,6 @@
 """Riftbound Collection and Location reads (#662, WP-B in #683), served by core routes the Riftbound runtime declares,
-against a disposable migrated Riftbound database with synthetic rows. No write route exists yet, so rows are inserted
-directly."""
+against a disposable migrated Riftbound database with synthetic rows inserted directly. The writes are
+test_riftbound_inventory_writes.py."""
 import base64
 import json
 import os
@@ -61,7 +61,8 @@ def test_the_runtime_declares_what_the_app_serves(entry):  # noqa: F811
     catalog = {(m, p) for m, p in served if p.startswith('/api/catalog/')}
     assert {(m, p) for m, p in served if p.startswith('/api/')} == declared | catalog | {(('GET',), '/api/health')}
     endpoints = {route.endpoint for capability in RIFTBOUND.capabilities for route in capabilities.ROUTES[capability].routes}
-    mounted = {item.endpoint for item in flat(entry.app) if item.path.startswith(('/api/collection', '/api/location'))}
+    mounted = {item.endpoint for item in flat(entry.app)
+               if item.path.startswith(('/api/collection', '/api/location', '/api/holdings', '/api/moves'))}
     assert mounted == endpoints  # core's handlers, not copies
     pokemon = {(tuple(methods or ()), path) for methods, path, _ in route_table(pokemon_app)}
     for capability in POKEMON.capabilities:  # Pokémon mounts its own routers; each declared route is among them

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core.ops.api_errors import api_error
-from app.core.game_runtime import GameRuntime, game_runtime, verified_user
+from app.core.game_runtime import GameRuntime, RootUnsorted, game_runtime, verified_user
 from .social import counts
 from .social.hidden_locations import hidden_by, own_hidden
 
@@ -158,7 +158,15 @@ def node_model(row, rows):
     return TreeNode(**row, depth=depth_of(row["id"], rows))
 
 
-def check_parent(parent_id, parent_version, rows):
+def check_unfixed(row, root_unsorted: RootUnsorted):
+    """Refuses (409 UNSORTED_FIXED) a command that would rename, move, delete or give children to ``row`` when it is the
+    root Unsorted of a game that keeps it fixed."""
+    if (root_unsorted is RootUnsorted.FIXED and row["parent_id"] is None and row["kind"] == "storage_leaf"
+            and row["name"] == "Unsorted"):
+        error(409, "UNSORTED_FIXED")
+
+
+def check_parent(parent_id, parent_version, rows, *, root_unsorted: RootUnsorted):
     if parent_id is None:
         return None
     parent = rows.get(parent_id)
@@ -166,6 +174,7 @@ def check_parent(parent_id, parent_version, rows):
         error(404, "LOCATION_NOT_FOUND")
     if parent["kind"] == "deck":
         error(409, "DECK_CANNOT_HAVE_CHILDREN")
+    check_unfixed(parent, root_unsorted)
     if parent_version is None or parent["version"] != parent_version:
         error(409, "STALE_LOCATION")
     return parent
@@ -281,7 +290,7 @@ def create_location(command: CreateLocation, user_id: str = Depends(verified_use
         digest, previous = replay(conn, user_id, command.idempotency_key, command.model_dump(mode="json"))
         if previous:
             return previous
-        parent = check_parent(command.parent_id, command.parent_version, rows)
+        parent = check_parent(command.parent_id, command.parent_version, rows, root_unsorted=game.root_unsorted)
         if parent and depth_of(parent["id"], rows) >= 12:
             error(409, "LOCATION_DEPTH_LIMIT")
         check_name(name, command.parent_id, rows)
@@ -304,16 +313,17 @@ def create_location(command: CreateLocation, user_id: str = Depends(verified_use
 
 @router.patch("/{location_id}", response_model=LocationCommandResult)
 def edit_location(location_id: UUID, command: EditLocation, user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
-    return apply_edit(location_id, command, user_id, deck=False, connect=game.connect)
+    return apply_edit(location_id, command, user_id, deck=False, connect=game.connect, root_unsorted=game.root_unsorted)
 
 
-def apply_edit(location_id: UUID, command: EditLocation, user_id: str, *, deck: bool, connect):
+def apply_edit(location_id: UUID, command: EditLocation, user_id: str, *, deck: bool, connect,
+               root_unsorted: RootUnsorted):
     """Rename and/or reparent one Location in one transaction.
 
     The Location command (deck=False) and the Deck command (deck=True, ``PATCH /api/decks/{id}``)
-    share every rule here: stale versions, sibling names, depth, cycles, stocked-leaf conversion and
-    idempotent replay. Each command accepts only its own kind. A Deck never gains children, because
-    ``check_parent`` refuses a Deck as the new parent."""
+    share every rule here: stale versions, sibling names, depth, cycles, stocked-leaf conversion,
+    the game's root Unsorted rule and idempotent replay. Each command accepts only its own kind. A Deck
+    never gains children, because ``check_parent`` refuses a Deck as the new parent."""
     name = cleaned_name(command.name) if command.name is not None else None
     with connect() as conn, conn.transaction():
         revision, rows = owner_and_rows(conn, user_id)
@@ -334,6 +344,7 @@ def apply_edit(location_id: UUID, command: EditLocation, user_id: str, *, deck: 
                 error(404, "LOCATION_NOT_FOUND")
             if current["kind"] == "deck":
                 error(409, "DECK_REQUIRES_DECK_COMMAND")
+            check_unfixed(current, root_unsorted)
         if current["version"] != command.version:
             error(409, "STALE_LOCATION")
         if command.name is None and "parent_id" not in command.model_fields_set:
@@ -346,7 +357,7 @@ def apply_edit(location_id: UUID, command: EditLocation, user_id: str, *, deck: 
             if has_holdings(conn, location_id) or any(row["parent_id"] == location_id for row in rows.values()):
                 error(409, "LOCATION_NOT_EMPTY")
         if moving:
-            parent = check_parent(destination, command.parent_version, rows)
+            parent = check_parent(destination, command.parent_version, rows, root_unsorted=root_unsorted)
             branch = descendants(location_id, rows)
             if destination in branch:
                 error(409, "LOCATION_CYCLE")
@@ -390,6 +401,7 @@ def delete_location(location_id: UUID, command: DeleteLocation, user_id: str = D
             error(404, "LOCATION_NOT_FOUND")
         if current["kind"] == "deck":
             error(409, "DECK_REQUIRES_DECK_COMMAND")
+        check_unfixed(current, game.root_unsorted)
         if current["version"] != command.version:
             error(409, "STALE_LOCATION")
         if current["name"] != name:

@@ -1,6 +1,90 @@
 {
  "components": {
   "schemas": {
+   "BatchAdd": {
+    "properties": {
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/BatchAddItem"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Items",
+      "type": "array"
+     },
+     "location_id": {
+      "format": "uuid",
+      "title": "Location Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "location_id",
+     "idempotency_key",
+     "items"
+    ],
+    "title": "BatchAdd",
+    "type": "object"
+   },
+   "BatchAddItem": {
+    "properties": {
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "quantity"
+    ],
+    "title": "BatchAddItem",
+    "type": "object"
+   },
+   "BatchAddResult": {
+    "properties": {
+     "copy_count": {
+      "title": "Copy Count",
+      "type": "string"
+     },
+     "edition_count": {
+      "title": "Edition Count",
+      "type": "integer"
+     },
+     "location_id": {
+      "format": "uuid",
+      "title": "Location Id",
+      "type": "string"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     },
+     "undo_id": {
+      "format": "uuid",
+      "title": "Undo Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "location_id",
+     "edition_count",
+     "copy_count",
+     "owner_revision",
+     "undo_id"
+    ],
+    "title": "BatchAddResult",
+    "type": "object"
+   },
    "CatalogEdition": {
     "properties": {
      "art": {
@@ -332,6 +416,135 @@
     "title": "CollectionTotals",
     "type": "object"
    },
+   "CommitMove": {
+    "properties": {
+     "destination_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Destination Id"
+     },
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "put_away": {
+      "default": false,
+      "title": "Put Away",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "idempotency_key"
+    ],
+    "title": "CommitMove",
+    "type": "object"
+   },
+   "CreateLocation": {
+    "properties": {
+     "conversion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversion"
+     },
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
+     },
+     "parent_version": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Version"
+     }
+    },
+    "required": [
+     "name",
+     "idempotency_key"
+    ],
+    "title": "CreateLocation",
+    "type": "object"
+   },
+   "DeleteLocation": {
+    "properties": {
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "version": {
+      "minimum": 1.0,
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "version",
+     "idempotency_key"
+    ],
+    "title": "DeleteLocation",
+    "type": "object"
+   },
+   "DeleteLocationResult": {
+    "properties": {
+     "deleted_id": {
+      "format": "uuid",
+      "title": "Deleted Id",
+      "type": "string"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "deleted_id",
+     "owner_revision"
+    ],
+    "title": "DeleteLocationResult",
+    "type": "object"
+   },
    "Distribution": {
     "properties": {
      "holdings": {
@@ -346,6 +559,72 @@
      "holdings"
     ],
     "title": "Distribution",
+    "type": "object"
+   },
+   "EditLocation": {
+    "properties": {
+     "conversion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversion"
+     },
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
+     },
+     "parent_version": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Version"
+     },
+     "version": {
+      "minimum": 1.0,
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version",
+     "idempotency_key"
+    ],
+    "title": "EditLocation",
     "type": "object"
    },
    "HTTPValidationError": {
@@ -458,6 +737,178 @@
     "title": "HoldingView",
     "type": "object"
    },
+   "LocationCommandResult": {
+    "properties": {
+     "location": {
+      "$ref": "#/components/schemas/TreeNode"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "location",
+     "owner_revision"
+    ],
+    "title": "LocationCommandResult",
+    "type": "object"
+   },
+   "MoveItem": {
+    "properties": {
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "expected_version": {
+      "minimum": 1.0,
+      "title": "Expected Version",
+      "type": "integer"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     },
+     "source_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Id"
+     }
+    },
+    "required": [
+     "edition_id",
+     "quantity",
+     "expected_version"
+    ],
+    "title": "MoveItem",
+    "type": "object"
+   },
+   "MoveManifest": {
+    "properties": {
+     "expires_at": {
+      "title": "Expires At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "item_count": {
+      "title": "Item Count",
+      "type": "integer"
+     },
+     "source_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Id"
+     }
+    },
+    "required": [
+     "id",
+     "source_id",
+     "expires_at",
+     "item_count"
+    ],
+    "title": "MoveManifest",
+    "type": "object"
+   },
+   "MoveResult": {
+    "properties": {
+     "already_at_destination_count": {
+      "title": "Already At Destination Count",
+      "type": "string"
+     },
+     "copy_count": {
+      "title": "Copy Count",
+      "type": "string"
+     },
+     "edition_count": {
+      "title": "Edition Count",
+      "type": "integer"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     },
+     "source_count": {
+      "title": "Source Count",
+      "type": "integer"
+     },
+     "undo_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Undo Id"
+     }
+    },
+    "required": [
+     "edition_count",
+     "copy_count",
+     "owner_revision",
+     "source_count",
+     "already_at_destination_count"
+    ],
+    "title": "MoveResult",
+    "type": "object"
+   },
+   "StageItems": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/MoveItem"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "StageItems",
+    "type": "object"
+   },
+   "StartMove": {
+    "properties": {
+     "source_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Id"
+     }
+    },
+    "title": "StartMove",
+    "type": "object"
+   },
    "TreeLocation": {
     "description": "A tree row with the copies stored directly in it: the sum of its Holdings' quantities as a\ndecimal string, \"0\" for Organizational Locations and empty leaves. ``hidden``: the collector hid it\nfrom Friends; ``hidden_by``: the nearest Location above it the collector hid, which hides it too\n(social network #249). ``for_trade``: its cards are offered for trade, because the collector marked it\nor a Location above it (Trading #267); unlike ``hidden`` it is the effective answer, not only the\ncollector's own mark. ``own_for_trade``: the collector's own mark. ``for_trade_by``: the nearest marked Location above it, or None. A Deck is never\nFor trade, even inside a marked Location: False and None. Only the tree read carries these; stored\ncommand answers keep ``TreeNode``.",
     "properties": {
@@ -552,6 +1003,53 @@
     "title": "TreeLocation",
     "type": "object"
    },
+   "TreeNode": {
+    "properties": {
+     "depth": {
+      "title": "Depth",
+      "type": "integer"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "kind",
+     "parent_id",
+     "version",
+     "depth"
+    ],
+    "title": "TreeNode",
+    "type": "object"
+   },
    "TreeResponse": {
     "properties": {
      "borrowed_copies": {
@@ -581,6 +1079,20 @@
      "borrowed_copies"
     ],
     "title": "TreeResponse",
+    "type": "object"
+   },
+   "UndoCommand": {
+    "properties": {
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     }
+    },
+    "required": [
+     "idempotency_key"
+    ],
+    "title": "UndoCommand",
     "type": "object"
    },
    "ValidationError": {
@@ -1359,6 +1871,98 @@
     "summary": "Health"
    }
   },
+  "/api/holdings/batch": {
+   "post": {
+    "description": "Adds every item's copies to one Storage Leaf or Deck, all or nothing, under the owner lock: one owner revision,\nand one Inventory Undo record of the ``add`` kind that takes exactly these copies out again. The same key and items\n(in any order) replay the result; other items under that key answer IDEMPOTENCY_KEY_REUSED. An item that names no\navailable Card Edition, or would overflow its Holding, refuses the whole batch and names the lowest such Edition.",
+    "operationId": "add_holdings_api_holdings_batch_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BatchAdd"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BatchAddResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Holdings",
+    "tags": [
+     "holdings"
+    ]
+   }
+  },
   "/api/location-tree": {
    "get": {
     "operationId": "tree_api_location_tree_get",
@@ -1437,6 +2041,1035 @@
     "summary": "Tree",
     "tags": [
      "locations"
+    ]
+   },
+   "post": {
+    "operationId": "create_location_api_location_tree_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateLocation"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LocationCommandResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Location",
+    "tags": [
+     "locations"
+    ]
+   }
+  },
+  "/api/location-tree/{location_id}": {
+   "delete": {
+    "operationId": "delete_location_api_location_tree__location_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "location_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Location Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteLocation"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeleteLocationResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Location",
+    "tags": [
+     "locations"
+    ]
+   },
+   "patch": {
+    "operationId": "edit_location_api_location_tree__location_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "location_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Location Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EditLocation"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LocationCommandResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Edit Location",
+    "tags": [
+     "locations"
+    ]
+   }
+  },
+  "/api/moves/manifests": {
+   "post": {
+    "operationId": "start_move_api_moves_manifests_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StartMove"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoveManifest"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Start Move",
+    "tags": [
+     "moves"
+    ]
+   }
+  },
+  "/api/moves/manifests/{manifest_id}": {
+   "delete": {
+    "operationId": "cancel_move_api_moves_manifests__manifest_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "manifest_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Manifest Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Move",
+    "tags": [
+     "moves"
+    ]
+   }
+  },
+  "/api/moves/manifests/{manifest_id}/commit": {
+   "post": {
+    "operationId": "commit_move_api_moves_manifests__manifest_id__commit_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "manifest_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Manifest Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CommitMove"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoveResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Commit Move",
+    "tags": [
+     "moves"
+    ]
+   }
+  },
+  "/api/moves/manifests/{manifest_id}/items": {
+   "put": {
+    "operationId": "stage_items_api_moves_manifests__manifest_id__items_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "manifest_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Manifest Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StageItems"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoveManifest"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Stage Items",
+    "tags": [
+     "moves"
+    ]
+   }
+  },
+  "/api/moves/manifests/{manifest_id}/remove": {
+   "post": {
+    "operationId": "remove_inventory_api_moves_manifests__manifest_id__remove_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "manifest_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Manifest Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CommitMove"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoveResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remove Inventory",
+    "tags": [
+     "moves"
+    ]
+   }
+  },
+  "/api/moves/undo": {
+   "get": {
+    "operationId": "list_undo_api_moves_undo_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Undo",
+    "tags": [
+     "moves"
+    ]
+   }
+  },
+  "/api/moves/undo/{undo_id}": {
+   "delete": {
+    "operationId": "dismiss_undo_api_moves_undo__undo_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "undo_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Undo Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Dismiss Undo",
+    "tags": [
+     "moves"
+    ]
+   },
+   "post": {
+    "operationId": "undo_inventory_api_moves_undo__undo_id__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "undo_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Undo Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UndoCommand"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoveResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Undo Inventory",
+    "tags": [
+     "moves"
     ]
    }
   }

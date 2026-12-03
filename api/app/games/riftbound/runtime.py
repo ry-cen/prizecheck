@@ -2,13 +2,14 @@
 
 The cursor key is derived from the gateway key with a fixed label, so a cursor signed here never verifies under
 Pokémon's key, even if an operator configures both games with the same secret. Its app mounts the core routes of the
-capabilities declared here (app.games.riftbound.app).
+capabilities declared here (app.games.riftbound.app). Its root Unsorted is fixed: no Location command renames, moves or
+deletes it or gives it child Locations.
 """
 import hashlib
 import hmac
 import os
 
-from app.core.game_runtime import Capability, GameRuntime
+from app.core.game_runtime import Capability, GameRuntime, RootUnsorted
 from app.core.ops.operation_counts import OperationCounter
 from app.games.riftbound import db as rb_db, identity as rb_identity
 
@@ -20,5 +21,8 @@ RIFTBOUND = GameRuntime(
     verify=lambda request, user, stamp, signature: rb_identity.verified_user(request, user, stamp, signature),
     cursor_secret=lambda: hmac.new(os.environ[rb_identity.SECRET_ENV].encode(), CURSOR_LABEL, hashlib.sha256).digest(),
     counter=OperationCounter(),
-    capabilities=frozenset({Capability.COLLECTION_READS, Capability.LOCATION_TREE_READ}),
+    capabilities=frozenset({Capability.COLLECTION_READS, Capability.LOCATION_TREE_READ, Capability.COLLECTION_WRITES,
+                            Capability.LOCATION_COMMANDS}),
+    # CONTEXT.md "Unsorted", as an implementation hypothesis until the owner decides (#683, O3).
+    root_unsorted=RootUnsorted.FIXED,
 )
