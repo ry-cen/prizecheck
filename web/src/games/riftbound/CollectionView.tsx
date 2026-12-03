@@ -30,6 +30,7 @@ import { useLift, useToast } from "../../ui/Toast";
 import { CollectionWriteDialog } from "./CollectionWrites";
 import type { CollectionWriter, WriteResult, UndoRecord } from "./collection";
 import { useRead } from "./read";
+import { place } from "./catalog";
 export function CollectionView({
   reader,
   writer,
@@ -296,9 +297,7 @@ export function CollectionView({
       <h2 className="m-0 text-heading font-semibold">
         {selected.edition.name}
       </h2>
-      <p>
-        {selected.edition.set.code} · {selected.edition.number}
-      </p>
+      <p>{place(selected.edition, " · ")}</p>
       <p>
         <span className="text-text-muted">Variant</span>{" "}
         <span className="font-medium">{selected.edition.finish}</span>
@@ -423,7 +422,7 @@ export function CollectionView({
                       <li key={row.key} className="min-w-0">
                         <CopyTile
                           className="w-full [&_img]:object-contain"
-                          label={`${row.edition.name}, ${row.edition.set.code} ${row.edition.number}, ${row.edition.finish}, ${index.byId.get(row.locationId)?.name ?? "Location"}`}
+                          label={`${row.edition.name}, ${place(row.edition)}, ${row.edition.finish}, ${index.byId.get(row.locationId)?.name ?? "Location"}`}
                           title={row.edition.name}
                           name={row.edition.name}
                           setName={row.edition.set.name}
