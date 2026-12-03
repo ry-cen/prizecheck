@@ -25,7 +25,7 @@ from .catalog_run_states import (LEASE_INTERVAL_SQL, OUTCOME_FAILED, OUTCOME_SUC
                                  PHASE_QUEUED, PHASE_VALIDATING)
 from ..formats.format_standing import rebuild_stale_best_effort
 from .evolution_roots import refresh_evolution_roots
-from ..prices.catalog_targets import (IDENTITY_REVIEW_KINDS, MatchingRulesV1, TargetContext, card_tcgplayer_candidate, fingerprint, normalized_name, refresh_editions, rule_projection,
+from ..prices.catalog_targets import (IDENTITY_REVIEW_KINDS, OWNER_APPROVED, MatchingRulesV1, TargetContext, card_tcgplayer_candidate, fingerprint, normalized_name, refresh_editions, rule_projection,
                               refresh_printing)
 from ..prices.price_binding import rebind_best_effort
 from .public_catalog import publish_catalog_best_effort
@@ -120,63 +120,145 @@ OWNER_SETTLED = """(EXISTS (SELECT 1 FROM catalog_override co WHERE co.edition_i
   OR EXISTS (SELECT 1 FROM catalog_edition_replacement er WHERE er.edition_id=e.id))"""
 
 
-def editions_of(variants: list[dict], stored: list[dict], settled: list[dict] = ()) -> dict[str, int]:
-    """Which source variant each stored Edition descriptor is: {descriptor key: index into ``variants``} (ADR 0026).
+def physical_key(descriptor) -> str:
+    """A descriptor's physical facets as TCGdex wrote them, as a comparable key (ADR 0026)."""
+    return json.dumps(physical_review_evidence(descriptor), sort_keys=True)
 
-    ``stored`` and ``settled`` are the Printing's Edition descriptors, ``settled`` those that are ``OWNER_SETTLED``. A
-    variant whose source descriptor equals a stored or settled descriptor is that Edition. Otherwise a variant that no
-    Edition has claimed is the stored Edition with the same physical facets (``physical_review_evidence``) when each is
-    the only one of ``variants`` and ``stored`` with them, so a variant keeps its Edition when TCGdex adds or changes its
+
+def facets(descriptor) -> str:
+    """The finish collectors see, as a comparable key (ADR 0027): a descriptor's physical facets, the flags path's
+    ``{finish: …}`` read as the detailed path's ``{type: …}`` and a missing size as standard."""
+    physical = physical_review_evidence(descriptor)
+    if isinstance(physical, dict) and "finish" in physical and "type" not in physical:
+        physical["type"] = physical.pop("finish")
+    if isinstance(physical, dict) and "type" in physical:
+        physical.setdefault("size", "standard")
+    return json.dumps(physical, sort_keys=True)
+
+
+def owner_claims(descriptors: list[dict], owned: dict[str, dict], others: list[dict] = ()) -> dict[str, list[int]]:
+    """{owned Edition's identity key: indexes into ``descriptors`` of the source variants it claims} (ADR 0027).
+
+    ``owned`` maps each ``OWNER_APPROVED`` Edition's ``descriptor_key`` (its identity) to the descriptor it shows, and
+    ``others`` are the descriptors of the Printing's other Editions. Each step claims only variants no earlier step did:
+
+    1. the variant whose descriptor is an owned Edition's identity;
+    2. the variants that show an owned Edition's finish (``facets``);
+    3. the variants with the finish of an owned Edition's identity (TCGdex still lists the finish the owner corrected),
+       unless another Edition's descriptor is exactly that variant.
+
+    An Edition claims by its identity (steps 1 and 3) only when no other owned Edition shows that finish.
+    """
+    keys = [json.dumps(value, sort_keys=True) for value in descriptors]
+    finishes = [facets(value) for value in descriptors]
+    others = {json.dumps(value, sort_keys=True) for value in others}
+    shown = {key: facets(value) for key, value in owned.items()}
+    identity = {key: facets(json.loads(key)) for key in owned}
+    by_identity = {key: all(finish != identity[key] for other, finish in shown.items() if other != key) for key in owned}
+    steps = (lambda key, index: by_identity[key] and keys[index] == key,
+             lambda key, index: finishes[index] == shown[key],
+             lambda key, index: by_identity[key] and finishes[index] == identity[key] and keys[index] not in others)
+    claims, claimed = {key: [] for key in owned}, set()
+    for step in steps:
+        found = {key: [index for index in range(len(descriptors)) if index not in claimed and step(key, index)]
+                 for key in owned}
+        for key, indexes in found.items():
+            claims[key] += indexes
+            claimed.update(indexes)
+    return claims
+
+
+def claims_ambiguous(claims: dict[str, list[int]]) -> bool:
+    """An owned Edition claims two variants, or two owned Editions claim one: a person decides which is which."""
+    claimed = [index for found in claims.values() for index in found]
+    return any(len(found) > 1 for found in claims.values()) or len(claimed) != len(set(claimed))
+
+
+def editions_of(variants: list[dict], stored: list[dict], settled: list[dict] = (),
+                owned: dict[str, dict] | None = None) -> dict[str, int]:
+    """Which source variant each Edition is: {identity key: index into ``variants``} (ADR 0026, ADR 0027).
+
+    An ``OWNER_APPROVED`` Edition (``owned``, see ``owner_claims``) is the one variant it claims. The variants no owned
+    Edition claims are matched to the Printing's other Editions, ``stored`` and ``settled`` (those ``OWNER_SETTLED``), by
+    their descriptors. A variant whose source descriptor equals a stored or settled descriptor is that Edition.
+    Otherwise a variant that no Edition has claimed is the stored Edition with the same physical facets when each is the
+    only one of those variants and ``stored`` with them, so a variant keeps its Edition when TCGdex adds or changes its
     marketplace IDs. Variants that only their marketplace IDs tell apart match exactly or not at all.
     """
-    keys = [json.dumps(source_descriptor(item), sort_keys=True) for item in variants]
-    physical = [json.dumps(physical_review_evidence(source_descriptor(item)), sort_keys=True) for item in variants]
-    found = {key: keys.index(key) for key in (json.dumps(value, sort_keys=True) for value in (*stored, *settled))
-             if keys.count(key) == 1}
-    stored_physical = [json.dumps(physical_review_evidence(value), sort_keys=True) for value in stored]
-    for value, facets in zip(stored, stored_physical):
+    claims = owner_claims([source_descriptor(item) for item in variants], owned or {}, [*stored, *settled])
+    found = {key: indexes[0] for key, indexes in claims.items() if len(indexes) == 1}
+    claimed = {index for indexes in claims.values() for index in indexes}
+    free = [index for index in range(len(variants)) if index not in claimed]
+    keys = [json.dumps(source_descriptor(variants[index]), sort_keys=True) for index in free]
+    physical = [physical_key(source_descriptor(variants[index])) for index in free]
+    for key in (json.dumps(value, sort_keys=True) for value in (*stored, *settled)):
+        if keys.count(key) == 1:
+            found[key] = free[keys.index(key)]
+    stored_physical = [physical_key(value) for value in stored]
+    for value, facet in zip(stored, stored_physical):
         key = json.dumps(value, sort_keys=True)
-        if (key not in found and stored_physical.count(facets) == 1 and physical.count(facets) == 1
-                and physical.index(facets) not in found.values()):
-            found[key] = physical.index(facets)
+        if (key not in found and stored_physical.count(facet) == 1 and physical.count(facet) == 1
+                and free[physical.index(facet)] not in found.values()):
+            found[key] = free[physical.index(facet)]
     return found
 
 
-def variant_descriptors(record: dict, stored: list[dict] = (), settled: list[dict] = ()) -> tuple[list[dict], bool]:
-    """The Edition descriptor of each source variant: the stored descriptor of the Edition it is, else its own."""
+def matching_inputs(rows) -> tuple[list[dict], list[dict], dict[str, dict]]:
+    """``editions_of``'s inputs from a Printing's Edition rows {descriptor_key, descriptor, settled, owned}. The import
+    and the mapping candidate both split Editions here, so they always find the same Editions."""
+    stored = [row["descriptor"] for row in rows if not row["settled"] and not row["owned"]]
+    settled = [row["descriptor"] for row in rows if row["settled"] and not row["owned"]]
+    owned = {row["descriptor_key"]: row["descriptor"] for row in rows if row["owned"]}
+    return stored, settled, owned
+
+
+def variant_descriptors(record: dict, stored: list[dict] = (), settled: list[dict] = (),
+                        owned: dict[str, dict] | None = None) -> tuple[list[dict], bool]:
+    """The descriptor of each source variant's Edition, and whether the variants need a person.
+
+    A variant an owned Edition claims (``owner_claims``), from ``variants_detailed`` or the flags, is left out: the
+    import carries owned Editions itself. Any other variant is the stored or settled Edition ``editions_of`` finds (its
+    descriptor), else a new Edition (its own descriptor). A person decides unclassified facets, ambiguous owner claims
+    (``claims_ambiguous``), and a record that names no variant of a Printing with owned Editions."""
+    owned = owned or {}
+    unspecified = {"kind": "unspecified", "label": "Unspecified Variant"}
     detailed = record.get("variants_detailed")
+    descriptors, ambiguous, variants = [], False, []
     if detailed is not None:
         if not isinstance(detailed, list):
-            return [{"kind": "unspecified", "label": "Unspecified Variant"}], True
-        variants, descriptors = distinct_variants(detailed), []
-        unclassified = False
+            return [unspecified], True
+        variants = distinct_variants(detailed)
         for item in variants:
             if not isinstance(item, dict):
-                return [{"kind": "unspecified", "label": "Unspecified Variant"}], True
+                return [unspecified], True
             if any(key not in PHYSICAL_VARIANT_KEYS and key not in MUTABLE_SOURCE_KEYS for key in item):
-                unclassified = True
+                ambiguous = True
             descriptor = source_descriptor(item)
             if not descriptor:
-                return [{"kind": "unspecified", "label": "Unspecified Variant"}], True
+                return [unspecified], True
             descriptors.append(descriptor)
         keys = [json.dumps(value, sort_keys=True) for value in descriptors]
         if len(keys) != len(set(keys)):
             raise CatalogError(f"Descriptor collision on {record.get('id')} requires review before promotion")
+    if not descriptors:
+        flags = record.get("variants")
+        flags = flags if isinstance(flags, dict) else {}
+        descriptors = [{"finish": key} for key in ("normal", "reverse", "holo") if flags.get(key) is True]
+        ambiguous = any(value not in (True, False, None) for value in flags.values()) or any(
+            flags.get(key) is True for key in ("firstEdition", "wPromo"))
+        # TCGdex names no variant of a Printing whose owned Editions say what it has (ADR 0027).
+        ambiguous = ambiguous or not descriptors and bool(owned)
+        if not descriptors or ambiguous:
+            descriptors.append(unspecified)
+    claims = owner_claims(descriptors, owned, [*stored, *settled])
+    claimed = {index for indexes in claims.values() for index in indexes}
+    if variants:
         stored_by_key = {json.dumps(value, sort_keys=True): value for value in (*stored, *settled)}
-        for key, index in editions_of(variants, stored, settled).items():
-            descriptors[index] = stored_by_key[key]
-        if descriptors:
-            return descriptors, unclassified
-    variants = record.get("variants")
-    if not isinstance(variants, dict):
-        return [{"kind": "unspecified", "label": "Unspecified Variant"}], False
-    finishes = [key for key in ("normal", "reverse", "holo") if variants.get(key) is True]
-    ambiguous = any(value not in (True, False, None) for value in variants.values()) or any(
-        variants.get(key) is True for key in ("firstEdition", "wPromo"))
-    descriptors = [{"finish": value} for value in finishes]
-    if not descriptors or ambiguous:
-        descriptors.append({"kind": "unspecified", "label": "Unspecified Variant"})
-    return descriptors, ambiguous
+        for key, index in editions_of(variants, stored, settled, owned).items():
+            if key in stored_by_key:
+                descriptors[index] = stored_by_key[key]
+    return ([value for index, value in enumerate(descriptors) if index not in claimed],
+            ambiguous or claims_ambiguous(claims))
 
 
 class SetDetails(NamedTuple):
@@ -333,17 +415,18 @@ def normalize(record: dict) -> dict:
     }
 
 
-def edition_metadata(record, descriptor, physical_conflict, stored, settled=()):
-    """Classify source lookup/quote data for one existing Edition without changing identity.
+def edition_metadata(record, descriptor, physical_conflict, stored, settled=(), owned=None):
+    """Classify source lookup/quote data for one existing Edition, named by its identity ``descriptor``, without changing
+    identity.
 
-    Only the variant ``editions_of`` finds for this Edition among the Printing's ``stored`` and ``settled`` descriptors
-    is attributed to it. Record-level data is printing-level evidence, and unresolved or Unspecified Editions get no quote. The one
+    Only the variant ``editions_of`` finds for this Edition among the Printing's ``stored``, ``settled`` and ``owned``
+    Editions is attributed to it. Record-level data is printing-level evidence, and unresolved or Unspecified Editions get no quote. The one
     exception is the card's TCGplayer block, which a matched variant without its own block reads (``priced_variant``).
     """
     detailed = record.get("variants_detailed")
     detailed = distinct_variants(detailed) if isinstance(detailed, list) else []
     variants = [item for item in detailed if isinstance(item, dict)]
-    index = editions_of(variants, stored, settled).get(json.dumps(descriptor, sort_keys=True))
+    index = editions_of(variants, stored, settled, owned).get(json.dumps(descriptor, sort_keys=True))
     variant = variants[index] if index is not None else {}
     if physical_conflict or descriptor.get("kind") == "unspecified" or detailed and not variant:
         correspondence = "unresolved"
@@ -412,16 +495,19 @@ def store_source_metadata(conn, printing_id, record, physical_conflict=False, id
     if changed or identity_flags or context.waiting(printing_id):
         refresh_printing(conn, context, printing_id)
     updated = []
-    stored_editions = conn.execute(f"""SELECT e.id,e.descriptor,m.mapping_candidate AS previous,{OWNER_SETTLED} AS settled
+    stored_editions = conn.execute(f"""SELECT e.id,e.descriptor_key,e.descriptor,m.mapping_candidate AS previous,
+      {OWNER_SETTLED} AS settled,{OWNER_APPROVED} AS owned
       FROM catalog_edition e LEFT JOIN catalog_edition_metadata m ON m.edition_id=e.id WHERE e.printing_id=%s""",
                                    (printing_id,)).fetchall()
-    stored = [edition["descriptor"] for edition in stored_editions if not edition["settled"]]
-    settled = [edition["descriptor"] for edition in stored_editions if edition["settled"]]
+    stored, settled, owned = matching_inputs(stored_editions)
     for edition in stored_editions:
-        item = edition_metadata(record, edition["descriptor"], physical_conflict, stored, settled)
-        # Quotes are keyed on the mapping revision, so it moves only when a matching-rule input moved.
+        # An owned Edition is named by its identity: a correction rewrote its descriptor (ADR 0027).
+        identity = json.loads(edition["descriptor_key"]) if edition["owned"] else edition["descriptor"]
+        item = edition_metadata(record, identity, physical_conflict, stored, settled, owned)
+        # Quotes are keyed on the mapping revision, so it moves only when a matching-rule input moved. No rule reads an
+        # owned Edition's candidate.
         previous = edition["previous"]
-        bump = int(bool(previous) and inputs_moved(previous, item["mapping_candidate"]))
+        bump = int(bool(previous) and not edition["owned"] and inputs_moved(previous, item["mapping_candidate"]))
         row = conn.execute("""INSERT INTO catalog_edition_metadata AS m
           (edition_id,mapping_candidate,mapping_evidence,quote_candidate,source_variant,unknown_fields)
           VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT(edition_id) DO UPDATE SET
@@ -636,6 +722,11 @@ def _build_raw(records, first) -> bytes:
     return raw
 
 
+# The Editions each import carries as they were (missing-card approvals and owner-approved Editions), of ``e``.
+CARRIED = f"""(EXISTS (SELECT 1 FROM catalog_override co WHERE co.edition_id=e.id AND co.action='approve_edition')
+  OR {OWNER_APPROVED})"""
+
+
 def _promote(conn, run_id: UUID, first, records, normalized, set_details, raw, before_promotion) -> None:
     """Promote the run to the active generation in one transaction."""
     with conn.transaction():
@@ -673,15 +764,20 @@ def _promote(conn, run_id: UUID, first, records, normalized, set_details, raw, b
               FROM catalog_generation_printing gp JOIN catalog_printing p ON p.id=gp.printing_id
               WHERE gp.generation_id=%s AND p.source='manual' ORDER BY gp.printing_id""", (old_id,)):
                 manual_matches.setdefault((row["set_id"].lower(), row["collector_number"].lower()), []).append(row)
-            for row in conn.execute("""SELECT ge.printing_id,e.descriptor
+            # The import carries owner-approved Editions itself, so no variant of theirs is ever lost.
+            for row in conn.execute(f"""SELECT ge.printing_id,e.descriptor
               FROM catalog_generation_edition ge JOIN catalog_edition e ON e.id=ge.edition_id
               WHERE ge.generation_id=%s AND ge.active
-                AND NOT EXISTS (SELECT 1 FROM catalog_override co WHERE co.edition_id=e.id)""", (old_id,)):
+                AND NOT EXISTS (SELECT 1 FROM catalog_override co WHERE co.edition_id=e.id) AND NOT {OWNER_APPROVED}""",
+                                    (old_id,)):
                 old_descriptors.setdefault(row["printing_id"], set()).add(json.dumps(row["descriptor"], sort_keys=True))
             # Every Edition a Printing has, split as store_source_metadata splits them, so both find the same Editions.
-            for row in conn.execute(f"""SELECT e.printing_id,e.descriptor,{OWNER_SETTLED} AS settled FROM catalog_edition e
+            editions = {}
+            for row in conn.execute(f"""SELECT e.printing_id,e.descriptor_key,e.descriptor,
+              {OWNER_SETTLED} AS settled,{OWNER_APPROVED} AS owned FROM catalog_edition e
               JOIN catalog_generation_printing gp ON gp.printing_id=e.printing_id WHERE gp.generation_id=%s""", (old_id,)):
-                stored_descriptors.setdefault(row["printing_id"], ([], []))[row["settled"]].append(row["descriptor"])
+                editions.setdefault(row["printing_id"], []).append(row)
+            stored_descriptors = {printing_id: matching_inputs(rows) for printing_id, rows in editions.items()}
         previous_records = PreviousRecords(conn, old_id)
         for item in normalized:
             source_id = item["source_id"]
@@ -744,9 +840,9 @@ def _promote(conn, run_id: UUID, first, records, normalized, set_details, raw, b
                 queue_review('name_change', 'Source name changed; identity review required', candidate, existing["printing_id"])
                 name_changed = True
             if existing and old_id:
-                item['descriptors'] = variant_descriptors(records[source_id], *stored_descriptors.get(existing['printing_id'], ()))[0]
+                item['descriptors'], ambiguous = variant_descriptors(records[source_id], *stored_descriptors.get(existing['printing_id'], ()))
                 new_descriptors={json.dumps(d,sort_keys=True) for d in item['descriptors']}
-                if old_descriptors.get(existing['printing_id'], set())-new_descriptors:item['ambiguous']=True
+                if ambiguous or old_descriptors.get(existing['printing_id'], set())-new_descriptors:item['ambiguous']=True
             if item["ambiguous"]:
                 queue_review('variant_ambiguity', 'Variant flags require review', candidate,
                              existing["printing_id"] if existing else None)
@@ -765,10 +861,11 @@ def _promote(conn, run_id: UUID, first, records, normalized, set_details, raw, b
               (run_id, printing_id, source_id, item["set_id"], item["set_name"], item["collector_number"],
                item["name"], item["search_name"], item["image_url"], item["fingerprint"], item["basic_energy"]))
             if item['ambiguous'] and existing:
-                # Pending physical ambiguity cannot withdraw established Editions.
-                conn.execute("""INSERT INTO catalog_generation_edition(generation_id,edition_id,printing_id,active)
-                  SELECT %s,edition_id,printing_id,active FROM catalog_generation_edition
-                  WHERE generation_id=%s AND printing_id=%s ON CONFLICT DO NOTHING""",
+                # Pending physical ambiguity cannot withdraw established Editions. Carried Editions are carried below.
+                conn.execute(f"""INSERT INTO catalog_generation_edition(generation_id,edition_id,printing_id,active)
+                  SELECT %s,ge.edition_id,ge.printing_id,ge.active FROM catalog_generation_edition ge
+                  JOIN catalog_edition e ON e.id=ge.edition_id
+                  WHERE ge.generation_id=%s AND ge.printing_id=%s AND NOT {CARRIED} ON CONFLICT DO NOTHING""",
                   (run_id,old_id,printing_id))
                 item['descriptors']=[]
             if not existing and any(item['metadata']['unknown_fields']['variants']):
@@ -785,10 +882,13 @@ def _promote(conn, run_id: UUID, first, records, normalized, set_details, raw, b
                 conn.execute("INSERT INTO catalog_generation_edition(generation_id,edition_id,printing_id) VALUES (%s,%s,%s)",
                              (run_id, edition_id, printing_id))
             if old_id:
-                conn.execute("""INSERT INTO catalog_generation_edition(generation_id,edition_id,printing_id,active)
-                  SELECT %s,ge.edition_id,ge.printing_id,ge.active FROM catalog_generation_edition ge
-                  JOIN catalog_override co ON co.edition_id=ge.edition_id AND co.action='approve_edition'
-                  WHERE ge.generation_id=%s AND ge.printing_id=%s
+                # Owner-approved Editions (missing-card approvals and Edition proposals) are carried as they were. A
+                # tombstone withdrew them with their Printing, so they return with it; a replaced one is withdrawn again
+                # below.
+                conn.execute(f"""INSERT INTO catalog_generation_edition(generation_id,edition_id,printing_id,active)
+                  SELECT %s,ge.edition_id,ge.printing_id,ge.active OR gp.tombstoned FROM catalog_generation_edition ge
+                  JOIN catalog_generation_printing gp ON gp.generation_id=ge.generation_id AND gp.printing_id=ge.printing_id
+                  JOIN catalog_edition e ON e.id=ge.edition_id WHERE ge.generation_id=%s AND ge.printing_id=%s AND {CARRIED}
                   ON CONFLICT(generation_id,edition_id) DO NOTHING""", (run_id, old_id, printing_id))
             physical_conflict = (item['ambiguous'] and 'variant_ambiguity' not in decided
                                  or name_changed and 'name_change' not in decided

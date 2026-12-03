@@ -18,6 +18,7 @@ import { CatalogReview } from "../CatalogReview";
 import { MetadataReview } from "../MetadataReview";
 import { MissingQueue } from "./MissingQueue";
 import { NumberMatches } from "./NumberMatches";
+import { EditionProposals } from "./EditionProposals";
 import { PageHeader } from "../shell/PageHeader";
 import { Button } from "../ui/Button";
 import { Pill } from "../ui/Pill";
@@ -80,10 +81,10 @@ function OwnerControls({
     settled: countsSettled,
     refresh: refreshCounts,
   } = useQueueCounts(section, active);
-  // The Metadata tab's two views; the Status panel's matched-by-number link opens the second.
-  const [metadataView, setMetadataView] = useState<"review" | "card_number">(
-    "review"
-  );
+  // The Metadata tab's three views; the Status panel's matched-by-number link opens the second.
+  const [metadataView, setMetadataView] = useState<
+    "review" | "card_number" | "finishes"
+  >("review");
 
   // Only the latest read may set the state, so a slow earlier read can't overwrite a newer one.
   const latestRead = useRef(0);
@@ -220,11 +221,20 @@ function OwnerControls({
             >
               Matched by number or name
             </Button>
+            <Button
+              variant={metadataView === "finishes" ? "primary" : "quiet"}
+              aria-pressed={metadataView === "finishes"}
+              onClick={() => setMetadataView("finishes")}
+            >
+              TCGplayer finishes
+            </Button>
           </div>
           {metadataView === "review" ? (
             <MetadataReview onChanged={recount} />
-          ) : (
+          ) : metadataView === "card_number" ? (
             <NumberMatches onChanged={recount} />
+          ) : (
+            <EditionProposals onChanged={recount} />
           )}
         </>
       );
