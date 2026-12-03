@@ -157,7 +157,7 @@ class DeployPipelineTest(unittest.TestCase):
         job = job_body('integration-legs')
         self.assertIn('    timeout-minutes: ${{ matrix.timeout }}\n', job)
         entries = re.findall(r'(?ms)^          - leg: ([^\n]+)\n(.*?)(?=^          - leg:|^    services:)', job)
-        expected = {**{f'api-{n}': 15 for n in range(1, 4)}, 'auth': 15,
+        expected = {**{f'api-{n}': 25 for n in range(1, 4)}, 'auth': 25,
                     **{f'browser-{n}': 25 for n in range(1, 11)}}
         self.assertEqual({name for name, _ in entries}, set(expected))
         for name, entry in entries:
