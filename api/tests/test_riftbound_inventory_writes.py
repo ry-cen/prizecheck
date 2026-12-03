@@ -280,6 +280,17 @@ def test_location_commands_and_a_fixed_root_unsorted(game):
     assert counts(game, user, normal) == {root['id']: '2', child['id']: '1'}
 
 
+def test_a_first_write_before_any_tree_read_still_leaves_a_root_unsorted(game):
+    """A new collector whose first request is a Move selection, not a tree read, still finds their root Unsorted on the
+    next tree read, and every later read finds the same one."""
+    user = str(uuid4())
+    ok(call(game, 'POST', '/api/moves/manifests', user, {}), 201)
+    first = tree(game, user)
+    assert list(first) == ['Unsorted']
+    assert (first['Unsorted']['kind'], first['Unsorted']['parent_id']) == ('storage_leaf', None)
+    assert node(tree(game, user)['Unsorted']) == node(first['Unsorted'])
+
+
 def test_two_owners_are_isolated(game):
     normal, _, _ = editions(game.url)
     alice, bob = str(uuid4()), str(uuid4())
