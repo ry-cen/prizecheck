@@ -27,12 +27,15 @@ type TabsProps<T extends string> = Common<T> & {
   /** The id of the page's role="tabpanel" element for the selected segment. The page labels that panel
    * with aria-labelledby={segmentId(idBase, value)}. */
   panelId: string;
+  /** A press on the selected tab, when it leads somewhere: the Trades tab back to the list from an open Trade. */
+  onReselect?: () => void;
 };
 /** A choice between views of the same content (Spread / Stacked / List): a radio group with no panel. */
 type ChoiceProps<T extends string> = Common<T> & {
   mode: "choice";
   idBase?: never;
   panelId?: never;
+  onReselect?: never;
 };
 
 /** The id of a segment, for the panel's aria-labelledby. */
@@ -138,6 +141,7 @@ export function Segmented<T extends string>(
             tabIndex={selected ? 0 : -1}
             onClick={() => {
               if (!selected) onChange(option.value);
+              else props.onReselect?.();
             }}
             className="group m-0 box-border inline-flex h-chip shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0 font-sans phone:h-tap phone:min-w-tap"
           >

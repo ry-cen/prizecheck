@@ -359,6 +359,11 @@ function ThreadTimelineContent({
             ref={editor}
             label={`Message ${name}`}
             aria-describedby={finePointer ? hintId : undefined}
+            // Chrome reveals only a focused textarea's caret, so one that straddles the phone tab bar stays partly
+            // under it; this brings the whole box clear, honouring the page's scroll padding.
+            onFocus={(event) =>
+              event.currentTarget.scrollIntoView?.({ block: "nearest" })
+            }
             onKeyDown={(event) => {
               if (
                 event.key !== "Enter" ||

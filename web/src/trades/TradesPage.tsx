@@ -92,28 +92,28 @@ export function TradesPage({ active, section, onNavigate }: Props) {
     return (
       <ListDetailLayout
         selected={route.kind !== "view"}
+        header={
+          <TradesViewHeader
+            selected={route.kind !== "view"}
+            idBase={idBase}
+            panelId={panelId}
+            view="trades"
+            onNavigate={go}
+          />
+        }
         queue={
-          <div className="flex min-w-0 flex-col gap-4">
-            <TradesViewHeader
-              selected={route.kind !== "view"}
-              idBase={idBase}
-              panelId={panelId}
-              view="trades"
-              onNavigate={go}
+          <div
+            role="tabpanel"
+            id={panelId}
+            aria-labelledby={segmentId(idBase, "trades")}
+          >
+            <ThreadList
+              kind="trade"
+              active={active}
+              revision={revision}
+              selected={route.kind === "trade" ? route.id : null}
+              onOpen={(id) => go(`/trades/${id}`)}
             />
-            <div
-              role="tabpanel"
-              id={panelId}
-              aria-labelledby={segmentId(idBase, "trades")}
-            >
-              <ThreadList
-                kind="trade"
-                active={active}
-                revision={revision}
-                selected={route.kind === "trade" ? route.id : null}
-                onOpen={(id) => go(`/trades/${id}`)}
-              />
-            </div>
           </div>
         }
         detail={
