@@ -1,0 +1,265 @@
+"""Riftbound Collection and Location reads (#662, WP-B in #683), served by core routes the Riftbound runtime declares,
+against a disposable migrated Riftbound database with synthetic rows. No write route exists yet, so rows are inserted
+directly."""
+import base64
+import json
+import os
+from uuid import uuid4
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.game_runtime import Capability
+from app.core.inventory import capabilities
+from app.core.inventory.cursors import encode_cursor
+from app.games.pokemon.runtime import POKEMON
+from app.games.riftbound.runtime import RIFTBOUND
+from app.main import app as pokemon_app
+from riftbound_catalog_seed import seed
+from test_riftbound_catalog_read_api import POKEMON_SECRET, RB_SECRET, entry, rb, route_table, signed, writer_off  # noqa: F401
+from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401
+
+PATHS = ['/api/collection/holdings', '/api/collection/sets', '/api/collection/revision', '/api/location-tree',
+         '/api/collection/editions/6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f']
+BEYOND_DOUBLE = 2 ** 53 + 1  # 9007199254740993: a JavaScript number reads it as ...992
+LARGEST = 2 ** 63 - 1  # the most one Holding holds (bigint)
+
+
+def read(rb, path, user, **params):  # noqa: F811
+    return rb.http.get(path, params=params, headers=signed('GET', path, user=user))
+
+
+def owner(url, user, *leaves):
+    """The owner row and one top-level Storage Leaf per name; returns their ids in order."""
+    with psycopg.connect(url) as conn:
+        conn.execute('INSERT INTO inventory_owner(user_id) VALUES (%s) ON CONFLICT DO NOTHING', (user,))
+        return [str(conn.execute("INSERT INTO location(id,owner_id,name,kind) VALUES (%s,%s,%s,'storage_leaf') RETURNING id",
+                                 (uuid4(), user, name)).fetchone()[0]) for name in leaves]
+
+
+def hold(url, user, leaf, edition, quantity):
+    with psycopg.connect(url) as conn:
+        conn.execute('INSERT INTO holding(owner_id,location_id,edition_id,quantity,version) VALUES (%s,%s,%s,%s,1)',
+                     (user, leaf, edition, quantity))
+
+
+def rows_of(body):
+    return [(row['printing_name'], row['location_name'], row['quantity']) for row in body['holdings']]
+
+
+def flat(app):
+    for route in app.routes:
+        yield from (route.effective_route_contexts() if hasattr(route, 'effective_route_contexts') else [route])
+
+
+def test_the_runtime_declares_what_the_app_serves(entry):  # noqa: F811
+    assert set(capabilities.ROUTES) == set(Capability)
+    served = {(tuple(methods or ()), path) for methods, path, _ in route_table(entry.app)}
+    declared = {(tuple(sorted(route.methods)), route.path)
+                for capability in RIFTBOUND.capabilities for route in capabilities.ROUTES[capability].routes}
+    catalog = {(m, p) for m, p in served if p.startswith('/api/catalog/')}
+    assert {(m, p) for m, p in served if p.startswith('/api/')} == declared | catalog | {(('GET',), '/api/health')}
+    endpoints = {route.endpoint for capability in RIFTBOUND.capabilities for route in capabilities.ROUTES[capability].routes}
+    mounted = {item.endpoint for item in flat(entry.app) if item.path.startswith(('/api/collection', '/api/location'))}
+    assert mounted == endpoints  # core's handlers, not copies
+    pokemon = {(tuple(methods or ()), path) for methods, path, _ in route_table(pokemon_app)}
+    for capability in POKEMON.capabilities:  # Pokémon mounts its own routers; each declared route is among them
+        assert {(tuple(sorted(r.methods)), r.path) for r in capabilities.ROUTES[capability].routes} <= pokemon, capability
+
+
+@pytest.mark.parametrize('path', PATHS)
+@pytest.mark.parametrize('case', ['no-headers', 'pokemon-key', 'other-path', 'no-secret'])
+def test_every_read_requires_a_riftbound_signed_user(rb, monkeypatch, path, case):  # noqa: F811
+    headers = {'no-headers': {}, 'pokemon-key': signed('GET', path, secret=POKEMON_SECRET),
+               'other-path': signed('GET', '/api/collection/other'), 'no-secret': signed('GET', path)}[case]
+    if case == 'no-secret':
+        monkeypatch.delenv('RIFTBOUND_INTERNAL_AUTH_SECRET')
+    response = rb.http.get(path, headers=headers)
+    assert (response.status_code, response.json()) == (401, {'detail': 'Authentication required'})
+
+
+def test_a_new_collector_reads_an_empty_collection_and_a_root_unsorted(rb):  # noqa: F811
+    user = str(uuid4())
+    tree = read(rb, '/api/location-tree', user)
+    assert tree.status_code == 200, tree.text
+    locations = tree.json()['locations']
+    assert [(row['name'], row['kind'], row['parent_id'], row['depth'], row['copy_count']) for row in locations] == [
+        ('Unsorted', 'storage_leaf', None, 1, '0')]
+    assert read(rb, '/api/location-tree', user).json()['locations'] == locations  # read again: the same one Unsorted
+    page = read(rb, '/api/collection/holdings', user).json()
+    assert (page['holdings'], page['totals'], page['next_cursor'], page['owner_revision']) == (
+        [], {'holdings': 0, 'editions': 0, 'copies': '0'}, None, 1)
+    assert read(rb, '/api/collection/sets', user).json() == {'sets': [], 'owner_revision': 1}
+    assert read(rb, '/api/collection/revision', user).json() == {'owner_revision': 1}
+
+
+def test_two_owners_read_only_their_own(rb):  # noqa: F811
+    _, made = seed(rb.url, [('Synthetic Dragon', '001/100', 'syn01', 'Synthetic Set 900', ('normal', 'foil')),
+                            ('Alpha Sprite', 'P-7', '24344', 'Origins Synthetic', ('normal',))])
+    normal, foil = made[('Synthetic Dragon', '001/100')]['editions']
+    sprite = made[('Alpha Sprite', 'P-7')]['editions'][0]
+    alice, bob = str(uuid4()), str(uuid4())
+    shelf, binder = owner(rb.url, alice, 'Shelf', 'Binder')
+    [box] = owner(rb.url, bob, 'Box')
+    hold(rb.url, alice, shelf, normal, 2)
+    hold(rb.url, alice, binder, normal, 1)
+    hold(rb.url, alice, binder, foil, 4)
+    hold(rb.url, bob, box, normal, 7)
+    hold(rb.url, bob, box, sprite, 1)
+
+    mine = read(rb, '/api/collection/holdings', alice)
+    assert mine.status_code == 200, mine.text
+    listed = [(row['printing_name'], row['descriptor']['finish'], row['location_name'], row['quantity'])
+              for row in mine.json()['holdings']]
+    assert sorted(listed) == [('Synthetic Dragon', 'foil', 'Binder', '4'), ('Synthetic Dragon', 'normal', 'Binder', '1'),
+                              ('Synthetic Dragon', 'normal', 'Shelf', '2')]
+    assert listed[0][1] == 'foil' or listed[2][1] == 'foil'  # one Edition's Holdings stay together
+    assert mine.json()['totals'] == {'holdings': 3, 'editions': 2, 'copies': '7'}
+    assert rows_of(read(rb, '/api/collection/holdings', alice, location_id=shelf).json()) == [('Synthetic Dragon', 'Shelf', '2')]
+    assert rows_of(read(rb, '/api/collection/holdings', bob).json()) == [('Alpha Sprite', 'Box', '1'), ('Synthetic Dragon', 'Box', '7')]
+
+    spread = read(rb, f'/api/collection/editions/{normal}', alice).json()['holdings']
+    assert [(row['location_name'], row['quantity']) for row in spread] == [('Binder', '1'), ('Shelf', '2')]
+    assert read(rb, f'/api/collection/editions/{sprite}', alice).json() == {'holdings': []}
+    assert read(rb, '/api/collection/sets', alice).json()['sets'] == [{'set_id': 'syn01', 'set_name': 'Synthetic Set 900'}]
+    assert [s['set_id'] for s in read(rb, '/api/collection/sets', bob).json()['sets']] == ['24344', 'syn01']
+
+    for path, params in (('/api/collection/holdings', {'location_id': box}), ('/api/collection/sets', {'location_id': box})):
+        refused = read(rb, path, alice, **params)  # another owner's Location is not found, not listed
+        assert (refused.status_code, refused.json()['detail']['code']) == (404, 'LOCATION_NOT_FOUND')
+    trees = {user: read(rb, '/api/location-tree', user).json()['locations'] for user in (alice, bob)}
+    assert {(row['name'], row['copy_count']) for row in trees[alice]} == {('Binder', '5'), ('Shelf', '2')}
+    assert {(row['name'], row['copy_count']) for row in trees[bob]} == {('Box', '8')}
+    assert not {row['id'] for row in trees[alice]} & {row['id'] for row in trees[bob]}
+
+
+def test_an_edition_no_longer_in_the_catalog_stays_in_the_collection(rb):  # noqa: F811
+    _, old = seed(rb.url, [('Synthetic Retired Hero', '009/100', 'old01', 'Old Synthetic Set', ('normal',))])
+    seed(rb.url, [('Synthetic Dragon', '001/100', 'syn01', 'Synthetic Set 900', ('normal',))])  # a newer generation without it
+    retired = old[('Synthetic Retired Hero', '009/100')]['editions'][0]
+    assert rb.get('/api/catalog/editions', q='hero').json()['total'] == 0
+    user = str(uuid4())
+    [leaf] = owner(rb.url, user, 'Shelf')
+    hold(rb.url, user, leaf, retired, 3)
+    [row] = read(rb, '/api/collection/holdings', user).json()['holdings']
+    assert (row['printing_name'], row['set_name'], row['collector_number'], row['quantity'], row['image_url']) == (
+        'Synthetic Retired Hero', 'Old Synthetic Set', '009/100', '3', None)
+
+
+def test_colliding_ids_stay_in_their_game(fresh, entry, monkeypatch):  # noqa: F811
+    """One user id, one Location id and one Edition id exist in both games' databases; each app reads only its own."""
+    rb_url, pk_url = fresh[0], os.environ['DATABASE_URL']
+    monkeypatch.setenv('RIFTBOUND_DATABASE_URL', rb_url)
+    monkeypatch.setenv('RIFTBOUND_INTERNAL_AUTH_SECRET', RB_SECRET)
+    pk_secret = os.environ['INTERNAL_AUTH_SECRET']
+    user, leaf = str(uuid4()), uuid4()
+    with writer_off(rb_url):
+        _, made = seed(rb_url, [('Synthetic Dragon', '001/100', 'syn01', 'Synthetic Set 900', ('normal',))])
+        edition = made[('Synthetic Dragon', '001/100')]['editions'][0]
+        for url, name, card, quantity in ((rb_url, 'RB shelf', None, 3), (pk_url, 'PK shelf', 'Pikachu', 5)):
+            with psycopg.connect(url) as conn:
+                if card:  # the Pokémon Edition takes the Riftbound Edition's id
+                    identity = conn.execute("INSERT INTO catalog_identity(identity_key,display_name) VALUES (%s,%s) RETURNING id",
+                                            (str(uuid4()), card)).fetchone()[0]
+                    printing = conn.execute("INSERT INTO catalog_printing(source,source_id,identity_id) VALUES ('tcgdex',%s,%s) RETURNING id",
+                                            (str(uuid4()), identity)).fetchone()[0]
+                    conn.execute("INSERT INTO catalog_edition(id,printing_id,descriptor_key,descriptor) VALUES (%s,%s,'unspecified','{}')",
+                                 (edition, printing))
+                    conn.execute("""INSERT INTO catalog_printing_display(printing_id,display_name,set_id,set_name,collector_number)
+                      VALUES (%s,%s,'base','Base Set','25')""", (printing, card))
+                conn.execute('INSERT INTO inventory_owner(user_id) VALUES (%s)', (user,))
+                conn.execute("INSERT INTO location(id,owner_id,name,kind) VALUES (%s,%s,%s,'storage_leaf')", (leaf, user, name))
+                conn.execute('INSERT INTO holding(owner_id,location_id,edition_id,quantity,version) VALUES (%s,%s,%s,%s,1)',
+                             (user, leaf, edition, quantity))
+        games = ((TestClient(entry.app), RB_SECRET, ('Synthetic Dragon', 'RB shelf', '3'), 'syn01'),
+                 (TestClient(pokemon_app), pk_secret, ('Pikachu', 'PK shelf', '5'), 'base'))
+        for client, secret, expected, set_id in games:
+            def get(path, **params):
+                response = client.get(path, params=params, headers=signed('GET', path, user=user, secret=secret))
+                assert response.status_code == 200, response.text
+                return response.json()
+            assert rows_of(get('/api/collection/holdings')) == [expected]
+            assert rows_of(get('/api/collection/holdings', location_id=str(leaf))) == [expected]
+            assert rows_of(get(f'/api/collection/editions/{edition}')) == [expected]
+            assert [s['set_id'] for s in get('/api/collection/sets')['sets']] == [set_id]
+            tree = get('/api/location-tree')['locations']
+            assert [(row['id'], row['name'], row['copy_count']) for row in tree] == [(str(leaf), expected[1], expected[2])]
+
+
+def many_holdings(url, user, count):
+    """``count`` Holdings of one Edition, one per new Storage Leaf, so the listing has a second page."""
+    _, made = seed(url, [('Synthetic Dragon', '001/100', 'syn01', 'Synthetic Set 900', ('normal',))])
+    edition = made[('Synthetic Dragon', '001/100')]['editions'][0]
+    with psycopg.connect(url) as conn:
+        conn.execute('INSERT INTO inventory_owner(user_id) VALUES (%s)', (user,))
+        conn.execute("""INSERT INTO location(id,owner_id,name,kind)
+          SELECT gen_random_uuid(),%s,'Leaf '||lpad(n::text,4,'0'),'storage_leaf' FROM generate_series(1,%s) n""", (user, count))
+        conn.execute("""INSERT INTO holding(owner_id,location_id,edition_id,quantity,version)
+          SELECT owner_id,id,%s,1,1 FROM location WHERE owner_id=%s""", (edition, user))
+
+
+def test_a_cursor_pages_on_only_for_its_game_owner_and_revisions(rb, monkeypatch):  # noqa: F811
+    from app.core.inventory.collection import HOLDING_PAGE_SIZE
+    user, other = str(uuid4()), str(uuid4())
+    many_holdings(rb.url, user, HOLDING_PAGE_SIZE + 1)
+    first = read(rb, '/api/collection/holdings', user).json()
+    assert len(first['holdings']) == HOLDING_PAGE_SIZE and first['totals']['copies'] == str(HOLDING_PAGE_SIZE + 1)
+    cursor = first['next_cursor']
+    second = read(rb, '/api/collection/holdings', user, cursor=cursor)
+    assert second.status_code == 200 and second.json()['totals'] is None
+    assert [row['location_name'] for row in second.json()['holdings']] == [f'Leaf {HOLDING_PAGE_SIZE + 1:04d}']
+
+    def refusal(response):
+        return response.status_code, response.json()['detail']['code']
+    assert refusal(read(rb, '/api/collection/holdings', other, cursor=cursor)) == (400, 'INVALID_CURSOR')
+    assert refusal(read(rb, '/api/collection/holdings', user, cursor=cursor, sort='name-desc')) == (400, 'INVALID_CURSOR')
+    assert refusal(read(rb, '/api/collection/holdings', user, cursor=cursor[:-4] + 'AAAA')) == (400, 'INVALID_CURSOR')
+
+    # Pokémon's cursor for the very same listing, even with both games configured with one secret.
+    monkeypatch.setenv('INTERNAL_AUTH_SECRET', RB_SECRET)
+    payload = json.loads(base64.urlsafe_b64decode(cursor + '=' * (-len(cursor) % 4))[:-32])
+    foreign = encode_cursor(payload['context'], payload['key'], secret=POKEMON.cursor_secret)
+    assert encode_cursor(payload['context'], payload['key'], secret=RIFTBOUND.cursor_secret) == cursor
+    assert refusal(read(rb, '/api/collection/holdings', user, cursor=foreign)) == (400, 'INVALID_CURSOR')
+
+    with psycopg.connect(rb.url) as conn:  # a change elsewhere moves the owner revision
+        conn.execute('UPDATE inventory_owner SET revision=revision+1 WHERE user_id=%s', (user,))
+    assert refusal(read(rb, '/api/collection/holdings', user, cursor=cursor)) == (409, 'INVENTORY_CHANGED')
+    fresh_cursor = read(rb, '/api/collection/holdings', user).json()['next_cursor']
+    with psycopg.connect(rb.url) as conn:  # a newly accepted catalog generation moves the catalog revision
+        conn.execute('UPDATE catalog_state SET revision=revision+1 WHERE singleton')
+    assert refusal(read(rb, '/api/collection/holdings', user, cursor=fresh_cursor)) == (409, 'CATALOG_CHANGED')
+
+
+def test_quantities_beyond_a_double_are_exact(rb):  # noqa: F811
+    _, made = seed(rb.url, [('Synthetic Dragon', '001/100', 'syn01', 'Synthetic Set 900', ('normal',)),
+                            ('Alpha Sprite', 'P-7', '24344', 'Origins Synthetic', ('normal',))])
+    dragon, sprite = made[('Synthetic Dragon', '001/100')]['editions'][0], made[('Alpha Sprite', 'P-7')]['editions'][0]
+    user = str(uuid4())
+    shelf, binder = owner(rb.url, user, 'Shelf', 'Binder')
+    hold(rb.url, user, shelf, dragon, BEYOND_DOUBLE)
+    hold(rb.url, user, binder, dragon, LARGEST)
+    hold(rb.url, user, binder, sprite, BEYOND_DOUBLE - 1)
+    page = read(rb, '/api/collection/holdings', user, sort='quantity-desc').json()
+    assert rows_of(page) == [('Synthetic Dragon', 'Binder', str(LARGEST)), ('Synthetic Dragon', 'Shelf', '9007199254740993'),
+                             ('Alpha Sprite', 'Binder', '9007199254740992')]
+    assert page['totals']['copies'] == str(BEYOND_DOUBLE + LARGEST + BEYOND_DOUBLE - 1)  # beyond bigint as well
+    spread = read(rb, f'/api/collection/editions/{dragon}', user).json()['holdings']
+    assert [row['quantity'] for row in spread] == [str(LARGEST), '9007199254740993']
+    tree = {row['name']: row['copy_count'] for row in read(rb, '/api/location-tree', user).json()['locations']}
+    assert tree == {'Shelf': '9007199254740993', 'Binder': str(LARGEST + BEYOND_DOUBLE - 1)}
+
+
+def test_a_read_never_opens_the_pokemon_database(rb, monkeypatch):  # noqa: F811
+    opened, real = [], psycopg.connect
+
+    def connect(conninfo='', *args, **kwargs):
+        opened.append(conninfo)
+        return real(conninfo, *args, **kwargs)
+    monkeypatch.setattr(psycopg, 'connect', connect)
+    user = str(uuid4())
+    for path in PATHS:
+        assert read(rb, path, user).status_code == 200, path
+    assert opened and set(opened) == {rb.url}
+

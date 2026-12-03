@@ -3,13 +3,11 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
 
 from app.core.game_runtime import GameRuntime, game_runtime
 from app.core.inventory import collection as reads
-from app.core.inventory.collection import (CollectionPage, CollectionRevision, CollectionSetList, CollectionTotals,
-                                           Distribution, HoldingSort, views)
-from app.core.inventory.holdings import HoldingView
+from app.core.inventory.collection import (CollectionPage, CollectionRevision, CollectionSetList, Distribution,
+                                           HoldingSort, views)
 from app.identity import verified_user
 
 router = APIRouter(prefix='/api/collection', tags=['collection'])
@@ -47,9 +45,7 @@ def listing_conditions(name, set_id, category, trainer_type, elemental_type):
     return conditions + facets, [*params, *values]
 
 
-class CollectionHoldingView(HoldingView):
-    # Full Location path such as "Shelf / Binder 2"; listing-only, other endpoints keep HoldingView.
-    location_path: str
+class CollectionHoldingView(reads.CollectionHoldingView):
     # From the effective card attributes. Pokemon, Trainer or Energy; null when the card kind is unknown.
     category: str | None
     # A Pokémon's types in printed order; empty for a Trainer or Energy card and when unknown.
@@ -58,17 +54,8 @@ class CollectionHoldingView(HoldingView):
     trainer_type: str | None
 
 
-class CollectionHoldingPage(BaseModel):
-    snapshot: str
+class CollectionHoldingPage(reads.CollectionHoldingPage):
     holdings: list[CollectionHoldingView]
-    owner_revision: int
-    catalog_revision: int
-    next_cursor: str | None = None
-    totals: CollectionTotals | None = None
-    # With ``totals``: copies lent to Friends (social network #253), in no Location and still the collector's, so the
-    # whole Collection's count adds them. "0" for a listing of one Location or with a search or filter, which only
-    # Holdings can match.
-    lent: str | None = None
 
 
 @router.get('',response_model=CollectionPage)

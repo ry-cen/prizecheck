@@ -122,12 +122,13 @@ HOLDING_PATHS = LOCATION_PATHS
 
 
 def holding_columns(*, facet_columns):
-    """Listing display and sort columns, extended by the game's facet expressions."""
+    """Listing display and sort columns, extended by the game's facet expressions ('' for a game with no facets)."""
+    facets = f'{facet_columns},' if facet_columns else ''
     return f"""h.edition_id,h.location_id,l.name AS location_name,coalesce(lp.path,l.name) AS location_path,h.quantity,h.version,
       p.id AS printing_id,coalesce(pd.display_name,ci.display_name) AS printing_name,
       coalesce(pd.set_id,'') AS set_id,psc.set_code AS set_code,coalesce(pd.set_name,'') AS set_name,
       coalesce(pd.collector_number,'') AS collector_number,e.descriptor,art.low_image_url AS art_source,art.stored_upgrade_url AS art_upgrade,art.reference_only AS art_reference,
-      {facet_columns},
+      {facets}
       coalesce(lower(pd.display_name),lower(ci.display_name)) AS search_name,
       lower(coalesce(lp.path,l.name)) AS location_key,
       lower(coalesce(pd.set_name,'')) AS set_key,
@@ -205,6 +206,24 @@ class CollectionTotals(BaseModel):
     holdings: int
     editions: int
     copies: str
+
+
+class CollectionHoldingView(HoldingView):
+    # Full Location path such as "Shelf / Binder 2"; listing-only, other endpoints keep HoldingView.
+    location_path: str
+
+
+class CollectionHoldingPage(BaseModel):
+    snapshot: str
+    holdings: list[CollectionHoldingView]
+    owner_revision: int
+    catalog_revision: int
+    next_cursor: str | None = None
+    totals: CollectionTotals | None = None
+    # With ``totals``: copies lent to Friends (social network #253), in no Location and still the collector's, so the
+    # whole Collection's count adds them. "0" for a listing of one Location or with a search or filter, which only
+    # Holdings can match.
+    lent: str | None = None
 
 
 def collection_holdings(location_id, sort, name, set_id, cursor, user_id, *, connect, cursor_secret: Callable[[], bytes],

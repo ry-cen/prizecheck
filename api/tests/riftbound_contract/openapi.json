@@ -105,6 +105,249 @@
     "title": "CatalogSet",
     "type": "object"
    },
+   "CollectionHoldingPage": {
+    "properties": {
+     "catalog_revision": {
+      "title": "Catalog Revision",
+      "type": "integer"
+     },
+     "holdings": {
+      "items": {
+       "$ref": "#/components/schemas/CollectionHoldingView"
+      },
+      "title": "Holdings",
+      "type": "array"
+     },
+     "lent": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lent"
+     },
+     "next_cursor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Cursor"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     },
+     "snapshot": {
+      "title": "Snapshot",
+      "type": "string"
+     },
+     "totals": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CollectionTotals"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "snapshot",
+     "holdings",
+     "owner_revision",
+     "catalog_revision"
+    ],
+    "title": "CollectionHoldingPage",
+    "type": "object"
+   },
+   "CollectionHoldingView": {
+    "properties": {
+     "collector_number": {
+      "title": "Collector Number",
+      "type": "string"
+     },
+     "descriptor": {
+      "additionalProperties": true,
+      "title": "Descriptor",
+      "type": "object"
+     },
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "image_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Url"
+     },
+     "location_id": {
+      "format": "uuid",
+      "title": "Location Id",
+      "type": "string"
+     },
+     "location_name": {
+      "title": "Location Name",
+      "type": "string"
+     },
+     "location_path": {
+      "title": "Location Path",
+      "type": "string"
+     },
+     "printing_id": {
+      "format": "uuid",
+      "title": "Printing Id",
+      "type": "string"
+     },
+     "printing_name": {
+      "title": "Printing Name",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     },
+     "set_code": {
+      "title": "Set Code",
+      "type": "string"
+     },
+     "set_id": {
+      "title": "Set Id",
+      "type": "string"
+     },
+     "set_name": {
+      "title": "Set Name",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "edition_id",
+     "quantity",
+     "version",
+     "printing_id",
+     "printing_name",
+     "set_id",
+     "set_name",
+     "set_code",
+     "collector_number",
+     "descriptor",
+     "image_url",
+     "location_id",
+     "location_name",
+     "location_path"
+    ],
+    "title": "CollectionHoldingView",
+    "type": "object"
+   },
+   "CollectionRevision": {
+    "properties": {
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "owner_revision"
+    ],
+    "title": "CollectionRevision",
+    "type": "object"
+   },
+   "CollectionSet": {
+    "properties": {
+     "set_id": {
+      "title": "Set Id",
+      "type": "string"
+     },
+     "set_name": {
+      "title": "Set Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "set_id",
+     "set_name"
+    ],
+    "title": "CollectionSet",
+    "type": "object"
+   },
+   "CollectionSetList": {
+    "properties": {
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     },
+     "sets": {
+      "items": {
+       "$ref": "#/components/schemas/CollectionSet"
+      },
+      "title": "Sets",
+      "type": "array"
+     }
+    },
+    "required": [
+     "sets",
+     "owner_revision"
+    ],
+    "title": "CollectionSetList",
+    "type": "object"
+   },
+   "CollectionTotals": {
+    "properties": {
+     "copies": {
+      "title": "Copies",
+      "type": "string"
+     },
+     "editions": {
+      "title": "Editions",
+      "type": "integer"
+     },
+     "holdings": {
+      "title": "Holdings",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "holdings",
+     "editions",
+     "copies"
+    ],
+    "title": "CollectionTotals",
+    "type": "object"
+   },
+   "Distribution": {
+    "properties": {
+     "holdings": {
+      "items": {
+       "$ref": "#/components/schemas/HoldingView"
+      },
+      "title": "Holdings",
+      "type": "array"
+     }
+    },
+    "required": [
+     "holdings"
+    ],
+    "title": "Distribution",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -129,6 +372,215 @@
      "status"
     ],
     "title": "HealthResponse",
+    "type": "object"
+   },
+   "HoldingView": {
+    "properties": {
+     "collector_number": {
+      "title": "Collector Number",
+      "type": "string"
+     },
+     "descriptor": {
+      "additionalProperties": true,
+      "title": "Descriptor",
+      "type": "object"
+     },
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "image_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Url"
+     },
+     "location_id": {
+      "format": "uuid",
+      "title": "Location Id",
+      "type": "string"
+     },
+     "location_name": {
+      "title": "Location Name",
+      "type": "string"
+     },
+     "printing_id": {
+      "format": "uuid",
+      "title": "Printing Id",
+      "type": "string"
+     },
+     "printing_name": {
+      "title": "Printing Name",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     },
+     "set_code": {
+      "title": "Set Code",
+      "type": "string"
+     },
+     "set_id": {
+      "title": "Set Id",
+      "type": "string"
+     },
+     "set_name": {
+      "title": "Set Name",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "edition_id",
+     "quantity",
+     "version",
+     "printing_id",
+     "printing_name",
+     "set_id",
+     "set_name",
+     "set_code",
+     "collector_number",
+     "descriptor",
+     "image_url",
+     "location_id",
+     "location_name"
+    ],
+    "title": "HoldingView",
+    "type": "object"
+   },
+   "TreeLocation": {
+    "description": "A tree row with the copies stored directly in it: the sum of its Holdings' quantities as a\ndecimal string, \"0\" for Organizational Locations and empty leaves. ``hidden``: the collector hid it\nfrom Friends; ``hidden_by``: the nearest Location above it the collector hid, which hides it too\n(social network #249). ``for_trade``: its cards are offered for trade, because the collector marked it\nor a Location above it (Trading #267); unlike ``hidden`` it is the effective answer, not only the\ncollector's own mark. ``own_for_trade``: the collector's own mark. ``for_trade_by``: the nearest marked Location above it, or None. A Deck is never\nFor trade, even inside a marked Location: False and None. Only the tree read carries these; stored\ncommand answers keep ``TreeNode``.",
+    "properties": {
+     "copy_count": {
+      "title": "Copy Count",
+      "type": "string"
+     },
+     "depth": {
+      "title": "Depth",
+      "type": "integer"
+     },
+     "for_trade": {
+      "title": "For Trade",
+      "type": "boolean"
+     },
+     "for_trade_by": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "For Trade By"
+     },
+     "hidden": {
+      "title": "Hidden",
+      "type": "boolean"
+     },
+     "hidden_by": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hidden By"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "own_for_trade": {
+      "title": "Own For Trade",
+      "type": "boolean"
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "kind",
+     "parent_id",
+     "version",
+     "depth",
+     "copy_count",
+     "hidden",
+     "hidden_by",
+     "own_for_trade",
+     "for_trade",
+     "for_trade_by"
+    ],
+    "title": "TreeLocation",
+    "type": "object"
+   },
+   "TreeResponse": {
+    "properties": {
+     "borrowed_copies": {
+      "title": "Borrowed Copies",
+      "type": "string"
+     },
+     "lent_copies": {
+      "title": "Lent Copies",
+      "type": "string"
+     },
+     "locations": {
+      "items": {
+       "$ref": "#/components/schemas/TreeLocation"
+      },
+      "title": "Locations",
+      "type": "array"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "locations",
+     "owner_revision",
+     "lent_copies",
+     "borrowed_copies"
+    ],
+    "title": "TreeResponse",
     "type": "object"
    },
    "ValidationError": {
@@ -462,6 +914,433 @@
     "summary": "Sets"
    }
   },
+  "/api/collection/editions/{edition_id}": {
+   "get": {
+    "operationId": "distribution_api_collection_editions__edition_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "edition_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Edition Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Distribution"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Distribution",
+    "tags": [
+     "collection"
+    ]
+   }
+  },
+  "/api/collection/holdings": {
+   "get": {
+    "operationId": "collection_holdings_api_collection_holdings_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "location_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Location Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "name-asc",
+       "enum": [
+        "name-asc",
+        "name-desc",
+        "set-asc",
+        "set-desc",
+        "quantity-asc",
+        "quantity-desc"
+       ],
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "name",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 120,
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "set_id",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 80,
+       "title": "Set Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 4096,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CollectionHoldingPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Collection Holdings",
+    "tags": [
+     "collection"
+    ]
+   }
+  },
+  "/api/collection/revision": {
+   "get": {
+    "description": "The owner revision alone: one row, no lock. The workspace reads it when a tab regains focus to\nnotice changes made elsewhere.",
+    "operationId": "collection_revision_api_collection_revision_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CollectionRevision"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Collection Revision",
+    "tags": [
+     "collection"
+    ]
+   }
+  },
+  "/api/collection/sets": {
+   "get": {
+    "description": "The sets of the cards in All owned or one Storage Leaf, once each, for the workspace Set filter.\nSearch and filters don't narrow it, so every choice stays offered.",
+    "operationId": "collection_sets_api_collection_sets_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "location_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Location Id"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CollectionSetList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Collection Sets",
+    "tags": [
+     "collection"
+    ]
+   }
+  },
   "/api/health": {
    "get": {
     "operationId": "health_api_health_get",
@@ -478,6 +1357,87 @@
      }
     },
     "summary": "Health"
+   }
+  },
+  "/api/location-tree": {
+   "get": {
+    "operationId": "tree_api_location_tree_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TreeResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Tree",
+    "tags": [
+     "locations"
+    ]
    }
   }
  }
