@@ -2,7 +2,8 @@ import { captureDeckArrivals, coverDeckArrivals } from "./deckListFixtures";
 import type { TreeNode } from "../../../location_generated";
 import { branchOf, indexLocations } from "../../../workspace/locationTree";
 import type { CollectionReader, HoldingRow } from "../collection";
-import { expandCopies, pageHoldings } from "../collection";
+import { pageHoldings } from "../collection";
+import { parseQuantity, quantity, sum, type Quantity } from "../quantity";
 import { locationCommands } from "./locationCommands";
 import { editions } from "./fixtures";
 export type CollectionScenario =
@@ -18,11 +19,19 @@ export type CollectionScenario =
   | "location-stale"
   | "location-stale-refused"
   | "location-stale-failed";
+/** The fixture core stores counts as safe integers, so tests can read and change them directly. */
+export type FixtureHolding = Omit<HoldingRow, "quantity"> & {
+  quantity: number;
+};
 export type FixtureStore = {
   locations: TreeNode[];
-  rows: HoldingRow[];
+  rows: FixtureHolding[];
   revision: number;
 };
+const holdingRow = (row: FixtureHolding): HoldingRow => ({
+  ...row,
+  quantity: quantity(row.quantity),
+});
 export type LocationFixtureChange =
   | { kind: "stock" | "delete"; id: string }
   | { kind: "cycle"; id: string; parentId: string };
@@ -74,7 +83,7 @@ export function collectionFixtureReader(
     edition: HoldingRow["edition"],
     locationId: string,
     quantity: number
-  ): HoldingRow => ({ edition, locationId, quantity, version: 1 });
+  ): FixtureHolding => ({ edition, locationId, quantity, version: 1 });
   const initialRows =
     scenario === "empty"
       ? []
@@ -139,16 +148,18 @@ export function collectionFixtureReader(
       read(
         store.locations.map((n) => ({
           ...n,
-          copyCount: store.rows
-            .filter((r) => r.locationId === n.id)
-            .reduce((sum, r) => sum + r.quantity, 0),
+          copyCount: sum(
+            store.rows
+              .filter((r) => r.locationId === n.id)
+              .map((r) => quantity(r.quantity))
+          ),
         })),
         signal,
         "locations"
       ),
     holdings: (id, signal) =>
       read(
-        store.rows.filter((r) => r.edition.id === id),
+        store.rows.filter((r) => r.edition.id === id).map(holdingRow),
         signal,
         "holdings"
       ),
@@ -168,16 +179,17 @@ export function collectionFixtureReader(
             a.edition.set.code.localeCompare(b.edition.set.code) ||
             a.edition.number.localeCompare(b.edition.number) ||
             a.edition.id.localeCompare(b.edition.id)
-        );
-      const copies = expandCopies(matches);
+        )
+        .map(holdingRow);
+      const copies = sum(matches.map((r) => r.quantity));
       return read(
         {
           rows: pageHoldings(matches, q.page),
           totals: {
-            copies: copies.length,
+            copies,
             editions: new Set(matches.map((r) => r.edition.id)).size,
           },
-          pages: Math.max(1, Math.ceil(copies.length / 24)),
+          pages: Math.max(1, Number((BigInt(copies) + 23n) / 24n)),
           collectionEmpty: store.rows.length === 0,
         },
         signal,
@@ -210,6 +222,17 @@ import {
 } from "../collection";
 const writers = new Map<string, CollectionWriter>();
 const CORE_MAX = 2n ** 63n - 1n;
+type FixtureItem = Omit<SelectionItem, "quantity"> & { quantity: number };
+/** A requested count as the fixture core stores it; NaN, which every command refuses, when it isn't a whole number it can hold.
+ * Specs also send plain numbers, as a JSON body could. */
+function stored(count: Quantity): number {
+  const parsed = parseQuantity(String(count));
+  return parsed && BigInt(parsed) <= BigInt(Number.MAX_SAFE_INTEGER)
+    ? Number(parsed)
+    : NaN;
+}
+const storedItems = (items: SelectionItem[]): FixtureItem[] =>
+  items.map((i) => ({ ...i, quantity: stored(i.quantity) }));
 /** The clock is explicit so expiry tests need no wall-clock waiting. */
 export function collectionFixtureWriter(
   owner: "a" | "b",
@@ -222,7 +245,7 @@ export function collectionFixtureWriter(
   const store = collectionFixtureStore(owner, scenario);
   type Entry = {
     record: UndoRecord;
-    items: SelectionItem[];
+    items: FixtureItem[];
     destinationId: string | null;
     editions: HoldingRow["edition"][];
   };
@@ -376,7 +399,7 @@ export function collectionFixtureWriter(
     });
     return result;
   }
-  function select(items: SelectionItem[], destinationId: string | null) {
+  function select(items: FixtureItem[], destinationId: string | null) {
     if (
       !items.length ||
       new Set(items.map((i) => JSON.stringify([i.sourceId, i.editionId])))
@@ -418,28 +441,29 @@ export function collectionFixtureWriter(
     add: (input, options) =>
       command("add", input, options, () => {
         const edition = editions.find((e) => e.id === input.editionId);
+        const added = stored(input.quantity);
         if (
           !edition ||
           !leaf(input.locationId) ||
-          !Number.isSafeInteger(input.quantity) ||
-          input.quantity < 1
+          !Number.isSafeInteger(added) ||
+          added < 1
         )
           throw new Error("Invalid Add");
         if (
           BigInt(row(input.locationId, edition.id)?.quantity ?? 0) +
-            BigInt(input.quantity) >
+            BigInt(added) >
           CORE_MAX
         )
           throw new Error("Quantity overflow");
         const arrivals = captureDeckArrivals(store, [
-          { locationId: input.locationId, edition, added: input.quantity },
+          { locationId: input.locationId, edition, added },
         ]);
         store.revision++;
-        change(input.locationId, edition, input.quantity);
+        change(input.locationId, edition, added);
         coverDeckArrivals(store, arrivals);
         return {
           ...input,
-          quantity: row(input.locationId, edition.id)!.quantity,
+          quantity: quantity(row(input.locationId, edition.id)!.quantity),
           version: store.revision,
           ownerRevision: store.revision,
         };
@@ -448,14 +472,19 @@ export function collectionFixtureWriter(
       command("move", input, options, () =>
         applySelection(
           "move",
-          input.items,
+          storedItems(input.items),
           input.destinationId,
           options.idempotencyKey
         )
       ),
     remove: (input, options) =>
       command("remove", input, options, () =>
-        applySelection("remove", input.items, null, options.idempotencyKey)
+        applySelection(
+          "remove",
+          storedItems(input.items),
+          null,
+          options.idempotencyKey
+        )
       ),
     undoList: (options) =>
       command("undoList", null, options, () =>
@@ -527,7 +556,7 @@ export function collectionFixtureWriter(
   };
   function applySelection(
     action: "move" | "remove",
-    items: SelectionItem[],
+    items: FixtureItem[],
     destinationId: string | null,
     id: string
   ) {

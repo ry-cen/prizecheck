@@ -6,6 +6,7 @@ import {
   resetCollectionFixtures,
 } from "./local/collectionFixtures";
 import { DeckEdits } from "./deckEdits";
+import { ONE } from "./quantity";
 import {
   DeckError,
   ownership,
@@ -171,7 +172,7 @@ describe("fixture Deck commands", () => {
     await writer.move(
       {
         items: [
-          { editionId: "1", sourceId: "1", quantity: 1, expectedVersion: 1 },
+          { editionId: "1", sourceId: "1", quantity: ONE, expectedVersion: 1 },
         ],
         destinationId: "deck-1",
       },
@@ -327,7 +328,7 @@ it("does not say a Deck changed somewhere else when the collector's own Holding 
   edits.reload = async () => (await api.deck("deck-2", signal))!;
   // The collector adds a card to the Deck: the arrival extends the Deck List and advances its revision.
   await writer.add(
-    { locationId: "deck-2", editionId: "1", quantity: 1 },
+    { locationId: "deck-2", editionId: "1", quantity: ONE },
     options()
   );
   expect((await api.deck("deck-2", signal))?.listRevision).toBe(2);
@@ -343,12 +344,11 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
   const item = (
     store: ReturnType<typeof collectionFixtureStore>,
     sourceId: string,
-    editionId: string,
-    quantity = 1
+    editionId: string
   ) => ({
     sourceId,
     editionId,
-    quantity,
+    quantity: ONE,
     expectedVersion: store.rows.find(
       (row) => row.locationId === sourceId && row.edition.id === editionId
     )!.version,
@@ -360,7 +360,7 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
       store = collectionFixtureStore("a");
     const otherBefore = await other.deck("deck-2", signal);
     await writer.add(
-      { locationId: "deck-2", editionId: "1", quantity: 1 },
+      { locationId: "deck-2", editionId: "1", quantity: ONE },
       options()
     );
     expect((await api.deck("deck-2", signal))?.listRevision).toBe(2);
@@ -460,7 +460,7 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
       writer = collectionFixtureWriter("a"),
       store = collectionFixtureStore("a");
     await writer.add(
-      { locationId: "deck-2", editionId: "1", quantity: 1 },
+      { locationId: "deck-2", editionId: "1", quantity: ONE },
       options()
     );
     const removed = await writer.remove(
@@ -515,7 +515,7 @@ it("releases a definitive retained re-add refusal, accepts ownership reads and s
   edits.retry();
   expect(change).toHaveBeenCalledTimes(2);
   await collectionFixtureWriter("a").add(
-    { locationId: "deck-1", editionId: "1", quantity: 1 },
+    { locationId: "deck-1", editionId: "1", quantity: ONE },
     options()
   );
   edits.acceptRead((await api.deck("deck-1", signal))!);

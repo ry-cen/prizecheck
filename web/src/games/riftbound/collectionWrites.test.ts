@@ -17,6 +17,7 @@ import {
 } from "./CollectionWrites";
 import { TOAST_LIFETIME_MS, ToastProvider } from "../../ui/Toast";
 import { CollectionError } from "./collection";
+import { quantity } from "./quantity";
 vi.mock("../../ui/Dialog", () => ({
   Dialog: ({ children }: { children: React.ReactNode }) =>
     createElement("div", { role: "dialog" }, children),
@@ -45,10 +46,10 @@ function fixture(
   const reader = collectionFixtureReader("a", scenario);
   const writer = collectionFixtureWriter("a", scenario, clock);
   const store = collectionFixtureStore("a", scenario);
-  const item = (sourceId = "1", quantity = 1) => ({
+  const item = (sourceId = "1", count = 1) => ({
     sourceId,
     editionId,
-    quantity,
+    quantity: quantity(count),
     expectedVersion: store.rows.find(
       (r) => r.edition.id === editionId && r.locationId === sourceId
     )!.version,
@@ -64,12 +65,15 @@ describe("fixture Collection commands", () => {
   it("increments rather than sets, versions by revision, and single Add has no Undo", async () => {
     const { reader, writer, store } = fixture();
     const result = await settle(
-      writer.add({ editionId, locationId: "1", quantity: 2 }, options())
+      writer.add(
+        { editionId, locationId: "1", quantity: quantity(2) },
+        options()
+      )
     );
     expect(result).toEqual({
       editionId,
       locationId: "1",
-      quantity: 5,
+      quantity: "5",
       version: 2,
       ownerRevision: 2,
     });
@@ -77,11 +81,11 @@ describe("fixture Collection commands", () => {
     expect(await settle(writer.undoList(options()))).toEqual([]);
     expect(
       (await settle(reader.holdings(editionId, options().signal)))[0].quantity
-    ).toBe(5);
+    ).toBe("5");
   });
   it("replays simultaneous identical submissions once and rejects reused keys", async () => {
     const { writer, store } = fixture();
-    const input = { editionId, locationId: "1", quantity: 1 };
+    const input = { editionId, locationId: "1", quantity: quantity(1) };
     const key = options();
     const both = Promise.all([writer.add(input, key), writer.add(input, key)]);
     const [one, two] = await settle(both);
@@ -92,7 +96,7 @@ describe("fixture Collection commands", () => {
     ).toBe(4);
     expect(store.revision).toBe(2);
     await expect(
-      settle(writer.add({ ...input, quantity: 2 }, key))
+      settle(writer.add({ ...input, quantity: quantity(2) }, key))
     ).rejects.toMatchObject({ code: "IDEMPOTENCY_KEY_REUSED" });
   });
   it("moves, deletes at zero, restores with a new revision, and replays consumed Undo", async () => {
@@ -144,7 +148,10 @@ describe("fixture Collection commands", () => {
     await settle(writer.undo(first.undo.id, options()));
     for (let n = 0; n < 6; n++) {
       await settle(
-        writer.add({ editionId, locationId: "1", quantity: 1 }, options())
+        writer.add(
+          { editionId, locationId: "1", quantity: quantity(1) },
+          options()
+        )
       );
       await settle(writer.remove({ items: [item()] }, options()));
     }
@@ -169,7 +176,10 @@ describe("fixture Collection commands", () => {
     const { writer, store, item } = fixture();
     const removal = await settle(writer.remove({ items: [item()] }, options()));
     await settle(
-      writer.add({ editionId, locationId: "1", quantity: 2 }, options())
+      writer.add(
+        { editionId, locationId: "1", quantity: quantity(2) },
+        options()
+      )
     );
     await settle(writer.undo(removal.undo.id, options()));
     expect(
@@ -219,17 +229,21 @@ describe("fixture Collection commands", () => {
     const { writer, store } = fixture();
     const b = collectionFixtureWriter("b");
     const key = options();
-    await settle(writer.add({ editionId, locationId: "1", quantity: 2 }, key));
+    await settle(
+      writer.add({ editionId, locationId: "1", quantity: quantity(2) }, key)
+    );
     expect(collectionFixtureStore("b").rows[0].quantity).toBe(2);
     expect(collectionFixtureStore("b").revision).toBe(1);
-    await settle(b.add({ editionId, locationId: "1", quantity: 1 }, key));
+    await settle(
+      b.add({ editionId, locationId: "1", quantity: quantity(1) }, key)
+    );
     expect(store.rows[0].quantity).toBe(5);
     expect(collectionFixtureStore("b").rows[0].quantity).toBe(3);
   });
   it("fails once without recording success, then retries the same key", async () => {
     const { writer, store } = fixture("write-failure");
     const key = options();
-    const input = { editionId, locationId: "1", quantity: 1 };
+    const input = { editionId, locationId: "1", quantity: quantity(1) };
     await expect(settle(writer.add(input, key))).rejects.toThrow("Synthetic");
     expect(store.revision).toBe(1);
     await settle(writer.add(input, key));
@@ -433,7 +447,7 @@ describe("write dialog lifetime and duplicate submission", () => {
           resolve({
             ownerRevision: 2,
             version: 2,
-            quantity: 4,
+            quantity: quantity(4),
             locationId: "1",
             editionId,
           });
@@ -568,7 +582,10 @@ describe("Undo toast operation", () => {
       try {
         await f.click(operation === "undo" ? "Undo" : "Dismiss Undo");
         await settle(
-          f.writer.add({ editionId, locationId: "1", quantity: 1 }, options())
+          f.writer.add(
+            { editionId, locationId: "1", quantity: quantity(1) },
+            options()
+          )
         );
         await act(async () => f.feedback("Added newer copies"));
         await act(async () => {
