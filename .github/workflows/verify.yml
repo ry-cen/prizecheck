@@ -63,7 +63,7 @@ jobs:
   # now distributes whole files using that run's measurements (scripts/browser_shard_durations.json).
   # Projected test load is about 905 seconds per leg before concurrency; with two workers and 120s setup,
   # the longest leg projects to about 16 minutes. These are estimates, pending a hosted run.
-  # Browser legs keep 25 minutes; api/auth keep 15. Caps remain hang guards, not timing targets.
+  # Every leg keeps 25 minutes: api-2 and auth outgrew 15 in release run 47044425682. Caps remain hang guards, not timing targets.
   # inputs.integration is empty on pull_request and workflow_call, so these jobs run there only for a pull request to main.
   integration-legs:
     if: ${{ inputs.integration == 'sharded' || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
@@ -76,16 +76,16 @@ jobs:
       matrix:
         include:
           - leg: api-1
-            timeout: 15
+            timeout: 25
             args: --suite api --fast --shard 1/3
           - leg: api-2
-            timeout: 15
+            timeout: 25
             args: --suite api --fast --shard 2/3
           - leg: api-3
-            timeout: 15
+            timeout: 25
             args: --suite api --fast --shard 3/3
           - leg: auth
-            timeout: 15
+            timeout: 25
             args: --suite auth --fast
             browsers: true
           - leg: browser-1
