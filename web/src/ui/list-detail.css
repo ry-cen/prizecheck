@@ -6,9 +6,13 @@
   margin-inline: auto;
   padding: 28px;
 }
+.list-detail-header,
 .list-detail-queue,
 .list-detail-content {
   min-width: 0;
+}
+.list-detail-header {
+  margin-bottom: 24px;
 }
 .list-detail[data-selected="true"] .list-detail-queue,
 .list-detail[data-selected="false"] .list-detail-content {
@@ -29,6 +33,10 @@
     gap: 24px;
     max-width: 1536px;
     align-items: start;
+  }
+  .list-detail-header {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
   }
   .list-detail[data-selected] .list-detail-queue,
   .list-detail[data-selected] .list-detail-content {
