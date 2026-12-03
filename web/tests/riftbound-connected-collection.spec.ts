@@ -180,6 +180,30 @@ for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
     });
 
+    test(`signed out, the entry offers the Catalog but no Collection at ${width}`, async ({
+      page,
+    }) => {
+      await open(page);
+      await expect(
+        navigation(page).getByRole("button", { name: "Catalog", exact: true })
+      ).toBeVisible();
+      await expect(
+        navigation(page).getByRole("button", {
+          name: "Collection",
+          exact: true,
+        })
+      ).toHaveCount(0);
+
+      await signIn(page);
+      await open(page);
+      await expect(
+        navigation(page).getByRole("button", {
+          name: "Collection",
+          exact: true,
+        })
+      ).toBeVisible();
+    });
+
     test(`browse, Add, Move and Remove, each with Undo, in game-scoped state at ${width}`, async ({
       page,
     }) => {
@@ -270,6 +294,10 @@ for (const width of [1280, 390]) {
         (await locations(page))
           .getByRole("button", { name: `Settings for ${path}`, exact: true })
           .click();
+      /** A Location's row in the visible Location tree. */
+      const row = async (name: string) =>
+        (await locations(page)).getByRole("link", { name, exact: true });
+      await expect(await row("Box")).toBeVisible();
 
       await settingsFor("Box");
       await settings
@@ -285,6 +313,8 @@ for (const width of [1280, 390]) {
         .fill("Deck box");
       await settings.getByRole("button", { name: "Save name" }).click();
       await expect(settings).toHaveCount(0);
+      await expect(await row("Deck box")).toBeVisible();
+      await expect(await row("Box")).toHaveCount(0);
 
       await settingsFor("Deck box");
       await settings.getByRole("button", { name: "Move", exact: true }).click();
@@ -293,6 +323,21 @@ for (const width of [1280, 390]) {
         .getByRole("button", { name: "Move location", exact: true })
         .click();
       await expect(settings).toHaveCount(0);
+      // Shelf now holds Deck box: it turns into a folder, and Deck box shows only inside it.
+      const shelf = (await locations(page)).getByRole("button", {
+        name: "Shelf",
+        exact: true,
+      });
+      await expect(shelf).toHaveAttribute("aria-expanded", "false");
+      await expect(await row("Deck box")).toHaveCount(0);
+      await shelf.click();
+      await expect(
+        (await locations(page))
+          .getByRole("list", { name: "Shelf", exact: true })
+          .getByRole("link", { name: "Deck box", exact: true })
+      ).toBeVisible();
+      await expect(await row("Deck box")).toHaveCount(1);
+      await expect(await row("Spare")).toBeVisible();
 
       await settingsFor("Spare");
       await settings
@@ -305,6 +350,8 @@ for (const width of [1280, 390]) {
         .getByRole("button", { name: "Delete location", exact: true })
         .click();
       await expect(settings).toHaveCount(0);
+      await expect(await row("Spare")).toHaveCount(0);
+      await expect(await row("Deck box")).toBeVisible();
 
       await settingsFor("Unsorted");
       await expect(settings).toContainText(
