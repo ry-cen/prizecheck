@@ -647,6 +647,20 @@ def _projection_fp(facts):
                                                  "card_tcgplayer": facts.get("card_tcgplayer")}))
 
 
+def only_product(lookup):
+    """The one TCGplayer product the candidate names, or None.
+
+    TCGdex repeats a card's TCGplayer block once per finish key, often with one product under every key, so a block whose
+    entries all name one product names that product (ADR 0027). Its ``thirdParty.tcgplayer``, when listed, must agree.
+    Two different products, or none, are no one product."""
+    _, found = MatchingRulesV1.products(lookup)
+    if not found or any(isinstance(value, bool) or not isinstance(value, int) or value < 1 for value in found.values()):
+        return None
+    products = set(found.values())
+    listed = MatchingRulesV4.listed_product(lookup)
+    return next(iter(products)) if len(products) == 1 and listed in (None, *products) else None
+
+
 def names_owner_product(current, facts):
     """The candidate names exactly the product the owner chose for this Edition: it agrees with the owner (ADR 0026)."""
     problem, found = MatchingRulesV1.products(facts["lookup"])
@@ -723,11 +737,13 @@ def evaluate_edition(current, facts, rejections, active, verified_elsewhere):
         if names_owner_product(current, facts):
             return replace(current, accepted_fingerprint=candidate_fp, accepted_projection=projection_fp)
         problem, found = MatchingRulesV1.products(facts["lookup"])
+        product = only_product(facts["lookup"])
         if facts["correspondence"] == "unresolved":
             reason = "physical_conflict"
-        elif problem == "conflict":
+        elif problem == "conflict" and product is None:
             reason = "candidate_conflict"
-        elif problem is None and verified_elsewhere(*_product_variant(facts, found)):
+        elif (verified_elsewhere(*_product_variant(facts, found)) if problem is None
+              else product is not None and verified_elsewhere(product)):
             reason = "duplicate_mapping"
         else:
             reason = "candidate_changed"
@@ -1008,6 +1024,11 @@ def add_card_tcgplayer(conn, edition_ids):
     return gained
 
 
+# An Edition the owner approved from an Edition proposal (#705, ADR 0027): an added Edition or one whose finish the owner
+# corrected. The owner owns it: the import carries it and never re-evaluates its mapping from TCGdex.
+OWNER_APPROVED = "EXISTS (SELECT 1 FROM edition_proposal_decision d WHERE d.edition_id=e.id AND d.decision='approved')"
+
+
 def edition_facts(conn, context, row):
     candidate = row["mapping_candidate"]
     rule = reviewed_rule(context.matching)
@@ -1035,14 +1056,15 @@ def refresh_editions(conn, context, edition_ids, complete=False):
     """Re-evaluate marketplace state for Editions whose candidate changed or whose rule changed.
 
     ``complete`` also gives an unchanged verified Edition the quote variant the active rule now names
-    (``complete_quote_variant``).
+    (``complete_quote_variant``). An ``OWNER_APPROVED`` Edition is never re-evaluated: only an owner action changes its
+    mapping (ADR 0027).
     """
     # The price runner imports the pure rule helpers without PostgreSQL installed.
     from psycopg.errors import LockNotAvailable
 
     if not edition_ids:
         return 0
-    rows = conn.execute("""SELECT e.id,e.printing_id,e.descriptor,p.source,p.source_id,em.mapping_candidate,
+    rows = conn.execute(f"""SELECT e.id,e.printing_id,e.descriptor,p.source,p.source_id,em.mapping_candidate,
       em.mapping_state,em.mapping_reason,em.product_id,em.quote_variant,em.mapping_basis,em.mapping_decision_id,
       em.matching_activation_id,em.accepted_fingerprint,em.accepted_projection,em.auto_closed,pm.source_record,
       d.set_id,d.collector_number,d.display_name
@@ -1050,7 +1072,7 @@ def refresh_editions(conn, context, edition_ids, complete=False):
       JOIN catalog_edition_metadata em ON em.edition_id=e.id
       LEFT JOIN catalog_printing_metadata pm ON pm.printing_id=p.id
       LEFT JOIN catalog_printing_display d ON d.printing_id=p.id
-      WHERE e.id=ANY(%s) ORDER BY e.id""", (list(edition_ids),)).fetchall()
+      WHERE e.id=ANY(%s) AND NOT {OWNER_APPROVED} ORDER BY e.id""", (list(edition_ids),)).fetchall()
     changed = 0
     for row in rows:
         candidate = row["mapping_candidate"]

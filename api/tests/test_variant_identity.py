@@ -137,7 +137,7 @@ def test_physical_twins_keep_their_own_editions():
     assert reviews(5) == [("variant_ambiguity", "pending")] and same_editions(stored, editions(5))
 
 
-def exact_descriptors_only(variants, stored, settled=()):
+def exact_descriptors_only(variants, stored, settled=(), owned=None):
     """How the importer matched variants to Editions before ADR 0026: equal descriptors, thirdParty included."""
     keys = [json.dumps(catalog.source_descriptor(item), sort_keys=True) for item in variants]
     return {key: keys.index(key) for key in (json.dumps(value, sort_keys=True) for value in (*stored, *settled))
@@ -276,3 +276,100 @@ def test_settlement_releases_an_owner_verified_edition_whose_ids_name_the_owner_
     run(Records(live))
     settle_backlog(OWNER, apply=True, out=lambda line: None)
     assert states(11) == [state] and editions(11)[0]["product_id"] == 500
+
+
+@pytest.mark.parametrize(("reverse", "state"), [(130, ("verified", None)), (131, ("quarantined", "candidate_conflict"))],
+                         ids=["one_product", "two_products"])
+def test_a_card_block_that_repeats_one_product_per_finish_is_that_product(reverse, state):
+    # Delta Reign (ADR 0027): the Edition is verified from the card's TCGplayer ID, then TCGdex adds the card's block
+    # with one entry per finish, which the variant borrows. One product under every key is that product, and the active
+    # rule verifies the Edition again; two different products are still a conflict for a person.
+    record = {**card(30, {"type": "normal", "size": "standard", "variantId": "generated"}), "thirdParty": {"tcgplayer": 130}}
+    run(Records(record))
+    assert [(row["mapping_state"], row["product_id"]) for row in editions(30)] == [("verified", 130)]
+    block = {"unit": "USD", "normal": {"productId": 130, "marketPrice": 0.2}, "reverse-holofoil": {"productId": reverse}}
+    run(Records({**record, "pricing": {"tcgplayer": block}}))
+    assert reviews(30) == [] and states(30) == [state] and editions(30)[0]["product_id"] == 130
+
+
+# ---------------------------------------------------------------- owner-approved Editions (ADR 0027, #705)
+
+
+NORMAL, HOLO, REVERSE = {"type": "normal", "size": "standard"}, {"type": "holo", "size": "standard"}, {"type": "reverse", "size": "standard"}
+
+
+def key(descriptor):
+    return json.dumps(descriptor, sort_keys=True)
+
+
+def tcgdex_lists(*descriptors):
+    """TCGdex variants with these descriptors."""
+    return [{**descriptor, "variantId": f"v{index}"} for index, descriptor in enumerate(descriptors)]
+
+
+# Cacturne: TCGdex created the Edition as normal, the owner corrected it to holo and approved an added reverse. The
+# owner owns both: {identity key: the descriptor it shows}.
+OWNED = {key(NORMAL): HOLO, key(REVERSE): REVERSE}
+
+
+def descriptors(*variants, owned=OWNED):
+    return catalog.variant_descriptors({"id": "x", "variants_detailed": list(variants)}, [], [], owned)
+
+
+@pytest.mark.parametrize("listing", [
+    (HOLO, REVERSE),
+    (HOLO, {**REVERSE, "thirdParty": {"tcgplayer": 7}}),
+    ({**HOLO, "thirdParty": {"cardmarket": 5}}, {**REVERSE, "thirdParty": {"cardmarket": 6}}),
+    (NORMAL, REVERSE),  # TCGdex still lists the finish the owner corrected
+    ({**NORMAL, "thirdParty": {"tcgplayer": 7}},),
+    (REVERSE,),
+], ids=["corrected", "ids_on_one", "ids_on_both", "old_finish", "old_finish_with_ids", "one_listed"])
+def test_an_owned_edition_is_the_one_variant_with_the_finish_it_shows_or_its_identity(listing):
+    variants = tcgdex_lists(*listing)
+    found = catalog.editions_of(variants, [], [], OWNED)
+    assert {key: variants[index]["type"] for key, index in found.items()} == {
+        key(NORMAL if item["type"] in ("normal", "holo") else REVERSE): item["type"] for item in listing}
+    # The import carries owned Editions itself: no variant they claim becomes an Edition, and nothing needs a person.
+    assert descriptors(*variants) == ([], False)
+
+
+@pytest.mark.parametrize("listing", [
+    (NORMAL, HOLO, REVERSE),
+    ({**NORMAL, "thirdParty": {"cardmarket": 11}}, HOLO),
+    (HOLO, {**HOLO, "thirdParty": {"tcgplayer": 7}}, REVERSE),
+], ids=["old_finish_beside_corrected", "old_finish_with_ids_beside_corrected", "twins_of_the_shown_finish"])
+def test_an_owned_edition_with_two_variants_goes_to_a_person_and_creates_no_edition(listing):
+    variants = tcgdex_lists(*listing)
+    assert key(NORMAL) not in catalog.editions_of(variants, [], [], OWNED)
+    assert descriptors(*variants) == ([], True)
+
+
+def test_the_owned_edition_takes_its_variant_before_another_edition_with_the_same_facets():
+    # An inactive TCGdex reverse with marketplace IDs is stored beside the owner's reverse: the variant is the owner's.
+    stale = {**REVERSE, "thirdParty": {"cardmarket": 1}}
+    variants = tcgdex_lists(NORMAL, {**REVERSE, "thirdParty": {"tcgplayer": 7}})
+    assert catalog.editions_of(variants, [NORMAL, stale], [], {key(REVERSE): REVERSE}) == {key(REVERSE): 1, key(NORMAL): 0}
+    assert catalog.variant_descriptors({"id": "x", "variants_detailed": variants}, [NORMAL, stale], [],
+                                       {key(REVERSE): REVERSE}) == ([NORMAL], False)
+
+
+def test_variants_no_owned_edition_claims_keep_adr_0026s_rules():
+    stamped = {**HOLO, "stamp": ["staff"]}
+    variants = tcgdex_lists(HOLO, REVERSE, {**stamped, "thirdParty": {"tcgplayer": 9}})
+    assert descriptors(*variants) == ([{**stamped, "thirdParty": {"tcgplayer": 9}}], False)
+    assert catalog.editions_of(variants, [stamped], [], OWNED) == {key(NORMAL): 0, key(REVERSE): 1, key(stamped): 2}
+
+
+def test_owned_editions_claim_flag_derived_variants_too():
+    owned = {key({"finish": "normal"}): {"finish": "holo"}, key({"finish": "reverse"}): {"finish": "reverse"}}
+
+    def flags(*finishes):
+        return catalog.variant_descriptors({"id": "x", "variants": {kind: kind in finishes for kind in ("normal", "holo", "reverse")}},
+                                           [], [], owned)
+    assert flags("holo", "reverse") == flags("normal") == ([], False)
+    assert flags("normal", "holo", "reverse") == ([], True)
+
+
+def test_without_owned_editions_matching_is_unchanged():
+    variants = tcgdex_lists({**NORMAL, "thirdParty": {"tcgplayer": 7}}, REVERSE)
+    assert catalog.editions_of(variants, [NORMAL, REVERSE], []) == catalog.editions_of(variants, [NORMAL, REVERSE], [], {})

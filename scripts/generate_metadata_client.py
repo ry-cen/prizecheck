@@ -8,7 +8,8 @@ NAMES = ('LikelyReprintEvidence','LikelyReprintPrinting','LikelyReprintPair','Li
              'AttributeReportUpdate','AttributeReportDecision','AttributeEvidence','AttributeQueuePage','AttributeDecisionRow',
              'AttributeDecisionInput','AttributeDecisionResult','ReprintGroupPrinting','GroupLegality','ReprintGroupView',
              'CardIdentityEvidence','CardIdentityQueueItem','CardIdentityQueuePage','CardIdentityDecisionRow',
-             'ReprintGroupDecisionInput','ReprintGroupDecisionResult','CardIdentityMergeInput','CardIdentityMergeResult')
+             'ReprintGroupDecisionInput','ReprintGroupDecisionResult','CardIdentityMergeInput','CardIdentityMergeResult',
+             'OfferedSubtype','ProposalView','ProposalSetSummary','ProposalSetView','ProposalDecisionInput','ProposalDecisionResult')
 # Array elements are always parenthesized here, as the generated file has them.
 STYLE = gen.TypeStyle(quote='"', parenthesize_arrays="always")
 
@@ -32,6 +33,9 @@ export const getMetadataHistory=(kind: MetadataTargetKind,targetId: string)=>req
 export const decideMetadata=(body: MetadataDecisionInput)=>request<MetadataDecisionResult>('POST','/api/admin/catalog-metadata/decisions',body);
 export const decideMetadataReport=(reportId: string,body: MetadataReportDecision)=>request<MetadataReportView>('POST',`/api/admin/catalog-metadata/reports/${id(reportId)}/decision`,body);
 export const getMetadataRules=()=>request<MetadataRuleView[]>('GET','/api/admin/catalog-rules');
+export const getEditionProposalSets=()=>request<ProposalSetSummary[]>('GET','/api/admin/edition-proposals');
+export const getEditionProposals=(setId: string)=>request<ProposalSetView>('GET',`/api/admin/edition-proposals/sets/${id(setId)}`);
+export const decideEditionProposals=(setId: string,body: ProposalDecisionInput)=>request<ProposalDecisionResult>('POST',`/api/admin/edition-proposals/sets/${id(setId)}/decision`,body);
 export const submitAttributeReport=(body: AttributeReportInput)=>request<AttributeReportView>('POST','/api/catalog/attribute-reports',body);
 export const getMyAttributeReports=()=>request<AttributeReportView[]>('GET','/api/catalog/attribute-reports');
 export const getMyAttributeReport=(reportId: string)=>request<AttributeReportView>('GET',`/api/catalog/attribute-reports/${id(reportId)}`);

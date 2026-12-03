@@ -41,6 +41,12 @@ export type ReprintGroupDecisionInput = { identity_id: string; decision: "merge"
 export type ReprintGroupDecisionResult = { decision_id: string; identity_id: string; decision: string; group_id: string | null; affected_printing_ids: (string)[]; attribute_revision: number; public_delivery: "delivered" | "pending" };
 export type CardIdentityMergeInput = { identity_id: string; into_identity_id: string; evidence_digest: string; into_evidence_digest: string; evidence_url: string; reason: string };
 export type CardIdentityMergeResult = { decision_id: string; identity_id: string; into_identity_id: string; moved_printing_ids: (string)[]; affected_printing_ids: (string)[]; attribute_revision: number; public_delivery: "delivered" | "pending" };
+export type OfferedSubtype = { sub_type_name: string; market_price: string | null };
+export type ProposalView = { key: string; kind: "correct_finish" | "add_edition"; printing_id: string; edition_id: string; name: string; set_id: string; collector_number: string; descriptor: Record<string, unknown>; sibling_descriptor: Record<string, unknown>; product_id: number; product_name: string | null; product_number: string | null; group_id: number | null; sub_type_name: string; offered: (OfferedSubtype)[] };
+export type ProposalSetSummary = { set_id: string; set_name: string; corrections: number; additions: number };
+export type ProposalSetView = { set_id: string; set_name: string; proposals: (ProposalView)[]; evidence_digest: string };
+export type ProposalDecisionInput = { decision: "approve" | "reject"; keys: (string)[]; evidence_digest: string; reason: string };
+export type ProposalDecisionResult = { decision: "approve" | "reject"; corrected: number; added: number; rejected: number; created_edition_ids: (string)[] };
 
 type Method='GET'|'POST'|'PATCH';
 async function request<T>(method: Method,path: string,body?: object): Promise<T> {
@@ -60,6 +66,9 @@ export const getMetadataHistory=(kind: MetadataTargetKind,targetId: string)=>req
 export const decideMetadata=(body: MetadataDecisionInput)=>request<MetadataDecisionResult>('POST','/api/pokemon/admin/catalog-metadata/decisions',body);
 export const decideMetadataReport=(reportId: string,body: MetadataReportDecision)=>request<MetadataReportView>('POST',`/api/pokemon/admin/catalog-metadata/reports/${id(reportId)}/decision`,body);
 export const getMetadataRules=()=>request<MetadataRuleView[]>('GET','/api/pokemon/admin/catalog-rules');
+export const getEditionProposalSets=()=>request<ProposalSetSummary[]>('GET','/api/admin/edition-proposals');
+export const getEditionProposals=(setId: string)=>request<ProposalSetView>('GET',`/api/admin/edition-proposals/sets/${id(setId)}`);
+export const decideEditionProposals=(setId: string,body: ProposalDecisionInput)=>request<ProposalDecisionResult>('POST',`/api/admin/edition-proposals/sets/${id(setId)}/decision`,body);
 export const submitAttributeReport=(body: AttributeReportInput)=>request<AttributeReportView>('POST','/api/pokemon/catalog/attribute-reports',body);
 export const getMyAttributeReports=()=>request<AttributeReportView[]>('GET','/api/pokemon/catalog/attribute-reports');
 export const getMyAttributeReport=(reportId: string)=>request<AttributeReportView>('GET',`/api/pokemon/catalog/attribute-reports/${id(reportId)}`);

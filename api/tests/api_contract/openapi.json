@@ -11835,6 +11835,31 @@
     "title": "OfferedCopies",
     "type": "object"
    },
+   "OfferedSubtype": {
+    "properties": {
+     "market_price": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Market Price"
+     },
+     "sub_type_name": {
+      "title": "Sub Type Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "sub_type_name",
+     "market_price"
+    ],
+    "title": "OfferedSubtype",
+    "type": "object"
+   },
    "OperationsStatus": {
     "properties": {
      "api_failures_24h": {
@@ -13115,6 +13140,262 @@
      "promised"
     ],
     "title": "PromisedLine",
+    "type": "object"
+   },
+   "ProposalDecisionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "decision": {
+      "enum": [
+       "approve",
+       "reject"
+      ],
+      "title": "Decision",
+      "type": "string"
+     },
+     "evidence_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Evidence Digest",
+      "type": "string"
+     },
+     "keys": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 2000,
+      "minItems": 1,
+      "title": "Keys",
+      "type": "array"
+     },
+     "reason": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "keys",
+     "evidence_digest",
+     "reason"
+    ],
+    "title": "ProposalDecisionInput",
+    "type": "object"
+   },
+   "ProposalDecisionResult": {
+    "properties": {
+     "added": {
+      "title": "Added",
+      "type": "integer"
+     },
+     "corrected": {
+      "title": "Corrected",
+      "type": "integer"
+     },
+     "created_edition_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "title": "Created Edition Ids",
+      "type": "array"
+     },
+     "decision": {
+      "enum": [
+       "approve",
+       "reject"
+      ],
+      "title": "Decision",
+      "type": "string"
+     },
+     "rejected": {
+      "title": "Rejected",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "decision",
+     "corrected",
+     "added",
+     "rejected",
+     "created_edition_ids"
+    ],
+    "title": "ProposalDecisionResult",
+    "type": "object"
+   },
+   "ProposalSetSummary": {
+    "properties": {
+     "additions": {
+      "title": "Additions",
+      "type": "integer"
+     },
+     "corrections": {
+      "title": "Corrections",
+      "type": "integer"
+     },
+     "set_id": {
+      "title": "Set Id",
+      "type": "string"
+     },
+     "set_name": {
+      "title": "Set Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "set_id",
+     "set_name",
+     "corrections",
+     "additions"
+    ],
+    "title": "ProposalSetSummary",
+    "type": "object"
+   },
+   "ProposalSetView": {
+    "properties": {
+     "evidence_digest": {
+      "title": "Evidence Digest",
+      "type": "string"
+     },
+     "proposals": {
+      "items": {
+       "$ref": "#/components/schemas/ProposalView"
+      },
+      "title": "Proposals",
+      "type": "array"
+     },
+     "set_id": {
+      "title": "Set Id",
+      "type": "string"
+     },
+     "set_name": {
+      "title": "Set Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "set_id",
+     "set_name",
+     "proposals",
+     "evidence_digest"
+    ],
+    "title": "ProposalSetView",
+    "type": "object"
+   },
+   "ProposalView": {
+    "properties": {
+     "collector_number": {
+      "title": "Collector Number",
+      "type": "string"
+     },
+     "descriptor": {
+      "additionalProperties": true,
+      "title": "Descriptor",
+      "type": "object"
+     },
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "group_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Group Id"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "correct_finish",
+       "add_edition"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "offered": {
+      "items": {
+       "$ref": "#/components/schemas/OfferedSubtype"
+      },
+      "title": "Offered",
+      "type": "array"
+     },
+     "printing_id": {
+      "format": "uuid",
+      "title": "Printing Id",
+      "type": "string"
+     },
+     "product_id": {
+      "title": "Product Id",
+      "type": "integer"
+     },
+     "product_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Product Name"
+     },
+     "product_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Product Number"
+     },
+     "set_id": {
+      "title": "Set Id",
+      "type": "string"
+     },
+     "sibling_descriptor": {
+      "additionalProperties": true,
+      "title": "Sibling Descriptor",
+      "type": "object"
+     },
+     "sub_type_name": {
+      "title": "Sub Type Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "kind",
+     "printing_id",
+     "edition_id",
+     "name",
+     "set_id",
+     "collector_number",
+     "descriptor",
+     "sibling_descriptor",
+     "product_id",
+     "product_name",
+     "product_number",
+     "group_id",
+     "sub_type_name",
+     "offered"
+    ],
+    "title": "ProposalView",
     "type": "object"
    },
    "PublicCheckSummary": {
@@ -22913,6 +23194,272 @@
     "tags": [
      "admin"
     ]
+   }
+  },
+  "/api/admin/edition-proposals": {
+   "get": {
+    "operationId": "proposal_sets_api_admin_edition_proposals_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ProposalSetSummary"
+         },
+         "title": "Response Proposal Sets Api Admin Edition Proposals Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Proposal Sets"
+   }
+  },
+  "/api/admin/edition-proposals/sets/{set_id}": {
+   "get": {
+    "operationId": "proposal_set_api_admin_edition_proposals_sets__set_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "set_id",
+      "required": true,
+      "schema": {
+       "title": "Set Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProposalSetView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Proposal Set"
+   }
+  },
+  "/api/admin/edition-proposals/sets/{set_id}/decision": {
+   "post": {
+    "operationId": "decide_api_admin_edition_proposals_sets__set_id__decision_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "set_id",
+      "required": true,
+      "schema": {
+       "title": "Set Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProposalDecisionInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProposalDecisionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Decide"
    }
   },
   "/api/admin/missing-card-reports": {
