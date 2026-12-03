@@ -2,6 +2,7 @@ import { timedRead } from "./timedRead";
 import { getSettings } from "../settings_generated";
 import { useFirstReadSettled, useReadOnShow } from "../shell/keptRead";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   createDeck,
   DeckError,
@@ -28,10 +29,12 @@ import { TextField } from "../ui/TextField";
 import { figureText } from "./DeckCostLine";
 import { visibilityText } from "./publication";
 import { RevokeControl } from "./RevokeControl";
-import { formatLabel, statusOf } from "./targetFormat";
+import { formatShortLabel, statusOf } from "./targetFormat";
 
 type Props = {
   active: boolean;
+  /** The Decks page's slot beside the My Decks / Want List switch, where Import a list and New Deck go. */
+  actions: HTMLElement | null;
   /** Opens a Deck in the deck builder (/decks/<id>). */
   onOpenDeck: (id: string) => void;
   /** Goes to another address in the app (Import a list). */
@@ -59,9 +62,15 @@ const LINK =
  * Format Pill. Each tile reads its result and its cost on its own (the Deck's format-checks and cost routes), two
  * tiles at a time. Below, **Published Decks** lists every publication, those whose Deck was
  * deleted included, with Make Listed or Unlisted and Revoke. New Deck names a Deck in a dialog; Import a list, beside
- * it, opens /decks/import (#212). Opening a Deck shows the deck builder at /decks/<id> (#176).
+ * it, opens /decks/import (#212). Both buttons render into the Decks page's switch row (`actions`); the dialog and its
+ * draft stay here. Opening a Deck shows the deck builder at /decks/<id> (#176).
  */
-export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
+export function DecksIndexPage({
+  active,
+  actions,
+  onOpenDeck,
+  onNavigate,
+}: Props) {
   const idBase = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [decks, setDecks] = useState<DeckIndexEntry[]>([]);
@@ -385,29 +394,33 @@ export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
         aria-labelledby={`${idBase}-decks`}
         className="flex flex-col gap-4"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2
-            ref={heading}
-            id={`${idBase}-decks`}
-            tabIndex={-1}
-            className="m-0 text-heading font-semibold"
-          >
-            Your Decks
-          </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => onNavigate("/decks/import")}>
-              Import a list
-            </Button>
-            <Button
-              ref={newDeck}
-              variant="primary"
-              icon={Plus}
-              onClick={() => setCreating(true)}
-            >
-              New Deck
-            </Button>
-          </div>
-        </div>
+        {/* The switch above already says which Decks these are, so the heading only names the section for screen
+            readers and takes focus after Retry. */}
+        <h2
+          ref={heading}
+          id={`${idBase}-decks`}
+          tabIndex={-1}
+          className="sr-only"
+        >
+          Your Decks
+        </h2>
+        {actions &&
+          createPortal(
+            <>
+              <Button onClick={() => onNavigate("/decks/import")}>
+                Import a list
+              </Button>
+              <Button
+                ref={newDeck}
+                variant="primary"
+                icon={Plus}
+                onClick={() => setCreating(true)}
+              >
+                New Deck
+              </Button>
+            </>,
+            actions
+          )}
         {loaded && decks.length === 0 ? (
           <p className="m-0 text-body text-text-muted">
             No Decks yet. Start one with New Deck, or Import a list you already
@@ -502,7 +515,8 @@ function DeckTile({
   facts: Facts;
   onOpen: () => void;
 }) {
-  const format = formatLabel(deck.target_format);
+  // The short name ("GLC") keeps the Pill on one line.
+  const format = formatShortLabel(deck.target_format);
   const cover = deck.cover ?? null;
   const result = facts.result;
   const status =
@@ -514,7 +528,7 @@ function DeckTile({
       <CopyArt
         name={cover?.name ?? ""}
         imageUrl={cover?.image_url ?? null}
-        className="row-span-3 self-start phone:self-stretch"
+        className="row-span-2 self-start phone:self-stretch"
       />
       <a
         href={`/decks/${encodeURIComponent(deck.id)}`}
@@ -565,7 +579,8 @@ function DeckTile({
           }}
         />
       </span>
-      <span className="col-start-2 flex min-w-0 [&>span]:h-auto [&>span]:min-h-6 [&>span]:whitespace-normal [&>span>span]:overflow-visible [&>span>span]:whitespace-normal [&>span>span]:text-clip">
+      {/* The Pill spans the tile under the cover, so a result reads on one line; a longer one wraps rather than clip. */}
+      <span className="col-span-2 flex min-w-0 [&>span]:h-auto [&>span]:min-h-6 [&>span]:whitespace-normal [&>span>span]:overflow-visible [&>span>span]:whitespace-normal [&>span>span]:text-clip">
         <Pill tone={status?.tone === "ok" ? "ok" : "neutral"}>
           {status ? (
             <>

@@ -288,7 +288,7 @@ test.describe("on a phone", () => {
     const built = await buildLegalDeck(page, "Tiles");
     await emptyDeck(page);
     await emptyDeck(page);
-    // The longest Target Format Pill ("Gym Leader Challenge · ✕ Not legal") truncates inside its tile.
+    // A Gym Leader Challenge Deck's Pill ("GLC · ✕ Not legal") stays inside its tile.
     const read = await page.request.get(`${ORIGIN}/api/decks/${built.deckId}`);
     const target = await page.request.put(
       `${ORIGIN}/api/decks/${built.deckId}/deck-list/target-format`,
