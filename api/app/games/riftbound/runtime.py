@@ -1,13 +1,14 @@
 """Riftbound's runtime: its own database, gateway key and request counter.
 
 The cursor key is derived from the gateway key with a fixed label, so a cursor signed here never verifies under
-Pokémon's key, even if an operator configures both games with the same secret.
+Pokémon's key, even if an operator configures both games with the same secret. Its app mounts the core routes of the
+capabilities declared here (app.games.riftbound.app).
 """
 import hashlib
 import hmac
 import os
 
-from app.core.game_runtime import GameRuntime
+from app.core.game_runtime import Capability, GameRuntime
 from app.core.ops.operation_counts import OperationCounter
 from app.games.riftbound import db as rb_db, identity as rb_identity
 
@@ -19,4 +20,5 @@ RIFTBOUND = GameRuntime(
     verify=lambda request, user, stamp, signature: rb_identity.verified_user(request, user, stamp, signature),
     cursor_secret=lambda: hmac.new(os.environ[rb_identity.SECRET_ENV].encode(), CURSOR_LABEL, hashlib.sha256).digest(),
     counter=OperationCounter(),
+    capabilities=frozenset({Capability.COLLECTION_READS, Capability.LOCATION_TREE_READ}),
 )

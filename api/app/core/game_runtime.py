@@ -1,13 +1,20 @@
-"""What one game's API supplies to the shared core: its database, sign-in check, cursor key and request counter.
-An app binds one runtime on ``app.state``; core handlers resolve it per request and never import an entry's globals.
-An app with no runtime fails closed (500) before any database is opened."""
+"""What one game's API supplies to the shared core: its database, sign-in check, cursor key, request counter and the core
+capabilities it serves. An app binds one runtime on ``app.state``; core handlers resolve it per request and never import
+an entry's globals. An app with no runtime fails closed (500) before any database is opened."""
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 from fastapi import Header, Request
 
 from app.core.ops.operation_counts import OperationCounter
+
+
+class Capability(StrEnum):
+    """A group of core routes a game serves. ``app.core.inventory.capabilities.ROUTES`` names each group's routes."""
+    COLLECTION_READS = 'collection_reads'
+    LOCATION_TREE_READ = 'location_tree_read'
 
 
 @dataclass(frozen=True)
@@ -17,6 +24,7 @@ class GameRuntime:
     verify: Callable[[Request, str | None, str | None, str | None], Awaitable[str]]
     cursor_secret: Callable[[], bytes]  # resolved lazily, at sign/verify time only
     counter: OperationCounter
+    capabilities: frozenset[Capability]
 
 
 def runtime_of(request: Request) -> GameRuntime:
