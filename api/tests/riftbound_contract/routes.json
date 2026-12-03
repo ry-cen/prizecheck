@@ -177,5 +177,47 @@
   ],
   "/api/location-tree/{location_id}",
   "delete_location"
+ ],
+ [
+  [
+   "POST"
+  ],
+  "/api/decks",
+  "create_deck"
+ ],
+ [
+  [
+   "PATCH"
+  ],
+  "/api/decks/{deck_id}",
+  "edit_deck"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/decks",
+  "deck_index"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/decks/{deck_id}",
+  "deck_detail"
+ ],
+ [
+  [
+   "POST"
+  ],
+  "/api/decks/{deck_id}/deck-list/changes",
+  "change_deck_list"
+ ],
+ [
+  [
+   "DELETE"
+  ],
+  "/api/decks/{deck_id}",
+  "delete_deck"
  ]
 ]

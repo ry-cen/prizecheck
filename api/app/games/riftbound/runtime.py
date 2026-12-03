@@ -22,7 +22,7 @@ RIFTBOUND = GameRuntime(
     cursor_secret=lambda: hmac.new(os.environ[rb_identity.SECRET_ENV].encode(), CURSOR_LABEL, hashlib.sha256).digest(),
     counter=OperationCounter(),
     capabilities=frozenset({Capability.COLLECTION_READS, Capability.LOCATION_TREE_READ, Capability.COLLECTION_WRITES,
-                            Capability.LOCATION_COMMANDS}),
+                            Capability.LOCATION_COMMANDS, Capability.DECKS}),
     # CONTEXT.md "Unsorted", as an implementation hypothesis until the owner decides (#683, O3).
     root_unsorted=RootUnsorted.FIXED,
 )
