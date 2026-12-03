@@ -32,6 +32,7 @@ async function deckOfPikachu(page: Page) {
     await signInAsOwner(page, "/collection");
     await page.getByRole("link", { name: "Decks", exact: true }).click();
     const name = `Names ${randomUUID().slice(0, 8)}`;
+    await page.getByRole("button", { name: "New Deck", exact: true }).click();
     await page.getByLabel("Deck name").fill(name);
     await page
       .getByRole("button", { name: "Create Deck", exact: true })

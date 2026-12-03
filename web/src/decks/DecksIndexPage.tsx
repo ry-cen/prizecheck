@@ -2,6 +2,7 @@ import { timedRead } from "./timedRead";
 import { getSettings } from "../settings_generated";
 import { useFirstReadSettled, useReadOnShow } from "../shell/keptRead";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   createDeck,
   DeckError,
@@ -19,17 +20,21 @@ import {
   setPublishedDeckVisibility,
   type OwnedPublication,
 } from "../publications_generated";
+import { Plus } from "lucide-react";
 import { Button } from "../ui/Button";
 import { CopyArt } from "../ui/CopyTile";
+import { Dialog } from "../ui/Dialog";
 import { Pill } from "../ui/Pill";
 import { TextField } from "../ui/TextField";
 import { figureText } from "./DeckCostLine";
 import { visibilityText } from "./publication";
 import { RevokeControl } from "./RevokeControl";
-import { formatLabel, statusOf } from "./targetFormat";
+import { formatShortLabel, statusOf } from "./targetFormat";
 
 type Props = {
   active: boolean;
+  /** The Decks page's slot beside the My Decks / Want List switch, where Import a list and New Deck go. */
+  actions: HTMLElement | null;
   /** Opens a Deck in the deck builder (/decks/<id>). */
   onOpenDeck: (id: string) => void;
   /** Goes to another address in the app (Import a list). */
@@ -53,13 +58,19 @@ const LINK =
 /**
  * The Decks index, the My Decks view of the Decks page (/decks, DecksPage) on the kit (#181): create a Deck, and every
  * Deck as a tile led by its cover card (the collector's pick in the deck builder, or else the line with the most
- * copies) with how many of its Deck List's copies it holds ("41 of 60 cards in this Deck"), its cost to complete and one Target
- * Format Pill. Each tile reads its result and its cost on its own (the Deck's format-checks and cost routes), two
- * tiles at a time. Below, **Published Decks** lists every publication, those whose Deck was
- * deleted included, with Make Listed or Unlisted and Revoke. Import a list, beside Create Deck, opens /decks/import
- * (#212). Opening a Deck shows the deck builder at /decks/<id> (#176).
+ * copies) with how many of its Deck List's copies it holds ("41 of 60 cards in this Deck"), its cost to complete and
+ * one Target Format Pill; an empty Deck says only "Empty: plan a list" beside its Pill. Each tile reads its result and
+ * its cost on its own (the Deck's format-checks and cost routes), two tiles at a time. Below, **Published Decks** lists every publication, those whose Deck was
+ * deleted included, with Make Listed or Unlisted and Revoke. New Deck names a Deck in a dialog; Import a list, beside
+ * it, opens /decks/import (#212). Both buttons render into the Decks page's switch row (`actions`); the dialog and its
+ * draft stay here. Opening a Deck shows the deck builder at /decks/<id> (#176).
  */
-export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
+export function DecksIndexPage({
+  active,
+  actions,
+  onOpenDeck,
+  onNavigate,
+}: Props) {
   const idBase = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [decks, setDecks] = useState<DeckIndexEntry[]>([]);
@@ -92,6 +103,8 @@ export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
     []
   );
   const factGenerations = useRef(new Map<string, number>());
+  const [creating, setCreating] = useState(false);
+  const newDeck = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [formMessage, setFormMessage] = useState("");
@@ -351,6 +364,7 @@ export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
       });
       pending.current = null;
       setName("");
+      setCreating(false);
       onOpenDeck(result.location.id);
     } catch (cause) {
       if (cause instanceof DeckError && cause.status < 500) {
@@ -367,6 +381,12 @@ export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
     }
   }
 
+  // The typed name and its idempotency key outlive a close, so reopening offers the same draft and retries it safely.
+  function closeNewDeck() {
+    setCreating(false);
+    setFormMessage("");
+  }
+
   const names = new Map(decks.map((deck) => [deck.id, deck.name]));
   return (
     <>
@@ -374,59 +394,41 @@ export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
         aria-labelledby={`${idBase}-decks`}
         className="flex flex-col gap-4"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2
-            ref={heading}
-            id={`${idBase}-decks`}
-            tabIndex={-1}
-            className="m-0 text-heading font-semibold"
-          >
-            Your Decks
-          </h2>
-          <form
-            onSubmit={create}
-            className="flex min-w-0 flex-wrap items-center gap-2"
-            aria-label="New Deck"
-          >
-            <div className="w-64 max-w-full phone:w-full [&>label]:flex-row [&>label]:items-center [&>label>span]:shrink-0 [&_input]:min-w-0 [&_input]:flex-1">
-              <TextField
-                label="Deck name"
-                required
-                maxLength={120}
-                value={name}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  pending.current = null;
-                }}
-              />
-            </div>
-            <Button
-              type="submit"
-              variant="primary"
-              aria-disabled={busy || undefined}
-            >
-              Create Deck
-            </Button>
-            <Button onClick={() => onNavigate("/decks/import")}>
-              Import a list
-            </Button>
-            {formMessage && (
-              <p
-                role="status"
-                className="m-0 basis-full text-body text-warning"
+        {/* The switch above already says which Decks these are, so the heading only names the section for screen
+            readers and takes focus after Retry. */}
+        <h2
+          ref={heading}
+          id={`${idBase}-decks`}
+          tabIndex={-1}
+          className="sr-only"
+        >
+          Your Decks
+        </h2>
+        {actions &&
+          createPortal(
+            <>
+              <Button onClick={() => onNavigate("/decks/import")}>
+                Import a list
+              </Button>
+              <Button
+                ref={newDeck}
+                variant="primary"
+                icon={Plus}
+                onClick={() => setCreating(true)}
               >
-                {formMessage}
-              </p>
-            )}
-          </form>
-        </div>
+                New Deck
+              </Button>
+            </>,
+            actions
+          )}
         {loaded && decks.length === 0 ? (
           <p className="m-0 text-body text-text-muted">
-            No Decks yet. Name one above to start its Deck List.
+            No Decks yet. Start one with New Deck, or Import a list you already
+            have.
           </p>
         ) : (
           <nav aria-label="Deck index">
-            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(224px,1fr))] gap-4 p-0 phone:grid-cols-2">
+            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(224px,1fr))] gap-4 p-0 phone:grid-cols-1">
               {decks.map((deck) => (
                 <DeckTile
                   key={deck.id}
@@ -456,6 +458,45 @@ export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
           </div>
         )}
       </section>
+      <Dialog
+        open={creating}
+        onClose={closeNewDeck}
+        title="New Deck"
+        closeLabel="Close New Deck"
+        returnFocus={newDeck}
+        history
+      >
+        <form onSubmit={create} className="flex flex-col gap-3">
+          <TextField
+            label="Deck name"
+            required
+            maxLength={120}
+            data-autofocus
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              pending.current = null;
+            }}
+          />
+          {formMessage && (
+            <p role="status" className="m-0 text-body text-warning">
+              {formMessage}
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="quiet" onClick={closeNewDeck}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              aria-disabled={busy || undefined}
+            >
+              Create Deck
+            </Button>
+          </div>
+        </form>
+      </Dialog>
       <PublishedDecks
         active={active}
         deckNames={names}
@@ -464,6 +505,10 @@ export function DecksIndexPage({ active, onOpenDeck, onNavigate }: Props) {
     </>
   );
 }
+
+// A long result wraps inside its Pill rather than clip.
+const PILL_WRAPS =
+  "[&>span]:h-auto [&>span]:min-h-6 [&>span]:whitespace-normal [&>span>span]:overflow-visible [&>span>span]:whitespace-normal [&>span>span]:text-clip";
 
 function DeckTile({
   deck,
@@ -474,19 +519,40 @@ function DeckTile({
   facts: Facts;
   onOpen: () => void;
 }) {
-  const format = formatLabel(deck.target_format);
+  // The short name ("GLC") keeps the Pill on one line.
+  const format = formatShortLabel(deck.target_format);
   const cover = deck.cover ?? null;
   const result = facts.result;
   const status =
     result && result !== "unavailable" ? statusOf(result.status) : null;
   const factsId = useId();
+  // An empty Deck says only that: no cost and no progress to show.
+  const empty = deck.deck_list_total === "0";
+  const pill = (
+    <Pill tone={status?.tone === "ok" ? "ok" : "neutral"}>
+      {status ? (
+        <>
+          {format} · <span aria-hidden="true">{status.mark}</span> {status.text}
+        </>
+      ) : result === "unavailable" ? (
+        `${format} · Result unavailable`
+      ) : (
+        `${format} · Checking…`
+      )}
+    </Pill>
+  );
   return (
-    // One 12 px step for the tile's inset and between its parts.
-    <li className="relative grid min-w-0 grid-cols-[64px_minmax(0,1fr)] content-start gap-3 rounded-card border border-border bg-surface p-3 hover:border-control-outline phone:flex phone:flex-col">
+    // One 12 px step for the tile's inset and between its parts. The Pill's row is last and takes the height a taller
+    // neighbour gives the tile, so every Pill in a desktop row sits on the tile's bottom edge. A phone's one column has
+    // no neighbours to line up with, so there the Pill ends the tile's last line instead: after the progress bar, or
+    // after "Empty: plan a list", which leaves an empty Deck's tile no taller than its 48 px cover.
+    <li
+      className={`relative grid min-w-0 grid-cols-[64px_minmax(0,1fr)] gap-3 rounded-card border border-border bg-surface p-3 hover:border-control-outline phone:grid-cols-[48px_minmax(64px,1fr)_auto] ${empty ? "grid-rows-[auto_1fr] phone:grid-rows-[auto]" : "grid-rows-[auto_auto_1fr] phone:grid-rows-[auto_auto]"}`}
+    >
       <CopyArt
         name={cover?.name ?? ""}
         imageUrl={cover?.image_url ?? null}
-        className="row-span-3 self-start phone:self-stretch"
+        className="row-[1/-2] self-start phone:row-[1/-1]"
       />
       <a
         href={`/decks/${encodeURIComponent(deck.id)}`}
@@ -499,7 +565,7 @@ function DeckTile({
         // The whole tile is the link's tap area, the cover included (decorative). The facts sit inside the link so its
         // phone tap height spans the name and the facts rather than padding the name alone; its accessible name stays
         // the Deck's name and the facts are its description.
-        className="group flex min-w-0 flex-col gap-1 no-underline after:absolute after:inset-0 after:rounded-card phone:min-h-tap"
+        className="group flex min-w-0 flex-col gap-1 no-underline after:absolute after:inset-0 after:rounded-card phone:col-span-2 phone:min-h-tap"
       >
         <span className="text-body font-semibold text-text wrap-anywhere group-hover:text-accent-strong">
           {deck.name}
@@ -507,49 +573,52 @@ function DeckTile({
         <span
           id={factsId}
           aria-hidden="true"
-          className="flex flex-wrap gap-x-2 gap-y-0.5 text-meta tabular-nums text-text-muted"
+          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta tabular-nums text-text-muted"
         >
-          <span>
-            {deck.deck_list_total === "0"
-              ? "Empty: plan a list"
-              : `${deck.in_deck} of ${deck.deck_list_total} cards in this Deck`}
-          </span>
-          <span>
-            {facts.toComplete === undefined
-              ? "Checking prices…"
-              : figureText(
-                  facts.toComplete === "unavailable"
-                    ? undefined
-                    : facts.toComplete,
-                  "to complete"
-                )}
-          </span>
+          {empty ? (
+            <>
+              <span>Empty: plan a list</span>
+              <span
+                className={`ml-auto hidden min-w-0 phone:flex ${PILL_WRAPS}`}
+              >
+                {pill}
+              </span>
+            </>
+          ) : (
+            <>
+              <span>{`${deck.in_deck} of ${deck.deck_list_total} cards in this Deck`}</span>
+              <span>
+                {facts.toComplete === undefined
+                  ? "Checking prices…"
+                  : figureText(
+                      facts.toComplete === "unavailable"
+                        ? undefined
+                        : facts.toComplete,
+                      "to complete"
+                    )}
+              </span>
+            </>
+          )}
         </span>
       </a>
-      <span
-        aria-hidden="true"
-        className="col-start-2 h-1 overflow-hidden rounded-round bg-border"
-      >
+      {!empty && (
         <span
-          className="block h-full bg-accent"
-          style={{
-            width: `${Math.min(100, (Number(deck.in_deck) / Math.max(1, Number(deck.deck_list_total))) * 100)}%`,
-          }}
-        />
-      </span>
-      <span className="col-start-2 flex min-w-0 [&>span]:h-auto [&>span]:min-h-6 [&>span]:whitespace-normal [&>span>span]:overflow-visible [&>span>span]:whitespace-normal [&>span>span]:text-clip">
-        <Pill tone={status?.tone === "ok" ? "ok" : "neutral"}>
-          {status ? (
-            <>
-              {format} · <span aria-hidden="true">{status.mark}</span>{" "}
-              {status.text}
-            </>
-          ) : result === "unavailable" ? (
-            `${format} · Result unavailable`
-          ) : (
-            `${format} · Checking…`
-          )}
-        </Pill>
+          aria-hidden="true"
+          className="col-start-2 h-1 overflow-hidden rounded-round bg-border phone:self-center"
+        >
+          <span
+            className="block h-full bg-accent"
+            style={{
+              width: `${Math.min(100, (Number(deck.in_deck) / Number(deck.deck_list_total)) * 100)}%`,
+            }}
+          />
+        </span>
+      )}
+      {/* The Pill spans the tile under the cover, so a result reads on one line; a longer one wraps rather than clip. */}
+      <span
+        className={`col-span-2 row-[-2/-1] flex min-w-0 self-end ${PILL_WRAPS} phone:col-span-1 phone:col-start-3 phone:self-center ${empty ? "phone:hidden" : ""}`}
+      >
+        {pill}
       </span>
     </li>
   );
