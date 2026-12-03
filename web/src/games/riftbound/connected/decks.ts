@@ -19,7 +19,7 @@ import {
   type DeckWriter,
 } from "../decks";
 import { parseQuantity, quantity, type Quantity } from "../quantity";
-import { edition, UnreadableAnswer } from "./collection";
+import { edition, restarting, UnreadableAnswer } from "./collection";
 
 // The Decks screen counts Deck List copies as JavaScript numbers, and the API sends them as exact decimal strings of up
 // to 2^63 - 1. A count above Number.MAX_SAFE_INTEGER would round, so it is refused with CountTooLarge: the read or
@@ -90,6 +90,12 @@ async function call<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The Decks index cursor binds the owner's revision, so a page read after copies moved answers INVENTORY_CHANGED. */
+const indexChanged = (error: unknown) =>
+  error instanceof RiftboundDeckError &&
+  error.status === 409 &&
+  error.code === "INVENTORY_CHANGED";
+
 // Deck ids are UUIDs. Any other id in the address names no Deck, so it isn't sent.
 const DECK_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -99,21 +105,23 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
   return {
     owner,
     decks: (signal) =>
-      call(async () => {
-        const rows: DeckIndexRow[] = [];
-        let cursor: string | null = null;
-        do {
-          const page = await listRiftboundDecks(cursor ?? undefined, signal);
-          rows.push(...page.decks);
-          cursor = page.next_cursor;
-        } while (cursor);
-        return rows.map((row) => ({
-          id: row.id,
-          name: row.name,
-          version: row.version,
-          cardCount: count(row.deck_list_total),
-        }));
-      }),
+      call(() =>
+        restarting(async () => {
+          const rows: DeckIndexRow[] = [];
+          let cursor: string | null = null;
+          do {
+            const page = await listRiftboundDecks(cursor ?? undefined, signal);
+            rows.push(...page.decks);
+            cursor = page.next_cursor;
+          } while (cursor);
+          return rows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            version: row.version,
+            cardCount: count(row.deck_list_total),
+          }));
+        }, indexChanged)
+      ),
     async deck(id, signal) {
       if (!DECK_ID.test(id)) return null;
       try {

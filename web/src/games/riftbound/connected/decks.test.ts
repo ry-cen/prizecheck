@@ -129,6 +129,59 @@ describe("connected Deck reads", () => {
     ]);
   });
 
+  it("reads the Decks index again from its first page when copies move between pages", async () => {
+    let moved = false;
+    route = ({ path }) => {
+      if (path.endsWith("?cursor=c1")) {
+        moved = true;
+        return refused(409, "INVENTORY_CHANGED");
+      }
+      return {
+        status: 200,
+        body: moved
+          ? {
+              decks: [indexRow(DECK, "Morning deck", "11")],
+              owner_revision: 5,
+              next_cursor: null,
+            }
+          : {
+              decks: [indexRow(DECK, "Morning deck", "12")],
+              owner_revision: 4,
+              next_cursor: "c1",
+            },
+      };
+    };
+    const decks = await connectedDecks("owner-a").decks(signal());
+    expect(calls.map((c) => c.path)).toEqual([
+      "/api/riftbound/decks",
+      "/api/riftbound/decks?cursor=c1",
+      "/api/riftbound/decks",
+    ]);
+    expect(decks).toEqual([
+      { id: DECK, name: "Morning deck", version: 1, cardCount: 11 },
+    ]);
+  });
+
+  it("stops reading the Decks index after three reads that each meet a change", async () => {
+    route = ({ path }) =>
+      path.endsWith("?cursor=c1")
+        ? refused(409, "INVENTORY_CHANGED")
+        : {
+            status: 200,
+            body: {
+              decks: [indexRow(DECK, "Morning deck", "12")],
+              owner_revision: 4,
+              next_cursor: "c1",
+            },
+          };
+    const error = await connectedDecks("owner-a")
+      .decks(signal())
+      .catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(DeckError);
+    expect(error).toMatchObject({ status: 409, code: "INVENTORY_CHANGED" });
+    expect(calls).toHaveLength(6);
+  });
+
   it("joins each Deck List line with its own Edition's ownership, whatever order each list comes in", async () => {
     route = () => ({
       status: 200,
@@ -447,7 +500,5 @@ describe("connected Deck commands", () => {
         options()
       )
     ).rejects.toMatchObject({ code: "STALE_LOCATION" });
-    route = () => refused(409, "INVENTORY_CHANGED");
-    await expect(decks.decks(signal())).rejects.toBeInstanceOf(UnknownRefusal);
   });
 });
