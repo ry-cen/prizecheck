@@ -58,9 +58,9 @@ const LINK =
 /**
  * The Decks index, the My Decks view of the Decks page (/decks, DecksPage) on the kit (#181): create a Deck, and every
  * Deck as a tile led by its cover card (the collector's pick in the deck builder, or else the line with the most
- * copies) with how many of its Deck List's copies it holds ("41 of 60 cards in this Deck"), its cost to complete and one Target
- * Format Pill. Each tile reads its result and its cost on its own (the Deck's format-checks and cost routes), two
- * tiles at a time. Below, **Published Decks** lists every publication, those whose Deck was
+ * copies) with how many of its Deck List's copies it holds ("41 of 60 cards in this Deck"), its cost to complete and
+ * one Target Format Pill; an empty Deck says only "Empty: plan a list" beside its Pill. Each tile reads its result and
+ * its cost on its own (the Deck's format-checks and cost routes), two tiles at a time. Below, **Published Decks** lists every publication, those whose Deck was
  * deleted included, with Make Listed or Unlisted and Revoke. New Deck names a Deck in a dialog; Import a list, beside
  * it, opens /decks/import (#212). Both buttons render into the Decks page's switch row (`actions`); the dialog and its
  * draft stay here. Opening a Deck shows the deck builder at /decks/<id> (#176).
@@ -428,7 +428,7 @@ export function DecksIndexPage({
           </p>
         ) : (
           <nav aria-label="Deck index">
-            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(224px,1fr))] gap-4 p-0 phone:grid-cols-2">
+            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(224px,1fr))] gap-4 p-0 phone:grid-cols-1">
               {decks.map((deck) => (
                 <DeckTile
                   key={deck.id}
@@ -522,13 +522,15 @@ function DeckTile({
   const status =
     result && result !== "unavailable" ? statusOf(result.status) : null;
   const factsId = useId();
+  // An empty Deck says only that: no cost and no progress to show.
+  const empty = deck.deck_list_total === "0";
   return (
     // One 12 px step for the tile's inset and between its parts.
-    <li className="relative grid min-w-0 grid-cols-[64px_minmax(0,1fr)] content-start gap-3 rounded-card border border-border bg-surface p-3 hover:border-control-outline phone:flex phone:flex-col">
+    <li className="relative grid min-w-0 grid-cols-[64px_minmax(0,1fr)] content-start gap-3 rounded-card border border-border bg-surface p-3 hover:border-control-outline">
       <CopyArt
         name={cover?.name ?? ""}
         imageUrl={cover?.image_url ?? null}
-        className="row-span-2 self-start phone:self-stretch"
+        className="row-span-2 self-start phone:row-span-3"
       />
       <a
         href={`/decks/${encodeURIComponent(deck.id)}`}
@@ -551,36 +553,41 @@ function DeckTile({
           aria-hidden="true"
           className="flex flex-wrap gap-x-2 gap-y-0.5 text-meta tabular-nums text-text-muted"
         >
-          <span>
-            {deck.deck_list_total === "0"
-              ? "Empty: plan a list"
-              : `${deck.in_deck} of ${deck.deck_list_total} cards in this Deck`}
-          </span>
-          <span>
-            {facts.toComplete === undefined
-              ? "Checking prices…"
-              : figureText(
-                  facts.toComplete === "unavailable"
-                    ? undefined
-                    : facts.toComplete,
-                  "to complete"
-                )}
-          </span>
+          {empty ? (
+            <span>Empty: plan a list</span>
+          ) : (
+            <>
+              <span>{`${deck.in_deck} of ${deck.deck_list_total} cards in this Deck`}</span>
+              <span>
+                {facts.toComplete === undefined
+                  ? "Checking prices…"
+                  : figureText(
+                      facts.toComplete === "unavailable"
+                        ? undefined
+                        : facts.toComplete,
+                      "to complete"
+                    )}
+              </span>
+            </>
+          )}
         </span>
       </a>
-      <span
-        aria-hidden="true"
-        className="col-start-2 h-1 overflow-hidden rounded-round bg-border"
-      >
+      {!empty && (
         <span
-          className="block h-full bg-accent"
-          style={{
-            width: `${Math.min(100, (Number(deck.in_deck) / Math.max(1, Number(deck.deck_list_total))) * 100)}%`,
-          }}
-        />
-      </span>
-      {/* The Pill spans the tile under the cover, so a result reads on one line; a longer one wraps rather than clip. */}
-      <span className="col-span-2 flex min-w-0 [&>span]:h-auto [&>span]:min-h-6 [&>span]:whitespace-normal [&>span>span]:overflow-visible [&>span>span]:whitespace-normal [&>span>span]:text-clip">
+          aria-hidden="true"
+          className="col-start-2 h-1 overflow-hidden rounded-round bg-border"
+        >
+          <span
+            className="block h-full bg-accent"
+            style={{
+              width: `${Math.min(100, (Number(deck.in_deck) / Number(deck.deck_list_total)) * 100)}%`,
+            }}
+          />
+        </span>
+      )}
+      {/* The Pill spans the tile under the cover, so a result reads on one line; a longer one wraps rather than clip. A
+          phone's full-width tile has room for it beside the cover, which keeps the tile short. */}
+      <span className="col-span-2 flex min-w-0 [&>span]:h-auto [&>span]:min-h-6 [&>span]:whitespace-normal [&>span>span]:overflow-visible [&>span>span]:whitespace-normal [&>span>span]:text-clip phone:col-span-1 phone:col-start-2">
         <Pill tone={status?.tone === "ok" ? "ok" : "neutral"}>
           {status ? (
             <>

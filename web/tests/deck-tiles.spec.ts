@@ -135,6 +135,8 @@ test.describe("on a desktop", () => {
     );
     await expect(tileA).not.toContainText("Nothing to get");
     await expect(empty).toContainText("Empty: plan a list");
+    // An empty Deck has no cost to complete to show.
+    await expect(empty).not.toContainText("to complete");
     await expect(empty.locator("img")).toHaveCount(0);
 
     // The three tiles share one row.
@@ -279,7 +281,7 @@ test.describe("on a phone", () => {
     hasTouch: true,
   });
 
-  test("On a phone the tiles sit two to a row with a 16 px gutter and no sideways scroll", async ({
+  test("On a phone each tile spans the row, one under another with a 16 px gap and no sideways scroll", async ({
     page,
   }) => {
     promoteLegalCatalog();
@@ -312,12 +314,14 @@ test.describe("on a phone", () => {
           [0, 1, 2].map((n) => tiles.nth(n).boundingBox())
         );
         return {
-          sameRow: Math.round(a!.y) === Math.round(b!.y),
-          gutter: Math.round(b!.x - (a!.x + a!.width)),
-          wrapped: c!.y >= a!.y + a!.height,
+          width: Math.round(a!.width),
+          sameColumn: [b, c].every(
+            (box) => Math.round(box!.x) === Math.round(a!.x)
+          ),
+          gap: Math.round(b!.y - (a!.y + a!.height)),
         };
       })
-      .toEqual({ sameRow: true, gutter: 16, wrapped: true });
+      .toEqual({ width: 375 - 32, sameColumn: true, gap: 16 });
 
     const mine = tile(page, built.deckName);
     await expect(mine).toContainText("0 of 60 cards in this Deck");
@@ -436,11 +440,7 @@ for (const count of [1, 6, 22]) {
             };
           })
         )
-        .toMatchObject(
-          width > 760
-            ? { artWidth: 64, horizontal: true }
-            : { horizontal: false }
-        );
+        .toEqual({ artWidth: 64, horizontal: true });
     }
   });
 }

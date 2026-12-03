@@ -51,6 +51,15 @@ async function createDeck(page: Page, name: string) {
   expect(response.status()).toBe(201);
   return (await response.json()).location.id as string;
 }
+/** Lists one copy in the Deck, so its tile shows the cost to complete: an empty Deck's tile shows none. */
+async function listOne(page: Page, id: string, edition: string) {
+  const detail = await api(page, "GET", `/api/decks/${id}`);
+  await api(page, "POST", `/api/decks/${id}/deck-list/changes`, {
+    revision: detail.deck_list.revision,
+    changes: [{ edition_id: edition, quantity: "1" }],
+    idempotency_key: randomUUID(),
+  });
+}
 async function warmed(page: Page) {
   // Settings comes after every collector tab in the warm queue.
   await expect(
@@ -84,6 +93,7 @@ test("idle sign-in warms populated roots and their first opens never show loadin
   await befriend(page, lender.page);
   const deckName = `Warm Deck ${randomUUID()}`;
   const deckId = await createDeck(page, deckName);
+  await listOne(page, deckId, ids["PAL 185"]);
   const warmLoan = await api(page, "POST", "/api/loans", {
     lender_id: lender.userId,
     lines: [{ edition_id: ids["PAL 185"], quantity: "1" }],
@@ -205,7 +215,7 @@ test("idle sign-in warms populated roots and their first opens never show loadin
         content.getByRole("link", { name: deckName, exact: true })
       ).toBeVisible({ timeout: 0 });
       await expect(
-        content.getByText("$0.00 to complete", { exact: true })
+        content.getByText("To complete: no prices yet", { exact: true })
       ).toBeVisible({ timeout: 0 });
       expect(costs).toBe(1);
     } else if (label === "Loans")
@@ -730,6 +740,7 @@ for (const mode of ["failed", "held"] as const) {
     await signInAsOwner(page);
     const name = `Retry cost ${randomUUID()}`;
     const id = await createDeck(page, name);
+    await listOne(page, id, pricedEdition());
     const address = page.url();
     await page.goto("about:blank");
     let count = 0;
@@ -764,7 +775,7 @@ for (const mode of ["failed", "held"] as const) {
         release();
       }
       await expect(
-        main(page).getByText("$0.00 to complete", { exact: true })
+        main(page).getByText("$0.25 to complete (1/1 priced)", { exact: true })
       ).toBeVisible();
       expect(count).toBe(mode === "failed" ? 2 : 1);
     } finally {
@@ -782,12 +793,7 @@ test("costs refresh after API inventory removal and a counting-settings change, 
   await signInAsOwner(page);
   const name = `Fresh cost ${randomUUID()}`;
   const id = await createDeck(page, name);
-  const detail = await api(page, "GET", `/api/decks/${id}`);
-  await api(page, "POST", `/api/decks/${id}/deck-list/changes`, {
-    revision: detail.deck_list.revision,
-    changes: [{ edition_id: edition, quantity: "1" }],
-    idempotency_key: randomUUID(),
-  });
+  await listOne(page, id, edition);
   const leaf = await unsorted(page);
   await hold(page, leaf, edition, 1);
   const address = page.url();
@@ -1135,6 +1141,7 @@ test("a timed-out format request still permits the tile's healthy cost read", as
   await signInAsOwner(page);
   const name = `Independent cost ${randomUUID()}`;
   const id = await createDeck(page, name);
+  await listOne(page, id, pricedEdition());
   const address = page.url();
   await page.goto("about:blank");
   let release!: () => void;
@@ -1154,12 +1161,14 @@ test("a timed-out format request still permits the tile's healthy cost read", as
     await page.goto(address);
     await warmed(page);
     await expect(
-      page.locator("[hidden]").getByText("$0.00 to complete", { exact: true })
+      page
+        .locator("[hidden]")
+        .getByText("$0.25 to complete (1/1 priced)", { exact: true })
     ).toHaveCount(1, { timeout: 7000 });
     expect(costReads).toBe(1);
     await tabs(page).getByRole("link", { name: "Decks", exact: true }).click();
     await expect(
-      main(page).getByText("$0.00 to complete", { exact: true })
+      main(page).getByText("$0.25 to complete (1/1 priced)", { exact: true })
     ).toBeVisible({ timeout: 0 });
     expect(costReads).toBe(1);
   } finally {
@@ -1173,11 +1182,16 @@ test("slow but healthy tile reads all finish, since waiting for a worker does no
 }) => {
   await startAsNewOwner(collectors.pool);
   await signInAsOwner(page);
-  await Promise.all([
-    createDeck(page, `Slow tile A ${randomUUID()}`),
-    createDeck(page, `Slow tile B ${randomUUID()}`),
-    createDeck(page, `Slow tile C ${randomUUID()}`),
-  ]);
+  const edition = pricedEdition();
+  await Promise.all(
+    ["A", "B", "C"].map(async (tile) =>
+      listOne(
+        page,
+        await createDeck(page, `Slow tile ${tile} ${randomUUID()}`),
+        edition
+      )
+    )
+  );
   const address = page.url();
   await page.goto("about:blank");
   let costReads = 0;
@@ -1199,7 +1213,9 @@ test("slow but healthy tile reads all finish, since waiting for a worker does no
   await page.goto(address);
   await warmed(page);
   await expect(
-    page.locator("[hidden]").getByText("$0.00 to complete", { exact: true })
+    page
+      .locator("[hidden]")
+      .getByText("$0.25 to complete (1/1 priced)", { exact: true })
   ).toHaveCount(3, { timeout: 20000 });
   await expect(
     page.locator("[hidden]").getByText(/Result unavailable/)
@@ -1207,10 +1223,10 @@ test("slow but healthy tile reads all finish, since waiting for a worker does no
   expect(costReads).toBe(3);
   await tabs(page).getByRole("link", { name: "Decks", exact: true }).click();
   await expect(
-    main(page).getByText("$0.00 to complete", { exact: true })
+    main(page).getByText("$0.25 to complete (1/1 priced)", { exact: true })
   ).toHaveCount(3, { timeout: 0 });
   for (const cost of await main(page)
-    .getByText("$0.00 to complete", { exact: true })
+    .getByText("$0.25 to complete (1/1 priced)", { exact: true })
     .all())
     await expect(cost).toBeVisible({ timeout: 0 });
   expect(costReads).toBe(3);
