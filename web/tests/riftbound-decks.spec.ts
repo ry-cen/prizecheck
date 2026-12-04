@@ -1326,4 +1326,59 @@ for (const width of [1280, 375]) {
     await expect(page.getByText("Saving changes…")).toHaveCount(0);
     await expect(page.getByText(/Deck List changed:|Saved/)).toHaveCount(0);
   });
+  test(`hover −/+ on a Deck List line and Deck List Undo at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${entry}#riftbound:section=decks&deck=deck-1`);
+    const line = page.getByRole("button", {
+      name: "Edit Ember Scout Standard",
+      exact: true,
+    });
+    await expect(line).toContainText("2 on Deck List");
+    const addOne = page.getByRole("button", {
+      name: "Add one Ember Scout Standard",
+      exact: true,
+    });
+    const main = page.getByRole("main");
+    if (width === 375) {
+      await expect(addOne).toBeHidden();
+      await line.click();
+      const sheet = page.getByRole("dialog", {
+        name: "Ember Scout",
+        exact: true,
+      });
+      await sheet
+        .getByRole("button", { name: "Increase quantity", exact: true })
+        .click();
+      await expect(sheet.getByText("Added 1 Ember Scout.")).toBeVisible();
+      const undo = sheet.getByRole("button", { name: "Undo", exact: true });
+      await expectTouchTarget(undo);
+      await undo.click();
+      await expect(page.locator(":focus")).toHaveText(
+        "Undone: Added 1 Ember Scout."
+      );
+      await expect(
+        sheet.getByText("2 on Deck List", { exact: true })
+      ).toBeVisible();
+    } else {
+      await line.hover();
+      await addOne.click();
+      await addOne.click();
+      await expect(line).toContainText("4 on Deck List");
+      await expect(page.getByRole("status")).toHaveCount(0);
+      const said = main.getByText(/^Added \d Ember Scout\.$/);
+      await expect(said).toBeVisible();
+      // Each saved batch has its own Undo, which takes back only that batch.
+      const batch = Number((await said.textContent())!.match(/\d/)![0]);
+      await main.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect(line).toContainText(`${4 - batch} on Deck List`);
+      await expect(page.locator(":focus")).toHaveText(
+        `Undone: Added ${batch} Ember Scout.`
+      );
+      await expect(
+        main.getByRole("button", { name: "Undo", exact: true })
+      ).toHaveCount(0);
+    }
+  });
 }

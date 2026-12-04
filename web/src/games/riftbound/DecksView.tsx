@@ -1,7 +1,14 @@
 import { Segmented, segmentId } from "../../ui/Segmented";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Minus, Plus } from "lucide-react";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { TextField } from "../../ui/TextField";
 import { Dialog } from "../../ui/Dialog";
 import { ROOT, ART } from "../../ui/CopyTile";
@@ -11,6 +18,7 @@ import {
   DeckError,
   deckKey,
   type DeckDetail,
+  type DeckLine,
   type DeckReader,
   type DeckWriter,
 } from "./decks";
@@ -301,6 +309,10 @@ function Editor({
     (n, l) => n + edits.quantity(l.edition.id),
     0
   );
+  const feedbackLine = useRef<HTMLDivElement>(null);
+  const stepped = useFocusWhenPressedLeaves(
+    () => feedbackLine.current?.querySelector("button") ?? heading.current
+  );
   return (
     <>
       <div className="my-4 flex flex-wrap items-center justify-between gap-3">
@@ -344,9 +356,10 @@ function Editor({
           )}
         </div>
       )}
-      {edits.busy && !edits.error && !line && (
+      {edits.savingEdits && !edits.error && !line && (
         <p role="status">Saving changes…</p>
       )}
+      {!line && <FeedbackLine edits={edits} box={feedbackLine} />}
       {tab === "library" ? (
         <section
           role="tabpanel"
@@ -430,7 +443,7 @@ function Editor({
           ) : (
             <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))] gap-3 p-0">
               {detail.lines.map((l) => (
-                <li key={l.edition.id}>
+                <li key={l.edition.id} className="group/line relative">
                   <button
                     aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
                     className={`${ROOT} w-full cursor-pointer text-left text-text`}
@@ -454,6 +467,13 @@ function Editor({
                       </span>
                     </span>
                   </button>
+                  <LineSteps
+                    line={l}
+                    onStep={(delta, control) => {
+                      stepped.current = control;
+                      edits.adjust(l.edition.id, delta);
+                    }}
+                  />
                 </li>
               ))}
             </ul>
@@ -484,7 +504,10 @@ function Editor({
               )}
             </div>
           )}
-          {edits.busy && !edits.error && <p role="status">Saving changes…</p>}
+          {edits.savingEdits && !edits.error && (
+            <p role="status">Saving changes…</p>
+          )}
+          <FeedbackLine edits={edits} sinceOpened />
           <strong>{edits.quantity(line.edition.id)} on the Deck List</strong>
           <p>{line.inDeck} in this Deck</p>
           <p>{line.elsewhere} owned elsewhere</p>
@@ -567,6 +590,81 @@ function Editor({
         />
       )}
     </>
+  );
+}
+/** Moves focus to `next()` once the control last pressed (set `.current` to it) has left the page with the focus. */
+function useFocusWhenPressedLeaves(next: () => HTMLElement | null) {
+  const pressed = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const control = pressed.current;
+    if (!control || control.isConnected) return;
+    pressed.current = null;
+    if (document.activeElement === document.body) next()?.focus();
+  });
+  return pressed;
+}
+function LineSteps({
+  line,
+  onStep,
+}: {
+  line: DeckLine;
+  onStep: (delta: number, control: HTMLElement) => void;
+}) {
+  return (
+    <span className="pointer-events-none absolute left-1 top-1 z-1 flex gap-1 rounded-control bg-surface-raised p-1 opacity-0 group-hover/line:pointer-events-auto group-hover/line:opacity-100 group-focus-within/line:pointer-events-auto group-focus-within/line:opacity-100 phone:hidden [@media(hover:none)]:hidden">
+      {([-1, 1] as const).map((delta) => (
+        <button
+          key={delta}
+          type="button"
+          aria-label={`${delta < 0 ? "Remove" : "Add"} one ${line.edition.name} ${line.edition.finish}`}
+          className="m-0 inline-flex size-quick cursor-pointer items-center justify-center rounded-control border border-border-strong bg-surface-raised p-0 text-text hover:border-control-outline hover:bg-surface-selected"
+          onClick={(event) => onStep(delta, event.currentTarget)}
+        >
+          <Icon icon={delta < 0 ? Minus : Plus} />
+        </button>
+      ))}
+    </span>
+  );
+}
+function FeedbackLine({
+  edits,
+  box,
+  sinceOpened,
+}: {
+  edits: DeckEdits;
+  box?: React.RefObject<HTMLDivElement | null>;
+  sinceOpened?: boolean;
+}) {
+  const [since] = useState(() => (sinceOpened && edits.feedback?.id) || 0);
+  const feedback = edits.feedback;
+  const shown =
+    !edits.error && !edits.savingEdits && feedback && feedback.id > since
+      ? feedback
+      : null;
+  const words = useRef<HTMLParagraphElement>(null);
+  const pressed = useFocusWhenPressedLeaves(() => shown && words.current);
+  return (
+    <div
+      ref={box}
+      className={shown ? "mb-4 flex flex-wrap items-center gap-2" : undefined}
+    >
+      {/* React leaves identical text untouched, so a screen reader would not repeat it: the keyed span remounts. */}
+      <p ref={words} tabIndex={-1} aria-live="polite" className="m-0">
+        {shown && <span key={shown.id}>{shown.message}</span>}
+      </p>
+      {shown?.undo && (
+        <Button
+          variant="quiet"
+          aria-disabled={edits.undoBusy || undefined}
+          onClick={(event) => {
+            pressed.current = event.currentTarget;
+            edits.undo();
+          }}
+        >
+          Undo
+        </Button>
+      )}
+    </div>
   );
 }
 /** Refusals the server returns without applying anything. Any other failure leaves the outcome unknown. */

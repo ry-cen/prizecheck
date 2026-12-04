@@ -969,3 +969,175 @@ describe("a Deck deleted elsewhere", () => {
     edits.dispose();
   });
 });
+describe("Deck List Undo", () => {
+  const idle = (edits: DeckEdits) =>
+    vi.waitFor(() => expect(edits.busy).toBe(false));
+  async function opened() {
+    const api = deckFixture("a");
+    const initial = (await api.deck("deck-1", signal))!;
+    const line = initial.lines[0];
+    const change = vi.fn(api.changeDeckList);
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+    edits.reload = (s) => api.deck("deck-1", s);
+    return { api, initial, line, id: line.edition.id, change, edits };
+  }
+  it("undoes the last saved change at the revision it answered, then offers nothing", async () => {
+    const { api, line, id, change, edits } = await opened();
+    edits.adjust(id, 1);
+    await idle(edits);
+    expect(edits.feedback?.message).toBe(`Added 1 ${line.edition.name}.`);
+    const answered = edits.detail.listRevision;
+    edits.undo();
+    await idle(edits);
+    expect(change).toHaveBeenLastCalledWith(
+      {
+        deckId: "deck-1",
+        listRevision: answered,
+        changes: [{ editionId: id, quantity: line.quantity }],
+      },
+      expect.anything()
+    );
+    expect(edits.quantity(id)).toBe(line.quantity);
+    expect(
+      (await api.deck("deck-1", signal))!.lines.find((l) => l.edition.id === id)
+        ?.quantity
+    ).toBe(line.quantity);
+    expect(edits.feedback).toMatchObject({
+      message: `Undone: Added 1 ${line.edition.name}.`,
+      undo: null,
+    });
+    edits.undo();
+    await idle(edits);
+    expect(change).toHaveBeenCalledTimes(2);
+    edits.dispose();
+  });
+  it("offers one Undo per saved batch, so a burst coalesced behind a save undoes only its own batch", async () => {
+    const { line, id, change, edits } = await opened();
+    edits.adjust(id, 1);
+    edits.adjust(id, 1);
+    edits.adjust(id, 1);
+    await idle(edits);
+    expect(change).toHaveBeenCalledTimes(2);
+    expect(edits.quantity(id)).toBe(line.quantity + 3);
+    expect(edits.feedback?.message).toBe(`Added 2 ${line.edition.name}.`);
+    edits.undo();
+    await idle(edits);
+    expect(edits.quantity(id)).toBe(line.quantity + 1);
+    expect(edits.feedback?.undo).toBeNull();
+    edits.dispose();
+  });
+  it("words a batch across several lines and restores every one of them", async () => {
+    const { initial, change, edits } = await opened();
+    const [a, b] = initial.lines;
+    edits.adjust(a.edition.id, 1);
+    edits.adjust(b.edition.id, -1);
+    edits.adjust(a.edition.id, 1);
+    await idle(edits);
+    expect(change).toHaveBeenCalledTimes(2);
+    expect(edits.feedback?.message).toBe(
+      "Deck List changed: added 1 copy, removed 1 copy."
+    );
+    edits.undo();
+    await idle(edits);
+    expect(edits.quantity(a.edition.id)).toBe(a.quantity + 1);
+    expect(edits.quantity(b.edition.id)).toBe(b.quantity);
+    edits.dispose();
+  });
+  it("refuses an Undo once the Deck List changed elsewhere, and shows the Deck List as it is now", async () => {
+    const { api, line, id, edits } = await opened();
+    edits.adjust(id, 1);
+    await idle(edits);
+    await api.changeDeckList(
+      {
+        deckId: "deck-1",
+        listRevision: edits.detail.listRevision,
+        changes: [{ editionId: id, quantity: 9 }],
+      },
+      options()
+    );
+    edits.undo();
+    await idle(edits);
+    expect(edits.feedback).toMatchObject({
+      message: "Can't undo: this deck changed.",
+      undo: null,
+    });
+    expect(edits.quantity(id)).toBe(9);
+    expect(line.quantity).not.toBe(9);
+    edits.dispose();
+  });
+  it("keeps the Undo and its key after a lost answer, so pressing it again applies it once, with exact totals", async () => {
+    const big = Number.MAX_SAFE_INTEGER;
+    const detail: DeckDetail = {
+      ...(await deckFixture("a").deck("deck-1", signal))!,
+      listRevision: 5,
+    };
+    const id = detail.lines[0].edition.id;
+    detail.lines = [{ ...detail.lines[0], quantity: big - 1 }];
+    const change = vi
+      .fn<DeckWriter["changeDeckList"]>()
+      .mockImplementationOnce(async (input) => ({
+        ...detail,
+        listRevision: 6,
+        lines: [{ ...detail.lines[0], quantity: input.changes[0].quantity }],
+      }))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue({ ...detail, listRevision: 7 });
+    const edits = new DeckEdits(detail, { changeDeckList: change }, () => {});
+    edits.adjust(id, 1);
+    await idle(edits);
+    expect(change.mock.calls[0][0].changes).toEqual([
+      { editionId: id, quantity: big },
+    ]);
+    edits.undo();
+    await idle(edits);
+    expect(edits.feedback?.message).toBe(
+      "Undo may not have finished. Try again to check safely."
+    );
+    expect(edits.feedback?.undo).not.toBeNull();
+    edits.undo();
+    await idle(edits);
+    expect(change.mock.calls[2]).toEqual(change.mock.calls[1]);
+    expect(change.mock.calls[1][0]).toEqual({
+      deckId: detail.location.id,
+      listRevision: 6,
+      changes: [{ editionId: id, quantity: big - 1 }],
+    });
+    expect(edits.quantity(id)).toBe(big - 1);
+    expect(edits.feedback?.undo).toBeNull();
+    edits.dispose();
+  });
+  it("offers only the latest change's Undo: a new edit or a failed save leaves no earlier one", async () => {
+    const { line, id, change, edits } = await opened();
+    edits.adjust(id, 1);
+    await idle(edits);
+    expect(edits.feedback?.undo).not.toBeNull();
+    change.mockRejectedValueOnce(new Error("offline"));
+    edits.adjust(id, 1);
+    expect(edits.feedback).toBeNull();
+    await vi.waitFor(() => expect(edits.canRetry).toBe(true));
+    expect(edits.feedback).toBeNull();
+    edits.undo();
+    await Promise.resolve();
+    expect(change).toHaveBeenCalledTimes(2);
+    edits.retry();
+    await idle(edits);
+    expect(edits.feedback?.undo?.input.changes).toEqual([
+      { editionId: id, quantity: line.quantity + 1 },
+    ]);
+    edits.dispose();
+  });
+  it("offers no Undo once the Deck was deleted elsewhere", async () => {
+    const { id, change, edits } = await opened();
+    edits.adjust(id, 1);
+    await idle(edits);
+    change.mockRejectedValueOnce(new DeckError("DECK_NOT_FOUND"));
+    edits.undo();
+    await idle(edits);
+    expect(edits.gone).toBe(true);
+    expect(edits.feedback).toBeNull();
+    expect(edits.error).toBe(
+      "This Deck isn't available any more, so your last changes weren't saved."
+    );
+    edits.dispose();
+  });
+});

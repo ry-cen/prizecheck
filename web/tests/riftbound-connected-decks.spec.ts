@@ -500,5 +500,140 @@ for (const width of [1280, 390]) {
       await expect(sheet.getByRole("button", { name: "Retry" })).toHaveCount(0);
       expect(await listed()).toEqual({ [sprite()]: "7", [knight()]: "1" });
     });
+
+    test(`hover −/+ and Deck List Undo restore counts, refuse a stale Undo and leave inventory Undo working at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page);
+      const deckId = await page.evaluate(async () => {
+        const response = await fetch("/api/riftbound/decks", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: "Undo deck",
+            idempotency_key: crypto.randomUUID(),
+          }),
+        });
+        return (await response.json()).location.id as string;
+      });
+      await changeElsewhere(page, deckId, [
+        { edition_id: sprite(), quantity: "1" },
+        { edition_id: knight(), quantity: "1" },
+      ]);
+      // An inventory change first: its Undo stays on the toast while the Deck List is edited and undone.
+      await add(page, SPRITE, 3);
+      await toSection(page, "Decks");
+      await deckTile(page, "Undo deck 2 cards in this Deck").click();
+      const main = page.getByRole("main");
+      const undo = main.getByRole("button", { name: "Undo", exact: true });
+      const spriteLine = page.getByRole("button", {
+        name: "Edit Alpha Sprite Normal",
+        exact: true,
+      });
+      const knightLine = page.getByRole("button", {
+        name: "Edit Synthetic Knight Unspecified Variant",
+        exact: true,
+      });
+      const addOne = (card: string) =>
+        page.getByRole("button", { name: `Add one ${card}`, exact: true });
+      const sheetFor = (name: string) =>
+        page.getByRole("dialog", { name, exact: true });
+
+      if (phone(page)) {
+        // No hover on a phone: the pair is hidden and the copy sheet's −1/+1 change the count, with Undo beside them.
+        await expect(addOne("Alpha Sprite Normal")).toBeHidden();
+        await spriteLine.click();
+        const sheet = sheetFor("Alpha Sprite");
+        await sheet
+          .getByRole("button", { name: "Increase quantity", exact: true })
+          .click();
+        await expect(sheet.getByText("Added 1 Alpha Sprite.")).toBeVisible();
+        expect(await listed()).toEqual({ [sprite()]: "2", [knight()]: "1" });
+        await sheet.getByRole("button", { name: "Undo", exact: true }).click();
+        await expect(
+          sheet.getByText("Undone: Added 1 Alpha Sprite.")
+        ).toBeVisible();
+        await expect(
+          sheet.getByText("1 on Deck List", { exact: true })
+        ).toBeVisible();
+        await page.keyboard.press("Escape");
+      } else {
+        // The pair shows over the line on hover; − below one takes the line off, and Undo brings it back.
+        // The pointer is still where the Deck's tile was: move it off the lines first.
+        await page.mouse.move(0, 0);
+        const pair = addOne("Alpha Sprite Normal").locator("..");
+        await expect(pair).toHaveCSS("opacity", "0");
+        await spriteLine.hover();
+        await expect(pair).toHaveCSS("opacity", "1");
+        await addOne("Alpha Sprite Normal").click();
+        await expect(main.getByText("Added 1 Alpha Sprite.")).toBeVisible();
+        await expect(spriteLine).toContainText("2 on Deck List");
+        expect(await listed()).toEqual({ [sprite()]: "2", [knight()]: "1" });
+        await knightLine.hover();
+        await page
+          .getByRole("button", {
+            name: "Remove one Synthetic Knight Unspecified Variant",
+            exact: true,
+          })
+          .click();
+        await expect(knightLine).toHaveCount(0);
+        await expect(undo).toBeFocused();
+        expect(await listed()).toEqual({ [sprite()]: "2" });
+        await page.keyboard.press("Enter");
+        await expect(
+          main.getByText("Undone: Removed 1 Synthetic Knight.")
+        ).toBeVisible();
+        await expect(knightLine).toContainText("1 on Deck List");
+        await expect(spriteLine).toContainText("2 on Deck List");
+        expect(await listed()).toEqual({ [sprite()]: "2", [knight()]: "1" });
+        // Only the latest change's Undo is offered: the Alpha Sprite change before it has none.
+        await expect(undo).toHaveCount(0);
+        await spriteLine.hover();
+        await page
+          .getByRole("button", {
+            name: "Remove one Alpha Sprite Normal",
+            exact: true,
+          })
+          .click();
+        await expect(main.getByText("Removed 1 Alpha Sprite.")).toBeVisible();
+        await undo.click();
+        await expect(
+          main.getByText("Undone: Removed 1 Alpha Sprite.")
+        ).toBeVisible();
+        await expect(spriteLine).toContainText("2 on Deck List");
+      }
+
+      // A change elsewhere after the collector's change: its Undo is refused and the Deck List shows the other count.
+      await knightLine.click();
+      const knightSheet = sheetFor("Synthetic Knight");
+      await knightSheet
+        .getByRole("button", { name: "Increase quantity", exact: true })
+        .click();
+      await expect(
+        knightSheet.getByText("Added 1 Synthetic Knight.")
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await changeElsewhere(page, deckId, [
+        { edition_id: knight(), quantity: "4" },
+      ]);
+      await undo.click();
+      await expect(
+        main.getByText("Can't undo: this deck changed.")
+      ).toBeVisible();
+      await expect(undo).toHaveCount(0);
+      await expect(knightLine).toContainText("4 on Deck List");
+      expect((await listed())[knight()]).toBe("4");
+
+      // The inventory's Undo was neither replaced nor used up by the Deck List's: it still takes the copies back out.
+      await expect(notifications(page)).toContainText(
+        "Added 3 copies to Unsorted"
+      );
+      await notifications(page)
+        .getByRole("button", { name: "Undo", exact: true })
+        .click();
+      await expect(notifications(page)).toContainText("Undone");
+      expect(await held()).toEqual([]);
+    });
   });
 }

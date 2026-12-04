@@ -1,6 +1,54 @@
-import { DeckError, type DeckDetail, type DeckWriter } from "./decks";
+import {
+  DeckError,
+  type DeckChange,
+  type DeckDetail,
+  type DeckListState,
+  type DeckWriter,
+} from "./decks";
 const deleted = (e: unknown) =>
   e instanceof DeckError && e.code === "DECK_NOT_FOUND";
+export type DeckListUndo = {
+  input: DeckChange;
+  idempotencyKey: string;
+  message: string;
+};
+export type DeckListFeedback = {
+  id: number;
+  message: string;
+  undo: DeckListUndo | null;
+};
+const copies = (n: number) => `${n} ${n === 1 ? "copy" : "copies"}`;
+function undoFor(
+  input: DeckChange,
+  before: DeckDetail,
+  after: DeckListState
+): DeckListUndo | null {
+  let added = 0,
+    removed = 0;
+  const changes: DeckChange["changes"] = [];
+  for (const change of input.changes) {
+    const was =
+      before.lines.find((l) => l.edition.id === change.editionId)?.quantity ??
+      0;
+    if (was === change.quantity) continue;
+    changes.push({ editionId: change.editionId, quantity: was });
+    if (change.quantity > was) added += change.quantity - was;
+    else removed += was - change.quantity;
+  }
+  if (!changes.length) return null;
+  const one = changes.length === 1 && changes[0].editionId;
+  const name =
+    one &&
+    [...after.lines, ...before.lines].find((l) => l.edition.id === one)?.edition
+      .name;
+  return {
+    input: { deckId: input.deckId, listRevision: after.listRevision, changes },
+    idempotencyKey: crypto.randomUUID(),
+    message: one
+      ? `${added ? `Added ${added}` : `Removed ${removed}`} ${name || "this card"}.`
+      : `Deck List changed: ${[added && `added ${copies(added)}`, removed && `removed ${copies(removed)}`].filter(Boolean).join(", ")}.`,
+  };
+}
 /** A single Deck's write queue. Pending totals are absolute; clicks during a request accumulate against the visible total. */
 export class DeckEdits {
   private phase: "open" | "gone" | "disposed" = "open";
@@ -13,11 +61,18 @@ export class DeckEdits {
   private controller = new AbortController();
   private totals = new Map<string, number>();
   private attempt?: {
-    input: Parameters<DeckWriter["changeDeckList"]>[0];
+    input: DeckChange;
     key: string;
+    before: DeckDetail;
   };
   private running = false;
+  private undoing = false;
   error = "";
+  feedback: DeckListFeedback | null = null;
+  private said = 0;
+  private say(message: string, undo: DeckListUndo | null) {
+    this.feedback = { id: ++this.said, message, undo };
+  }
   private paused = false;
   private needsReload = false;
   private refused = false;
@@ -46,6 +101,7 @@ export class DeckEdits {
   /** The Deck was deleted elsewhere, so nothing queued or added later can be saved. */
   private deckDeleted() {
     this.phase = "gone";
+    this.feedback = null;
     this.totals.clear();
     this.isolate.clear();
     this.attempt = undefined;
@@ -94,6 +150,12 @@ export class DeckEdits {
   get busy() {
     return this.running || this.totals.size > 0;
   }
+  get savingEdits() {
+    return this.totals.size > 0 || (this.running && !this.undoing);
+  }
+  get undoBusy() {
+    return this.undoing;
+  }
   get canRetry() {
     return this.paused && this.totals.size > 0;
   }
@@ -103,6 +165,7 @@ export class DeckEdits {
       this.error = "";
       this.refused = false;
     }
+    this.feedback = null;
     this.totals.set(id, Math.max(0, this.quantity(id) + delta));
     this.changed();
     if (!this.paused) void this.flush();
@@ -113,6 +176,62 @@ export class DeckEdits {
       this.paused = false;
       this.changed();
       void this.flush();
+    }
+  }
+  undo() {
+    const undo = this.feedback?.undo;
+    if (!this.alive || !undo || this.busy || this.paused) return;
+    void this.sendUndo(undo);
+  }
+  private async sendUndo(undo: DeckListUndo) {
+    this.running = this.undoing = true;
+    this.changed();
+    const sayUnlessEdited = (
+      message: string,
+      again: DeckListUndo | null = null
+    ) => {
+      if (!this.totals.size) this.say(message, again);
+    };
+    try {
+      const result = await this.writer.changeDeckList(undo.input, {
+        signal: this.controller.signal,
+        idempotencyKey: undo.idempotencyKey,
+      });
+      if (!this.alive) return;
+      this.installDetail({
+        ...result,
+        location: result.location ?? this.detail.location,
+      });
+      sayUnlessEdited(`Undone: ${undo.message}`);
+    } catch (e) {
+      if (!this.alive) return;
+      if (deleted(e)) return this.deckDeleted();
+      if (!(e instanceof DeckError))
+        return sayUnlessEdited(
+          "Undo may not have finished. Try again to check safely.",
+          undo
+        );
+      const stale = e.code === "STALE_DECK_LIST";
+      sayUnlessEdited(
+        stale
+          ? "Can't undo: this deck changed."
+          : "That Undo is no longer available."
+      );
+      if (!stale) return;
+      try {
+        const fresh = await this.writerRead();
+        if (!this.alive) return;
+        if (!fresh) return this.deckDeleted();
+        if (!this.totals.size) this.installDetail(fresh);
+      } catch (reread) {
+        if (this.alive && deleted(reread)) this.deckDeleted();
+      }
+    } finally {
+      if (this.phase !== "disposed") {
+        this.running = this.undoing = false;
+        this.changed();
+        if (!this.paused) void this.flush();
+      }
     }
   }
   dispose() {
@@ -147,6 +266,7 @@ export class DeckEdits {
           })),
         },
         key: crypto.randomUUID(),
+        before: this.detail,
       };
       const sent = this.attempt;
       const result = await this.writer.changeDeckList(sent.input, {
@@ -158,6 +278,9 @@ export class DeckEdits {
         ...result,
         location: result.location ?? this.detail.location,
       });
+      const undo = undoFor(sent.input, sent.before, result);
+      this.feedback = null;
+      if (undo) this.say(undo.message, undo);
       for (const c of sent.input.changes) {
         if (this.totals.get(c.editionId) === c.quantity)
           this.totals.delete(c.editionId);
@@ -169,6 +292,7 @@ export class DeckEdits {
           "That card can't be added any more. Your other changes were saved.";
     } catch (e) {
       if (!this.alive) return;
+      this.feedback = null;
       if (deleted(e)) this.deckDeleted();
       else if (e instanceof DeckError && e.code === "STALE_DECK_LIST") {
         try {
