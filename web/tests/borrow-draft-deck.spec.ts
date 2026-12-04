@@ -11,6 +11,7 @@ import {
   setLine,
   unsorted,
 } from "./support/loans";
+import { layerEntryGone } from "./support/layers";
 import { signInAsOwner } from "./support/sign-in";
 
 // League journey: Ask on a page about one Deck (the Want List scoped to it) starts the Friend's Borrow Request draft
@@ -39,12 +40,13 @@ async function review(page: Page, friend: string) {
   return composer(page, friend);
 }
 
-/** Closes the composer, keeping the draft. */
+/** Closes the composer, keeping the draft, and waits for its history entry to come down. */
 async function keep(page: Page, friend: string) {
   await composer(page, friend)
     .getByRole("button", { name: "Keep draft" })
     .click();
   await expect(composer(page, friend)).toBeHidden();
+  await layerEntryGone(page);
 }
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -147,6 +149,7 @@ test("Ask on a Deck's Want List starts the draft For that Deck and never changes
   brockDraft = await review(page, "Brock S");
   await brockDraft.getByRole("button", { name: "Discard" }).click();
   await expect(tray(page)).toHaveCount(0);
+  await layerEntryGone(page);
   await page.goto(`${ORIGIN}/decks/want-list`);
   await chip(page, charizardName, "Iono", "Brock S").click();
   brockDraft = await review(page, "Brock S");

@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { Pool } from "pg";
+import { layerEntryGone } from "./support/layers";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 
@@ -175,6 +176,7 @@ test("a newer Deck's to complete and Buy missing follow the counting setting, an
     dialog.getByRole("radio", { name: "Cards you don't own (2)" })
   ).toBeChecked();
   await dialog.getByRole("button", { name: "Close export" }).click();
+  await layerEntryGone(page);
 
   await page.goto(`${ORIGIN}/decks`);
   await expect(indexRow(page, newer)).toContainText(
