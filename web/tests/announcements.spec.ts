@@ -12,6 +12,7 @@ import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 import {
   heard,
+  libraryCounted,
   settle,
   since,
   snapshot,
@@ -203,6 +204,7 @@ test("desktop: the − and + on a Deck card are each announced once", async ({
   await setLine(page, deck, ids["PAL 185"], 3);
   await page.goto(`${ORIGIN}/decks/${deck}`);
   await expect(page.locator("[data-edition-id]").first()).toBeVisible();
+  await libraryCounted(page);
   await watch(page);
   const toast = page.getByRole("region", { name: "Notifications" });
 
@@ -495,7 +497,7 @@ for (const surface of ["phone copy sheet", "desktop Deck card"]) {
       await card.tap();
       scope = page.getByRole("dialog", { name: "Iono", exact: true });
       await expect(scope).toBeVisible();
-    }
+    } else await libraryCounted(page);
     const toast = page.getByRole("region", { name: "Notifications" });
     const tap = (target: ReturnType<Page["locator"]>) =>
       phone ? target.tap() : target.click();

@@ -7,6 +7,7 @@ import { Pool } from "pg";
 import { listCards } from "./support/deck-list";
 import {
   heard,
+  libraryCounted,
   settle,
   since,
   snapshot,
@@ -126,6 +127,7 @@ async function open(page: Page) {
   await expect(control.getByRole("button", { name: /result$/ })).toHaveText(
     /Legal/
   );
+  await libraryCounted(page);
   return control;
 }
 
@@ -162,6 +164,14 @@ test("an edit says its own message, and the format summary only when the Deck's 
   ] as const) {
     const mark = (await heard(page)).length;
     await edit(page, button);
+    // The toast can still show the last edit's same words, so wait until this edit's own message is heard.
+    await expect
+      .poll(
+        async () =>
+          (await since(page, mark)).filter((text) => text.startsWith(saying))
+            .length
+      )
+      .toBe(1);
     await expect(toast).toContainText(saying);
     await expect(result).toHaveText(after);
     await settle(page);
