@@ -4,8 +4,8 @@ import type {
   CollectionImportPick,
   CollectionImportRow,
 } from "../collection_import_generated";
-import { ROW } from "../decks/import/LineResolver";
 import { Button } from "../ui/Button";
+import { CHOICE_ROW as ROW } from "../ui/control";
 import { TextField } from "../ui/TextField";
 import { useDebouncedValue } from "../workspace/useDebouncedValue";
 import { useImportPort } from "./importPort";
