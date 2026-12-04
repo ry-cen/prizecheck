@@ -1,14 +1,12 @@
 import { Fragment, useRef, useState } from "react";
-import {
-  collectionImportLeftOutHref,
-  type CollectionImportLeftOut,
-} from "../collection_import_generated";
+import type { CollectionImportLeftOut } from "../collection_import_generated";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { exampleText, LEFT_OUT_LABELS, rowsText } from "./importText";
 
 type Props = {
-  importId: string;
+  /** Where Download gets every left-out row. */
+  href: string;
   /** The import is a pasted list (#234): Download gives its lines as text. */
   lines: boolean;
   /** The summary's left-out rows, one entry per reason that has any. */
@@ -24,11 +22,10 @@ const LINK =
 /** Collection Import's Left out panel (#231): how many rows were left out for each reason, in plain words, with View
  * (a dialog listing the first few of each, as the file wrote them) and Download (every left-out row in the file's own
  * columns). Nothing shows when nothing was left out. */
-export function ImportLeftOut({ importId, lines, leftOut }: Props) {
+export function ImportLeftOut({ href, lines, leftOut }: Props) {
   const [open, setOpen] = useState(false);
   const view = useRef<HTMLButtonElement>(null);
   if (leftOut.length === 0) return null;
-  const href = collectionImportLeftOutHref(importId);
   return (
     <section aria-labelledby="import-left-out-heading" className={PANEL}>
       <h2

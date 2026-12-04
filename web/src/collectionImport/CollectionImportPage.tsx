@@ -1,97 +1,81 @@
-import { useEffect, useState } from "react";
+import { usePlaces } from "../catalog/usePlaces";
+import { browseEditions } from "../catalog_browse_generated";
 import {
+  changeCollectionImport,
+  collectionImportLeftOutHref,
+  collectionImportSkippedHref,
+  getCollectionImportRows,
   getCurrentCollectionImport,
-  type CollectionImportSummary,
+  saveCollectionImport,
+  startCollectionImport,
+  startCollectionImportPaste,
+  type CollectionImportCard,
 } from "../collection_import_generated";
-import { ImportReview } from "./ImportReview";
-import { ImportUpload, type ImportMode } from "./ImportUpload";
+import { openScanner } from "../shell/openScanner";
+import { variantLabel } from "../ui/variantLabel";
+import { CollectionImport } from "./CollectionImport";
+import { ExportHelp } from "./ExportHelp";
+import type { CollectionImportPort } from "./importPort";
 
-type Props = {
-  /** Cancel: back to Collection. */
-  onCancel: () => void;
-  /** After a save: show the Storage Leaf the cards went to. */
-  onLanded: (locationId: string) => void;
+/** Pokémon's Collection Import: its own routes under /api/pokemon, the Location tree, the catalog's Edition search,
+ * Pokémon's finishes, trackers read by name (How do I export from my tracker?) and the scanner. The start route takes
+ * 5 MiB, the API's MAX_IMPORT_BYTES and the gateway's limit. */
+const POKEMON_IMPORT: CollectionImportPort = {
+  start: startCollectionImport,
+  startPaste: startCollectionImportPaste,
+  current: getCurrentCollectionImport,
+  rows: getCollectionImportRows,
+  change: changeCollectionImport,
+  save: saveCollectionImport,
+  skippedHref: collectionImportSkippedHref,
+  leftOutHref: collectionImportLeftOutHref,
+  usePlaces,
+  search: async (q, signal) => {
+    const page = await browseEditions({ q }, null, signal);
+    const seen = new Set<string>();
+    const cards: CollectionImportCard[] = [];
+    for (const edition of page.editions) {
+      if (seen.has(edition.printing_id)) continue;
+      seen.add(edition.printing_id);
+      cards.push({
+        printing_id: edition.printing_id,
+        name: edition.name,
+        set_name: edition.set_name,
+        collector_number: edition.collector_number,
+      });
+    }
+    return cards;
+  },
+  finishLabel: variantLabel,
+  finishes: [
+    { label: "Normal", descriptor: { type: "normal" } },
+    { label: "Holo", descriptor: { type: "holo" } },
+    { label: "Reverse Holo", descriptor: { type: "reverse" } },
+    { label: "1st Edition", descriptor: { stamp: ["1st-edition"] } },
+    { label: "Cosmos Holo", descriptor: { foil: "cosmos" } },
+    { label: "Poké Ball Pattern", descriptor: { foil: "pokeball" } },
+    { label: "Master Ball Pattern", descriptor: { foil: "masterball" } },
+  ],
+  maxBytes: 5 * 1024 * 1024,
+  text: {
+    fileTooLarge:
+      "This file is larger than 5 MB. Split it into two files and import each one.",
+    listTooLarge:
+      "This list is larger than 5 MB. Split it into two lists and import each one.",
+    unreadableFile:
+      "PrizeCheck can't read this file. Export it again with the steps under How do I export from my tracker?",
+    pasteHelp:
+      "One card per line, like 3 Pikachu SVI 25 or Charizard #4 Base Set. Rows copied from a spreadsheet work too, with their header row.",
+    searchPlaceholder: "Name, or set code and number",
+  },
+  camera: openScanner,
+  ExportHelp,
 };
 
-/** The collector's open import draft, as far as the page knows: still asking, none, or this one. */
-type Unfinished =
-  | { status: "checking" }
-  | { status: "none" }
-  | { status: "open"; summary: CollectionImportSummary };
-
-/**
- * Collection Import (#226) at /collection/import, in Collection's place: upload a file, or paste a list (#234), and
- * choose where its cards go, then review it and add them in one step. The import draft lives on the server for a day after its last change
- * (#233): the page asks for it on opening, so a reload or a return offers Continue import, and a new upload asks
- * before it replaces the open draft.
- */
-export function CollectionImportPage({ onCancel, onLanded }: Props) {
-  const [mode, setMode] = useState<ImportMode>("file");
-  const [file, setFile] = useState<File | null>(null);
-  const [text, setText] = useState("");
-  const [locationId, setLocationId] = useState<string | null>(null);
-  const [unfinished, setUnfinished] = useState<Unfinished>({
-    status: "checking",
-  });
-  const [review, setReview] = useState<{
-    summary: CollectionImportSummary;
-    /** What the review is of: the file's name, "Pasted list", or null for a continued import, whose name the server
-     * doesn't keep. */
-    label: string | null;
-  } | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    // No open draft (404), or no answer: there is nothing to continue, and a new upload replaces whatever there is.
-    getCurrentCollectionImport().then(
-      (summary) => {
-        if (live) setUnfinished({ status: "open", summary });
-      },
-      () => {
-        if (live) setUnfinished({ status: "none" });
-      }
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  function open(summary: CollectionImportSummary, label: string | null) {
-    setLocationId(summary.location_id);
-    setUnfinished({ status: "open", summary });
-    setReview({ summary, label });
-  }
-
-  if (review)
-    return (
-      <ImportReview
-        key={review.summary.id}
-        summary={review.summary}
-        label={review.label}
-        onBack={(latest) => {
-          setUnfinished({ status: "open", summary: latest });
-          setReview(null);
-        }}
-        onLanded={onLanded}
-        onLocation={setLocationId}
-      />
-    );
-  return (
-    <ImportUpload
-      mode={mode}
-      onMode={setMode}
-      file={file}
-      onFile={setFile}
-      text={text}
-      onText={setText}
-      locationId={locationId}
-      onLocation={setLocationId}
-      onCancel={onCancel}
-      onReviewed={(summary, label) => open(summary, label)}
-      unfinished={unfinished.status === "open" ? unfinished.summary : null}
-      checking={unfinished.status === "checking"}
-      onContinue={(summary) => open(summary, null)}
-      onGone={() => setUnfinished({ status: "none" })}
-    />
-  );
+/** Collection Import (#226) at /collection/import, in Collection's place. */
+export function CollectionImportPage(props: {
+  onCancel: () => void;
+  onLanded: (locationId: string) => void;
+}) {
+  return <CollectionImport port={POKEMON_IMPORT} {...props} />;
 }

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  getCollectionImportRows,
-  type CollectionImportRow,
-  type CollectionImportRowFilter,
+import type {
+  CollectionImportRow,
+  CollectionImportRowFilter,
 } from "../collection_import_generated";
+import { useImportPort } from "./importPort";
 
 export type ImportRows = {
   status: "loading" | "ready" | "failed";
@@ -25,6 +25,7 @@ export function useImportRows(
   importId: string,
   filter: CollectionImportRowFilter
 ): ImportRows {
+  const { rows: readRows } = useImportPort();
   const [rows, setRows] = useState<CollectionImportRow[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [status, setStatus] = useState<ImportRows["status"]>("loading");
@@ -47,7 +48,7 @@ export function useImportRows(
     setRows([]);
     setCursor(null);
     setLoadingMore(false);
-    getCollectionImportRows(importId, filter)
+    readRows(importId, filter)
       .then((page) => {
         if (generation.current !== mine) return;
         setRows(page.rows);
@@ -57,13 +58,13 @@ export function useImportRows(
       .catch(() => {
         if (generation.current === mine) setStatus("failed");
       });
-  }, [importId, filter, attempt]);
+  }, [readRows, importId, filter, attempt]);
 
   const loadMore = useCallback(() => {
     if (!cursor || loadingMore) return;
     const mine = generation.current;
     setLoadingMore(true);
-    getCollectionImportRows(importId, filter, cursor)
+    readRows(importId, filter, cursor)
       .then((page) => {
         if (generation.current !== mine) return;
         setRows((previous) => [...previous, ...page.rows]);
@@ -75,7 +76,7 @@ export function useImportRows(
         setStatus("failed");
         setLoadingMore(false);
       });
-  }, [importId, filter, cursor, loadingMore]);
+  }, [readRows, importId, filter, cursor, loadingMore]);
 
   const refresh = useCallback(async () => {
     const mine = ++generation.current;
@@ -85,7 +86,7 @@ export function useImportRows(
       const found: CollectionImportRow[] = [];
       let next: string | null = null;
       do {
-        const page = await getCollectionImportRows(
+        const page = await readRows(
           latest.current.importId,
           latest.current.filter,
           next
@@ -100,7 +101,7 @@ export function useImportRows(
     } catch {
       if (generation.current === mine) setStatus("failed");
     }
-  }, []);
+  }, [readRows]);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   return {
