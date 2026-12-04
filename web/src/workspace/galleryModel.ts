@@ -292,8 +292,8 @@ export function appendedFrom(
     : 0;
 }
 
-export type TileRef = {
-  holding: GalleryHolding;
+export type TileRef<H = GalleryHolding> = {
+  holding: H;
   /** 0-based ordinal within the Holding; the label shows ordinal + 1. */
   ordinal: number;
   /** Display index. */
