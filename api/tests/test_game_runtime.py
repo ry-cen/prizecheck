@@ -126,6 +126,8 @@ def test_core_seam_modules_name_no_entry_globals():
     seam += [API / 'app/location_tree.py', API / 'app/deck_deletion.py', API / 'app/deck_pick_list.py',
              API / 'app/core/decks/index.py', API / 'app/core/decks/store.py', API / 'app/core/decks/routes.py',
              API / 'app/core/decks/want_list.py']
+    seam += [API / 'app/core/imports' / name for name in ('collection_draft.py', 'collection_file.py',
+                                                           'collection_import_routes.py')]
     entry_globals = {'app.db', 'app.identity', 'db', 'identity'}
     for path in seam:
         for node in ast.walk(ast.parse(path.read_text())):

@@ -1051,7 +1051,7 @@
     "/api/collection-imports",
     ["POST"],
     "start_import",
-    "app.games.pokemon.imports.collection_import",
+    "app.core.imports.collection_import_routes",
     "start_import",
     "<class 'app.core.imports.collection_draft.CollectionImportSummary'>"
   ],
@@ -1059,7 +1059,7 @@
     "/api/collection-imports/current",
     ["GET"],
     "current_import",
-    "app.games.pokemon.imports.collection_import",
+    "app.core.imports.collection_import_routes",
     "current_import",
     "<class 'app.core.imports.collection_draft.CollectionImportSummary'>"
   ],
@@ -1067,7 +1067,7 @@
     "/api/collection-imports/{import_id}/rows",
     ["GET"],
     "import_rows",
-    "app.games.pokemon.imports.collection_import",
+    "app.core.imports.collection_import_routes",
     "import_rows",
     "<class 'app.core.imports.collection_draft.CollectionImportRowsPage'>"
   ],
@@ -1075,7 +1075,7 @@
     "/api/collection-imports/{import_id}/changes",
     ["POST"],
     "change_import",
-    "app.games.pokemon.imports.collection_import",
+    "app.core.imports.collection_import_routes",
     "change_import",
     "<class 'app.core.imports.collection_draft.CollectionImportChanges'>"
   ],
@@ -1083,7 +1083,7 @@
     "/api/collection-imports/{import_id}/skipped.csv",
     ["GET"],
     "skipped_rows",
-    "app.games.pokemon.imports.collection_import",
+    "app.core.imports.collection_import_routes",
     "skipped_rows",
     "None"
   ],
@@ -1091,7 +1091,7 @@
     "/api/collection-imports/{import_id}/left-out.csv",
     ["GET"],
     "left_out_rows",
-    "app.games.pokemon.imports.collection_import",
+    "app.core.imports.collection_import_routes",
     "left_out_rows",
     "None"
   ],
@@ -1099,7 +1099,7 @@
     "/api/collection-imports/{import_id}/save",
     ["POST"],
     "save_import",
-    "app.games.pokemon.imports.collection_import",
+    "app.core.imports.collection_import_routes",
     "save_import",
     "<class 'app.core.imports.collection_draft.CollectionImportSaveResult'>"
   ],

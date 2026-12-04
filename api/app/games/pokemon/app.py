@@ -8,7 +8,7 @@ from app.games.pokemon.catalog.catalog_reconciliation import router as catalog_r
 from app.games.pokemon.catalog.catalog_search import router as catalog_search_router
 from app.games.pokemon.catalog.catalog_status import router as catalog_status_router
 from app.games.pokemon.inventory.collection import router as collection_router
-from app.games.pokemon.imports.collection_import import router as collection_import_router
+from app.core.imports.collection_import_routes import router as collection_import_router
 from app.games.pokemon.decks.cost import router as deck_cost_router
 from app.deck_deletion import router as deck_deletion_router
 from app.games.pokemon.formats.deck_format_checks import router as deck_format_checks_router
