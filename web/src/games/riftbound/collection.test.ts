@@ -5,10 +5,13 @@ import { JSDOM } from "jsdom";
 import {
   collectionKey,
   emptyCollectionQuery,
-  expandCopies,
   pageHoldings,
+  pageTiles,
   plural,
+  selectedCopies,
+  type CollectionPage,
 } from "./collection";
+import { addSpans, toggleTile } from "../../workspace/selectionModel";
 import { collectionFixtureReader } from "./local/collectionFixtures";
 import { parseQuantity, quantity } from "./quantity";
 import { editions } from "./local/fixtures";
@@ -18,6 +21,9 @@ import { RiftboundApp } from "./RiftboundApp";
 import { fixtureReader } from "./local/fixtures";
 import { useRead } from "./read";
 const signal = () => new AbortController().signal;
+/** The copy tiles a page shows. */
+const tileCount = (rows: CollectionPage["rows"]) =>
+  pageTiles(rows).reduce((tiles, holding) => tiles + holding.copies, 0);
 async function flush<T>(pending: Promise<T>) {
   await vi.runAllTimersAsync();
   return pending;
@@ -49,8 +55,53 @@ describe("fixture Collection", () => {
     const second = pageHoldings([before, split], 2);
     expect(first[1]).toEqual({ ...split, copies: { first: 0, count: 1 } });
     expect(second[0]).toEqual({ ...split, copies: { first: 1, count: 2 } });
-    expect(expandCopies(first)).toHaveLength(24);
-    expect(expandCopies(second).map((r) => r.copy)).toEqual([1, 2]);
+    expect(tileCount(first)).toBe(24);
+    // Page 2 opens on the split Holding's second copy: its tiles are display indexes 0 and 1.
+    expect(
+      pageTiles(second).map((h) => [h.start, h.copies, h.row.copies.first])
+    ).toEqual([[0, 2, 1]]);
+  });
+  it("turns selected tiles from two Locations into one item per Holding, with exact quantities", () => {
+    const binder = {
+      edition: editions[0],
+      locationId: "binder",
+      quantity: quantity(3),
+      version: 4,
+    };
+    const box = {
+      edition: editions[1],
+      locationId: "box",
+      quantity: parseQuantity("9007199254740993")!,
+      version: 7,
+    };
+    const tiles = pageTiles(pageHoldings([binder, box], 1));
+    expect(tiles.map((h) => [h.start, h.copies])).toEqual([
+      [0, 3],
+      [3, 21],
+    ]);
+    const byKey = new Map(tiles.map((h) => [h.key, h]));
+    // A marquee over the last two Binder copies and the first Box copy, then a toggle of one more Box copy.
+    const selection = toggleTile(
+      addSpans(new Map(), tiles, [[1, 3]]),
+      tiles[1],
+      5
+    );
+    expect(selectedCopies(selection, byKey)).toEqual([
+      {
+        edition: editions[0],
+        editionId: editions[0].id,
+        sourceId: "binder",
+        quantity: "2",
+        expectedVersion: 4,
+      },
+      {
+        edition: editions[1],
+        editionId: editions[1].id,
+        sourceId: "box",
+        quantity: "2",
+        expectedVersion: 7,
+      },
+    ]);
   });
   it("pages a Holding above 2^53 copies without expanding it", () => {
     const huge = {
@@ -74,9 +125,9 @@ describe("fixture Collection", () => {
       const read = (patch = {}) =>
         flush(reader.list({ ...emptyCollectionQuery, ...patch }, signal()));
       const all = await read();
-      expect(expandCopies(all.rows)).toHaveLength(24);
+      expect(tileCount(all.rows)).toBe(24);
       expect(all.totals).toEqual({ copies: "36", editions: 13 });
-      expect(expandCopies((await read({ page: 2 })).rows)).toHaveLength(12);
+      expect(tileCount((await read({ page: 2 })).rows)).toBe(12);
       const scouts = await read({ search: "001" });
       expect(scouts.totals).toEqual({ copies: "7", editions: 2 });
       expect(new Set(scouts.rows.map((r) => r.edition.finish))).toEqual(

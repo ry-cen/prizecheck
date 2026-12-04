@@ -546,3 +546,31 @@ test("desktop pagination clears the selection pill at the bottom", async ({
   await expect(results).toContainText("Page 2 of 2");
   await expect(results.getByRole("listitem")).toHaveCount(14);
 });
+
+test("Shift and Space select many copies, and Escape or another page clears them", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${entry}${collectionHash}`);
+  const results = page.getByRole("region", { name: "Collection results" });
+  const tiles = results.getByRole("listitem").getByRole("button");
+  const pill = page.locator('[aria-label="Selected copies"]');
+  await tiles.nth(0).click();
+  await tiles.nth(5).click({ modifiers: ["Shift"] });
+  await expect(results.locator('li button[aria-pressed="true"]')).toHaveCount(
+    6
+  );
+  await expect(pill).toContainText("6 copies selected");
+  await page.keyboard.press("Escape");
+  await expect(pill).toHaveCount(0);
+  await tiles.nth(1).click();
+  await tiles.nth(2).focus();
+  await page.keyboard.press(" ");
+  await expect(pill).toContainText("2 copies selected");
+  await results.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(results).toContainText("Page 2 of 2");
+  await expect(pill).toHaveCount(0);
+  await expect(results.locator('li button[aria-pressed="true"]')).toHaveCount(
+    0
+  );
+});
