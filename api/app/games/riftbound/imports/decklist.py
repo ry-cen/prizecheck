@@ -26,4 +26,5 @@ def edition(editions: list[dict]) -> UUID:
     return (normal or editions)[0]['edition_id']
 
 
-RIFTBOUND_DECKLIST_RULES = DecklistRules(grammar=RIFTBOUND_DECKLIST, match=match, edition=edition)
+RIFTBOUND_DECKLIST_RULES = DecklistRules(grammar=RIFTBOUND_DECKLIST, match=match, edition=edition,
+                                         public_descriptor=matcher.public_descriptor)

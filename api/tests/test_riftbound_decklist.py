@@ -78,6 +78,10 @@ def test_a_pasted_list_is_reviewed_fixed_and_creates_a_deck(game):
     (alternate, (alternate_normal,)), (knight, (knight_edition,)) = (cards['Jinx, Loose Cannon (Alternate Art)'],
                                                                       cards['Synthetic Knight'])
     user = str(uuid4())
+    # A descriptor key that isn't physical stays out of the review, as Collection Import leaves it out.
+    with psycopg.connect(game.url) as conn:
+        conn.execute('''UPDATE catalog_edition SET descriptor = descriptor || '{"marketplace_sku": 1}' WHERE id = %s''',
+                     (foil,))
 
     read = ok(review(game, user, PASTE))
     assert summary(read) == {2: ('matched', jinx, jinx_normal), 4: ('matched', fiery, normal),

@@ -18,3 +18,5 @@ class DecklistRules:
     # The Edition a line gets from its card's active Editions (rows with edition_id and descriptor, in catalog order)
     # when the collector chose none.
     edition: Callable[[list[dict]], UUID]
+    # A descriptor as a response shows it: its physical keys only, as the shared Collection Import shows it.
+    public_descriptor: Callable[[Any], dict]

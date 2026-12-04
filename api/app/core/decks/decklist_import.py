@@ -272,7 +272,8 @@ def review_decklist(command: ReviewDecklist, user_id: str = Depends(verified_use
             card=shown[printing] if printing is not None else None,
             candidates=[shown[candidate] for candidate in matches[card.line].candidates if candidate in shown]
             if status == 'ambiguous' else [],
-            editions=[DecklistEdition(edition_id=choice['edition_id'], descriptor=choice['descriptor'])
+            editions=[DecklistEdition(edition_id=choice['edition_id'],
+                                      descriptor=rules.public_descriptor(choice['descriptor']))
                       for choice in editions[printing]] if printing is not None else [],
             edition_id=edition if printing is not None else None))
     return DecklistReview(
