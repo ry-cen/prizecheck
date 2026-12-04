@@ -88,8 +88,12 @@ for (const viewport of [DESKTOP, PHONE]) {
     await expect(get.getByText("×1", { exact: true })).toBeInViewport({
       ratio: 1,
     });
+    // The Trades title and switch sit above an open Trade (#719), so the first viewport shows where the swap is
+    // confirmed, not its button, which follows the swap's terms.
     await expect(
-      main.getByRole("button", { name: "Confirm swap", exact: true })
+      main
+        .getByRole("region", { name: "Confirm swap with Ash K", exact: true })
+        .getByRole("heading", { name: "Confirm swap", exact: true })
     ).toBeInViewport({ ratio: 1 });
     const card = get.getByRole("button", {
       name: "Arven SVI 166 · Normal",

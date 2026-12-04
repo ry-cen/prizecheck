@@ -89,10 +89,12 @@ for (const [label, contextOptions] of [
         return !!a && !!b && a.y === b.y;
       })
       .toBe(true);
+    // The Trades title and switch sit above an open Trade (#719), so the first viewport shows where the swap is
+    // confirmed, not its button, which follows the swap's terms.
     await expect(
       page
-        .getByRole("main")
-        .getByRole("button", { name: "Confirm swap", exact: true })
+        .getByRole("region", { name: "Confirm swap with Misty W", exact: true })
+        .getByRole("heading", { name: "Confirm swap", exact: true })
     ).toBeInViewport({ ratio: 1 });
     if (label !== "desktop") {
       await expect(name).toHaveCSS("overflow-wrap", "normal");
