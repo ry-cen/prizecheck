@@ -197,13 +197,15 @@ async function expectAnchored(page: Page, triggerName: string) {
     .toBe(true);
 }
 
-/** Sample the invariant after queued scroll events and animation frames, rather than accepting a transient hit. */
+/** Sample the invariant over 8 frames, rather than accepting a transient hit. Each sample waits until the frame's
+ * animation-frame callbacks have all run: the menu repositions in one after a resize, and a sample taken in an
+ * earlier callback of that frame reads a layout the browser never paints. */
 async function expectFocusedItemStaysHittable(item: Locator) {
   expect(
     await item.evaluate(async (el) => {
       for (let frame = 0; frame < 8; frame++) {
         await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => resolve())
+          requestAnimationFrame(() => setTimeout(resolve, 0))
         );
         const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(
