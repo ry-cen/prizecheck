@@ -5,16 +5,20 @@ import type {
   SelectableHolding,
 } from "../../workspace/selectionModel";
 import { quantity, type Quantity } from "./quantity";
+import type { HoldingSort } from "./inventory_generated";
 export type HoldingRow = {
   edition: Edition;
   locationId: string;
   quantity: Quantity;
   version: number;
 };
+/** The listing's order, a key and a direction, as the Riftbound API reads it. Name A–Z is the default. */
+export type CollectionSort = HoldingSort;
 export type CollectionQuery = {
   location: string;
   search: string;
   page: number;
+  sort: CollectionSort;
 };
 export type CollectionPage = {
   rows: (HoldingRow & { copies: { first: number; count: number } })[];
@@ -33,6 +37,7 @@ export const emptyCollectionQuery: CollectionQuery = {
   location: "all",
   search: "",
   page: 1,
+  sort: "name-asc",
 };
 export function collectionKey(owner: string, query: CollectionQuery): string {
   return JSON.stringify([
@@ -42,6 +47,7 @@ export function collectionKey(owner: string, query: CollectionQuery): string {
     query.location,
     query.search,
     query.page,
+    query.sort,
   ]);
 }
 /** One Holding's copy tiles on a Collection page, in the shape the shared selection reads (workspace/selectionModel).

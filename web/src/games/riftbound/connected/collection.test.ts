@@ -112,10 +112,15 @@ describe("connected Collection reads", () => {
     });
     calls = [];
     const second = await reader.list(
-      { ...emptyCollectionQuery, page: 2 },
+      { ...emptyCollectionQuery, page: 2, sort: "quantity-desc" },
       signal()
     );
     expect(calls.map((c) => query(c.path).get("cursor"))).toEqual([null, "c1"]);
+    // The API orders the Holdings; every page of the listing asks for the same order.
+    expect(calls.map((c) => query(c.path).get("sort"))).toEqual([
+      "quantity-desc",
+      "quantity-desc",
+    ]);
     expect(
       second.rows.map((r) => [r.edition.name, r.quantity, r.copies])
     ).toEqual([
@@ -172,7 +177,7 @@ describe("connected Collection reads", () => {
     };
     const reader = connectedCollectionReader("owner-a");
     const filtered = await reader.list(
-      { location: BINDER, search: "  dragon ", page: 1 },
+      { location: BINDER, search: "  dragon ", page: 1, sort: "name-asc" },
       signal()
     );
     expect(query(calls[0].path).get("location_id")).toBe(BINDER);
