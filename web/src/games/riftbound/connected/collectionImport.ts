@@ -30,8 +30,8 @@ export function riftboundImport(
   collection: CollectionReader,
   catalog: CatalogReader
 ): CollectionImportPort {
-  const readLocations = () =>
-    collection.locations(new AbortController().signal);
+  const readLocations = async () =>
+    (await collection.locations(new AbortController().signal)).nodes;
   return {
     start: startRiftboundCollectionImport,
     startPaste: startRiftboundCollectionImportPaste,

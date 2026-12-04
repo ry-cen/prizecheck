@@ -236,7 +236,8 @@ describe("Collection Import follows the adapters supplied", () => {
   /** An import with no open draft, whose screens list the Collection's own Storage Leaves. */
   function stubImport(collection: CollectionReader): CollectionImportPort {
     const unused = () => Promise.reject(new Error("not called"));
-    const read = () => collection.locations(new AbortController().signal);
+    const read = async () =>
+      (await collection.locations(new AbortController().signal)).nodes;
     return {
       start: unused,
       startPaste: unused,
