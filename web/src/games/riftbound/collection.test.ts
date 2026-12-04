@@ -190,7 +190,7 @@ describe("fixture Collection", () => {
       expect(
         (await flush(reader.list(emptyCollectionQuery, signal()))).rows.length
       ).toBeGreaterThan(0);
-      expect(await flush(reader.locations(signal()))).toHaveLength(5);
+      expect((await flush(reader.locations(signal()))).nodes).toHaveLength(5);
       const controller = new AbortController();
       const aborted = expect(
         reader.locations(controller.signal)

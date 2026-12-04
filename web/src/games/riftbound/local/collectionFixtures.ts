@@ -150,14 +150,17 @@ export function collectionFixtureReader(
     owner,
     locations: (signal) =>
       read(
-        store.locations.map((n) => ({
-          ...n,
-          copyCount: sum(
-            store.rows
-              .filter((r) => r.locationId === n.id)
-              .map((r) => quantity(r.quantity))
-          ),
-        })),
+        {
+          nodes: store.locations.map((n) => ({
+            ...n,
+            copyCount: sum(
+              store.rows
+                .filter((r) => r.locationId === n.id)
+                .map((r) => quantity(r.quantity))
+            ),
+          })),
+          ownerRevision: store.revision,
+        },
         signal,
         "locations"
       ),

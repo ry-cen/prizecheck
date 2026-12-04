@@ -229,11 +229,13 @@ export function CollectionWriteDialog(props: Props) {
     JSON.stringify(["riftbound", "write-locations", reader.owner]),
     useCallback((s) => reader.locations(s), [reader])
   );
-  const index = indexLocations(tree.value ?? []);
+  const index = indexLocations(tree.value?.nodes ?? []);
   // A Location every selected copy is already in is no destination for them.
   const sources = new Set(copies.map((c) => c.sourceId));
   const onlySource = sources.size === 1 ? copies[0].sourceId : null;
-  const leaves = addLeaves(tree.value ?? []).filter((n) => n.id !== onlySource);
+  const leaves = addLeaves(tree.value?.nodes ?? []).filter(
+    (n) => n.id !== onlySource
+  );
   const destinationId =
     destination || (mode === "add" ? (defaultLeaf(leaves)?.id ?? "") : "");
   const validDestination = leaves.some((n) => n.id === destinationId);

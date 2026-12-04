@@ -64,8 +64,8 @@ export function WantListView({
   scope: string | null;
   /** The owner's inventory revision: a change reads the Want List again. */
   revision: number;
-  /** The owner revision of each Want List answer shown. */
-  onRead: (ownerRevision: number) => void;
+  /** The owner revision of the Want List answer shown, or null while it is read again or gone. */
+  onRead: (ownerRevision: number | null) => void;
   onScope: (deckId: string | null) => void;
   onOpenDeck: (deckId: string) => void;
   deckHref: (deckId: string) => string;
@@ -97,7 +97,10 @@ export function WantListView({
         if (!controller.signal.aborted) setLoad({ kind: "failed" });
       }
     );
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      onRead(null);
+    };
   }, [wants, scope, revision, attempt]);
   const choose = (deckId: string | null) => {
     setNotice("");

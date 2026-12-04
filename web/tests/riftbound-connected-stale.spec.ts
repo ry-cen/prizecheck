@@ -2,8 +2,10 @@
 // migrated Riftbound database through the TEST-ONLY signing relay (web/tests/support/riftbound-stack.ts). Two pages in one
 // browser context are two tabs of one collector: a change made in one marks the other stale, at once when the writing tab
 // reads the change back and otherwise when the collector comes back to the other tab, and Reload there shows it.
-// The relay, not the session, chooses the principal, so the other-collector test switches it between steps; what it
-// proves is that another collector's tab, reading its own revision, never shows the banner.
+// The relay, not the session, chooses the principal, so the other-collector test switches it between steps. Its tabs are
+// in two browser contexts, which share no channel, so it proves only that a tab reading its own collector's revision
+// never shows another collector's change. One context holds one session, so two collectors' tabs cannot share a browser
+// here; the unit tests check that the channel is named for the collector.
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { fakeSignIn } from "./support/sign-in";
@@ -68,6 +70,31 @@ const banner = (page: Page) =>
   page.getByRole("status").filter({ hasText: STALE });
 const reload = (page: Page) =>
   page.getByRole("button", { name: "Reload", exact: true });
+/** Records, from now on, whether the Collection is ever shown with the banner, if only for one frame. */
+const watchCollectionBanner = (page: Page) =>
+  page.evaluate((stale) => {
+    const seen = window as unknown as { collectionBannerSeen: boolean };
+    seen.collectionBannerSeen = false;
+    new MutationObserver(() => {
+      const banner = document.querySelector(
+        "[data-collection-content] [data-collection-stale-banner]"
+      );
+      if (banner?.textContent?.includes(stale) && !banner.closest("[hidden]"))
+        seen.collectionBannerSeen = true;
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
+  }, STALE);
+const collectionBannerSeen = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { collectionBannerSeen: boolean })
+        .collectionBannerSeen
+  );
+
 /** The collector comes back to the tab: the app reads the revision again, as a focused window does. */
 async function focus(page: Page) {
   const probe = page.waitForResponse((answer) =>
@@ -212,10 +239,22 @@ for (const width of [1280, 390]) {
       expect((await reread).status()).toBe(200);
       await expect(banner(other)).toBeHidden();
 
-      // Reload read every view again: the Collection, hidden meanwhile, shows the other device's copy.
+      // The Collection, hidden meanwhile, shows the other device's copy when it is shown again.
       await toSection(other, "Collection");
       await expect(other.getByText("3 copies · 2 editions")).toBeVisible();
       await expect(banner(other)).toBeHidden();
+
+      // A Collection shown again after another page reads again quietly, as Pokémon's does: a change from another
+      // device seen while it was hidden never shows the banner on it, not even until the new answer lands.
+      await toSection(other, "Decks");
+      await addElsewhere(page, knight(), 1);
+      await focus(other);
+      await expect(banner(other)).toBeVisible();
+      await watchCollectionBanner(other);
+      await toSection(other, "Collection");
+      await expect(other.getByText("4 copies · 2 editions")).toBeVisible();
+      await expect(banner(other)).toBeHidden();
+      expect(await collectionBannerSeen(other)).toBe(false);
     });
 
     test(`another collector's tab never goes stale at ${width}`, async ({

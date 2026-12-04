@@ -192,7 +192,10 @@ export function connectedCollectionReader(owner: string): CollectionReader {
         copyCount: count(node.copy_count),
       }));
       // The API lists by depth, then name; pickers and the sidebar read tree order.
-      return inTreeOrder(indexLocations(nodes));
+      return {
+        nodes: inTreeOrder(indexLocations(nodes)),
+        ownerRevision: tree.owner_revision,
+      };
     },
     list: (query, signal) =>
       restarting(() => readListing(query, signal), restartable),

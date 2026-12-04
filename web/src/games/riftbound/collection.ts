@@ -32,7 +32,7 @@ export type CollectionPage = {
 export interface CollectionReader {
   readonly scope: "riftbound";
   readonly owner: string;
-  locations(signal: AbortSignal): Promise<LocationNode[]>;
+  locations(signal: AbortSignal): Promise<LocationTree>;
   list(query: CollectionQuery, signal: AbortSignal): Promise<CollectionPage>;
   holdings(editionId: string, signal: AbortSignal): Promise<HoldingRow[]>;
   /** The owner revision alone. Only an entry whose tabs share one Collection has it, and with it the Collection and
@@ -166,6 +166,8 @@ export type AddResult = SelectionResult;
 /** Copies of one Edition to add. */
 export type AddItem = { editionId: string; quantity: Quantity };
 export type LocationNode = TreeNode & { copyCount: Quantity };
+/** The Location tree, with the owner revision it was read at. */
+export type LocationTree = { nodes: LocationNode[]; ownerRevision: number };
 export type CreateLocationInput = {
   name: string;
   parentId: string | null;

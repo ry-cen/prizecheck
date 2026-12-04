@@ -115,13 +115,14 @@ export function DecksView({
     ),
     !!id
   );
-  // The Want List reads its own answer and says which revision it was read at.
+  // The Want List reads its own answer and says which revision it was read at, null while it reads.
   const [wantRevision, setWantRevision] = useState<number | null>(null);
+  const read = id ? detail : listing;
   const shown = onWantPage
     ? wantRevision
-    : id
-      ? (detail.value?.ownerRevision ?? null)
-      : (listing.value?.ownerRevision ?? null);
+    : read.value && !read.refreshing
+      ? read.value.ownerRevision
+      : null;
   useEffect(() => {
     heading.current?.focus();
   }, [id, tab, detail.value !== undefined]);
@@ -689,7 +690,7 @@ function Editor({
             holdings.value.map((r) => (
               <p key={r.locationId} className="ml-4 text-meta text-text-muted">
                 {r.quantity} in{" "}
-                {places.value?.find((n) => n.id === r.locationId)?.name}
+                {places.value?.nodes.find((n) => n.id === r.locationId)?.name}
               </p>
             ))
           )}

@@ -241,7 +241,7 @@ describe("connected Collection reads", () => {
     route = () => ({
       status: 200,
       body: {
-        owner_revision: 1,
+        owner_revision: 7,
         locations: [
           node("a", "Binders", null, 1, "0"),
           node("u", "Unsorted", null, 1, "9007199254740993"),
@@ -249,8 +249,9 @@ describe("connected Collection reads", () => {
         ],
       },
     });
-    const nodes =
+    const { nodes, ownerRevision } =
       await connectedCollectionReader("owner-a").locations(signal());
+    expect(ownerRevision).toBe(7);
     expect(nodes.map((n) => [n.name, n.copyCount])).toEqual([
       ["Binders", "0"],
       ["Blue", "1"],
