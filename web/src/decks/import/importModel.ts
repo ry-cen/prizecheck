@@ -13,8 +13,8 @@ import { variantLabel } from "../../ui/variantLabel";
 
 /**
  * Decklist Import's pure helpers (#212): which lines need the collector, the filter chips, the sections, the words a
- * line shows, and the fixes the review is posted with. The server reads the paste (api/app/decklist_text.py); nothing
- * here parses text.
+ * line shows, and the fixes the review is posted with. The server reads the paste (api/app/core/decks/decklist_text.py
+ * with api/app/games/pokemon/imports/decklist_grammar.py); nothing here parses text.
  */
 
 /** The most characters a paste may have: the API's IMPORT_TOO_LONG limit, counted in code points as Python counts. */

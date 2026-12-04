@@ -1,6 +1,10 @@
 """Private Deck TCGplayer Mass Entry export: pure formatter first, then the HTTP contract against PostgreSQL."""
-from app.games.pokemon.exports.mass_entry_export import (MAX_LINK_QUANTITY, MAX_URL_BYTES, MassEntryInputRow, format_mass_entry,
-                                   iter_mass_entry_text, mass_entry_text)
+from functools import partial
+
+from app.core.decks import mass_entry
+from app.core.decks.mass_entry import MAX_LINK_QUANTITY, MAX_URL_BYTES, MassEntryInputRow, iter_mass_entry_text, mass_entry_text
+
+format_mass_entry = partial(mass_entry.format_mass_entry, productline="Pokemon")
 
 BASE = "https://www.tcgplayer.com/massentry?productline=Pokemon&c="
 
@@ -106,6 +110,11 @@ def test_no_rows_is_empty():
     export = format_mass_entry([])
     assert (export.status, export.url, export.lines, export.total_copies) == ("empty", None, (), 0)
     assert list(iter_mass_entry_text(export)) == []
+
+
+def test_the_link_names_the_game_s_product_line_percent_encoded():
+    export = mass_entry.format_mass_entry([row("a", 5, 2)], productline="Example Game: Two")
+    assert export.url == "https://www.tcgplayer.com/massentry?productline=Example%20Game%3A%20Two&c=2-5"
 
 
 def test_streamed_text_equals_the_joined_text():

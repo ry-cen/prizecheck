@@ -15,10 +15,10 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app.core.decks.mass_entry import MassEntryExport, MassEntryInputRow
 from . import deck_mass_entry
 from app.games.pokemon.publications import public_deck
 from ..prices.catalog_targets import is_unspecified
-from .mass_entry_export import MassEntryExport, MassEntryInputRow
 from ..catalog.public_catalog import marketplace_states
 from app.public_projection import ProjectionUnavailable
 from app.public_records import public_record_store

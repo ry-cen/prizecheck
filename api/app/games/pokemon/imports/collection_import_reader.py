@@ -46,7 +46,8 @@ import re
 import zipfile
 from dataclasses import dataclass
 
-from . import decklist_text
+from app.core.decks import decklist_text
+from .decklist_grammar import POKEMON_DECKLIST
 
 # One import holds at most 5 MiB and 10,000 source rows (ADR 0014), counted after unzipping. 5 MiB is the start
 # route's limit in the gateway (auth/src/server.ts IMPORT_ROUTES) and nginx's "5m" (deploy/docker/nginx.conf).
@@ -468,14 +469,14 @@ def _pasted_line(number: int, raw: str) -> dict | None:
     if work.startswith("* "):
         work = work[2:].lstrip()
     work = _TIMES.sub(r"\1", work, count=1)
-    if decklist_text.read_line(number, work) is None:
+    if decklist_text.read_line(number, work, POKEMON_DECKLIST) is None:
         return None
     work = _PRICE_TAIL.sub("", work).strip()
     grade = _GRADE.search(work)
     if grade:
         work = work[:grade.start()]
     fields = {"grade": grade.group(1)} if grade else {}
-    line = decklist_text.read_line(number, work)
+    line = decklist_text.read_line(number, work, POKEMON_DECKLIST)
     if isinstance(line, decklist_text.CardLine) and line.readable:
         return {**fields, "quantity": str(line.quantity), "name": line.name, "set_code": line.set_code,
                 "number": line.number}
@@ -483,13 +484,13 @@ def _pasted_line(number: int, raw: str) -> dict | None:
     if digits:
         # A quantity outside 1 to 999 (or a line that doesn't read with it): read the rest as one copy, keeping the
         # digits as the quantity for the matcher to judge.
-        retried = decklist_text.read_line(number, "1 " + work[digits.end():])
+        retried = decklist_text.read_line(number, "1 " + work[digits.end():], POKEMON_DECKLIST)
         if isinstance(retried, decklist_text.CardLine) and retried.readable:
             return {**fields, "quantity": digits.group(1), "name": retried.name, "set_code": retried.set_code,
                     "number": retried.number}
     elif isinstance(line, decklist_text.IgnoredLine):
         # No quantity: one copy, when the rest reads as a card line.
-        retried = decklist_text.read_line(number, "1 " + work)
+        retried = decklist_text.read_line(number, "1 " + work, POKEMON_DECKLIST)
         if isinstance(retried, decklist_text.CardLine) and retried.readable:
             return {**fields, "name": retried.name, "set_code": retried.set_code, "number": retried.number}
     return {**fields, **_free_text(work)}

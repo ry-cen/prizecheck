@@ -14,7 +14,7 @@ step answers is Not found. A line with no set code and number (Can't read) never
 from uuid import UUID
 
 from ..catalog import set_codes
-from .decklist_text import CardLine
+from app.core.decks.decklist_text import CardLine
 from .import_aliases import by_alias
 from .import_energy_matching import by_basic_energy
 from app.games.pokemon.imports.import_match_core import Match, MatchStatus, Matcher, at_code_and_number

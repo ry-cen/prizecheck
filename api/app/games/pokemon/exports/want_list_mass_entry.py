@@ -21,7 +21,6 @@ from pydantic import BaseModel
 from .deck_mass_entry import MassEntryLineView, formatted, input_rows, text_download, view_fields
 from app.location_tree import error
 from app.identity import verified_user
-from .mass_entry_export import format_mass_entry
 from app.settings import WantListCounting
 from app.core.decks.want_list import WantListCapture, combined
 from app.want_list import capture_want_list
@@ -79,7 +78,7 @@ def want_list_tcgplayer_download(owner_revision: int = Query(ge=0), settings_rev
         error(409, 'DECK_LIST_CHANGED')
     if capture.settings_revision != settings_revision:
         error(409, 'SETTINGS_CHANGED')
-    export = format_mass_entry(rows)
+    export = formatted(rows)
     if export.status == 'empty':
         error(422, 'NOTHING_NOT_OWNED')
     return text_download(export)
