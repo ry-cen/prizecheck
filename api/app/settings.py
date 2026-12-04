@@ -17,6 +17,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from .core.inventory.account_settings import read_settings
 from .core.inventory.allocation import WantListCounting
 from .db import connect
 from .identity import verified_user
@@ -37,19 +38,13 @@ class SetWantListCounting(BaseModel):
     idempotency_key: UUID
 
 
-def read_settings(conn, user_id: str) -> AccountSettings:
-    """The account's settings. Call it after ``owner_and_rows``, which creates the owner row and holds its lock."""
-    row = conn.execute('SELECT want_list_counting,settings_revision FROM inventory_owner WHERE user_id=%s',
-                       (user_id,)).fetchone()
-    return AccountSettings(want_list_counting=row['want_list_counting'], revision=row['settings_revision'])
-
-
 @router.get('', response_model=AccountSettings)
 def get_settings(user_id: str = Depends(verified_user)):
     with connect() as conn, conn.transaction():
         # owner_and_rows onboards a first-time caller (owner row and Unsorted) and takes the owner row lock.
         owner_and_rows(conn, user_id)
-        return read_settings(conn, user_id)
+        settings = read_settings(conn, user_id)
+        return AccountSettings(want_list_counting=settings.want_list_counting, revision=settings.revision)
 
 
 @router.put('/want-list-counting', response_model=AccountSettings)

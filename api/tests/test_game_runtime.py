@@ -351,3 +351,14 @@ def test_importing_the_riftbound_entry_leaves_the_process_counter_alone():
     env = {key: value for key, value in os.environ.items() if key not in names}
     done = subprocess.run([sys.executable, '-c', script], cwd=API, env=env, capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
+
+
+def test_importing_the_riftbound_entry_loads_no_pokemon_database_or_identity():
+    script = ('import sys\n'
+              'import app.riftbound_main\n'
+              "print(sorted(m for m in ('app.db', 'app.identity', 'app.settings') if m in sys.modules))\n")
+    names = {'DATABASE_URL', 'INTERNAL_AUTH_SECRET', 'RIFTBOUND_DATABASE_URL', 'RIFTBOUND_INTERNAL_AUTH_SECRET'}
+    env = {key: value for key, value in os.environ.items() if key not in names}
+    done = subprocess.run([sys.executable, '-c', script], cwd=API, env=env, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == '[]'
