@@ -226,4 +226,4 @@ def paste_text(text: str) -> str:
         raise ImportRefused("IMPORT_TOO_LARGE")
     if "\x00" in text:
         raise ImportRefused("IMPORT_UNREADABLE")
-    return text.removeprefix("﻿")
+    return text.removeprefix("\ufeff")

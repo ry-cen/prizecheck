@@ -342,6 +342,17 @@ def test_only_selects_in_source_order_and_fails_loudly():
         only(source)
 
 
+@pytest.mark.parametrize('game', [POKEMON, RIFTBOUND], ids=['pokemon', 'riftbound'])
+def test_a_game_serves_collection_import_exactly_when_it_supplies_its_rules(game):
+    assert core_runtime.Capability.COLLECTION_IMPORT in game.capabilities and game.collection_import is not None
+    without_capability = game.capabilities - {core_runtime.Capability.COLLECTION_IMPORT}
+    with pytest.raises(ValueError, match='Collection Import'):
+        replace(game, collection_import=None)  # serves the routes with no rules to read and match by
+    with pytest.raises(ValueError, match='Collection Import'):
+        replace(game, capabilities=without_capability)  # rules for routes it doesn't serve
+    assert replace(game, capabilities=without_capability, collection_import=None).collection_import is None
+
+
 # 11
 def test_importing_the_riftbound_entry_leaves_the_process_counter_alone():
     script = ('import app.core.ops.operation_counts as oc\n'
