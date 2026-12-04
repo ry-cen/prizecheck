@@ -174,4 +174,56 @@ describe("a saved Replace on the Deck screen", () => {
     expect(edits.detail.listRevision).toBe(4);
     edits.dispose();
   });
+
+  it("replaces a change still waiting for Retry: the new count shows, the error goes and its Undo is sent", async () => {
+    const change = vi
+      .fn<DeckWriter["changeDeckList"]>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(detail(4, [["a", 2]]));
+    const edits = new DeckEdits(
+      detail(2, [["a", 2]]),
+      { changeDeckList: change },
+      () => {}
+    );
+    const said: string[] = [];
+    edits.onSay = (feedback) => feedback && said.push(feedback.message);
+    edits.adjust("a", 1);
+    await vi.waitFor(() => expect(edits.canRetry).toBe(true));
+    expect(edits.quantity("a")).toBe(3);
+    expect(edits.error).not.toBe("");
+    edits.replaced(
+      {
+        deckId: "deck",
+        listRevision: 2,
+        changes: [
+          { editionId: "a", quantity: 0 },
+          { editionId: "c", quantity: 1 },
+        ],
+      },
+      [{ editionId: "a", quantity: 2 }],
+      detail(3, [["c", 1]]),
+      "Burn"
+    );
+    expect(edits.quantity("a")).toBe(0);
+    expect(edits.quantity("c")).toBe(1);
+    expect(edits.error).toBe("");
+    expect(edits.canRetry).toBe(false);
+    expect(said.at(-1)).toBe("Replaced Burn's Deck List.");
+    edits.undo();
+    await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(2));
+    expect(change).toHaveBeenLastCalledWith(
+      {
+        deckId: "deck",
+        listRevision: 3,
+        changes: [
+          { editionId: "a", quantity: 2 },
+          { editionId: "c", quantity: 0 },
+        ],
+      },
+      expect.anything()
+    );
+    await vi.waitFor(() => expect(said.at(-1)).toBe("Deck List restored."));
+    expect(edits.quantity("a")).toBe(2);
+    edits.dispose();
+  });
 });

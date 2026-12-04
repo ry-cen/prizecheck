@@ -5,7 +5,7 @@ import {
   connectedWants,
   CountTooLarge,
 } from "./decks";
-import { DecklistRefused } from "../decklist";
+import { DecklistRefused, reviewErrorText } from "../decklist";
 import { UnreadableAnswer } from "./collection";
 import { DeckError, GatherRefused } from "../decks";
 import type { Quantity } from "../quantity";
@@ -834,9 +834,14 @@ describe("connected Decklist Import and export", () => {
       connectedDecklists("me").review({ text: "x", fixes: [] }, signal())
     ).rejects.toEqual(new DecklistRefused("IMPORT_TOO_MANY_LINES"));
     route = () => ({ status: 413, body: { error: "Payload too large" } });
-    await expect(
-      connectedDecklists("me").review({ text: "x", fixes: [] }, signal())
-    ).rejects.toEqual(new DecklistRefused("IMPORT_TOO_LONG"));
+    const tooLarge = await connectedDecklists("me")
+      .review({ text: "x", fixes: [] }, signal())
+      .catch((e: unknown) => e);
+    expect(tooLarge).toBeInstanceOf(DecklistRefused);
+    // The gateway's limit isn't 20,000 characters, so its refusal names no number.
+    expect(reviewErrorText((tooLarge as DecklistRefused).code)).toBe(
+      "This paste is too long to check. Paste one decklist at a time."
+    );
     route = () => refused(500);
     await expect(
       connectedDecklists("me").review({ text: "x", fixes: [] }, signal())

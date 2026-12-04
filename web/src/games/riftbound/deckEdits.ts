@@ -196,7 +196,8 @@ export class DeckEdits {
   }
   /** A Replace the import dialog saved: `input` at the Deck List `before` it (its revision's lines), answered `after`.
    * Shows the new Deck List and offers its Undo on the toast like any Deck List change: the inverse batch at the
-   * revision the Replace answered, which restores `before` exactly. */
+   * revision the Replace answered, which restores `before` exactly. The Replace supersedes changes still waiting for
+   * Retry, as leaving Pokémon's deck builder for its Replace list… drops them: the collector confirmed the new list. */
   replaced(
     input: DeckChange,
     before: readonly Listed[],
@@ -204,6 +205,11 @@ export class DeckEdits {
     name: string
   ) {
     if (!this.alive) return;
+    this.totals.clear();
+    this.isolate.clear();
+    this.attempt = undefined;
+    this.paused = this.needsReload = this.refused = false;
+    this.error = "";
     this.installDetail({
       ...after,
       location: after.location ?? this.detail.location,

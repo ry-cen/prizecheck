@@ -175,11 +175,16 @@ export const characters = (text: string) => Array.from(text).length;
 /** The API's IMPORT_TOO_LONG limit. */
 export const MAX_PASTE_CHARACTERS = 20_000;
 
+/** A review the gateway refused for its size (413), whose limit isn't the API's character count. */
+export const BODY_TOO_LARGE = "BODY_TOO_LARGE";
+
 /** What the collector reads when a review is refused, by the API's error code. */
 export function reviewErrorText(code: string): string {
   switch (code) {
     case "IMPORT_TOO_LONG":
       return "This paste is over 20,000 characters. Paste one decklist at a time.";
+    case BODY_TOO_LARGE:
+      return "This paste is too long to check. Paste one decklist at a time.";
     case "IMPORT_TOO_MANY_LINES":
       return "This paste has more than 200 card lines, more than a Deck List can hold.";
     case "INVALID_FIX":

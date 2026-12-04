@@ -31,6 +31,7 @@ import {
   type WantCard,
 } from "../decks";
 import {
+  BODY_TOO_LARGE,
   DecklistRefused,
   type DecklistCard,
   type DecklistEntry,
@@ -392,9 +393,9 @@ export function connectedDecklists(owner: string): DeckLists {
           },
         };
       } catch (error) {
-        // The gateway refuses a body over its limit (413) before the API reads it.
+        // The gateway refuses a body over its own limit (413) before the API reads it.
         if (error instanceof RiftboundDeckError && error.status === 413)
-          throw new DecklistRefused("IMPORT_TOO_LONG");
+          throw new DecklistRefused(BODY_TOO_LARGE);
         if (error instanceof RiftboundDeckError && error.status < 500)
           throw new DecklistRefused(error.code);
         throw error;

@@ -447,9 +447,10 @@ function Editor({
         <div className="flex flex-wrap gap-2">
           {decklists && (
             <>
+              {/* A save on its way would land over the Replace; one waiting for Retry is replaced by it. */}
               <Button
                 ref={replaceOpener}
-                disabled={edits.gone}
+                disabled={edits.gone || (edits.busy && !edits.canRetry)}
                 onClick={() => setDecklist("replace")}
               >
                 Replace list…
@@ -732,6 +733,7 @@ function Editor({
               replaced((n) => n + 1);
               edits.replaced(input, before, result, detail.location.name);
             }}
+            onStale={onStale}
           />
           <DecklistExportDialog
             open={decklist === "export"}

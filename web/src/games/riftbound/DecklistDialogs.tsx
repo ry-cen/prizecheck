@@ -78,6 +78,7 @@ export function DecklistImportDialog({
   onClose,
   onCreated,
   onReplaced,
+  onStale,
 }: {
   open: boolean;
   decklists: DeckLists;
@@ -97,6 +98,8 @@ export function DecklistImportDialog({
     before: DecklistEntry[],
     result: DeckListState
   ) => void;
+  /** A Replace was refused because the Deck List moved: the Deck screen behind reads it again. */
+  onStale?: () => void;
 }) {
   const [step, setStep] = useState<"paste" | "review">("paste");
   const [text, setText] = useState("");
@@ -263,6 +266,7 @@ export function DecklistImportDialog({
         setSaveError(
           cause.code === "STALE_DECK_LIST" ? STALE_REPLACE_TEXT : UNAVAILABLE
         );
+        if (cause.code === "STALE_DECK_LIST") onStale?.();
         void check({ picks, drops });
       } else if (
         cause.code === "LOCATION_NAME_CONFLICT" ||

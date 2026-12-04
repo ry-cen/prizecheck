@@ -972,6 +972,10 @@ for (const width of [1280, 390]) {
       expect(await listed()).toEqual({ ...imported, [knight()]: "3" });
       await page.keyboard.press("Escape");
       await expect(replace).toBeHidden();
+      // The Deck screen behind it read the changed list too.
+      await expect(
+        page.getByRole("tab", { name: "Deck 8", exact: true })
+      ).toBeVisible();
 
       // Export: the Deck List as text, one line per card.
       await page.getByRole("button", { name: "Export", exact: true }).click();
