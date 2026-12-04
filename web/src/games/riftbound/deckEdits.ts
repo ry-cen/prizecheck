@@ -11,6 +11,8 @@ export type DeckListUndo = {
   input: DeckChange;
   idempotencyKey: string;
   message: string;
+  /** What a landed Undo says; "Undone: <message>" by default. */
+  undone?: string;
 };
 export type DeckListFeedback = {
   id: number;
@@ -20,18 +22,23 @@ export type DeckListFeedback = {
   sticky: boolean;
 };
 const copies = (n: number) => `${n} ${n === 1 ? "copy" : "copies"}`;
+type Listed = { editionId: string; quantity: number };
+const listedOf = (detail: Pick<DeckDetail, "lines">): Listed[] =>
+  detail.lines.map((l) => ({ editionId: l.edition.id, quantity: l.quantity }));
+/** The inverse batch of a saved change over the lines it changed, at the revision the change answered, with words that
+ * say what it did; null when it changed nothing. */
 function undoFor(
   input: DeckChange,
-  before: DeckDetail,
-  after: DeckListState
+  before: readonly Listed[],
+  after: DeckListState,
+  names: readonly DeckDetail["lines"][number][]
 ): DeckListUndo | null {
   let added = 0,
     removed = 0;
   const changes: DeckChange["changes"] = [];
   for (const change of input.changes) {
     const was =
-      before.lines.find((l) => l.edition.id === change.editionId)?.quantity ??
-      0;
+      before.find((l) => l.editionId === change.editionId)?.quantity ?? 0;
     if (was === change.quantity) continue;
     changes.push({ editionId: change.editionId, quantity: was });
     if (change.quantity > was) added += change.quantity - was;
@@ -41,8 +48,7 @@ function undoFor(
   const one = changes.length === 1 && changes[0].editionId;
   const name =
     one &&
-    [...after.lines, ...before.lines].find((l) => l.edition.id === one)?.edition
-      .name;
+    [...after.lines, ...names].find((l) => l.edition.id === one)?.edition.name;
   return {
     input: { deckId: input.deckId, listRevision: after.listRevision, changes },
     idempotencyKey: crypto.randomUUID(),
@@ -188,6 +194,28 @@ export class DeckEdits {
       void this.flush();
     }
   }
+  /** A Replace the import dialog saved: `input` at the Deck List `before` it (its revision's lines), answered `after`.
+   * Shows the new Deck List and offers its Undo on the toast like any Deck List change: the inverse batch at the
+   * revision the Replace answered, which restores `before` exactly. */
+  replaced(
+    input: DeckChange,
+    before: readonly Listed[],
+    after: DeckListState,
+    name: string
+  ) {
+    if (!this.alive) return;
+    this.installDetail({
+      ...after,
+      location: after.location ?? this.detail.location,
+    });
+    const undo = undoFor(input, before, after, this.detail.lines);
+    const message = `Replaced ${name}'s Deck List.`;
+    this.say(
+      message,
+      undo && { ...undo, message, undone: "Deck List restored." }
+    );
+    this.changed();
+  }
   undo() {
     const undo = this.feedback?.undo;
     if (!this.alive || !undo || this.busy || this.paused) return;
@@ -210,7 +238,7 @@ export class DeckEdits {
         ...result,
         location: result.location ?? this.detail.location,
       });
-      this.say(`Undone: ${undo.message}`, null);
+      this.say(undo.undone ?? `Undone: ${undo.message}`, null);
     } catch (e) {
       if (!this.alive) return;
       if (deleted(e)) return this.deckDeleted();
@@ -301,7 +329,12 @@ export class DeckEdits {
         ...result,
         location: result.location ?? this.detail.location,
       });
-      const undo = undoFor(sent.input, sent.before, result);
+      const undo = undoFor(
+        sent.input,
+        listedOf(sent.before),
+        result,
+        sent.before.lines
+      );
       this.feedback = null;
       if (undo) this.say(undo.message, undo);
       for (const c of sent.input.changes) {

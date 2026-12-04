@@ -815,3 +815,183 @@ for (const width of [1280, 390]) {
     });
   });
 }
+
+const dragon = (finish: "normal" | "foil") =>
+  editions["Synthetic Dragon|001/100"][finish === "normal" ? 0 : 1];
+
+for (const width of [1280, 390]) {
+  test.describe(`decklists at ${width}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+    });
+
+    test(`paste a list, check it and create a Deck, replace its list with Undo, and export it as text at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page);
+      await toSection(page, "Decks");
+
+      // Import a list: every line is checked before anything is saved, and a line that needs the collector blocks Save.
+      const importList = page.getByRole("button", {
+        name: "Import a list",
+        exact: true,
+      });
+      await importList.click();
+      const dialog = page.getByRole("dialog", {
+        name: "Import a list",
+        exact: true,
+      });
+      await dialog
+        .getByRole("textbox", { name: "Deck name", exact: true })
+        .fill("Imported deck");
+      await dialog
+        .getByRole("textbox", { name: "Decklist", exact: true })
+        .fill(
+          [
+            "Main Deck: 10",
+            "2 Synthetic Dragon",
+            "1 Synthetic Knight",
+            "3 Alpha Sprite",
+            "4 Nobody Here",
+            "Total cards: 10",
+          ].join("\n")
+        );
+      await dialog
+        .getByRole("button", { name: "Check list", exact: true })
+        .click();
+      await expect(
+        dialog.getByRole("heading", { name: "10 cards · 4 card lines" })
+      ).toBeFocused();
+      await expect(dialog.getByRole("status")).toHaveText(
+        "1 line needs you before you can save."
+      );
+      const create = dialog.getByRole("button", {
+        name: "Create Deck",
+        exact: true,
+      });
+      await expect(create).toBeDisabled();
+      const needs = dialog.getByRole("region", { name: "Needs you" });
+      await expect(needs).toContainText(
+        "Nobody Here isn't in the Catalog. Drop the line to save the rest."
+      );
+      await needs
+        .getByRole("button", { name: "Drop 4 Nobody Here", exact: true })
+        .click();
+      await expect(dialog.getByRole("status")).toHaveText(
+        "Every line is ready."
+      );
+      await expect(
+        dialog.getByRole("heading", { name: "6 cards · 4 card lines" })
+      ).toBeVisible();
+      // The dropped line, now under its section with Restore, keeps the focus.
+      await expect(dialog.locator('[data-line="5"]')).toBeFocused();
+      await expect(
+        dialog.getByRole("button", { name: "Restore 4 Nobody Here" })
+      ).toBeVisible();
+      await dialog
+        .getByRole("combobox", { name: "Finish for 2 Synthetic Dragon" })
+        .selectOption({ label: "Foil" });
+      await expect(dialog.getByRole("status")).toHaveText(
+        "Every line is ready."
+      );
+      await expect(
+        dialog.getByRole("combobox", { name: "Finish for 2 Synthetic Dragon" })
+      ).toHaveValue(dragon("foil"));
+      await expect(dialog.getByText("1 other line ignored")).toBeVisible();
+      await create.click();
+      await expect(dialog).toBeHidden();
+      await expect(
+        page.getByRole("heading", { name: "Imported deck", exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole("tab", { name: "Deck 6", exact: true })
+      ).toBeVisible();
+      const imported = {
+        [dragon("foil")]: "2",
+        [knight()]: "1",
+        [sprite()]: "3",
+      };
+      expect(await listed()).toEqual(imported);
+
+      // Replace list…: the review's batch at the reviewed revision, with the Deck List's own Undo on the toast.
+      const replaceList = page.getByRole("button", {
+        name: "Replace list…",
+        exact: true,
+      });
+      await replaceList.click();
+      const replace = page.getByRole("dialog", {
+        name: "Replace list",
+        exact: true,
+      });
+      await replace
+        .getByRole("textbox", { name: "Decklist", exact: true })
+        .fill("4 Synthetic Knight\n1 Alpha Sprite");
+      await replace
+        .getByRole("button", { name: "Check list", exact: true })
+        .click();
+      await expect(
+        replace.getByText("2 lines change, 1 line is removed")
+      ).toBeVisible();
+      await replace
+        .getByRole("button", { name: "Replace Deck List", exact: true })
+        .click();
+      await expect(replace).toBeHidden();
+      await expect(replaceList).toBeFocused();
+      const toast = notifications(page);
+      await expect(toast).toContainText("Replaced Imported deck's Deck List.");
+      await expect(
+        page.getByRole("tab", { name: "Deck 5", exact: true })
+      ).toBeVisible();
+      expect(await listed()).toEqual({ [knight()]: "4", [sprite()]: "1" });
+      await toast.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect(toast).toContainText("Deck List restored.");
+      await expect(
+        page.getByRole("tab", { name: "Deck 6", exact: true })
+      ).toBeVisible();
+      expect(await listed()).toEqual(imported);
+
+      // A list changed after the review is never overwritten: the review is read again.
+      await replaceList.click();
+      await replace
+        .getByRole("textbox", { name: "Decklist", exact: true })
+        .fill("2 Synthetic Knight");
+      await replace
+        .getByRole("button", { name: "Check list", exact: true })
+        .click();
+      const deckId = (await listedDeck()) as string;
+      await changeElsewhere(page, deckId, [
+        { edition_id: knight(), quantity: "3" },
+      ]);
+      await replace
+        .getByRole("button", { name: "Replace Deck List", exact: true })
+        .click();
+      await expect(replace.getByRole("alert")).toHaveText(
+        "This Deck's list changed after you checked it. The review is up to date now: check it and save again."
+      );
+      expect(await listed()).toEqual({ ...imported, [knight()]: "3" });
+      await page.keyboard.press("Escape");
+      await expect(replace).toBeHidden();
+
+      // Export: the Deck List as text, one line per card.
+      await page.getByRole("button", { name: "Export", exact: true }).click();
+      const exported = page.getByRole("dialog", {
+        name: "Export Deck List",
+        exact: true,
+      });
+      await expect(
+        exported.getByRole("textbox", { name: "Deck List text" })
+      ).toHaveValue("3 Alpha Sprite\n2 Synthetic Dragon\n3 Synthetic Knight");
+      await expect(exported).toContainText("8 cards, one line per card.");
+    });
+  });
+}
+
+/** This test's one Deck's id. */
+const listedDeck = async () =>
+  (
+    await stack.query(
+      `SELECT id::text AS id FROM location WHERE owner_id = $1 AND kind = 'deck'`,
+      [owner]
+    )
+  )[0]?.id;

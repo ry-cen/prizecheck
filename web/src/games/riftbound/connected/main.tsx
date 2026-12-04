@@ -3,7 +3,7 @@ import "../../../tokens.css";
 import "../../../tailwind.css";
 import { RiftboundApp } from "../RiftboundApp";
 import { connectedCollection } from "./collection";
-import { connectedDecks, connectedWants } from "./decks";
+import { connectedDecklists, connectedDecks, connectedWants } from "./decks";
 import { connectedReader } from "./reader";
 
 /** The signed-in collector's id, or null when signed out or the session can't be read. */
@@ -35,6 +35,7 @@ void signedInUser().then((owner) =>
             ...connectedCollection(owner),
             decks: connectedDecks(owner),
             wants: connectedWants(owner),
+            decklists: connectedDecklists(owner),
           }
         : {})}
     />

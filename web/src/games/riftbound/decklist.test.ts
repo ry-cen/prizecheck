@@ -1,0 +1,177 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  fixesFor,
+  noteText,
+  sectionsOf,
+  statusText,
+  type DecklistLine,
+} from "./decklist";
+import { DeckEdits } from "./deckEdits";
+import type { DeckDetail, DeckWriter } from "./decks";
+
+const line = (overrides: Partial<DecklistLine>): DecklistLine => ({
+  line: 1,
+  text: "3 Fiery Blade",
+  section: "main",
+  quantity: 3,
+  name: "Fiery Blade",
+  setCode: null,
+  number: null,
+  status: "matched",
+  card: null,
+  candidates: [],
+  editions: [],
+  editionId: null,
+  ...overrides,
+});
+
+describe("the decklist review's words", () => {
+  it("groups lines by section in a fixed order and counts cards from the lines, dropped ones left out", () => {
+    const sections = sectionsOf([
+      line({ line: 2, section: "main", quantity: 3 }),
+      line({ line: 3, section: "legend", quantity: 1 }),
+      line({ line: 4, section: "main", quantity: 2, status: "dropped" }),
+      line({ line: 5, section: null, quantity: 4 }),
+    ]);
+    expect(
+      sections.map(({ label, cards, lines }) => [
+        label,
+        cards,
+        lines.map((l) => l.line),
+      ])
+    ).toEqual([
+      ["Legend", 1, [3]],
+      ["Main Deck", 3, [2, 4]],
+      ["No section", 4, [5]],
+    ]);
+  });
+
+  it("names a name match only when the line's set code didn't find the card", () => {
+    expect(statusText(line({ status: "by_name" }))).toBeNull();
+    expect(noteText(line({ status: "by_name" }))).toBeNull();
+    const coded = line({ status: "by_name", setCode: "OGN", number: "999" });
+    expect(statusText(coded)).toBe("Matched by name");
+    expect(noteText(coded)).toBe(
+      "Matched by name, because no card has OGN 999."
+    );
+    expect(
+      noteText(
+        line({
+          status: "not_found",
+          name: "Nobody",
+          setCode: "OGN",
+          number: "9",
+        })
+      )
+    ).toBe(
+      "Nobody OGN 9 isn't in the Catalog. Drop the line to save the rest."
+    );
+    expect(statusText(line({ status: "ambiguous" }))).toBe("Pick one");
+  });
+
+  it("sends a dropped line's drop alone, so Restore brings back its pick", () => {
+    expect(
+      fixesFor(
+        new Map([
+          [6, { printingId: "p" }],
+          [4, { editionId: "e" }],
+        ]),
+        new Set([6, 8])
+      )
+    ).toEqual([
+      { line: 4, editionId: "e" },
+      { line: 6, drop: true },
+      { line: 8, drop: true },
+    ]);
+  });
+});
+
+describe("a saved Replace on the Deck screen", () => {
+  const edition = (id: string) => ({
+    id,
+    printingId: `p-${id}`,
+    name: `Card ${id}`,
+    set: { id: "s", name: "Set", code: "S" },
+    number: "1",
+    finish: "Normal",
+    art: null,
+    domain: null,
+    type: null,
+    orientation: null,
+  });
+  const detail = (revision: number, lines: [string, number][]): DeckDetail => ({
+    location: {
+      id: "deck",
+      name: "Burn",
+      kind: "deck",
+      parent_id: null,
+      depth: 1,
+      version: 1,
+    },
+    listRevision: revision,
+    lines: lines.map(([id, quantity]) => ({
+      edition: edition(id),
+      quantity,
+      inDeck: 0,
+      elsewhere: 0,
+      notOwned: quantity,
+    })),
+  });
+
+  it("shows the new list and offers one Undo, the inverse batch at the revision the Replace answered", async () => {
+    const change = vi.fn<DeckWriter["changeDeckList"]>(async () =>
+      detail(4, [
+        ["a", 3],
+        ["b", 1],
+      ])
+    );
+    const edits = new DeckEdits(
+      detail(2, [
+        ["a", 3],
+        ["b", 1],
+      ]),
+      { changeDeckList: change },
+      () => {}
+    );
+    const said: string[] = [];
+    edits.onSay = (feedback) => feedback && said.push(feedback.message);
+    edits.replaced(
+      {
+        deckId: "deck",
+        listRevision: 2,
+        changes: [
+          { editionId: "c", quantity: 2 },
+          { editionId: "a", quantity: 0 },
+          { editionId: "b", quantity: 0 },
+        ],
+      },
+      [
+        { editionId: "a", quantity: 3 },
+        { editionId: "b", quantity: 1 },
+      ],
+      detail(3, [["c", 2]]),
+      "Burn"
+    );
+    expect(edits.detail.lines.map((l) => [l.edition.id, l.quantity])).toEqual([
+      ["c", 2],
+    ]);
+    expect(said).toEqual(["Replaced Burn's Deck List."]);
+    edits.undo();
+    await vi.waitFor(() => expect(edits.busy).toBe(false));
+    expect(change).toHaveBeenCalledWith(
+      {
+        deckId: "deck",
+        listRevision: 3,
+        changes: [
+          { editionId: "c", quantity: 0 },
+          { editionId: "a", quantity: 3 },
+          { editionId: "b", quantity: 1 },
+        ],
+      },
+      expect.anything()
+    );
+    expect(said.at(-1)).toBe("Deck List restored.");
+    expect(edits.detail.listRevision).toBe(4);
+    edits.dispose();
+  });
+});
