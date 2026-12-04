@@ -217,14 +217,15 @@ def test_colliding_ids_stay_in_their_game(games):
     cards = catalog(rb.url)
     (_, (normal, _)), knight_edition = cards['Fiery Blade'], cards['Synthetic Knight'][1][0]
     pokemon_edition(pk.url, normal)
-    pokemon_only = str(uuid4())
-    pokemon_edition(pk.url, pokemon_only)
     user, deck = str(uuid4()), str(uuid4())
     for url in (rb.url, pk.url):
         with psycopg.connect(url) as conn:
             conn.execute('INSERT INTO inventory_owner(user_id) VALUES (%s)', (user,))
             conn.execute("INSERT INTO location(id,owner_id,name,kind) VALUES (%s,%s,'Shared','deck')", (deck, user))
     ok(change(pk, user, deck, 1, [(normal, 5)]))
+    # Each pokemon_edition activates a new Pokémon catalog generation, so this one comes after the Pokémon change.
+    pokemon_only = str(uuid4())
+    pokemon_edition(pk.url, pokemon_only)
     ok(change(rb, user, deck, 1, [(knight_edition, 2)]))
 
     assert ok(export(rb, user, deck))['text'] == '2 Synthetic Knight'
