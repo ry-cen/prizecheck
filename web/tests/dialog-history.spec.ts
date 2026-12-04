@@ -31,6 +31,15 @@ const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 
 const here = (page: Page) => page.url().replace(ORIGIN, "");
 const dialogs = (page: Page) => page.locator("dialog[open]");
+// Escape, ✕ or Cancel closes a dialog at once, and its history entry comes down a moment later. A Back before that
+// lands is the same gesture as the close and crosses one entry (the interrupted-traversal test below), so a test that
+// means a later Back waits for the entry first.
+const entryGone = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(() => history.state?.prizecheckLayers?.length ?? 0)
+    )
+    .toBe(0);
 const activeName = (page: Page) =>
   page.evaluate(() => {
     const active = document.activeElement as HTMLElement | null;
@@ -140,6 +149,7 @@ for (const viewport of [
       await page.keyboard.press("Escape");
       await expect(dialogs(page)).toHaveCount(0);
       await expect(exportButton).toBeFocused();
+      await entryGone(page);
       await page.goBack();
       await expect(page).toHaveURL(`${ORIGIN}/decks`);
 
@@ -147,6 +157,7 @@ for (const viewport of [
       await exportButton.click();
       await page.getByRole("button", { name: "Close export" }).click();
       await expect(dialogs(page)).toHaveCount(0);
+      await entryGone(page);
       await page.goBack();
       await expect(page).toHaveURL(`${ORIGIN}/decks`);
     });
@@ -258,11 +269,7 @@ for (const viewport of [
       });
       await expect(dialogs(page)).toHaveCount(0);
       // Whichever entry the browser resolved, the history is clean from there.
-      await expect
-        .poll(() =>
-          page.evaluate(() => history.state?.prizecheckLayers?.length ?? 0)
-        )
-        .toBe(0);
+      await entryGone(page);
       expect(errors).toEqual([]);
       if (page.url() === `${ORIGIN}/decks/${id}`) {
         await page.goBack();
