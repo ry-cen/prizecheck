@@ -1,5 +1,7 @@
 fastapi>=0.115,<1
 uvicorn>=0.34,<1
+# FastAPI 0.165 calls opentelemetry _logs.get_logger with arguments 1.46.0 rejects (TypeError on every request).
+opentelemetry-api<1.46
 psycopg[binary,pool]>=3.2,<4
 pydantic>=2.10,<3
 pytest>=8,<9
