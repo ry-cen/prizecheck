@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { scopedPrefix, useFixedGame, type GameId } from "../gameScope";
 import { getCollectionRevision } from "../collection_generated";
-import type { GalleryHolding, GalleryStatus } from "./galleryModel";
+import type { GalleryStatus } from "./galleryModel";
 import { returnRefreshDue } from "./collectionIdle";
 import { focusWorkspaceHeading } from "./SelectionBar";
-import { reconcileSelection, type Selection } from "./selectionModel";
+import {
+  reconcileSelection,
+  type SelectableHolding,
+  type Selection,
+} from "./selectionModel";
 
 export const STALE_MESSAGE =
   "Your collection has changed since this view loaded.";
@@ -68,8 +72,8 @@ type BaseOptions = {
   userId: string;
   galleryRevision: number | null;
   galleryStatus: GalleryStatus;
-  /** The gallery's Holdings by key (GalleryData.byKey). */
-  byKey: ReadonlyMap<string, GalleryHolding>;
+  /** The gallery's Holdings by key (GalleryData.byKey, or another game's listed Holdings). */
+  byKey: ReadonlyMap<string, SelectableHolding>;
   /** The gallery query's key: a note waiting for a reload is dropped when the view changes. */
   galleryKey: string;
   reloadGallery: () => void;

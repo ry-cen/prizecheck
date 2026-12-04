@@ -103,6 +103,7 @@ describe("connected Collection reads", () => {
     expect(first.totals).toEqual({ copies: "9007199254741033", editions: 3 });
     expect(first.pages).toBe(375299968947544);
     expect(first.collectionEmpty).toBe(false);
+    expect(first.ownerRevision).toBe(1);
     expect(first.rows).toHaveLength(1);
     expect(first.rows[0].copies).toEqual({ first: 0, count: 24 });
     expect(first.rows[0].edition).toMatchObject({
@@ -126,6 +127,15 @@ describe("connected Collection reads", () => {
     ).toEqual([
       ["Dragon", "30", { first: 24, count: 6 }],
       ["Knight", big, { first: 0, count: 18 }],
+    ]);
+  });
+
+  it("reads the owner revision alone, for the stale banner's checks", async () => {
+    route = () => ({ status: 200, body: { owner_revision: 12 } });
+    const reader = connectedCollectionReader("owner-a");
+    expect(await reader.revision!()).toEqual({ owner_revision: 12 });
+    expect(calls.map((c) => c.path)).toEqual([
+      "/api/riftbound/collection/revision",
     ]);
   });
 

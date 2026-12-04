@@ -15,19 +15,23 @@ export type DeckLine = {
   elsewhere: number;
   notOwned: number;
 };
+/** The Decks index, with the owner revision it was read at. */
+export type DeckIndex = { decks: DeckSummary[]; ownerRevision: number };
 export type DeckDetail = {
   location: TreeNode;
   listRevision: number;
   lines: DeckLine[];
+  /** The owner revision the Deck and its ownership were read at. A Deck List change never moves it. */
+  ownerRevision: number;
 };
 /** A Deck List change's answer. The change never moves or renames the Deck, so `location` is only the Deck as the
  * answer saw it, when it did: the fixtures send it, and the Riftbound API's answer has none. */
-export type DeckListState = Omit<DeckDetail, "location"> & {
+export type DeckListState = Omit<DeckDetail, "location" | "ownerRevision"> & {
   location?: TreeNode;
 };
 export interface DeckReader {
   readonly owner: string;
-  decks(signal: AbortSignal): Promise<DeckSummary[]>;
+  decks(signal: AbortSignal): Promise<DeckIndex>;
   deck(id: string, signal: AbortSignal): Promise<DeckDetail | null>;
 }
 export type DeckChange = {
@@ -117,6 +121,8 @@ export type WantList = {
   sections: WantSection[];
   combined: WantRow[];
   toGet: Quantity;
+  /** The owner revision the Want List was read at. */
+  ownerRevision: number;
 };
 /** A Location that holds copies of a Deck List line's card outside the Deck. */
 export type PickSource = {

@@ -189,6 +189,7 @@ export function collectionFixtureReader(
           },
           pages: Math.max(1, Number((BigInt(copies) + 23n) / 24n)),
           collectionEmpty: store.rows.length === 0,
+          ownerRevision: store.revision,
         },
         signal,
         "list"

@@ -32,6 +32,7 @@ import { GatherDialog } from "./GatherDialog";
 import { copiesText, locationsText } from "./gather";
 import { useRead } from "./read";
 import { WantListView } from "./WantListView";
+import { StaleNotice } from "./StaleNotice";
 function Art({ edition }: { edition: Edition }) {
   return (
     <span className={`${ART} relative block`}>
@@ -68,6 +69,7 @@ export function DecksView({
   deckHref,
   gathered,
   decklists,
+  onReload,
 }: {
   reader: DeckReader;
   writer: DeckWriter;
@@ -88,6 +90,8 @@ export function DecksView({
   gathered: (result: GatherResult, message: string) => void;
   /** Import a list, Replace list… and Export, when the entry offers them. */
   decklists?: DeckLists;
+  /** Reads every view again, after a change made elsewhere. */
+  onReload: () => void;
 }) {
   const [epoch, bump] = useState(0);
   // A refused Gather reads the Deck again, keeping the Deck on screen while it does.
@@ -111,6 +115,13 @@ export function DecksView({
     ),
     !!id
   );
+  // The Want List reads its own answer and says which revision it was read at.
+  const [wantRevision, setWantRevision] = useState<number | null>(null);
+  const shown = onWantPage
+    ? wantRevision
+    : id
+      ? (detail.value?.ownerRevision ?? null)
+      : (listing.value?.ownerRevision ?? null);
   useEffect(() => {
     heading.current?.focus();
   }, [id, tab, detail.value !== undefined]);
@@ -119,6 +130,16 @@ export function DecksView({
       data-decks-content
       className="mx-auto box-border w-full max-w-7xl px-7 py-7 phone:px-4 phone:pb-24"
     >
+      {collection.revision && (
+        <StaleNotice
+          owner={reader.owner}
+          readRevision={collection.revision}
+          shown={shown}
+          viewKey={JSON.stringify([id, onWantPage, want])}
+          onReload={onReload}
+          heading={heading}
+        />
+      )}
       {id ? (
         <>
           <Button variant="quiet" onClick={() => navigate("")}>
@@ -206,6 +227,7 @@ export function DecksView({
                 wants={wants}
                 scope={want || null}
                 revision={inventoryRevision}
+                onRead={setWantRevision}
                 onScope={(scope) => onWantList(scope, true)}
                 onOpenDeck={(deck) => navigate(deck, "deck")}
                 deckHref={deckHref}
@@ -243,11 +265,11 @@ export function DecksView({
                 <Failure retry={listing.retry} />
               ) : !listing.value ? (
                 <p role="status">Loading Decks…</p>
-              ) : !listing.value.length ? (
+              ) : !listing.value.decks.length ? (
                 <p>No Decks yet. Create your first Deck.</p>
               ) : (
                 <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,232px)] gap-4 p-0 phone:grid-cols-2">
-                  {listing.value.map((deck) => (
+                  {listing.value.decks.map((deck) => (
                     <li key={deck.id}>
                       <button
                         className="flex w-full cursor-pointer gap-3 overflow-hidden rounded-card border border-border bg-surface p-3 text-left text-text phone:flex-col"

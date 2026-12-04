@@ -1,0 +1,82 @@
+import type { RefObject } from "react";
+import { StaleBanner } from "../../workspace/StaleBanner";
+import {
+  useStaleCollection,
+  type ReadRevision,
+} from "../../workspace/useStaleCollection";
+import {
+  EMPTY_SELECTION,
+  type SelectableHolding,
+  type Selection,
+} from "../../workspace/selectionModel";
+
+const NO_TILES: ReadonlyMap<string, SelectableHolding> = new Map();
+const nothing = () => {};
+
+/** The Collection or Decks banner that says the collector's copies changed in another tab, window or device, with
+ * Reload, as Pokémon's Collection shows it. `shown` is the owner revision the view's data was read at, null while it
+ * reads. Reload reads the view again; on the Collection it also clears the selection, and says so when selected copies
+ * had changed. The game-keyed composition above it serves one game and one collector. */
+export function StaleNotice({
+  owner,
+  readRevision,
+  shown,
+  viewKey,
+  onReload,
+  heading,
+  active = true,
+  busy = false,
+  selection,
+}: {
+  owner: string;
+  readRevision: ReadRevision;
+  shown: number | null;
+  /** The view's query: a note waiting for a reload is dropped when it changes. */
+  viewKey: string;
+  onReload: () => void;
+  /** Takes focus when Reload or the note's Dismiss goes away with the banner. */
+  heading: RefObject<HTMLElement | null>;
+  active?: boolean;
+  busy?: boolean;
+  selection?: {
+    byKey: ReadonlyMap<string, SelectableHolding>;
+    selected: Selection;
+    clear: () => void;
+  };
+}) {
+  const staleness = useStaleCollection({
+    userId: owner,
+    game: "riftbound",
+    readRevision,
+    // A view reads all its data again together, so one revision stands for the gallery and the tree.
+    galleryRevision: shown,
+    galleryStatus: shown === null ? "loading" : "ready",
+    byKey: selection?.byKey ?? NO_TILES,
+    galleryKey: viewKey,
+    reloadGallery: onReload,
+    treeRevision: shown,
+    treeReady: true,
+    reloadTree: nothing,
+    selected: selection?.selected ?? EMPTY_SELECTION,
+    clearSelection: selection?.clear ?? nothing,
+    busy,
+    active,
+  });
+  return (
+    <StaleBanner
+      active={active}
+      stale={staleness.stale}
+      note={staleness.note}
+      busy={busy}
+      onReload={() => {
+        if (busy) return;
+        staleness.reload();
+        heading.current?.focus();
+      }}
+      onDismissNote={() => {
+        staleness.dismissNote();
+        heading.current?.focus();
+      }}
+    />
+  );
+}

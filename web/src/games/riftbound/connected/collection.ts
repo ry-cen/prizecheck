@@ -7,6 +7,7 @@ import {
   dismissRiftboundUndo,
   editRiftboundLocation,
   getRiftboundCollectionHoldings,
+  getRiftboundCollectionRevision,
   getRiftboundEditionDistribution,
   getRiftboundLocationTree,
   listRiftboundUndo,
@@ -117,6 +118,7 @@ async function readListing(
       totals: { copies: ZERO, editions: 0 },
       pages: 1,
       collectionEmpty: all.totals?.holdings === 0,
+      ownerRevision: all.owner_revision,
     };
   }
   const first = await getRiftboundCollectionHoldings(
@@ -146,6 +148,8 @@ async function readListing(
     collectionEmpty:
       first.totals.holdings === 0 &&
       (!filtered || (await everything()).totals?.holdings === 0),
+    // The cursor binds the revision, so every page was read at the first page's.
+    ownerRevision: first.owner_revision,
   };
 }
 
@@ -197,6 +201,7 @@ export function connectedCollectionReader(owner: string): CollectionReader {
         await getRiftboundEditionDistribution(editionId, signal)
       ).holdings.map(row);
     },
+    revision: () => getRiftboundCollectionRevision(),
   };
 }
 

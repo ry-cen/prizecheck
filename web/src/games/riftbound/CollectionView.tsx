@@ -35,6 +35,7 @@ import { useTileMarquee } from "./tileMarquee";
 import { Menu } from "../../ui/Menu";
 import { useLift, useToast } from "../../ui/Toast";
 import { CollectionWriteDialog } from "./CollectionWrites";
+import { StaleNotice } from "./StaleNotice";
 import type { CollectionWriter, WriteResult, UndoRecord } from "./collection";
 import { useRead } from "./read";
 import { place } from "./catalog";
@@ -79,6 +80,7 @@ export function CollectionView({
   writer,
   revision = 1,
   onConfirmed,
+  onReload,
   active,
   query,
   onQuery,
@@ -93,6 +95,8 @@ export function CollectionView({
     message: string,
     undo?: UndoRecord
   ) => void;
+  /** Reads every view again, after a change made elsewhere. */
+  onReload: () => void;
   active: boolean;
   query: CollectionQuery;
   onQuery: (q: CollectionQuery, replace?: boolean) => void;
@@ -467,6 +471,24 @@ export function CollectionView({
               />
             </div>
           </div>
+          {reader.revision && (
+            <StaleNotice
+              owner={reader.owner}
+              readRevision={reader.revision}
+              // The tiles and the Location tree are always read again together, so the tiles' revision stands for both.
+              shown={page && trees.value ? page.ownerRevision : null}
+              viewKey={viewKey}
+              onReload={onReload}
+              heading={heading}
+              active={active}
+              busy={action !== null}
+              selection={{
+                byKey: tiles.byKey,
+                selected: selection.selected,
+                clear: selection.clear,
+              }}
+            />
+          )}
           <div className="mt-5 flex min-w-0 items-start gap-7">
             <section
               ref={marqueeArea}
