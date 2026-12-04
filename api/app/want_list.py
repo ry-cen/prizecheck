@@ -1,33 +1,12 @@
-"""The Want List (decklist import #209; spec "The Want List" and "The Want List page").
-
-``GET /api/want-list`` answers what the collector's Decks still need from outside the Collection under the account's
-Want List counting setting: one section per Deck, oldest Deck first, and a combined total listing each card once with
-the Decks that need it. ``?deck=<id>`` scopes the answer to one Deck: its section only, and a combined total of that
-Deck's needs. It is derived only; nothing here is stored. The route lives with the Pokémon line display it lists the
-lines with (``app.games.pokemon.decks.want_list``); the capture, the counting and the response models are here.
-
-Every count comes from ``copy_allocation.allocate``, the one allocation behind the Deck detail's ``to_get``, the cost
-to complete and Buy missing, so a Deck's section needs exactly what its builder says it does. Counting is per Card
-Edition, so the scoped read allocates only that Deck's Editions and still counts every older Deck that lists them.
-
-- **Every Deck built at once:** the combined total of a card is the sum of the sections' needs.
-- **One Deck at a time:** it is the largest need any one Deck has.
-
-``capture_want_list`` is one capture under the owner row lock (``owner_and_rows``) that every Holding, Deck List and
-settings writer takes, so the setting, the Holdings and the Deck Lists belong to one committed state. Its reads are
-range reads paired in memory, never a join: the owner's Locations (the lock read), its Decks' creation times and Deck
-List revisions, the Deck List lines, and the Holdings of the Editions those lines name. The work grows with the
-collector's Decks and Deck List lines, never with the rest of the Collection. The catalog display read runs after the
-capture commits, for the lines that still need copies only.
-
-This is not a price access (ADR 0006): it reads no quote, admits no refresh and waits for no runner. The cost of the
-same scope (#210) and its Mass Entry export reuse ``capture_want_list`` and ``combined``.
+"""Pokémon's Want List (decklist import #209; spec "The Want List"): the game-free capture, counting and answer are
+``app.core.decks.want_list``; this module binds them to Pokémon's database and adds what only Pokémon has.
 
 The Swap hint (#211, ``swap_hints``) is ``WantListLine.swap``. The route asks the capture for it (``swaps=True``), which
 reads the Reprint Groups of the lines that still need copies in the same transaction; other callers don't pay for it.
 The collector's Will accept choices (Trading #275, ``trade_accept``) widen only the hint: no count, total, export or
 pin reads them. None of the three pins the cost and the Mass Entry export are paired on (``owner_revision``,
-``settings_revision`` and ``deck_lists_digest``) covers the hint, and a Will accept choice moves none of them.
+``settings_revision`` and ``deck_lists_digest``) covers the hint, and a Will accept choice moves none of them. The cost
+of the same scope (#210) and its Mass Entry export reuse ``capture_want_list`` and ``combined``.
 
 ``edition_needs`` (Trading #275) is the combined need of some Card Editions over every Deck, hidden ones included, as
 the combined total counts it, for Confirm swap: received copies fill the Decks' needs first and only the rest lowers
@@ -41,184 +20,53 @@ One pool of switchable copies per received Edition is drawn down across all Deck
 settings; received copies of a wanted Edition fill its own lines first; a target that can't start a new line is offered
 only to a Deck that lists it; and with a Deck destination only that Deck is offered.
 """
-import hashlib
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from uuid import UUID
 
-from pydantic import BaseModel
-
-from app.core.decks.needs import allocation_needs
+from app.core.decks import want_list as core
+from app.core.game_runtime import RootUnsorted
 
 from .card_accepts import accepts
-from .copy_allocation import Allocation, LineCount, allocate, deck_order
-from .location_tree import error, owner_and_rows
+from .copy_allocation import allocate
 from .db import connect
 from .settings import WantListCounting, read_settings
-from .swap_hints import FACTS, GroupEdition, SwapCapture, SwapHint, capture_swaps, has_rules, hints, swap_hint
+from .swap_hints import FACTS, SwapCapture, SwapHint, capture_swaps, has_rules
 
 
-class WantListDeck(BaseModel):
-    """One Deck, for the page's Deck chips."""
-    id: UUID
-    name: str
-
-
-class CountedFromDeck(BaseModel):
-    """Copies another Deck holds for its own line that this line counts (One Deck at a time only)."""
-    deck_id: UUID
-    quantity: str
-
-
-class WantListLine(BaseModel):
+class WantListLine(core.WantListLine):
     """One Deck List line that still needs copies. ``held + borrowed + spare + other_decks + lent + need ==
     quantity``."""
-    edition_id: UUID
-    # Display data, as a Deck List line carries it (``deck_list_display``).
-    name: str
-    set_id: str
-    set_name: str
-    collector_number: str
-    descriptor: dict
-    image_url: str | None
-    quantity: str           # The line's intended copies (M in "N of M").
-    held: str               # This Deck's own copies, up to the line.
-    spare: str              # Spare Copies counted for the line.
-    other_decks: str        # Copies other Decks hold for their own lines, counted for this one (One Deck at a time).
-    counted_from: list[CountedFromDeck]  # Where ``other_decks`` come from, oldest Deck first.
-    lent: str               # Copies lent to Friends, counted for the line (social network #253): they come back.
-    borrowed: str           # Borrowed Copies in this Deck, counted for its line only (social network #254).
-    owned: str              # Every copy of the Edition the collector owns, wherever it is.
-    need: str               # Copies still needed from outside the Collection (N in "N of M").
     swap: SwapHint | None = None  # Another Edition of the line's Reprint Group the collector can Swap in (#211).
 
 
-class WantListSection(BaseModel):
-    deck_id: UUID
-    name: str
-    deck_list_revision: int
-    to_get: str                  # The Deck's need: its builder's "to complete" copies.
-    lines: list[WantListLine]    # Only the lines that still need copies; none for a Deck that needs nothing.
+class WantListSection(core.WantListSection):
+    lines: list[WantListLine]
 
 
-class CombinedDeckNeed(BaseModel):
-    deck_id: UUID
-    need: str
+class WantList(core.WantList):
+    sections: list[WantListSection]
 
 
-class CombinedRow(BaseModel):
-    """One card of the combined total, with the Decks that need it, oldest first."""
-    edition_id: UUID
-    name: str
-    set_id: str
-    set_name: str
-    collector_number: str
-    descriptor: dict
-    image_url: str | None
-    need: str
-    decks: list[CombinedDeckNeed]
-
-
-class WantList(BaseModel):
-    want_list_counting: WantListCounting
-    # The settings and inventory revisions the capture read; the setting moves neither the inventory revision nor any
-    # Deck List revision, so a figure reused later is paired on all three.
-    settings_revision: int
-    owner_revision: int
-    # Every Deck's id and Deck List revision as one opaque value (#210): a Deck List edit moves neither revision above,
-    # so the cost and the Mass Entry export of this answer are paired on it too.
-    deck_lists_digest: str
-    deck_id: UUID | None          # The scope, or null for All Decks.
-    decks: list[WantListDeck]     # Every Deck, oldest first, whatever the scope.
-    sections: list[WantListSection]  # Every Deck oldest first, or the one in scope.
-    combined: list[CombinedRow]   # Each card once: the total, or the scoped Deck's needs.
-    to_get: str                   # Copies in ``combined``.
-
-
-@dataclass(frozen=True)
-class CapturedDeck:
-    id: UUID
-    name: str
-    deck_list_revision: int
-
-
-@dataclass(frozen=True)
-class WantListCapture:
-    counting: WantListCounting
-    settings_revision: int
-    owner_revision: int
-    scope: UUID | None
-    decks: tuple[CapturedDeck, ...]       # Every Deck, oldest first.
-    allocation: Allocation                # Every line naming an Edition the Decks in scope list.
-    swaps: SwapCapture = field(default_factory=SwapCapture)  # What the Swap hints read, when asked for (#211).
-
-    def needs(self, deck_id: UUID) -> list[LineCount]:
-        """The Deck's lines that still need copies, in Edition order."""
-        return sorted((line for (deck, _), line in self.allocation.lines.items() if deck == deck_id and line.need > 0),
-                      key=lambda line: line.edition_id)
-
-    def shown(self) -> tuple[CapturedDeck, ...]:
-        """The Decks whose sections the answer shows."""
-        return tuple(deck for deck in self.decks if self.scope is None or deck.id == self.scope)
-
-    @property
-    def deck_lists_digest(self) -> str:
-        """Every Deck's id and Deck List revision, whatever the scope: under Every Deck built at once an older Deck's
-        list changes a newer Deck's need. A Deck List revision only grows, so an equal digest means the same Deck Lists."""
-        decks = sorted(self.decks, key=lambda deck: str(deck.id))
-        text = ','.join(f'{deck.id}:{deck.deck_list_revision}' for deck in decks)
-        return hashlib.sha256(text.encode()).hexdigest()[:32]
+def read_swaps(conn, user_id: str, deck_id: UUID | None, needed: set[UUID], counting: WantListCounting) -> SwapCapture:
+    """What the Swap hints of the lines in scope need (#211), read in the capture's transaction."""
+    if deck_id is not None and has_rules(conn, user_id):
+        # Will accept isn't closed under Reprint Groups (#275): hand the hints out over every Deck's needed lines, as
+        # the All Decks read does, so this Deck is offered exactly what that read offers it.
+        every = {row['edition_id'] for row in conn.execute(
+            'SELECT edition_id FROM deck_list_line WHERE owner_id=%s', (user_id,))}
+        needed = {edition for (_, edition), line in allocate(conn, user_id, every, counting).lines.items()
+                  if line.need > 0}
+    return capture_swaps(conn, user_id, needed, counting)
 
 
 def capture_want_list(user_id: str, deck_id: UUID | None = None, timeout_ms: int | None = None,
-                      swaps: bool = False) -> WantListCapture:
-    """Raises 404 ``DECK_NOT_FOUND`` when ``deck_id`` names a missing, foreign or non-Deck Location. ``timeout_ms``
-    bounds every statement and lock wait, for a budgeted caller (#210). ``swaps`` also reads what the Swap hints of the
-    lines in scope need (#211)."""
-    with connect() as conn, conn.transaction():
-        if timeout_ms is not None:
-            conn.execute(f'SET LOCAL statement_timeout = {max(1, int(timeout_ms))}')
-            conn.execute(f'SET LOCAL lock_timeout = {max(1, int(timeout_ms))}')
-        revision, rows = owner_and_rows(conn, user_id)
-        if deck_id is not None and (deck_id not in rows or rows[deck_id]['kind'] != 'deck'):
-            error(404, 'DECK_NOT_FOUND')
-        settings = read_settings(conn, user_id)
-        lists = {row['deck_id']: row['revision'] for row in conn.execute(
-            'SELECT deck_id,revision FROM deck_list WHERE owner_id=%s', (user_id,))}
-        decks = tuple(CapturedDeck(id=deck, name=rows[deck]['name'], deck_list_revision=lists[deck])
-                      for deck in deck_order(conn, user_id))
-        scoped = ' AND deck_id=%s' if deck_id is not None else ''
-        editions = {row['edition_id'] for row in conn.execute(
-            f'SELECT edition_id FROM deck_list_line WHERE owner_id=%s{scoped}',
-            (user_id, deck_id) if deck_id is not None else (user_id,))}
-        allocation = allocate(conn, user_id, editions, settings.want_list_counting)
-        needed = {edition for (deck, edition), line in allocation.lines.items()
-                  if line.need > 0 and (deck_id is None or deck == deck_id)}
-        if swaps and deck_id is not None and has_rules(conn, user_id):
-            # Will accept isn't closed under Reprint Groups (#275): hand the hints out over every Deck's needed lines,
-            # as the All Decks read does, so this Deck is offered exactly what that read offers it.
-            every = {row['edition_id'] for row in conn.execute(
-                'SELECT edition_id FROM deck_list_line WHERE owner_id=%s', (user_id,))}
-            needed = {edition for (_, edition), line in allocate(
-                conn, user_id, every, settings.want_list_counting).lines.items() if line.need > 0}
-        swap_capture = capture_swaps(conn, user_id, needed, settings.want_list_counting) if swaps else SwapCapture()
-        capture = WantListCapture(counting=settings.want_list_counting, settings_revision=settings.revision,
-                                  owner_revision=revision, scope=deck_id, decks=decks, allocation=allocation,
-                                  swaps=swap_capture)
-    return capture
-
-
-def combined(capture: WantListCapture, needs: dict[UUID, list[LineCount]]) -> list[tuple[UUID, int, list[LineCount]]]:
-    """The combined total of the shown sections: each card once, in the order it first appears in them, with its need
-    and the lines that need it. ``needs`` holds each shown Deck's lines; the caller sorts them the way the route does,
-    and the total keeps that order. Under Every Deck built at once a card's need is the sum of those lines' needs;
-    under One Deck at a time it is the largest one."""
-    rows: dict[UUID, list[LineCount]] = {}
-    for deck in capture.shown():
-        for line in needs[deck.id]:
-            rows.setdefault(line.edition_id, []).append(line)
-    pick = sum if capture.counting == 'all_at_once' else max
-    return [(edition, pick(line.need for line in lines), lines) for edition, lines in rows.items()]
+                      swaps: bool = False) -> core.WantListCapture:
+    """The core capture on Pokémon's database. Raises 404 ``DECK_NOT_FOUND`` when ``deck_id`` names a missing, foreign or
+    non-Deck Location. ``timeout_ms`` bounds every statement and lock wait, for a budgeted caller (#210). ``swaps``
+    also reads what the Swap hints of the lines in scope need (#211) into the capture's ``extra``."""
+    return core.capture_want_list(user_id, deck_id, connect=connect, root_unsorted=RootUnsorted.MANAGEABLE,
+                                  timeout_ms=timeout_ms, extra=read_swaps if swaps else None)
 
 
 # Every Will accept choice of the owner for an Edition some Deck lists (the others offer nothing), and the owner's
@@ -291,5 +139,3 @@ def deck_switch_candidates(conn, user_id: str, received: Sequence[tuple[UUID, in
                     rem[(deck, want)] -= n
     return found
 
-
-DISPLAY_FIELDS = ('name', 'set_id', 'set_name', 'collector_number', 'descriptor', 'image_url')

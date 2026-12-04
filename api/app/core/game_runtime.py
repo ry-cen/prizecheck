@@ -19,6 +19,8 @@ class Capability(StrEnum):
     COLLECTION_WRITES = 'collection_writes'
     LOCATION_COMMANDS = 'location_commands'
     DECKS = 'decks'
+    WANT_LIST = 'want_list'
+    DECK_PICK_LIST = 'deck_pick_list'
 
 
 class RootUnsorted(StrEnum):
