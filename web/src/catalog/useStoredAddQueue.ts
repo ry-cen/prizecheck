@@ -5,8 +5,6 @@ import {
   useFixedGame,
   type GameId,
 } from "../gameScope";
-import { browseEditions } from "../catalog_browse_generated";
-import { getLocationTree } from "../location_generated";
 import { EMPTY_QUEUE, minus, without, type AddQueue } from "./addQueue";
 import {
   outcomeKind,
@@ -20,8 +18,31 @@ export const AddQueueAccount = createContext<string | null>(null);
 const PREFIX = "prizecheck:add-queue:";
 const queuePrefix = (game: GameId) =>
   game === "pokemon" ? PREFIX : scopedPrefix(game, "add-queue");
+/** One queued Card Edition as stored: its id, its printing (Pokémon's Catalog looks Editions up by printing), and its
+ * copies, 1–MAX_ADD. */
+export type StoredAddItem = {
+  editionId: string;
+  printingId: string;
+  quantity: number;
+};
+/** A game's readers for its stored queue: a reload finds the queued Editions and the chosen Location again through
+ * them, so one game's restore never calls another game's API. */
+export type AddQueueSource<E> = {
+  readonly game: GameId;
+  /** The queued Editions its Catalog still has, by Edition id; one it no longer has is left out. Rejects when the
+   * Catalog can't be read. */
+  editions(
+    items: readonly StoredAddItem[],
+    signal: AbortSignal
+  ): Promise<ReadonlyMap<string, E>>;
+  /** Whether `id` is still a Location this game adds to. Rejects when Locations can't be read. */
+  destination(id: string, signal: AbortSignal): Promise<boolean>;
+  /** The printing stored beside a queued Edition. */
+  printingId(edition: E): string;
+};
+/** The same shape for every game, under its own key: a Pokémon draft is read and written exactly as before. */
 type Draft = {
-  items: { editionId: string; printingId: string; quantity: number }[];
+  items: StoredAddItem[];
   target: string | null;
   uncertain: boolean;
   /** An abandoned or unresolvable Add, independently acknowledged by Dismiss. */
@@ -116,19 +137,15 @@ export function hasStoredAddQueue(
   game: GameId = "pokemon"
 ): boolean {
   if (!account) return false;
-  // Another game's draft may use a shape this module does not know yet; never delete it here (M6 A3).
-  const draft = read(
-    queuePrefix(game) + account + ":" + scope,
-    game === "pokemon"
-  );
+  const draft = read(queuePrefix(game) + account + ":" + scope);
   return draft.items.length > 0 || draft.uncertain;
 }
 
-type State = {
+type State<E> = {
   pending: { current: AddCommand | null };
   phase: "restoring" | "failed" | "ready";
   draft: Draft;
-  queue: AddQueue;
+  queue: AddQueue<E>;
   chosen: string | null;
   restoredMarker: boolean;
   current: AddItem[];
@@ -137,7 +154,7 @@ type State = {
   lostEarlier: boolean;
   notice: string;
 };
-function initial(draft = empty()): State {
+function initial<E>(draft = empty()): State<E> {
   return {
     pending: { current: draft.pending ?? null },
     phase: "restoring",
@@ -152,7 +169,7 @@ function initial(draft = empty()): State {
     notice: "",
   };
 }
-function cap(items: readonly AddItem[], queue: AddQueue): AddItem[] {
+function cap(items: readonly AddItem[], queue: AddQueue<unknown>): AddItem[] {
   return items.flatMap((item) => {
     const quantity = Math.min(
       item.quantity,
@@ -173,7 +190,10 @@ function maxEach(a: readonly AddItem[], b: readonly AddItem[]): AddItem[] {
     quantity,
   }));
 }
-function record(s: State): Draft | null {
+function record<E>(
+  s: State<E>,
+  printingId: (edition: E) => string
+): Draft | null {
   const uncertain = s.restoredMarker || s.open || s.lostEarlier;
   // A replayable command must never hide an unrelated warning. Legacy submissions
   // without a command can only retain a warning, since they cannot be replayed.
@@ -186,10 +206,10 @@ function record(s: State): Draft | null {
           minus(
             s.queue,
             s.pending.current ? s.lost : maxEach(s.current, s.lost)
-          ).values(),
-          ({ edition, count }) => ({
-            editionId: edition.edition_id,
-            printingId: edition.printing_id,
+          ),
+          ([editionId, { edition, count }]) => ({
+            editionId,
+            printingId: printingId(edition),
             quantity: count,
           })
         );
@@ -201,11 +221,11 @@ function record(s: State): Draft | null {
 
 /** Held current and lost copies are capped to the visible queue after every queue change (I1).
  * Storage retains the visible queue and immutable replay command; legacy submissions without a command retain only their uncertainty marker. */
-export function useStoredAddQueue(scope: string, game: GameId = "pokemon") {
-  useFixedGame(game, "useStoredAddQueue");
+export function useStoredAddQueue<E>(scope: string, source: AddQueueSource<E>) {
+  const game = useFixedGame(source.game, "useStoredAddQueue");
   const account = useContext(AddQueueAccount);
   const key = account ? queuePrefix(game) + account + ":" + scope : null;
-  const s = useRef<State>(initial());
+  const s = useRef<State<E>>(initial());
   const [view, render] = useState(s.current);
   const mounted = useRef(false);
   const epochRef = useRef({});
@@ -218,9 +238,8 @@ export function useStoredAddQueue(scope: string, game: GameId = "pokemon") {
   const liveOwner = () => mounted.current && epochRef.current === epoch;
   const restoration = useRef(0);
   function persist() {
-    // Another game's draft is never rewritten here: this hook can only restore Pokémon's.
-    if (!key || !liveOwner() || game !== "pokemon") return;
-    const draft = record(s.current);
+    if (!key || !liveOwner()) return;
+    const draft = record(s.current, source.printingId);
     try {
       if (draft) sessionStorage.setItem(key, JSON.stringify(draft));
       else sessionStorage.removeItem(key);
@@ -247,56 +266,25 @@ export function useStoredAddQueue(scope: string, game: GameId = "pokemon") {
     let live = true;
     const restoreId = ++restoration.current;
     forgetAddQueues(account, [game]);
-    if (game !== "pokemon") {
-      // Restoring validates against Pokémon's Catalog and Locations, which would drop another game's cards and
-      // delete its draft. Until that game has its own readers the stored draft is left exactly as it is.
-      s.current = initial(empty());
-      s.current.phase = "failed";
-      s.current.notice = "Couldn't restore your queue. Reload to try again.";
-      render({ ...s.current });
-      return () => {
-        live = false;
-        mounted.current = false;
-      };
-    }
     s.current = initial(key ? read(key) : empty());
     render({ ...s.current });
     const draft = s.current.draft;
+    const controller = new AbortController();
     async function restore() {
       try {
-        const tree = draft.target ? await getLocationTree() : null;
-        const target = tree?.locations.some(
-          (l) =>
-            l.id === draft.target &&
-            (l.kind === "storage_leaf" || l.kind === "deck")
-        )
-          ? draft.target
-          : null;
-        const queue: AddQueue = new Map(
-          (
-            await Promise.all(
-              draft.items.map(async (item) => {
-                let cursor: string | null = null;
-                do {
-                  const page = await browseEditions(
-                    { printing_id: item.printingId },
-                    cursor
-                  );
-                  if (!page.available) throw Error();
-                  const edition = page.editions.find(
-                    (e) => e.edition_id === item.editionId
-                  );
-                  if (edition)
-                    return [
-                      item.editionId,
-                      { edition, count: item.quantity },
-                    ] as const;
-                  cursor = page.next_cursor;
-                } while (cursor);
-                return null;
-              })
-            )
-          ).filter((item) => item !== null)
+        const target =
+          draft.target &&
+          (await source.destination(draft.target, controller.signal))
+            ? draft.target
+            : null;
+        const found = await source.editions(draft.items, controller.signal);
+        const queue: AddQueue<E> = new Map(
+          draft.items.flatMap((item) => {
+            const edition = found.get(item.editionId);
+            return edition
+              ? [[item.editionId, { edition, count: item.quantity }] as const]
+              : [];
+          })
         );
         if (!live || !liveOwner() || restoration.current !== restoreId) return;
         s.current.queue = queue;
@@ -317,6 +305,7 @@ export function useStoredAddQueue(scope: string, game: GameId = "pokemon") {
     return () => {
       live = false;
       mounted.current = false;
+      controller.abort();
     };
   }, [key, account]);
   function clear() {
@@ -343,7 +332,7 @@ export function useStoredAddQueue(scope: string, game: GameId = "pokemon") {
     ready: view.phase === "ready",
     notice: view.notice,
     restoreFailed: view.phase === "failed",
-    setQueue(f: (q: AddQueue) => AddQueue) {
+    setQueue(f: (q: AddQueue<E>) => AddQueue<E>) {
       if (!liveOwner() || s.current.phase !== "ready") return;
       s.current.queue = f(s.current.queue);
       capHeld();
@@ -361,7 +350,7 @@ export function useStoredAddQueue(scope: string, game: GameId = "pokemon") {
       s.current.open = true;
       publish();
     },
-    settle(o: AddOutcome) {
+    settle(o: AddOutcome<unknown>) {
       if (!liveOwner()) return;
       const kind = outcomeKind(o);
       if (o.ok || kind === "refused" || kind === "lost")

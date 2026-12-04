@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
-import { editionWords, totalCopies, type AddQueue } from "./addQueue";
+import { totalCopies, type AddQueue } from "./addQueue";
 import { addAllLabel, QUEUE_HINT } from "./catalogText";
 import type { Place } from "./usePlaces";
 
@@ -9,7 +9,7 @@ import type { Place } from "./usePlaces";
 const SHOWN = 6;
 const SHOWN_PHONE = 2;
 
-type Props = {
+type Props<E> = {
   /** The Location the gallery was opened for (Collection's Add cards from a Location): shown, not chosen. */
   fixed: Place | null;
   /** The Locations the picker offers (Storage Leaves, by path), its choice, and whether they are still loading. */
@@ -17,7 +17,9 @@ type Props = {
   targetId: string | null;
   onTarget: (id: string) => void;
   optionsText: string;
-  queue: AddQueue;
+  queue: AddQueue<E>;
+  /** A queued Card Edition in a few words: "Bulbasaur MEG 001 Reverse Holo". */
+  words: (edition: E) => string;
   /** False while there is no Location to add to yet (the picker still loading, or no Storage Leaf). */
   ready: boolean;
   busy: boolean;
@@ -39,13 +41,14 @@ type Props = {
  * Add mode's one bar (#175, spec "Catalog": Add mode), stuck to the top while the gallery scrolls: Adding to
  * [Location], the queued cards, Clear and Add N cards. On a phone, Clear and Add appear once something is queued.
  */
-export function AddBar({
+export function AddBar<E>({
   fixed,
   options,
   targetId,
   onTarget,
   optionsText,
   queue,
+  words,
   ready,
   busy,
   failure,
@@ -55,10 +58,10 @@ export function AddBar({
   onClear,
   onAdd,
   stick,
-}: Props) {
+}: Props<E>) {
   const messageId = useId();
   const total = totalCopies(queue);
-  const queued = Array.from(queue.values());
+  const queued = Array.from(queue);
   const recent = queued.slice(-SHOWN);
   const hidden = queued.length - recent.length;
   const hiddenPhone = queued.length - Math.min(queued.length, SHOWN_PHONE);
@@ -120,12 +123,12 @@ export function AddBar({
             aria-label="Cards to add"
             className="m-0 flex min-w-0 flex-1 list-none flex-wrap items-center gap-1.5 p-0 phone:basis-full phone:flex-none phone:w-full"
           >
-            {recent.map((item, index) => (
+            {recent.map(([editionId, item], index) => (
               <li
-                key={item.edition.edition_id}
+                key={editionId}
                 className={`box-border min-w-0 max-w-full whitespace-normal break-words rounded-round border border-border-strong bg-surface px-2 py-0.5 text-meta tabular-nums phone:w-full phone:rounded-control${index < recent.length - SHOWN_PHONE ? " phone:hidden" : ""}`}
               >
-                {item.count}× {editionWords(item.edition)}
+                {item.count}× {words(item.edition)}
               </li>
             ))}
             {hidden > 0 && (

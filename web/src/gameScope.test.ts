@@ -10,7 +10,9 @@ import {
   hasStoredAddQueue,
   forgetAddQueues,
   useStoredAddQueue,
+  type AddQueueSource,
 } from "./catalog/useStoredAddQueue";
+import { pokemonAddQueue } from "./catalog/pokemonAddQueue";
 import { GAME_IDS, scopedPrefix, useFixedGame, type GameId } from "./gameScope";
 import {
   prefsStorageKey,
@@ -454,8 +456,18 @@ function DeckOwner({ game }: { game: GameId }) {
   );
   return null;
 }
+/** A Riftbound reader that fails the test if a switch ever reaches it. */
+const riftboundQueue: AddQueueSource<never> = {
+  game: "riftbound",
+  editions: () => Promise.reject(new Error("Riftbound Catalog read")),
+  destination: () => Promise.reject(new Error("Riftbound Locations read")),
+  printingId: () => "",
+};
 function QueueOwner({ game }: { game: GameId }) {
-  useStoredAddQueue("page", game);
+  useStoredAddQueue<unknown>(
+    "page",
+    game === "pokemon" ? pokemonAddQueue : riftboundQueue
+  );
   return null;
 }
 const withAccount = (children: ReactNode) =>
