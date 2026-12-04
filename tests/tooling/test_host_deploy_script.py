@@ -483,14 +483,17 @@ def db_state():
     if env.get('FAKE_DB') and os.path.exists(env['FAKE_DB']):
         return json.load(open(env['FAKE_DB']))
     return {'role': None, 'sessions': 0}
+# Each write goes through a temporary file of its own: the export's close and a deploy's fence run psql at the same time.
+def save_json(path, data):
+    tmp = '%s.%d.tmp' % (path, os.getpid())
+    json.dump(data, open(tmp, 'w'))
+    os.replace(tmp, path)
 def db_save(db):
-    json.dump(db, open(env['FAKE_DB'] + '.tmp', 'w'))
-    os.replace(env['FAKE_DB'] + '.tmp', env['FAKE_DB'])
+    save_json(env['FAKE_DB'], db)
 def import_cfg():
     return json.load(open(env['FAKE_IMPORT']))
 def import_save(cfg):
-    json.dump(cfg, open(env['FAKE_IMPORT'] + '.tmp', 'w'))
-    os.replace(env['FAKE_IMPORT'] + '.tmp', env['FAKE_IMPORT'])
+    save_json(env['FAKE_IMPORT'], cfg)
 def import_note(*item):
     with open(env['FAKE_IMPORT_LOG'], 'a') as f:
         f.write(json.dumps(list(item)) + '\n')
@@ -660,8 +663,7 @@ if sub == 'run' and env.get('FAKE_RUN_HOLD'):  # a container that runs until the
 state = json.load(open(env['FAKE_STATE']))
 containers = state['containers']
 def save():
-    json.dump(state, open(env['FAKE_STATE'] + '.tmp', 'w'))
-    os.replace(env['FAKE_STATE'] + '.tmp', env['FAKE_STATE'])
+    save_json(env['FAKE_STATE'], state)
 if args[0] == 'ps' and '-q' in args and any(a.startswith('label=prizecheck.job=') for a in args):
     if env.get('FAKE_LABEL_LIST_FAIL'):
         sys.exit(1)
@@ -785,8 +787,7 @@ if sub == 'run' and 'clone-export' in rest:
         current = json.load(open(env['FAKE_STATE']))
         if me in current['containers']:
             current['containers'][me]['running'] = False
-            json.dump(current, open(env['FAKE_STATE'] + '.tmp', 'w'))
-            os.replace(env['FAKE_STATE'] + '.tmp', env['FAKE_STATE'])
+            save_json(env['FAKE_STATE'], current)
         sys.exit(code)
     def stopped():
         return not json.load(open(env['FAKE_STATE']))['containers'].get(me, {}).get('running')
