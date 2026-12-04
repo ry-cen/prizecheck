@@ -21,10 +21,15 @@ import {
   type DeckDetail,
   type DeckLine,
   type DeckReader,
+  type DeckWants,
   type DeckWriter,
+  type GatherResult,
 } from "./decks";
 import { DeckEdits, type DeckListFeedback } from "./deckEdits";
+import { GatherDialog } from "./GatherDialog";
+import { copiesText, locationsText } from "./gather";
 import { useRead } from "./read";
+import { WantListView } from "./WantListView";
 function Art({ edition }: { edition: Edition }) {
   return (
     <span className={`${ART} relative block`}>
@@ -55,6 +60,11 @@ export function DecksView({
   tab,
   navigate,
   confirmed,
+  wants,
+  want,
+  onWantList,
+  deckHref,
+  gathered,
 }: {
   reader: DeckReader;
   writer: DeckWriter;
@@ -65,21 +75,32 @@ export function DecksView({
   tab: string;
   navigate: (id: string, tab?: string) => void;
   confirmed: (revision: number) => void;
+  /** The Want List, Pick Lists and Gather, when the entry offers them. */
+  wants?: DeckWants;
+  /** On the Want List: "" for All Decks or the Deck it is scoped to; undefined on My Decks or a Deck. */
+  want?: string;
+  onWantList: (scope: string | null, replace?: boolean) => void;
+  deckHref: (id: string) => string;
+  /** A Gather was confirmed: say what moved, with its inventory Undo. */
+  gathered: (result: GatherResult, message: string) => void;
 }) {
   const [epoch, bump] = useState(0);
+  // A refused Gather reads the Deck again, keeping the Deck on screen while it does.
+  const [stamp, restamp] = useState(0);
+  const onWantPage = !id && !!wants && want !== undefined;
   const [create, setCreate] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const newDeck = useRef<HTMLButtonElement>(null);
   const listing = useRead(
     deckKey(reader.owner) + epoch,
     useCallback((s) => reader.decks(s), [reader, epoch, inventoryRevision]),
-    !id
+    !id && !onWantPage
   );
   const detail = useRead(
     deckKey(reader.owner, id) + epoch,
     useCallback(
       (s) => reader.deck(id, s),
-      [reader, id, epoch, inventoryRevision]
+      [reader, id, epoch, inventoryRevision, stamp]
     ),
     !!id
   );
@@ -126,6 +147,10 @@ export function DecksView({
               tab={tab}
               onTab={(t) => navigate(id, t)}
               heading={heading}
+              wants={wants}
+              onWantList={() => onWantList(id)}
+              gathered={gathered}
+              onStale={() => restamp((n) => n + 1)}
               onChanged={(revision) => {
                 confirmed(revision);
               }}
@@ -146,73 +171,119 @@ export function DecksView({
           >
             Decks
           </h1>
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <h2 className="m-0 text-heading font-semibold">Your Decks</h2>
-            <Button
-              ref={newDeck}
-              variant="primary"
-              icon={Plus}
-              onClick={() => setCreate(true)}
-            >
-              New Deck
-            </Button>
-          </div>
-          {listing.failed ? (
-            <Failure retry={listing.retry} />
-          ) : !listing.value ? (
-            <p role="status">Loading Decks…</p>
-          ) : !listing.value.length ? (
-            <p>No Decks yet. Create your first Deck.</p>
-          ) : (
-            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,232px)] gap-4 p-0 phone:grid-cols-2">
-              {listing.value.map((deck) => (
-                <li key={deck.id}>
-                  <button
-                    className="flex w-full cursor-pointer gap-3 overflow-hidden rounded-card border border-border bg-surface p-3 text-left text-text phone:flex-col"
-                    onClick={() => navigate(deck.id, "deck")}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="flex h-24 w-16 shrink-0 items-center justify-center rounded-card bg-surface-raised text-text-muted phone:aspect-[5/7] phone:h-auto phone:w-full"
-                    >
-                      ◇
-                    </span>
-                    <span className="block min-w-0">
-                      <strong className="block text-body">{deck.name}</strong>
-                      <span className="text-meta text-text-muted">
-                        {deck.cardCount} cards in this Deck
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {/* Mounted while closed, so a cancelled name and an uncertain attempt's key are there on reopening; a
-              created Deck bumps the epoch, which starts the next one empty. */}
-          <DeckCommand
-            key={epoch}
-            open={create}
-            returnFocus={newDeck}
-            title="New Deck"
-            action="Create Deck"
-            initialName=""
-            send={(value, options) =>
-              writer.createDeck(
-                { name: value },
-                {
-                  signal: options.signal,
-                  idempotencyKey: options.idempotencyKey,
+          {wants && (
+            <div className="mb-5 border-b border-border pb-3">
+              <Segmented
+                label="Decks view"
+                idBase="riftbound-decks"
+                panelId="riftbound-decks-panel"
+                value={onWantPage ? "want-list" : "decks"}
+                onChange={(next) =>
+                  next === "want-list" ? onWantList(null) : navigate("")
                 }
-              )
-            }
-            close={() => setCreate(false)}
-            done={(result) => {
-              setCreate(false);
-              confirmed(result.ownerRevision);
-              bump((n) => n + 1);
-            }}
-          />
+                options={[
+                  { value: "decks", label: "My Decks" },
+                  { value: "want-list", label: "Want List" },
+                ]}
+              />
+            </div>
+          )}
+          {wants && onWantPage ? (
+            <div
+              role="tabpanel"
+              id="riftbound-decks-panel"
+              aria-labelledby={segmentId("riftbound-decks", "want-list")}
+            >
+              <WantListView
+                wants={wants}
+                scope={want || null}
+                revision={inventoryRevision}
+                onScope={(scope) => onWantList(scope, true)}
+                onOpenDeck={(deck) => navigate(deck, "deck")}
+                deckHref={deckHref}
+              />
+            </div>
+          ) : (
+            <div
+              {...(wants
+                ? {
+                    role: "tabpanel",
+                    id: "riftbound-decks-panel",
+                    "aria-labelledby": segmentId("riftbound-decks", "decks"),
+                  }
+                : {})}
+            >
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <h2 className="m-0 text-heading font-semibold">Your Decks</h2>
+                <Button
+                  ref={newDeck}
+                  variant="primary"
+                  icon={Plus}
+                  onClick={() => setCreate(true)}
+                >
+                  New Deck
+                </Button>
+              </div>
+              {listing.failed ? (
+                <Failure retry={listing.retry} />
+              ) : !listing.value ? (
+                <p role="status">Loading Decks…</p>
+              ) : !listing.value.length ? (
+                <p>No Decks yet. Create your first Deck.</p>
+              ) : (
+                <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,232px)] gap-4 p-0 phone:grid-cols-2">
+                  {listing.value.map((deck) => (
+                    <li key={deck.id}>
+                      <button
+                        className="flex w-full cursor-pointer gap-3 overflow-hidden rounded-card border border-border bg-surface p-3 text-left text-text phone:flex-col"
+                        onClick={() => navigate(deck.id, "deck")}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="flex h-24 w-16 shrink-0 items-center justify-center rounded-card bg-surface-raised text-text-muted phone:aspect-[5/7] phone:h-auto phone:w-full"
+                        >
+                          ◇
+                        </span>
+                        <span className="block min-w-0">
+                          <strong className="block text-body">
+                            {deck.name}
+                          </strong>
+                          <span className="text-meta text-text-muted">
+                            {deck.cardCount} cards in this Deck
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {/* Mounted while closed, so a cancelled name and an uncertain attempt's key are there on reopening; a
+              created Deck bumps the epoch, which starts the next one empty. */}
+              <DeckCommand
+                key={epoch}
+                open={create}
+                returnFocus={newDeck}
+                title="New Deck"
+                action="Create Deck"
+                initialName=""
+                send={(value, options) =>
+                  writer.createDeck(
+                    { name: value },
+                    {
+                      signal: options.signal,
+                      idempotencyKey: options.idempotencyKey,
+                    }
+                  )
+                }
+                close={() => setCreate(false)}
+                done={(result) => {
+                  setCreate(false);
+                  confirmed(result.ownerRevision);
+                  bump((n) => n + 1);
+                }}
+              />
+            </div>
+          )}
         </>
       )}
     </main>
@@ -235,6 +306,10 @@ function Editor({
   tab,
   onTab,
   heading,
+  wants,
+  onWantList,
+  gathered,
+  onStale,
   onChanged,
   onDeleted,
 }: {
@@ -246,6 +321,10 @@ function Editor({
   tab: string;
   onTab: (tab: string) => void;
   heading: React.RefObject<HTMLHeadingElement | null>;
+  wants?: DeckWants;
+  onWantList: () => void;
+  gathered: (result: GatherResult, message: string) => void;
+  onStale: () => void;
   onChanged: (revision: number) => void;
   onDeleted: (revision: number) => void;
 }) {
@@ -271,6 +350,8 @@ function Editor({
     setCommand(null);
   }, [tab]);
   const opener = useRef<HTMLElement | null>(null);
+  const [gathering, setGathering] = useState(false);
+  const gatherOpener = useRef<HTMLButtonElement>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const library = useRead(
@@ -310,6 +391,7 @@ function Editor({
     (n, l) => n + edits.quantity(l.edition.id),
     0
   );
+  const elsewhere = detail.lines.reduce((n, l) => n + l.elsewhere, 0);
   const focusUndo = useDeckListToast(edits);
   // A step that takes its line off the list moves focus to the toast's Undo, which brings it back.
   const stepped = useFocusWhenPressedLeaves(() => {
@@ -437,9 +519,21 @@ function Editor({
           <p className="text-heading">{count} cards</p>
           <p className="text-meta">
             In this Deck {detail.lines.reduce((n, l) => n + l.inDeck, 0)} ·
-            Owned elsewhere {detail.lines.reduce((n, l) => n + l.elsewhere, 0)}{" "}
-            · Not owned {detail.lines.reduce((n, l) => n + l.notOwned, 0)}
+            Owned elsewhere {elsewhere} · Not owned{" "}
+            {detail.lines.reduce((n, l) => n + l.notOwned, 0)}
           </p>
+          {wants && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                ref={gatherOpener}
+                disabled={elsewhere === 0 || edits.gone}
+                onClick={() => setGathering(true)}
+              >
+                Gather {elsewhere}
+              </Button>
+              <Button onClick={onWantList}>Want List</Button>
+            </div>
+          )}
           <h2 className="mb-3 mt-6 text-heading font-semibold">Deck List</h2>
           <p className="text-meta text-text-muted">
             ✓ In this Deck · ↻ Owned elsewhere · ○ Not owned
@@ -553,6 +647,24 @@ function Editor({
             <FeedbackLine edits={edits} />
           </div>
         </Dialog>
+      )}
+      {wants && (
+        <GatherDialog
+          open={gathering}
+          wants={wants}
+          deckId={detail.location.id}
+          lines={detail.lines}
+          returnFocus={gatherOpener}
+          onClose={() => setGathering(false)}
+          onConfirmed={(result) => {
+            setGathering(false);
+            gathered(
+              result,
+              `Moved ${copiesText(result.copies)} from ${locationsText(result.sources)} into ${detail.location.name}.`
+            );
+          }}
+          onChanged={onStale}
+        />
       )}
       {command && command.tab === tab && (
         <DeckCommand

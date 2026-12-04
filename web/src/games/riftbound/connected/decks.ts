@@ -3,23 +3,31 @@ import {
   createRiftboundDeck,
   deleteRiftboundDeck,
   editRiftboundDeck,
+  gatherRiftboundPicks,
   getRiftboundDeck,
+  getRiftboundPickList,
+  getRiftboundWantList,
   listRiftboundDecks,
   RiftboundDeckError,
   type DeckIndexRow,
   type DeckListView,
   type LineOwnership,
+  type WantListLine,
 } from "../decks_generated";
 import type { LocationCommandResult } from "../inventory_generated";
 import {
   DeckError,
+  GatherRefused,
   isDeckErrorCode,
   type DeckListState,
   type DeckReader,
+  type DeckWants,
   type DeckWriter,
+  type WantCard,
 } from "../decks";
 import { parseQuantity, quantity, type Quantity } from "../quantity";
-import { edition, restarting, UnreadableAnswer } from "./collection";
+import { edition, offered, restarting, UnreadableAnswer } from "./collection";
+import { finishLabel } from "./reader";
 
 // The Decks screen counts Deck List copies as JavaScript numbers, and the API sends them as exact decimal strings of up
 // to 2^63 - 1. A count above Number.MAX_SAFE_INTEGER would round, so it is refused with CountTooLarge: the read or
@@ -170,5 +178,130 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
         );
         return deckList(changed.deck_list, changed.ownership);
       }),
+  };
+}
+
+/** An exact count of copies, which the Want List and the Pick List show and add up without a JavaScript number. */
+function exact(text: string): Quantity {
+  const parsed = parseQuantity(text);
+  if (parsed === null) throw new UnreadableAnswer();
+  return parsed;
+}
+
+function card(
+  row: Pick<
+    WantListLine,
+    "edition_id" | "name" | "set_name" | "collector_number" | "descriptor"
+  >
+): WantCard {
+  const finish = row.descriptor.finish;
+  return {
+    editionId: row.edition_id,
+    name: row.name,
+    place: `${row.set_name} · ${row.collector_number} · ${finishLabel(
+      typeof finish === "string" && finish ? finish : "unspecified"
+    )}`,
+  };
+}
+
+/** The signed-in collector's Want List, Pick Lists and Gather, through the Riftbound API. Riftbound has no Loans, so
+ * nothing is lent or borrowed, and no setting route, so the Want List counts with the default setting. */
+export function connectedWants(owner: string): DeckWants {
+  return {
+    owner,
+    async wantList(deckId, signal) {
+      if (deckId !== null && !DECK_ID.test(deckId)) return null;
+      try {
+        const list = await getRiftboundWantList(deckId ?? undefined, signal);
+        return {
+          counting: list.want_list_counting,
+          deckId: list.deck_id,
+          decks: list.decks,
+          toGet: exact(list.to_get),
+          sections: list.sections.map((section) => ({
+            deckId: section.deck_id,
+            name: section.name,
+            toGet: exact(section.to_get),
+            lines: section.lines.map((line) => ({
+              ...card(line),
+              quantity: exact(line.quantity),
+              need: exact(line.need),
+              held: exact(line.held),
+              spare: exact(line.spare),
+              owned: exact(line.owned),
+              countedFrom: line.counted_from.map((from) => ({
+                deckId: from.deck_id,
+                quantity: exact(from.quantity),
+              })),
+            })),
+          })),
+          combined: list.combined.map((row) => ({
+            ...card(row),
+            need: exact(row.need),
+            decks: row.decks.map((deck) => ({
+              deckId: deck.deck_id,
+              need: exact(deck.need),
+            })),
+          })),
+        };
+      } catch (error) {
+        if (
+          deckId !== null &&
+          error instanceof RiftboundDeckError &&
+          (error.code === "DECK_NOT_FOUND" || error.status === 422)
+        )
+          return null;
+        throw error;
+      }
+    },
+    async pickList(deckId, signal) {
+      const list = await getRiftboundPickList(deckId, signal);
+      return {
+        listRevision: list.deck_list_revision,
+        rows: list.rows.map((row) => ({
+          editionId: row.edition_id,
+          elsewhere: exact(row.elsewhere),
+          sources: row.sources.map((source) => ({
+            locationId: source.location_id,
+            path: source.path,
+            deck: source.kind === "deck",
+            available: exact(source.available),
+            committed: exact(source.committed),
+            version: source.version,
+            suggested: exact(source.suggested),
+            shortBy: exact(source.warning?.short_by ?? "0"),
+          })),
+        })),
+      };
+    },
+    async gather({ deckId, listRevision, items }, { signal, idempotencyKey }) {
+      try {
+        const result = await gatherRiftboundPicks(
+          deckId,
+          {
+            deck_list_revision: listRevision,
+            idempotency_key: idempotencyKey,
+            items: items.map((item) => ({
+              source_id: item.sourceId,
+              edition_id: item.editionId,
+              quantity: item.quantity,
+              expected_version: item.expectedVersion,
+            })),
+          },
+          signal
+        );
+        return {
+          ownerRevision: result.owner_revision,
+          copies: exact(result.copy_count),
+          sources: result.source_count,
+          undo: await offered(result.undo_id, signal),
+        };
+      } catch (error) {
+        // A refusal moved nothing; any other failure leaves the outcome unknown, and the same key retries it safely.
+        if (error instanceof RiftboundDeckError && error.status < 500)
+          throw new GatherRefused(error.code);
+        throw error;
+      }
+    },
   };
 }

@@ -217,7 +217,7 @@ const undoRecord = (entry: RiftboundUndoEntry): UndoRecord => ({
 
 /** The write's Undo record while it is the newest, since Undo applies the newest record alone. The change is confirmed
  * either way, so a failed read offers no Undo rather than failing the change. */
-async function offered(
+export async function offered(
   undoId: string | null,
   signal: AbortSignal
 ): Promise<UndoRecord | undefined> {

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectedDecks, CountTooLarge } from "./decks";
+import { connectedDecks, connectedWants, CountTooLarge } from "./decks";
 import { UnreadableAnswer } from "./collection";
-import { DeckError } from "../decks";
+import { DeckError, GatherRefused } from "../decks";
+import type { Quantity } from "../quantity";
 import {
   RiftboundDeckError,
   type DeckIndexRow,
@@ -501,5 +502,211 @@ describe("connected Deck commands", () => {
         options()
       )
     ).rejects.toMatchObject({ code: "STALE_LOCATION" });
+  });
+});
+
+describe("connected Want List, Pick List and Gather", () => {
+  const SHELF = "00000000-0000-4000-8000-0000000000c3";
+  const wantLine = {
+    edition_id: DRAGON,
+    name: "Synthetic Dragon",
+    set_id: "syn01",
+    set_name: "Synthetic Set 900",
+    collector_number: "001/100",
+    descriptor: { finish: "foil" },
+    image_url: null,
+    quantity: "9007199254740993",
+    held: "1",
+    spare: "0",
+    other_decks: "0",
+    counted_from: [{ deck_id: KNIGHT, quantity: "2" }],
+    owned: "3",
+    need: "9007199254740990",
+  };
+
+  it("reads the Want List with exact counts, and a Deck that isn't there as no Want List", async () => {
+    route = ({ path }) =>
+      path.endsWith(`?deck=${KNIGHT}`)
+        ? refused(404, "DECK_NOT_FOUND")
+        : {
+            status: 200,
+            body: {
+              want_list_counting: "all_at_once",
+              settings_revision: 0,
+              owner_revision: 4,
+              deck_lists_digest: "d",
+              deck_id: DECK,
+              decks: [{ id: DECK, name: "Morning deck" }],
+              sections: [
+                {
+                  deck_id: DECK,
+                  name: "Morning deck",
+                  deck_list_revision: 2,
+                  to_get: "9007199254740990",
+                  lines: [wantLine],
+                },
+              ],
+              combined: [],
+              to_get: "9007199254740990",
+            },
+          };
+    const wants = connectedWants("owner-a");
+    const list = await wants.wantList(DECK, signal());
+    expect(calls.map((c) => c.path)).toEqual([
+      `/api/riftbound/want-list?deck=${DECK}`,
+    ]);
+    expect(list?.sections[0].lines[0]).toEqual({
+      editionId: DRAGON,
+      name: "Synthetic Dragon",
+      place: "Synthetic Set 900 · 001/100 · Foil",
+      quantity: "9007199254740993",
+      need: "9007199254740990",
+      held: "1",
+      spare: "0",
+      owned: "3",
+      countedFrom: [{ deckId: KNIGHT, quantity: "2" }],
+    });
+    expect(await wants.wantList(KNIGHT, signal())).toBeNull();
+    expect(await wants.wantList("not-a-deck", signal())).toBeNull();
+    expect(calls).toHaveLength(2);
+  });
+
+  it("reads a Pick List's sources and gathers the chosen copies, with the Undo record while it is the newest", async () => {
+    route = ({ method, path }) =>
+      method === "GET" && path.endsWith("/pick-list")
+        ? {
+            status: 200,
+            body: {
+              deck_id: DECK,
+              deck_list_revision: 5,
+              owner_revision: 9,
+              rows: [
+                {
+                  edition_id: DRAGON,
+                  quantity: "4",
+                  in_deck: "0",
+                  elsewhere: "4",
+                  not_owned: "0",
+                  sources: [
+                    {
+                      location_id: KNIGHT,
+                      name: "Evening deck",
+                      path: "Evening deck",
+                      kind: "deck",
+                      available: "3",
+                      committed: "2",
+                      version: 6,
+                      suggested: "3",
+                      warning: {
+                        deck_id: KNIGHT,
+                        name: "Evening deck",
+                        short_by: "2",
+                      },
+                    },
+                  ],
+                },
+              ],
+              put_away: [],
+              competition: [],
+            },
+          }
+        : path.endsWith("/pick-list/confirm")
+          ? {
+              status: 200,
+              body: {
+                edition_count: 1,
+                copy_count: "3",
+                owner_revision: 10,
+                source_count: 1,
+                undo_id: "undo-1",
+              },
+            }
+          : {
+              status: 200,
+              body: [
+                {
+                  id: "undo-1",
+                  action: "move",
+                  expires_at: "2026-12-03T00:10:00Z",
+                },
+              ],
+            };
+    const wants = connectedWants("owner-a");
+    expect(await wants.pickList(DECK, signal())).toEqual({
+      listRevision: 5,
+      rows: [
+        {
+          editionId: DRAGON,
+          elsewhere: "4",
+          sources: [
+            {
+              locationId: KNIGHT,
+              path: "Evening deck",
+              deck: true,
+              available: "3",
+              committed: "2",
+              version: 6,
+              suggested: "3",
+              shortBy: "2",
+            },
+          ],
+        },
+      ],
+    });
+    const result = await wants.gather(
+      {
+        deckId: DECK,
+        listRevision: 5,
+        items: [
+          {
+            sourceId: KNIGHT,
+            editionId: DRAGON,
+            quantity: "3" as Quantity,
+            expectedVersion: 6,
+          },
+        ],
+      },
+      options("00000000-0000-4000-8000-00000000001e")
+    );
+    expect(calls[1]).toEqual({
+      method: "POST",
+      path: `/api/riftbound/decks/${DECK}/pick-list/confirm`,
+      body: {
+        deck_list_revision: 5,
+        idempotency_key: "00000000-0000-4000-8000-00000000001e",
+        items: [
+          {
+            source_id: KNIGHT,
+            edition_id: DRAGON,
+            quantity: "3",
+            expected_version: 6,
+          },
+        ],
+      },
+    });
+    expect(result).toEqual({
+      ownerRevision: 10,
+      copies: "3",
+      sources: 1,
+      undo: {
+        id: "undo-1",
+        action: "move",
+        expiresAt: "2026-12-03T00:10:00Z",
+      },
+    });
+  });
+
+  it("tells a refused Gather, which moved nothing, from one whose outcome is unknown", async () => {
+    const gather = () =>
+      connectedWants("owner-a").gather(
+        { deckId: DECK, listRevision: 1, items: [] },
+        options()
+      );
+    route = () => refused(409, "STALE_HOLDING");
+    await expect(gather()).rejects.toEqual(new GatherRefused("STALE_HOLDING"));
+    route = () => refused(503, "INVENTORY_TEMPORARILY_UNAVAILABLE");
+    await expect(gather()).rejects.not.toBeInstanceOf(GatherRefused);
+    route = () => "network";
+    await expect(gather()).rejects.toBeInstanceOf(TypeError);
   });
 });
