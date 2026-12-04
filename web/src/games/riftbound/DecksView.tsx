@@ -299,7 +299,7 @@ export function DecksView({
               />
               {decklists && (
                 <DecklistImportDialog
-                  key={epoch}
+                  key={`import-${epoch}`}
                   open={importing}
                   decklists={decklists}
                   returnFocus={importList}
