@@ -220,14 +220,12 @@ for (const width of [1280, 375]) {
         })
     ).toHaveCount(5);
     await decksNav.click();
-    await page.getByLabel("Deck name").fill("Fresh deck");
-    await page
-      .getByRole("button", { name: "Create Deck", exact: true })
-      .click();
+    await page.getByRole("button", { name: "New Deck", exact: true }).click();
     const create = page.getByRole("dialog", {
-      name: "Create Deck",
+      name: "New Deck",
       exact: true,
     });
+    await create.getByLabel("Deck name").fill("Fresh deck");
     await create
       .getByRole("button", { name: "Create Deck", exact: true })
       .click();
@@ -346,14 +344,12 @@ for (const width of [1280, 375]) {
   }, info) => {
     await page.setViewportSize({ width, height });
     await page.goto(`${entry}#riftbound:section=decks`);
-    await page.getByLabel("Deck name").fill("First Light");
-    await page
-      .getByRole("button", { name: "Create Deck", exact: true })
-      .click();
+    await page.getByRole("button", { name: "New Deck", exact: true }).click();
     const create = page.getByRole("dialog", {
-      name: "Create Deck",
+      name: "New Deck",
       exact: true,
     });
+    await create.getByLabel("Deck name").fill("First Light");
     await create
       .getByRole("button", { name: "Create Deck", exact: true })
       .click();
@@ -1227,16 +1223,14 @@ for (const width of [1280, 375]) {
   }) => {
     await page.setViewportSize({ width, height });
     await page.goto(`${entry}#riftbound:section=decks`);
-    await page.getByLabel("Deck name").focus();
-    await page.keyboard.type("Keyboard deck");
+    await page.getByRole("button", { name: "New Deck", exact: true }).focus();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", {
-      name: "Create Deck",
+      name: "New Deck",
       exact: true,
     });
-    await dialog
-      .getByRole("button", { name: "Create Deck", exact: true })
-      .focus();
+    await expect(dialog.getByLabel("Deck name")).toBeFocused();
+    await page.keyboard.type("Keyboard deck");
     await page.keyboard.press("Enter");
     const card = page.getByRole("button", {
       name: "Keyboard deck 0 cards in this Deck",

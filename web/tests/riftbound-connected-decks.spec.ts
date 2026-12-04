@@ -169,16 +169,36 @@ for (const width of [1280, 390]) {
       await expect(
         page.getByText("No Decks yet. Create your first Deck.")
       ).toBeVisible();
-      await page
-        .getByRole("textbox", { name: "Deck name", exact: true })
-        .fill("Morning deck");
-      await page
+      // New Deck opens on its name field, and a name typed then cancelled is still there when it reopens.
+      const newDeck = page.getByRole("button", {
+        name: "New Deck",
+        exact: true,
+      });
+      await newDeck.click();
+      const create = page.getByRole("dialog", {
+        name: "New Deck",
+        exact: true,
+      });
+      const name = create.getByRole("textbox", {
+        name: "Deck name",
+        exact: true,
+      });
+      await expect(name).toBeFocused();
+      await name.fill("Morning deck");
+      await create.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(create).toBeHidden();
+      await expect(newDeck).toBeFocused();
+      await newDeck.click();
+      await expect(name).toHaveValue("Morning deck");
+      await create
         .getByRole("button", { name: "Create Deck", exact: true })
         .click();
-      await page
-        .getByRole("dialog", { name: "Create Deck", exact: true })
-        .getByRole("button", { name: "Create Deck", exact: true })
-        .click();
+      await expect(create).toBeHidden();
+      // The next New Deck starts empty.
+      await newDeck.click();
+      await expect(name).toHaveValue("");
+      await page.keyboard.press("Escape");
+      await expect(create).toBeHidden();
       await deckTile(page, "Morning deck 0 cards in this Deck").click();
       await expect(
         page.getByRole("heading", { name: "Morning deck", exact: true })

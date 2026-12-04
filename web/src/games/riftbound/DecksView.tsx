@@ -1,5 +1,6 @@
 import { Segmented, segmentId } from "../../ui/Segmented";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { TextField } from "../../ui/TextField";
 import { Dialog } from "../../ui/Dialog";
@@ -58,8 +59,8 @@ export function DecksView({
 }) {
   const [epoch, bump] = useState(0);
   const [create, setCreate] = useState(false);
-  const [name, setName] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  const newDeck = useRef<HTMLButtonElement>(null);
   const listing = useRead(
     deckKey(reader.owner) + epoch,
     useCallback((s) => reader.decks(s), [reader, epoch, inventoryRevision]),
@@ -136,24 +137,16 @@ export function DecksView({
           >
             Decks
           </h1>
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <h2 className="m-0 text-heading font-semibold">Your Decks</h2>
-            <form
-              className="flex flex-wrap items-end gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setCreate(true);
-              }}
+            <Button
+              ref={newDeck}
+              variant="primary"
+              icon={Plus}
+              onClick={() => setCreate(true)}
             >
-              <TextField
-                label="Deck name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-              <Button type="submit" variant="primary" disabled={!name.trim()}>
-                Create Deck
-              </Button>
-            </form>
+              New Deck
+            </Button>
           </div>
           {listing.failed ? (
             <Failure retry={listing.retry} />
@@ -186,28 +179,31 @@ export function DecksView({
               ))}
             </ul>
           )}
-          {create && (
-            <DeckCommand
-              title="Create Deck"
-              initialName={name}
-              send={(value, options) =>
-                writer.createDeck(
-                  { name: value },
-                  {
-                    signal: options.signal,
-                    idempotencyKey: options.idempotencyKey,
-                  }
-                )
-              }
-              close={() => setCreate(false)}
-              done={(result) => {
-                setCreate(false);
-                setName("");
-                confirmed(result.ownerRevision);
-                bump((n) => n + 1);
-              }}
-            />
-          )}
+          {/* Mounted while closed, so a cancelled name and an uncertain attempt's key are there on reopening; a
+              created Deck bumps the epoch, which starts the next one empty. */}
+          <DeckCommand
+            key={epoch}
+            open={create}
+            returnFocus={newDeck}
+            title="New Deck"
+            action="Create Deck"
+            initialName=""
+            send={(value, options) =>
+              writer.createDeck(
+                { name: value },
+                {
+                  signal: options.signal,
+                  idempotencyKey: options.idempotencyKey,
+                }
+              )
+            }
+            close={() => setCreate(false)}
+            done={(result) => {
+              setCreate(false);
+              confirmed(result.ownerRevision);
+              bump((n) => n + 1);
+            }}
+          />
         </>
       )}
     </main>
@@ -592,7 +588,10 @@ function definitive(e: unknown) {
   );
 }
 export function DeckCommand({
+  open = true,
+  returnFocus,
   title,
+  action = title,
   initialName,
   confirmName,
   version,
@@ -602,7 +601,11 @@ export function DeckCommand({
   close,
   done,
 }: {
+  open?: boolean;
+  returnFocus?: React.RefObject<HTMLElement | null>;
   title: string;
+  /** The submit button's label, when it differs from the title. */
+  action?: string;
   initialName: string;
   confirmName?: string;
   version?: number;
@@ -792,7 +795,7 @@ export function DeckCommand({
     currentName !== seenName.current &&
     currentName.trim() !== sentName.current?.trim();
   return (
-    <Dialog open title={title} onClose={close}>
+    <Dialog open={open} title={title} onClose={close} returnFocus={returnFocus}>
       <form
         ref={form}
         onSubmit={(e) => {
@@ -818,6 +821,7 @@ export function DeckCommand({
           value={name}
           disabled={busy || !!attempt.current}
           ref={nameField}
+          data-autofocus
           onChange={(e) => {
             setName(e.target.value);
             setError("");
@@ -836,7 +840,7 @@ export function DeckCommand({
                   (confirmName !== undefined && name !== confirmName)))
             }
           >
-            {busy ? "Saving…" : error && attempt.current ? "Retry" : title}
+            {busy ? "Saving…" : error && attempt.current ? "Retry" : action}
           </Button>
         </div>
       </form>
