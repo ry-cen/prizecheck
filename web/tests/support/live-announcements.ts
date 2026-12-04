@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 // What a screen reader would be told, as a page's live regions change (see announcements.spec.ts). `watch` records every
 // addition to a live region it would speak: not one switched off (aria-live="off"), and nothing outside the open modal
@@ -85,6 +85,15 @@ export const snapshot = (page: Page) =>
       .map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim())
       .filter(Boolean)
   );
+
+/** A desktop Deck page's Library says its count ("No cards match.", "Showing 3 of 9 cards") when its first cards
+ * arrive, which can be after the Deck List and the Target Format result are drawn. Wait for it before taking a mark, or
+ * it is heard as part of the next step. */
+export async function libraryCounted(page: Page) {
+  await expect(
+    page.getByRole("complementary", { name: "Library" }).getByRole("status")
+  ).not.toHaveText(/^(Loading the library…)?$/);
+}
 
 /** Everything heard since `mark` (a count from `heard`). */
 export async function since(page: Page, mark: number) {
