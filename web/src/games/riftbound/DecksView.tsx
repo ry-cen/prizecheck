@@ -794,6 +794,7 @@ export function DeckCommand({
     currentName !== undefined &&
     currentName !== seenName.current &&
     currentName.trim() !== sentName.current?.trim();
+  const locked = busy || !!attempt.current;
   return (
     <Dialog open={open} title={title} onClose={close} returnFocus={returnFocus}>
       <form
@@ -819,9 +820,9 @@ export function DeckCommand({
         <TextField
           label="Deck name"
           value={name}
-          disabled={busy || !!attempt.current}
+          disabled={locked}
           ref={nameField}
-          data-autofocus
+          data-autofocus={locked ? undefined : ""}
           onChange={(e) => {
             setName(e.target.value);
             setError("");
@@ -833,6 +834,7 @@ export function DeckCommand({
           <Button
             variant={confirmName ? "danger" : "primary"}
             type="submit"
+            data-autofocus={locked ? "" : undefined}
             disabled={
               busy ||
               (!attempt.current &&

@@ -364,6 +364,62 @@ for (const width of [1280, 390]) {
       ).toBeVisible();
     });
 
+    test(`a New Deck whose answer was lost keeps its attempt through a close, and Retry creates one Deck at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page, "#riftbound:section=decks");
+      // The first create reaches the server, but its answer never comes back.
+      const keys: string[] = [];
+      await page.route("**/api/riftbound/decks", async (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        keys.push(route.request().postDataJSON().idempotency_key);
+        if (keys.length > 1) return route.fallback();
+        await route.fetch();
+        await route.abort();
+      });
+      const newDeck = page.getByRole("button", {
+        name: "New Deck",
+        exact: true,
+      });
+      await newDeck.click();
+      const create = page.getByRole("dialog", {
+        name: "New Deck",
+        exact: true,
+      });
+      const name = create.getByRole("textbox", {
+        name: "Deck name",
+        exact: true,
+      });
+      await name.fill("Lost answer deck");
+      await create
+        .getByRole("button", { name: "Create Deck", exact: true })
+        .click();
+      const warning = create.getByRole("alert");
+      await expect(warning).toContainText("may not have been saved");
+      await create.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(create).toBeHidden();
+
+      // Reopened, it still holds the attempt and opens on Retry, since the name can't change until it settles.
+      await newDeck.click();
+      await expect(warning).toContainText("may not have been saved");
+      await expect(name).toHaveValue("Lost answer deck");
+      const retry = create.getByRole("button", { name: "Retry", exact: true });
+      await expect(retry).toBeFocused();
+      await retry.click();
+      await expect(create).toBeHidden();
+      await expect(
+        deckTile(page, "Lost answer deck 0 cards in this Deck")
+      ).toHaveCount(1);
+      const decks = await stack.query(
+        `SELECT name FROM location WHERE owner_id = $1 AND kind = 'deck'`,
+        [owner]
+      );
+      expect(decks.map((deck) => deck.name)).toEqual(["Lost answer deck"]);
+      expect(keys).toHaveLength(2);
+      expect(keys[1]).toBe(keys[0]);
+    });
+
     test(`a Deck List changed on another device refuses the stale change and shows the change at ${width}`, async ({
       page,
     }) => {
