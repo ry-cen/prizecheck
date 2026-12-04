@@ -42,13 +42,11 @@ const catalog: CatalogReader = {
   list: async () => ({ editions, total: 201, pages: 1, catalogEmpty: false }),
   detail: async (id) => editions.find((e) => e.id === id) ?? null,
 };
+let leaves: LocationNode[];
 const collection = {
   scope: "riftbound",
   owner: "a",
-  locations: async () => [
-    node("binder", "Binder"),
-    node("unsorted", "Unsorted"),
-  ],
+  locations: async () => leaves,
 } as unknown as CollectionReader;
 let add: ReturnType<typeof vi.fn<CollectionWriter["add"]>>;
 let added: ReturnType<
@@ -83,10 +81,20 @@ const button = (name: string) =>
   )!;
 const click = (name: string) => act(async () => button(name).click());
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
+const mount = async () => {
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () =>
+    root.render(h(AddQueueAccount.Provider, { value: "a" }, h(Harness)))
+  );
+  await settle();
+};
+const picker = () => host.querySelector("select")!;
 
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   sessionStorage.clear();
+  leaves = [node("binder", "Binder"), node("unsorted", "Unsorted")];
   add = vi.fn<CollectionWriter["add"]>(async (): Promise<AddResult> => ({
     ownerRevision: 2,
     undo: { id: "undo-1", action: "add", expiresAt: "2099-01-01T00:00:00Z" },
@@ -146,6 +154,38 @@ test("a batch whose answer was lost is sent again under the same key, so it adds
     add.mock.calls[0][1].idempotencyKey
   );
   expect(added).toHaveBeenCalledTimes(1);
+});
+
+test("a reload keeps a batch whose answer was lost on its Location, even one gone since, and sends it again under the same key", async () => {
+  add.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await act(async () => {
+    picker().value = "binder";
+    picker().dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await click("One more Card 1 OGN 1 Normal");
+  await click("Add 1 card");
+  await settle();
+  leaves = [node("unsorted", "Unsorted")];
+  await mount();
+  expect(picker().selectedOptions[0].textContent).toBe("Binder");
+  expect(host.textContent).toContain(
+    "Adding may have completed. Press Add again to check safely."
+  );
+  await click("Add 1 card");
+  await settle();
+  expect(add).toHaveBeenCalledTimes(2);
+  expect(add.mock.calls[1]).toEqual([
+    add.mock.calls[0][0],
+    expect.objectContaining({
+      idempotencyKey: add.mock.calls[0][1].idempotencyKey,
+    }),
+  ]);
+  expect(add.mock.calls[1][0].locationId).toBe("binder");
+  expect(added).toHaveBeenCalledWith(
+    expect.anything(),
+    "Added 1 card to Binder.",
+    expect.anything()
+  );
 });
 
 test("a queue holds 200 different Editions; the next one is refused, and the bar says why", async () => {

@@ -70,7 +70,7 @@ export function forgetAddQueues(
     /* Storage off: the queue remains usable in memory. */
   }
 }
-function read(key: string, discard = true): Draft {
+function read(key: string): Draft {
   try {
     const raw: unknown = JSON.parse(sessionStorage.getItem(key) ?? "null");
     if (!raw || typeof raw !== "object") throw Error();
@@ -119,12 +119,10 @@ function read(key: string, discard = true): Draft {
       throw Error();
     return d;
   } catch {
-    if (discard) {
-      try {
-        sessionStorage.removeItem(key);
-      } catch {
-        /* Storage off. */
-      }
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      /* Storage off. */
     }
     return empty();
   }

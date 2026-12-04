@@ -456,13 +456,15 @@ function DeckOwner({ game }: { game: GameId }) {
   );
   return null;
 }
-/** A Riftbound reader that fails the test if a switch ever reaches it. */
-const riftboundQueue: AddQueueSource<never> = {
+/** Riftbound's readers; the game-change test asserts a switch never calls them. */
+const riftboundQueue = {
   game: "riftbound",
-  editions: () => Promise.reject(new Error("Riftbound Catalog read")),
-  destination: () => Promise.reject(new Error("Riftbound Locations read")),
+  editions: vi.fn(() => Promise.reject(new Error("Riftbound Catalog read"))),
+  destination: vi.fn(() =>
+    Promise.reject(new Error("Riftbound Locations read"))
+  ),
   printingId: () => "",
-};
+} satisfies AddQueueSource<never>;
 function QueueOwner({ game }: { game: GameId }) {
   useStoredAddQueue<unknown>(
     "page",
@@ -505,6 +507,8 @@ beforeEach(() => {
     cfg.riftboundRefresh,
     cfg.pokemonCb,
     cfg.riftboundCb,
+    riftboundQueue.editions,
+    riftboundQueue.destination,
   ])
     fn.mockClear();
   Object.defineProperty(document, "visibilityState", {
@@ -584,6 +588,8 @@ test.each([
     expect(cfg.riftboundRefresh).not.toHaveBeenCalled();
     expect(cfg.riftboundCb).not.toHaveBeenCalled();
     expect(cfg.pokemonCb).not.toHaveBeenCalled();
+    expect(riftboundQueue.editions).not.toHaveBeenCalled();
+    expect(riftboundQueue.destination).not.toHaveBeenCalled();
     expect(events).toEqual([]);
     expect(caught?.message).toContain(hook);
     window.removeEventListener(deckListChangedEvent("riftbound"), onRift);
