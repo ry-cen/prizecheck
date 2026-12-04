@@ -1126,6 +1126,60 @@ describe("Deck List Undo", () => {
     ]);
     edits.dispose();
   });
+  it("builds a step pressed during an Undo on the totals the Undo restores, as Pokémon does", async () => {
+    const { api, line, id, change, edits } = await opened();
+    edits.adjust(id, 1);
+    await idle(edits);
+    let land!: () => void;
+    const landed = new Promise<void>((resolve) => (land = resolve));
+    change.mockImplementationOnce(async (input, opts) => {
+      await landed;
+      return api.changeDeckList(input, opts);
+    });
+    edits.undo();
+    expect(edits.undoBusy).toBe(true);
+    edits.adjust(id, 1);
+    expect(edits.quantity(id)).toBe(line.quantity + 1);
+    land();
+    await idle(edits);
+    expect(edits.quantity(id)).toBe(line.quantity + 1);
+    expect(
+      (await api.deck("deck-1", signal))!.lines.find((l) => l.edition.id === id)
+        ?.quantity
+    ).toBe(line.quantity + 1);
+    expect(edits.feedback?.message).toBe(`Added 1 ${line.edition.name}.`);
+    edits.dispose();
+  });
+  it("puts a step pressed during a refused Undo on the Deck List as it now reads", async () => {
+    const { api, id, change, edits } = await opened();
+    edits.adjust(id, 1);
+    await idle(edits);
+    await api.changeDeckList(
+      {
+        deckId: "deck-1",
+        listRevision: edits.detail.listRevision,
+        changes: [{ editionId: id, quantity: 9 }],
+      },
+      options()
+    );
+    let land!: () => void;
+    const landed = new Promise<void>((resolve) => (land = resolve));
+    change.mockImplementationOnce(async (input, opts) => {
+      await landed;
+      return api.changeDeckList(input, opts);
+    });
+    edits.undo();
+    edits.adjust(id, 1);
+    land();
+    await idle(edits);
+    expect(edits.quantity(id)).toBe(10);
+    expect(
+      (await api.deck("deck-1", signal))!.lines.find((l) => l.edition.id === id)
+        ?.quantity
+    ).toBe(10);
+    expect(edits.error).toBe("");
+    edits.dispose();
+  });
   it("offers no Undo once the Deck was deleted elsewhere", async () => {
     const { id, change, edits } = await opened();
     edits.adjust(id, 1);

@@ -501,7 +501,7 @@ for (const width of [1280, 390]) {
       expect(await listed()).toEqual({ [sprite()]: "7", [knight()]: "1" });
     });
 
-    test(`hover −/+ and Deck List Undo restore counts, refuse a stale Undo and leave inventory Undo working at ${width}`, async ({
+    test(`hover −/+ and Deck List Undo restore counts, refuse a stale Undo, and leave Holdings to inventory Undo at ${width}`, async ({
       page,
     }) => {
       await signIn(page);
@@ -521,12 +521,12 @@ for (const width of [1280, 390]) {
         { edition_id: sprite(), quantity: "1" },
         { edition_id: knight(), quantity: "1" },
       ]);
-      // An inventory change first: its Undo stays on the toast while the Deck List is edited and undone.
       await add(page, SPRITE, 3);
       await toSection(page, "Decks");
       await deckTile(page, "Undo deck 2 cards in this Deck").click();
-      const main = page.getByRole("main");
-      const undo = main.getByRole("button", { name: "Undo", exact: true });
+      // As in Pokémon, the Deck List's words and Undo are on the toast, which replaces the inventory's.
+      const toast = notifications(page);
+      const undo = toast.getByRole("button", { name: "Undo", exact: true });
       const spriteLine = page.getByRole("button", {
         name: "Edit Alpha Sprite Normal",
         exact: true,
@@ -541,7 +541,7 @@ for (const width of [1280, 390]) {
         page.getByRole("dialog", { name, exact: true });
 
       if (phone(page)) {
-        // No hover on a phone: the pair is hidden and the copy sheet's −1/+1 change the count, with Undo beside them.
+        // No hover on a phone: the pair is hidden and the copy sheet's −1/+1 change the count, with Undo below them.
         await expect(addOne("Alpha Sprite Normal")).toBeHidden();
         await spriteLine.click();
         const sheet = sheetFor("Alpha Sprite");
@@ -567,9 +567,12 @@ for (const width of [1280, 390]) {
         await spriteLine.hover();
         await expect(pair).toHaveCSS("opacity", "1");
         await addOne("Alpha Sprite Normal").click();
-        await expect(main.getByText("Added 1 Alpha Sprite.")).toBeVisible();
+        await expect(toast).toContainText("Added 1 Alpha Sprite.");
         await expect(spriteLine).toContainText("2 on Deck List");
         expect(await listed()).toEqual({ [sprite()]: "2", [knight()]: "1" });
+        await expect(
+          page.getByRole("main").getByRole("button", { name: "Undo" })
+        ).toHaveCount(0);
         await knightLine.hover();
         await page
           .getByRole("button", {
@@ -581,9 +584,9 @@ for (const width of [1280, 390]) {
         await expect(undo).toBeFocused();
         expect(await listed()).toEqual({ [sprite()]: "2" });
         await page.keyboard.press("Enter");
-        await expect(
-          main.getByText("Undone: Removed 1 Synthetic Knight.")
-        ).toBeVisible();
+        await expect(toast).toContainText(
+          "Undone: Removed 1 Synthetic Knight."
+        );
         await expect(knightLine).toContainText("1 on Deck List");
         await expect(spriteLine).toContainText("2 on Deck List");
         expect(await listed()).toEqual({ [sprite()]: "2", [knight()]: "1" });
@@ -596,11 +599,9 @@ for (const width of [1280, 390]) {
             exact: true,
           })
           .click();
-        await expect(main.getByText("Removed 1 Alpha Sprite.")).toBeVisible();
+        await expect(toast).toContainText("Removed 1 Alpha Sprite.");
         await undo.click();
-        await expect(
-          main.getByText("Undone: Removed 1 Alpha Sprite.")
-        ).toBeVisible();
+        await expect(toast).toContainText("Undone: Removed 1 Alpha Sprite.");
         await expect(spriteLine).toContainText("2 on Deck List");
       }
 
@@ -618,22 +619,23 @@ for (const width of [1280, 390]) {
         { edition_id: knight(), quantity: "4" },
       ]);
       await undo.click();
-      await expect(
-        main.getByText("Can't undo: this deck changed.")
-      ).toBeVisible();
+      await expect(toast).toContainText("Can't undo: this deck changed.");
       await expect(undo).toHaveCount(0);
       await expect(knightLine).toContainText("4 on Deck List");
-      expect((await listed())[knight()]).toBe("4");
+      const list = await listed();
+      expect(list[knight()]).toBe("4");
 
-      // The inventory's Undo was neither replaced nor used up by the Deck List's: it still takes the copies back out.
-      await expect(notifications(page)).toContainText(
-        "Added 3 copies to Unsorted"
-      );
-      await notifications(page)
-        .getByRole("button", { name: "Undo", exact: true })
+      // Deck List Undo never touched Holdings, and a later inventory Undo takes back only its own copies.
+      expect(await held()).toEqual(["Unsorted: 3"]);
+      await navigation(page)
+        .getByRole("button", { name: "Catalog", exact: true })
         .click();
-      await expect(notifications(page)).toContainText("Undone");
-      expect(await held()).toEqual([]);
+      await add(page, SPRITE, 2);
+      expect(await held()).toEqual(["Unsorted: 5"]);
+      await toast.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect(toast).toContainText("Undone");
+      expect(await held()).toEqual(["Unsorted: 3"]);
+      expect(await listed()).toEqual(list);
     });
   });
 }

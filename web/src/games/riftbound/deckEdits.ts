@@ -16,6 +16,8 @@ export type DeckListFeedback = {
   id: number;
   message: string;
   undo: DeckListUndo | null;
+  /** A refused Undo: it stays up until replaced or dismissed, since nothing else says it. */
+  sticky: boolean;
 };
 const copies = (n: number) => `${n} ${n === 1 ? "copy" : "copies"}`;
 function undoFor(
@@ -67,11 +69,17 @@ export class DeckEdits {
   };
   private running = false;
   private undoing = false;
+  /** While an Undo is on its way, steps build on the totals it restores, as Pokémon queues them behind it. */
+  private undoBase: { before: DeckDetail; target: Map<string, number> } | null =
+    null;
   error = "";
   feedback: DeckListFeedback | null = null;
+  /** Set by the view: shows each outcome on the toast host, or takes it down (null). */
+  onSay?: (feedback: DeckListFeedback | null) => void;
   private said = 0;
-  private say(message: string, undo: DeckListUndo | null) {
-    this.feedback = { id: ++this.said, message, undo };
+  private say(message: string, undo: DeckListUndo | null, sticky = false) {
+    this.feedback = { id: ++this.said, message, undo, sticky };
+    this.onSay?.(this.feedback);
   }
   private paused = false;
   private needsReload = false;
@@ -102,6 +110,7 @@ export class DeckEdits {
   private deckDeleted() {
     this.phase = "gone";
     this.feedback = null;
+    this.onSay?.(null);
     this.totals.clear();
     this.isolate.clear();
     this.attempt = undefined;
@@ -140,11 +149,12 @@ export class DeckEdits {
     this.installDetail(detail);
     this.changed();
   }
+  private listed(id: string, detail = this.detail) {
+    return detail.lines.find((l) => l.edition.id === id)?.quantity ?? 0;
+  }
   quantity(id: string) {
     return (
-      this.totals.get(id) ??
-      this.detail.lines.find((l) => l.edition.id === id)?.quantity ??
-      0
+      this.totals.get(id) ?? this.undoBase?.target.get(id) ?? this.listed(id)
     );
   }
   get busy() {
@@ -185,13 +195,11 @@ export class DeckEdits {
   }
   private async sendUndo(undo: DeckListUndo) {
     this.running = this.undoing = true;
-    this.changed();
-    const sayUnlessEdited = (
-      message: string,
-      again: DeckListUndo | null = null
-    ) => {
-      if (!this.totals.size) this.say(message, again);
+    this.undoBase = {
+      before: this.detail,
+      target: new Map(undo.input.changes.map((c) => [c.editionId, c.quantity])),
     };
+    this.changed();
     try {
       const result = await this.writer.changeDeckList(undo.input, {
         signal: this.controller.signal,
@@ -202,36 +210,51 @@ export class DeckEdits {
         ...result,
         location: result.location ?? this.detail.location,
       });
-      sayUnlessEdited(`Undone: ${undo.message}`);
+      this.say(`Undone: ${undo.message}`, null);
     } catch (e) {
       if (!this.alive) return;
       if (deleted(e)) return this.deckDeleted();
       if (!(e instanceof DeckError))
-        return sayUnlessEdited(
+        return this.say(
           "Undo may not have finished. Try again to check safely.",
           undo
         );
       const stale = e.code === "STALE_DECK_LIST";
-      sayUnlessEdited(
+      this.say(
         stale
           ? "Can't undo: this deck changed."
-          : "That Undo is no longer available."
+          : "That Undo is no longer available.",
+        null,
+        true
       );
       if (!stale) return;
       try {
         const fresh = await this.writerRead();
         if (!this.alive) return;
         if (!fresh) return this.deckDeleted();
-        if (!this.totals.size) this.installDetail(fresh);
+        this.installDetail(fresh);
       } catch (reread) {
         if (this.alive && deleted(reread)) this.deckDeleted();
       }
     } finally {
       if (this.phase !== "disposed") {
         this.running = this.undoing = false;
+        this.rebaseOnUndo();
         this.changed();
         if (!this.paused) void this.flush();
       }
+    }
+  }
+  /** Moves steps made during the Undo from the totals it was to restore onto the Deck List as it now reads. */
+  private rebaseOnUndo() {
+    const base = this.undoBase;
+    this.undoBase = null;
+    if (!base) return;
+    for (const [id, total] of this.totals) {
+      const built = base.target.get(id) ?? this.listed(id, base.before);
+      const next = Math.max(0, this.listed(id) + total - built);
+      if (next === this.listed(id)) this.totals.delete(id);
+      else this.totals.set(id, next);
     }
   }
   dispose() {
