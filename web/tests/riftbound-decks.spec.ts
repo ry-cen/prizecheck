@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./support/art-upstream";
 import { expectTouchTarget } from "./support/touch-target";
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
@@ -1325,5 +1325,89 @@ for (const width of [1280, 375]) {
     ).toBeVisible();
     await expect(page.getByText("Saving changes…")).toHaveCount(0);
     await expect(page.getByText(/Deck List changed:|Saved/)).toHaveCount(0);
+  });
+  test(`hover −/+ on a Deck List line and Deck List Undo at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    // Slow saves, so the second press lands while the first is still being saved.
+    await page.goto(
+      `${entry}?decks=decks-slow#riftbound:section=decks&deck=deck-1`
+    );
+    const line = page.getByRole("button", {
+      name: "Edit Ember Scout Standard",
+      exact: true,
+    });
+    await expect(line).toContainText("2 on Deck List");
+    const addOne = page.getByRole("button", {
+      name: "Add one Ember Scout Standard",
+      exact: true,
+    });
+    const toast = page.getByRole("region", {
+      name: "Notifications",
+      exact: true,
+    });
+    /** Three presses at one point: one, one while it saves, one after its outcome is said. Each counts only if
+     * nothing above the control moved it from under the pointer. */
+    async function pressThriceAt(control: Locator) {
+      const box = (await control.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.click(x, y);
+      await expect(page.getByRole("status")).toContainText("Saving");
+      await page.mouse.click(x, y);
+      await expect(toast).toContainText("Added 1 Ember Scout.");
+      await page.mouse.click(x, y);
+      await expect(page.getByRole("status")).toHaveCount(0);
+      expect((await control.boundingBox())!.y).toBe(box.y);
+    }
+    if (width === 375) {
+      await expect(addOne).toBeHidden();
+      await line.click();
+      const sheet = page.getByRole("dialog", {
+        name: "Ember Scout",
+        exact: true,
+      });
+      await expect(sheet.getByText("Loading Locations…")).toHaveCount(0);
+      await pressThriceAt(
+        sheet.getByRole("button", { name: "Increase quantity", exact: true })
+      );
+      await expect(
+        sheet.getByText("5 on Deck List", { exact: true })
+      ).toBeVisible();
+      // The toast host is inert behind the sheet, so the sheet repeats its words and Undo.
+      await expect(sheet.getByText("Added 1 Ember Scout.")).toBeVisible();
+      const undo = sheet.getByRole("button", { name: "Undo", exact: true });
+      await expectTouchTarget(undo);
+      await undo.click();
+      await expect(page.locator(":focus")).toHaveText(
+        "Undone: Added 1 Ember Scout."
+      );
+      await expect(
+        sheet.getByText("4 on Deck List", { exact: true })
+      ).toBeVisible();
+      await expect(undo).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(toast).toContainText("Undone: Added 1 Ember Scout.");
+    } else {
+      await line.hover();
+      await pressThriceAt(addOne);
+      await expect(line).toContainText("5 on Deck List");
+      await expect(toast).toContainText("Added 1 Ember Scout.");
+      // The Deck List's words and Undo are on the toast only, not beside the Deck List.
+      await expect(
+        page.getByRole("main").getByRole("button", { name: "Undo" })
+      ).toHaveCount(0);
+      // Each saved batch has its own Undo, which takes back only that batch.
+      await toast.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect(toast).toContainText("Undone: Added 1 Ember Scout.");
+      await expect(line).toContainText("4 on Deck List");
+      await expect(
+        toast.getByRole("button", { name: "Dismiss", exact: true })
+      ).toBeFocused();
+      await expect(
+        toast.getByRole("button", { name: "Undo", exact: true })
+      ).toHaveCount(0);
+    }
   });
 }
