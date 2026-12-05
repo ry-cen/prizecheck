@@ -810,8 +810,8 @@ slices 1, 3 and 4 are security and data changes. If a later step stops, slices 1
 
 ## Interaction with the native sign-in draft (#676)
 
-That draft wants a dev host that passes `NATIVE_SIGN_IN` and adds migration 165. The flag is an env-file setting, so clones do not
-touch it, but slice 2 and #676 both edit the Compose file and host script and must land in order. Migration 165 on dev before
+That draft wants a dev host that passes `NATIVE_SIGN_IN` and adds migration 169. The flag is an env-file setting, so clones do not
+touch it, but slice 2 and #676 both edit the Compose file and host script and must land in order. Migration 169 on dev before
 production is the normal dev-ahead case: it is applied to the candidate and its tables start empty. Its tables must be added to
 the policy **in the same change** (expected: emptied, as credentials), or the slice 1 check fails. Any native session or grant made
 on dev is lost at the next clone, so test sign-in under `clone-pause`.
