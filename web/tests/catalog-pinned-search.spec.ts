@@ -3,6 +3,7 @@
 // phone width; the pinned controls don't overlap, and a tile that gets focus back is not left under them. They sit under
 // the app header, whose menus open over them. On a phone while the add bar shows only it pins, and a screen
 // 480 px tall or less at any width (a phone on its side, a short desktop window) pins nothing, so the tiles keep the room.
+// The bar coming or going leaves the tiles where they were on screen (#775), so a second tap on the same + lands on it.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { Pool } from "pg";
@@ -331,3 +332,97 @@ test("A returned tile sits just under the app header once a short window stops p
   expect(top - (below.y + below.height)).toBeLessThan(24);
   expect(top).toBeLessThan(pinned.y + pinned.height);
 });
+
+/** Where the tile and its quick-add control sit on screen, once the page has drawn the frame after a change. The +
+ * becomes a −/N/+ stepper when queued, so its x moves within the tile; what must hold is how far down the screen. */
+async function screenPlace(tile: Locator, control: Locator) {
+  await tile
+    .page()
+    .evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done))
+        )
+    );
+  const box = (await control.boundingBox())!;
+  return {
+    tile: (await tile.boundingBox())!.y,
+    control: { x: box.x, y: box.y },
+  };
+}
+
+type Place = Awaited<ReturnType<typeof screenPlace>>;
+
+/** Taps the tile's + to bring up the bar, its − to take it away, then + and the bar's Clear: the tile and the tapped
+ * control stay at the same height on screen each time (within a pixel). Returns the places, for the report. */
+async function expectTileHeld(page: Page, tile: Locator) {
+  const more = tile.getByRole("button", { name: /^One more / });
+  const fewer = tile.getByRole("button", { name: /^One fewer / });
+  const places: Record<string, Place> = {};
+  // Fully in view, so the click itself does not scroll the page first.
+  await expect(more).toBeInViewport({ ratio: 1 });
+  const held = async (control: Locator, step: string) => {
+    const before = places[`${step} before`];
+    const after = (places[`${step} after`] = await screenPlace(tile, control));
+    expect(Math.abs(after.tile - before.tile)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.control.y - before.control.y)).toBeLessThanOrEqual(1);
+  };
+  places["+ before"] = await screenPlace(tile, more);
+  await more.click();
+  await expect(addBar(page)).toBeVisible();
+  await held(more, "+");
+  places["− before"] = await screenPlace(tile, fewer);
+  await fewer.click();
+  await expect(addBar(page)).toHaveCount(0);
+  await held(more, "−");
+  await more.click();
+  await expect(addBar(page)).toBeVisible();
+  places["Clear before"] = await screenPlace(tile, more);
+  await addBar(page).getByRole("button", { name: "Clear" }).click();
+  await expect(addBar(page)).toHaveCount(0);
+  await held(more, "Clear");
+  return places;
+}
+
+/** Scrolls the page so the tile's middle is at the middle of the window, which must take some scrolling. */
+async function toMiddle(tile: Locator) {
+  await tile.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    window.scrollBy(0, box.top + box.height / 2 - window.innerHeight / 2);
+  });
+  expect(await tile.page().evaluate(() => window.scrollY)).toBeGreaterThan(0);
+}
+
+for (const size of WIDTHS) {
+  test(`the add bar coming and going leaves the tapped tile in place in both Catalogs at ${size.name} width (#775)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    seedGallery();
+    await signIn(page, "/catalog");
+    const tiles = results(page).getByRole("listitem");
+    await expect(tiles).toHaveCount(60);
+    const report: Record<string, unknown> = {};
+
+    // At the top of the page, the first tile's +.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    report["Pokémon top"] = await expectTileHeld(page, tiles.first());
+
+    // Scrolled into the gallery, a tile in the middle of the screen.
+    await toMiddle(tiles.nth(20));
+    report["Pokémon scrolled"] = await expectTileHeld(page, tiles.nth(20));
+
+    await page.goto(RIFTBOUND);
+    const riftbound = results(page).getByRole("listitem");
+    await expect(riftbound).toHaveCount(8);
+    report["Riftbound top"] = await expectTileHeld(page, riftbound.first());
+    // A short window, so Riftbound's eight tiles scroll at either width.
+    await page.setViewportSize({ width: size.width, height: 560 });
+    await toMiddle(riftbound.nth(7));
+    report["Riftbound scrolled"] = await expectTileHeld(page, riftbound.nth(7));
+    test.info().annotations.push({
+      type: "tile places",
+      description: JSON.stringify(report),
+    });
+  });
+}

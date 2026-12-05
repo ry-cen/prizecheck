@@ -86,7 +86,7 @@ export function earlierAddFinishedFor(
   return `Your earlier add finished: added ${copies(count)} of ${words} to ${path}. Press Add again for the count shown.`;
 }
 
-/** Add mode, after the same: the cards still queued were not sent. */
+/** The add bar's Add N cards, after the same: the cards still queued were not sent. */
 export function earlierBatchFinished(
   count: number | string,
   path: string,

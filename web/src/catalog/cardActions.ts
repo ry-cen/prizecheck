@@ -2,7 +2,7 @@ import { batchAddHoldings, HoldingError } from "../holdings_generated";
 
 /**
  * The CardPopup's add (#174), kept apart so a later ticket swaps what it sends without touching the popup: #175 moved
- * it onto batch add (POST /api/holdings/batch, one Undo record per add), which Add mode's Add N cards shares.
+ * it onto batch add (POST /api/holdings/batch, one Undo record per add), which the add bar's Add N cards shares.
  *
  * It keeps the command it sent after a failure whose outcome is unknown (a dropped connection, a 5xx), and sends
  * exactly that command again on the next press, with the same idempotency key, so the server replays it instead of

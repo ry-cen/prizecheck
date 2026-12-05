@@ -45,7 +45,7 @@ Every page moves into **one persistent, mobile-first app shell** on the shared d
   - every copy shown as in the Deck, owned elsewhere or to buy;
   - Gather, Buy missing, Undo;
   - one Target Format per Deck, whose legal result gates publishing ([ADR 0011](../../adr/0011-publishing-needs-a-legal-target-format.md)).
-- **Catalog** is an Edition gallery with one smart search box and a card popup. It has an **Add** mode that adds a stack of cards to a Location at once. Collection's Add cards opens the same gallery.
+- **Catalog** is an Edition gallery with one smart search box and a card popup. Its + on each tile queues cards, and an add bar adds the stack to a Location at once. Collection's Add cards opens the same gallery.
 - **Published Deck** shows the read-only deck panel with prices. **Discover** lists only decks that are legal in their Target Format, with a cost read from cached prices.
 - **Missing cards and Owner controls** use sub-tabs over sideways-scrolling tables, with the review card opening inline. Owner controls gains the card attributes and Reprint Groups queues.
 - **Sign-in** is a centred card with branded Google and Discord buttons and final wording for every failure message. A Sign-ins settings page lists your linked sign-ins. The first paint is dark.
@@ -90,7 +90,7 @@ The redesign is a **launch gate**: nobody besides the owner uses PrizeCheck unti
 26. As a screen-reader user, I want the Variant in every tile's accessible name and hover title, even with Names off, so that I hear which Edition it is.
 27. As a collector, I want a Variant row in the inspector, so that the details panel names the Edition exactly.
 28. As a collector, I want "N copies owned" in the inspector to expand into each Storage Leaf that holds the Edition, with its quantity and Location path, so that I can find every copy.
-29. As a collector, I want Collection's Add cards to open the Catalog gallery in Add mode, set to the open Location, so that there's one card search in the app.
+29. As a collector, I want Collection's Add cards to open the Catalog gallery with its add bar, set to the open Location, so that there's one card search in the app.
 30. As a collector, I want Collection's category and type filters to use the reviewed card attributes, so that a correction shows up in my filters.
 31. As a collector, I want an open Deck in Collection to keep its Holdings with Move, Remove and Undo, and to show a banner with its cost and a link to the Deck on Decks, so that physical work stays in Collection.
 32. As a collector, I want the old Collection page gone, so that there's one place my cards live.
@@ -240,9 +240,9 @@ This spec uses `CONTEXT.md` vocabulary: Collection, Location, Storage Leaf, Hold
 | --- | --- |
 | Styling and kit | Tailwind v4 through its Vite plugin; tokens become the theme; Tailwind's own palette, type scale and radii off; a lint rule banning arbitrary colour values; one base stylesheet (background, text colour, `color-scheme: dark`, one focus ring); the component kit. The old global stylesheet and the workspace CSS files are deleted once nothing uses them. |
 | App shell | Desktop tabs and avatar menu, phone bottom bar and More sheet, ☰ drawer for page side content, page headers, kept-mounted pages, client-side router, redirects, the slim public header. |
-| Collection | Rewrite of the workspace styling onto the kit; Variant on tiles, accessible names and the inspector; per-Leaf breakdown; Add cards opens Catalog's Add mode; filters on reviewed attributes; Deck banner. The old Collection page and its view are removed. |
+| Collection | Rewrite of the workspace styling onto the kit; Variant on tiles, accessible names and the inspector; per-Leaf breakdown; Add cards opens Catalog's gallery with its add bar; filters on reviewed attributes; Deck banner. The old Collection page and its view are removed. |
 | Decks | Decks index, deck builder, Pick List dialog, results dialog, export dialogs, Publish and Delete. Today's Holdings panel and Open in workspace link on Decks are removed. |
-| Catalog | Edition gallery, smart search, filters, card popup, Add mode and its bar, the Add cards gallery over Collection. The old Add cards dialog and its form are removed. |
+| Catalog | Edition gallery, smart search, filters, card popup, the + on tiles and the add bar, the Add cards gallery over Collection. The old Add cards dialog and its form are removed. |
 | Public pages | Published Deck and Discover on the kit, inside the public header or the shell. |
 | Missing cards and Owner controls | Sub-tabs, ScrollTable queues, inline review cards, the code step, the new attributes and Reprint Groups queues. |
 | Sign-in and Sign-ins | Sign-in card, provider buttons, email form, message allowlist with final wording, Sign-ins page, loading, unavailable and not-found states, first paint. |
@@ -424,7 +424,7 @@ From [Prototype Catalog search in the shell](wayfinder/resolutions/decide-catalo
   - the add bar appears, pinned above the search box, once a card is queued, with Adding to [Location], the queued cards, Clear and **Add N cards**. It goes when the queue is cleared (an Undo toast can put it back) or added, and stays while it reports a failed or settled add. Collection's Add cards shows it always, and on a phone there Clear and Add appear once something is queued;
   - a queue kept through a reload shows its bar again; an older link's `mode` parameter is dropped;
   - Add N cards calls the batch add once, with one Undo toast;
-  - the popup always has its Add row, which starts on the bar's Location while the bar shows.
+  - the popup always has its Add row. In Pokémon's Catalog it starts on the bar's Location while the bar shows; Riftbound's single Add stays its footer dialog (parity map).
 - **Phones:** the Add cards gallery fills the screen and the popup is a bottom sheet.
 
 ### Published Deck and Discover
@@ -638,7 +638,7 @@ From [Decide rollout and verification](wayfinder/resolutions/decide-rollout-and-
 1. **Foundations.** Tailwind and the kit. The shell with kept-mounted pages, routing and redirects, and existing pages mounted inside unchanged. On the kit: sign-in, loading, unavailable and not found (sign-in behaviour unchanged).
 2. **Collection on the kit.** The rename and rewrite, the Variant Descriptor, the per-Leaf breakdown, and the old Collection page retired.
 3. **Owner controls and Missing cards,** including the attributes and Reprint Groups queues. These come before stage 4, because Trainer Type must be correctable before the type chips depend on it.
-4. **Catalog with Add mode.**
+4. **Catalog with batch add.**
    - **Data first:**
      - Trainer Type and evolves-from derived and backfilled;
      - stored Format Standing and its rebuilds;
@@ -732,7 +732,7 @@ Each page and the shell get specs against the per-worker stacks. Prior art: `wor
 - **Collection:**
   - the Variant on tiles and in accessible names, with Names on and off;
   - the inspector's Variant row and per-Leaf breakdown;
-  - Add cards opening Catalog in Add mode, adding several cards and undoing them in one step;
+  - Add cards opening Catalog's gallery, adding several cards and undoing them in one step;
   - the Deck banner.
 - **Decks:**
   - add by drag and by tap;
@@ -752,7 +752,7 @@ Each page and the shell get specs against the per-worker stacks. Prior art: `wor
   - filters, including an unknown-standing card kept with "?";
   - popup stepping;
   - Add to Collection;
-  - Add mode queue, Add N cards and Undo;
+  - the add queue, Add N cards and Undo;
   - the status line states.
 - **Published Deck and Discover:**
   - signed out under the public header and signed in inside the shell;

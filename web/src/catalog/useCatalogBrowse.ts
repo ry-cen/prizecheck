@@ -43,7 +43,7 @@ export type CatalogBrowse = {
   loadMore: () => void;
   retry: () => void;
   /** One command of the collector's own on this page changed these Editions' copies (a batch add from the CardPopup or
-   * Add mode, or its Undo, #174/#175): their tiles show the new counts at once, and the next page's 409 for that one
+   * the add bar, or its Undo, #174/#175): their tiles show the new counts at once, and the next page's 409 for that one
    * owner revision starts again quietly, without "Your collection changed". */
   noteAdded: (changes: readonly OwnChange[], ownerRevision: number) => void;
 };
