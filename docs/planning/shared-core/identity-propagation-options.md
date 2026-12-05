@@ -1,9 +1,29 @@
 # Identity propagation from the gateway to a game backend
 
-**Status:** proposal for owner decision, for [#531](https://github.com/ry-cen/prizecheck/issues/531) (O1) and the M7
-milestone of [#683](https://github.com/ry-cen/prizecheck/issues/683), which [#772](https://github.com/ry-cen/prizecheck/issues/772)
-is blocked on. Nothing here is approved. It changes no code, adds no accepted ADR, creates no key and touches no database.
-Every recommendation waits for Ryan's answer to the [owner questions](#owner-questions).
+**Status:** decided by the owner on 2026-12-05, for [#531](https://github.com/ry-cen/prizecheck/issues/531) (O1) and the
+M7 milestone of [#683](https://github.com/ry-cen/prizecheck/issues/683), which [#772](https://github.com/ry-cen/prizecheck/issues/772)
+is blocked on. The record is the third amendment to [ADR 0023](../../adr/0023-split-core-and-games-by-composition.md),
+proposed until this document's pull request merges. This document changes no code, creates no key and touches no
+database.
+
+**Owner decision, 2026-12-05.** Ryan answered each [owner question](#owner-questions) with the recommended answer:
+
+1. Option A. The gateway signs Riftbound requests with the existing `x-internal-*` headers under
+   `RIFTBOUND_INTERNAL_AUTH_SECRET`, through one upstream path shared with Pokémon. Pokémon requests stay byte-identical.
+2. The gateway refuses to start when Riftbound is on and its key is missing, short, or equal to `INTERNAL_AUTH_SECRET`
+   or `BETTER_AUTH_SECRET`. The deploy preflight checks first, and the startup refusal is the backstop.
+3. O1 carries the user id only. No owner fact, Handle or Display Name. IM-3, IM-4, IM-5, IM-7, IM-16 and IM-17 wait
+   for M8 owner or social routes.
+4. O1 keeps the 16 KiB cap. Collection Import limit parity is its own ticket.
+5. The record is a third amendment to ADR 0023.
+6. Rotate the key by replacing it in the dev env file and restarting the gateway and `riftbound-api` together, accepting
+   one 400 `INVALID_CURSOR` on open pages. Creating the key stays with O2 and D3.
+
+The follow-up tickets are [#785](https://github.com/ry-cen/prizecheck/issues/785) (O1 transport and relay removal),
+[#786](https://github.com/ry-cen/prizecheck/issues/786) (key-separation checks) and
+[#787](https://github.com/ry-cen/prizecheck/issues/787) (Collection Import limit parity). They cite `dev` at `18736ef1`,
+where the Riftbound branch of `auth/src/server.ts` and the preflight key checks sit at new line numbers. The analysis
+below is unchanged and keeps its `b8322377` citations.
 
 **Evidence:** `dev` at `b8322377b1911713f894b27261d442b71790483a`. Every `path:line` citation is at that commit. No
 database was read, so schema facts come from migration text.
@@ -24,7 +44,7 @@ it and says where the code has moved on.
   own key. It serves no owner routes and no Handle or Display Name routes, and its database holds no sign-in tables. So
   O1 can be decided on its own. The shared-identity questions (who writes Handles, how a backend proves the owner, a
   change feed) are needed only when Riftbound gains social routes, which #683 puts in M8, or owner routes.
-- **Recommendation, pending owner approval.** Option A, below. The gateway signs Riftbound requests with the existing
+- **Recommendation, approved 2026-12-05.** Option A, below. The gateway signs Riftbound requests with the existing
   `x-internal-*` scheme under `RIFTBOUND_INTERNAL_AUTH_SECRET`, through one upstream transport that Pokémon and Riftbound
   share. Key separation is checked at gateway startup and in the deploy preflight. The Riftbound verifier already
   implements this scheme, and Pokémon's requests stay byte-identical.
@@ -284,7 +304,7 @@ The browser change is the largest. Specs that switch principal mid-test (for exa
 `riftbound-connected-collection.spec.ts:920-932`) need a second signed-in collector, and fixtures that seed data for a
 synthetic principal must seed it for the signed-in collector's id.
 
-### Recommendation, pending owner approval
+### Recommendation, approved 2026-12-05
 
 **Option A, through one shared transport, with the four key-separation checks.**
 
@@ -322,28 +342,38 @@ restore), and IM-15 (rollback window). IM-6, IM-11, IM-12, IM-13 and IM-14's hos
 
 1. **Transport scheme for O1.** A: existing signed headers with Riftbound's key. B: a hardened message (audience and
    query, with or without a request-id store), for Riftbound only or both games. C: a signed token per request.
-   *Recommended:* A.
+   *Recommended:* A. **Answered 2026-12-05:** A.
 2. **Key separation and what a bad key does.** (a) The gateway refuses to start when Riftbound is on and its key is
    missing, short or equal to `INTERNAL_AUTH_SECRET` or `BETTER_AUTH_SECRET`; the deploy preflight catches the same
    first. (b) The gateway keeps `/api/riftbound` off (404) and logs, so sign-in keeps working. *Recommended:* (a). It
    matches how the gateway treats its other required keys, and the preflight stops a bad env file before any container
-   restarts, so the startup refusal is a backstop. With Riftbound off, nothing changes either way.
+   restarts, so the startup refusal is a backstop. With Riftbound off, nothing changes either way. **Answered
+   2026-12-05:** (a).
 3. **Scope of O1.** Approve O1 as the collector id only, with no owner fact and no Handle or Display Name, as enough for
    M7, and leave IM-3, IM-4, IM-5, IM-7, IM-16 and IM-17 for when Riftbound gains owner or social routes (M8)?
-   *Recommended:* yes.
+   *Recommended:* yes. **Answered 2026-12-05:** yes.
 4. **Riftbound's per-route gateway features.** Through the shared transport, Riftbound could keep today's 16 KiB text
    relay, or get Pokémon's Collection Import limits (5 MiB start, 64 KiB changes) and attachment streaming. Today the
    Riftbound page refuses a file over 16 KiB before upload (`web/src/games/riftbound/connected/collectionImport.ts:16-18`). *Recommended:* keep 16 KiB in the O1 ticket and file the parity as its own ticket, so the
-   identity change reviews alone.
+   identity change reviews alone. **Answered 2026-12-05:** keep 16 KiB in O1. Parity is
+   [#787](https://github.com/ry-cen/prizecheck/issues/787).
 5. **Where the decision is recorded.** A third amendment to ADR 0023, which already holds the per-game keys and lists
    identity propagation as undecided (`0023:45-47`, `:80-81`), or a new ADR 0028. *Recommended:* an ADR 0023 amendment.
+   **Answered 2026-12-05:** a third ADR 0023 amendment.
 6. **Key rotation.** Rotate `RIFTBOUND_INTERNAL_AUTH_SECRET` by replacing it in the dev env file and restarting the
    gateway and `riftbound-api` together, accepting that open Riftbound pages fail one cursor read with 400
-   `INVALID_CURSOR`. *Recommended:* yes. Creating the key stays with O2 and D3.
+   `INVALID_CURSOR`. *Recommended:* yes. Creating the key stays with O2 and D3. **Answered 2026-12-05:** yes.
 
 ## Proposed follow-up tickets
 
-Each waits for the answers above and an accepted ADR record. None is filed.
+The answers above unblock tickets 1 to 5. Each filed ticket is gated on ADR 0023's third amendment merging.
+
+- Tickets 1 and 3 are [#785](https://github.com/ry-cen/prizecheck/issues/785).
+- Tickets 2 and 4, with the gateway startup refusal, are [#786](https://github.com/ry-cen/prizecheck/issues/786). Its
+  preflight and compose parts wait for O9 and #772 part 2.
+- Ticket 5 is [#787](https://github.com/ry-cen/prizecheck/issues/787). Its 5 MiB start also needs an nginx location, a
+  deploy file.
+- Ticket 6 stays in [#533](https://github.com/ry-cen/prizecheck/issues/533).
 
 1. **Gateway: one upstream transport that signs Riftbound requests** (after questions 1, 2, 3 and 5). Fold the Riftbound
    branch into the generic upstream path with a per-upstream table. Sign the rewritten path for the session's user with
@@ -357,7 +387,7 @@ Each waits for the answers above and an accepted ADR record. None is filed.
    the run's Riftbound key and the backend never receives Pokémon's.
 4. **Deploy key checks** (part of #772 part 2, under O9). The preflight and compose checks from
    [Key separation](#key-separation-under-every-option), points 3 and 4.
-5. **Riftbound gateway limits and downloads** (only if question 4 says so). Give Riftbound its own import limits and
+5. **Riftbound gateway limits and downloads** (question 4 said so). Give Riftbound its own import limits and
    attachment streaming through the shared transport.
 6. **Later, not M7.** The identity ownership slices in #533 (identity-migration-decisions S1 to S9), when Riftbound owner
    or social routes are scheduled.

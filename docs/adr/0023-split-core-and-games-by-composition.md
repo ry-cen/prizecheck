@@ -84,3 +84,28 @@ _Still not decided._
 - Deployment and production enablement.
 
 This supersedes the first line under "Not decided here" in the 2026-11-09 amendment, "Public URL prefixes and gateway routing", for the Riftbound prefix and its gateway routing only.
+
+**Amendment (2026-12-05, #531): how a collector's identity reaches Riftbound.** Status: proposed 2026-12-05, accepted when [#776](https://github.com/ry-cen/prizecheck/pull/776) merges. Ryan answered the six owner questions in [identity-propagation-options.md](../planning/shared-core/identity-propagation-options.md#owner-questions) on 2026-12-05, each with the recommended answer, and chose this amendment over a new ADR. That document holds the evidence and the options compared.
+
+_Decided._
+
+- **Transport.** The gateway signs Riftbound requests with the existing `x-internal-user`, `x-internal-time` and `x-internal-signature` headers and message, under `RIFTBOUND_INTERNAL_AUTH_SECRET`, over the rewritten `/api/<rest>` path. Pokémon and Riftbound requests go through one upstream code path, and the separate Riftbound branch goes away. Pokémon's requests stay byte-identical.
+- **A bad key stops the process.** With `RIFTBOUND_API_ORIGIN` set, the gateway refuses to start when the Riftbound key is missing, shorter than 32 characters, or equal to `INTERNAL_AUTH_SECRET` or `BETTER_AUTH_SECRET`. The deploy preflight checks the same first, and the startup refusal is the backstop. The Riftbound backend refuses to start without a 32-character key. With the origin unset, the gateway never reads the key.
+- **User id only.** The signed request carries the collector's user id. It carries no owner fact, Handle or Display Name.
+- **The 16 KiB cap stays** for Riftbound in this change. Collection Import limit parity is a separate ticket.
+- **Rotation.** Replace the key in the dev env file and restart the gateway and `riftbound-api` together. Open Riftbound pages then fail one cursor read with 400 `INVALID_CURSOR`, which is accepted.
+
+_Unchanged today._ This amendment changes no code, creates no key and edits no deploy file. The work is [#785](https://github.com/ry-cen/prizecheck/issues/785) (transport), [#786](https://github.com/ry-cen/prizecheck/issues/786) (key checks) and [#787](https://github.com/ry-cen/prizecheck/issues/787) (import limits), under #533.
+
+_Supersedes_ these lines of this ADR, for Riftbound's user id only:
+
+- `:64`, "Identity propagation (IM-16)";
+- `:80`, "Identity propagation (#531, IM-16)";
+- `:81`, "rotating `RIFTBOUND_INTERNAL_AUTH_SECRET`";
+- `:76`, "The gateway forwards no identity to the Riftbound backend yet", once #785 lands.
+
+_Still not decided._
+
+- IM-16 itself, what a backend must prove to change shared identity, with IM-3, IM-4, IM-5, IM-7 and IM-17. They wait for Riftbound owner or social routes (#683 M8).
+- Creating and storing the Riftbound key (O2 and D3 in #683 M7).
+- The deploy-file changes, under O9.
