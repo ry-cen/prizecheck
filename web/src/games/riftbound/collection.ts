@@ -1,6 +1,10 @@
 import type { TreeNode } from "../../location_generated";
 import type { Edition } from "./catalog";
-import type { Quantity } from "./quantity";
+import type {
+  Selection,
+  SelectableHolding,
+} from "../../workspace/selectionModel";
+import { quantity, type Quantity } from "./quantity";
 export type HoldingRow = {
   edition: Edition;
   locationId: string;
@@ -40,19 +44,57 @@ export function collectionKey(owner: string, query: CollectionQuery): string {
     query.page,
   ]);
 }
-/** Expansion stays game-local: shared galleryModel also carries Pokémon runtime labels. */
-export function expandCopies(rows: CollectionPage["rows"]) {
-  return rows.flatMap((row) =>
-    Array.from({ length: row.copies.count }, (_, copy) => ({
-      ...row,
-      copy: copy + row.copies.first,
-      key: JSON.stringify([
-        row.locationId,
-        row.edition.id,
-        copy + row.copies.first,
-      ]),
-    }))
-  );
+/** One Holding's copy tiles on a Collection page, in the shape the shared selection reads (workspace/selectionModel).
+ * `copies` counts this page's tiles of the Holding (at most a page's 24), never its quantity, and `start` is the
+ * display index of its first tile on the page. */
+export type PageHolding = SelectableHolding & {
+  row: CollectionPage["rows"][number];
+};
+
+/** A page's Holdings as selectable tiles, in display order. */
+export function pageTiles(rows: CollectionPage["rows"]): PageHolding[] {
+  let start = 0;
+  return rows.map((row) => {
+    const tiles = {
+      key: JSON.stringify([row.locationId, row.edition.id]),
+      copies: row.copies.count,
+      start,
+      holding: {
+        location_id: row.locationId,
+        edition_id: row.edition.id,
+        version: row.version,
+      },
+      borrowed: null,
+      row,
+    };
+    start += row.copies.count;
+    return tiles;
+  });
+}
+
+/** Selected copies of one Holding, as a Move or Removal item with the Card Edition the dialog names. */
+export type SelectedCopies = SelectionItem & { edition: Edition };
+
+/** The selected copies, one item per selected Holding the page lists. A selected count is a count of tiles on one
+ * page, so it is a small whole number. */
+export function selectedCopies(
+  selection: Selection,
+  byKey: ReadonlyMap<string, PageHolding>
+): SelectedCopies[] {
+  return Array.from(selection.values()).flatMap((entry) => {
+    const listed = byKey.get(entry.key);
+    return listed
+      ? [
+          {
+            edition: listed.row.edition,
+            editionId: entry.editionId,
+            sourceId: entry.locationId,
+            quantity: quantity(entry.count),
+            expectedVersion: entry.version,
+          },
+        ]
+      : [];
+  });
 }
 
 /** The copy tiles of one page, as a window over each Holding's copies, so a Holding of any size is never expanded. */

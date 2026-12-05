@@ -546,3 +546,80 @@ test("desktop pagination clears the selection pill at the bottom", async ({
   await expect(results).toContainText("Page 2 of 2");
   await expect(results.getByRole("listitem")).toHaveCount(14);
 });
+
+test("Shift and Space select many copies, and Escape or another page clears them", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${entry}${collectionHash}`);
+  const results = page.getByRole("region", { name: "Collection results" });
+  const tiles = results.getByRole("listitem").getByRole("button");
+  const pill = page.locator('[aria-label="Selected copies"]');
+  await tiles.nth(0).click();
+  await tiles.nth(5).click({ modifiers: ["Shift"] });
+  await expect(results.locator('li button[aria-pressed="true"]')).toHaveCount(
+    6
+  );
+  await expect(pill).toContainText("6 copies selected");
+  await page.keyboard.press("Escape");
+  await expect(pill).toHaveCount(0);
+  await tiles.nth(1).click();
+  await tiles.nth(2).focus();
+  await page.keyboard.press(" ");
+  await expect(pill).toContainText("2 copies selected");
+  await results.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(results).toContainText("Page 2 of 2");
+  await expect(pill).toHaveCount(0);
+  await expect(results.locator('li button[aria-pressed="true"]')).toHaveCount(
+    0
+  );
+});
+
+test("Move keeps copies already in the destination where they are, and one Undo restores the rest", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${entry}${collectionHash}`);
+  const results = page.getByRole("region", { name: "Collection results" });
+  const unsorted = results.getByRole("button", {
+    name: /^Ember Scout, .*, Unsorted$/,
+  });
+  const blue = results.getByRole("button", {
+    name: /^Ember Scout, .*, Blue binder$/,
+  });
+  await expect(unsorted).toHaveCount(3);
+  const held = async () =>
+    Object.fromEntries(
+      (await inspect(page)).rows
+        .filter((r) => r.editionId === "1")
+        .map((r) => [r.locationId, String(r.quantity)])
+    );
+  const before = await held();
+  await unsorted.first().click();
+  await blue.first().click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator('[aria-label="Selected copies"]')).toContainText(
+    "2 copies selected"
+  );
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Move…", exact: true }).click();
+  const move = page.getByRole("dialog", { name: "Move 2 copies", exact: true });
+  await move
+    .getByRole("combobox", { name: "Location" })
+    .selectOption({ label: "Unsorted" });
+  await expect(move).toContainText("1 copy already here will stay.");
+  await move.getByRole("button", { name: "Move 1 copy", exact: true }).click();
+  const notifications = page.getByRole("region", { name: "Notifications" });
+  await expect(notifications).toContainText(
+    "Moved 1 copy to Unsorted. 1 copy already there stayed."
+  );
+  await expect.poll(held).toEqual({
+    ...before,
+    "1": String(Number(before["1"]) + 1),
+    "3": String(Number(before["3"]) - 1),
+  });
+  await notifications
+    .getByRole("button", { name: "Undo", exact: true })
+    .click();
+  await expect(notifications).toContainText("Undone");
+  await expect.poll(held).toEqual(before);
+});
