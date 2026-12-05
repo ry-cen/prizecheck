@@ -115,6 +115,8 @@ services:
       # Email-code sign-in is off unless EMAIL_SIGN_IN=on. With no provider credentials and email off the gateway refuses
       # to start, so keep EMAIL_SIGN_IN=on in the env file until Google or Discord is registered (spec launch checklist).
       EMAIL_SIGN_IN: ${EMAIL_SIGN_IN:-off}
+      # Native iOS sign-in, nonprod only: the gateway refuses `on` under NODE_ENV=production (mobile/NATIVE_SIGN_IN.md).
+      NATIVE_SIGN_IN: ${NATIVE_SIGN_IN:-off}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
