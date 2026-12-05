@@ -41,6 +41,34 @@ describe("Riftbound local read contract", () => {
       vi.useRealTimers();
     }
   });
+  it("narrows to the Editions the Collection holds when it is read, and pages them", async () => {
+    vi.useFakeTimers();
+    try {
+      const held = new Set(["2", "5", "6", "7", "8", "9", "10", "11", "12"]);
+      const reader = fixtureReader("normal", () => held);
+      const read = async (q = emptyQuery) => {
+        const pending = reader.list(q, new AbortController().signal);
+        await vi.runAllTimersAsync();
+        return pending;
+      };
+      const owned = { ...emptyQuery, owned: true };
+      const first = await read(owned);
+      expect([first.total, first.pages, first.editions.length]).toEqual([
+        9, 2, 8,
+      ]);
+      const second = await read({ ...owned, page: 2 });
+      expect(second.editions.map((e) => e.id)).toEqual(["12"]);
+      expect(
+        (await read({ ...owned, search: "ember" })).editions.map((e) => e.id)
+      ).toEqual(["2", "5"]);
+      expect((await read()).total).toBe(14);
+      held.clear();
+      const none = await read(owned);
+      expect([none.total, none.catalogEmpty]).toEqual([0, false]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("round trips game-owned history with overlapping IDs and no preference writes", () => {
     const view = {
       query: { ...emptyQuery, search: "001", page: 2 },
@@ -48,6 +76,11 @@ describe("Riftbound local read contract", () => {
       home: false,
     };
     expect(parseView(viewHash(view))).toEqual(view);
+    const owned = { ...view, query: { ...view.query, owned: true } };
+    expect(viewHash(owned)).toContain("owned=1");
+    expect(viewHash(view)).not.toContain("owned");
+    expect(parseView(viewHash(owned))).toEqual(owned);
+    expect(listKey(owned.query)).not.toBe(listKey(view.query));
     expect(listKey(emptyQuery)).toContain("riftbound");
     expect(parseView("#pokemon:edition=1").edition).toBe("");
     expect(parseView("#riftbound:page=NaN").query.page).toBe(1);

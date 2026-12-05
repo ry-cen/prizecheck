@@ -8,6 +8,10 @@ An Edition is visible only when the active accepted generation (``catalog_state.
 ``catalog_generation_edition.active`` and its Printing is not ``catalog_generation_printing.tombstoned``: the rule the
 shared ``AVAILABLE`` reader uses. Held, failed and unapproved pulls never become the active generation, so they never show.
 Nothing here returns art, prices, facets, source ids or provenance.
+
+``owned`` narrows the Edition list to Editions the caller has a Holding of, in this database only: another owner's
+copies never count, and a Pokémon Holding with the same Edition id is in another database. Riftbound has no Loans, so a
+Holding is every copy the caller owns.
 """
 from uuid import UUID
 
@@ -63,7 +67,8 @@ EDITIONS = f"""SELECT e.id, e.printing_id, gp.display_name AS name, gp.set_id, g
   gp.collector_number AS number, e.descriptor {VISIBLE}
   AND (%(set)s = '' OR gp.set_id = %(set)s)
   AND (%(q)s = '' OR position(lower(%(q)s) in lower(gp.display_name)) > 0
-       OR position(lower(%(q)s) in lower(gp.collector_number)) > 0)"""
+       OR position(lower(%(q)s) in lower(gp.collector_number)) > 0)
+  AND (NOT %(owned)s OR EXISTS (SELECT 1 FROM holding h WHERE h.owner_id = %(user)s AND h.edition_id = e.id))"""
 
 ONE = f"""SELECT e.id, e.printing_id, gp.display_name AS name, gp.set_id, gp.set_name, coalesce(sc.code, '') AS code,
   gp.collector_number AS number, e.descriptor {VISIBLE} AND e.id = %s"""
@@ -103,10 +108,13 @@ def sets():
 @router.get("/editions", response_model=CatalogEditionPage)
 def editions(q: str = Query("", max_length=120, pattern=NO_NUL),
              set_id: str = Query("", alias="set", max_length=80, pattern=NO_NUL),
-             page: int = Query(1, ge=1, le=MAX_PAGE)):
+             page: int = Query(1, ge=1, le=MAX_PAGE),
+             owned: bool = False,
+             user_id: str = Depends(verified_user)):
     with connect() as conn:
         conn.execute(SNAPSHOT)  # the list and the emptiness check read one snapshot, so total and catalog_empty agree
-        rows = sorted(conn.execute(EDITIONS, {"q": q.strip(), "set": set_id}).fetchall(), key=order)
+        params = {"q": q.strip(), "set": set_id, "owned": owned, "user": user_id}
+        rows = sorted(conn.execute(EDITIONS, params).fetchall(), key=order)
         present = conn.execute(ANY_EDITION).fetchone()["present"]
     start = (page - 1) * PAGE_SIZE
     return CatalogEditionPage(editions=[edition(row) for row in rows[start:start + PAGE_SIZE]], total=len(rows),

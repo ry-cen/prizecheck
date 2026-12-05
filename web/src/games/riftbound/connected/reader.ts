@@ -102,7 +102,10 @@ export function connectedReader(): CatalogReader {
             : undefined;
         let page = Math.min(Math.max(1, query.page), MAX_PAGE);
         const read = (p: number) =>
-          listRiftboundEditions({ q: search, set, page: p }, signal);
+          listRiftboundEditions(
+            { q: search, set, page: p, owned: query.owned },
+            signal
+          );
         let result = await read(page);
         if (result.total > 0 && page > result.pages) {
           page = result.pages;

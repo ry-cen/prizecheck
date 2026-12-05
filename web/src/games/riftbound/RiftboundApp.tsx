@@ -443,6 +443,14 @@ function RiftboundComposition({
               {sets.value?.find((s) => s.id === view.query.set)?.name ??
                 "Any set"}
             </PickerChip>
+            {collection && (
+              <Chip
+                selected={view.query.owned}
+                onChange={(owned) => filter({ owned })}
+              >
+                Owned only
+              </Chip>
+            )}
           </ScrollArea>
           {listing.failed ? (
             failureKind(listing.error) === "denied" ? (
@@ -465,10 +473,20 @@ function RiftboundComposition({
             <p role="status">No cards in this catalog yet.</p>
           ) : !rows.length ? (
             <div role="status">
-              <p>No cards match your search.</p>
+              <p>
+                {view.query.owned
+                  ? "No cards you own match."
+                  : "No cards match your search."}
+              </p>
               <Button
                 onClick={() =>
-                  filter({ search: "", set: "", domain: "", type: "" })
+                  filter({
+                    search: "",
+                    set: "",
+                    domain: "",
+                    type: "",
+                    owned: false,
+                  })
                 }
               >
                 Clear filters

@@ -54,6 +54,7 @@ export function parseView(hash: string): View {
       set: p.get("set") ?? "",
       domain: p.get("domain") ?? "",
       type: p.get("type") ?? "",
+      owned: p.get("owned") === "1",
       page: Number.isSafeInteger(raw) && raw > 0 ? raw : 1,
     },
     ...(p.get("section") === "decks"
@@ -71,6 +72,7 @@ export function parseView(hash: string): View {
   };
 }
 export function viewHash(view: View): string {
+  const { owned, ...query } = view.query;
   return (
     "#riftbound:" +
     new URLSearchParams({
@@ -90,8 +92,9 @@ export function viewHash(view: View): string {
             collectionSort: view.collection?.sort ?? emptyCollectionQuery.sort,
           }
         : {}),
-      ...view.query,
-      page: String(view.query.page),
+      ...query,
+      ...(owned ? { owned: "1" } : {}),
+      page: String(query.page),
       edition: view.edition,
       view: view.home ? "home" : "catalog",
       ...(view.mode ? { mode: view.mode } : {}),
@@ -129,6 +132,9 @@ export function supportedView(view: View, supports: Supports): View {
     const { want: _w, ...rest } = next;
     next = rest;
   }
+  // Owned only reads the signed-in collector's Collection.
+  if (supports.collection === false && next.query.owned)
+    next = { ...next, query: { ...next.query, owned: false } };
   return supports.facets === false && (next.query.domain || next.query.type)
     ? { ...next, query: { ...next.query, domain: "", type: "" } }
     : next;
