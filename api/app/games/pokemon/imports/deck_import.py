@@ -40,7 +40,8 @@ from ..catalog import set_codes
 from app.games.pokemon.imports import import_publication
 from app.copy_allocation import Availability
 from app.core.prices.cost import summarize
-from .decklist_text import MAX_CARD_LINES, CardLine, TooLong, TooManyLines, read
+from app.core.decks.decklist_text import MAX_CARD_LINES, CardLine, TooLong, TooManyLines, read
+from .decklist_grammar import POKEMON_DECKLIST
 from ..formats.deck_format_checks import TargetFormat
 from app.core.decks.store import MAX_DECK_LIST_CHANGES, keep_response
 from app.games.pokemon.decks.models import DeckListCommandResult
@@ -360,7 +361,7 @@ def review_import(command: ReviewImport, user_id: str = Depends(verified_user)):
         cards, ignored = copied.cards, []
     else:
         try:
-            reading = read(source.text)
+            reading = read(source.text, POKEMON_DECKLIST)
         except TooLong:
             error(422, 'IMPORT_TOO_LONG')
         except TooManyLines:
@@ -412,7 +413,7 @@ def review_import(command: ReviewImport, user_id: str = Depends(verified_user)):
         status, printing, _ = resolved[card.line]
         lines.append(ReviewLine(
             line=card.line, text=card.text, section=card.section, quantity=str(card.quantity), name=card.name,
-            set_code=card.set_code, number=card.number, ph=card.ph, status=status,
+            set_code=card.set_code, number=card.number, ph=card.marked, status=status,
             printing=printings[printing] if printing is not None else None,
             candidates=[printings[candidate] for candidate in matches[card.line].candidates]
             if status in ('ambiguous', 'energy') else [],
