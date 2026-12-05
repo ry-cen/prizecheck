@@ -19,7 +19,7 @@ const BOX: Record<Stick, string> = {
   dialog: "top-0 bg-surface",
 };
 
-/** On a phone in Add mode only the add bar pins, as it did before the search box joined it. */
+/** On a phone while the add bar shows only it pins, as it did before the search box joined it. */
 const BAR_ON_PHONE: Record<Stick, string> = {
   page: "phone-pinned:sticky phone-pinned:top-(--layout-sticky-top) phone-pinned:z-(--layer-sticky)",
   dialog:
@@ -27,10 +27,10 @@ const BAR_ON_PHONE: Record<Stick, string> = {
 };
 
 /**
- * A Catalog's search box and filter row, with Add mode's bar above them (#773), pinned while the gallery scrolls
- * under them, so the collector can change a search without scrolling back up. On a phone in Add mode only the bar
- * pins, and a screen too short to pin controls (short, at any width) pins nothing. The height of what is pinned goes
- * to its parent as --catalog-pinned-height for PINNED_CLEARANCE.
+ * A Catalog's search box and filter row, with the add bar above them while it shows (#773), pinned while the gallery
+ * scrolls under them, so the collector can change a search without scrolling back up. On a phone while the bar shows
+ * only the bar pins, and a screen too short to pin controls (short, at any width) pins nothing. The height of what is
+ * pinned goes to its parent as --catalog-pinned-height for PINNED_CLEARANCE.
  */
 export function PinnedControls({
   stick,

@@ -173,9 +173,20 @@ export function useCollectionFeedback(
     onDismiss: () => void dismiss(),
     onClose: () => setNotice(null),
   });
-  return (result: WriteResult, message: string, undo?: UndoRecord) => {
+  /** `focus`: the toast takes focus, as after the Catalog's Add N cards, whose bar goes once the queue empties. */
+  return (
+    result: WriteResult,
+    message: string,
+    undo?: UndoRecord,
+    focus = false
+  ) => {
     refresh(result.ownerRevision);
-    show({ message, entry: (writer && undo) || null, unavailable: false });
+    show({
+      message,
+      entry: (writer && undo) || null,
+      unavailable: false,
+      focus,
+    });
   };
 }
 

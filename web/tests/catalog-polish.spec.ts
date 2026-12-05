@@ -39,10 +39,6 @@ const tile = (page: Page, start: string): Locator =>
   results(page).getByRole("button", {
     name: new RegExp(`^${start.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
   });
-const mode = (page: Page, name: string) =>
-  page
-    .getByRole("radiogroup", { name: "Catalog mode" })
-    .getByRole("radio", { name });
 const more = (page: Page, words: string) =>
   results(page).getByRole("button", {
     name: `One more ${words}`,
@@ -123,7 +119,6 @@ for (const viewport of [
     }) => {
       seedPopup();
       await signIn(page);
-      await press(mode(page, "Add to a Location"));
       await press(more(page, BULBASAUR));
       await press(
         page
@@ -169,15 +164,21 @@ for (const viewport of [
             ).toBe(true);
           }
       }
-      // Browse mode puts it in the same place: the badge doesn't hop onto the art when the mode changes.
-      await press(mode(page, "Browse"));
-      const [browseBadge, browseArt] = await Promise.all([
+      // Taking the queued copy off puts it back the same way: the badge doesn't hop onto the art.
+      await press(
+        results(page).getByRole("button", {
+          name: `One fewer ${BULBASAUR}`,
+          exact: true,
+        })
+      );
+      await expect(owned.locator("[data-owned-badge]")).toHaveText("×1");
+      const [unqueuedBadge, unqueuedArt] = await Promise.all([
         owned.locator("[data-owned-badge]").boundingBox(),
         owned.locator("[data-tile-art]").boundingBox(),
       ]);
-      expect(browseBadge && browseArt).toBeTruthy();
-      expect(browseBadge!.y).toBeGreaterThanOrEqual(
-        browseArt!.y + browseArt!.height
+      expect(unqueuedBadge && unqueuedArt).toBeTruthy();
+      expect(unqueuedBadge!.y).toBeGreaterThanOrEqual(
+        unqueuedArt!.y + unqueuedArt!.height
       );
       // The tile's own size doesn't change with the badge: no horizontal overflow on the page.
       expect(

@@ -124,23 +124,16 @@ export function addFailed(
   return ADD_ERRORS[code] ?? "Add failed. Please retry.";
 }
 
-// ---------------------------------------------------------------- Batch add and Add mode (#175)
+// ---------------------------------------------------------------- Batch add and the add queue (#175)
 
 /** The most different Card Editions one batch add takes (POST /api/holdings/batch). */
 export const MAX_BATCH_EDITIONS = 200;
-
-/** The Catalog page's two modes (spec "Catalog": a Browse / Add to a Location Segmented in the page header). */
-export const MODES = [
-  { value: "browse", label: "Browse" },
-  { value: "add", label: "Add to a Location" },
-] as const;
-export type CatalogMode = (typeof MODES)[number]["value"];
 
 export function cards(count: number | string): string {
   return `${count} ${String(count) === "1" ? "card" : "cards"}`;
 }
 
-/** The Add mode bar's button: "Add 5 cards", or "Add cards" with nothing queued. */
+/** The add bar's button: "Add 5 cards", or "Add cards" with nothing queued. */
 export function addAllLabel(count: number): string {
   return count > 0 ? `Add ${cards(count)}` : "Add cards";
 }

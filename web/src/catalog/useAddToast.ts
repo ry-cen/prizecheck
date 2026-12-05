@@ -16,7 +16,7 @@ export type AddedCards = {
   copies: number;
   ownerRevision: number;
   undoId: string;
-  /** Add N cards in Add mode's bar, or the card popup's Add N. */
+  /** Add N cards in the add bar, or the card popup's Add N. */
   from: "bar" | "popup";
   /** The mounted Add row, or the toast this add showed first while the Undo was looked up, has already announced this
    * result, so the toast with its Undo stays quiet. */
