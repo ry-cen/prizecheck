@@ -37,6 +37,8 @@ import {
   hasStoredAddQueue,
 } from "../../catalog/useStoredAddQueue";
 import { useCatalogAdd } from "./CatalogAdd";
+import { CollectionImport } from "../../collectionImport/CollectionImport";
+import type { CollectionImportPort } from "../../collectionImport/importPort";
 
 /** An entry reached without navigate() (first load, a native link, Back to it) carries no game; never replace another game's state. */
 function stampGame(game: string) {
@@ -57,6 +59,8 @@ export function RiftboundApp(props: {
   wants?: DeckWants;
   /** Decklist Import and export; offered only beside the Decks. */
   decklists?: DeckLists;
+  /** Collection Import, for an entry whose Collection the import routes serve. */
+  imports?: CollectionImportPort;
 }) {
   // Keyed by game and owner: the game-scoped hooks inside (the stored Add queue) serve one game for their life.
   const key = `riftbound:${props.collection?.owner ?? "catalog"}`;
@@ -75,6 +79,7 @@ function RiftboundComposition({
   decks,
   wants,
   decklists,
+  imports,
 }: {
   reader: CatalogReader;
   collection?: CollectionReader;
@@ -82,18 +87,22 @@ function RiftboundComposition({
   decks?: DeckReader & DeckWriter;
   wants?: DeckWants;
   decklists?: DeckLists;
+  imports?: CollectionImportPort;
 }) {
   // The Decks view needs the Collection beside it: the controls, the view and the route all follow this one adapter.
   const decksAdapter = collection && decks ? { collection, decks } : undefined;
   const wantsAdapter = decksAdapter && writer ? wants : undefined;
+  // Collection Import adds to the collector's Collection, so it needs one beside it.
+  const importer = collection && writer ? imports : undefined;
   const supports = useMemo(
     () => ({
       facets: reader.facets,
       collection: !!collection,
+      imports: !!importer,
       decks: !!decksAdapter,
       wants: !!wantsAdapter,
     }),
-    [reader.facets, collection, decksAdapter, wantsAdapter]
+    [reader.facets, collection, importer, decksAdapter, wantsAdapter]
   );
   const [view, setView] = useState(() =>
     supportedView(parseView(location.hash), supports)
@@ -163,7 +172,13 @@ function RiftboundComposition({
     setView(next);
   }
   const active =
-    !view.home && view.section !== "collection" && view.section !== "decks";
+    !view.home &&
+    view.section !== "collection" &&
+    view.section !== "import" &&
+    view.section !== "decks";
+  // Collection Import shows in Collection's place, so Collection stays the current tab.
+  const inCollection =
+    !view.home && (view.section === "collection" || view.section === "import");
   useEffect(() => {
     const root = document.documentElement;
     const previous = root.style.scrollPaddingBottom;
@@ -253,6 +268,10 @@ function RiftboundComposition({
             document
               .querySelector<HTMLElement>("[data-collection-content] h1")
               ?.focus();
+          else if (view.section === "import" && !view.home)
+            document
+              .querySelector<HTMLElement>("[data-import-content] h1")
+              ?.focus();
           else (view.home ? homeHeading : catalogHeading).current?.focus();
         }}
         className="fixed left-2 top-2 z-(--layer-modal) inline-flex min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline focus:translate-y-0"
@@ -279,9 +298,7 @@ function RiftboundComposition({
             <Button
               icon={LayoutGrid}
               variant="quiet"
-              aria-current={
-                !view.home && view.section === "collection" ? "page" : undefined
-              }
+              aria-current={inCollection ? "page" : undefined}
               onClick={() =>
                 navigate({
                   ...view,
@@ -548,7 +565,36 @@ function RiftboundComposition({
           onCatalog={() =>
             navigate({ ...view, section: "catalog", home: false })
           }
+          onImport={
+            importer
+              ? () => navigate({ ...view, section: "import", edition: "" })
+              : undefined
+          }
         />
+      )}
+      {importer && !view.home && view.section === "import" && (
+        <div data-import-content>
+          <CollectionImport
+            port={importer}
+            onCancel={() => navigate({ ...view, section: "collection" })}
+            onLanded={(location, ownerRevision) => {
+              setRevision((previous) => Math.max(previous, ownerRevision));
+              navigate(
+                {
+                  ...view,
+                  section: "collection",
+                  collection: {
+                    ...(view.collection ?? emptyCollectionQuery),
+                    location,
+                    search: "",
+                    page: 1,
+                  },
+                },
+                true
+              );
+            }}
+          />
+        </div>
       )}
       {decksAdapter && !view.home && view.section === "decks" && (
         <DecksView
@@ -583,9 +629,7 @@ function RiftboundComposition({
         {collection && (
           <button
             className="flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 border-0 bg-transparent p-0 text-caption font-medium text-text-muted aria-[current=page]:text-accent-strong"
-            aria-current={
-              !view.home && view.section === "collection" ? "page" : undefined
-            }
+            aria-current={inCollection ? "page" : undefined}
             onClick={() =>
               navigate({
                 ...view,

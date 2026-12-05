@@ -21,3 +21,7 @@ export const SELECT = `${BOX} h-control phone:h-control-phone cursor-pointer app
 /** The visible label above a control. The label element wraps the control, so the control takes its name. */
 export const FIELD_LABEL =
   "flex min-w-0 flex-col gap-1 text-meta font-medium text-text-muted";
+
+/** A choice button inside a resolver (a deck line's or an import row's): 30 px tall on desktop, 44 px on a phone. */
+export const CHOICE_ROW =
+  "box-border flex min-h-control w-full cursor-pointer items-center rounded-control border border-border bg-bg px-2 py-1 text-left font-sans text-control text-text wrap-anywhere hover:bg-surface-raised disabled:cursor-default disabled:text-text-muted disabled:hover:bg-bg phone:min-h-tap";

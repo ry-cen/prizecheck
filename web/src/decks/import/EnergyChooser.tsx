@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { ReviewLine } from "../../decks_generated";
 import { EditionChooser } from "./EditionChooser";
 import { printingText, type Pick } from "./importModel";
-import { ROW } from "./LineResolver";
+import { CHOICE_ROW as ROW } from "../../ui/control";
 
 /**
  * Change, under a Basic Energy line matched by type (#213): every Basic Energy Printing of its type, newest first, with

@@ -1,30 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { usePlaces } from "../catalog/usePlaces";
-import {
-  CollectionImportError,
-  collectionImportPasteBody,
-  getCurrentCollectionImport,
-  startCollectionImport,
-  startCollectionImportPaste,
-  type CollectionImportSummary,
-} from "../collection_import_generated";
-import { openScanner } from "../shell/openScanner";
+import type { CollectionImportSummary } from "../collection_import_generated";
 import { PageHeader } from "../shell/PageHeader";
 import { Button } from "../ui/Button";
 import { Segmented, segmentId } from "../ui/Segmented";
 import { Select } from "../ui/Select";
 import { TextArea } from "../ui/TextField";
-import { ExportHelp } from "./ExportHelp";
-import {
-  MAX_UPLOAD_BYTES,
-  PASTE_LARGE,
-  SPLIT_LARGE,
-  startErrorText,
-  UNFINISHED_GONE,
-} from "./importText";
+import { importFailure, useImportPort } from "./importPort";
+import { startErrorText, UNFINISHED_GONE } from "./importText";
 import { ReplaceImportDialog, UnfinishedImport } from "./ImportUnfinished";
 
-/** Upload a file, Paste a list (#234), or the Camera (the scanner, which has its own destination and review). */
+/** Upload a file, Paste a list (#234), or the Camera (the scanner, which has its own destination and review), for a
+ * game with a scanner. */
 export type ImportMode = "file" | "paste" | "camera";
 
 const MODES = [
@@ -32,6 +18,7 @@ const MODES = [
   { value: "paste", label: "Paste" },
   { value: "camera", label: "Camera" },
 ] as const;
+const NO_CAMERA = MODES.filter((option) => option.value !== "camera");
 
 type Props = {
   /** Upload a file or Paste, kept by the page with the file and the text, so Back from the review keeps them. */
@@ -59,9 +46,10 @@ type Props = {
 };
 
 /** Collection Import's first step (#226, #227): choose a file, or paste a list (#234), and where its cards go, then
- * Review import uploads it. A file PrizeCheck can't read opens How do I export from my tracker?, the one place the UI
- * names trackers. While an import is open (#233), Unfinished import offers to continue it, and Review import asks
- * before replacing it. */
+ * Review import uploads it. A file or list larger than the game's start route takes is refused before it uploads.
+ * For a game that reads trackers by name, a file PrizeCheck can't read opens How do I export from my tracker?, the
+ * one place the UI names trackers. While an import is open (#233), Unfinished import offers to continue it, and
+ * Review import asks before replacing it. */
 export function ImportUpload({
   mode,
   onMode,
@@ -78,7 +66,9 @@ export function ImportUpload({
   onContinue,
   onGone,
 }: Props) {
-  const places = usePlaces(true);
+  const port = useImportPort();
+  const places = port.usePlaces(true);
+  const { ExportHelp } = port;
   const input = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
@@ -92,7 +82,7 @@ export function ImportUpload({
     ? locationId
     : (fallback?.id ?? null);
   const pasting = mode === "paste";
-  const camera = mode === "camera";
+  const camera = mode === "camera" && !!port.camera;
   const ready = pasting ? text.trim() !== "" : file !== null;
 
   useEffect(() => {
@@ -104,9 +94,9 @@ export function ImportUpload({
     setBusy("opening");
     setError(null);
     try {
-      onContinue(await getCurrentCollectionImport());
+      onContinue(await port.current());
     } catch (failure) {
-      if (failure instanceof CollectionImportError && failure.status === 404) {
+      if (importFailure(failure)?.status === 404) {
         onGone();
         setError(UNFINISHED_GONE);
       } else setError("Couldn't open your import. Try again.");
@@ -119,12 +109,12 @@ export function ImportUpload({
   async function review(replace = false) {
     if (!ready || !chosen) return;
     // Refused here rather than by the gateway: a browser may report a refused upload as a lost connection. A paste is
-    // measured as the JSON body it goes as, escapes included.
+    // measured as the JSON body it goes as ({"text": …}), escapes included.
     const size = pasting
-      ? new Blob([collectionImportPasteBody(text)]).size
+      ? new Blob([JSON.stringify({ text })]).size
       : file!.size;
-    if (size > MAX_UPLOAD_BYTES) {
-      setError(pasting ? PASTE_LARGE : SPLIT_LARGE);
+    if (size > port.maxBytes) {
+      setError(pasting ? port.text.listTooLarge : port.text.fileTooLarge);
       return;
     }
     if (unfinished && !replace) {
@@ -135,24 +125,13 @@ export function ImportUpload({
     setError(null);
     try {
       if (pasting)
-        onReviewed(
-          await startCollectionImportPaste(chosen, text),
-          "Pasted list"
-        );
-      else onReviewed(await startCollectionImport(chosen, file!), file!.name);
+        onReviewed(await port.startPaste(chosen, text), "Pasted list");
+      else onReviewed(await port.start(chosen, file!), file!.name);
     } catch (failure) {
-      setError(startErrorText(failure, pasting ? "paste" : "file"));
-      if (
-        !pasting &&
-        failure instanceof CollectionImportError &&
-        failure.code === "IMPORT_UNREADABLE"
-      )
-        setHelpOpen(true);
-      if (
-        failure instanceof CollectionImportError &&
-        failure.code === "NOT_STORAGE_LEAF"
-      )
-        places.reload();
+      setError(startErrorText(failure, pasting ? "paste" : "file", port.text));
+      const code = importFailure(failure)?.code;
+      if (!pasting && code === "IMPORT_UNREADABLE") setHelpOpen(true);
+      if (code === "NOT_STORAGE_LEAF") places.reload();
       setBusy(null);
     }
   }
@@ -194,10 +173,14 @@ export function ImportUpload({
           Condition, prices paid and notes aren&apos;t imported.
         </p>
         <Segmented
-          label="Upload a file, paste a list or use the camera"
+          label={
+            port.camera
+              ? "Upload a file, paste a list or use the camera"
+              : "Upload a file or paste a list"
+          }
           idBase="import-source"
           panelId="import-source-panel"
-          options={MODES}
+          options={port.camera ? MODES : NO_CAMERA}
           value={mode}
           onChange={(next) => {
             onMode(next);
@@ -219,7 +202,7 @@ export function ImportUpload({
               <Button
                 className="self-start"
                 variant="primary"
-                onClick={openScanner}
+                onClick={port.camera}
               >
                 Start scanning
               </Button>
@@ -241,9 +224,7 @@ export function ImportUpload({
                 id="import-paste-help"
                 className="m-0 text-meta text-text-muted"
               >
-                One card per line, like 3 Pikachu SVI 25 or Charizard #4 Base
-                Set. Rows copied from a spreadsheet work too, with their header
-                row.
+                {port.text.pasteHelp}
               </p>
             </>
           ) : (
@@ -342,10 +323,12 @@ export function ImportUpload({
         }}
         returnFocus={reviewButton}
       />
-      <ExportHelp
-        open={helpOpen}
-        onToggle={() => setHelpOpen((value) => !value)}
-      />
+      {ExportHelp && (
+        <ExportHelp
+          open={helpOpen}
+          onToggle={() => setHelpOpen((value) => !value)}
+        />
+      )}
     </main>
   );
 }
