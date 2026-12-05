@@ -68,7 +68,7 @@ import {
 import { isCollectionIdle } from "./collectionIdle";
 import { StaleBanner } from "./StaleBanner";
 import { DragBadge, useTileDrag } from "./tileDrag";
-import { useUndoToast } from "./UndoToast";
+import { useUndoNotice } from "../inventoryUndoLifecycle";
 import { useDebouncedValue } from "./useDebouncedValue";
 import { useGalleryData } from "./useGalleryData";
 import { PendingMoveNotice } from "./PendingMoveNotice";
@@ -810,7 +810,7 @@ export function Workspace({
 
   // Ticket 107's toast on the kit's toast host (#165). It shows only while Collection is the shown page;
   // kit dialogs, the Filters & display drawer among them, make it inert themselves (#166).
-  const undoToast = useUndoToast({
+  const undoToast = useUndoNotice({
     hostNotice: actions.hostNotice,
     onSuperseded: actions.superseded,
     toast: actions.toast,

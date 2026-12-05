@@ -101,17 +101,13 @@ export type SelectionItem = {
 };
 export type UndoRecord = {
   id: string;
-  action: "move" | "remove";
+  action: "move" | "remove" | "add";
   expiresAt: string;
 };
 export type WriteResult = { ownerRevision: number };
-export type SelectionResult = WriteResult & { undo: UndoRecord };
-export type AddResult = WriteResult & {
-  locationId: string;
-  editionId: string;
-  quantity: Quantity;
-  version: number;
-};
+/** A confirmed Add, Move or Removal, with its Undo record while Undo can reach it. */
+export type SelectionResult = WriteResult & { undo?: UndoRecord };
+export type AddResult = SelectionResult;
 export type LocationNode = TreeNode & { copyCount: Quantity };
 export type CreateLocationInput = {
   name: string;
@@ -160,34 +156,39 @@ export interface CollectionWriter {
   ): Promise<SelectionResult>;
   undoList(options: WriteOptions): Promise<UndoRecord[]>;
   undo(id: string, options: WriteOptions): Promise<WriteResult>;
-  dismissUndo(
-    id: string,
-    options: { signal: AbortSignal }
-  ): Promise<WriteResult>;
+  /** Dismissal changes no Holding and no owner revision. */
+  dismissUndo(id: string, options: { signal: AbortSignal }): Promise<void>;
 }
-export type CollectionErrorCode =
-  | "INVALID_LOCATION_NAME"
-  | "LOCATION_NAME_CONFLICT"
-  | "LOCATION_DEPTH_LIMIT"
-  | "STOCKED_LOCATION_REQUIRES_CONVERSION"
-  | "INVALID_LOCATION_CONVERSION"
-  | "LOCATION_CYCLE"
-  | "STALE_LOCATION"
-  | "LOCATION_NAME_CONFIRMATION_MISMATCH"
-  | "LOCATION_NOT_EMPTY"
-  | "LOCATION_NOT_FOUND"
-  | "INVALID_LOCATION_TREE"
-  | "DECK_CANNOT_HAVE_CHILDREN"
-  | "DECK_REQUIRES_DECK_COMMAND"
-  | "EMPTY_LOCATION_EDIT"
-  | "STALE_HOLDING"
-  | "INSUFFICIENT_QUANTITY"
-  | "SAME_LOCATION"
-  | "UNDO_NOT_NEWEST"
-  | "UNDO_EXPIRED"
-  | "UNDO_NOT_FOUND"
-  | "UNDO_INCOMPATIBLE"
-  | "IDEMPOTENCY_KEY_REUSED";
+const COLLECTION_ERROR_CODES = [
+  "INVALID_LOCATION_NAME",
+  "LOCATION_NAME_CONFLICT",
+  "LOCATION_DEPTH_LIMIT",
+  "STOCKED_LOCATION_REQUIRES_CONVERSION",
+  "INVALID_LOCATION_CONVERSION",
+  "LOCATION_CYCLE",
+  "STALE_LOCATION",
+  "LOCATION_NAME_CONFIRMATION_MISMATCH",
+  "LOCATION_NOT_EMPTY",
+  "LOCATION_NOT_FOUND",
+  "INVALID_LOCATION_TREE",
+  "DECK_CANNOT_HAVE_CHILDREN",
+  "DECK_REQUIRES_DECK_COMMAND",
+  "EMPTY_LOCATION_EDIT",
+  "UNSORTED_FIXED",
+  "STALE_HOLDING",
+  "INSUFFICIENT_QUANTITY",
+  "SAME_LOCATION",
+  "UNDO_NOT_NEWEST",
+  "UNDO_EXPIRED",
+  "UNDO_NOT_FOUND",
+  "UNDO_INCOMPATIBLE",
+  "IDEMPOTENCY_KEY_REUSED",
+] as const;
+export type CollectionErrorCode = (typeof COLLECTION_ERROR_CODES)[number];
+export const isCollectionErrorCode = (
+  code: string
+): code is CollectionErrorCode =>
+  (COLLECTION_ERROR_CODES as readonly string[]).includes(code);
 export class CollectionError extends Error {
   constructor(readonly code: CollectionErrorCode) {
     super(code);

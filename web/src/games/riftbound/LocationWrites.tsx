@@ -58,6 +58,7 @@ export function locationError(
       : "That Location no longer exists. Choose another Location.",
     LOCATION_CYCLE: "Choose a Location outside this Location and its children.",
     DECK_CANNOT_HAVE_CHILDREN: "A Deck cannot contain Locations.",
+    UNSORTED_FIXED: "Unsorted can't be changed or hold other Locations.",
     IDEMPOTENCY_KEY_REUSED:
       "This change couldn't be confirmed. Use Reload and retry to check the list, then try again.",
   };
