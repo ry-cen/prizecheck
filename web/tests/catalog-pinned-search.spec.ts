@@ -1,8 +1,8 @@
 // Ticket #773: the Catalog's search box and filter row (and, in Add mode, the add bar) stay pinned while the collector
 // scrolls the gallery, in Pokémon's Catalog, Collection's Add cards dialog and Riftbound's Catalog, at desktop and
 // phone width; the pinned controls don't overlap, and a tile that gets focus back is not left under them. They sit under
-// the app header, whose menus open over them. On a phone in Add mode only the add bar pins, as before #773, and a phone
-// on its side pins nothing, so the tiles keep the room.
+// the app header, whose menus open over them. On a phone in Add mode only the add bar pins, as before #773, and a screen
+// 480 px tall or less at any width (a phone on its side, a short desktop window) pins nothing, so the tiles keep the room.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { Pool } from "pg";
@@ -102,6 +102,39 @@ async function scrollPast(search: Locator, last: Locator) {
     .toBeGreaterThan(bottom);
 }
 
+/** A tile in the row hidden under the lowest pinned control: open the card below it, step back to it and close the
+ * card. Focus returns to that tile, scrolled out from under the controls. Returns that tile. */
+async function expectReturnedTileClears(
+  page: Page,
+  tiles: Locator,
+  lowest: Locator
+) {
+  const tops = await tiles.evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().top)
+  );
+  const columns = tops.filter((top) => top === tops[0]).length;
+  const row = columns * 4;
+  const pinned = (await lowest.boundingBox())!;
+  await tiles.nth(row).evaluate(
+    (el, below) => {
+      window.scrollBy(0, el.getBoundingClientRect().top - below);
+    },
+    pinned.y + pinned.height + 24
+  );
+  await expect(tiles.nth(row)).toBeInViewport({ ratio: 1 });
+  const hidden = tiles.nth(row - 1);
+  await expect(hidden).not.toBeInViewport({ ratio: 1 });
+  await tiles.nth(row).getByRole("button").first().click();
+  const card = page.getByRole("dialog").last();
+  await expect(card).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(hidden.getByRole("button").first()).toBeFocused();
+  await expectUncovered(hidden);
+  return hidden;
+}
+
 for (const size of WIDTHS) {
   test.describe(`at ${size.name} width`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
@@ -143,67 +176,56 @@ for (const size of WIDTHS) {
         await expect(page.getByRole("menu")).toBeHidden();
       }
 
-      // A tile in the row hidden under the pinned controls: open the card below it, step back to it and close the
-      // card. Focus returns to that tile, scrolled out from under the controls.
-      const tops = await tiles.evaluateAll((items) =>
-        items.map((item) => item.getBoundingClientRect().top)
-      );
-      const columns = tops.filter((top) => top === tops[0]).length;
-      const row = columns * 4;
-      const pinnedBottom = (await filters(page).boundingBox())!;
-      await tiles.nth(row).evaluate(
-        (el, below) => {
-          window.scrollBy(0, el.getBoundingClientRect().top - below);
-        },
-        pinnedBottom.y + pinnedBottom.height + 24
-      );
-      await expect(tiles.nth(row)).toBeInViewport({ ratio: 1 });
-      const hidden = tiles.nth(row - 1);
-      await expect(hidden).not.toBeInViewport({ ratio: 1 });
-      await tiles.nth(row).getByRole("button").first().click();
-      const card = page.getByRole("dialog").last();
-      await expect(card).toBeVisible();
-      await page.keyboard.press("ArrowLeft");
-      await page.keyboard.press("Escape");
-      await expect(card).toBeHidden();
-      await expect(hidden.getByRole("button").first()).toBeFocused();
-      await expectUncovered(hidden);
+      await expectReturnedTileClears(page, tiles, filters(page));
 
       // The pinned search still works from down here.
       await search.fill("Bulbasaur");
       await expect(tiles).toHaveCount(1);
 
       // Add mode: the bar joins the pinned controls, above search and filters, none overlapping. On a phone only the
-      // bar stays, leaving the tiles the room they had before search was pinned.
+      // bar stays, leaving the tiles the room they had before search was pinned, and a returned tile clears the bar.
       await search.fill("");
       await mode(page, "Add to a Location").click();
       await expect(tiles).toHaveCount(60);
       await page.evaluate(() => window.scrollTo(0, 0));
       await scrollPast(search, tiles.last());
-      if (size.name === "desktop")
+      if (size.name === "desktop") {
         await expectPinned([addBar(page), search, filters(page)]);
-      else {
+        await expectReturnedTileClears(page, tiles, filters(page));
+      } else {
         await expectPinned([addBar(page)]);
         await expectScrolledAway(search);
+        await expectReturnedTileClears(page, tiles, addBar(page));
       }
     });
   });
 }
 
-test("Collection's Add cards pins its add bar, search and filters to the top of the dialog (#773)", async ({
-  page,
-}) => {
-  seedGallery();
-  await signIn(page, "/collection");
-  await page.getByRole("button", { name: "Add cards", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Add cards", exact: true });
-  const tiles = results(dialog).getByRole("listitem");
-  await expect(tiles).toHaveCount(60);
-  const search = dialog.getByRole("searchbox", { name: "Search the catalog" });
-  await scrollPast(search, tiles.last());
-  await expect(tiles).toHaveCount(70);
-  await expectPinned([addBar(dialog), search, filters(dialog)]);
-});
+for (const size of WIDTHS) {
+  test(`Collection's Add cards pins its add bar, search and filters to the top of the dialog at ${size.name} width (#773)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    seedGallery();
+    await signIn(page, "/collection");
+    await page.getByRole("button", { name: "Add cards", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add cards", exact: true });
+    const tiles = results(dialog).getByRole("listitem");
+    await expect(tiles).toHaveCount(60);
+    const search = dialog.getByRole("searchbox", {
+      name: "Search the catalog",
+    });
+    await scrollPast(search, tiles.last());
+    await expect(tiles).toHaveCount(70);
+    // On a phone only the bar stays, as on the Catalog page.
+    if (size.name === "desktop")
+      await expectPinned([addBar(dialog), search, filters(dialog)]);
+    else {
+      await expectPinned([addBar(dialog)]);
+      await expectScrolledAway(search);
+    }
+  });
+}
 
 for (const size of WIDTHS) {
   test(`Riftbound's Catalog keeps search, filters and the add bar pinned at ${size.name} width (#773)`, async ({
@@ -244,29 +266,63 @@ for (const size of WIDTHS) {
   });
 }
 
-test("Riftbound's Catalog pins nothing on a phone on its side, so every tile stays in reach (#773)", async ({
+// A short screen pins none of the controls at any width: a small phone on its side, and a wider one (an iPhone 15)
+// that is past the phone breakpoint.
+for (const size of [
+  { width: 667, height: 375 },
+  { width: 852, height: 393 },
+]) {
+  test(`Riftbound's Catalog pins nothing on a ${size.width}x${size.height} screen, so every tile stays in reach (#773)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto(RIFTBOUND);
+    const search = page.getByRole("searchbox", { name: "Search cards" });
+    const tiles = results(page).getByRole("listitem");
+    await expect(tiles).toHaveCount(8);
+    await scrollPast(search, tiles.last());
+    await expectScrolledAway(search);
+    await expectScrolledAway(filters(page));
+
+    // Add mode with every tile queued: the bar grows with the queue but scrolls away, and each tile's + takes its click.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await mode(page, "Add to a Location").click();
+    for (const tile of await tiles.all())
+      await tile.getByRole("button", { name: /^One more / }).click();
+    await page.evaluate(() =>
+      window.scrollTo(0, document.scrollingElement!.scrollHeight)
+    );
+    await expectScrolledAway(addBar(page));
+    await expectScrolledAway(search);
+    const more = tiles.last().getByRole("button", { name: /^One more / });
+    await expectUncovered(more);
+    await more.click();
+  });
+}
+
+test("A returned tile sits just under the app header once a short window stops pinning the controls (#773)", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 667, height: 375 });
-  await page.goto(RIFTBOUND);
-  const search = page.getByRole("searchbox", { name: "Search cards" });
+  // Tall enough to pin search and filters, then a short window: no room is kept for controls that no longer pin.
+  await page.setViewportSize({ width: 852, height: 800 });
+  seedGallery();
+  await signIn(page, "/catalog");
+  const search = page.getByRole("searchbox", { name: "Search the catalog" });
   const tiles = results(page).getByRole("listitem");
-  await expect(tiles).toHaveCount(8);
+  await expect(tiles).toHaveCount(60);
   await scrollPast(search, tiles.last());
-  await expectScrolledAway(search);
+  await expectPinned([search, filters(page)]);
+  const pinned = (await filters(page).boundingBox())!;
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await scrollPast(search, tiles.last());
   await expectScrolledAway(filters(page));
 
-  // Add mode with every tile queued: the bar grows with the queue but scrolls away, and each tile's + takes its click.
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await mode(page, "Add to a Location").click();
-  for (const tile of await tiles.all())
-    await tile.getByRole("button", { name: /^One more / }).click();
-  await page.evaluate(() =>
-    window.scrollTo(0, document.scrollingElement!.scrollHeight)
-  );
-  await expectScrolledAway(addBar(page));
-  await expectScrolledAway(search);
-  const more = tiles.last().getByRole("button", { name: /^One more / });
-  await expectUncovered(more);
-  await more.click();
+  const header = page.getByRole("banner");
+  const hidden = await expectReturnedTileClears(page, tiles, header);
+  // Just under the header (its focus ring's width away), well short of where the pinned controls ended.
+  const below = (await header.boundingBox())!;
+  const top = (await hidden.boundingBox())!.y;
+  expect(top - (below.y + below.height)).toBeLessThan(24);
+  expect(top).toBeLessThan(pinned.y + pinned.height);
 });

@@ -119,6 +119,9 @@
 /* A phone tall enough to pin controls (Collection's header, the Catalogs' search and add bar); a shorter one, such as a
    phone on its side, scrolls them away and leaves the room to the content. */
 @custom-variant phone-pinned (@media (max-width: 760px) and (min-height: 481px));
+/* Too short for that at any width (a phone on its side, a short or split-screen desktop window): the Catalogs' search,
+   filters and add bar scroll away too. */
+@custom-variant short (@media (max-height: 480px));
 
 @layer base {
   /* Keep desktop keyboard focus below the shell header, including its focus ring. */

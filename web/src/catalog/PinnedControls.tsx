@@ -29,8 +29,8 @@ const BAR_ON_PHONE: Record<Stick, string> = {
 /**
  * A Catalog's search box and filter row, with Add mode's bar above them (#773), pinned while the gallery scrolls
  * under them, so the collector can change a search without scrolling back up. On a phone in Add mode only the bar
- * pins, and a phone too short to pin controls (phone-pinned) pins nothing. The height of what is pinned goes to its
- * parent as --catalog-pinned-height for PINNED_CLEARANCE.
+ * pins, and a screen too short to pin controls (short, at any width) pins nothing. The height of what is pinned goes
+ * to its parent as --catalog-pinned-height for PINNED_CLEARANCE.
  */
 export function PinnedControls({
   stick,
@@ -79,7 +79,7 @@ export function PinnedControls({
     // Its top padding takes the place of the gap above it, so the search box sits where it did before it was pinned.
     <div
       ref={box}
-      className={`sticky ${BOX[stick]} z-(--layer-sticky) box-border flex min-w-0 flex-col gap-3 -mt-3 border-b border-border py-3 ${hasBar ? "phone:contents" : "phone:static phone-pinned:sticky"}`}
+      className={`sticky ${BOX[stick]} z-(--layer-sticky) box-border flex min-w-0 flex-col gap-3 -mt-3 border-b border-border py-3 short:static ${hasBar ? "phone:contents" : "phone:static phone-pinned:sticky"}`}
     >
       {hasBar && (
         <div ref={barBox} className={BAR_ON_PHONE[stick]}>
