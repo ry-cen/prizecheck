@@ -77,7 +77,7 @@ export function PublicLayout({ current, onNavigate, children }: Props) {
       </a>
       <header
         ref={header}
-        className="sticky top-0 z-(--layer-sticky) box-border flex min-h-header shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-bg px-7 py-2 compact:px-5 phone:gap-x-2 phone:px-3"
+        className="sticky top-0 z-(--layer-header) box-border flex min-h-header shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-bg px-7 py-2 compact:px-5 phone:gap-x-2 phone:px-3"
       >
         <Wordmark />
         <nav

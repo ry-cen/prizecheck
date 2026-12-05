@@ -1083,9 +1083,8 @@ for (const stick of ["page", "dialog"] as const) {
       await addFromPopup();
       const captured = popupProps.onAdded;
       await closePopup();
-      const undo = button(
-        "Undo",
-        host.querySelector("[data-queue]")!.parentElement!.parentElement!
+      const undo = host.querySelector<HTMLButtonElement>(
+        '[data-recovery-action="feedback"][data-recovery-slot="gallery"]'
       )!;
       undo.focus();
       const finish = deferList();
