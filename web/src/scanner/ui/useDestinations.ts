@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getLocationTree, type TreeLocation } from "../../location_generated";
-import { indexLocations } from "../../workspace/locationTree";
+import {
+  indexLocations,
+  inTreeOrder,
+  isFolder,
+} from "../../workspace/locationTree";
 
 export type Place = { id: string; label: string };
 
@@ -33,18 +37,13 @@ export function useDestinations(): Destinations {
     };
   }, [generation]);
   const index = useMemo(() => indexLocations(nodes ?? []), [nodes]);
-  const leaves = useMemo(() => {
-    const found: Place[] = [];
-    const walk = (parent: string | null) => {
-      for (const node of index.children(parent)) {
-        if (node.kind === "storage_leaf")
-          found.push({ id: node.id, label: index.path(node.id) });
-        else if (node.kind === "organization") walk(node.id);
-      }
-    };
-    walk(null);
-    return found;
-  }, [index]);
+  const leaves = useMemo(
+    () =>
+      inTreeOrder(index, { into: isFolder })
+        .filter((node) => node.kind === "storage_leaf")
+        .map((node) => ({ id: node.id, label: index.path(node.id) })),
+    [index]
+  );
   const unsortedId = useMemo(
     () =>
       (nodes ?? []).find(

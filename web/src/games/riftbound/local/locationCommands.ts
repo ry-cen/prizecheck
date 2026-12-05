@@ -1,4 +1,5 @@
 import type { TreeNode } from "../../../location_generated";
+import { branchOf, indexLocations } from "../../../workspace/locationTree";
 import {
   CollectionError,
   type CollectionErrorCode,
@@ -151,13 +152,7 @@ export function locationCommands(
         let p: TreeNode | undefined;
         if (moving) {
           p = parent(destination, input.parentVersion);
-          const branch = new Set([current.id]);
-          let size = 0;
-          while (size !== branch.size) {
-            size = branch.size;
-            for (const n of store.locations)
-              if (n.parent_id && branch.has(n.parent_id)) branch.add(n.id);
-          }
+          const branch = branchOf(indexLocations(store.locations), current.id);
           if (destination && branch.has(destination)) fail("LOCATION_CYCLE");
           const relative = Math.max(
             ...[...branch].map((id) => depth(id) - depth(current.id))

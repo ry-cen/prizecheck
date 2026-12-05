@@ -11,7 +11,7 @@ import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { SelectBox } from "../ui/Select";
 import { KitLayer } from "./KitLayer";
-import type { LocationIndex } from "./locationTree";
+import { inTreeOrder, type LocationIndex } from "./locationTree";
 
 type Conversion = "move_holdings_to_child" | "create_unsorted_child";
 
@@ -43,20 +43,6 @@ const UNSORTED_COLLISION =
 const CHOOSE_MESSAGE = "Choose where to keep the existing cards.";
 const FALLBACK_MESSAGE = "Unable to create the Location. Please retry.";
 
-/** Every possible parent in tree order (natural A–Z, depth first). Decks can't have children. */
-function parentOptions(index: LocationIndex): TreeNode[] {
-  const result: TreeNode[] = [];
-  const visit = (parentId: string | null) => {
-    for (const node of index.children(parentId)) {
-      if (node.kind === "deck") continue;
-      result.push(node);
-      visit(node.id);
-    }
-  };
-  visit(null);
-  return result;
-}
-
 /** The Name-and-parent create form in the kit Dialog (#165), a bottom sheet on a phone. The Name field
  * takes focus, and focus returns to the opener on close (to ☰ when it opened from the phone drawer,
  * whose own close puts focus there first). A stocked Storage Leaf parent is only known from the server's
@@ -85,7 +71,8 @@ export function CreateLocationDialog({
     if (parentId && !index.byId.has(parentId)) setParentId(null);
   }, [index, parentId]);
 
-  const options = parentOptions(index);
+  // Every possible parent in tree order. Decks can't have children.
+  const options = inTreeOrder(index).filter((node) => node.kind !== "deck");
   const parent = parentId ? index.byId.get(parentId) : undefined;
   const stocked = stockedParentId !== null && stockedParentId === parentId;
   const trimmed = name.trim();

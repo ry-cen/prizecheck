@@ -182,11 +182,12 @@ export function CollectionWriteDialog({
     JSON.stringify(["riftbound", "write-locations", reader.owner]),
     useCallback((s) => reader.locations(s), [reader])
   );
+  const index = indexLocations(tree.value ?? []);
   const leaves = (tree.value ?? []).filter(
     (n) =>
       (n.kind === "storage_leaf" || n.kind === "deck") &&
       n.id !== row?.locationId &&
-      !tree.value!.some((child) => child.parent_id === n.id)
+      index.children(n.id).length === 0
   );
   const defaultLeaf =
     mode === "add"
@@ -197,7 +198,6 @@ export function CollectionWriteDialog({
       : "";
   const destinationId = destination || defaultLeaf;
   const validDestination = leaves.some((n) => n.id === destinationId);
-  const index = indexLocations(tree.value ?? []);
   const stale =
     error instanceof CollectionError && error.code === "STALE_HOLDING";
   const title =

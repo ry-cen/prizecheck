@@ -35,10 +35,10 @@ export type Hiding =
 export type ForTrade =
   { kind: "none" } | { kind: "own" } | { kind: "parent"; by: TreeNode };
 
-export type LocationIndex = {
-  byId: Map<string, TreeNode>;
+export type LocationIndex<T extends TreeNode = TreeNode> = {
+  byId: Map<string, T>;
   /** Sorted children; pass null for the top level. */
-  children: (parentId: string | null) => TreeNode[];
+  children: (parentId: string | null) => T[];
   /** Full path such as "Storage / Binders / Binder 2". */
   path: (id: string) => string;
   /** Ids of every ancestor, nearest first. */
@@ -47,9 +47,11 @@ export type LocationIndex = {
   forTrade: (id: string) => ForTrade;
 };
 
-export function indexLocations(nodes: TreeNode[]): LocationIndex {
+export function indexLocations<T extends TreeNode>(
+  nodes: T[]
+): LocationIndex<T> {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const grouped = new Map<string | null, TreeNode[]>();
+  const grouped = new Map<string | null, T[]>();
   for (const node of nodes) {
     const parent =
       node.parent_id && byId.has(node.parent_id) ? node.parent_id : null;
@@ -93,6 +95,39 @@ export function indexLocations(nodes: TreeNode[]): LocationIndex {
       return node.for_trade === true ? { kind: "own" } : { kind: "none" };
     },
   };
+}
+
+/** Locations in tree order: siblings in the trees' order, each Location before the Locations inside it. Starts below
+ * `from` (the top level by default) and walks into a Location only when `into` says so (into every one by default).
+ * Lists each Location once, even where the tree loops. Which Locations a workflow offers is its own rule: it filters
+ * the result. */
+export function inTreeOrder<T extends TreeNode>(
+  index: LocationIndex<T>,
+  {
+    from = null,
+    into = () => true,
+  }: { from?: string | null; into?: (node: T) => boolean } = {}
+): T[] {
+  const result: T[] = [];
+  const seen = new Set(from === null ? [] : [from]);
+  const visit = (parentId: string | null) => {
+    for (const node of index.children(parentId)) {
+      if (seen.has(node.id)) continue;
+      seen.add(node.id);
+      result.push(node);
+      if (into(node)) visit(node.id);
+    }
+  };
+  visit(from);
+  return result;
+}
+
+/** A Location's id and the ids of every Location inside it. */
+export function branchOf(index: LocationIndex, id: string): Set<string> {
+  return new Set([
+    id,
+    ...inTreeOrder(index, { from: id }).map((node) => node.id),
+  ]);
 }
 
 /** The words for a hidden Location, on the collector's own screens: "Hidden from Friends", or "Hidden because

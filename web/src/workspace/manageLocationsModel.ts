@@ -1,5 +1,11 @@
 import type { TreeLocation } from "../location_generated";
-import { indexLocations, isFolder, type LocationIndex } from "./locationTree";
+import {
+  branchOf,
+  indexLocations,
+  inTreeOrder,
+  isFolder,
+  type LocationIndex,
+} from "./locationTree";
 
 /** The deepest a Location may sit; the server enforces the same limit (LOCATION_DEPTH_LIMIT). */
 export const MAX_LOCATION_DEPTH = 12;
@@ -36,10 +42,8 @@ export function cleanLocationName(raw: string): string | null {
 }
 
 export type ManageModel = {
-  index: LocationIndex;
+  index: LocationIndex<TreeLocation>;
   get: (id: string) => TreeLocation | undefined;
-  /** Every id in the Location's subtree, itself first. */
-  subtree: (id: string) => string[];
   /** Valid new parents, Top level (null) first, then the tree in preorder with natural sibling order.
    * Excludes the Location itself, its descendants, Decks, its current parent (Top level for a
    * top-level Location) and any parent that would put part of the subtree deeper than 12 levels. */
@@ -61,16 +65,12 @@ export type ManageModel = {
 
 export function buildManageModel(nodes: TreeLocation[]): ManageModel {
   const index = indexLocations(nodes);
-  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const { byId } = index;
   const get = (id: string) => byId.get(id);
-  const subtree = (id: string): string[] => [
-    id,
-    ...index.children(id).flatMap((child) => subtree(child.id)),
-  ];
   const validParents = (id: string): ParentTarget[] => {
     const moving = byId.get(id);
     if (!moving) return [];
-    const branch = new Set(subtree(id));
+    const branch = branchOf(index, id);
     let height = 1;
     for (const nodeId of branch)
       height = Math.max(
@@ -79,28 +79,23 @@ export function buildManageModel(nodes: TreeLocation[]): ManageModel {
       );
     const currentParent =
       moving.parent_id && byId.has(moving.parent_id) ? moving.parent_id : null;
-    const result: ParentTarget[] = currentParent === null ? [] : [null];
-    const walk = (parentId: string | null) => {
-      for (const child of index.children(parentId)) {
-        const node = byId.get(child.id)!;
-        if (branch.has(node.id)) continue;
-        if (
-          !isDeck(node) &&
-          node.id !== currentParent &&
-          node.depth + height <= MAX_LOCATION_DEPTH
+    return [
+      ...(currentParent === null ? [] : [null]),
+      ...inTreeOrder(index)
+        .filter(
+          (node) =>
+            !branch.has(node.id) &&
+            !isDeck(node) &&
+            node.id !== currentParent &&
+            node.depth + height <= MAX_LOCATION_DEPTH
         )
-          result.push(node.id);
-        walk(node.id);
-      }
-    };
-    walk(null);
-    return result;
+        .map((node) => node.id),
+    ];
   };
   const childCount = (id: string) => index.children(id).length;
   return {
     index,
     get,
-    subtree,
     validParents,
     kindLabel: (node) =>
       isDeck(node)

@@ -9,6 +9,7 @@ import {
 } from "../location_generated";
 import { Button } from "../ui/Button";
 import { TextField } from "../ui/TextField";
+import { branchOf } from "./locationTree";
 import {
   cleanLocationName,
   copiesLabel,
@@ -189,7 +190,7 @@ export function MoveStep({
   onTarget: (target: ParentTarget | undefined) => void;
 }) {
   const path = model.index.path(node.id);
-  const nested = model.subtree(node.id).length - 1;
+  const nested = branchOf(model.index, node.id).size - 1;
   const parent = target ? model.get(target) : undefined;
   const where = target ? model.index.path(target) : "Top level";
   const confirm = () => {

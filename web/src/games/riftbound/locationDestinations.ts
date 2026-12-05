@@ -1,5 +1,9 @@
 import { plural, type LocationNode } from "./collection";
-import { indexLocations } from "../../workspace/locationTree";
+import {
+  branchOf,
+  indexLocations,
+  type LocationIndex,
+} from "../../workspace/locationTree";
 export const CHOOSE_LOCATION_PARENT = "__choose__";
 // These describe only the read of the Locations, never what happened to a change or who made one.
 export const LOCATION_REFRESHING_MESSAGE = "Refreshing the list…";
@@ -7,20 +11,6 @@ export const LOCATION_RELOAD_FAILED_MESSAGE =
   "The list couldn't be refreshed. Try Reload and retry.";
 export const LOCATION_REVIEW_MESSAGE =
   "The list has been refreshed. Review it and try again.";
-/** A Location and everything inside it, found without following a cycle twice. */
-export function locationBranch(
-  nodes: LocationNode[],
-  id: string | undefined
-): Set<string> {
-  const branch = new Set(id ? [id] : []);
-  let size = -1;
-  while (size !== branch.size) {
-    size = branch.size;
-    for (const n of nodes)
-      if (n.parent_id && branch.has(n.parent_id)) branch.add(n.id);
-  }
-  return branch;
-}
 export type LocationStep = "create" | "rename" | "move" | "delete";
 export type LocationFact = {
   key: "path" | "copies" | "inside" | "parent" | "stock";
@@ -40,20 +30,14 @@ export type LocationFactChange = {
   /** Plain words for a change the displayed text alone would hide. */
   note?: string;
 };
-/** The [id, name] pairs from the top level down to this Location, stopping if a cycle repeats one. */
-function lineage(nodes: LocationNode[], id: string): string {
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const chain: [string, string][] = [];
-  const seen = new Set<string>();
-  for (
-    let at = byId.get(id);
-    at && !seen.has(at.id);
-    at = at.parent_id ? byId.get(at.parent_id) : undefined
-  ) {
-    seen.add(at.id);
-    chain.unshift([at.id, at.name]);
-  }
-  return JSON.stringify(chain);
+/** The [id, name] pairs from the top level down to this Location. */
+function lineage(where: LocationIndex, id: string): string {
+  return JSON.stringify(
+    [...where.ancestors(id).reverse(), id].map((at) => [
+      at,
+      where.byId.get(at)!.name,
+    ])
+  );
 }
 /** Every fact the write form states about the Location and its destination, in the order it shows them. */
 export function locationFacts(
@@ -81,7 +65,7 @@ export function locationFacts(
         !parentId
           ? ["top"]
           : parent
-            ? ["chosen", lineage(tree, parent.id)]
+            ? ["chosen", lineage(where, parent.id)]
             : ["unchosen"]
       ),
       choice: !parentId ? "top" : parent ? "chosen" : "unchosen",
@@ -105,10 +89,10 @@ export function locationFacts(
     key: "path",
     label: "Location",
     value: where.path(target.id),
-    identity: lineage(tree, target.id),
+    identity: lineage(where, target.id),
   });
   if (step === "rename") return facts;
-  const branch = locationBranch(tree, target.id);
+  const branch = branchOf(where, target.id);
   const copies = tree
     .filter((n) => branch.has(n.id))
     .reduce((total, n) => total + (n.copyCount ?? 0), 0);
@@ -182,8 +166,9 @@ export function locationParents(
   id: string | undefined,
   create: boolean
 ) {
-  const node = nodes.find((n) => n.id === id);
-  const branch = locationBranch(nodes, id);
+  const index = indexLocations(nodes);
+  const node = id === undefined ? undefined : index.byId.get(id);
+  const branch = node ? branchOf(index, node.id) : new Set<string>();
   const height = node
     ? Math.max(
         ...nodes
