@@ -212,7 +212,7 @@ def missing_objects(conn, manifest_text):
 def every_track(migrations):
     """The root track and each subdirectory of ``migrations`` that holds ``*.sql`` files, for tools that look at a release's
     whole migration tree (release immutability, the guardrails). It is not what one database applies: that database's entry
-    names its tracks. ``release_runtime`` reads the whole tree for the Pokémon ledger today, a gap for S4 (see there)."""
+    names its tracks, and ``release_runtime`` checks each game's database against its own entry's."""
     reject_nested(migrations)
     migrations = Path(migrations)
     directories = sorted(path.name for path in migrations.iterdir() if path.is_dir() and any(path.glob("*.sql")))
