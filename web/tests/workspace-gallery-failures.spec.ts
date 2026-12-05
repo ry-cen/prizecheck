@@ -205,8 +205,10 @@ test("first-load collection changes remain recoverable across repeated Retry", a
     })
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Retry", exact: true }).click();
+  // The first walk's message can still be on screen as the click returns, so wait for the
+  // Retry walk's three reads before looking for its message.
+  await expect.poll(() => changes).toBe(6);
   await expect(reason).toBeVisible();
-  expect(changes).toBe(6);
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(reason).toHaveCount(0);
   await expect(
