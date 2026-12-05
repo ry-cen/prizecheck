@@ -208,7 +208,6 @@ export function deckFixture(
           cardCount: headers
             .get(n.id)!
             .lines.reduce((n, l) => n + l.quantity, 0),
-          listRevision: headers.get(n.id)!.revision,
         }));
     },
     async deck(id, signal) {

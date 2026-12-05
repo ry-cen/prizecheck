@@ -91,7 +91,8 @@ export function plural(
   return `${count} ${String(count) === "1" ? singular : multiple}`;
 }
 
-/** Provisional game-owned command seam; #534 owns the unverified Riftbound HTTP shapes. */
+/** Provisional game-owned command seam; #534 owns the unverified Riftbound HTTP shapes. `idempotencyKey` is a UUID, one
+ * per attempt: the Riftbound API refuses any other key, and a retry of the attempt sends it again. */
 export type WriteOptions = { signal: AbortSignal; idempotencyKey: string };
 export type SelectionItem = {
   editionId: string;
