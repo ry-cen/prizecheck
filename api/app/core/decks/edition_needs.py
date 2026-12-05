@@ -2,7 +2,7 @@
 from uuid import UUID
 
 from app.copy_allocation import allocate
-from app.settings import read_settings
+from app.core.inventory.account_settings import read_settings
 
 from .needs import allocation_needs
 

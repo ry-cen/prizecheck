@@ -111,6 +111,13 @@ export function commitRiftboundMove(manifestId: string, destinationId: string, i
     body: { destination_id: destinationId, idempotency_key: idempotencyKey } });
 }
 
+/** Puts every staged copy, all from one Deck, away in another Storage Leaf as one change with one Undo record; undoing it
+ * returns the copies to the Deck beyond its Deck List, which it leaves alone. */
+export function putAwayRiftboundCopies(manifestId: string, destinationId: string, idempotencyKey: string): Promise<MoveResult> {
+  return inventoryRequest<MoveResult>(`/moves/manifests/${at(manifestId)}/commit`, { method: 'POST',
+    body: { destination_id: destinationId, idempotency_key: idempotencyKey, put_away: true } });
+}
+
 /** Takes every staged copy out of the Collection (Inventory Removal) as one change with one Undo record. */
 export function removeRiftboundInventory(manifestId: string, idempotencyKey: string): Promise<MoveResult> {
   return inventoryRequest<MoveResult>(`/moves/manifests/${at(manifestId)}/remove`, { method: 'POST',

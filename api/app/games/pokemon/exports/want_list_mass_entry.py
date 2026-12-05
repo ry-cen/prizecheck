@@ -23,7 +23,8 @@ from app.location_tree import error
 from app.identity import verified_user
 from .mass_entry_export import format_mass_entry
 from app.settings import WantListCounting
-from app.want_list import WantListCapture, capture_want_list, combined
+from app.core.decks.want_list import WantListCapture, combined
+from app.want_list import capture_want_list
 
 router = APIRouter(prefix='/api/want-list/exports', tags=['want-list'])
 

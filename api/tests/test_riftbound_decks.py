@@ -75,8 +75,9 @@ def test_every_deck_route_requires_a_riftbound_signed_user(rb, method, path, cas
 def test_riftbound_serves_the_deck_fundamentals_and_no_format_route(entry, game):  # noqa: F811
     decks = sorted((tuple(methods), path) for methods, path, _ in route_table(entry.app) if path.startswith('/api/decks'))
     assert decks == [(('DELETE',), '/api/decks/{deck_id}'), (('GET',), '/api/decks'), (('GET',), '/api/decks/{deck_id}'),
-                     (('PATCH',), '/api/decks/{deck_id}'), (('POST',), '/api/decks'),
-                     (('POST',), '/api/decks/{deck_id}/deck-list/changes')]
+                     (('GET',), '/api/decks/{deck_id}/pick-list'), (('PATCH',), '/api/decks/{deck_id}'),
+                     (('POST',), '/api/decks'), (('POST',), '/api/decks/{deck_id}/deck-list/changes'),
+                     (('POST',), '/api/decks/{deck_id}/pick-list/confirm')]
     assert 'target_format' not in json.dumps(entry.app.openapi())
     user = str(uuid4())
     deck = ok(create(game, user, 'Dragons'), 201)['location']['id']

@@ -19,7 +19,10 @@ confirmation does not go through a Move manifest: starting one would discard a s
 Collection.
 
 Put-away needs no route of its own: the Pick List lists surplus Holdings with their versions, and putting them away is
-an ordinary Move from the Deck to a Location the collector chooses.
+an ordinary Move from the Deck to a Location the collector chooses, committed with ``put_away`` so its Undo returns the
+copies as surplus (``moves.CommitMove``).
+
+Both routes are game-free: a game serves them through its ``Capability.DECK_PICK_LIST`` and its runtime's database.
 """
 import hashlib
 import json
@@ -34,9 +37,8 @@ from .copy_allocation import spare_rule
 from app.core.decks.ownership import CompetitionWarning, read_ownership
 from app.core.decks.store import check_revision, read_deck_list_revision, require_deck
 from app.core.inventory.location_paths import location_paths
+from app.core.game_runtime import GameRuntime, game_runtime, verified_user
 from .location_tree import owner_and_rows
-from .db import connect
-from .identity import verified_user
 from .core.inventory.idempotency import expire
 from .inventory_core import MAX_QUANTITY, first_non_leaf, quantity, record_undo, undo_id_for
 from app.core.inventory.moves import MAX_BATCH
@@ -127,9 +129,9 @@ class PickConfirmResult(BaseModel):
 
 
 @router.get('/{deck_id}/pick-list', response_model=PickList)
-def pick_list(deck_id: UUID, user_id: str = Depends(verified_user)):
-    with connect() as conn, conn.transaction():
-        revision, rows = owner_and_rows(conn, user_id)
+def pick_list(deck_id: UUID, user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
+    with game.connect() as conn, conn.transaction():
+        revision, rows = owner_and_rows(conn, user_id, game.root_unsorted)
         require_deck(rows, deck_id)
         deck_list_revision = read_deck_list_revision(conn, user_id, deck_id)
         ownership = read_ownership(conn, user_id, deck_id)
@@ -192,7 +194,8 @@ def pick_list(deck_id: UUID, user_id: str = Depends(verified_user)):
 
 
 @router.post('/{deck_id}/pick-list/confirm', response_model=PickConfirmResult)
-def confirm_picks(deck_id: UUID, command: ConfirmPicks, user_id: str = Depends(verified_user)):
+def confirm_picks(deck_id: UUID, command: ConfirmPicks, user_id: str = Depends(verified_user),
+                  game: GameRuntime = Depends(game_runtime)):
     pairs = [(item.source_id, item.edition_id) for item in command.items]
     if len(pairs) != len(set(pairs)):
         api_error(422, 'DUPLICATE_MOVE_ITEM')
@@ -203,8 +206,8 @@ def confirm_picks(deck_id: UUID, command: ConfirmPicks, user_id: str = Depends(v
                'items': [[str(source), str(edition), str(amount), version] for source, edition, amount, version in items]}
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     try:
-        with connect() as conn, conn.transaction():
-            revision, rows = owner_and_rows(conn, user_id)
+        with game.connect() as conn, conn.transaction():
+            revision, rows = owner_and_rows(conn, user_id, game.root_unsorted)
             expire(conn, user_id)
             previous = conn.execute("""SELECT mr.command_digest,mr.result_revision,r.edition_count,r.copy_count,
                 r.source_count
