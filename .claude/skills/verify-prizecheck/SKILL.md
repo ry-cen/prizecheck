@@ -90,7 +90,7 @@ python3 scripts/local_test_db.py doctor
 python3 scripts/local_test_db.py status
 ```
 
-Require `ready` for `DB-backed` and `browser` before driving. `psql`/`pg_dump` missing blocks only the operations suite. `status` names the server this checkout started; drive nothing that this checkout's record does not own.
+Require `ready` for `DB-backed` and `browser` before driving. Doctor says `psql`/`pg_dump` missing blocks only the operations suite, but a host without `psql` (macOS by default) also fails the tooling tests that `--suite browser` and `--suite auth` run before their specs (`a test database is required here: needs psql on PATH`, and `test_host_deploy_script`'s real-Postgres tests). Browser runs get past them with `--shard 1/1`, which skips the tooling tests; `--suite auth` takes no shard, so without `psql` it stops before its vitest files and cannot be verified on that host. `status` names the server this checkout started; drive nothing that this checkout's record does not own.
 
 ## Drive
 
