@@ -234,15 +234,18 @@ export function SortControl({
   );
 }
 
-/** Card size, Names and Prices (ticket 111). Names and Prices are toggle buttons (aria-pressed). */
+/** Card size, Names and Prices (ticket 111). Names and Prices are toggle buttons (aria-pressed). A game with no prices
+ * passes `prices={false}` and gets no Prices toggle. */
 export function DisplayControls({
   display,
   onChange,
   stacked = false,
+  prices = true,
 }: {
   display: DisplayPrefs;
   onChange: (next: DisplayPrefs) => void;
   stacked?: boolean;
+  prices?: boolean;
 }) {
   const sizes = (
     <>
@@ -286,13 +289,15 @@ export function DisplayControls({
       >
         Names
       </Button>
-      <Button
-        className={stacked ? "w-full" : undefined}
-        aria-pressed={display.prices}
-        onClick={() => onChange({ ...display, prices: !display.prices })}
-      >
-        Prices
-      </Button>
+      {prices && (
+        <Button
+          className={stacked ? "w-full" : undefined}
+          aria-pressed={display.prices}
+          onClick={() => onChange({ ...display, prices: !display.prices })}
+        >
+          Prices
+        </Button>
+      )}
     </>
   );
 }

@@ -1,7 +1,11 @@
 import { captureDeckArrivals, coverDeckArrivals } from "./deckListFixtures";
 import type { TreeNode } from "../../../location_generated";
 import { branchOf, indexLocations } from "../../../workspace/locationTree";
-import type { CollectionReader, HoldingRow } from "../collection";
+import type {
+  CollectionReader,
+  CollectionSort,
+  HoldingRow,
+} from "../collection";
 import { pageHoldings } from "../collection";
 import { parseQuantity, quantity, sum, type Quantity } from "../quantity";
 import { locationCommands } from "./locationCommands";
@@ -173,14 +177,8 @@ export function collectionFixtureReader(
               r.edition.name.toLowerCase().includes(search) ||
               r.edition.number.toLowerCase().includes(search))
         )
-        .sort(
-          (a, b) =>
-            a.edition.name.localeCompare(b.edition.name) ||
-            a.edition.set.code.localeCompare(b.edition.set.code) ||
-            a.edition.number.localeCompare(b.edition.number) ||
-            a.edition.id.localeCompare(b.edition.id)
-        )
         .map(holdingRow);
+      matches.sort(listingOrder(q.sort, matches));
       const copies = sum(matches.map((r) => r.quantity));
       return read(
         {
@@ -196,6 +194,50 @@ export function collectionFixtureReader(
         "list"
       );
     },
+  };
+}
+
+type Ordered = Pick<HoldingRow, "edition" | "quantity">;
+const text = (a: string, b: string) => a.localeCompare(b);
+/** A collector number's leading digits, or null when it has none ("P-7"), as the API reads it. */
+const numberValue = (number: string) => /^[0-9]+/.exec(number)?.[0] ?? null;
+const byNumber = (a: string, b: string) => {
+  const [x, y] = [numberValue(a), numberValue(b)];
+  if (x === null || y === null) return Number(x === null) - Number(y === null);
+  return x === y ? 0 : BigInt(x) < BigInt(y) ? -1 : 1;
+};
+/** The listing order the API applies: the sort's Card Edition keys, each in the sort's direction, except that a quantity
+ * sort's ties read A–Z both ways. A Card Edition's copies count across the listed Holdings and compare exactly. Copies
+ * of one Card Edition keep the store's Location order, which every existing fixture page relies on. */
+function listingOrder(sort: CollectionSort, rows: Ordered[]) {
+  const totals = new Map<string, bigint>();
+  for (const r of rows)
+    totals.set(
+      r.edition.id,
+      (totals.get(r.edition.id) ?? 0n) + BigInt(r.quantity)
+    );
+  const [key, direction] = sort.split("-");
+  const sign = direction === "desc" ? -1 : 1;
+  const byName = (a: Ordered, b: Ordered) =>
+    text(a.edition.name, b.edition.name) ||
+    text(a.edition.set.code, b.edition.set.code) ||
+    text(a.edition.number, b.edition.number) ||
+    text(a.edition.id, b.edition.id);
+  return (a: Ordered, b: Ordered) => {
+    if (key === "quantity") {
+      const [x, y] = [totals.get(a.edition.id)!, totals.get(b.edition.id)!];
+      return (x === y ? 0 : x < y ? -sign : sign) || byName(a, b);
+    }
+    if (key === "set")
+      return (
+        sign *
+        (text(a.edition.set.name, b.edition.set.name) ||
+          text(a.edition.set.id, b.edition.set.id) ||
+          byNumber(a.edition.number, b.edition.number) ||
+          text(a.edition.number, b.edition.number) ||
+          text(a.edition.id, b.edition.id))
+      );
+    return sign * byName(a, b);
   };
 }
 

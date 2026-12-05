@@ -42,6 +42,7 @@ test.beforeEach(() => {
 const COLLECTION = "#riftbound:section=collection";
 const SPRITE = "Alpha Sprite, OGN P-7, Normal";
 const KNIGHT = "Synthetic Knight, 002/100, Unspecified Variant";
+const DRAGON = "Synthetic Dragon, 001/100, Normal";
 
 /** Signs in through the stack's own gateway with Pokémon sentinels stored, and returns the storage to compare. */
 async function signIn(page: Page) {
@@ -542,6 +543,140 @@ for (const width of [1280, 390]) {
         .click();
       await expect(notifications(page)).toContainText("Undone");
       await expect.poll(held).toEqual(["Unsorted: 9007199254740993"]);
+    });
+
+    test(`sorts on the server with exact quantities above 2^53, through Back, Forward and reload, at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page);
+      await add(page, SPRITE, 1);
+      await add(page, KNIGHT, 1);
+      await add(page, DRAGON, 1);
+      const hold = (card: string, quantity: string) =>
+        stack.sql(
+          `UPDATE holding h SET quantity = ${quantity} FROM catalog_edition e
+           JOIN catalog_printing p ON p.id = e.printing_id JOIN catalog_identity ci ON ci.id = p.identity_id
+           WHERE h.edition_id = e.id AND h.owner_id = '${owner}' AND ci.display_name = '${card}'`
+        );
+      // One apart above 2^53, where a JS number would hold the same value for both.
+      await hold("Synthetic Knight", "9007199254740993");
+      await hold("Alpha Sprite", "9007199254740992");
+      await hold("Synthetic Dragon", "5");
+      const asked: string[] = [];
+      page.on("request", (request) => {
+        const url = new URL(request.url());
+        if (url.pathname === "/api/riftbound/collection/holdings")
+          asked.push(url.searchParams.get("sort") ?? "");
+      });
+      await open(page, COLLECTION);
+      await expect(
+        page.getByText("18014398509481990 copies · 3 editions")
+      ).toBeVisible();
+      const sort = page.getByRole("combobox", { name: "Sort", exact: true });
+      // Each Holding fills page 1 or more, so the first copy names the card the order puts first.
+      const first = (card: string) =>
+        expect(copyTiles(page).first()).toHaveAccessibleName(
+          new RegExp(`^${card}, `)
+        );
+      await expect(sort).toHaveValue("name-asc");
+      await first("Alpha Sprite");
+      const orders = [
+        ["name-desc", "Synthetic Knight"],
+        ["set-asc", "Alpha Sprite"],
+        ["set-desc", "Synthetic Knight"],
+        ["quantity-asc", "Synthetic Dragon"],
+        ["quantity-desc", "Synthetic Knight"],
+      ];
+      for (const [value, card] of orders) {
+        asked.length = 0;
+        await sort.selectOption(value);
+        await first(card);
+        expect(new Set(asked)).toEqual(new Set([value]));
+      }
+      await expect(page.getByText("Page 1 of 750599937895083")).toBeVisible();
+
+      await page.goBack();
+      await expect(sort).toHaveValue("quantity-asc");
+      await first("Synthetic Dragon");
+      await page.goBack();
+      await expect(sort).toHaveValue("set-desc");
+      await first("Synthetic Knight");
+      await page.goForward();
+      await expect(sort).toHaveValue("quantity-asc");
+      await first("Synthetic Dragon");
+      await page.goForward();
+      await expect(sort).toHaveValue("quantity-desc");
+      await page.reload();
+      await expect(sort).toHaveValue("quantity-desc");
+      await first("Synthetic Knight");
+
+      // A new order starts at page 1 and clears the selection.
+      await page
+        .getByRole("button", { name: "Next page", exact: true })
+        .click();
+      await expect(page.getByText("Page 2 of 750599937895083")).toBeVisible();
+      if (phone(page))
+        await page.getByRole("button", { name: "Select", exact: true }).click();
+      await copyTiles(page).first().click();
+      const bar = page.locator('[aria-label="Selected copies"]');
+      await expect(bar).toContainText("1 copy selected");
+      await sort.selectOption("name-asc");
+      await expect(page.getByText("Page 1 of 750599937895083")).toBeVisible();
+      await first("Alpha Sprite");
+      await expect(bar).toHaveCount(0);
+      await expect(
+        results(page).locator('li button[aria-pressed="true"]')
+      ).toHaveCount(0);
+    });
+
+    test(`Card size and Names apply and are remembered for this collector in Riftbound's own storage at ${width}`, async ({
+      page,
+    }) => {
+      const before = await signIn(page);
+      await open(page);
+      await add(page, SPRITE, 1);
+      await toCollection(page);
+      const tile = copyTiles(page).first();
+      const size = page.getByRole("combobox", {
+        name: "Card size",
+        exact: true,
+      });
+      const names = page.getByRole("button", { name: "Names", exact: true });
+      await expect(size).toHaveValue("small");
+      await expect(names).toHaveAttribute("aria-pressed", "false");
+      await expect(page.getByRole("button", { name: "Prices" })).toHaveCount(0);
+      await expect(tile).not.toContainText("OGN · P-7 · Normal");
+      const small = (await tile.boundingBox())!.width;
+      await size.selectOption("medium");
+      await expect
+        .poll(async () => (await tile.boundingBox())!.width)
+        .toBeGreaterThan(small);
+      await names.click();
+      await expect(names).toHaveAttribute("aria-pressed", "true");
+      await expect(tile).toContainText("OGN · P-7 · Normal");
+
+      await page.reload();
+      await expect(size).toHaveValue("medium");
+      await expect(names).toHaveAttribute("aria-pressed", "true");
+      await expect(tile).toContainText("OGN · P-7 · Normal");
+      // One Riftbound key holds the choice; the Pokémon preferences and the session storage are untouched.
+      await page.goto(`${stack.origin}/auth/session`);
+      const after = await storage(page);
+      expect(after.session).toEqual(before.session);
+      const added = Object.keys(after.local).filter(
+        (key) => !(key in before.local)
+      );
+      expect(added).toHaveLength(1);
+      expect(added[0]).toMatch(/^prizecheck:riftbound:collection-display:v1:/);
+      expect(JSON.parse(after.local[added[0]])).toEqual({
+        size: "medium",
+        names: true,
+      });
+      expect({ ...after.local, [added[0]]: undefined }).toEqual({
+        ...before.local,
+        [added[0]]: undefined,
+      });
     });
 
     test(`two owners see only their own Collection and Locations at ${width}`, async ({
