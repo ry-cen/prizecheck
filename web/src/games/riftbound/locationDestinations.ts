@@ -1,4 +1,5 @@
 import { plural, type LocationNode } from "./collection";
+import { sum, ZERO } from "./quantity";
 import {
   branchOf,
   indexLocations,
@@ -74,12 +75,12 @@ export function locationFacts(
   };
   if (step === "create") {
     const parent = parentFact("Adding to");
-    if (parent?.kind === "storage_leaf" && (parent.copyCount ?? 0) > 0)
+    if (parent?.kind === "storage_leaf" && parent.copyCount !== ZERO)
       facts.push({
         key: "stock",
         label: "Copies to move",
-        value: plural(parent.copyCount ?? 0, "copy", "copies"),
-        identity: plural(parent.copyCount ?? 0, "copy", "copies"),
+        value: plural(parent.copyCount, "copy", "copies"),
+        identity: plural(parent.copyCount, "copy", "copies"),
       });
     return facts;
   }
@@ -93,9 +94,9 @@ export function locationFacts(
   });
   if (step === "rename") return facts;
   const branch = branchOf(where, target.id);
-  const copies = tree
-    .filter((n) => branch.has(n.id))
-    .reduce((total, n) => total + (n.copyCount ?? 0), 0);
+  const copies = sum(
+    tree.filter((n) => branch.has(n.id)).map((n) => n.copyCount)
+  );
   const inside = branch.size - 1;
   facts.push(
     {
@@ -200,7 +201,7 @@ export function reviewedLocationParent(
     (n) => n.id === parentId
   );
   return parent &&
-    (create || parent.kind !== "storage_leaf" || !(parent.copyCount ?? 0))
+    (create || parent.kind !== "storage_leaf" || parent.copyCount === ZERO)
     ? parentId
     : CHOOSE_LOCATION_PARENT;
 }
@@ -220,7 +221,7 @@ export function validLocationDestination(
   return (
     !create ||
     parent?.kind !== "storage_leaf" ||
-    !(parent.copyCount ?? 0) ||
+    parent.copyCount === ZERO ||
     conversion
   );
 }

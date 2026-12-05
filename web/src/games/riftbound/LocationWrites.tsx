@@ -18,11 +18,13 @@ import { TextField } from "../../ui/TextField";
 import { indexLocations } from "../../workspace/locationTree";
 import {
   CollectionError,
+  plural,
   type CollectionReader,
   type CollectionWriter,
   type LocationNode,
   type WriteResult,
 } from "./collection";
+import { ZERO } from "./quantity";
 
 export function locationError(
   error: unknown,
@@ -169,11 +171,10 @@ export function LocationWriteDialog({
   const deck = node?.kind === "deck";
   const unsorted = node?.name === "Unsorted" && node.parent_id === null;
   const parent = nodes.find((n) => n.id === parentId);
-  const stocked =
-    parent?.kind === "storage_leaf" && (parent.copyCount ?? 0) > 0;
+  const stocked = parent?.kind === "storage_leaf" && parent.copyCount !== ZERO;
   const empty =
     node &&
-    !(node.copyCount ?? 0) &&
+    node.copyCount === ZERO &&
     !nodes.some((n) => n.parent_id === node.id);
   const parents = locationParents(nodes, id, create);
   const stale = reload !== "";
@@ -195,7 +196,7 @@ export function LocationWriteDialog({
     return (
       step === "delete" &&
       confirmName.trim() === current?.name &&
-      !(current?.copyCount ?? 0) &&
+      current?.copyCount === ZERO &&
       !currentNodes.some((n) => n.parent_id === id)
     );
   }
@@ -268,7 +269,7 @@ export function LocationWriteDialog({
               (n) =>
                 n.id === parentId &&
                 n.kind === "storage_leaf" &&
-                (n.copyCount ?? 0) > 0
+                n.copyCount !== ZERO
             ) && conversion
               ? { conversion: "move_holdings_to_child" as const }
               : {}),
@@ -418,8 +419,7 @@ export function LocationWriteDialog({
       ) : !create && step === "list" ? (
         <div className="flex flex-col gap-3">
           <p className="m-0 text-meta text-text-muted tabular-nums">
-            {node?.copyCount ?? 0}{" "}
-            {(node?.copyCount ?? 0) === 1 ? "copy" : "copies"}
+            {plural(node?.copyCount ?? ZERO, "copy", "copies")}
           </p>
           <div>
             <SettingRow name="Rename" note="Change this Location's name.">
