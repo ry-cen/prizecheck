@@ -320,7 +320,7 @@ it("does not say a Deck changed somewhere else when the collector's own Holding 
   edits.reload = async () => (await api.deck("deck-2", signal))!;
   // The collector adds a card to the Deck: the arrival extends the Deck List and advances its revision.
   await writer.add(
-    { locationId: "deck-2", editionId: "1", quantity: ONE },
+    { locationId: "deck-2", items: [{ editionId: "1", quantity: ONE }] },
     options()
   );
   expect((await api.deck("deck-2", signal))?.listRevision).toBe(2);
@@ -352,7 +352,7 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
       store = collectionFixtureStore("a");
     const otherBefore = await other.deck("deck-2", signal);
     await writer.add(
-      { locationId: "deck-2", editionId: "1", quantity: ONE },
+      { locationId: "deck-2", items: [{ editionId: "1", quantity: ONE }] },
       options()
     );
     expect((await api.deck("deck-2", signal))?.listRevision).toBe(2);
@@ -452,7 +452,7 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
       writer = collectionFixtureWriter("a"),
       store = collectionFixtureStore("a");
     await writer.add(
-      { locationId: "deck-2", editionId: "1", quantity: ONE },
+      { locationId: "deck-2", items: [{ editionId: "1", quantity: ONE }] },
       options()
     );
     const removed = await writer.remove(
@@ -503,7 +503,7 @@ it("releases a definitive retained re-add refusal, accepts ownership reads and s
   edits.retry();
   expect(change).toHaveBeenCalledTimes(2);
   await collectionFixtureWriter("a").add(
-    { locationId: "deck-1", editionId: "1", quantity: ONE },
+    { locationId: "deck-1", items: [{ editionId: "1", quantity: ONE }] },
     options()
   );
   edits.acceptRead((await api.deck("deck-1", signal))!);

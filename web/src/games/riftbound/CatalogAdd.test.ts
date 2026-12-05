@@ -1,0 +1,217 @@
+// @vitest-environment jsdom
+import { act, createElement as h, Fragment } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { AddQueueAccount } from "../../catalog/useStoredAddQueue";
+import { QUEUE_FULL } from "../../catalog/catalogText";
+import { useCatalogAdd } from "./CatalogAdd";
+import type { CatalogReader, Edition } from "./catalog";
+import type {
+  AddResult,
+  CollectionReader,
+  CollectionWriter,
+  LocationNode,
+} from "./collection";
+import { ZERO } from "./quantity";
+
+const edition = (n: number): Edition => ({
+  id: `edition-${n}`,
+  printingId: `printing-${n}`,
+  name: `Card ${n}`,
+  set: { id: "ogn", name: "Origins", code: "OGN" },
+  number: String(n),
+  domain: null,
+  type: null,
+  finish: "Normal",
+  art: null,
+  orientation: null,
+});
+const editions = Array.from({ length: 201 }, (_, n) => edition(n + 1));
+const node = (id: string, name: string): LocationNode => ({
+  id,
+  name,
+  kind: "storage_leaf",
+  parent_id: null,
+  version: 1,
+  depth: 1,
+  copyCount: ZERO,
+});
+const catalog: CatalogReader = {
+  scope: "riftbound",
+  sets: async () => [],
+  list: async () => ({ editions, total: 201, pages: 1, catalogEmpty: false }),
+  detail: async (id) => editions.find((e) => e.id === id) ?? null,
+};
+let leaves: LocationNode[];
+const collection = {
+  scope: "riftbound",
+  owner: "a",
+  locations: async () => leaves,
+} as unknown as CollectionReader;
+let add: ReturnType<typeof vi.fn<CollectionWriter["add"]>>;
+let added: ReturnType<
+  typeof vi.fn<Parameters<typeof useCatalogAdd>[0]["onAdded"]>
+>;
+let root: Root;
+let host: HTMLDivElement;
+
+function Harness() {
+  const queue = useCatalogAdd({
+    catalog,
+    collection,
+    writer: { owner: "a", add } as unknown as CollectionWriter,
+    adding: true,
+    onAdded: added,
+  });
+  return h(
+    Fragment,
+    null,
+    queue.bar,
+    h(
+      "ul",
+      null,
+      editions.map((e) => h("li", { key: e.id }, queue.quick(e)))
+    )
+  );
+}
+const button = (name: string) =>
+  host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`) ??
+  Array.from(host.querySelectorAll("button")).find(
+    (b) => b.textContent === name
+  )!;
+const click = (name: string) => act(async () => button(name).click());
+const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
+const mount = async () => {
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () =>
+    root.render(h(AddQueueAccount.Provider, { value: "a" }, h(Harness)))
+  );
+  await settle();
+};
+const picker = () => host.querySelector("select")!;
+
+beforeEach(async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  sessionStorage.clear();
+  leaves = [node("binder", "Binder"), node("unsorted", "Unsorted")];
+  add = vi.fn<CollectionWriter["add"]>(async (): Promise<AddResult> => ({
+    ownerRevision: 2,
+    undo: { id: "undo-1", action: "add", expiresAt: "2099-01-01T00:00:00Z" },
+  }));
+  added = vi.fn();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () =>
+    root.render(h(AddQueueAccount.Provider, { value: "a" }, h(Harness)))
+  );
+  await settle();
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+test("Add N cards sends every queued Edition in one batch to Unsorted, with decimal quantities and one Undo", async () => {
+  await click("One more Card 1 OGN 1 Normal");
+  await click("One more Card 1 OGN 1 Normal");
+  await click("One more Card 2 OGN 2 Normal");
+  await click("Add 3 cards");
+  await settle();
+  expect(add).toHaveBeenCalledTimes(1);
+  const [input, options] = add.mock.calls[0];
+  expect(input).toEqual({
+    locationId: "unsorted",
+    items: [
+      { editionId: "edition-1", quantity: "2" },
+      { editionId: "edition-2", quantity: "1" },
+    ],
+  });
+  expect(options.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+  expect(added).toHaveBeenCalledWith(
+    expect.objectContaining({ ownerRevision: 2 }),
+    "Added 3 cards to Unsorted.",
+    { id: "undo-1", action: "add", expiresAt: "2099-01-01T00:00:00Z" }
+  );
+  expect(host.textContent).toContain("Use + on cards, then add them together.");
+  expect(sessionStorage.length).toBe(0);
+});
+
+test("a batch whose answer was lost is sent again under the same key, so it adds once", async () => {
+  add.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await click("One more Card 1 OGN 1 Normal");
+  await click("Add 1 card");
+  await settle();
+  expect(host.textContent).toContain(
+    "Adding may have completed. Press Add again to check safely."
+  );
+  await click("Add 1 card");
+  await settle();
+  expect(add).toHaveBeenCalledTimes(2);
+  expect(add.mock.calls[1][1].idempotencyKey).toBe(
+    add.mock.calls[0][1].idempotencyKey
+  );
+  expect(added).toHaveBeenCalledTimes(1);
+});
+
+test("a reload keeps a batch whose answer was lost on its Location, even one gone since, and sends it again under the same key", async () => {
+  add.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await act(async () => {
+    picker().value = "binder";
+    picker().dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await click("One more Card 1 OGN 1 Normal");
+  await click("Add 1 card");
+  await settle();
+  leaves = [node("unsorted", "Unsorted")];
+  await mount();
+  expect(picker().selectedOptions[0].textContent).toBe("Binder");
+  expect(host.textContent).toContain(
+    "Adding may have completed. Press Add again to check safely."
+  );
+  await click("Add 1 card");
+  await settle();
+  expect(add).toHaveBeenCalledTimes(2);
+  expect(add.mock.calls[1]).toEqual([
+    add.mock.calls[0][0],
+    expect.objectContaining({
+      idempotencyKey: add.mock.calls[0][1].idempotencyKey,
+    }),
+  ]);
+  expect(add.mock.calls[1][0].locationId).toBe("binder");
+  expect(added).toHaveBeenCalledWith(
+    expect.anything(),
+    "Added 1 card to Binder.",
+    expect.anything()
+  );
+});
+
+test("a queue holds 200 different Editions; the next one is refused, and the bar says why", async () => {
+  for (const e of editions.slice(0, 200))
+    await click(`One more ${e.name} OGN ${e.number} Normal`);
+  expect(button("One more Card 201 OGN 201 Normal").disabled).toBe(true);
+  expect(button("One more Card 200 OGN 200 Normal").disabled).toBe(false);
+  expect(host.textContent).toContain(QUEUE_FULL);
+  expect(button("Add 200 cards").disabled).toBe(false);
+});
+
+test("Clear queue empties the queue, and the bar's Undo brings it back", async () => {
+  await click("One more Card 1 OGN 1 Normal");
+  await click("One more Card 3 OGN 3 Normal");
+  await click("Clear queue");
+  expect(host.textContent).toContain("Queue cleared.");
+  expect(sessionStorage.length).toBe(0);
+  expect(document.activeElement?.textContent).toBe("Undo");
+  await click("Undo");
+  expect(button("Add 2 cards").disabled).toBe(false);
+  expect(host.textContent).not.toContain("Queue cleared.");
+  expect(
+    JSON.parse(sessionStorage.getItem("prizecheck:riftbound:add-queue:a:page")!)
+      .items
+  ).toEqual([
+    { editionId: "edition-1", printingId: "printing-1", quantity: 1 },
+    { editionId: "edition-3", printingId: "printing-3", quantity: 1 },
+  ]);
+});

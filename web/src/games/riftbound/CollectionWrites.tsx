@@ -22,6 +22,7 @@ import {
 } from "./collection";
 import { ONE, ZERO, quantity, subtract, sum } from "./quantity";
 import { useRead } from "./read";
+import { addLeaves, defaultLeaf } from "./addQueue";
 
 export function writeError(error: unknown): string {
   if (error instanceof CollectionError) {
@@ -232,20 +233,9 @@ export function CollectionWriteDialog(props: Props) {
   // A Location every selected copy is already in is no destination for them.
   const sources = new Set(copies.map((c) => c.sourceId));
   const onlySource = sources.size === 1 ? copies[0].sourceId : null;
-  const leaves = (tree.value ?? []).filter(
-    (n) =>
-      (n.kind === "storage_leaf" || n.kind === "deck") &&
-      n.id !== onlySource &&
-      index.children(n.id).length === 0
-  );
-  const defaultLeaf =
-    mode === "add"
-      ? ((
-          leaves.find((n) => n.name === "Unsorted" && n.parent_id === null) ??
-          leaves[0]
-        )?.id ?? "")
-      : "";
-  const destinationId = destination || defaultLeaf;
+  const leaves = addLeaves(tree.value ?? []).filter((n) => n.id !== onlySource);
+  const destinationId =
+    destination || (mode === "add" ? (defaultLeaf(leaves)?.id ?? "") : "");
   const validDestination = leaves.some((n) => n.id === destinationId);
   const total = sum(copies.map((c) => c.quantity));
   // Copies already in the destination stay where they are.
@@ -300,9 +290,10 @@ export function CollectionWriteDialog(props: Props) {
         props.mode === "add"
           ? await writer.add(
               {
-                editionId: props.edition.id,
                 locationId: destinationId,
-                quantity: quantity(amount),
+                items: [
+                  { editionId: props.edition.id, quantity: quantity(amount) },
+                ],
               },
               options
             )
