@@ -14,7 +14,7 @@ Opt-in and nonprod only. A native app signs in through the existing web sign-in,
 
 `on` together with `NODE_ENV=production` also stops the gateway at startup. Nothing in production configuration, provider settings, CORS or Better Auth `trustedOrigins` changes; there is no CORS header on any native route.
 
-Migration `165_native_sign_in.sql` adds three tables, none of them web sign-in's: `native_grant`, `native_credential` and `native_rate_event` (the consent limit, 20 per trusted IP per hour, and the exchange limit, 30). It alters no existing table, and `auth_rate_event` is untouched. The tables stay empty while the switch is off.
+Migration `169_native_sign_in.sql` adds three tables, none of them web sign-in's: `native_grant`, `native_credential` and `native_rate_event` (the consent limit, 20 per trusted IP per hour, and the exchange limit, 30). It alters no existing table, and `auth_rate_event` is untouched. The tables stay empty while the switch is off.
 
 ## The flow
 
