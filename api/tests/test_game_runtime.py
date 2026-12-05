@@ -123,7 +123,8 @@ def test_a_repeated_verifier_declaration_is_caught_even_when_it_would_run_twice(
 def test_core_seam_modules_name_no_entry_globals():
     seam = [API / 'app/core/inventory' / name for name in ('collection.py', 'collection_routes.py', 'capabilities.py', 'holdings.py',
                                                            'moves.py', 'locations.py', 'cursors.py')]
-    seam += [API / 'app/location_tree.py', API / 'app/deck_deletion.py', API / 'app/core/decks/index.py']
+    seam += [API / 'app/location_tree.py', API / 'app/deck_deletion.py', API / 'app/core/decks/index.py',
+             API / 'app/core/decks/store.py', API / 'app/core/decks/routes.py']
     entry_globals = {'app.db', 'app.identity', 'db', 'identity'}
     for path in seam:
         for node in ast.walk(ast.parse(path.read_text())):

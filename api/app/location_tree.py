@@ -131,17 +131,23 @@ def is_root_unsorted(row) -> bool:
     return row["parent_id"] is None and row["name"] == "Unsorted"
 
 
-def owner_and_rows(conn, user_id: str, root_unsorted: RootUnsorted = RootUnsorted.MANAGEABLE):
-    """Takes the owner lock, making the owner row and its root Unsorted on a first call, and returns the owner's revision
-    and Locations by id. A game whose root Unsorted is fixed makes a missing one on every call, so an owner row another
-    route made first (``inventory_core.lock_owner``) still gains it: it always exists (CONTEXT.md "Unsorted")."""
+def lock_tree_owner(conn, user_id: str, root_unsorted: RootUnsorted) -> int:
+    """Takes the owner lock, making the owner row and its root Unsorted on a first call, and returns the owner's revision.
+    A game whose root Unsorted is fixed makes a missing one on every call, so an owner row another route made first
+    (``inventory_core.lock_owner``) still gains it: it always exists (CONTEXT.md "Unsorted")."""
     created = conn.execute("INSERT INTO inventory_owner (user_id) VALUES (%s) ON CONFLICT DO NOTHING RETURNING user_id", (user_id,)).fetchone()
     owner = conn.execute("SELECT revision FROM inventory_owner WHERE user_id=%s FOR UPDATE", (user_id,)).fetchone()
     if created or root_unsorted is RootUnsorted.FIXED:
         conn.execute("""INSERT INTO location(id,owner_id,parent_id,name,kind) VALUES (%s,%s,NULL,'Unsorted','storage_leaf')
           ON CONFLICT (owner_id,name) WHERE parent_id IS NULL AND name='Unsorted' DO NOTHING""", (uuid4(), user_id))
+    return owner["revision"]
+
+
+def owner_and_rows(conn, user_id: str, root_unsorted: RootUnsorted = RootUnsorted.MANAGEABLE):
+    """``lock_tree_owner``, then the owner's revision and Locations by id."""
+    revision = lock_tree_owner(conn, user_id, root_unsorted)
     rows = conn.execute("SELECT id,name,kind,parent_id,version FROM location WHERE owner_id=%s", (user_id,)).fetchall()
-    return owner["revision"], {row["id"]: row for row in rows}
+    return revision, {row["id"]: row for row in rows}
 
 
 def depth_of(node_id, rows):

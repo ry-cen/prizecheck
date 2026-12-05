@@ -68,7 +68,7 @@ def delete_deck(deck_id: UUID, command: DeleteDeck, user_id: str = Depends(verif
         with game.connect() as conn, conn.transaction():
             # The owner lock (owner_and_rows) comes first and serializes this with every inventory and Deck List command
             # and with every publication command, which take it first too (publications.mutate).
-            revision, rows = owner_and_rows(conn, user_id)
+            revision, rows = owner_and_rows(conn, user_id, game.root_unsorted)
             # Replay comes first: after the first success the Deck no longer exists.
             digest, previous = replay(conn, user_id, command.idempotency_key,
                                       {'action': 'delete_deck', 'deck_id': str(deck_id), **command.model_dump(mode='json')})

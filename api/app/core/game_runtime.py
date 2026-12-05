@@ -18,6 +18,7 @@ class Capability(StrEnum):
     LOCATION_TREE_READ = 'location_tree_read'
     COLLECTION_WRITES = 'collection_writes'
     LOCATION_COMMANDS = 'location_commands'
+    DECKS = 'decks'
 
 
 class RootUnsorted(StrEnum):
