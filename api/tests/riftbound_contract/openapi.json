@@ -3549,6 +3549,16 @@
       }
      },
      {
+      "in": "query",
+      "name": "owned",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Owned",
+       "type": "boolean"
+      }
+     },
+     {
       "in": "header",
       "name": "x-internal-user",
       "required": false,

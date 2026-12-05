@@ -22,6 +22,8 @@ export type Query = {
   set: string;
   domain: string;
   type: string;
+  /** Only Editions the signed-in collector holds a copy of. */
+  owned: boolean;
   page: number;
 };
 export type Page = {
@@ -55,6 +57,7 @@ export const emptyQuery: Query = {
   set: "",
   domain: "",
   type: "",
+  owned: false,
   page: 1,
 };
 export function listKey(query: Query): string {
@@ -65,6 +68,7 @@ export function listKey(query: Query): string {
     query.set,
     query.domain,
     query.type,
+    query.owned,
     query.page,
   ]);
 }

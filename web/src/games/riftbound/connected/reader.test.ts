@@ -88,6 +88,7 @@ describe("connected reader", () => {
         set: "syn01",
         domain: "Fury",
         type: "Unit",
+        owned: true,
         page: 2,
       },
       signal()
@@ -96,7 +97,9 @@ describe("connected reader", () => {
     await reader.list({ ...emptyQuery, set: "x".repeat(81) }, signal());
     await reader.list({ ...emptyQuery, set: "a\u0000b" }, signal());
     const [a, b, c, d] = urls(fn);
-    expect(a).toBe("/api/riftbound/catalog/editions?q=knight&set=syn01&page=2");
+    expect(a).toBe(
+      "/api/riftbound/catalog/editions?q=knight&set=syn01&page=2&owned=true"
+    );
     expect(b).toBe("/api/riftbound/catalog/editions?page=1");
     expect(c).toBe("/api/riftbound/catalog/editions?page=1");
     expect(d).toBe("/api/riftbound/catalog/editions?page=1");
@@ -252,5 +255,15 @@ describe("connected reader", () => {
     });
     expect(supportedView(view, {})).toBe(view);
     expect(supportedView(view, { facets: true })).toBe(view);
+  });
+
+  it("supportedView drops Owned only without a Collection", () => {
+    const view = parseView("#riftbound:owned=1&search=a");
+    expect(view.query.owned).toBe(true);
+    expect(supportedView(view, { collection: false }).query).toMatchObject({
+      owned: false,
+      search: "a",
+    });
+    expect(supportedView(view, { collection: true })).toBe(view);
   });
 });

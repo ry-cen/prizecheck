@@ -4,7 +4,7 @@ export type CatalogEdition = { id: string; printing_id: string; name: string; se
 export type CatalogEditionPage = { editions: CatalogEdition[]; total: number; pages: number; catalog_empty: boolean };
 
 export const RIFTBOUND_API_PREFIX = '/api/riftbound';
-export type RiftboundEditionQuery = { q?: string; set?: string; page?: number };
+export type RiftboundEditionQuery = { q?: string; set?: string; page?: number; owned?: boolean };
 
 /** A failed Riftbound Catalog request. ``status`` is the HTTP status (401/403 denied, 404 unknown Edition, 422 invalid
  * query); ``code`` is RIFTBOUND_CATALOG_REQUEST_FAILED when the response carried none. */
@@ -26,12 +26,13 @@ export function getRiftboundCatalogSets(signal?: AbortSignal): Promise<CatalogSe
   return catalogRequest<CatalogSet[]>('/catalog/sets', signal);
 }
 
-/** One page of Riftbound Editions (24 per page). */
+/** One page of Riftbound Editions (24 per page); ``owned`` keeps only Editions the signed-in collector holds. */
 export function listRiftboundEditions(query: RiftboundEditionQuery, signal?: AbortSignal): Promise<CatalogEditionPage> {
   const params = new URLSearchParams();
   if (query.q) params.set('q', query.q);
   if (query.set) params.set('set', query.set);
   if (query.page) params.set('page', String(query.page));
+  if (query.owned) params.set('owned', 'true');
   const suffix = params.toString() ? '?' + params.toString() : '';
   return catalogRequest<CatalogEditionPage>(`/catalog/editions${suffix}`, signal);
 }

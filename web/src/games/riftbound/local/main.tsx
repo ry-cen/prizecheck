@@ -6,6 +6,7 @@ import { RiftboundApp } from "../RiftboundApp";
 import { fixtureReader, type Scenario } from "./fixtures";
 import {
   collectionFixtureReader,
+  collectionFixtureStore,
   collectionFixtureWriter,
   type CollectionScenario,
 } from "./collectionFixtures";
@@ -21,7 +22,16 @@ createRoot(document.getElementById("root")!).render(
       (params.get("decks") ?? "normal") as DeckScenario,
       (params.get("collection") ?? "normal") as CollectionScenario
     )}
-    reader={fixtureReader(scenario ?? "normal")}
+    reader={fixtureReader(
+      scenario ?? "normal",
+      () =>
+        new Set(
+          collectionFixtureStore(
+            params.get("owner") === "b" ? "b" : "a",
+            (params.get("collection") ?? "normal") as CollectionScenario
+          ).rows.map((row) => row.edition.id)
+        )
+    )}
     writer={collectionFixtureWriter(
       params.get("owner") === "b" ? "b" : "a",
       (params.get("collection") ?? "normal") as CollectionScenario
