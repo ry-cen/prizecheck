@@ -222,6 +222,27 @@
  ],
  [
   [
+   "POST"
+  ],
+  "/api/decks/import/review",
+  "review_decklist"
+ ],
+ [
+  [
+   "POST"
+  ],
+  "/api/decks/import",
+  "import_decklist"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/decks/{deck_id}/text-export",
+  "export_decklist"
+ ],
+ [
+  [
    "GET"
   ],
   "/api/want-list",
