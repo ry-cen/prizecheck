@@ -240,5 +240,54 @@
   ],
   "/api/decks/{deck_id}/pick-list/confirm",
   "confirm_picks"
+ ],
+ [
+  [
+   "POST"
+  ],
+  "/api/collection-imports",
+  "start_import"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/collection-imports/current",
+  "current_import"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/collection-imports/{import_id}/rows",
+  "import_rows"
+ ],
+ [
+  [
+   "POST"
+  ],
+  "/api/collection-imports/{import_id}/changes",
+  "change_import"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/collection-imports/{import_id}/skipped.csv",
+  "skipped_rows"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/collection-imports/{import_id}/left-out.csv",
+  "left_out_rows"
+ ],
+ [
+  [
+   "POST"
+  ],
+  "/api/collection-imports/{import_id}/save",
+  "save_import"
  ]
 ]

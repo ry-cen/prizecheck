@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from app import deck_deletion, deck_pick_list, location_tree
 from app.core.decks import routes as decks, want_list
 from app.core.game_runtime import Capability, GameRuntime
+from app.core.imports import collection_import_routes
 from app.core.inventory import collection_routes, holdings, moves
 from app.core.routing import only
 
@@ -34,6 +35,8 @@ ROUTES: dict[Capability, APIRouter] = {
     Capability.WANT_LIST: want_list.router,
     # A Deck's Pick List and its confirmation (Gather), one Move with one Undo record undone through the Moves routes.
     Capability.DECK_PICK_LIST: deck_pick_list.router,
+    # Start a draft from a file or a pasted list, review and fix its rows, download them, and save it into Holdings.
+    Capability.COLLECTION_IMPORT: collection_import_routes.router,
 }
 
 

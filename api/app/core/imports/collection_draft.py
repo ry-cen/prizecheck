@@ -1,10 +1,18 @@
-"""Game-free collection import draft models, row predicates and storage helpers."""
-from typing import Annotated, Literal
+"""Game-free collection import draft models, row predicates and storage helpers, and what a game supplies to them."""
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 MAX_IMPORT_ROWS = 10_000
+
+
+# The most copies one Holding holds (bigint): a larger quantity can't be read, and a save past it is refused.
+MAX_QUANTITY = 2**63 - 1
+READY = ("matched", "finish_unknown", "by_name")
+NEEDS_YOU = ("ambiguous", "not_found", "unreadable")
 
 
 PAGE_SIZE = 100
@@ -350,3 +358,75 @@ def set_group(conn, import_id: UUID, group: str, include: bool) -> CollectionImp
       WHERE id=%s AND (excluded_groups @> jsonb_build_array(%s::text))=%s RETURNING id""",
                            (include, group, group, import_id, group, include)).fetchone()
     return CollectionImportChangeResult(applied=rows["kept"] if changed else 0, not_applied=[])
+
+
+def quantity_of(text: str) -> int | None:
+    """A blank quantity is one copy; otherwise ASCII digits from 1 to MAX_QUANTITY, or None."""
+    text = text.strip()
+    if not text:
+        return 1
+    if not text.isascii() or not text.isdecimal() or len(text) > 19:
+        return None
+    value = int(text)
+    return value if 1 <= value <= MAX_QUANTITY else None
+
+
+@dataclass(frozen=True)
+class RowMatch:
+    """One source row's match, as the draft stores it."""
+    status: str
+    # None when the row's quantity can't be read.
+    quantity: int | None
+    printing_id: UUID | None
+    edition_id: UUID | None
+    # Pick one: the Printings to choose from (a game may list others, such as a Basic Energy's, for Change).
+    candidates: tuple = field(default_factory=tuple)
+    # The card came from the row's name, whatever the finish then said (#229).
+    by_name: bool = False
+    # Why the filters left the row out (#231), or None. A left-out row is never matched: it is stored not_found, with
+    # no card.
+    left_out: str | None = None
+
+
+# A Printing's active Editions in the generation, in catalog order (as catalog search shows them).
+EDITIONS = """SELECT ge.printing_id,e.id AS edition_id,e.descriptor
+  FROM catalog_generation_edition ge JOIN catalog_edition e ON e.id=ge.edition_id
+  JOIN catalog_generation_printing gp ON gp.generation_id=ge.generation_id AND gp.printing_id=ge.printing_id
+    AND NOT gp.tombstoned
+  WHERE ge.generation_id=%s AND ge.active AND ge.printing_id=ANY(%s::uuid[])
+  ORDER BY ge.printing_id,e.descriptor_key,e.id"""
+
+
+def editions_of(conn, generation: UUID | None, printing_ids) -> dict:
+    """Printing -> its active Editions in `generation` (rows with edition_id and descriptor), in catalog order."""
+    wanted = sorted({printing for printing in printing_ids if printing is not None}, key=str)
+    editions: dict = {}
+    if wanted and generation is not None:
+        for edition in conn.execute(EDITIONS, (generation, wanted)):
+            editions.setdefault(edition["printing_id"], []).append(edition)
+    return editions
+
+
+@dataclass(frozen=True)
+class CollectionImportRules:
+    """What one game supplies to the shared Collection Import routes (collection_import_routes): how its files and
+    pasted lists read, how their rows match its catalog, and how a finish chooses one of a card's Editions."""
+    # A file's bytes, or a paste's text, to its rows (collection_file.SourceFile); raises collection_file.ImportRefused.
+    read: Callable[[bytes], Any]
+    read_paste: Callable[[str], Any]
+    # IMPORT_UNREADABLE's message for a file that can't be read: what the game reads.
+    unreadable: str
+    # match(conn, generation, rows, source, columns): one RowMatch per source row, in order, against the generation.
+    match: Callable[..., list]
+    # The reasons its filters leave rows out, in the order the summary lists them; () when nothing is left out.
+    left_out_reasons: tuple[str, ...]
+    # edition_for(source, parsed fields, a Printing's active Editions): (status, Edition or None) for a picked card.
+    edition_for: Callable[[str, dict, list], tuple]
+    # A descriptor as every response shows it: its physical keys only.
+    public_descriptor: Callable[[Any], dict]
+    # A finish the collector sends (a Variant Descriptor) as the game compares finishes; None when it says nothing.
+    wanted_finish: Callable[[Any], Any]
+    # choose(wanted, Editions): the one Edition (a row with "descriptor") the wanted finish names, or None.
+    choose: Callable[[Any, list], Any]
+    # Whether an Edition's descriptor is the Unspecified Variant.
+    unspecified: Callable[[Any], bool]

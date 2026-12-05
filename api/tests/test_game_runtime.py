@@ -126,6 +126,8 @@ def test_core_seam_modules_name_no_entry_globals():
     seam += [API / 'app/location_tree.py', API / 'app/deck_deletion.py', API / 'app/deck_pick_list.py',
              API / 'app/core/decks/index.py', API / 'app/core/decks/store.py', API / 'app/core/decks/routes.py',
              API / 'app/core/decks/want_list.py']
+    seam += [API / 'app/core/imports' / name for name in ('collection_draft.py', 'collection_file.py',
+                                                           'collection_import_routes.py')]
     entry_globals = {'app.db', 'app.identity', 'db', 'identity'}
     for path in seam:
         for node in ast.walk(ast.parse(path.read_text())):
@@ -338,6 +340,17 @@ def test_only_selects_in_source_order_and_fails_loudly():
         only(twin, 'same')
     with pytest.raises(ValueError):
         only(source)
+
+
+@pytest.mark.parametrize('game', [POKEMON, RIFTBOUND], ids=['pokemon', 'riftbound'])
+def test_a_game_serves_collection_import_exactly_when_it_supplies_its_rules(game):
+    assert core_runtime.Capability.COLLECTION_IMPORT in game.capabilities and game.collection_import is not None
+    without_capability = game.capabilities - {core_runtime.Capability.COLLECTION_IMPORT}
+    with pytest.raises(ValueError, match='Collection Import'):
+        replace(game, collection_import=None)  # serves the routes with no rules to read and match by
+    with pytest.raises(ValueError, match='Collection Import'):
+        replace(game, capabilities=without_capability)  # rules for routes it doesn't serve
+    assert replace(game, capabilities=without_capability, collection_import=None).collection_import is None
 
 
 # 11
