@@ -19,6 +19,7 @@ test.describe.configure({ mode: "serial", timeout: 90_000 });
 test.use({ trace: "off", screenshot: "off", video: "off" });
 let stack: RiftboundStack;
 let noSnapshot: string | undefined;
+let principal: string;
 test.beforeAll(async () => {
   test.setTimeout(180_000);
   // Playwright's automatic page snapshot (error-context.md) is taken whatever the trace and screenshot settings say, and
@@ -26,6 +27,7 @@ test.beforeAll(async () => {
   noSnapshot = process.env.PLAYWRIGHT_NO_COPY_PROMPT;
   process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
   stack = await startRiftboundStack();
+  principal = stack.relay.principal;
 });
 test.afterAll(async () => {
   if (noSnapshot === undefined) delete process.env.PLAYWRIGHT_NO_COPY_PROMPT;
@@ -34,6 +36,7 @@ test.afterAll(async () => {
 });
 test.beforeEach(() => {
   stack.relay.mode = "sign";
+  stack.relay.principal = principal;
 });
 // No afterEach navigation: the snapshot suppression above stays on through cleanup (afterEach runs before the context
 // closes and before the recorder's final snapshot), and an about:blank goto could race the OAuth redirect.
@@ -88,6 +91,23 @@ const items = (page: Page) => results(page).getByRole("listitem");
 const editionRequests = (seen: Seen[]) =>
   seen.filter((s) => s.path === API + "editions");
 const asked = (seen: Observed) => seen.requests.includes(API + "editions");
+/** Gives `owner` one copy of each Edition, in a Storage Leaf of their own, straight in the database. */
+async function hold(owner: string, editions: string[]) {
+  await stack.query(
+    "INSERT INTO inventory_owner(user_id) VALUES ($1) ON CONFLICT DO NOTHING",
+    [owner]
+  );
+  const [leaf] = await stack.query(
+    `INSERT INTO location(id, owner_id, name, kind)
+     VALUES (gen_random_uuid(), $1, 'Shelf', 'storage_leaf') RETURNING id`,
+    [owner]
+  );
+  await stack.query(
+    `INSERT INTO holding(owner_id, location_id, edition_id, quantity, version)
+     SELECT $1, $2, edition::uuid, 1, 1 FROM unnest($3::text[]) AS edition`,
+    [owner, leaf.id, editions]
+  );
+}
 
 for (const width of [1280, 390]) {
   test.describe(`at ${width}`, () => {
@@ -197,6 +217,88 @@ for (const width of [1280, 390]) {
       expect(await storage(page)).toEqual(before);
     });
 
+    test(`Owned only narrows the Catalog to this collector's Editions and stays in the address at ${width}`, async ({
+      page,
+    }) => {
+      const made = stack.seed("populated");
+      const owner = `riftbound-owned-${randomUUID()}`;
+      const other = `riftbound-owned-${randomUUID()}`;
+      stack.relay.principal = owner;
+      await signIn(page);
+      await open(page);
+      await expect(items(page)).toHaveCount(24);
+      const ownedOnly = page.getByRole("button", {
+        name: "Owned only",
+        exact: true,
+      });
+      await expect(ownedOnly).toHaveAttribute("aria-pressed", "false");
+
+      // Nothing owned yet: the no-match state, not the empty-catalog one, and Clear filters turns Owned only off.
+      await ownedOnly.click();
+      await expect(page.getByText("No cards you own match.")).toBeVisible();
+      await expect(page.getByText("No cards in this catalog yet.")).toHaveCount(
+        0
+      );
+      expect(new URL(page.url()).hash).toContain("owned=1");
+      await page
+        .getByRole("button", { name: "Clear filters", exact: true })
+        .click();
+      await expect(items(page)).toHaveCount(24);
+      await expect(ownedOnly).toHaveAttribute("aria-pressed", "false");
+      expect(new URL(page.url()).hash).not.toContain("owned");
+
+      // This collector holds the Dragon's Foil and Alpha Sprite; another collector holds Synthetic Knight.
+      await hold(owner, [
+        made["Synthetic Dragon|001/100"][1],
+        made["Alpha Sprite|P-7"][0],
+      ]);
+      await hold(other, [made["Synthetic Knight|002/100"][0]]);
+      await ownedOnly.click();
+      await expect(page.getByText("2 Editions · Page 1 of 1")).toBeVisible();
+      await expect(items(page)).toHaveCount(2);
+      for (const name of [
+        "Alpha Sprite, OGN P-7, Normal",
+        "Synthetic Dragon, 001/100, Foil",
+      ])
+        await expect(
+          results(page).getByRole("button", { name, exact: true })
+        ).toBeVisible();
+      const ownedHash = new URL(page.url()).hash;
+      expect(ownedHash).toContain("owned=1");
+
+      // Leave for the Collection, then Back, Forward and Back again: the address keeps Owned only.
+      await page
+        .getByRole("navigation", {
+          name: width < 640 ? "Mobile navigation" : "Main navigation",
+        })
+        .getByRole("button", { name: "Collection", exact: true })
+        .click();
+      await expect(results(page)).toBeHidden();
+      await page.goBack();
+      await expect(page).toHaveURL((url) => url.hash === ownedHash);
+      await expect(ownedOnly).toHaveAttribute("aria-pressed", "true");
+      await expect(items(page)).toHaveCount(2);
+      await page.goForward();
+      await expect(results(page)).toBeHidden();
+      await page.goBack();
+      await expect(page).toHaveURL((url) => url.hash === ownedHash);
+      await expect(items(page)).toHaveCount(2);
+      await page.reload();
+      await expect(ownedOnly).toHaveAttribute("aria-pressed", "true");
+      await expect(items(page)).toHaveCount(2);
+
+      // The same address read for the other collector lists only their copy.
+      stack.relay.principal = other;
+      await page.reload();
+      await expect(items(page)).toHaveCount(1);
+      await expect(
+        results(page).getByRole("button", {
+          name: "Synthetic Knight, 002/100, Unspecified Variant",
+          exact: true,
+        })
+      ).toBeVisible();
+    });
+
     test(`empty and unaccepted Catalog show the empty state, not an error, at ${width}`, async ({
       page,
     }) => {
@@ -269,6 +371,9 @@ for (const width of [1280, 390]) {
         0
       );
       await expect(page.getByText("Cards couldn't be loaded.")).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Owned only", exact: true })
+      ).toHaveCount(0);
       expect(asked(seen)).toBe(true);
       expect(editionRequests(seen).map((s) => s.status)).toContain(401);
       expect(stack.relay.calls).toBe(calls);

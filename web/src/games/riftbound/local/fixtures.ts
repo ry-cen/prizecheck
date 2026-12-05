@@ -81,7 +81,11 @@ export const editions: Edition[] = [
 ];
 export type Scenario =
   "normal" | "empty" | "failure" | "detail-failure" | "slow";
-export function fixtureReader(scenario: Scenario = "normal"): CatalogReader {
+/** `owned` names the Editions the fixture Collection holds when a list is read, for Owned only. */
+export function fixtureReader(
+  scenario: Scenario = "normal",
+  owned: () => ReadonlySet<string> = () => new Set()
+): CatalogReader {
   let failed = false;
   async function read<T>(
     value: T,
@@ -120,6 +124,7 @@ export function fixtureReader(scenario: Scenario = "normal"): CatalogReader {
     sets: (signal) => read(sets, signal, "sets"),
     list: (q: Query, signal) => {
       const search = q.search.trim().toLowerCase();
+      const held = q.owned ? owned() : null;
       const matches = rows.filter(
         (e) =>
           (!search ||
@@ -127,7 +132,8 @@ export function fixtureReader(scenario: Scenario = "normal"): CatalogReader {
             e.number.toLowerCase().includes(search)) &&
           (!q.set || e.set.id === q.set) &&
           (!q.domain || e.domain === q.domain) &&
-          (!q.type || e.type === q.type)
+          (!q.type || e.type === q.type) &&
+          (!held || held.has(e.id))
       );
       return read(
         {

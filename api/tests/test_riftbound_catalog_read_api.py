@@ -7,6 +7,7 @@ import ast
 import hashlib
 import hmac
 import json
+import os
 import sys
 import time
 from contextlib import contextmanager
@@ -224,6 +225,104 @@ def test_paging_boundaries_and_totals(rb):
     assert rb.get('/api/catalog/editions', page=0).status_code == 422
     exact = rb.get('/api/catalog/editions', q='Unit 0').json()  # Unit 01..09
     assert (exact['total'], exact['pages']) == (9, 1)
+
+
+def holds(url, user, editions, *, copies=1):
+    """``user`` holds ``copies`` of each Edition in each of two Storage Leaves of their own."""
+    with psycopg.connect(url) as conn:
+        conn.execute('INSERT INTO inventory_owner(user_id) VALUES (%s) ON CONFLICT DO NOTHING', (user,))
+        for _ in range(2):
+            leaf = conn.execute("INSERT INTO location(id,owner_id,name,kind) VALUES (%s,%s,%s,'storage_leaf') RETURNING id",
+                                (uuid4(), user, f'Leaf {uuid4().hex[:8]}')).fetchone()[0]
+            for edition in editions:
+                conn.execute('INSERT INTO holding(owner_id,location_id,edition_id,quantity,version) VALUES (%s,%s,%s,%s,1)',
+                             (user, leaf, edition, copies))
+
+
+def owned_by(rb, user, **params):
+    path = '/api/catalog/editions'
+    response = rb.http.get(path, params={'owned': 'true', **params}, headers=signed('GET', path, user=user))
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_owned_lists_only_the_callers_editions(rb):
+    _, made = seed(rb.url, [
+        ('Synthetic Dragon', '001/100', 'syn01', 'Synthetic Set 900', ('normal', 'foil')),
+        ('Synthetic Knight', '002/100', 'syn01', 'Synthetic Set 900', ('unspecified',)),
+        ('Alpha Sprite', 'P-7', '24344', 'Origins Synthetic', ('normal',)),
+    ])
+    normal, foil = made[('Synthetic Dragon', '001/100')]['editions']
+    [knight] = made[('Synthetic Knight', '002/100')]['editions']
+    [sprite] = made[('Alpha Sprite', 'P-7')]['editions']
+    alice, bob = str(uuid4()), str(uuid4())
+    holds(rb.url, alice, [foil, sprite], copies=3)
+    holds(rb.url, bob, [knight, foil])
+    mine = owned_by(rb, alice)
+    assert [(e['name'], e['finish']) for e in mine['editions']] == [('Alpha Sprite', 'normal'), ('Synthetic Dragon', 'foil')]
+    assert (mine['total'], mine['pages'], mine['catalog_empty']) == (2, 1, False)
+    assert [e['id'] for e in owned_by(rb, bob)['editions']] == [foil, knight]
+    assert [e['id'] for e in owned_by(rb, alice, q='dragon')['editions']] == [foil]
+    assert [e['id'] for e in owned_by(rb, alice, set='syn01')['editions']] == [foil]
+    assert owned_by(rb, alice, set='syn01', q='knight')['total'] == 0
+    assert rb.get('/api/catalog/editions', owned='false').json()['total'] == 4
+    assert rb.get('/api/catalog/editions').json()['total'] == 4
+    assert normal not in {e['id'] for e in mine['editions']}
+    assert rb.get('/api/catalog/editions', owned='maybe').status_code == 422
+
+
+def test_owned_with_an_empty_collection_is_empty_not_an_empty_catalog(rb):
+    _, made = seed(rb.url, cards(3))
+    newcomer, emptied = str(uuid4()), str(uuid4())
+    holds(rb.url, emptied, [])  # an owner row and Storage Leaves, no Holdings
+    holds(rb.url, str(uuid4()), [made[('Synthetic Unit 01', '001/100')]['editions'][0]])
+    for user in (newcomer, emptied):
+        assert owned_by(rb, user) == {'editions': [], 'total': 0, 'pages': 1, 'catalog_empty': False}
+    wipe(rb.url)
+    assert owned_by(rb, newcomer)['catalog_empty'] is True
+
+
+def test_owned_pages_over_the_callers_editions_only(rb):
+    from app.games.riftbound.catalog.browse import PAGE_SIZE
+    _, made = seed(rb.url, cards(PAGE_SIZE * 2 + 1))
+    every = [made[(f'Synthetic Unit {n:02d}', f'{n:03d}/100')]['editions'][0] for n in range(1, PAGE_SIZE * 2 + 2)]
+    user = str(uuid4())
+    holds(rb.url, user, every[1::2])  # Units 02, 04, ... 48: PAGE_SIZE Editions
+    holds(rb.url, user, every[-2:])  # Unit 48 again, in two more Storage Leaves, and Unit 49
+    holds(rb.url, str(uuid4()), every[::2])  # another owner holds the rest
+    first, second = owned_by(rb, user), owned_by(rb, user, page=2)
+    assert (first['total'], first['pages'], len(first['editions']), len(second['editions'])) == (
+        PAGE_SIZE + 1, 2, PAGE_SIZE, 1)
+    listed = [e['id'] for page in (first, second) for e in page['editions']]
+    assert listed == sorted(set(every[1::2]) | {every[-1]}, key=every.index)
+    beyond = owned_by(rb, user, page=3)
+    assert (beyond['editions'], beyond['total'], beyond['pages']) == ([], PAGE_SIZE + 1, 2)
+
+
+def test_owned_never_counts_a_pokemon_holding_with_the_same_ids(fresh, entry, monkeypatch):  # noqa: F811
+    """One user id and one Edition id exist in both games' databases; only the Riftbound Holding counts here."""
+    pk_url = os.environ['DATABASE_URL']  # read before the Riftbound environment is set, as rb would replace it
+    monkeypatch.setenv('RIFTBOUND_DATABASE_URL', fresh[0])
+    monkeypatch.setenv('RIFTBOUND_INTERNAL_AUTH_SECRET', RB_SECRET)
+    with writer_off(fresh[0]):
+        _owned_never_counts_a_pokemon_holding(Client(entry.app, fresh[0]), pk_url)
+
+
+def _owned_never_counts_a_pokemon_holding(rb, pk_url):
+    _, made = seed(rb.url, [('Synthetic Dragon', '001/100', 'syn01', 'Synthetic Set 900', ('normal',))])
+    [edition] = made[('Synthetic Dragon', '001/100')]['editions']
+    user = str(uuid4())
+    with psycopg.connect(pk_url) as conn:
+        identity = conn.execute("INSERT INTO catalog_identity(identity_key,display_name) VALUES (%s,'Pikachu') RETURNING id",
+                                (str(uuid4()),)).fetchone()[0]
+        printing = conn.execute("INSERT INTO catalog_printing(source,source_id,identity_id) VALUES ('tcgdex',%s,%s) RETURNING id",
+                                (str(uuid4()), identity)).fetchone()[0]
+        conn.execute("INSERT INTO catalog_edition(id,printing_id,descriptor_key,descriptor) VALUES (%s,%s,'unspecified','{}')",
+                     (edition, printing))
+    holds(pk_url, user, [edition])
+    assert owned_by(rb, user)['total'] == 0
+    holds(rb.url, user, [edition])
+    assert [e['id'] for e in owned_by(rb, user)['editions']] == [edition]
 
 
 def test_unaccepted_and_retired_rows_are_invisible(rb):

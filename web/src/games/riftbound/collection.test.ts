@@ -207,7 +207,14 @@ describe("fixture Collection", () => {
       "#riftbound:search=001&page=2&edition=1&view=catalog"
     );
     expect(old).toEqual({
-      query: { search: "001", page: 2, set: "", domain: "", type: "" },
+      query: {
+        search: "001",
+        page: 2,
+        set: "",
+        domain: "",
+        type: "",
+        owned: false,
+      },
       edition: "1",
       home: false,
     });

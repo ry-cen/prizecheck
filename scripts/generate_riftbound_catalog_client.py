@@ -10,7 +10,7 @@ CLASS_DOC = """/** A failed Riftbound Catalog request. ``status`` is the HTTP st
 
 BODY = """
 export const RIFTBOUND_API_PREFIX = '/api/riftbound';
-export type RiftboundEditionQuery = { q?: string; set?: string; page?: number };
+export type RiftboundEditionQuery = { q?: string; set?: string; page?: number; owned?: boolean };
 
 %(error)s
 
@@ -25,12 +25,13 @@ export function getRiftboundCatalogSets(signal?: AbortSignal): Promise<CatalogSe
   return catalogRequest<CatalogSet[]>('/catalog/sets', signal);
 }
 
-/** One page of Riftbound Editions (24 per page). */
+/** One page of Riftbound Editions (24 per page); ``owned`` keeps only Editions the signed-in collector holds. */
 export function listRiftboundEditions(query: RiftboundEditionQuery, signal?: AbortSignal): Promise<CatalogEditionPage> {
   const params = new URLSearchParams();
   if (query.q) params.set('q', query.q);
   if (query.set) params.set('set', query.set);
   if (query.page) params.set('page', String(query.page));
+  if (query.owned) params.set('owned', 'true');
   const suffix = params.toString() ? '?' + params.toString() : '';
   return catalogRequest<CatalogEditionPage>(`/catalog/editions${suffix}`, signal);
 }
@@ -50,6 +51,8 @@ def render(openapi):
     assert openapi["info"]["title"] == "PrizeCheck Riftbound API"
     for path in ("/api/catalog/sets", "/api/catalog/editions", "/api/catalog/editions/{edition_id}"):
         assert path in openapi["paths"], path
+    queried = {p["name"] for p in openapi["paths"]["/api/catalog/editions"]["get"]["parameters"] if p["in"] == "query"}
+    assert queried == {"q", "set", "page", "owned"}, queried
     schemas = openapi["components"]["schemas"]
     body = BODY % {"error": gen.error_class('RiftboundCatalogError', doc=CLASS_DOC),
                    "f0": gen.failure_block('RiftboundCatalogError', 'RIFTBOUND_CATALOG_REQUEST_FAILED')}
