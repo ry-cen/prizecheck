@@ -3,8 +3,9 @@ schema: the reads, batch Add, Move and Inventory Removal with Inventory Undo, an
 
 The routes are core's, so their responses also carry the social fields Pokémon shows (lent and borrowed copies, Hidden
 and For-trade Locations). Riftbound has no Friends, Loans or Trades yet and those fields always read empty, so its types
-leave them out and no Riftbound screen can show them. Riftbound has no Decks yet either, so a Move here is never a Put
-away. The client covers exactly the inventory routes the Riftbound API serves: rendering fails when one is added or gone.
+leave them out and no Riftbound screen can show them. A Move here is never a Put away. The client covers exactly the
+inventory routes the Riftbound API serves: rendering fails when one is added or gone. The Deck routes have their own
+client (``generate_riftbound_decks_client.py``).
 """
 import client_generator as gen
 
@@ -157,7 +158,7 @@ def load_openapi():
 def render(openapi):
     assert openapi["info"]["title"] == "PrizeCheck Riftbound API"
     served = {path: set(operations) for path, operations in openapi["paths"].items()
-              if not path.startswith("/api/catalog/") and path != "/api/health"}
+              if not path.startswith(("/api/catalog/", "/api/decks")) and path != "/api/health"}
     assert served == ROUTES, served
     schemas = openapi["components"]["schemas"]
     for name, fields in SOCIAL.items():

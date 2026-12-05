@@ -1,6 +1,5 @@
 from uuid import UUID
 from pydantic import BaseModel
-from app.inventory_core import quantity as parse_quantity
 from app.db import connect
 from app.location_tree import owner_and_rows, error
 from app.borrowed_copies import physical, borrowed_at
@@ -15,13 +14,6 @@ class DeckContents(BaseModel):
     editions: list[DeckEditionQuantity]
     owner_revision: int
     catalog_revision: int
-
-
-def change_quantity(raw: str) -> int:
-    """A batch change's new line total: 0 removes the line; anything else is an ordinary quantity (``parse_quantity``)."""
-    if raw and raw.isascii() and raw.isdecimal() and len(raw) <= 19 and int(raw) == 0:
-        return 0
-    return parse_quantity(raw)
 
 
 def capture_deck_contents(deck_id: UUID, user_id: str, timeout_ms: int | None = None) -> DeckContents:

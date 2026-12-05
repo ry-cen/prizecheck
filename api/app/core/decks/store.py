@@ -1,8 +1,10 @@
 import json
-from collections.abc import Mapping
-from uuid import UUID
+from collections.abc import Callable, Mapping
+from uuid import UUID, uuid4
 from pydantic import BaseModel, Field
-from app.location_tree import EditLocation, error
+from app.core.game_runtime import RootUnsorted
+from app.inventory_core import quantity as parse_quantity
+from app.location_tree import EditLocation, check_name, cleaned_name, error, owner_and_rows, replay, store_result
 from app.borrowed_copies import borrowed_at, physical
 from app.copy_allocation import held_for_line
 from app.core.decks.ownership import held_in
@@ -146,3 +148,67 @@ def read_deck_list(conn, user_id: str, deck_id: UUID, *, display, line) -> tuple
 
 def advance_deck_list_revision(conn, user_id: str, deck_id: UUID) -> None:
     conn.execute('UPDATE deck_list SET revision=revision+1 WHERE owner_id=%s AND deck_id=%s', (user_id, deck_id))
+
+
+def new_deck(command: CreateDeck, user_id: str, *, connect, root_unsorted: RootUnsorted) -> dict:
+    """``POST /api/decks`` for every game: an empty Deck at the root, named as a root Location must be, with one owner
+    revision. Idempotent. The database gives the Deck its Deck List (migration 029)."""
+    name = cleaned_name(command.name)
+    with connect() as conn, conn.transaction():
+        _, rows = owner_and_rows(conn, user_id, root_unsorted)
+        digest, previous = replay(conn, user_id, command.idempotency_key,
+                                 {'action': 'create_deck', **command.model_dump(mode='json')})
+        if previous:
+            return previous
+        check_name(name, None, rows)
+        row = conn.execute("""INSERT INTO location(id,owner_id,name,kind)
+          VALUES (%s,%s,%s,'deck') RETURNING id,name,kind,parent_id,version""",
+          (uuid4(), user_id, name)).fetchone()
+        rows[row['id']] = row
+        return store_result(conn, user_id, command.idempotency_key, digest, row, rows)
+
+
+def change_quantity(raw: str) -> int:
+    """A batch change's new line total: 0 removes the line; anything else is an ordinary quantity (``parse_quantity``)."""
+    if raw and raw.isascii() and raw.isdecimal() and len(raw) <= 19 and int(raw) == 0:
+        return 0
+    return parse_quantity(raw)
+
+
+def apply_deck_list_changes(deck_id: UUID, command: ChangeDeckList, user_id: str, *, connect,
+                            root_unsorted: RootUnsorted, replayed: Callable[..., dict], answer: Callable[..., dict]) -> dict:
+    """``POST /api/decks/{id}/deck-list/changes`` for every game: set several lines in one transaction, all or none, with
+    one Deck List revision. Only a new line needs an available Edition. The game shapes the answer: ``answer(conn,
+    user_id, deck_id, key, digest)`` advances the revision and keeps the response for replay, and ``replayed(conn,
+    stored)`` returns a kept response. No Holding, inventory revision or inventory Undo record changes."""
+    if not command.changes:
+        error(422, 'NO_CHANGES')
+    totals: dict[UUID, int] = {}
+    for change in command.changes:
+        if change.edition_id in totals:
+            error(422, 'DUPLICATE_EDITION')
+        totals[change.edition_id] = change_quantity(change.quantity)
+    # The order of the changes doesn't matter, so the stored request is sorted: the same batch in another order replays.
+    payload = {'action': 'change_deck_list', 'deck_id': str(deck_id), 'revision': command.revision,
+               'changes': sorted([str(edition), str(quantity)] for edition, quantity in totals.items())}
+    with connect() as conn, conn.transaction():
+        _, rows = owner_and_rows(conn, user_id, root_unsorted)
+        digest, previous = replay(conn, user_id, command.idempotency_key, payload)
+        if previous:
+            return replayed(conn, previous)
+        require_deck(rows, deck_id)
+        check_revision(conn, user_id, deck_id, command.revision)
+        listed = {row['edition_id'] for row in conn.execute(
+            'SELECT edition_id FROM deck_list_line WHERE owner_id=%s AND deck_id=%s AND edition_id=ANY(%s)',
+            (user_id, deck_id, list(totals)))}
+        new = [edition for edition, quantity in totals.items() if quantity and edition not in listed]
+        if new:
+            state = conn.execute('SELECT active_generation FROM catalog_state WHERE singleton FOR SHARE').fetchone()
+            available = conn.execute("""SELECT count(*) AS n FROM catalog_generation_edition ge
+              JOIN catalog_generation_printing gp ON gp.generation_id=ge.generation_id AND gp.printing_id=ge.printing_id
+              WHERE ge.generation_id=%s AND ge.edition_id=ANY(%s) AND ge.active AND NOT gp.tombstoned""",
+                                     (state['active_generation'], new)).fetchone()['n']
+            if available != len(new):
+                error(422, 'EDITION_UNAVAILABLE')
+        write_deck_list(conn, user_id, deck_id, totals)
+        return answer(conn, user_id, deck_id, command.idempotency_key, digest)

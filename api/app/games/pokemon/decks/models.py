@@ -2,6 +2,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 from app.location_tree import TreeNode
 from app.settings import WantListCounting
+from app.core.decks.index import DeckIndexRow
 from app.core.decks.store import DeckListLineBase
 from app.core.decks.ownership import SurplusHoldingBase, LineOwnership, CompetitionWarning
 from app.core.decks.loans import DeckLoanLine
@@ -18,7 +19,7 @@ class DeckIndexCover(BaseModel):
     image_url: str | None     # The small artwork (read_line_display), or None.
 
 
-class DeckIndexEntry(TreeNode):
+class DeckIndexEntry(DeckIndexRow):
     """One Deck on the Decks index (app redesign #181): its place in the Location tree plus what its row shows.
 
     ``deck_list_total`` is the copies on its Deck List, ``in_deck`` how many of those this Deck holds (per line, the
@@ -26,8 +27,6 @@ class DeckIndexEntry(TreeNode):
     Format and the cost to complete come from the Deck's own format-checks and cost reads, which the page asks for row
     by row, so this read never evaluates a Deck or prices anything while it holds the owner lock. The cover comes from the Deck's
     cover pick and Deck List lines plus catalog display data, so the read still never evaluates or prices."""
-    deck_list_total: str
-    in_deck: str
     target_format: TargetFormat
     cover: DeckIndexCover | None
 

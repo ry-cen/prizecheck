@@ -1,7 +1,8 @@
 """The core routes behind each capability a game's runtime declares, so an app mounts exactly what it declares."""
 from fastapi import APIRouter
 
-from app import location_tree
+from app import deck_deletion, location_tree
+from app.core.decks import routes as decks
 from app.core.game_runtime import Capability, GameRuntime
 from app.core.inventory import collection_routes, holdings, moves
 from app.core.routing import only
@@ -26,6 +27,9 @@ ROUTES: dict[Capability, APIRouter] = {
              'list_undo', 'dismiss_undo', 'undo_inventory')),
     # Not Hidden or For trade: those need Friends and Trading.
     Capability.LOCATION_COMMANDS: only(location_tree.router, 'create_location', 'edit_location', 'delete_location'),
+    # Create, rename or move, index, detail, batch Deck List change and delete to Unsorted. No Format, legality, cover,
+    # cost, publication or export route.
+    Capability.DECKS: joined(decks.router, only(deck_deletion.router, 'delete_deck')),
 }
 
 

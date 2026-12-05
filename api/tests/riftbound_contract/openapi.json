@@ -189,6 +189,35 @@
     "title": "CatalogSet",
     "type": "object"
    },
+   "ChangeDeckList": {
+    "properties": {
+     "changes": {
+      "items": {
+       "$ref": "#/components/schemas/DeckListChange"
+      },
+      "maxItems": 200,
+      "title": "Changes",
+      "type": "array"
+     },
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "revision": {
+      "minimum": 1.0,
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "revision",
+     "idempotency_key",
+     "changes"
+    ],
+    "title": "ChangeDeckList",
+    "type": "object"
+   },
    "CollectionHoldingPage": {
     "properties": {
      "catalog_revision": {
@@ -447,6 +476,25 @@
     "title": "CommitMove",
     "type": "object"
    },
+   "CreateDeck": {
+    "properties": {
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "idempotency_key"
+    ],
+    "title": "CreateDeck",
+    "type": "object"
+   },
    "CreateLocation": {
     "properties": {
      "conversion": {
@@ -499,6 +547,334 @@
      "idempotency_key"
     ],
     "title": "CreateLocation",
+    "type": "object"
+   },
+   "DeckIndexPage": {
+    "properties": {
+     "decks": {
+      "items": {
+       "$ref": "#/components/schemas/DeckIndexRow"
+      },
+      "title": "Decks",
+      "type": "array"
+     },
+     "next_cursor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Cursor"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "decks",
+     "owner_revision",
+     "next_cursor"
+    ],
+    "title": "DeckIndexPage",
+    "type": "object"
+   },
+   "DeckIndexRow": {
+    "description": "One Deck on the Decks index: its place in the Location tree, the copies on its Deck List (``deck_list_total``)\nand how many of those it holds (``in_deck``: per line, the lesser of the line and the Deck's copies).",
+    "properties": {
+     "deck_list_total": {
+      "title": "Deck List Total",
+      "type": "string"
+     },
+     "depth": {
+      "title": "Depth",
+      "type": "integer"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "in_deck": {
+      "title": "In Deck",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "kind",
+     "parent_id",
+     "version",
+     "depth",
+     "deck_list_total",
+     "in_deck"
+    ],
+    "title": "DeckIndexRow",
+    "type": "object"
+   },
+   "DeckListChange": {
+    "properties": {
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "quantity"
+    ],
+    "title": "DeckListChange",
+    "type": "object"
+   },
+   "DeckListChangeResult": {
+    "description": "The Deck List and its ownership as the change left them. A replay returns them as computed then.",
+    "properties": {
+     "deck_id": {
+      "format": "uuid",
+      "title": "Deck Id",
+      "type": "string"
+     },
+     "deck_list": {
+      "$ref": "#/components/schemas/DeckListView"
+     },
+     "ownership": {
+      "items": {
+       "$ref": "#/components/schemas/LineOwnership"
+      },
+      "title": "Ownership",
+      "type": "array"
+     }
+    },
+    "required": [
+     "deck_id",
+     "deck_list",
+     "ownership"
+    ],
+    "title": "DeckListChangeResult",
+    "type": "object"
+   },
+   "DeckListLineView": {
+    "description": "A Deck List line with its card's display fields, as a Holding of the Edition shows them.",
+    "properties": {
+     "collector_number": {
+      "title": "Collector Number",
+      "type": "string"
+     },
+     "descriptor": {
+      "additionalProperties": true,
+      "title": "Descriptor",
+      "type": "object"
+     },
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "image_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Url"
+     },
+     "in_deck": {
+      "title": "In Deck",
+      "type": "string"
+     },
+     "printing_id": {
+      "format": "uuid",
+      "title": "Printing Id",
+      "type": "string"
+     },
+     "printing_name": {
+      "title": "Printing Name",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     },
+     "set_code": {
+      "title": "Set Code",
+      "type": "string"
+     },
+     "set_id": {
+      "title": "Set Id",
+      "type": "string"
+     },
+     "set_name": {
+      "title": "Set Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "quantity",
+     "in_deck",
+     "printing_id",
+     "printing_name",
+     "set_id",
+     "set_name",
+     "set_code",
+     "collector_number",
+     "descriptor",
+     "image_url"
+    ],
+    "title": "DeckListLineView",
+    "type": "object"
+   },
+   "DeckListView": {
+    "properties": {
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/DeckListLineView"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "revision",
+     "lines"
+    ],
+    "title": "DeckListView",
+    "type": "object"
+   },
+   "DeckView": {
+    "properties": {
+     "deck": {
+      "$ref": "#/components/schemas/TreeNode"
+     },
+     "deck_list": {
+      "$ref": "#/components/schemas/DeckListView"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     },
+     "ownership": {
+      "items": {
+       "$ref": "#/components/schemas/LineOwnership"
+      },
+      "title": "Ownership",
+      "type": "array"
+     }
+    },
+    "required": [
+     "deck",
+     "owner_revision",
+     "deck_list",
+     "ownership"
+    ],
+    "title": "DeckView",
+    "type": "object"
+   },
+   "DeleteDeck": {
+    "properties": {
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "version": {
+      "minimum": 1.0,
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "version",
+     "idempotency_key"
+    ],
+    "title": "DeleteDeck",
+    "type": "object"
+   },
+   "DeleteDeckResult": {
+    "properties": {
+     "copy_count": {
+      "title": "Copy Count",
+      "type": "string"
+     },
+     "deleted_id": {
+      "format": "uuid",
+      "title": "Deleted Id",
+      "type": "string"
+     },
+     "edition_count": {
+      "title": "Edition Count",
+      "type": "integer"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     },
+     "unsorted_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unsorted Id"
+     }
+    },
+    "required": [
+     "deleted_id",
+     "unsorted_id",
+     "edition_count",
+     "copy_count",
+     "owner_revision"
+    ],
+    "title": "DeleteDeckResult",
     "type": "object"
    },
    "DeleteLocation": {
@@ -559,6 +935,73 @@
      "holdings"
     ],
     "title": "Distribution",
+    "type": "object"
+   },
+   "EditDeck": {
+    "description": "Rename a Deck, move it to another parent, or both. The fields and rules are the Location edit's.",
+    "properties": {
+     "conversion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversion"
+     },
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
+     },
+     "parent_version": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Version"
+     },
+     "version": {
+      "minimum": 1.0,
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version",
+     "idempotency_key"
+    ],
+    "title": "EditDeck",
     "type": "object"
    },
    "EditLocation": {
@@ -625,6 +1068,35 @@
      "idempotency_key"
     ],
     "title": "EditLocation",
+    "type": "object"
+   },
+   "ElsewhereLocation": {
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "location_id": {
+      "format": "uuid",
+      "title": "Location Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     }
+    },
+    "required": [
+     "location_id",
+     "name",
+     "kind",
+     "quantity"
+    ],
+    "title": "ElsewhereLocation",
     "type": "object"
    },
    "HTTPValidationError": {
@@ -735,6 +1207,53 @@
      "location_name"
     ],
     "title": "HoldingView",
+    "type": "object"
+   },
+   "LineOwnership": {
+    "properties": {
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "elsewhere": {
+      "title": "Elsewhere",
+      "type": "string"
+     },
+     "in_deck": {
+      "title": "In Deck",
+      "type": "string"
+     },
+     "lent": {
+      "title": "Lent",
+      "type": "string"
+     },
+     "locations": {
+      "items": {
+       "$ref": "#/components/schemas/ElsewhereLocation"
+      },
+      "title": "Locations",
+      "type": "array"
+     },
+     "not_owned": {
+      "title": "Not Owned",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "quantity",
+     "in_deck",
+     "elsewhere",
+     "lent",
+     "not_owned",
+     "locations"
+    ],
+    "title": "LineOwnership",
     "type": "object"
    },
    "LocationCommandResult": {
@@ -1850,6 +2369,583 @@
     "summary": "Collection Sets",
     "tags": [
      "collection"
+    ]
+   }
+  },
+  "/api/decks": {
+   "get": {
+    "operationId": "deck_index_api_decks_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeckIndexPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Deck Index",
+    "tags": [
+     "decks"
+    ]
+   },
+   "post": {
+    "operationId": "create_deck_api_decks_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateDeck"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LocationCommandResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Deck",
+    "tags": [
+     "decks"
+    ]
+   }
+  },
+  "/api/decks/{deck_id}": {
+   "delete": {
+    "operationId": "delete_deck_api_decks__deck_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "deck_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Deck Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteDeck"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeleteDeckResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Deck",
+    "tags": [
+     "decks"
+    ]
+   },
+   "get": {
+    "operationId": "deck_detail_api_decks__deck_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "deck_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Deck Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeckView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Deck Detail",
+    "tags": [
+     "decks"
+    ]
+   },
+   "patch": {
+    "operationId": "edit_deck_api_decks__deck_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "deck_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Deck Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EditDeck"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LocationCommandResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Edit Deck",
+    "tags": [
+     "decks"
+    ]
+   }
+  },
+  "/api/decks/{deck_id}/deck-list/changes": {
+   "post": {
+    "description": "Set several Deck List lines at once: each change is one line's new total, and 0 removes it. All apply in one\ntransaction or none does, and the revision advances once. A revision the list has moved past answers 409\nSTALE_DECK_LIST; a new line whose Edition is not in the active catalog answers 422 EDITION_UNAVAILABLE.",
+    "operationId": "change_deck_list_api_decks__deck_id__deck_list_changes_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "deck_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Deck Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeDeckList"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeckListChangeResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Change Deck List",
+    "tags": [
+     "decks"
     ]
    }
   },
