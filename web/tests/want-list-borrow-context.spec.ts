@@ -18,6 +18,7 @@ import {
   setLine,
   unsorted,
 } from "./support/loans";
+import { layerEntryGone } from "./support/layers";
 import { signInAsOwner } from "./support/sign-in";
 
 // Borrow context on the Want List (Opus m4 F-M1; owner: warn and allow). All Decks shows each Deck's pending requests
@@ -329,6 +330,7 @@ test.describe("desktop", () => {
     let draft = await review(page);
     await expect(draft.getByLabel("For Deck")).toHaveValue(a.id);
     await draft.getByRole("button", { name: "Discard" }).click();
+    await layerEntryGone(page);
     await page.reload();
     await friendsView(page);
     await askCard(page, "Iono");
@@ -360,6 +362,7 @@ test.describe("desktop", () => {
     // A manual choice of a Deck stays when a card that would otherwise make it No Deck joins, and after a reload.
     await draft.getByLabel("For Deck").selectOption(b.id);
     await draft.getByRole("button", { name: "Keep draft" }).click();
+    await layerEntryGone(page);
     await askCard(page, "Iono");
     await page.reload();
     draft = await review(page);

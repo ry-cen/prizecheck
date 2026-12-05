@@ -11,6 +11,7 @@ import {
   setLine,
   unsorted,
 } from "./support/loans";
+import { layerEntryGone } from "./support/layers";
 import { signInAsOwner } from "./support/sign-in";
 
 // Asking from a Deck's page makes a new draft For that Deck (borrow-draft-deck.spec.ts), and a sent request shows
@@ -47,7 +48,7 @@ async function openScoped(page: Page, deck: string) {
   await pending;
 }
 
-/** Sends the open draft as it is, and waits for the pending read the send asks for. */
+/** Sends the open draft as it is, and waits for the pending read the send asks for and the composer's history entry. */
 async function send(page: Page) {
   const reread = page.waitForResponse((response) => isPending(response.url()));
   await composer(page)
@@ -55,6 +56,14 @@ async function send(page: Page) {
     .click();
   await expect(composer(page)).toBeHidden();
   await reread;
+  await layerEntryGone(page);
+}
+
+/** Closes the composer, keeping the draft, and waits for its history entry to come down. */
+async function keep(page: Page) {
+  await composer(page).getByRole("button", { name: "Keep draft" }).click();
+  await expect(composer(page)).toBeHidden();
+  await layerEntryGone(page);
 }
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -119,7 +128,7 @@ test("a draft built on two Decks' pages has no one Deck until the collector choo
   await chip(page, lugiaName, "Iono").click();
   let draft = await review(page);
   await expect(draft.getByLabel("For Deck")).toHaveValue(lugia);
-  await draft.getByRole("button", { name: "Keep draft" }).click();
+  await keep(page);
   await openScoped(page, charizard);
   await chip(page, charizardName, "Boss's Orders").click();
   draft = await review(page);
@@ -154,8 +163,7 @@ test("a draft whose Deck the collector chose keeps it, so its request shows ther
   await expect(draft.getByLabel("For Deck")).toHaveValue(lugia);
   // Owner decision (2026-11-13): the collector confirms Lugia, and that pick is kept as cards join.
   await draft.getByLabel("For Deck").selectOption(lugia);
-  await draft.getByRole("button", { name: "Keep draft" }).click();
-  await expect(composer(page)).toBeHidden();
+  await keep(page);
 
   // Charizard's Want List adds Boss's Orders to the same draft; it stays For Lugia, and is sent as it is.
   await openScoped(page, charizard);
