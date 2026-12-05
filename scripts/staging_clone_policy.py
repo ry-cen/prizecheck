@@ -946,6 +946,27 @@ POLICY: dict[str, Table] = {
         'result_quantity': Col('bigint'),
         'result_version': Col('bigint'),
     }),
+    'native_credential': Table('empty', {
+        'token_hash': Col('text'),
+        'user_id': Col('text'),
+        'scope': Col('text'),
+        'created_at': Col('timestamp with time zone'),
+        'expires_at': Col('timestamp with time zone'),
+        'revoked_at': Col('timestamp with time zone'),
+    }),
+    'native_grant': Table('empty', {
+        'code_hash': Col('text'),
+        'user_id': Col('text'),
+        'challenge': Col('text'),
+        'expires_at': Col('timestamp with time zone'),
+        'created_at': Col('timestamp with time zone'),
+    }),
+    'native_rate_event': Table('empty', {
+        'id': Col('bigint'),
+        'kind': Col('text'),
+        'ip_key': Col('text'),
+        'created_at': Col('timestamp with time zone'),
+    }),
     'operations_alert': Table('empty', {
         'id': Col('uuid'),
         'kind': Col('text'),

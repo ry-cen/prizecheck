@@ -83,8 +83,8 @@ class PolicyTests(unittest.TestCase):
         expected = set(created_tables()) | {'schema_migration'}
         self.assertEqual(expected, set(policy.POLICY))
         counts = Counter(entry.action for entry in policy.POLICY.values())
-        self.assertEqual({'change': 30, 'copy': 55, 'empty': 44, 'rebuild': 1}, dict(counts))
-        self.assertEqual(130, len(policy.POLICY))
+        self.assertEqual({'change': 30, 'copy': 55, 'empty': 47, 'rebuild': 1}, dict(counts))
+        self.assertEqual(133, len(policy.POLICY))
         self.assertEqual('rebuild', policy.POLICY['schema_migration'].action)
 
     def test_every_column_has_a_decision(self):
