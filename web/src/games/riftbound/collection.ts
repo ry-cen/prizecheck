@@ -157,6 +157,8 @@ export type WriteResult = { ownerRevision: number };
 /** A confirmed Add, Move or Removal, with its Undo record while Undo can reach it. */
 export type SelectionResult = WriteResult & { undo?: UndoRecord };
 export type AddResult = SelectionResult;
+/** Copies of one Edition to add. */
+export type AddItem = { editionId: string; quantity: Quantity };
 export type LocationNode = TreeNode & { copyCount: Quantity };
 export type CreateLocationInput = {
   name: string;
@@ -191,8 +193,9 @@ export interface CollectionWriter {
     options: WriteOptions
   ): Promise<WriteResult & { deletedId: string }>;
   readonly owner: string;
+  /** Adds copies of up to 200 Editions to one Location, all or none, as one change with one Undo record. */
   add(
-    input: { editionId: string; locationId: string; quantity: Quantity },
+    input: { locationId: string; items: AddItem[] },
     options: WriteOptions
   ): Promise<AddResult>;
   move(
@@ -232,6 +235,13 @@ const COLLECTION_ERROR_CODES = [
   "UNDO_NOT_FOUND",
   "UNDO_INCOMPATIBLE",
   "IDEMPOTENCY_KEY_REUSED",
+  // A batch add's own refusals: nothing was added.
+  "EDITION_UNAVAILABLE",
+  "QUANTITY_OVERFLOW",
+  "DUPLICATE_ADD_ITEM",
+  "INVALID_QUANTITY",
+  // The add under this key may have happened, and the API can no longer say.
+  "REPLAY_OUTCOME_UNAVAILABLE",
 ] as const;
 export type CollectionErrorCode = (typeof COLLECTION_ERROR_CODES)[number];
 export const isCollectionErrorCode = (
@@ -239,7 +249,11 @@ export const isCollectionErrorCode = (
 ): code is CollectionErrorCode =>
   (COLLECTION_ERROR_CODES as readonly string[]).includes(code);
 export class CollectionError extends Error {
-  constructor(readonly code: CollectionErrorCode) {
+  constructor(
+    readonly code: CollectionErrorCode,
+    /** The Edition a refused add names, when it names one. */
+    readonly editionId: string | null = null
+  ) {
     super(code);
   }
 }

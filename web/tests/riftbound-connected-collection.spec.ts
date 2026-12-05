@@ -679,6 +679,232 @@ for (const width of [1280, 390]) {
       });
     });
 
+    test(`queues Editions from the Catalog, adds them in one batch with one Undo, and keeps an unfinished queue through a reload at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      const userId = await page.evaluate(
+        async () =>
+          ((await (await fetch("/auth/session")).json()) as { userId: string })
+            .userId
+      );
+      // The same collector's Pokémon Add queue, kept in this tab beside Riftbound's.
+      const pokemonKey = `prizecheck:add-queue:${userId}:page`;
+      const pokemonDraft = JSON.stringify({
+        items: [{ editionId: "e-1", printingId: "p-1", quantity: 2 }],
+        target: null,
+        uncertain: false,
+      });
+      await page.evaluate(
+        ([key, value]) => sessionStorage.setItem(key, value),
+        [pokemonKey, pokemonDraft]
+      );
+      const before = await storage(page);
+      const riftboundKey = `prizecheck:riftbound:add-queue:${userId}:page`;
+      // Any request outside Riftbound's API (Pokémon's Catalog or Locations) is recorded and refused.
+      const elsewhere: string[] = [];
+      await page.route(
+        (url) =>
+          url.pathname.startsWith("/api/") &&
+          !url.pathname.startsWith("/api/riftbound/"),
+        (route) => {
+          elsewhere.push(new URL(route.request().url()).pathname);
+          return route.abort();
+        }
+      );
+      const batches: unknown[] = [];
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/api/riftbound/holdings/batch")
+          batches.push(request.postDataJSON());
+      });
+      page.on("dialog", (dialog) => void dialog.accept());
+
+      await open(page, COLLECTION);
+      await createLocation(page, "Binder");
+      const [binder] = await stack.query(
+        "SELECT id::text AS id FROM location WHERE owner_id = $1 AND name = 'Binder'",
+        [owner]
+      );
+      await navigation(page)
+        .getByRole("button", { name: "Catalog", exact: true })
+        .click();
+      await page
+        .getByRole("radiogroup", { name: "Catalog mode" })
+        .getByRole("radio", { name: "Add to a Location" })
+        .click();
+      const bar = page.getByRole("region", { name: "Add to a Location" });
+      const picker = bar.getByRole("combobox", { name: "Location to add to" });
+      await expect(picker.locator("option:checked")).toHaveText("Unsorted");
+      await expect(bar).toContainText(
+        "Use + on cards, then add them together."
+      );
+      await picker.selectOption({ label: "Binder" });
+      const catalog = page.getByRole("region", { name: "Catalog results" });
+      const sprite = "Alpha Sprite OGN P-7 Normal";
+      const knight = "Synthetic Knight 002/100 Unspecified Variant";
+      await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
+      await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
+      await catalog.getByRole("button", { name: `One more ${knight}` }).click();
+      await expect(
+        catalog.getByRole("button", { name: `${SPRITE}, 2 to add` })
+      ).toBeVisible();
+      const queued = bar.getByRole("list", { name: "Cards to add" });
+      await expect(queued.getByRole("listitem")).toHaveText([
+        `2× ${sprite}`,
+        `1× ${knight}`,
+      ]);
+
+      // Riftbound's queue adds exactly one session key, under its own game; nothing else in storage changes.
+      const mid = await storage(page);
+      expect(mid.local).toEqual(before.local);
+      expect({ ...mid.session, [riftboundKey]: undefined }).toEqual({
+        ...before.session,
+        [riftboundKey]: undefined,
+      });
+      expect(JSON.parse(mid.session[riftboundKey])).toEqual({
+        items: [
+          {
+            editionId: expect.any(String),
+            printingId: expect.any(String),
+            quantity: 2,
+          },
+          {
+            editionId: expect.any(String),
+            printingId: expect.any(String),
+            quantity: 1,
+          },
+        ],
+        target: binder.id,
+        uncertain: false,
+        unresolved: false,
+        pending: null,
+      });
+
+      // Opened again without its address, the entry opens Add to a Location with the queue and its Location.
+      await open(page);
+      await expect(
+        page
+          .getByRole("radiogroup", { name: "Catalog mode" })
+          .getByRole("radio", { name: "Add to a Location" })
+      ).toHaveAttribute("aria-checked", "true");
+      await expect(queued.getByRole("listitem")).toHaveText([
+        `2× ${sprite}`,
+        `1× ${knight}`,
+      ]);
+      await expect(picker.locator("option:checked")).toHaveText("Binder");
+      expect(elsewhere).toEqual([]);
+      expect((await storage(page)).session[pokemonKey]).toBe(pokemonDraft);
+
+      await bar
+        .getByRole("button", { name: "Add 3 cards", exact: true })
+        .click();
+      await expect(notifications(page)).toContainText(
+        "Added 3 cards to Binder."
+      );
+      expect((await held()).sort()).toEqual(["Binder: 1", "Binder: 2"]);
+      expect(batches).toHaveLength(1);
+      expect(batches[0]).toMatchObject({
+        location_id: binder.id,
+        items: [
+          { edition_id: expect.any(String), quantity: "2" },
+          { edition_id: expect.any(String), quantity: "1" },
+        ],
+      });
+      await expect(bar).toContainText(
+        "Use + on cards, then add them together."
+      );
+      await notifications(page)
+        .getByRole("button", { name: "Undo", exact: true })
+        .click();
+      await expect(notifications(page)).toContainText("Undone");
+      await expect.poll(held).toEqual([]);
+
+      // An emptied queue leaves no key behind; the Pokémon draft and the sentinels are exactly as they were.
+      expect(elsewhere).toEqual([]);
+      await page.goto(`${stack.origin}/auth/session`);
+      expect(await storage(page)).toEqual(before);
+    });
+
+    test(`a batch whose answer was lost is restored by a reload with its Location, and Add again adds it once at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      const elsewhere: string[] = [];
+      await page.route(
+        (url) =>
+          url.pathname.startsWith("/api/") &&
+          !url.pathname.startsWith("/api/riftbound/"),
+        (route) => {
+          elsewhere.push(new URL(route.request().url()).pathname);
+          return route.abort();
+        }
+      );
+      const batches: { idempotency_key: string }[] = [];
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/api/riftbound/holdings/batch")
+          batches.push(request.postDataJSON());
+      });
+      page.on("dialog", (dialog) => void dialog.accept());
+
+      await open(page, COLLECTION);
+      await createLocation(page, "Binder");
+      await navigation(page)
+        .getByRole("button", { name: "Catalog", exact: true })
+        .click();
+      await page
+        .getByRole("radiogroup", { name: "Catalog mode" })
+        .getByRole("radio", { name: "Add to a Location" })
+        .click();
+      const bar = page.getByRole("region", { name: "Add to a Location" });
+      const picker = bar.getByRole("combobox", { name: "Location to add to" });
+      await picker.selectOption({ label: "Binder" });
+      const catalog = page.getByRole("region", { name: "Catalog results" });
+      const sprite = "Alpha Sprite OGN P-7 Normal";
+      const knight = "Synthetic Knight 002/100 Unspecified Variant";
+      await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
+      await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
+      await catalog.getByRole("button", { name: `One more ${knight}` }).click();
+
+      // The batch reaches the API and applies, but its answer is lost on the way back.
+      const batch = "**/api/riftbound/holdings/batch";
+      await page.route(batch, async (route) => {
+        await route.fetch();
+        await route.abort("failed");
+      });
+      await bar
+        .getByRole("button", { name: "Add 3 cards", exact: true })
+        .click();
+      const retry =
+        "Adding may have completed. Press Add again to check safely.";
+      await expect(bar).toContainText(retry);
+      expect((await held()).sort()).toEqual(["Binder: 1", "Binder: 2"]);
+      await page.unroute(batch);
+
+      // A reload restores the unresolved batch: its cards, its Location and the safe retry.
+      await open(page);
+      const queued = bar.getByRole("list", { name: "Cards to add" });
+      await expect(queued.getByRole("listitem")).toHaveText([
+        `2× ${sprite}`,
+        `1× ${knight}`,
+      ]);
+      await expect(picker.locator("option:checked")).toHaveText("Binder");
+      await expect(bar).toContainText(retry);
+
+      await bar
+        .getByRole("button", { name: "Add 3 cards", exact: true })
+        .click();
+      await expect(notifications(page)).toContainText(
+        "Added 3 cards to Binder."
+      );
+      await expect(bar).toContainText(
+        "Use + on cards, then add them together."
+      );
+      expect(batches).toHaveLength(2);
+      expect(batches[1].idempotency_key).toBe(batches[0].idempotency_key);
+      expect((await held()).sort()).toEqual(["Binder: 1", "Binder: 2"]);
+      expect(elsewhere).toEqual([]);
+    });
+
     test(`two owners see only their own Collection and Locations at ${width}`, async ({
       page,
     }) => {

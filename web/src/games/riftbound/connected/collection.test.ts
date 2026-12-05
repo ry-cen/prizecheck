@@ -456,6 +456,51 @@ describe("connected Collection writes", () => {
     });
   });
 
+  it("sends a batch Add's Editions in one request, and names the Edition a refused add names", async () => {
+    let reply: Reply = {
+      status: 422,
+      body: { detail: { code: "EDITION_UNAVAILABLE", edition_id: "e2" } },
+    };
+    route = () => reply;
+    const writer = connectedCollectionWriter("owner-a");
+    const key = crypto.randomUUID();
+    const input = {
+      locationId: BINDER,
+      items: [
+        { editionId: "e1", quantity: quantity(2) },
+        { editionId: "e2", quantity: quantity(999) },
+      ],
+    };
+    const refused = await writer.add(input, options(key)).catch((e) => e);
+    expect(refused).toBeInstanceOf(CollectionError);
+    expect(refused).toMatchObject({
+      code: "EDITION_UNAVAILABLE",
+      editionId: "e2",
+    });
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        path: "/api/riftbound/holdings/batch",
+        body: {
+          location_id: BINDER,
+          idempotency_key: key,
+          items: [
+            { edition_id: "e1", quantity: "2" },
+            { edition_id: "e2", quantity: "999" },
+          ],
+        },
+      },
+    ]);
+    reply = {
+      status: 409,
+      body: { detail: { code: "REPLAY_OUTCOME_UNAVAILABLE" } },
+    };
+    await expect(writer.add(input, options(key))).rejects.toMatchObject({
+      code: "REPLAY_OUTCOME_UNAVAILABLE",
+      editionId: null,
+    });
+  });
+
   it("adds through the batch Add with its Undo, and sends Location commands as the API reads them", async () => {
     route = ({ method, path }) => {
       if (path.endsWith("/holdings/batch"))
@@ -510,7 +555,10 @@ describe("connected Collection writes", () => {
     const writer = connectedCollectionWriter("owner-a");
     const key = crypto.randomUUID();
     const added = await writer.add(
-      { editionId: "e1", locationId: UNSORTED, quantity: quantity(3) },
+      {
+        locationId: UNSORTED,
+        items: [{ editionId: "e1", quantity: quantity(3) }],
+      },
       options(key)
     );
     expect(added).toEqual({

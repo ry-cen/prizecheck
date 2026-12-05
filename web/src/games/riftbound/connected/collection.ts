@@ -209,7 +209,7 @@ async function command<T>(run: () => Promise<T>): Promise<T> {
       error instanceof RiftboundInventoryError &&
       isCollectionErrorCode(error.code)
     )
-      throw new CollectionError(error.code);
+      throw new CollectionError(error.code, error.detail.edition_id ?? null);
     throw error;
   }
 }
@@ -299,7 +299,10 @@ export function connectedCollectionWriter(owner: string): CollectionWriter {
         const added = await batchAddRiftboundHoldings({
           location_id: input.locationId,
           idempotency_key: idempotencyKey,
-          items: [{ edition_id: input.editionId, quantity: input.quantity }],
+          items: input.items.map((item) => ({
+            edition_id: item.editionId,
+            quantity: item.quantity,
+          })),
         });
         return {
           ownerRevision: added.owner_revision,
