@@ -405,7 +405,7 @@ From [Prototype Catalog search in the shell](wayfinder/resolutions/decide-catalo
   - one SearchField. A query that starts with a known set id followed by a number is a set and collector number search; anything else is a name search;
   - a hint names the mode.
 - **Filters** sit in one row under the search box: format and type chips in a scrolling row that fades at its edge, a set picker styled as a chip, and an Owned only chip.
-- **Pinned controls** (#773): the search box and the filter row (with Add mode's bar above them) stay pinned under the app header, or at the top of Add cards' dialog, while the gallery scrolls under them; the hint scrolls with the page.
+- **Pinned controls** (#773): the search box and the filter row (with Add mode's bar above them) stay pinned under the app header, or at the top of Add cards' dialog, while the gallery scrolls under them; the hint scrolls with the page. The app header's menus open over them. On a phone in Add mode only the bar stays pinned, and a phone shorter than Collection's pinning height (a phone on its side) pins none of them.
 - **Status line:** "N Printings", plus today's "changed, refreshed" and "unavailable until the first import" handling.
 - **CardPopup (Browse):**
   - ‹ N / M › beside ✕, with ← → stepping;

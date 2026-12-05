@@ -847,80 +847,86 @@ export function CatalogGallery({
           <Button onClick={stored.dismiss}>Dismiss</Button>
         </div>
       )}
-      <PinnedControls stick={stick}>
-        {adding && (
-          <AddBar
-            fixed={fixedTarget}
-            options={
-              picked && !places.leaves.some((leaf) => leaf.id === picked.id)
-                ? [picked, ...places.leaves]
-                : places.leaves
-            }
-            targetId={picked?.id ?? null}
-            onTarget={(id) => {
-              retireClear();
-              setChosen(id);
-            }}
-            optionsText={
-              places.state === "failed"
-                ? "Locations unavailable"
-                : places.state === "ready"
-                  ? "No Storage Leaves yet"
-                  : "Loading Locations…"
-            }
-            queue={queue}
-            words={editionWords}
-            ready={target !== null && stored.ready && !stored.blocked}
-            busy={busy}
-            failure={
-              failure ||
-              (stored.blocked
-                ? batchFailed("REPLAY_OUTCOME_UNAVAILABLE", false, null)
-                : !busy && pendingAdd.current
-                  ? batchFailed("", true, null)
-                  : "")
-            }
-            settled={settled}
-            note={
-              (!stored.restoreFailed && stored.notice) ||
-              (hasRoom(queue) ? "" : QUEUE_FULL)
-            }
-            recovery={
-              clearRecovery
-                ? {
+      <PinnedControls
+        stick={stick}
+        bar={
+          adding && (
+            <AddBar
+              fixed={fixedTarget}
+              options={
+                picked && !places.leaves.some((leaf) => leaf.id === picked.id)
+                  ? [picked, ...places.leaves]
+                  : places.leaves
+              }
+              targetId={picked?.id ?? null}
+              onTarget={(id) => {
+                retireClear();
+                setChosen(id);
+              }}
+              optionsText={
+                places.state === "failed"
+                  ? "Locations unavailable"
+                  : places.state === "ready"
+                    ? "No Storage Leaves yet"
+                    : "Loading Locations…"
+              }
+              queue={queue}
+              words={editionWords}
+              ready={target !== null && stored.ready && !stored.blocked}
+              busy={busy}
+              failure={
+                failure ||
+                (stored.blocked
+                  ? batchFailed("REPLAY_OUTCOME_UNAVAILABLE", false, null)
+                  : !busy && pendingAdd.current
+                    ? batchFailed("", true, null)
+                    : "")
+              }
+              settled={settled}
+              note={
+                (!stored.restoreFailed && stored.notice) ||
+                (hasRoom(queue) ? "" : QUEUE_FULL)
+              }
+              recovery={
+                clearRecovery
+                  ? {
+                      message: QUEUE_CLEARED,
+                      onUndo: () => undoClear(clearRecovery.token, null),
+                    }
+                  : null
+              }
+              onClear={() => {
+                setFailure("");
+                setSettledAdd(null);
+                const restore = stored.clearUndo();
+                if (!restore) {
+                  focusAfterCommit("search");
+                  return;
+                }
+                const token = claimNotice({ kind: "clear", restore });
+                if (undoToast) {
+                  const id: number = queueToast.show({
                     message: QUEUE_CLEARED,
-                    onUndo: () => undoClear(clearRecovery.token, null),
-                  }
-                : null
-            }
-            onClear={() => {
-              setFailure("");
-              setSettledAdd(null);
-              const restore = stored.clearUndo();
-              if (!restore) {
-                focusAfterCommit("search");
-                return;
-              }
-              const token = claimNotice({ kind: "clear", restore });
-              if (undoToast) {
-                const id: number = queueToast.show({
-                  message: QUEUE_CLEARED,
-                  focus: true,
-                  action: {
-                    label: "Undo",
-                    onAction: () => undoClear(token, id),
-                  },
-                  onDismiss: () => retireNotice(token),
-                });
-                ownToast.current = id;
-              } else {
-                ownToast.current = queueToast.show({ message: QUEUE_CLEARED });
-                focusAfterCommit("bar-undo");
-              }
-            }}
-            onAdd={() => void addAll()}
-          />
-        )}
+                    focus: true,
+                    action: {
+                      label: "Undo",
+                      onAction: () => undoClear(token, id),
+                    },
+                    onDismiss: () => retireNotice(token),
+                  });
+                  ownToast.current = id;
+                } else {
+                  ownToast.current = queueToast.show({
+                    message: QUEUE_CLEARED,
+                  });
+                  focusAfterCommit("bar-undo");
+                }
+              }}
+              onAdd={() => void addAll()}
+            />
+          )
+        }
+      >
         <SearchField
           label="Search the catalog"
           placeholder="Card name, or set code and number"

@@ -1,6 +1,8 @@
 // Ticket #773: the Catalog's search box and filter row (and, in Add mode, the add bar) stay pinned while the collector
 // scrolls the gallery, in Pokémon's Catalog, Collection's Add cards dialog and Riftbound's Catalog, at desktop and
-// phone width; the pinned controls don't overlap, and a tile that gets focus back is not left under them.
+// phone width; the pinned controls don't overlap, and a tile that gets focus back is not left under them. They sit under
+// the app header, whose menus open over them. On a phone in Add mode only the add bar pins, as before #773, and a phone
+// on its side pins nothing, so the tiles keep the room.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { Pool } from "pg";
@@ -87,6 +89,10 @@ async function expectPinned(controls: Locator[]) {
   }
 }
 
+/** Neither pinned nor left in view: scrolled away with the page. */
+const expectScrolledAway = (element: Locator) =>
+  expect(element).not.toBeInViewport();
+
 /** Scrolls the gallery well past where the search box sat, so without pinning it would have left the view. */
 async function scrollPast(search: Locator, last: Locator) {
   const { bottom } = await placeIn(search);
@@ -116,6 +122,26 @@ for (const size of WIDTHS) {
       await expect(tiles).toHaveCount(70);
       await expect(tiles.first()).not.toBeInViewport();
       await expectPinned([search, filters(page)]);
+
+      if (size.name === "desktop") {
+        // Under the app header, and the Account menu opens over the pinned controls: every item is drawn on top and
+        // takes the click.
+        const header = (await page.getByRole("banner").boundingBox())!;
+        expect((await search.boundingBox())!.y).toBeGreaterThanOrEqual(
+          header.y + header.height
+        );
+        await page.getByRole("button", { name: "Account" }).click();
+        const items = page.getByRole("menu").getByRole("menuitem");
+        const last = (await items.last().boundingBox())!;
+        const pinned = (await filters(page).boundingBox())!;
+        expect(last.y).toBeLessThan(pinned.y + pinned.height);
+        for (const item of await items.all()) {
+          await expectUncovered(item);
+          await item.click({ trial: true });
+        }
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("menu")).toBeHidden();
+      }
 
       // A tile in the row hidden under the pinned controls: open the card below it, step back to it and close the
       // card. Focus returns to that tile, scrolled out from under the controls.
@@ -147,13 +173,19 @@ for (const size of WIDTHS) {
       await search.fill("Bulbasaur");
       await expect(tiles).toHaveCount(1);
 
-      // Add mode: the bar joins the pinned controls, above search and filters, none overlapping.
+      // Add mode: the bar joins the pinned controls, above search and filters, none overlapping. On a phone only the
+      // bar stays, leaving the tiles the room they had before search was pinned.
       await search.fill("");
       await mode(page, "Add to a Location").click();
       await expect(tiles).toHaveCount(60);
       await page.evaluate(() => window.scrollTo(0, 0));
       await scrollPast(search, tiles.last());
-      await expectPinned([addBar(page), search, filters(page)]);
+      if (size.name === "desktop")
+        await expectPinned([addBar(page), search, filters(page)]);
+      else {
+        await expectPinned([addBar(page)]);
+        await expectScrolledAway(search);
+      }
     });
   });
 }
@@ -203,6 +235,38 @@ for (const size of WIDTHS) {
     await expect(addBar(page)).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 0));
     await scrollPast(search, tiles.last());
-    await expectPinned([addBar(page), search, filters(page)]);
+    if (size.name === "desktop")
+      await expectPinned([addBar(page), search, filters(page)]);
+    else {
+      await expectPinned([addBar(page)]);
+      await expectScrolledAway(search);
+    }
   });
 }
+
+test("Riftbound's Catalog pins nothing on a phone on its side, so every tile stays in reach (#773)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.goto(RIFTBOUND);
+  const search = page.getByRole("searchbox", { name: "Search cards" });
+  const tiles = results(page).getByRole("listitem");
+  await expect(tiles).toHaveCount(8);
+  await scrollPast(search, tiles.last());
+  await expectScrolledAway(search);
+  await expectScrolledAway(filters(page));
+
+  // Add mode with every tile queued: the bar grows with the queue but scrolls away, and each tile's + takes its click.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await mode(page, "Add to a Location").click();
+  for (const tile of await tiles.all())
+    await tile.getByRole("button", { name: /^One more / }).click();
+  await page.evaluate(() =>
+    window.scrollTo(0, document.scrollingElement!.scrollHeight)
+  );
+  await expectScrolledAway(addBar(page));
+  await expectScrolledAway(search);
+  const more = tiles.last().getByRole("button", { name: /^One more / });
+  await expectUncovered(more);
+  await more.click();
+});

@@ -207,6 +207,9 @@
 
   --layer-base: 0;
   --layer-sticky: 10;
+  /* The app's sticky header (app shell, public pages, Riftbound): above in-page sticky content such as the Catalog's
+     pinned controls, so its menus and panels, which stack inside it, open over them. */
+  --layer-header: 20;
   --layer-drawer: 100;
   --layer-sheet: 200;
   --layer-panel: 300;

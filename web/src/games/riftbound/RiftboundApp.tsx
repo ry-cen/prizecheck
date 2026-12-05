@@ -279,7 +279,7 @@ function RiftboundComposition({
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-(--layer-sticky) box-border flex h-header items-center gap-6 border-b border-border bg-bg px-7 compact:gap-3 compact:px-4 phone:px-3">
+      <header className="sticky top-0 z-(--layer-header) box-border flex h-header items-center gap-6 border-b border-border bg-bg px-7 compact:gap-3 compact:px-4 phone:px-3">
         <Button
           variant="quiet"
           onClick={() => {
@@ -389,8 +389,7 @@ function RiftboundComposition({
         {/* Riftbound's header sticks at every width, so the pinned controls and the tiles' clearance sit under it. */}
         <div className="flex min-w-0 flex-col gap-4 [--layout-sticky-top:var(--spacing-header)]">
           {add.notices}
-          <PinnedControls stick="page">
-            {add.bar}
+          <PinnedControls stick="page" bar={add.bar}>
             <SearchField
               label="Search cards"
               placeholder="Search by name or collector number"
