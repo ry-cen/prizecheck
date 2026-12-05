@@ -81,8 +81,9 @@ const search = (page: Page) =>
 const results = (page: Page) =>
   page.getByRole("region", { name: "Catalog results" });
 const tiles = (page: Page) => results(page).getByRole("listitem");
+/** The tile's own button, which opens its card (the tile's + comes after it). */
 const tileButton = (page: Page, index: number) =>
-  tiles(page).nth(index).getByRole("button");
+  tiles(page).nth(index).getByRole("button").first();
 /** A tile by the start of its accessible name: "Name, Set Number, Variant, …". */
 const tile = (page: Page, start: string): Locator =>
   results(page).getByRole("button", {

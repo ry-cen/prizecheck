@@ -36,8 +36,9 @@ type Props<E> = {
 };
 
 /**
- * Add mode's one bar (#175, spec "Catalog": Add mode), pinned with the search box (PinnedControls): Adding to
- * [Location], the queued cards, Clear and Add N cards. On a phone, Clear and Add appear once something is queued.
+ * The add queue's one bar (#175, spec "Catalog": Adding cards), pinned with the search box (PinnedControls): Adding to
+ * [Location], the queued cards, Clear and Add N cards. The Catalog page shows it once a card is queued (#775);
+ * Collection's Add cards always does, and on a phone its Clear and Add appear once something is queued.
  */
 export function AddBar<E>({
   fixed,

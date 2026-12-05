@@ -1,5 +1,5 @@
 // Catalog states (m11 s5): an Add that fails with the device offline says so and offers Retry on the same safe add;
-// an empty search offers one step that clears the search and every filter; and in Add mode an owned count reads
+// an empty search offers one step that clears the search and every filter; and an owned count reads
 // "×N owned" while the card also has a queued count, so the two numbers can't be mistaken for each other.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { signInAsOwner } from "./support/sign-in";
@@ -68,10 +68,6 @@ const tile = (page: Page, start: string): Locator =>
 const filters = (page: Page) => page.getByRole("group", { name: "Filters" });
 const chip = (page: Page, name: string) =>
   filters(page).getByRole("button", { name, exact: true });
-const mode = (page: Page, name: string) =>
-  page
-    .getByRole("radiogroup", { name: "Catalog mode" })
-    .getByRole("radio", { name });
 const more = (page: Page, words: string) =>
   results(page).getByRole("button", {
     name: `One more ${words}`,
@@ -200,7 +196,7 @@ for (const viewport of [
   });
 }
 
-test.describe("owned count in Add mode at 375×812 touch", () => {
+test.describe("owned count beside a queued card at 375×812 touch", () => {
   test.use({
     viewport: { width: 375, height: 812 },
     hasTouch: true,
@@ -211,7 +207,6 @@ test.describe("owned count in Add mode at 375×812 touch", () => {
   }) => {
     seedPopup();
     await signIn(page);
-    await mode(page, "Add to a Location").tap();
     await more(page, BULBASAUR).tap();
     await addBar(page).getByRole("button", { name: "Add 1 card" }).tap();
     const owned = tile(page, "Bulbasaur, MEG 001, Mega Evolution, Normal");
@@ -248,7 +243,7 @@ test.describe("owned count in Add mode at 375×812 touch", () => {
     ).toBe(true);
     expect(a!.x).toBeGreaterThanOrEqual(tileBox!.x);
     expect(a!.x + a!.width).toBeLessThanOrEqual(tileBox!.x + tileBox!.width);
-    await expectPageChecks(page, "Catalog, Add mode, owned and queued");
+    await expectPageChecks(page, "Catalog, owned and queued");
 
     // Back to nothing queued, and the badge is short again.
     await fewer(page, BULBASAUR).tap();

@@ -120,10 +120,18 @@ for (const viewport of [
       await popup
         .getByRole("button", { name: "Close card details", exact: true })
         .click();
+      // The Catalog shows its add bar only once a card is queued; Collection's Add cards shows it empty, with Add
+      // cards disabled.
       await page
-        .getByRole("radio", { name: "Add to a Location", exact: true })
+        .getByRole("navigation", { name: "Main views" })
+        .filter({ visible: true })
+        .getByRole("link", { name: "Collection", exact: true })
         .click();
-      const bar = page.getByRole("region", {
+      await page
+        .getByRole("button", { name: "Add cards", exact: true })
+        .click();
+      const add = page.getByRole("dialog", { name: "Add cards", exact: true });
+      const bar = add.getByRole("region", {
         name: "Add to a Location",
         exact: true,
       });
@@ -155,7 +163,8 @@ for (const viewport of [
         };
       });
       expect(neutral.contrast).toBeGreaterThanOrEqual(4.5);
-      await results
+      await add
+        .getByRole("region", { name: "Catalog results" })
         .getByRole("button", {
           name: "One more Bulbasaur MEG 001 Normal",
           exact: true,
@@ -170,7 +179,7 @@ for (const viewport of [
         "background-color",
         neutral.background
       );
-      await expectPageChecks(page, "Catalog Add mode");
+      await expectPageChecks(page, "Collection, Add cards with a card queued");
     });
 
     test("long account email and Display Name stay within Settings and Account", async ({

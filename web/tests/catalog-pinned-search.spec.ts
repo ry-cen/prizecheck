@@ -1,4 +1,4 @@
-// Ticket #773: the Catalog's search box and filter row (and, in Add mode, the add bar) stay pinned while the collector
+// Ticket #773: the Catalog's search box and filter row (and, once a card is queued, the add bar) stay pinned while the collector
 // scrolls the gallery, in Pokémon's Catalog, Collection's Add cards dialog and Riftbound's Catalog, at desktop and
 // phone width; the pinned controls don't overlap, and a tile that gets focus back is not left under them. They sit under
 // the app header, whose menus open over them. On a phone in Add mode only the add bar pins, as before #773, and a phone
@@ -44,10 +44,12 @@ const filters = (scope: Page | Locator) =>
   scope.getByRole("group", { name: "Filters" });
 const addBar = (scope: Page | Locator) =>
   scope.getByRole("region", { name: "Add to a Location" });
-const mode = (page: Page, name: string) =>
-  page
-    .getByRole("radiogroup", { name: "Catalog mode" })
-    .getByRole("radio", { name });
+/** Queues one copy of the first tile, which brings up the add bar. */
+const queueFirst = (tiles: Locator) =>
+  tiles
+    .first()
+    .getByRole("button", { name: /^One more / })
+    .click();
 
 /** The element's place in the box that scrolls it (the window, or a dialog's body): where its bottom edge sits in the
  * scrolled content, and how far that box is scrolled now. */
@@ -117,7 +119,7 @@ for (const size of WIDTHS) {
       const tiles = results(page).getByRole("listitem");
       await expect(tiles).toHaveCount(60);
 
-      // Browse: scrolled to the end of the gallery (the next page loads), search and filters are still in view.
+      // Nothing queued: scrolled to the end of the gallery (the next page loads), search and filters are still in view.
       await scrollPast(search, tiles.last());
       await expect(tiles).toHaveCount(70);
       await expect(tiles.first()).not.toBeInViewport();
@@ -173,11 +175,13 @@ for (const size of WIDTHS) {
       await search.fill("Bulbasaur");
       await expect(tiles).toHaveCount(1);
 
-      // Add mode: the bar joins the pinned controls, above search and filters, none overlapping. On a phone only the
-      // bar stays, leaving the tiles the room they had before search was pinned.
+      // A queued card brings up the bar, which joins the pinned controls above search and filters, none overlapping. On
+      // a phone only the bar stays, leaving the tiles the room they had before search was pinned.
       await search.fill("");
-      await mode(page, "Add to a Location").click();
       await expect(tiles).toHaveCount(60);
+      await expect(addBar(page)).toHaveCount(0);
+      await queueFirst(tiles);
+      await expect(addBar(page)).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, 0));
       await scrollPast(search, tiles.last());
       if (size.name === "desktop")
@@ -231,7 +235,8 @@ for (const size of WIDTHS) {
     await search.fill("");
     await expect(tiles).toHaveCount(8);
 
-    await mode(page, "Add to a Location").click();
+    await expect(addBar(page)).toHaveCount(0);
+    await queueFirst(tiles);
     await expect(addBar(page)).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 0));
     await scrollPast(search, tiles.last());

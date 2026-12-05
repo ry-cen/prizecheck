@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AddQueueAccount } from "../../catalog/useStoredAddQueue";
 import { QUEUE_FULL } from "../../catalog/catalogText";
+import { ToastProvider } from "../../ui/Toast";
 import { useCatalogAdd } from "./CatalogAdd";
 import type { CatalogReader, Edition } from "./catalog";
 import type {
@@ -60,13 +61,14 @@ function Harness() {
     catalog,
     collection,
     writer: { owner: "a", add } as unknown as CollectionWriter,
-    adding: true,
+    active: true,
     onAdded: added,
   });
   return h(
     Fragment,
     null,
-    queue.bar,
+    // The pinned controls: the bar beside the search box.
+    h("div", null, queue.bar, h("input", { type: "search" })),
     h(
       "ul",
       null,
@@ -84,12 +86,17 @@ const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 const mount = async () => {
   await act(async () => root.unmount());
   root = createRoot(host);
-  await act(async () =>
-    root.render(h(AddQueueAccount.Provider, { value: "a" }, h(Harness)))
-  );
+  await act(async () => root.render(harness()));
   await settle();
 };
 const picker = () => host.querySelector("select")!;
+const bar = () => host.querySelector('[aria-label="Add to a Location"]');
+const harness = () =>
+  h(
+    AddQueueAccount.Provider,
+    { value: "a" },
+    h(ToastProvider, null, h(Harness))
+  );
 
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -103,9 +110,7 @@ beforeEach(async () => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () =>
-    root.render(h(AddQueueAccount.Provider, { value: "a" }, h(Harness)))
-  );
+  await act(async () => root.render(harness()));
   await settle();
 });
 afterEach(async () => {
@@ -115,7 +120,10 @@ afterEach(async () => {
 });
 
 test("Add N cards sends every queued Edition in one batch to Unsorted, with decimal quantities and one Undo", async () => {
+  expect(bar()).toBeNull();
   await click("One more Card 1 OGN 1 Normal");
+  await settle();
+  expect(bar()).not.toBeNull();
   await click("One more Card 1 OGN 1 Normal");
   await click("One more Card 2 OGN 2 Normal");
   await click("Add 3 cards");
@@ -133,9 +141,10 @@ test("Add N cards sends every queued Edition in one batch to Unsorted, with deci
   expect(added).toHaveBeenCalledWith(
     expect.objectContaining({ ownerRevision: 2 }),
     "Added 3 cards to Unsorted.",
-    { id: "undo-1", action: "add", expiresAt: "2099-01-01T00:00:00Z" }
+    { id: "undo-1", action: "add", expiresAt: "2099-01-01T00:00:00Z" },
+    true
   );
-  expect(host.textContent).toContain("Use + on cards, then add them together.");
+  expect(bar()).toBeNull();
   expect(sessionStorage.length).toBe(0);
 });
 
@@ -158,11 +167,12 @@ test("a batch whose answer was lost is sent again under the same key, so it adds
 
 test("a reload keeps a batch whose answer was lost on its Location, even one gone since, and sends it again under the same key", async () => {
   add.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await click("One more Card 1 OGN 1 Normal");
+  await settle();
   await act(async () => {
     picker().value = "binder";
     picker().dispatchEvent(new Event("change", { bubbles: true }));
   });
-  await click("One more Card 1 OGN 1 Normal");
   await click("Add 1 card");
   await settle();
   leaves = [node("unsorted", "Unsorted")];
@@ -184,7 +194,8 @@ test("a reload keeps a batch whose answer was lost on its Location, even one gon
   expect(added).toHaveBeenCalledWith(
     expect.anything(),
     "Added 1 card to Binder.",
-    expect.anything()
+    expect.anything(),
+    true
   );
 });
 
@@ -197,16 +208,19 @@ test("a queue holds 200 different Editions; the next one is refused, and the bar
   expect(button("Add 200 cards").disabled).toBe(false);
 });
 
-test("Clear queue empties the queue, and the bar's Undo brings it back", async () => {
+test("Clear queue empties the queue and hides the bar, and the toast's Undo brings both back", async () => {
   await click("One more Card 1 OGN 1 Normal");
   await click("One more Card 3 OGN 3 Normal");
+  await settle();
   await click("Clear queue");
-  expect(host.textContent).toContain("Queue cleared.");
+  expect(bar()).toBeNull();
+  expect(document.body.textContent).toContain("Queue cleared.");
   expect(sessionStorage.length).toBe(0);
   expect(document.activeElement?.textContent).toBe("Undo");
   await click("Undo");
   expect(button("Add 2 cards").disabled).toBe(false);
-  expect(host.textContent).not.toContain("Queue cleared.");
+  expect(document.activeElement).toBe(button("Add 2 cards"));
+  expect(document.body.textContent).not.toContain("Queue cleared.");
   expect(
     JSON.parse(sessionStorage.getItem("prizecheck:riftbound:add-queue:a:page")!)
       .items

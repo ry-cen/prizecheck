@@ -134,7 +134,7 @@ for (const viewport of [
       await page.goto(`${ORIGIN}/catalog`);
       const items = results(page).getByRole("listitem");
       await expect(items).toHaveCount(60);
-      const target = items.nth(30).getByRole("button");
+      const target = items.nth(30).getByRole("button").first();
       await target.scrollIntoViewIfNeeded();
       const scroll = await page.evaluate(() => window.scrollY);
       expect(scroll).toBeGreaterThan(0);
@@ -168,7 +168,7 @@ for (const viewport of [
       await page.goto(`${ORIGIN}/catalog`);
       const items = results(page).getByRole("listitem");
       await expect(items).toHaveCount(60);
-      const first = items.nth(0).getByRole("button");
+      const first = items.nth(0).getByRole("button").first();
       const scroll = await page.evaluate(() => window.scrollY);
       const catalog = here(page);
       await press(first);
@@ -184,9 +184,9 @@ for (const viewport of [
       }
       const steppedEdition = new URL(page.url()).searchParams.get("edition");
       expect(steppedEdition).not.toBeNull();
-      const stepped = results(page).locator(
-        `[data-edition-id="${steppedEdition}"] button`
-      );
+      const stepped = results(page)
+        .locator(`[data-edition-id="${steppedEdition}"] button`)
+        .first();
       await expect(stepped).not.toBeInViewport();
 
       await page.goBack();
@@ -207,7 +207,7 @@ for (const viewport of [
         await signIn(page);
         await expect(results(page).getByRole("listitem")).toHaveCount(60);
         await press(
-          results(page).getByRole("listitem").nth(0).getByRole("button")
+          results(page).getByRole("listitem").nth(0).getByRole("button").first()
         );
         const card = page.getByRole("dialog");
         const loading = card.getByText("Loading card details…");

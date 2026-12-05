@@ -19,7 +19,7 @@ async function prepare(page: Page) {
   } finally {
     await pool.end();
   }
-  await signInAsOwner(page, "/catalog?mode=add");
+  await signInAsOwner(page, "/catalog");
 }
 for (const viewport of [
   { width: 1280, height: 800 },

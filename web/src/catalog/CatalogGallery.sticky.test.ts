@@ -58,7 +58,7 @@ beforeEach(async () => {
         null,
         h(CatalogGallery, {
           active: true,
-          adding: false,
+          addBar: "queued",
           fixedTarget: null,
           undoToast: true,
           stick: "page",

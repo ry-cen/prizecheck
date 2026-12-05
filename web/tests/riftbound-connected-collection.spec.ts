@@ -81,6 +81,10 @@ const held = async (principal = owner) =>
     )
   ).map((row) => row.line);
 const phone = (page: Page) => page.viewportSize()!.width < 640;
+const catalogResults = (page: Page) =>
+  page.getByRole("region", { name: "Catalog results" });
+const addBar = (page: Page) =>
+  page.getByRole("region", { name: "Add to a Location" });
 const notifications = (page: Page) =>
   page.getByRole("region", { name: "Notifications" });
 const results = (page: Page) =>
@@ -208,7 +212,7 @@ for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
     });
 
-    test(`signed out, the entry offers the Catalog but no Collection at ${width}`, async ({
+    test(`signed out, the entry offers the Catalog with no way to add and no Collection, and signed in every tile has a + at ${width}`, async ({
       page,
     }) => {
       await open(page);
@@ -221,7 +225,17 @@ for (const width of [1280, 390]) {
           exact: true,
         })
       ).toHaveCount(0);
+      // Signed out the connected Catalog asks for a sign-in: nothing can be queued, so no + and no add bar.
+      await expect(catalogResults(page)).toHaveCount(0);
+      await expect(page.getByRole("alert")).toContainText(
+        "Sign in to see the Catalog."
+      );
+      await expect(
+        page.getByRole("button", { name: /^One more / })
+      ).toHaveCount(0);
+      await expect(addBar(page)).toHaveCount(0);
 
+      // Signed in, every tile has its +, and the bar waits for a queued card.
       await signIn(page);
       await open(page);
       await expect(
@@ -230,6 +244,13 @@ for (const width of [1280, 390]) {
           exact: true,
         })
       ).toBeVisible();
+      await expect(
+        catalogResults(page).getByRole("button", {
+          name: "One more Alpha Sprite OGN P-7 Normal",
+          exact: true,
+        })
+      ).toBeVisible();
+      await expect(addBar(page)).toHaveCount(0);
     });
 
     test(`browse, Add, Move and Remove, each with Undo, in game-scoped state at ${width}`, async ({
@@ -728,21 +749,19 @@ for (const width of [1280, 390]) {
       await navigation(page)
         .getByRole("button", { name: "Catalog", exact: true })
         .click();
-      await page
-        .getByRole("radiogroup", { name: "Catalog mode" })
-        .getByRole("radio", { name: "Add to a Location" })
-        .click();
-      const bar = page.getByRole("region", { name: "Add to a Location" });
-      const picker = bar.getByRole("combobox", { name: "Location to add to" });
-      await expect(picker.locator("option:checked")).toHaveText("Unsorted");
-      await expect(bar).toContainText(
-        "Use + on cards, then add them together."
-      );
-      await picker.selectOption({ label: "Binder" });
-      const catalog = page.getByRole("region", { name: "Catalog results" });
+      // No mode to choose: a tile's + brings up the bar, set to Unsorted.
+      const bar = addBar(page);
+      const catalog = catalogResults(page);
       const sprite = "Alpha Sprite OGN P-7 Normal";
       const knight = "Synthetic Knight 002/100 Unspecified Variant";
+      await expect(
+        catalog.getByRole("button", { name: `One more ${sprite}` })
+      ).toBeVisible();
+      await expect(bar).toHaveCount(0);
       await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
+      const picker = bar.getByRole("combobox", { name: "Location to add to" });
+      await expect(picker.locator("option:checked")).toHaveText("Unsorted");
+      await picker.selectOption({ label: "Binder" });
       await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
       await catalog.getByRole("button", { name: `One more ${knight}` }).click();
       await expect(
@@ -780,13 +799,8 @@ for (const width of [1280, 390]) {
         pending: null,
       });
 
-      // Opened again without its address, the entry opens Add to a Location with the queue and its Location.
+      // Opened again without its address, the entry brings back the bar with the queue and its Location.
       await open(page);
-      await expect(
-        page
-          .getByRole("radiogroup", { name: "Catalog mode" })
-          .getByRole("radio", { name: "Add to a Location" })
-      ).toHaveAttribute("aria-checked", "true");
       await expect(queued.getByRole("listitem")).toHaveText([
         `2× ${sprite}`,
         `1× ${knight}`,
@@ -810,9 +824,11 @@ for (const width of [1280, 390]) {
           { edition_id: expect.any(String), quantity: "1" },
         ],
       });
-      await expect(bar).toContainText(
-        "Use + on cards, then add them together."
-      );
+      // The queue is added, so the bar goes, and the toast's Undo takes focus.
+      await expect(bar).toHaveCount(0);
+      await expect(
+        notifications(page).getByRole("button", { name: "Undo", exact: true })
+      ).toBeFocused();
       await notifications(page)
         .getByRole("button", { name: "Undo", exact: true })
         .click();
@@ -823,6 +839,69 @@ for (const width of [1280, 390]) {
       expect(elsewhere).toEqual([]);
       await page.goto(`${stack.origin}/auth/session`);
       expect(await storage(page)).toEqual(before);
+    });
+
+    test(`an old link's mode is dropped, and Clear hides the add bar with an Undo toast that brings it back at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      page.on("dialog", (dialog) => void dialog.accept());
+      // A link from when the Catalog had a Browse / Add to a Location switch.
+      await open(page, "#riftbound:search=Sprite&page=1&view=catalog&mode=add");
+      await expect(
+        page.getByRole("searchbox", { name: "Search cards" })
+      ).toHaveValue("Sprite");
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const p = new URLSearchParams(location.hash.slice(11));
+            return { mode: p.has("mode"), search: p.get("search") };
+          })
+        )
+        .toEqual({ mode: false, search: "Sprite" });
+      await expect(
+        page.getByRole("radiogroup", { name: "Catalog mode" })
+      ).toHaveCount(0);
+      const bar = addBar(page);
+      const catalog = catalogResults(page);
+      const sprite = "Alpha Sprite OGN P-7 Normal";
+      const queued = bar
+        .getByRole("list", { name: "Cards to add" })
+        .getByRole("listitem");
+      await expect(
+        catalog.getByRole("button", { name: SPRITE, exact: true })
+      ).toBeVisible();
+      await expect(bar).toHaveCount(0);
+
+      await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
+      await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
+      await expect(queued).toHaveText([`2× ${sprite}`]);
+
+      // Clear empties the queue and the bar goes; the toast's Undo takes focus and brings both back.
+      await bar
+        .getByRole("button", { name: "Clear queue", exact: true })
+        .click();
+      await expect(bar).toHaveCount(0);
+      await expect(notifications(page)).toContainText("Queue cleared.");
+      const undo = notifications(page).getByRole("button", {
+        name: "Undo",
+        exact: true,
+      });
+      await expect(undo).toBeFocused();
+      await undo.click();
+      await expect(queued).toHaveText([`2× ${sprite}`]);
+      await expect(
+        bar.getByRole("button", { name: "Add 2 cards", exact: true })
+      ).toBeFocused();
+      await expect(notifications(page)).not.toContainText("Queue cleared.");
+
+      // Taking the last copy off with − empties the queue too, and the bar goes with it.
+      for (let n = 0; n < 2; n++)
+        await catalog
+          .getByRole("button", { name: `One fewer ${sprite}` })
+          .click();
+      await expect(bar).toHaveCount(0);
+      expect(await held()).toEqual([]);
     });
 
     test(`a batch whose answer was lost is restored by a reload with its Location, and Add again adds it once at ${width}`, async ({
@@ -851,17 +930,13 @@ for (const width of [1280, 390]) {
       await navigation(page)
         .getByRole("button", { name: "Catalog", exact: true })
         .click();
-      await page
-        .getByRole("radiogroup", { name: "Catalog mode" })
-        .getByRole("radio", { name: "Add to a Location" })
-        .click();
-      const bar = page.getByRole("region", { name: "Add to a Location" });
-      const picker = bar.getByRole("combobox", { name: "Location to add to" });
-      await picker.selectOption({ label: "Binder" });
-      const catalog = page.getByRole("region", { name: "Catalog results" });
+      const bar = addBar(page);
+      const catalog = catalogResults(page);
       const sprite = "Alpha Sprite OGN P-7 Normal";
       const knight = "Synthetic Knight 002/100 Unspecified Variant";
       await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
+      const picker = bar.getByRole("combobox", { name: "Location to add to" });
+      await picker.selectOption({ label: "Binder" });
       await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
       await catalog.getByRole("button", { name: `One more ${knight}` }).click();
 
@@ -896,9 +971,7 @@ for (const width of [1280, 390]) {
       await expect(notifications(page)).toContainText(
         "Added 3 cards to Binder."
       );
-      await expect(bar).toContainText(
-        "Use + on cards, then add them together."
-      );
+      await expect(bar).toHaveCount(0);
       expect(batches).toHaveLength(2);
       expect(batches[1].idempotency_key).toBe(batches[0].idempotency_key);
       expect((await held()).sort()).toEqual(["Binder: 1", "Binder: 2"]);
