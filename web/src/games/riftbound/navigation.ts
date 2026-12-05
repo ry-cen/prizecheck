@@ -1,5 +1,6 @@
 import { emptyCollectionQuery, type CollectionQuery } from "./collection";
 import { emptyQuery, type Query } from "./catalog";
+import { SORT_OPTIONS } from "../../workspace/galleryModel";
 export type View = {
   query: Query;
   edition: string;
@@ -17,6 +18,9 @@ export function parseView(hash: string): View {
   );
   const raw = Number(p.get("page"));
   const collectionPage = Number(p.get("collectionPage"));
+  const sort = SORT_OPTIONS.find(
+    (option) => option.value === p.get("collectionSort")
+  );
   return {
     ...(p.has("section")
       ? {
@@ -34,6 +38,7 @@ export function parseView(hash: string): View {
               Number.isSafeInteger(collectionPage) && collectionPage > 0
                 ? collectionPage
                 : 1,
+            sort: sort?.value ?? emptyCollectionQuery.sort,
           },
         }
       : {}),
@@ -73,6 +78,7 @@ export function viewHash(view: View): string {
             location: view.collection?.location ?? "all",
             collectionSearch: view.collection?.search ?? "",
             collectionPage: String(view.collection?.page ?? 1),
+            collectionSort: view.collection?.sort ?? emptyCollectionQuery.sort,
           }
         : {}),
       ...view.query,

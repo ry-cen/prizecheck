@@ -10,9 +10,14 @@ import {
   plural,
   selectedCopies,
   type CollectionPage,
+  type CollectionSort,
 } from "./collection";
 import { addSpans, toggleTile } from "../../workspace/selectionModel";
-import { collectionFixtureReader } from "./local/collectionFixtures";
+import {
+  collectionFixtureReader,
+  collectionFixtureStore,
+  resetCollectionFixtures,
+} from "./local/collectionFixtures";
 import { parseQuantity, quantity } from "./quantity";
 import { editions } from "./local/fixtures";
 import { parseView, viewHash } from "./navigation";
@@ -208,13 +213,94 @@ describe("fixture Collection", () => {
     const view = {
       ...old,
       section: "collection" as const,
-      collection: { location: "2", search: "001", page: 2 },
+      collection: {
+        location: "2",
+        search: "001",
+        page: 2,
+        sort: "quantity-desc" as const,
+      },
     };
     expect(parseView(viewHash(view))).toEqual(view);
-    for (const patch of [{ location: "2" }, { search: "x" }, { page: 2 }])
+    for (const patch of [
+      { location: "2" },
+      { search: "x" },
+      { page: 2 },
+      { sort: "set-asc" as const },
+    ])
       expect(
         collectionKey("a", { ...emptyCollectionQuery, ...patch })
       ).not.toBe(collectionKey("a", emptyCollectionQuery));
+    // An address from before sorting, or with an order the listing doesn't know, lists Name A–Z.
+    for (const hash of [
+      "#riftbound:section=collection&location=all&collectionPage=1",
+      "#riftbound:section=collection&collectionSort=price-desc",
+    ])
+      expect(parseView(hash).collection?.sort).toBe("name-asc");
+  });
+  it("lists each sort order as the API does, keeping an Edition's copies together", async () => {
+    resetCollectionFixtures();
+    vi.useFakeTimers();
+    try {
+      const store = collectionFixtureStore("a", "empty");
+      const card = (id: string, name: string, set: number, number: string) => ({
+        ...editions[0],
+        id,
+        name,
+        set: [editions[0].set, editions[4].set][set],
+        number,
+      });
+      const [a, b, c, d] = [
+        card("a", "Zephyr", 0, "002"),
+        card("b", "Aster", 1, "P-7"),
+        card("c", "Mire", 0, "010"),
+        card("d", "Bramble", 1, "003"),
+      ];
+      store.rows = [
+        { edition: a, locationId: "1", quantity: 2, version: 1 },
+        { edition: a, locationId: "9", quantity: 3, version: 1 },
+        { edition: b, locationId: "1", quantity: 4, version: 1 },
+        { edition: c, locationId: "1", quantity: 1, version: 1 },
+        { edition: d, locationId: "9", quantity: 1, version: 1 },
+      ];
+      const reader = collectionFixtureReader("a", "empty");
+      const order = async (sort: CollectionSort) =>
+        (
+          await flush(reader.list({ ...emptyCollectionQuery, sort }, signal()))
+        ).rows.map((r) => `${r.edition.id}${r.locationId}`);
+      expect(await order("name-asc")).toEqual(["b1", "d9", "c1", "a1", "a9"]);
+      expect(await order("name-desc")).toEqual(["a1", "a9", "c1", "d9", "b1"]);
+      // Set name, then the collector number's digits; a number without digits ("P-7") comes last in its set.
+      expect(await order("set-asc")).toEqual(["d9", "b1", "a1", "a9", "c1"]);
+      expect(await order("set-desc")).toEqual(["c1", "a1", "a9", "b1", "d9"]);
+      // Copies across Locations count together; equal counts read A–Z both ways.
+      expect(await order("quantity-desc")).toEqual([
+        "a1",
+        "a9",
+        "b1",
+        "d9",
+        "c1",
+      ]);
+      expect(await order("quantity-asc")).toEqual([
+        "d9",
+        "c1",
+        "b1",
+        "a1",
+        "a9",
+      ]);
+
+      // Totals one apart above 2^53, which a JS number would round to the same value, still order exactly.
+      store.rows = [
+        { edition: b, locationId: "1", quantity: 9007199254740991, version: 1 },
+        { edition: b, locationId: "9", quantity: 9007199254740989, version: 1 },
+        { edition: a, locationId: "1", quantity: 9007199254740991, version: 1 },
+        { edition: a, locationId: "9", quantity: 9007199254740990, version: 1 },
+      ];
+      expect((await order("quantity-desc"))[0]).toBe("a1");
+      expect((await order("quantity-asc"))[0]).toBe("b1");
+    } finally {
+      vi.useRealTimers();
+      resetCollectionFixtures();
+    }
   });
   it("rejects a late Location response and rekeys a changed owner with colliding ids", async () => {
     const dom = new JSDOM('<div id="root"></div>');

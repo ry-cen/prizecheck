@@ -107,6 +107,7 @@ async function readListing(
     location_id: query.location === "all" ? undefined : query.location,
     name: search || undefined,
   };
+  const listing: RiftboundHoldingQuery = { ...filter, sort: query.sort };
   const everything = () =>
     getRiftboundCollectionHoldings({}, undefined, signal);
   if (codePoints(search) > MAX_SEARCH) {
@@ -118,7 +119,11 @@ async function readListing(
       collectionEmpty: all.totals?.holdings === 0,
     };
   }
-  const first = await getRiftboundCollectionHoldings(filter, undefined, signal);
+  const first = await getRiftboundCollectionHoldings(
+    listing,
+    undefined,
+    signal
+  );
   if (!first.totals) throw new UnreadableAnswer();
   const copies = count(first.totals.copies);
   const rows = first.holdings.map(row);
@@ -126,7 +131,7 @@ async function readListing(
   let covered = rows.reduce((total, r) => total + BigInt(r.quantity), 0n);
   let cursor = first.next_cursor;
   while (cursor && covered < wanted) {
-    const next = await getRiftboundCollectionHoldings(filter, cursor, signal);
+    const next = await getRiftboundCollectionHoldings(listing, cursor, signal);
     const more = next.holdings.map(row);
     rows.push(...more);
     covered += more.reduce((total, r) => total + BigInt(r.quantity), 0n);
