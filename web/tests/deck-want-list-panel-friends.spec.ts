@@ -13,6 +13,7 @@ import {
   unsorted,
 } from "./support/loans";
 import { expectPageChecks } from "./support/page-check";
+import { layerEntryGone } from "./support/layers";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
 
@@ -127,6 +128,7 @@ test("a Friend chip in the deck builder's panel asks the Friend through the Borr
 
   // Owner decision (2026-11-13): a manual No Deck is kept when a later card joins the draft.
   await composer.getByRole("button", { name: "Keep draft" }).click();
+  await layerEntryGone(page);
   await hold(brock.page, await unsorted(brock.page), ids["PAL 172"], 1);
   await setLine(page, deck, ids["PAL 172"], 1);
   await page.goto(`${ORIGIN}/decks/${deck}`);
