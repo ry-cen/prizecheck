@@ -84,14 +84,19 @@ export function MissingCardsPage({ active, message }: Props) {
 
   // Each kind is read on its own, so one failing read doesn't hide the other kind. Only a kind's latest read
   // may set it, so a slow earlier read can't overwrite a newer one or a just-sent report. A read still
-  // running is never cancelled: showing the page again waits for it instead of starting another.
+  // running is never cancelled: a show while it runs reads that kind once more when it finishes, so a
+  // report sent from Catalog meanwhile still reaches the list.
   const latestRead = useRef<Record<ReportKind, number>>({
     missing: 0,
     details: 0,
   });
   const reading = useRef(new Set<ReportKind>());
+  const readAgain = useRef(new Set<ReportKind>());
   const read = useCallback(async <Kind extends ReportKind>(kind: Kind) => {
-    if (reading.current.has(kind)) return;
+    if (reading.current.has(kind)) {
+      readAgain.current.add(kind);
+      return;
+    }
     reading.current.add(kind);
     const mine = ++latestRead.current[kind];
     try {
@@ -114,15 +119,14 @@ export function MissingCardsPage({ active, message }: Props) {
         );
     } finally {
       reading.current.delete(kind);
+      if (readAgain.current.delete(kind)) void read(kind);
     }
   }, []);
-  const readAll = useCallback(
-    () => KINDS.forEach((kind) => void read(kind)),
-    [read]
-  );
-  useEffect(readAll, [readAll]);
+  // The first run reads in the background whether or not the page is shown; after that, each show reads.
+  const firstRead = useRef(true);
   useEffect(() => {
-    if (active) readAll();
+    if (active || firstRead.current) KINDS.forEach((kind) => void read(kind));
+    firstRead.current = false;
   }, [active]);
   useFirstReadSettled(KINDS.every((kind) => reports[kind] !== "loading"));
 

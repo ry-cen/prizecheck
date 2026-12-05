@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Card reports reads each kind of report on its own, again on every show, the first one after the shell's
-// background read too, and never cancels a read still running (#774).
+// background read too, and never cancels a read still running but reads that kind again after it (#774).
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -112,9 +112,27 @@ it("shows on its first visit a card-detail report sent after the background read
   expect(table("Card details")?.textContent).toContain("Price match");
 });
 
-it("keeps a background read still running at the first visit, and its failure offers Retry", async () => {
+it("keeps a background read still running at the first visit, then reads again and shows a report sent meanwhile", async () => {
+  const warm = deferred<MetadataReportView[]>();
+  api.missing.mockResolvedValue([]);
+  api.details.mockReturnValueOnce(warm.promise).mockResolvedValue([detailRow]);
+  await show(false);
+  await show(true);
+  await settle();
+  expect(api.details).toHaveBeenCalledTimes(1);
+
+  await act(async () => warm.resolve([]));
+  await settle();
+  expect(api.details).toHaveBeenCalledTimes(2);
+  expect(table("Card details")?.textContent).toContain("Price match");
+});
+
+it("offers Retry when a background read and the read after it both fail", async () => {
   const warm = deferred<ReportView[]>();
-  api.missing.mockReturnValueOnce(warm.promise).mockResolvedValue([missingRow]);
+  api.missing
+    .mockReturnValueOnce(warm.promise)
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue([missingRow]);
   api.details.mockResolvedValue([]);
   await show(false);
   await show(true);
@@ -122,6 +140,8 @@ it("keeps a background read still running at the first visit, and its failure of
   expect(api.missing).toHaveBeenCalledTimes(1);
 
   await act(async () => warm.reject(new Error("offline")));
+  await settle();
+  expect(api.missing).toHaveBeenCalledTimes(2);
   expect(host.textContent).not.toContain("Loading");
   expect(host.textContent).toContain("These reports couldn't be loaded.");
 
