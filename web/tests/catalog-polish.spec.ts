@@ -1,4 +1,4 @@
-// Catalog polish (m13 s4): the card dialog and the Catalog page use collector words ("My card reports", "Printing
+// Catalog polish (m13 s4): the card dialog, the Catalog page and Card reports use collector words ("Printing
 // details", never "metadata"), and the owned count sits on the tile's Names line, clear of the card's artwork, so it
 // can't cover the HP or anything else printed on the card. At 1280×800 and 375×812.
 import { expect, type Locator, type Page } from "@playwright/test";
@@ -65,18 +65,18 @@ for (const viewport of [
     const press = (locator: Locator) =>
       viewport.touch ? locator.tap() : locator.click();
 
-    test("the Catalog page, its card dialog, the report form and My card reports say nothing about metadata", async ({
+    test("the Catalog page, its card dialog, the report form and Card reports say nothing about metadata", async ({
       page,
     }) => {
       seedPopup();
       await signIn(page);
-      // What a collector can see (innerText leaves out the closed reports dialog's own contents).
       await expect(page.locator("main:visible")).not.toHaveText(/metadata/i, {
         useInnerText: true,
       });
+      // The collector's reports are on Card reports, not in the Catalog header (#774).
       await expect(
         page.getByRole("button", { name: "My card reports" })
-      ).toBeVisible();
+      ).toHaveCount(0);
       await expect(page.getByRole("button", { name: /metadata/i })).toHaveCount(
         0
       );
@@ -107,17 +107,15 @@ for (const viewport of [
       await expect(form).toBeVisible();
       await expect(dialog).not.toHaveText(/metadata/i, { useInnerText: true });
 
-      // My card reports: its empty state, and the page behind it.
+      // Card reports: its empty state.
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
-      await press(page.getByRole("button", { name: "My card reports" }));
-      const mine = page.getByRole("dialog", { name: "My card reports" });
-      await expect(mine).toBeVisible();
-      await expect(
-        mine.getByRole("region", { name: "My card reports" })
-      ).toBeVisible();
-      await expect(mine.getByText("No card reports yet.")).toBeVisible();
-      await expect(mine).not.toHaveText(/metadata/i, { useInnerText: true });
+      await page.goto(`${ORIGIN}/reports`);
+      const mine = page.getByRole("tabpanel", { name: "My reports" });
+      await expect(mine.getByText("No reports yet.")).toBeVisible();
+      await expect(page.locator("main:visible")).not.toHaveText(/metadata/i, {
+        useInnerText: true,
+      });
     });
 
     test("the owned count sits on the Names line, never on the artwork or the stepper", async ({

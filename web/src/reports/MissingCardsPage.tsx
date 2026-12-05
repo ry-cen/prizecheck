@@ -1,20 +1,32 @@
-import { useFirstReadSettled, useReadOnShow } from "../shell/keptRead";
+import { useFirstReadSettled } from "../shell/keptRead";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   getMyMissingCardReports,
   respondToMissingCardReview,
   submitMissingCardReport,
-  type ReportView,
 } from "../generated";
+import {
+  answerMetadataReport,
+  getMyMetadataReports,
+} from "../metadata_generated";
 import { PageHeader } from "../shell/PageHeader";
 import { Segmented, segmentId } from "../ui/Segmented";
-import { MyReports } from "./MyReports";
+import {
+  MyReports,
+  type ReportKind,
+  type ReportRows,
+  type Reports,
+} from "./MyReports";
 import { clearMissingCardLink, readMissingCardLink } from "./missingCardLink";
 import { EMPTY_DRAFT, ReportForm, type ReportDraft } from "./ReportForm";
 
 type Section = "mine" | "report";
 
-const LOAD_FAILED = "Unable to load your reports.";
+const READS: { [Kind in ReportKind]: () => Promise<ReportRows[Kind]> } = {
+  missing: getMyMissingCardReports,
+  details: getMyMetadataReports,
+};
+const KINDS: ReportKind[] = ["missing", "details"];
 
 const SECTIONS = [
   { value: "mine", label: "My reports" },
@@ -32,13 +44,19 @@ type Props = {
  * Card reports (#169, variant A of the Missing cards and Owner controls decision): sub-tabs for My reports
  * and Report a card. The page stays mounted when the collector leaves it, so the sub-tab, the form and
  * reply drafts are kept; the reports are read again each time the page is shown, as they were when it
- * remounted on every visit. Only missing-card reports are listed: metadata reports stay in Catalog. A report link
- * (missingCardLink.ts, from Decklist Import's Not found lines, #213) opens Report a card with the form filled in.
+ * remounted on every visit. That includes the first show after the shell read them in the background (#447),
+ * since a card-detail report may have been sent from Catalog since. My reports lists missing-card reports and
+ * the card-detail reports filed from a card in Catalog (#774), and either kind that needs information can be
+ * answered here. A report link (missingCardLink.ts, from Decklist Import's Not found lines, #213) opens
+ * Report a card with the form filled in.
  */
 export function MissingCardsPage({ active, message }: Props) {
   const idBase = useId();
   const [section, setSection] = useState<Section>("mine");
-  const [reports, setReports] = useState<ReportView[] | null>(null);
+  const [reports, setReports] = useState<Reports>({
+    missing: "loading",
+    details: "loading",
+  });
   const [status, setStatus] = useState("");
   const [draft, setDraft] = useState<ReportDraft>(EMPTY_DRAFT);
   const [submitting, setSubmitting] = useState(false);
@@ -64,31 +82,53 @@ export function MissingCardsPage({ active, message }: Props) {
     if (active && focusStatus) statusLine.current?.focus();
   }, [focusStatus]);
 
-  // Only the latest read may set the list, so a slow earlier read can't overwrite a newer one.
-  const latestRead = useRef(0);
-  const load = useCallback(async (quiet = false) => {
-    const mine = ++latestRead.current;
+  // Each kind is read on its own, so one failing read doesn't hide the other kind. Only a kind's latest read
+  // may set it, so a slow earlier read can't overwrite a newer one or a just-sent report. A read still
+  // running is never cancelled: a show while it runs reads that kind once more when it finishes, so a
+  // report sent from Catalog meanwhile still reaches the list.
+  const latestRead = useRef<Record<ReportKind, number>>({
+    missing: 0,
+    details: 0,
+  });
+  const reading = useRef(new Set<ReportKind>());
+  const readAgain = useRef(new Set<ReportKind>());
+  const read = useCallback(async <Kind extends ReportKind>(kind: Kind) => {
+    if (reading.current.has(kind)) {
+      readAgain.current.add(kind);
+      return;
+    }
+    reading.current.add(kind);
+    const mine = ++latestRead.current[kind];
     try {
-      const rows = await getMyMissingCardReports();
-      if (mine !== latestRead.current) return;
-      setReports(rows);
+      const rows = await READS[kind]();
+      if (mine !== latestRead.current[kind]) return;
+      setReports((previous) => ({ ...previous, [kind]: rows }));
       // A report the owner has since answered no longer has a Reply row to keep open.
       setOpenId((open) =>
-        open &&
-        rows.some((row) => row.id === open && row.status === "needs_info")
-          ? open
-          : null
+        rows.some((row) => row.id === open && row.status !== "needs_info")
+          ? null
+          : open
       );
-      setStatus((current) => (current === LOAD_FAILED ? "" : current));
     } catch {
-      if (!quiet && mine === latestRead.current) setStatus(LOAD_FAILED);
+      // A failed read keeps the rows already shown; with none, the kind says it failed and offers Retry.
+      if (mine === latestRead.current[kind])
+        setReports((previous) =>
+          previous[kind] === "loading"
+            ? { ...previous, [kind]: "failed" }
+            : previous
+        );
+    } finally {
+      reading.current.delete(kind);
+      if (readAgain.current.delete(kind)) void read(kind);
     }
   }, []);
+  // The first run reads in the background whether or not the page is shown; after that, each show reads.
+  const firstRead = useRef(true);
   useEffect(() => {
-    void load();
-  }, [load]);
-  useFirstReadSettled(reports !== null || status === LOAD_FAILED);
-  useReadOnShow(active, status === LOAD_FAILED, (quiet) => void load(quiet));
+    if (active || firstRead.current) KINDS.forEach((kind) => void read(kind));
+    firstRead.current = false;
+  }, [active]);
+  useFirstReadSettled(KINDS.every((kind) => reports[kind] !== "loading"));
 
   // A report link opens Report a card with a new draft from the link, whenever the page is shown with one; the link
   // then leaves the address.
@@ -120,8 +160,14 @@ export function MissingCardsPage({ active, message }: Props) {
         evidence_url: draft.evidence || null,
         note: draft.note,
       });
-      latestRead.current++;
-      setReports((previous) => [row, ...(previous ?? [])]);
+      latestRead.current.missing++;
+      setReports((previous) => ({
+        ...previous,
+        missing: [
+          row,
+          ...(Array.isArray(previous.missing) ? previous.missing : []),
+        ],
+      }));
       // As before, the card's identity stays filled in for a next report; the evidence and note don't.
       setDraft((previous) => ({
         ...previous,
@@ -141,24 +187,36 @@ export function MissingCardsPage({ active, message }: Props) {
     }
   }
 
-  async function sendReply(id: string) {
+  async function sendReply(kind: ReportKind, id: string) {
     setStatus("");
     setSendingId(id);
+    const note = replies[id] ?? "";
     try {
-      const updated = await respondToMissingCardReview(id, {
-        note: replies[id] ?? "",
-      });
-      latestRead.current++;
-      setReports((previous) =>
-        (previous ?? []).map((row) => (row.id === id ? updated : row))
-      );
+      if (kind === "missing") {
+        const updated = await respondToMissingCardReview(id, { note });
+        latestRead.current.missing++;
+        setReports((previous) => ({
+          ...previous,
+          missing: replaced(previous.missing, updated),
+        }));
+      } else {
+        const updated = await answerMetadataReport(id, { note: note.trim() });
+        latestRead.current.details++;
+        setReports((previous) => ({
+          ...previous,
+          details: replaced(previous.details, updated),
+        }));
+      }
       setReplies(({ [id]: _sent, ...rest }) => rest);
       setOpenId(null);
       setStatus("Information sent to the owner.");
       setFocusStatus((count) => count + 1);
     } catch (error) {
+      // The card-detail API answers with a code, not a sentence.
       setStatus(
-        error instanceof Error ? error.message : "Unable to send information."
+        kind === "missing" && error instanceof Error
+          ? error.message
+          : "Unable to send information."
       );
     } finally {
       setSendingId(null);
@@ -194,8 +252,11 @@ export function MissingCardsPage({ active, message }: Props) {
         {section === "mine" ? (
           <MyReports
             reports={reports}
+            onRetry={(kind) => {
+              setReports((previous) => ({ ...previous, [kind]: "loading" }));
+              void read(kind);
+            }}
             openId={openId}
-            loadFailed={status === LOAD_FAILED}
             focusReply={focusReply}
             claimReplyFocus={claimReplyFocus}
             onToggle={(id) => {
@@ -207,7 +268,7 @@ export function MissingCardsPage({ active, message }: Props) {
               setReplies((previous) => ({ ...previous, [id]: text }))
             }
             sendingId={sendingId}
-            onSend={(id) => void sendReply(id)}
+            onSend={(kind, id) => void sendReply(kind, id)}
           />
         ) : (
           <ReportForm
@@ -226,3 +287,12 @@ export function MissingCardsPage({ active, message }: Props) {
     </main>
   );
 }
+
+/** The kind's rows with one report replaced; Reply only exists on a row that was read. */
+const replaced = <Row extends { id: string }>(
+  rows: Row[] | "loading" | "failed",
+  updated: Row
+) =>
+  Array.isArray(rows)
+    ? rows.map((row) => (row.id === updated.id ? updated : row))
+    : rows;

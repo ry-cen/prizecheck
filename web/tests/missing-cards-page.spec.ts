@@ -79,7 +79,7 @@ const sectionTab = (page: Page, name: string) =>
   sections(page).getByRole("tab", { name, exact: true });
 const statusLine = (page: Page) => page.getByRole("main").getByRole("status");
 const reportsTable = (page: Page) =>
-  page.getByRole("region", { name: "Reports you sent", exact: true });
+  page.getByRole("region", { name: "Missing cards", exact: true });
 const reportRow = (page: Page, card: string) =>
   reportsTable(page)
     .getByRole("row")
@@ -108,7 +108,7 @@ test.describe("desktop", () => {
       );
       const mine = page.getByRole("tabpanel", { name: "My reports" });
       await expect(mine).toContainText("No reports yet.");
-      // Metadata reports stay in Catalog.
+      // Card-detail reports are filed from a card in Catalog and listed here (#774).
       await expect(mine).toContainText("open the card in Catalog");
       await expectPageChecks(page, "Card reports, no reports (desktop)");
 
