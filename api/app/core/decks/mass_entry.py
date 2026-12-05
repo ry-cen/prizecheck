@@ -1,4 +1,4 @@
-"""Pure TCGplayer Mass Entry formatter for a captured private Deck.
+"""Pure TCGplayer Mass Entry formatter for a captured Deck, any game: the game passes its TCGplayer product line.
 
 Offers a quantity/product-ID link only when every row has a verified product ID, and otherwise
 complete text. It never produces a partial link, a guessed product ID, a guessed TCGplayer set
@@ -7,10 +7,11 @@ code, or a text-prefill URL. Quantities are Python integers and are never capped
 import re
 from dataclasses import dataclass
 from typing import Iterable, Iterator, Literal
+from urllib.parse import quote
 
 MAX_URL_BYTES = 2000  # Local usability threshold for the fully percent-encoded URL, not a destination maximum.
 MAX_LINK_QUANTITY = 999  # Local per-product policy; the destination's own limit is unverified.
-BASE_URL = "https://www.tcgplayer.com/massentry?productline=Pokemon&c="
+BASE_URL = "https://www.tcgplayer.com/massentry"
 SEPARATOR = "%7C%7C"  # The observed "||" between segments, percent-encoded.
 _UNSAFE = re.compile(r"[\x00-\x20\x7f-\x9f  ]+")
 
@@ -66,7 +67,7 @@ def _lines(rows: list[MassEntryInputRow]) -> tuple[MassEntryLine, ...]:
     return tuple(line for *_, line in sorted(lines, key=lambda entry: entry[:2]))
 
 
-def format_mass_entry(rows: Iterable[MassEntryInputRow], *, max_url_bytes: int = MAX_URL_BYTES,
+def format_mass_entry(rows: Iterable[MassEntryInputRow], *, productline: str, max_url_bytes: int = MAX_URL_BYTES,
                       max_link_quantity: int = MAX_LINK_QUANTITY) -> MassEntryExport:
     rows = list(rows)
     for item in rows:
@@ -87,7 +88,8 @@ def format_mass_entry(rows: Iterable[MassEntryInputRow], *, max_url_bytes: int =
         products[item.product_id] = products.get(item.product_id, 0) + item.quantity
     if any(quantity > max_link_quantity for quantity in products.values()):
         return text("quantity_unsupported")
-    url = BASE_URL + SEPARATOR.join(f"{products[product]}-{product}" for product in sorted(products))
+    url = (f"{BASE_URL}?productline={quote(productline, safe='')}&c="
+           + SEPARATOR.join(f"{products[product]}-{product}" for product in sorted(products)))
     if len(url.encode("ascii")) > max_url_bytes:
         return text("encoded_length")
     return MassEntryExport("link", url, None, lines, total)

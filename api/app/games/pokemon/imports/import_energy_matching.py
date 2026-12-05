@@ -21,7 +21,7 @@ attribute's ``types`` column can't give the type: it is empty for every Energy c
 import re
 from uuid import UUID
 
-from .decklist_text import CardLine
+from app.core.decks.decklist_text import CardLine
 from app.games.pokemon.imports.import_match_core import ACTIVE, NEWEST_COLUMNS, RELEASE_JOINS, Match, newest_first, release_params
 
 # TCG Live's Energy symbols.
