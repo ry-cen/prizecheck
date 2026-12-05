@@ -3,7 +3,13 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { RiftboundApp } from "./RiftboundApp";
-import { collectionFixtureReader } from "./local/collectionFixtures";
+import {
+  collectionFixtureReader,
+  collectionFixtureWriter,
+} from "./local/collectionFixtures";
+import type { CollectionImportPort } from "../../collectionImport/importPort";
+import { useStorageLeaves } from "../../workspace/useStorageLeaves";
+import type { CollectionReader } from "./collection";
 import { deckFixture } from "./local/deckFixtures";
 import { fixtureReader } from "./local/fixtures";
 
@@ -218,6 +224,104 @@ describe("the Decks controls follow the same adapters as the route", () => {
       await m.unmount();
     }
   });
+});
+
+describe("Collection Import follows the adapters supplied", () => {
+  const importHash =
+    "#riftbound:section=import&location=all&collectionSearch=&collectionPage=1&view=catalog&edition=&page=1";
+  const noDraft = Object.assign(new Error("IMPORT_NOT_FOUND"), {
+    status: 404,
+    code: "IMPORT_NOT_FOUND",
+  });
+  /** An import with no open draft, whose screens list the Collection's own Storage Leaves. */
+  function stubImport(collection: CollectionReader): CollectionImportPort {
+    const unused = () => Promise.reject(new Error("not called"));
+    const read = async () =>
+      (await collection.locations(new AbortController().signal)).nodes;
+    return {
+      start: unused,
+      startPaste: unused,
+      current: () => Promise.reject(noDraft),
+      rows: unused,
+      change: unused,
+      save: unused,
+      skippedHref: () => "",
+      usePlaces: (open) => useStorageLeaves(read, open),
+      search: unused,
+      finishLabel: () => "",
+      finishes: [],
+      maxBytes: 16 * 1024,
+      text: {
+        fileTooLarge: "",
+        listTooLarge: "",
+        unreadableFile: "",
+        pasteHelp: "",
+        searchPlaceholder: "",
+      },
+    };
+  }
+  const withImport = () => {
+    const collection = collectionFixtureReader("a");
+    return {
+      reader: fixtureReader(),
+      collection,
+      writer: collectionFixtureWriter("a"),
+      imports: stubImport(collection),
+    };
+  };
+  const heading = () =>
+    document.querySelector("[data-import-content] h1")?.textContent;
+  const button = (name: string) =>
+    [...document.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === name
+    );
+  const leaves = () =>
+    [...document.querySelectorAll("[data-import-content] select option")].map(
+      (o) => o.textContent
+    );
+
+  it("opens from the Collection's Import… with the collector's Locations, and Cancel goes back", async () => {
+    const m = await mount(collectionHash, withImport());
+    try {
+      await loaded(() => !!button("Import…"));
+      await act(async () => button("Import…")!.click());
+      await loaded(() => leaves().length > 0);
+      expect(heading()).toBe("Import your collection");
+      expect(leaves()).toContain("Unsorted");
+      // The source switch offers no Camera: Riftbound has no scanner.
+      expect(
+        [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent)
+      ).toEqual(["Upload a file", "Paste"]);
+      expect(
+        document.querySelector(
+          'nav[aria-label="Main navigation"] [aria-current="page"]'
+        )?.textContent
+      ).toBe("Collection");
+      await act(async () => button("Cancel")!.click());
+      await loaded(() => !!collectionResults());
+      expect(collectionResults()).not.toBeNull();
+      expect(m.dom.window.location.hash).toContain("section=collection");
+    } finally {
+      await m.unmount();
+    }
+  });
+  it.each([
+    ["no import adapter", () => ({ ...withImport(), imports: undefined })],
+    ["no Collection writer", () => ({ ...withImport(), writer: undefined })],
+  ])(
+    "shows the Collection, with no Import…, for an import address with %s",
+    async (_name, props) => {
+      const m = await mount(importHash, props());
+      try {
+        await loaded(() => !!collectionResults());
+        expect(collectionResults()).not.toBeNull();
+        expect(heading()).toBeUndefined();
+        expect(button("Import…")).toBeUndefined();
+      } finally {
+        await m.unmount();
+      }
+    }
+  );
 });
 
 describe("history entries carry the game", () => {

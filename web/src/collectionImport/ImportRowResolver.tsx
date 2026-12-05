@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { browseEditions } from "../catalog_browse_generated";
 import type {
+  CollectionImportCard,
   CollectionImportPick,
   CollectionImportRow,
 } from "../collection_import_generated";
-import { ROW } from "../decks/import/LineResolver";
 import { Button } from "../ui/Button";
+import { CHOICE_ROW as ROW } from "../ui/control";
 import { TextField } from "../ui/TextField";
 import { useDebouncedValue } from "../workspace/useDebouncedValue";
+import { useImportPort } from "./importPort";
 import {
   cardText,
   otherCandidates,
@@ -15,15 +16,9 @@ import {
   UNREADABLE_QUANTITY,
 } from "./importText";
 
-type Result = {
-  printing_id: string;
-  name: string;
-  set_name: string;
-  collector_number: string;
-};
 type Found = {
   status: "searching" | "done" | "failed";
-  rows: Result[];
+  rows: CollectionImportCard[];
 };
 
 const RESULTS = 8;
@@ -53,6 +48,7 @@ export function ImportRowResolver({
   onSkip,
   onClose,
 }: Props) {
+  const { search, text } = useImportPort();
   const field = useRef<HTMLInputElement>(null);
   const skip = useRef<HTMLButtonElement>(null);
   const readable = row.quantity !== null;
@@ -72,23 +68,16 @@ export function ImportRowResolver({
     }
     const controller = new AbortController();
     setFound((previous) => ({ status: "searching", rows: previous.rows }));
-    browseEditions({ q }, null, controller.signal)
-      .then((page) => {
-        const seen = new Set<string>();
-        const rows: Result[] = [];
-        for (const edition of page.editions) {
-          if (seen.has(edition.printing_id)) continue;
-          seen.add(edition.printing_id);
-          rows.push(edition);
-        }
-        setFound({ status: "done", rows: rows.slice(0, RESULTS) });
+    search(q, controller.signal)
+      .then((cards) => {
+        setFound({ status: "done", rows: cards.slice(0, RESULTS) });
       })
       .catch(() => {
         if (!controller.signal.aborted)
           setFound({ status: "failed", rows: [] });
       });
     return () => controller.abort();
-  }, [q, readable]);
+  }, [search, q, readable]);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "Escape") return;
@@ -133,7 +122,7 @@ export function ImportRowResolver({
             ref={field}
             label="Search the catalog"
             type="search"
-            placeholder="Name, or set code and number"
+            placeholder={text.searchPlaceholder}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />

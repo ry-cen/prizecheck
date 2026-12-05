@@ -1,17 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { usePlaces } from "../catalog/usePlaces";
-import {
-  changeCollectionImport,
-  CollectionImportError,
-  collectionImportSkippedHref,
-  getCurrentCollectionImport,
-  saveCollectionImport,
-  type CollectionImportChange,
-  type CollectionImportChangeResult,
-  type CollectionImportGroup,
-  type CollectionImportRowFilter,
-  type CollectionImportSummary,
+import type {
+  CollectionImportChange,
+  CollectionImportChangeResult,
+  CollectionImportGroup,
+  CollectionImportRowFilter,
+  CollectionImportSummary,
 } from "../collection_import_generated";
 import { PageHeader } from "../shell/PageHeader";
 import { Button } from "../ui/Button";
@@ -21,10 +15,10 @@ import { Menu } from "../ui/Menu";
 import { Select } from "../ui/Select";
 import { useToast } from "../ui/Toast";
 import { ImportGroups } from "./ImportGroups";
+import { importFailure, useImportPort } from "./importPort";
 import { ImportLeftOut } from "./ImportLeftOut";
 import { ImportRowItem } from "./ImportRowItem";
 import {
-  BULK_FINISHES,
   cardsText,
   changeErrorText,
   finishText,
@@ -44,8 +38,8 @@ type Props = {
   label: string | null;
   /** Back to the upload, with the draft as the review last had it: it stays open there (#233). */
   onBack: (summary: CollectionImportSummary) => void;
-  /** After a save: show the Storage Leaf the cards went to. */
-  onLanded: (locationId: string) => void;
+  /** After a save: show the Storage Leaf the cards went to. `ownerRevision` is the Collection's revision after it. */
+  onLanded: (locationId: string, ownerRevision: number) => void;
   /** The landing Storage Leaf, whenever the review changes it, so Back keeps it chosen. */
   onLocation?: (locationId: string) => void;
 };
@@ -100,7 +94,8 @@ export function ImportReview({
   onLanded,
   onLocation,
 }: Props) {
-  const places = usePlaces(true);
+  const port = useImportPort();
+  const places = port.usePlaces(true);
   const toast = useToast();
   const heading = useRef<HTMLHeadingElement>(null);
   const rowsHeading = useRef<HTMLHeadingElement>(null);
@@ -226,7 +221,7 @@ export function ImportReview({
     setNotice("");
     setError(null);
     try {
-      const result = await changeCollectionImport(current.id, {
+      const result = await port.change(current.id, {
         draft_revision: server.current.draft_revision,
         changes,
       });
@@ -237,9 +232,8 @@ export function ImportReview({
       setNotice(describe(result.results));
       setRefocus(after);
     } catch (failure) {
-      const staleDraft =
-        failure instanceof CollectionImportError &&
-        failure.code === "STALE_DRAFT";
+      const code = importFailure(failure)?.code;
+      const staleDraft = code === "STALE_DRAFT";
       const moves = changes.some(
         (item) => "group" in item || "location_id" in item
       );
@@ -247,7 +241,7 @@ export function ImportReview({
       // again. Any other failure leaves the queue to go at the revision now held.
       if (staleDraft || moves) queued.current = [];
       if (staleDraft || moves) {
-        const latest = await getCurrentCollectionImport().catch(() => null);
+        const latest = await port.current().catch(() => null);
         if (latest?.id === current.id) {
           server.current = latest;
           setCurrent(latest);
@@ -256,11 +250,7 @@ export function ImportReview({
           setRefocus(after);
         }
       }
-      if (
-        failure instanceof CollectionImportError &&
-        failure.code === "NOT_STORAGE_LEAF"
-      )
-        places.reload();
+      if (code === "NOT_STORAGE_LEAF") places.reload();
       setNotice(changeErrorText(failure));
     } finally {
       changing.current = false;
@@ -366,20 +356,17 @@ export function ImportReview({
     setSaving(true);
     setError(null);
     try {
-      const result = await saveCollectionImport(current.id, {
+      const result = await port.save(current.id, {
         draft_revision: current.draft_revision,
         idempotency_key: key.current,
       });
       toast.show({
         message: `Added ${cardsText(result.copy_count)} to ${where}.`,
       });
-      onLanded(result.location_id);
+      onLanded(result.location_id, result.owner_revision);
     } catch (failure) {
-      if (
-        failure instanceof CollectionImportError &&
-        (failure.code === "REVIEW_CHANGED" || failure.code === "STALE_DRAFT")
-      )
-        await reload();
+      const code = importFailure(failure)?.code;
+      if (code === "REVIEW_CHANGED" || code === "STALE_DRAFT") await reload();
       setError(saveErrorText(failure));
       setSaving(false);
     }
@@ -387,7 +374,7 @@ export function ImportReview({
 
   /** Reads the draft again after a refused save, and opens on Needs you when rows wait there. */
   async function reload() {
-    const latest = await getCurrentCollectionImport().catch(() => null);
+    const latest = await port.current().catch(() => null);
     if (latest?.id !== current.id) return;
     server.current = latest;
     setCurrent(latest);
@@ -624,11 +611,13 @@ export function ImportReview({
             )}
             onInclude={include}
           />
-          <ImportLeftOut
-            importId={current.id}
-            lines={current.lines}
-            leftOut={current.left_out}
-          />
+          {port.leftOutHref && (
+            <ImportLeftOut
+              href={port.leftOutHref(current.id)}
+              lines={current.lines}
+              leftOut={current.left_out}
+            />
+          )}
           {current.already_held !== "0" && (
             <p className={`${PANEL} m-0 text-meta text-text-muted`}>
               {heldText(current.already_held)}
@@ -662,7 +651,7 @@ export function ImportReview({
                     />
                   </>
                 }
-                items={BULK_FINISHES.map((option) => ({
+                items={port.finishes.map((option) => ({
                   label: option.label,
                   onSelect: () =>
                     setFinish(
@@ -723,7 +712,7 @@ export function ImportReview({
           {counts.skipped > 0 && (
             <a
               className="inline-flex min-h-(--target-pointer) items-center text-meta text-accent underline underline-offset-2 hover:text-accent-strong phone:min-h-tap"
-              href={collectionImportSkippedHref(current.id)}
+              href={port.skippedHref(current.id)}
               download={current.lines ? "skipped-rows.txt" : "skipped-rows.csv"}
             >
               Download skipped rows
