@@ -42,15 +42,22 @@ def tree(base, files):
 
 class FakeConn:
     """Just enough of a psycopg connection for migration_tracks.apply: a ledger set and a log of executed SQL."""
-    def __init__(self, applied=()):
-        self.ledger, self.log = set(applied), []
+    def __init__(self, applied=(), ledger_table=True):
+        self.ledger, self.log, self.ledger_table = set(applied), [], ledger_table
 
     def execute(self, query, params=()):
         self.log.append((query, params))
-        rows = [(1,)] if query.startswith('SELECT 1 FROM') and params[0] in self.ledger else []
+        if query.startswith('SELECT 1 FROM'):
+            rows = [(1,)] if params[0] in self.ledger else []
+        elif query.startswith('SELECT to_regclass'):
+            rows = [(self.ledger_table,)]
+        elif query.startswith('SELECT name FROM schema_migration'):
+            rows = [(name,) for name in sorted(self.ledger)]
+        else:
+            rows = []
         if query.startswith('INSERT INTO schema_migration'):
             self.ledger.add(params[0])
-        return type('Result', (), {'fetchone': lambda self: rows[0] if rows else None})()
+        return type('Result', (), {'fetchone': lambda self: rows[0] if rows else None, '__iter__': lambda self: iter(rows)})()
 
     def transaction(self):
         return type('Tx', (), {'__enter__': lambda self: None, '__exit__': lambda self, *args: False})()
@@ -95,6 +102,50 @@ class TrackTest(unittest.TestCase):
             self.assertEqual(said, ['Applied core/002_y.sql', 'Applied 001_a.sql'])
             self.assertEqual(conn.ledger, {'core/001_x.sql', 'core/002_y.sql', '001_a.sql'})
             self.assertEqual(migration_tracks.apply(conn, migrations, (Track('core'), Track()), said.append), [])
+
+
+class OtherGamesDatabaseTest(unittest.TestCase):
+    """An entry refuses a database whose ledger records files of a track this release has and the entry does not apply,
+    before it writes anything, the ledger table included (#683 M7, OPS-2). The api suite proves it on real databases."""
+    FILES = {'001_a.sql': 'SELECT 1', 'core/001_x.sql': 'SELECT 2', 'riftbound/001_r.sql': 'SELECT 3'}
+    POKEMON, RIFTBOUND = (Track(), Track('core')), (Track('core'), Track('riftbound'))
+
+    def refused(self, tracks, ledger):
+        with tempfile.TemporaryDirectory() as folder:
+            conn, said = FakeConn(applied=ledger), []
+            with self.assertRaises(migration_tracks.OtherGamesDatabase) as raised:
+                migration_tracks.apply(conn, tree(Path(folder), self.FILES), tracks, said.append)
+            self.assertEqual([query for query, _ in conn.log if not query.startswith('SELECT')], [])
+            self.assertEqual((conn.ledger, said), (set(ledger), []))
+            return str(raised.exception)
+
+    def test_each_entry_refuses_the_other_games_ledger_and_names_its_track(self):
+        message = self.refused(self.RIFTBOUND, {'001_a.sql', '000_renamed.sql', 'core/001_x.sql'})
+        self.assertIn("Pokémon's root track (000_renamed.sql, 001_a.sql)", message)
+        self.assertIn('Nothing was written', message)
+        self.assertIn('the riftbound track (riftbound/001_r.sql)', self.refused(self.POKEMON, {'core/001_x.sql', 'riftbound/001_r.sql'}))
+
+    def test_a_long_list_of_names_is_cut_to_three(self):
+        message = self.refused(self.RIFTBOUND, {f'00{n}_a.sql' for n in range(6)})
+        self.assertIn('(000_a.sql, 001_a.sql, 002_a.sql and 3 more)', message)
+
+    def test_own_names_no_longer_on_disk_and_tracks_this_release_lacks_are_left_alone(self):
+        """A renamed root file keeps its old ledger name, and a newer release's track is an extra row to an older one."""
+        with tempfile.TemporaryDirectory() as folder:
+            migrations = tree(Path(folder), self.FILES)
+            conn = FakeConn(applied={'000_renamed.sql', 'auth/001_z.sql'})
+            self.assertEqual(migration_tracks.apply(conn, migrations, self.POKEMON, lambda line: None), ['001_a.sql', 'core/001_x.sql'])
+            conn = FakeConn(applied={'auth/001_z.sql'})
+            self.assertEqual(migration_tracks.apply(conn, migrations, self.RIFTBOUND, lambda line: None),
+                             ['core/001_x.sql', 'riftbound/001_r.sql'])
+
+    def test_a_database_without_a_ledger_is_migrated(self):
+        with tempfile.TemporaryDirectory() as folder:
+            migrations = tree(Path(folder), self.FILES)
+            no_ledger = FakeConn(ledger_table=False)
+            self.assertEqual(migration_tracks.apply(no_ledger, migrations, self.RIFTBOUND, lambda line: None),
+                             ['core/001_x.sql', 'riftbound/001_r.sql'])
+            self.assertFalse([query for query, _ in no_ledger.log if query == 'SELECT name FROM schema_migration'])
 
 
 NESTED = 'core/x/001_a.sql'

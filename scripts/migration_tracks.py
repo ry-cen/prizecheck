@@ -33,6 +33,10 @@ class MissingObjects(RuntimeError):
     """A file an entry records without running would be recorded over objects the database does not have."""
 
 
+class OtherGamesDatabase(RuntimeError):
+    """The database's ledger records files of a track this release has and the entry does not apply: another game's."""
+
+
 @dataclass(frozen=True)
 class Track:
     """``directory`` is relative to ``migrations/``; the empty string is the root track (Pokémon's, unqualified names).
@@ -220,14 +224,38 @@ def files(migrations):
     return dict(planned(migrations, every_track(migrations)))
 
 
+def track_of(name):
+    """The track directory a ledger name belongs to: ``core`` for ``core/001_x.sql``, ``""`` (the root) for ``001_x.sql``."""
+    directory, slash, _ = name.partition("/")
+    return directory if slash else ""
+
+
+def other_games_names(conn, migrations, tracks):
+    """The ledger names, sorted, of tracks this release's tree has and ``tracks`` do not apply: the root's names in a database
+    a Riftbound entry is pointed at, ``riftbound/`` names in one the Pokémon entry is pointed at. A track this release does
+    not know is left alone, so an older release reading a newer ledger still sees only extra rows. It only reads, and a
+    database without a ledger table has no names."""
+    if not conn.execute("SELECT to_regclass('schema_migration') IS NOT NULL").fetchone()[0]:
+        return []
+    others = {track.directory for track in every_track(migrations)} - {track.directory for track in tracks}
+    return sorted(name for (name,) in conn.execute("SELECT name FROM schema_migration") if track_of(name) in others)
+
+
 def apply(conn, migrations, tracks, announce=print):
     """Apply the pending files of ``tracks`` in plan order, each in its own transaction, recording its ledger name. A pending
     file the tracks record is not run: the objects and seed rows its manifest names must already exist (``missing_objects``) or the whole run stops and
     nothing is committed. Returns the ledger names added. The plan is read first, so a tree the tools refuse (a nested
-    ``.sql`` file) changes nothing, not even the ledger table."""
+    ``.sql`` file) changes nothing, not even the ledger table. The ledger is read next, and a database another game's entry
+    migrated (``other_games_names``) is refused just as early."""
     tracks = tuple(tracks)
     plan = planned(migrations, tracks)
     recorded = recorded_names(tracks)
+    others = other_games_names(conn, migrations, tracks)
+    if others:
+        owners = " and ".join(sorted({f"the {track_of(name)} track" if track_of(name) else "Pokémon's root track" for name in others}))
+        shown = ", ".join(others[:3]) + (f" and {len(others) - 3} more" if len(others) > 3 else "")
+        raise OtherGamesDatabase(f"Refusing to migrate: this database belongs to another game. Its ledger records files of {owners} "
+                                 f"({shown}), which this entry never applies. Nothing was written.")
     conn.execute(LEDGER)
     added = []
     for name, path in plan:
