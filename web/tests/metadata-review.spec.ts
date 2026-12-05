@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { signInAsOwner } from "./support/sign-in";
+import { expectPageChecks } from "./support/page-check";
 import { execFileSync } from "node:child_process";
 import { Pool } from "pg";
 
@@ -81,6 +82,15 @@ const normal = async () =>
        WHERE p.source_id='meta-1' AND e.descriptor::text LIKE '%normal%'`
     )
   ).rows[0];
+
+/** Opens Card reports from the main views and returns its Card details table (#774). */
+async function openCardDetails(page: Page) {
+  await page
+    .getByRole("navigation", { name: "Main views" })
+    .getByRole("link", { name: "Card reports", exact: true })
+    .click();
+  return page.getByRole("region", { name: "Card details", exact: true });
+}
 
 async function openOwnerReview(page: Page) {
   await page.reload();
@@ -198,15 +208,41 @@ test.describe("collector report and approval", () => {
     await form.getByLabel("Note").fill("Wrong product listed");
     await form.getByRole("button", { name: "Send report" }).click();
     await expect(form.getByRole("status")).toContainText(
-      "Submitted for maintainer review; nothing changes until approved."
+      "Submitted for owner review; nothing changes until approved. Follow it under Card reports."
     );
-    // My card reports opens from Catalog's header (#173).
+    // The collector follows the report under Card reports (#774).
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Furret" })).toBeHidden();
-    await page.getByRole("button", { name: "My card reports" }).click();
-    const mine = page.getByRole("region", { name: "My card reports" });
-    await expect(mine).toContainText("pending");
-    await expect(mine).toContainText("product id 4321");
+    const mine = await openCardDetails(page);
+    await expect(mine.getByRole("columnheader")).toHaveText([
+      "What needs fixing",
+      "Issue",
+      "Proposed",
+      "Status",
+      "Sent",
+      "Owner response",
+      "Reply",
+    ]);
+    await expect(mine.getByRole("row").nth(1).getByRole("cell")).toHaveText([
+      "Price match",
+      "Incorrect",
+      "Product number: 4321, Price variant: normal",
+      "Pending",
+      /\d{4}/,
+      "—",
+      "",
+    ]);
+    await expect(page.getByRole("main")).not.toHaveText(/metadata/i, {
+      useInnerText: true,
+    });
+    // At phone width the Card details table scrolls inside its own box, never the page.
+    const desktop = page.viewportSize()!;
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect
+      .poll(() => mine.evaluate((box) => box.scrollWidth > box.clientWidth))
+      .toBe(true);
+    await expectPageChecks(page, "Card reports, Card details (phone)");
+    await page.setViewportSize(desktop);
 
     // The report is unapproved input: no state, revision or delivery changed.
     expect(await normal()).toEqual(before);
@@ -215,11 +251,7 @@ test.describe("collector report and approval", () => {
         .rows[0].n
     ).toBe(outboxBefore);
 
-    // Escape closes My card reports (#173). A collector can neither see nor call the review surface.
-    await page.keyboard.press("Escape");
-    await expect(
-      page.getByRole("dialog", { name: "My card reports" })
-    ).toBeHidden();
+    // A collector can neither see nor call the review surface.
     await page.getByRole("button", { name: "Account" }).click();
     await expect(
       page.getByRole("menuitem", { name: "Owner controls" })
@@ -312,11 +344,7 @@ test.describe("collector report and approval", () => {
     // The collector now sees the outcome on their report.
     await setMaintainer(false);
     await page.reload();
-    await page.getByRole("link", { name: "Catalog", exact: true }).click();
-    await page.getByRole("button", { name: "My card reports" }).click();
-    await expect(
-      page.getByRole("region", { name: "My card reports" })
-    ).toContainText("approved");
+    await expect(await openCardDetails(page)).toContainText("Approved");
   });
 });
 
@@ -663,19 +691,26 @@ test("a request for information round-trips through the collector back to the ma
   // The collector sees the request and answers it.
   await setMaintainer(false);
   await page.reload();
-  await page.getByRole("link", { name: "Catalog", exact: true }).click();
-  await page.getByRole("button", { name: "My card reports" }).click();
-  const mine = page.getByRole("region", { name: "My card reports" });
-  await expect(mine).toContainText("needs info");
-  await expect(mine).toContainText("Which listing did you mean?");
-  await mine
-    .getByLabel("Additional information")
-    .fill("The TCGplayer listing 4321");
-  await mine
-    .getByRole("button", { name: "Send information to maintainer" })
-    .click();
-  await expect(mine).toContainText("Information sent to the maintainer.");
-  await expect(mine).toContainText("pending");
+  const mine = await openCardDetails(page);
+  const row = mine
+    .getByRole("row")
+    .filter({ hasText: "Which listing did you mean?" });
+  await expect(row).toContainText("Needs information");
+  await row.getByRole("button", { name: "Reply" }).click();
+  const conversation = page.getByRole("group", {
+    name: "Conversation about Price match",
+  });
+  await expect(conversation).toContainText("Original note");
+  const reply = conversation.getByLabel("Additional information");
+  await expect(reply).toBeFocused();
+  await reply.fill("The TCGplayer listing 4321");
+  await conversation.getByRole("button", { name: "Send information" }).click();
+  await expect(page.getByRole("main").getByRole("status")).toHaveText(
+    "Information sent to the owner."
+  );
+  await expect(conversation).toHaveCount(0);
+  await expect(row).toContainText("Pending");
+  await expect(row.getByRole("button", { name: "Reply" })).toHaveCount(0);
   expect(
     (
       await pool.query(

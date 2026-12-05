@@ -62,8 +62,6 @@ vi.mock("./CatalogGallery", () => ({
       )
     ),
 }));
-vi.mock("../ui/Dialog", () => ({ Dialog: () => null }));
-vi.mock("../MetadataReport", () => ({ MyMetadataReports: () => null }));
 test.each([false, true])(
   "explicit mode wins after hidden account transition (return to A: %s)",
   async (returnToA) => {

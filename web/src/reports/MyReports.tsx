@@ -1,24 +1,41 @@
-import { Fragment, useEffect, useId, useRef } from "react";
+import { Fragment, useEffect, useId, useRef, type ReactNode } from "react";
 import type { ReportView } from "../generated";
+import type { MetadataReportView } from "../metadata_generated";
 import { Button } from "../ui/Button";
 import { Pill } from "../ui/Pill";
 import { ScrollTable } from "../ui/ScrollTable";
 import { TextArea } from "../ui/TextField";
 import {
+  detailIssue,
+  detailProposal,
+  detailWhat,
   reportDate,
   reportKind,
   reportLabel,
   reportStatus,
 } from "./reportText";
 
+/** The collector's two kinds of report, each newest first. */
+export type ReportRows = {
+  /** Missing-card reports, filed under Report a card. */
+  missing: ReportView[];
+  /** Card-detail reports, filed from a card in Catalog. */
+  details: MetadataReportView[];
+};
+export type ReportKind = keyof ReportRows;
+/** Each kind is read on its own: its rows, still loading, or failed with nothing read yet. A failed read keeps the
+ * rows already shown. */
+export type Reports = {
+  [Kind in ReportKind]: ReportRows[Kind] | "loading" | "failed";
+};
+
 type Props = {
-  /** The collector's reports, newest first; null until the first read finishes. */
-  reports: ReportView[] | null;
+  reports: Reports;
+  /** Reads a kind again after its read failed. */
+  onRetry: (kind: ReportKind) => void;
   /** The report whose Reply row is open; one at a time. */
   openId: string | null;
   onToggle: (id: string) => void;
-  /** True when the first read failed, so there is nothing to wait for. */
-  loadFailed: boolean;
   /** Counts Reply openings; a row focuses its reply box once per count. */
   focusReply: number;
   claimReplyFocus: (count: number) => boolean;
@@ -27,38 +44,130 @@ type Props = {
   onReply: (id: string, text: string) => void;
   /** The report whose reply is being sent. */
   sendingId: string | null;
-  onSend: (id: string) => void;
+  onSend: (kind: ReportKind, id: string) => void;
 };
 
-const COLUMNS = 6;
+/** What a row and its conversation read from either kind of report. */
+type Conversation = Pick<
+  ReportView,
+  "id" | "status" | "note" | "review_reason" | "created_at" | "updated_at"
+>;
 
 /**
- * My reports (#169): a ScrollTable of card, kind, status, sent date and the owner's latest response. A
- * report that needs information has Reply, which opens a row under it with the conversation and a reply
- * box. The API keeps only the collector's latest note and the owner's latest reason, so that is the
- * conversation. The row is as wide as the table's visible area and stays at its left edge while the
- * table scrolls sideways. Metadata reports are filed and followed from the card in Catalog.
+ * My reports (#169, #774): one ScrollTable per kind of report the collector has sent, Missing cards (card, kind)
+ * and Card details (what needs fixing, issue, proposed values), each with status, sent date and the owner's latest
+ * response. A kind the collector has never used has no table, and a kind whose read failed says so with Retry
+ * while the other kind still shows. A report that needs information has Reply, which opens a row under it with the
+ * conversation and a reply box. The API keeps only the collector's latest note and the owner's latest reason, so
+ * that is the conversation. The row is as wide as the table's visible area and stays at its left edge while the
+ * table scrolls sideways.
  */
 export function MyReports(props: Props) {
   const { reports } = props;
+  const { missing, details } = reports;
   return (
     <>
       <p className="m-0 text-meta text-text-muted">
-        These are your missing-card reports. To report a wrong detail on a card
-        that exists, open the card in Catalog.
+        To report a wrong detail on a card that exists, open the card in
+        Catalog.
       </p>
-      {reports === null ? (
-        props.loadFailed ? null : (
-          <p className="m-0 text-body text-text-muted">Loading your reports…</p>
-        )
-      ) : reports.length === 0 ? (
+      {missing === "loading" && details === "loading" ? (
+        <p className="m-0 text-body text-text-muted">Loading your reports…</p>
+      ) : isEmpty(missing) && isEmpty(details) ? (
         <p className="m-0 text-body text-text-muted">No reports yet.</p>
       ) : (
-        <ScrollTable label="Reports you sent">
+        <>
+          <ReportTable
+            kind="missing"
+            title="Missing cards"
+            headings={["Card", "Kind"]}
+            rows={missing}
+            onRetry={props.onRetry}
+          >
+            {Array.isArray(missing) &&
+              missing.map((report) => (
+                <ReportRow
+                  key={report.id}
+                  kind="missing"
+                  report={report}
+                  label={reportLabel(report)}
+                  cells={[reportKind(report)]}
+                  {...props}
+                />
+              ))}
+          </ReportTable>
+          <ReportTable
+            kind="details"
+            title="Card details"
+            headings={["What needs fixing", "Issue", "Proposed"]}
+            rows={details}
+            onRetry={props.onRetry}
+          >
+            {Array.isArray(details) &&
+              details.map((report) => (
+                <ReportRow
+                  key={report.id}
+                  kind="details"
+                  report={report}
+                  label={detailWhat(report)}
+                  cells={[
+                    detailIssue(report),
+                    <Wrapped key="proposed">
+                      {detailProposal(report) || "—"}
+                    </Wrapped>,
+                  ]}
+                  {...props}
+                />
+              ))}
+          </ReportTable>
+        </>
+      )}
+    </>
+  );
+}
+
+/** One kind's table, its read still loading, or its failed read with Retry. A kind with no reports has no table. */
+function ReportTable({
+  kind,
+  title,
+  headings,
+  rows,
+  onRetry,
+  children,
+}: {
+  kind: ReportKind;
+  title: string;
+  /** The columns before Status, Sent and Owner response; the first holds the row's label. */
+  headings: string[];
+  rows: Reports[ReportKind];
+  onRetry: (kind: ReportKind) => void;
+  /** The kind's rows, once read. */
+  children: ReactNode;
+}) {
+  if (isEmpty(rows)) return null;
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <h2 className="m-0 text-body font-semibold">{title}</h2>
+      {rows === "loading" ? (
+        <p className="m-0 text-body text-text-muted">Loading…</p>
+      ) : rows === "failed" ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="m-0 text-body text-danger">
+            These reports couldn't be loaded.
+          </p>
+          <Button aria-label={`Retry ${title}`} onClick={() => onRetry(kind)}>
+            Retry
+          </Button>
+        </div>
+      ) : (
+        <ScrollTable label={title}>
           <thead>
             <tr>
-              <th scope="col">Card</th>
-              <th scope="col">Kind</th>
+              {headings.map((heading) => (
+                <th key={heading} scope="col">
+                  {heading}
+                </th>
+              ))}
               <th scope="col">Status</th>
               <th scope="col">Sent</th>
               <th scope="col">Owner response</th>
@@ -67,19 +176,28 @@ export function MyReports(props: Props) {
               </th>
             </tr>
           </thead>
-          <tbody>
-            {reports.map((report) => (
-              <ReportRow key={report.id} report={report} {...props} />
-            ))}
-          </tbody>
+          <tbody>{children}</tbody>
         </ScrollTable>
       )}
-    </>
+    </div>
+  );
+}
+
+const isEmpty = (rows: Reports[ReportKind]) =>
+  Array.isArray(rows) && rows.length === 0;
+
+/** A fixed width that wraps, so long text makes the row taller, not the table wider. */
+function Wrapped({ children }: { children: ReactNode }) {
+  return (
+    <span className="block w-64 whitespace-normal break-words">{children}</span>
   );
 }
 
 function ReportRow({
+  kind,
   report,
+  label,
+  cells,
   openId,
   onToggle,
   replies,
@@ -88,17 +206,25 @@ function ReportRow({
   onSend,
   focusReply,
   claimReplyFocus,
-}: Props & { report: ReportView }) {
+}: Props & {
+  kind: ReportKind;
+  report: Conversation;
+  /** The first cell, and the name of the row's conversation. */
+  label: string;
+  /** The cells between the label and Status. */
+  cells: ReactNode[];
+}) {
   const rowId = useId();
   const status = reportStatus(report.status);
   const canReply = report.status === "needs_info";
   const open = canReply && openId === report.id;
-  const label = reportLabel(report);
   return (
     <Fragment>
       <tr>
         <td className="font-semibold">{label}</td>
-        <td>{reportKind(report)}</td>
+        {cells.map((cell, index) => (
+          <td key={index}>{cell}</td>
+        ))}
         <td>
           <Pill tone={status.tone}>{status.label}</Pill>
         </td>
@@ -108,15 +234,7 @@ function ReportRow({
           </time>
         </td>
         <td>
-          {/* A fixed width that wraps, so a long response makes the row taller, not the table wider. */}
-          <span className="block w-64 whitespace-normal break-words">
-            {report.review_reason || "—"}
-            {report.approved_printing_id && (
-              <span className="block text-text-muted">
-                Approved Printing: {report.approved_printing_id}
-              </span>
-            )}
-          </span>
+          <Wrapped>{report.review_reason || "—"}</Wrapped>
         </td>
         <td>
           {canReply && (
@@ -132,7 +250,7 @@ function ReportRow({
       </tr>
       {open && (
         <tr>
-          <td colSpan={COLUMNS} className="p-0">
+          <td colSpan={cells.length + 5} className="p-0">
             <ReplyCard
               id={rowId}
               report={report}
@@ -140,7 +258,7 @@ function ReportRow({
               text={replies[report.id] ?? ""}
               onText={(text) => onReply(report.id, text)}
               sending={sendingId === report.id}
-              onSend={() => onSend(report.id)}
+              onSend={() => onSend(kind, report.id)}
               focusReply={focusReply}
               claimReplyFocus={claimReplyFocus}
             />
@@ -163,7 +281,7 @@ function ReplyCard({
   claimReplyFocus,
 }: {
   id: string;
-  report: ReportView;
+  report: Conversation;
   label: string;
   text: string;
   onText: (text: string) => void;
