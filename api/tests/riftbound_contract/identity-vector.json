@@ -1,0 +1,11 @@
+{
+  "key": "synthetic-riftbound-identity-vector-key-0001",
+  "method": "POST",
+  "gateway_target": "/api/riftbound/collection-imports/caf%C3%A9%20one/changes?step=2",
+  "backend_target": "/api/collection-imports/caf%C3%A9%20one/changes?step=2",
+  "signed_path": "/api/collection-imports/café one/changes",
+  "body": "{\"changes\":[{\"rows\":[1,2]}]}",
+  "user": "synthetic-collector-0001",
+  "stamp": "1767225600",
+  "signature": "785111e887b3532c2a35ba80d6bc19ffb681ffc5b375275d1d65a16443b9e048"
+}

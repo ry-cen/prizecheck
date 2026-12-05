@@ -1,6 +1,16 @@
-// The stream-gateway stub with one addition: every session lookup writes `session-lookup` to stderr, so a test can show
-// that a request never reached the lookup. Only the session adapter is replaced; the real HTTP server and fetch run.
+// The stream-gateway stub with two additions: every session lookup writes `session-lookup` to stderr, so a test can show
+// that a request never reached the lookup, and every read of RIFTBOUND_INTERNAL_AUTH_SECRET writes `riftbound-key-read`,
+// so a test can show the gateway never reads Riftbound's key while Riftbound is off. Only the session adapter is
+// replaced; the real HTTP server and fetch run.
 import { registerHooks } from "node:module";
+const env = process.env;
+process.env = new Proxy(env, {
+  get(target, name) {
+    if (name === "RIFTBOUND_INTERNAL_AUTH_SECRET")
+      console.error("riftbound-key-read");
+    return Reflect.get(target, name);
+  },
+});
 const source = `
 export const auth = {api: {getSession: async ({headers}) => {
   console.error('session-lookup');

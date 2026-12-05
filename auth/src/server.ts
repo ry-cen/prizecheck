@@ -41,6 +41,11 @@ import {
   type AccountRow,
   startFailureUrl,
 } from "./signIns.js";
+import {
+  identitySignature,
+  riftboundRoute,
+  type Upstream,
+} from "./upstreams.js";
 
 const origin = process.env.PUBLIC_ORIGIN || "http://localhost:5173";
 const ownerEmail = (process.env.OWNER_EMAIL || "").trim().toLowerCase();
@@ -48,7 +53,7 @@ const apiOrigin = process.env.API_ORIGIN || "http://127.0.0.1:8000";
 const internalSecret = process.env.INTERNAL_AUTH_SECRET || "";
 // The Riftbound backend's origin, taken from RIFTBOUND_API_ORIGIN as `new URL(...).origin`, so a trailing slash or a path
 // in the setting never changes the upstream path. Empty, unset or unparsable (the default) leaves /api/riftbound
-// switched off, without a crash.
+// switched off, without a crash, and Riftbound's key unread.
 const riftboundOrigin = originOf(process.env.RIFTBOUND_API_ORIGIN);
 const publicReadLimiter = new PublicReadLimiter();
 const PUBLIC_ART_PATH = /^\/api\/public\/(?:art|edition-art)\/[^/]+\/[^/]+$/;
@@ -125,6 +130,26 @@ function importLimit(method: string | undefined, path: string) {
   return IMPORT_ROUTES.find((route) => route.pattern.test(path))?.limit;
 }
 
+// The game backends behind /api/ (ADR 0023, amendment 3), each signed with its own key. /api/riftbound/<rest> goes to
+// Riftbound and every other /api/ path to Pokémon. Pokémon's route features match Pokémon paths only; every Riftbound
+// route is a signed-in text request of at most 16 KiB (#787 gives it import limits and downloads).
+const upstreams: { pokemon: Upstream; riftbound: Upstream | null } = {
+  pokemon: {
+    origin: apiOrigin,
+    key: internalSecret,
+    route: (path, target) => ({ path, target }),
+    routeFeatures: true,
+  },
+  riftbound: riftboundOrigin
+    ? {
+        origin: riftboundOrigin,
+        key: process.env.RIFTBOUND_INTERNAL_AUTH_SECRET || "",
+        route: riftboundRoute,
+        routeFeatures: false,
+      }
+    : null,
+};
+
 class BudgetExceeded extends Error {}
 class PayloadTooLarge extends Error {}
 
@@ -150,6 +175,8 @@ function originOf(value: string | undefined): string {
 // authority-form targets, are not looked at and are handled as before.
 const RIFTBOUND_RAW = /^\/api\/riftbound(?:[/\\]|$)/;
 const ABSOLUTE_FORM = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*/;
+const inRiftbound = (path: string) =>
+  path === "/api/riftbound" || path.startsWith("/api/riftbound/");
 function riftboundTargetRefused(request: IncomingMessage, path: string) {
   const target = request.url || "/";
   const authority = ABSOLUTE_FORM.exec(target);
@@ -158,9 +185,7 @@ function riftboundTargetRefused(request: IncomingMessage, path: string) {
     1
   )[0];
   const rawIn = RIFTBOUND_RAW.test(raw);
-  const pathIn =
-    path === "/api/riftbound" || path.startsWith("/api/riftbound/");
-  if (rawIn !== pathIn) return true;
+  if (rawIn !== inRiftbound(path)) return true;
   if (!rawIn) return false;
   if (authority) return true;
   return (
@@ -404,7 +429,7 @@ const server = createServer(async (request, response) => {
   const requested = new URL(request.url || "/", origin);
   // Everything below sees the upstream path, so a /api/pokemon request is handled exactly as its old /api twin.
   const path = moved ? new URL(moved, origin).pathname : requested.pathname;
-  const upstreamUrl = moved ? moved : request.url;
+  const upstreamUrl = moved || request.url || "/";
   try {
     if (riftboundTargetRefused(request, path))
       return json(response, 404, { error: "Not found" });
@@ -668,17 +693,15 @@ const server = createServer(async (request, response) => {
     if (native && path.startsWith("/auth/native/")) {
       if (await native.handle(request, response, path)) return;
     }
-    // Riftbound's own public prefix (ADR 0023, 2026-11-16 amendment). Handled before the generic /api/ branch so a
-    // /api/riftbound path can never reach the Pokémon upstream; riftboundTargetRefused above has already refused any
-    // target whose raw and normalised readings disagree about the namespace.
-    if (path === "/api/riftbound" || path.startsWith("/api/riftbound/")) {
-      // Off unless a Riftbound upstream is configured: no session lookup, no upstream contact.
-      // The bare prefix, with or without a trailing slash, is not a route.
-      if (
-        !riftboundOrigin ||
-        path === "/api/riftbound" ||
-        path === "/api/riftbound/"
-      )
+    if (path.startsWith("/api/")) {
+      // /api/riftbound is off unless a Riftbound upstream is configured, and its bare prefix is not a route: 404 before
+      // any session lookup or upstream contact. riftboundTargetRefused above has already refused any target whose raw and
+      // normalised readings disagree about the namespace, so a Riftbound path never reaches Pokémon or the reverse.
+      const backend = inRiftbound(path)
+        ? upstreams.riftbound
+        : upstreams.pokemon;
+      const route = backend?.route(path, upstreamUrl);
+      if (!backend || !route)
         return json(response, 404, { error: "Not found" });
       if (
         request.method !== "GET" &&
@@ -686,83 +709,47 @@ const server = createServer(async (request, response) => {
         !sameOrigin(request)
       )
         return json(response, 403, { error: "Origin required" });
-      // Every Riftbound path needs a session; there are no public Riftbound routes.
-      if (!(await session(request)))
-        return json(response, 401, { error: "Authentication required" });
-      const body =
-        request.method === "GET" || request.method === "HEAD"
-          ? ""
-          : // Bytes, not characters, against the gateway's standard 16 KiB limit (413 past it).
-            await readBytes(request, 16_384);
-      // Deliberately NO identity is forwarded: no x-internal-user, x-internal-time, x-internal-signature or budget
-      // headers, nothing signed with INTERNAL_AUTH_SECRET (Pokémon's key), and no Riftbound key is read or created.
-      // Only content-type is passed on, so any incoming x-internal-* header is dropped. The Riftbound backend therefore
-      // answers 401 until the separate identity-propagation decision lands (#531).
-      const headers: Record<string, string> = {};
-      if (body.length > 0)
-        headers["content-type"] =
-          request.headers["content-type"] || "application/json";
-      // /api/riftbound/<rest> becomes /api/<rest>; the query string is kept.
-      const rewritten =
-        "/api" +
-        path.slice("/api/riftbound".length) +
-        new URL(request.url || "/", origin).search;
-      const upstream = await fetch(`${riftboundOrigin}${rewritten}`, {
-        method: request.method,
-        headers,
-        body: body.length > 0 ? body : undefined,
-      });
-      const text = await upstream.text();
-      response.writeHead(upstream.status, {
-        "content-type":
-          upstream.headers.get("content-type") || "application/json",
-        "cache-control": "no-store",
-      });
-      response.end(text);
-      return;
-    }
-    if (path.startsWith("/api/")) {
-      if (
-        request.method !== "GET" &&
-        request.method !== "HEAD" &&
-        !sameOrigin(request)
-      )
-        return json(response, 403, { error: "Origin required" });
+      const features = backend.routeFeatures;
+      const artPath = features && ART_PATH.test(path);
+      const publicArtPath = features && PUBLIC_ART_PATH.test(path);
+      const editionArtPath = features && EDITION_ART_PATH.test(path);
+      const healthPath = features && path === "/api/health";
       // Every route under /api/public/ is an anonymous GET: the gateway never looks up a session for it and never
       // forwards an identity, whatever cookies arrive (Published Deck snapshots, discovery, the sitemap and nested routes
       // such as the Published Deck cost). No public route takes another method, so any other method (HEAD included) is
       // refused here, before a session lookup, the read limiter or a body read; the unread body closes the connection.
-      const publicPath = path.startsWith("/api/public/");
+      const publicPath = features && path.startsWith("/api/public/");
       if (publicPath && request.method !== "GET") {
         response.setHeader("allow", "GET");
         response.setHeader("connection", "close");
         return json(response, 405, { error: "Method not allowed" });
       }
       const publicRead = request.method === "GET" && publicPath;
-      const limiter = PUBLIC_ART_PATH.test(path)
-        ? publicArtLimiter
-        : publicReadLimiter;
+      const limiter = publicArtPath ? publicArtLimiter : publicReadLimiter;
       if (publicRead && !limiter.take(trustedClientIp(request))) {
         response.setHeader("retry-after", limiter.retryAfter().toString());
         return json(response, 429, {
           error: "Too many public requests. Retry shortly.",
         });
       }
-      const budgeted = BUDGETED_ROUTES.some(
-        (route) => route.method === request.method && route.pattern.test(path)
-      );
+      const budgeted =
+        features &&
+        BUDGETED_ROUTES.some(
+          (route) => route.method === request.method && route.pattern.test(path)
+        );
       const left = () =>
         BUDGET_MS - RESPONSE_MARGIN_MS - (performance.now() - received);
       const current = nativeUser
         ? { user: { id: nativeUser } }
-        : publicPath || path === "/api/health"
+        : publicPath || healthPath
           ? null
           : budgeted
             ? await withinBudget(budgetedSession(request), left())
             : await session(request);
-      if (!current && !publicPath && path !== "/api/health")
+      if (!current && !publicPath && !healthPath)
         return json(response, 401, { error: "Authentication required" });
-      const limit = importLimit(request.method, path);
+      // Riftbound bodies are counted in bytes against the gateway's standard 16 KiB (413 past it).
+      const limit = features ? importLimit(request.method, path) : 16_384;
       const body: string | Buffer<ArrayBuffer> =
         request.method === "GET" || request.method === "HEAD"
           ? ""
@@ -773,18 +760,19 @@ const server = createServer(async (request, response) => {
               : await readBody(request);
       const stamp = Math.floor(Date.now() / 1000).toString();
       const bodyHash = hash(body);
-      const signature = current
-        ? createHmac("sha256", internalSecret)
-            .update(
-              `${request.method}\n${path}\n${bodyHash}\n${current.user.id}\n${stamp}`
-            )
-            .digest("hex")
-        : "";
+      // A fresh header map: no client x-internal-* header ever reaches a backend.
       const headers: Record<string, string> = {};
       if (current) {
         headers["x-internal-user"] = current.user.id;
         headers["x-internal-time"] = stamp;
-        headers["x-internal-signature"] = signature;
+        headers["x-internal-signature"] = identitySignature(
+          backend.key,
+          request.method,
+          route.path,
+          bodyHash,
+          current.user.id,
+          stamp
+        );
       }
       let controller: AbortController | undefined;
       let timer: NodeJS.Timeout | undefined;
@@ -817,15 +805,12 @@ const server = createServer(async (request, response) => {
         headers["content-type"] =
           request.headers["content-type"] || "application/json";
       try {
-        const upstream = await fetch(`${apiOrigin}${upstreamUrl}`, {
+        const upstream = await fetch(`${backend.origin}${route.target}`, {
           method: request.method,
           headers,
           body: body.length > 0 ? body : undefined,
           signal: controller?.signal,
-          redirect:
-            ART_PATH.test(path) || PUBLIC_ART_PATH.test(path)
-              ? "manual"
-              : "follow",
+          redirect: artPath || publicArtPath ? "manual" : "follow",
         });
         // The caller can leave while fetch is waiting for upstream headers. Do not create a Readable for a
         // closed destination: pipeline can reject during setup before installing its source error listeners
@@ -836,7 +821,7 @@ const server = createServer(async (request, response) => {
         }
         const link = upstream.headers.get("location");
         if (
-          (ART_PATH.test(path) || EDITION_ART_PATH.test(path)) &&
+          (artPath || editionArtPath) &&
           upstream.status === 302 &&
           link &&
           ART_LINK.test(link)
@@ -851,6 +836,7 @@ const server = createServer(async (request, response) => {
         }
         const disposition = upstream.headers.get("content-disposition");
         if (
+          features &&
           disposition &&
           /^attachment(?:;|$)/i.test(disposition) &&
           upstream.body
@@ -877,7 +863,7 @@ const server = createServer(async (request, response) => {
         }
         const artType = upstream.headers.get("content-type") || "";
         if (
-          (ART_PATH.test(path) || PUBLIC_ART_PATH.test(path)) &&
+          (artPath || publicArtPath) &&
           upstream.status === 200 &&
           upstream.body &&
           /^image\/(webp|png|jpeg)$/.test(artType)
@@ -911,7 +897,7 @@ const server = createServer(async (request, response) => {
             upstream.headers.get("content-type") || "application/json",
           "cache-control": "no-store",
           // A temporary art failure tells the client when to ask again (#396).
-          ...(ART_PATH.test(path) &&
+          ...(artPath &&
           upstream.status === 503 &&
           upstream.headers.has("retry-after")
             ? { "retry-after": upstream.headers.get("retry-after")! }

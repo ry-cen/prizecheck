@@ -1,14 +1,12 @@
 // Cross-tab staleness for the connected Riftbound Collection and Decks (#748, M6 item 10 in #683), against a disposable
-// migrated Riftbound database through the TEST-ONLY signing relay (web/tests/support/riftbound-stack.ts). Two pages in one
-// browser context are two tabs of one collector: a change made in one marks the other stale, at once when the writing tab
-// reads the change back and otherwise when the collector comes back to the other tab, and Reload there shows it.
-// The relay, not the session, chooses the principal, so the other-collector test switches it between steps. Its tabs are
-// in two browser contexts, which share no channel, so it proves only that a tab reading its own collector's revision
-// never shows another collector's change. One context holds one session, so two collectors' tabs cannot share a browser
-// here; the unit tests check that the channel is named for the collector.
+// migrated Riftbound database through the real gateway (web/tests/support/riftbound-stack.ts). Two pages in one browser
+// context are two tabs of one collector: a change made in one marks the other stale, at once when the writing tab reads
+// the change back and otherwise when the collector comes back to the other tab, and Reload there shows it.
+// The other-collector test signs a second collector in, in a second browser context. The two contexts share no channel,
+// so it proves only that a tab reading its own collector's revision never shows another collector's change. One context
+// holds one session, so two collectors' tabs cannot share a browser here; the unit tests check that the channel is named
+// for the collector.
 import { expect, test, type Page } from "@playwright/test";
-import { randomUUID } from "node:crypto";
-import { fakeSignIn } from "./support/sign-in";
 import {
   startRiftboundStack,
   type RiftboundStack,
@@ -33,12 +31,6 @@ test.afterAll(async () => {
   else process.env.PLAYWRIGHT_NO_COPY_PROMPT = noSnapshot;
   await stack?.stop();
 });
-let owner: string;
-test.beforeEach(() => {
-  stack.relay.mode = "sign";
-  owner = `riftbound-collector-${randomUUID()}`;
-  stack.relay.principal = owner;
-});
 
 const COLLECTION = "#riftbound:section=collection";
 const DECKS = "#riftbound:section=decks";
@@ -46,12 +38,7 @@ const SPRITE = "Alpha Sprite, OGN P-7, Normal";
 const STALE = "Your collection has changed since this view loaded.";
 const knight = () => editions["Synthetic Knight|002/100"][0];
 
-const signIn = (page: Page) =>
-  fakeSignIn(page, {
-    origin: stack.origin,
-    sanitized: true,
-    databaseUrl: stack.authDatabaseUrl,
-  });
+const signIn = (page: Page) => stack.signIn(page);
 const open = async (page: Page, hash = "") => {
   await page.goto("about:blank");
   await page.goto(stack.entry + hash);
@@ -261,26 +248,21 @@ for (const width of [1280, 390]) {
       page,
       browser,
     }) => {
-      const first = owner;
-      const second = `riftbound-collector-${randomUUID()}`;
       const context = await browser.newContext({
         viewport: { width, height: 844 },
       });
       try {
         const other = await context.newPage();
         await signIn(other);
-        stack.relay.principal = second;
         await open(other, COLLECTION);
         await expect(
           other.getByText("No cards in your Collection yet.")
         ).toBeVisible();
 
-        stack.relay.principal = first;
         await signIn(page);
         await open(page);
         await add(page, SPRITE, 2);
 
-        stack.relay.principal = second;
         await focus(other);
         await expect(banner(other)).toBeHidden();
         await expect(
