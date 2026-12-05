@@ -14,7 +14,7 @@ import {
 } from "./inventoryActionsModel";
 import { KitLayer } from "./KitLayer";
 import { ScrollArea } from "../ui/ScrollArea";
-import { isFolder, type LocationIndex } from "./locationTree";
+import { inTreeOrder, isFolder, type LocationIndex } from "./locationTree";
 import type { SelectedGroup } from "./selectionModel";
 
 /** Progress (polite) and the inline error of a running or failed action. The empty status line stays in
@@ -69,15 +69,9 @@ type MoveProps = {
 
 /** Every Storage Leaf and Deck in tree order (natural A–Z, depth first). */
 export function leavesOf(index: LocationIndex): TreeNode[] {
-  const result: TreeNode[] = [];
-  const visit = (parentId: string | null) => {
-    for (const node of index.children(parentId)) {
-      if (isFolder(node)) visit(node.id);
-      else result.push(node);
-    }
-  };
-  visit(null);
-  return result;
+  return inTreeOrder(index, { into: isFolder }).filter(
+    (node) => !isFolder(node)
+  );
 }
 
 /** Actions → Move: a searchable folder-style explorer in the kit Dialog (#165), a bottom sheet on a phone.

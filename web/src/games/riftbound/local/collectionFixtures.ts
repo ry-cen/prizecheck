@@ -1,5 +1,6 @@
 import { captureDeckArrivals, coverDeckArrivals } from "./deckListFixtures";
 import type { TreeNode } from "../../../location_generated";
+import { branchOf, indexLocations } from "../../../workspace/locationTree";
 import type { CollectionReader, HoldingRow } from "../collection";
 import { expandCopies, pageHoldings } from "../collection";
 import { locationCommands } from "./locationCommands";
@@ -360,14 +361,10 @@ export function collectionFixtureWriter(
           }
         }
       } else {
-        const removed = new Set([concurrent.id]);
-        let count = -1;
-        while (count !== removed.size) {
-          count = removed.size;
-          for (const node of store.locations)
-            if (node.parent_id && removed.has(node.parent_id))
-              removed.add(node.id);
-        }
+        const removed = branchOf(
+          indexLocations(store.locations),
+          concurrent.id
+        );
         store.locations = store.locations.filter((n) => !removed.has(n.id));
         store.rows = store.rows.filter((r) => !removed.has(r.locationId));
       }

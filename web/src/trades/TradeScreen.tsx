@@ -53,7 +53,11 @@ import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { Select } from "../ui/Select";
 import { useToast } from "../ui/Toast";
-import { indexLocations } from "../workspace/locationTree";
+import {
+  indexLocations,
+  inTreeOrder,
+  isFolder,
+} from "../workspace/locationTree";
 import { DeckSwitchOffers, useDeckSwitchOffers } from "./DeckSwitchOffers";
 import { offerSwitchUndo } from "./deckSwitchUndo";
 import { AddAsFriend, showsAddFriend } from "./AddAsFriend";
@@ -1161,29 +1165,25 @@ function useSwapPlaces(open: boolean): {
   }, [open, generation]);
   const list = useMemo(() => {
     const index = indexLocations(nodes ?? []);
-    const found: SwapPlace[] = [];
-    const walk = (parent: string | null) => {
-      for (const node of index.children(parent)) {
-        if (node.kind === "organization") walk(node.id);
-        else if (index.children(node.id).length > 0) continue;
-        else if (
-          parent === null &&
-          node.kind === "storage_leaf" &&
-          node.name.trim().toLowerCase() === "unsorted"
-        )
-          continue;
-        else {
-          const path = index.path(node.id);
-          found.push({
-            id: node.id,
-            path,
-            label: node.kind === "deck" ? `${path} (Deck)` : path,
-          });
-        }
-      }
-    };
-    walk(null);
-    return found;
+    return inTreeOrder(index, { into: isFolder })
+      .filter(
+        (node) =>
+          !isFolder(node) &&
+          index.children(node.id).length === 0 &&
+          !(
+            node.kind === "storage_leaf" &&
+            node.name.trim().toLowerCase() === "unsorted" &&
+            index.ancestors(node.id).length === 0
+          )
+      )
+      .map((node): SwapPlace => {
+        const path = index.path(node.id);
+        return {
+          id: node.id,
+          path,
+          label: node.kind === "deck" ? `${path} (Deck)` : path,
+        };
+      });
   }, [nodes]);
   return {
     state,
