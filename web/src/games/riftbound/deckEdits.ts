@@ -1,7 +1,15 @@
 import { DeckError, type DeckDetail, type DeckWriter } from "./decks";
+const deleted = (e: unknown) =>
+  e instanceof DeckError && e.code === "DECK_NOT_FOUND";
 /** A single Deck's write queue. Pending totals are absolute; clicks during a request accumulate against the visible total. */
 export class DeckEdits {
-  private alive = true;
+  private phase: "open" | "gone" | "disposed" = "open";
+  private get alive() {
+    return this.phase === "open";
+  }
+  get gone() {
+    return this.phase === "gone";
+  }
   private controller = new AbortController();
   private totals = new Map<string, number>();
   private attempt?: {
@@ -35,9 +43,18 @@ export class DeckEdits {
     }
     return dropped;
   }
+  /** The Deck was deleted elsewhere, so nothing queued or added later can be saved. */
+  private deckDeleted() {
+    this.phase = "gone";
+    this.totals.clear();
+    this.isolate.clear();
+    this.attempt = undefined;
+    this.error =
+      "This Deck isn't available any more, so your last changes weren't saved.";
+  }
   constructor(
     public detail: DeckDetail,
-    private writer: Pick<DeckWriter, "owner" | "changeDeckList">,
+    private writer: Pick<DeckWriter, "changeDeckList">,
     private changed: () => void
   ) {}
   acceptLocation(location: DeckDetail["location"]) {
@@ -99,7 +116,7 @@ export class DeckEdits {
     }
   }
   dispose() {
-    this.alive = false;
+    this.phase = "disposed";
     this.controller.abort();
   }
   private async flush() {
@@ -129,11 +146,7 @@ export class DeckEdits {
             quantity,
           })),
         },
-        key: JSON.stringify([
-          "riftbound",
-          this.writer.owner,
-          crypto.randomUUID(),
-        ]),
+        key: crypto.randomUUID(),
       };
       const sent = this.attempt;
       const result = await this.writer.changeDeckList(sent.input, {
@@ -141,7 +154,10 @@ export class DeckEdits {
         idempotencyKey: sent.key,
       });
       if (!this.alive) return;
-      this.installDetail(result);
+      this.installDetail({
+        ...result,
+        location: result.location ?? this.detail.location,
+      });
       for (const c of sent.input.changes) {
         if (this.totals.get(c.editionId) === c.quantity)
           this.totals.delete(c.editionId);
@@ -153,7 +169,8 @@ export class DeckEdits {
           "That card can't be added any more. Your other changes were saved.";
     } catch (e) {
       if (!this.alive) return;
-      if (e instanceof DeckError && e.code === "STALE_DECK_LIST") {
+      if (deleted(e)) this.deckDeleted();
+      else if (e instanceof DeckError && e.code === "STALE_DECK_LIST") {
         try {
           const fresh = await this.writerRead();
           if (!this.alive) return;
@@ -175,8 +192,9 @@ export class DeckEdits {
           this.error = unchanged
             ? "This Deck changed, so your last change wasn't saved. It's up to date now: try again."
             : "This Deck changed, so your last change wasn't saved. Review the refreshed Deck List.";
-        } catch {
-          if (this.alive) {
+        } catch (reread) {
+          if (this.alive && deleted(reread)) this.deckDeleted();
+          else if (this.alive) {
             this.paused = true;
             this.error =
               "Your last Deck List change may not have been saved. Try again to check safely.";
@@ -215,8 +233,9 @@ export class DeckEdits {
           if (!fresh) throw new DeckError("DECK_NOT_FOUND");
           this.reconcile(fresh, true);
           this.needsReload = false;
-        } catch {
-          if (this.alive && this.totals.size) {
+        } catch (reread) {
+          if (this.alive && deleted(reread)) this.deckDeleted();
+          else if (this.alive && this.totals.size) {
             this.paused = true;
             this.error =
               "That card can't be added any more. Your other changes haven't been saved. Try again to reload and save them.";
@@ -228,7 +247,7 @@ export class DeckEdits {
           "Your last Deck List change may not have been saved. Try again to check safely.";
       }
     } finally {
-      if (this.alive) {
+      if (this.phase !== "disposed") {
         this.running = false;
         this.changed();
         if (!this.paused) void this.flush();

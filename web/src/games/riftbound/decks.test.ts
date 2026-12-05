@@ -222,7 +222,6 @@ describe("serialized Deck edits", () => {
       ) => new Promise<DeckDetail>((resolve) => resolves.push(resolve))
     );
     const writer = {
-      owner: "a",
       changeDeckList: change,
     };
     const edits = new DeckEdits(detail, writer, () => {});
@@ -261,11 +260,7 @@ describe("serialized Deck edits", () => {
           })
       );
     const changed = vi.fn();
-    const edits = new DeckEdits(
-      detail,
-      { owner: "a", changeDeckList: change },
-      changed
-    );
+    const edits = new DeckEdits(detail, { changeDeckList: change }, changed);
     edits.adjust("1", 1);
     await vi.waitFor(() =>
       expect(edits.error).toBe(
@@ -293,11 +288,7 @@ it("retains unambiguous stale intent at the new revision and drops intent when q
       .fn<DeckWriter["changeDeckList"]>()
       .mockRejectedValueOnce(new DeckError("STALE_DECK_LIST"))
       .mockResolvedValue({ ...fresh, listRevision: 3 });
-    const edits = new DeckEdits(
-      initial,
-      { owner: "a", changeDeckList: change },
-      () => {}
-    );
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     edits.reload = async () => fresh;
     edits.adjust(initial.lines[0].edition.id, 1);
     await vi.waitFor(() =>
@@ -497,11 +488,7 @@ it("releases a definitive retained re-add refusal, accepts ownership reads and s
       return api.changeDeckList(input, opts);
     })
     .mockImplementation(api.changeDeckList);
-  const edits = new DeckEdits(
-    initial,
-    { owner: "a", changeDeckList: change },
-    () => {}
-  );
+  const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = (s) => api.deck("deck-1", s);
   edits.adjust("retained", -1);
   edits.adjust("retained", 1);
@@ -540,11 +527,7 @@ for (const mixed of [false, true]) {
       await new Promise<void>((resolve) => releases.push(resolve));
       return api.changeDeckList(input, opts);
     });
-    const edits = new DeckEdits(
-      initial,
-      { owner: "a", changeDeckList: change },
-      () => {}
-    );
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     edits.reload = (s) => api.deck("deck-1", s);
     edits.adjust("retained", -1);
     edits.adjust("retained", 1);
@@ -590,11 +573,7 @@ it("keeps a new-line total changed after dispatch and retries kept edits only af
       throw new DeckError("EDITION_UNAVAILABLE");
     })
     .mockImplementation(api.changeDeckList);
-  const edits = new DeckEdits(
-    initial,
-    { owner: "a", changeDeckList: change },
-    () => {}
-  );
+  const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = vi
     .fn()
     .mockRejectedValueOnce(new Error("Read failed"))
@@ -629,7 +608,6 @@ it("applies rename Locations immediately while busy and rejects older Location a
   const edits = new DeckEdits(
     initial,
     {
-      owner: "a",
       changeDeckList: () =>
         new Promise<DeckDetail>((r) => {
           resolve = r;
@@ -685,11 +663,7 @@ it("isolates ambiguous additions so an available new Edition survives repeated b
       return api.changeDeckList(input, opts);
     })
     .mockImplementation(api.changeDeckList);
-  const edits = new DeckEdits(
-    initial,
-    { owner: "a", changeDeckList: change },
-    () => {}
-  );
+  const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = (s) => api.deck("deck-1", s);
   edits.adjust("retained", -1);
   edits.adjust("retained", 1);
@@ -724,11 +698,7 @@ for (const failed of [false, true])
         throw new DeckError("EDITION_UNAVAILABLE");
       })
       .mockImplementation(api.changeDeckList);
-    const edits = new DeckEdits(
-      initial,
-      { owner: "a", changeDeckList: change },
-      () => {}
-    );
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     let reads = 0;
     edits.reload = async (s) => {
       reads++;
@@ -782,11 +752,7 @@ for (const reclick of ["again", "to zero"])
     const api = deckFixture("a");
     const initial = (await api.deck("deck-1", signal))!;
     const { change, releases } = gatedWriter(api, 2);
-    const edits = new DeckEdits(
-      initial,
-      { owner: "a", changeDeckList: change },
-      () => {}
-    );
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     edits.reload = (s) => api.deck("deck-1", s);
     edits.adjust("retained", -1);
     edits.adjust("retained", 1);
@@ -816,11 +782,7 @@ it("flushes ordinary totals first, then isolates and drops each of two refused a
   const api = deckFixture("a");
   const initial = (await api.deck("deck-1", signal))!;
   const { change, releases } = gatedWriter(api, 2);
-  const edits = new DeckEdits(
-    initial,
-    { owner: "a", changeDeckList: change },
-    () => {}
-  );
+  const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = (s) => api.deck("deck-1", s);
   edits.adjust("1", 1);
   edits.adjust("missing", 1);
@@ -866,11 +828,7 @@ it("forgets isolated additions when a stale Deck List clears the pending edits",
     }
     return api.changeDeckList(input, opts);
   });
-  const edits = new DeckEdits(
-    initial,
-    { owner: "a", changeDeckList: change },
-    () => {}
-  );
+  const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = (s) => api.deck("deck-1", s);
   edits.adjust("1", 1);
   edits.adjust("missing", 1);
@@ -892,4 +850,122 @@ it("forgets isolated additions when a stale Deck List clears the pending edits",
     "1",
   ]);
   edits.dispose();
+});
+it("keeps the Deck's Location when a Deck List change answers without one, as the Riftbound API does", async () => {
+  const initial = (await deckFixture("a").deck("deck-1", signal))!;
+  const { location: _location, ...list } = initial;
+  const id = initial.lines[0].edition.id;
+  let resolve!: (answer: typeof list) => void;
+  const change = vi.fn(
+    () =>
+      new Promise<typeof list>((r) => {
+        resolve = r;
+      })
+  );
+  const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+  edits.adjust(id, 1);
+  const renamed = {
+    ...initial.location,
+    name: "Renamed meanwhile",
+    version: initial.location.version + 1,
+  };
+  edits.acceptLocation(renamed);
+  resolve({
+    listRevision: initial.listRevision + 1,
+    lines: initial.lines.map((line) =>
+      line.edition.id === id ? { ...line, quantity: line.quantity + 1 } : line
+    ),
+  });
+  await vi.waitFor(() => expect(edits.busy).toBe(false));
+  expect(edits.detail.location).toEqual(renamed);
+  expect(edits.detail.listRevision).toBe(initial.listRevision + 1);
+  expect(edits.quantity(id)).toBe(initial.lines[0].quantity + 1);
+  edits.adjust(id, 1);
+  expect(change).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      deckId: initial.location.id,
+      listRevision: initial.listRevision + 1,
+    }),
+    expect.anything()
+  );
+  edits.dispose();
+});
+describe("a Deck deleted elsewhere", () => {
+  const gone =
+    "This Deck isn't available any more, so your last changes weren't saved.";
+  it("stops a Deck List change for good instead of offering a Retry that is refused again", async () => {
+    const initial = (await deckFixture("a").deck("deck-1", signal))!;
+    const change = vi
+      .fn<DeckWriter["changeDeckList"]>()
+      .mockRejectedValue(new DeckError("DECK_NOT_FOUND"));
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+    edits.adjust(initial.lines[0].edition.id, 1);
+    await vi.waitFor(() => expect(edits.error).toBe(gone));
+    expect(edits.canRetry).toBe(false);
+    expect(edits.busy).toBe(false);
+    expect(edits.quantity(initial.lines[0].edition.id)).toBe(
+      initial.lines[0].quantity
+    );
+    expect(change).toHaveBeenCalledTimes(1);
+    edits.dispose();
+  });
+  it("ignores edits once the Deck is gone, so no Retry comes back", async () => {
+    const initial = (await deckFixture("a").deck("deck-1", signal))!;
+    const id = initial.lines[0].edition.id;
+    const change = vi
+      .fn<DeckWriter["changeDeckList"]>()
+      .mockRejectedValue(new DeckError("DECK_NOT_FOUND"));
+    const reload = vi.fn(async () => initial);
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+    edits.reload = reload;
+    edits.adjust(id, 1);
+    await vi.waitFor(() => expect(edits.error).toBe(gone));
+    edits.adjust(id, 1);
+    expect(edits.quantity(id)).toBe(initial.lines[0].quantity);
+    expect(edits.canRetry).toBe(false);
+    edits.retry();
+    await Promise.resolve();
+    expect(edits.busy).toBe(false);
+    expect(edits.error).toBe(gone);
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+    edits.dispose();
+  });
+  it("says so when the reread after a refused card finds no Deck, and ignores later edits", async () => {
+    const initial = (await deckFixture("a").deck("deck-1", signal))!;
+    const added = "not-on-the-list";
+    expect(initial.lines.some((l) => l.edition.id === added)).toBe(false);
+    const change = vi
+      .fn<DeckWriter["changeDeckList"]>()
+      .mockRejectedValue(new DeckError("EDITION_UNAVAILABLE"));
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+    edits.reload = async () => null;
+    edits.adjust(added, 1);
+    await vi.waitFor(() => expect(edits.error).toBe(gone));
+    await vi.waitFor(() => expect(edits.busy).toBe(false));
+    expect(edits.quantity(added)).toBe(0);
+    edits.adjust(initial.lines[0].edition.id, 1);
+    expect(edits.quantity(initial.lines[0].edition.id)).toBe(
+      initial.lines[0].quantity
+    );
+    expect(edits.canRetry).toBe(false);
+    edits.retry();
+    await Promise.resolve();
+    expect(change).toHaveBeenCalledTimes(1);
+    edits.dispose();
+  });
+  it("says so when the reread after a stale Deck List finds no Deck", async () => {
+    const initial = (await deckFixture("a").deck("deck-1", signal))!;
+    const change = vi
+      .fn<DeckWriter["changeDeckList"]>()
+      .mockRejectedValue(new DeckError("STALE_DECK_LIST"));
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+    edits.reload = async () => null;
+    edits.adjust(initial.lines[0].edition.id, 1);
+    await vi.waitFor(() => expect(edits.error).toBe(gone));
+    expect(edits.canRetry).toBe(false);
+    expect(edits.busy).toBe(false);
+    expect(change).toHaveBeenCalledTimes(1);
+    edits.dispose();
+  });
 });

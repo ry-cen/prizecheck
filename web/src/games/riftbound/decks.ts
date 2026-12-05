@@ -6,7 +6,6 @@ export type DeckSummary = {
   name: string;
   version: number;
   cardCount: number;
-  listRevision: number;
 };
 export type DeckLine = {
   edition: Edition;
@@ -19,6 +18,11 @@ export type DeckDetail = {
   location: TreeNode;
   listRevision: number;
   lines: DeckLine[];
+};
+/** A Deck List change's answer. The change never moves or renames the Deck, so `location` is only the Deck as the
+ * answer saw it, when it did: the fixtures send it, and the Riftbound API's answer has none. */
+export type DeckListState = Omit<DeckDetail, "location"> & {
+  location?: TreeNode;
 };
 export interface DeckReader {
   readonly owner: string;
@@ -44,22 +48,29 @@ export interface DeckWriter {
     input: { id: string; confirmName: string; version: number },
     options: WriteOptions
   ): Promise<{ ownerRevision: number }>;
-  changeDeckList(input: DeckChange, options: WriteOptions): Promise<DeckDetail>;
+  changeDeckList(
+    input: DeckChange,
+    options: WriteOptions
+  ): Promise<DeckListState>;
 }
-export type DeckErrorCode =
-  | "STALE_DECK_LIST"
-  | "STALE_LOCATION"
-  | "EDITION_UNAVAILABLE"
-  | "INVALID_LOCATION_NAME"
-  | "LOCATION_NAME_CONFLICT"
-  | "IDEMPOTENCY_KEY_REUSED"
-  | "DECK_NOT_FOUND"
-  | "LOCATION_NAME_CONFIRMATION_MISMATCH"
-  | "UNSORTED_UNAVAILABLE"
-  | "QUANTITY_OVERFLOW"
-  | "NO_CHANGES"
-  | "DUPLICATE_EDITION"
-  | "INVALID_QUANTITY";
+const DECK_ERROR_CODES = [
+  "STALE_DECK_LIST",
+  "STALE_LOCATION",
+  "EDITION_UNAVAILABLE",
+  "INVALID_LOCATION_NAME",
+  "LOCATION_NAME_CONFLICT",
+  "IDEMPOTENCY_KEY_REUSED",
+  "DECK_NOT_FOUND",
+  "LOCATION_NAME_CONFIRMATION_MISMATCH",
+  "UNSORTED_UNAVAILABLE",
+  "QUANTITY_OVERFLOW",
+  "NO_CHANGES",
+  "DUPLICATE_EDITION",
+  "INVALID_QUANTITY",
+] as const;
+export type DeckErrorCode = (typeof DECK_ERROR_CODES)[number];
+export const isDeckErrorCode = (code: string): code is DeckErrorCode =>
+  (DECK_ERROR_CODES as readonly string[]).includes(code);
 export class DeckError extends Error {
   constructor(readonly code: DeckErrorCode) {
     super(code);

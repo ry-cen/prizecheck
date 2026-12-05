@@ -48,9 +48,6 @@ export class UnreadableAnswer extends Error {}
 export const MAX_SEARCH = 120;
 /** Staged Move items per request. The gateway refuses bodies over 16 KiB; the largest item is under 180 bytes. */
 export const STAGE_ITEMS = 80;
-/** Holdings come 500 to a page. A 409 INVENTORY_CHANGED or CATALOG_CHANGED means the Collection or the Catalog changed
- * between pages, so the listing starts again, at most this many times in all. */
-const LISTING_ATTEMPTS = 3;
 const TILES_PER_PAGE = 24n;
 
 function count(text: string): Quantity {
@@ -59,14 +56,27 @@ function count(text: string): Quantity {
   return parsed;
 }
 
-function edition(holding: HoldingView): Edition {
-  const finish = holding.descriptor.finish;
+/** The card display fields a Holding carries, and a Deck List line with it. */
+type CardDisplay = Pick<
+  HoldingView,
+  | "edition_id"
+  | "printing_id"
+  | "printing_name"
+  | "set_id"
+  | "set_name"
+  | "set_code"
+  | "collector_number"
+  | "descriptor"
+>;
+
+export function edition(card: CardDisplay): Edition {
+  const finish = card.descriptor.finish;
   return {
-    id: holding.edition_id,
-    printingId: holding.printing_id,
-    name: holding.printing_name,
-    set: { id: holding.set_id, name: holding.set_name, code: holding.set_code },
-    number: holding.collector_number,
+    id: card.edition_id,
+    printingId: card.printing_id,
+    name: card.printing_name,
+    set: { id: card.set_id, name: card.set_name, code: card.set_code },
+    number: card.collector_number,
     finish: finishLabel(
       typeof finish === "string" && finish ? finish : "unspecified"
     ),
@@ -134,6 +144,23 @@ async function readListing(
   };
 }
 
+/** Reads a listing page by page from its first page. A listing whose cursor binds the owner's revision answers 409 when
+ * the owner's copies changed between pages, so the read starts again from the first page, at most three times in all. */
+export async function restarting<T>(
+  read: () => Promise<T>,
+  changed: (error: unknown) => boolean
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await read();
+    } catch (error) {
+      if (attempt < 3 && changed(error)) continue;
+      throw error;
+    }
+  }
+}
+
+/** Holdings come 500 to a page; INVENTORY_CHANGED or CATALOG_CHANGED means the Collection or the Catalog changed. */
 const restartable = (error: unknown) =>
   error instanceof RiftboundInventoryError &&
   error.status === 409 &&
@@ -158,16 +185,8 @@ export function connectedCollectionReader(owner: string): CollectionReader {
       // The API lists by depth, then name; pickers and the sidebar read tree order.
       return inTreeOrder(indexLocations(nodes));
     },
-    async list(query, signal) {
-      for (let attempt = 1; ; attempt++) {
-        try {
-          return await readListing(query, signal);
-        } catch (error) {
-          if (attempt < LISTING_ATTEMPTS && restartable(error)) continue;
-          throw error;
-        }
-      }
-    },
+    list: (query, signal) =>
+      restarting(() => readListing(query, signal), restartable),
     async holdings(editionId, signal) {
       return (
         await getRiftboundEditionDistribution(editionId, signal)
