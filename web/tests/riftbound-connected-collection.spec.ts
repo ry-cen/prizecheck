@@ -9,6 +9,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { fakeSignIn } from "./support/sign-in";
+import { openQueue } from "./support/add-bar";
 import {
   startRiftboundStack,
   type RiftboundStack,
@@ -759,6 +760,8 @@ for (const width of [1280, 390]) {
       ).toBeVisible();
       await expect(bar).toHaveCount(0);
       await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
+      // On a phone the bar is one row; its Location picker and queued cards open from it.
+      await openQueue(bar);
       const picker = bar.getByRole("combobox", { name: "Location to add to" });
       await expect(picker.locator("option:checked")).toHaveText("Unsorted");
       await picker.selectOption({ label: "Binder" });
@@ -767,6 +770,8 @@ for (const width of [1280, 390]) {
       await expect(
         catalog.getByRole("button", { name: `${SPRITE}, 2 to add` })
       ).toBeVisible();
+      // A tap on a tile closes a phone's open queue; it opens again from the bar.
+      await openQueue(bar);
       const queued = bar.getByRole("list", { name: "Cards to add" });
       await expect(queued.getByRole("listitem")).toHaveText([
         `2× ${sprite}`,
@@ -801,6 +806,7 @@ for (const width of [1280, 390]) {
 
       // Opened again without its address, the entry brings back the bar with the queue and its Location.
       await open(page);
+      await openQueue(bar);
       await expect(queued.getByRole("listitem")).toHaveText([
         `2× ${sprite}`,
         `1× ${knight}`,
@@ -875,6 +881,7 @@ for (const width of [1280, 390]) {
 
       await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
       await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
+      await openQueue(bar);
       await expect(queued).toHaveText([`2× ${sprite}`]);
 
       // Clear empties the queue and the bar goes; the toast's Undo takes focus and brings both back.
@@ -889,10 +896,11 @@ for (const width of [1280, 390]) {
       });
       await expect(undo).toBeFocused();
       await undo.click();
-      await expect(queued).toHaveText([`2× ${sprite}`]);
       await expect(
         bar.getByRole("button", { name: "Add 2 cards", exact: true })
       ).toBeFocused();
+      await openQueue(bar);
+      await expect(queued).toHaveText([`2× ${sprite}`]);
       await expect(notifications(page)).not.toContainText("Queue cleared.");
 
       // Taking the last copy off with − empties the queue too, and the bar goes with it.
@@ -935,6 +943,7 @@ for (const width of [1280, 390]) {
       const sprite = "Alpha Sprite OGN P-7 Normal";
       const knight = "Synthetic Knight 002/100 Unspecified Variant";
       await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
+      await openQueue(bar);
       const picker = bar.getByRole("combobox", { name: "Location to add to" });
       await picker.selectOption({ label: "Binder" });
       await catalog.getByRole("button", { name: `One more ${sprite}` }).click();
@@ -957,6 +966,7 @@ for (const width of [1280, 390]) {
 
       // A reload restores the unresolved batch: its cards, its Location and the safe retry.
       await open(page);
+      await openQueue(bar);
       const queued = bar.getByRole("list", { name: "Cards to add" });
       await expect(queued.getByRole("listitem")).toHaveText([
         `2× ${sprite}`,

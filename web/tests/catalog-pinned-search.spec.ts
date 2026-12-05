@@ -1,7 +1,7 @@
 // Ticket #773: the Catalog's search box and filter row (and, once a card is queued, the add bar) stay pinned while the collector
 // scrolls the gallery, in Pokémon's Catalog, Collection's Add cards dialog and Riftbound's Catalog, at desktop and
 // phone width; the pinned controls don't overlap, and a tile that gets focus back is not left under them. They sit under
-// the app header, whose menus open over them. On a phone while the add bar shows only it pins, and a screen
+// the app header, whose menus open over them. A phone pins them too, with the bar kept to one row (#775), and a screen
 // 480 px tall or less at any width (a phone on its side, a short desktop window) pins nothing, so the tiles keep the room.
 // The bar coming or going leaves the tiles where they were on screen (#775), so a second tap on the same + lands on it.
 import { expect, type Locator, type Page } from "@playwright/test";
@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { Pool } from "pg";
 import { signInAsOwner } from "./support/sign-in";
 import { startAsNewOwner } from "./support/owner";
+import { openQueue } from "./support/add-bar";
 import { test, artUpstream } from "./support/art-upstream";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
@@ -185,9 +186,8 @@ for (const size of WIDTHS) {
       await search.fill("Bulbasaur");
       await expect(tiles).toHaveCount(1);
 
-      // A queued card brings up the bar, which joins the pinned controls above search and filters, none overlapping. On
-      // a phone only the bar stays, leaving the tiles the room they had before search was pinned, and a returned tile
-      // clears the bar.
+      // A queued card brings up the bar, which joins the pinned controls above search and filters, none overlapping,
+      // and a returned tile clears them.
       await search.fill("");
       await expect(tiles).toHaveCount(60);
       await expect(addBar(page)).toHaveCount(0);
@@ -195,14 +195,8 @@ for (const size of WIDTHS) {
       await expect(addBar(page)).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, 0));
       await scrollPast(search, tiles.last());
-      if (size.name === "desktop") {
-        await expectPinned([addBar(page), search, filters(page)]);
-        await expectReturnedTileClears(page, tiles, filters(page));
-      } else {
-        await expectPinned([addBar(page)]);
-        await expectScrolledAway(search);
-        await expectReturnedTileClears(page, tiles, addBar(page));
-      }
+      await expectPinned([addBar(page), search, filters(page)]);
+      await expectReturnedTileClears(page, tiles, filters(page));
     });
   });
 }
@@ -223,13 +217,7 @@ for (const size of WIDTHS) {
     });
     await scrollPast(search, tiles.last());
     await expect(tiles).toHaveCount(70);
-    // On a phone only the bar stays, as on the Catalog page.
-    if (size.name === "desktop")
-      await expectPinned([addBar(dialog), search, filters(dialog)]);
-    else {
-      await expectPinned([addBar(dialog)]);
-      await expectScrolledAway(search);
-    }
+    await expectPinned([addBar(dialog), search, filters(dialog)]);
   });
 }
 
@@ -264,12 +252,7 @@ for (const size of WIDTHS) {
     await expect(addBar(page)).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 0));
     await scrollPast(search, tiles.last());
-    if (size.name === "desktop")
-      await expectPinned([addBar(page), search, filters(page)]);
-    else {
-      await expectPinned([addBar(page)]);
-      await expectScrolledAway(search);
-    }
+    await expectPinned([addBar(page), search, filters(page)]);
   });
 }
 
@@ -291,7 +274,7 @@ for (const size of [
     await expectScrolledAway(search);
     await expectScrolledAway(filters(page));
 
-    // Every tile queued: the bar grows with the queue but scrolls away, and each tile's + takes its click.
+    // Every tile queued: the bar scrolls away with the controls, and each tile's + takes its click.
     await page.evaluate(() => window.scrollTo(0, 0));
     for (const tile of await tiles.all())
       await tile.getByRole("button", { name: /^One more / }).click();
@@ -377,6 +360,7 @@ async function expectTileHeld(page: Page, tile: Locator) {
   await held(more, "−");
   await more.click();
   await expect(addBar(page)).toBeVisible();
+  await openQueue(addBar(page));
   places["Clear before"] = await screenPlace(tile, more);
   await addBar(page).getByRole("button", { name: "Clear" }).click();
   await expect(addBar(page)).toHaveCount(0);
@@ -424,5 +408,142 @@ for (const size of WIDTHS) {
       type: "tile places",
       description: JSON.stringify(report),
     });
+  });
+}
+
+/** The height on screen where tiles show while the gallery is scrolled: from the first point down the middle that is in
+ * the results (not under a pinned control) to the top of the tab bar, or to the bottom of the dialog or the window. */
+async function tileRoom(scope: Page | Locator) {
+  return results(scope).evaluate((region) => {
+    const x = innerWidth / 2;
+    const dialog = region.closest("dialog");
+    const tabbar = document.querySelector<HTMLElement>(
+      'nav[aria-label="Main views"]'
+    );
+    const bottom = dialog
+      ? dialog.getBoundingClientRect().bottom
+      : tabbar && tabbar.getClientRects().length
+        ? tabbar.getBoundingClientRect().top
+        : innerHeight;
+    for (let y = 0; y < bottom; y++) {
+      const at = document.elementFromPoint(x, y);
+      if (at && region.contains(at)) return Math.round(bottom - y);
+    }
+    return 0;
+  });
+}
+
+// The phone loop (#775): search, queue a card, scroll on and search again, without going back to the top. While the bar
+// shows, the search box and filters stay pinned with it, and the bar keeps to one row (how many cards go where, and
+// Add), so the tiles keep nearly the room they had before anything was queued. The queued cards, the Location and Clear
+// open from that row. Collection's Add cards pins the same one-row bar, which shows there with nothing queued too.
+for (const size of [
+  { width: 375, height: 667 },
+  { width: 390, height: 844 },
+]) {
+  test(`On a ${size.width}x${size.height} phone the search box stays pinned above a one-row add bar while the collector searches and queues (#775)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    seedGallery();
+    await signIn(page, "/catalog");
+    const search = page.getByRole("searchbox", { name: "Search the catalog" });
+    const tiles = results(page).getByRole("listitem");
+    await expect(tiles).toHaveCount(60);
+    await scrollPast(search, tiles.nth(30));
+    await expectPinned([search, filters(page)]);
+    const browsing = await tileRoom(page);
+
+    // Four cards queued, from down the gallery.
+    for (const n of [30, 31, 32, 33])
+      await tiles
+        .nth(n)
+        .getByRole("button", { name: /^One more / })
+        .click();
+    const bar = addBar(page);
+    await expect(bar).toBeVisible();
+    await scrollPast(search, tiles.nth(40));
+    const queued = await tileRoom(page);
+    const row = (await search.boundingBox())!.height;
+    const room = `${size.width}x${size.height}: ${browsing} px browsing, ${queued} px with 4 queued, bar ${(await bar.boundingBox())!.height} px, a control row ${row} px`;
+    console.log(`tile room ${room}`);
+    test.info().annotations.push({ type: "tile room", description: room });
+    await expectPinned([bar, search, filters(page)]);
+    // At most about one row of controls goes: the bar's own row, its padding and the gap above the search box.
+    expect(browsing - queued).toBeLessThanOrEqual(row + 32);
+    await expect(
+      bar.getByRole("button", { name: "4 cards to Unsorted" })
+    ).toHaveAttribute("aria-expanded", "false");
+    await expect(bar.getByRole("list", { name: "Cards to add" })).toBeHidden();
+
+    // Search again from down here, queue the match, and clear the search.
+    await search.fill("Bulbasaur");
+    await expect(tiles).toHaveCount(1);
+    await tiles
+      .first()
+      .getByRole("button", { name: /^One more / })
+      .click();
+    await search.fill("");
+    await expect(tiles).toHaveCount(60);
+    await scrollPast(search, tiles.nth(40));
+    await expectPinned([bar, search, filters(page)]);
+
+    // The queued cards, the Location and Clear open from the row.
+    const summary = bar.getByRole("button", { name: "5 cards to Unsorted" });
+    await summary.click();
+    await expect(summary).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      bar.getByRole("list", { name: "Cards to add" }).getByRole("listitem")
+    ).toHaveCount(5);
+    await expect(
+      bar.getByRole("combobox", { name: "Location to add to" })
+    ).toHaveValue(/.+/);
+    await expect(
+      bar.getByRole("button", { name: "Clear queue" })
+    ).toBeVisible();
+    // They drop down over the controls and tiles, so no tile moves; Escape or a tap elsewhere closes them.
+    await page.keyboard.press("Escape");
+    await expect(summary).toHaveAttribute("aria-expanded", "false");
+    await expect(summary).toBeFocused();
+    await summary.click();
+    await expect(bar.getByRole("list", { name: "Cards to add" })).toBeVisible();
+    // A tap in the page's side gutter, clear of every control.
+    await page.mouse.click(2, size.height - 100);
+    await expect(bar.getByRole("list", { name: "Cards to add" })).toBeHidden();
+
+    await bar.getByRole("button", { name: "Add 5 cards" }).click();
+    await expect(
+      page.getByRole("region", { name: "Notifications" }).getByRole("paragraph")
+    ).toHaveText("Added 5 cards to Unsorted.");
+
+    // Collection's Add cards: the bar keeps one row before and after cards are queued, so the room stays the same.
+    await page.goto(`${ORIGIN}/collection`);
+    await page.getByRole("button", { name: "Add cards", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add cards", exact: true });
+    const inDialog = results(dialog).getByRole("listitem");
+    const dialogSearch = dialog.getByRole("searchbox", {
+      name: "Search the catalog",
+    });
+    await expect(inDialog).toHaveCount(60);
+    await scrollPast(dialogSearch, inDialog.nth(30));
+    await expectPinned([addBar(dialog), dialogSearch, filters(dialog)]);
+    const empty = await tileRoom(dialog);
+    for (const n of [30, 31, 32, 33])
+      await inDialog
+        .nth(n)
+        .getByRole("button", { name: /^One more / })
+        .click();
+    await expect(
+      addBar(dialog).getByRole("button", { name: "Add 4 cards" })
+    ).toBeVisible();
+    await scrollPast(dialogSearch, inDialog.nth(40));
+    await expectPinned([addBar(dialog), dialogSearch, filters(dialog)]);
+    const full = await tileRoom(dialog);
+    const dialogRoom = `${size.width}x${size.height} Add cards: ${empty} px with nothing queued, ${full} px with 4 queued`;
+    console.log(`tile room ${dialogRoom}`);
+    test
+      .info()
+      .annotations.push({ type: "tile room", description: dialogRoom });
+    expect(Math.abs(empty - full)).toBeLessThanOrEqual(2);
   });
 }

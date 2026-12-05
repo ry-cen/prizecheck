@@ -3,8 +3,9 @@
 // top (Adding to [Location], the queued cards, Clear and Add N cards), which the Catalog shows once a card is queued and
 // drops when the queue is cleared or added; the popup's Add row starting on the bar's Location; Add N cards as one
 // batch add with one Undo toast; and Collection's Add cards opening the same gallery over Collection with its bar always
-// shown (a phone shows its Clear and Add once something is queued), set to the open Location or with a Location picker,
-// closing on Add N cards and leaving the collector in the Location with one Undo toast.
+// shown, set to the open Location or with a Location picker, closing on Add N cards and leaving the collector in the
+// Location with one Undo toast. On a phone the bar is one row (how many cards go where, and Add), and the queued cards,
+// the Location and Clear open from it.
 // The shared page check runs on each state at 1280×800 and 375×812, dialogs open and closed.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { signInAsOwner } from "./support/sign-in";
@@ -14,6 +15,7 @@ import { Pool } from "pg";
 import { startAsNewOwner } from "./support/owner";
 import { expectPageChecks } from "./support/page-check";
 import { expectTouchTarget } from "./support/touch-target";
+import { openQueue } from "./support/add-bar";
 import { test, artUpstream } from "./support/art-upstream";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
@@ -118,6 +120,9 @@ const fewer = (scope: Page | Locator, words: string) =>
   });
 const addBar = (scope: Page | Locator) =>
   scope.getByRole("region", { name: "Add to a Location" });
+/** Add N cards, which shows only while something is queued, at every width. */
+const addAll = (scope: Page | Locator) =>
+  addBar(scope).getByRole("button", { name: /^Add \d+ cards?$/ });
 const queued = (scope: Page | Locator) =>
   addBar(scope)
     .getByRole("list", { name: "Cards to add" })
@@ -572,10 +577,10 @@ test.describe("desktop", () => {
     await bar.getByRole("button", { name: "Add 2 cards" }).click();
     await expect.poll(() => calls).toBe(2);
     await bar.getByRole("button", { name: "Clear" }).click();
-    await expect(queued(page)).toHaveCount(0);
+    await expect(addAll(page)).toHaveCount(0);
     release();
     await expect(bar).toContainText("Your earlier add finished");
-    await expect(queued(page)).toHaveCount(0);
+    await expect(addAll(page)).toHaveCount(0);
     await expect(bar).not.toContainText("Press Add for the cards still queued");
   });
 
@@ -596,7 +601,7 @@ test.describe("desktop", () => {
     await more(page, CANDY).click();
     await bar.getByRole("button", { name: "Add 2 cards" }).click();
     await expect(toast(page)).toHaveText("Added 2 cards to Unsorted.");
-    await expect(queued(page)).toHaveCount(0);
+    await expect(addAll(page)).toHaveCount(0);
     expect(keys).toHaveLength(3);
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[0]);
@@ -783,7 +788,7 @@ test.describe("desktop", () => {
 test.describe("phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
-  test("on a phone the Catalog's bar comes with the first queued card, Add cards shows Clear and Add once a card is queued, and it fills the screen", async ({
+  test("on a phone the Catalog's one-row bar comes with the first queued card and opens to Clear, Add cards shows Add once a card is queued, and it fills the screen", async ({
     page,
   }) => {
     seedPopup();
@@ -794,7 +799,10 @@ test.describe("phone", () => {
     await expectTouchTarget(more(page, BULBASAUR));
     await expectPageChecks(page, "phone Catalog, nothing queued");
     await more(page, BULBASAUR).tap();
-    await expect(bar.getByRole("button", { name: "Clear" })).toBeVisible();
+    const summary = bar.getByRole("button", { name: "1 card to Unsorted" });
+    await expect(summary).toHaveAttribute("aria-expanded", "false");
+    await expect(bar.getByRole("button", { name: "Clear" })).toBeHidden();
+    await expectTouchTarget(summary);
     await expectTouchTarget(bar.getByRole("button", { name: "Add 1 card" }));
     await expectPageChecks(page, "phone Catalog, a card queued");
     // The popup is a bottom sheet while the bar shows too.
@@ -808,6 +816,9 @@ test.describe("phone", () => {
     );
     await page.getByRole("button", { name: "Close card details" }).tap();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await summary.tap();
+    await expect(summary).toHaveAttribute("aria-expanded", "true");
+    await expectPageChecks(page, "phone Catalog, a card queued, queue open");
     await bar.getByRole("button", { name: "Clear" }).tap();
     await expect(bar).toHaveCount(0);
     await expect(toast(page)).toHaveText("Queue cleared.");
@@ -819,7 +830,7 @@ test.describe("phone", () => {
     await page.getByRole("button", { name: "Add cards", exact: true }).tap();
     const add = page.getByRole("dialog", { name: "Add cards", exact: true });
     await expect(results(add).getByRole("listitem")).toHaveCount(5);
-    // Its bar shows with nothing queued; Clear and Add wait for a queued card.
+    // Its bar shows with nothing queued; Add and the queue wait for a queued card.
     await expect(addBar(add)).toContainText("Adding to");
     await expect(
       addBar(add).getByRole("button", { name: "Clear" })
@@ -839,7 +850,7 @@ test.describe("phone", () => {
     await expectPageChecks(page, "phone Collection, Add cards");
     await more(add, SWITCH).tap();
     await expect(
-      addBar(add).getByRole("button", { name: "Clear" })
+      addBar(add).getByRole("button", { name: "Add 1 card" })
     ).toBeVisible();
     await more(add, SWITCH).tap();
     await expectPageChecks(page, "phone Collection, Add cards, a card queued");
@@ -1013,6 +1024,9 @@ for (const viewport of [
       await expect(page).toHaveURL(
         `${ORIGIN}/catalog?card=${edition.printing_id}&edition=${edition.edition_id}`
       );
+      // Under the card, the queue is kept.
+      await page.keyboard.press("Escape");
+      await openQueue(addBar(page));
       await expect(queued(page)).toHaveText([`1× ${BULBASAUR}`]);
     });
     test("keeps search and filters in reloadable shared URLs", async ({
@@ -1117,6 +1131,7 @@ for (const viewport of [
       await more(page, BULBASAUR).click();
       await page.goto(`${ORIGIN}/catalog?mode=browse&q=Bulbasaur`);
       await expect(page).toHaveURL(`${ORIGIN}/catalog?q=Bulbasaur`);
+      await openQueue(addBar(page));
       await expect(queued(page)).toHaveText([`1× ${BULBASAUR}`]);
       await expect(
         page.getByRole("radiogroup", { name: "Catalog mode" })
@@ -1132,6 +1147,7 @@ for (const viewport of [
       await more(page, BULBASAUR).click();
       // A reload with a kept queue brings back the bar and the queued tile.
       await page.reload();
+      await openQueue(addBar(page));
       await expect(queued(page)).toHaveText([`2× ${BULBASAUR}`]);
       await expect(
         results(page).getByRole("group", { name: `${BULBASAUR}: 2 to add` })
@@ -1145,6 +1161,7 @@ for (const viewport of [
       await expect(addBar(page)).toHaveCount(0);
       await more(page, BULBASAUR).click();
       await page.reload();
+      await openQueue(addBar(page));
       await expect(queued(page)).toHaveText([`1× ${BULBASAUR}`]);
       await addBar(page)
         .getByRole("button", { name: "Add 1 card", exact: true })
@@ -1174,6 +1191,7 @@ for (const viewport of [
         .click();
       await expect(addBar(page).getByRole("alert")).toContainText("can't hold");
       await page.reload();
+      await openQueue(addBar(page));
       await expect(queued(page)).toHaveText([`1× ${BULBASAUR}`]);
       await expect(
         page.getByText(
@@ -1222,6 +1240,7 @@ for (const viewport of [
         } finally {
           release();
         }
+        await openQueue(addBar(page));
         await expect(queued(page)).toHaveText([`1× ${BULBASAUR}`]);
         await expect(addBar(page)).toContainText(MAY_HAVE_COMPLETED);
         await expect(
@@ -1239,23 +1258,24 @@ for (const viewport of [
         await addBar(page)
           .getByRole("button", { name: "Add 1 card", exact: true })
           .click();
-        await expect(queued(page)).toHaveCount(0);
+        await expect(addAll(page)).toHaveCount(0);
         expect(requests).toHaveLength(2);
         expect(requests[1]).toEqual(requests[0]);
         expect(await held(page, unsorted)).toEqual(["1 Bulbasaur"]);
         await page.reload();
-        await expect(queued(page)).toHaveCount(0);
+        await expect(addAll(page)).toHaveCount(0);
         expect(await held(page, unsorted)).toEqual(["1 Bulbasaur"]);
 
         // A later queue remains independent of the settled command, including across reload.
         await more(page, CANDY).click();
         await page.reload();
+        await openQueue(addBar(page));
         await expect(queued(page)).toHaveText([`1× ${CANDY}`]);
         expect(await held(page, unsorted)).toEqual(["1 Bulbasaur"]);
         await addBar(page)
           .getByRole("button", { name: "Add 1 card", exact: true })
           .click();
-        await expect(queued(page)).toHaveCount(0);
+        await expect(addAll(page)).toHaveCount(0);
         expect(keys).toHaveLength(3);
         expect(keys[2]).not.toBe(keys[0]);
         expect(await held(page, unsorted)).toEqual([
@@ -1276,6 +1296,7 @@ for (const viewport of [
           .click();
         await expect(addBar(page)).toContainText(MAY_HAVE_COMPLETED);
         await page.reload();
+        await openQueue(addBar(page));
         await expect(queued(page)).toHaveText([`1× ${BULBASAUR}`]);
         await addBar(page)
           .getByRole("button", { name: "Clear queue", exact: true })
@@ -1287,7 +1308,7 @@ for (const viewport of [
         await expect(warning).toBeVisible();
         await page.reload();
         await expect(warning).toBeVisible();
-        await expect(queued(page)).toHaveCount(0);
+        await expect(addAll(page)).toHaveCount(0);
         const unsorted = await unsortedId(page);
         expect(await held(page, unsorted)).toEqual(
           committed ? ["1 Bulbasaur"] : []
@@ -1298,6 +1319,7 @@ for (const viewport of [
         await expect(warning).toHaveCount(0);
         await more(page, CANDY).click();
         await page.reload();
+        await openQueue(addBar(page));
         await expect(queued(page)).toHaveText([`1× ${CANDY}`]);
         await expect(warning).toHaveCount(0);
         expect(await held(page, unsorted)).toEqual(
@@ -1306,7 +1328,7 @@ for (const viewport of [
         await addBar(page)
           .getByRole("button", { name: "Add 1 card", exact: true })
           .click();
-        await expect(queued(page)).toHaveCount(0);
+        await expect(addAll(page)).toHaveCount(0);
         expect(keys).toHaveLength(2);
         expect(keys[1]).not.toBe(keys[0]);
         expect(await held(page, unsorted)).toEqual(
@@ -1332,6 +1354,7 @@ for (const viewport of [
       await more(page, BULBASAUR).click();
       await more(page, CANDY).click();
       const bar = addBar(page);
+      await openQueue(addBar(page));
       const before = await queued(page).allTextContents();
       if (viewport.width === 375) {
         for (const row of await queued(page).all()) {
@@ -1361,6 +1384,7 @@ for (const viewport of [
       page.on("request", (request) => {
         if (request.method() === "POST") requests.push(request.url());
       });
+      await openQueue(bar);
       await bar
         .getByRole("button", { name: "Clear queue", exact: true })
         .click();
@@ -1374,9 +1398,11 @@ for (const viewport of [
       await expect(
         bar.getByRole("button", { name: "Add 3 cards", exact: true })
       ).toBeFocused();
+      await openQueue(addBar(page));
       await expect(queued(page)).toHaveText(before);
       expect(requests).toEqual([]);
       await page.reload();
+      await openQueue(addBar(page));
       await expect(queued(page)).toHaveCount(2);
       await expect(queued(page)).toHaveText(before);
       await bar
@@ -1409,6 +1435,7 @@ for (const viewport of [
       await more(dialog, BULBASAUR).click();
       await more(dialog, BULBASAUR).click();
       const bar = addBar(dialog);
+      await openQueue(bar);
       await bar
         .getByRole("button", { name: "Clear queue", exact: true })
         .click();
@@ -1423,6 +1450,7 @@ for (const viewport of [
       await expect(
         bar.getByRole("button", { name: "Add 2 cards", exact: true })
       ).toBeFocused();
+      await openQueue(addBar(dialog));
       await expect(queued(dialog)).toHaveText([`2× ${BULBASAUR}`]);
     });
   });
@@ -1494,6 +1522,7 @@ for (const viewport of [
           await expect(toastUndo).toBeEnabled();
         }
         await more(scope, BULBASAUR).click();
+        await openQueue(bar);
         await bar
           .getByRole("button", { name: "Clear queue", exact: true })
           .click();
@@ -1501,6 +1530,7 @@ for (const viewport of [
         await expect(recovery).toBeFocused();
         await expect(toast(page)).toHaveText("Queue cleared.");
         await recovery.click();
+        await openQueue(addBar(scope));
         await expect(queued(scope)).toHaveText([`1× ${BULBASAUR}`]);
         let release!: () => void;
         let arrived!: () => void;
@@ -1524,6 +1554,7 @@ for (const viewport of [
         await popupAdd();
         await waiting;
         await page.keyboard.press("Escape");
+        await openQueue(bar);
         await bar
           .getByRole("button", { name: "Clear queue", exact: true })
           .click();
@@ -1532,6 +1563,7 @@ for (const viewport of [
         await expect(toast(page)).toHaveText("Queue cleared.");
         await expect(recovery).toHaveCount(1);
         await recovery.click();
+        await openQueue(addBar(scope));
         await expect(queued(scope)).toHaveText([`1× ${BULBASAUR}`]);
         await page.unroute("**/api/moves/undo");
         await bar
@@ -1595,6 +1627,7 @@ for (const viewport of [
         await more(scope, BULBASAUR).click();
         await more(scope, CANDY).click();
         if (viewport.width === 375) {
+          await openQueue(addBar(scope));
           for (const row of await queued(scope).all()) {
             await expect
               .poll(() =>
@@ -1659,12 +1692,14 @@ for (const viewport of [
           await expectTouchTarget(clearUndo(page, scope));
         await clearUndo(page, scope).click();
         await expect(bar.locator("[data-queue-add]")).toBeFocused();
+        await openQueue(addBar(scope));
         await expect(queued(scope)).toHaveText([
           `1× ${BULBASAUR}`,
           `1× ${CANDY}`,
         ]);
         await page.reload();
         await reopen(page);
+        await openQueue(addBar(scope));
         await expect(queued(scope)).toHaveText([
           `1× ${BULBASAUR}`,
           `1× ${CANDY}`,
@@ -1675,24 +1710,27 @@ for (const viewport of [
       }) => {
         const scope = await openContext(page);
         await more(scope, BULBASAUR).click();
+        await openQueue(addBar(scope));
         await addBar(scope)
           .getByRole("button", { name: "Clear queue", exact: true })
           .click();
         await page.reload();
         await reopen(page);
         await expect(results(scope).getByRole("listitem")).toHaveCount(5);
-        await expect(queued(scope)).toHaveCount(0);
+        await expect(addAll(scope)).toHaveCount(0);
         await expect(clearUndo(page, scope)).toHaveCount(0);
       });
       test("PW3 a queue edit retires Clear", async ({ page }) => {
         const scope = await openContext(page);
         await more(scope, BULBASAUR).click();
+        await openQueue(addBar(scope));
         await addBar(scope)
           .getByRole("button", { name: "Clear queue", exact: true })
           .click();
         await more(scope, CANDY).click();
         await expect(clearUndo(page, scope)).toHaveCount(0);
         await expect(undo(page)).toHaveCount(0);
+        await openQueue(addBar(scope));
         await expect(queued(scope)).toHaveText([`1× ${CANDY}`]);
       });
       test("PW4 delayed popup Add success transfers Clear focus to a live control", async ({
@@ -1718,6 +1756,7 @@ for (const viewport of [
         await waiting;
         await page.keyboard.press("Escape");
         await more(scope, CANDY).click();
+        await openQueue(addBar(scope));
         await addBar(scope)
           .getByRole("button", { name: "Clear queue", exact: true })
           .click();
@@ -1890,6 +1929,7 @@ for (const viewport of [
       await page.keyboard.press("Enter");
       const add = page.getByRole("dialog", { name: "Add cards", exact: true });
       await more(add, CANDY).click();
+      await openQueue(addBar(add));
       await addBar(add)
         .getByRole("combobox", { name: "Location to add to" })
         .selectOption({ label: "Other tab box" });

@@ -5,6 +5,7 @@ import { test, artUpstream } from "./support/art-upstream";
 import { expectTouchTarget } from "./support/touch-target";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
+import { openQueue } from "./support/add-bar";
 
 async function prepare(page: Page) {
   (await artUpstream()).reset();
@@ -39,6 +40,9 @@ for (const viewport of [
         if (viewport.width === 375) await expectTouchTarget(plus);
         await plus.click();
         await plus.click();
+        await openQueue(
+          main.getByRole("region", { name: "Add to a Location" })
+        );
         await expect(
           main
             .getByRole("list", { name: "Cards to add" })
@@ -72,7 +76,7 @@ for (const viewport of [
           .getByRole("button", { name: "Add 2 cards", exact: true })
           .click();
         await expect(
-          main.getByRole("list", { name: "Cards to add" })
+          main.getByRole("button", { name: /^Add \d+ cards?$/ })
         ).toHaveCount(0);
         expect(requests).toHaveLength(2);
         expect(requests[1]).toEqual(requests[0]);
@@ -138,7 +142,7 @@ for (const viewport of [
         { edition_id: editionId, quantity: "1" },
       ]);
       await expect(
-        main.getByRole("list", { name: "Cards to add" })
+        main.getByRole("button", { name: /^Add \d+ cards?$/ })
       ).toHaveCount(0);
     });
     test("an abandoned Add warning survives another failed Add and its replay", async ({
@@ -163,6 +167,7 @@ for (const viewport of [
       await expect(main).toContainText("Press Add again to check safely");
       await page.unroute("**/api/holdings/batch");
       await page.reload();
+      await openQueue(main.getByRole("region", { name: "Add to a Location" }));
       await main
         .getByRole("button", { name: "Clear queue", exact: true })
         .click();
@@ -190,7 +195,7 @@ for (const viewport of [
         .getByRole("button", { name: "Add 1 card", exact: true })
         .click();
       await expect(
-        main.getByRole("list", { name: "Cards to add" })
+        main.getByRole("button", { name: /^Add \d+ cards?$/ })
       ).toHaveCount(0);
       await expect(main).toContainText(warning);
       await page.reload();
@@ -222,7 +227,7 @@ for (const viewport of [
         page.on("dialog", (dialog) => dialog.accept());
         await page.reload();
         await expect(
-          main.getByRole("list", { name: "Cards to add" })
+          main.getByRole("button", { name: /^Add \d+ cards?$/ })
         ).toHaveCount(0);
         await main
           .getByRole("button", { name: /^One more Rare Candy/ })
@@ -232,7 +237,7 @@ for (const viewport of [
           .getByRole("button", { name: "Add 1 card", exact: true })
           .click();
         await expect(
-          main.getByRole("list", { name: "Cards to add" })
+          main.getByRole("button", { name: /^Add \d+ cards?$/ })
         ).toHaveCount(0);
       });
     }

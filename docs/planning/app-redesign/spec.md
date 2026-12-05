@@ -405,7 +405,7 @@ From [Prototype Catalog search in the shell](wayfinder/resolutions/decide-catalo
   - one SearchField. A query that starts with a known set id followed by a number is a set and collector number search; anything else is a name search;
   - a hint names the mode.
 - **Filters** sit in one row under the search box: format and type chips in a scrolling row that fades at its edge, a set picker styled as a chip, and an Owned only chip.
-- **Pinned controls** (#773): the search box and the filter row (with the add bar above them while it shows) stay pinned under the app header, or at the top of Add cards' dialog, while the gallery scrolls under them; the hint scrolls with the page. The app header's menus open over them. On a phone while the bar shows only the bar stays pinned, and a screen 480 px tall or less at any width (a phone on its side, a short or split-screen desktop window) pins none of them.
+- **Pinned controls** (#773): the search box and the filter row (with the add bar above them while it shows) stay pinned under the app header, or at the top of Add cards' dialog, while the gallery scrolls under them; the hint scrolls with the page. The app header's menus open over them. A phone pins them too, so a collector can search, queue and search again without scrolling back (#775): there the bar keeps to one row, how many cards go to which Location and **Add N cards**, and the queued cards, the Location picker and Clear open from that row. A screen 480 px tall or less at any width (a phone on its side, a short or split-screen desktop window) pins none of them.
 - **Status line:** "N Printings", plus today's "changed, refreshed" and "unavailable until the first import" handling.
 - **CardPopup (Browse):**
   - ‹ N / M › beside ✕, with ← → stepping;
@@ -421,7 +421,7 @@ From [Prototype Catalog search in the shell](wayfinder/resolutions/decide-catalo
   - a quiet footer: "Report: this Edition · Printing metadata · a missing Edition". My reports sits at the foot of the page.
 - **Adding cards** (#175; one page with no Browse / Add switch since #775):
   - for a signed-in collector who can add, every tile has a + that becomes a −/N/+ stepper, and queued tiles are outlined. A signed-out visitor or a read-only viewer sees neither the + nor the bar;
-  - the add bar appears, pinned above the search box, once a card is queued, with Adding to [Location], the queued cards, Clear and **Add N cards**. It goes when the queue is cleared (an Undo toast can put it back) or added, and stays while it reports a failed or settled add. Collection's Add cards shows it always, and on a phone there Clear and Add appear once something is queued;
+  - the add bar appears, pinned above the search box, once a card is queued, with Adding to [Location], the queued cards, Clear and **Add N cards**. It goes when the queue is cleared (an Undo toast can put it back) or added, and stays while it reports a failed or settled add. Collection's Add cards shows it always. On a phone the bar is one row (see Pinned controls), with Add once something is queued;
   - a queue kept through a reload shows its bar again; an older link's `mode` parameter is dropped;
   - Add N cards calls the batch add once, with one Undo toast;
   - the popup always has its Add row. In Pokémon's Catalog it starts on the bar's Location while the bar shows; Riftbound's single Add stays its footer dialog (parity map).

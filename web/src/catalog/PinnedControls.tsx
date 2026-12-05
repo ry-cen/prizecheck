@@ -25,13 +25,6 @@ const BOX: Record<Stick, string> = {
   dialog: "top-0 bg-surface",
 };
 
-/** On a phone while the add bar shows only it pins, as it did before the search box joined it. */
-const BAR_ON_PHONE: Record<Stick, string> = {
-  page: "phone-pinned:sticky phone-pinned:top-(--layout-sticky-top) phone-pinned:z-(--layer-sticky)",
-  dialog:
-    "phone-pinned:sticky phone-pinned:top-0 phone-pinned:z-(--layer-sticky)",
-};
-
 type Held = { element: Element; top: number };
 
 /**
@@ -73,9 +66,10 @@ class HoldBelow extends Component<{
 
 /**
  * A Catalog's search box and filter row, with the add bar above them while it shows (#773), pinned while the gallery
- * scrolls under them, so the collector can change a search without scrolling back up. On a phone while the bar shows
- * only the bar pins, and a screen too short to pin controls (short, at any width) pins nothing. The height of what is
- * pinned goes to its parent as --catalog-pinned-height for PINNED_CLEARANCE.
+ * scrolls under them, so the collector can change a search, queue a card and search again without scrolling back up.
+ * A phone pins them too, with the bar kept to one row there (AddBar's compact layout, #775), and a screen too short to
+ * pin controls (short, at any width) pins nothing. The pinned height goes to its parent as --catalog-pinned-height for
+ * PINNED_CLEARANCE.
  */
 export function PinnedControls({
   stick,
@@ -87,7 +81,6 @@ export function PinnedControls({
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const barBox = useRef<HTMLDivElement>(null);
   const hasBar = !!bar;
   useLayoutEffect(() => {
     const element = box.current;
@@ -95,14 +88,10 @@ export function PinnedControls({
     const view = element?.ownerDocument.defaultView;
     if (!element || !scope || !view) return;
     const measure = () => {
-      const pinned = [element, barBox.current].find((el) => {
-        if (!el) return false;
-        const style = view.getComputedStyle(el);
-        return style.display !== "contents" && style.position === "sticky";
-      });
+      const pinned = view.getComputedStyle(element).position === "sticky";
       scope.style.setProperty(
         "--catalog-pinned-height",
-        `${pinned?.offsetHeight ?? 0}px`
+        `${pinned ? element.offsetHeight : 0}px`
       );
     };
     measure();
@@ -113,24 +102,19 @@ export function PinnedControls({
         ? null
         : new ResizeObserver(measure);
     observer?.observe(element);
-    if (barBox.current) observer?.observe(barBox.current);
     return () => {
       view.removeEventListener("resize", measure);
       observer?.disconnect();
       scope.style.removeProperty("--catalog-pinned-height");
     };
-  }, [hasBar]);
+  }, []);
   return (
     // Its top padding takes the place of the gap above it, so the search box sits where it did before it was pinned.
     <div
       ref={box}
-      className={`sticky ${BOX[stick]} z-(--layer-sticky) box-border flex min-w-0 flex-col gap-3 -mt-3 border-b border-border py-3 short:static ${hasBar ? "phone:contents" : "phone:static phone-pinned:sticky"}`}
+      className={`sticky ${BOX[stick]} z-(--layer-sticky) box-border flex min-w-0 flex-col gap-3 -mt-3 border-b border-border py-3 short:static`}
     >
-      {hasBar && (
-        <div ref={barBox} className={BAR_ON_PHONE[stick]}>
-          {bar}
-        </div>
-      )}
+      {bar}
       {children}
       <HoldBelow shown={hasBar} box={box} />
     </div>
