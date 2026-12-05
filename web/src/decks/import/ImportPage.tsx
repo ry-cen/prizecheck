@@ -7,6 +7,7 @@ import {
   type ImportDeckResult,
   type ImportReplace,
 } from "../../decks_generated";
+import { attemptFor, type Attempt } from "../../commands/attempt";
 import { useToast } from "../../ui/Toast";
 import { formatLabel, type TargetFormat } from "../targetFormat";
 import {
@@ -107,7 +108,7 @@ export function ImportPage({
     };
   }, []);
 
-  const pendingSave = useRef<{ payloadKey: string; key: string } | null>(null);
+  const pendingSave = useRef<Attempt<unknown> | null>(null);
   const previousChoices = useRef<Choices>({
     picks: new Map(),
     drops: new Set(),
@@ -336,12 +337,12 @@ export function ImportPage({
       edition_id,
       quantity,
     }));
-    const payloadKey = JSON.stringify([name, targetFormat, lines]);
-    const attempt =
-      pendingSave.current?.payloadKey === payloadKey
-        ? pendingSave.current
-        : { payloadKey, key: crypto.randomUUID() };
-    pendingSave.current = attempt;
+    pendingSave.current = attemptFor(pendingSave.current, [
+      name,
+      targetFormat,
+      lines,
+    ]);
+    const attempt = pendingSave.current;
     try {
       const result = await importDeck({
         name,
@@ -399,17 +400,13 @@ export function ImportPage({
     }
     setSaving(true);
     setSaveMessage("");
-    const payloadKey = JSON.stringify([
+    pendingSave.current = attemptFor(pendingSave.current, [
       "replace",
       answer.deck_id,
       answer.deck_list_revision,
       answer.changes,
     ]);
-    const attempt =
-      pendingSave.current?.payloadKey === payloadKey
-        ? pendingSave.current
-        : { payloadKey, key: crypto.randomUUID() };
-    pendingSave.current = attempt;
+    const attempt = pendingSave.current;
     try {
       const result = await changeDeckList(answer.deck_id, {
         revision: answer.deck_list_revision,

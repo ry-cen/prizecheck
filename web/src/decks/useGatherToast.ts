@@ -1,3 +1,4 @@
+import { keyFor } from "../commands/attempt";
 import { useCallback, useEffect, useRef } from "react";
 import type { PickConfirmResult } from "../decks_generated";
 import { applyUndo, listUndo, type UndoEntry } from "../inventoryUndo";
@@ -57,8 +58,7 @@ export function useGatherToast(deckName: string, onChanged: () => void) {
       message,
       action: { label: "Undo", onAction: () => {}, busy: true, keepOpen: true },
     });
-    const key = keys.current.get(undoId) ?? crypto.randomUUID();
-    keys.current.set(undoId, key);
+    const key = keyFor(keys.current, undoId);
     try {
       const result = await applyUndo(undoId, key);
       keys.current.delete(undoId);

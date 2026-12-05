@@ -1,3 +1,4 @@
+import { keyFor } from "../commands/attempt";
 import { useToast } from "../ui/Toast";
 import { noticeTurn, undoDismissals } from "../inventoryUndoNotice";
 import { useUndoExpiry, type UndoNotice } from "../inventoryUndoLifecycle";
@@ -909,8 +910,7 @@ export function useInventoryActions({
     if (!current || !entry || current.unavailable || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
-    const key = undoKeys.current.get(entry.id) ?? crypto.randomUUID();
-    undoKeys.current.set(entry.id, key);
+    const key = keyFor(undoKeys.current, entry.id);
     try {
       const result = await applyUndo(entry.id, key);
       undoKeys.current.delete(entry.id);

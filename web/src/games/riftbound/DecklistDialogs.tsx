@@ -6,6 +6,7 @@ import {
   type RefObject,
 } from "react";
 import type { TreeNode } from "../../location_generated";
+import { attemptFor, type Attempt } from "../../commands/attempt";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Select } from "../../ui/Select";
@@ -117,7 +118,7 @@ export function DecklistImportDialog({
   const tickets = useRef(0);
   const reading = useRef<AbortController | null>(null);
   const lifetime = useRef(new AbortController());
-  const attempt = useRef<{ signature: string; key: string } | null>(null);
+  const attempt = useRef<Attempt<unknown> | null>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -213,13 +214,9 @@ export function DecklistImportDialog({
     attempt.current = null;
   }
 
-  function keyFor(signature: string) {
-    const key =
-      attempt.current?.signature === signature
-        ? attempt.current.key
-        : crypto.randomUUID();
-    attempt.current = { signature, key };
-    return key;
+  function attemptKey(command: unknown) {
+    attempt.current = attemptFor(attempt.current, command);
+    return attempt.current.key;
   }
 
   async function save() {
@@ -236,7 +233,7 @@ export function DecklistImportDialog({
         };
         const result = await replace(input, {
           signal,
-          idempotencyKey: keyFor(JSON.stringify(input)),
+          idempotencyKey: attemptKey(input),
         });
         attempt.current = null;
         onReplaced?.(input, review.replace.current, result);
@@ -244,7 +241,7 @@ export function DecklistImportDialog({
         const input = { name: name.trim(), lines: review.deckList };
         const result = await decklists.importDeck(input, {
           signal,
-          idempotencyKey: keyFor(JSON.stringify(input)),
+          idempotencyKey: attemptKey(input),
         });
         attempt.current = null;
         onCreated?.(result);

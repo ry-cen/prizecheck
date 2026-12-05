@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
+import { keyFor } from "../../commands/attempt";
 import {
   useUndoExpiry,
   useUndoNotice,
@@ -101,8 +102,7 @@ export function useCollectionFeedback(
   const undo = () =>
     operate(async (current, entry, run, writer) => {
       if (current.unavailable) return;
-      const key = keys.current.get(entry.id) ?? crypto.randomUUID();
-      keys.current.set(entry.id, key);
+      const key = keyFor(keys.current, entry.id);
       try {
         const confirmed = await writer.undo(entry.id, {
           signal: run.controller.signal,
