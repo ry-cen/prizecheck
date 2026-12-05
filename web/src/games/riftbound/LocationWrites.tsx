@@ -242,7 +242,8 @@ export function LocationWriteDialog({
           setError(undefined);
           setReload("refreshing");
           try {
-            currentNodes = await reader.locations(run.controller.signal);
+            currentNodes = (await reader.locations(run.controller.signal))
+              .nodes;
           } catch {
             if (run.alive) setReload("failed");
             unsent = true;
@@ -335,7 +336,8 @@ export function LocationWriteDialog({
           requireRead();
           setReload("refreshing");
           try {
-            const updated = await reader.locations(run.controller.signal);
+            const updated = (await reader.locations(run.controller.signal))
+              .nodes;
             if (!run.alive) return;
             reviewTree(updated);
             setReload("needed");

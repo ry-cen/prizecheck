@@ -213,6 +213,7 @@ describe("serialized Deck edits", () => {
     },
     listRevision: 1,
     lines: [],
+    ownerRevision: 1,
   };
   it("coalesces a burst into one next write and uses the returned revision", async () => {
     const resolves: ((d: DeckDetail) => void)[] = [];
@@ -854,7 +855,7 @@ it("forgets isolated additions when a stale Deck List clears the pending edits",
 });
 it("keeps the Deck's Location when a Deck List change answers without one, as the Riftbound API does", async () => {
   const initial = (await deckFixture("a").deck("deck-1", signal))!;
-  const { location: _location, ...list } = initial;
+  const { location: _location, ownerRevision: _revision, ...list } = initial;
   const id = initial.lines[0].edition.id;
   let resolve!: (answer: typeof list) => void;
   const change = vi.fn(

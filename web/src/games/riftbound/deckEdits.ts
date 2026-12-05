@@ -213,6 +213,8 @@ export class DeckEdits {
     this.installDetail({
       ...after,
       location: after.location ?? this.detail.location,
+      // A Deck List change moves no owner revision.
+      ownerRevision: this.detail.ownerRevision,
     });
     const undo = undoFor(input, before, after, this.detail.lines);
     const message = `Replaced ${name}'s Deck List.`;
@@ -243,6 +245,8 @@ export class DeckEdits {
       this.installDetail({
         ...result,
         location: result.location ?? this.detail.location,
+        // A Deck List change moves no owner revision.
+        ownerRevision: this.detail.ownerRevision,
       });
       this.say(undo.undone ?? `Undone: ${undo.message}`, null);
     } catch (e) {
@@ -334,6 +338,8 @@ export class DeckEdits {
       this.installDetail({
         ...result,
         location: result.location ?? this.detail.location,
+        // A Deck List change moves no owner revision.
+        ownerRevision: this.detail.ownerRevision,
       });
       const undo = undoFor(
         sent.input,

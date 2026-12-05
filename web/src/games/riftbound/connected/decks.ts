@@ -117,17 +117,23 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
         restarting(async () => {
           const rows: DeckIndexRow[] = [];
           let cursor: string | null = null;
+          let ownerRevision = 0;
           do {
             const page = await listRiftboundDecks(cursor ?? undefined, signal);
             rows.push(...page.decks);
+            // The cursor binds the revision, so every page answers at the first page's.
+            ownerRevision = page.owner_revision;
             cursor = page.next_cursor;
           } while (cursor);
-          return rows.map((row) => ({
-            id: row.id,
-            name: row.name,
-            version: row.version,
-            cardCount: count(row.deck_list_total),
-          }));
+          return {
+            decks: rows.map((row) => ({
+              id: row.id,
+              name: row.name,
+              version: row.version,
+              cardCount: count(row.deck_list_total),
+            })),
+            ownerRevision,
+          };
         }, indexChanged)
       ),
     async deck(id, signal) {
@@ -138,6 +144,7 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
           return {
             location: view.deck,
             ...deckList(view.deck_list, view.ownership),
+            ownerRevision: view.owner_revision,
           };
         });
       } catch (error) {
@@ -230,6 +237,7 @@ export function connectedWants(owner: string): DeckWants {
           deckId: list.deck_id,
           decks: list.decks,
           toGet: exact(list.to_get),
+          ownerRevision: list.owner_revision,
           sections: list.sections.map((section) => ({
             deckId: section.deck_id,
             name: section.name,

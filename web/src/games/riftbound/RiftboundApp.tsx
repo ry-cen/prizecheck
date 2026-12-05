@@ -99,6 +99,11 @@ function RiftboundComposition({
     supportedView(parseView(location.hash), supports)
   );
   const [revision, setRevision] = useState(1);
+  const [reloads, setReloads] = useState(0);
+  // The views read again whenever this changes: a write confirmed here raises `revision`, a Reload after a change
+  // made elsewhere raises `reloads`. Neither ever falls, so their sum changes whenever either does.
+  const reads = revision + reloads;
+  const reload = useCallback(() => setReloads((n) => n + 1), []);
   const [adding, setAdding] = useState<string | null>(null);
   const feedback = useCollectionFeedback(writer, (next) =>
     setRevision((previous) => Math.max(previous, next))
@@ -531,8 +536,9 @@ function RiftboundComposition({
           key={collection.owner}
           reader={collection}
           writer={writer}
-          revision={revision}
+          revision={reads}
           onConfirmed={feedback}
+          onReload={reload}
           active={!view.home && view.section === "collection"}
           query={view.collection ?? emptyCollectionQuery}
           onQuery={(query, replace) =>
@@ -548,7 +554,7 @@ function RiftboundComposition({
         <DecksView
           reader={decksAdapter.decks}
           writer={decksAdapter.decks}
-          inventoryRevision={revision}
+          inventoryRevision={reads}
           catalog={reader}
           collection={decksAdapter.collection}
           id={view.deck ?? ""}
@@ -567,6 +573,7 @@ function RiftboundComposition({
           }
           gathered={(result, message) => feedback(result, message, result.undo)}
           decklists={decklists}
+          onReload={reload}
         />
       )}
       <nav

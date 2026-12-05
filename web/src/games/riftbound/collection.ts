@@ -6,6 +6,7 @@ import type {
 } from "../../workspace/selectionModel";
 import { quantity, type Quantity } from "./quantity";
 import type { HoldingSort } from "./inventory_generated";
+import type { ReadRevision } from "../../workspace/useStaleCollection";
 export type HoldingRow = {
   edition: Edition;
   locationId: string;
@@ -25,13 +26,18 @@ export type CollectionPage = {
   totals: { copies: Quantity; editions: number };
   pages: number;
   collectionEmpty: boolean;
+  /** The owner revision the page was read at. */
+  ownerRevision: number;
 };
 export interface CollectionReader {
   readonly scope: "riftbound";
   readonly owner: string;
-  locations(signal: AbortSignal): Promise<LocationNode[]>;
+  locations(signal: AbortSignal): Promise<LocationTree>;
   list(query: CollectionQuery, signal: AbortSignal): Promise<CollectionPage>;
   holdings(editionId: string, signal: AbortSignal): Promise<HoldingRow[]>;
+  /** The owner revision alone. Only an entry whose tabs share one Collection has it, and with it the Collection and
+   * the Decks notice changes made in another tab, window or device. */
+  revision?: ReadRevision;
 }
 export const emptyCollectionQuery: CollectionQuery = {
   location: "all",
@@ -160,6 +166,8 @@ export type AddResult = SelectionResult;
 /** Copies of one Edition to add. */
 export type AddItem = { editionId: string; quantity: Quantity };
 export type LocationNode = TreeNode & { copyCount: Quantity };
+/** The Location tree, with the owner revision it was read at. */
+export type LocationTree = { nodes: LocationNode[]; ownerRevision: number };
 export type CreateLocationInput = {
   name: string;
   parentId: string | null;
