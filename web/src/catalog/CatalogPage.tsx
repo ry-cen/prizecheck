@@ -7,13 +7,10 @@ import {
   type CatalogCard,
   type CatalogView,
 } from "./catalogUrl";
-import { AddQueueAccount, hasStoredAddQueue } from "./useStoredAddQueue";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { readMetadataReportLink } from "../metadataReportLink";
-import { Segmented } from "../ui/Segmented";
 import { CatalogGallery } from "./CatalogGallery";
 import type { CardRequest } from "./CatalogCardPopup";
-import { MODES, type CatalogMode } from "./catalogText";
 
 type Props = {
   /** False while the shell keeps the page mounted but hidden. */
@@ -35,10 +32,9 @@ type Props = {
 
 /**
  * Catalog (#173, spec "Catalog"): the Edition gallery (catalog/CatalogGallery) with its card popup (#174), and no
- * sidebar. The page header holds the Browse / Add to a Location switch (#175): Add mode puts the gallery's add bar
- * on top and a quick + on every tile, and the queue is kept when the collector switches back to Browse. A card-detail
- * report filed from the popup is followed under Card reports (#774). The page stays mounted while the collector is
- * elsewhere, so the mode, search, filters, queue, loaded rows and scroll are kept.
+ * sidebar. Every tile has a quick + (#175), and the gallery's add bar joins the pinned controls once a card is queued
+ * (#775). A card-detail report filed from the popup is followed under Card reports (#774). The page stays mounted
+ * while the collector is elsewhere, so the search, filters, queue, loaded rows and scroll are kept.
  */
 export function CatalogPage({
   active,
@@ -47,22 +43,9 @@ export function CatalogPage({
   onNavigate,
   onCloseCard,
 }: Props) {
-  const account = useContext(AddQueueAccount);
-  const owner = useRef(account);
   const lastAddress = useRef(address);
-  // Observe every account transition even while hidden (including A → B → A).
-  // A hidden page's kept mode belongs to its old account. A newly supplied
-  // active address still takes precedence, including an explicit mode.
-  const staleActiveMode =
-    owner.current !== account && active && lastAddress.current === address;
-  if (owner.current !== account) {
-    owner.current = account;
-    lastAddress.current = "/catalog";
-  }
-  if (active && !staleActiveMode) lastAddress.current = address;
+  if (active) lastAddress.current = address;
   const view = parseCatalogView(lastAddress.current);
-  const mode =
-    view.mode ?? (hasStoredAddQueue(account, "page") ? "add" : "browse");
   const routeCard = parseCatalogCard(lastAddress.current);
   // A view change while a card is open (the unknown-set reset of a shared link) keeps the card in the address.
   const changeView = (next: CatalogView) => {
@@ -96,7 +79,6 @@ export function CatalogPage({
     },
     [onNavigate, onCloseCard]
   );
-  const setMode = (mode: CatalogMode) => changeView({ ...view, mode });
   const [link, setLink] = useState<CardRequest | null>(null);
   const linkOpened = useCallback(() => setLink(null), []);
 
@@ -142,10 +124,9 @@ export function CatalogPage({
       params.delete("edition");
       changed = true;
     }
-    const normaliseMode =
-      staleActiveMode || (view.mode === null && mode === "add");
-    if (normaliseMode) {
-      params.set("mode", mode);
+    // A link from before #775 may carry the old Browse / Add to a Location `mode`, which means nothing now.
+    if (params.has("mode")) {
+      params.delete("mode");
       changed = true;
     }
     if (changed) {
@@ -160,7 +141,7 @@ export function CatalogPage({
         overlay: true,
       });
     }
-  }, [active, account, address]);
+  }, [active, address]);
 
   return (
     <main className="mx-auto box-border flex w-full max-w-7xl min-w-0 flex-col gap-4 px-7 py-7 phone:px-4 phone:py-5">
@@ -168,23 +149,12 @@ export function CatalogPage({
         <h1 className="m-0 text-display font-semibold phone:text-heading">
           Catalog
         </h1>
-        <div className="ml-auto flex flex-wrap items-center gap-2 phone:contents">
-          <div className="flex flex-wrap items-center justify-end gap-2 phone:contents phone:[&>div]:order-last phone:[&>div]:basis-full">
-            <Segmented
-              mode="choice"
-              label="Catalog mode"
-              options={MODES}
-              value={mode}
-              onChange={setMode}
-            />
-          </div>
-        </div>
       </div>
       <CatalogGallery
         active={active}
         view={view}
         onViewChange={changeView}
-        adding={mode === "add"}
+        addBar="queued"
         fixedTarget={null}
         undoToast
         stick="page"

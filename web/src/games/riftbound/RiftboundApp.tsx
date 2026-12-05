@@ -20,7 +20,13 @@ import {
   type Edition,
   type Query,
 } from "./catalog";
-import { parseView, supportedView, viewHash, type View } from "./navigation";
+import {
+  parseView,
+  supportedView,
+  viewHash,
+  withoutMode,
+  type View,
+} from "./navigation";
 import { CollectionView } from "./CollectionView";
 import { emptyCollectionQuery, type CollectionReader } from "./collection";
 import { ToastProvider } from "../../ui/Toast";
@@ -30,19 +36,17 @@ import {
 } from "./CollectionWrites";
 import type { CollectionWriter } from "./collection";
 import { useRead } from "./read";
-import { Segmented } from "../../ui/Segmented";
-import { MODES } from "../../catalog/catalogText";
-import {
-  AddQueueAccount,
-  hasStoredAddQueue,
-} from "../../catalog/useStoredAddQueue";
+import { AddQueueAccount } from "../../catalog/useStoredAddQueue";
 import { useCatalogAdd } from "./CatalogAdd";
 import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { CollectionImport } from "../../collectionImport/CollectionImport";
 import type { CollectionImportPort } from "../../collectionImport/importPort";
 
-/** An entry reached without navigate() (first load, a native link, Back to it) carries no game; never replace another game's state. */
+/** An entry reached without navigate() (first load, a native link, Back to it) carries no game; never replace another game's state.
+ * A link's old Catalog `mode` is dropped from it first. */
 function stampGame(game: string) {
+  const bare = withoutMode(location.hash);
+  if (bare) history.replaceState(history.state, "", bare);
   const state = history.state;
   if (state && typeof state === "object" && "game" in state) return;
   history.replaceState(
@@ -119,17 +123,6 @@ function RiftboundComposition({
     setRevision((previous) => Math.max(previous, next))
   );
   const addOpener = useRef<HTMLButtonElement>(null);
-  // Add to a Location needs the collector's Collection; a queue kept from before a reload opens it.
-  const [keptQueue] = useState(
-    () =>
-      !!writer &&
-      !!collection &&
-      hasStoredAddQueue(collection.owner, "page", "riftbound")
-  );
-  const mode =
-    writer && collection
-      ? (view.mode ?? (keptQueue ? "add" : "browse"))
-      : "browse";
   useEffect(() => {
     setAdding(null);
   }, [view]);
@@ -252,7 +245,7 @@ function RiftboundComposition({
     catalog: reader,
     collection,
     writer,
-    adding: active && mode === "add",
+    active,
     onAdded: feedback,
   });
   return (
@@ -371,21 +364,7 @@ function RiftboundComposition({
         hidden={!active}
         className="mx-auto box-border w-full max-w-7xl min-w-0 px-7 py-7 phone:px-4 phone:py-5 phone:[&_h1]:text-heading"
       >
-        <PageHeader
-          title="Catalog"
-          headingRef={catalogHeading}
-          actions={
-            writer && collection ? (
-              <Segmented
-                mode="choice"
-                label="Catalog mode"
-                options={MODES}
-                value={mode}
-                onChange={(next) => navigate({ ...view, mode: next }, true)}
-              />
-            ) : undefined
-          }
-        />
+        <PageHeader title="Catalog" headingRef={catalogHeading} />
         {/* Riftbound's header sticks at every width, so the pinned controls and the tiles' clearance sit under it. */}
         <div className="flex min-w-0 flex-col gap-4 [--layout-sticky-top:var(--spacing-header)]">
           {add.notices}
@@ -516,7 +495,7 @@ function RiftboundComposition({
                     <button
                       type="button"
                       className={`${ROOT} w-full`}
-                      aria-label={`${e.name}, ${place(e)}, ${e.finish}${mode === "add" && add.count(e) ? `, ${add.count(e)} to add` : ""}`}
+                      aria-label={`${e.name}, ${place(e)}, ${e.finish}${add.count(e) ? `, ${add.count(e)} to add` : ""}`}
                       onClick={(event) => open(e.id, event.currentTarget)}
                     >
                       <span aria-hidden="true" className={`${ART} relative`}>

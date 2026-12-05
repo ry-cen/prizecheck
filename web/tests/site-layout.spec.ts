@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { Pool } from "pg";
 import { test, artUpstream } from "./support/art-upstream";
@@ -8,6 +8,32 @@ import { expectPageChecks } from "./support/page-check";
 
 const EMAIL = `${"collector".repeat(8)}@example.test`;
 const NAME = "Alexandria".repeat(8);
+
+/** A disabled primary button drawn at full opacity in a neutral look its text still reads against (4.5:1). */
+async function disabledLook(button: Locator) {
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveCSS("opacity", "1");
+  return button.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const linear = (v: number) => {
+      const n = v / 255;
+      return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = (colour: string) => {
+      const values = colour
+        .match(/[\d.]+/g)!
+        .map(Number)
+        .map(linear);
+      return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
+    };
+    const fg = luminance(style.color),
+      bg = luminance(style.backgroundColor);
+    return {
+      background: style.backgroundColor,
+      contrast: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05),
+    };
+  });
+}
 
 async function signIn(page: Page, next: string) {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -120,10 +146,18 @@ for (const viewport of [
       await popup
         .getByRole("button", { name: "Close card details", exact: true })
         .click();
+      // The Catalog shows its add bar only once a card is queued; Collection's Add cards shows it empty, with Add
+      // cards disabled. A phone's one-row bar (#775) has no Add until a card is queued.
       await page
-        .getByRole("radio", { name: "Add to a Location", exact: true })
+        .getByRole("navigation", { name: "Main views" })
+        .filter({ visible: true })
+        .getByRole("link", { name: "Collection", exact: true })
         .click();
-      const bar = page.getByRole("region", {
+      await page
+        .getByRole("button", { name: "Add cards", exact: true })
+        .click();
+      const add = page.getByRole("dialog", { name: "Add cards", exact: true });
+      const bar = add.getByRole("region", {
         name: "Add to a Location",
         exact: true,
       });
@@ -132,30 +166,12 @@ for (const viewport of [
         exact: true,
         includeHidden: true,
       });
-      await expect(disabled).toBeDisabled();
-      await expect(disabled).toHaveCSS("opacity", "1");
-      const neutral = await disabled.evaluate((element) => {
-        const style = getComputedStyle(element);
-        const linear = (v: number) => {
-          const n = v / 255;
-          return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
-        };
-        const luminance = (colour: string) => {
-          const values = colour
-            .match(/[\d.]+/g)!
-            .map(Number)
-            .map(linear);
-          return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
-        };
-        const fg = luminance(style.color),
-          bg = luminance(style.backgroundColor);
-        return {
-          background: style.backgroundColor,
-          contrast: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05),
-        };
-      });
-      expect(neutral.contrast).toBeGreaterThanOrEqual(4.5);
-      await results
+      if (viewport.width === 375) await expect(disabled).toHaveCount(0);
+      const neutral =
+        viewport.width === 375 ? null : await disabledLook(disabled);
+      if (neutral) expect(neutral.contrast).toBeGreaterThanOrEqual(4.5);
+      await add
+        .getByRole("region", { name: "Catalog results" })
         .getByRole("button", {
           name: "One more Bulbasaur MEG 001 Normal",
           exact: true,
@@ -166,11 +182,12 @@ for (const viewport of [
         exact: true,
       });
       await expect(enabled).toBeEnabled();
-      await expect(enabled).not.toHaveCSS(
-        "background-color",
-        neutral.background
-      );
-      await expectPageChecks(page, "Catalog Add mode");
+      if (neutral)
+        await expect(enabled).not.toHaveCSS(
+          "background-color",
+          neutral.background
+        );
+      await expectPageChecks(page, "Collection, Add cards with a card queued");
     });
 
     test("long account email and Display Name stay within Settings and Account", async ({

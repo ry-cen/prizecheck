@@ -43,7 +43,6 @@ const NARROWED: CatalogView = {
   kind: "pokemon",
   setId: "base",
   owned: true,
-  mode: "add",
 };
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -84,7 +83,7 @@ function Page({ start }: { start: CatalogView }) {
       changes.push(next);
       setView(next);
     },
-    adding: false,
+    addBar: "queued",
     fixedTarget: null,
     undoToast: true,
     stick: "page",
@@ -97,7 +96,7 @@ const mount = (start: CatalogView) =>
     root.render(h(ToastProvider, null, h(Page, { start, key: ++mounts })))
   );
 
-test("an empty search with a search or filters offers one step that clears them all and keeps the mode", async () => {
+test("an empty search with a search or filters offers one step that clears them all", async () => {
   await mount(NARROWED);
   expect(host.textContent).toContain("No cards match this search.");
   await act(async () => clearButton()!.click());
@@ -108,7 +107,6 @@ test("an empty search with a search or filters offers one step that clears them 
       kind: null,
       setId: null,
       owned: false,
-      mode: "add",
     },
   ]);
   expect(document.activeElement).toBe(
@@ -151,7 +149,7 @@ test("without an address, the page's own search and filters clear together", asy
   function Local() {
     return h(CatalogGallery, {
       active: true,
-      adding: false,
+      addBar: "queued",
       fixedTarget: null,
       undoToast: true,
       stick: "page",

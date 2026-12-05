@@ -18,7 +18,7 @@ type Props = {
 };
 
 /**
- * Collection's Add cards (#175, spec "Collection"): Catalog's gallery in Add mode over Collection, in a wide Dialog
+ * Collection's Add cards (#175, spec "Collection"): Catalog's gallery, its add bar always shown, over Collection, in a wide Dialog
  * that fills the screen on a phone. It replaces the old Add cards dialog and its form, so the app has one card search.
  * The search box takes focus. Each opening starts with an empty search and restores any unsubmitted queue. Collection shows the
  * Undo toast for what it adds.
@@ -45,7 +45,7 @@ export function AddCardsGallery({
       {open && (
         <CatalogGallery
           active
-          adding
+          addBar="always"
           fixedTarget={target}
           undoToast={false}
           onAdded={onAdded}

@@ -12,7 +12,7 @@ A collector makes a Location (such as a binder), adds exact Editions to it from 
 ## How to get to it (user POV)
 
 - Collection → `Add location`, open the Location, then `Add cards`.
-- Catalog in add mode (`catalog-add-mode.spec.ts`).
+- Catalog: + on any tile, then the add bar (`catalog-add-mode.spec.ts`).
 
 ## Driving it with npm run verify
 
@@ -22,7 +22,7 @@ Preconditions:
 
 - **Add to a Location by keyboard.** `npm run verify -- --suite browser --browser-workers 1 -- web/tests/holdings.spec.ts`. The spec adds a Location, opens `Add cards to <leaf>`, picks Editions, presses `Add 3 cards`, and `main` reads `3 copies · 1 edition`. It also checks the `Added 2 cards to <leaf>.` toast and that Escape closes the dialog without adding anything.
 - **Add a Location.** `npm run verify -- --suite browser --browser-workers 1 -- web/tests/workspace-location-create.spec.ts`.
-- **Add cards from Collection.** `npm run verify -- --suite browser --browser-workers 1 -- web/tests/catalog-add-mode.spec.ts:311` (Collection's `Add cards` opens the gallery on the open Location; `Add N cards` leaves you there with one Undo).
+- **Add cards from Collection.** `npm run verify -- --suite browser --browser-workers 1 -- web/tests/catalog-add-mode.spec.ts:315` (Collection's `Add cards` opens the gallery on the open Location; `Add N cards` leaves you there with one Undo).
 - **Undo and Dismiss.** `npm run verify -- --suite browser --browser-workers 1 -- web/tests/workspace-actions.spec.ts:280` runs Add Dismiss from both entry points (Catalog and the Collection popup).
 - **Totals and copies by Location.** `npm run verify -- --suite browser --browser-workers 1 -- web/tests/collection.spec.ts`. The `Card details` aside lists `Copies by location`.
 - **API side.** See [Holdings API](./holdings-api.md).

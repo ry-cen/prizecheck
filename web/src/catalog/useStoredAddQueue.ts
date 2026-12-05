@@ -128,17 +128,6 @@ function read(key: string): Draft {
   }
 }
 
-/** Only this account and gallery scope may influence the initial mode. */
-export function hasStoredAddQueue(
-  account: string | null,
-  scope: string,
-  game: GameId = "pokemon"
-): boolean {
-  if (!account) return false;
-  const draft = read(queuePrefix(game) + account + ":" + scope);
-  return draft.items.length > 0 || draft.uncertain;
-}
-
 type State<E> = {
   pending: { current: AddCommand | null };
   phase: "restoring" | "failed" | "ready";

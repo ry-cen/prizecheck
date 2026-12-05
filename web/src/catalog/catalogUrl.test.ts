@@ -13,7 +13,6 @@ describe("catalog URL", () => {
       kind: "pokemon",
       setId: "sv02",
       owned: true,
-      mode: "add",
     } as const;
     expect(parseCatalogView(catalogHref(view))).toEqual(view);
   });
@@ -28,7 +27,6 @@ describe("catalog URL", () => {
       kind: null,
       setId: null,
       owned: false,
-      mode: null,
     });
   });
 });
@@ -87,7 +85,7 @@ describe("catalog card address", () => {
   it("writes card then edition after the view, with ? or &", () => {
     const view = parseCatalogView("/catalog?mode=add&q=Eevee&set=sv02");
     expect(catalogCardHref(view, { printingId: P, editionId: E })).toBe(
-      `/catalog?q=Eevee&set=sv02&mode=add&card=${P}&edition=${encodeURIComponent(E)}`
+      `/catalog?q=Eevee&set=sv02&card=${P}&edition=${encodeURIComponent(E)}`
     );
     expect(
       catalogCardHref(parseCatalogView("/catalog"), {

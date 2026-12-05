@@ -175,7 +175,7 @@ beforeEach(async () => {
     const notify = useAddToast({ shown: true, onUndone: vi.fn() });
     return h(CatalogGallery, {
       active: true,
-      adding: true,
+      addBar: "always",
       fixedTarget: { id: "box", label: "Box" },
       undoToast: false,
       onAdded: notify,
@@ -297,7 +297,7 @@ test("dialog queue survives its fixed Location falling back to the picker", asyn
             { value: "fallback-owner" },
             h(CatalogGallery, {
               active: true,
-              adding: true,
+              addBar: "always",
               fixedTarget,
               undoToast: false,
               stick: "dialog",
@@ -340,7 +340,7 @@ test("failed restoration exposes a discard action even with no rendered queue", 
             { value: "failed-owner" },
             h(CatalogGallery, {
               active: true,
-              adding: true,
+              addBar: "always",
               fixedTarget: null,
               undoToast: false,
               stick: "page",
@@ -397,7 +397,7 @@ test.each([
                 ? null
                 : h(CatalogGallery, {
                     active: true,
-                    adding: true,
+                    addBar: "always",
                     fixedTarget: { id, label: id },
                     undoToast: false,
                     stick: "dialog",
@@ -468,7 +468,7 @@ test.each([
               { value: "refusal-owner" },
               h(CatalogGallery, {
                 active: true,
-                adding: true,
+                addBar: "always",
                 fixedTarget: { id: "box", label: "Box" },
                 undoToast: false,
                 stick: "dialog",
@@ -515,7 +515,7 @@ test("unknown set becomes Any set once the catalog set list is known", async () 
         null,
         h(CatalogGallery, {
           active: true,
-          adding: false,
+          addBar: "queued",
           fixedTarget: null,
           undoToast: false,
           stick: "page",
@@ -549,7 +549,7 @@ test.each([false, true])(
             null,
             h(CatalogGallery, {
               active,
-              adding: false,
+              addBar: "queued",
               fixedTarget: null,
               undoToast: false,
               stick: "page",
@@ -599,7 +599,7 @@ test("unknown set resolved while hidden is replayed on activation", async () => 
           null,
           h(CatalogGallery, {
             active,
-            adding: false,
+            addBar: "queued",
             fixedTarget: null,
             undoToast: false,
             stick: "page",
@@ -632,7 +632,7 @@ test("set-list lookup failure can be retried without browsing an unresolved filt
         null,
         h(CatalogGallery, {
           active: true,
-          adding: false,
+          addBar: "queued",
           fixedTarget: null,
           undoToast: false,
           stick: "page",
@@ -649,34 +649,6 @@ test("set-list lookup failure can be retried without browsing an unresolved filt
   await act(async () => button("Retry")!.click());
   expect(onViewChange).toHaveBeenCalledWith(
     expect.objectContaining({ setId: null })
-  );
-});
-
-test("pending set normalisation keeps a concurrently normalised Add mode", async () => {
-  const onViewChange = vi.fn();
-  const render = async (address: string) =>
-    act(async () =>
-      root.render(
-        h(
-          ToastProvider,
-          null,
-          h(CatalogGallery, {
-            active: true,
-            adding: true,
-            fixedTarget: null,
-            undoToast: false,
-            stick: "page",
-            view: parseCatalogView(address),
-            onViewChange,
-          })
-        )
-      )
-    );
-  await render("/catalog?set=unknown");
-  onViewChange.mockClear();
-  await render("/catalog?set=unknown&mode=add");
-  expect(onViewChange).toHaveBeenCalledWith(
-    expect.objectContaining({ setId: null, mode: "add" })
   );
 });
 
@@ -697,7 +669,7 @@ test("a failed search hides the previous empty result and its query description"
         null,
         h(CatalogGallery, {
           active: true,
-          adding: false,
+          addBar: "queued",
           fixedTarget: null,
           undoToast: false,
           stick: "page",
@@ -730,34 +702,34 @@ test("Clear recovery is focused inside the Add cards gallery", async () => {
   expect(document.activeElement).toBe(button("Add queued"));
 });
 
-test("Clear then Browse then Undo focuses the live search field", async () => {
-  function Owner() {
-    const [adding, change] = useState(true);
-    return h(
-      "div",
-      null,
-      h("button", { onClick: () => change(false) }, "Browse"),
-      h(CatalogGallery, {
-        active: true,
-        adding,
-        fixedTarget: { id: "box", label: "Box" },
-        undoToast: true,
-        stick: "page",
-      })
-    );
-  }
-  await act(async () => root.render(h(ToastProvider, null, h(Owner))));
+test("on the Catalog page Clear hides the bar, and its Undo brings the queue and bar back with Add focused", async () => {
+  await act(async () =>
+    root.render(
+      h(
+        ToastProvider,
+        null,
+        h(CatalogGallery, {
+          active: true,
+          addBar: "queued",
+          fixedTarget: null,
+          undoToast: true,
+          stick: "page",
+        })
+      )
+    )
+  );
+  expect(host.querySelector("[data-queue]")).toBeNull();
   await act(async () =>
     host
       .querySelector<HTMLButtonElement>('button[aria-label^="One more"]')!
       .click()
   );
+  expect(host.querySelector("[data-queue]")!.textContent).toBe("1");
   await act(async () => button("Clear queue")!.click());
-  await act(async () => button("Browse")!.click());
+  expect(host.querySelector("[data-queue]")).toBeNull();
   await act(async () => button("Undo")!.click());
-  expect(document.activeElement).toBe(
-    host.querySelector('input[type="search"]')
-  );
+  expect(host.querySelector("[data-queue]")!.textContent).toBe("1");
+  expect(document.activeElement).toBe(button("Add queued"));
 });
 
 for (const stick of ["page", "dialog"] as const) {
@@ -766,7 +738,7 @@ for (const stick of ["page", "dialog"] as const) {
       const notify = useAddToast({ shown: true, onUndone: vi.fn() });
       return h(CatalogGallery, {
         active: true,
-        adding: true,
+        addBar: stick === "page" ? "queued" : "always",
         fixedTarget: { id: "box", label: "Box" },
         undoToast: stick === "page",
         onAdded: stick === "dialog" ? notify : undefined,
@@ -858,7 +830,9 @@ for (const stick of ["page", "dialog"] as const) {
     ).toHaveLength(1);
     await act(async () => button("Undo", scope)!.click());
     expect(applyUndo).toHaveBeenCalledTimes(1);
-    expect(host.querySelector("[data-queue]")!.textContent).toBe("0");
+    // The queue stays empty: on the page its bar stays away.
+    if (stick === "page") expect(host.querySelector("[data-queue]")).toBeNull();
+    else expect(host.querySelector("[data-queue]")!.textContent).toBe("0");
   });
 }
 
@@ -877,7 +851,7 @@ for (const stick of ["page", "dialog"] as const) {
         state.mounted &&
           h(CatalogGallery, {
             active: state.active,
-            adding: true,
+            addBar: "always",
             fixedTarget: picker ? null : { id: "box", label: "Box" },
             undoToast: isPage,
             onAdded: !isPage && external ? notify : undefined,
@@ -1177,7 +1151,7 @@ test("Catalog popup completion shows one success notice even when its Undo read 
     kit = useToast();
     return h(CatalogGallery, {
       active: true,
-      adding: false,
+      addBar: "queued",
       fixedTarget: null,
       undoToast: true,
       stick: "page",
@@ -1214,7 +1188,7 @@ for (const page of [true, false]) {
       const notify = useAddToast({ shown: true, onUndone: vi.fn() });
       return h(CatalogGallery, {
         active: true,
-        adding: true,
+        addBar: "always",
         fixedTarget: { id: "box", label: "Box" },
         undoToast: page,
         onAdded: page ? undefined : notify,

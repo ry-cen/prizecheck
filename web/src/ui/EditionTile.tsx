@@ -25,7 +25,7 @@ type Props = Omit<
    * ownership above controls overlaid on its bottom. "names" puts it at the end of the Names line's first line, off
    * the art, so it can't cover anything printed on the card (Catalog). */
   ownedBadgePosition?: "bottom-right" | "top-right" | "names";
-  /** Catalog's Add mode only: while the tile also has queued copies, the badge reads "×N owned", so the owned count
+  /** Catalog only: while the tile also has queued copies, the badge reads "×N owned", so the owned count
    * isn't mistaken for the queued count beside it. Without queued copies, or with an explicit `badge`, nothing
    * changes. */
   labelOwned?: boolean;
@@ -38,7 +38,7 @@ type Props = Omit<
   price?: ReactNode;
   /** Id for the price line, so the tile can point aria-describedby at it. */
   priceId?: string;
-  /** Copies queued to add (Catalog's Add mode, #175): above 0 the art is outlined, as a selected CopyTile's is, and
+  /** Copies queued to add (Catalog's add queue, #175): above 0 the art is outlined, as a selected CopyTile's is, and
    * the label and title say "N to add". */
   queued?: number;
   /** Words read first in the name and title, such as "Add to You get" in the proposal builder's library. */

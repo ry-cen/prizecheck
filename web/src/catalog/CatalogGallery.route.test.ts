@@ -130,7 +130,7 @@ async function mount(initial: CatalogCard | null | undefined) {
           null,
           h(CatalogGallery, {
             active: props.active ?? true,
-            adding: false,
+            addBar: "queued",
             fixedTarget: null,
             undoToast: true,
             stick: "page",

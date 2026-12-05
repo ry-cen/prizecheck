@@ -90,7 +90,6 @@ beforeEach(async () => {
           onLocation: vi.fn(),
           alsoOffer: null,
           onAdded: async () => null,
-          onReported: vi.fn(),
         })
       )
     )

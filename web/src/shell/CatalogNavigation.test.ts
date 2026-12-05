@@ -80,7 +80,7 @@ vi.mock("./lazyPages", () => {
           "button",
           {
             onClick: () =>
-              onNavigate("/catalog?q=Ivysaur&format=standard&mode=add"),
+              onNavigate("/catalog?q=Ivysaur&format=standard&owned=1"),
           },
           "Set catalog view"
         )
@@ -176,7 +176,7 @@ it.each([false, true])(
       await click("Collection tab");
       await click("Catalog tab");
       expect(host.querySelector("output")?.textContent).toBe(
-        "/catalog?q=Ivysaur&format=standard&mode=add"
+        "/catalog?q=Ivysaur&format=standard&owned=1"
       );
       if (signOut) {
         await click("Sign out");

@@ -9,7 +9,6 @@ const E = "0a1b2c3d-0000-4000-8000-00000000000b";
 const CARD = { printingId: P, editionId: E };
 vi.mock("./CatalogGallery", () => ({
   CatalogGallery: ({
-    adding,
     link,
     onLinkOpened,
     routeCard,
@@ -19,7 +18,6 @@ vi.mock("./CatalogGallery", () => ({
   }: {
     view?: { q: string };
     onViewChange?: (view: never) => void;
-    adding: boolean;
     link?: { printingId: string } | null;
     onLinkOpened: () => void;
     routeCard?: { printingId: string; editionId: string | null } | null;
@@ -31,7 +29,7 @@ vi.mock("./CatalogGallery", () => ({
     h(
       "div",
       null,
-      h("output", { "data-printing": link?.printingId }, String(adding)),
+      h("output", { "data-printing": link?.printingId }),
       h(
         "output",
         { "data-testid": "route" },
@@ -62,74 +60,13 @@ vi.mock("./CatalogGallery", () => ({
       )
     ),
 }));
-test.each([false, true])(
-  "explicit mode wins after hidden account transition (return to A: %s)",
-  async (returnToA) => {
-    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    vi.stubGlobal("matchMedia", () => ({
-      matches: false,
-      addEventListener() {},
-      removeEventListener() {},
-    }));
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    const navigate = vi.fn();
-    async function render(account: string, active: boolean, address: string) {
-      await act(async () =>
-        root.render(
-          h(
-            AddQueueAccount.Provider,
-            { value: account },
-            h(CatalogPage, {
-              active,
-              address,
-              onNavigate: navigate,
-              onCloseCard: vi.fn(),
-              message: "",
-            })
-          )
-        )
-      );
-    }
-    try {
-      await render(
-        "A",
-        true,
-        returnToA ? "/catalog?mode=add" : "/catalog?mode=browse"
-      );
-      await render("A", false, "/collection");
-      await render("B", false, "/collection");
-      if (returnToA) {
-        await render("A", false, "/collection");
-        expect(host.querySelector("output")?.textContent).toBe("false");
-      }
-      await render(returnToA ? "A" : "B", true, "/catalog?mode=add");
-      expect(host.querySelector("output")?.textContent).toBe("true");
-      expect(navigate).not.toHaveBeenCalled();
-    } finally {
-      await act(async () => root.unmount());
-      host.remove();
-      vi.unstubAllGlobals();
-    }
-  }
-);
-
-test("kept Add queue does not consume a metadata report before it opens", async () => {
+test("a metadata report link opens its card once and leaves the address", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
     removeEventListener() {},
   }));
-  sessionStorage.setItem(
-    "prizecheck:add-queue:A:page",
-    JSON.stringify({
-      items: [{ editionId: E, printingId: P, quantity: 1 }],
-      target: null,
-      uncertain: false,
-    })
-  );
   const address = `/catalog?q=Abra&printing=${P}&edition=${E}`;
   window.history.replaceState(null, "", address);
   const host = document.createElement("div");
@@ -155,11 +92,9 @@ test("kept Add queue does not consume a metadata report before it opens", async 
       )
     );
     expect(host.querySelector("output")?.getAttribute("data-printing")).toBe(P);
-    expect(window.location.search).toBe(
-      `?q=Abra&mode=add&card=${P}&edition=${E}`
-    );
+    expect(window.location.search).toBe(`?q=Abra&card=${P}&edition=${E}`);
     expect(navigate).toHaveBeenCalledWith(
-      `/catalog?q=Abra&mode=add&card=${P}&edition=${E}`,
+      `/catalog?q=Abra&card=${P}&edition=${E}`,
       { replace: true, preserveScroll: true, overlay: true }
     );
     const render = async (address: string, active = true) =>
@@ -178,14 +113,14 @@ test("kept Add queue does not consume a metadata report before it opens", async 
           )
         )
       );
-    await render(`/catalog?q=Abra&mode=add&card=${P}&edition=${E}`);
+    await render(`/catalog?q=Abra&card=${P}&edition=${E}`);
     await act(async () =>
       [...host.querySelectorAll("button")]
         .find((button) => button.textContent === "Report opened")!
         .click()
     );
     await render("/collection", false);
-    await render(`/catalog?q=Abra&mode=add&card=${P}&edition=${E}`);
+    await render(`/catalog?q=Abra&card=${P}&edition=${E}`);
     expect(
       host.querySelector("output")?.getAttribute("data-printing")
     ).toBeNull();
@@ -200,12 +135,11 @@ test("kept Add queue does not consume a metadata report before it opens", async 
       second
     );
     expect(window.location.search).toBe(
-      `?format=standard&mode=add&card=${second}&edition=${secondEdition}`
+      `?format=standard&card=${second}&edition=${secondEdition}`
     );
   } finally {
     await act(async () => root.unmount());
     host.remove();
-    sessionStorage.clear();
     vi.unstubAllGlobals();
   }
 });
@@ -329,26 +263,25 @@ test("a malformed report link opens nothing and is stripped", async () => {
   }
 });
 
-test("mode normalization keeps the card and writes it after the mode", async () => {
-  sessionStorage.setItem(
-    "prizecheck:add-queue:A:page",
-    JSON.stringify({
-      items: [{ editionId: E, printingId: P, quantity: 1 }],
-      target: null,
-      uncertain: false,
-    })
-  );
-  const page = await mountAt(`/catalog?card=${P}&edition=${E}&q=Abra`);
-  try {
-    expect(page.onNavigate).toHaveBeenCalledWith(
-      `/catalog?q=Abra&mode=add&card=${P}&edition=${E}`,
-      { replace: true, preserveScroll: true, overlay: true }
+test.each(["add", "browse"])(
+  "a link with the old mode=%s opens the Catalog and drops it, keeping the card after the view",
+  async (mode) => {
+    const page = await mountAt(
+      `/catalog?mode=${mode}&card=${P}&edition=${E}&q=Abra`
     );
-  } finally {
-    await page.done();
-    sessionStorage.clear();
+    try {
+      expect(page.onNavigate).toHaveBeenCalledWith(
+        `/catalog?q=Abra&card=${P}&edition=${E}`,
+        { replace: true, preserveScroll: true, overlay: true }
+      );
+      expect(page.host.querySelector("[data-testid=route]")?.textContent).toBe(
+        `${P}/${E}`
+      );
+    } finally {
+      await page.done();
+    }
   }
-});
+);
 
 test("the gallery's card writes open, replace and close through the page", async () => {
   const page = await mountAt("/catalog?q=Abra&format=standard");

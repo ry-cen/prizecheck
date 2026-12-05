@@ -71,7 +71,7 @@ promote({**{f'card-{i}': f'Pikachu {i:02d}' for i in range(1, 66)}, 'card-99': '
     await expect(tiles).toContainText("Artwork unavailable", {
       timeout: 15_000,
     });
-    await tiles.getByRole("button").click();
+    await tiles.getByRole("button").first().click();
     await expect(
       page
         .getByRole("dialog", { name: "Pikachu 02" })

@@ -97,14 +97,10 @@ for (const viewport of [DESKTOP, PHONE]) {
     );
 
     plain(
-      "Add mode: queueing cards is quiet, and Add N cards is announced once",
+      "queueing cards from the Catalog is quiet, and Add N cards is announced once",
       async ({ page }) => {
         seedPopup();
         await signInAsOwner(page, "/catalog");
-        await page
-          .getByRole("radiogroup", { name: "Catalog mode" })
-          .getByRole("radio", { name: "Add to a Location" })
-          .click();
         const results = page.getByRole("region", { name: "Catalog results" });
         const more = results.getByRole("button", { name: /^One more / });
         await expect(more.first()).toBeVisible();

@@ -13,7 +13,6 @@ import { createRoot } from "react-dom/client";
 import { beforeEach, expect, test, vi } from "vitest";
 import {
   AddQueueAccount,
-  hasStoredAddQueue,
   useStoredAddQueue,
   type AddQueueSource,
   type StoredAddItem,
@@ -1619,20 +1618,6 @@ test.each(["keyed", "unkeyed"] as const)(
     vi.mocked(browseEditions).mockReset();
   }
 );
-
-test("A-1 hasStoredAddQueue discards only its own game's unreadable draft", () => {
-  sessionStorage.setItem("prizecheck:riftbound:add-queue:a:page", "{not json");
-  sessionStorage.setItem("prizecheck:add-queue:a:page", "{not json");
-  expect(hasStoredAddQueue("a", "page", "riftbound")).toBe(false);
-  expect(
-    sessionStorage.getItem("prizecheck:riftbound:add-queue:a:page")
-  ).toBeNull();
-  expect(sessionStorage.getItem("prizecheck:add-queue:a:page")).toBe(
-    "{not json"
-  );
-  expect(hasStoredAddQueue("a", "page")).toBe(false);
-  expect(sessionStorage.getItem("prizecheck:add-queue:a:page")).toBeNull();
-});
 
 test.each(["pokemon", "riftbound"] as const)(
   "mounting the %s queue never deletes the other game's draft for another account",
