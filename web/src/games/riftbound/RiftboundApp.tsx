@@ -1,5 +1,5 @@
 import { DecksView } from "./DecksView";
-import type { DeckReader, DeckWriter } from "./decks";
+import type { DeckReader, DeckWants, DeckWriter } from "./decks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, LayoutGrid, Layers } from "lucide-react";
 import { Button } from "../../ui/Button";
@@ -45,6 +45,8 @@ export function RiftboundApp(props: {
   collection?: CollectionReader;
   writer?: CollectionWriter;
   decks?: DeckReader & DeckWriter;
+  /** The Want List, Pick Lists and Gather; offered only beside the Decks and a Collection writer, whose Undo they use. */
+  wants?: DeckWants;
 }) {
   return (
     <ToastProvider key={props.collection?.owner ?? "catalog"}>
@@ -60,21 +62,25 @@ function RiftboundComposition({
   collection,
   writer,
   decks,
+  wants,
 }: {
   reader: CatalogReader;
   collection?: CollectionReader;
   writer?: CollectionWriter;
   decks?: DeckReader & DeckWriter;
+  wants?: DeckWants;
 }) {
   // The Decks view needs the Collection beside it: the controls, the view and the route all follow this one adapter.
   const decksAdapter = collection && decks ? { collection, decks } : undefined;
+  const wantsAdapter = decksAdapter && writer ? wants : undefined;
   const supports = useMemo(
     () => ({
       facets: reader.facets,
       collection: !!collection,
       decks: !!decksAdapter,
+      wants: !!wantsAdapter,
     }),
-    [reader.facets, collection, decksAdapter]
+    [reader.facets, collection, decksAdapter, wantsAdapter]
   );
   const [view, setView] = useState(() =>
     supportedView(parseView(location.hash), supports)
@@ -266,6 +272,7 @@ function RiftboundComposition({
                   home: false,
                   section: "decks",
                   deck: "",
+                  want: undefined,
                   edition: "",
                 })
               }
@@ -500,9 +507,18 @@ function RiftboundComposition({
           id={view.deck ?? ""}
           tab={view.deckTab ?? "deck"}
           navigate={(deck, deckTab = "deck") =>
-            navigate({ ...view, deck, deckTab })
+            navigate({ ...view, deck, deckTab, want: undefined })
           }
           confirmed={(next) => setRevision((n) => Math.max(n, next))}
+          wants={wantsAdapter}
+          want={view.want}
+          onWantList={(scope, replace = false) =>
+            navigate({ ...view, deck: "", want: scope ?? "" }, replace)
+          }
+          deckHref={(deck) =>
+            viewHash({ ...view, deck, deckTab: "deck", want: undefined })
+          }
+          gathered={(result, message) => feedback(result, message, result.undo)}
         />
       )}
       <nav
@@ -541,6 +557,7 @@ function RiftboundComposition({
                 home: false,
                 section: "decks",
                 deck: "",
+                want: undefined,
                 edition: "",
               })
             }
