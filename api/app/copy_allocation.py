@@ -21,7 +21,7 @@ Editions. For one Edition:
   ``read_ownership``'s ``not_owned``, the deck builder's figure before #208.
 
 The caller holds the owner row lock (``location_tree.owner_and_rows``), which every Holding, Deck List and settings
-writer takes, and passes the setting it read under that lock (``settings.read_settings``), so the setting, the Holdings
+writer takes, and passes the setting it read under that lock (``account_settings.read_settings``), so the setting, the Holdings
 and the Deck Lists belong to one committed state. Nothing here is stored or cached: the setting moves neither the
 inventory revision nor any Deck List revision, so a figure that depends on it is never reused on those revisions alone.
 

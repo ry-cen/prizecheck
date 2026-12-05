@@ -3,9 +3,9 @@ schema: the reads, batch Add, Move and Inventory Removal with Inventory Undo, an
 
 The routes are core's, so their responses also carry the social fields Pokémon shows (lent and borrowed copies, Hidden
 and For-trade Locations). Riftbound has no Friends, Loans or Trades yet and those fields always read empty, so its types
-leave them out and no Riftbound screen can show them. A Move here is never a Put away. The client covers exactly the
-inventory routes the Riftbound API serves: rendering fails when one is added or gone. The Deck routes have their own
-client (``generate_riftbound_decks_client.py``).
+leave them out and no Riftbound screen can show them. A Put away is a Move out of one Deck whose Undo returns the copies
+to it as surplus. The client covers exactly the inventory routes the Riftbound API serves: rendering fails when one is
+added or gone. The Deck and Want List routes have their own client (``generate_riftbound_decks_client.py``).
 """
 import client_generator as gen
 
@@ -115,6 +115,13 @@ export function commitRiftboundMove(manifestId: string, destinationId: string, i
     body: { destination_id: destinationId, idempotency_key: idempotencyKey } });
 }
 
+/** Puts every staged copy, all from one Deck, away in another Storage Leaf as one change with one Undo record; undoing it
+ * returns the copies to the Deck beyond its Deck List, which it leaves alone. */
+export function putAwayRiftboundCopies(manifestId: string, destinationId: string, idempotencyKey: string): Promise<MoveResult> {
+  return inventoryRequest<MoveResult>(`/moves/manifests/${at(manifestId)}/commit`, { method: 'POST',
+    body: { destination_id: destinationId, idempotency_key: idempotencyKey, put_away: true } });
+}
+
 /** Takes every staged copy out of the Collection (Inventory Removal) as one change with one Undo record. */
 export function removeRiftboundInventory(manifestId: string, idempotencyKey: string): Promise<MoveResult> {
   return inventoryRequest<MoveResult>(`/moves/manifests/${at(manifestId)}/remove`, { method: 'POST',
@@ -158,7 +165,7 @@ def load_openapi():
 def render(openapi):
     assert openapi["info"]["title"] == "PrizeCheck Riftbound API"
     served = {path: set(operations) for path, operations in openapi["paths"].items()
-              if not path.startswith(("/api/catalog/", "/api/decks")) and path != "/api/health"}
+              if not path.startswith(("/api/catalog/", "/api/decks", "/api/want-list")) and path != "/api/health"}
     assert served == ROUTES, served
     schemas = openapi["components"]["schemas"]
     for name, fields in SOCIAL.items():

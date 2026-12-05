@@ -1,21 +1,26 @@
 """Generate the Riftbound Decks client (#663, WP-E1 in #683) from the Riftbound API's OpenAPI schema: create, rename or
-move, the index, the detail, the batch Deck List change and delete to Unsorted.
+move, the index, the detail, the batch Deck List change and delete to Unsorted, and (M6 in #683) the Want List, a Deck's
+Pick List and its confirmation (Gather).
 
 A Riftbound Deck has no Format, cover, cost, publication or export, so the client has no such call; it covers exactly the
-Deck routes the Riftbound API serves, and rendering fails when one is added or gone. The ownership lines also carry the
-copies lent to Friends, which Riftbound, with no Loans, always reads as 0, so its type leaves the field out.
+Deck and Want List routes the Riftbound API serves, and rendering fails when one is added or gone. The ownership and
+Want List lines also carry the copies lent to Friends and the Borrowed Copies, which Riftbound, with no Loans, always
+reads as 0, so their types leave those fields out.
 """
 import client_generator as gen
 
 TARGET = "web/src/games/riftbound/decks_generated.ts"
 # Every field present in the answer: the routes serialize each one, defaults included.
 ANSWERS = ("DeckIndexRow", "DeckIndexPage", "DeckListLineView", "DeckListView", "ElsewhereLocation", "LineOwnership",
-           "DeckView", "DeckListChangeResult", "DeleteDeckResult")
+           "DeckView", "DeckListChangeResult", "DeleteDeckResult", "WantListDeck", "CountedFromDeck", "WantListLine",
+           "WantListSection", "CombinedDeckNeed", "CombinedRow", "WantList", "PickWarning", "PickSource", "PickRow",
+           "PutAwayHolding", "CompetingDeck", "CompetitionWarning", "PickList", "PickConfirmResult")
 # Fields with a default may be left out of a request.
-REQUESTS = ("CreateDeck", "EditDeck", "DeckListChange", "ChangeDeckList", "DeleteDeck")
-SOCIAL = {"LineOwnership": {"lent"}}
+REQUESTS = ("CreateDeck", "EditDeck", "DeckListChange", "ChangeDeckList", "DeleteDeck", "PickItem", "ConfirmPicks")
+SOCIAL = {"LineOwnership": {"lent"}, "WantListLine": {"lent", "borrowed"}}
 ROUTES = {"/api/decks": {"get", "post"}, "/api/decks/{deck_id}": {"get", "patch", "delete"},
-          "/api/decks/{deck_id}/deck-list/changes": {"post"}}
+          "/api/decks/{deck_id}/deck-list/changes": {"post"}, "/api/decks/{deck_id}/pick-list": {"get"},
+          "/api/decks/{deck_id}/pick-list/confirm": {"post"}, "/api/want-list": {"get"}}
 STYLE = gen.TypeStyle(optional_marks=False)
 CLASS_DOC = """/** A failed Riftbound Deck request. ``status`` is the HTTP status (401/403 denied, 404 unknown Deck, 409 a refused
  * change such as a stale Deck List revision or Deck version, or a cursor from before a change, 400 invalid cursor, 422
@@ -66,6 +71,24 @@ export function changeRiftboundDeckList(deckId: string, body: ChangeDeckList, si
 export function deleteRiftboundDeck(deckId: string, body: DeleteDeck, signal?: AbortSignal): Promise<DeleteDeckResult> {
   return deckRequest<DeleteDeckResult>(`/decks/${at(deckId)}`, { method: 'DELETE', body, signal });
 }
+
+/** What the collector's Decks still need from outside the Collection, oldest Deck first, with a combined total;
+ * ``deckId`` scopes it to one Deck. */
+export function getRiftboundWantList(deckId?: string, signal?: AbortSignal): Promise<WantList> {
+  return deckRequest<WantList>(deckId ? `/want-list?deck=${at(deckId)}` : '/want-list', { signal });
+}
+
+/** Where the copies a Deck's lines are short of sit elsewhere in the Collection, each with a suggested source, and the
+ * Deck's copies beyond its Deck List (``put_away``) with their Holding versions. */
+export function getRiftboundPickList(deckId: string, signal?: AbortSignal): Promise<PickList> {
+  return deckRequest<PickList>(`/decks/${at(deckId)}/pick-list`, { signal });
+}
+
+/** Gathers the chosen copies into the Deck as one Move with one Undo record (``undo_id``), all or none, at the Deck List
+ * revision and Holding versions the collector saw; a retry with the same key answers the same result. */
+export function gatherRiftboundPicks(deckId: string, body: ConfirmPicks, signal?: AbortSignal): Promise<PickConfirmResult> {
+  return deckRequest<PickConfirmResult>(`/decks/${at(deckId)}/pick-list/confirm`, { method: 'POST', body, signal });
+}
 """
 
 
@@ -75,7 +98,8 @@ def load_openapi():
 
 def render(openapi):
     assert openapi["info"]["title"] == "PrizeCheck Riftbound API"
-    served = {path: set(operations) for path, operations in openapi["paths"].items() if path.startswith("/api/decks")}
+    served = {path: set(operations) for path, operations in openapi["paths"].items()
+              if path.startswith(("/api/decks", "/api/want-list"))}
     assert served == ROUTES, served
     schemas = openapi["components"]["schemas"]
     for name, fields in SOCIAL.items():

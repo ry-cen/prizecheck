@@ -123,8 +123,9 @@ def test_a_repeated_verifier_declaration_is_caught_even_when_it_would_run_twice(
 def test_core_seam_modules_name_no_entry_globals():
     seam = [API / 'app/core/inventory' / name for name in ('collection.py', 'collection_routes.py', 'capabilities.py', 'holdings.py',
                                                            'moves.py', 'locations.py', 'cursors.py')]
-    seam += [API / 'app/location_tree.py', API / 'app/deck_deletion.py', API / 'app/core/decks/index.py',
-             API / 'app/core/decks/store.py', API / 'app/core/decks/routes.py']
+    seam += [API / 'app/location_tree.py', API / 'app/deck_deletion.py', API / 'app/deck_pick_list.py',
+             API / 'app/core/decks/index.py', API / 'app/core/decks/store.py', API / 'app/core/decks/routes.py',
+             API / 'app/core/decks/want_list.py']
     entry_globals = {'app.db', 'app.identity', 'db', 'identity'}
     for path in seam:
         for node in ast.walk(ast.parse(path.read_text())):
@@ -350,3 +351,14 @@ def test_importing_the_riftbound_entry_leaves_the_process_counter_alone():
     env = {key: value for key, value in os.environ.items() if key not in names}
     done = subprocess.run([sys.executable, '-c', script], cwd=API, env=env, capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
+
+
+def test_importing_the_riftbound_entry_loads_no_pokemon_database_or_identity():
+    script = ('import sys\n'
+              'import app.riftbound_main\n'
+              "print(sorted(m for m in ('app.db', 'app.identity', 'app.settings') if m in sys.modules))\n")
+    names = {'DATABASE_URL', 'INTERNAL_AUTH_SECRET', 'RIFTBOUND_DATABASE_URL', 'RIFTBOUND_INTERNAL_AUTH_SECRET'}
+    env = {key: value for key, value in os.environ.items() if key not in names}
+    done = subprocess.run([sys.executable, '-c', script], cwd=API, env=env, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == '[]'
