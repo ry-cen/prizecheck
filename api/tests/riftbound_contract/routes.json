@@ -219,5 +219,26 @@
   ],
   "/api/decks/{deck_id}",
   "delete_deck"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/want-list",
+  "want_list"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/decks/{deck_id}/pick-list",
+  "pick_list"
+ ],
+ [
+  [
+   "POST"
+  ],
+  "/api/decks/{deck_id}/pick-list/confirm",
+  "confirm_picks"
  ]
 ]

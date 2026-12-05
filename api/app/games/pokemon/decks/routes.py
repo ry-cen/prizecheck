@@ -6,7 +6,7 @@ from app.games.pokemon.runtime import POKEMON
 from app.core.inventory.holdings import parse_quantity
 from app.location_tree import owner_and_rows, replay, error, node_model, apply_edit, LocationCommandResult
 from app.copy_allocation import deck_lines
-from app.settings import read_settings
+from app.core.inventory.account_settings import read_settings
 from app.core.decks.ownership import read_ownership, held_in
 from app.core.decks.loans import read_deck_loans
 from app.core.decks.index import IndexCounts, cover_candidates, deck_page

@@ -261,10 +261,11 @@ class Emitters(unittest.TestCase):
         for needle in ("import { RIFTBOUND_API_PREFIX } from './catalog_generated'", "'/collection/revision'",
                        "'/location-tree'", 'AbortSignal', "credentials: 'same-origin'", "'RIFTBOUND_INVENTORY_REQUEST_FAILED'",
                        "'/holdings/batch'", '/moves/manifests/${at(manifestId)}/commit`', '/moves/manifests/${at(manifestId)}/remove`',
-                       '/moves/undo/${at(undoId)}`', '/location-tree/${at(locationId)}`', 'response.status === 204'):
+                       '/moves/undo/${at(undoId)}`', '/location-tree/${at(locationId)}`', 'response.status === 204',
+                       'put_away: true'):
             self.assertIn(needle, text)
         self.assertNotIn("'/api/", text)
-        for withheld in ('commit-without-undo', '/hidden', '/for-trade', 'put_away', "'/holdings'"):
+        for withheld in ('commit-without-undo', '/hidden', '/for-trade', "'/holdings'"):
             self.assertNotIn(withheld, text)
         types = text.split('\nexport type HoldingSort', 1)[0]
         for field in ('lent', 'lent_copies', 'borrowed_copies', 'hidden', 'hidden_by', 'own_for_trade', 'for_trade', 'for_trade_by'):
@@ -286,12 +287,16 @@ class Emitters(unittest.TestCase):
         for needle in ("import { RIFTBOUND_API_PREFIX } from './catalog_generated'",
                        "import type { LocationCommandResult, TreeNode } from './inventory_generated'",
                        "'/decks'", '/decks/${at(deckId)}`', '/decks/${at(deckId)}/deck-list/changes`', 'AbortSignal',
+                       '/decks/${at(deckId)}/pick-list`', '/decks/${at(deckId)}/pick-list/confirm`', "'/want-list'",
                        "credentials: 'same-origin'", "'RIFTBOUND_DECK_REQUEST_FAILED'"):
             self.assertIn(needle, text)
         self.assertNotIn("'/api/", text)
-        for withheld in ('target', 'format', 'cover', '/cost', 'publication', 'live-export', 'mass-entry', '/deck-list/lines'):
+        for withheld in ('target', 'format', 'cover', '/cost', 'publication', 'live-export', 'mass-entry', '/deck-list/lines',
+                         'swap', '/exports'):
             self.assertNotIn(withheld, text.lower())
-        self.assertNotRegex(text.split('\n/** A failed', 1)[0], r'\blent:')
+        types = text.split('\n/** A failed', 1)[0]
+        self.assertNotRegex(types, r'\blent:')
+        self.assertNotRegex(types, r'\bborrowed:')
 
     def test_riftbound_decks_client_refuses_a_route_it_does_not_cover(self):
         module = load('generate_riftbound_decks_client')

@@ -13,7 +13,7 @@ Two reads, each in its own transaction:
 - ``capture_owned``: one consistent capture under the owner row lock, as the Want List read takes it. It locks the
   ``inventory_owner`` row (``FOR UPDATE``, the lock every Holding, Deck List and settings writer takes), reads the Deck
   being replaced for Replace (``import_replace.read_replaced``, #215), reads the counting setting
-  (``settings.read_settings``) and asks ``copy_allocation.available_to`` for the given Editions. It
+  (``account_settings.read_settings``) and asks ``copy_allocation.available_to`` for the given Editions. It
   never creates the owner: a caller with no ``inventory_owner`` row owns nothing, so it reads nothing and takes no lock,
   and the review stays free of writes. Its work grows with the Holdings of the given Editions and the Deck List lines
   naming them, never with the rest of the Collection.
@@ -29,7 +29,8 @@ from app.games.pokemon.imports.import_match_core import ACTIVE, NEWEST_COLUMNS, 
 from app.games.pokemon.imports.import_replace import ReplacedDeck, read_replaced
 from app.location_tree import error
 from app.db import connect
-from app.settings import WantListCounting, read_settings
+from app.core.inventory.account_settings import read_settings
+from app.core.inventory.allocation import WantListCounting
 
 # A first-time caller has no owner row yet; these are the account defaults migration 049 gives a new one.
 DEFAULT_COUNTING: WantListCounting = 'all_at_once'
