@@ -16,22 +16,26 @@ import {
 } from "./reportText";
 
 /** The collector's two kinds of report, each newest first. */
-export type Reports = {
+export type ReportRows = {
   /** Missing-card reports, filed under Report a card. */
   missing: ReportView[];
   /** Card-detail reports, filed from a card in Catalog. */
   details: MetadataReportView[];
 };
-export type ReportKind = keyof Reports;
+export type ReportKind = keyof ReportRows;
+/** Each kind is read on its own: its rows, still loading, or failed with nothing read yet. A failed read keeps the
+ * rows already shown. */
+export type Reports = {
+  [Kind in ReportKind]: ReportRows[Kind] | "loading" | "failed";
+};
 
 type Props = {
-  /** Null until the first read finishes. */
-  reports: Reports | null;
+  reports: Reports;
+  /** Reads a kind again after its read failed. */
+  onRetry: (kind: ReportKind) => void;
   /** The report whose Reply row is open; one at a time. */
   openId: string | null;
   onToggle: (id: string) => void;
-  /** True when the first read failed, so there is nothing to wait for. */
-  loadFailed: boolean;
   /** Counts Reply openings; a row focuses its reply box once per count. */
   focusReply: number;
   claimReplyFocus: (count: number) => boolean;
@@ -52,54 +56,55 @@ type Conversation = Pick<
 /**
  * My reports (#169, #774): one ScrollTable per kind of report the collector has sent, Missing cards (card, kind)
  * and Card details (what needs fixing, issue, proposed values), each with status, sent date and the owner's latest
- * response. A kind the collector has never used has no table. A report that needs information has Reply, which
- * opens a row under it with the conversation and a reply box. The API keeps only the collector's latest note and
- * the owner's latest reason, so that is the conversation. The row is as wide as the table's visible area and stays
- * at its left edge while the table scrolls sideways.
+ * response. A kind the collector has never used has no table, and a kind whose read failed says so with Retry
+ * while the other kind still shows. A report that needs information has Reply, which opens a row under it with the
+ * conversation and a reply box. The API keeps only the collector's latest note and the owner's latest reason, so
+ * that is the conversation. The row is as wide as the table's visible area and stays at its left edge while the
+ * table scrolls sideways.
  */
 export function MyReports(props: Props) {
   const { reports } = props;
+  const { missing, details } = reports;
   return (
     <>
       <p className="m-0 text-meta text-text-muted">
         To report a wrong detail on a card that exists, open the card in
         Catalog.
       </p>
-      {reports === null ? (
-        props.loadFailed ? null : (
-          <p className="m-0 text-body text-text-muted">Loading your reports…</p>
-        )
-      ) : reports.missing.length + reports.details.length === 0 ? (
+      {missing === "loading" && details === "loading" ? (
+        <p className="m-0 text-body text-text-muted">Loading your reports…</p>
+      ) : isEmpty(missing) && isEmpty(details) ? (
         <p className="m-0 text-body text-text-muted">No reports yet.</p>
       ) : (
         <>
-          {reports.missing.length > 0 && (
-            <ReportTable title="Missing cards" headings={["Card", "Kind"]}>
-              {reports.missing.map((report) => (
+          <ReportTable
+            kind="missing"
+            title="Missing cards"
+            headings={["Card", "Kind"]}
+            rows={missing}
+            onRetry={props.onRetry}
+          >
+            {Array.isArray(missing) &&
+              missing.map((report) => (
                 <ReportRow
                   key={report.id}
                   kind="missing"
                   report={report}
                   label={reportLabel(report)}
                   cells={[reportKind(report)]}
-                  response={
-                    report.approved_printing_id && (
-                      <span className="block text-text-muted">
-                        Approved Printing: {report.approved_printing_id}
-                      </span>
-                    )
-                  }
                   {...props}
                 />
               ))}
-            </ReportTable>
-          )}
-          {reports.details.length > 0 && (
-            <ReportTable
-              title="Card details"
-              headings={["What needs fixing", "Issue", "Proposed"]}
-            >
-              {reports.details.map((report) => (
+          </ReportTable>
+          <ReportTable
+            kind="details"
+            title="Card details"
+            headings={["What needs fixing", "Issue", "Proposed"]}
+            rows={details}
+            onRetry={props.onRetry}
+          >
+            {Array.isArray(details) &&
+              details.map((report) => (
                 <ReportRow
                   key={report.id}
                   kind="details"
@@ -114,48 +119,72 @@ export function MyReports(props: Props) {
                   {...props}
                 />
               ))}
-            </ReportTable>
-          )}
+          </ReportTable>
         </>
       )}
     </>
   );
 }
 
+/** One kind's table, its read still loading, or its failed read with Retry. A kind with no reports has no table. */
 function ReportTable({
+  kind,
   title,
   headings,
+  rows,
+  onRetry,
   children,
 }: {
+  kind: ReportKind;
   title: string;
   /** The columns before Status, Sent and Owner response; the first holds the row's label. */
   headings: string[];
+  rows: Reports[ReportKind];
+  onRetry: (kind: ReportKind) => void;
+  /** The kind's rows, once read. */
   children: ReactNode;
 }) {
+  if (isEmpty(rows)) return null;
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <h2 className="m-0 text-body font-semibold">{title}</h2>
-      <ScrollTable label={title}>
-        <thead>
-          <tr>
-            {headings.map((heading) => (
-              <th key={heading} scope="col">
-                {heading}
+      {rows === "loading" ? (
+        <p className="m-0 text-body text-text-muted">Loading…</p>
+      ) : rows === "failed" ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="m-0 text-body text-danger">
+            These reports couldn't be loaded.
+          </p>
+          <Button aria-label={`Retry ${title}`} onClick={() => onRetry(kind)}>
+            Retry
+          </Button>
+        </div>
+      ) : (
+        <ScrollTable label={title}>
+          <thead>
+            <tr>
+              {headings.map((heading) => (
+                <th key={heading} scope="col">
+                  {heading}
+                </th>
+              ))}
+              <th scope="col">Status</th>
+              <th scope="col">Sent</th>
+              <th scope="col">Owner response</th>
+              <th scope="col">
+                <span className="sr-only">Reply</span>
               </th>
-            ))}
-            <th scope="col">Status</th>
-            <th scope="col">Sent</th>
-            <th scope="col">Owner response</th>
-            <th scope="col">
-              <span className="sr-only">Reply</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </ScrollTable>
+            </tr>
+          </thead>
+          <tbody>{children}</tbody>
+        </ScrollTable>
+      )}
     </div>
   );
 }
+
+const isEmpty = (rows: Reports[ReportKind]) =>
+  Array.isArray(rows) && rows.length === 0;
 
 /** A fixed width that wraps, so long text makes the row taller, not the table wider. */
 function Wrapped({ children }: { children: ReactNode }) {
@@ -169,7 +198,6 @@ function ReportRow({
   report,
   label,
   cells,
-  response,
   openId,
   onToggle,
   replies,
@@ -185,8 +213,6 @@ function ReportRow({
   label: string;
   /** The cells between the label and Status. */
   cells: ReactNode[];
-  /** Shown under the owner's response. */
-  response?: ReactNode;
 }) {
   const rowId = useId();
   const status = reportStatus(report.status);
@@ -208,10 +234,7 @@ function ReportRow({
           </time>
         </td>
         <td>
-          <Wrapped>
-            {report.review_reason || "—"}
-            {response}
-          </Wrapped>
+          <Wrapped>{report.review_reason || "—"}</Wrapped>
         </td>
         <td>
           {canReply && (

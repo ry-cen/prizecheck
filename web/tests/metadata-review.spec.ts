@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { signInAsOwner } from "./support/sign-in";
+import { expectPageChecks } from "./support/page-check";
 import { execFileSync } from "node:child_process";
 import { Pool } from "pg";
 
@@ -207,7 +208,7 @@ test.describe("collector report and approval", () => {
     await form.getByLabel("Note").fill("Wrong product listed");
     await form.getByRole("button", { name: "Send report" }).click();
     await expect(form.getByRole("status")).toContainText(
-      "Submitted for maintainer review; nothing changes until approved. Follow it under Card reports."
+      "Submitted for owner review; nothing changes until approved. Follow it under Card reports."
     );
     // The collector follows the report under Card reports (#774).
     await page.keyboard.press("Escape");
@@ -234,6 +235,14 @@ test.describe("collector report and approval", () => {
     await expect(page.getByRole("main")).not.toHaveText(/metadata/i, {
       useInnerText: true,
     });
+    // At phone width the Card details table scrolls inside its own box, never the page.
+    const desktop = page.viewportSize()!;
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect
+      .poll(() => mine.evaluate((box) => box.scrollWidth > box.clientWidth))
+      .toBe(true);
+    await expectPageChecks(page, "Card reports, Card details (phone)");
+    await page.setViewportSize(desktop);
 
     // The report is unapproved input: no state, revision or delivery changed.
     expect(await normal()).toEqual(before);

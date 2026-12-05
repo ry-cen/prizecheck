@@ -36,7 +36,7 @@ export function detailProposal(report: MetadataReportView): string {
   return Object.entries(report.proposed)
     .map(
       ([key, value]) =>
-        `${PROPOSED[key] ?? key}: ${value === "Pokemon" ? "Pokémon" : String(value)}`
+        `${PROPOSED[key] ?? key}: ${key === "category" && value === "Pokemon" ? "Pokémon" : String(value)}`
     )
     .join(", ");
 }

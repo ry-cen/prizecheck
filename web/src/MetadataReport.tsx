@@ -10,7 +10,7 @@ export type ReportableEdition = { id: string; label: string };
 
 const reportErrors: Record<string, string> = {
   REPORT_LIMIT:
-    "You have too many open card reports. Wait for the maintainer to review some.",
+    "You have too many open card reports. Wait for the owner to review some.",
   INVALID_PROPOSAL:
     "One of the proposed values is not allowed. Check the formats and try again.",
   EDITION_REQUIRED: "Choose the Edition this report is about.",
@@ -86,7 +86,7 @@ export function MetadataReport({
     try {
       await submitMetadataReport(body);
       setMessage(
-        "Submitted for maintainer review; nothing changes until approved. Follow it under Card reports."
+        "Submitted for owner review; nothing changes until approved. Follow it under Card reports."
       );
       setProductId("");
       setVariant("");
@@ -108,7 +108,7 @@ export function MetadataReport({
     <section aria-label="Report card details" className="metadata-report">
       <h4 className="mb-1">Report card details for {printingName}</h4>
       <p className="mb-3 text-text-muted">
-        Reports go to the maintainer. They never change a card by themselves.
+        Reports go to the owner. They never change a card by themselves.
       </p>
       <form onSubmit={submit}>
         <label>
