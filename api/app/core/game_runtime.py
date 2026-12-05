@@ -1,7 +1,7 @@
 """What one game's API supplies to the shared core: its database, sign-in check, cursor key, request counter, the core
-capabilities it serves and what its Location commands may do to the root Unsorted. An app binds one runtime on
-``app.state``; core handlers resolve it per request and never import an entry's globals. An app with no runtime fails
-closed (500) before any database is opened."""
+capabilities it serves, what its Location commands may do to the root Unsorted and how its Collection Import reads and
+matches. An app binds one runtime on ``app.state``; core handlers resolve it per request and never import an entry's
+globals. An app with no runtime fails closed (500) before any database is opened."""
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import Header, Request
 
+from app.core.imports.collection_draft import CollectionImportRules
 from app.core.ops.operation_counts import OperationCounter
 
 
@@ -21,6 +22,7 @@ class Capability(StrEnum):
     DECKS = 'decks'
     WANT_LIST = 'want_list'
     DECK_PICK_LIST = 'deck_pick_list'
+    COLLECTION_IMPORT = 'collection_import'
 
 
 class RootUnsorted(StrEnum):
@@ -38,6 +40,13 @@ class GameRuntime:
     counter: OperationCounter
     capabilities: frozenset[Capability]
     root_unsorted: RootUnsorted
+    # The game's Collection Import rules, read at request time so a game's import modules may import its runtime; None
+    # exactly when the game doesn't serve Capability.COLLECTION_IMPORT.
+    collection_import: Callable[[], CollectionImportRules] | None = None
+
+    def __post_init__(self):
+        if (Capability.COLLECTION_IMPORT in self.capabilities) != (self.collection_import is not None):
+            raise ValueError('a game serves Collection Import exactly when it supplies its rules')
 
 
 def runtime_of(request: Request) -> GameRuntime:

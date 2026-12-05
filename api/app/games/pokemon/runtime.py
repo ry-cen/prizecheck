@@ -8,6 +8,14 @@ from app import db, identity
 from app.core.game_runtime import Capability, GameRuntime, RootUnsorted
 from app.core.ops import operation_counts
 
+
+def collection_import():
+    """Pokémon's Collection Import rules, imported on first use: its matcher reaches Catalog browse, which imports this
+    module."""
+    from app.games.pokemon.imports.collection_import import POKEMON_IMPORT
+    return POKEMON_IMPORT
+
+
 # db and identity are read at call time, so a patched app.db.connect still reaches core handlers.
 POKEMON = GameRuntime(
     game='pokemon',
@@ -17,4 +25,5 @@ POKEMON = GameRuntime(
     counter=operation_counts.counter,
     capabilities=frozenset(Capability),
     root_unsorted=RootUnsorted.MANAGEABLE,
+    collection_import=collection_import,
 )

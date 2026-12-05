@@ -189,6 +189,30 @@
     "title": "CatalogSet",
     "type": "object"
    },
+   "ChangeCollectionImport": {
+    "additionalProperties": false,
+    "properties": {
+     "changes": {
+      "items": {
+       "$ref": "#/components/schemas/CollectionImportChange"
+      },
+      "maxItems": 100,
+      "title": "Changes",
+      "type": "array"
+     },
+     "draft_revision": {
+      "minimum": 1.0,
+      "title": "Draft Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "draft_revision",
+     "changes"
+    ],
+    "title": "ChangeCollectionImport",
+    "type": "object"
+   },
    "ChangeDeckList": {
     "properties": {
      "changes": {
@@ -368,6 +392,630 @@
      "location_path"
     ],
     "title": "CollectionHoldingView",
+    "type": "object"
+   },
+   "CollectionImportCard": {
+    "properties": {
+     "collector_number": {
+      "title": "Collector Number",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "printing_id": {
+      "format": "uuid",
+      "title": "Printing Id",
+      "type": "string"
+     },
+     "set_name": {
+      "title": "Set Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "printing_id",
+     "name",
+     "set_name",
+     "collector_number"
+    ],
+    "title": "CollectionImportCard",
+    "type": "object"
+   },
+   "CollectionImportChange": {
+    "additionalProperties": false,
+    "description": "One change, with exactly one action. `pick`, `finish`, `skip` and `restore` apply to rows: by `rows` (row\nnumbers) or `filter` (the rows route's filter, as it stands when this change applies), exactly one of them.\n`group` with `include` (#232) leaves one of the file's groups out (false) or brings it back (true), and\n`location_id` (#232) moves the landing Storage Leaf; neither names rows. Unknown fields are refused, so an older\nAPI never ignores a newer change.",
+    "properties": {
+     "filter": {
+      "anyOf": [
+       {
+        "enum": [
+         "needs",
+         "finish",
+         "name",
+         "all",
+         "skipped"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Filter"
+     },
+     "finish": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finish"
+     },
+     "group": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Group"
+     },
+     "include": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Include"
+     },
+     "location_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location Id"
+     },
+     "pick": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CollectionImportPick"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "restore": {
+      "default": false,
+      "title": "Restore",
+      "type": "boolean"
+     },
+     "rows": {
+      "anyOf": [
+       {
+        "items": {
+         "maximum": 10000.0,
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        "maxItems": 1000,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rows"
+     },
+     "skip": {
+      "default": false,
+      "title": "Skip",
+      "type": "boolean"
+     }
+    },
+    "title": "CollectionImportChange",
+    "type": "object"
+   },
+   "CollectionImportChangeResult": {
+    "properties": {
+     "applied": {
+      "title": "Applied",
+      "type": "integer"
+     },
+     "not_applied": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Not Applied",
+      "type": "array"
+     }
+    },
+    "required": [
+     "applied",
+     "not_applied"
+    ],
+    "title": "CollectionImportChangeResult",
+    "type": "object"
+   },
+   "CollectionImportChanges": {
+    "properties": {
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/CollectionImportChangeResult"
+      },
+      "title": "Results",
+      "type": "array"
+     },
+     "summary": {
+      "$ref": "#/components/schemas/CollectionImportSummary"
+     }
+    },
+    "required": [
+     "summary",
+     "results"
+    ],
+    "title": "CollectionImportChanges",
+    "type": "object"
+   },
+   "CollectionImportCounts": {
+    "properties": {
+     "by_name": {
+      "title": "By Name",
+      "type": "integer"
+     },
+     "finish_unknown": {
+      "title": "Finish Unknown",
+      "type": "integer"
+     },
+     "needs_you": {
+      "title": "Needs You",
+      "type": "integer"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "integer"
+     },
+     "rows": {
+      "title": "Rows",
+      "type": "integer"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "rows",
+     "needs_you",
+     "ready",
+     "finish_unknown",
+     "by_name",
+     "skipped"
+    ],
+    "title": "CollectionImportCounts",
+    "type": "object"
+   },
+   "CollectionImportEdition": {
+    "properties": {
+     "descriptor": {
+      "additionalProperties": true,
+      "title": "Descriptor",
+      "type": "object"
+     },
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "descriptor"
+    ],
+    "title": "CollectionImportEdition",
+    "type": "object"
+   },
+   "CollectionImportGroup": {
+    "description": "One of the file's groups (#232): a portfolio, folder or list, never a Location.",
+    "properties": {
+     "included": {
+      "title": "Included",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "rows": {
+      "title": "Rows",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "rows",
+     "included"
+    ],
+    "title": "CollectionImportGroup",
+    "type": "object"
+   },
+   "CollectionImportLeftOut": {
+    "description": "The rows the filters left out for one reason (#231): never listed, counted or saved.",
+    "properties": {
+     "examples": {
+      "items": {
+       "$ref": "#/components/schemas/CollectionImportSource"
+      },
+      "title": "Examples",
+      "type": "array"
+     },
+     "reason": {
+      "enum": [
+       "watchlist",
+       "other_game",
+       "not_english",
+       "sealed"
+      ],
+      "title": "Reason",
+      "type": "string"
+     },
+     "rows": {
+      "title": "Rows",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "reason",
+     "rows",
+     "examples"
+    ],
+    "title": "CollectionImportLeftOut",
+    "type": "object"
+   },
+   "CollectionImportPick": {
+    "additionalProperties": false,
+    "description": "The card a row is: exactly one of a Printing (the row's finish then chooses its Edition, as matching does) or one\nof its active Editions.",
+    "properties": {
+     "edition_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Edition Id"
+     },
+     "printing_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Printing Id"
+     }
+    },
+    "title": "CollectionImportPick",
+    "type": "object"
+   },
+   "CollectionImportRow": {
+    "properties": {
+     "by_name": {
+      "title": "By Name",
+      "type": "boolean"
+     },
+     "candidates": {
+      "items": {
+       "$ref": "#/components/schemas/CollectionImportCard"
+      },
+      "title": "Candidates",
+      "type": "array"
+     },
+     "card": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CollectionImportCard"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "edition": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CollectionImportEdition"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "editions": {
+      "items": {
+       "$ref": "#/components/schemas/CollectionImportEdition"
+      },
+      "title": "Editions",
+      "type": "array"
+     },
+     "group": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Group"
+     },
+     "held": {
+      "title": "Held",
+      "type": "string"
+     },
+     "needs_you": {
+      "title": "Needs You",
+      "type": "boolean"
+     },
+     "picked": {
+      "title": "Picked",
+      "type": "boolean"
+     },
+     "quantity": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quantity"
+     },
+     "row_number": {
+      "title": "Row Number",
+      "type": "integer"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "boolean"
+     },
+     "source": {
+      "$ref": "#/components/schemas/CollectionImportSource"
+     },
+     "status": {
+      "enum": [
+       "matched",
+       "finish_unknown",
+       "by_name",
+       "ambiguous",
+       "not_found",
+       "unreadable"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "row_number",
+     "status",
+     "needs_you",
+     "quantity",
+     "source",
+     "skipped",
+     "card",
+     "edition",
+     "editions",
+     "candidates",
+     "picked",
+     "by_name",
+     "group",
+     "held"
+    ],
+    "title": "CollectionImportRow",
+    "type": "object"
+   },
+   "CollectionImportRowsPage": {
+    "properties": {
+     "draft_revision": {
+      "title": "Draft Revision",
+      "type": "integer"
+     },
+     "next_cursor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Cursor"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/CollectionImportRow"
+      },
+      "title": "Rows",
+      "type": "array"
+     }
+    },
+    "required": [
+     "rows",
+     "next_cursor",
+     "draft_revision"
+    ],
+    "title": "CollectionImportRowsPage",
+    "type": "object"
+   },
+   "CollectionImportSaveResult": {
+    "properties": {
+     "copy_count": {
+      "title": "Copy Count",
+      "type": "string"
+     },
+     "edition_count": {
+      "title": "Edition Count",
+      "type": "integer"
+     },
+     "import_id": {
+      "format": "uuid",
+      "title": "Import Id",
+      "type": "string"
+     },
+     "location_id": {
+      "format": "uuid",
+      "title": "Location Id",
+      "type": "string"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "import_id",
+     "location_id",
+     "edition_count",
+     "copy_count",
+     "owner_revision"
+    ],
+    "title": "CollectionImportSaveResult",
+    "type": "object"
+   },
+   "CollectionImportSource": {
+    "description": "What the collector's file said, from the columns PrizeCheck reads; \"\" for a blank cell.",
+    "properties": {
+     "finish": {
+      "title": "Finish",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "number": {
+      "title": "Number",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     },
+     "set_name": {
+      "title": "Set Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "quantity",
+     "name",
+     "set_name",
+     "number",
+     "finish"
+    ],
+    "title": "CollectionImportSource",
+    "type": "object"
+   },
+   "CollectionImportSummary": {
+    "properties": {
+     "already_held": {
+      "title": "Already Held",
+      "type": "string"
+     },
+     "cards_to_add": {
+      "title": "Cards To Add",
+      "type": "string"
+     },
+     "counts": {
+      "$ref": "#/components/schemas/CollectionImportCounts"
+     },
+     "draft_revision": {
+      "title": "Draft Revision",
+      "type": "integer"
+     },
+     "expires_at": {
+      "title": "Expires At",
+      "type": "string"
+     },
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/CollectionImportGroup"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "left_out": {
+      "items": {
+       "$ref": "#/components/schemas/CollectionImportLeftOut"
+      },
+      "title": "Left Out",
+      "type": "array"
+     },
+     "lines": {
+      "title": "Lines",
+      "type": "boolean"
+     },
+     "location_id": {
+      "format": "uuid",
+      "title": "Location Id",
+      "type": "string"
+     },
+     "location_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location Name"
+     }
+    },
+    "required": [
+     "id",
+     "draft_revision",
+     "location_id",
+     "location_name",
+     "counts",
+     "cards_to_add",
+     "expires_at",
+     "left_out",
+     "groups",
+     "already_held",
+     "lines"
+    ],
+    "title": "CollectionImportSummary",
     "type": "object"
    },
    "CollectionRevision": {
@@ -1851,6 +2499,26 @@
     "title": "PutAwayHolding",
     "type": "object"
    },
+   "SaveCollectionImport": {
+    "properties": {
+     "draft_revision": {
+      "minimum": 1.0,
+      "title": "Draft Revision",
+      "type": "integer"
+     },
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     }
+    },
+    "required": [
+     "draft_revision",
+     "idempotency_key"
+    ],
+    "title": "SaveCollectionImport",
+    "type": "object"
+   },
    "StageItems": {
     "properties": {
      "items": {
@@ -2634,6 +3302,689 @@
      }
     },
     "summary": "Sets"
+   }
+  },
+  "/api/collection-imports": {
+   "post": {
+    "description": "Reads and matches the file (or the paste, #234) and stores it as the collector's open import draft, replacing any\nother. Refuses IMPORT_RATE_LIMITED (429) before reading when this collector has started MAX_STARTS_PER_DAY drafts\nin the last 24 hours, and again when it stores the draft, so two starts at once can't both pass the limit. A\nrefused start isn't counted.",
+    "operationId": "start_import_api_collection_imports_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "location_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Location Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CollectionImportSummary"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Start Import",
+    "tags": [
+     "collection-imports"
+    ]
+   }
+  },
+  "/api/collection-imports/current": {
+   "get": {
+    "description": "The collector's open draft's summary; IMPORT_NOT_FOUND when there is none, or it expired.",
+    "operationId": "current_import_api_collection_imports_current_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CollectionImportSummary"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Current Import",
+    "tags": [
+     "collection-imports"
+    ]
+   }
+  },
+  "/api/collection-imports/{import_id}/changes": {
+   "post": {
+    "description": "Applies the changes in order, each to its rows as the earlier ones left them, in one transaction: all or none.\nThe draft revision advances once, even when nothing differs, and the draft's expiry moves to 24 hours from now.\nRefuses NO_CHANGES, INVALID_CHANGE, INVALID_FINISH (a descriptor with no physical facet), INVALID_PICK (a card the\ncatalog doesn't have, or no longer has), ROW_NOT_FOUND, GROUP_NOT_FOUND, NOT_STORAGE_LEAF (a Location that isn't\nthis collector's Storage Leaf), IMPORT_NOT_FOUND and STALE_DRAFT. A change touches no\nHolding and not the owner revision; a repeated request after a lost response gets STALE_DRAFT, and the review\nreloads.",
+    "operationId": "change_import_api_collection_imports__import_id__changes_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "import_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Import Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeCollectionImport"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CollectionImportChanges"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Change Import",
+    "tags": [
+     "collection-imports"
+    ]
+   }
+  },
+  "/api/collection-imports/{import_id}/left-out.csv": {
+   "get": {
+    "description": "The rows the filters left out (#231), whatever their reason, in the file's own columns (rows_csv).",
+    "operationId": "left_out_rows_api_collection_imports__import_id__left_out_csv_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "import_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Import Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Left Out Rows",
+    "tags": [
+     "collection-imports"
+    ]
+   }
+  },
+  "/api/collection-imports/{import_id}/rows": {
+   "get": {
+    "description": "The draft's rows in file order after `cursor` (a row number), PAGE_SIZE at a time, with each card's active\nEditions.",
+    "operationId": "import_rows_api_collection_imports__import_id__rows_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "import_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Import Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "filter",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "needs",
+        "finish",
+        "name",
+        "all",
+        "skipped"
+       ],
+       "title": "Filter",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CollectionImportRowsPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Import Rows",
+    "tags": [
+     "collection-imports"
+    ]
+   }
+  },
+  "/api/collection-imports/{import_id}/save": {
+   "post": {
+    "description": "Adds the draft's ready rows to its Storage Leaf in one transaction, all or nothing. Refuses ROWS_NEED_YOU while\nany row needs the collector, STALE_DRAFT for another draft revision, and REVIEW_CHANGED (409) when the Storage Leaf\nis no longer this collector's, or a ready row's Card Edition is no longer active: those rows first return to Needs\nyou and the draft revision advances, in a transaction of their own, so the review reloads onto them. A repeated key\nor a second save answers the stored result while the receipt lasts (24 hours after the save); an expired draft or\nreceipt is IMPORT_NOT_FOUND, or REPLAY_OUTCOME_UNAVAILABLE for a key already recorded.",
+    "operationId": "save_import_api_collection_imports__import_id__save_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "import_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Import Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaveCollectionImport"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CollectionImportSaveResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Save Import",
+    "tags": [
+     "collection-imports"
+    ]
+   }
+  },
+  "/api/collection-imports/{import_id}/skipped.csv": {
+   "get": {
+    "description": "The draft's skipped rows in the file's own columns (rows_csv).",
+    "operationId": "skipped_rows_api_collection_imports__import_id__skipped_csv_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "import_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Import Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Skipped Rows",
+    "tags": [
+     "collection-imports"
+    ]
    }
   },
   "/api/collection/editions/{edition_id}": {
