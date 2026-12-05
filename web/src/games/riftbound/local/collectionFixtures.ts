@@ -482,33 +482,41 @@ export function collectionFixtureWriter(
     owner,
     add: (input, options) =>
       command("add", input, options, () => {
-        const edition = editions.find((e) => e.id === input.editionId);
-        const added = stored(input.quantity);
+        // All or none, as the batch add: every item is checked before any copy lands.
+        const adds = input.items.map((item) => ({
+          edition: editions.find((e) => e.id === item.editionId),
+          added: stored(item.quantity),
+        }));
         if (
-          !edition ||
+          !adds.length ||
+          new Set(input.items.map((i) => i.editionId)).size !== adds.length ||
           !leaf(input.locationId) ||
-          !Number.isSafeInteger(added) ||
-          added < 1
+          adds.some(
+            ({ edition, added }) =>
+              !edition || !Number.isSafeInteger(added) || added < 1
+          )
         )
           throw new Error("Invalid Add");
-        if (
-          BigInt(row(input.locationId, edition.id)?.quantity ?? 0) +
-            BigInt(added) >
-          CORE_MAX
-        )
-          throw new Error("Quantity overflow");
-        const arrivals = captureDeckArrivals(store, [
-          { locationId: input.locationId, edition, added },
-        ]);
+        for (const { edition, added } of adds)
+          if (
+            BigInt(row(input.locationId, edition!.id)?.quantity ?? 0) +
+              BigInt(added) >
+            CORE_MAX
+          )
+            throw new Error("Quantity overflow");
+        const arrivals = captureDeckArrivals(
+          store,
+          adds.map(({ edition, added }) => ({
+            locationId: input.locationId,
+            edition: edition!,
+            added,
+          }))
+        );
         store.revision++;
-        change(input.locationId, edition, added);
+        for (const { edition, added } of adds)
+          change(input.locationId, edition!, added);
         coverDeckArrivals(store, arrivals);
-        return {
-          ...input,
-          quantity: quantity(row(input.locationId, edition.id)!.quantity),
-          version: store.revision,
-          ownerRevision: store.revision,
-        };
+        return { ownerRevision: store.revision };
       }),
     move: (input, options) =>
       command("move", input, options, () =>

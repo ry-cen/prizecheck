@@ -21,8 +21,18 @@ export type AddCommand = {
   key: string;
 };
 
-export type AddOutcome =
-  | {
+/** What Pokémon's batch add answers beside the items it added. */
+export type AddReceipt = {
+  copies: number;
+  editions: number;
+  ownerRevision: number;
+  /** The add's one Inventory Undo record (an "add"). */
+  undoId: string;
+};
+
+/** A batch add's outcome. `R` is what the game's API answers for an add that happened (Pokémon's AddReceipt by default). */
+export type AddOutcome<R = AddReceipt> =
+  | ({
       ok: true;
       /** What was added: this call's items, or the earlier uncertain batch's when `settledEarlier`. */
       locationId: string;
@@ -30,12 +40,7 @@ export type AddOutcome =
       items: readonly AddItem[];
       /** An earlier batch that may have completed was replayed first; the items of this call were not sent. */
       settledEarlier: boolean;
-      copies: number;
-      editions: number;
-      ownerRevision: number;
-      /** The add's one Inventory Undo record (an "add"). */
-      undoId: string;
-    }
+    } & R)
   | {
       ok: false;
       code: string;
@@ -43,6 +48,13 @@ export type AddOutcome =
       editionId: string | null;
       retry: boolean;
     };
+
+/** How a game sends one batch add command, and reads the code and Card Edition out of a refusal. The command's key is
+ * its idempotency key: a resend under it replays the add instead of adding again. */
+export type AddSender<R> = {
+  send(command: AddCommand): Promise<R>;
+  refusal(cause: unknown): { code: string; editionId: string | null };
+};
 
 function sameItems(a: readonly AddItem[], b: readonly AddItem[]): boolean {
   return (
@@ -55,33 +67,45 @@ function sameItems(a: readonly AddItem[], b: readonly AddItem[]): boolean {
   );
 }
 
-function succeeded(
+const pokemon: AddSender<AddReceipt> = {
+  async send(command) {
+    const result = await batchAddHoldings({
+      location_id: command.locationId,
+      idempotency_key: command.key,
+      items: command.items.map((item) => ({
+        edition_id: item.editionId,
+        quantity: String(item.quantity),
+      })),
+    });
+    return {
+      copies: Number(result.copy_count),
+      editions: result.edition_count,
+      ownerRevision: result.owner_revision,
+      undoId: result.undo_id,
+    };
+  },
+  refusal(cause) {
+    const failure = cause instanceof HoldingError ? cause : null;
+    return {
+      code: failure?.code ?? "",
+      editionId: failure?.editionId ?? null,
+    };
+  },
+};
+
+function succeeded<R>(
   command: AddCommand,
-  result: Awaited<ReturnType<typeof batchAddHoldings>>,
+  receipt: R,
   settledEarlier: boolean
-): AddOutcome {
+): AddOutcome<R> {
   return {
     ok: true,
     locationId: command.locationId,
     path: command.path,
     items: command.items,
     settledEarlier,
-    copies: Number(result.copy_count),
-    editions: result.edition_count,
-    ownerRevision: result.owner_revision,
-    undoId: result.undo_id,
+    ...receipt,
   };
-}
-
-function send(command: AddCommand) {
-  return batchAddHoldings({
-    location_id: command.locationId,
-    idempotency_key: command.key,
-    items: command.items.map((item) => ({
-      edition_id: item.editionId,
-      quantity: String(item.quantity),
-    })),
-  });
 }
 
 /** The codes the batch handler itself answers before it commits anything (api/app/core/inventory/holdings.py), under the owner lock:
@@ -99,19 +123,21 @@ const REFUSED_FOR_GOOD: ReadonlySet<string> = new Set([
 export const OUTCOME_UNAVAILABLE = "REPLAY_OUTCOME_UNAVAILABLE";
 
 export type OutcomeKind = "added" | "refused" | "unknown" | "lost";
-export function outcomeKind(o: AddOutcome): OutcomeKind {
+export function outcomeKind(o: AddOutcome<unknown>): OutcomeKind {
   if (o.ok) return "added";
   if (REFUSED_FOR_GOOD.has(o.code)) return "refused";
   return o.code === OUTCOME_UNAVAILABLE ? "lost" : "unknown";
 }
 
-function failed(cause: unknown): Extract<AddOutcome, { ok: false }> {
-  const failure = cause instanceof HoldingError ? cause : null;
-  const code = failure?.code ?? "";
+function failed(refusal: {
+  code: string;
+  editionId: string | null;
+}): Extract<AddOutcome, { ok: false }> {
+  const { code, editionId } = refusal;
   return {
     ok: false,
     code,
-    editionId: failure?.editionId ?? null,
+    editionId,
     // Only the handler's own refusals end the command; the unavailable outcome can't be resent, so it ends too (its copy
     // says the add may have completed).
     retry: !REFUSED_FOR_GOOD.has(code) && code !== OUTCOME_UNAVAILABLE,
@@ -127,13 +153,25 @@ function failed(cause: unknown): Extract<AddOutcome, { ok: false }> {
  * the items differ, the earlier command is sent again first. If that completes, its result is returned with
  * `settledEarlier` and the changed items wait for the next call; if its outcome is still unknown, so is the answer
  * (`retry`), and nothing new is sent. */
-export async function addCards(
+export function addCards(
   locationId: string,
   path: string,
   items: readonly AddItem[],
   pending: { current: AddCommand | null },
   onSubmitting?: (items: readonly AddItem[], command: AddCommand) => void
 ): Promise<AddOutcome> {
+  return addWith(pokemon, locationId, path, items, pending, onSubmitting);
+}
+
+/** addCards through another game's `sender`: the same replay of an earlier uncertain batch, keyed the same way. */
+export async function addWith<R>(
+  sender: AddSender<R>,
+  locationId: string,
+  path: string,
+  items: readonly AddItem[],
+  pending: { current: AddCommand | null },
+  onSubmitting?: (items: readonly AddItem[], command: AddCommand) => void
+): Promise<AddOutcome<R>> {
   const previous = pending.current;
   if (
     previous &&
@@ -141,11 +179,11 @@ export async function addCards(
   ) {
     try {
       onSubmitting?.(previous.items, previous);
-      const result = await send(previous);
+      const result = await sender.send(previous);
       pending.current = null;
       return succeeded(previous, result, true);
     } catch (cause) {
-      const outcome = failed(cause);
+      const outcome = failed(sender.refusal(cause));
       if (outcome.retry) return outcome;
       // The handler refused it for good (so it never committed): the new batch goes on its own. When it can no longer
       // say what happened, the add may have completed, so nothing new is sent.
@@ -162,11 +200,11 @@ export async function addCards(
   pending.current = command;
   try {
     onSubmitting?.(command.items, command);
-    const result = await send(command);
+    const result = await sender.send(command);
     pending.current = null;
     return succeeded(command, result, false);
   } catch (cause) {
-    const outcome = failed(cause);
+    const outcome = failed(sender.refusal(cause));
     if (!outcome.retry) pending.current = null;
     return outcome;
   }

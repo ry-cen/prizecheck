@@ -66,26 +66,67 @@ describe("fixture Collection commands", () => {
     const { reader, writer, store } = fixture();
     const result = await settle(
       writer.add(
-        { editionId, locationId: "1", quantity: quantity(2) },
+        { locationId: "1", items: [{ editionId, quantity: quantity(2) }] },
         options()
       )
     );
-    expect(result).toEqual({
-      editionId,
-      locationId: "1",
-      quantity: "5",
-      version: 2,
-      ownerRevision: 2,
-    });
+    expect(result).toEqual({ ownerRevision: 2 });
     expect(store.revision).toBe(2);
     expect(await settle(writer.undoList(options()))).toEqual([]);
     expect(
-      (await settle(reader.holdings(editionId, options().signal)))[0].quantity
-    ).toBe("5");
+      (await settle(reader.holdings(editionId, options().signal)))[0]
+    ).toMatchObject({ locationId: "1", quantity: "5", version: 2 });
+  });
+  it("adds a batch of Editions as one change, or nothing when one item is refused", async () => {
+    const { reader, writer, store } = fixture();
+    const other = store.rows.find((r) => r.edition.id !== editionId)!.edition
+      .id;
+    const before = (id: string) =>
+      store.rows.find((r) => r.locationId === "1" && r.edition.id === id)
+        ?.quantity ?? 0;
+    const [first, second] = [before(editionId), before(other)];
+    await expect(
+      settle(
+        writer.add(
+          {
+            locationId: "1",
+            items: [
+              { editionId, quantity: quantity(2) },
+              { editionId: "missing", quantity: quantity(1) },
+            ],
+          },
+          options()
+        )
+      )
+    ).rejects.toThrow("Invalid Add");
+    expect(store.revision).toBe(1);
+    expect([before(editionId), before(other)]).toEqual([first, second]);
+    await settle(
+      writer.add(
+        {
+          locationId: "1",
+          items: [
+            { editionId, quantity: quantity(2) },
+            { editionId: other, quantity: quantity(3) },
+          ],
+        },
+        options()
+      )
+    );
+    expect(store.revision).toBe(2);
+    expect(
+      (await settle(reader.holdings(other, options().signal))).find(
+        (r) => r.locationId === "1"
+      )?.quantity
+    ).toBe(String(second + 3));
+    expect(before(editionId)).toBe(first + 2);
   });
   it("replays simultaneous identical submissions once and rejects reused keys", async () => {
     const { writer, store } = fixture();
-    const input = { editionId, locationId: "1", quantity: quantity(1) };
+    const input = {
+      locationId: "1",
+      items: [{ editionId, quantity: quantity(1) }],
+    };
     const key = options();
     const both = Promise.all([writer.add(input, key), writer.add(input, key)]);
     const [one, two] = await settle(both);
@@ -96,7 +137,12 @@ describe("fixture Collection commands", () => {
     ).toBe(4);
     expect(store.revision).toBe(2);
     await expect(
-      settle(writer.add({ ...input, quantity: quantity(2) }, key))
+      settle(
+        writer.add(
+          { ...input, items: [{ editionId, quantity: quantity(2) }] },
+          key
+        )
+      )
     ).rejects.toMatchObject({ code: "IDEMPOTENCY_KEY_REUSED" });
   });
   it("moves, deletes at zero, restores with a new revision, and replays consumed Undo", async () => {
@@ -149,7 +195,7 @@ describe("fixture Collection commands", () => {
     for (let n = 0; n < 6; n++) {
       await settle(
         writer.add(
-          { editionId, locationId: "1", quantity: quantity(1) },
+          { locationId: "1", items: [{ editionId, quantity: quantity(1) }] },
           options()
         )
       );
@@ -177,7 +223,7 @@ describe("fixture Collection commands", () => {
     const removal = await settle(writer.remove({ items: [item()] }, options()));
     await settle(
       writer.add(
-        { editionId, locationId: "1", quantity: quantity(2) },
+        { locationId: "1", items: [{ editionId, quantity: quantity(2) }] },
         options()
       )
     );
@@ -230,12 +276,18 @@ describe("fixture Collection commands", () => {
     const b = collectionFixtureWriter("b");
     const key = options();
     await settle(
-      writer.add({ editionId, locationId: "1", quantity: quantity(2) }, key)
+      writer.add(
+        { locationId: "1", items: [{ editionId, quantity: quantity(2) }] },
+        key
+      )
     );
     expect(collectionFixtureStore("b").rows[0].quantity).toBe(2);
     expect(collectionFixtureStore("b").revision).toBe(1);
     await settle(
-      b.add({ editionId, locationId: "1", quantity: quantity(1) }, key)
+      b.add(
+        { locationId: "1", items: [{ editionId, quantity: quantity(1) }] },
+        key
+      )
     );
     expect(store.rows[0].quantity).toBe(5);
     expect(collectionFixtureStore("b").rows[0].quantity).toBe(3);
@@ -243,7 +295,10 @@ describe("fixture Collection commands", () => {
   it("fails once without recording success, then retries the same key", async () => {
     const { writer, store } = fixture("write-failure");
     const key = options();
-    const input = { editionId, locationId: "1", quantity: quantity(1) };
+    const input = {
+      locationId: "1",
+      items: [{ editionId, quantity: quantity(1) }],
+    };
     await expect(settle(writer.add(input, key))).rejects.toThrow("Synthetic");
     expect(store.revision).toBe(1);
     await settle(writer.add(input, key));
@@ -588,7 +643,7 @@ describe("Undo toast operation", () => {
         await f.click(operation === "undo" ? "Undo" : "Dismiss Undo");
         await settle(
           f.writer.add(
-            { editionId, locationId: "1", quantity: quantity(1) },
+            { locationId: "1", items: [{ editionId, quantity: quantity(1) }] },
             options()
           )
         );

@@ -3,38 +3,41 @@ import { variantLabel } from "../ui/variantLabel";
 import type { AddItem } from "./cardActions";
 import { MAX_ADD, MAX_BATCH_EDITIONS } from "./catalogText";
 
-/** One queued Card Edition: its gallery row as it was when queued (for the bar's names), and its copies to add. */
-export type Queued = { edition: BrowseEdition; count: number };
+/** One queued Card Edition: the game's Edition as it was when queued (for the bar's names), and its copies to add. A
+ * count is 1–MAX_ADD, so it is an exact whole number in any game; a game whose API takes decimal strings converts it
+ * when it sends the batch. */
+export type Queued<E> = { edition: E; count: number };
 
 /**
- * Add mode's queue (#175): Card Editions in the order they were first queued, each with 1–MAX_ADD copies. It lives
- * outside the gallery's rows, so a new search, a filter or a restart of the walk never empties it.
+ * Add mode's queue (#175): Card Editions by Edition id, in the order they were first queued, each with 1–MAX_ADD
+ * copies. It lives outside the gallery's rows, so a new search, a filter or a restart of the walk never empties it.
  */
-export type AddQueue = ReadonlyMap<string, Queued>;
+export type AddQueue<E> = ReadonlyMap<string, Queued<E>>;
 
-export const EMPTY_QUEUE: AddQueue = new Map();
+export const EMPTY_QUEUE: AddQueue<never> = new Map();
 
-/** The queue after one more (`by` 1) or one fewer (`by` -1) copy of `edition`. A count that reaches 0 leaves the
- * queue; a new Edition isn't taken once the queue holds MAX_BATCH_EDITIONS. */
-export function bump(
-  queue: AddQueue,
-  edition: BrowseEdition,
+/** The queue after one more (`by` 1) or one fewer (`by` -1) copy of `edition`, whose Edition id is `editionId`. A count
+ * that reaches 0 leaves the queue; a new Edition isn't taken once the queue holds MAX_BATCH_EDITIONS. */
+export function bump<E>(
+  queue: AddQueue<E>,
+  editionId: string,
+  edition: E,
   by: 1 | -1
-): AddQueue {
-  const current = queue.get(edition.edition_id);
+): AddQueue<E> {
+  const current = queue.get(editionId);
   if (!current && (by < 0 || queue.size >= MAX_BATCH_EDITIONS)) return queue;
   const count = Math.min(MAX_ADD, (current?.count ?? 0) + by);
   const next = new Map(queue);
-  if (count <= 0) next.delete(edition.edition_id);
+  if (count <= 0) next.delete(editionId);
   else
-    next.set(edition.edition_id, {
+    next.set(editionId, {
       edition: current?.edition ?? edition,
       count,
     });
   return next;
 }
 
-export function without(queue: AddQueue, editionId: string): AddQueue {
+export function without<E>(queue: AddQueue<E>, editionId: string): AddQueue<E> {
   if (!queue.has(editionId)) return queue;
   const next = new Map(queue);
   next.delete(editionId);
@@ -42,7 +45,10 @@ export function without(queue: AddQueue, editionId: string): AddQueue {
 }
 
 /** The queue less what a settled batch added: each Edition's count drops by its copies, and leaves at 0. */
-export function minus(queue: AddQueue, items: readonly AddItem[]): AddQueue {
+export function minus<E>(
+  queue: AddQueue<E>,
+  items: readonly AddItem[]
+): AddQueue<E> {
   const next = new Map(queue);
   for (const item of items) {
     const current = next.get(item.editionId);
@@ -54,22 +60,22 @@ export function minus(queue: AddQueue, items: readonly AddItem[]): AddQueue {
   return next;
 }
 
-export function totalCopies(queue: AddQueue): number {
+export function totalCopies(queue: AddQueue<unknown>): number {
   let total = 0;
   for (const queued of queue.values()) total += queued.count;
   return total;
 }
 
 /** The batch add's items, in queue order. */
-export function queueItems(queue: AddQueue): AddItem[] {
-  return Array.from(queue.values(), (queued) => ({
-    editionId: queued.edition.edition_id,
+export function queueItems(queue: AddQueue<unknown>): AddItem[] {
+  return Array.from(queue, ([editionId, queued]) => ({
+    editionId,
     quantity: queued.count,
   }));
 }
 
 /** True when a new Edition can still be queued. */
-export function hasRoom(queue: AddQueue): boolean {
+export function hasRoom(queue: AddQueue<unknown>): boolean {
   return queue.size < MAX_BATCH_EDITIONS;
 }
 
