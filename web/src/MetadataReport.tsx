@@ -1,10 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
-  answerMetadataReport,
-  getMyMetadataReports,
   submitMetadataReport,
   type MetadataReportInput,
-  type MetadataReportView,
 } from "./metadata_generated";
 import { SelectBox } from "./ui/Select";
 import { TextArea } from "./ui/TextField";
@@ -25,13 +22,6 @@ const reportError = (error: unknown) =>
     ? (reportErrors[error.message] ??
       "Unable to send the report. Please retry.")
     : "Unable to send the report. Please retry.";
-
-export function proposalSummary(report: Pick<MetadataReportView, "proposed">) {
-  const entries = Object.entries(report.proposed).map(
-    ([key, value]) => `${key.replace("_", " ")} ${String(value)}`
-  );
-  return entries.join(", ") || "no proposed value";
-}
 
 export function MetadataReport({
   printingId,
@@ -96,7 +86,7 @@ export function MetadataReport({
     try {
       await submitMetadataReport(body);
       setMessage(
-        "Submitted for maintainer review; nothing changes until approved."
+        "Submitted for maintainer review; nothing changes until approved. Follow it under Card reports."
       );
       setProductId("");
       setVariant("");
@@ -240,84 +230,6 @@ export function MetadataReport({
         </button>
       </form>
       <p role="status">{message}</p>
-    </section>
-  );
-}
-
-export function MyMetadataReports({ refreshKey = 0 }: { refreshKey?: number }) {
-  const [reports, setReports] = useState<MetadataReportView[]>([]);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState("");
-  useEffect(() => {
-    void getMyMetadataReports()
-      .then((rows) => {
-        setReports(rows);
-        setMessage("");
-      })
-      .catch(() => setMessage("Unable to load your card reports."));
-  }, [refreshKey]);
-
-  async function answer(id: string) {
-    try {
-      const updated = await answerMetadataReport(id, {
-        note: answers[id].trim(),
-      });
-      setReports((previous) =>
-        previous.map((row) => (row.id === id ? updated : row))
-      );
-      setAnswers((previous) => ({ ...previous, [id]: "" }));
-      setMessage("Information sent to the maintainer.");
-    } catch {
-      setMessage("Unable to send information. Please retry.");
-    }
-  }
-
-  return (
-    <section aria-label="My card reports">
-      <h3>My card reports</h3>
-      {reports.length ? (
-        <ul>
-          {reports.map((report) => (
-            <li key={report.id}>
-              <strong>
-                {report.target === "live"
-                  ? "Name, set or number"
-                  : "Price match"}{" "}
-                · {report.issue}
-              </strong>{" "}
-              · {report.status.replace("_", " ")}
-              <p>Proposed: {proposalSummary(report)}</p>
-              {report.review_reason && (
-                <p>Maintainer response: {report.review_reason}</p>
-              )}
-              {report.status === "needs_info" && (
-                <div>
-                  <TextArea
-                    label="Additional information"
-                    value={answers[report.id] || ""}
-                    onChange={(event) =>
-                      setAnswers((previous) => ({
-                        ...previous,
-                        [report.id]: event.target.value,
-                      }))
-                    }
-                  />
-                  <button
-                    type="button"
-                    disabled={!answers[report.id]?.trim()}
-                    onClick={() => void answer(report.id)}
-                  >
-                    Send information to maintainer
-                  </button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>No card reports yet.</p>
-      )}
-      {message && <p role="status">{message}</p>}
     </section>
   );
 }
