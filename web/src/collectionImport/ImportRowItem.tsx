@@ -8,7 +8,7 @@ import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Menu } from "../ui/Menu";
 import { Pill, type PillTone } from "../ui/Pill";
-import { variantLabel } from "../ui/variantLabel";
+import { useImportPort } from "./importPort";
 import { ImportRowResolver } from "./ImportRowResolver";
 import { otherCandidates } from "./importText";
 
@@ -81,6 +81,7 @@ export function ImportRowItem({
   onPick,
   toggleRef,
 }: Props) {
+  const { finishLabel } = useImportPort();
   const pill = pillOf(row);
   const { source } = row;
   const fromFile = [
@@ -96,7 +97,7 @@ export function ImportRowItem({
     ? `${row.quantity ?? "?"} × ${row.card.name}`
     : source.name || `Row ${row.row_number}`;
   const picker = !row.skipped && row.card && row.editions.length > 1;
-  const finish = row.edition ? variantLabel(row.edition.descriptor) : null;
+  const finish = row.edition ? finishLabel(row.edition.descriptor) : null;
   const detail = row.card
     ? [
         `${row.card.set_name} ${row.card.collector_number}`,
@@ -171,7 +172,7 @@ export function ImportRowItem({
                 </>
               }
               items={row.editions.map((choice) => {
-                const label = variantLabel(choice.descriptor);
+                const label = finishLabel(choice.descriptor);
                 return {
                   label,
                   checked: choice.edition_id === row.edition?.edition_id,

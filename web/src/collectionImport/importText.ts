@@ -1,28 +1,20 @@
-import {
-  CollectionImportError,
-  type CollectionImportCard,
-  type CollectionImportLeftOut,
-  type CollectionImportRow,
-  type CollectionImportSource,
-  type CollectionImportSummary,
+import type {
+  CollectionImportCard,
+  CollectionImportLeftOut,
+  CollectionImportRow,
+  CollectionImportSource,
+  CollectionImportSummary,
 } from "../collection_import_generated";
+import { importFailure, type CollectionImportPort } from "./importPort";
 
 /* Collection Import copy (#226, #227, #229 to #234). It never names the tracker a file came from, and shows no prices,
  * marketplace IDs, fetch times or internal reasons (AGENTS.md "UI copy"). Tracker names appear only in ExportHelp. */
 
-export const SPLIT_LARGE =
-  "This file is larger than 5 MB. Split it into two files and import each one.";
-/** The largest file the start route takes: 5 MiB, the API's MAX_IMPORT_BYTES and the gateway's limit. A larger file
- * is refused before it uploads. */
-export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 export const SPLIT_ROWS =
   "This file has more than 10,000 rows. Split it into two files and import each one.";
 
 const START: Record<string, string> = {
-  IMPORT_TOO_LARGE: SPLIT_LARGE,
   IMPORT_TOO_MANY_ROWS: SPLIT_ROWS,
-  IMPORT_UNREADABLE:
-    "PrizeCheck can't read this file. Export it again with the steps under How do I export from my tracker?",
   IMPORT_BAD_ZIP:
     "PrizeCheck can't read this file. Choose a CSV, TSV or TXT file, or a zip file holding just one of them with no password.",
   IMPORT_EMPTY: "This file has no cards in it.",
@@ -46,37 +38,41 @@ const SAVE: Record<string, string> = {
 };
 
 /** A paste's refusals (#234) say "list", not "file". */
-export const PASTE_LARGE =
-  "This list is larger than 5 MB. Split it into two lists and import each one.";
 const PASTE_START: Record<string, string> = {
   ...START,
-  IMPORT_TOO_LARGE: PASTE_LARGE,
   IMPORT_TOO_MANY_ROWS:
     "This list has more than 10,000 rows. Split it into two lists and import each one.",
   IMPORT_UNREADABLE: "PrizeCheck can't read this list. Paste it as plain text.",
   IMPORT_EMPTY: "This list has no cards in it.",
 };
 
-/** What a failed upload (or paste, #234) tells the collector. The gateway's own body limit answers 413 without a
- * code. */
+/** What a failed upload (or paste, #234) tells the collector, in the game's words for a body that is too large or a
+ * file it can't read. The gateway's own body limit answers 413 without a code. */
 export function startErrorText(
   error: unknown,
-  kind: "file" | "paste" = "file"
+  kind: "file" | "paste",
+  text: CollectionImportPort["text"]
 ): string {
   const fallback =
     kind === "paste"
       ? "Couldn't read your list. Try again."
       : "Couldn't read your file. Try again.";
-  if (!(error instanceof CollectionImportError)) return fallback;
-  if (error.status === 413) return kind === "paste" ? PASTE_LARGE : SPLIT_LARGE;
-  return (kind === "paste" ? PASTE_START : START)[error.code] ?? fallback;
+  const failure = importFailure(error);
+  if (!failure) return fallback;
+  const large = kind === "paste" ? text.listTooLarge : text.fileTooLarge;
+  if (failure.status === 413 || failure.code === "IMPORT_TOO_LARGE")
+    return large;
+  if (kind === "file" && failure.code === "IMPORT_UNREADABLE")
+    return text.unreadableFile;
+  return (kind === "paste" ? PASTE_START : START)[failure.code] ?? fallback;
 }
 
 /** What a failed save tells the collector. */
 export function saveErrorText(error: unknown): string {
-  if (!(error instanceof CollectionImportError))
-    return "Couldn't add the cards. Try again.";
-  return SAVE[error.code] ?? "Couldn't add the cards. Try again.";
+  return (
+    SAVE[importFailure(error)?.code ?? ""] ??
+    "Couldn't add the cards. Try again."
+  );
 }
 
 /** The upload's Unfinished import note (#233): what the collector's open import holds. */
@@ -118,21 +114,6 @@ export function saveStatusText(
     return `${rowsText(needsYou)} ${needsYou === 1 ? "needs" : "need"} you. Fix or skip ${needsYou === 1 ? "it" : "them"} to continue.${later}`;
   return `Ready: ${cardsText(cards)} from ${rowsText(ready)}.${later}`;
 }
-
-/** The finishes Set finish… offers for any selection, as partial Variant Descriptors: each row takes the one of its
- * card's Editions that fits, and a row whose card has none (or several) keeps its own. */
-export const BULK_FINISHES: {
-  label: string;
-  descriptor: Record<string, unknown>;
-}[] = [
-  { label: "Normal", descriptor: { type: "normal" } },
-  { label: "Holo", descriptor: { type: "holo" } },
-  { label: "Reverse Holo", descriptor: { type: "reverse" } },
-  { label: "1st Edition", descriptor: { stamp: ["1st-edition"] } },
-  { label: "Cosmos Holo", descriptor: { foil: "cosmos" } },
-  { label: "Poké Ball Pattern", descriptor: { foil: "pokeball" } },
-  { label: "Master Ball Pattern", descriptor: { foil: "masterball" } },
-];
 
 /** "Row 3", "Rows 3 and 6", "Rows 3, 6 and 9", or the first five and "N more". */
 export function rowNumbersText(numbers: number[]): string {
@@ -220,12 +201,10 @@ const CHANGE: Record<string, string> = {
 
 /** What a failed change tells the collector. The gateway's own body limit answers 413 without a code. */
 export function changeErrorText(error: unknown): string {
-  if (error instanceof CollectionImportError) {
-    if (error.status === 413)
-      return "Too many rows are selected. Select fewer, or use Select all.";
-    if (CHANGE[error.code]) return CHANGE[error.code];
-  }
-  return "Couldn't change the rows. Try again.";
+  const failure = importFailure(error);
+  if (failure?.status === 413)
+    return "Too many rows are selected. Select fewer, or use Select all.";
+  return CHANGE[failure?.code ?? ""] ?? "Couldn't change the rows. Try again.";
 }
 
 /** Why rows were left out (#231), in plain words: the API's reason codes are never shown. */

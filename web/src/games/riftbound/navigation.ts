@@ -6,7 +6,8 @@ export type View = {
   query: Query;
   edition: string;
   home: boolean;
-  section?: "catalog" | "collection" | "decks";
+  /** "import" is Collection Import, shown in Collection's place. */
+  section?: "catalog" | "collection" | "import" | "decks";
   deck?: string;
   deckTab?: string;
   /** The Want List, inside Decks: "" for All Decks, or the id of the one Deck it is scoped to. */
@@ -32,7 +33,9 @@ export function parseView(hash: string): View {
               ? ("decks" as const)
               : p.get("section") === "collection"
                 ? ("collection" as const)
-                : ("catalog" as const),
+                : p.get("section") === "import"
+                  ? ("import" as const)
+                  : ("catalog" as const),
           collection: {
             ...emptyCollectionQuery,
             location: p.get("location") ?? "all",
@@ -99,11 +102,15 @@ export function viewHash(view: View): string {
 export type Supports = {
   facets?: boolean;
   collection?: boolean;
+  imports?: boolean;
   decks?: boolean;
   wants?: boolean;
 };
 export function supportedView(view: View, supports: Supports): View {
   let next = view;
+  // An entry without Collection Import shows the Collection it would have opened from.
+  if (supports.imports === false && next.section === "import")
+    next = { ...next, section: "collection" };
   if (
     (supports.collection === false && next.section === "collection") ||
     (supports.decks === false && next.section === "decks")

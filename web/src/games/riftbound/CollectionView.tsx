@@ -86,6 +86,7 @@ export function CollectionView({
   onQuery,
   hrefFor,
   onCatalog,
+  onImport,
 }: {
   reader: CollectionReader;
   writer?: CollectionWriter;
@@ -103,6 +104,8 @@ export function CollectionView({
   /** The address a Location row opens, so it can open in a new tab. */
   hrefFor: (q: CollectionQuery) => string;
   onCatalog: () => void;
+  /** Opens Collection Import, for an entry that offers it. */
+  onImport?: () => void;
 }) {
   const clickedLocationTool = useRef<HTMLButtonElement | null>(null);
   const locationOpener = useRef<HTMLElement | null>(null);
@@ -470,6 +473,7 @@ export function CollectionView({
                 onChange={setDisplay}
                 prices={false}
               />
+              {onImport && <Button onClick={onImport}>Import…</Button>}
             </div>
           </div>
           {reader.revision && (
@@ -522,7 +526,14 @@ export function CollectionView({
               ) : listing.value.collectionEmpty ? (
                 <div role="status">
                   <p>No cards in your Collection yet.</p>
-                  <Button onClick={onCatalog}>Browse Catalog</Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={onCatalog}>Browse Catalog</Button>
+                    {onImport && (
+                      <Button onClick={onImport}>
+                        Import from another tracker
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ) : !listing.value.rows.length ? (
                 <div role="status">
