@@ -9,7 +9,7 @@ import { MAX_ADD, MAX_BATCH_EDITIONS } from "./catalogText";
 export type Queued<E> = { edition: E; count: number };
 
 /**
- * Add mode's queue (#175): Card Editions by Edition id, in the order they were first queued, each with 1–MAX_ADD
+ * The Catalog's add queue (#175): Card Editions by Edition id, in the order they were first queued, each with 1–MAX_ADD
  * copies. It lives outside the gallery's rows, so a new search, a filter or a restart of the walk never empties it.
  */
 export type AddQueue<E> = ReadonlyMap<string, Queued<E>>;

@@ -4,7 +4,7 @@
  * (EditionCorrections). The old light pages render the same components, so their markup stays as it is;
  * Collection styles their plain elements from the panel around them with descendant variants. Until #166 the
  * workspace CSS did this. They go when #181 (the Deck banner) and the corrections' own redesign replace these
- * panels. (#175 replaced the Add cards form with Catalog's Add mode.)
+ * panels. (#175 replaced the Add cards form with Catalog's gallery and add bar.)
  *
  * Every property the browser would otherwise style is set, so these keep their look with Preflight (on since #184).
  */

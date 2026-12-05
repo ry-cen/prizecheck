@@ -67,8 +67,9 @@ type Props = {
   active: boolean;
   view?: CatalogView;
   onViewChange?: (view: CatalogView) => void;
-  /** Add mode (#175): the bar, and a quick + on every tile that becomes a −/N/+ stepper. */
-  adding: boolean;
+  /** When the add bar shows. "always": Collection's Add cards, which is there to add. "queued": the Catalog page, from
+   * the first queued card until the queue is cleared or added, or while the bar still reports a failed or settled add. */
+  addBar: "always" | "queued";
   /** Collection's Add cards from a Location: the Location to add to, shown rather than chosen. Null: the bar's
    * picker chooses among the Storage Leaves. */
   fixedTarget: Place | null;
@@ -95,12 +96,10 @@ type Props = {
     card: CatalogCard | null,
     how: "open" | "replace" | "close"
   ) => void;
-  /** A metadata report was sent from the popup. */
-  onReported?: () => void;
 };
 
 /**
- * Catalog's Edition gallery (#173), its card popup (#174) and its Add mode (#175), for the Catalog page and for
+ * Catalog's Edition gallery (#173), its card popup (#174) and its add queue (#175), for the Catalog page and for
  * Collection's Add cards. One smart search box, one filter row, the catalog's status line, and EditionTiles from the
  * browse route that scroll on: the next page loads as the end nears, or when focus reaches the last tile. Tapping a
  * tile opens the CardPopup, which steps through the loaded tiles, and closing it returns focus to the tile of the card
@@ -108,16 +107,16 @@ type Props = {
  *
  * The add bar, search box and filter row stay pinned at the top while the tiles scroll under them (#773).
  *
- * In Add mode a bar joins them (Adding to [Location], the queued cards, Clear and Add N cards) and every tile
- * gets a + that becomes a −/N/+ stepper; queued tiles are outlined. The queue survives new searches, filters and
- * restarts of the walk, and Add N cards sends it as one batch add with one Undo record. The popup's Add row starts on
- * the target Location whenever the popup opens in Add mode.
+ * Every tile has a + that becomes a −/N/+ stepper, and queued tiles are outlined. While the add bar shows (addBar) it
+ * joins them: Adding to [Location], the queued cards, Clear and Add N cards. The queue survives new searches, filters
+ * and restarts of the walk, and Add N cards sends it as one batch add with one Undo record. The popup's Add row starts
+ * on the bar's Location whenever the popup opens while the bar shows.
  */
 export function CatalogGallery({
   active,
   view,
   onViewChange,
-  adding,
+  addBar,
   fixedTarget,
   undoToast,
   onAdded,
@@ -127,7 +126,6 @@ export function CatalogGallery({
   autoFocusSearch = false,
   link,
   onLinkOpened,
-  onReported,
   routeCard,
   onCardRoute,
 }: Props) {
@@ -246,8 +244,7 @@ export function CatalogGallery({
   const canLoad = browse.nextCursor !== null && !browse.errorMore;
   const editionsShown = browse.editions;
 
-  // Add mode: where the copies go, the queue, and the last Add N cards.
-  const places = usePlaces(active && adding && !fixedTarget);
+  // The add queue, where its copies go, and the last Add N cards.
   // AddCardsGallery mounts this gallery for each opening. Capture that opening's destination:
   // a later fallback to the picker keeps its queue, while opening another Location gets its own.
   const [queueScope] = useState(() =>
@@ -341,20 +338,6 @@ export function CatalogGallery({
     } else if (target === "search") search();
   }, [focusTick]);
   const { queue, setQueue, chosen, setChosen } = stored;
-  // Keep an uncertain command at its original Location, even if that Location is gone.
-  // Otherwise use the chosen Location, Unsorted, or the first available leaf.
-  const picked =
-    places.leaves.find((leaf) => leaf.id === chosen) ??
-    (stored.pending.current && chosen === stored.pending.current.locationId
-      ? {
-          id: stored.pending.current.locationId,
-          label: stored.pending.current.path,
-        }
-      : null) ??
-    places.leaves.find((leaf) => leaf.label === "Unsorted") ??
-    places.leaves[0] ??
-    null;
-  const target = fixedTarget ?? picked;
   // Closing the tab still loses its sessionStorage, so keep the browser warning.
   const queued = queue.size > 0;
   useEffect(() => {
@@ -378,6 +361,30 @@ export function CatalogGallery({
   const settled = settledAdd
     ? earlierBatchFinished(settledAdd.copies, settledAdd.path, queue.size > 0)
     : "";
+  const barFailure =
+    failure ||
+    (stored.blocked
+      ? batchFailed("REPLAY_OUTCOME_UNAVAILABLE", false, null)
+      : !busy && pendingAdd.current
+        ? batchFailed("", true, null)
+        : "");
+  const showBar =
+    addBar === "always" || queued || barFailure !== "" || settled !== "";
+  const places = usePlaces(active && showBar && !fixedTarget);
+  // Keep an uncertain command at its original Location, even if that Location is gone.
+  // Otherwise use the chosen Location, Unsorted, or the first available leaf.
+  const picked =
+    places.leaves.find((leaf) => leaf.id === chosen) ??
+    (pendingAdd.current && chosen === pendingAdd.current.locationId
+      ? {
+          id: pendingAdd.current.locationId,
+          label: pendingAdd.current.path,
+        }
+      : null) ??
+    places.leaves.find((leaf) => leaf.label === "Unsorted") ??
+    places.leaves[0] ??
+    null;
+  const target = fixedTarget ?? picked;
   // The popup's adds that may have completed, one per Edition, kept while the popup is closed or stepped away.
   const popupPending = useRef(
     new Map<string, { current: AddCommand | null }>()
@@ -390,7 +397,7 @@ export function CatalogGallery({
     }
     return slot;
   }, []);
-  // The popup's Location: the last one chosen in it, reset to the target when the popup opens in Add mode.
+  // The popup's Location: the last one chosen in it, reset to the target when the popup opens while the bar shows.
   const [popupLocation, setPopupLocation] = useState<string | null>(null);
 
   const addToast = useAddToast({
@@ -791,7 +798,7 @@ export function CatalogGallery({
   // Something the collector typed or chose is narrowing the results, so an empty answer can be widened.
   const narrowed = text.trim() !== "" || !!format || !!kind || !!setId || owned;
   // One update for the search and every filter: calling the setters one after another would each start from the
-  // same address and the last would overwrite the others' resets. The Catalog address keeps its mode.
+  // same address and the last would overwrite the others' resets.
   function clearSearchAndFilters() {
     if (view && onViewChange)
       onViewChange({
@@ -850,7 +857,7 @@ export function CatalogGallery({
       <PinnedControls
         stick={stick}
         bar={
-          adding && (
+          showBar && (
             <AddBar
               fixed={fixedTarget}
               options={
@@ -874,14 +881,7 @@ export function CatalogGallery({
               words={editionWords}
               ready={target !== null && stored.ready && !stored.blocked}
               busy={busy}
-              failure={
-                failure ||
-                (stored.blocked
-                  ? batchFailed("REPLAY_OUTCOME_UNAVAILABLE", false, null)
-                  : !busy && pendingAdd.current
-                    ? batchFailed("", true, null)
-                    : "")
-              }
+              failure={barFailure}
               settled={settled}
               note={
                 (!stored.restoreFailed && stored.notice) ||
@@ -1011,9 +1011,7 @@ export function CatalogGallery({
               className={`m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-medium),1fr))] gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0 ${PINNED_CLEARANCE[stick]}`}
             >
               {browse.editions.map((edition, index) => {
-                const count = adding
-                  ? (queue.get(edition.edition_id)?.count ?? 0)
-                  : 0;
+                const count = queue.get(edition.edition_id)?.count ?? 0;
                 return (
                   <li
                     key={edition.edition_id}
@@ -1029,22 +1027,19 @@ export function CatalogGallery({
                     <CatalogTile
                       edition={edition}
                       format={format}
-                      adding={adding}
                       queued={count}
                       onOpen={(element) => {
                         opener.current = element;
-                        if (adding && target) setPopupLocation(target.id);
+                        if (showBar && target) setPopupLocation(target.id);
                         show(edition);
                       }}
                     />
-                    {adding && (
-                      <QuickAdd
-                        words={editionWords(edition)}
-                        count={count}
-                        canAdd={count > 0 ? count < MAX_ADD : hasRoom(queue)}
-                        onChange={(by) => queueChange(edition, by)}
-                      />
-                    )}
+                    <QuickAdd
+                      words={editionWords(edition)}
+                      count={count}
+                      canAdd={count > 0 ? count < MAX_ADD : hasRoom(queue)}
+                      onChange={(by) => queueChange(edition, by)}
+                    />
                   </li>
                 );
               })}
@@ -1124,10 +1119,9 @@ export function CatalogGallery({
               }
             : undefined
         }
-        alsoOffer={adding ? target : null}
+        alsoOffer={showBar ? target : null}
         onAdded={added}
         renderAddFeedback={undoToast ? undefined : renderAddFeedback}
-        onReported={onReported ?? (() => {})}
         onReopen={(request) => {
           // A Borrow Request sent from the card brings the collector back to it, unless this gallery isn't showing.
           if (!alive.current.mounted || !alive.current.active) return false;
@@ -1151,13 +1145,11 @@ function CatalogTile({
   edition,
   format,
   queued,
-  adding,
   onOpen,
 }: {
   edition: BrowseEdition;
   format: BrowseFormat | null;
   queued: number;
-  adding: boolean;
   onOpen: (element: HTMLElement) => void;
 }) {
   const priceId = useId();
@@ -1172,7 +1164,7 @@ function CatalogTile({
       imageUrl={edition.image_url}
       owned={edition.owned}
       ownedBadgePosition="names"
-      labelOwned={adding}
+      labelOwned
       flag={
         unknown
           ? { text: "?", label: `${FORMAT_NAMES[format]} legality unknown` }

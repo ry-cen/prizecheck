@@ -1,7 +1,6 @@
 import { emptyCollectionQuery, type CollectionQuery } from "./collection";
 import { emptyQuery, type Query } from "./catalog";
 import { SORT_OPTIONS } from "../../workspace/galleryModel";
-import type { CatalogMode } from "../../catalog/catalogText";
 export type View = {
   query: Query;
   edition: string;
@@ -13,8 +12,6 @@ export type View = {
   /** The Want List, inside Decks: "" for All Decks, or the id of the one Deck it is scoped to. */
   want?: string;
   collection?: CollectionQuery;
-  /** The Catalog's Browse or Add to a Location; absent until the collector chooses, so a kept queue can open Add. */
-  mode?: CatalogMode;
 };
 export function parseView(hash: string): View {
   const p = new URLSearchParams(
@@ -66,9 +63,6 @@ export function parseView(hash: string): View {
       : {}),
     edition: p.get("edition") ?? "",
     home: p.get("view") === "home",
-    ...(p.get("mode") === "add" || p.get("mode") === "browse"
-      ? { mode: p.get("mode") as CatalogMode }
-      : {}),
   };
 }
 export function viewHash(view: View): string {
@@ -97,9 +91,17 @@ export function viewHash(view: View): string {
       page: String(query.page),
       edition: view.edition,
       view: view.home ? "home" : "catalog",
-      ...(view.mode ? { mode: view.mode } : {}),
     })
   );
+}
+/** A link from before #775 may carry the Catalog's old Browse / Add to a Location `mode`: the hash without it, or null
+ * when it has none. */
+export function withoutMode(hash: string): string | null {
+  if (!hash.startsWith("#riftbound:")) return null;
+  const p = new URLSearchParams(hash.slice(11));
+  if (!p.has("mode")) return null;
+  p.delete("mode");
+  return "#riftbound:" + p;
 }
 /** What the entry supplies: a view asking for anything else falls back to the Catalog. */
 export type Supports = {

@@ -92,7 +92,6 @@ test("the Add row visibly labels its Location and retains the Add to Collection 
             onLocation: vi.fn(),
             alsoOffer: null,
             onAdded: async () => null,
-            onReported: vi.fn(),
           })
         )
       )
@@ -184,7 +183,6 @@ async function journey(
       onAddFailed: (message: string) => {
         kit.show({ message });
       },
-      onReported: vi.fn(),
     });
   }
   const render = async (printing: string | null) => {
@@ -878,7 +876,6 @@ test.each([
               onLocation: vi.fn(),
               alsoOffer: null,
               onAdded: async () => null,
-              onReported: vi.fn(),
             })
           )
         )

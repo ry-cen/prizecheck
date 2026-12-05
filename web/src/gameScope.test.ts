@@ -7,7 +7,6 @@ import {
 } from "./decks/deckListChanged";
 import {
   AddQueueAccount,
-  hasStoredAddQueue,
   forgetAddQueues,
   useStoredAddQueue,
   type AddQueueSource,
@@ -94,16 +93,6 @@ test("pokemon keys are byte-identical to the legacy literals", () => {
         : ownerRevisionChannelName("u1")
     ).toBe("prizecheck-owner-revision:u1");
   }
-  sessionStorage.setItem(
-    "prizecheck:add-queue:acct:page",
-    JSON.stringify({
-      items: [{ editionId: "e", printingId: "p", quantity: 1 }],
-      target: null,
-      uncertain: false,
-    })
-  );
-  expect(hasStoredAddQueue("acct", "page")).toBe(true);
-  expect(hasStoredAddQueue("acct", "page", "pokemon")).toBe(true);
   expect(scopedPrefix("riftbound", "add-queue")).toBe(
     "prizecheck:riftbound:add-queue:"
   );
@@ -163,23 +152,8 @@ test("the move writer lock and activity key are the game's own", async () => {
   localStorage.clear();
 });
 
-test("a reload reads only the same game's stored queue and recovery", () => {
-  const queue = JSON.stringify({
-    items: [{ editionId: "e", printingId: "p", quantity: 2 }],
-    target: null,
-    uncertain: false,
-  });
-  sessionStorage.setItem("prizecheck:add-queue:acct:page", queue);
-  expect(hasStoredAddQueue("acct", "page", "riftbound")).toBe(false);
-  sessionStorage.setItem(
-    scopedPrefix("riftbound", "add-queue") + "acct2:page",
-    queue
-  );
-  expect(hasStoredAddQueue("acct2", "page")).toBe(false);
-  expect(hasStoredAddQueue("acct2", "page", "riftbound")).toBe(true);
-  expect(hasStoredAddQueue("acct", "page")).toBe(true);
-
-  // Recovery: an unresolved record saved for one game is read only by that game's scan.
+test("a reload reads only the same game's recovery", () => {
+  // An unresolved record saved for one game is read only by that game's scan.
   const disk = memoryStorage();
   const witness = memoryStorage();
   const ops = [

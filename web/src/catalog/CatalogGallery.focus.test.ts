@@ -150,7 +150,7 @@ test.each([
       kit = useToast();
       return h(CatalogGallery, {
         active: true,
-        adding: true,
+        addBar: "always",
         fixedTarget: { id: "box", label: "Box" },
         undoToast: true,
         stick: "page",

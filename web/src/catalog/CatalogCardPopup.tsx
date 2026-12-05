@@ -92,10 +92,10 @@ type Props = {
    * stepping away and pressing Add again still resends it under its own key (#196). */
   pendingFor: (editionId: string) => { current: AddCommand | null };
   /** The Add row's Location (null: Unsorted, else the first), and a new choice in it. The gallery keeps it from card to
-   * card, and sets it to Add mode's target when the popup opens in Add mode (#175). */
+   * card, and sets it to the add bar's Location when the popup opens while the bar shows (#175, #775). */
   location: string | null;
   onLocation: (id: string) => void;
-  /** A Location the Add row offers besides the Storage Leaves: Add mode's target when that is a Deck (Collection's Add
+  /** A Location the Add row offers besides the Storage Leaves: the add bar's Location when that is a Deck (Collection's Add
    * cards on an open Deck). */
   alsoOffer: Place | null;
   /** A batch add from the Add row succeeded: the gallery shows the new count on the tile, knows the owner revision
@@ -105,8 +105,6 @@ type Props = {
   /** Catalog keeps a failure reachable when its Add row closed during the request. */
   onAddFailed?: (message: string) => void;
   renderAddFeedback?: AddFeedbackRenderer;
-  /** A metadata report was sent. */
-  onReported: () => void;
   /** A Borrow Request reviewed from this popup was sent, so the popup closed for the composer: the card to open again.
    * Returns true when it did. The popup then puts focus back on that lender's control and says the request was sent. */
   onReopen?: (request: CardRequest) => boolean;
@@ -172,7 +170,6 @@ export function CatalogCardPopup({
   alsoOffer,
   onAdded,
   onAddFailed,
-  onReported,
   renderAddFeedback,
   returnFocus,
   onEditionShown,
@@ -376,7 +373,6 @@ export function CatalogCardPopup({
                       label: variantLabel(edition.descriptor),
                     }))}
                     initialEditionId={reportEditionId}
-                    onSubmitted={onReported}
                   />
                 )}
               </div>
@@ -1063,7 +1059,7 @@ function AddRows({
         (sum, item) => sum + item.quantity,
         0
       );
-      // Like Add mode, only the settled copies leave the count; when that covers all of it, this is a plain success.
+      // As in the add bar, only the settled copies leave the count; when that covers all of it, this is a plain success.
       const settledQuantity = outcome.settledEarlier
         ? outcome.items
             .filter((item) => item.editionId === shown.current)

@@ -45,7 +45,7 @@ Every page moves into **one persistent, mobile-first app shell** on the shared d
   - every copy shown as in the Deck, owned elsewhere or to buy;
   - Gather, Buy missing, Undo;
   - one Target Format per Deck, whose legal result gates publishing ([ADR 0011](../../adr/0011-publishing-needs-a-legal-target-format.md)).
-- **Catalog** is an Edition gallery with one smart search box and a card popup. It has an **Add** mode that adds a stack of cards to a Location at once. Collection's Add cards opens the same gallery.
+- **Catalog** is an Edition gallery with one smart search box and a card popup. Its + on each tile queues cards, and an add bar adds the stack to a Location at once. Collection's Add cards opens the same gallery.
 - **Published Deck** shows the read-only deck panel with prices. **Discover** lists only decks that are legal in their Target Format, with a cost read from cached prices.
 - **Missing cards and Owner controls** use sub-tabs over sideways-scrolling tables, with the review card opening inline. Owner controls gains the card attributes and Reprint Groups queues.
 - **Sign-in** is a centred card with branded Google and Discord buttons and final wording for every failure message. A Sign-ins settings page lists your linked sign-ins. The first paint is dark.
@@ -90,7 +90,7 @@ The redesign is a **launch gate**: nobody besides the owner uses PrizeCheck unti
 26. As a screen-reader user, I want the Variant in every tile's accessible name and hover title, even with Names off, so that I hear which Edition it is.
 27. As a collector, I want a Variant row in the inspector, so that the details panel names the Edition exactly.
 28. As a collector, I want "N copies owned" in the inspector to expand into each Storage Leaf that holds the Edition, with its quantity and Location path, so that I can find every copy.
-29. As a collector, I want Collection's Add cards to open the Catalog gallery in Add mode, set to the open Location, so that there's one card search in the app.
+29. As a collector, I want Collection's Add cards to open the Catalog gallery with its add bar, set to the open Location, so that there's one card search in the app.
 30. As a collector, I want Collection's category and type filters to use the reviewed card attributes, so that a correction shows up in my filters.
 31. As a collector, I want an open Deck in Collection to keep its Holdings with Move, Remove and Undo, and to show a banner with its cost and a link to the Deck on Decks, so that physical work stays in Collection.
 32. As a collector, I want the old Collection page gone, so that there's one place my cards live.
@@ -157,11 +157,11 @@ The redesign is a **launch gate**: nobody besides the owner uses PrizeCheck unti
 78. As a collector, I want tapping a tile to open the card popup with ‹ N / M ›, the art, the Printing details, legality pills, the Editions with owned counts and prices, and where my copies are, so that one popup answers everything.
 79. As a collector, I want the popup's Collection row (Location, − N +, Add N), so that I can add a card where I need it.
 80. As a collector, I want Report links (this Edition, Printing metadata, a missing Edition) in a quiet footer, and My reports at the foot of the page, so that reporting stays available but out of the way.
-81. As a collector entering a stack of cards, I want a Browse / Add switch in the page header, so that I can switch to adding.
-82. As a collector in Add mode, I want a + on every tile that becomes a −/N/+ stepper, with queued tiles outlined, so that I can queue many cards quickly.
-83. As a collector in Add mode, I want one bar stuck to the top with Adding to [Location], the queued cards, Clear and Add N cards, so that the target and the queue stay visible.
+81. As a collector entering a stack of cards, I want to start queueing from any tile without switching modes first, so that browsing and adding are one page.
+82. As a collector, I want a + on every tile that becomes a −/N/+ stepper, with queued tiles outlined, so that I can queue many cards quickly.
+83. As a collector with cards queued, I want one bar stuck to the top with Adding to [Location], the queued cards, Clear and Add N cards, so that the target and the queue stay visible.
 84. As a collector, I want Add N cards to add the whole queue at once and undo in one step, so that a stack goes in or out as one action.
-85. As a collector opening Add cards from a Location, I want the gallery already in Add mode and set to that Location, and to land back in it with an Undo toast, so that adding fits where I was.
+85. As a collector opening Add cards from a Location, I want the gallery's add bar already shown and set to that Location, and to land back in it with an Undo toast, so that adding fits where I was.
 86. As a collector opening Add cards from All owned or a folder, I want a Location picker, so that I choose the target first.
 87. As a collector on a phone, I want Add cards to fill the screen and the card popup to be a bottom sheet, so that both are usable.
 
@@ -240,9 +240,9 @@ This spec uses `CONTEXT.md` vocabulary: Collection, Location, Storage Leaf, Hold
 | --- | --- |
 | Styling and kit | Tailwind v4 through its Vite plugin; tokens become the theme; Tailwind's own palette, type scale and radii off; a lint rule banning arbitrary colour values; one base stylesheet (background, text colour, `color-scheme: dark`, one focus ring); the component kit. The old global stylesheet and the workspace CSS files are deleted once nothing uses them. |
 | App shell | Desktop tabs and avatar menu, phone bottom bar and More sheet, ☰ drawer for page side content, page headers, kept-mounted pages, client-side router, redirects, the slim public header. |
-| Collection | Rewrite of the workspace styling onto the kit; Variant on tiles, accessible names and the inspector; per-Leaf breakdown; Add cards opens Catalog's Add mode; filters on reviewed attributes; Deck banner. The old Collection page and its view are removed. |
+| Collection | Rewrite of the workspace styling onto the kit; Variant on tiles, accessible names and the inspector; per-Leaf breakdown; Add cards opens Catalog's gallery with its add bar; filters on reviewed attributes; Deck banner. The old Collection page and its view are removed. |
 | Decks | Decks index, deck builder, Pick List dialog, results dialog, export dialogs, Publish and Delete. Today's Holdings panel and Open in workspace link on Decks are removed. |
-| Catalog | Edition gallery, smart search, filters, card popup, Add mode and its bar, the Add cards gallery over Collection. The old Add cards dialog and its form are removed. |
+| Catalog | Edition gallery, smart search, filters, card popup, the + on tiles and the add bar, the Add cards gallery over Collection. The old Add cards dialog and its form are removed. |
 | Public pages | Published Deck and Discover on the kit, inside the public header or the shell. |
 | Missing cards and Owner controls | Sub-tabs, ScrollTable queues, inline review cards, the code step, the new attributes and Reprint Groups queues. |
 | Sign-in and Sign-ins | Sign-in card, provider buttons, email form, message allowlist with final wording, Sign-ins page, loading, unavailable and not-found states, first paint. |
@@ -318,7 +318,7 @@ From the [old Collection page audit](wayfinder/resolutions/audit-old-collection-
 
 - **Styling.** Every workspace style rule becomes utilities or kit components. Behaviour stays as delivered, apart from what this spec changes.
 - **Per-Leaf breakdown.** The inspector's "N copies owned" expands into each Storage Leaf holding the Edition, with its quantity and Location path, from the distribution read the inspector already makes.
-- **Add cards** opens Catalog's gallery in Add mode over Collection:
+- **Add cards** opens Catalog's gallery over Collection, its add bar always shown:
   - from a Location, titled "Add cards to [Location]" and set to it;
   - from All owned or a folder, with a Location picker.
 
@@ -405,7 +405,7 @@ From [Prototype Catalog search in the shell](wayfinder/resolutions/decide-catalo
   - one SearchField. A query that starts with a known set id followed by a number is a set and collector number search; anything else is a name search;
   - a hint names the mode.
 - **Filters** sit in one row under the search box: format and type chips in a scrolling row that fades at its edge, a set picker styled as a chip, and an Owned only chip.
-- **Pinned controls** (#773): the search box and the filter row (with Add mode's bar above them) stay pinned under the app header, or at the top of Add cards' dialog, while the gallery scrolls under them; the hint scrolls with the page. The app header's menus open over them. On a phone in Add mode only the bar stays pinned, and a screen 480 px tall or less at any width (a phone on its side, a short or split-screen desktop window) pins none of them.
+- **Pinned controls** (#773): the search box and the filter row (with the add bar above them while it shows) stay pinned under the app header, or at the top of Add cards' dialog, while the gallery scrolls under them; the hint scrolls with the page. The app header's menus open over them. A phone pins them too, so a collector can search, queue and search again without scrolling back (#775): there the bar keeps to one row, how many cards go to which Location and **Add N cards**, and the queued cards, the Location picker and Clear open from that row. A screen 480 px tall or less at any width (a phone on its side, a short or split-screen desktop window) pins none of them.
 - **Status line:** "N Printings", plus today's "changed, refreshed" and "unavailable until the first import" handling.
 - **CardPopup (Browse):**
   - ‹ N / M › beside ✕, with ← → stepping;
@@ -419,12 +419,12 @@ From [Prototype Catalog search in the shell](wayfinder/resolutions/decide-catalo
   - where your copies are;
   - the Add row: Collection | Location | − N + | **Add N** (Deck Lists are planned in the deck builder, not here);
   - a quiet footer: "Report: this Edition · Printing metadata · a missing Edition". My reports sits at the foot of the page.
-- **Add mode:**
-  - a **Browse / Add to a Location** Segmented in the page header;
-  - Add mode shows one bar, pinned above the search box, with Adding to [Location], the queued cards, Clear and **Add N cards**. On a phone, Clear and Add appear once something is queued;
-  - every tile gets a + that becomes a −/N/+ stepper, and queued tiles are outlined;
+- **Adding cards** (#175; one page with no Browse / Add switch since #775):
+  - for a signed-in collector who can add, every tile has a + that becomes a −/N/+ stepper, and queued tiles are outlined. A signed-out visitor or a read-only viewer sees neither the + nor the bar;
+  - the add bar appears, pinned above the search box, once a card is queued, with Adding to [Location], the queued cards, Clear and **Add N cards**. It goes when the queue is cleared (an Undo toast can put it back) or added, and stays while it reports a failed or settled add. Collection's Add cards shows it always. On a phone the bar is one row (see Pinned controls), with Add once something is queued;
+  - a queue kept through a reload shows its bar again; an older link's `mode` parameter is dropped;
   - Add N cards calls the batch add once, with one Undo toast;
-  - the popup still opens, and its Add row starts on the target Location.
+  - the popup always has its Add row. In Pokémon's Catalog it starts on the bar's Location while the bar shows; Riftbound's single Add stays its footer dialog (parity map).
 - **Phones:** the Add cards gallery fills the screen and the popup is a bottom sheet.
 
 ### Published Deck and Discover
@@ -638,7 +638,7 @@ From [Decide rollout and verification](wayfinder/resolutions/decide-rollout-and-
 1. **Foundations.** Tailwind and the kit. The shell with kept-mounted pages, routing and redirects, and existing pages mounted inside unchanged. On the kit: sign-in, loading, unavailable and not found (sign-in behaviour unchanged).
 2. **Collection on the kit.** The rename and rewrite, the Variant Descriptor, the per-Leaf breakdown, and the old Collection page retired.
 3. **Owner controls and Missing cards,** including the attributes and Reprint Groups queues. These come before stage 4, because Trainer Type must be correctable before the type chips depend on it.
-4. **Catalog with Add mode.**
+4. **Catalog with batch add.**
    - **Data first:**
      - Trainer Type and evolves-from derived and backfilled;
      - stored Format Standing and its rebuilds;
@@ -732,7 +732,7 @@ Each page and the shell get specs against the per-worker stacks. Prior art: `wor
 - **Collection:**
   - the Variant on tiles and in accessible names, with Names on and off;
   - the inspector's Variant row and per-Leaf breakdown;
-  - Add cards opening Catalog in Add mode, adding several cards and undoing them in one step;
+  - Add cards opening Catalog's gallery, adding several cards and undoing them in one step;
   - the Deck banner.
 - **Decks:**
   - add by drag and by tap;
@@ -752,7 +752,7 @@ Each page and the shell get specs against the per-worker stacks. Prior art: `wor
   - filters, including an unknown-standing card kept with "?";
   - popup stepping;
   - Add to Collection;
-  - Add mode queue, Add N cards and Undo;
+  - the add queue, Add N cards and Undo;
   - the status line states.
 - **Published Deck and Discover:**
   - signed out under the public header and signed in inside the shell;

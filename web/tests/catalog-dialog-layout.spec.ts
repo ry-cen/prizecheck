@@ -106,9 +106,6 @@ for (const phone of [false, true]) {
     test("bar Add and Undo each announce once", async ({ page }) => {
       await prepare(page);
       await page
-        .getByRole("radio", { name: "Add to a Location", exact: true })
-        .click();
-      await page
         .getByRole("button", {
           name: "One more Bulbasaur MEG 001 Normal",
           exact: true,
@@ -249,9 +246,6 @@ for (const phone of [false, true]) {
             })
             .toBeLessThanOrEqual(150);
         }
-        await expect(
-          page.getByRole("radiogroup", { name: "Catalog mode" })
-        ).toBeVisible();
         const name =
           artwork === "missing"
             ? "Switch,"

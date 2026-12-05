@@ -28,13 +28,11 @@ export function MetadataReport({
   printingName,
   editions,
   initialEditionId,
-  onSubmitted,
 }: {
   printingId: string;
   printingName: string;
   editions: ReportableEdition[];
   initialEditionId?: string | null;
-  onSubmitted?: () => void;
 }) {
   const [target, setTarget] = useState<"live" | "marketplace">(
     initialEditionId ? "marketplace" : "live"
@@ -96,7 +94,6 @@ export function MetadataReport({
       setNumber("");
       setEvidence("");
       setNote("");
-      onSubmitted?.();
     } catch (error) {
       setMessage(reportError(error));
     } finally {
