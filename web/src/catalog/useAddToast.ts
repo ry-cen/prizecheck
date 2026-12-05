@@ -1,3 +1,4 @@
+import { keyFor } from "../commands/attempt";
 import { undoDismissals, noticeTurn } from "../inventoryUndoNotice";
 import { useCallback, useEffect, useRef } from "react";
 import { applyUndo, listUndo, type UndoEntry } from "../inventoryUndo";
@@ -181,8 +182,7 @@ export function useAddToast({ shown, onUndone }: Options) {
       action: inlineOwned ? undefined : input.action,
       sticky: inlineOwned,
     });
-    const key = keys.current.get(added.undoId) ?? crypto.randomUUID();
-    keys.current.set(added.undoId, key);
+    const key = keyFor(keys.current, added.undoId);
     try {
       const result = await applyUndo(added.undoId, key);
       keys.current.delete(added.undoId);
