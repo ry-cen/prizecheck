@@ -10,6 +10,7 @@ import {
   plural,
   selectedCopies,
   type CollectionPage,
+  type CollectionReader,
   type CollectionSort,
 } from "./collection";
 import { addSpans, toggleTile } from "../../workspace/selectionModel";
@@ -189,7 +190,7 @@ describe("fixture Collection", () => {
       expect(
         (await flush(reader.list(emptyCollectionQuery, signal()))).rows.length
       ).toBeGreaterThan(0);
-      expect(await flush(reader.locations(signal()))).toHaveLength(5);
+      expect((await flush(reader.locations(signal()))).nodes).toHaveLength(5);
       const controller = new AbortController();
       const aborted = expect(
         reader.locations(controller.signal)
@@ -455,6 +456,94 @@ describe("fixture Collection", () => {
       }
     }
   );
+  it("opens no revision channel for the fixture entry, and shows a newer revision from another tab with Reload", async () => {
+    vi.useFakeTimers();
+    const dom = new JSDOM('<div id="root"></div>');
+    Object.defineProperty(dom.window, "matchMedia", {
+      value: () => ({
+        matches: false,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    });
+    const channels: {
+      name: string;
+      onmessage: ((e: unknown) => void) | null;
+    }[] = [];
+    class Channel {
+      onmessage: ((e: unknown) => void) | null = null;
+      constructor(readonly name: string) {
+        channels.push(this);
+      }
+      postMessage() {}
+      close() {}
+    }
+    vi.stubGlobal("window", dom.window);
+    vi.stubGlobal("document", dom.window.document);
+    vi.stubGlobal("BroadcastChannel", Channel);
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const root = createRoot(document.getElementById("root")!);
+    const reload = vi.fn();
+    const render = async (reader: CollectionReader) => {
+      await act(async () =>
+        root.render(
+          createElement(CollectionView, {
+            key: reader.revision ? "shared" : "fixture",
+            reader,
+            active: true,
+            query: emptyCollectionQuery,
+            onQuery: () => {},
+            hrefFor: () => "#",
+            onCatalog: () => {},
+            onReload: reload,
+          })
+        )
+      );
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+    };
+    const text = () => document.body.textContent ?? "";
+    const stale = "Your collection has changed since this view loaded.";
+    try {
+      resetCollectionFixtures();
+      const fixture = collectionFixtureReader("a");
+      await render(fixture);
+      expect(
+        document.querySelectorAll('section[aria-label="Collection results"] li')
+      ).toHaveLength(24);
+      expect(channels).toEqual([]);
+
+      await render({
+        ...fixture,
+        revision: async () => ({ owner_revision: 1 }),
+      });
+      expect(channels.map((c) => c.name)).toEqual([
+        "prizecheck:riftbound:owner-revision:a",
+      ]);
+      expect(text()).not.toContain(stale);
+      // Another game's revision, or the revision the page was read at, changes nothing.
+      await act(async () => {
+        channels[0].onmessage?.({ data: { revision: 9, game: "pokemon" } });
+        channels[0].onmessage?.({ data: { revision: 1, game: "riftbound" } });
+      });
+      expect(text()).not.toContain(stale);
+      await act(async () => {
+        channels[0].onmessage?.({ data: { revision: 2, game: "riftbound" } });
+      });
+      expect(text()).toContain(stale);
+      const button = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent === "Reload"
+      )!;
+      await act(async () => button.click());
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => root.unmount());
+      dom.window.close();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
   it("pauses Collection reads while inactive and keeps values on return", async () => {
     vi.useFakeTimers();
     const dom = new JSDOM('<div id="root"></div>');
@@ -483,6 +572,7 @@ describe("fixture Collection", () => {
             onQuery: noop,
             hrefFor: () => "#",
             onCatalog: noop,
+            onReload: noop,
           })
         )
       );

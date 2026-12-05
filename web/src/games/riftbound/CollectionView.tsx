@@ -35,6 +35,7 @@ import { useTileMarquee } from "./tileMarquee";
 import { Menu } from "../../ui/Menu";
 import { useLift, useToast } from "../../ui/Toast";
 import { CollectionWriteDialog } from "./CollectionWrites";
+import { StaleNotice } from "./StaleNotice";
 import type { CollectionWriter, WriteResult, UndoRecord } from "./collection";
 import { useRead } from "./read";
 import { place } from "./catalog";
@@ -79,6 +80,7 @@ export function CollectionView({
   writer,
   revision = 1,
   onConfirmed,
+  onReload,
   active,
   query,
   onQuery,
@@ -93,6 +95,8 @@ export function CollectionView({
     message: string,
     undo?: UndoRecord
   ) => void;
+  /** Reads every view again, after a change made elsewhere. */
+  onReload: () => void;
   active: boolean;
   query: CollectionQuery;
   onQuery: (q: CollectionQuery, replace?: boolean) => void;
@@ -140,6 +144,7 @@ export function CollectionView({
     ),
     active
   );
+  const nodes = trees.value?.nodes;
   const pageOutOfRange =
     !!listing.value && query.page > Math.max(1, listing.value.pages);
   useEffect(() => {
@@ -206,10 +211,10 @@ export function CollectionView({
     ),
     !!selected
   );
-  const index = useMemo(() => indexLocations(trees.value ?? []), [trees.value]);
+  const index = useMemo(() => indexLocations(nodes ?? []), [nodes]);
   useEffect(() => {
     const pending = pendingLocationFocus.current;
-    if (!pending || !trees.value) return;
+    if (!pending || !nodes) return;
     pendingLocationFocus.current = null;
     if (!active || pending.viewKey !== viewKey) return;
     const target = pending.id
@@ -221,7 +226,7 @@ export function CollectionView({
         );
     if (target?.getClientRects().length) target.focus();
     else heading.current?.focus();
-  }, [trees.value, active, viewKey]);
+  }, [nodes, active, viewKey]);
   useEffect(() => {
     if (active)
       setExpanded(
@@ -229,15 +234,15 @@ export function CollectionView({
       );
   }, [active, index, query.location]);
   useEffect(() => {
-    if (active && trees.value && query.location !== "all") {
-      const current = trees.value.find((n) => n.id === query.location);
+    if (active && nodes && query.location !== "all") {
+      const current = nodes.find((n) => n.id === query.location);
       if (!current || current.kind === "organization") {
         setDrawer(false);
         onQuery({ ...query, location: "all", page: 1 }, true);
         // The view-key effect focuses the heading after the drawer has closed.
       }
     }
-  }, [active, trees.value, query, onQuery]);
+  }, [active, nodes, query, onQuery]);
   const skipHeadingFocus = useRef(false);
   const lastKey = useRef(viewKey);
   useEffect(() => {
@@ -309,7 +314,7 @@ export function CollectionView({
   const nav = (touch = false) =>
     trees.failed ? (
       <Failure retry={trees.retry}>Locations couldn't be loaded.</Failure>
-    ) : !trees.value ? (
+    ) : !nodes ? (
       <p role="status">Loading Locations…</p>
     ) : (
       <div
@@ -467,6 +472,28 @@ export function CollectionView({
               />
             </div>
           </div>
+          {reader.revision && (
+            <StaleNotice
+              owner={reader.owner}
+              readRevision={reader.revision}
+              shown={page && !listing.refreshing ? page.ownerRevision : null}
+              tree={
+                trees.value && !trees.refreshing
+                  ? trees.value.ownerRevision
+                  : null
+              }
+              viewKey={viewKey}
+              onReload={onReload}
+              heading={heading}
+              active={active}
+              busy={action !== null}
+              selection={{
+                byKey: tiles.byKey,
+                selected: selection.selected,
+                clear: selection.clear,
+              }}
+            />
+          )}
           <div className="mt-5 flex min-w-0 items-start gap-7">
             <section
               ref={marqueeArea}
@@ -645,44 +672,36 @@ export function CollectionView({
         <div className="mb-4 flex justify-end">{locationTools}</div>
         {nav(true)}
       </Dialog>
-      {active &&
-        writer &&
-        locationAction?.viewKey === viewKey &&
-        trees.value && (
-          <LocationWriteDialog
-            key={`${reader.owner}:${viewKey}:${locationAction.mode}:${locationAction.id ?? ""}`}
-            action={locationAction}
-            nodes={trees.value}
-            reader={reader}
-            writer={writer}
-            returnFocus={locationOpener}
-            onClose={() => setLocationAction(null)}
-            onConfirmed={(result, message) => {
-              const control = locationOpener.current;
-              pendingLocationFocus.current = {
-                viewKey,
-                id: control?.id || undefined,
-                label: control?.getAttribute("aria-label") ?? undefined,
-              };
-              if ("deletedId" in result)
-                pendingLocationFocus.current =
-                  result.deletedId === query.location
-                    ? null
-                    : { viewKey, label: "Manage locations" };
-              if (
-                "deletedId" in result &&
+      {active && writer && locationAction?.viewKey === viewKey && nodes && (
+        <LocationWriteDialog
+          key={`${reader.owner}:${viewKey}:${locationAction.mode}:${locationAction.id ?? ""}`}
+          action={locationAction}
+          nodes={nodes}
+          reader={reader}
+          writer={writer}
+          returnFocus={locationOpener}
+          onClose={() => setLocationAction(null)}
+          onConfirmed={(result, message) => {
+            const control = locationOpener.current;
+            pendingLocationFocus.current = {
+              viewKey,
+              id: control?.id || undefined,
+              label: control?.getAttribute("aria-label") ?? undefined,
+            };
+            if ("deletedId" in result)
+              pendingLocationFocus.current =
                 result.deletedId === query.location
-              ) {
-                setDrawer(false);
-                onQuery({ ...query, location: "all", page: 1 }, true);
-                locationOpener.current = phone
-                  ? opener.current
-                  : heading.current;
-              }
-              onConfirmed?.(result, message);
-            }}
-          />
-        )}
+                  ? null
+                  : { viewKey, label: "Manage locations" };
+            if ("deletedId" in result && result.deletedId === query.location) {
+              setDrawer(false);
+              onQuery({ ...query, location: "all", page: 1 }, true);
+              locationOpener.current = phone ? opener.current : heading.current;
+            }
+            onConfirmed?.(result, message);
+          }}
+        />
+      )}
       <Dialog
         open={!!selected && phone && !action && detailsOpen}
         title={selected?.edition.name ?? "Card details"}

@@ -126,15 +126,18 @@ describe("connected Deck reads", () => {
       "/api/riftbound/decks",
       "/api/riftbound/decks?cursor=c1",
     ]);
-    expect(decks).toEqual([
-      { id: DECK, name: "Morning deck", version: 1, cardCount: 12 },
-      {
-        id: KNIGHT,
-        name: "Night deck",
-        version: 1,
-        cardCount: 9007199254740991,
-      },
-    ]);
+    expect(decks).toEqual({
+      decks: [
+        { id: DECK, name: "Morning deck", version: 1, cardCount: 12 },
+        {
+          id: KNIGHT,
+          name: "Night deck",
+          version: 1,
+          cardCount: 9007199254740991,
+        },
+      ],
+      ownerRevision: 4,
+    });
   });
 
   it("reads the Decks index again from its first page when copies move between pages", async () => {
@@ -165,9 +168,11 @@ describe("connected Deck reads", () => {
       "/api/riftbound/decks?cursor=c1",
       "/api/riftbound/decks",
     ]);
-    expect(decks).toEqual([
-      { id: DECK, name: "Morning deck", version: 1, cardCount: 11 },
-    ]);
+    // The index says the revision of the read that finished, so a stale banner compares against it.
+    expect(decks).toEqual({
+      decks: [{ id: DECK, name: "Morning deck", version: 1, cardCount: 11 }],
+      ownerRevision: 5,
+    });
   });
 
   it("stops reading the Decks index after three reads that each meet a change", async () => {
@@ -210,6 +215,7 @@ describe("connected Deck reads", () => {
     expect(calls.map((c) => c.path)).toEqual([`/api/riftbound/decks/${DECK}`]);
     expect(deck?.location).toEqual(location);
     expect(deck?.listRevision).toBe(5);
+    expect(deck?.ownerRevision).toBe(7);
     expect(
       deck?.lines.map((l) => [
         l.edition.name,
@@ -561,6 +567,7 @@ describe("connected Want List, Pick List and Gather", () => {
     expect(calls.map((c) => c.path)).toEqual([
       `/api/riftbound/want-list?deck=${DECK}`,
     ]);
+    expect(list?.ownerRevision).toBe(4);
     expect(list?.sections[0].lines[0]).toEqual({
       editionId: DRAGON,
       name: "Synthetic Dragon",

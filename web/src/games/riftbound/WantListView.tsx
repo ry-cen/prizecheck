@@ -54,6 +54,7 @@ export function WantListView({
   wants,
   scope,
   revision,
+  onRead,
   onScope,
   onOpenDeck,
   deckHref,
@@ -63,6 +64,8 @@ export function WantListView({
   scope: string | null;
   /** The owner's inventory revision: a change reads the Want List again. */
   revision: number;
+  /** The owner revision of the Want List answer shown, or null while it is read again or gone. */
+  onRead: (ownerRevision: number | null) => void;
   onScope: (deckId: string | null) => void;
   onOpenDeck: (deckId: string) => void;
   deckHref: (deckId: string) => string;
@@ -82,7 +85,10 @@ export function WantListView({
     wants.wantList(scope, controller.signal).then(
       (list) => {
         if (controller.signal.aborted) return;
-        if (list) return setLoad({ kind: "ready", list });
+        if (list) {
+          onRead(list.ownerRevision);
+          return setLoad({ kind: "ready", list });
+        }
         // A Deck that isn't there any more (or an address that names none) shows All Decks, and says so.
         setNotice("That Deck wasn't found. Showing All Decks.");
         onScope(null);
@@ -91,7 +97,10 @@ export function WantListView({
         if (!controller.signal.aborted) setLoad({ kind: "failed" });
       }
     );
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      onRead(null);
+    };
   }, [wants, scope, revision, attempt]);
   const choose = (deckId: string | null) => {
     setNotice("");

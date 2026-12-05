@@ -66,7 +66,7 @@ export function useCatalogAdd({
   const tree = useRead(
     JSON.stringify(["riftbound", "add-locations", collection?.owner ?? ""]),
     useCallback(
-      (signal) => collection?.locations(signal) ?? Promise.resolve([]),
+      async (signal) => (await collection?.locations(signal))?.nodes ?? [],
       [collection]
     ),
     adding
