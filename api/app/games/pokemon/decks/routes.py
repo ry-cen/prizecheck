@@ -46,7 +46,7 @@ def create_deck(command: CreateDeck, user_id: str = Depends(verified_user)):
 
 @router.patch('/{deck_id}', response_model=LocationCommandResult)
 def edit_deck(deck_id: UUID, command: EditDeck, user_id: str = Depends(verified_user)):
-    return apply_edit(deck_id, command, user_id, deck=True, connect=connect)
+    return apply_edit(deck_id, command, user_id, deck=True, connect=connect, root_unsorted=POKEMON.root_unsorted)
 
 
 @router.get('', response_model=DeckIndex)

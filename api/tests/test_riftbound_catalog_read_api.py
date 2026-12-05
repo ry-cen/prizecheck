@@ -349,7 +349,10 @@ def test_the_entry_serves_only_health_and_the_riftbound_routes(rb, entry, monkey
     paths = sorted({row[1] for row in route_table(entry.app) if row[1].startswith('/api/')})
     assert paths == ['/api/catalog/editions', '/api/catalog/editions/{edition_id}', '/api/catalog/sets',
                      '/api/collection/editions/{edition_id}', '/api/collection/holdings', '/api/collection/revision',
-                     '/api/collection/sets', '/api/health', '/api/location-tree']
+                     '/api/collection/sets', '/api/health', '/api/holdings/batch', '/api/location-tree',
+                     '/api/location-tree/{location_id}', '/api/moves/manifests', '/api/moves/manifests/{manifest_id}',
+                     '/api/moves/manifests/{manifest_id}/commit', '/api/moves/manifests/{manifest_id}/items',
+                     '/api/moves/manifests/{manifest_id}/remove', '/api/moves/undo', '/api/moves/undo/{undo_id}']
     assert rb.http.get('/api/health').json() == {'status': 'ok'}
     assert rb.http.get('/api/decks').status_code == 404
     assert rb.get('/api/catalog/sets').status_code == 200  # with no DATABASE_URL at all
