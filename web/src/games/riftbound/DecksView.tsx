@@ -1,9 +1,17 @@
 import { Segmented, segmentId } from "../../ui/Segmented";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Minus, Plus } from "lucide-react";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { TextField } from "../../ui/TextField";
 import { Dialog } from "../../ui/Dialog";
+import { useToast, type ToastInput } from "../../ui/Toast";
 import { ROOT, ART } from "../../ui/CopyTile";
 import { type CatalogReader, type Edition, emptyQuery } from "./catalog";
 import type { CollectionReader } from "./collection";
@@ -11,10 +19,11 @@ import {
   DeckError,
   deckKey,
   type DeckDetail,
+  type DeckLine,
   type DeckReader,
   type DeckWriter,
 } from "./decks";
-import { DeckEdits } from "./deckEdits";
+import { DeckEdits, type DeckListFeedback } from "./deckEdits";
 import { useRead } from "./read";
 function Art({ edition }: { edition: Edition }) {
   return (
@@ -301,6 +310,11 @@ function Editor({
     (n, l) => n + edits.quantity(l.edition.id),
     0
   );
+  const focusUndo = useDeckListToast(edits);
+  // A step that takes its line off the list moves focus to the toast's Undo, which brings it back.
+  const stepped = useFocusWhenPressedLeaves(() => {
+    if (!focusUndo()) heading.current?.focus();
+  }, !edits.busy);
   return (
     <>
       <div className="my-4 flex flex-wrap items-center justify-between gap-3">
@@ -344,9 +358,14 @@ function Editor({
           )}
         </div>
       )}
-      {edits.busy && !edits.error && !line && (
-        <p role="status">Saving changes…</p>
-      )}
+      {/* Its height is kept while empty, so the lines below stay under the pointer for the next click. */}
+      <div className="mb-2 flex min-h-control items-center">
+        {edits.savingEdits && !edits.error && !line && (
+          <p role="status" className="m-0">
+            Saving changes…
+          </p>
+        )}
+      </div>
       {tab === "library" ? (
         <section
           role="tabpanel"
@@ -430,7 +449,7 @@ function Editor({
           ) : (
             <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))] gap-3 p-0">
               {detail.lines.map((l) => (
-                <li key={l.edition.id}>
+                <li key={l.edition.id} className="group/line relative">
                   <button
                     aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
                     className={`${ROOT} w-full cursor-pointer text-left text-text`}
@@ -454,6 +473,13 @@ function Editor({
                       </span>
                     </span>
                   </button>
+                  <LineSteps
+                    line={l}
+                    onStep={(delta, control) => {
+                      stepped.current = control;
+                      edits.adjust(l.edition.id, delta);
+                    }}
+                  />
                 </li>
               ))}
             </ul>
@@ -484,7 +510,6 @@ function Editor({
               )}
             </div>
           )}
-          {edits.busy && !edits.error && <p role="status">Saving changes…</p>}
           <strong>{edits.quantity(line.edition.id)} on the Deck List</strong>
           <p>{line.inDeck} in this Deck</p>
           <p>{line.elsewhere} owned elsewhere</p>
@@ -517,6 +542,15 @@ function Editor({
             >
               +1
             </Button>
+          </div>
+          {/* After the −1/+1 and with its height kept, so its words and Undo never move them. */}
+          <div className="flex min-h-control flex-wrap items-center gap-2 phone:min-h-control-phone">
+            {edits.savingEdits && !edits.error && (
+              <p role="status" className="m-0">
+                Saving changes…
+              </p>
+            )}
+            <FeedbackLine edits={edits} />
           </div>
         </Dialog>
       )}
@@ -565,6 +599,127 @@ function Editor({
             );
           }}
         />
+      )}
+    </>
+  );
+}
+/** Calls `refocus` once the control last pressed (set `.current` to it) has left the page with the focus. Forgets
+ * the control once `settled` while it is still there, so a later removal never moves focus. */
+function useFocusWhenPressedLeaves(refocus: () => void, settled: boolean) {
+  const pressed = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const control = pressed.current;
+    if (!control) return;
+    if (control.isConnected) {
+      if (settled) pressed.current = null;
+      return;
+    }
+    pressed.current = null;
+    if (document.activeElement === document.body) refocus();
+  });
+  return pressed;
+}
+/** Says each Deck List outcome on the toast host with its Undo, as Pokémon's Deck builder does, so a newer toast
+ * replaces the older one. Returns a function that focuses the toast's Undo (false when it isn't on screen). */
+function useDeckListToast(edits: DeckEdits) {
+  const kit = useToast();
+  const shown = useRef<{ id: number; input: ToastInput } | null>(null);
+  useEffect(() => {
+    edits.onSay = (feedback: DeckListFeedback | null) => {
+      if (!feedback) {
+        if (shown.current) kit.dismiss(shown.current.id);
+        shown.current = null;
+        return;
+      }
+      const input: ToastInput = {
+        message: feedback.message,
+        // An open copy sheet says it beside its −1/+1, and the toast host is inert behind the modal: the toast stays up
+        // without announcing.
+        announce: !document.querySelector("dialog[open] [data-edit-feedback]"),
+        sticky: feedback.sticky,
+        action: feedback.undo
+          ? { label: "Undo", keepOpen: true, onAction: () => edits.undo() }
+          : undefined,
+      };
+      shown.current = { id: kit.show(input), input };
+    };
+    return () => {
+      edits.onSay = undefined;
+      if (shown.current) kit.dismiss(shown.current.id);
+      shown.current = null;
+    };
+  }, [edits, kit]);
+  const busy = edits.undoBusy;
+  useEffect(() => {
+    const action = shown.current?.input.action;
+    if (shown.current && action)
+      kit.update(shown.current.id, {
+        ...shown.current.input,
+        action: { ...action, busy },
+      });
+  }, [busy, kit]);
+  return () => (shown.current ? kit.focus(shown.current.id) : false);
+}
+function LineSteps({
+  line,
+  onStep,
+}: {
+  line: DeckLine;
+  onStep: (delta: number, control: HTMLElement) => void;
+}) {
+  return (
+    <span className="pointer-events-none absolute left-1 top-1 z-1 flex gap-1 rounded-control bg-surface-raised p-1 opacity-0 group-hover/line:pointer-events-auto group-hover/line:opacity-100 group-focus-within/line:pointer-events-auto group-focus-within/line:opacity-100 phone:hidden [@media(hover:none)]:hidden">
+      {([-1, 1] as const).map((delta) => (
+        <button
+          key={delta}
+          type="button"
+          aria-label={`${delta < 0 ? "Remove" : "Add"} one ${line.edition.name} ${line.edition.finish}`}
+          className="m-0 inline-flex size-quick cursor-pointer items-center justify-center rounded-control border border-border-strong bg-surface-raised p-0 text-text hover:border-control-outline hover:bg-surface-selected"
+          onClick={(event) => onStep(delta, event.currentTarget)}
+        >
+          <Icon icon={delta < 0 ? Minus : Plus} />
+        </button>
+      ))}
+    </span>
+  );
+}
+/** The last outcome's words and its Undo inside the open copy sheet, where the toast host is inert behind the modal:
+ * the sheet repeats the toast, as Pokémon's EditFeedbackLine does. Only outcomes since the sheet opened show. */
+function FeedbackLine({ edits }: { edits: DeckEdits }) {
+  const [since] = useState(() => edits.feedback?.id ?? 0);
+  const feedback = edits.feedback;
+  const shown =
+    !edits.error && !edits.savingEdits && feedback && feedback.id > since
+      ? feedback
+      : null;
+  const words = useRef<HTMLParagraphElement>(null);
+  const pressed = useFocusWhenPressedLeaves(
+    () => shown && words.current?.focus(),
+    !edits.undoBusy
+  );
+  return (
+    <>
+      {/* React leaves identical text untouched, so a screen reader would not repeat it: the keyed span remounts. */}
+      <p
+        ref={words}
+        tabIndex={-1}
+        aria-live="polite"
+        data-edit-feedback
+        className="m-0"
+      >
+        {shown && <span key={shown.id}>{shown.message}</span>}
+      </p>
+      {shown?.undo && (
+        <Button
+          variant="quiet"
+          aria-disabled={edits.undoBusy || undefined}
+          onClick={(event) => {
+            pressed.current = event.currentTarget;
+            edits.undo();
+          }}
+        >
+          Undo
+        </Button>
       )}
     </>
   );
