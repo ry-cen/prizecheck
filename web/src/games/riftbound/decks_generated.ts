@@ -25,6 +25,16 @@ export type CompetingDeck = { deck_id: string; name: string; in_deck: string; el
 export type CompetitionWarning = { edition_id: string; spare: string; counted_elsewhere: string; decks: CompetingDeck[] };
 export type PickList = { deck_id: string; deck_list_revision: number; owner_revision: number; rows: PickRow[]; put_away: PutAwayHolding[]; competition: CompetitionWarning[] };
 export type PickConfirmResult = { edition_count: number; copy_count: string; owner_revision: number; source_count: number; undo_id: string };
+export type DecklistCard = { printing_id: string; name: string; set_code: string; set_name: string; collector_number: string };
+export type DecklistEdition = { edition_id: string; descriptor: Record<string, unknown> };
+export type DecklistLine = { line: number; text: string; section: string | null; quantity: string; name: string; set_code: string | null; number: string | null; status: 'matched' | 'by_name' | 'picked' | 'ambiguous' | 'not_found' | 'dropped'; card: DecklistCard | null; candidates: DecklistCard[]; editions: DecklistEdition[]; edition_id: string | null };
+export type DecklistIgnoredLine = { line: number; text: string };
+export type DecklistEntry = { edition_id: string; quantity: string };
+export type DecklistTotals = { card_lines: number; cards: string; ignored: number; to_resolve: number };
+export type DecklistReplace = { deck_id: string; name: string; deck_list_revision: number; current: DecklistEntry[]; changes: DecklistEntry[] };
+export type DecklistReview = { lines: DecklistLine[]; ignored: DecklistIgnoredLine[]; deck_list: DecklistEntry[]; totals: DecklistTotals; catalog_revision: number; replace: DecklistReplace | null };
+export type DecklistImportResult = { location: TreeNode; owner_revision: number; deck_list: DeckListView; ownership: LineOwnership[] };
+export type DecklistExport = { text: string; total_copies: string; deck_list_revision: number };
 export type CreateDeck = { name: string; idempotency_key: string };
 export type EditDeck = { name?: string | null; parent_id?: string | null; parent_version?: number | null; conversion?: string | null; version: number; idempotency_key: string };
 export type DeckListChange = { edition_id: string; quantity: string };
@@ -32,6 +42,9 @@ export type ChangeDeckList = { revision: number; idempotency_key: string; change
 export type DeleteDeck = { name: string; version: number; idempotency_key: string };
 export type PickItem = { source_id: string; edition_id: string; quantity: string; expected_version: number };
 export type ConfirmPicks = { items: PickItem[]; deck_list_revision: number; idempotency_key: string };
+export type DecklistFix = { line: number; drop?: boolean; printing_id?: string | null; edition_id?: string | null };
+export type ReviewDecklist = { text: string; fixes?: DecklistFix[]; deck_id?: string | null };
+export type ImportDecklist = { name: string; lines: DecklistEntry[]; idempotency_key: string };
 
 /** A failed Riftbound Deck request. ``status`` is the HTTP status (401/403 denied, 404 unknown Deck, 409 a refused
  * change such as a stale Deck List revision or Deck version, or a cursor from before a change, 400 invalid cursor, 422
@@ -99,4 +112,20 @@ export function getRiftboundPickList(deckId: string, signal?: AbortSignal): Prom
  * revision and Holding versions the collector saw; a retry with the same key answers the same result. */
 export function gatherRiftboundPicks(deckId: string, body: ConfirmPicks, signal?: AbortSignal): Promise<PickConfirmResult> {
   return deckRequest<PickConfirmResult>(`/decks/${at(deckId)}/pick-list/confirm`, { method: 'POST', body, signal });
+}
+
+/** Reads a pasted list and says what each line becomes, with the collector's fixes so far; with ``deck_id``, as that
+ * Deck's new Deck List. Read-only: post it again after every fix. */
+export function reviewRiftboundDecklist(body: ReviewDecklist, signal?: AbortSignal): Promise<DecklistReview> {
+  return deckRequest<DecklistReview>('/decks/import/review', { method: 'POST', body, signal });
+}
+
+/** Creates a Deck with its Deck List lines in one step; a retry with the same key answers the same result. */
+export function importRiftboundDecklist(body: ImportDecklist, signal?: AbortSignal): Promise<DecklistImportResult> {
+  return deckRequest<DecklistImportResult>('/decks/import', { method: 'POST', body, signal });
+}
+
+/** The Deck List as text, one line per card with its exact quantity. */
+export function exportRiftboundDecklist(deckId: string, signal?: AbortSignal): Promise<DecklistExport> {
+  return deckRequest<DecklistExport>(`/decks/${at(deckId)}/text-export`, { signal });
 }

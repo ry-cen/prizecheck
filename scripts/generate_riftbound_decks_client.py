@@ -1,9 +1,9 @@
 """Generate the Riftbound Decks client (#663, WP-E1 in #683) from the Riftbound API's OpenAPI schema: create, rename or
 move, the index, the detail, the batch Deck List change and delete to Unsorted, and (M6 in #683) the Want List, a Deck's
-Pick List and its confirmation (Gather).
+Pick List and its confirmation (Gather), and Decklist Import and the Deck List's text export.
 
-A Riftbound Deck has no Format, cover, cost, publication or export, so the client has no such call; it covers exactly the
-Deck and Want List routes the Riftbound API serves, and rendering fails when one is added or gone. The ownership and
+A Riftbound Deck has no Format, cover, cost, publication or marketplace export, so the client has no such call; it covers
+exactly the Deck and Want List routes the Riftbound API serves, and rendering fails when one is added or gone. The ownership and
 Want List lines also carry the copies lent to Friends and the Borrowed Copies, which Riftbound, with no Loans, always
 reads as 0, so their types leave those fields out.
 """
@@ -14,13 +14,17 @@ TARGET = "web/src/games/riftbound/decks_generated.ts"
 ANSWERS = ("DeckIndexRow", "DeckIndexPage", "DeckListLineView", "DeckListView", "ElsewhereLocation", "LineOwnership",
            "DeckView", "DeckListChangeResult", "DeleteDeckResult", "WantListDeck", "CountedFromDeck", "WantListLine",
            "WantListSection", "CombinedDeckNeed", "CombinedRow", "WantList", "PickWarning", "PickSource", "PickRow",
-           "PutAwayHolding", "CompetingDeck", "CompetitionWarning", "PickList", "PickConfirmResult")
+           "PutAwayHolding", "CompetingDeck", "CompetitionWarning", "PickList", "PickConfirmResult", "DecklistCard",
+           "DecklistEdition", "DecklistLine", "DecklistIgnoredLine", "DecklistEntry", "DecklistTotals", "DecklistReplace",
+           "DecklistReview", "DecklistImportResult", "DecklistExport")
 # Fields with a default may be left out of a request.
-REQUESTS = ("CreateDeck", "EditDeck", "DeckListChange", "ChangeDeckList", "DeleteDeck", "PickItem", "ConfirmPicks")
+REQUESTS = ("CreateDeck", "EditDeck", "DeckListChange", "ChangeDeckList", "DeleteDeck", "PickItem", "ConfirmPicks",
+            "DecklistFix", "ReviewDecklist", "ImportDecklist")
 SOCIAL = {"LineOwnership": {"lent"}, "WantListLine": {"lent", "borrowed"}}
 ROUTES = {"/api/decks": {"get", "post"}, "/api/decks/{deck_id}": {"get", "patch", "delete"},
           "/api/decks/{deck_id}/deck-list/changes": {"post"}, "/api/decks/{deck_id}/pick-list": {"get"},
-          "/api/decks/{deck_id}/pick-list/confirm": {"post"}, "/api/want-list": {"get"}}
+          "/api/decks/{deck_id}/pick-list/confirm": {"post"}, "/api/want-list": {"get"},
+          "/api/decks/import/review": {"post"}, "/api/decks/import": {"post"}, "/api/decks/{deck_id}/text-export": {"get"}}
 STYLE = gen.TypeStyle(optional_marks=False)
 CLASS_DOC = """/** A failed Riftbound Deck request. ``status`` is the HTTP status (401/403 denied, 404 unknown Deck, 409 a refused
  * change such as a stale Deck List revision or Deck version, or a cursor from before a change, 400 invalid cursor, 422
@@ -88,6 +92,22 @@ export function getRiftboundPickList(deckId: string, signal?: AbortSignal): Prom
  * revision and Holding versions the collector saw; a retry with the same key answers the same result. */
 export function gatherRiftboundPicks(deckId: string, body: ConfirmPicks, signal?: AbortSignal): Promise<PickConfirmResult> {
   return deckRequest<PickConfirmResult>(`/decks/${at(deckId)}/pick-list/confirm`, { method: 'POST', body, signal });
+}
+
+/** Reads a pasted list and says what each line becomes, with the collector's fixes so far; with ``deck_id``, as that
+ * Deck's new Deck List. Read-only: post it again after every fix. */
+export function reviewRiftboundDecklist(body: ReviewDecklist, signal?: AbortSignal): Promise<DecklistReview> {
+  return deckRequest<DecklistReview>('/decks/import/review', { method: 'POST', body, signal });
+}
+
+/** Creates a Deck with its Deck List lines in one step; a retry with the same key answers the same result. */
+export function importRiftboundDecklist(body: ImportDecklist, signal?: AbortSignal): Promise<DecklistImportResult> {
+  return deckRequest<DecklistImportResult>('/decks/import', { method: 'POST', body, signal });
+}
+
+/** The Deck List as text, one line per card with its exact quantity. */
+export function exportRiftboundDecklist(deckId: string, signal?: AbortSignal): Promise<DecklistExport> {
+  return deckRequest<DecklistExport>(`/decks/${at(deckId)}/text-export`, { signal });
 }
 """
 

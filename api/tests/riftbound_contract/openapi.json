@@ -1654,6 +1654,432 @@
     "title": "DeckView",
     "type": "object"
    },
+   "DecklistCard": {
+    "properties": {
+     "collector_number": {
+      "title": "Collector Number",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "printing_id": {
+      "format": "uuid",
+      "title": "Printing Id",
+      "type": "string"
+     },
+     "set_code": {
+      "title": "Set Code",
+      "type": "string"
+     },
+     "set_name": {
+      "title": "Set Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "printing_id",
+     "name",
+     "set_code",
+     "set_name",
+     "collector_number"
+    ],
+    "title": "DecklistCard",
+    "type": "object"
+   },
+   "DecklistEdition": {
+    "description": "One active Edition of the line's card, in catalog order, for the Edition chooser.",
+    "properties": {
+     "descriptor": {
+      "additionalProperties": true,
+      "title": "Descriptor",
+      "type": "object"
+     },
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "descriptor"
+    ],
+    "title": "DecklistEdition",
+    "type": "object"
+   },
+   "DecklistEntry": {
+    "properties": {
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "quantity"
+    ],
+    "title": "DecklistEntry",
+    "type": "object"
+   },
+   "DecklistExport": {
+    "properties": {
+     "deck_list_revision": {
+      "title": "Deck List Revision",
+      "type": "integer"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "total_copies": {
+      "title": "Total Copies",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "total_copies",
+     "deck_list_revision"
+    ],
+    "title": "DecklistExport",
+    "type": "object"
+   },
+   "DecklistFix": {
+    "description": "One collector choice for one card line: exactly one of ``drop``, ``printing_id`` and ``edition_id``.",
+    "properties": {
+     "drop": {
+      "default": false,
+      "title": "Drop",
+      "type": "boolean"
+     },
+     "edition_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Edition Id"
+     },
+     "line": {
+      "minimum": 1.0,
+      "title": "Line",
+      "type": "integer"
+     },
+     "printing_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Printing Id"
+     }
+    },
+    "required": [
+     "line"
+    ],
+    "title": "DecklistFix",
+    "type": "object"
+   },
+   "DecklistIgnoredLine": {
+    "properties": {
+     "line": {
+      "title": "Line",
+      "type": "integer"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "line",
+     "text"
+    ],
+    "title": "DecklistIgnoredLine",
+    "type": "object"
+   },
+   "DecklistImportResult": {
+    "description": "The new Deck's Location node and inventory revision (as Create Deck answers) with its Deck List and ownership.",
+    "properties": {
+     "deck_list": {
+      "$ref": "#/components/schemas/DeckListView"
+     },
+     "location": {
+      "$ref": "#/components/schemas/TreeNode"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     },
+     "ownership": {
+      "items": {
+       "$ref": "#/components/schemas/LineOwnership"
+      },
+      "title": "Ownership",
+      "type": "array"
+     }
+    },
+    "required": [
+     "location",
+     "owner_revision",
+     "deck_list",
+     "ownership"
+    ],
+    "title": "DecklistImportResult",
+    "type": "object"
+   },
+   "DecklistLine": {
+    "properties": {
+     "candidates": {
+      "items": {
+       "$ref": "#/components/schemas/DecklistCard"
+      },
+      "title": "Candidates",
+      "type": "array"
+     },
+     "card": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DecklistCard"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "edition_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Edition Id"
+     },
+     "editions": {
+      "items": {
+       "$ref": "#/components/schemas/DecklistEdition"
+      },
+      "title": "Editions",
+      "type": "array"
+     },
+     "line": {
+      "title": "Line",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Number"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     },
+     "section": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Section"
+     },
+     "set_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Set Code"
+     },
+     "status": {
+      "enum": [
+       "matched",
+       "by_name",
+       "picked",
+       "ambiguous",
+       "not_found",
+       "dropped"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "line",
+     "text",
+     "section",
+     "quantity",
+     "name",
+     "set_code",
+     "number",
+     "status",
+     "card",
+     "candidates",
+     "editions",
+     "edition_id"
+    ],
+    "title": "DecklistLine",
+    "type": "object"
+   },
+   "DecklistReplace": {
+    "description": "What saving a Replace sends, read in the review's snapshot.",
+    "properties": {
+     "changes": {
+      "items": {
+       "$ref": "#/components/schemas/DecklistEntry"
+      },
+      "title": "Changes",
+      "type": "array"
+     },
+     "current": {
+      "items": {
+       "$ref": "#/components/schemas/DecklistEntry"
+      },
+      "title": "Current",
+      "type": "array"
+     },
+     "deck_id": {
+      "format": "uuid",
+      "title": "Deck Id",
+      "type": "string"
+     },
+     "deck_list_revision": {
+      "title": "Deck List Revision",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "deck_id",
+     "name",
+     "deck_list_revision",
+     "current",
+     "changes"
+    ],
+    "title": "DecklistReplace",
+    "type": "object"
+   },
+   "DecklistReview": {
+    "properties": {
+     "catalog_revision": {
+      "title": "Catalog Revision",
+      "type": "integer"
+     },
+     "deck_list": {
+      "items": {
+       "$ref": "#/components/schemas/DecklistEntry"
+      },
+      "title": "Deck List",
+      "type": "array"
+     },
+     "ignored": {
+      "items": {
+       "$ref": "#/components/schemas/DecklistIgnoredLine"
+      },
+      "title": "Ignored",
+      "type": "array"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/DecklistLine"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "replace": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DecklistReplace"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "totals": {
+      "$ref": "#/components/schemas/DecklistTotals"
+     }
+    },
+    "required": [
+     "lines",
+     "ignored",
+     "deck_list",
+     "totals",
+     "catalog_revision"
+    ],
+    "title": "DecklistReview",
+    "type": "object"
+   },
+   "DecklistTotals": {
+    "properties": {
+     "card_lines": {
+      "title": "Card Lines",
+      "type": "integer"
+     },
+     "cards": {
+      "title": "Cards",
+      "type": "string"
+     },
+     "ignored": {
+      "title": "Ignored",
+      "type": "integer"
+     },
+     "to_resolve": {
+      "title": "To Resolve",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "card_lines",
+     "cards",
+     "ignored",
+     "to_resolve"
+    ],
+    "title": "DecklistTotals",
+    "type": "object"
+   },
    "DeleteDeck": {
     "properties": {
      "idempotency_key": {
@@ -2051,6 +2477,34 @@
      "location_name"
     ],
     "title": "HoldingView",
+    "type": "object"
+   },
+   "ImportDecklist": {
+    "properties": {
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/DecklistEntry"
+      },
+      "maxItems": 200,
+      "title": "Lines",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "lines",
+     "idempotency_key"
+    ],
+    "title": "ImportDecklist",
     "type": "object"
    },
    "LineOwnership": {
@@ -2497,6 +2951,39 @@
      "version"
     ],
     "title": "PutAwayHolding",
+    "type": "object"
+   },
+   "ReviewDecklist": {
+    "properties": {
+     "deck_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deck Id"
+     },
+     "fixes": {
+      "items": {
+       "$ref": "#/components/schemas/DecklistFix"
+      },
+      "maxItems": 200,
+      "title": "Fixes",
+      "type": "array"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "ReviewDecklist",
     "type": "object"
    },
    "SaveCollectionImport": {
@@ -4600,6 +5087,189 @@
     ]
    }
   },
+  "/api/decks/import": {
+   "post": {
+    "description": "Create a Deck with its Deck List lines in one transaction (no moment exists in which the Deck is empty). The name\nis checked as Create Deck checks it; every Edition must be active, of a Printing that isn't withdrawn (422\nEDITION_UNAVAILABLE), and appear once (422 DUPLICATE_EDITION). An empty list creates an empty Deck. The response is\nCreate Deck's with the Deck List and its ownership, stored once for replay; the inventory revision advances once.",
+    "operationId": "import_decklist_api_decks_import_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportDecklist"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DecklistImportResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Import Decklist",
+    "tags": [
+     "decks"
+    ]
+   }
+  },
+  "/api/decks/import/review": {
+   "post": {
+    "operationId": "review_decklist_api_decks_import_review_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReviewDecklist"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DecklistReview"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Review Decklist",
+    "tags": [
+     "decks"
+    ]
+   }
+  },
   "/api/decks/{deck_id}": {
    "delete": {
     "operationId": "delete_deck_api_decks__deck_id__delete",
@@ -5178,6 +5848,98 @@
      }
     },
     "summary": "Confirm Picks",
+    "tags": [
+     "decks"
+    ]
+   }
+  },
+  "/api/decks/{deck_id}/text-export": {
+   "get": {
+    "description": "The whole Deck List as text, one line per card summing its Editions, by name, set and number. Holdings and\nownership play no part.",
+    "operationId": "export_decklist_api_decks__deck_id__text_export_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "deck_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Deck Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DecklistExport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Export Decklist",
     "tags": [
      "decks"
     ]

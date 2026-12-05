@@ -26,6 +26,8 @@ import {
   type GatherResult,
 } from "./decks";
 import { DeckEdits, type DeckListFeedback } from "./deckEdits";
+import type { DeckLists } from "./decklist";
+import { DecklistExportDialog, DecklistImportDialog } from "./DecklistDialogs";
 import { GatherDialog } from "./GatherDialog";
 import { copiesText, locationsText } from "./gather";
 import { useRead } from "./read";
@@ -65,6 +67,7 @@ export function DecksView({
   onWantList,
   deckHref,
   gathered,
+  decklists,
 }: {
   reader: DeckReader;
   writer: DeckWriter;
@@ -83,14 +86,18 @@ export function DecksView({
   deckHref: (id: string) => string;
   /** A Gather was confirmed: say what moved, with its inventory Undo. */
   gathered: (result: GatherResult, message: string) => void;
+  /** Import a list, Replace list… and Export, when the entry offers them. */
+  decklists?: DeckLists;
 }) {
   const [epoch, bump] = useState(0);
   // A refused Gather reads the Deck again, keeping the Deck on screen while it does.
   const [stamp, restamp] = useState(0);
   const onWantPage = !id && !!wants && want !== undefined;
   const [create, setCreate] = useState(false);
+  const [importing, setImporting] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const newDeck = useRef<HTMLButtonElement>(null);
+  const importList = useRef<HTMLButtonElement>(null);
   const listing = useRead(
     deckKey(reader.owner) + epoch,
     useCallback((s) => reader.decks(s), [reader, epoch, inventoryRevision]),
@@ -150,6 +157,7 @@ export function DecksView({
               wants={wants}
               onWantList={() => onWantList(id)}
               gathered={gathered}
+              decklists={decklists}
               onStale={() => restamp((n) => n + 1)}
               onChanged={(revision) => {
                 confirmed(revision);
@@ -215,14 +223,21 @@ export function DecksView({
             >
               <div className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                 <h2 className="m-0 text-heading font-semibold">Your Decks</h2>
-                <Button
-                  ref={newDeck}
-                  variant="primary"
-                  icon={Plus}
-                  onClick={() => setCreate(true)}
-                >
-                  New Deck
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {decklists && (
+                    <Button ref={importList} onClick={() => setImporting(true)}>
+                      Import a list
+                    </Button>
+                  )}
+                  <Button
+                    ref={newDeck}
+                    variant="primary"
+                    icon={Plus}
+                    onClick={() => setCreate(true)}
+                  >
+                    New Deck
+                  </Button>
+                </div>
               </div>
               {listing.failed ? (
                 <Failure retry={listing.retry} />
@@ -282,6 +297,21 @@ export function DecksView({
                   bump((n) => n + 1);
                 }}
               />
+              {decklists && (
+                <DecklistImportDialog
+                  key={`import-${epoch}`}
+                  open={importing}
+                  decklists={decklists}
+                  returnFocus={importList}
+                  onClose={() => setImporting(false)}
+                  onCreated={(result) => {
+                    setImporting(false);
+                    confirmed(result.ownerRevision);
+                    bump((n) => n + 1);
+                    navigate(result.location.id, "deck");
+                  }}
+                />
+              )}
             </div>
           )}
         </>
@@ -309,6 +339,7 @@ function Editor({
   wants,
   onWantList,
   gathered,
+  decklists,
   onStale,
   onChanged,
   onDeleted,
@@ -324,6 +355,7 @@ function Editor({
   wants?: DeckWants;
   onWantList: () => void;
   gathered: (result: GatherResult, message: string) => void;
+  decklists?: DeckLists;
   onStale: () => void;
   onChanged: (revision: number) => void;
   onDeleted: (revision: number) => void;
@@ -352,6 +384,11 @@ function Editor({
   const opener = useRef<HTMLElement | null>(null);
   const [gathering, setGathering] = useState(false);
   const gatherOpener = useRef<HTMLButtonElement>(null);
+  const [decklist, setDecklist] = useState<"replace" | "export" | null>(null);
+  // A saved Replace starts the next one empty.
+  const [replaces, replaced] = useState(0);
+  const replaceOpener = useRef<HTMLButtonElement>(null);
+  const exportOpener = useRef<HTMLButtonElement>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const library = useRead(
@@ -407,7 +444,22 @@ function Editor({
         >
           {detail.location.name}
         </h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {decklists && (
+            <>
+              {/* A save on its way would land over the Replace; one waiting for Retry is replaced by it. */}
+              <Button
+                ref={replaceOpener}
+                disabled={edits.gone || (edits.busy && !edits.canRetry)}
+                onClick={() => setDecklist("replace")}
+              >
+                Replace list…
+              </Button>
+              <Button ref={exportOpener} onClick={() => setDecklist("export")}>
+                Export
+              </Button>
+            </>
+          )}
           <Button onClick={() => setCommand({ kind: "rename", tab })}>
             Rename
           </Button>
@@ -665,6 +717,33 @@ function Editor({
           }}
           onChanged={onStale}
         />
+      )}
+      {decklists && (
+        <>
+          <DecklistImportDialog
+            key={replaces}
+            open={decklist === "replace"}
+            decklists={decklists}
+            target={{ deckId: detail.location.id, name: detail.location.name }}
+            replace={(input, options) => writer.changeDeckList(input, options)}
+            returnFocus={replaceOpener}
+            onClose={() => setDecklist(null)}
+            onReplaced={(input, before, result) => {
+              setDecklist(null);
+              replaced((n) => n + 1);
+              edits.replaced(input, before, result, detail.location.name);
+            }}
+            onStale={onStale}
+          />
+          <DecklistExportDialog
+            open={decklist === "export"}
+            decklists={decklists}
+            deckId={detail.location.id}
+            name={detail.location.name}
+            returnFocus={exportOpener}
+            onClose={() => setDecklist(null)}
+          />
+        </>
       )}
       {command && command.tab === tab && (
         <DeckCommand
