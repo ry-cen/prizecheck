@@ -7,6 +7,7 @@ import {
   type LocationFact,
 } from "./locationDestinations";
 import type { LocationNode } from "./collection";
+import { parseQuantity, quantity } from "./quantity";
 const source: LocationNode = {
   id: "source",
   name: "Source",
@@ -14,11 +15,11 @@ const source: LocationNode = {
   depth: 1,
   kind: "storage_leaf",
   version: 1,
-  copyCount: 0,
+  copyCount: quantity(0),
 };
 const destination: LocationNode = { ...source, id: "target", name: "Target" };
 it.each([
-  ["stocked", [{ ...destination, copyCount: 1 }]],
+  ["stocked", [{ ...destination, copyCount: quantity(1) }]],
   ["cycle", [{ ...destination, parent_id: "source", depth: 2 }]],
   ["missing", []],
 ] as const)(
@@ -37,7 +38,7 @@ it.each([
   }
 );
 it("keeps a stocked create parent but requires its conversion", () => {
-  const nodes = [{ ...destination, copyCount: 1 }];
+  const nodes = [{ ...destination, copyCount: quantity(1) }];
   expect(reviewedLocationParent(nodes, undefined, true, "target")).toBe(
     "target"
   );
@@ -61,15 +62,15 @@ const node = (
   depth: parent_id ? 2 : 1,
   kind: "storage_leaf",
   version: 1,
-  copyCount: 0,
+  copyCount: quantity(0),
   ...extra,
 });
 const tree = [
   node("a", "Binders", null, { kind: "organization" }),
-  node("b", "Blue", "a", { copyCount: 2 }),
-  node("c", "Red", "a", { copyCount: 1 }),
-  node("d", "Box", null, { copyCount: 3 }),
-  node("e", "Deck", "a", { kind: "deck", copyCount: 4 }),
+  node("b", "Blue", "a", { copyCount: quantity(2) }),
+  node("c", "Red", "a", { copyCount: quantity(1) }),
+  node("d", "Box", null, { copyCount: quantity(3) }),
+  node("e", "Deck", "a", { kind: "deck", copyCount: quantity(4) }),
 ];
 const values = (facts: ReturnType<typeof locationFacts>) =>
   Object.fromEntries(facts.map((f) => [f.key, f.value]));
@@ -89,6 +90,19 @@ it("totals a branch's copies and Locations inside, decks included", () => {
     "Copies",
     "Locations inside",
   ]);
+});
+it("totals copies above 2^53 exactly", () => {
+  const huge = [
+    node("a", "Binders", null, { kind: "organization" }),
+    node("b", "Blue", "a", { copyCount: parseQuantity("9007199254740993")! }),
+    node("c", "Red", "a", { copyCount: quantity(1) }),
+  ];
+  expect(values(locationFacts("delete", huge, "a", "")).copies).toBe(
+    "9007199254740994 copies"
+  );
+  expect(values(locationFacts("create", huge, undefined, "b")).stock).toBe(
+    "9007199254740993 copies"
+  );
 });
 it("states each step's facts and the destination as Top level or Not chosen", () => {
   expect(values(locationFacts("rename", tree, "b", ""))).toEqual({
@@ -112,8 +126,8 @@ it("states each step's facts and the destination as Top level or Not chosen", ()
 });
 it("does not follow a cycle twice", () => {
   const loop = [
-    node("x", "X", "y", { copyCount: 1 }),
-    node("y", "Y", "x", { copyCount: 2 }),
+    node("x", "X", "y", { copyCount: quantity(1) }),
+    node("y", "Y", "x", { copyCount: quantity(2) }),
   ];
   expect(values(locationFacts("delete", loop, "x", ""))).toMatchObject({
     copies: "3 copies",
@@ -145,7 +159,7 @@ it("reports changed, appearing and disappearing facts, using the after label", (
   const small = locationFacts("move", tree, "d", "");
   const bigger = locationFacts(
     "move",
-    [...tree, node("f", "In", "d", { copyCount: 1 })],
+    [...tree, node("f", "In", "d", { copyCount: quantity(1) })],
     "d",
     ""
   );

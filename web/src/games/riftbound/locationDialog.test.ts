@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CollectionError, type LocationNode } from "./collection";
+import { quantity, ZERO } from "./quantity";
 import { editions } from "./local/fixtures";
 import {
   LOCATION_REFRESHING_MESSAGE,
@@ -55,7 +56,10 @@ async function mount(
   const render = () =>
     createElement(LocationWriteDialog, {
       action: { mode: id ? "settings" : "create", id, viewKey: "all" },
-      nodes: structuredClone(store.locations),
+      nodes: structuredClone(store.locations).map((n) => ({
+        ...n,
+        copyCount: ZERO,
+      })),
       reader,
       writer,
       returnFocus: { current: null },
@@ -895,16 +899,15 @@ it("shows every fact in the form, and the table covers every key locationFacts r
       parent_id: string | null,
       kind: string,
       copyCount = 0
-    ) =>
-      ({
-        id,
-        name: `N${id}`,
-        parent_id,
-        kind,
-        version: 1,
-        depth: parent_id ? 2 : 1,
-        copyCount,
-      }) as LocationNode;
+    ): LocationNode => ({
+      id,
+      name: `N${id}`,
+      parent_id,
+      kind,
+      version: 1,
+      depth: parent_id ? 2 : 1,
+      copyCount: quantity(copyCount),
+    });
     return [
       node("a", null, "organization"),
       node("b", "a", "storage_leaf", copies),
@@ -930,7 +933,10 @@ it("shows every fact in the form, and the table covers every key locationFacts r
     try {
       const expected = locationFacts(
         step,
-        structuredClone(f.store.locations),
+        structuredClone(f.store.locations).map((n) => ({
+          ...n,
+          copyCount: ZERO,
+        })),
         step === "create" ? undefined : "5",
         step === "move" ? "7" : step === "create" ? "6" : ""
       );
