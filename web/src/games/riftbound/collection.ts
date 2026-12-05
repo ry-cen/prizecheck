@@ -1,10 +1,10 @@
 import type { TreeNode } from "../../location_generated";
 import type { Edition } from "./catalog";
-/** Fixture numbers are safe positive integers; the HTTP core represents quantities as decimal strings. */
+import type { Quantity } from "./quantity";
 export type HoldingRow = {
   edition: Edition;
   locationId: string;
-  quantity: number;
+  quantity: Quantity;
   version: number;
 };
 export type CollectionQuery = {
@@ -14,7 +14,7 @@ export type CollectionQuery = {
 };
 export type CollectionPage = {
   rows: (HoldingRow & { copies: { first: number; count: number } })[];
-  totals: { copies: number; editions: number };
+  totals: { copies: Quantity; editions: number };
   pages: number;
   collectionEmpty: boolean;
 };
@@ -41,54 +41,54 @@ export function collectionKey(owner: string, query: CollectionQuery): string {
   ]);
 }
 /** Expansion stays game-local: shared galleryModel also carries Pokémon runtime labels. */
-export function expandCopies(
-  rows: (HoldingRow & { copies?: { first: number; count: number } })[]
-) {
+export function expandCopies(rows: CollectionPage["rows"]) {
   return rows.flatMap((row) =>
-    Array.from({ length: row.copies?.count ?? row.quantity }, (_, copy) => ({
+    Array.from({ length: row.copies.count }, (_, copy) => ({
       ...row,
-      copy: copy + (row.copies?.first ?? 0),
+      copy: copy + row.copies.first,
       key: JSON.stringify([
         row.locationId,
         row.edition.id,
-        copy + (row.copies?.first ?? 0),
+        copy + row.copies.first,
       ]),
     }))
   );
 }
 
-/** Fixture-only tile paging; core HTTP readers page Holdings instead. */
+/** The copy tiles of one page, as a window over each Holding's copies, so a Holding of any size is never expanded. */
 export function pageHoldings(
   rows: HoldingRow[],
   pageNumber: number
 ): CollectionPage["rows"] {
-  const page = new Map<string, CollectionPage["rows"][number]>();
-  for (const copy of expandCopies(rows).slice(
-    (pageNumber - 1) * 24,
-    pageNumber * 24
-  )) {
-    const key = JSON.stringify([copy.locationId, copy.edition.id]);
-    const previous = page.get(key);
-    if (previous) previous.copies.count++;
-    else
-      page.set(key, {
-        edition: copy.edition,
-        locationId: copy.locationId,
-        version: copy.version,
-        quantity: copy.quantity,
-        copies: { first: copy.copy, count: 1 },
-      });
+  let skip = BigInt(pageNumber - 1) * 24n;
+  let room = 24n;
+  const page: CollectionPage["rows"] = [];
+  for (const row of rows) {
+    if (!room) break;
+    const held = BigInt(row.quantity);
+    if (skip >= held) {
+      skip -= held;
+      continue;
+    }
+    const count = held - skip < room ? held - skip : room;
+    // Both fit a number: skip is at most this page's offset and count at most 24.
+    page.push({
+      ...row,
+      copies: { first: Number(skip), count: Number(count) },
+    });
+    room -= count;
+    skip = 0n;
   }
-  return [...page.values()];
+  return page;
 }
 
 /** Local copy only: shared galleryModel contains game-specific runtime labels. */
 export function plural(
-  count: number,
+  count: Quantity | number,
   singular: string,
   multiple: string
 ): string {
-  return `${count} ${count === 1 ? singular : multiple}`;
+  return `${count} ${String(count) === "1" ? singular : multiple}`;
 }
 
 /** Provisional game-owned command seam; #534 owns the unverified Riftbound HTTP shapes. */
@@ -96,7 +96,7 @@ export type WriteOptions = { signal: AbortSignal; idempotencyKey: string };
 export type SelectionItem = {
   editionId: string;
   sourceId: string;
-  quantity: number;
+  quantity: Quantity;
   expectedVersion: number;
 };
 export type UndoRecord = {
@@ -109,10 +109,10 @@ export type SelectionResult = WriteResult & { undo: UndoRecord };
 export type AddResult = WriteResult & {
   locationId: string;
   editionId: string;
-  quantity: number;
+  quantity: Quantity;
   version: number;
 };
-export type LocationNode = TreeNode & { copyCount?: number };
+export type LocationNode = TreeNode & { copyCount: Quantity };
 export type CreateLocationInput = {
   name: string;
   parentId: string | null;
@@ -147,7 +147,7 @@ export interface CollectionWriter {
   ): Promise<WriteResult & { deletedId: string }>;
   readonly owner: string;
   add(
-    input: { editionId: string; locationId: string; quantity: number },
+    input: { editionId: string; locationId: string; quantity: Quantity },
     options: WriteOptions
   ): Promise<AddResult>;
   move(

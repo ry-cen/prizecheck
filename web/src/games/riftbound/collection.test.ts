@@ -10,6 +10,7 @@ import {
   plural,
 } from "./collection";
 import { collectionFixtureReader } from "./local/collectionFixtures";
+import { parseQuantity, quantity } from "./quantity";
 import { editions } from "./local/fixtures";
 import { parseView, viewHash } from "./navigation";
 import { CollectionView } from "./CollectionView";
@@ -23,8 +24,11 @@ async function flush<T>(pending: Promise<T>) {
 }
 describe("fixture Collection", () => {
   it("pluralizes copy and edition totals locally", () => {
-    expect(plural(1, "copy", "copies")).toBe("1 copy");
-    expect(plural(2, "copy", "copies")).toBe("2 copies");
+    expect(plural(quantity(1), "copy", "copies")).toBe("1 copy");
+    expect(plural(quantity(2), "copy", "copies")).toBe("2 copies");
+    expect(plural(parseQuantity("9007199254740993")!, "copy", "copies")).toBe(
+      "9007199254740993 copies"
+    );
     expect(plural(1, "edition", "editions")).toBe("1 edition");
     expect(plural(2, "edition", "editions")).toBe("2 editions");
   });
@@ -32,13 +36,13 @@ describe("fixture Collection", () => {
     const before = {
       edition: editions[0],
       locationId: "1",
-      quantity: 23,
+      quantity: quantity(23),
       version: 1,
     };
     const split = {
       edition: editions[1],
       locationId: "1",
-      quantity: 3,
+      quantity: quantity(3),
       version: 1,
     };
     const first = pageHoldings([before, split], 1);
@@ -48,6 +52,21 @@ describe("fixture Collection", () => {
     expect(expandCopies(first)).toHaveLength(24);
     expect(expandCopies(second).map((r) => r.copy)).toEqual([1, 2]);
   });
+  it("pages a Holding above 2^53 copies without expanding it", () => {
+    const huge = {
+      edition: editions[0],
+      locationId: "1",
+      quantity: parseQuantity("9007199254740993")!,
+      version: 1,
+    };
+    const next = { ...huge, edition: editions[1], quantity: quantity(2) };
+    expect(pageHoldings([huge, next], 1)).toEqual([
+      { ...huge, copies: { first: 0, count: 24 } },
+    ]);
+    expect(pageHoldings([huge, next], 3)).toEqual([
+      { ...huge, copies: { first: 48, count: 24 } },
+    ]);
+  });
   it("expands copies, searches, pages, includes retained snapshots", async () => {
     vi.useFakeTimers();
     try {
@@ -56,14 +75,14 @@ describe("fixture Collection", () => {
         flush(reader.list({ ...emptyCollectionQuery, ...patch }, signal()));
       const all = await read();
       expect(expandCopies(all.rows)).toHaveLength(24);
-      expect(all.totals).toEqual({ copies: 36, editions: 13 });
+      expect(all.totals).toEqual({ copies: "36", editions: 13 });
       expect(expandCopies((await read({ page: 2 })).rows)).toHaveLength(12);
       const scouts = await read({ search: "001" });
-      expect(scouts.totals).toEqual({ copies: 7, editions: 2 });
+      expect(scouts.totals).toEqual({ copies: "7", editions: 2 });
       expect(new Set(scouts.rows.map((r) => r.edition.finish))).toEqual(
         new Set(["Standard", "Foil"])
       );
-      expect((await read({ location: "3" })).totals.copies).toBe(30);
+      expect((await read({ location: "3" })).totals.copies).toBe("30");
       expect((await read({ location: "2" })).rows).toEqual([]);
       const retained = await read({ search: "forgotten" });
       expect(retained.rows[0].edition.id).toBe("retained");
@@ -91,7 +110,7 @@ describe("fixture Collection", () => {
       );
       expect(b.rows[0].edition.id).toBe(all.rows[0].edition.id);
       expect(b.rows[0].edition.name).toBe("Beacon Keeper");
-      expect(b.totals.copies).toBe(2);
+      expect(b.totals.copies).toBe("2");
       expect(collectionKey("a", emptyCollectionQuery)).not.toBe(
         collectionKey("b", emptyCollectionQuery)
       );

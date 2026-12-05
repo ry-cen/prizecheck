@@ -16,6 +16,7 @@ import {
   type UndoRecord,
   type WriteResult,
 } from "./collection";
+import { ONE, quantity } from "./quantity";
 import { useRead } from "./read";
 
 export function writeError(error: unknown): string {
@@ -153,7 +154,7 @@ export function CollectionWriteDialog({
   returnFocus,
 }: Props) {
   const [destination, setDestination] = useState("");
-  const [quantity, setQuantity] = useState(1);
+  const [amount, setAmount] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [version, setVersion] = useState(row?.version ?? 1);
@@ -171,7 +172,7 @@ export function CollectionWriteDialog({
     setBusy(false);
     setError(undefined);
     setDestination("");
-    setQuantity(1);
+    setAmount(1);
     setVersion(row?.version ?? 1);
     return () => {
       run.current = false;
@@ -208,7 +209,7 @@ export function CollectionWriteDialog({
         : "Remove 1 copy from your Collection";
   const confirm =
     mode === "add"
-      ? `Add ${plural(quantity, "copy", "copies")}`
+      ? `Add ${plural(amount, "copy", "copies")}`
       : mode === "move"
         ? "Move 1 copy"
         : "Remove 1 copy";
@@ -240,14 +241,18 @@ export function CollectionWriteDialog({
         {
           editionId: edition.id,
           sourceId: row?.locationId ?? "",
-          quantity: 1,
+          quantity: ONE,
           expectedVersion,
         },
       ];
       const result =
         mode === "add"
           ? await writer.add(
-              { editionId: edition.id, locationId: destinationId, quantity },
+              {
+                editionId: edition.id,
+                locationId: destinationId,
+                quantity: quantity(amount),
+              },
               options
             )
           : mode === "move"
@@ -257,7 +262,7 @@ export function CollectionWriteDialog({
       onConfirmed(
         result,
         mode === "add"
-          ? `Added ${plural(quantity, "copy", "copies")} to ${index.path(destinationId)}`
+          ? `Added ${plural(amount, "copy", "copies")} to ${index.path(destinationId)}`
           : mode === "move"
             ? `Moved 1 copy to ${index.path(destinationId)}`
             : "Removed 1 copy from your Collection",
@@ -325,9 +330,9 @@ export function CollectionWriteDialog({
               label="Quantity"
               min={1}
               max={99}
-              value={quantity}
+              value={amount}
               disabled={busy || !!attempt.current}
-              onChange={setQuantity}
+              onChange={setAmount}
             />
           </div>
         )}
