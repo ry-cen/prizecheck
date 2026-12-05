@@ -5,7 +5,7 @@ a test checks that each declared capability's routes are among them."""
 import os
 
 from app import db, identity
-from app.core.game_runtime import Capability, GameRuntime
+from app.core.game_runtime import Capability, GameRuntime, RootUnsorted
 from app.core.ops import operation_counts
 
 # db and identity are read at call time, so a patched app.db.connect still reaches core handlers.
@@ -16,4 +16,5 @@ POKEMON = GameRuntime(
     cursor_secret=lambda: os.environ['INTERNAL_AUTH_SECRET'].encode(),
     counter=operation_counts.counter,
     capabilities=frozenset(Capability),
+    root_unsorted=RootUnsorted.MANAGEABLE,
 )

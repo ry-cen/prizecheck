@@ -1,35 +1,57 @@
-"""Generate the Riftbound Collection and Location reads client (#662, WP-B in #683) from the Riftbound API's OpenAPI schema.
+"""Generate the Riftbound Collection and Location client (#662, WP-B and WP-C in #683) from the Riftbound API's OpenAPI
+schema: the reads, batch Add, Move and Inventory Removal with Inventory Undo, and the Location commands.
 
 The routes are core's, so their responses also carry the social fields Pokémon shows (lent and borrowed copies, Hidden
 and For-trade Locations). Riftbound has no Friends, Loans or Trades yet and those fields always read empty, so its types
-leave them out and no Riftbound screen can show them.
+leave them out and no Riftbound screen can show them. Riftbound has no Decks yet either, so a Move here is never a Put
+away. The client covers exactly the inventory routes the Riftbound API serves: rendering fails when one is added or gone.
 """
 import client_generator as gen
 
 TARGET = "web/src/games/riftbound/inventory_generated.ts"
-NAMES = ("HoldingView", "CollectionHoldingView", "CollectionTotals", "CollectionHoldingPage", "Distribution",
-         "CollectionSet", "CollectionSetList", "CollectionRevision", "TreeLocation", "TreeResponse")
+# Every field present in the answer: the routes serialize each one, defaults included.
+ANSWERS = ("HoldingView", "CollectionHoldingView", "CollectionTotals", "CollectionHoldingPage", "Distribution",
+           "CollectionSet", "CollectionSetList", "CollectionRevision", "TreeLocation", "TreeResponse", "TreeNode",
+           "LocationCommandResult", "DeleteLocationResult", "BatchAddResult", "MoveManifest", "MoveResult")
+# Fields with a default may be left out of a request.
+REQUESTS = ("BatchAddItem", "BatchAdd", "MoveItem", "CreateLocation", "EditLocation", "DeleteLocation")
 SOCIAL = {"CollectionHoldingPage": {"lent"},
           "TreeLocation": {"hidden", "hidden_by", "own_for_trade", "for_trade", "for_trade_by"},
           "TreeResponse": {"lent_copies", "borrowed_copies"}}
-PATHS = ("/api/collection/holdings", "/api/collection/editions/{edition_id}", "/api/collection/sets",
-         "/api/collection/revision", "/api/location-tree")
-# The routes always serialize every field, so every field is present even where the model has a default.
+ROUTES = {"/api/collection/holdings": {"get"}, "/api/collection/editions/{edition_id}": {"get"},
+          "/api/collection/sets": {"get"}, "/api/collection/revision": {"get"},
+          "/api/location-tree": {"get", "post"}, "/api/location-tree/{location_id}": {"patch", "delete"},
+          "/api/holdings/batch": {"post"}, "/api/moves/manifests": {"post"},
+          "/api/moves/manifests/{manifest_id}": {"delete"}, "/api/moves/manifests/{manifest_id}/items": {"put"},
+          "/api/moves/manifests/{manifest_id}/commit": {"post"}, "/api/moves/manifests/{manifest_id}/remove": {"post"},
+          "/api/moves/undo": {"get"}, "/api/moves/undo/{undo_id}": {"post", "delete"}}
 STYLE = gen.TypeStyle(optional_marks=False)
-CLASS_DOC = """/** A failed Riftbound Collection or Location read. ``status`` is the HTTP status (401/403 denied, 404 unknown Location,
- * 409 not a Storage Leaf or a cursor from before a change, 400 invalid cursor, 422 invalid query); ``code`` is
- * RIFTBOUND_INVENTORY_REQUEST_FAILED when the response carried none. */"""
+CLASS_DOC = """/** A failed Riftbound Collection or Location request. ``status`` is the HTTP status (401/403 denied, 404 unknown
+ * Location, selection or Undo record, 409 a refused change or a cursor from before a change, 410 an expired selection
+ * or Undo, 400 invalid cursor, 422 invalid request); ``code`` is RIFTBOUND_INVENTORY_REQUEST_FAILED when the response
+ * carried none. ``detail`` names the source, Edition and destination a refusal names. */"""
 
 BODY = """
 export type HoldingSort = %(sort)s;
 export type RiftboundHoldingQuery = { location_id?: string; sort?: HoldingSort; name?: string; set_id?: string };
+/** One Undo record, newest first. An "add" has no source: ``destination_id`` is where its copies went. */
+export type RiftboundUndoEntry = { id: string; action: 'move' | 'remove' | 'add'; source_id: string | null; destination_id: string | null; source_count: number; expires_at: string };
+export type RiftboundRefusalDetail = { source_id?: string; edition_id?: string; destination_id?: string };
 
 %(error)s
 
-async function inventoryRequest<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(RIFTBOUND_API_PREFIX + path, { method: 'GET', credentials: 'same-origin', signal });
-%(f0)s
-  return response.json() as Promise<T>;
+async function inventoryRequest<T>(path: string, init: { method?: string; body?: object; signal?: AbortSignal } = {}): Promise<T> {
+  const { method = 'GET', body, signal } = init;
+  const response = await fetch(RIFTBOUND_API_PREFIX + path, { method, credentials: 'same-origin', signal,
+    headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+  if (!response.ok) {
+    const failure = (await response.json().catch(() => ({})))?.detail;
+    // A 422 validation answer carries a list here; only a refusal's object names Locations and Editions.
+    const detail: RiftboundRefusalDetail = failure && typeof failure === 'object' && !Array.isArray(failure)
+      ? { source_id: failure.source_id, edition_id: failure.edition_id, destination_id: failure.destination_id } : {};
+    throw new RiftboundInventoryError(response.status, failure?.code ?? 'RIFTBOUND_INVENTORY_REQUEST_FAILED', detail);
+  }
+  return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>);
 }
 
 function withQuery(path: string, values: Record<string, string | undefined>): string {
@@ -39,29 +61,91 @@ function withQuery(path: string, values: Record<string, string | undefined>): st
   return suffix ? `${path}?${suffix}` : path;
 }
 
+const at = (id: string) => encodeURIComponent(id);
+
 /** One page of Holdings (500 per page), one row per Storage Leaf and Edition; ``cursor`` is the last page's ``next_cursor``. */
 export function getRiftboundCollectionHoldings(query: RiftboundHoldingQuery = {}, cursor?: string, signal?: AbortSignal): Promise<CollectionHoldingPage> {
-  return inventoryRequest<CollectionHoldingPage>(withQuery('/collection/holdings', { ...query, cursor }), signal);
+  return inventoryRequest<CollectionHoldingPage>(withQuery('/collection/holdings', { ...query, cursor }), { signal });
 }
 
 /** Every Holding of one Edition, across the collector's Locations. */
 export function getRiftboundEditionDistribution(editionId: string, signal?: AbortSignal): Promise<Distribution> {
-  return inventoryRequest<Distribution>(`/collection/editions/${encodeURIComponent(editionId)}`, signal);
+  return inventoryRequest<Distribution>(`/collection/editions/${at(editionId)}`, { signal });
 }
 
 /** The sets of the cards owned, in all Locations or one Storage Leaf, for the Set filter. */
 export function getRiftboundCollectionSets(locationId?: string, signal?: AbortSignal): Promise<CollectionSetList> {
-  return inventoryRequest<CollectionSetList>(withQuery('/collection/sets', { location_id: locationId }), signal);
+  return inventoryRequest<CollectionSetList>(withQuery('/collection/sets', { location_id: locationId }), { signal });
 }
 
 /** The owner revision alone, to notice changes made elsewhere. */
 export function getRiftboundCollectionRevision(signal?: AbortSignal): Promise<CollectionRevision> {
-  return inventoryRequest<CollectionRevision>('/collection/revision', signal);
+  return inventoryRequest<CollectionRevision>('/collection/revision', { signal });
 }
 
 /** The collector's Location tree with each Location's copy count; the root Unsorted always exists. */
 export function getRiftboundLocationTree(signal?: AbortSignal): Promise<TreeResponse> {
-  return inventoryRequest<TreeResponse>('/location-tree', signal);
+  return inventoryRequest<TreeResponse>('/location-tree', { signal });
+}
+
+/** Adds copies of up to 200 Editions to one Storage Leaf, all or none, as one change with one Undo record. */
+export function batchAddRiftboundHoldings(body: BatchAdd): Promise<BatchAddResult> {
+  return inventoryRequest<BatchAddResult>('/holdings/batch', { method: 'POST', body });
+}
+
+/** Starts a selection of copies to Move or Remove, replacing the collector's earlier one; ``sourceId`` is the source of
+ * items staged without one. */
+export function startRiftboundMove(sourceId?: string): Promise<MoveManifest> {
+  return inventoryRequest<MoveManifest>('/moves/manifests', { method: 'POST', body: sourceId ? { source_id: sourceId } : {} });
+}
+
+/** Stages copies from one or more sources, each at the Holding version the collector saw. */
+export function stageRiftboundMove(manifestId: string, items: MoveItem[]): Promise<MoveManifest> {
+  return inventoryRequest<MoveManifest>(`/moves/manifests/${at(manifestId)}/items`, { method: 'PUT', body: { items } });
+}
+
+export function cancelRiftboundMove(manifestId: string): Promise<void> {
+  return inventoryRequest<void>(`/moves/manifests/${at(manifestId)}`, { method: 'DELETE' });
+}
+
+/** Moves every staged copy to one Storage Leaf as one change with one Undo record. */
+export function commitRiftboundMove(manifestId: string, destinationId: string, idempotencyKey: string): Promise<MoveResult> {
+  return inventoryRequest<MoveResult>(`/moves/manifests/${at(manifestId)}/commit`, { method: 'POST',
+    body: { destination_id: destinationId, idempotency_key: idempotencyKey } });
+}
+
+/** Takes every staged copy out of the Collection (Inventory Removal) as one change with one Undo record. */
+export function removeRiftboundInventory(manifestId: string, idempotencyKey: string): Promise<MoveResult> {
+  return inventoryRequest<MoveResult>(`/moves/manifests/${at(manifestId)}/remove`, { method: 'POST',
+    body: { idempotency_key: idempotencyKey } });
+}
+
+export function listRiftboundUndo(signal?: AbortSignal): Promise<RiftboundUndoEntry[]> {
+  return inventoryRequest<RiftboundUndoEntry[]>('/moves/undo', { signal });
+}
+
+/** Undoes the newest Undo record; a retry with the same key answers the same result. */
+export function applyRiftboundUndo(undoId: string, idempotencyKey: string): Promise<MoveResult> {
+  return inventoryRequest<MoveResult>(`/moves/undo/${at(undoId)}`, { method: 'POST', body: { idempotency_key: idempotencyKey } });
+}
+
+export function dismissRiftboundUndo(undoId: string): Promise<void> {
+  return inventoryRequest<void>(`/moves/undo/${at(undoId)}`, { method: 'DELETE' });
+}
+
+/** Creates a Location; the root Unsorted is never a parent. */
+export function createRiftboundLocation(body: CreateLocation): Promise<LocationCommandResult> {
+  return inventoryRequest<LocationCommandResult>('/location-tree', { method: 'POST', body });
+}
+
+/** Renames a Location, moves it under another parent, or both; the root Unsorted is never changed. */
+export function editRiftboundLocation(locationId: string, body: EditLocation): Promise<LocationCommandResult> {
+  return inventoryRequest<LocationCommandResult>(`/location-tree/${at(locationId)}`, { method: 'PATCH', body });
+}
+
+/** Deletes an empty Location, confirmed by its name; the root Unsorted is never deleted. */
+export function deleteRiftboundLocation(locationId: string, body: DeleteLocation): Promise<DeleteLocationResult> {
+  return inventoryRequest<DeleteLocationResult>(`/location-tree/${at(locationId)}`, { method: 'DELETE', body });
 }
 """
 
@@ -72,18 +156,20 @@ def load_openapi():
 
 def render(openapi):
     assert openapi["info"]["title"] == "PrizeCheck Riftbound API"
-    for path in PATHS:
-        assert set(openapi["paths"][path]) == {"get"}, path
+    served = {path: set(operations) for path, operations in openapi["paths"].items()
+              if not path.startswith("/api/catalog/") and path != "/api/health"}
+    assert served == ROUTES, served
     schemas = openapi["components"]["schemas"]
     for name, fields in SOCIAL.items():
         assert fields <= set(schemas[name]["properties"]), (name, fields)  # a renamed field must not slip through
     types = [STYLE.alias(name, schemas[name], only=lambda field, name=name: field not in SOCIAL.get(name, ()))
-             for name in NAMES]
+             for name in ANSWERS]
+    types += gen.SINGLE.aliases(schemas, REQUESTS)
     sort = next(parameter for parameter in openapi["paths"]["/api/collection/holdings"]["get"]["parameters"]
                 if parameter["name"] == "sort")
     body = BODY % {"sort": STYLE.ts_type(sort["schema"]),
-                   "error": gen.error_class('RiftboundInventoryError', doc=CLASS_DOC),
-                   "f0": gen.failure_block('RiftboundInventoryError', 'RIFTBOUND_INVENTORY_REQUEST_FAILED')}
+                   "error": gen.error_class('RiftboundInventoryError', 'public detail: RiftboundRefusalDetail = {}',
+                                            doc=CLASS_DOC)}
     return gen.assemble([gen.header("generate_riftbound_inventory_client"),
                          "import { RIFTBOUND_API_PREFIX } from './catalog_generated';", *types, body])
 

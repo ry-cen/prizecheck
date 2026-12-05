@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core.ops.api_errors import api_error
-from app.core.game_runtime import GameRuntime, game_runtime, verified_user
+from app.core.game_runtime import GameRuntime, RootUnsorted, game_runtime, verified_user
 from .social import counts
 from .social.hidden_locations import hidden_by, own_hidden
 
@@ -125,11 +125,21 @@ def cleaned_name(name: str) -> str:
     return value
 
 
-def owner_and_rows(conn, user_id: str):
+def is_root_unsorted(row) -> bool:
+    """Whether ``row`` is the collector's root Unsorted: the top-level Location named Unsorted, one per owner
+    (``one_unsorted_root_per_owner``)."""
+    return row["parent_id"] is None and row["name"] == "Unsorted"
+
+
+def owner_and_rows(conn, user_id: str, root_unsorted: RootUnsorted = RootUnsorted.MANAGEABLE):
+    """Takes the owner lock, making the owner row and its root Unsorted on a first call, and returns the owner's revision
+    and Locations by id. A game whose root Unsorted is fixed makes a missing one on every call, so an owner row another
+    route made first (``inventory_core.lock_owner``) still gains it: it always exists (CONTEXT.md "Unsorted")."""
     created = conn.execute("INSERT INTO inventory_owner (user_id) VALUES (%s) ON CONFLICT DO NOTHING RETURNING user_id", (user_id,)).fetchone()
     owner = conn.execute("SELECT revision FROM inventory_owner WHERE user_id=%s FOR UPDATE", (user_id,)).fetchone()
-    if created:
-        conn.execute("INSERT INTO location(id,owner_id,parent_id,name,kind) VALUES (%s,%s,NULL,'Unsorted','storage_leaf')", (uuid4(), user_id))
+    if created or root_unsorted is RootUnsorted.FIXED:
+        conn.execute("""INSERT INTO location(id,owner_id,parent_id,name,kind) VALUES (%s,%s,NULL,'Unsorted','storage_leaf')
+          ON CONFLICT (owner_id,name) WHERE parent_id IS NULL AND name='Unsorted' DO NOTHING""", (uuid4(), user_id))
     rows = conn.execute("SELECT id,name,kind,parent_id,version FROM location WHERE owner_id=%s", (user_id,)).fetchall()
     return owner["revision"], {row["id"]: row for row in rows}
 
@@ -158,7 +168,14 @@ def node_model(row, rows):
     return TreeNode(**row, depth=depth_of(row["id"], rows))
 
 
-def check_parent(parent_id, parent_version, rows):
+def check_unfixed(row, root_unsorted: RootUnsorted):
+    """Refuses (409 UNSORTED_FIXED) a command that would rename, move, delete or give children to ``row`` when it is the
+    root Unsorted of a game that keeps it fixed."""
+    if root_unsorted is RootUnsorted.FIXED and is_root_unsorted(row):
+        error(409, "UNSORTED_FIXED")
+
+
+def check_parent(parent_id, parent_version, rows, *, root_unsorted: RootUnsorted):
     if parent_id is None:
         return None
     parent = rows.get(parent_id)
@@ -166,6 +183,7 @@ def check_parent(parent_id, parent_version, rows):
         error(404, "LOCATION_NOT_FOUND")
     if parent["kind"] == "deck":
         error(409, "DECK_CANNOT_HAVE_CHILDREN")
+    check_unfixed(parent, root_unsorted)
     if parent_version is None or parent["version"] != parent_version:
         error(409, "STALE_LOCATION")
     return parent
@@ -254,7 +272,7 @@ def store_result(conn, user_id, key, digest, row, rows):
 @router.get("", response_model=TreeResponse)
 def tree(user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
     with game.connect() as conn, conn.transaction():
-        revision, rows = owner_and_rows(conn, user_id)
+        revision, rows = owner_and_rows(conn, user_id, game.root_unsorted)
         copies = {row["location_id"]: row["copies"] for row in conn.execute(
             "SELECT location_id,sum(quantity)::text AS copies FROM holding WHERE owner_id=%s GROUP BY location_id", (user_id,)).fetchall()}
         parents = {row_id: row["parent_id"] for row_id, row in rows.items()}
@@ -277,11 +295,11 @@ def tree(user_id: str = Depends(verified_user), game: GameRuntime = Depends(game
 def create_location(command: CreateLocation, user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
     name = cleaned_name(command.name)
     with game.connect() as conn, conn.transaction():
-        revision, rows = owner_and_rows(conn, user_id)
+        revision, rows = owner_and_rows(conn, user_id, game.root_unsorted)
         digest, previous = replay(conn, user_id, command.idempotency_key, command.model_dump(mode="json"))
         if previous:
             return previous
-        parent = check_parent(command.parent_id, command.parent_version, rows)
+        parent = check_parent(command.parent_id, command.parent_version, rows, root_unsorted=game.root_unsorted)
         if parent and depth_of(parent["id"], rows) >= 12:
             error(409, "LOCATION_DEPTH_LIMIT")
         check_name(name, command.parent_id, rows)
@@ -304,19 +322,20 @@ def create_location(command: CreateLocation, user_id: str = Depends(verified_use
 
 @router.patch("/{location_id}", response_model=LocationCommandResult)
 def edit_location(location_id: UUID, command: EditLocation, user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
-    return apply_edit(location_id, command, user_id, deck=False, connect=game.connect)
+    return apply_edit(location_id, command, user_id, deck=False, connect=game.connect, root_unsorted=game.root_unsorted)
 
 
-def apply_edit(location_id: UUID, command: EditLocation, user_id: str, *, deck: bool, connect):
+def apply_edit(location_id: UUID, command: EditLocation, user_id: str, *, deck: bool, connect,
+               root_unsorted: RootUnsorted):
     """Rename and/or reparent one Location in one transaction.
 
     The Location command (deck=False) and the Deck command (deck=True, ``PATCH /api/decks/{id}``)
-    share every rule here: stale versions, sibling names, depth, cycles, stocked-leaf conversion and
-    idempotent replay. Each command accepts only its own kind. A Deck never gains children, because
-    ``check_parent`` refuses a Deck as the new parent."""
+    share every rule here: stale versions, sibling names, depth, cycles, stocked-leaf conversion,
+    the game's root Unsorted rule and idempotent replay. Each command accepts only its own kind. A Deck
+    never gains children, because ``check_parent`` refuses a Deck as the new parent."""
     name = cleaned_name(command.name) if command.name is not None else None
     with connect() as conn, conn.transaction():
-        revision, rows = owner_and_rows(conn, user_id)
+        revision, rows = owner_and_rows(conn, user_id, root_unsorted)
         fields = command.model_dump(mode="json", exclude_unset=True)
         # The Location digest payload is unchanged so stored Location commands keep replaying.
         # The Deck payload is tagged, so one key can't replay across the two commands.
@@ -334,6 +353,7 @@ def apply_edit(location_id: UUID, command: EditLocation, user_id: str, *, deck: 
                 error(404, "LOCATION_NOT_FOUND")
             if current["kind"] == "deck":
                 error(409, "DECK_REQUIRES_DECK_COMMAND")
+            check_unfixed(current, root_unsorted)
         if current["version"] != command.version:
             error(409, "STALE_LOCATION")
         if command.name is None and "parent_id" not in command.model_fields_set:
@@ -342,11 +362,11 @@ def apply_edit(location_id: UUID, command: EditLocation, user_id: str, *, deck: 
         moving = destination != current["parent_id"]
         if command.conversion and not moving:
             error(409, "INVALID_LOCATION_CONVERSION")
-        if not deck and current["name"] == "Unsorted" and current["parent_id"] is None and (moving or (name is not None and name != current["name"])):
+        if not deck and is_root_unsorted(current) and (moving or (name is not None and name != current["name"])):
             if has_holdings(conn, location_id) or any(row["parent_id"] == location_id for row in rows.values()):
                 error(409, "LOCATION_NOT_EMPTY")
         if moving:
-            parent = check_parent(destination, command.parent_version, rows)
+            parent = check_parent(destination, command.parent_version, rows, root_unsorted=root_unsorted)
             branch = descendants(location_id, rows)
             if destination in branch:
                 error(409, "LOCATION_CYCLE")
@@ -380,7 +400,7 @@ def apply_edit(location_id: UUID, command: EditLocation, user_id: str, *, deck: 
 def delete_location(location_id: UUID, command: DeleteLocation, user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
     name = cleaned_name(command.name)
     with game.connect() as conn, conn.transaction():
-        revision, rows = owner_and_rows(conn, user_id)
+        revision, rows = owner_and_rows(conn, user_id, game.root_unsorted)
         digest, previous = replay(conn, user_id, command.idempotency_key,
                                   {"action": "delete", "location_id": str(location_id), **command.model_dump(mode="json")})
         if previous:
@@ -390,6 +410,7 @@ def delete_location(location_id: UUID, command: DeleteLocation, user_id: str = D
             error(404, "LOCATION_NOT_FOUND")
         if current["kind"] == "deck":
             error(409, "DECK_REQUIRES_DECK_COMMAND")
+        check_unfixed(current, game.root_unsorted)
         if current["version"] != command.version:
             error(409, "STALE_LOCATION")
         if current["name"] != name:
@@ -417,7 +438,7 @@ def set_location_hidden(location_id: UUID, command: SetLocationHidden, user_id: 
     that Location is shown. Bumps the Location's version and never the inventory revision: nothing the collector counts
     changes. Idempotent."""
     with game.connect() as conn, conn.transaction():
-        _, rows = owner_and_rows(conn, user_id)
+        _, rows = owner_and_rows(conn, user_id, game.root_unsorted)
         digest, previous = replay(conn, user_id, command.idempotency_key,
                                   {"action": "set_hidden", "location_id": str(location_id), **command.model_dump(mode="json")})
         if previous:
@@ -449,7 +470,7 @@ def set_location_for_trade(location_id: UUID, command: SetLocationForTrade, user
     Bumps the Location's version and never the inventory revision, and reserves nothing: nothing the collector counts
     changes. Idempotent."""
     with game.connect() as conn, conn.transaction():
-        _, rows = owner_and_rows(conn, user_id)
+        _, rows = owner_and_rows(conn, user_id, game.root_unsorted)
         digest, previous = replay(conn, user_id, command.idempotency_key,
                                   {"action": "set_for_trade", "location_id": str(location_id), **command.model_dump(mode="json")})
         if previous:

@@ -10,24 +10,45 @@ export type CollectionSetList = { sets: CollectionSet[]; owner_revision: number 
 export type CollectionRevision = { owner_revision: number };
 export type TreeLocation = { id: string; name: string; kind: string; parent_id: string | null; version: number; depth: number; copy_count: string };
 export type TreeResponse = { locations: TreeLocation[]; owner_revision: number };
+export type TreeNode = { id: string; name: string; kind: string; parent_id: string | null; version: number; depth: number };
+export type LocationCommandResult = { location: TreeNode; owner_revision: number };
+export type DeleteLocationResult = { deleted_id: string; owner_revision: number };
+export type BatchAddResult = { location_id: string; edition_count: number; copy_count: string; owner_revision: number; undo_id: string };
+export type MoveManifest = { id: string; source_id: string | null; expires_at: string; item_count: number };
+export type MoveResult = { edition_count: number; copy_count: string; owner_revision: number; source_count: number; already_at_destination_count: string; undo_id: string | null };
+export type BatchAddItem = { edition_id: string; quantity: string };
+export type BatchAdd = { location_id: string; idempotency_key: string; items: BatchAddItem[] };
+export type MoveItem = { edition_id: string; quantity: string; expected_version: number; source_id?: string | null };
+export type CreateLocation = { name: string; parent_id?: string | null; parent_version?: number | null; conversion?: string | null; idempotency_key: string };
+export type EditLocation = { name?: string | null; parent_id?: string | null; parent_version?: number | null; conversion?: string | null; version: number; idempotency_key: string };
+export type DeleteLocation = { name: string; version: number; idempotency_key: string };
 
 export type HoldingSort = 'name-asc' | 'name-desc' | 'set-asc' | 'set-desc' | 'quantity-asc' | 'quantity-desc';
 export type RiftboundHoldingQuery = { location_id?: string; sort?: HoldingSort; name?: string; set_id?: string };
+/** One Undo record, newest first. An "add" has no source: ``destination_id`` is where its copies went. */
+export type RiftboundUndoEntry = { id: string; action: 'move' | 'remove' | 'add'; source_id: string | null; destination_id: string | null; source_count: number; expires_at: string };
+export type RiftboundRefusalDetail = { source_id?: string; edition_id?: string; destination_id?: string };
 
-/** A failed Riftbound Collection or Location read. ``status`` is the HTTP status (401/403 denied, 404 unknown Location,
- * 409 not a Storage Leaf or a cursor from before a change, 400 invalid cursor, 422 invalid query); ``code`` is
- * RIFTBOUND_INVENTORY_REQUEST_FAILED when the response carried none. */
+/** A failed Riftbound Collection or Location request. ``status`` is the HTTP status (401/403 denied, 404 unknown
+ * Location, selection or Undo record, 409 a refused change or a cursor from before a change, 410 an expired selection
+ * or Undo, 400 invalid cursor, 422 invalid request); ``code`` is RIFTBOUND_INVENTORY_REQUEST_FAILED when the response
+ * carried none. ``detail`` names the source, Edition and destination a refusal names. */
 export class RiftboundInventoryError extends Error {
-  constructor(public status: number, public code: string) { super(code); }
+  constructor(public status: number, public code: string, public detail: RiftboundRefusalDetail = {}) { super(code); }
 }
 
-async function inventoryRequest<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(RIFTBOUND_API_PREFIX + path, { method: 'GET', credentials: 'same-origin', signal });
+async function inventoryRequest<T>(path: string, init: { method?: string; body?: object; signal?: AbortSignal } = {}): Promise<T> {
+  const { method = 'GET', body, signal } = init;
+  const response = await fetch(RIFTBOUND_API_PREFIX + path, { method, credentials: 'same-origin', signal,
+    headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
   if (!response.ok) {
-    const payload = await response.json().catch(() => ({}));
-    throw new RiftboundInventoryError(response.status, payload?.detail?.code ?? 'RIFTBOUND_INVENTORY_REQUEST_FAILED');
+    const failure = (await response.json().catch(() => ({})))?.detail;
+    // A 422 validation answer carries a list here; only a refusal's object names Locations and Editions.
+    const detail: RiftboundRefusalDetail = failure && typeof failure === 'object' && !Array.isArray(failure)
+      ? { source_id: failure.source_id, edition_id: failure.edition_id, destination_id: failure.destination_id } : {};
+    throw new RiftboundInventoryError(response.status, failure?.code ?? 'RIFTBOUND_INVENTORY_REQUEST_FAILED', detail);
   }
-  return response.json() as Promise<T>;
+  return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>);
 }
 
 function withQuery(path: string, values: Record<string, string | undefined>): string {
@@ -37,27 +58,89 @@ function withQuery(path: string, values: Record<string, string | undefined>): st
   return suffix ? `${path}?${suffix}` : path;
 }
 
+const at = (id: string) => encodeURIComponent(id);
+
 /** One page of Holdings (500 per page), one row per Storage Leaf and Edition; ``cursor`` is the last page's ``next_cursor``. */
 export function getRiftboundCollectionHoldings(query: RiftboundHoldingQuery = {}, cursor?: string, signal?: AbortSignal): Promise<CollectionHoldingPage> {
-  return inventoryRequest<CollectionHoldingPage>(withQuery('/collection/holdings', { ...query, cursor }), signal);
+  return inventoryRequest<CollectionHoldingPage>(withQuery('/collection/holdings', { ...query, cursor }), { signal });
 }
 
 /** Every Holding of one Edition, across the collector's Locations. */
 export function getRiftboundEditionDistribution(editionId: string, signal?: AbortSignal): Promise<Distribution> {
-  return inventoryRequest<Distribution>(`/collection/editions/${encodeURIComponent(editionId)}`, signal);
+  return inventoryRequest<Distribution>(`/collection/editions/${at(editionId)}`, { signal });
 }
 
 /** The sets of the cards owned, in all Locations or one Storage Leaf, for the Set filter. */
 export function getRiftboundCollectionSets(locationId?: string, signal?: AbortSignal): Promise<CollectionSetList> {
-  return inventoryRequest<CollectionSetList>(withQuery('/collection/sets', { location_id: locationId }), signal);
+  return inventoryRequest<CollectionSetList>(withQuery('/collection/sets', { location_id: locationId }), { signal });
 }
 
 /** The owner revision alone, to notice changes made elsewhere. */
 export function getRiftboundCollectionRevision(signal?: AbortSignal): Promise<CollectionRevision> {
-  return inventoryRequest<CollectionRevision>('/collection/revision', signal);
+  return inventoryRequest<CollectionRevision>('/collection/revision', { signal });
 }
 
 /** The collector's Location tree with each Location's copy count; the root Unsorted always exists. */
 export function getRiftboundLocationTree(signal?: AbortSignal): Promise<TreeResponse> {
-  return inventoryRequest<TreeResponse>('/location-tree', signal);
+  return inventoryRequest<TreeResponse>('/location-tree', { signal });
+}
+
+/** Adds copies of up to 200 Editions to one Storage Leaf, all or none, as one change with one Undo record. */
+export function batchAddRiftboundHoldings(body: BatchAdd): Promise<BatchAddResult> {
+  return inventoryRequest<BatchAddResult>('/holdings/batch', { method: 'POST', body });
+}
+
+/** Starts a selection of copies to Move or Remove, replacing the collector's earlier one; ``sourceId`` is the source of
+ * items staged without one. */
+export function startRiftboundMove(sourceId?: string): Promise<MoveManifest> {
+  return inventoryRequest<MoveManifest>('/moves/manifests', { method: 'POST', body: sourceId ? { source_id: sourceId } : {} });
+}
+
+/** Stages copies from one or more sources, each at the Holding version the collector saw. */
+export function stageRiftboundMove(manifestId: string, items: MoveItem[]): Promise<MoveManifest> {
+  return inventoryRequest<MoveManifest>(`/moves/manifests/${at(manifestId)}/items`, { method: 'PUT', body: { items } });
+}
+
+export function cancelRiftboundMove(manifestId: string): Promise<void> {
+  return inventoryRequest<void>(`/moves/manifests/${at(manifestId)}`, { method: 'DELETE' });
+}
+
+/** Moves every staged copy to one Storage Leaf as one change with one Undo record. */
+export function commitRiftboundMove(manifestId: string, destinationId: string, idempotencyKey: string): Promise<MoveResult> {
+  return inventoryRequest<MoveResult>(`/moves/manifests/${at(manifestId)}/commit`, { method: 'POST',
+    body: { destination_id: destinationId, idempotency_key: idempotencyKey } });
+}
+
+/** Takes every staged copy out of the Collection (Inventory Removal) as one change with one Undo record. */
+export function removeRiftboundInventory(manifestId: string, idempotencyKey: string): Promise<MoveResult> {
+  return inventoryRequest<MoveResult>(`/moves/manifests/${at(manifestId)}/remove`, { method: 'POST',
+    body: { idempotency_key: idempotencyKey } });
+}
+
+export function listRiftboundUndo(signal?: AbortSignal): Promise<RiftboundUndoEntry[]> {
+  return inventoryRequest<RiftboundUndoEntry[]>('/moves/undo', { signal });
+}
+
+/** Undoes the newest Undo record; a retry with the same key answers the same result. */
+export function applyRiftboundUndo(undoId: string, idempotencyKey: string): Promise<MoveResult> {
+  return inventoryRequest<MoveResult>(`/moves/undo/${at(undoId)}`, { method: 'POST', body: { idempotency_key: idempotencyKey } });
+}
+
+export function dismissRiftboundUndo(undoId: string): Promise<void> {
+  return inventoryRequest<void>(`/moves/undo/${at(undoId)}`, { method: 'DELETE' });
+}
+
+/** Creates a Location; the root Unsorted is never a parent. */
+export function createRiftboundLocation(body: CreateLocation): Promise<LocationCommandResult> {
+  return inventoryRequest<LocationCommandResult>('/location-tree', { method: 'POST', body });
+}
+
+/** Renames a Location, moves it under another parent, or both; the root Unsorted is never changed. */
+export function editRiftboundLocation(locationId: string, body: EditLocation): Promise<LocationCommandResult> {
+  return inventoryRequest<LocationCommandResult>(`/location-tree/${at(locationId)}`, { method: 'PATCH', body });
+}
+
+/** Deletes an empty Location, confirmed by its name; the root Unsorted is never deleted. */
+export function deleteRiftboundLocation(locationId: string, body: DeleteLocation): Promise<DeleteLocationResult> {
+  return inventoryRequest<DeleteLocationResult>(`/location-tree/${at(locationId)}`, { method: 'DELETE', body });
 }
