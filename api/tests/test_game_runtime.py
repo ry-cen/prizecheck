@@ -125,7 +125,8 @@ def test_core_seam_modules_name_no_entry_globals():
                                                            'moves.py', 'locations.py', 'cursors.py')]
     seam += [API / 'app/location_tree.py', API / 'app/deck_deletion.py', API / 'app/deck_pick_list.py',
              API / 'app/core/decks/index.py', API / 'app/core/decks/store.py', API / 'app/core/decks/routes.py',
-             API / 'app/core/decks/want_list.py']
+             API / 'app/core/decks/want_list.py', API / 'app/core/decks/decklist_import.py',
+             API / 'app/core/decks/decklist_rules.py']
     seam += [API / 'app/core/imports' / name for name in ('collection_draft.py', 'collection_file.py',
                                                            'collection_import_routes.py')]
     entry_globals = {'app.db', 'app.identity', 'db', 'identity'}
@@ -351,6 +352,19 @@ def test_a_game_serves_collection_import_exactly_when_it_supplies_its_rules(game
     with pytest.raises(ValueError, match='Collection Import'):
         replace(game, capabilities=without_capability)  # rules for routes it doesn't serve
     assert replace(game, capabilities=without_capability, collection_import=None).collection_import is None
+
+
+def test_a_game_serves_decklist_import_exactly_when_it_supplies_its_rules():
+    assert core_runtime.Capability.DECKLIST in RIFTBOUND.capabilities and RIFTBOUND.decklist is not None
+    # Pokémon serves its own Decklist Import, with a Target Format, owned copies and prices, and no text export.
+    assert core_runtime.Capability.DECKLIST not in POKEMON.capabilities and POKEMON.decklist is None
+    without_capability = RIFTBOUND.capabilities - {core_runtime.Capability.DECKLIST}
+    with pytest.raises(ValueError, match='Decklist Import'):
+        replace(RIFTBOUND, decklist=None)  # serves the routes with no grammar to read by
+    with pytest.raises(ValueError, match='Decklist Import'):
+        replace(RIFTBOUND, capabilities=without_capability)  # rules for routes it doesn't serve
+    with pytest.raises(ValueError, match='Decklist Import'):
+        replace(POKEMON, decklist=RIFTBOUND.decklist)
 
 
 # 11

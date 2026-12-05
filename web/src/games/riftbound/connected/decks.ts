@@ -3,13 +3,18 @@ import {
   createRiftboundDeck,
   deleteRiftboundDeck,
   editRiftboundDeck,
+  exportRiftboundDecklist,
   gatherRiftboundPicks,
   getRiftboundDeck,
   getRiftboundPickList,
   getRiftboundWantList,
+  importRiftboundDecklist,
   listRiftboundDecks,
+  reviewRiftboundDecklist,
   RiftboundDeckError,
   type DeckIndexRow,
+  type DecklistCard as DecklistCardView,
+  type DecklistEntry as DecklistEntryView,
   type DeckListView,
   type LineOwnership,
   type WantListLine,
@@ -25,6 +30,13 @@ import {
   type DeckWriter,
   type WantCard,
 } from "../decks";
+import {
+  BODY_TOO_LARGE,
+  DecklistRefused,
+  type DecklistCard,
+  type DecklistEntry,
+  type DeckLists,
+} from "../decklist";
 import { parseQuantity, quantity, type Quantity } from "../quantity";
 import { edition, offered, restarting, UnreadableAnswer } from "./collection";
 import { finishLabel } from "./reader";
@@ -302,6 +314,114 @@ export function connectedWants(owner: string): DeckWants {
           throw new GatherRefused(error.code);
         throw error;
       }
+    },
+  };
+}
+
+function decklistCard(card: DecklistCardView): DecklistCard {
+  return {
+    printingId: card.printing_id,
+    name: card.name,
+    setCode: card.set_code,
+    setName: card.set_name,
+    number: card.collector_number,
+  };
+}
+
+const entry = (row: DecklistEntryView): DecklistEntry => ({
+  editionId: row.edition_id,
+  quantity: count(row.quantity),
+});
+
+const finishOf = (descriptor: Record<string, unknown>) =>
+  finishLabel(
+    typeof descriptor.finish === "string" && descriptor.finish
+      ? descriptor.finish
+      : "unspecified"
+  );
+
+/** The signed-in collector's Decklist Import and text export, through the Riftbound API. A review's counts are
+ * JavaScript numbers like the Deck screen's, refused with CountTooLarge past Number.MAX_SAFE_INTEGER; the export's
+ * copies are exact. */
+export function connectedDecklists(owner: string): DeckLists {
+  return {
+    owner,
+    async review({ text, fixes, deckId }, signal) {
+      try {
+        const review = await reviewRiftboundDecklist(
+          {
+            text,
+            fixes: fixes.map((fix) =>
+              "drop" in fix
+                ? { line: fix.line, drop: true }
+                : "printingId" in fix
+                  ? { line: fix.line, printing_id: fix.printingId }
+                  : { line: fix.line, edition_id: fix.editionId }
+            ),
+            ...(deckId ? { deck_id: deckId } : {}),
+          },
+          signal
+        );
+        return {
+          lines: review.lines.map((line) => ({
+            line: line.line,
+            text: line.text,
+            section: line.section,
+            quantity: count(line.quantity),
+            name: line.name,
+            setCode: line.set_code,
+            number: line.number,
+            status: line.status,
+            card: line.card && decklistCard(line.card),
+            candidates: line.candidates.map(decklistCard),
+            editions: line.editions.map((edition) => ({
+              editionId: edition.edition_id,
+              finish: finishOf(edition.descriptor),
+            })),
+            editionId: line.edition_id,
+          })),
+          ignored: review.ignored,
+          deckList: review.deck_list.map(entry),
+          cards: count(review.totals.cards),
+          toResolve: review.totals.to_resolve,
+          replace: review.replace && {
+            deckId: review.replace.deck_id,
+            name: review.replace.name,
+            listRevision: review.replace.deck_list_revision,
+            current: review.replace.current.map(entry),
+            changes: review.replace.changes.map(entry),
+          },
+        };
+      } catch (error) {
+        // The gateway refuses a body over its own limit (413) before the API reads it.
+        if (error instanceof RiftboundDeckError && error.status === 413)
+          throw new DecklistRefused(BODY_TOO_LARGE);
+        if (error instanceof RiftboundDeckError && error.status < 500)
+          throw new DecklistRefused(error.code);
+        throw error;
+      }
+    },
+    importDeck: ({ name, lines }, { signal, idempotencyKey }) =>
+      call(async () =>
+        located(
+          await importRiftboundDecklist(
+            {
+              name,
+              idempotency_key: idempotencyKey,
+              lines: lines.map((line) => ({
+                edition_id: line.editionId,
+                quantity: quantity(line.quantity),
+              })),
+            },
+            signal
+          )
+        )
+      ),
+    async exportText(deckId, signal) {
+      const exported = await call(() =>
+        exportRiftboundDecklist(deckId, signal)
+      );
+      return { text: exported.text, copies: exact(exported.total_copies) };
     },
   };
 }

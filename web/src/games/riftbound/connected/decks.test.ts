@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectedDecks, connectedWants, CountTooLarge } from "./decks";
+import {
+  connectedDecklists,
+  connectedDecks,
+  connectedWants,
+  CountTooLarge,
+} from "./decks";
+import { DecklistRefused, reviewErrorText } from "../decklist";
 import { UnreadableAnswer } from "./collection";
 import { DeckError, GatherRefused } from "../decks";
 import type { Quantity } from "../quantity";
@@ -708,5 +714,184 @@ describe("connected Want List, Pick List and Gather", () => {
     await expect(gather()).rejects.not.toBeInstanceOf(GatherRefused);
     route = () => "network";
     await expect(gather()).rejects.toBeInstanceOf(TypeError);
+  });
+});
+
+describe("connected Decklist Import and export", () => {
+  const card = {
+    printing_id: "printing-blade",
+    name: "Fiery Blade",
+    set_code: "OGN",
+    set_name: "Origins",
+    collector_number: "027/298",
+  };
+  const review = {
+    lines: [
+      {
+        line: 2,
+        text: "3 Fiery Blade OGN 027",
+        section: "main",
+        quantity: "3",
+        name: "Fiery Blade",
+        set_code: "OGN",
+        number: "027",
+        status: "matched",
+        card,
+        candidates: [],
+        editions: [
+          { edition_id: KNIGHT, descriptor: { finish: "foil" } },
+          { edition_id: DRAGON, descriptor: { finish: "normal" } },
+        ],
+        edition_id: DRAGON,
+      },
+    ],
+    ignored: [{ line: 3, text: "Total cards: 3" }],
+    deck_list: [{ edition_id: DRAGON, quantity: "3" }],
+    totals: { card_lines: 1, cards: "3", ignored: 1, to_resolve: 0 },
+    catalog_revision: 4,
+    replace: {
+      deck_id: DECK,
+      name: "Morning deck",
+      deck_list_revision: 7,
+      current: [{ edition_id: KNIGHT, quantity: "2" }],
+      changes: [
+        { edition_id: DRAGON, quantity: "3" },
+        { edition_id: KNIGHT, quantity: "0" },
+      ],
+    },
+  };
+
+  it("posts the text and fixes, and reads the review in the screen's words", async () => {
+    route = () => ({ status: 200, body: review });
+    const read = await connectedDecklists("me").review(
+      {
+        text: "3 Fiery Blade OGN 027",
+        fixes: [
+          { line: 2, editionId: DRAGON },
+          { line: 4, drop: true },
+          { line: 5, printingId: "printing-blade" },
+        ],
+        deckId: DECK,
+      },
+      signal()
+    );
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        path: "/api/riftbound/decks/import/review",
+        body: {
+          text: "3 Fiery Blade OGN 027",
+          fixes: [
+            { line: 2, edition_id: DRAGON },
+            { line: 4, drop: true },
+            { line: 5, printing_id: "printing-blade" },
+          ],
+          deck_id: DECK,
+        },
+      },
+    ]);
+    expect(read.lines[0]).toMatchObject({
+      quantity: 3,
+      setCode: "OGN",
+      card: { printingId: "printing-blade", number: "027/298" },
+      editions: [
+        { editionId: KNIGHT, finish: "Foil" },
+        { editionId: DRAGON, finish: "Normal" },
+      ],
+      editionId: DRAGON,
+    });
+    expect(read).toMatchObject({
+      cards: 3,
+      toResolve: 0,
+      deckList: [{ editionId: DRAGON, quantity: 3 }],
+      replace: {
+        listRevision: 7,
+        current: [{ editionId: KNIGHT, quantity: 2 }],
+        changes: [
+          { editionId: DRAGON, quantity: 3 },
+          { editionId: KNIGHT, quantity: 0 },
+        ],
+      },
+    });
+  });
+
+  it("refuses a Deck List it can't count exactly, and names a refused review by its code", async () => {
+    route = () => ({
+      status: 200,
+      body: {
+        ...review,
+        replace: {
+          ...review.replace,
+          current: [{ edition_id: KNIGHT, quantity: "9007199254740993" }],
+        },
+      },
+    });
+    await expect(
+      connectedDecklists("me").review({ text: "x", fixes: [] }, signal())
+    ).rejects.toBeInstanceOf(CountTooLarge);
+    route = () => refused(422, "IMPORT_TOO_MANY_LINES");
+    await expect(
+      connectedDecklists("me").review({ text: "x", fixes: [] }, signal())
+    ).rejects.toEqual(new DecklistRefused("IMPORT_TOO_MANY_LINES"));
+    route = () => ({ status: 413, body: { error: "Payload too large" } });
+    const tooLarge = await connectedDecklists("me")
+      .review({ text: "x", fixes: [] }, signal())
+      .catch((e: unknown) => e);
+    expect(tooLarge).toBeInstanceOf(DecklistRefused);
+    // The gateway's limit isn't 20,000 characters, so its refusal names no number.
+    expect(reviewErrorText((tooLarge as DecklistRefused).code)).toBe(
+      "This paste is too long to check. Paste one decklist at a time."
+    );
+    route = () => refused(500);
+    await expect(
+      connectedDecklists("me").review({ text: "x", fixes: [] }, signal())
+    ).rejects.toBeInstanceOf(RiftboundDeckError);
+  });
+
+  it("creates a Deck with the reviewed Editions under the caller's key and exports exact text", async () => {
+    route = (call) =>
+      call.method === "POST"
+        ? {
+            status: 201,
+            body: {
+              location,
+              owner_revision: 5,
+              deck_list: { revision: 2, lines: [] },
+              ownership: [],
+            },
+          }
+        : {
+            status: 200,
+            body: {
+              text: "9007199254740993 Fiery Blade OGN 027/298",
+              total_copies: "9007199254740993",
+              deck_list_revision: 2,
+            },
+          };
+    const key = crypto.randomUUID();
+    const lists = connectedDecklists("me");
+    expect(
+      await lists.importDeck(
+        { name: "Burn", lines: [{ editionId: DRAGON, quantity: 3 }] },
+        options(key)
+      )
+    ).toEqual({ location, ownerRevision: 5 });
+    expect(calls[0].body).toEqual({
+      name: "Burn",
+      idempotency_key: key,
+      lines: [{ edition_id: DRAGON, quantity: "3" }],
+    });
+    expect(await lists.exportText(DECK, signal())).toEqual({
+      text: "9007199254740993 Fiery Blade OGN 027/298",
+      copies: "9007199254740993",
+    });
+    expect(calls[1]).toEqual({
+      method: "GET",
+      path: `/api/riftbound/decks/${DECK}/text-export`,
+    });
+    route = () => refused(409, "LOCATION_NAME_CONFLICT");
+    await expect(
+      lists.importDeck({ name: "Burn", lines: [] }, options())
+    ).rejects.toEqual(new DeckError("LOCATION_NAME_CONFLICT"));
   });
 });

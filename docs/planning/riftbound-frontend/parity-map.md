@@ -78,7 +78,7 @@ Contract column:
 | Decks list, Deck editor, Library (`/decks`, `/decks/<id>`) | partial (fixture): #663 WP1 | verified generic semantics, provisional fixture contract | See decks-slice.md. Real Riftbound Deck shape/routes remain #534 / owner. Game sections, counts and targets remain gated. |
 | Want List, Pick List, Trade wants (`/decks/want-list`) | partial: connected entry only (M6 item 7, #744) | real API (`connectedWants`, #737) | Decks' My Decks / Want List switch (`want=` in the address), All Decks or one Deck, the combined total and the default counting named without a Settings link (no Riftbound setting route). A Deck's Gather N opens the Pick List (`GatherDialog.tsx`, `gather.ts` mirror Pokémon's) and its one Move's inventory Undo goes through the Collection's toast lifecycle, latest Undo only. Left out: the copy sheet's Gather, Put away (surplus is an owner decision), Buy missing, Swap hints, Will accept, Trade wants, Friends and prices. The fixture entry has none: its store has no counting setting or Spare Copy allocation across Decks, so it would need a second implementation of core's Want List. |
 | Published Decks and Discover (public routes) | missing | gated | Publishing is excluded by #663. |
-| Deck import and export, Pokémon TCG Live export | missing | intentional difference / gated | Excluded by #662 and #663. |
+| Deck import and export, Pokémon TCG Live export | partial: connected entry only (M6 item 6, #752) | real API (`connectedDecklists`, core `decklist_import.py`) | Decks' Import a list and a Deck's Replace list… and Export, in dialogs (`DecklistDialogs.tsx`, `decklist.ts` mirror Pokémon's import screens). The review groups lines by Riftbound section, puts Pick one and Not found lines first, and offers Drop line, Restore and the finish; matching is Collection Import's (#750). Create Deck makes the Deck in one step; Replace saves the review's batch at its revision (a stale one checks the list again) and its Undo is the Deck List Undo on the toast. Export is plain text, one line per card. Left out: owned-copies allocation, prices, Target Format, catalog search in a line, Copy to my Decks, the Surplus preview (an owner decision), Undo after creating, TCG Live and TCGplayer Mass Entry (no Riftbound product line). The fixture entry has none. |
 | Collection import, Scan cards (scanner) | missing | intentional difference / gated | Excluded by #662. The scanner models are Pokémon-specific. |
 | Loans (`/loans`) and Trades (`/trades`) | missing | gated | Social backend, identity (#531) and #534. |
 | Card reports (`/reports`) | missing | gated | Metadata reports need a Riftbound catalog review backend (#534). |
@@ -141,7 +141,7 @@ Gates and omissions (each remains outside WP1):
 - Publishing, Discover, Published Decks.
 - Want List, Pick List and Gather (the connected entry has them since M6 item 7; the fixture entry does not), Put away.
 - Printing-only add, which needs Printing→Edition selection.
-- Import, export, Replace list.
+- Import, export, Replace list (the connected entry has them since M6 item 6; the fixture entry does not).
 - Cover policy.
 - Deck List Undo: grounded inverse batches but intentionally omitted from WP1; see decks-slice.md.
 - Lent presentation.

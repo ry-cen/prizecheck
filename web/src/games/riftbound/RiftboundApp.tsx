@@ -1,5 +1,6 @@
 import { DecksView } from "./DecksView";
 import type { DeckReader, DeckWants, DeckWriter } from "./decks";
+import type { DeckLists } from "./decklist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, LayoutGrid, Layers } from "lucide-react";
 import { Button } from "../../ui/Button";
@@ -47,6 +48,8 @@ export function RiftboundApp(props: {
   decks?: DeckReader & DeckWriter;
   /** The Want List, Pick Lists and Gather; offered only beside the Decks and a Collection writer, whose Undo they use. */
   wants?: DeckWants;
+  /** Decklist Import and export; offered only beside the Decks. */
+  decklists?: DeckLists;
 }) {
   return (
     <ToastProvider key={props.collection?.owner ?? "catalog"}>
@@ -63,12 +66,14 @@ function RiftboundComposition({
   writer,
   decks,
   wants,
+  decklists,
 }: {
   reader: CatalogReader;
   collection?: CollectionReader;
   writer?: CollectionWriter;
   decks?: DeckReader & DeckWriter;
   wants?: DeckWants;
+  decklists?: DeckLists;
 }) {
   // The Decks view needs the Collection beside it: the controls, the view and the route all follow this one adapter.
   const decksAdapter = collection && decks ? { collection, decks } : undefined;
@@ -519,6 +524,7 @@ function RiftboundComposition({
             viewHash({ ...view, deck, deckTab: "deck", want: undefined })
           }
           gathered={(result, message) => feedback(result, message, result.undo)}
+          decklists={decklists}
         />
       )}
       <nav
