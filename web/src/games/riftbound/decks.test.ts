@@ -7,6 +7,7 @@ import {
 } from "./local/collectionFixtures";
 import { DeckEdits } from "./deckEdits";
 import { ONE } from "./quantity";
+import { parseView, supportedView, viewHash } from "./navigation";
 import {
   DeckError,
   ownership,
@@ -1193,5 +1194,20 @@ describe("Deck List Undo", () => {
       "This Deck isn't available any more, so your last changes weren't saved."
     );
     edits.dispose();
+  });
+});
+
+describe("Want List addresses", () => {
+  it("round trips All Decks and one Deck, and drops the Want List where the entry offers none", () => {
+    for (const want of ["", "deck-1"]) {
+      const view = parseView(`#riftbound:section=decks&deck=&want=${want}`);
+      expect(view).toMatchObject({ section: "decks", deck: "", want });
+      expect(parseView(viewHash(view))).toEqual(view);
+      expect(supportedView(view, { wants: true })).toEqual(view);
+      expect(supportedView(view, { wants: false })).not.toHaveProperty("want");
+    }
+    const deck = parseView("#riftbound:section=decks&deck=deck-1");
+    expect(deck).not.toHaveProperty("want");
+    expect(viewHash(deck)).not.toContain("want");
   });
 });

@@ -7,6 +7,8 @@ export type View = {
   section?: "catalog" | "collection" | "decks";
   deck?: string;
   deckTab?: string;
+  /** The Want List, inside Decks: "" for All Decks, or the id of the one Deck it is scoped to. */
+  want?: string;
   collection?: CollectionQuery;
 };
 export function parseView(hash: string): View {
@@ -47,6 +49,7 @@ export function parseView(hash: string): View {
       ? {
           deck: p.get("deck") ?? "",
           deckTab: p.get("deckTab") === "library" ? "library" : "deck",
+          ...(p.has("want") ? { want: p.get("want") ?? "" } : {}),
         }
       : {}),
     edition: p.get("edition") ?? "",
@@ -61,7 +64,11 @@ export function viewHash(view: View): string {
         ? {
             section: view.section,
             ...(view.section === "decks"
-              ? { deck: view.deck ?? "", deckTab: view.deckTab ?? "deck" }
+              ? {
+                  deck: view.deck ?? "",
+                  deckTab: view.deckTab ?? "deck",
+                  ...(view.want !== undefined ? { want: view.want } : {}),
+                }
               : {}),
             location: view.collection?.location ?? "all",
             collectionSearch: view.collection?.search ?? "",
@@ -80,6 +87,7 @@ export type Supports = {
   facets?: boolean;
   collection?: boolean;
   decks?: boolean;
+  wants?: boolean;
 };
 export function supportedView(view: View, supports: Supports): View {
   let next = view;
@@ -92,8 +100,13 @@ export function supportedView(view: View, supports: Supports): View {
       collection: _c,
       deck: _d,
       deckTab: _t,
+      want: _w,
       ...rest
     } = next;
+    next = rest;
+  }
+  if (supports.wants === false && next.want !== undefined) {
+    const { want: _w, ...rest } = next;
     next = rest;
   }
   return supports.facets === false && (next.query.domain || next.query.type)

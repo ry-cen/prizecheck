@@ -3,9 +3,10 @@
 // database. The file starts its own stack (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
 //
 // Each test signs a principal of its own through the relay, so it starts with no Decks and an empty Collection. What
-// this proves: Deck create, rename and delete, Deck List changes, ownership read from Holdings and a stale Deck List
-// revision, for principals the relay signs. What it does NOT prove: identity propagation from the gateway to the
-// backend, or per-user authorization (#531): the relay, not the session, chooses the principal.
+// this proves: Deck create, rename and delete, Deck List changes, ownership read from Holdings, a stale Deck List
+// revision, and the Want List, Pick List and Gather with its Undo, for principals the relay signs. What it does NOT
+// prove: identity propagation from the gateway to the backend, or per-user authorization (#531): the relay, not the
+// session, chooses the principal.
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { fakeSignIn } from "./support/sign-in";
@@ -151,6 +152,33 @@ async function changeElsewhere(
   );
   expect(status).toBe(200);
 }
+
+/** Calls the Riftbound API from the page, as another device would, and returns the answer's body. */
+async function api(page: Page, method: string, path: string, body: object) {
+  const answer = await page.evaluate(
+    async ({ method, path, body }) => {
+      const response = await fetch(`/api/riftbound${path}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...body, idempotency_key: crypto.randomUUID() }),
+      });
+      return { status: response.status, body: await response.json() };
+    },
+    { method, path, body }
+  );
+  expect(answer.status).toBeLessThan(300);
+  return answer.body;
+}
+const createDeck = async (page: Page, name: string) =>
+  (await api(page, "POST", "/decks", { name })).location.id as string;
+const createShelf = async (page: Page) =>
+  (await api(page, "POST", "/location-tree", { name: "Shelf" })).location
+    .id as string;
+const addTo = (page: Page, location: string, edition: string, copies: number) =>
+  api(page, "POST", "/holdings/batch", {
+    location_id: location,
+    items: [{ edition_id: edition, quantity: String(copies) }],
+  });
 
 for (const width of [1280, 390]) {
   test.describe(`at ${width}`, () => {
@@ -636,6 +664,154 @@ for (const width of [1280, 390]) {
       await expect(toast).toContainText("Undone");
       expect(await held()).toEqual(["Unsorted: 3"]);
       expect(await listed()).toEqual(list);
+    });
+
+    test(`the Want List shows two Decks' needs, Gather moves owned copies with one Undo and refuses a stale Pick List at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page);
+      await add(page, SPRITE, 3);
+      const shelf = await createShelf(page);
+      await addTo(page, shelf, sprite(), 1);
+      // Morning deck is older, so it counts the spare copies first.
+      const morning = await createDeck(page, "Morning deck");
+      const evening = await createDeck(page, "Evening deck");
+      await changeElsewhere(page, morning, [
+        { edition_id: sprite(), quantity: "5" },
+        { edition_id: knight(), quantity: "1" },
+      ]);
+      await changeElsewhere(page, evening, [
+        { edition_id: sprite(), quantity: "2" },
+      ]);
+
+      // All Decks: each Deck's needs, oldest first, and the combined total.
+      await toSection(page, "Decks");
+      await page.getByRole("tab", { name: "Want List", exact: true }).click();
+      await expect(
+        page.getByRole("heading", { name: "Want List", exact: true })
+      ).toBeVisible();
+      await expect(page.getByText("4 cards", { exact: true })).toBeVisible();
+      const needs = (deck: string) =>
+        page.getByRole("list", { name: `What ${deck} needs`, exact: true });
+      await expect(needs("Morning deck").getByRole("listitem")).toHaveText([
+        /Alpha Sprite.*Need 1 of 5.*Have 4 spare/,
+        /Synthetic Knight.*Need 1 of 1.*None owned/,
+      ]);
+      await expect(needs("Evening deck").getByRole("listitem")).toHaveText([
+        /Alpha Sprite.*Need 2 of 2.*Your 4 are counted for other Decks/,
+      ]);
+      const total = page.getByText("Combined total (Decks only) · 4 cards", {
+        exact: true,
+      });
+      if (phone(page)) await total.click();
+      await expect(
+        page
+          .getByRole("list", { name: "Cards to get", exact: true })
+          .getByRole("listitem")
+      ).toHaveText([
+        /^3Alpha Sprite.*Morning deck 1 · Evening deck 2$/,
+        /^1Synthetic Knight.*Morning deck 1$/,
+      ]);
+
+      // One Deck: the address keeps it, and Open Deck goes to that Deck.
+      const chips = page.getByRole("group", { name: "Show Decks" });
+      await chips.getByRole("button", { name: "Evening deck" }).click();
+      await expect(
+        page.getByRole("heading", {
+          name: "Want List · Evening deck",
+          exact: true,
+        })
+      ).toBeVisible();
+      await expect(page.getByText("2 cards", { exact: true })).toBeVisible();
+      await expect(needs("Morning deck")).toHaveCount(0);
+      expect(page.url()).toContain(`want=${evening}`);
+      await chips.getByRole("button", { name: "Morning deck" }).click();
+      await page
+        .getByRole("link", { name: "Open Deck Morning deck", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Morning deck", exact: true })
+      ).toBeVisible();
+
+      // The Pick List: where each card's owned copies sit, with the suggestion taking them from both Locations.
+      const gather = page.getByRole("button", {
+        name: "Gather 4",
+        exact: true,
+      });
+      await gather.click();
+      const dialog = page.getByRole("dialog", {
+        name: "Gather cards you own",
+        exact: true,
+      });
+      const source = dialog.getByRole("combobox", {
+        name: "Source for Alpha Sprite",
+        exact: true,
+      });
+      await expect(source.getByRole("option")).toHaveText([
+        "Suggested: 2 Locations",
+        "Unsorted: 3 here",
+        "Shelf: 1 here",
+      ]);
+      await expect(
+        dialog.getByText("4 copies: 3 from Unsorted · 1 from Shelf")
+      ).toBeVisible();
+
+      // Another device adds a copy to the Shelf: the Gather is refused, nothing moves, and the list reads again.
+      await addTo(page, shelf, sprite(), 1);
+      await dialog
+        .getByRole("button", { name: "Confirm all", exact: true })
+        .click();
+      await expect(dialog.getByRole("alert")).toHaveText(
+        "Your cards or this Deck List changed since this list was read, so nothing was moved. The list is up to date again: check it and confirm once more."
+      );
+      expect(await held()).toEqual(["Shelf: 2", "Unsorted: 3"]);
+      await expect(
+        dialog.getByText("5 copies: 3 from Unsorted · 2 from Shelf")
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Gather 5", exact: true })
+      ).toBeAttached();
+
+      // Confirmed: one Move, and the toast's one Undo puts every copy back where it was.
+      await dialog
+        .getByRole("button", { name: "Confirm all", exact: true })
+        .click();
+      await expect(dialog).toBeHidden();
+      const toast = notifications(page);
+      await expect(toast).toContainText(
+        "Moved 5 copies from 2 Locations into Morning deck."
+      );
+      expect(await held()).toEqual(["Morning deck: 5"]);
+      await expect(
+        page.getByRole("button", { name: "Gather 0", exact: true })
+      ).toBeDisabled();
+      await toast.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect(toast).toContainText("Undone");
+      expect(await held()).toEqual(["Shelf: 2", "Unsorted: 3"]);
+      await expect(
+        page.getByRole("button", { name: "Gather 5", exact: true })
+      ).toBeEnabled();
+
+      // Another collector sees none of these Decks, even at a Want List address that names one.
+      stack.relay.principal = `riftbound-collector-${randomUUID()}`;
+      await open(page, `#riftbound:section=decks&deck=&want=${morning}`);
+      await expect(
+        page.getByText("That Deck wasn't found. Showing All Decks.")
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          "No Decks yet. Create one on My Decks, and the Want List shows what it still needs."
+        )
+      ).toBeVisible();
+      stack.relay.principal = owner;
+      await open(page, `#riftbound:section=decks&deck=&want=${morning}`);
+      await expect(
+        page.getByRole("heading", {
+          name: "Want List · Morning deck",
+          exact: true,
+        })
+      ).toBeVisible();
     });
   });
 }
