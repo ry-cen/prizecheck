@@ -1000,9 +1000,11 @@ class HostDeployScriptTest(unittest.TestCase):
     def test_production_refuses_a_native_sign_in_switch_that_is_on_or_junk(self):
         # compose.deploy.yml passes NATIVE_SIGN_IN to every environment and the gateway refuses `on` under
         # NODE_ENV=production, so a stray value would leave prod without a gateway mid-deploy.
-        for value in ('on', 'junk', 'ON'):
+        # The gateway compares the value exactly, so whitespace kept inside quotes is refused too.
+        for value in ('on', 'junk', 'ON', '"off "', "' off'"):
             self.assertRefused([*PROD, f'NATIVE_SIGN_IN={value}'], 'NATIVE_SIGN_IN')
-        for lines in (PROD, [*PROD, 'NATIVE_SIGN_IN=off'], [*PROD, 'NATIVE_SIGN_IN=']):
+        for lines in (PROD, [*PROD, 'NATIVE_SIGN_IN=off'], [*PROD, 'NATIVE_SIGN_IN='], [*PROD, 'NATIVE_SIGN_IN=off # comment'],
+                      [*PROD, 'NATIVE_SIGN_IN=""']):
             code, output = self.check(lines)
             self.assertEqual(code, 0, output)
 

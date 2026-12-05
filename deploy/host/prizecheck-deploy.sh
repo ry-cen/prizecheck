@@ -474,7 +474,7 @@ trimmed_value() {
 # Production refuses what the auth gateway would reject under NODE_ENV=production (auth/src/auth.ts, server.ts,
 # providers.ts) so a bad file fails here with a clear message instead of as a crash loop. Messages name keys, never values.
 check_production_env() {
-  local project origin mail_mode email_sign_in relay_url relay_token mail_from
+  local project origin mail_mode email_sign_in native_sign_in relay_url relay_token mail_from
   # Kept in variables: bash 3.2 (the repository's tests run on a Mac) wants a quoted-free pattern.
   local origin_pattern='^https://[A-Za-z0-9.-]+(:[0-9]+)?$'
   local relay_pattern='^https://[^/?#@]+(/[^@]*)?$'
@@ -490,7 +490,10 @@ check_production_env() {
   email_sign_in="$(trimmed_value EMAIL_SIGN_IN)"
   [[ -z "$email_sign_in" || "$email_sign_in" == on || "$email_sign_in" == off ]] \
     || die "EMAIL_SIGN_IN must be on or off"
-  [[ -z "$(trimmed_value NATIVE_SIGN_IN)" || "$(trimmed_value NATIVE_SIGN_IN)" == off ]] \
+  # Compared untrimmed, unlike the keys above: the gateway compares NATIVE_SIGN_IN exactly, and Compose keeps whitespace
+  # inside a quoted value, so `"off "` would stop the gateway at startup.
+  native_sign_in="$(env_value NATIVE_SIGN_IN)"
+  [[ -z "$native_sign_in" || "$native_sign_in" == off ]] \
     || die "NATIVE_SIGN_IN is nonprod only; remove it from the production env file"
   local provider id secret providers=0
   for provider in GOOGLE DISCORD; do
