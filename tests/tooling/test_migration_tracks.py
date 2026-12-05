@@ -573,9 +573,49 @@ class ToolGlobTest(unittest.TestCase):
                 with self.assertRaises(release.ReleaseError):
                     release.compatible(old, candidate)
 
-    def test_the_local_runtime_requires_every_track_of_a_release_in_the_ledger(self):
-        source = (ROOT / 'scripts/release_runtime.py').read_text()
-        self.assertIn("required = set(migration_files(release/'migrations'))", source)
+    def test_the_local_runtime_reads_each_games_ledger_against_its_own_tracks(self):
+        release_runtime = load('release_runtime', 'scripts/release_runtime.py')
+        names = lambda track: {f'{track}/{p.name}' if track else p.name for p in (ROOT / 'migrations' / track).glob('*.sql')}
+        ledgers = {'pokemon': names('') | names('core'), 'riftbound': names('core') | names('riftbound')}
+
+        class Rows(list):
+            def fetchone(self):
+                return (True,)  # the ledger table exists
+
+        class Connection:
+            def __init__(self, url, **_):
+                self.rows = ledgers[url]
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+            def execute(self, query):
+                return Rows((name,) for name in self.rows)
+
+        def ready(**env):
+            release_runtime.require_schema(ROOT, env, sys.executable)
+        with mock.patch.object(release_runtime.psycopg, 'connect', Connection):
+            ready(DATABASE_URL='pokemon')
+            ready(DATABASE_URL='pokemon', RIFTBOUND_DATABASE_URL='riftbound')
+            with self.assertRaisesRegex(ValueError, '^Riftbound database .* lacks riftbound/001_'):
+                ready(DATABASE_URL='pokemon', RIFTBOUND_DATABASE_URL='pokemon')
+            with self.assertRaisesRegex(ValueError, '^Pokémon database .* lacks 001_'):
+                ready(DATABASE_URL='riftbound')
+
+    def test_the_local_runtime_refuses_without_a_pokemon_database_or_migrator(self):
+        release_runtime = load('release_runtime', 'scripts/release_runtime.py')
+        never = mock.Mock(side_effect=AssertionError('no database is read'))
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(release_runtime.psycopg, 'connect', never):
+            for env in ({}, {'DATABASE_URL': ''}, {'RIFTBOUND_DATABASE_URL': 'riftbound'}):
+                with self.assertRaisesRegex(ValueError, '^DATABASE_URL is not set$'):
+                    release_runtime.require_schema(ROOT, env, sys.executable)
+            # A release with migration tracks but no migrate.py cannot say what the Pokémon database needs.
+            without_migrate = tree(Path(folder), {'001_a.sql': 'SELECT 1;'}).parent
+            (without_migrate / 'scripts').mkdir()
+            shutil.copy2(ROOT / 'scripts/migration_tracks.py', without_migrate / 'scripts/migration_tracks.py')
+            shutil.copy2(ROOT / 'scripts/migrate_riftbound.py', without_migrate / 'scripts/migrate_riftbound.py')
+            with self.assertRaisesRegex(ValueError, "^Release migration tracks cannot be read: .*No module named 'migrate'"):
+                release_runtime.require_schema(without_migrate, {'DATABASE_URL': 'pokemon', 'RIFTBOUND_DATABASE_URL': 'riftbound'}, sys.executable)
 
     def test_the_set_code_guardrail_reads_the_pokemon_track_and_a_core_file_cannot_mask_it(self):
         guardrails = load('guardrails', 'scripts/check_guardrails.py')
