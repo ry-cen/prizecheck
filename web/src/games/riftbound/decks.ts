@@ -1,6 +1,7 @@
 import type { TreeNode } from "../../location_generated";
 import type { Edition } from "./catalog";
-import type { WriteOptions } from "./collection";
+import type { SelectionResult, WriteOptions } from "./collection";
+import type { Quantity } from "./quantity";
 export type DeckSummary = {
   id: string;
   name: string;
@@ -83,4 +84,92 @@ export function ownership(quantity: number, held: number, outside: number) {
   const inDeck = Math.min(quantity, held);
   const elsewhere = Math.min(quantity - inDeck, outside);
   return { inDeck, elsewhere, notOwned: quantity - inDeck - elsewhere };
+}
+/** A card as the Want List and the Pick List name it: its name, and its set, collector number and finish. */
+export type WantCard = { editionId: string; name: string; place: string };
+/** A Deck List line that still needs copies from outside the Collection. Counts are exact: Want List lines never
+ * pass through a JavaScript number. */
+export type WantLine = WantCard & {
+  quantity: Quantity;
+  need: Quantity;
+  /** Copies counted for the line: in this Deck, spare, and (one Deck at a time) in other Decks. */
+  held: Quantity;
+  spare: Quantity;
+  countedFrom: { deckId: string; quantity: Quantity }[];
+  owned: Quantity;
+};
+export type WantSection = {
+  deckId: string;
+  name: string;
+  toGet: Quantity;
+  lines: WantLine[];
+};
+/** One card of the combined total, with the Decks that need it. */
+export type WantRow = WantCard & {
+  need: Quantity;
+  decks: { deckId: string; need: Quantity }[];
+};
+/** What the collector's Decks still need, oldest Deck first; `deckId` is the one Deck it is scoped to, or null. */
+export type WantList = {
+  counting: "all_at_once" | "one_at_a_time";
+  deckId: string | null;
+  decks: { id: string; name: string }[];
+  sections: WantSection[];
+  combined: WantRow[];
+  toGet: Quantity;
+};
+/** A Location that holds copies of a Deck List line's card outside the Deck. */
+export type PickSource = {
+  locationId: string;
+  /** Its full path, since Location names are unique only among siblings. */
+  path: string;
+  /** Another Deck, which a pick can leave short for its own Deck List. */
+  deck: boolean;
+  available: Quantity;
+  /** Copies another Deck's own Deck List counts on; zero for loose storage. */
+  committed: Quantity;
+  version: number;
+  /** Copies the suggestion takes from here. */
+  suggested: Quantity;
+  /** Copies the suggestion leaves that Deck short. */
+  shortBy: Quantity;
+};
+/** A Deck List line with copies owned elsewhere. */
+export type PickRow = {
+  editionId: string;
+  elsewhere: Quantity;
+  sources: PickSource[];
+};
+export type PickList = { listRevision: number; rows: PickRow[] };
+export type GatherItem = {
+  sourceId: string;
+  editionId: string;
+  quantity: Quantity;
+  expectedVersion: number;
+};
+/** A confirmed Gather: one Move, with its Undo record while Undo can reach it. */
+export type GatherResult = SelectionResult & {
+  copies: Quantity;
+  sources: number;
+};
+/** The API refused a Gather and moved nothing: the cards or the Deck List changed since the Pick List was read, or
+ * the outcome of an earlier attempt under the same key can no longer be told. */
+export class GatherRefused extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+/** The Want List, a Deck's Pick List and Gather. */
+export interface DeckWants {
+  readonly owner: string;
+  /** Null when the Deck it is scoped to doesn't exist. */
+  wantList(
+    deckId: string | null,
+    signal: AbortSignal
+  ): Promise<WantList | null>;
+  pickList(deckId: string, signal: AbortSignal): Promise<PickList>;
+  gather(
+    input: { deckId: string; listRevision: number; items: GatherItem[] },
+    options: WriteOptions
+  ): Promise<GatherResult>;
 }

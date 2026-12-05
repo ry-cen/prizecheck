@@ -76,7 +76,7 @@ Contract column:
 | Hidden Locations and For trade (Location settings) | missing | gated | Friends and Trading capabilities; no Riftbound social backend. |
 | Borrowed and Lent entries | missing | gated | Loans backend and social graph. |
 | Decks list, Deck editor, Library (`/decks`, `/decks/<id>`) | partial (fixture): #663 WP1 | verified generic semantics, provisional fixture contract | See decks-slice.md. Real Riftbound Deck shape/routes remain #534 / owner. Game sections, counts and targets remain gated. |
-| Want List, Pick List, Trade wants (`/decks/want-list`) | missing | gated | #663 requires actual backend semantics. |
+| Want List, Pick List, Trade wants (`/decks/want-list`) | partial: connected entry only (M6 item 7, #744) | real API (`connectedWants`, #737) | Decks' My Decks / Want List switch (`want=` in the address), All Decks or one Deck, the combined total and the default counting named without a Settings link (no Riftbound setting route). A Deck's Gather N opens the Pick List (`GatherDialog.tsx`, `gather.ts` mirror Pokémon's) and its one Move's inventory Undo goes through the Collection's toast lifecycle, latest Undo only. Left out: the copy sheet's Gather, Put away (surplus is an owner decision), Buy missing, Swap hints, Will accept, Trade wants, Friends and prices. The fixture entry has none: its store has no counting setting or Spare Copy allocation across Decks, so it would need a second implementation of core's Want List. |
 | Published Decks and Discover (public routes) | missing | gated | Publishing is excluded by #663. |
 | Deck import and export, Pokémon TCG Live export | missing | intentional difference / gated | Excluded by #662 and #663. |
 | Collection import, Scan cards (scanner) | missing | intentional difference / gated | Excluded by #662. The scanner models are Pokémon-specific. |
@@ -139,7 +139,7 @@ Gates and omissions (each remains outside WP1):
 - Legality and readiness, formats.
 - Prices, “to complete”, Buy missing.
 - Publishing, Discover, Published Decks.
-- Want List, Pick List, Gather, Put away.
+- Want List, Pick List and Gather (the connected entry has them since M6 item 7; the fixture entry does not), Put away.
 - Printing-only add, which needs Printing→Edition selection.
 - Import, export, Replace list.
 - Cover policy.

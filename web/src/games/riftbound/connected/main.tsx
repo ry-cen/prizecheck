@@ -3,7 +3,7 @@ import "../../../tokens.css";
 import "../../../tailwind.css";
 import { RiftboundApp } from "../RiftboundApp";
 import { connectedCollection } from "./collection";
-import { connectedDecks } from "./decks";
+import { connectedDecks, connectedWants } from "./decks";
 import { connectedReader } from "./reader";
 
 /** The signed-in collector's id, or null when signed out or the session can't be read. */
@@ -23,15 +23,19 @@ async function signedInUser(): Promise<string | null> {
 }
 
 // This HTML is a dev-server entry only, absent from the production Rollup inputs. It reads the real Riftbound API and
-// has no fixture fallback. Signed in, it also offers the collector's Collection, Locations and Decks; signed out, the
-// Catalog alone, whose reads the gateway refuses.
+// has no fixture fallback. Signed in, it also offers the collector's Collection, Locations, Decks and Want List; signed
+// out, the Catalog alone, whose reads the gateway refuses.
 const root = createRoot(document.getElementById("root")!);
 void signedInUser().then((owner) =>
   root.render(
     <RiftboundApp
       reader={connectedReader()}
       {...(owner
-        ? { ...connectedCollection(owner), decks: connectedDecks(owner) }
+        ? {
+            ...connectedCollection(owner),
+            decks: connectedDecks(owner),
+            wants: connectedWants(owner),
+          }
         : {})}
     />
   )
