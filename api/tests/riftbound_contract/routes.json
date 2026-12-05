@@ -58,5 +58,40 @@
   ],
   "/api/catalog/editions/{edition_id}",
   "edition_detail"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/collection/editions/{edition_id}",
+  "distribution"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/collection/holdings",
+  "collection_holdings"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/collection/sets",
+  "collection_sets"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/collection/revision",
+  "collection_revision"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/location-tree",
+  "tree"
  ]
 ]

@@ -255,6 +255,18 @@ class Emitters(unittest.TestCase):
         self.assertNotIn("'/api/catalog", text)
         self.assertTrue(callable(module.load_openapi))
 
+    def test_riftbound_inventory_client_reads_through_the_prefix_without_social_fields(self):
+        module = load('generate_riftbound_inventory_client')
+        text = (ROOT / module.TARGET).read_text()
+        for needle in ("import { RIFTBOUND_API_PREFIX } from './catalog_generated'", "'/collection/revision'",
+                       "'/location-tree'", 'AbortSignal', "credentials: 'same-origin'", "'RIFTBOUND_INVENTORY_REQUEST_FAILED'"):
+            self.assertIn(needle, text)
+        self.assertNotIn("'/api/", text)
+        types = text.split('\nexport type HoldingSort', 1)[0]
+        for field in ('lent', 'lent_copies', 'borrowed_copies', 'hidden', 'hidden_by', 'own_for_trade', 'for_trade', 'for_trade_by'):
+            self.assertNotRegex(types, rf'\b{field}:', field)
+        self.assertTrue(callable(module.load_openapi))
+
     def test_no_emitter_carries_its_own_schema_traversal(self):
         for name in everything.emitter_names():
             source = (SCRIPTS / f'{name}.py').read_text()
