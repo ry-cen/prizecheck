@@ -280,6 +280,28 @@ class Emitters(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 module.render({'info': {'title': 'PrizeCheck Riftbound API'}, 'paths': paths})
 
+    def test_riftbound_decks_client_goes_through_the_prefix_with_no_format_or_lent_copies(self):
+        module = load('generate_riftbound_decks_client')
+        text = (ROOT / module.TARGET).read_text()
+        for needle in ("import { RIFTBOUND_API_PREFIX } from './catalog_generated'",
+                       "import type { LocationCommandResult, TreeNode } from './inventory_generated'",
+                       "'/decks'", '/decks/${at(deckId)}`', '/decks/${at(deckId)}/deck-list/changes`', 'AbortSignal',
+                       "credentials: 'same-origin'", "'RIFTBOUND_DECK_REQUEST_FAILED'"):
+            self.assertIn(needle, text)
+        self.assertNotIn("'/api/", text)
+        for withheld in ('target', 'format', 'cover', '/cost', 'publication', 'live-export', 'mass-entry', '/deck-list/lines'):
+            self.assertNotIn(withheld, text.lower())
+        self.assertNotRegex(text.split('\n/** A failed', 1)[0], r'\blent:')
+
+    def test_riftbound_decks_client_refuses_a_route_it_does_not_cover(self):
+        module = load('generate_riftbound_decks_client')
+        served = {path: {method: {} for method in methods} for path, methods in module.ROUTES.items()}
+        target_format = {**served, '/api/decks/{deck_id}/deck-list/target-format': {'put': {}}}
+        no_delete = {**served, '/api/decks/{deck_id}': {'get': {}, 'patch': {}}}
+        for paths in (target_format, no_delete):
+            with self.assertRaises(AssertionError):
+                module.render({'info': {'title': 'PrizeCheck Riftbound API'}, 'paths': paths})
+
     def test_no_emitter_carries_its_own_schema_traversal(self):
         for name in everything.emitter_names():
             source = (SCRIPTS / f'{name}.py').read_text()

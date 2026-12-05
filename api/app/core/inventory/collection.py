@@ -51,11 +51,27 @@ JOINS = """JOIN catalog_edition e ON e.id=h.edition_id
  LEFT JOIN catalog_generation_printing gp ON gp.printing_id=p.id AND gp.generation_id=%s"""
 
 
+def displayed(row) -> dict:
+    """A row's fields with the art route address (ADR 0020) as ``image_url`` in place of its art source."""
+    return {**{key:value for key,value in row.items() if key not in ('art_source','art_upgrade','art_reference')},
+            'image_url':route_address(row['printing_id'],row['art_source'],upgrade=row['art_upgrade'],reference_only=row['art_reference'])}
+
+
 def views(rows, model=HoldingView):
     """The page's rows as views. Rows carry the art source, not the address: the route address (ADR 0020) is built here,
     for the page only, so a large Collection does not hash a version for every catalog row."""
-    return [model(**{**{key:value for key,value in row.items() if key not in ('art_source','art_upgrade','art_reference')},'quantity':str(row['quantity']),
-             'image_url':route_address(row['printing_id'],row['art_source'],upgrade=row['art_upgrade'],reference_only=row['art_reference'])}) for row in rows]
+    return [model(**{**displayed(row),'quantity':str(row['quantity'])}) for row in rows]
+
+
+def edition_display(conn, edition_ids) -> dict[UUID, dict]:
+    """The display fields a Holding of each Edition carries (``COLUMNS``, without the Edition id), by Edition id: one
+    query keyed by the ids, joined as a Holding's card is."""
+    ids = list(edition_ids)
+    if not ids:
+        return {}
+    rows = conn.execute(f"SELECT {COLUMNS} FROM unnest(%s::uuid[]) AS h(edition_id) {card_joins(facet_joins='')}",
+                        (ids,)).fetchall()
+    return {row['edition_id']: {key: value for key, value in displayed(row).items() if key != 'edition_id'} for row in rows}
 
 
 def collection(name, set_id, collector_number, sort, location_id, cursor, user_id, *, connect, cursor_secret: Callable[[], bytes]):

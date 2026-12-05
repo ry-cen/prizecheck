@@ -1,20 +1,19 @@
-from uuid import UUID, uuid4
+from uuid import UUID
 from fastapi import APIRouter, Depends
 from app.db import connect
 from app.identity import verified_user
 from app.games.pokemon.runtime import POKEMON
 from app.core.inventory.holdings import parse_quantity
-from app.location_tree import (owner_and_rows, replay, check_name, store_result, error, node_model,
-                               apply_edit, cleaned_name, LocationCommandResult)
+from app.location_tree import owner_and_rows, replay, error, node_model, apply_edit, LocationCommandResult
 from app.copy_allocation import deck_lines
 from app.settings import read_settings
 from app.core.decks.ownership import read_ownership, held_in
 from app.core.decks.loans import read_deck_loans
-from app.core.decks.index import deck_cursor_encode, deck_cursor_decode, index_counts, cover_candidates
-from app.core.decks.contents import DeckContents, capture_deck_contents, change_quantity
+from app.core.decks.index import IndexCounts, cover_candidates, deck_page
+from app.core.decks.contents import DeckContents, capture_deck_contents
 from app.core.decks.store import (CreateDeck, EditDeck, AddDeckListLine, ChangeDeckListLine, RemoveDeckListLine,
     SetDeckCover, DeckCoverResult, ChangeDeckList, require_deck, read_cover, check_revision, line_exists,
-    write_deck_list, keep_response)
+    keep_response, new_deck, apply_deck_list_changes)
 from app.games.pokemon.decks.models import (DeckIndex, DeckIndexEntry, DeckIndexCover, DeckDetail,
     DeckListCommandResult, SetTargetFormat)
 from app.games.pokemon.decks.commands import (read_deck_list, read_target_format, surplus_with_display,
@@ -29,19 +28,7 @@ router = APIRouter(prefix='/api/decks', tags=['decks'])
 
 @router.post('', response_model=LocationCommandResult, status_code=201)
 def create_deck(command: CreateDeck, user_id: str = Depends(verified_user)):
-    name = cleaned_name(command.name)
-    with connect() as conn, conn.transaction():
-        _, rows = owner_and_rows(conn, user_id)
-        digest, previous = replay(conn, user_id, command.idempotency_key,
-                                 {'action': 'create_deck', **command.model_dump(mode='json')})
-        if previous:
-            return previous
-        check_name(name, None, rows)
-        row = conn.execute("""INSERT INTO location(id,owner_id,name,kind)
-          VALUES (%s,%s,%s,'deck') RETURNING id,name,kind,parent_id,version""",
-          (uuid4(), user_id, name)).fetchone()
-        rows[row['id']] = row
-        return store_result(conn, user_id, command.idempotency_key, digest, row, rows)
+    return new_deck(command, user_id, connect=connect, root_unsorted=POKEMON.root_unsorted)
 
 
 @router.patch('/{deck_id}', response_model=LocationCommandResult)
@@ -52,39 +39,22 @@ def edit_deck(deck_id: UUID, command: EditDeck, user_id: str = Depends(verified_
 @router.get('', response_model=DeckIndex)
 def deck_index(cursor: str | None = None, user_id: str = Depends(verified_user)):
     with connect() as conn, conn.transaction():
-        created = conn.execute('INSERT INTO inventory_owner(user_id) VALUES (%s) ON CONFLICT DO NOTHING RETURNING user_id', (user_id,)).fetchone()
-        revision = conn.execute('SELECT revision FROM inventory_owner WHERE user_id=%s FOR UPDATE', (user_id,)).fetchone()['revision']
-        if created:
-            conn.execute("INSERT INTO location(id,owner_id,name,kind) VALUES (%s,%s,'Unsorted','storage_leaf')", (uuid4(),user_id))
-        key = deck_cursor_decode(cursor, user_id, revision, secret=POKEMON.cursor_secret) if cursor else None
-        after = 'AND (lower(name),id) > (%s,%s)' if key else ''
-        page = conn.execute(f"""SELECT id,name,kind,parent_id,version,lower(name) AS sort_name
-          FROM location WHERE owner_id=%s AND kind='deck' {after}
-          ORDER BY lower(name),id LIMIT 31""", (user_id, *key) if key else (user_id,)).fetchall()
-        # Read ancestors for only the bounded page, preserving nested Deck depth.
-        depths = {row['id']: row['depth'] for row in conn.execute("""WITH RECURSIVE ancestors AS (
-          SELECT id AS deck_id,id,parent_id,1 AS depth FROM location WHERE owner_id=%s AND id=ANY(%s)
-          UNION ALL SELECT a.deck_id,l.id,l.parent_id,a.depth+1 FROM location l JOIN ancestors a ON l.id=a.parent_id
-          WHERE l.owner_id=%s AND a.depth<12)
-          SELECT deck_id AS id,max(depth) AS depth FROM ancestors GROUP BY deck_id""",
-          (user_id, [row['id'] for row in page[:30]],user_id)).fetchall()}
-        summaries = index_summaries(conn, user_id, [row['id'] for row in page[:30]])
-        return DeckIndex(decks=[DeckIndexEntry(**row,depth=depths[row['id']],**summaries[row['id']]) for row in page[:30]],
-                         owner_revision=revision,
-                         next_cursor=deck_cursor_encode(user_id, revision, page[29], secret=POKEMON.cursor_secret) if len(page)>30 else None)
+        page = deck_page(conn, user_id, cursor, cursor_secret=POKEMON.cursor_secret, root_unsorted=POKEMON.root_unsorted)
+        summaries = index_summaries(conn, user_id, page.counts)
+        return DeckIndex(decks=[DeckIndexEntry(**deck.model_dump(), **summaries[deck.id]) for deck in page.decks],
+                         owner_revision=page.revision, next_cursor=page.next_cursor)
 
 
-def index_summaries(conn, user_id: str, deck_ids: list[UUID]) -> dict[UUID, dict]:
-    """Each Deck's Deck List total, the copies of it the Deck holds, its Target Format and its cover, for one index page.
+def index_summaries(conn, user_id: str, counted: dict[UUID, IndexCounts]) -> dict[UUID, dict]:
+    """Each Deck's Target Format and cover, for one index page; ``deck_page`` counts its Deck List and copies.
 
-    The page's Deck List lines and Holdings are two range reads paired here, never a join (see
-    ``deck_ownership.read_ownership``). The cover reads only the picks, the lines and the display data of the cards that
-    can lead a tile (``cover_candidates``); it never evaluates or prices a Deck."""
+    The cover reads only the picks, the lines and the display data of the cards that can lead a tile
+    (``cover_candidates``); it never evaluates or prices a Deck."""
+    deck_ids = list(counted)
     if not deck_ids:
         return {}
     formats = {row['deck_id']: row['target_format'] for row in conn.execute(
         'SELECT deck_id,target_format FROM deck_list WHERE owner_id=%s AND deck_id=ANY(%s)', (user_id, deck_ids))}
-    counted = index_counts(conn, user_id, deck_ids)
     # Migration 029 and its location trigger give every Deck a Deck List; a missing one reads as Standard and empty.
     candidates = {deck_id: cover_candidates(counted[deck_id].lines, counted[deck_id].pick) for deck_id in deck_ids}
     display = read_line_display(conn, {edition for found in candidates.values() for edition in found})
@@ -95,9 +65,7 @@ def index_summaries(conn, user_id: str, deck_ids: list[UUID]) -> dict[UUID, dict
             best = min(found, key=lambda e: (display[e]['card_kind'] != 'pokemon', display[e]['name'].casefold(), str(e)))
             covers[deck_id] = DeckIndexCover(edition_id=best, name=display[best]['name'],
                                              image_url=display[best]['image_url'])
-    return {deck_id: {'deck_list_total': str(found.deck_list_total), 'in_deck': str(found.in_deck),
-                      'target_format': formats.get(deck_id, 'standard'), 'cover': covers[deck_id]}
-            for deck_id, found in counted.items()}
+    return {deck_id: {'target_format': formats.get(deck_id, 'standard'), 'cover': covers[deck_id]} for deck_id in deck_ids}
 
 
 @router.get('/{deck_id}', response_model=DeckDetail)
@@ -248,37 +216,8 @@ def change_deck_list(deck_id: UUID, command: ChangeDeckList, user_id: str = Depe
     STALE_DECK_LIST means the list changed in between. Only a new line needs an available Edition; a line whose Edition
     was retired can still be changed or removed. Like every Deck List command it never touches a Holding, the inventory
     revision or the inventory Undo records. The per-line routes stay."""
-    if not command.changes:
-        error(422, 'NO_CHANGES')
-    totals: dict[UUID, int] = {}
-    for change in command.changes:
-        if change.edition_id in totals:
-            error(422, 'DUPLICATE_EDITION')
-        totals[change.edition_id] = change_quantity(change.quantity)
-    # The order of the changes doesn't matter, so the stored request is sorted: the same batch in another order replays.
-    payload = {'action': 'change_deck_list', 'deck_id': str(deck_id), 'revision': command.revision,
-               'changes': sorted([str(edition), str(quantity)] for edition, quantity in totals.items())}
-    with connect() as conn, conn.transaction():
-        _, rows = owner_and_rows(conn, user_id)
-        digest, previous = replay(conn, user_id, command.idempotency_key, payload)
-        if previous:
-            return replayed(conn, previous)
-        require_deck(rows, deck_id)
-        check_revision(conn, user_id, deck_id, command.revision)
-        listed = {row['edition_id'] for row in conn.execute(
-            'SELECT edition_id FROM deck_list_line WHERE owner_id=%s AND deck_id=%s AND edition_id=ANY(%s)',
-            (user_id, deck_id, list(totals)))}
-        new = [edition for edition, quantity in totals.items() if quantity and edition not in listed]
-        if new:
-            state = conn.execute('SELECT active_generation FROM catalog_state WHERE singleton FOR SHARE').fetchone()
-            available = conn.execute("""SELECT count(*) AS n FROM catalog_generation_edition ge
-              JOIN catalog_generation_printing gp ON gp.generation_id=ge.generation_id AND gp.printing_id=ge.printing_id
-              WHERE ge.generation_id=%s AND ge.edition_id=ANY(%s) AND ge.active AND NOT gp.tombstoned""",
-                                     (state['active_generation'], new)).fetchone()['n']
-            if available != len(new):
-                error(422, 'EDITION_UNAVAILABLE')
-        write_deck_list(conn, user_id, deck_id, totals)
-        return store_deck_list_result(conn, user_id, deck_id, command.idempotency_key, digest)
+    return apply_deck_list_changes(deck_id, command, user_id, connect=connect, root_unsorted=POKEMON.root_unsorted,
+                                   replayed=replayed, answer=store_deck_list_result)
 
 
 @router.get('/{deck_id}/contents', response_model=DeckContents)
