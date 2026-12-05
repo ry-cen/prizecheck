@@ -12,6 +12,8 @@ export default defineConfig({
       "web/src/decks/**/*.test.ts",
       "web/src/loans/**/*.test.ts",
       "web/src/owner/**/*.test.ts",
+      "web/src/reports/**/*.test.ts",
+      "web/src/reports/**/*.test.tsx",
       "web/src/scanner/**/*.test.ts",
       "web/src/social/**/*.test.ts",
       "web/src/trades/**/*.test.ts",
