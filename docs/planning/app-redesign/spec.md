@@ -405,6 +405,7 @@ From [Prototype Catalog search in the shell](wayfinder/resolutions/decide-catalo
   - one SearchField. A query that starts with a known set id followed by a number is a set and collector number search; anything else is a name search;
   - a hint names the mode.
 - **Filters** sit in one row under the search box: format and type chips in a scrolling row that fades at its edge, a set picker styled as a chip, and an Owned only chip.
+- **Pinned controls** (#773): the search box and the filter row (with Add mode's bar above them) stay pinned under the app header, or at the top of Add cards' dialog, while the gallery scrolls under them; the hint scrolls with the page.
 - **Status line:** "N Printings", plus today's "changed, refreshed" and "unavailable until the first import" handling.
 - **CardPopup (Browse):**
   - ‹ N / M › beside ✕, with ← → stepping;
@@ -420,7 +421,7 @@ From [Prototype Catalog search in the shell](wayfinder/resolutions/decide-catalo
   - a quiet footer: "Report: this Edition · Printing metadata · a missing Edition". My reports sits at the foot of the page.
 - **Add mode:**
   - a **Browse / Add to a Location** Segmented in the page header;
-  - Add mode shows one bar stuck to the top with Adding to [Location], the queued cards, Clear and **Add N cards**. On a phone, Clear and Add appear once something is queued;
+  - Add mode shows one bar, pinned above the search box, with Adding to [Location], the queued cards, Clear and **Add N cards**. On a phone, Clear and Add appear once something is queued;
   - every tile gets a + that becomes a −/N/+ stepper, and queued tiles are outlined;
   - Add N cards calls the batch add once, with one Undo toast;
   - the popup still opens, and its Add row starts on the target Location.

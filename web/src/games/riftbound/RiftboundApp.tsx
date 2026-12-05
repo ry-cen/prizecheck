@@ -37,6 +37,7 @@ import {
   hasStoredAddQueue,
 } from "../../catalog/useStoredAddQueue";
 import { useCatalogAdd } from "./CatalogAdd";
+import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { CollectionImport } from "../../collectionImport/CollectionImport";
 import type { CollectionImportPort } from "../../collectionImport/importPort";
 
@@ -385,73 +386,75 @@ function RiftboundComposition({
             ) : undefined
           }
         />
-        <div className="flex min-w-0 flex-col gap-4">
-          {add.bar}
-          <div className="flex min-w-0 flex-col gap-1.5">
+        {/* Riftbound's header sticks at every width, so the pinned controls and the tiles' clearance sit under it. */}
+        <div className="flex min-w-0 flex-col gap-4 [--layout-sticky-top:var(--spacing-header)]">
+          {add.notices}
+          <PinnedControls stick="page">
+            {add.bar}
             <SearchField
               label="Search cards"
               placeholder="Search by name or collector number"
               value={view.query.search}
               onChange={(e) => filter({ search: e.target.value })}
             />
-            <p className="m-0 text-meta text-text-muted">
-              Search by card name or collector number.
-            </p>
-          </div>
-          <ScrollArea
-            orientation="x"
-            viewportClassName="flex min-w-0 items-center gap-1.5"
-            viewportProps={{ role: "group", "aria-label": "Filters" }}
-          >
-            {reader.facets !== false && (
-              <>
-                <Chip
-                  selected={!view.query.domain}
-                  onChange={() => filter({ domain: "" })}
-                >
-                  Any domain
-                </Chip>
-                {["Fury", "Calm"].map((domain) => (
-                  <Chip
-                    key={domain}
-                    selected={view.query.domain === domain}
-                    onChange={(on) => filter({ domain: on ? domain : "" })}
-                  >
-                    {domain}
-                  </Chip>
-                ))}
-                <span
-                  aria-hidden="true"
-                  className="mx-1 h-4 w-px shrink-0 bg-border"
-                />
-                {["Unit", "Spell", "Battlefield"].map((type) => (
-                  <Chip
-                    key={type}
-                    selected={view.query.type === type}
-                    onChange={(on) => filter({ type: on ? type : "" })}
-                  >
-                    {type}
-                  </Chip>
-                ))}
-              </>
-            )}
-            <PickerChip
-              active={!!view.query.set}
-              buttonRef={picker}
-              onClick={() => setPicking(true)}
+            <ScrollArea
+              orientation="x"
+              viewportClassName="flex min-w-0 items-center gap-1.5"
+              viewportProps={{ role: "group", "aria-label": "Filters" }}
             >
-              {sets.value?.find((s) => s.id === view.query.set)?.name ??
-                "Any set"}
-            </PickerChip>
-            {collection && (
-              <Chip
-                selected={view.query.owned}
-                onChange={(owned) => filter({ owned })}
+              {reader.facets !== false && (
+                <>
+                  <Chip
+                    selected={!view.query.domain}
+                    onChange={() => filter({ domain: "" })}
+                  >
+                    Any domain
+                  </Chip>
+                  {["Fury", "Calm"].map((domain) => (
+                    <Chip
+                      key={domain}
+                      selected={view.query.domain === domain}
+                      onChange={(on) => filter({ domain: on ? domain : "" })}
+                    >
+                      {domain}
+                    </Chip>
+                  ))}
+                  <span
+                    aria-hidden="true"
+                    className="mx-1 h-4 w-px shrink-0 bg-border"
+                  />
+                  {["Unit", "Spell", "Battlefield"].map((type) => (
+                    <Chip
+                      key={type}
+                      selected={view.query.type === type}
+                      onChange={(on) => filter({ type: on ? type : "" })}
+                    >
+                      {type}
+                    </Chip>
+                  ))}
+                </>
+              )}
+              <PickerChip
+                active={!!view.query.set}
+                buttonRef={picker}
+                onClick={() => setPicking(true)}
               >
-                Owned only
-              </Chip>
-            )}
-          </ScrollArea>
+                {sets.value?.find((s) => s.id === view.query.set)?.name ??
+                  "Any set"}
+              </PickerChip>
+              {collection && (
+                <Chip
+                  selected={view.query.owned}
+                  onChange={(owned) => filter({ owned })}
+                >
+                  Owned only
+                </Chip>
+              )}
+            </ScrollArea>
+          </PinnedControls>
+          <p className="m-0 text-meta text-text-muted">
+            Search by card name or collector number.
+          </p>
           {listing.failed ? (
             failureKind(listing.error) === "denied" ? (
               <Failure retry={listing.retry}>
@@ -503,7 +506,7 @@ function RiftboundComposition({
               </p>
               <ul
                 ref={tiles}
-                className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-medium),1fr))] gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0"
+                className={`m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-medium),1fr))] gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0 ${PINNED_CLEARANCE.page}`}
               >
                 {rows.map((e) => (
                   <li

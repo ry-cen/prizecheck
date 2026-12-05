@@ -39,6 +39,7 @@ import { bump, editionWords, hasRoom, queueItems } from "./addQueue";
 import { addCards, type AddCommand } from "./cardActions";
 import { CatalogCardPopup, type CardRequest } from "./CatalogCardPopup";
 import { CatalogFilters } from "./CatalogFilters";
+import { PINNED_CLEARANCE, PinnedControls, type Stick } from "./PinnedControls";
 import {
   ADD_UNKNOWN,
   batchFailed,
@@ -78,8 +79,8 @@ type Props = {
   onAdded?: (added: AddedCards) => void | Promise<InlineUndo | null>;
   /** Add N cards found its Location gone: the owner reads its Locations again. */
   onTargetGone?: () => void;
-  /** Where the bar sticks: under the shell's header on the page, or to the top of a dialog's body. */
-  stick: "page" | "dialog";
+  /** Where the add bar, search box and filter row pin: under the shell's header, or to the top of a dialog's body. */
+  stick: Stick;
   /** The box that scrolls the gallery, when it isn't the window (a dialog's body), for infinite scroll. */
   scrollRoot?: RefObject<HTMLElement | null>;
   /** The search box takes focus when the dialog around the gallery opens (Collection's Add cards). */
@@ -105,7 +106,9 @@ type Props = {
  * tile opens the CardPopup, which steps through the loaded tiles, and closing it returns focus to the tile of the card
  * it shows.
  *
- * In Add mode a bar sticks to the top (Adding to [Location], the queued cards, Clear and Add N cards) and every tile
+ * The add bar, search box and filter row stay pinned at the top while the tiles scroll under them (#773).
+ *
+ * In Add mode a bar joins them (Adding to [Location], the queued cards, Clear and Add N cards) and every tile
  * gets a + that becomes a −/N/+ stepper; queued tiles are outlined. The queue survives new searches, filters and
  * restarts of the walk, and Add N cards sends it as one batch add with one Undo record. The popup's Add row starts on
  * the target Location whenever the popup opens in Add mode.
@@ -844,78 +847,80 @@ export function CatalogGallery({
           <Button onClick={stored.dismiss}>Dismiss</Button>
         </div>
       )}
-      {adding && (
-        <AddBar
-          fixed={fixedTarget}
-          options={
-            picked && !places.leaves.some((leaf) => leaf.id === picked.id)
-              ? [picked, ...places.leaves]
-              : places.leaves
-          }
-          targetId={picked?.id ?? null}
-          onTarget={(id) => {
-            retireClear();
-            setChosen(id);
-          }}
-          optionsText={
-            places.state === "failed"
-              ? "Locations unavailable"
-              : places.state === "ready"
-                ? "No Storage Leaves yet"
-                : "Loading Locations…"
-          }
-          queue={queue}
-          words={editionWords}
-          ready={target !== null && stored.ready && !stored.blocked}
-          busy={busy}
-          failure={
-            failure ||
-            (stored.blocked
-              ? batchFailed("REPLAY_OUTCOME_UNAVAILABLE", false, null)
-              : !busy && pendingAdd.current
-                ? batchFailed("", true, null)
-                : "")
-          }
-          settled={settled}
-          note={
-            (!stored.restoreFailed && stored.notice) ||
-            (hasRoom(queue) ? "" : QUEUE_FULL)
-          }
-          recovery={
-            clearRecovery
-              ? {
+      <PinnedControls stick={stick}>
+        {adding && (
+          <AddBar
+            fixed={fixedTarget}
+            options={
+              picked && !places.leaves.some((leaf) => leaf.id === picked.id)
+                ? [picked, ...places.leaves]
+                : places.leaves
+            }
+            targetId={picked?.id ?? null}
+            onTarget={(id) => {
+              retireClear();
+              setChosen(id);
+            }}
+            optionsText={
+              places.state === "failed"
+                ? "Locations unavailable"
+                : places.state === "ready"
+                  ? "No Storage Leaves yet"
+                  : "Loading Locations…"
+            }
+            queue={queue}
+            words={editionWords}
+            ready={target !== null && stored.ready && !stored.blocked}
+            busy={busy}
+            failure={
+              failure ||
+              (stored.blocked
+                ? batchFailed("REPLAY_OUTCOME_UNAVAILABLE", false, null)
+                : !busy && pendingAdd.current
+                  ? batchFailed("", true, null)
+                  : "")
+            }
+            settled={settled}
+            note={
+              (!stored.restoreFailed && stored.notice) ||
+              (hasRoom(queue) ? "" : QUEUE_FULL)
+            }
+            recovery={
+              clearRecovery
+                ? {
+                    message: QUEUE_CLEARED,
+                    onUndo: () => undoClear(clearRecovery.token, null),
+                  }
+                : null
+            }
+            onClear={() => {
+              setFailure("");
+              setSettledAdd(null);
+              const restore = stored.clearUndo();
+              if (!restore) {
+                focusAfterCommit("search");
+                return;
+              }
+              const token = claimNotice({ kind: "clear", restore });
+              if (undoToast) {
+                const id: number = queueToast.show({
                   message: QUEUE_CLEARED,
-                  onUndo: () => undoClear(clearRecovery.token, null),
-                }
-              : null
-          }
-          onClear={() => {
-            setFailure("");
-            setSettledAdd(null);
-            const restore = stored.clearUndo();
-            if (!restore) {
-              focusAfterCommit("search");
-              return;
-            }
-            const token = claimNotice({ kind: "clear", restore });
-            if (undoToast) {
-              const id: number = queueToast.show({
-                message: QUEUE_CLEARED,
-                focus: true,
-                action: { label: "Undo", onAction: () => undoClear(token, id) },
-                onDismiss: () => retireNotice(token),
-              });
-              ownToast.current = id;
-            } else {
-              ownToast.current = queueToast.show({ message: QUEUE_CLEARED });
-              focusAfterCommit("bar-undo");
-            }
-          }}
-          onAdd={() => void addAll()}
-          stick={stick}
-        />
-      )}
-      <div className="flex min-w-0 flex-col gap-1.5">
+                  focus: true,
+                  action: {
+                    label: "Undo",
+                    onAction: () => undoClear(token, id),
+                  },
+                  onDismiss: () => retireNotice(token),
+                });
+                ownToast.current = id;
+              } else {
+                ownToast.current = queueToast.show({ message: QUEUE_CLEARED });
+                focusAfterCommit("bar-undo");
+              }
+            }}
+            onAdd={() => void addAll()}
+          />
+        )}
         <SearchField
           label="Search the catalog"
           placeholder="Card name, or set code and number"
@@ -925,26 +930,27 @@ export function CatalogGallery({
           data-autofocus={autoFocusSearch ? "" : undefined}
           onChange={(event) => setText(event.target.value)}
         />
-        <p id={hintId} className="m-0 text-meta text-text-muted">
-          {searchHint(
-            searchError || browse.loading || text.trim() !== q
-              ? null
-              : (first?.search ?? null)
-          )}
-        </p>
-      </div>
-      <CatalogFilters
-        format={format}
-        onFormat={setFormat}
-        kind={kind}
-        onKind={setKind}
-        set={
-          view ? (resolvedSet?.id === setId ? resolvedSet.found : null) : set
-        }
-        onSet={setSet}
-        owned={owned}
-        onOwned={setOwned}
-      />
+        <CatalogFilters
+          format={format}
+          onFormat={setFormat}
+          kind={kind}
+          onKind={setKind}
+          set={
+            view ? (resolvedSet?.id === setId ? resolvedSet.found : null) : set
+          }
+          onSet={setSet}
+          owned={owned}
+          onOwned={setOwned}
+        />
+      </PinnedControls>
+      {/* Out of the pinned controls, so they keep to two rows on a phone. */}
+      <p id={hintId} className="m-0 text-meta text-text-muted">
+        {searchHint(
+          searchError || browse.loading || text.trim() !== q
+            ? null
+            : (first?.search ?? null)
+        )}
+      </p>
       {/* Outside the status region below: this line is the toast's twin and says nothing of its own. */}
       {!undoToast &&
         !card &&
@@ -996,7 +1002,7 @@ export function CatalogGallery({
             <ul
               ref={tiles}
               aria-busy={browse.loading || browse.loadingMore}
-              className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-medium),1fr))] gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0"
+              className={`m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-medium),1fr))] gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0 ${PINNED_CLEARANCE[stick]}`}
             >
               {browse.editions.map((edition, index) => {
                 const count = adding

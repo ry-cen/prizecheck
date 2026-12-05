@@ -33,12 +33,10 @@ type Props<E> = {
   recovery: { message: string; onUndo: () => void } | null;
   onClear: () => void;
   onAdd: () => void;
-  /** "page": stuck under the shell's header (none on a phone); "dialog": stuck to the top of the dialog's body. */
-  stick: "page" | "dialog";
 };
 
 /**
- * Add mode's one bar (#175, spec "Catalog": Add mode), stuck to the top while the gallery scrolls: Adding to
+ * Add mode's one bar (#175, spec "Catalog": Add mode), pinned with the search box (PinnedControls): Adding to
  * [Location], the queued cards, Clear and Add N cards. On a phone, Clear and Add appear once something is queued.
  */
 export function AddBar<E>({
@@ -57,7 +55,6 @@ export function AddBar<E>({
   recovery,
   onClear,
   onAdd,
-  stick,
 }: Props<E>) {
   const messageId = useId();
   const total = totalCopies(queue);
@@ -68,7 +65,7 @@ export function AddBar<E>({
   return (
     <section
       aria-label="Add to a Location"
-      className={`sticky ${stick === "page" ? "top-(--layout-sticky-top)" : "top-0"} z-(--layer-sticky) box-border flex flex-col rounded-panel border border-accent-border bg-surface-raised px-3 py-2`}
+      className="box-border flex flex-col rounded-panel border border-accent-border bg-surface-raised px-3 py-2"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2 phone:w-full">

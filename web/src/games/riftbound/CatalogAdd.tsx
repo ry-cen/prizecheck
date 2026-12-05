@@ -220,70 +220,62 @@ export function useCatalogAdd({
         }
       : null;
   return {
-    /** The restore and uncertain-add notices, and in Add to a Location its bar. */
-    bar: (
-      <>
-        {notices}
-        {adding && (
-          // No box of its own, so the bar sticks across the Catalog; it sticks under Riftbound's header at every width.
-          <div
-            ref={bar}
-            className="contents [--layout-sticky-top:var(--spacing-header)]"
-          >
-            <AddBar
-              fixed={null}
-              options={
-                target && !leaves.some((leaf) => leaf.id === target.id)
-                  ? [target, ...leaves]
-                  : leaves
-              }
-              targetId={target?.id ?? null}
-              onTarget={(id) => {
-                setCleared(undefined);
-                setChosen(id);
-              }}
-              optionsText={
-                tree.failed
-                  ? "Locations unavailable"
-                  : tree.value
-                    ? "No Storage Leaves yet"
-                    : "Loading Locations…"
-              }
-              queue={queue}
-              words={words}
-              ready={target !== null && stored.ready && !stored.blocked}
-              busy={busy}
-              failure={
-                failure ||
-                (stored.blocked
-                  ? batchFailed("REPLAY_OUTCOME_UNAVAILABLE", false, null)
-                  : !busy && pending.current
-                    ? batchFailed("", true, null)
-                    : "")
-              }
-              settled={
-                settled
-                  ? earlierBatchFinished(settled.copies, settled.path, queued)
-                  : ""
-              }
-              note={
-                (!stored.restoreFailed && stored.notice) ||
-                (hasRoom(queue) ? "" : QUEUE_FULL)
-              }
-              recovery={recovery}
-              onClear={() => {
-                setFailure("");
-                setSettled(undefined);
-                const restore = stored.clearUndo();
-                setCleared(restore ? { restore } : undefined);
-                focusUndo.current = !!restore;
-              }}
-              onAdd={() => void addAll()}
-              stick="page"
-            />
-          </div>
-        )}
-      </>
+    /** The restore and uncertain-add notices, above the pinned controls. */
+    notices,
+    /** In Add to a Location, its bar, for the pinned controls. */
+    bar: adding && (
+      <div ref={bar} className="contents">
+        <AddBar
+          fixed={null}
+          options={
+            target && !leaves.some((leaf) => leaf.id === target.id)
+              ? [target, ...leaves]
+              : leaves
+          }
+          targetId={target?.id ?? null}
+          onTarget={(id) => {
+            setCleared(undefined);
+            setChosen(id);
+          }}
+          optionsText={
+            tree.failed
+              ? "Locations unavailable"
+              : tree.value
+                ? "No Storage Leaves yet"
+                : "Loading Locations…"
+          }
+          queue={queue}
+          words={words}
+          ready={target !== null && stored.ready && !stored.blocked}
+          busy={busy}
+          failure={
+            failure ||
+            (stored.blocked
+              ? batchFailed("REPLAY_OUTCOME_UNAVAILABLE", false, null)
+              : !busy && pending.current
+                ? batchFailed("", true, null)
+                : "")
+          }
+          settled={
+            settled
+              ? earlierBatchFinished(settled.copies, settled.path, queued)
+              : ""
+          }
+          note={
+            (!stored.restoreFailed && stored.notice) ||
+            (hasRoom(queue) ? "" : QUEUE_FULL)
+          }
+          recovery={recovery}
+          onClear={() => {
+            setFailure("");
+            setSettled(undefined);
+            const restore = stored.clearUndo();
+            setCleared(restore ? { restore } : undefined);
+            focusUndo.current = !!restore;
+          }}
+          onAdd={() => void addAll()}
+        />
+      </div>
     ),
     /** How many copies of `edition` are queued, for its tile's name. */
     count: (edition: Edition) => queue.get(edition.id)?.count ?? 0,
