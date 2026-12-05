@@ -38,6 +38,42 @@ import { CollectionWriteDialog } from "./CollectionWrites";
 import type { CollectionWriter, WriteResult, UndoRecord } from "./collection";
 import { useRead } from "./read";
 import { place } from "./catalog";
+import { scopedPrefix } from "../../gameScope";
+import { DisplayControls, SortControl } from "../../workspace/GalleryControls";
+import {
+  DEFAULT_DISPLAY,
+  type DisplayPrefs,
+} from "../../workspace/galleryModel";
+
+/** Card size and Names, remembered in this browser for each collector as Pokémon remembers its display choices, under
+ * a Riftbound key. Written only when the collector changes one. Riftbound has no prices, so Prices stays off. */
+function useDisplay(owner: string) {
+  const key = scopedPrefix("riftbound", "collection-display:v1") + owner;
+  const [display, setDisplay] = useState<DisplayPrefs>(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(key) ?? "null");
+      return {
+        ...DEFAULT_DISPLAY,
+        size: stored?.size === "medium" ? "medium" : "small",
+        names: stored?.names === true,
+      };
+    } catch {
+      return DEFAULT_DISPLAY;
+    }
+  });
+  function change(next: DisplayPrefs) {
+    setDisplay(next);
+    try {
+      localStorage.setItem(
+        key,
+        JSON.stringify({ size: next.size, names: next.names })
+      );
+    } catch {
+      /* The choice lasts for this visit. */
+    }
+  }
+  return [display, change] as const;
+}
 export function CollectionView({
   reader,
   writer,
@@ -88,6 +124,7 @@ export function CollectionView({
   const selectedOpener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusAfterWrite = useRef(false);
+  const [display, setDisplay] = useDisplay(reader.owner);
   const viewKey = collectionKey(reader.owner, query);
   const key = JSON.stringify([viewKey, revision]);
   const trees = useRead(
@@ -99,7 +136,7 @@ export function CollectionView({
     key,
     useCallback(
       (s) => reader.list(query, s),
-      [reader, query.location, query.search, query.page]
+      [reader, query.location, query.search, query.page, query.sort]
     ),
     active
   );
@@ -403,15 +440,32 @@ export function CollectionView({
               </p>
             )}
           </div>
-          <div className="max-w-[420px]">
-            <SearchField
-              label="Search your cards"
-              placeholder="Search your cards…"
-              value={query.search}
-              onChange={(e) => {
-                onQuery({ ...query, search: e.target.value, page: 1 }, true);
-              }}
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="max-w-105 min-w-0 flex-[1_1_180px]">
+              <SearchField
+                label="Search your cards"
+                placeholder="Search your cards…"
+                value={query.search}
+                onChange={(e) => {
+                  onQuery({ ...query, search: e.target.value, page: 1 }, true);
+                }}
+              />
+            </div>
+            <div className="ml-auto flex flex-wrap items-center gap-2 phone:ml-0">
+              <SortControl
+                sort={query.sort}
+                onChange={(sort) => {
+                  // Focus stays on the control, so the collector can try the next order.
+                  skipHeadingFocus.current = true;
+                  onQuery({ ...query, sort, page: 1 });
+                }}
+              />
+              <DisplayControls
+                display={display}
+                onChange={setDisplay}
+                prices={false}
+              />
+            </div>
           </div>
           <div className="mt-5 flex min-w-0 items-start gap-7">
             <section
@@ -464,7 +518,7 @@ export function CollectionView({
                 <>
                   <ul
                     ref={grid}
-                    className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))] gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0"
+                    className={`m-0 grid list-none ${display.size === "medium" ? "grid-cols-[repeat(auto-fill,minmax(var(--tile-medium),1fr))]" : "grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))]"} gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0`}
                   >
                     {tiles.holdings.flatMap((holding) =>
                       Array.from({ length: holding.copies }, (_, ordinal) => {
@@ -489,11 +543,12 @@ export function CollectionView({
                               title={row.edition.name}
                               name={row.edition.name}
                               setName={row.edition.set.name}
-                              setCode={row.edition.set.code}
+                              // A set with no printed code shows its name on the Names line.
+                              setCode={row.edition.set.code || undefined}
                               collectorNumber={row.edition.number}
                               variant={row.edition.finish}
                               imageUrl={row.edition.art}
-                              names={false}
+                              names={display.names}
                               caption={index.byId.get(row.locationId)?.name}
                               selected={isTileSelected(
                                 selection.selected,
