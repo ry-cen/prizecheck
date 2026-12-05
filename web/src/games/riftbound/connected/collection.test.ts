@@ -1,0 +1,550 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  connectedCollectionReader,
+  connectedCollectionWriter,
+  MAX_SEARCH,
+  STAGE_ITEMS,
+  UnreadableAnswer,
+} from "./collection";
+import { CollectionError, emptyCollectionQuery } from "../collection";
+import { quantity, type Quantity } from "../quantity";
+import type { CollectionHoldingView, MoveItem } from "../inventory_generated";
+
+type Call = { method: string; path: string; body?: unknown };
+type Reply = { status: number; body?: unknown } | "network";
+let calls: Call[];
+let route: (call: Call) => Reply;
+beforeEach(() => {
+  calls = [];
+  vi.stubGlobal(
+    "fetch",
+    async (url: string, init: { method: string; body?: string }) => {
+      const call: Call = {
+        method: init.method,
+        path: url,
+        ...(init.body ? { body: JSON.parse(init.body) } : {}),
+      };
+      calls.push(call);
+      const reply = route(call);
+      if (reply === "network") throw new TypeError("Failed to fetch");
+      return new Response(
+        reply.status === 204 ? null : JSON.stringify(reply.body ?? {}),
+        { status: reply.status }
+      );
+    }
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+const signal = () => new AbortController().signal;
+const options = (idempotencyKey = crypto.randomUUID()) => ({
+  signal: signal(),
+  idempotencyKey,
+});
+const UNSORTED = "00000000-0000-4000-8000-000000000001";
+const BINDER = "00000000-0000-4000-8000-000000000002";
+const holding = (
+  name: string,
+  count: string,
+  location = UNSORTED
+): CollectionHoldingView => ({
+  edition_id: `edition-${name}`,
+  quantity: count,
+  version: 3,
+  printing_id: `printing-${name}`,
+  printing_name: name,
+  set_id: "syn01",
+  set_name: "Synthetic Set 900",
+  set_code: "",
+  collector_number: "001/100",
+  descriptor: { finish: "foil" },
+  image_url: "/api/art/unprefixed",
+  location_id: location,
+  location_name: "Unsorted",
+  location_path: "Unsorted",
+});
+const page = (
+  holdings: CollectionHoldingView[],
+  next: string | null,
+  totals: { holdings: number; editions: number; copies: string } | null
+) => ({
+  snapshot: "1.1.1",
+  holdings,
+  owner_revision: 1,
+  catalog_revision: 1,
+  next_cursor: next,
+  totals,
+});
+const query = (path: string) => new URL(path, "http://x").searchParams;
+
+describe("connected Collection reads", () => {
+  it("reads Holdings only until they cover the page, exactly above 2^53, and shows no art", async () => {
+    const big = "9007199254740993";
+    route = ({ path }) => {
+      const cursor = query(path).get("cursor");
+      if (!cursor)
+        return {
+          status: 200,
+          body: page([holding("Dragon", "30")], "c1", {
+            holdings: 3,
+            editions: 3,
+            copies: "9007199254741033",
+          }),
+        };
+      if (cursor === "c1")
+        return {
+          status: 200,
+          body: page([holding("Knight", big)], "c2", null),
+        };
+      return { status: 200, body: page([holding("Unit", "10")], null, null) };
+    };
+    const reader = connectedCollectionReader("owner-a");
+    const first = await reader.list(emptyCollectionQuery, signal());
+    expect(calls.map((c) => query(c.path).get("cursor"))).toEqual([null]);
+    expect(first.totals).toEqual({ copies: "9007199254741033", editions: 3 });
+    expect(first.pages).toBe(375299968947544);
+    expect(first.collectionEmpty).toBe(false);
+    expect(first.rows).toHaveLength(1);
+    expect(first.rows[0].copies).toEqual({ first: 0, count: 24 });
+    expect(first.rows[0].edition).toMatchObject({
+      name: "Dragon",
+      finish: "Foil",
+      art: null,
+    });
+    calls = [];
+    const second = await reader.list(
+      { ...emptyCollectionQuery, page: 2 },
+      signal()
+    );
+    expect(calls.map((c) => query(c.path).get("cursor"))).toEqual([null, "c1"]);
+    expect(
+      second.rows.map((r) => [r.edition.name, r.quantity, r.copies])
+    ).toEqual([
+      ["Dragon", "30", { first: 24, count: 6 }],
+      ["Knight", big, { first: 0, count: 18 }],
+    ]);
+  });
+
+  it("starts the listing again when the Collection changes between pages, and gives up after three tries", async () => {
+    let refusals = 1;
+    route = ({ path }) => {
+      if (query(path).get("cursor") && refusals-- > 0)
+        return { status: 409, body: { detail: { code: "INVENTORY_CHANGED" } } };
+      return query(path).get("cursor")
+        ? { status: 200, body: page([holding("Knight", "30")], null, null) }
+        : {
+            status: 200,
+            body: page([holding("Dragon", "1")], "c1", {
+              holdings: 2,
+              editions: 2,
+              copies: "31",
+            }),
+          };
+    };
+    const reader = connectedCollectionReader("owner-a");
+    const listed = await reader.list(emptyCollectionQuery, signal());
+    expect(listed.rows.map((r) => r.edition.name)).toEqual([
+      "Dragon",
+      "Knight",
+    ]);
+    expect(calls).toHaveLength(4);
+    refusals = 10;
+    calls = [];
+    await expect(
+      reader.list(emptyCollectionQuery, signal())
+    ).rejects.toMatchObject({ status: 409, code: "INVENTORY_CHANGED" });
+    expect(calls).toHaveLength(6);
+  });
+
+  it("sends the Location and search, and tells an empty Collection from an empty filter", async () => {
+    let owned = 1;
+    route = ({ path }) => {
+      const filtered =
+        query(path).has("name") || query(path).has("location_id");
+      const holdings = filtered ? 0 : owned;
+      return {
+        status: 200,
+        body: page([], null, {
+          holdings,
+          editions: holdings,
+          copies: String(holdings),
+        }),
+      };
+    };
+    const reader = connectedCollectionReader("owner-a");
+    const filtered = await reader.list(
+      { location: BINDER, search: "  dragon ", page: 1 },
+      signal()
+    );
+    expect(query(calls[0].path).get("location_id")).toBe(BINDER);
+    expect(query(calls[0].path).get("name")).toBe("dragon");
+    expect(filtered.collectionEmpty).toBe(false);
+    owned = 0;
+    expect(
+      (await reader.list({ ...emptyCollectionQuery, search: "x" }, signal()))
+        .collectionEmpty
+    ).toBe(true);
+    calls = [];
+    const long = await reader.list(
+      { ...emptyCollectionQuery, search: "x".repeat(MAX_SEARCH + 1) },
+      signal()
+    );
+    expect(long.rows).toEqual([]);
+    expect(calls.every((c) => !query(c.path).has("name"))).toBe(true);
+  });
+
+  it("refuses a quantity that isn't a whole number instead of showing it", async () => {
+    route = () => ({
+      status: 200,
+      body: page([holding("Dragon", "1e3")], null, {
+        holdings: 1,
+        editions: 1,
+        copies: "1000",
+      }),
+    });
+    await expect(
+      connectedCollectionReader("owner-a").list(emptyCollectionQuery, signal())
+    ).rejects.toBeInstanceOf(UnreadableAnswer);
+  });
+
+  it("lists Locations in tree order with exact copy counts", async () => {
+    const node = (
+      id: string,
+      name: string,
+      parent: string | null,
+      depth: number,
+      copies: string
+    ) => ({
+      id,
+      name,
+      kind: "storage_leaf",
+      parent_id: parent,
+      version: 1,
+      depth,
+      copy_count: copies,
+      hidden: false,
+    });
+    route = () => ({
+      status: 200,
+      body: {
+        owner_revision: 1,
+        locations: [
+          node("a", "Binders", null, 1, "0"),
+          node("u", "Unsorted", null, 1, "9007199254740993"),
+          node("b", "Blue", "a", 2, "1"),
+        ],
+      },
+    });
+    const nodes =
+      await connectedCollectionReader("owner-a").locations(signal());
+    expect(nodes.map((n) => [n.name, n.copyCount])).toEqual([
+      ["Binders", "0"],
+      ["Blue", "1"],
+      ["Unsorted", "9007199254740993"],
+    ]);
+    expect(nodes[0]).not.toHaveProperty("hidden");
+  });
+});
+
+const item = (n = 0, count: Quantity = quantity(1)) => ({
+  editionId: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+  sourceId: UNSORTED,
+  quantity: count,
+  expectedVersion: 3,
+});
+const undoEntry = (id: string, action = "move") => ({
+  id,
+  action,
+  source_id: UNSORTED,
+  destination_id: BINDER,
+  source_count: 1,
+  expires_at: "2026-12-03T12:10:00+00:00",
+});
+const moved = (undo: string | null = "undo-1") => ({
+  edition_count: 1,
+  copy_count: "1",
+  owner_revision: 7,
+  source_count: 1,
+  already_at_destination_count: "0",
+  undo_id: undo,
+});
+
+describe("connected Collection writes", () => {
+  it("stages a Move in requests the gateway accepts and offers its Undo while it is the newest", async () => {
+    let manifests = 0;
+    let newest = "undo-1";
+    route = ({ method, path }) => {
+      if (method === "POST" && path.endsWith("/moves/manifests"))
+        return {
+          status: 201,
+          body: {
+            id: `m${++manifests}`,
+            source_id: null,
+            expires_at: "",
+            item_count: 0,
+          },
+        };
+      if (path.endsWith("/items")) return { status: 200, body: {} };
+      if (path.endsWith("/commit")) return { status: 200, body: moved() };
+      if (path.endsWith("/moves/undo"))
+        return { status: 200, body: [undoEntry(newest)] };
+      throw new Error(path);
+    };
+    const writer = connectedCollectionWriter("owner-a");
+    const items = Array.from({ length: STAGE_ITEMS * 2 + 1 }, (_, n) =>
+      item(n)
+    );
+    const result = await writer.move(
+      { items, destinationId: BINDER },
+      options()
+    );
+    expect(result).toEqual({
+      ownerRevision: 7,
+      undo: {
+        id: "undo-1",
+        action: "move",
+        expiresAt: "2026-12-03T12:10:00+00:00",
+      },
+    });
+    const stages = calls.filter((c) => c.path.endsWith("/items"));
+    expect(
+      stages.map((c) => (c.body as { items: MoveItem[] }).items.length)
+    ).toEqual([STAGE_ITEMS, STAGE_ITEMS, 1]);
+    expect((stages[0].body as { items: MoveItem[] }).items[0]).toEqual({
+      edition_id: items[0].editionId,
+      source_id: UNSORTED,
+      quantity: "1",
+      expected_version: 3,
+    });
+    newest = "someone-elses";
+    expect(
+      (await writer.move({ items: [item()], destinationId: BINDER }, options()))
+        .undo
+    ).toBeUndefined();
+  });
+
+  it("keeps the largest staging request under the gateway's 16 KiB", () => {
+    const largest = Array.from({ length: STAGE_ITEMS }, () => ({
+      edition_id: crypto.randomUUID(),
+      source_id: crypto.randomUUID(),
+      quantity: String(2n ** 63n - 1n),
+      expected_version: Number.MAX_SAFE_INTEGER,
+    }));
+    expect(
+      new TextEncoder().encode(JSON.stringify({ items: largest })).length
+    ).toBeLessThanOrEqual(16_384);
+  });
+
+  it("commits the same selection again after a lost answer, so the API replays it", async () => {
+    let commits = 0;
+    let manifests = 0;
+    route = ({ method, path }) => {
+      if (method === "POST" && path.endsWith("/moves/manifests"))
+        return {
+          status: 201,
+          body: {
+            id: `m${++manifests}`,
+            source_id: null,
+            expires_at: "",
+            item_count: 0,
+          },
+        };
+      if (path.endsWith("/items")) return { status: 200, body: {} };
+      if (path.endsWith("/remove"))
+        return ++commits === 1
+          ? "network"
+          : { status: 200, body: moved("undo-r") };
+      if (path.endsWith("/moves/undo"))
+        return { status: 200, body: [undoEntry("undo-r", "remove")] };
+      throw new Error(path);
+    };
+    const writer = connectedCollectionWriter("owner-a");
+    const attempt = options();
+    await expect(
+      writer.remove({ items: [item()] }, attempt)
+    ).rejects.toBeInstanceOf(TypeError);
+    const result = await writer.remove({ items: [item()] }, attempt);
+    expect(result.undo?.action).toBe("remove");
+    expect(manifests).toBe(1);
+    const removals = calls.filter((c) => c.path.endsWith("/remove"));
+    expect(removals.map((c) => c.path)).toEqual([
+      "/api/riftbound/moves/manifests/m1/remove",
+      "/api/riftbound/moves/manifests/m1/remove",
+    ]);
+    expect(removals[0].body).toEqual(removals[1].body);
+  });
+
+  it("stages again only when the API no longer has the selection", async () => {
+    let manifests = 0;
+    let commits = 0;
+    route = ({ method, path }) => {
+      if (method === "POST" && path.endsWith("/moves/manifests"))
+        return {
+          status: 201,
+          body: {
+            id: `m${++manifests}`,
+            source_id: null,
+            expires_at: "",
+            item_count: 0,
+          },
+        };
+      if (path.endsWith("/items")) return { status: 200, body: {} };
+      if (path.endsWith("/commit")) {
+        commits++;
+        if (commits === 1) return "network";
+        if (commits === 2)
+          return {
+            status: 404,
+            body: { detail: { code: "MOVE_MANIFEST_NOT_FOUND" } },
+          };
+        return { status: 200, body: moved(null) };
+      }
+      throw new Error(path);
+    };
+    const writer = connectedCollectionWriter("owner-a");
+    const attempt = options();
+    await expect(
+      writer.move({ items: [item()], destinationId: BINDER }, attempt)
+    ).rejects.toBeInstanceOf(TypeError);
+    const result = await writer.move(
+      { items: [item()], destinationId: BINDER },
+      attempt
+    );
+    expect(result).toEqual({ ownerRevision: 7, undo: undefined });
+    expect(
+      calls.filter((c) => c.path.endsWith("/commit")).map((c) => c.path)
+    ).toEqual([
+      "/api/riftbound/moves/manifests/m1/commit",
+      "/api/riftbound/moves/manifests/m1/commit",
+      "/api/riftbound/moves/manifests/m2/commit",
+    ]);
+  });
+
+  it("turns the refusals the Collection names into its errors, and leaves the rest as failures", async () => {
+    let refusal: Reply = {
+      status: 409,
+      body: { detail: { code: "STALE_HOLDING", source_id: UNSORTED } },
+    };
+    route = ({ method, path }) => {
+      if (method === "POST" && path.endsWith("/moves/manifests"))
+        return {
+          status: 201,
+          body: { id: "m1", source_id: null, expires_at: "", item_count: 0 },
+        };
+      if (path.endsWith("/items")) return { status: 200, body: {} };
+      return refusal;
+    };
+    const writer = connectedCollectionWriter("owner-a");
+    await expect(
+      writer.move({ items: [item()], destinationId: BINDER }, options())
+    ).rejects.toEqual(new CollectionError("STALE_HOLDING"));
+    refusal = { status: 409, body: { detail: { code: "UNSORTED_FIXED" } } };
+    await expect(
+      writer.editLocation(
+        { id: UNSORTED, name: "Inbox", version: 1 },
+        options()
+      )
+    ).rejects.toEqual(new CollectionError("UNSORTED_FIXED"));
+    refusal = { status: 500, body: {} };
+    await expect(writer.undo("undo-1", options())).rejects.toMatchObject({
+      status: 500,
+      code: "RIFTBOUND_INVENTORY_REQUEST_FAILED",
+    });
+  });
+
+  it("adds through the batch Add with its Undo, and sends Location commands as the API reads them", async () => {
+    route = ({ method, path }) => {
+      if (path.endsWith("/holdings/batch"))
+        return {
+          status: 200,
+          body: {
+            location_id: UNSORTED,
+            edition_count: 1,
+            copy_count: "3",
+            owner_revision: 2,
+            undo_id: "add-1",
+          },
+        };
+      if (path.endsWith("/moves/undo") && method === "GET")
+        return { status: 200, body: [undoEntry("add-1", "add")] };
+      if (method === "DELETE" && path.includes("/moves/undo/"))
+        return { status: 204 };
+      if (path.endsWith("/location-tree") && method === "POST")
+        return {
+          status: 201,
+          body: {
+            location: {
+              id: BINDER,
+              name: "Binder",
+              kind: "storage_leaf",
+              parent_id: null,
+              version: 1,
+              depth: 1,
+            },
+            owner_revision: 3,
+          },
+        };
+      if (method === "PATCH")
+        return {
+          status: 200,
+          body: {
+            location: {
+              id: BINDER,
+              name: "Binder",
+              kind: "storage_leaf",
+              parent_id: null,
+              version: 2,
+              depth: 1,
+            },
+            owner_revision: 4,
+          },
+        };
+      if (method === "DELETE")
+        return { status: 200, body: { deleted_id: BINDER, owner_revision: 5 } };
+      throw new Error(path);
+    };
+    const writer = connectedCollectionWriter("owner-a");
+    const key = crypto.randomUUID();
+    const added = await writer.add(
+      { editionId: "e1", locationId: UNSORTED, quantity: quantity(3) },
+      options(key)
+    );
+    expect(added).toEqual({
+      ownerRevision: 2,
+      undo: {
+        id: "add-1",
+        action: "add",
+        expiresAt: "2026-12-03T12:10:00+00:00",
+      },
+    });
+    expect(calls[0].body).toEqual({
+      location_id: UNSORTED,
+      idempotency_key: key,
+      items: [{ edition_id: "e1", quantity: "3" }],
+    });
+    await writer.dismissUndo("add-1", { signal: signal() });
+    calls = [];
+    await writer.createLocation(
+      { name: "Binder", parentId: null },
+      options(key)
+    );
+    await writer.editLocation(
+      { id: BINDER, parentId: null, version: 1 },
+      options(key)
+    );
+    await writer.editLocation(
+      { id: BINDER, name: "Box", version: 2 },
+      options(key)
+    );
+    const deleted = await writer.deleteLocation(
+      { id: BINDER, confirmName: "Box", version: 3 },
+      options(key)
+    );
+    expect(deleted).toEqual({ ownerRevision: 5, deletedId: BINDER });
+    expect(calls.map((c) => [c.method, c.body])).toEqual([
+      ["POST", { name: "Binder", parent_id: null, idempotency_key: key }],
+      ["PATCH", { parent_id: null, version: 1, idempotency_key: key }],
+      ["PATCH", { name: "Box", version: 2, idempotency_key: key }],
+      ["DELETE", { name: "Box", version: 3, idempotency_key: key }],
+    ]);
+  });
+});

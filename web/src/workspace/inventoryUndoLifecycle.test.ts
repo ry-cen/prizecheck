@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, createElement as h } from "react";
+import { act, createElement as h, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import { TOAST_LIFETIME_MS, ToastProvider, useToast } from "../ui/Toast";
-import { useUndoToast } from "./UndoToast";
+import { useUndoExpiry, useUndoNotice } from "../inventoryUndoLifecycle";
 import type { ToastState } from "./useInventoryActions";
 let root: ReturnType<typeof createRoot>,
   element: HTMLDivElement,
@@ -13,7 +13,7 @@ const hostNotice: { current: number | null } = { current: null };
 const superseded = vi.fn();
 function Probe() {
   kit = useToast();
-  useUndoToast({
+  useUndoNotice({
     toast: state,
     busy,
     shown,
@@ -195,6 +195,53 @@ test("a Collection toast waiting on its Undo lookup outlasts the lifetime, then 
     await act(async () => vi.advanceTimersByTime(1));
     expect(element.textContent).not.toContain("Moved 1 copy.");
     expect(superseded).toHaveBeenCalledExactlyOnceWith(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("an offered Undo leaves at its record's expiry and the notice says so", async () => {
+  vi.useFakeTimers({ now: 0 });
+  const moved = {
+    id: "moved",
+    action: "move" as const,
+    source_id: "a",
+    destination_id: "b",
+    source_count: 1,
+    expires_at: new Date(600_000).toISOString(),
+  };
+  function Owner() {
+    const [notice, setNotice] = useState<ToastState | null>({
+      id: 1,
+      message: "Moved 1 copy.",
+      entry: moved,
+      unavailable: false,
+    });
+    useUndoExpiry(notice?.entry?.id, notice?.entry?.expires_at, setNotice);
+    useUndoNotice({
+      toast: notice,
+      busy: false,
+      shown: true,
+      hostNotice,
+      onSuperseded: superseded,
+      onUndo: () => {},
+      onDismiss: () => {},
+      onClose: () => {},
+    });
+    return null;
+  }
+  const undo = () =>
+    [...element.querySelectorAll("button")].some(
+      (b) => b.textContent === "Undo"
+    );
+  try {
+    await act(async () => root.render(h(ToastProvider, null, h(Owner))));
+    expect(undo()).toBe(true);
+    await act(async () => vi.advanceTimersByTime(599_999));
+    expect(undo()).toBe(true);
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(element.textContent).toContain("Undo expired.");
+    expect(undo()).toBe(false);
   } finally {
     vi.useRealTimers();
   }
