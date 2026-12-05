@@ -490,6 +490,8 @@ check_production_env() {
   email_sign_in="$(trimmed_value EMAIL_SIGN_IN)"
   [[ -z "$email_sign_in" || "$email_sign_in" == on || "$email_sign_in" == off ]] \
     || die "EMAIL_SIGN_IN must be on or off"
+  [[ -z "$(trimmed_value NATIVE_SIGN_IN)" || "$(trimmed_value NATIVE_SIGN_IN)" == off ]] \
+    || die "NATIVE_SIGN_IN is nonprod only; remove it from the production env file"
   local provider id secret providers=0
   for provider in GOOGLE DISCORD; do
     id="$(trimmed_value "${provider}_CLIENT_ID")"; secret="$(trimmed_value "${provider}_CLIENT_SECRET")"

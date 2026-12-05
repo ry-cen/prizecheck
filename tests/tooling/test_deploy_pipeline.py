@@ -669,7 +669,7 @@ class DeployPipelineTest(unittest.TestCase):
         self.assertEqual(len(re.findall(r'(?m)^\s*NATIVE_SIGN_IN:', COMPOSE_DEV)), 1)
         self.assertNotIn('NATIVE_SIGN_IN', (ROOT / 'compose.prod.yml').read_text())
         self.assertNotIn('NATIVE_SIGN_IN', (ROOT / 'deploy/host/prizecheck-prod.env.example').read_text())
-        self.assertIn('# NATIVE_SIGN_IN=off', (ROOT / 'deploy/host/prizecheck-dev.env.example').read_text())
+        self.assertIn('# NATIVE_SIGN_IN=on', (ROOT / 'deploy/host/prizecheck-dev.env.example').read_text())
 
     def test_the_catalog_importer_and_check_get_the_same_user_agent_contact(self):
         # api (owner-started imports) and tools (the daily check) share the anchor that carries the contact.

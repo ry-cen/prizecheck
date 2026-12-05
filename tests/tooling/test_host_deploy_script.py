@@ -997,6 +997,15 @@ class HostDeployScriptTest(unittest.TestCase):
         for mode in ('file', 'console'):
             self.assertRefused([*without(PROD, 'MAIL_MODE'), f'MAIL_MODE={mode}'], 'MAIL_MODE')
 
+    def test_production_refuses_a_native_sign_in_switch_that_is_on_or_junk(self):
+        # compose.deploy.yml passes NATIVE_SIGN_IN to every environment and the gateway refuses `on` under
+        # NODE_ENV=production, so a stray value would leave prod without a gateway mid-deploy.
+        for value in ('on', 'junk', 'ON'):
+            self.assertRefused([*PROD, f'NATIVE_SIGN_IN={value}'], 'NATIVE_SIGN_IN')
+        for lines in (PROD, [*PROD, 'NATIVE_SIGN_IN=off'], [*PROD, 'NATIVE_SIGN_IN=']):
+            code, output = self.check(lines)
+            self.assertEqual(code, 0, output)
+
     def test_production_needs_a_sign_in_method(self):
         self.assertRefused(without(PROD, 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'), 'No sign-in method')
         code, output = self.check([*without(PROD, 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'), 'DISCORD_CLIENT_ID=d',
