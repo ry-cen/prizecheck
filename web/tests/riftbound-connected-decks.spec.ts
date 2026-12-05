@@ -1,0 +1,428 @@
+// The connected Riftbound Decks (#663, WP-E2 in #683) against a disposable migrated Riftbound database: page ->
+// generated client -> /api/riftbound -> the real gateway -> the TEST-ONLY signing relay -> the Riftbound backend ->
+// database. The file starts its own stack (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
+//
+// Each test signs a principal of its own through the relay, so it starts with no Decks and an empty Collection. What
+// this proves: Deck create, rename and delete, Deck List changes, ownership read from Holdings and a stale Deck List
+// revision, for principals the relay signs. What it does NOT prove: identity propagation from the gateway to the
+// backend, or per-user authorization (#531): the relay, not the session, chooses the principal.
+import { expect, test, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { fakeSignIn } from "./support/sign-in";
+import {
+  startRiftboundStack,
+  type RiftboundStack,
+} from "./support/riftbound-stack";
+
+test.describe.configure({ mode: "serial", timeout: 120_000 });
+// A trace, screenshot or video would keep cookie headers and the OAuth callback URL (code and state) of the sign-in walk.
+test.use({ trace: "off", screenshot: "off", video: "off" });
+let stack: RiftboundStack;
+let editions: Record<string, string[]>;
+let noSnapshot: string | undefined;
+test.beforeAll(async () => {
+  test.setTimeout(180_000);
+  // Playwright's automatic page snapshot keeps the fake consent page's callback URL; off for this file's tests.
+  noSnapshot = process.env.PLAYWRIGHT_NO_COPY_PROMPT;
+  process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
+  stack = await startRiftboundStack();
+  editions = stack.seed("populated");
+});
+test.afterAll(async () => {
+  if (noSnapshot === undefined) delete process.env.PLAYWRIGHT_NO_COPY_PROMPT;
+  else process.env.PLAYWRIGHT_NO_COPY_PROMPT = noSnapshot;
+  await stack?.stop();
+});
+let owner: string;
+test.beforeEach(() => {
+  stack.relay.mode = "sign";
+  owner = `riftbound-collector-${randomUUID()}`;
+  stack.relay.principal = owner;
+});
+
+const SPRITE = "Alpha Sprite, OGN P-7, Normal";
+const sprite = () => editions["Alpha Sprite|P-7"][0];
+const knight = () => editions["Synthetic Knight|002/100"][0];
+
+async function signIn(page: Page) {
+  await fakeSignIn(page, {
+    origin: stack.origin,
+    sanitized: true,
+    databaseUrl: stack.authDatabaseUrl,
+  });
+}
+const open = async (page: Page, hash = "") => {
+  await page.goto("about:blank");
+  await page.goto(stack.entry + hash);
+};
+/** This test's Holdings in the database, as "<Location name>: <quantity>". */
+const held = async () =>
+  (
+    await stack.query(
+      `SELECT l.name || ': ' || h.quantity::text AS line FROM holding h
+       JOIN location l ON l.owner_id = h.owner_id AND l.id = h.location_id
+       WHERE h.owner_id = $1 ORDER BY l.name`,
+      [owner]
+    )
+  ).map((row) => row.line);
+/** This test's Deck List lines in the database, as Edition id to quantity. */
+const listed = async () =>
+  Object.fromEntries(
+    (
+      await stack.query(
+        `SELECT edition_id::text AS edition, quantity::text AS quantity
+         FROM deck_list_line WHERE owner_id = $1`,
+        [owner]
+      )
+    ).map((row) => [row.edition, row.quantity])
+  );
+const phone = (page: Page) => page.viewportSize()!.width < 640;
+const notifications = (page: Page) =>
+  page.getByRole("region", { name: "Notifications" });
+const navigation = (page: Page) =>
+  page.getByRole("navigation", {
+    name: phone(page) ? "Mobile navigation" : "Main navigation",
+  });
+const toSection = (page: Page, name: "Collection" | "Decks") =>
+  navigation(page).getByRole("button", { name, exact: true }).click();
+const deckTile = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+const deckPanel = (page: Page) =>
+  page.getByRole("tabpanel", { name: /^Deck / });
+
+/** Adds copies of a Catalog card to Unsorted from its details, and waits for the confirmation. */
+async function add(page: Page, card: string, copies: number) {
+  await page
+    .getByRole("region", { name: "Catalog results" })
+    .getByRole("button", { name: card, exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Add to Collection", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Add to Collection",
+    exact: true,
+  });
+  for (let n = 1; n < copies; n++)
+    await dialog
+      .getByRole("button", { name: "Increase Quantity", exact: true })
+      .click();
+  await dialog
+    .getByRole("button", { name: `Add ${copies} copies`, exact: true })
+    .click();
+  await expect(notifications(page)).toContainText(
+    `Added ${copies} copies to Unsorted`
+  );
+}
+
+/** Adds one copy of a card to the open Deck's Deck List from the Library, and waits until it is saved. */
+async function addFromLibrary(page: Page, search: string, card: string) {
+  await page.getByRole("tab", { name: "Library", exact: true }).click();
+  const library = page.getByRole("tabpanel", { name: "Library" });
+  await library.getByRole("textbox", { name: "Search cards" }).fill(search);
+  await library
+    .getByRole("button", { name: `Add ${card}`, exact: true })
+    .click();
+  await expect(page.getByRole("status")).toHaveCount(0);
+}
+
+/** The Deck List as another device changes it: at the revision it reads first, as the Deck screen would. */
+async function changeElsewhere(
+  page: Page,
+  deckId: string,
+  changes: { edition_id: string; quantity: string }[]
+) {
+  const status = await page.evaluate(
+    async ({ deckId, changes }) => {
+      const path = `/api/riftbound/decks/${deckId}`;
+      const deck = await (await fetch(path)).json();
+      const response = await fetch(`${path}/deck-list/changes`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          revision: deck.deck_list.revision,
+          idempotency_key: crypto.randomUUID(),
+          changes,
+        }),
+      });
+      return response.status;
+    },
+    { deckId, changes }
+  );
+  expect(status).toBe(200);
+}
+
+for (const width of [1280, 390]) {
+  test.describe(`at ${width}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+    });
+
+    test(`create, rename, change the Deck List, read ownership from Holdings and delete to Unsorted at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page);
+      await add(page, SPRITE, 3);
+
+      await toSection(page, "Decks");
+      await expect(
+        page.getByText("No Decks yet. Create your first Deck.")
+      ).toBeVisible();
+      await page
+        .getByRole("textbox", { name: "Deck name", exact: true })
+        .fill("Morning deck");
+      await page
+        .getByRole("button", { name: "Create Deck", exact: true })
+        .click();
+      await page
+        .getByRole("dialog", { name: "Create Deck", exact: true })
+        .getByRole("button", { name: "Create Deck", exact: true })
+        .click();
+      await deckTile(page, "Morning deck 0 cards in this Deck").click();
+      await expect(
+        page.getByRole("heading", { name: "Morning deck", exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByText("This Deck is empty. Add cards from the Library.")
+      ).toBeVisible();
+
+      await addFromLibrary(page, "Alpha Sprite", "Alpha Sprite Normal");
+      await addFromLibrary(
+        page,
+        "Synthetic Knight",
+        "Synthetic Knight Unspecified Variant"
+      );
+      await addFromLibrary(page, "Synthetic Dragon", "Synthetic Dragon Foil");
+      await page.getByRole("tab", { name: "Deck 3", exact: true }).click();
+
+      // One line's count goes up to 5: none of its copies is in the Deck, Unsorted holds 3 and 2 aren't owned.
+      await page
+        .getByRole("button", { name: "Edit Alpha Sprite Normal", exact: true })
+        .click();
+      const sheet = page.getByRole("dialog", {
+        name: "Alpha Sprite",
+        exact: true,
+      });
+      await expect(sheet.getByText("1 owned elsewhere")).toBeVisible();
+      for (let n = 1; n < 5; n++)
+        await sheet
+          .getByRole("button", { name: "Increase quantity", exact: true })
+          .click();
+      await expect(
+        sheet.getByText("5 on Deck List", { exact: true })
+      ).toBeVisible();
+      await expect(page.getByRole("status")).toHaveCount(0);
+      await expect(
+        sheet.getByText("0 in this Deck", { exact: true })
+      ).toBeVisible();
+      await expect(
+        sheet.getByText("3 owned elsewhere", { exact: true })
+      ).toBeVisible();
+      await expect(
+        sheet.getByText("3 in Unsorted", { exact: true })
+      ).toBeVisible();
+      await expect(
+        sheet.getByText("2 not owned", { exact: true })
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+
+      // Removing a line takes it off the Deck List.
+      await page
+        .getByRole("button", {
+          name: "Edit Synthetic Dragon Foil",
+          exact: true,
+        })
+        .click();
+      await page
+        .getByRole("dialog", { name: "Synthetic Dragon", exact: true })
+        .getByRole("button", { name: "Decrease quantity", exact: true })
+        .click();
+      await expect(
+        page.getByRole("tab", { name: "Deck 6", exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", {
+          name: "Edit Synthetic Dragon Foil",
+          exact: true,
+        })
+      ).toHaveCount(0);
+      expect(await listed()).toEqual({ [sprite()]: "5", [knight()]: "1" });
+
+      // A copy moved into the Deck counts as in it; each line reads its own Edition's copies.
+      await toSection(page, "Collection");
+      await page
+        .getByRole("region", { name: "Collection results" })
+        .getByRole("button")
+        .first()
+        .click();
+      if (phone(page))
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "Move…", exact: true })
+          .click();
+      else {
+        await page
+          .getByRole("button", { name: "Actions", exact: true })
+          .click();
+        await page
+          .getByRole("menuitem", { name: "Move…", exact: true })
+          .click();
+      }
+      const move = page.getByRole("dialog", { name: "Move 1 copy" });
+      await move
+        .getByRole("combobox", { name: "Location" })
+        .selectOption({ label: "Morning deck" });
+      await move.getByRole("button", { name: "Move 1 copy" }).click();
+      await expect(notifications(page)).toContainText(
+        "Moved 1 copy to Morning deck"
+      );
+      expect(await held()).toEqual(["Morning deck: 1", "Unsorted: 2"]);
+      await toSection(page, "Decks");
+      await deckTile(page, "Morning deck 6 cards in this Deck").click();
+      await expect(deckPanel(page).getByText(/^In this Deck/)).toHaveText(
+        "In this Deck 1 · Owned elsewhere 2 · Not owned 3"
+      );
+      const spriteLine = page.getByRole("button", {
+        name: "Edit Alpha Sprite Normal",
+        exact: true,
+      });
+      await expect(spriteLine).toContainText("5 on Deck List");
+      await expect(spriteLine).toContainText("✓ 1 · ↻ 2 · ○ 2");
+      const knightLine = page.getByRole("button", {
+        name: "Edit Synthetic Knight Unspecified Variant",
+        exact: true,
+      });
+      await expect(knightLine).toContainText("1 on Deck List");
+      await expect(knightLine).toContainText("✓ 0 · ↻ 0 · ○ 1");
+
+      await page.getByRole("button", { name: "Rename", exact: true }).click();
+      const rename = page.getByRole("dialog", {
+        name: "Rename Deck",
+        exact: true,
+      });
+      await rename
+        .getByRole("textbox", { name: "Deck name" })
+        .fill("Evening deck");
+      await rename
+        .getByRole("button", { name: "Rename Deck", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Evening deck", exact: true })
+      ).toBeVisible();
+      const [deck] = await stack.query(
+        `SELECT id::text AS id, name FROM location WHERE owner_id = $1 AND kind = 'deck'`,
+        [owner]
+      );
+      expect(deck.name).toBe("Evening deck");
+
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      const deletion = page.getByRole("dialog", {
+        name: "Delete Deck",
+        exact: true,
+      });
+      await expect(deletion).toContainText("Its cards return to Unsorted.");
+      await deletion
+        .getByRole("textbox", { name: "Deck name" })
+        .fill("Evening deck");
+      await deletion
+        .getByRole("button", { name: "Delete Deck", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Decks", exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByText("No Decks yet. Create your first Deck.")
+      ).toBeVisible();
+      expect(await held()).toEqual(["Unsorted: 3"]);
+      await toSection(page, "Collection");
+      await expect(page.getByText("3 copies · 1 edition")).toBeVisible();
+
+      await open(page, `#riftbound:section=decks&deck=${deck.id}`);
+      await expect(
+        page.getByRole("heading", { name: "This Deck isn't available" })
+      ).toBeVisible();
+    });
+
+    test(`a Deck List changed on another device refuses the stale change and shows the change at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page);
+      const deckId = await page.evaluate(async () => {
+        const response = await fetch("/api/riftbound/decks", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: "Shared deck",
+            idempotency_key: crypto.randomUUID(),
+          }),
+        });
+        return (await response.json()).location.id as string;
+      });
+      await changeElsewhere(page, deckId, [
+        { edition_id: sprite(), quantity: "2" },
+      ]);
+      await open(page, `#riftbound:section=decks&deck=${deckId}`);
+      await expect(
+        page.getByRole("heading", { name: "Shared deck", exact: true })
+      ).toBeVisible();
+      const edit = page.getByRole("button", {
+        name: "Edit Alpha Sprite Normal",
+        exact: true,
+      });
+      await expect(edit).toContainText("2 on Deck List");
+
+      // Another line changes elsewhere: this change is refused, the Deck List refreshes, and Retry saves it.
+      await changeElsewhere(page, deckId, [
+        { edition_id: knight(), quantity: "1" },
+      ]);
+      await edit.click();
+      const sheet = page.getByRole("dialog", {
+        name: "Alpha Sprite",
+        exact: true,
+      });
+      await sheet
+        .getByRole("button", { name: "Increase quantity", exact: true })
+        .click();
+      await expect(sheet.getByRole("alert")).toContainText(
+        "This Deck changed, so your last change wasn't saved. It's up to date now: try again."
+      );
+      await expect(
+        sheet.getByText("3 on Deck List", { exact: true })
+      ).toBeVisible();
+      expect(await listed()).toEqual({ [sprite()]: "2", [knight()]: "1" });
+      await sheet.getByRole("button", { name: "Retry", exact: true }).click();
+      await expect(sheet.getByRole("alert")).toHaveCount(0);
+      await expect(page.getByRole("status")).toHaveCount(0);
+      expect(await listed()).toEqual({ [sprite()]: "3", [knight()]: "1" });
+      await page.keyboard.press("Escape");
+      await expect(
+        page.getByRole("tab", { name: "Deck 4", exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", {
+          name: "Edit Synthetic Knight Unspecified Variant",
+          exact: true,
+        })
+      ).toBeVisible();
+
+      // The same line changes elsewhere: this change is dropped and the collector sees the other count.
+      await changeElsewhere(page, deckId, [
+        { edition_id: sprite(), quantity: "7" },
+      ]);
+      await edit.click();
+      await sheet
+        .getByRole("button", { name: "Decrease quantity", exact: true })
+        .click();
+      await expect(sheet.getByRole("alert")).toContainText(
+        "This Deck changed, so your last change wasn't saved. Review the refreshed Deck List."
+      );
+      await expect(
+        sheet.getByText("7 on Deck List", { exact: true })
+      ).toBeVisible();
+      await expect(sheet.getByRole("button", { name: "Retry" })).toHaveCount(0);
+      expect(await listed()).toEqual({ [sprite()]: "7", [knight()]: "1" });
+    });
+  });
+}
