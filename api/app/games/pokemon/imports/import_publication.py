@@ -28,7 +28,7 @@ from uuid import UUID
 from app.games.pokemon.publications import public_deck
 
 from app.games.pokemon.catalog import set_codes
-from app.games.pokemon.imports.decklist_text import MAX_CARD_LINES, CardLine
+from app.core.decks.decklist_text import MAX_CARD_LINES, CardLine
 from app.games.pokemon.imports.import_match_core import ACTIVE, Match
 from app.location_tree import error
 from app.public_projection import ProjectionUnavailable
@@ -93,7 +93,7 @@ def read(token: str, version: int | None) -> Publication:
         text = ' '.join(word for word in (str(quantity), name, code, edition.collector_number) if word)
         card = CardLine(line=number, text=text,
                         section=edition.card_kind if edition.card_kind in SECTIONS else None,
-                        quantity=quantity, name=name, set_code=code, number=edition.collector_number, ph=False)
+                        quantity=quantity, name=name, set_code=code, number=edition.collector_number, marked=False)
         rows.append(CopiedRow(card, edition.edition_ref, edition.printing_ref, edition.set_id, edition.set_name))
     return Publication(token, active.version, snapshot.title, snapshot.target_format, tuple(rows))
 

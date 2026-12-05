@@ -139,7 +139,7 @@ Exports have no withheld answer: a failure is an error, and the snapshot route s
 
 **Mass Entry.** A row gets a product only when `marketplace_states` says the Edition is `product_eligible`, `same_printing` holds against the Edition record's Printing, and the frozen variant is known (not the Unspecified Variant). A quarantine turns the link into complete `missing_mapping` text at once. There is one line per proven Printing; unproven rows stay on their own name-only lines, labelled less specific. There is no specificity crosswalk, so the row's frozen Card Printing name is the line name (the Card Identity name for a snapshot published before Deck Lists 09).
 
-**Reuse.** Formatting, grouping, blocking, fallback, the inline limit, the URL limit and the downloads come from the private formatters (`live_export.format_live`, `mass_entry_export.format_mass_entry`) and the shared `export_fields`/`view_fields`/`text_download` helpers in `deck_live_export` and `deck_mass_entry`. The private routes are unchanged.
+**Reuse.** Formatting, grouping, blocking, fallback, the inline limit, the URL limit and the downloads come from the private formatters (`live_export.format_live`, `app.core.decks.mass_entry.format_mass_entry`, through `deck_mass_entry.formatted`) and the shared `export_fields`/`view_fields`/`text_download` helpers in `deck_live_export` and `deck_mass_entry`. The private routes are unchanged.
 
 **Legacy rows.** A snapshot row without references is never proven, because no store of preserved reviewed publication evidence exists and association sidecars and private lookups are forbidden. Live blocks it with `unproven_reference`, Mass Entry uses a name-only line, and a republish recaptures the references.
 

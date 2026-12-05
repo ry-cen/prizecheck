@@ -26,7 +26,7 @@ from pathlib import Path
 from uuid import UUID
 
 from ..catalog import set_codes
-from .decklist_text import CardLine
+from app.core.decks.decklist_text import CardLine
 from app.games.pokemon.imports.import_match_core import Match, at_code_and_number
 
 PATH = Path(__file__).with_name('import_aliases.tsv')

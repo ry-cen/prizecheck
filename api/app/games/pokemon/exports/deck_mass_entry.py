@@ -18,15 +18,16 @@ from pydantic import BaseModel
 
 from ..prices.catalog_targets import edition_targets
 from app.core.decks.deck_list_capture import capture_deck_list
+from app.core.decks.mass_entry import (MAX_LINK_QUANTITY, MAX_URL_BYTES, MassEntryExport, MassEntryInputRow,
+                                       format_mass_entry, iter_mass_entry_text, mass_entry_text)
 from app.location_tree import error
 from app.db import connect
 from app.identity import verified_user
-from .mass_entry_export import (MAX_LINK_QUANTITY, MAX_URL_BYTES, MassEntryExport, MassEntryInputRow,
-                                format_mass_entry, iter_mass_entry_text, mass_entry_text)
 from app.settings import WantListCounting
 
 router = APIRouter(prefix='/api/decks', tags=['deck-exports'])
 INLINE_LIMIT_BYTES = 256 * 1024
+PRODUCTLINE = 'Pokemon'  # TCGplayer's Mass Entry product line
 NO_STORE = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}
 MassEntryScope = Literal['not_owned', 'deck_list']
 
@@ -99,8 +100,9 @@ def text_bytes(export: MassEntryExport) -> int:
 
 
 def formatted(rows) -> MassEntryExport:
-    """The JSON views' one formatter call, with this module's link limits (read at call time, so tests can patch them)."""
-    return format_mass_entry(rows, max_url_bytes=MAX_URL_BYTES, max_link_quantity=MAX_LINK_QUANTITY)
+    """Pokémon's one formatter call, with this module's link limits (read at call time, so tests can patch them)."""
+    return format_mass_entry(rows, productline=PRODUCTLINE, max_url_bytes=MAX_URL_BYTES,
+                             max_link_quantity=MAX_LINK_QUANTITY)
 
 
 def view_fields(export: MassEntryExport) -> dict:
@@ -144,7 +146,7 @@ def tcgplayer_download(deck_id: UUID, owner_revision: int = Query(ge=0), scope: 
     # The not-owned copies follow the counting setting, which moves neither revision above (decklist import #208).
     if scope == 'not_owned' and settings_revision is not None and contents.settings_revision != settings_revision:
         error(409, 'SETTINGS_CHANGED')
-    export = format_mass_entry(rows)
+    export = formatted(rows)
     if export.status == 'empty':
         error(422, 'DECK_EMPTY' if scope == 'deck_list' else 'NOTHING_NOT_OWNED')
     return text_download(export)
