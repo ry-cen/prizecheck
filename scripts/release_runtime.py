@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import urllib.error
 import urllib.request
 
-from release import dependencies, runtime_fingerprint, verify, direct_http_open, valid_control_key, migration_files
+from release import dependencies, runtime_fingerprint, verify, direct_http_open, valid_control_key
 import socket
 
 
@@ -25,6 +25,46 @@ def port():
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
         return sock.getsockname()[1]
+
+
+# Each game's database: its name in errors, the variable naming it, the release's entry script whose TRACKS it applies, and
+# whether every host has one. A host without RIFTBOUND_DATABASE_URL has no Riftbound database and nothing checks one.
+DATABASES = (('Pokémon','DATABASE_URL','migrate',True),('Riftbound','RIFTBOUND_DATABASE_URL','migrate_riftbound',False))
+
+# Run by the runtime's Python in a fresh process (-I -B): the release's own scripts name its tracks, and importing them here
+# would cache one release's modules for the next and write __pycache__ into the verified store.
+PLANNED = '''import importlib, json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1] + '/scripts')
+import migration_tracks
+print(json.dumps({entry: [name for name, _ in migration_tracks.planned(Path(sys.argv[1]) / 'migrations', importlib.import_module(entry).TRACKS)]
+                  for entry in sys.argv[2:]}))'''
+
+
+def require_schema(release,env,python):
+    """Refuses the release unless each configured game's database has applied every file its entry in the release applies."""
+    games = []
+    for game,variable,entry,needed in DATABASES:
+        url = env[variable] if needed else env.get(variable)
+        # A release from before an entry existed asks nothing of that game's database.
+        if url and (release/'scripts'/f'{entry}.py').is_file():
+            games.append((game,url,entry))
+    if not (release/'scripts/migration_tracks.py').is_file():
+        # Before migration tracks: its migrate.py migrates when imported, and its one track is the flat root glob.
+        planned = {'migrate':[path.name for path in (release/'migrations').glob('*.sql')]}
+    else:
+        run = subprocess.run([str(python),'-I','-B','-c',PLANNED,str(release),*(entry for _,_,entry in games)],capture_output=True,text=True)
+        if run.returncode:
+            raise ValueError('Release migration tracks cannot be read')
+        planned = json.loads(run.stdout)
+    for game,url,entry in games:
+        with psycopg.connect(url,connect_timeout=5) as conn:
+            ledger = conn.execute("SELECT to_regclass('public.schema_migration') IS NOT NULL").fetchone()[0]
+            applied = {row[0] for row in conn.execute('SELECT name FROM schema_migration')} if ledger else set()
+        missing = sorted(set(planned[entry]) - applied)
+        if missing:
+            raise ValueError(f'{game} database does not have candidate schema: lacks {", ".join(missing[:5])}'
+                             + (f' and {len(missing)-5} more' if len(missing) > 5 else ''))
 
 
 class Runtime:
@@ -54,13 +94,7 @@ class Runtime:
             raise ValueError('Release identity mismatch')
         if receipt['runtime_fingerprint'] != runtime_fingerprint(self.runtime):
             raise ValueError('Installed runtime differs from gate')
-        with psycopg.connect(os.environ['DATABASE_URL'],connect_timeout=5) as conn:
-            applied = {row[0] for row in conn.execute('SELECT name FROM schema_migration')}
-        # TODO(#533, S4): this reads every track of the release, not the tracks this database's entry applies. Once an auth or
-        # second-game track exists the Pokémon ledger lacks its files and this refuses the release (it fails closed). Use the entry's tracks then.
-        required = set(migration_files(release/'migrations'))
-        if not required <= applied:
-            raise ValueError('Runtime database does not have candidate schema')
+        require_schema(release,os.environ,self.runtime/'.venv/bin/python')
         temp = tempfile.TemporaryDirectory(prefix='tcg-release-runtime-')
         checkout = Path(temp.name)/'app'
         processes = []

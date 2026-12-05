@@ -573,9 +573,34 @@ class ToolGlobTest(unittest.TestCase):
                 with self.assertRaises(release.ReleaseError):
                     release.compatible(old, candidate)
 
-    def test_the_local_runtime_requires_every_track_of_a_release_in_the_ledger(self):
-        source = (ROOT / 'scripts/release_runtime.py').read_text()
-        self.assertIn("required = set(migration_files(release/'migrations'))", source)
+    def test_the_local_runtime_reads_each_games_ledger_against_its_own_tracks(self):
+        release_runtime = load('release_runtime', 'scripts/release_runtime.py')
+        names = lambda track: {f'{track}/{p.name}' if track else p.name for p in (ROOT / 'migrations' / track).glob('*.sql')}
+        ledgers = {'pokemon': names('') | names('core'), 'riftbound': names('core') | names('riftbound')}
+
+        class Rows(list):
+            def fetchone(self):
+                return (True,)  # the ledger table exists
+
+        class Connection:
+            def __init__(self, url, **_):
+                self.rows = ledgers[url]
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+            def execute(self, query):
+                return Rows((name,) for name in self.rows)
+
+        def ready(**env):
+            release_runtime.require_schema(ROOT, env, sys.executable)
+        with mock.patch.object(release_runtime.psycopg, 'connect', Connection):
+            ready(DATABASE_URL='pokemon')
+            ready(DATABASE_URL='pokemon', RIFTBOUND_DATABASE_URL='riftbound')
+            with self.assertRaisesRegex(ValueError, '^Riftbound database .* lacks riftbound/001_'):
+                ready(DATABASE_URL='pokemon', RIFTBOUND_DATABASE_URL='pokemon')
+            with self.assertRaisesRegex(ValueError, '^Pokémon database .* lacks 001_'):
+                ready(DATABASE_URL='riftbound')
 
     def test_the_set_code_guardrail_reads_the_pokemon_track_and_a_core_file_cannot_mask_it(self):
         guardrails = load('guardrails', 'scripts/check_guardrails.py')
