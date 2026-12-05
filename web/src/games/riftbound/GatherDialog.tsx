@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { TriangleAlert } from "lucide-react";
+import { attemptFor, type Attempt } from "../../commands/attempt";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
@@ -71,7 +72,7 @@ export function GatherDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const reads = useRef(0);
-  const retry = useRef<{ signature: string; key: string } | null>(null);
+  const retry = useRef<Attempt<unknown> | null>(null);
   const lifetime = useRef(new AbortController());
   useEffect(() => {
     const controller = new AbortController();
@@ -126,12 +127,8 @@ export function GatherDialog({
     const items = gatherItems(chosen, choices);
     if (!items.length) return;
     const listRevision = load.list.listRevision;
-    const signature = JSON.stringify({ items, listRevision });
-    const key =
-      retry.current?.signature === signature
-        ? retry.current.key
-        : crypto.randomUUID();
-    retry.current = { signature, key };
+    retry.current = attemptFor(retry.current, { items, listRevision });
+    const { key } = retry.current;
     setBusy(true);
     setError("");
     try {
