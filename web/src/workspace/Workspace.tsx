@@ -858,7 +858,7 @@ export function Workspace({
       </p>
       {/* Reserve two rows from the first render: the phone controls stay reachable and Search never competes
           with them for width. The fixed height also keeps the gallery stable while its data arrives. */}
-      <header className="box-border hidden h-[calc(2*var(--layout-header-height))] grid-rows-2 items-center border-b border-border phone:grid collection-pinned:sticky collection-pinned:top-0 collection-pinned:z-(--layer-sticky) collection-pinned:bg-bg">
+      <header className="box-border hidden h-[calc(2*var(--layout-header-height))] grid-rows-2 items-center border-b border-border phone:grid phone-pinned:sticky phone-pinned:top-0 phone-pinned:z-(--layer-sticky) phone-pinned:bg-bg">
         <div className="flex min-w-0 items-center">
           <Button
             ref={drawerOpener}
