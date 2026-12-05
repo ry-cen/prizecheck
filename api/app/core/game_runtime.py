@@ -1,6 +1,7 @@
-"""What one game's API supplies to the shared core: its database, sign-in check, cursor key, request counter and the core
-capabilities it serves. An app binds one runtime on ``app.state``; core handlers resolve it per request and never import
-an entry's globals. An app with no runtime fails closed (500) before any database is opened."""
+"""What one game's API supplies to the shared core: its database, sign-in check, cursor key, request counter, the core
+capabilities it serves and what its Location commands may do to the root Unsorted. An app binds one runtime on
+``app.state``; core handlers resolve it per request and never import an entry's globals. An app with no runtime fails
+closed (500) before any database is opened."""
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -15,6 +16,14 @@ class Capability(StrEnum):
     """A group of core routes a game serves. ``app.core.inventory.capabilities.ROUTES`` names each group's routes."""
     COLLECTION_READS = 'collection_reads'
     LOCATION_TREE_READ = 'location_tree_read'
+    COLLECTION_WRITES = 'collection_writes'
+    LOCATION_COMMANDS = 'location_commands'
+
+
+class RootUnsorted(StrEnum):
+    """What Location commands may do to the collector's root Unsorted, the top-level Storage Leaf named Unsorted."""
+    MANAGEABLE = 'manageable'  # renamed, moved or deleted once empty, and given child Locations
+    FIXED = 'fixed'  # never renamed, moved, deleted or given child Locations (CONTEXT.md "Unsorted")
 
 
 @dataclass(frozen=True)
@@ -25,6 +34,7 @@ class GameRuntime:
     cursor_secret: Callable[[], bytes]  # resolved lazily, at sign/verify time only
     counter: OperationCounter
     capabilities: frozenset[Capability]
+    root_unsorted: RootUnsorted
 
 
 def runtime_of(request: Request) -> GameRuntime:

@@ -4,7 +4,7 @@ Issue [#534](https://github.com/ry-cen/prizecheck/issues/534). Owner decision, 2
 
 ## Mapping
 
-The gateway (`auth/src/server.ts`) answers `/api/riftbound/<rest>` and forwards it to the Riftbound backend as `/api/<rest>`, query string kept. The internal routes come from the local Riftbound Catalog read API (draft PR #677, `docs/planning/riftbound-backend/catalog-read-api.md` there) and the core Collection and Location reads the Riftbound runtime declares (#683 WP-B, `docs/planning/shared-core/game-runtime.md`). The gateway forwards every path under the prefix; the table lists the ones the backend serves.
+The gateway (`auth/src/server.ts`) answers `/api/riftbound/<rest>` and forwards it to the Riftbound backend as `/api/<rest>`, query string kept. The internal routes come from the local Riftbound Catalog read API (draft PR #677, `docs/planning/riftbound-backend/catalog-read-api.md` there) and the core Collection and Location reads and writes the Riftbound runtime declares (#683 WP-B and WP-C, `docs/planning/shared-core/game-runtime.md`). The gateway forwards every path under the prefix; the table lists the ones the backend serves.
 
 | Public path (browser to gateway) | Riftbound backend path |
 | --- | --- |
@@ -14,6 +14,10 @@ The gateway (`auth/src/server.ts`) answers `/api/riftbound/<rest>` and forwards 
 | `GET /api/riftbound/collection/holdings?location_id=&sort=&name=&set_id=&cursor=` | `GET /api/collection/holdings?…` |
 | `GET /api/riftbound/collection/editions/{id}`, `/collection/sets?location_id=`, `/collection/revision` | the same paths under `/api/collection/` |
 | `GET /api/riftbound/location-tree` | `GET /api/location-tree` |
+| `POST /api/riftbound/holdings/batch` | `POST /api/holdings/batch` |
+| `POST /api/riftbound/moves/manifests`; `PUT /api/riftbound/moves/manifests/{id}/items`; `DELETE /api/riftbound/moves/manifests/{id}`; `POST /api/riftbound/moves/manifests/{id}/commit` and `/remove` | the same paths under `/api/moves/` |
+| `GET /api/riftbound/moves/undo`; `POST` and `DELETE /api/riftbound/moves/undo/{id}` | the same paths under `/api/moves/` |
+| `POST /api/riftbound/location-tree`; `PATCH` and `DELETE /api/riftbound/location-tree/{id}` | the same paths under `/api/location-tree` |
 | `/api/riftbound` and `/api/riftbound/` (bare, with or without the trailing slash) | 404, no upstream call |
 
 The branch runs before the generic `/api/` branch, so a `/api/riftbound` path never reaches the Pokémon upstream.

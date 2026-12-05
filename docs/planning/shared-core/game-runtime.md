@@ -4,7 +4,7 @@
 
 ## The seam
 
-`app.core.game_runtime.GameRuntime` holds five things a game owns: `connect` (its database), `verify` (its gateway sign-in check), `cursor_secret` (its cursor key, read lazily), `counter` (its own request counter) and `capabilities` (the core route groups it serves). An entry passes one to `build_app(runtime=...)`; the builder stores it on `app.state.game_runtime`.
+`app.core.game_runtime.GameRuntime` holds six things a game owns: `connect` (its database), `verify` (its gateway sign-in check), `cursor_secret` (its cursor key, read lazily), `counter` (its own request counter), `capabilities` (the core route groups it serves) and `root_unsorted` (what its Location commands may do to the root Unsorted). An entry passes one to `build_app(runtime=...)`; the builder stores it on `app.state.game_runtime`.
 
 Core handlers take `user_id = Depends(verified_user)` and `game = Depends(game_runtime)` from `app.core.game_runtime` and open `game.connect()`. The wrapper keeps `app.identity.verified_user`'s three `Header` parameters, so the API contract is unchanged, and it awaits the runtime's verifier exactly once. An app with no runtime fails closed with a 500 before any database is opened.
 
@@ -30,13 +30,28 @@ A `Capability` names a group of core routes, and `app.core.inventory.capabilitie
 | --- | --- |
 | `COLLECTION_READS` | `GET /api/collection/holdings`, `/editions/{id}`, `/sets`, `/revision` (`app.core.inventory.collection_routes`) |
 | `LOCATION_TREE_READ` | `GET /api/location-tree` (the `tree` route of `app.location_tree`) |
+| `COLLECTION_WRITES` | `POST /api/holdings/batch` (batch Add), and the selection, Move, Inventory Removal and Undo routes of `app.core.inventory.moves`: `POST /api/moves/manifests`, `PUT …/{id}/items`, `DELETE …/{id}`, `POST …/{id}/commit`, `POST …/{id}/remove`, `GET /api/moves/undo`, `POST` and `DELETE /api/moves/undo/{id}` |
+| `LOCATION_COMMANDS` | `POST /api/location-tree`, `PATCH` and `DELETE /api/location-tree/{id}` (create, rename and move, delete) |
 
-Riftbound's app mounts `routers_for(RIFTBOUND)` after its own Catalog routes, so it serves exactly what its runtime declares (#683, WP-B). Pokémon declares every capability but keeps mounting its own routers in their historical order, because the route and endpoint snapshots pin each handler's module. A test checks that each route its capabilities name is among them. Pokémon's Collection listing adds its card facets, so the core `/api/collection/holdings` route serves only games without facets; both build the page with the same core read and models.
+`COLLECTION_WRITES` is one capability because a batch Add's Undo record is undone through the Moves routes. It leaves out the single Add (`POST /api/holdings`) and the Move without Undo (`…/commit-without-undo`). `LOCATION_COMMANDS` leaves out Hidden and For trade, which need Friends and Trading.
 
-The core routes also return the social fields Pokémon shows: lent copies, borrowed copies, and Hidden and For-trade Locations. Riftbound has no Friends, Loans or Trades, so they always read empty there. Its generated client (`web/src/games/riftbound/inventory_generated.ts`) leaves them out.
+Riftbound's app mounts `routers_for(RIFTBOUND)` after its own Catalog routes, so it serves exactly what its runtime declares (#683, WP-B and WP-C). Pokémon declares every capability but keeps mounting its own routers in their historical order, because the route and endpoint snapshots pin each handler's module. A test checks that each route its capabilities name is among them. Pokémon's Collection listing adds its card facets, so the core `/api/collection/holdings` route serves only games without facets; both build the page with the same core read and models.
+
+The core routes also return the social fields Pokémon shows: lent copies, borrowed copies, and Hidden and For-trade Locations. Riftbound has no Friends, Loans or Trades, so they always read empty there. Its generated client (`web/src/games/riftbound/inventory_generated.ts`) leaves them out. It covers every inventory route Riftbound serves, and `scripts/generate_riftbound_inventory_client.py` fails when that set changes.
+
+## Root Unsorted
+
+A runtime's `root_unsorted` is a `RootUnsorted` value. The Location commands (`app.location_tree`) read it, so the policy is the game's and the handlers stay shared.
+
+| Value | Game | Behaviour |
+| --- | --- | --- |
+| `MANAGEABLE` | Pokémon | Unchanged. An empty root Unsorted can be renamed, moved or deleted, and it can be given child Locations. |
+| `FIXED` | Riftbound | The root Unsorted is never renamed, moved or deleted, empty or not, and no Location or Deck goes under it. Each attempt answers 409 `UNSORTED_FIXED` and changes nothing. |
+
+The root Unsorted is the top-level Storage Leaf named Unsorted. The tree read creates it on a new owner's first read. `FIXED` follows CONTEXT.md "Unsorted" as an implementation hypothesis until the owner decides (#683, O3). A `create_unsorted_child` conversion under another stocked Storage Leaf still makes a nested Location named Unsorted. Whether Riftbound keeps that conversion is part of the same decision. The Riftbound UI does not offer it.
 
 ## Composing a new game
 
-1. Write `games/<game>/runtime.py` with its own `connect`, `verify`, `cursor_secret` and a fresh `OperationCounter()`.
+1. Write `games/<game>/runtime.py` with its own `connect`, `verify`, `cursor_secret`, a fresh `OperationCounter()` and its `root_unsorted` policy.
 2. Declare its capabilities and mount `routers_for(<GAME>)`. Mount any other core router, or named routes of one chosen with `app.core.routing.only` (which fails at construction on a missing or ambiguous name), explicitly.
 3. Build the entry with `build_app(..., runtime=<GAME>)`.
