@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import {
+  Component,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 /** "page": under the app header (none on a Pokémon phone); "dialog": the top of the dialog's body. */
 export type Stick = "page" | "dialog";
@@ -25,6 +31,45 @@ const BAR_ON_PHONE: Record<Stick, string> = {
   dialog:
     "phone-pinned:sticky phone-pinned:top-0 phone-pinned:z-(--layer-sticky)",
 };
+
+type Held = { element: Element; top: number };
+
+/**
+ * Keeps what follows the pinned controls (the tiles) where it was on screen when the add bar comes or goes, by scrolling
+ * the controls' scroller by however far it moved. Without it the first + pushes the tiles down by the bar's height, so a
+ * second tap meant for the same + lands elsewhere, and −, Clear or Add pull them back up. Chrome's scroll anchoring
+ * may already have held them by the time this measures, in which case nothing is left to scroll; WebKit has none.
+ * A class for getSnapshotBeforeUpdate, the one place that measures before React changes the page.
+ */
+class HoldBelow extends Component<{
+  shown: boolean;
+  box: RefObject<HTMLDivElement | null>;
+}> {
+  getSnapshotBeforeUpdate(before: { shown: boolean }): Held | null {
+    const element = this.props.box.current?.nextElementSibling;
+    if (before.shown === this.props.shown || !element?.getClientRects().length)
+      return null;
+    return { element, top: element.getBoundingClientRect().top };
+  }
+  componentDidUpdate(_: unknown, __: unknown, held: Held | null) {
+    if (!held?.element.isConnected) return;
+    const moved = held.element.getBoundingClientRect().top - held.top;
+    if (moved === 0) return;
+    let scroller = held.element.parentElement;
+    while (
+      scroller &&
+      !/auto|scroll/.test(getComputedStyle(scroller).overflowY)
+    )
+      scroller = scroller.parentElement;
+    (scroller ?? document.scrollingElement)?.scrollBy({
+      top: moved,
+      behavior: "instant",
+    });
+  }
+  render() {
+    return null;
+  }
+}
 
 /**
  * A Catalog's search box and filter row, with the add bar above them while it shows (#773), pinned while the gallery
@@ -87,6 +132,7 @@ export function PinnedControls({
         </div>
       )}
       {children}
+      <HoldBelow shown={hasBar} box={box} />
     </div>
   );
 }

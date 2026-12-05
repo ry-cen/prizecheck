@@ -1059,7 +1059,7 @@ function AddRows({
         (sum, item) => sum + item.quantity,
         0
       );
-      // Like Add mode, only the settled copies leave the count; when that covers all of it, this is a plain success.
+      // As in the add bar, only the settled copies leave the count; when that covers all of it, this is a plain success.
       const settledQuantity = outcome.settledEarlier
         ? outcome.items
             .filter((item) => item.editionId === shown.current)
