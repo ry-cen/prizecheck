@@ -41,6 +41,7 @@ test.beforeEach(() => {
 
 const COLLECTION = "#riftbound:section=collection";
 const SPRITE = "Alpha Sprite, OGN P-7, Normal";
+const KNIGHT = "Synthetic Knight, 002/100, Unspecified Variant";
 
 /** Signs in through the stack's own gateway with Pokémon sentinels stored, and returns the storage to compare. */
 async function signIn(page: Page) {
@@ -143,6 +144,32 @@ async function act(page: Page, action: "Move…" | "Remove…") {
     await page.getByRole("button", { name: "Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: action, exact: true }).click();
   }
+}
+
+/** The copy tiles on the Collection page (not its paging buttons). */
+const copyTiles = (page: Page) =>
+  results(page).getByRole("listitem").getByRole("button");
+/** The selection bar's Actions, then one of its items. */
+async function selectionAction(page: Page, action: "Move…" | "Remove…") {
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+/** Drags a marquee from empty grid space past the last tile back over every tile. */
+async function marqueeAll(page: Page) {
+  const boxes = await Promise.all(
+    (await copyTiles(page).all()).map((tile) => tile.boundingBox())
+  );
+  const first = boxes[0]!;
+  const last = boxes[boxes.length - 1]!;
+  const from = { x: last.x + last.width + 24, y: last.y + 8 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 8, first.y + first.height - 8, {
+    steps: 8,
+  });
+  await expect(page.locator("[data-marquee-band]")).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator("[data-marquee-band]")).toHaveCount(0);
 }
 
 async function createLocation(page: Page, name: string, parent = "") {
@@ -274,6 +301,96 @@ for (const width of [1280, 390]) {
       expect(requests).toContain("/api/riftbound/holdings/batch");
       await page.goto(`${stack.origin}/auth/session`);
       expect(await storage(page)).toEqual(before);
+    });
+
+    test(`select copies across two Locations, Move them and Remove them, each with one Undo, at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page);
+      await add(page, SPRITE, 2);
+      await add(page, KNIGHT, 1);
+      await toCollection(page);
+      await createLocation(page, "Binder");
+      await createLocation(page, "Box");
+      // One copy at a time still works: the first Sprite goes to Binder.
+      await act(page, "Move…");
+      const single = page.getByRole("dialog", { name: "Move 1 copy" });
+      await single
+        .getByRole("combobox", { name: "Location" })
+        .selectOption({ label: "Binder" });
+      await single.getByRole("button", { name: "Move 1 copy" }).click();
+      await expect(notifications(page)).toContainText("Moved 1 copy to Binder");
+      await expect(copyTiles(page)).toHaveCount(3);
+      const before = (await held()).sort();
+      expect(before).toEqual(["Binder: 1", "Unsorted: 1", "Unsorted: 1"]);
+      const sprite = (location: string) =>
+        results(page).getByRole("button", {
+          name: `${SPRITE}, ${location}`,
+          exact: true,
+        });
+      const knight = results(page).getByRole("button", {
+        name: /^Synthetic Knight, .*, Unsorted$/,
+      });
+      const bar = page.locator('[aria-label="Selected copies"]');
+
+      // Every copy, from Binder and Unsorted: a marquee on desktop, Select mode taps on a phone.
+      if (phone(page)) {
+        const select = page.getByRole("button", {
+          name: "Select",
+          exact: true,
+        });
+        await select.click();
+        await expect(select).toHaveAttribute("aria-pressed", "true");
+        for (const tile of await copyTiles(page).all()) await tile.click();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      } else await marqueeAll(page);
+      await expect(
+        results(page).locator('li button[aria-pressed="true"]')
+      ).toHaveCount(3);
+      await expect(bar).toContainText("3 copies selected");
+      await expect(bar).toContainText("2 editions · 2 locations");
+      await selectionAction(page, "Move…");
+      const move = page.getByRole("dialog", { name: "Move 3 copies" });
+      await move
+        .getByRole("combobox", { name: "Location" })
+        .selectOption({ label: "Box" });
+      await move.getByRole("button", { name: "Move 3 copies" }).click();
+      await expect(notifications(page)).toContainText("Moved 3 copies to Box");
+      await expect(bar).toHaveCount(0);
+      expect((await held()).sort()).toEqual(["Box: 1", "Box: 2"]);
+      await notifications(page)
+        .getByRole("button", { name: "Undo", exact: true })
+        .click();
+      await expect(notifications(page)).toContainText("Undone");
+      await expect.poll(async () => (await held()).sort()).toEqual(before);
+
+      // Two copies from two Locations: Ctrl-click on desktop, Select mode taps on a phone.
+      await expect(sprite("Binder")).toBeVisible();
+      await sprite("Binder").click();
+      if (phone(page)) await knight.click();
+      else await knight.click({ modifiers: ["ControlOrMeta"] });
+      await expect(bar).toContainText("2 copies selected");
+      await expect(bar).toContainText("2 editions · 2 locations");
+      await selectionAction(page, "Remove…");
+      const remove = page.getByRole("dialog", {
+        name: "Remove 2 copies from your Collection",
+      });
+      await expect(remove).toContainText("From Binder");
+      await expect(remove).toContainText("From Unsorted");
+      await remove.getByRole("button", { name: "Remove 2 copies" }).click();
+      await expect(notifications(page)).toContainText(
+        "Removed 2 copies from your Collection"
+      );
+      expect(await held()).toEqual(["Unsorted: 1"]);
+      await expect(sprite("Unsorted")).toBeVisible();
+      await expect(copyTiles(page)).toHaveCount(1);
+      await notifications(page)
+        .getByRole("button", { name: "Undo", exact: true })
+        .click();
+      await expect(notifications(page)).toContainText("Undone");
+      await expect.poll(async () => (await held()).sort()).toEqual(before);
+      await expect(copyTiles(page)).toHaveCount(3);
     });
 
     test(`Location commands, with the root Unsorted fixed, at ${width}`, async ({

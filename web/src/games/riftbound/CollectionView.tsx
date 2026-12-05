@@ -19,12 +19,19 @@ import { indexLocations } from "../../workspace/locationTree";
 import { MOBILE_QUERY, useMediaQuery } from "../../workspace/media";
 import {
   collectionKey,
-  expandCopies,
+  pageTiles,
   plural,
+  selectedCopies,
   type CollectionQuery,
   type CollectionReader,
   type HoldingRow,
+  type PageHolding,
+  type SelectedCopies,
 } from "./collection";
+import { isTileSelected } from "../../workspace/selectionModel";
+import type { SelectionSummary } from "../../workspace/selectionModel";
+import { useSelection, type TileGesture } from "../../workspace/useSelection";
+import { useTileMarquee } from "./tileMarquee";
 import { Menu } from "../../ui/Menu";
 import { useLift, useToast } from "../../ui/Toast";
 import { CollectionWriteDialog } from "./CollectionWrites";
@@ -69,15 +76,14 @@ export function CollectionView({
   );
   const actionsRef = useRef<HTMLElement | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(true);
-  const [action, setAction] = useState<"move" | "remove" | null>(null);
+  const [action, setAction] = useState<{
+    mode: "move" | "remove";
+    copies: SelectedCopies[];
+  } | null>(null);
   const phone = useMediaQuery(MOBILE_QUERY);
   const selectionLift = useLift("selection");
   const [drawer, setDrawer] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [selection, setSelection] = useState<{
-    viewKey: string;
-    row: HoldingRow & { key: string };
-  } | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const selectedOpener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -109,17 +115,46 @@ export function CollectionView({
       onQuery({ ...query, page: Math.max(1, listing.value.pages) }, true);
     }
   }, [active, listing.value, query, onQuery]);
+  const page = listing.value && !pageOutOfRange ? listing.value : null;
+  const tiles = useMemo(() => {
+    const holdings = pageTiles(page?.rows ?? []);
+    return { holdings, byKey: new Map(holdings.map((h) => [h.key, h])) };
+  }, [page]);
+  // Riftbound's phone keeps its own tap: it selects the copy and shows its details. So the shared hook runs its
+  // desktop gestures at every width, and a Select mode tap is sent as a toggle (`gesture`).
+  const selection = useSelection<PageHolding>({
+    holdings: tiles.holdings,
+    byKey: tiles.byKey,
+    status: page ? "ready" : listing.failed ? "error" : "loading",
+    scope: viewKey,
+    mobile: false,
+    active,
+  });
+  // In Select mode a phone tap toggles its copy; otherwise Ctrl or Cmd toggles and Shift selects a range.
+  const gesture = (event: React.MouseEvent): TileGesture =>
+    phone && selection.selectMode
+      ? { kind: "click", toggle: true, range: false }
+      : {
+          kind: "click",
+          toggle: event.ctrlKey || event.metaKey,
+          range: event.shiftKey,
+        };
+  const marqueeArea = useRef<HTMLElement>(null);
+  const grid = useRef<HTMLUListElement>(null);
+  const band = useTileMarquee(marqueeArea, grid, selection.marquee);
+  const inspected = active ? selection.inspected : null;
+  const selected = inspected?.holding.row ?? null;
+  const anySelected = active && selection.summary.copies > 0;
   const inspector = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (inspector.current) inspector.current.scrollTop = 0;
-  }, [selection?.row.key]);
-  const selected = active && selection?.viewKey === key ? selection.row : null;
+  }, [inspected?.holding.key]);
   useEffect(() => {
-    if (focusAfterWrite.current && !selected) {
+    if (focusAfterWrite.current && !anySelected) {
       focusAfterWrite.current = false;
       heading.current?.focus();
     }
-  }, [selected]);
+  }, [anySelected]);
   const holdings = useRead(
     JSON.stringify([
       "riftbound",
@@ -171,7 +206,6 @@ export function CollectionView({
   useEffect(() => {
     if (viewKey !== lastKey.current) {
       lastKey.current = viewKey;
-      setSelection(null);
       if (
         active &&
         !skipHeadingFocus.current &&
@@ -183,12 +217,12 @@ export function CollectionView({
   }, [viewKey, active]);
   useEffect(() => {
     if (!active) {
-      setSelection(null);
+      selection.clear();
       setDrawer(false);
       setAction(null);
       setLocationAction(null);
     }
-  }, [active]);
+  }, [active, selection.clear]);
   useEffect(() => {
     setAction(null);
     setLocationAction(null);
@@ -196,13 +230,15 @@ export function CollectionView({
   function choose(location: string) {
     skipHeadingFocus.current =
       phone && (location !== query.location || query.page !== 1);
-    setSelection(null);
+    selection.clear();
     onQuery({ ...query, location, page: 1 });
     setDrawer(false);
   }
-  function beginAction(next: "move" | "remove") {
+  function beginAction(mode: "move" | "remove") {
+    const copies = selectedCopies(selection.selected, tiles.byKey);
+    if (!copies.length) return;
     setDetailsOpen(false);
-    setAction(next);
+    setAction({ mode, copies });
   }
   function openLocation(
     mode: LocationAction["mode"],
@@ -337,10 +373,19 @@ export function CollectionView({
           data-collection-content
           className="min-w-0 flex-1 p-7 phone:p-4 phone:[&_h1]:text-heading"
         >
-          <div className="mb-4 hidden phone:block">
+          <div className="mb-4 hidden gap-2 phone:flex">
             <Button ref={opener} onClick={() => setDrawer(true)}>
               Locations
             </Button>
+            {/* Select mode: taps toggle copies, to Move or Remove many at once. */}
+            {writer && (
+              <Button
+                aria-pressed={selection.selectMode}
+                onClick={() => selection.setSelectMode(!selection.selectMode)}
+              >
+                Select
+              </Button>
+            )}
           </div>
           <div className="mb-5 flex items-baseline gap-4 phone:flex-wrap phone:gap-y-2 [&>div]:mb-0">
             <PageHeader
@@ -364,18 +409,18 @@ export function CollectionView({
               placeholder="Search your cards…"
               value={query.search}
               onChange={(e) => {
-                setSelection(null);
                 onQuery({ ...query, search: e.target.value, page: 1 }, true);
               }}
             />
           </div>
           <div className="mt-5 flex min-w-0 items-start gap-7">
             <section
+              ref={marqueeArea}
               aria-label="Collection results"
               className="min-w-0 flex-1"
               // The lift includes the measured pill and its gap; also reserve its bottom offset.
               style={
-                selected && writer && !phone
+                anySelected && writer && !phone
                   ? {
                       paddingBottom: `calc(${selectionLift}px + var(--space-6))`,
                     }
@@ -385,7 +430,7 @@ export function CollectionView({
               {listing.failed ? (
                 <Failure
                   retry={() => {
-                    setSelection(null);
+                    selection.clear();
                     listing.retry();
                   }}
                 >
@@ -417,34 +462,66 @@ export function CollectionView({
                 </div>
               ) : (
                 <>
-                  <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))] gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0">
-                    {expandCopies(listing.value.rows).map((row) => (
-                      <li key={row.key} className="min-w-0">
-                        <CopyTile
-                          className="w-full [&_img]:object-contain"
-                          label={`${row.edition.name}, ${place(row.edition)}, ${row.edition.finish}, ${index.byId.get(row.locationId)?.name ?? "Location"}`}
-                          title={row.edition.name}
-                          name={row.edition.name}
-                          setName={row.edition.set.name}
-                          setCode={row.edition.set.code}
-                          collectorNumber={row.edition.number}
-                          variant={row.edition.finish}
-                          imageUrl={row.edition.art}
-                          names={false}
-                          caption={index.byId.get(row.locationId)?.name}
-                          selected={selected?.key === row.key}
-                          onClick={(e) => {
-                            selectedOpener.current = e.currentTarget;
-                            setDetailsOpen(true);
-                            setSelection(
-                              selected?.key === row.key
-                                ? null
-                                : { viewKey: key, row }
-                            );
-                          }}
-                        />
-                      </li>
-                    ))}
+                  <ul
+                    ref={grid}
+                    className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))] gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0"
+                  >
+                    {tiles.holdings.flatMap((holding) =>
+                      Array.from({ length: holding.copies }, (_, ordinal) => {
+                        const { row } = holding;
+                        const tile = {
+                          holding,
+                          ordinal,
+                          index: holding.start + ordinal,
+                        };
+                        return (
+                          <li
+                            key={JSON.stringify([
+                              row.locationId,
+                              row.edition.id,
+                              row.copies.first + ordinal,
+                            ])}
+                            className="min-w-0"
+                          >
+                            <CopyTile
+                              className="w-full [&_img]:object-contain"
+                              label={`${row.edition.name}, ${place(row.edition)}, ${row.edition.finish}, ${index.byId.get(row.locationId)?.name ?? "Location"}`}
+                              title={row.edition.name}
+                              name={row.edition.name}
+                              setName={row.edition.set.name}
+                              setCode={row.edition.set.code}
+                              collectorNumber={row.edition.number}
+                              variant={row.edition.finish}
+                              imageUrl={row.edition.art}
+                              names={false}
+                              caption={index.byId.get(row.locationId)?.name}
+                              selected={isTileSelected(
+                                selection.selected,
+                                holding.key,
+                                ordinal
+                              )}
+                              onClick={(e) => {
+                                selectedOpener.current = e.currentTarget;
+                                setDetailsOpen(
+                                  !(phone && selection.selectMode)
+                                );
+                                selection.activate(tile, gesture(e));
+                              }}
+                              onKeyDown={(event) => {
+                                // Space toggles this copy; Enter selects only it.
+                                if (event.key !== " ") return;
+                                event.preventDefault();
+                                if (!event.repeat)
+                                  selection.activate(tile, { kind: "space" });
+                              }}
+                              onKeyUp={(event) => {
+                                if (event.key === " ") event.preventDefault();
+                              }}
+                            />
+                          </li>
+                        );
+                      })
+                    )}
                   </ul>
                   <div className="mt-5 flex flex-wrap items-center gap-3">
                     <Button
@@ -469,6 +546,14 @@ export function CollectionView({
                   </div>
                 </>
               )}
+              {band && (
+                <div
+                  data-marquee-band
+                  className="pointer-events-none fixed z-1 box-border border border-solid border-accent bg-accent-wash"
+                  aria-hidden="true"
+                  style={band}
+                />
+              )}
             </section>
             {!phone && (
               <aside
@@ -477,7 +562,7 @@ export function CollectionView({
               >
                 <ScrollArea
                   className={
-                    selected && writer
+                    anySelected && writer
                       ? "max-h-[calc(100dvh-var(--layout-header-height)-8rem)]"
                       : "max-h-[calc(100dvh-var(--layout-header-height)-2*var(--space-4))]"
                   }
@@ -546,43 +631,46 @@ export function CollectionView({
       <Dialog
         open={!!selected && phone && !action && detailsOpen}
         title={selected?.edition.name ?? "Card details"}
-        onClose={() => setSelection(null)}
+        onClose={() =>
+          selection.selectMode ? setDetailsOpen(false) : selection.clear()
+        }
         returnFocus={selectedOpener}
       >
         {details}
-        {writer && (
+        {/* Many selected copies move together from the selection bar's Actions. */}
+        {writer && selection.summary.copies === 1 && (
           <div className="mt-4 flex gap-2">
             <Button onClick={() => beginAction("move")}>Move…</Button>
             <Button onClick={() => beginAction("remove")}>Remove…</Button>
           </div>
         )}
       </Dialog>
-      {selected && writer && (
+      {anySelected && writer && (
         <SelectionActions
+          summary={selection.summary}
           actionsRef={actionsRef}
           onMove={() => beginAction("move")}
           onRemove={() => beginAction("remove")}
           onDetails={() => setDetailsOpen(true)}
           onClear={() => {
-            setSelection(null);
+            selection.clear();
             heading.current?.focus();
           }}
         />
       )}
-      {active && selected && writer && action && (
+      {active && writer && action && (
         <CollectionWriteDialog
-          key={`${viewKey}:${action}`}
+          key={`${viewKey}:${action.mode}`}
           writer={writer}
           reader={reader}
-          mode={action}
-          row={selected}
-          edition={selected.edition}
+          mode={action.mode}
+          copies={action.copies}
           returnFocus={actionsRef}
           onClose={() => setAction(null)}
           onConfirmed={(result, message, undo) => {
             focusAfterWrite.current = true;
             onConfirmed?.(result, message, undo);
-            setSelection(null);
+            selection.clear();
           }}
         />
       )}
@@ -624,12 +712,14 @@ function Art({ row }: { row: HoldingRow }) {
 }
 
 function SelectionActions({
+  summary,
   onMove,
   onRemove,
   onClear,
   onDetails,
   actionsRef,
 }: {
+  summary: SelectionSummary;
   onMove: () => void;
   onRemove: () => void;
   onClear: () => void;
@@ -671,10 +761,13 @@ function SelectionActions({
       className="fixed bottom-6 left-1/2 z-(--layer-sticky) has-[[aria-expanded=true]]:z-(--layer-modal) box-border flex max-w-[calc(100vw-var(--space-8))] -translate-x-1/2 flex-wrap items-center gap-4 rounded-panel border border-border-strong bg-surface-raised py-2 pl-4 pr-2 text-body text-text phone:inset-x-2 phone:bottom-[calc(var(--layout-tabbar-height)+var(--space-2))] phone:max-w-none phone:translate-x-0 phone:justify-between phone:gap-2 phone:py-1 phone:pl-3 phone:pr-1"
     >
       <p className="m-0 whitespace-nowrap tabular-nums phone:text-meta">
-        <strong className="font-semibold">1 copy selected</strong>
+        <strong className="font-semibold">
+          {plural(summary.copies, "copy", "copies")} selected
+        </strong>
         <span className="text-meta text-text-muted">
           {" "}
-          · 1 edition · 1 location
+          · {plural(summary.editions, "edition", "editions")} ·{" "}
+          {plural(summary.locations, "location", "locations")}
         </span>
       </p>
       <span className="hidden phone:contents">

@@ -11,6 +11,7 @@ import {
   summarizeSelection,
   toggleTile,
   type IndexSpans,
+  type SelectableHolding,
   type Selection,
   type SelectionSummary,
 } from "./selectionModel";
@@ -27,12 +28,15 @@ export type MarqueeEvent = {
 };
 
 /** A copy shown in the inspector or the details sheet. */
-export type Inspected = { holding: GalleryHolding; ordinal: number };
+export type Inspected<H extends SelectableHolding = GalleryHolding> = {
+  holding: H;
+  ordinal: number;
+};
 
-type Options = {
-  holdings: GalleryHolding[];
+type Options<H extends SelectableHolding> = {
+  holdings: readonly H[];
   /** The gallery's Holdings by key (GalleryData.byKey). */
-  byKey: ReadonlyMap<string, GalleryHolding>;
+  byKey: ReadonlyMap<string, H>;
   status: GalleryStatus;
   /** selectionScope(query): the selection clears whenever this changes. */
   scope: string;
@@ -41,32 +45,33 @@ type Options = {
   /** False while the app shell shows another page: Escape there leaves this selection alone. */
   active?: boolean;
   routeDetails?: { key: string; ordinal: number } | null;
-  onDetails?: (card: Inspected | null) => void;
+  onDetails?: (card: Inspected<H> | null) => void;
 };
 
-export type SelectionState = {
+export type SelectionState<H extends SelectableHolding = GalleryHolding> = {
   selected: Selection;
   /** Select one viewed tile through the same selection model; returns a cancellation restore. */
-  selectForAction: (card: Inspected) => () => void;
+  selectForAction: (card: Inspected<H>) => () => void;
   summary: SelectionSummary;
   /** The inspector's card: the last clicked selected Holding, or nothing without a selection. */
-  inspected: Inspected | null;
+  inspected: Inspected<H> | null;
   /** The mobile details sheet's card, or null while it is closed. */
-  details: Inspected | null;
+  details: Inspected<H> | null;
   selectMode: boolean;
   setSelectMode: (on: boolean) => void;
   clear: () => void;
   dropBorrowed: () => void;
-  activate: (tile: TileRef, gesture: TileGesture) => void;
+  activate: (tile: TileRef<H>, gesture: TileGesture) => void;
   marquee: (event: MarqueeEvent) => void;
   /** Opens the details sheet for the inspected card (the mobile strip's Details). */
   openDetails: () => void;
   closeDetails: () => void;
 };
 
-/** Selection, inspection and Select mode for the workspace gallery (resolution 29).
- * Callbacks are stable, so memoized tiles don't re-render when the selection changes elsewhere. */
-export function useSelection({
+/** Selection, inspection and Select mode for the workspace gallery (resolution 29), and for any listing of
+ * SelectableHolding tiles (Riftbound's Collection page). Callbacks are stable, so memoized tiles don't re-render when
+ * the selection changes elsewhere. */
+export function useSelection<H extends SelectableHolding = GalleryHolding>({
   holdings,
   byKey,
   status,
@@ -75,16 +80,16 @@ export function useSelection({
   active = true,
   routeDetails,
   onDetails,
-}: Options): SelectionState {
+}: Options<H>): SelectionState<H> {
   const [selected, setSelected] = useState<Selection>(EMPTY_SELECTION);
   // The last clicked Holding that is still selected.
-  const [focus, setFocus] = useState<Inspected | null>(null);
-  const [details, setDetails] = useState<Inspected | null>(null);
+  const [focus, setFocus] = useState<Inspected<H> | null>(null);
+  const [details, setDetails] = useState<Inspected<H> | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   // Shift-click ranges start here. A Holding key and ordinal, never a display index, so a sort keeps it valid.
   const detailsCallback = useRef(onDetails);
   detailsCallback.current = onDetails;
-  const showDetails = useCallback((card: Inspected | null) => {
+  const showDetails = useCallback((card: Inspected<H> | null) => {
     setDetails(card);
     detailsCallback.current?.(card);
   }, []);
@@ -111,7 +116,7 @@ export function useSelection({
     status,
   };
 
-  const commit = useCallback((next: Selection, clicked?: Inspected) => {
+  const commit = useCallback((next: Selection, clicked?: Inspected<H>) => {
     const candidates = [clicked, latest.current.focus];
     // Keep a surviving inspected copy, otherwise use a surviving ordinal in its Holding.
     // Merely retaining the Holding key can leave focus beyond its new quantity after a refresh.
@@ -148,7 +153,7 @@ export function useSelection({
   }, [commit]);
 
   const activate = useCallback(
-    (tile: TileRef, gesture: TileGesture) => {
+    (tile: TileRef<H>, gesture: TileGesture) => {
       const {
         selected: current,
         mobile: onMobile,
@@ -237,7 +242,7 @@ export function useSelection({
   }, [mobile]);
 
   // Show the current listing's copy of a Holding (its quantity may have changed since it was picked).
-  const fresh = (card: Inspected | null): Inspected | null =>
+  const fresh = (card: Inspected<H> | null): Inspected<H> | null =>
     card
       ? {
           holding: byKey.get(card.holding.key) ?? card.holding,
