@@ -88,6 +88,9 @@ const toSection = (page: Page, name: "Collection" | "Decks") =>
   navigation(page).getByRole("button", { name, exact: true }).click();
 const deckTile = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
+/** Status lines with something to say, such as "Saving changes…"; the stale banner's empty status line stays mounted. */
+const saying = (page: Page) =>
+  page.getByRole("status").filter({ hasText: /\S/ });
 const deckPanel = (page: Page) =>
   page.getByRole("tabpanel", { name: /^Deck / });
 
@@ -124,7 +127,7 @@ async function addFromLibrary(page: Page, search: string, card: string) {
   await library
     .getByRole("button", { name: `Add ${card}`, exact: true })
     .click();
-  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(saying(page)).toHaveCount(0);
 }
 
 /** The Deck List as another device changes it: at the revision it reads first, as the Deck screen would. */
@@ -260,7 +263,7 @@ for (const width of [1280, 390]) {
       await expect(
         sheet.getByText("5 on Deck List", { exact: true })
       ).toBeVisible();
-      await expect(page.getByRole("status")).toHaveCount(0);
+      await expect(saying(page)).toHaveCount(0);
       await expect(
         sheet.getByText("0 in this Deck", { exact: true })
       ).toBeVisible();
@@ -498,7 +501,7 @@ for (const width of [1280, 390]) {
       expect(await listed()).toEqual({ [sprite()]: "2", [knight()]: "1" });
       await sheet.getByRole("button", { name: "Retry", exact: true }).click();
       await expect(sheet.getByRole("alert")).toHaveCount(0);
-      await expect(page.getByRole("status")).toHaveCount(0);
+      await expect(saying(page)).toHaveCount(0);
       expect(await listed()).toEqual({ [sprite()]: "3", [knight()]: "1" });
       await page.keyboard.press("Escape");
       await expect(

@@ -140,6 +140,7 @@ export function deckFixture(
             .reduce((n, r) => n + r.quantity, 0)
         ),
       })),
+      ownerRevision: store.revision,
     });
   }
   function name(raw: string, except?: string) {
@@ -199,16 +200,19 @@ export function deckFixture(
         failedRead = true;
         throw new Error("Synthetic read failure");
       }
-      return store.locations
-        .filter((n) => n.kind === "deck")
-        .map((n) => ({
-          id: n.id,
-          name: n.name,
-          version: n.version,
-          cardCount: headers
-            .get(n.id)!
-            .lines.reduce((n, l) => n + l.quantity, 0),
-        }));
+      return {
+        decks: store.locations
+          .filter((n) => n.kind === "deck")
+          .map((n) => ({
+            id: n.id,
+            name: n.name,
+            version: n.version,
+            cardCount: headers
+              .get(n.id)!
+              .lines.reduce((n, l) => n + l.quantity, 0),
+          })),
+        ownerRevision: store.revision,
+      };
     },
     async deck(id, signal) {
       await delay(signal);

@@ -43,7 +43,9 @@ export function riftboundAddQueue(
     async destination(id, signal) {
       return (
         !!collection &&
-        addLeaves(await collection.locations(signal)).some((n) => n.id === id)
+        addLeaves((await collection.locations(signal)).nodes).some(
+          (n) => n.id === id
+        )
       );
     },
     printingId: (edition) => edition.printingId,

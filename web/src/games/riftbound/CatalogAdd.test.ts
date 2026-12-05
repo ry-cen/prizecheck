@@ -46,7 +46,7 @@ let leaves: LocationNode[];
 const collection = {
   scope: "riftbound",
   owner: "a",
-  locations: async () => leaves,
+  locations: async () => ({ nodes: leaves, ownerRevision: 1 }),
 } as unknown as CollectionReader;
 let add: ReturnType<typeof vi.fn<CollectionWriter["add"]>>;
 let added: ReturnType<
