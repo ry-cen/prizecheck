@@ -59,12 +59,12 @@ catalog pull.
 """
 import re
 import unicodedata
-from dataclasses import dataclass, field
 from uuid import UUID
 
 from app.core.imports.collection_draft import (
     INCLUDED_ROW, READY_ROW, NEEDS_YOU_ROW, FINISH_UNKNOWN_ROW, LISTED_ROW,
-    SKIPPED_ROW, LEFT_OUT_ROW, BY_NAME_KEY, BY_NAME_ROW, FILTER_ROWS,
+    SKIPPED_ROW, LEFT_OUT_ROW, BY_NAME_KEY, BY_NAME_ROW, FILTER_ROWS, MAX_QUANTITY, READY, NEEDS_YOU, RowMatch,
+    editions_of, quantity_of,
 )
 
 from . import collection_import_aliases as aliases
@@ -77,11 +77,8 @@ from .import_energy_matching import basic_energy_printings, energy_type
 from app.games.pokemon.imports.import_match_core import at_code_and_number
 from .import_name_matching import named_printings
 
-MAX_QUANTITY = 2**63 - 1
 # The most candidates a row keeps (Pick one, or a Basic Energy's Change).
 MAX_CANDIDATES = 20
-READY = ("matched", "finish_unknown", "by_name")
-NEEDS_YOU = ("ambiguous", "not_found", "unreadable")
 STATUSES = READY + NEEDS_YOU
 PRODUCT_ID = re.compile(r"[1-9][0-9]{0,17}")
 
@@ -106,13 +103,6 @@ SEALED_NAME = re.compile(r"\b(?:booster (?:box|pack|bundle|display|case)|sleeved
                          r"collection|tin|blister|(?:theme|battle|starter) deck|trainer kit|build (?:&|and) battle|"
                          r"gift box)\b", re.IGNORECASE)
 
-# A Printing's active Editions in the generation, in catalog order (as catalog search shows them).
-EDITIONS = """SELECT ge.printing_id,e.id AS edition_id,e.descriptor
-  FROM catalog_generation_edition ge JOIN catalog_edition e ON e.id=ge.edition_id
-  JOIN catalog_generation_printing gp ON gp.generation_id=ge.generation_id AND gp.printing_id=ge.printing_id
-    AND NOT gp.tombstoned
-  WHERE ge.generation_id=%s AND ge.active AND ge.printing_id=ANY(%s::uuid[])
-  ORDER BY ge.printing_id,e.descriptor_key,e.id"""
 # The Printings a product ID names in the generation, with how: a verified Marketplace Mapping, or TCGdex's lookup ID.
 PRODUCTS = """SELECT DISTINCT m.product_id::text AS product,ge.printing_id,true AS verified
   FROM catalog_edition_metadata m
@@ -129,22 +119,6 @@ PRODUCTS = """SELECT DISTINCT m.product_id::text AS product,ge.printing_id,true 
   WHERE m.mapping_candidate->'candidate'->'thirdParty'->>'tcgplayer'=ANY(%s::text[])"""
 
 
-@dataclass(frozen=True)
-class RowMatch:
-    status: str
-    # None when the row's quantity can't be read.
-    quantity: int | None
-    printing_id: UUID | None
-    edition_id: UUID | None
-    # Pick one: the Printings to choose from. A Basic Energy matched by type: its type's Printings, the chosen first.
-    candidates: tuple = field(default_factory=tuple)
-    # The card came from step 4, the row's name within its set, whatever the finish then said (#229).
-    by_name: bool = False
-    # Why the filters left the row out (#231), or None. A left-out row is never matched: it is stored not_found, with
-    # no card.
-    left_out: str | None = None
-
-
 def _by_name(found: list, sets: set) -> tuple | None:
     """Step 4's answer, (Printing or None, candidates), from the Printings of the row's name (newest first) and the
     row's sets; None when its sets hold none of them."""
@@ -154,17 +128,6 @@ def _by_name(found: list, sets: set) -> tuple | None:
     if sets and len(printings) == 1:
         return printings[0], ()
     return None, tuple(printings[:MAX_CANDIDATES])
-
-
-def quantity_of(text: str) -> int | None:
-    """A blank quantity is one copy; otherwise ASCII digits from 1 to MAX_QUANTITY, or None."""
-    text = text.strip()
-    if not text:
-        return 1
-    if not text.isascii() or not text.isdecimal() or len(text) > 19:
-        return None
-    value = int(text)
-    return value if 1 <= value <= MAX_QUANTITY else None
 
 
 def card_name(fields: dict) -> str:
@@ -212,16 +175,6 @@ def left_out_reason(fields: dict, source: str, columns=frozenset()) -> str | Non
         if SEALED_NAME.search(fields["name"]) or blank_rarity:
             return "sealed"
     return None
-
-
-def editions_of(conn, generation: UUID | None, printing_ids) -> dict:
-    """Printing -> its active Editions in `generation` (rows with edition_id and descriptor), in catalog order."""
-    wanted = sorted({printing for printing in printing_ids if printing is not None}, key=str)
-    editions: dict = {}
-    if wanted and generation is not None:
-        for edition in conn.execute(EDITIONS, (generation, wanted)):
-            editions.setdefault(edition["printing_id"], []).append(edition)
-    return editions
 
 
 def edition_for(source: str, fields: dict, choices: list) -> tuple[str, UUID | None]:

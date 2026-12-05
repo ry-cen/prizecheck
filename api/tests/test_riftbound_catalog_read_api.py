@@ -348,6 +348,10 @@ def test_the_entry_serves_only_health_and_the_riftbound_routes(rb, entry, monkey
     monkeypatch.delenv('INTERNAL_AUTH_SECRET')
     paths = sorted({row[1] for row in route_table(entry.app) if row[1].startswith('/api/')})
     assert paths == ['/api/catalog/editions', '/api/catalog/editions/{edition_id}', '/api/catalog/sets',
+                     '/api/collection-imports', '/api/collection-imports/current',
+                     '/api/collection-imports/{import_id}/changes', '/api/collection-imports/{import_id}/left-out.csv',
+                     '/api/collection-imports/{import_id}/rows', '/api/collection-imports/{import_id}/save',
+                     '/api/collection-imports/{import_id}/skipped.csv',
                      '/api/collection/editions/{edition_id}', '/api/collection/holdings', '/api/collection/revision',
                      '/api/collection/sets', '/api/decks', '/api/decks/{deck_id}', '/api/decks/{deck_id}/deck-list/changes',
                      '/api/decks/{deck_id}/pick-list', '/api/decks/{deck_id}/pick-list/confirm',

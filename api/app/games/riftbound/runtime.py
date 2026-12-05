@@ -3,7 +3,8 @@
 The cursor key is derived from the gateway key with a fixed label, so a cursor signed here never verifies under
 Pokémon's key, even if an operator configures both games with the same secret. Its app mounts the core routes of the
 capabilities declared here (app.games.riftbound.app). Its root Unsorted is fixed: no Location command renames, moves or
-deletes it or gives it child Locations.
+deletes it or gives it child Locations. Its Collection Import reads a file by its header or a pasted card list
+(app.games.riftbound.imports.collection_import).
 """
 import hashlib
 import hmac
@@ -12,6 +13,7 @@ import os
 from app.core.game_runtime import Capability, GameRuntime, RootUnsorted
 from app.core.ops.operation_counts import OperationCounter
 from app.games.riftbound import db as rb_db, identity as rb_identity
+from app.games.riftbound.imports.collection_import import RIFTBOUND_IMPORT
 
 CURSOR_LABEL = b'prizecheck riftbound inventory cursor v1'
 
@@ -23,7 +25,8 @@ RIFTBOUND = GameRuntime(
     counter=OperationCounter(),
     capabilities=frozenset({Capability.COLLECTION_READS, Capability.LOCATION_TREE_READ, Capability.COLLECTION_WRITES,
                             Capability.LOCATION_COMMANDS, Capability.DECKS, Capability.WANT_LIST,
-                            Capability.DECK_PICK_LIST}),
+                            Capability.DECK_PICK_LIST, Capability.COLLECTION_IMPORT}),
     # CONTEXT.md "Unsorted", as an implementation hypothesis until the owner decides (#683, O3).
     root_unsorted=RootUnsorted.FIXED,
+    collection_import=lambda: RIFTBOUND_IMPORT,
 )

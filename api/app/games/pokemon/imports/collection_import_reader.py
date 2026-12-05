@@ -11,16 +11,10 @@ Pure: no database and no network. The collector never says which app a file came
   finish, product ID and the rest of FIELDS. It reads a file with a Product ID column, or with a set (name or code)
   column and a number or name column; anything less is IMPORT_UNREADABLE.
 
-A zip upload (found by its first bytes, whatever the content type) must hold exactly one file entry named .csv, .tsv or
-.txt, stored or deflated, unencrypted and not itself an archive (else IMPORT_BAD_ZIP). Directory entries and Finder
-metadata (__MACOSX/, ._*, .DS_Store) are ignored, though an encrypted one still refuses the archive; it is decompressed as a stream and refused
-IMPORT_TOO_LARGE past MAX_IMPORT_BYTES. The text is UTF-8 (a BOM is dropped), else Windows-1252. A leading Excel
-"sep=X" line (quoted or not) is skipped and names the delimiter; otherwise the first non-blank line decides between tab
-and comma. Quoting and line endings (LF or CRLF) are standard CSV. Blank lines are not rows. Every cell goes through
-normalise_cell. Each row keeps its cells written back as one CSV line (raw_text, for downloads), its group (a portfolio,
-folder or list) and the fields matching and later tickets read; other columns (condition, SKU, prices, dates, notes)
-are dropped quietly. The detected source is stored with the draft for matching only, and nothing here is shown to the
-collector.
+Zips, text encodings, delimiters and the row and size limits are read as app.core.imports.collection_file reads every
+game's files. Each row keeps the fields matching and later tickets read; other columns (condition, SKU, prices, dates,
+notes) are dropped quietly. The detected source is stored with the draft for matching only, and nothing here is shown
+to the collector.
 
 **A paste (#234, read_paste)** is text, not bytes. When its first non-blank line is a header a preset or the loose
 fallback reads (comma- or tab-separated, as a spreadsheet copies rows), the paste is read exactly like a file. Otherwise
@@ -40,19 +34,14 @@ so the review never shows one.
 Each line's raw_text is the line as it was typed, so the downloads give the lines back. A paste has a file's limits:
 MAX_IMPORT_BYTES of UTF-8 and MAX_IMPORT_ROWS rows.
 """
-import csv
-import io
 import re
-import zipfile
 from dataclasses import dataclass
 
 from app.core.decks import decklist_text
-from .decklist_grammar import POKEMON_DECKLIST
-
-# One import holds at most 5 MiB and 10,000 source rows (ADR 0014), counted after unzipping. 5 MiB is the start
-# route's limit in the gateway (auth/src/server.ts IMPORT_ROUTES) and nginx's "5m" (deploy/docker/nginx.conf).
-MAX_IMPORT_BYTES = 5 * 1024 * 1024
 from app.core.imports.collection_draft import MAX_IMPORT_ROWS
+from app.core.imports.collection_file import (PASTE, ImportRefused, SourceFile, SourceRow, header_first,
+                                              normalise_cell, paste_text, read_file, read_table)
+from .decklist_grammar import POKEMON_DECKLIST
 
 # The detected source, stored as collection_import.source. Never shown and never in a response.
 TCGPLAYER_APP = "tcgplayer_app"
@@ -62,8 +51,7 @@ TCG_COLLECTOR = "tcg_collector"
 DRAGON_SHIELD = "dragon_shield"
 SORTED = "sorted"
 LOOSE = "loose"
-# Pasted lines (#234): decklist-style or free text, not a file's columns.
-PASTE = "paste"
+# PASTE (collection_file): pasted lines (#234), decklist-style or free text, not a file's columns.
 SOURCES = (TCGPLAYER_APP, COLLECTR, PRICECHARTING, TCG_COLLECTOR, DRAGON_SHIELD, SORTED, LOOSE, PASTE)
 
 # Every source row has each of these fields, "" when its file has no such column or the cell is blank:
@@ -80,50 +68,6 @@ SOURCES = (TCGPLAYER_APP, COLLECTR, PRICECHARTING, TCG_COLLECTOR, DRAGON_SHIELD,
 # - list_type: Sorted's List Type ("Folder", "Deck").
 FIELDS = ("quantity", "name", "simple_name", "set_name", "set_code", "number", "finish", "language", "rarity",
           "product_id", "category", "watchlist", "grade", "list_type")
-
-ZIP_EXTENSIONS = (".csv", ".tsv", ".txt")
-_ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
-_ZIP_CHUNK = 64 * 1024
-_SEP_LINE = re.compile(r'\s*"?\s*sep=([^"\r\n])\s*"?\s*', re.IGNORECASE)
-
-
-class ImportRefused(Exception):
-    """The file can't start an import. ``code`` is the API's error code."""
-
-    def __init__(self, code: str):
-        super().__init__(code)
-        self.code = code
-
-
-@dataclass(frozen=True)
-class SourceRow:
-    # 1 for the first row after the header.
-    row_number: int
-    # The row's cells, as decoded, written back as one CSV line.
-    raw_text: str
-    # Every name in FIELDS -> its cell, normalised and stripped.
-    fields: dict
-    # The row's portfolio, folder or list, or None.
-    group: str | None
-
-
-@dataclass(frozen=True)
-class SourceFile:
-    # The detected source (one of SOURCES); for matching only, never shown.
-    source: str
-    # The header's cells, normalised and stripped.
-    header: list
-    rows: list
-    # The FIELDS this file has a column for (#231: a blank rarity means something only where the file has a rarity
-    # column).
-    columns: frozenset = frozenset()
-
-
-def normalise_cell(text: str) -> str:
-    """Every cell, header cells included, goes through here before it is compared or stored: decklist import's
-    normalisation (decklist_text.normalise), so zero-width characters are removed, no-break spaces read as spaces,
-    the text is NFC and curly apostrophes read as "'". Callers strip."""
-    return decklist_text.normalise(text)
 
 
 class _Prefix(str):
@@ -299,112 +243,9 @@ def _layout(header: list) -> _Layout:
     return _Layout(LOOSE, columns, group, positions)
 
 
-def _finder_metadata(name: str) -> bool:
-    """macOS Finder's metadata entries (under __MACOSX/, named ._*, or .DS_Store): never read, never counted."""
-    parts = name.split("/")
-    return parts[0] == "__MACOSX" or parts[-1].startswith("._") or parts[-1] == ".DS_Store"
-
-
-def _unzip(data: bytes) -> bytes:
-    """The one file in a zip upload, decompressed as a stream and stopped past MAX_IMPORT_BYTES."""
-    parts, size = [], 0
-    try:
-        archive = zipfile.ZipFile(io.BytesIO(data))
-        entries = [info for info in archive.infolist() if not info.is_dir() and not _finder_metadata(info.filename)]
-        if len(entries) != 1 or any(info.flag_bits & 0x1 for info in archive.infolist()):
-            raise ImportRefused("IMPORT_BAD_ZIP")
-        entry = entries[0]
-        if not entry.filename.lower().endswith(ZIP_EXTENSIONS):
-            raise ImportRefused("IMPORT_BAD_ZIP")
-        if entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
-            raise ImportRefused("IMPORT_BAD_ZIP")
-        if entry.file_size > MAX_IMPORT_BYTES:
-            raise ImportRefused("IMPORT_TOO_LARGE")
-        with archive.open(entry) as stream:
-            while chunk := stream.read(_ZIP_CHUNK):
-                size += len(chunk)
-                if size > MAX_IMPORT_BYTES:
-                    raise ImportRefused("IMPORT_TOO_LARGE")
-                parts.append(chunk)
-    except ImportRefused:
-        raise
-    except Exception:
-        # A damaged, truncated or hostile archive: whatever zipfile or the decompressor raised.
-        raise ImportRefused("IMPORT_BAD_ZIP") from None
-    content = b"".join(parts)
-    if content.startswith(_ZIP_MAGIC):
-        raise ImportRefused("IMPORT_BAD_ZIP")
-    return content
-
-
-def _decode(data: bytes) -> str:
-    try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        pass
-    try:
-        return data.removeprefix(b"\xef\xbb\xbf").decode("cp1252")
-    except UnicodeDecodeError:
-        raise ImportRefused("IMPORT_UNREADABLE") from None
-
-
-def _delimiter(text: str) -> tuple:
-    """(delimiter, text without a leading "sep=" line)."""
-    first, _, rest = text.partition("\n")
-    hint = _SEP_LINE.fullmatch(first)
-    if hint:
-        return hint.group(1), rest
-    for line in text.splitlines():
-        if line.strip():
-            return ("\t" if line.count("\t") > line.count(",") else ","), text
-    return ",", text
-
-
-def _line(cells: list) -> str:
-    buffer = io.StringIO()
-    csv.writer(buffer, lineterminator="").writerow(cells)
-    return buffer.getvalue()
-
-
 def read(data: bytes) -> SourceFile:
-    """The file's source rows. Refuses IMPORT_TOO_LARGE (over MAX_IMPORT_BYTES, raw or unzipped), IMPORT_BAD_ZIP,
-    IMPORT_UNREADABLE (not text, a NUL character, not CSV, or a header neither a preset nor the fallback reads),
-    IMPORT_EMPTY (a header and no rows) and IMPORT_TOO_MANY_ROWS (stopping at row MAX_IMPORT_ROWS + 1)."""
-    if len(data) > MAX_IMPORT_BYTES:
-        raise ImportRefused("IMPORT_TOO_LARGE")
-    if data.startswith(_ZIP_MAGIC):
-        data = _unzip(data)
-    text = _decode(data)
-    # PostgreSQL text and jsonb can't hold NUL, and no tracker writes one.
-    if "\x00" in text:
-        raise ImportRefused("IMPORT_UNREADABLE")
-    return _read_text(text)
-
-
-def _read_text(text: str) -> SourceFile:
-    """read() for decoded text."""
-    delimiter, text = _delimiter(text)
-    records = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
-    rows = []
-    try:
-        header = next((record for record in records if any(normalise_cell(cell).strip() for cell in record)), None)
-        if header is None:
-            raise ImportRefused("IMPORT_UNREADABLE")
-        while not normalise_cell(header[-1]).strip():
-            header.pop()
-        layout = _layout(header)
-        for record in records:
-            if not any(normalise_cell(cell).strip() for cell in record):
-                continue
-            if len(rows) == MAX_IMPORT_ROWS:
-                raise ImportRefused("IMPORT_TOO_MANY_ROWS")
-            fields, group = layout.read(record)
-            rows.append(SourceRow(len(rows) + 1, _line(record), fields, group))
-    except csv.Error:
-        raise ImportRefused("IMPORT_UNREADABLE") from None
-    if not rows:
-        raise ImportRefused("IMPORT_EMPTY")
-    return SourceFile(layout.source, [normalise_cell(cell).strip() for cell in header], rows, frozenset(layout.columns))
+    """The file's source rows (collection_file.read_file), read by a preset or the loose fallback."""
+    return read_file(data, _layout)
 
 
 # A paste's lines (#234): a leading "2x" quantity, which decklist import's grammar doesn't read.
@@ -423,26 +264,6 @@ _PRICE_TAIL = re.compile(r"\s*(?:[-\u2013]\s*)?" + _PRICE.pattern)
 _LEADING_DIGITS = re.compile(r"([0-9]+)\s+(?=\S)")
 # The fields a pasted line can fill.
 PASTE_COLUMNS = frozenset({"quantity", "name", "set_name", "set_code", "number"})
-
-
-def _header_first(text: str) -> bool:
-    """Whether the paste's first non-blank line (after a "sep=" line) is a comma- or tab-separated header that a preset
-    or the loose fallback reads."""
-    delimiter, rest = _delimiter(text)
-    first = next((line for line in decklist_text.lines(rest) if line.strip()), "")
-    if delimiter not in first:
-        return False
-    try:
-        header = next(csv.reader([first], delimiter=delimiter))
-    except csv.Error:
-        return False
-    while header and not normalise_cell(header[-1]).strip():
-        header.pop()
-    try:
-        _layout(header)
-    except ImportRefused:
-        return False
-    return True
 
 
 def _free_text(text: str) -> dict:
@@ -500,17 +321,9 @@ def read_paste(text: str) -> SourceFile:
     """The pasted text's source rows (module docstring). Refuses IMPORT_TOO_LARGE (over MAX_IMPORT_BYTES of UTF-8),
     IMPORT_UNREADABLE (a NUL character or text UTF-8 can't hold), IMPORT_EMPTY (no rows) and IMPORT_TOO_MANY_ROWS
     (stopping at row MAX_IMPORT_ROWS + 1); a header read like a file refuses as read() does."""
-    try:
-        size = len(text.encode("utf-8"))
-    except UnicodeEncodeError:
-        raise ImportRefused("IMPORT_UNREADABLE") from None
-    if size > MAX_IMPORT_BYTES:
-        raise ImportRefused("IMPORT_TOO_LARGE")
-    if "\x00" in text:
-        raise ImportRefused("IMPORT_UNREADABLE")
-    text = text.removeprefix("\ufeff")
-    if _header_first(text):
-        return _read_text(text)
+    text = paste_text(text)
+    if header_first(text, _layout):
+        return read_table(text, _layout)
     rows = []
     for number, raw in enumerate(decklist_text.lines(text), 1):
         found = _pasted_line(number, raw)
