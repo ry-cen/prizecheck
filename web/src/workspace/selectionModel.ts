@@ -1,5 +1,18 @@
 import type { BorrowedMoveItem } from "../collection_generated";
-import type { GalleryHolding, GalleryQuery, GridLayout } from "./galleryModel";
+import type { GalleryQuery, GridLayout } from "./galleryModel";
+
+/** What the selection reads of a listed Holding. Pokémon's GalleryHolding has this shape, and so does a Riftbound
+ * Collection page's Holding (games/riftbound/collection.ts, pageTiles). */
+export type SelectableHolding = {
+  /** Unique per listed Holding; the selection is keyed by it. */
+  key: string;
+  /** Copy tiles listed for this Holding. */
+  copies: number;
+  /** Display index of this Holding's first tile. */
+  start: number;
+  holding: { location_id: string; edition_id: string; version: number };
+  borrowed: { loanId: string } | null;
+};
 
 /** Selected ordinals of one Holding: sorted, disjoint, non-touching half-open runs [from, to).
  * A run covers any number of copies, so a selection never grows with the copies it holds. */
@@ -8,7 +21,7 @@ export type Runs = readonly (readonly [number, number])[];
 /** One Holding's part of the selection. `count` is the selected quantity; `runs` only says which
  * of the Holding's tiles show as selected (copies are fungible, the server sees only `count`). */
 export type SelectedHolding = {
-  /** `${location_id}:${edition_id}`, as GalleryHolding.key. */
+  /** The listed Holding's SelectableHolding.key (Pokémon: `${location_id}:${edition_id}`). */
   key: string;
   loanId: string | null;
   locationId: string;
@@ -108,14 +121,14 @@ class Draft {
   private readonly next: Map<string, SelectedHolding>;
   private readonly touched = new Map<
     string,
-    { holding: GalleryHolding; runs: MutableRuns }
+    { holding: SelectableHolding; runs: MutableRuns }
   >();
 
   constructor(base: Selection) {
     this.next = new Map(base);
   }
 
-  private runs(holding: GalleryHolding): MutableRuns {
+  private runs(holding: SelectableHolding): MutableRuns {
     let entry = this.touched.get(holding.key);
     if (!entry) {
       const current = this.next.get(holding.key)?.runs ?? [];
@@ -128,11 +141,11 @@ class Draft {
     return entry.runs;
   }
 
-  add(holding: GalleryHolding, from: number, to: number) {
+  add(holding: SelectableHolding, from: number, to: number) {
     addRun(this.runs(holding), Math.max(0, from), Math.min(holding.copies, to));
   }
 
-  remove(holding: GalleryHolding, from: number, to: number) {
+  remove(holding: SelectableHolding, from: number, to: number) {
     removeRun(this.runs(holding), from, to);
   }
 
@@ -177,7 +190,10 @@ export function isOnlyTile(
   return !!entry && entry.count === 1 && runsHave(entry.runs, ordinal);
 }
 
-export function onlyTile(holding: GalleryHolding, ordinal: number): Selection {
+export function onlyTile(
+  holding: SelectableHolding,
+  ordinal: number
+): Selection {
   const draft = new Draft(EMPTY_SELECTION);
   draft.add(holding, ordinal, ordinal + 1);
   return draft.done();
@@ -185,7 +201,7 @@ export function onlyTile(holding: GalleryHolding, ordinal: number): Selection {
 
 export function toggleTile(
   selection: Selection,
-  holding: GalleryHolding,
+  holding: SelectableHolding,
   ordinal: number
 ): Selection {
   const draft = new Draft(selection);
@@ -196,7 +212,10 @@ export function toggleTile(
 }
 
 /** Index in `holdings` of the Holding that holds display index `index`, or -1. */
-function holdingAt(holdings: GalleryHolding[], index: number): number {
+function holdingAt(
+  holdings: readonly SelectableHolding[],
+  index: number
+): number {
   let low = 0;
   let high = holdings.length - 1;
   while (low <= high) {
@@ -213,7 +232,7 @@ function holdingAt(holdings: GalleryHolding[], index: number): number {
  * Work is per Holding touched, never per tile. */
 export function addSpans(
   selection: Selection,
-  holdings: GalleryHolding[],
+  holdings: readonly SelectableHolding[],
   spans: IndexSpans
 ): Selection {
   if (!spans.length || !holdings.length) return selection;
@@ -249,7 +268,7 @@ export function addSpans(
  * that state, so ticket 107 stages against it). Returns the same object when nothing changes. */
 export function reconcileSelection(
   selection: Selection,
-  byKey: ReadonlyMap<string, GalleryHolding>
+  byKey: ReadonlyMap<string, SelectableHolding>
 ): Selection {
   let next: Map<string, SelectedHolding> | null = null;
   for (const [key, entry] of selection) {

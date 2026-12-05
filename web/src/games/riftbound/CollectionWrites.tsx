@@ -16,11 +16,11 @@ import {
   plural,
   type CollectionReader,
   type CollectionWriter,
-  type HoldingRow,
+  type SelectedCopies,
   type UndoRecord,
   type WriteResult,
 } from "./collection";
-import { ONE, quantity } from "./quantity";
+import { ONE, ZERO, quantity, subtract, sum } from "./quantity";
 import { useRead } from "./read";
 
 export function writeError(error: unknown): string {
@@ -181,9 +181,6 @@ export function useCollectionFeedback(
 type Props = {
   writer: CollectionWriter;
   reader: CollectionReader;
-  mode: "add" | "move" | "remove";
-  edition: Edition;
-  row?: HoldingRow;
   onClose: () => void;
   onConfirmed: (
     result: WriteResult,
@@ -191,23 +188,21 @@ type Props = {
     undo?: UndoRecord
   ) => void;
   returnFocus: RefObject<HTMLElement | null>;
-};
+} & (
+  | { mode: "add"; edition: Edition }
+  /** The selected copies, as they were when the action began. */
+  | { mode: "move" | "remove"; copies: SelectedCopies[] }
+);
 /** Mounted only for the current view/owner; cleanup invalidates even a writer ignoring AbortSignal. */
-export function CollectionWriteDialog({
-  writer,
-  reader,
-  mode,
-  edition,
-  row,
-  onClose,
-  onConfirmed,
-  returnFocus,
-}: Props) {
+export function CollectionWriteDialog(props: Props) {
+  const { writer, reader, mode, onClose, onConfirmed, returnFocus } = props;
+  const selected = props.mode === "add" ? [] : props.copies;
   const [destination, setDestination] = useState("");
   const [amount, setAmount] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
-  const [version, setVersion] = useState(row?.version ?? 1);
+  // The selected copies with the versions the next attempt sends; Reload and retry reads them again.
+  const [copies, setCopies] = useState(selected);
   const submitting = useRef(false);
   const attempt = useRef<string | null>(null);
   const lifetime = useRef<{ current: boolean; controller: AbortController }>({
@@ -223,7 +218,7 @@ export function CollectionWriteDialog({
     setError(undefined);
     setDestination("");
     setAmount(1);
-    setVersion(row?.version ?? 1);
+    setCopies(selected);
     return () => {
       run.current = false;
       run.controller.abort();
@@ -234,10 +229,13 @@ export function CollectionWriteDialog({
     useCallback((s) => reader.locations(s), [reader])
   );
   const index = indexLocations(tree.value ?? []);
+  // A Location every selected copy is already in is no destination for them.
+  const sources = new Set(copies.map((c) => c.sourceId));
+  const onlySource = sources.size === 1 ? copies[0].sourceId : null;
   const leaves = (tree.value ?? []).filter(
     (n) =>
       (n.kind === "storage_leaf" || n.kind === "deck") &&
-      n.id !== row?.locationId &&
+      n.id !== onlySource &&
       index.children(n.id).length === 0
   );
   const defaultLeaf =
@@ -249,37 +247,46 @@ export function CollectionWriteDialog({
       : "";
   const destinationId = destination || defaultLeaf;
   const validDestination = leaves.some((n) => n.id === destinationId);
+  const total = sum(copies.map((c) => c.quantity));
+  // Copies already in the destination stay where they are.
+  const moving = copies.filter((c) => c.sourceId !== destinationId);
+  const movingTotal = sum(moving.map((c) => c.quantity));
+  const staying = subtract(total, movingTotal);
   const stale =
     error instanceof CollectionError && error.code === "STALE_HOLDING";
   const title =
     mode === "add"
       ? "Add to Collection"
       : mode === "move"
-        ? "Move 1 copy"
-        : "Remove 1 copy from your Collection";
+        ? `Move ${plural(total, "copy", "copies")}`
+        : `Remove ${plural(total, "copy", "copies")} from your Collection`;
   const confirm =
     mode === "add"
       ? `Add ${plural(amount, "copy", "copies")}`
       : mode === "move"
-        ? "Move 1 copy"
-        : "Remove 1 copy";
+        ? `Move ${plural(validDestination ? movingTotal : total, "copy", "copies")}`
+        : `Remove ${plural(total, "copy", "copies")}`;
   async function submit(reload = false) {
     if (submitting.current || (mode !== "remove" && !validDestination)) return;
     submitting.current = true;
     setBusy(true);
     const run = lifetime.current;
     try {
-      let expectedVersion = version;
-      if (reload && row) {
-        const holdings = await reader.holdings(
-          edition.id,
-          run.controller.signal
+      let current = copies;
+      if (reload && copies.length) {
+        const editionIds = [...new Set(copies.map((c) => c.editionId))];
+        const holdings = await Promise.all(
+          editionIds.map((id) => reader.holdings(id, run.controller.signal))
         );
         if (!run.current) return;
-        const current = holdings.find((r) => r.locationId === row.locationId);
-        if (!current) throw new CollectionError("STALE_HOLDING");
-        expectedVersion = current.version;
-        setVersion(expectedVersion);
+        current = copies.map((c) => {
+          const row = holdings[editionIds.indexOf(c.editionId)].find(
+            (r) => r.locationId === c.sourceId
+          );
+          if (!row) throw new CollectionError("STALE_HOLDING");
+          return { ...c, expectedVersion: row.version };
+        });
+        setCopies(current);
         attempt.current = null;
       }
       attempt.current ??= crypto.randomUUID();
@@ -287,35 +294,37 @@ export function CollectionWriteDialog({
         signal: run.controller.signal,
         idempotencyKey: attempt.current,
       };
-      const items = [
-        {
-          editionId: edition.id,
-          sourceId: row?.locationId ?? "",
-          quantity: ONE,
-          expectedVersion,
-        },
-      ];
+      const items = (list: SelectedCopies[]) =>
+        list.map(({ edition: _edition, ...item }) => item);
       const result =
-        mode === "add"
+        props.mode === "add"
           ? await writer.add(
               {
-                editionId: edition.id,
+                editionId: props.edition.id,
                 locationId: destinationId,
                 quantity: quantity(amount),
               },
               options
             )
           : mode === "move"
-            ? await writer.move({ items, destinationId }, options)
-            : await writer.remove({ items }, options);
+            ? await writer.move(
+                {
+                  items: items(
+                    current.filter((c) => c.sourceId !== destinationId)
+                  ),
+                  destinationId,
+                },
+                options
+              )
+            : await writer.remove({ items: items(current) }, options);
       if (!run.current) return;
       onConfirmed(
         result,
         mode === "add"
           ? `Added ${plural(amount, "copy", "copies")} to ${index.path(destinationId)}`
           : mode === "move"
-            ? `Moved 1 copy to ${index.path(destinationId)}`
-            : "Removed 1 copy from your Collection",
+            ? `Moved ${plural(movingTotal, "copy", "copies")} to ${index.path(destinationId)}${staying === ZERO ? "" : `. ${plural(staying, "copy", "copies")} already there stayed.`}`
+            : `Removed ${plural(total, "copy", "copies")} from your Collection`,
         result.undo
       );
       onClose();
@@ -337,11 +346,24 @@ export function CollectionWriteDialog({
         }}
         className="flex flex-col gap-4"
       >
-        <p className="m-0">{edition.name}</p>
-        {mode !== "add" && row && (
-          <p className="m-0 text-text-muted">
-            From {index.path(row.locationId)}
-          </p>
+        {props.mode === "add" ? (
+          <p className="m-0">{props.edition.name}</p>
+        ) : (
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {copies.map((c) => (
+              <li key={`${c.sourceId}:${c.editionId}`}>
+                <p className="m-0">
+                  {c.edition.name}
+                  {c.quantity === ONE
+                    ? ""
+                    : ` · ${plural(c.quantity, "copy", "copies")}`}
+                </p>
+                <p className="m-0 text-text-muted">
+                  From {index.path(c.sourceId)}
+                </p>
+              </li>
+            ))}
+          </ul>
         )}
         {mode !== "remove" &&
           (tree.failed ? (
@@ -372,7 +394,12 @@ export function CollectionWriteDialog({
             </Select>
           ))}
         {mode === "move" && validDestination && (
-          <p className="m-0">To {index.path(destinationId)}</p>
+          <p className="m-0">
+            To {index.path(destinationId)}
+            {staying === ZERO
+              ? ""
+              : `. ${plural(staying, "copy", "copies")} already here will stay.`}
+          </p>
         )}
         {mode === "add" && (
           <div>
