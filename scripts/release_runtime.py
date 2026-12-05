@@ -45,17 +45,22 @@ def require_schema(release,env,python):
     """Refuses the release unless each configured game's database has applied every file its entry in the release applies."""
     games = []
     for game,variable,entry,needed in DATABASES:
-        url = env[variable] if needed else env.get(variable)
-        # A release from before an entry existed asks nothing of that game's database.
-        if url and (release/'scripts'/f'{entry}.py').is_file():
+        url = env.get(variable)
+        if needed and not url:
+            raise ValueError(f'{variable} is not set')
+        # A release from before an optional game's entry existed asks nothing of that game's database. A required game's entry
+        # is always read, so a release without it fails below.
+        if needed or url and (release/'scripts'/f'{entry}.py').is_file():
             games.append((game,url,entry))
     if not (release/'scripts/migration_tracks.py').is_file():
         # Before migration tracks: its migrate.py migrates when imported, and its one track is the flat root glob.
         planned = {'migrate':[path.name for path in (release/'migrations').glob('*.sql')]}
     else:
-        run = subprocess.run([str(python),'-I','-B','-c',PLANNED,str(release),*(entry for _,_,entry in games)],capture_output=True,text=True)
+        run = subprocess.run([str(python),'-I','-B','-c',PLANNED,str(release),*(entry for _,_,entry in games)],
+                             capture_output=True,text=True,timeout=60)
         if run.returncode:
-            raise ValueError('Release migration tracks cannot be read')
+            last = run.stderr.strip().rpartition('\n')[2]
+            raise ValueError(f'Release migration tracks cannot be read: {last[:300]}')
         planned = json.loads(run.stdout)
     for game,url,entry in games:
         with psycopg.connect(url,connect_timeout=5) as conn:

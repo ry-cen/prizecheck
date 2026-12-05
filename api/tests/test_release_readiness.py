@@ -73,8 +73,9 @@ def test_a_pokemon_database_missing_a_pokemon_file_is_refused(pokemon):
 
 def test_a_configured_riftbound_database_needs_its_own_tracks(pokemon, riftbound, unmigrated):
     ready(ROOT, DATABASE_URL=pokemon, RIFTBOUND_DATABASE_URL=riftbound)
-    for wrong in (unmigrated, pokemon):
-        with pytest.raises(ValueError, match="^Riftbound database does not have candidate schema: lacks .*riftbound/001_"):
+    # An unmigrated database lacks the core track first; the Pokémon database has core but no riftbound file.
+    for wrong, first in ((unmigrated, "core/000_"), (pokemon, "riftbound/001_")):
+        with pytest.raises(ValueError, match=f"^Riftbound database does not have candidate schema: lacks {first}"):
             ready(ROOT, DATABASE_URL=pokemon, RIFTBOUND_DATABASE_URL=wrong)
 
 
