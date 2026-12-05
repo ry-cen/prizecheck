@@ -14,6 +14,9 @@ export type Edition = {
   art: string | null;
   orientation: "portrait" | "landscape" | null;
 };
+/** Where an Edition sits in its set: the set code and collector number, leaving out an empty code. */
+export const place = (e: Edition, between = " ") =>
+  [e.set.code, e.number].filter(Boolean).join(between);
 export type Query = {
   search: string;
   set: string;

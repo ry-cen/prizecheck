@@ -14,6 +14,7 @@ import { ScrollArea } from "../../ui/ScrollArea";
 import {
   failureKind,
   listKey,
+  place,
   type CatalogReader,
   type Edition,
   type Query,
@@ -38,8 +39,6 @@ function stampGame(game: string) {
     ""
   );
 }
-
-const place = (e: Edition) => [e.set.code, e.number].filter(Boolean).join(" ");
 
 export function RiftboundApp(props: {
   reader: CatalogReader;

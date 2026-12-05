@@ -109,10 +109,10 @@ describe("fixture Collection commands", () => {
     ).toBe(false);
     expect(store.rows.find((r) => r.locationId === "5")?.version).toBe(2);
     const undoKey = options();
-    expect(await settle(writer.undo(moved.undo.id, undoKey))).toEqual({
+    expect(await settle(writer.undo(moved.undo!.id, undoKey))).toEqual({
       ownerRevision: 3,
     });
-    expect(await settle(writer.undo(moved.undo.id, undoKey))).toEqual({
+    expect(await settle(writer.undo(moved.undo!.id, undoKey))).toEqual({
       ownerRevision: 3,
     });
     expect(store.rows.find((r) => r.locationId === "1")?.quantity).toBe(3);
@@ -142,10 +142,10 @@ describe("fixture Collection commands", () => {
     const first = await settle(writer.remove({ items: [item()] }, options()));
     const second = await settle(writer.remove({ items: [item()] }, options()));
     await expect(
-      settle(writer.undo(first.undo.id, options()))
+      settle(writer.undo(first.undo!.id, options()))
     ).rejects.toMatchObject({ code: "UNDO_NOT_NEWEST" });
-    await settle(writer.dismissUndo(second.undo.id, options()));
-    await settle(writer.undo(first.undo.id, options()));
+    await settle(writer.dismissUndo(second.undo!.id, options()));
+    await settle(writer.undo(first.undo!.id, options()));
     for (let n = 0; n < 6; n++) {
       await settle(
         writer.add(
@@ -165,7 +165,7 @@ describe("fixture Collection commands", () => {
     await settle(writer.remove({ items: [item()] }, options()));
     now = 600_000;
     await expect(
-      settle(writer.undo(old.undo.id, options()))
+      settle(writer.undo(old.undo!.id, options()))
     ).rejects.toMatchObject({ code: "UNDO_EXPIRED" });
     await expect(
       settle(writer.undo("missing", options()))
@@ -181,7 +181,7 @@ describe("fixture Collection commands", () => {
         options()
       )
     );
-    await settle(writer.undo(removal.undo.id, options()));
+    await settle(writer.undo(removal.undo!.id, options()));
     expect(
       store.rows.find((r) => r.locationId === "1" && r.edition.id === editionId)
     ).toMatchObject({ quantity: 5, version: 4 });
@@ -191,25 +191,25 @@ describe("fixture Collection commands", () => {
     const removed = await settle(writer.remove({ items: [item()] }, options()));
     store.locations.find((n) => n.id === "1")!.kind = "organization";
     await expect(
-      settle(writer.undo(removed.undo.id, options()))
+      settle(writer.undo(removed.undo!.id, options()))
     ).rejects.toMatchObject({ code: "UNDO_INCOMPATIBLE" });
     store.locations.find((n) => n.id === "1")!.kind = "storage_leaf";
     store.rows.find(
       (r) => r.locationId === "1" && r.edition.id === editionId
     )!.quantity = Number(2n ** 63n);
     await expect(
-      settle(writer.undo(removed.undo.id, options()))
+      settle(writer.undo(removed.undo!.id, options()))
     ).rejects.toMatchObject({ code: "UNDO_INCOMPATIBLE" });
     store.rows.find(
       (r) => r.locationId === "1" && r.edition.id === editionId
     )!.quantity = 2;
-    await settle(writer.dismissUndo(removed.undo.id, options()));
+    await settle(writer.dismissUndo(removed.undo!.id, options()));
     const move = await settle(
       writer.move({ items: [item()], destinationId: "5" }, options())
     );
     store.locations = store.locations.filter((n) => n.id !== "5");
     await expect(
-      settle(writer.undo(move.undo.id, options()))
+      settle(writer.undo(move.undo!.id, options()))
     ).rejects.toMatchObject({ code: "UNDO_INCOMPATIBLE" });
   });
   it("rejects a move Undo if its destination lost the arrivals, after dismissing newer removal", async () => {
@@ -220,9 +220,9 @@ describe("fixture Collection commands", () => {
     const removal = await settle(
       writer.remove({ items: [item("5")] }, options())
     );
-    await settle(writer.dismissUndo(removal.undo.id, options()));
+    await settle(writer.dismissUndo(removal.undo!.id, options()));
     await expect(
-      settle(writer.undo(move.undo.id, options()))
+      settle(writer.undo(move.undo!.id, options()))
     ).rejects.toMatchObject({ code: "UNDO_INCOMPATIBLE" });
   });
   it("isolates colliding owner ids and idempotency keys", async () => {
@@ -444,13 +444,7 @@ describe("write dialog lifetime and duplicate submission", () => {
             );
         });
         await act(async () => {
-          resolve({
-            ownerRevision: 2,
-            version: 2,
-            quantity: quantity(4),
-            locationId: "1",
-            editionId,
-          });
+          resolve({ ownerRevision: 2 });
         });
         expect(f.confirmed).not.toHaveBeenCalled();
         if (change === "unmount") expect(document.body.textContent).toBe("");
@@ -509,12 +503,22 @@ describe("Undo toast operation", () => {
         )!;
         expect(button).toBeDefined();
         button.click();
-        await vi.runAllTimersAsync();
+        // Past the fixture's write delay, short of the record's ten-minute expiry.
+        await vi.advanceTimersByTimeAsync(2_000);
       });
+    /** An incompatible Undo leaves the record offered as unavailable, with Dismiss Undo. */
+    const unavailable = async () => {
+      vi.spyOn(f.writer, "undo").mockRejectedValueOnce(
+        new CollectionError("UNDO_INCOMPATIBLE")
+      );
+      await click("Undo");
+      expect(document.body.textContent).toContain("Undo unavailable");
+    };
     return {
       ...f,
       root,
       removed,
+      unavailable,
       feedback: (message: string) =>
         feedback({ ownerRevision: f.store.revision }, message),
       click,
@@ -580,6 +584,7 @@ describe("Undo toast operation", () => {
         );
       }
       try {
+        if (operation === "dismiss") await f.unavailable();
         await f.click(operation === "undo" ? "Undo" : "Dismiss Undo");
         await settle(
           f.writer.add(
@@ -602,14 +607,19 @@ describe("Undo toast operation", () => {
   it("treats a missing dismissal as already dismissed, without replaying DELETE", async () => {
     const f = await mountFeedback();
     try {
-      await settle(
-        f.writer.dismissUndo(f.removed.undo.id, { signal: options().signal })
-      );
-      await expect(
-        settle(
-          f.writer.dismissUndo(f.removed.undo.id, { signal: options().signal })
-        )
-      ).rejects.toMatchObject({ code: "UNDO_NOT_FOUND" });
+      // Short of the record's expiry, unlike settle, which runs every timer.
+      const dismissed = (signal = options().signal) => {
+        const outcome = f.writer
+          .dismissUndo(f.removed.undo!.id, { signal })
+          .then(
+            () => "dismissed",
+            (error: CollectionError) => error.code
+          );
+        return vi.advanceTimersByTimeAsync(2_000).then(() => outcome);
+      };
+      expect(await dismissed()).toBe("dismissed");
+      expect(await dismissed()).toBe("UNDO_NOT_FOUND");
+      await f.unavailable();
       await f.click("Dismiss Undo");
       expect(document.body.textContent).toBe("");
     } finally {
@@ -629,6 +639,27 @@ describe("Undo toast operation", () => {
           (b) => b.textContent === "Undo"
         )
       ).toBe(false);
+    } finally {
+      await f.cleanup();
+    }
+  });
+  it("offers Dismiss Undo only once Undo is unavailable, as Pokémon's Collection does, and expires the offer", async () => {
+    const f = await mountFeedback();
+    const labels = () =>
+      [...document.querySelectorAll("button")].map((b) => b.textContent);
+    try {
+      expect(labels()).toContain("Undo");
+      expect(labels()).not.toContain("Dismiss Undo");
+      await f.unavailable();
+      expect(document.body.textContent).toContain(
+        "Cards changed since then, so this can't be undone."
+      );
+      expect(labels()).toEqual(
+        expect.arrayContaining(["Undo unavailable", "Dismiss Undo"])
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(600_000));
+      expect(document.body.textContent).toContain("Undo expired.");
+      expect(labels()).not.toContain("Dismiss Undo");
     } finally {
       await f.cleanup();
     }

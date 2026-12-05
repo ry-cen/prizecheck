@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
+import {
+  useUndoExpiry,
+  useUndoNotice,
+  type UndoNotice,
+} from "../../inventoryUndoLifecycle";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Select } from "../../ui/Select";
 import { Stepper } from "../../ui/Stepper";
-import { useToast } from "../../ui/Toast";
 import { indexLocations } from "../../workspace/locationTree";
 import type { Edition } from "./catalog";
 import {
@@ -37,12 +41,24 @@ export function writeError(error: unknown): string {
   }
   return "Your change couldn't be saved. Try again.";
 }
-/** Undo belongs to the owner/writer, not a Location or page. Each shown operation keeps its key across retry. */
+type Notice = UndoNotice<UndoRecord>;
+/** The Undo records Undo can no longer reach. */
+const GONE = new Set(["UNDO_NOT_FOUND", "UNDO_EXPIRED", "UNDO_NOT_NEWEST"]);
+/** Confirmations and their Undo, drawn by the shared Undo lifecycle as Pokémon's Collection draws its own. Undo belongs
+ * to the owner/writer, not a Location or page, and keeps one key per record across retries, so a retry after a lost
+ * answer applies it once. Late completions change only the notice they started from. */
 export function useCollectionFeedback(
   writer: CollectionWriter | undefined,
   refresh: (revision: number) => void
 ) {
-  const toast = useToast();
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const live = useRef(notice);
+  live.current = notice;
+  const busyRef = useRef(false);
+  const ids = useRef(0);
+  const hostNotice = useRef<number | null>(null);
+  const keys = useRef(new Map<string, string>());
   const lifetime = useRef<{ current: boolean; controller: AbortController }>({
     current: false,
     controller: new AbortController(),
@@ -55,76 +71,110 @@ export function useCollectionFeedback(
       run.controller.abort();
     };
   }, [writer]);
-  return (result: WriteResult, message: string, undo?: UndoRecord) => {
-    refresh(result.ownerRevision);
-    if (!undo || !writer) {
-      toast.show({ message });
-      return;
-    }
+  const show = (next: Omit<Notice, "id">) =>
+    setNotice({ ...next, id: ++ids.current });
+  // Runs only while this notice is still the one shown: an answer to an older one changes nothing on screen.
+  const operate = async (
+    work: (
+      current: Notice,
+      entry: UndoRecord,
+      run: typeof lifetime.current,
+      writer: CollectionWriter
+    ) => Promise<void>
+  ) => {
+    const current = live.current;
+    const entry = current?.entry;
+    if (!writer || !current || !entry || busyRef.current) return;
     const run = lifetime.current;
-    const undoKey = crypto.randomUUID();
-    let busy = false;
-    let toastId: number;
-    const render = (text: string) => ({
-      message: text,
-      action: {
-        label: "Undo",
-        onAction: () => void operate(false),
-        keepOpen: true,
-        busy,
-      },
-      secondaryAction: {
-        label: "Dismiss Undo",
-        onAction: () => void operate(true),
-        keepOpen: true,
-        busy,
-      },
-    });
-    const operate = async (dismiss: boolean) => {
-      if (busy || !run.current || !toast.isShown(toastId)) return;
-      busy = true;
-      toast.update(toastId, render(message));
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await work(current, entry, run, writer);
+    } finally {
+      busyRef.current = false;
+      if (run.current) setBusy(false);
+    }
+  };
+  const still = (current: Notice, run: typeof lifetime.current) =>
+    run.current && live.current?.id === current.id;
+  const undo = () =>
+    operate(async (current, entry, run, writer) => {
+      if (current.unavailable) return;
+      const key = keys.current.get(entry.id) ?? crypto.randomUUID();
+      keys.current.set(entry.id, key);
       try {
-        const confirmed = await (dismiss
-          ? writer.dismissUndo(undo.id, { signal: run.controller.signal })
-          : writer.undo(undo.id, {
-              signal: run.controller.signal,
-              idempotencyKey: undoKey,
-            }));
+        const confirmed = await writer.undo(entry.id, {
+          signal: run.controller.signal,
+          idempotencyKey: key,
+        });
+        keys.current.delete(entry.id);
         if (!run.current) return;
         refresh(confirmed.ownerRevision);
-        if (toast.isShown(toastId)) {
-          if (dismiss) toast.dismiss(toastId);
-          else toast.update(toastId, { message: "Undone" });
-        }
+        if (still(current, run))
+          show({
+            message: "Undone",
+            entry: null,
+            unavailable: false,
+            focus: true,
+          });
       } catch (error) {
-        if (!run.current || !toast.isShown(toastId)) return;
-        if (
-          dismiss &&
-          error instanceof CollectionError &&
-          error.code === "UNDO_NOT_FOUND"
-        ) {
-          toast.dismiss(toastId);
+        const code = error instanceof CollectionError ? error.code : "";
+        if (code === "UNDO_INCOMPATIBLE" || GONE.has(code))
+          keys.current.delete(entry.id);
+        if (!still(current, run)) return;
+        if (code === "UNDO_INCOMPATIBLE")
+          show({
+            message: writeError(error),
+            entry,
+            unavailable: true,
+            focus: true,
+          });
+        else if (GONE.has(code))
+          show({
+            message: writeError(error),
+            entry: null,
+            unavailable: false,
+            focus: true,
+            sticky: true,
+          });
+        // Anything else may not have reached the API: the same key makes a retry apply once.
+        else show({ ...current, message: writeError(error) });
+      }
+    });
+  const dismiss = () =>
+    operate(async (current, entry, run, writer) => {
+      try {
+        await writer.dismissUndo(entry.id, { signal: run.controller.signal });
+      } catch (error) {
+        // A record the API no longer has is dismissed already.
+        if (!(
+          error instanceof CollectionError && error.code === "UNDO_NOT_FOUND"
+        )) {
+          if (still(current, run))
+            show({
+              ...current,
+              message: "Couldn't dismiss this Undo. Try again.",
+            });
           return;
         }
-        const terminal =
-          error instanceof CollectionError &&
-          [
-            "UNDO_NOT_FOUND",
-            "UNDO_EXPIRED",
-            "UNDO_NOT_NEWEST",
-            "UNDO_INCOMPATIBLE",
-          ].includes(error.code);
-        busy = false;
-        toast.update(
-          toastId,
-          terminal ? { message: writeError(error) } : render(writeError(error))
-        );
-      } finally {
-        busy = false;
       }
-    };
-    toastId = toast.show(render(message));
+      if (still(current, run)) setNotice(null);
+    });
+  useUndoExpiry(notice?.entry?.id, notice?.entry?.expiresAt, setNotice);
+  useUndoNotice({
+    toast: notice,
+    busy,
+    shown: true,
+    hostNotice,
+    onSuperseded: (id) =>
+      setNotice((current) => (current?.id === id ? null : current)),
+    onUndo: () => void undo(),
+    onDismiss: () => void dismiss(),
+    onClose: () => setNotice(null),
+  });
+  return (result: WriteResult, message: string, undo?: UndoRecord) => {
+    refresh(result.ownerRevision);
+    show({ message, entry: (writer && undo) || null, unavailable: false });
   };
 }
 
@@ -266,7 +316,7 @@ export function CollectionWriteDialog({
           : mode === "move"
             ? `Moved 1 copy to ${index.path(destinationId)}`
             : "Removed 1 copy from your Collection",
-        "undo" in result ? result.undo : undefined
+        result.undo
       );
       onClose();
     } catch (failure) {

@@ -476,7 +476,7 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
       },
       options()
     );
-    await writer.undo(removed.undo.id, options());
+    await writer.undo(removed.undo!.id, options());
     const deck = (await api.deck("deck-2", signal))!;
     expect(deck.listRevision).toBe(4);
     expect(deck.lines[0]).toMatchObject({ quantity: 1, inDeck: 1 });

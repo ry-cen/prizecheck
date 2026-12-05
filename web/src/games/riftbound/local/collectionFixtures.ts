@@ -497,9 +497,8 @@ export function collectionFixtureWriter(
       command("dismissUndo", id, options, () => {
         if (!records.some((e) => e.record.id === id))
           throw new CollectionError("UNDO_NOT_FOUND");
-        records = records.filter((e) => e.record.id !== id);
         // Core dismissal does not mutate Holdings or bump the inventory revision.
-        return { ownerRevision: store.revision };
+        records = records.filter((e) => e.record.id !== id);
       }),
     undo: (id, options) =>
       command("undo", id, options, () => {
