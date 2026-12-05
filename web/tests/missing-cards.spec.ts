@@ -55,7 +55,7 @@ promote({'fixture-1': 'Pikachu'})`,
     // Sending opens My reports, newest first; earlier runs on this stack may have left their own Jungle #99.
     await expect(
       page
-        .getByRole("region", { name: "Reports you sent", exact: true })
+        .getByRole("region", { name: "Missing cards", exact: true })
         .getByRole("row")
         .filter({ hasText: "Pikachu · Jungle #99" })
         .first()
