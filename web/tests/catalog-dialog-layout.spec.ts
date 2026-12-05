@@ -252,9 +252,6 @@ for (const phone of [false, true]) {
         await expect(
           page.getByRole("radiogroup", { name: "Catalog mode" })
         ).toBeVisible();
-        await expect(
-          page.getByRole("button", { name: "My card reports" })
-        ).toBeVisible();
         const name =
           artwork === "missing"
             ? "Switch,"

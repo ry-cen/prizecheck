@@ -1,19 +1,32 @@
-import { Fragment, useEffect, useId, useRef } from "react";
+import { Fragment, useEffect, useId, useRef, type ReactNode } from "react";
 import type { ReportView } from "../generated";
+import type { MetadataReportView } from "../metadata_generated";
 import { Button } from "../ui/Button";
 import { Pill } from "../ui/Pill";
 import { ScrollTable } from "../ui/ScrollTable";
 import { TextArea } from "../ui/TextField";
 import {
+  detailIssue,
+  detailProposal,
+  detailWhat,
   reportDate,
   reportKind,
   reportLabel,
   reportStatus,
 } from "./reportText";
 
+/** The collector's two kinds of report, each newest first. */
+export type Reports = {
+  /** Missing-card reports, filed under Report a card. */
+  missing: ReportView[];
+  /** Card-detail reports, filed from a card in Catalog. */
+  details: MetadataReportView[];
+};
+export type ReportKind = keyof Reports;
+
 type Props = {
-  /** The collector's reports, newest first; null until the first read finishes. */
-  reports: ReportView[] | null;
+  /** Null until the first read finishes. */
+  reports: Reports | null;
   /** The report whose Reply row is open; one at a time. */
   openId: string | null;
   onToggle: (id: string) => void;
@@ -27,59 +40,136 @@ type Props = {
   onReply: (id: string, text: string) => void;
   /** The report whose reply is being sent. */
   sendingId: string | null;
-  onSend: (id: string) => void;
+  onSend: (kind: ReportKind, id: string) => void;
 };
 
-const COLUMNS = 6;
+/** What a row and its conversation read from either kind of report. */
+type Conversation = Pick<
+  ReportView,
+  "id" | "status" | "note" | "review_reason" | "created_at" | "updated_at"
+>;
 
 /**
- * My reports (#169): a ScrollTable of card, kind, status, sent date and the owner's latest response. A
- * report that needs information has Reply, which opens a row under it with the conversation and a reply
- * box. The API keeps only the collector's latest note and the owner's latest reason, so that is the
- * conversation. The row is as wide as the table's visible area and stays at its left edge while the
- * table scrolls sideways. Metadata reports are filed and followed from the card in Catalog.
+ * My reports (#169, #774): one ScrollTable per kind of report the collector has sent, Missing cards (card, kind)
+ * and Card details (what needs fixing, issue, proposed values), each with status, sent date and the owner's latest
+ * response. A kind the collector has never used has no table. A report that needs information has Reply, which
+ * opens a row under it with the conversation and a reply box. The API keeps only the collector's latest note and
+ * the owner's latest reason, so that is the conversation. The row is as wide as the table's visible area and stays
+ * at its left edge while the table scrolls sideways.
  */
 export function MyReports(props: Props) {
   const { reports } = props;
   return (
     <>
       <p className="m-0 text-meta text-text-muted">
-        These are your missing-card reports. To report a wrong detail on a card
-        that exists, open the card in Catalog.
+        To report a wrong detail on a card that exists, open the card in
+        Catalog.
       </p>
       {reports === null ? (
         props.loadFailed ? null : (
           <p className="m-0 text-body text-text-muted">Loading your reports…</p>
         )
-      ) : reports.length === 0 ? (
+      ) : reports.missing.length + reports.details.length === 0 ? (
         <p className="m-0 text-body text-text-muted">No reports yet.</p>
       ) : (
-        <ScrollTable label="Reports you sent">
-          <thead>
-            <tr>
-              <th scope="col">Card</th>
-              <th scope="col">Kind</th>
-              <th scope="col">Status</th>
-              <th scope="col">Sent</th>
-              <th scope="col">Owner response</th>
-              <th scope="col">
-                <span className="sr-only">Reply</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {reports.map((report) => (
-              <ReportRow key={report.id} report={report} {...props} />
-            ))}
-          </tbody>
-        </ScrollTable>
+        <>
+          {reports.missing.length > 0 && (
+            <ReportTable title="Missing cards" headings={["Card", "Kind"]}>
+              {reports.missing.map((report) => (
+                <ReportRow
+                  key={report.id}
+                  kind="missing"
+                  report={report}
+                  label={reportLabel(report)}
+                  cells={[reportKind(report)]}
+                  response={
+                    report.approved_printing_id && (
+                      <span className="block text-text-muted">
+                        Approved Printing: {report.approved_printing_id}
+                      </span>
+                    )
+                  }
+                  {...props}
+                />
+              ))}
+            </ReportTable>
+          )}
+          {reports.details.length > 0 && (
+            <ReportTable
+              title="Card details"
+              headings={["What needs fixing", "Issue", "Proposed"]}
+            >
+              {reports.details.map((report) => (
+                <ReportRow
+                  key={report.id}
+                  kind="details"
+                  report={report}
+                  label={detailWhat(report)}
+                  cells={[
+                    detailIssue(report),
+                    <Wrapped key="proposed">
+                      {detailProposal(report) || "—"}
+                    </Wrapped>,
+                  ]}
+                  {...props}
+                />
+              ))}
+            </ReportTable>
+          )}
+        </>
       )}
     </>
   );
 }
 
+function ReportTable({
+  title,
+  headings,
+  children,
+}: {
+  title: string;
+  /** The columns before Status, Sent and Owner response; the first holds the row's label. */
+  headings: string[];
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <h2 className="m-0 text-body font-semibold">{title}</h2>
+      <ScrollTable label={title}>
+        <thead>
+          <tr>
+            {headings.map((heading) => (
+              <th key={heading} scope="col">
+                {heading}
+              </th>
+            ))}
+            <th scope="col">Status</th>
+            <th scope="col">Sent</th>
+            <th scope="col">Owner response</th>
+            <th scope="col">
+              <span className="sr-only">Reply</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </ScrollTable>
+    </div>
+  );
+}
+
+/** A fixed width that wraps, so long text makes the row taller, not the table wider. */
+function Wrapped({ children }: { children: ReactNode }) {
+  return (
+    <span className="block w-64 whitespace-normal break-words">{children}</span>
+  );
+}
+
 function ReportRow({
+  kind,
   report,
+  label,
+  cells,
+  response,
   openId,
   onToggle,
   replies,
@@ -88,17 +178,27 @@ function ReportRow({
   onSend,
   focusReply,
   claimReplyFocus,
-}: Props & { report: ReportView }) {
+}: Props & {
+  kind: ReportKind;
+  report: Conversation;
+  /** The first cell, and the name of the row's conversation. */
+  label: string;
+  /** The cells between the label and Status. */
+  cells: ReactNode[];
+  /** Shown under the owner's response. */
+  response?: ReactNode;
+}) {
   const rowId = useId();
   const status = reportStatus(report.status);
   const canReply = report.status === "needs_info";
   const open = canReply && openId === report.id;
-  const label = reportLabel(report);
   return (
     <Fragment>
       <tr>
         <td className="font-semibold">{label}</td>
-        <td>{reportKind(report)}</td>
+        {cells.map((cell, index) => (
+          <td key={index}>{cell}</td>
+        ))}
         <td>
           <Pill tone={status.tone}>{status.label}</Pill>
         </td>
@@ -108,15 +208,10 @@ function ReportRow({
           </time>
         </td>
         <td>
-          {/* A fixed width that wraps, so a long response makes the row taller, not the table wider. */}
-          <span className="block w-64 whitespace-normal break-words">
+          <Wrapped>
             {report.review_reason || "—"}
-            {report.approved_printing_id && (
-              <span className="block text-text-muted">
-                Approved Printing: {report.approved_printing_id}
-              </span>
-            )}
-          </span>
+            {response}
+          </Wrapped>
         </td>
         <td>
           {canReply && (
@@ -132,7 +227,7 @@ function ReportRow({
       </tr>
       {open && (
         <tr>
-          <td colSpan={COLUMNS} className="p-0">
+          <td colSpan={cells.length + 5} className="p-0">
             <ReplyCard
               id={rowId}
               report={report}
@@ -140,7 +235,7 @@ function ReportRow({
               text={replies[report.id] ?? ""}
               onText={(text) => onReply(report.id, text)}
               sending={sendingId === report.id}
-              onSend={() => onSend(report.id)}
+              onSend={() => onSend(kind, report.id)}
               focusReply={focusReply}
               claimReplyFocus={claimReplyFocus}
             />
@@ -163,7 +258,7 @@ function ReplyCard({
   claimReplyFocus,
 }: {
   id: string;
-  report: ReportView;
+  report: Conversation;
   label: string;
   text: string;
   onText: (text: string) => void;

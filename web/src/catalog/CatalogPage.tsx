@@ -9,13 +9,8 @@ import {
 } from "./catalogUrl";
 import { AddQueueAccount, hasStoredAddQueue } from "./useStoredAddQueue";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { FileText } from "lucide-react";
-import { MyMetadataReports } from "../MetadataReport";
 import { readMetadataReportLink } from "../metadataReportLink";
-import { Button } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
 import { Segmented } from "../ui/Segmented";
-import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../workspace/legacyContent";
 import { CatalogGallery } from "./CatalogGallery";
 import type { CardRequest } from "./CatalogCardPopup";
 import { MODES, type CatalogMode } from "./catalogText";
@@ -41,10 +36,9 @@ type Props = {
 /**
  * Catalog (#173, spec "Catalog"): the Edition gallery (catalog/CatalogGallery) with its card popup (#174), and no
  * sidebar. The page header holds the Browse / Add to a Location switch (#175): Add mode puts the gallery's add bar
- * on top and a quick + on every tile, and the queue is kept when the collector switches back to Browse. My card
- * reports opens from the page header, since nothing can sit below an endless gallery (the spec's "at the foot of the
- * page" predates infinite scroll). The page stays mounted while the collector is elsewhere, so the mode, search,
- * filters, queue, loaded rows and scroll are kept.
+ * on top and a quick + on every tile, and the queue is kept when the collector switches back to Browse. A card-detail
+ * report filed from the popup is followed under Card reports (#774). The page stays mounted while the collector is
+ * elsewhere, so the mode, search, filters, queue, loaded rows and scroll are kept.
  */
 export function CatalogPage({
   active,
@@ -104,11 +98,7 @@ export function CatalogPage({
   );
   const setMode = (mode: CatalogMode) => changeView({ ...view, mode });
   const [link, setLink] = useState<CardRequest | null>(null);
-  const [reportsKey, setReportsKey] = useState(0);
-  const [reportsOpen, setReportsOpen] = useState(false);
-  const reportsButton = useRef<HTMLButtonElement>(null);
   const linkOpened = useCallback(() => setLink(null), []);
-  const reported = useCallback(() => setReportsKey((value) => value + 1), []);
 
   // Consume one-use report parameters from the supplied address before making
   // any URL replacement. The shell must see the consumed address too, otherwise
@@ -187,19 +177,6 @@ export function CatalogPage({
               value={mode}
               onChange={setMode}
             />
-            <Button
-              ref={reportsButton}
-              variant="quiet"
-              icon={FileText}
-              className="phone:ml-auto"
-              aria-haspopup="dialog"
-              onClick={() => {
-                setReportsKey((value) => value + 1);
-                setReportsOpen(true);
-              }}
-            >
-              My card reports
-            </Button>
           </div>
         </div>
       </div>
@@ -213,24 +190,9 @@ export function CatalogPage({
         stick="page"
         link={link}
         onLinkOpened={linkOpened}
-        onReported={reported}
         routeCard={routeCard}
         onCardRoute={onCardRoute}
       />
-      <Dialog
-        open={reportsOpen}
-        onClose={() => setReportsOpen(false)}
-        title="My card reports"
-        closeLabel="Close my card reports"
-        size="wide"
-        returnFocus={reportsButton}
-      >
-        <div
-          className={`flex flex-col gap-2 text-body ${OLD_BUTTONS} ${OLD_FIELDS} ${OLD_TEXT} [&_h2]:text-[length:1.5em] [&_h2]:font-bold [&_h3]:text-[length:1.17em] [&_h3]:font-bold [&_h4]:font-bold [&_label]:flex [&_label]:flex-col [&_label]:gap-1 [&_label]:text-meta [&_label]:text-text-muted [&_textarea]:box-border [&_textarea]:rounded-control [&_textarea]:border [&_textarea]:border-solid [&_textarea]:border-control-outline [&_textarea]:bg-bg [&_textarea]:p-2 [&_textarea]:font-sans [&_textarea]:text-control [&_textarea]:text-text [&_ul]:m-0 [&_ul]:list-none [&_ul]:p-0`}
-        >
-          <MyMetadataReports key={reportsKey} refreshKey={reportsKey} />
-        </div>
-      </Dialog>
       <p role="alert" className="m-0 text-body text-danger">
         {message}
       </p>
