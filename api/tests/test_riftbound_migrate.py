@@ -15,7 +15,7 @@ import pytest
 
 import core_baseline_ownership as owners
 import schema_snapshot
-from test_core_baseline import admin, baseline, databases, owned, snapshot  # noqa: F401
+from test_core_baseline import admin, baseline, databases, owned, real_core_tail, snapshot  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
 STUB = Path(__file__).parent / "fixtures/stub_game_track"
@@ -74,7 +74,7 @@ def test_rerunning_the_entry_changes_neither_schema_data_nor_ledger(fresh):
 def test_temporary_riftbound_file_runs_after_core_baseline_seed_and_tail(databases, tmp_path):
     shutil.copytree(ROOT / "scripts", tmp_path / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
     tree = tmp_path / "migrations"
-    shutil.copytree(ROOT / "migrations/core", tree / "core")
+    shutil.copytree(ROOT / "migrations/core", tree / "core", ignore=real_core_tail)
     shutil.copy2(STUB / "core/002_core_tail.sql", tree / "core/002_core_tail.sql")
     (tree / "riftbound").mkdir()
     # Only a temporary ordering probe, not a proposed catalog schema. It cannot run before the core tail creates its table.

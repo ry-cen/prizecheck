@@ -341,6 +341,20 @@
  ],
  [
   [
+   "GET"
+  ],
+  "/api/settings/preferences",
+  "get_preferences"
+ ],
+ [
+  [
+   "PUT"
+  ],
+  "/api/settings/preferences",
+  "set_preferences"
+ ],
+ [
+  [
    "POST"
   ],
   "/api/decks",

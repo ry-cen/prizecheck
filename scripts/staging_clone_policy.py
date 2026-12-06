@@ -624,6 +624,12 @@ POLICY: dict[str, Table] = {
         'trader_id': Col('uuid', 'expr', 'md5(\'trader:\'||t."user_id")::uuid'),
         'suspended_at': Col('timestamp with time zone'),
     }),
+    'collector_preferences': Table('copy', {
+        'owner_id': Col('text'),
+        'game': Col('text'),
+        'preferences': Col('jsonb'),
+        'revision': Col('bigint'),
+    }),
     'conversation': Table('empty', {
         'id': Col('uuid'),
         'user_low': Col('text'),

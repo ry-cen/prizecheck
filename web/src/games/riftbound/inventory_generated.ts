@@ -16,12 +16,14 @@ export type DeleteLocationResult = { deleted_id: string; owner_revision: number 
 export type BatchAddResult = { location_id: string; edition_count: number; copy_count: string; owner_revision: number; undo_id: string };
 export type MoveManifest = { id: string; source_id: string | null; expires_at: string; item_count: number };
 export type MoveResult = { edition_count: number; copy_count: string; owner_revision: number; source_count: number; already_at_destination_count: string; undo_id: string | null };
+export type Preferences = { preferences: Record<string, unknown>; revision: number };
 export type BatchAddItem = { edition_id: string; quantity: string };
 export type BatchAdd = { location_id: string; idempotency_key: string; items: BatchAddItem[] };
 export type MoveItem = { edition_id: string; quantity: string; expected_version: number; source_id?: string | null };
 export type CreateLocation = { name: string; parent_id?: string | null; parent_version?: number | null; conversion?: string | null; idempotency_key: string };
 export type EditLocation = { name?: string | null; parent_id?: string | null; parent_version?: number | null; conversion?: string | null; version: number; idempotency_key: string };
 export type DeleteLocation = { name: string; version: number; idempotency_key: string };
+export type SetPreferences = { changes: Record<string, unknown>; first_upload?: boolean; revision: number; idempotency_key: string };
 
 export type HoldingSort = 'name-asc' | 'name-desc' | 'set-asc' | 'set-desc' | 'quantity-asc' | 'quantity-desc';
 export type RiftboundHoldingQuery = { location_id?: string; sort?: HoldingSort; name?: string; set_id?: string };
@@ -150,4 +152,14 @@ export function editRiftboundLocation(locationId: string, body: EditLocation): P
 /** Deletes an empty Location, confirmed by its name; the root Unsorted is never deleted. */
 export function deleteRiftboundLocation(locationId: string, body: DeleteLocation): Promise<DeleteLocationResult> {
   return inventoryRequest<DeleteLocationResult>(`/location-tree/${at(locationId)}`, { method: 'DELETE', body });
+}
+
+/** The Collection preferences a collector's devices share, each by name, with their revision. */
+export function getRiftboundPreferences(): Promise<Preferences> {
+  return inventoryRequest<Preferences>('/settings/preferences');
+}
+
+/** Changes the named preferences, last writer wins per preference; idempotent, and a stale revision merges. */
+export function setRiftboundPreferences(body: SetPreferences): Promise<Preferences> {
+  return inventoryRequest<Preferences>('/settings/preferences', { method: 'PUT', body });
 }

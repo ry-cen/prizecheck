@@ -5,7 +5,7 @@ from app import deck_deletion, deck_pick_list, location_tree
 from app.core.decks import decklist_import, routes as decks, want_list
 from app.core.game_runtime import Capability, GameRuntime
 from app.core.imports import collection_import_routes
-from app.core.inventory import collection_routes, holdings, moves
+from app.core.inventory import collection_routes, holdings, moves, preferences
 from app.core.routing import only
 
 
@@ -39,6 +39,8 @@ ROUTES: dict[Capability, APIRouter] = {
     Capability.DECK_PICK_LIST: deck_pick_list.router,
     # Start a draft from a file or a pasted list, review and fix its rows, download them, and save it into Holdings.
     Capability.COLLECTION_IMPORT: collection_import_routes.router,
+    # The display and sort preferences a collector's devices share.
+    Capability.PREFERENCES: preferences.router,
 }
 
 

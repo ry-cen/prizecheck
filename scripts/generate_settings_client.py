@@ -2,7 +2,7 @@
 import client_generator as gen
 
 TARGET = "web/src/settings_generated.ts"
-NAMES = ("AccountSettings", "SetWantListCounting")
+NAMES = ("AccountSettings", "SetWantListCounting", "Preferences", "SetPreferences")
 
 BODY = """export type WantListCounting = AccountSettings['want_list_counting'];
 
@@ -13,6 +13,10 @@ export const getSettings = () => request<AccountSettings>('/api/settings', 'GET'
 // Changes the Want List counting setting: revision-checked (409 STALE_SETTINGS) and idempotent.
 export const setWantListCounting = (body: SetWantListCounting) =>
   request<AccountSettings>('/api/settings/want-list-counting', 'PUT', body);
+// The Collection preferences a collector's devices share (#793), each by name, with their revision.
+export const getPreferences = () => request<Preferences>('/api/settings/preferences', 'GET');
+// Changes the named preferences, last writer wins per preference; idempotent, and a stale revision merges.
+export const setPreferences = (body: SetPreferences) => request<Preferences>('/api/settings/preferences', 'PUT', body);
 """
 
 

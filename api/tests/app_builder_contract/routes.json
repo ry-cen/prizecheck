@@ -384,6 +384,22 @@
     "<class 'app.settings.AccountSettings'>"
   ],
   [
+    "/api/settings/preferences",
+    ["GET"],
+    "get_preferences",
+    "app.core.inventory.preferences",
+    "get_preferences",
+    "<class 'app.core.inventory.preferences.Preferences'>"
+  ],
+  [
+    "/api/settings/preferences",
+    ["PUT"],
+    "set_preferences",
+    "app.core.inventory.preferences",
+    "set_preferences",
+    "<class 'app.core.inventory.preferences.Preferences'>"
+  ],
+  [
     "/api/decks",
     ["POST"],
     "create_deck",
