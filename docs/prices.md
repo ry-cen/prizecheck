@@ -142,7 +142,7 @@ The existing `x-internal-*` identity message is unchanged. Client-supplied `x-in
 
 - `Budget(hard, caller, wait_until=hard-0.5)` with `remaining()`, `wait_remaining()`, `expired()` and `pg_timeout_ms(final=False)`. The timeout is never 0, because PostgreSQL reads 0 as "no timeout". The final phase leaves a 50 ms margin to answer.
 - `trusted_budget(request)` is the FastAPI dependency. It verifies the budget signature against the exact method, path, body hash, caller, milliseconds and time. A route that identifies a user also depends on `verified_user` and checks `budget.caller == f"user:{user_id}"`.
-- `BUDGETED_ROUTES` / `is_budgeted(method, path)` list the budgeted routes. Keep them in step with `BUDGETED_ROUTES` in `auth/src/server.ts`. Today they are `POST /api/prices/editions`, `GET /api/decks/{id}/cost`, `GET /api/public/decks/{token}/versions/{version}/cost`, `GET /api/want-list/cost` and `POST /api/trades/value`.
+- `BUDGETED_ROUTES` / `is_budgeted(method, path)` list the budgeted routes. Keep them in step with `BUDGETED_ROUTES` in `auth/src/server.ts`. Today they are `POST /api/prices/editions`, `GET /api/decks/{id}/cost`, `GET /api/public/decks/{token}/versions/{version}/cost`, `GET /api/want-list/cost`, `POST /api/trades/value` and `POST /api/sorting/standing`.
 
 Read order in `private_edition_quotes(edition_ids, budget)`:
 
@@ -247,6 +247,10 @@ When asked, the route makes one more read before its price read: `cheaper_versio
 Refusals, in order: 422 `INVALID_QUANTITY`, 422 `DUPLICATE_EDITION` for a repeat on one side, 422 `TOO_MANY_LINES` for more than 100 lines in all. One Edition on both sides is allowed and read once: a single `private_edition_quotes` call covers every distinct Edition, and each side is folded with `deck_cost.summarize`.
 
 Each side answers only `status` (`priced`, `empty`, `no_quotes`, `incomplete`), `display_total` (for `priced` and `empty`), `priced_copies` (null only for `incomplete`) and `total_copies`. A partial estimate is `priced` with `priced_copies` below `total_copies`; `incomplete` means the read failed. No provider, check time, refresh state, reason or exact amount is returned, and nothing compares or subtracts the two sides.
+
+## Sorting standing (scan sorting #804)
+
+`POST /api/sorting/standing` (`app.games.pokemon.sorting.standing`) answers, a page of up to 100 Card Editions at a time, what Sort Unsorted needs to route the copies one of the collector's Storage Leaves holds: `owned_outside`, `deck_need` (`app.core.decks.deck_need`, spec [Deck need](planning/scan-sorting/spec.md#deck-need)) and `price_cents`. The body is `{location_id, cursor}`. It is budgeted like Want List cost: one inventory read under the owner lock, bounded by the budget and committed first, then one `private_edition_quotes` call for the page. `price_cents` is the market price in US cents, rounded half-up, or `null` for a quote that is unpriced or not read in time; the answer never says why. An inventory read that runs out of time is 503 `INVENTORY_TEMPORARILY_UNAVAILABLE`. A missing or foreign Location is 404 `LOCATION_NOT_FOUND`, a Deck or an Organizational Location 409 `NOT_STORAGE_LEAF`, and a cursor that isn't one 400 `INVALID_CURSOR`. Each page names `owner_revision`; a cursor stays valid when it moves, and the web app reads every page again when the pages' revisions differ.
 
 ## Published Deck cost (ticket 12)
 
