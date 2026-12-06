@@ -12,6 +12,7 @@ import { Camera as CameraIcon, Menu as MenuIcon, Plus } from "lucide-react";
 import { useAddToast, type AddedCards } from "../catalog/useAddToast";
 import {
   getLocationTree,
+  type CreateLocationsResult,
   type TreeLocation,
   type TreeNode,
 } from "../location_generated";
@@ -71,6 +72,8 @@ import {
 } from "./selectionModel";
 import { isCollectionIdle } from "./collectionIdle";
 import { StaleBanner } from "./StaleBanner";
+import { StarterLocationsDialog } from "./StarterLocationsDialog";
+import { starterNotice } from "./starterLocations";
 import { DragBadge, useTileDrag } from "./tileDrag";
 import { useUndoNotice } from "../inventoryUndoLifecycle";
 import { useDebouncedValue } from "./useDebouncedValue";
@@ -186,6 +189,8 @@ export function Workspace({
   const filtersOpener = useRef<HTMLButtonElement>(null);
   const closeFiltersDrawer = useCallback(() => setFiltersDrawerOpen(false), []);
   const [manageOpen, setManageOpen] = useState(false);
+  // Starter Locations (#807), from the empty Collection or below the Location tree.
+  const [starterOpen, setStarterOpen] = useState(false);
   // A Location's settings (#292), opened from its gear in the sidebar or the drawer. On a phone it stacks over the
   // open drawer, so closing it can give focus back to the gear inside the drawer.
   const [settingsFor, setSettingsFor] = useState<{
@@ -634,6 +639,18 @@ export function Workspace({
     setDrawerOpen(false);
     setManageOpen(true);
   }
+  function openStarter() {
+    setDrawerOpen(false);
+    setStarterOpen(true);
+  }
+  // The new Locations are top level, so the reloaded tree shows them without expanding anything. The gallery reads
+  // the new owner revision too, or Collection would call its own change stale.
+  async function starterCreated(result: CreateLocationsResult) {
+    gallery.reload();
+    await loadTree();
+    setStarterOpen(false);
+    setLocationNotice(starterNotice(result.locations));
+  }
   // Select the new Location with its ancestor path expanded. The parent was a leaf or a folder
   // before, so its own ancestors are already in the index; the reload adds the new node.
   async function created(location: TreeNode) {
@@ -769,6 +786,18 @@ export function Workspace({
       />
       <ManageLocationsButton onClick={openManage} />
     </>
+  );
+  // Below the tree once it has loaded, in the sidebar and the drawer.
+  const starterButton = treeState !== "error" && ownerRevision !== null && (
+    <Button
+      variant="quiet"
+      icon={Plus}
+      className="mt-3 ml-1 self-start"
+      aria-haspopup="dialog"
+      onClick={openStarter}
+    >
+      Add starter Locations
+    </Button>
   );
 
   const tree = (idPrefix: string, drop?: DropTargets | null) =>
@@ -910,6 +939,7 @@ export function Workspace({
             <span className="flex items-center gap-1">{locationTools}</span>
           </div>
           {tree("sidebar", drag.drop)}
+          {starterButton}
         </aside>
         {/* The gallery area takes the remaining height (ticket 105: empty space below it starts a
             marquee). The bottom padding on a phone keeps the selection strip off the last row. */}
@@ -1081,9 +1111,14 @@ export function Workspace({
                     Clear search and filters
                   </Button>
                 ) : galleryView === "all" ? (
-                  <Button onClick={onImport}>
-                    Import from another tracker
-                  </Button>
+                  <>
+                    <Button aria-haspopup="dialog" onClick={openStarter}>
+                      Set up Locations
+                    </Button>
+                    <Button onClick={onImport}>
+                      Import from another tracker
+                    </Button>
+                  </>
                 ) : undefined
               }
               onRetry={gallery.reload}
@@ -1184,6 +1219,7 @@ export function Workspace({
             {locationTools}
           </div>
           {tree("drawer")}
+          {starterButton}
         </div>
       </Dialog>
       {filtersDrawerOpen && (
@@ -1201,6 +1237,14 @@ export function Workspace({
           initialParentId={createFor}
           onCreated={created}
           onCancel={() => setCreateFor(undefined)}
+          onTreeChanged={loadTree}
+        />
+      )}
+      {active && starterOpen && (
+        <StarterLocationsDialog
+          index={index}
+          onCreated={starterCreated}
+          onCancel={() => setStarterOpen(false)}
           onTreeChanged={loadTree}
         />
       )}

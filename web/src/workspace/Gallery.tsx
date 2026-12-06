@@ -582,7 +582,9 @@ export function Gallery({
         </p>
       )}
       {empty && emptyAction && (
-        <div className="-mt-6 mb-10 flex justify-center">{emptyAction}</div>
+        <div className="-mt-6 mb-10 flex flex-wrap justify-center gap-2">
+          {emptyAction}
+        </div>
       )}
       <div ref={gridRef} className="relative" style={{ height: gridHeight }}>
         {loading && layout && (
