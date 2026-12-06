@@ -74,11 +74,13 @@ export type StarterReview = {
   batch: NewLocation[] | null;
 };
 
-// The server's rules: names are trimmed, 1 to 120 characters with no control characters, and match ignoring case.
+// The server's rules: names are trimmed, 1 to 120 characters with no control characters, and match ignoring case
+// as Python's casefold does. Upper then lower case folds "ß" to "ss" as casefold does, where lower case alone
+// doesn't; the first lower case turns "ẞ" into "ß" so it folds to "ss" too.
 const cleaned = (name: string) => name.trim();
 const validName = (name: string) =>
   name.length >= 1 && name.length <= 120 && !/[\u0000-\u001f]/.test(name);
-const fold = (name: string) => name.toLowerCase();
+const fold = (name: string) => name.toLowerCase().toUpperCase().toLowerCase();
 
 /** Reviews the drafts against the top level of the collector's tree, as `POST /api/location-tree/batch` would treat
  * them: a name that matches an existing top-level Location uses it, a Deck's name is refused, and two rows may not

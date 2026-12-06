@@ -377,6 +377,7 @@ export function Workspace({
     closeDetails();
     setCreateFor(undefined);
     setManageOpen(false);
+    setStarterOpen(false);
     setSettingsFor(null);
     setAdding(null);
     setLentOpen(false);
@@ -500,6 +501,7 @@ export function Workspace({
       filtersDrawerOpen ||
       createFor !== undefined ||
       manageOpen ||
+      starterOpen ||
       settingsFor !== null ||
       adding !== null ||
       lentOpen ||
@@ -644,9 +646,10 @@ export function Workspace({
     setStarterOpen(true);
   }
   // The new Locations are top level, so the reloaded tree shows them without expanding anything. The gallery reads
-  // the new owner revision too, or Collection would call its own change stale.
+  // the new owner revision too, or Collection would call its own change stale; it keeps the listing on screen while
+  // it does, so the empty Collection and its Set up Locations button, where focus returns, stay put.
   async function starterCreated(result: CreateLocationsResult) {
-    gallery.reload();
+    if (!gallery.refresh(() => true)) gallery.reload();
     await loadTree();
     setStarterOpen(false);
     setLocationNotice(starterNotice(result.locations));
@@ -787,8 +790,10 @@ export function Workspace({
       <ManageLocationsButton onClick={openManage} />
     </>
   );
-  // Below the tree once it has loaded, in the sidebar and the drawer.
-  const starterButton = treeState !== "error" && ownerRevision !== null && (
+  // Starter Locations reviews its rows against the tree, so it opens only once the tree has loaded.
+  const starterReady = treeState !== "error" && ownerRevision !== null;
+  // Below the tree, in the sidebar and the drawer.
+  const starterButton = starterReady && (
     <Button
       variant="quiet"
       icon={Plus}
@@ -1112,9 +1117,11 @@ export function Workspace({
                   </Button>
                 ) : galleryView === "all" ? (
                   <>
-                    <Button aria-haspopup="dialog" onClick={openStarter}>
-                      Set up Locations
-                    </Button>
+                    {starterReady && (
+                      <Button aria-haspopup="dialog" onClick={openStarter}>
+                        Set up Locations
+                      </Button>
+                    )}
                     <Button onClick={onImport}>
                       Import from another tracker
                     </Button>
