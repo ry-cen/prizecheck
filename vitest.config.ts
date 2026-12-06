@@ -16,6 +16,7 @@ export default defineConfig({
       "web/src/reports/**/*.test.tsx",
       "web/src/scanner/**/*.test.ts",
       "web/src/social/**/*.test.ts",
+      "web/src/sorting/**/*.test.ts",
       "web/src/trades/**/*.test.ts",
       "web/src/threads/**/*.test.ts",
       "web/src/ui/**/*.test.ts",
