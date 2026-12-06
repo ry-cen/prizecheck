@@ -14,6 +14,11 @@ cost's: an unpriced copy is never $0, and a row that could not be read in time m
 ``incomplete``. The answer names the setting, the revisions and the Deck Lists digest it was captured at, exactly as the
 Want List does, so the page shows a cost only for the answer it drew. Nothing is stored.
 
+Cheaper versions (#794): one catalog read finds the playable versions of every Edition still needed
+(``cheaper_versions.read_playable``) and the one price read covers them too. Each section says what switching its copies
+saves and which switches that takes, against its Deck's Deck List; the combined total says what switching its rows
+saves.
+
 Contract: docs/prices.md ("Want List cost").
 """
 from uuid import UUID
@@ -25,7 +30,8 @@ from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
 from app.games.pokemon.prices import prices
-from app.core.prices.cost import DeckCostFigures, summarize
+from app.core.prices.cost import CheaperSaving, CheaperVersions, DeckCostFigures, cheaper_versions, summarize
+from app.games.pokemon.decks.cheaper_versions import read_playable
 from app.identity import verified_user
 from app.core.prices.price_budget import Budget, trusted_budget
 from app.settings import WantListCounting
@@ -48,6 +54,7 @@ class WantListSectionCost(BaseModel):
     deck_list_revision: int
     cost: DeckCostFigures            # Every copy the Deck still needs; ``empty`` ($0.00) when it needs nothing.
     lines: list[WantListLineCost]    # One per line that still needs copies.
+    cheaper_versions: CheaperVersions
 
 
 class WantListRowCost(BaseModel):
@@ -67,13 +74,14 @@ class WantListCost(BaseModel):
     total: DeckCostFigures           # The combined total (the scoped Deck's needs when scoped).
     sections: list[WantListSectionCost]
     combined: list[WantListRowCost]
+    cheaper_total: CheaperSaving     # What switching the combined total's copies saves.
 
 
 def _uncaptured(scope: UUID | None, reason: str) -> WantListCost:
     """Nothing was captured: the total is incomplete with no copy count and no coverage, and nothing else is answered."""
     return WantListCost(deck_id=scope, want_list_counting=None, settings_revision=None, owner_revision=None,
                         deck_lists_digest=None, total=DeckCostFigures(status='incomplete', reason=reason), sections=[],
-                        combined=[])
+                        combined=[], cheaper_total=CheaperSaving(status='incomplete', reason=reason))
 
 
 def want_list_cost(user_id: str, scope: UUID | None, budget: Budget, releases: list) -> WantListCost:
@@ -91,12 +99,19 @@ def want_list_cost(user_id: str, scope: UUID | None, budget: Budget, releases: l
     # The capture committed: no inventory lock or connection is held from here on.
     needs = {deck.id: capture.needs(deck.id) for deck in capture.shown()}
     total = combined(capture, needs)
-    # One read, one admission and at most one wait for every Edition still needed; none when nothing is.
-    editions = [edition for edition, _, _ in total]
+    needed = {edition: need for edition, need, _ in total}
+    playable = read_playable(needed, budget)
+    versions = [version for found in playable.versions.values() for version in found]
+    editions = list(dict.fromkeys([*needed, *versions]))
+    # One read, one admission and at most one wait for every Edition still needed and its playable versions; none when
+    # nothing is.
     views = prices.private_edition_quotes(editions, budget, releases) if editions else {}
 
     def figure(quantities: dict) -> DeckCostFigures:
         return DeckCostFigures(**summarize(quantities, {key: views[key] for key in quantities}))
+
+    def listed(deck_id: UUID) -> dict:
+        return {edition: line.quantity for (deck, edition), line in capture.allocation.lines.items() if deck == deck_id}
 
     def each(edition: UUID) -> str | None:
         view = views[edition]
@@ -106,14 +121,18 @@ def want_list_cost(user_id: str, scope: UUID | None, budget: Budget, releases: l
         deck_id=deck.id, deck_list_revision=deck.deck_list_revision,
         cost=figure({line.edition_id: line.need for line in needs[deck.id]}),
         lines=[WantListLineCost(edition_id=line.edition_id, need=str(line.need), price_each=each(line.edition_id),
-                                cost=figure({line.edition_id: line.need})) for line in needs[deck.id]])
+                                cost=figure({line.edition_id: line.need})) for line in needs[deck.id]],
+        cheaper_versions=cheaper_versions({line.edition_id: line.need for line in needs[deck.id]}, views, playable,
+                                          listed(deck.id)))
         for deck in capture.shown()]
     rows = [WantListRowCost(edition_id=edition, need=str(need), cost=figure({edition: need}))
             for edition, need, _ in total]
     return WantListCost(deck_id=capture.scope, want_list_counting=capture.counting,
                         settings_revision=capture.settings_revision, owner_revision=capture.owner_revision,
-                        deck_lists_digest=capture.deck_lists_digest,
-                        total=figure({edition: need for edition, need, _ in total}), sections=sections, combined=rows)
+                        deck_lists_digest=capture.deck_lists_digest, total=figure(needed), sections=sections,
+                        combined=rows,
+                        cheaper_total=CheaperSaving(**cheaper_versions(needed, views, playable).model_dump(
+                            exclude={'lines'})))
 
 
 @router.get('/cost', response_model=WantListCost)

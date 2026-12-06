@@ -22,6 +22,11 @@ their labelled cached view and are counted like any other.
 
 The fold (`summarize`, in `app.core.prices.cost`) is shared with the Want List, Trade value and Published Deck routes.
 
+Cheaper versions (#794): between the capture and the price read, one catalog read finds every listed line's playable
+versions (``cheaper_versions.read_playable``), and the one price read covers them too. ``cheaper_versions`` is what
+switching ``cost_to_complete``'s copies to the cheapest priced version saves; ``cheapest_versions`` names each line's
+cheapest priced version, for the copy sheet's swap list.
+
 Contract: docs/prices.md ("Deck cost").
 """
 from uuid import UUID
@@ -31,9 +36,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from starlette.background import BackgroundTask
 
-from app.core.prices.cost import DeckCost, DeckCostFigures, summarize
+from app.core.prices.cost import (
+    CheaperVersions, CheapestVersion, DeckCost, DeckCostFigures, cheaper_versions, cheapest_version, summarize,
+)
 from app.core.decks.deck_list_capture import capture_deck_list
 from app.identity import verified_user
+from app.games.pokemon.decks.cheaper_versions import read_playable
 from app.games.pokemon.prices import prices
 from app.core.prices.price_budget import Budget, trusted_budget
 
@@ -44,7 +52,7 @@ def _uncaptured(deck_id: UUID, reason: str) -> DeckCost:
     """Nothing was captured: every figure is incomplete for the same reason, with no total and no coverage."""
     figures = DeckCostFigures(status='incomplete', reason=reason)
     return DeckCost(deck_id=deck_id, status='incomplete', reason=reason, deck_list_cost=figures,
-                    cost_to_complete=figures)
+                    cost_to_complete=figures, cheaper_versions=CheaperVersions(status='incomplete', reason=reason))
 
 
 def private_deck_cost(deck_id: UUID, user_id: str, budget: Budget, releases: list) -> DeckCost:
@@ -63,9 +71,13 @@ def private_deck_cost(deck_id: UUID, user_id: str, budget: Budget, releases: lis
     held = captured.holdings
     listed = {line.edition_id: line.quantity for line in captured.lines}
     missing = {line.edition_id: line.need for line in captured.lines if line.need > 0}
-    editions = list(dict.fromkeys([*held, *listed]))
-    # One read, one admission and at most one wait for every Edition the Deck holds or lists; none for an empty Deck.
+    playable = read_playable(listed, budget)
+    versions = [version for found in playable.versions.values() for version in found]
+    editions = list(dict.fromkeys([*held, *listed, *versions]))
+    # One read, one admission and at most one wait for every Edition the Deck holds or lists and their playable
+    # versions; none for an empty Deck.
     views = prices.private_edition_quotes(editions, budget, releases) if editions else {}
+    cheapest = {edition: cheapest_version(found, views) for edition, found in playable.versions.items()}
 
     def figures(quantities: dict) -> dict:
         return summarize(quantities, {key: views[key] for key in quantities})
@@ -74,7 +86,10 @@ def private_deck_cost(deck_id: UUID, user_id: str, budget: Budget, releases: lis
                     deck_list_revision=captured.deck_list_revision, want_list_counting=captured.want_list_counting,
                     settings_revision=captured.settings_revision, **figures(held),
                     deck_list_cost=DeckCostFigures(**figures(listed)),
-                    cost_to_complete=DeckCostFigures(**figures(missing)))
+                    cost_to_complete=DeckCostFigures(**figures(missing)),
+                    cheaper_versions=cheaper_versions(missing, views, playable, listed),
+                    cheapest_versions=[CheapestVersion(edition_id=edition, cheapest_edition_id=found)
+                                       for edition, found in cheapest.items() if found is not None])
 
 
 @router.get('/{deck_id}/cost', response_model=DeckCost)

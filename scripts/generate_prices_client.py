@@ -2,7 +2,8 @@
 import client_generator as gen
 
 TARGET = "web/src/prices_generated.ts"
-NAMES = ("PriceRow", "PricesResponse", "DeckCostFigures", "DeckCost", "PublishedEditionPrice", "PublishedDeckCost")
+NAMES = ("PriceRow", "PricesResponse", "DeckCostFigures", "CheaperEdition", "CheaperLine", "CheaperSaving", "CheaperVersions",
+         "CheapestVersion", "DeckCost", "PublishedEditionPrice", "PublishedDeckCost")
 # The route always serializes every field, so every field is present even where the model has a default.
 STYLE = gen.TypeStyle(optional_marks=False)
 

@@ -226,6 +226,17 @@ The answer names `want_list_counting`, `settings_revision`, `owner_revision` and
 
 The Decks index reads no Want List: each Deck card shows its own cost read (`cost_to_complete`), and the Deck page's "Want List" button opens the Want List scoped to that Deck.
 
+## Cheaper versions (#794)
+
+A Card Edition's playable versions are what the copy sheet's swap list offers (`reprints_of`): the active Editions of its Printing and of its effective Reprint Group, or of every Basic Energy of its type (`import_owned.groups`). Format legality follows the Reprint Group and copy limits count by Card Identity, so switching to one changes neither the Deck's format result nor its copy-limit result.
+
+Deck cost and Want List cost each make one more read before their price read: `cheaper_versions.read_playable`, one catalog transaction under the same budget, for every listed line (Deck cost) or every Edition still needed (Want List cost). The one price read then covers those Editions and all their playable versions. A catalog read that fails or runs late makes only the cheaper-versions figures `incomplete`.
+
+- The cheapest version of a line is `core.decks.printing.choose_edition` over the line's own Edition first, then its Printing's other active Editions and the Reprint Group's, in catalog order: the cheapest stored quote, the earliest winning a tie, across every finish. An unpriced Edition is never chosen and never $0.
+- A line switches only when its own Edition has a price and a version costs strictly less. Only its still-needed copies switch (the `cost_to_complete` copies, under the counting setting); owned copies stay on the named Edition, so a partly owned line splits into both.
+- `CheaperVersions`: `status` (`priced` or `incomplete`), `reason`, `total_copies` and `priced_copies` (the still-needed copies and those whose own Edition is priced, as `cost_to_complete` counts them; fewer priced than total marks the saving partial), the exact `amount` and `display_amount` of the saving (`"0"` and `$0.00` when nothing is cheaper), and `lines`. Each line names the `named` and `cheaper` Editions (display data, `price_each`, and `listed`, the copies the Deck List names each for now), the `copies` that switch and their exact `saving`. The client writes a switch as Deck List totals: the named line less the copies, the cheaper line plus them.
+- Deck cost carries `cheaper_versions` and `cheapest_versions`, each Deck List line's cheapest priced version (possibly its own), for the copy sheet's swap list. Want List cost carries `cheaper_versions` on each section and `cheaper_total` (`CheaperSaving`, no lines) for the combined total, whose rows' needs are the sum or the largest need as the counting setting says.
+
 ## Trade value (trading #277)
 
 `POST /api/trades/value` (`app.games.pokemon.trading.trade_value`) estimates each side of a Trade Proposal while it is built in the proposal builder, and of a received proposal still waiting for an answer. The body is `{lines: [{side: 'you_give'|'you_get', edition_id, quantity}]}`, read as a declared request model with extra fields refused (so cash can never be sent to it). It is budgeted like Deck cost (same gateway signing, same three seconds from receipt), and the caller check and `trusted_budget` answer 401 before the body is validated or any price is read. The gateway's 16 KiB budgeted-body limit bounds the size.

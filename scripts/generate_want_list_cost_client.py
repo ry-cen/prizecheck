@@ -31,7 +31,7 @@ def render(openapi):
                    "failure": gen.failure_block("WantListCostError", "WANT_LIST_REQUEST_FAILED")}
     return gen.assemble([gen.header("generate_want_list_cost_client"),
                          # Types other generated clients own, referenced here by name.
-                         "import type { DeckCostFigures } from './prices_generated';",
+                         "import type { CheaperSaving, CheaperVersions, DeckCostFigures } from './prices_generated';",
                          "import type { MassEntryLineView } from './mass_entry_generated';",
                          *gen.SINGLE.aliases(schemas, NAMES), body])
 

@@ -1,10 +1,10 @@
 // Generated from FastAPI OpenAPI by scripts/generate_want_list_cost_client.py. Do not edit.
-import type { DeckCostFigures } from './prices_generated';
+import type { CheaperSaving, CheaperVersions, DeckCostFigures } from './prices_generated';
 import type { MassEntryLineView } from './mass_entry_generated';
 export type WantListLineCost = { edition_id: string; need: string; price_each: string | null; cost: DeckCostFigures };
-export type WantListSectionCost = { deck_id: string; deck_list_revision: number; cost: DeckCostFigures; lines: WantListLineCost[] };
+export type WantListSectionCost = { deck_id: string; deck_list_revision: number; cost: DeckCostFigures; lines: WantListLineCost[]; cheaper_versions: CheaperVersions };
 export type WantListRowCost = { edition_id: string; need: string; cost: DeckCostFigures };
-export type WantListCost = { deck_id: string | null; want_list_counting: 'all_at_once' | 'one_at_a_time' | null; settings_revision: number | null; owner_revision: number | null; deck_lists_digest: string | null; total: DeckCostFigures; sections: WantListSectionCost[]; combined: WantListRowCost[] };
+export type WantListCost = { deck_id: string | null; want_list_counting: 'all_at_once' | 'one_at_a_time' | null; settings_revision: number | null; owner_revision: number | null; deck_lists_digest: string | null; total: DeckCostFigures; sections: WantListSectionCost[]; combined: WantListRowCost[]; cheaper_total: CheaperSaving };
 export type WantListMassEntryView = { status: 'link' | 'text' | 'empty'; url: string | null; fallback_reason: 'missing_mapping' | 'encoded_length' | 'quantity_unsupported' | null; text: string | null; inline: boolean; byte_length: number; lines: MassEntryLineView[]; line_count: number; less_specific_count: number; total_copies: string; deck_id: string | null; want_list_counting: 'all_at_once' | 'one_at_a_time'; settings_revision: number; owner_revision: number; deck_lists_digest: string };
 
 export class WantListCostError extends Error {

@@ -3163,6 +3163,270 @@
     "title": "ChangeReturnBy",
     "type": "object"
    },
+   "CheaperEdition": {
+    "description": "One side of a cheaper-versions switch: a Card Edition, its display data and its price each.",
+    "properties": {
+     "collector_number": {
+      "title": "Collector Number",
+      "type": "string"
+     },
+     "descriptor": {
+      "additionalProperties": true,
+      "title": "Descriptor",
+      "type": "object"
+     },
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "listed": {
+      "title": "Listed",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "price_each": {
+      "title": "Price Each",
+      "type": "string"
+     },
+     "set_name": {
+      "title": "Set Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "name",
+     "set_name",
+     "collector_number",
+     "descriptor",
+     "price_each",
+     "listed"
+    ],
+    "title": "CheaperEdition",
+    "type": "object"
+   },
+   "CheaperLine": {
+    "description": "One Deck List line's still-needed copies at the cheapest priced playable Edition. The copies the collector owns\nstay on ``named``, so a partly owned line splits into both Editions.",
+    "properties": {
+     "cheaper": {
+      "$ref": "#/components/schemas/CheaperEdition"
+     },
+     "copies": {
+      "title": "Copies",
+      "type": "string"
+     },
+     "display_saving": {
+      "title": "Display Saving",
+      "type": "string"
+     },
+     "named": {
+      "$ref": "#/components/schemas/CheaperEdition"
+     },
+     "saving": {
+      "title": "Saving",
+      "type": "string"
+     }
+    },
+    "required": [
+     "named",
+     "cheaper",
+     "copies",
+     "saving",
+     "display_saving"
+    ],
+    "title": "CheaperLine",
+    "type": "object"
+   },
+   "CheaperSaving": {
+    "description": "What switching every still-needed copy to the cheapest priced playable Edition saves, with the Pricing Coverage\nof those copies. ``incomplete`` carries no figures: a price or catalog row could not be read in time.",
+    "properties": {
+     "amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "display_amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Display Amount"
+     },
+     "priced_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Priced Copies"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "enum": [
+         "deadline",
+         "store_unavailable",
+         "validation_unavailable",
+         "inventory_unavailable"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "status": {
+      "enum": [
+       "priced",
+       "incomplete"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "total_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Copies"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "title": "CheaperSaving",
+    "type": "object"
+   },
+   "CheaperVersions": {
+    "properties": {
+     "amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "display_amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Display Amount"
+     },
+     "lines": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/CheaperLine"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "priced_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Priced Copies"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "enum": [
+         "deadline",
+         "store_unavailable",
+         "validation_unavailable",
+         "inventory_unavailable"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "status": {
+      "enum": [
+       "priced",
+       "incomplete"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "total_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Copies"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "title": "CheaperVersions",
+    "type": "object"
+   },
+   "CheapestVersion": {
+    "description": "A Deck List line's cheapest priced playable Edition, which may be its own.",
+    "properties": {
+     "cheapest_edition_id": {
+      "format": "uuid",
+      "title": "Cheapest Edition Id",
+      "type": "string"
+     },
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "cheapest_edition_id"
+    ],
+    "title": "CheapestVersion",
+    "type": "object"
+   },
    "ChosenPlace": {
     "properties": {
      "copies": {
@@ -5133,6 +5397,17 @@
       ],
       "title": "Amount"
      },
+     "cheaper_versions": {
+      "$ref": "#/components/schemas/CheaperVersions"
+     },
+     "cheapest_versions": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/CheapestVersion"
+      },
+      "title": "Cheapest Versions",
+      "type": "array"
+     },
      "cost_to_complete": {
       "$ref": "#/components/schemas/DeckCostFigures"
      },
@@ -5296,7 +5571,8 @@
      "deck_id",
      "status",
      "deck_list_cost",
-     "cost_to_complete"
+     "cost_to_complete",
+     "cheaper_versions"
     ],
     "title": "DeckCost",
     "type": "object"
@@ -19957,6 +20233,9 @@
    },
    "WantListCost": {
     "properties": {
+     "cheaper_total": {
+      "$ref": "#/components/schemas/CheaperSaving"
+     },
      "combined": {
       "items": {
        "$ref": "#/components/schemas/WantListRowCost"
@@ -20043,7 +20322,8 @@
      "deck_lists_digest",
      "total",
      "sections",
-     "combined"
+     "combined",
+     "cheaper_total"
     ],
     "title": "WantListCost",
     "type": "object"
@@ -20429,6 +20709,9 @@
    },
    "WantListSectionCost": {
     "properties": {
+     "cheaper_versions": {
+      "$ref": "#/components/schemas/CheaperVersions"
+     },
      "cost": {
       "$ref": "#/components/schemas/DeckCostFigures"
      },
@@ -20453,7 +20736,8 @@
      "deck_id",
      "deck_list_revision",
      "cost",
-     "lines"
+     "lines",
+     "cheaper_versions"
     ],
     "title": "WantListSectionCost",
     "type": "object"

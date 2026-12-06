@@ -7,13 +7,19 @@ return, so their figures and labels match. The route modules (Pokemon) own the p
 Arithmetic is exact: quantities are Python integers (base-10 strings on the wire) and quote amounts are integer
 micro-dollars, so neither a bigint quantity nor a long sum can lose a digit. The only rounding is the final display.
 
+``cheaper_versions`` folds the same views into what switching the still-needed copies to the cheapest priced playable
+Edition would save (#794), with the same coverage rules: an unpriced Edition is never $0 and never chosen.
+
 Contract: docs/prices.md ("Deck cost").
 """
+from dataclasses import dataclass, field
 from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.core.decks.printing import choose_edition
+from app.core.prices.quote_contract import parse_amount
 from app.settings import WantListCounting
 
 CostStatus = Literal['priced', 'empty', 'no_quotes', 'incomplete']
@@ -34,6 +40,48 @@ class DeckCostFigures(BaseModel):
     amount: str | None = None
     display_amount: str | None = None
     currency: Literal['USD'] = 'USD'
+
+
+class CheaperEdition(BaseModel):
+    """One side of a cheaper-versions switch: a Card Edition, its display data and its price each."""
+    edition_id: UUID
+    name: str
+    set_name: str
+    collector_number: str
+    descriptor: dict
+    price_each: str           # The display price of one copy ("$0.25", "<$0.01").
+    listed: str               # The copies the Deck's Deck List names it for now; "0" when no line names it.
+
+
+class CheaperLine(BaseModel):
+    """One Deck List line's still-needed copies at the cheapest priced playable Edition. The copies the collector owns
+    stay on ``named``, so a partly owned line splits into both Editions."""
+    named: CheaperEdition
+    cheaper: CheaperEdition
+    copies: str               # The still-needed copies that switch.
+    saving: str               # Exact: copies times the difference in price each.
+    display_saving: str
+
+
+class CheaperSaving(BaseModel):
+    """What switching every still-needed copy to the cheapest priced playable Edition saves, with the Pricing Coverage
+    of those copies. ``incomplete`` carries no figures: a price or catalog row could not be read in time."""
+    status: Literal['priced', 'incomplete']
+    reason: IncompleteReason | None = None
+    total_copies: str | None = None     # The still-needed copies.
+    priced_copies: str | None = None    # Those whose named Edition has a price; fewer than total marks the saving partial.
+    amount: str | None = None           # Exact saving; "0" when no line has a cheaper version.
+    display_amount: str | None = None
+
+
+class CheaperVersions(CheaperSaving):
+    lines: list[CheaperLine] = []
+
+
+class CheapestVersion(BaseModel):
+    """A Deck List line's cheapest priced playable Edition, which may be its own."""
+    edition_id: UUID
+    cheapest_edition_id: UUID
 
 
 class DeckCost(BaseModel):
@@ -58,6 +106,9 @@ class DeckCost(BaseModel):
     # read at (the setting moves neither revision above); None when nothing was captured.
     want_list_counting: WantListCounting | None = None
     settings_revision: int | None = None
+    # #794: what the cheapest playable versions save on ``cost_to_complete``'s copies, and each line's cheapest version.
+    cheaper_versions: CheaperVersions
+    cheapest_versions: list[CheapestVersion] = []
 
 
 def _micros(amount: str) -> int:
@@ -109,3 +160,49 @@ def summarize(quantities: dict, views: dict) -> dict:
     if priced == 0:
         return {'status': 'no_quotes', **base, **counts}
     return {'status': 'priced', 'amount': _exact(micros), 'display_amount': _display(micros), **base, **counts}
+
+
+@dataclass(frozen=True)
+class Playable:
+    """The playable versions of some Card Editions, read for one price access. ``versions`` maps each to itself first,
+    then the active Editions of its Printing and its Reprint Group in catalog order; ``display`` has every one of
+    them. ``failed`` says why they could not be read, and then nothing else is set."""
+    versions: dict[UUID, tuple[UUID, ...]] = field(default_factory=dict)
+    display: dict[UUID, dict] = field(default_factory=dict)
+    failed: IncompleteReason | None = None
+
+
+def cheapest_version(versions: tuple[UUID, ...], views: dict) -> UUID | None:
+    """The cheapest priced Edition of ``versions``, the earliest winning a tie, so the named Edition keeps one; None
+    when none has a price."""
+    edition, chosen_by = choose_edition(list(versions), views, parse_amount=parse_amount)
+    return edition if chosen_by == 'cheapest_price' else None
+
+
+def cheaper_versions(needs: dict, views: dict, playable: Playable, listed: dict | None = None) -> CheaperVersions:
+    """The saving and the switches for ``{Edition id: still-needed copies}``, priced by ``views`` (which hold every
+    playable version). A line switches only when its named Edition has a price and a playable version costs less; its
+    saving is exact. Coverage is ``summarize``'s over the needed copies. ``listed`` is the Deck List's copies by
+    Edition, for the totals a switch writes."""
+    covered = summarize(needs, {key: views[key] for key in needs})
+    if playable.failed or covered['status'] == 'incomplete':
+        return CheaperVersions(status='incomplete', reason=playable.failed or covered['reason'])
+    listed = listed or {}
+
+    def side(edition: UUID) -> CheaperEdition:
+        shown = playable.display[edition]
+        return CheaperEdition(edition_id=edition, name=shown['name'], set_name=shown['set_name'],
+                              collector_number=shown['collector_number'], descriptor=shown['descriptor'],
+                              price_each=views[edition].display_amount, listed=str(listed.get(edition, 0)))
+
+    lines, saved = [], 0
+    for edition, copies in needs.items():
+        cheaper = cheapest_version(playable.versions.get(edition, (edition,)), views)
+        if cheaper in (None, edition) or views[edition].status != 'quote':
+            continue
+        saving = (_micros(views[edition].amount) - _micros(views[cheaper].amount)) * copies
+        saved += saving
+        lines.append(CheaperLine(named=side(edition), cheaper=side(cheaper), copies=str(copies),
+                                 saving=_exact(saving), display_saving=_display(saving)))
+    return CheaperVersions(status='priced', total_copies=covered['total_copies'], priced_copies=covered['priced_copies'],
+                           amount=_exact(saved), display_amount=_display(saved), lines=lines)
