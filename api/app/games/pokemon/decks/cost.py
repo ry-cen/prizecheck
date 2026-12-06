@@ -24,9 +24,10 @@ The fold (`summarize`, in `app.core.prices.cost`) is shared with the Want List, 
 
 Cheaper versions (#794), only with ``cheaper=true`` (the deck builder asks; the Decks index, the Deck heading and the
 Collection banner do not): between the capture and the price read, one catalog read finds the playable versions of every
-line with a copy still needed (``cheaper_versions.read_playable``, on its own share of the budget), and the one price
-read covers them too. ``cheaper_versions`` is what switching ``cost_to_complete``'s copies to the cheapest priced version
-saves; ``cheapest_versions`` names each of those lines' cheapest priced version, for the copy sheet's swap list.
+Deck List line (``cheaper_versions.read_playable``, on its own share of the budget), and the one price read covers them
+too. ``cheaper_versions`` is what switching ``cost_to_complete``'s copies to the cheapest priced version saves, so a line
+owned in full saves nothing; ``cheapest_versions`` names every line's cheapest priced version, owned or not, for the copy
+sheet's swap list.
 
 Contract: docs/prices.md ("Deck cost").
 """
@@ -74,11 +75,11 @@ def private_deck_cost(deck_id: UUID, user_id: str, budget: Budget, releases: lis
     held = captured.holdings
     listed = {line.edition_id: line.quantity for line in captured.lines}
     missing = {line.edition_id: line.need for line in captured.lines if line.need > 0}
-    playable = read_playable(missing, budget) if cheaper else Playable()
+    playable = read_playable(listed, budget) if cheaper else Playable()
     versions = [version for found in playable.versions.values() for version in found]
     editions = list(dict.fromkeys([*held, *listed, *versions]))
-    # One read, one admission and at most one wait for every Edition the Deck holds or lists and the playable versions
-    # of those still needed; none for an empty Deck.
+    # One read, one admission and at most one wait for every Edition the Deck holds or lists and their playable
+    # versions; none for an empty Deck.
     views = prices.private_edition_quotes(editions, budget, releases) if editions else {}
     cheapest = {edition: cheapest_version(found, views) for edition, found in playable.versions.items()}
 

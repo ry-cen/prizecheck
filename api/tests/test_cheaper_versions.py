@@ -388,12 +388,14 @@ def test_owned_copies_never_count_or_switch_and_a_partly_owned_line_splits(store
     assert after["cheaper_versions"]["lines"] == []
     assert after["cost_to_complete"]["amount"] == "0.5"
 
-    # A line the collector owns in full needs nothing, so it has nothing to switch and its versions are not read.
+    # A line the collector owns in full needs nothing, so it has nothing to switch, but the copy sheet's swap list
+    # still marks its cheapest version.
     set_lines(owner, deck_id, {named: 1, cheap: 0})
     owned = deck_cost(owner, deck_id)
     assert saving(owned["cheaper_versions"]) == ("priced", "0", "$0.00", "0", "0")
     assert owned["cheaper_versions"]["lines"] == []
-    assert owned["cheapest_versions"] == []
+    assert [(item["edition_id"], item["cheapest_edition_id"]) for item in owned["cheapest_versions"]] == [
+        (named, cheap)]
 
 
 def test_a_switch_merges_into_a_line_that_already_names_the_cheaper_version(store):
