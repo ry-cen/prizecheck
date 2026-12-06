@@ -1,6 +1,13 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { DeckCostFigures } from "../prices_generated";
-import type { WantList } from "../want_list_generated";
+import type { WantList, WantListSection } from "../want_list_generated";
+import { CheaperVersionsOffer } from "./CheaperVersions";
+import {
+  savingText,
+  switchChanges,
+  switchedMessage,
+} from "./cheaperVersionsModel";
+import type { WantListSwap } from "./useWantListSwap";
 import {
   getWantListCost,
   type WantListCost,
@@ -36,7 +43,9 @@ function answers(cost: WantListCost, list: WantList): boolean {
  */
 export function useWantListCost(
   list: WantList | null,
-  onChanged: () => void
+  onChanged: () => void,
+  /** Also read what cheaper versions save (#794): only the Want List page shows it. */
+  cheaper = false
 ): CostLoad {
   const [state, setState] = useState<{ list: WantList; load: CostLoad }>();
   // The Deck scope a re-read was asked for; a re-read for another scope is not this one's.
@@ -51,7 +60,7 @@ export function useWantListCost(
     const settle = (load: CostLoad) => {
       if (live) setState({ list, load });
     };
-    getWantListCost(list.deck_id, controller.signal)
+    getWantListCost(list.deck_id, controller.signal, cheaper)
       .then((cost) => {
         // Nothing was captured (an exhausted budget or a failed capture): the total says so, with no figures.
         if (cost.owner_revision === null || answers(cost, list)) {
@@ -127,6 +136,52 @@ export function SectionCost({ deckId }: { deckId: string }) {
     <span className="text-meta tabular-nums text-text-muted">
       {costText(figure)}
     </span>
+  );
+}
+
+/**
+ * A Deck's "Save $X with cheaper versions" and its Use cheaper versions action (#794): the switches go to the
+ * section's Deck in one batch, with Undo in a toast, as Swap does.
+ */
+export function SectionCheaper({
+  section,
+  swap,
+  named = false,
+}: {
+  section: WantListSection;
+  swap: WantListSwap;
+  /** Name the Deck on the button, where several Decks' sections share the page. */
+  named?: boolean;
+}) {
+  const cost = useReady();
+  const cheaper = cost?.sections.find(
+    (entry) => entry.deck_id === section.deck_id
+  )?.cheaper_versions;
+  return (
+    <CheaperVersionsOffer
+      cheaper={cheaper}
+      coverage="unpriced"
+      deckName={named ? section.name : undefined}
+      busy={swap.busy}
+      onApply={(lines) =>
+        swap.apply(
+          section,
+          switchChanges(lines),
+          switchedMessage(lines, section.name)
+        )
+      }
+    />
+  );
+}
+
+/** The combined total's "Save $X with cheaper versions" (#794); each Deck's section offers its own switches. */
+export function TotalCheaper() {
+  const text = savingText(useReady()?.cheaper_total, "unpriced");
+  if (!text) return null;
+  return (
+    <p className="m-0 text-meta tabular-nums text-text-muted wrap-anywhere">
+      {text}
+    </p>
   );
 }
 

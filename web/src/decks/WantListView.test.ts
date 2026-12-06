@@ -62,6 +62,8 @@ vi.mock("./WantListCost", async () => {
     LineCost: () => null,
     RowCost: () => null,
     SectionCost: () => null,
+    SectionCheaper: () => null,
+    TotalCheaper: () => null,
   };
 });
 
@@ -115,7 +117,7 @@ const list: WantList = {
   combined: [{ ...line, decks: [{ deck_id: deck, need: "3" }] }],
   to_get: "3",
 };
-const swap = { busy: false, swap: vi.fn() };
+const swap = { busy: false, swap: vi.fn(), apply: vi.fn() };
 const trade: TradeWantsApi = {
   state: { kind: "loading" },
   busy: false,
