@@ -5398,7 +5398,14 @@
       "title": "Amount"
      },
      "cheaper_versions": {
-      "$ref": "#/components/schemas/CheaperVersions"
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CheaperVersions"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "cheapest_versions": {
       "default": [],
@@ -5571,8 +5578,7 @@
      "deck_id",
      "status",
      "deck_list_cost",
-     "cost_to_complete",
-     "cheaper_versions"
+     "cost_to_complete"
     ],
     "title": "DeckCost",
     "type": "object"
@@ -20234,7 +20240,14 @@
    "WantListCost": {
     "properties": {
      "cheaper_total": {
-      "$ref": "#/components/schemas/CheaperSaving"
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CheaperSaving"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "combined": {
       "items": {
@@ -20710,7 +20723,14 @@
    "WantListSectionCost": {
     "properties": {
      "cheaper_versions": {
-      "$ref": "#/components/schemas/CheaperVersions"
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CheaperVersions"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "cost": {
       "$ref": "#/components/schemas/DeckCostFigures"
@@ -28436,6 +28456,16 @@
        "format": "uuid",
        "title": "Deck Id",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cheaper",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Cheaper",
+       "type": "boolean"
       }
      },
      {
@@ -43848,6 +43878,16 @@
         }
        ],
        "title": "Deck"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cheaper",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Cheaper",
+       "type": "boolean"
       }
      },
      {

@@ -2,9 +2,9 @@
 import type { CheaperSaving, CheaperVersions, DeckCostFigures } from './prices_generated';
 import type { MassEntryLineView } from './mass_entry_generated';
 export type WantListLineCost = { edition_id: string; need: string; price_each: string | null; cost: DeckCostFigures };
-export type WantListSectionCost = { deck_id: string; deck_list_revision: number; cost: DeckCostFigures; lines: WantListLineCost[]; cheaper_versions: CheaperVersions };
+export type WantListSectionCost = { deck_id: string; deck_list_revision: number; cost: DeckCostFigures; lines: WantListLineCost[]; cheaper_versions: CheaperVersions | null };
 export type WantListRowCost = { edition_id: string; need: string; cost: DeckCostFigures };
-export type WantListCost = { deck_id: string | null; want_list_counting: 'all_at_once' | 'one_at_a_time' | null; settings_revision: number | null; owner_revision: number | null; deck_lists_digest: string | null; total: DeckCostFigures; sections: WantListSectionCost[]; combined: WantListRowCost[]; cheaper_total: CheaperSaving };
+export type WantListCost = { deck_id: string | null; want_list_counting: 'all_at_once' | 'one_at_a_time' | null; settings_revision: number | null; owner_revision: number | null; deck_lists_digest: string | null; total: DeckCostFigures; sections: WantListSectionCost[]; combined: WantListRowCost[]; cheaper_total: CheaperSaving | null };
 export type WantListMassEntryView = { status: 'link' | 'text' | 'empty'; url: string | null; fallback_reason: 'missing_mapping' | 'encoded_length' | 'quantity_unsupported' | null; text: string | null; inline: boolean; byte_length: number; lines: MassEntryLineView[]; line_count: number; less_specific_count: number; total_copies: string; deck_id: string | null; want_list_counting: 'all_at_once' | 'one_at_a_time'; settings_revision: number; owner_revision: number; deck_lists_digest: string };
 
 export class WantListCostError extends Error {
@@ -21,8 +21,11 @@ async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 // The Want List's cost for the same scope as GET /api/want-list (decklist import #210): a price access under ADR 0006,
 // read separately so the page draws first. Show it only for the answer whose setting, revisions and digest it names.
-export const getWantListCost = (deckId?: string | null, signal?: AbortSignal) =>
-  read<WantListCost>(scoped('/api/pokemon/want-list/cost', deckId), signal);
+// `cheaper` also asks what cheaper versions save (#794), for the Want List page; the Deck page's panel leaves it off.
+export const getWantListCost = (deckId?: string | null, signal?: AbortSignal, cheaper = false) => {
+  const path = scoped('/api/pokemon/want-list/cost', deckId);
+  return read<WantListCost>(cheaper ? path + (deckId ? '&' : '?') + 'cheaper=true' : path, signal);
+};
 // Buy on TCGplayer: the Mass Entry export of the combined total, or of one Deck's needs.
 export const getWantListMassEntry = (deckId?: string | null, signal?: AbortSignal) =>
   read<WantListMassEntryView>(scoped('/api/pokemon/want-list/exports/tcgplayer', deckId), signal);

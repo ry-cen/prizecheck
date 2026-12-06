@@ -126,7 +126,8 @@ export function WantListView({ onOpenDeck, onNavigate }: Props) {
   // #210: the cost of the answer on the page, read once it has drawn.
   const cost = useWantListCost(
     load.kind === "ready" ? load.list : null,
-    reload
+    reload,
+    true
   );
   const swap = useWantListSwap({
     scope: scope,

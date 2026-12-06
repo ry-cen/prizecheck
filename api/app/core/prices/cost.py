@@ -106,8 +106,9 @@ class DeckCost(BaseModel):
     # read at (the setting moves neither revision above); None when nothing was captured.
     want_list_counting: WantListCounting | None = None
     settings_revision: int | None = None
-    # #794: what the cheapest playable versions save on ``cost_to_complete``'s copies, and each line's cheapest version.
-    cheaper_versions: CheaperVersions
+    # #794, only when asked for (``cheaper``): what the cheapest playable versions save on ``cost_to_complete``'s copies,
+    # and the cheapest version of each line with a copy still needed.
+    cheaper_versions: CheaperVersions | None = None
     cheapest_versions: list[CheapestVersion] = []
 
 
@@ -165,8 +166,9 @@ def summarize(quantities: dict, views: dict) -> dict:
 @dataclass(frozen=True)
 class Playable:
     """The playable versions of some Card Editions, read for one price access. ``versions`` maps each to itself first,
-    then the active Editions of its Printing and its Reprint Group in catalog order; ``display`` has every one of
-    them. ``failed`` says why they could not be read, and then nothing else is set."""
+    then the versions the game module found playable (for Pokémon, the active Editions of its Printing and its Reprint
+    Group whose Format Standing is no worse), in catalog order; ``display`` has every one of them. ``failed`` says why
+    they could not be read, and then nothing else is set."""
     versions: dict[UUID, tuple[UUID, ...]] = field(default_factory=dict)
     display: dict[UUID, dict] = field(default_factory=dict)
     failed: IncompleteReason | None = None

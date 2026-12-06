@@ -50,6 +50,15 @@ describe("savingText", () => {
     );
   });
 
+  it("marks unpriced copies the way the Want List's costs do", () => {
+    expect(savingText(saving({}), "unpriced")).toBe(
+      "Save $9.50 with cheaper versions"
+    );
+    expect(savingText(saving({ priced_copies: "2" }), "unpriced")).toBe(
+      "Save $9.50 with cheaper versions + 1 unpriced"
+    );
+  });
+
   it("says nothing when there is nothing to save or the prices couldn't be read", () => {
     expect(savingText(saving({ amount: "0", display_amount: "$0.00" }))).toBe(
       null
@@ -60,6 +69,7 @@ describe("savingText", () => {
       )
     ).toBe(null);
     expect(savingText(undefined)).toBe(null);
+    expect(savingText(null)).toBe(null);
   });
 });
 

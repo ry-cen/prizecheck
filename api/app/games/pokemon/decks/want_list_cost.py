@@ -14,8 +14,9 @@ cost's: an unpriced copy is never $0, and a row that could not be read in time m
 ``incomplete``. The answer names the setting, the revisions and the Deck Lists digest it was captured at, exactly as the
 Want List does, so the page shows a cost only for the answer it drew. Nothing is stored.
 
-Cheaper versions (#794): one catalog read finds the playable versions of every Edition still needed
-(``cheaper_versions.read_playable``) and the one price read covers them too. Each section says what switching its copies
+Cheaper versions (#794), only with ``cheaper=true`` (the Want List page asks; the Deck page's Want List panel does not):
+one catalog read finds the playable versions of every Edition still needed (``cheaper_versions.read_playable``, on its own
+share of the budget) and the one price read covers them too. Each section says what switching its copies
 saves and which switches that takes, against its Deck's Deck List; the combined total says what switching its rows
 saves.
 
@@ -30,7 +31,9 @@ from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
 from app.games.pokemon.prices import prices
-from app.core.prices.cost import CheaperSaving, CheaperVersions, DeckCostFigures, cheaper_versions, summarize
+from app.core.prices.cost import (
+    CheaperSaving, CheaperVersions, DeckCostFigures, Playable, cheaper_versions, summarize,
+)
 from app.games.pokemon.decks.cheaper_versions import read_playable
 from app.identity import verified_user
 from app.core.prices.price_budget import Budget, trusted_budget
@@ -54,7 +57,7 @@ class WantListSectionCost(BaseModel):
     deck_list_revision: int
     cost: DeckCostFigures            # Every copy the Deck still needs; ``empty`` ($0.00) when it needs nothing.
     lines: list[WantListLineCost]    # One per line that still needs copies.
-    cheaper_versions: CheaperVersions
+    cheaper_versions: CheaperVersions | None     # Only when asked for.
 
 
 class WantListRowCost(BaseModel):
@@ -74,33 +77,35 @@ class WantListCost(BaseModel):
     total: DeckCostFigures           # The combined total (the scoped Deck's needs when scoped).
     sections: list[WantListSectionCost]
     combined: list[WantListRowCost]
-    cheaper_total: CheaperSaving     # What switching the combined total's copies saves.
+    cheaper_total: CheaperSaving | None  # What switching the combined total's copies saves; only when asked for.
 
 
-def _uncaptured(scope: UUID | None, reason: str) -> WantListCost:
+def _uncaptured(scope: UUID | None, reason: str, cheaper: bool) -> WantListCost:
     """Nothing was captured: the total is incomplete with no copy count and no coverage, and nothing else is answered."""
     return WantListCost(deck_id=scope, want_list_counting=None, settings_revision=None, owner_revision=None,
                         deck_lists_digest=None, total=DeckCostFigures(status='incomplete', reason=reason), sections=[],
-                        combined=[], cheaper_total=CheaperSaving(status='incomplete', reason=reason))
+                        combined=[],
+                        cheaper_total=CheaperSaving(status='incomplete', reason=reason) if cheaper else None)
 
 
-def want_list_cost(user_id: str, scope: UUID | None, budget: Budget, releases: list) -> WantListCost:
-    """The cost of the Want List in ``scope`` inside ``budget``. Raises the capture's 404 for a scope that isn't one of
-    the owner's Decks."""
+def want_list_cost(user_id: str, scope: UUID | None, budget: Budget, releases: list,
+                   cheaper: bool = False) -> WantListCost:
+    """The cost of the Want List in ``scope`` inside ``budget``, and with ``cheaper`` what cheaper versions save. Raises
+    the capture's 404 for a scope that isn't one of the owner's Decks."""
     if budget.wait_remaining() <= 0:
-        return _uncaptured(scope, 'deadline')
+        return _uncaptured(scope, 'deadline', cheaper)
     try:
         capture = prices._bounded(lambda: capture_want_list(user_id, scope, budget.pg_timeout_ms()),
                                   budget.wait_remaining())
     except prices._Late:
-        return _uncaptured(scope, 'deadline')
+        return _uncaptured(scope, 'deadline', cheaper)
     except (psycopg.Error, OSError):
-        return _uncaptured(scope, 'inventory_unavailable')
+        return _uncaptured(scope, 'inventory_unavailable', cheaper)
     # The capture committed: no inventory lock or connection is held from here on.
     needs = {deck.id: capture.needs(deck.id) for deck in capture.shown()}
     total = combined(capture, needs)
     needed = {edition: need for edition, need, _ in total}
-    playable = read_playable(needed, budget)
+    playable = read_playable(needed, budget) if cheaper else Playable()
     versions = [version for found in playable.versions.values() for version in found]
     editions = list(dict.fromkeys([*needed, *versions]))
     # One read, one admission and at most one wait for every Edition still needed and its playable versions; none when
@@ -123,7 +128,7 @@ def want_list_cost(user_id: str, scope: UUID | None, budget: Budget, releases: l
         lines=[WantListLineCost(edition_id=line.edition_id, need=str(line.need), price_each=each(line.edition_id),
                                 cost=figure({line.edition_id: line.need})) for line in needs[deck.id]],
         cheaper_versions=cheaper_versions({line.edition_id: line.need for line in needs[deck.id]}, views, playable,
-                                          listed(deck.id)))
+                                          listed(deck.id)) if cheaper else None)
         for deck in capture.shown()]
     rows = [WantListRowCost(edition_id=edition, need=str(need), cost=figure({edition: need}))
             for edition, need, _ in total]
@@ -132,19 +137,20 @@ def want_list_cost(user_id: str, scope: UUID | None, budget: Budget, releases: l
                         deck_lists_digest=capture.deck_lists_digest, total=figure(needed), sections=sections,
                         combined=rows,
                         cheaper_total=CheaperSaving(**cheaper_versions(needed, views, playable).model_dump(
-                            exclude={'lines'})))
+                            exclude={'lines'})) if cheaper else None)
 
 
 @router.get('/cost', response_model=WantListCost)
-def want_list_cost_route(deck: UUID | None = None, user_id: str = Depends(verified_user),
+def want_list_cost_route(deck: UUID | None = None, cheaper: bool = False, user_id: str = Depends(verified_user),
                          budget: Budget = Depends(trusted_budget)):
     # A synchronous route on purpose: the HTTP record-store adapter refuses to run on an event loop. The budget signs the
     # path, not the query; ``deck`` is the caller's own scope, and a Deck that isn't theirs is 404 once the capture runs.
+    # ``cheaper`` only adds figures.
     if budget.caller != f'user:{user_id}':
         raise HTTPException(401, 'Authentication required')
     releases: list = []
     try:
-        cost = want_list_cost(user_id, deck, budget, releases)
+        cost = want_list_cost(user_id, deck, budget, releases, cheaper)
     except BaseException:
         prices._release_all(releases)
         raise

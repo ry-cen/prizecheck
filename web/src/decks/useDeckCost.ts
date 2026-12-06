@@ -31,7 +31,9 @@ export function useDeckCost(
   ownerRevision: number | null,
   onNewerRevision: () => void,
   settingsRevision: number | null = null,
-  cardsRevision: number | null = deckListRevision
+  cardsRevision: number | null = deckListRevision,
+  /** Also read what cheaper versions save (#794): only the deck builder shows it. */
+  cheaper = false
 ): DeckCostSettled {
   const [settled, setSettled] = useState<DeckCostSettled>(null);
   // The answer held and the inputs the last run asked for, so a Deck List revision change alone can keep a held cost.
@@ -65,7 +67,7 @@ export function useDeckCost(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
     let live = true;
-    getDeckCost(deckId, controller.signal)
+    getDeckCost(deckId, controller.signal, cheaper)
       .then((cost) => {
         if (!live) return;
         const owner = cost.owner_revision ?? null;

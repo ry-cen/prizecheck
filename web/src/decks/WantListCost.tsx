@@ -43,7 +43,9 @@ function answers(cost: WantListCost, list: WantList): boolean {
  */
 export function useWantListCost(
   list: WantList | null,
-  onChanged: () => void
+  onChanged: () => void,
+  /** Also read what cheaper versions save (#794): only the Want List page shows it. */
+  cheaper = false
 ): CostLoad {
   const [state, setState] = useState<{ list: WantList; load: CostLoad }>();
   // The Deck scope a re-read was asked for; a re-read for another scope is not this one's.
@@ -58,7 +60,7 @@ export function useWantListCost(
     const settle = (load: CostLoad) => {
       if (live) setState({ list, load });
     };
-    getWantListCost(list.deck_id, controller.signal)
+    getWantListCost(list.deck_id, controller.signal, cheaper)
       .then((cost) => {
         // Nothing was captured (an exhausted budget or a failed capture): the total says so, with no figures.
         if (cost.owner_revision === null || answers(cost, list)) {
@@ -158,6 +160,7 @@ export function SectionCheaper({
   return (
     <CheaperVersionsOffer
       cheaper={cheaper}
+      coverage="unpriced"
       deckName={named ? section.name : undefined}
       busy={swap.busy}
       onApply={(lines) =>
@@ -173,7 +176,7 @@ export function SectionCheaper({
 
 /** The combined total's "Save $X with cheaper versions" (#794); each Deck's section offers its own switches. */
 export function TotalCheaper() {
-  const text = savingText(useReady()?.cheaper_total);
+  const text = savingText(useReady()?.cheaper_total, "unpriced");
   if (!text) return null;
   return (
     <p className="m-0 text-meta tabular-nums text-text-muted wrap-anywhere">

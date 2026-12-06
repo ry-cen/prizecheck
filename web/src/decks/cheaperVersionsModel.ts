@@ -2,17 +2,25 @@ import type { DeckListChange } from "../decks_generated";
 import type { CheaperLine, CheaperSaving } from "../prices_generated";
 
 /**
- * "Save $9.50 with cheaper versions" for a saving the server worked out (#794), with "(5/6 priced)" when some of the
- * copies still needed have no price, as the Deck's cost line marks it. Null when there is nothing to save or the
- * prices couldn't be read.
+ * "Save $9.50 with cheaper versions" for a saving the server worked out (#794), marked when some of the copies still
+ * needed have no price the way the costs beside it mark theirs: "(5/6 priced)" on the deck builder's cost line,
+ * "+ 1 unpriced" on the Want List. Null when there is nothing to save or the prices couldn't be read.
  */
-export function savingText(saving: CheaperSaving | undefined): string | null {
+export function savingText(
+  saving: CheaperSaving | null | undefined,
+  coverage: "priced" | "unpriced" = "priced"
+): string | null {
   if (!saving || saving.status !== "priced" || saving.amount === "0")
     return null;
-  const priced = saving.priced_copies ?? "0";
-  const total = saving.total_copies ?? "0";
-  const coverage = priced === total ? "" : ` (${priced}/${total} priced)`;
-  return `Save ${saving.display_amount} with cheaper versions${coverage}`;
+  const priced = BigInt(saving.priced_copies ?? "0");
+  const total = BigInt(saving.total_copies ?? "0");
+  const marked =
+    priced === total
+      ? ""
+      : coverage === "priced"
+        ? ` (${priced}/${total} priced)`
+        : ` + ${total - priced} unpriced`;
+  return `Save ${saving.display_amount} with cheaper versions${marked}`;
 }
 
 /** Per Edition, the change in copies the chosen switches make: each named line less its copies, each cheaper line

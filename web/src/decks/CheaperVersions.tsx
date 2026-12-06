@@ -17,11 +17,14 @@ const copiesWords = (count: bigint) =>
  */
 export function CheaperVersionsOffer({
   cheaper,
+  coverage = "priced",
   deckName,
   busy = false,
   onApply,
 }: {
-  cheaper: CheaperVersions | undefined;
+  cheaper: CheaperVersions | null | undefined;
+  /** How the saving marks copies with no price, matching the costs beside it (`savingText`). */
+  coverage?: "priced" | "unpriced";
   /** Names the Deck in the button's accessible name, where several Decks' offers share a page. */
   deckName?: string;
   /** A Deck List command is on its way: the button ignores presses. */
@@ -30,7 +33,7 @@ export function CheaperVersionsOffer({
 }) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const text = savingText(cheaper);
+  const text = savingText(cheaper, coverage);
   if (!cheaper || !text || cheaper.lines.length === 0) return null;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -104,8 +107,9 @@ function CheaperVersionsDialog({
       history
     >
       <p className="m-0 text-body text-text-muted">
-        These play the same, so your Deck stays legal. Only the copies you still
-        need switch; copies you own stay as they are.
+        These play the same and are legal in every format your current versions
+        are, so switching never makes your Deck less legal. Only the copies you
+        still need switch; copies you own stay as they are.
       </p>
       <ul className="m-0 flex list-none flex-col p-0">
         {lines.map((line) => (

@@ -7,7 +7,7 @@ export type CheaperLine = { named: CheaperEdition; cheaper: CheaperEdition; copi
 export type CheaperSaving = { status: 'priced' | 'incomplete'; reason: 'deadline' | 'store_unavailable' | 'validation_unavailable' | 'inventory_unavailable' | null; total_copies: string | null; priced_copies: string | null; amount: string | null; display_amount: string | null };
 export type CheaperVersions = { status: 'priced' | 'incomplete'; reason: 'deadline' | 'store_unavailable' | 'validation_unavailable' | 'inventory_unavailable' | null; total_copies: string | null; priced_copies: string | null; amount: string | null; display_amount: string | null; lines: CheaperLine[] };
 export type CheapestVersion = { edition_id: string; cheapest_edition_id: string };
-export type DeckCost = { deck_id: string; status: 'priced' | 'empty' | 'no_quotes' | 'incomplete'; reason: 'deadline' | 'store_unavailable' | 'validation_unavailable' | 'inventory_unavailable' | null; owner_revision: number | null; total_copies: string | null; priced_copies: string | null; stale_copies: string | null; unknown_age_copies: string | null; fallback_copies: string | null; amount: string | null; display_amount: string | null; currency: 'USD'; deck_list_revision: number | null; deck_list_cost: DeckCostFigures; cost_to_complete: DeckCostFigures; want_list_counting: 'all_at_once' | 'one_at_a_time' | null; settings_revision: number | null; cheaper_versions: CheaperVersions; cheapest_versions: CheapestVersion[] };
+export type DeckCost = { deck_id: string; status: 'priced' | 'empty' | 'no_quotes' | 'incomplete'; reason: 'deadline' | 'store_unavailable' | 'validation_unavailable' | 'inventory_unavailable' | null; owner_revision: number | null; total_copies: string | null; priced_copies: string | null; stale_copies: string | null; unknown_age_copies: string | null; fallback_copies: string | null; amount: string | null; display_amount: string | null; currency: 'USD'; deck_list_revision: number | null; deck_list_cost: DeckCostFigures; cost_to_complete: DeckCostFigures; want_list_counting: 'all_at_once' | 'one_at_a_time' | null; settings_revision: number | null; cheaper_versions: CheaperVersions | null; cheapest_versions: CheapestVersion[] };
 export type PublishedEditionPrice = { edition_ref: string; amount: string | null };
 export type PublishedDeckCost = { version: number; digest: string | null; status: 'priced' | 'empty' | 'no_quotes' | 'incomplete'; reason: 'deadline' | 'store_unavailable' | 'validation_unavailable' | 'inventory_unavailable' | null; total_copies: string | null; priced_copies: string | null; amount: string | null; display_amount: string | null; currency: 'USD'; editions: PublishedEditionPrice[] };
 
@@ -25,9 +25,10 @@ export async function getEditionPrices(editionIds: string[], signal?: AbortSigna
   }
   return response.json() as Promise<PricesResponse>;
 }
-// One access prices every copy of the Deck server-side; the browser never sums rows or pages.
-export async function getDeckCost(deckId: string, signal?: AbortSignal): Promise<DeckCost> {
-  const response = await fetch(`/api/decks/${encodeURIComponent(deckId)}/cost`, { method: 'GET', credentials: 'same-origin', signal });
+// One access prices every copy of the Deck server-side; the browser never sums rows or pages. `cheaper` also asks what
+// cheaper versions of the copies still needed save (#794), for the deck builder; other pages leave it off.
+export async function getDeckCost(deckId: string, signal?: AbortSignal, cheaper = false): Promise<DeckCost> {
+  const response = await fetch(`/api/decks/${encodeURIComponent(deckId)}/cost${cheaper ? '?cheaper=true' : ''}`, { method: 'GET', credentials: 'same-origin', signal });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
     throw new PriceError(response.status, payload?.detail?.code ?? 'PRICE_REQUEST_FAILED');

@@ -4,21 +4,26 @@ PostgreSQL.
 
 The world is two Printings of one card, Furret 1 and Furret 2, each with a Normal and a Reverse Holo Edition, in one
 Reprint Group. Every assertion is on a route's answer; switches are applied through the Deck List batch route the page
-sends them to.
+sends them to. Both routes answer cheaper versions only when asked (``cheaper=true``).
 """
+import time
 from uuid import uuid4
 
 import psycopg
 import pytest
 
 from app.main import connect  # noqa: F401
+from app.core.prices.cost import Playable
+from app.games.pokemon.decks import cheaper_versions
+from app.games.pokemon.formats import format_standing
+from app.games.pokemon.formats.format_evaluator import FORMATS
 from app.games.pokemon.prices import prices
 from app.games.pokemon.prices.catalog_targets import MATCHING
 from test_catalog import reset_catalog
 from test_catalog_reconciliation import run
 from test_catalog_metadata import Records
 from test_catalog_targets import activate, card, isolated_rules  # noqa: F401  (an autouse fixture)
-from test_deck_cost import body_of, cost, store  # noqa: F401  (a fixture)
+from test_deck_cost import body_of, path_of, store  # noqa: F401  (a fixture)
 from test_deck_counting import counting, deck, detail, hold, new_owner
 from test_holdings import call
 from test_prices import headers_for, client, seed
@@ -27,14 +32,17 @@ from test_scanner_cards import put_in_group
 WANT_LIST_COST = "/api/want-list/cost"
 
 
-def furrets(grouped=True):
+def furrets(grouped=True, records=None):
     """Furret 1 and Furret 2, each with a Normal and a Reverse Holo Edition: ``{(number, finish): row}``. ``grouped``
-    puts both Printings in one Reprint Group; otherwise each is a group of its own."""
+    puts both Printings in one Reprint Group; otherwise each is a group of its own. ``records`` changes a number's
+    TCGdex record (its set, its regulation mark). The stored Format Standings are made current, as a catalog import and
+    a Reprint Group decision leave them."""
     reset_catalog()
     with connect() as conn:
         conn.execute("DELETE FROM tcgplayer_price")
     activate(MATCHING, 1)
-    run(Records(card(1), card(2)))
+    records = records or {}
+    run(Records(card(1, **records.get(1, {})), card(2, **records.get(2, {}))))
     with connect() as conn:
         rows = conn.execute("""SELECT e.id,e.printing_id,m.mapping_revision,m.product_id,m.quote_variant,p.source_id
           FROM catalog_edition e JOIN catalog_edition_metadata m ON m.edition_id=e.id
@@ -47,6 +55,7 @@ def furrets(grouped=True):
     else:
         for printing in printings:
             put_in_group(uuid4(), printing)
+    format_standing.ensure_current()
     return found
 
 
@@ -103,10 +112,31 @@ def summary(line):
             line["display_saving"])
 
 
-def want_list_cost(owner, scope=None):
-    response = client.get(WANT_LIST_COST + (f"?deck={scope}" if scope else ""),
+def deck_cost(owner, deck_id, cheaper=True, **options):
+    """Deck cost as the deck builder asks for it, with cheaper versions."""
+    path = path_of(deck_id)
+    response = client.get(path + ("?cheaper=true" if cheaper else ""),
+                          headers=headers_for(b"", method="GET", path=path, user=owner, **options))
+    return body_of(response)
+
+
+def want_list_cost(owner, scope=None, cheaper=True):
+    query = "&".join([*([f"deck={scope}"] if scope else []), *(["cheaper=true"] if cheaper else [])])
+    response = client.get(WANT_LIST_COST + (f"?{query}" if query else ""),
                           headers=headers_for(b"", method="GET", path=WANT_LIST_COST, user=owner))
     return body_of(response)
+
+
+def format_results(owner, deck_id):
+    """The Deck's result in every Format today: its status and each issue's code, reason and effect."""
+    results = []
+    for name in FORMATS:
+        response = call("GET", f"/api/decks/{deck_id}/format-checks?format={name}", owner)
+        assert response.status_code == 200, response.text
+        [result] = response.json()["results"]
+        results.append((name, result["status"],
+                        sorted((issue["code"], issue["reason"], issue["effect"]) for issue in result["issues"])))
+    return results
 
 
 def a_deck(owner, lines, name="Furret Deck", created=0):
@@ -127,7 +157,7 @@ def test_the_cheapest_priced_version_in_the_reprint_group_across_finishes_is_cho
     owner, _ = new_owner()
     deck_id = a_deck(owner, {edition[(1, "reverse-holofoil")]: 3})
     before = detail(owner, deck_id)
-    result = body_of(cost(deck_id, user=owner))
+    result = deck_cost(owner, deck_id)
     cheaper = result["cheaper_versions"]
     # Furret 2 Normal is in Furret 1's Reprint Group, in another finish, and the cheapest: 3 x ($5 - $0.10).
     assert saving(cheaper) == ("priced", "14.7", "$14.70", "3", "3")
@@ -148,7 +178,7 @@ def test_the_cheapest_priced_version_in_the_reprint_group_across_finishes_is_cho
     assert [(item["identity_id"], item["quantity"], item["status"]) for item in after["deck_list_checks"]["identities"]] \
         == [(item["identity_id"], item["quantity"], item["status"]) for item in before["deck_list_checks"]["identities"]]
     assert after["deck_list_checks"]["total"] == before["deck_list_checks"]["total"]
-    switched = body_of(cost(deck_id, user=owner))
+    switched = deck_cost(owner, deck_id)
     assert saving(switched["cheaper_versions"]) == ("priced", "0", "$0.00", "3", "3")
     assert switched["cheaper_versions"]["lines"] == []
     assert switched["cost_to_complete"]["amount"] == "0.3"
@@ -160,7 +190,7 @@ def test_only_the_reprint_group_is_playable(store):
     edition = ids(editions)
     owner, _ = new_owner()
     deck_id = a_deck(owner, {edition[(1, "reverse-holofoil")]: 2})
-    [line] = body_of(cost(deck_id, user=owner))["cheaper_versions"]["lines"]
+    [line] = deck_cost(owner, deck_id)["cheaper_versions"]["lines"]
     # Furret 2 is cheaper, but in another Reprint Group: the cheapest playable version is Furret 1 Normal.
     assert summary(line) == (edition[(1, "reverse-holofoil")], edition[(1, "normal")], "2", "9.5", "$9.50")
 
@@ -171,11 +201,111 @@ def test_a_named_edition_that_is_already_the_cheapest_keeps_a_tie(store):
     edition = ids(editions)
     owner, _ = new_owner()
     deck_id = a_deck(owner, {edition[(1, "reverse-holofoil")]: 2})
-    result = body_of(cost(deck_id, user=owner))
+    result = deck_cost(owner, deck_id)
     assert saving(result["cheaper_versions"]) == ("priced", "0", "$0.00", "2", "2")
     assert result["cheaper_versions"]["lines"] == []
     assert [(item["edition_id"], item["cheapest_edition_id"]) for item in result["cheapest_versions"]] == [
         (edition[(1, "reverse-holofoil")], edition[(1, "reverse-holofoil")])]
+
+
+# ------------------------------------------------------------------ Format Standing
+
+# Furret 1 is in Scarlet & Violet with regulation mark H, legal in Standard. Its Reprint Group partner is in Darkness
+# Ablaze, out of Standard; another in Paldea Evolved with mark H stands as Furret 1 does in every Format.
+SCARLET_VIOLET_H = {"set": {"id": "sv01", "name": "Scarlet & Violet"}, "regulationMark": "H"}
+DARKNESS_ABLAZE_D = {"set": {"id": "swsh3", "name": "Darkness Ablaze"}, "regulationMark": "D"}
+PALDEA_EVOLVED_H = {"set": {"id": "sv02", "name": "Paldea Evolved"}, "regulationMark": "H"}
+
+
+def test_a_cheaper_reprint_out_of_a_format_the_named_edition_is_in_is_never_offered(store):
+    editions = furrets(records={1: SCARLET_VIOLET_H, 2: DARKNESS_ABLAZE_D})
+    priced(store, editions, {(1, "reverse-holofoil"): "5", (1, "normal"): "3", (2, "normal"): "0.1"})
+    edition = ids(editions)
+    owner, _ = new_owner()
+    deck_id = a_deck(owner, {edition[(1, "reverse-holofoil")]: 3})
+    before = format_results(owner, deck_id)
+    result = deck_cost(owner, deck_id)
+    # A Pokémon printing keeps its own standing: the Darkness Ablaze Furret is not Standard legal, so the cheapest
+    # playable version is Furret 1's own Normal, 3 x ($5 - $3).
+    [line] = result["cheaper_versions"]["lines"]
+    assert summary(line) == (edition[(1, "reverse-holofoil")], edition[(1, "normal")], "3", "6", "$6.00")
+    assert [(item["edition_id"], item["cheapest_edition_id"]) for item in result["cheapest_versions"]] == [
+        (edition[(1, "reverse-holofoil")], edition[(1, "normal")])]
+    assert edition[(2, "normal")] not in str(want_list_cost(owner))
+
+    set_lines(owner, deck_id, switches(result["cheaper_versions"]))
+    assert deck_list(owner, deck_id) == {edition[(1, "normal")]: 3}
+    assert format_results(owner, deck_id) == before
+
+
+def test_a_cheaper_reprint_that_stands_as_well_in_every_format_is_offered(store):
+    editions = furrets(records={1: SCARLET_VIOLET_H, 2: PALDEA_EVOLVED_H})
+    priced(store, editions, {(1, "reverse-holofoil"): "5", (1, "normal"): "3", (2, "normal"): "0.1"})
+    edition = ids(editions)
+    owner, _ = new_owner()
+    deck_id = a_deck(owner, {edition[(1, "reverse-holofoil")]: 3})
+    before = format_results(owner, deck_id)
+    cheaper = deck_cost(owner, deck_id)["cheaper_versions"]
+    [line] = cheaper["lines"]
+    assert summary(line) == (edition[(1, "reverse-holofoil")], edition[(2, "normal")], "3", "14.7", "$14.70")
+
+    set_lines(owner, deck_id, switches(cheaper))
+    assert deck_list(owner, deck_id) == {edition[(2, "normal")]: 3}
+    assert format_results(owner, deck_id) == before
+
+
+def test_while_the_stored_standings_are_stale_only_the_named_printing_is_offered(store):
+    editions = furrets(records={1: SCARLET_VIOLET_H, 2: PALDEA_EVOLVED_H})
+    priced(store, editions, {(1, "reverse-holofoil"): "5", (1, "normal"): "3", (2, "normal"): "0.1"})
+    edition = ids(editions)
+    owner, _ = new_owner()
+    deck_id = a_deck(owner, {edition[(1, "reverse-holofoil")]: 3})
+    with connect() as conn:
+        conn.execute("UPDATE catalog_attribute_state SET revision=revision+1 WHERE singleton")
+    [line] = deck_cost(owner, deck_id)["cheaper_versions"]["lines"]
+    # The Paldea Evolved Furret's standing can't be confirmed, so only Furret 1's own Normal is offered.
+    assert summary(line) == (edition[(1, "reverse-holofoil")], edition[(1, "normal")], "3", "6", "$6.00")
+
+
+# ------------------------------------------------------------------ asked for only, on its own share of the budget
+
+
+def test_without_cheaper_neither_route_reads_versions(store, monkeypatch):
+    editions = furrets()
+    priced(store, editions, {(1, "reverse-holofoil"): "5", (1, "normal"): "0.25"})
+    edition = ids(editions)
+    owner, _ = new_owner()
+    deck_id = a_deck(owner, {edition[(1, "reverse-holofoil")]: 2})
+    monkeypatch.setattr(cheaper_versions, "_read", lambda *a, **k: pytest.fail("versions read without cheaper"))
+    result = deck_cost(owner, deck_id, cheaper=False)
+    assert (result["cheaper_versions"], result["cheapest_versions"]) == (None, [])
+    assert (result["cost_to_complete"]["status"], result["cost_to_complete"]["amount"]) == ("priced", "10")
+    body = want_list_cost(owner, cheaper=False)
+    assert body["cheaper_total"] is None
+    assert [section["cheaper_versions"] for section in body["sections"]] == [None]
+    assert body["total"]["amount"] == "10"
+
+
+def test_a_slow_catalog_read_leaves_the_cost_figures_whole(store, monkeypatch):
+    editions = furrets()
+    priced(store, editions, {(1, "reverse-holofoil"): "5", (1, "normal"): "0.25"})
+    edition = ids(editions)
+    owner, _ = new_owner()
+    deck_id = a_deck(owner, {edition[(1, "reverse-holofoil")]: 2})
+
+    def slow(*args, **kwargs):
+        time.sleep(0.95)
+        return Playable()
+    monkeypatch.setattr(cheaper_versions, "_read", slow)
+    result = deck_cost(owner, deck_id)
+    # The catalog read may spend a third of the wait budget left (at most 2.5 s of the 3 s): it is abandoned, and the
+    # price read still has the rest.
+    assert (result["cheaper_versions"]["status"], result["cheaper_versions"]["reason"]) == ("incomplete", "deadline")
+    assert (result["cost_to_complete"]["status"], result["cost_to_complete"]["amount"]) == ("priced", "10")
+    assert (result["deck_list_cost"]["status"], result["deck_list_cost"]["amount"]) == ("priced", "10")
+    body = want_list_cost(owner)
+    assert (body["cheaper_total"]["status"], body["cheaper_total"]["reason"]) == ("incomplete", "deadline")
+    assert (body["total"]["status"], body["total"]["amount"]) == ("priced", "10")
 
 
 # ------------------------------------------------------------------ unpriced Editions and coverage
@@ -188,7 +318,7 @@ def test_an_unpriced_version_is_never_chosen_and_an_unpriced_line_is_never_switc
     edition = ids(editions)
     owner, _ = new_owner()
     deck_id = a_deck(owner, {edition[(1, "reverse-holofoil")]: 1, edition[(2, "reverse-holofoil")]: 2})
-    result = body_of(cost(deck_id, user=owner))
+    result = deck_cost(owner, deck_id)
     cheaper = result["cheaper_versions"]
     # Furret 2 Reverse Holo has no price, so it has no saving to show and stays as named; the saving is partial: 1 of
     # the 3 copies still needed is priced, as the cost to complete counts it.
@@ -211,7 +341,7 @@ def test_a_price_read_that_fails_makes_the_saving_incomplete_with_no_figures(sto
     def down(*args, **kwargs):
         raise psycopg.OperationalError("down")
     monkeypatch.setattr(prices, "_read_rows", down)
-    result = body_of(cost(deck_id, user=owner))
+    result = deck_cost(owner, deck_id)
     assert result["cheaper_versions"] == {"status": "incomplete", "reason": "validation_unavailable",
                                           "total_copies": None, "priced_copies": None, "amount": None,
                                           "display_amount": None, "lines": []}
@@ -219,7 +349,6 @@ def test_a_price_read_that_fails_makes_the_saving_incomplete_with_no_figures(sto
 
 
 def test_a_catalog_read_that_fails_makes_only_the_saving_incomplete(store, monkeypatch):
-    from app.games.pokemon.decks import cheaper_versions
     editions = furrets()
     priced(store, editions, {(1, "reverse-holofoil"): "3", (1, "normal"): "0.5"})
     edition = ids(editions)
@@ -229,7 +358,7 @@ def test_a_catalog_read_that_fails_makes_only_the_saving_incomplete(store, monke
     def down(*args, **kwargs):
         raise psycopg.OperationalError("down")
     monkeypatch.setattr(cheaper_versions, "_read", down)
-    result = body_of(cost(deck_id, user=owner))
+    result = deck_cost(owner, deck_id)
     assert (result["cheaper_versions"]["status"], result["cheaper_versions"]["reason"]) == (
         "incomplete", "store_unavailable")
     assert (result["cost_to_complete"]["status"], result["cost_to_complete"]["amount"]) == ("priced", "3")
@@ -248,23 +377,23 @@ def test_owned_copies_never_count_or_switch_and_a_partly_owned_line_splits(store
     hold(owner, deck_id, named, 1)        # moving a copy in lists it (migration 031)
     hold(owner, unsorted, named, 1)       # a Spare Copy, counted for the line under Every Deck built at once
     set_lines(owner, deck_id, {named: 4})
-    cheaper = body_of(cost(deck_id, user=owner))["cheaper_versions"]
+    cheaper = deck_cost(owner, deck_id)["cheaper_versions"]
     # 4 listed, 1 in the Deck and 1 spare: only the 2 still needed switch.
     assert saving(cheaper) == ("priced", "9.5", "$9.50", "2", "2")
     [line] = cheaper["lines"]
     assert summary(line) == (named, cheap, "2", "9.5", "$9.50")
     set_lines(owner, deck_id, switches(cheaper))
     assert deck_list(owner, deck_id) == {named: 2, cheap: 2}
-    after = body_of(cost(deck_id, user=owner))
+    after = deck_cost(owner, deck_id)
     assert after["cheaper_versions"]["lines"] == []
     assert after["cost_to_complete"]["amount"] == "0.5"
 
-    # A line the collector owns in full needs nothing, so it has nothing to switch.
+    # A line the collector owns in full needs nothing, so it has nothing to switch and its versions are not read.
     set_lines(owner, deck_id, {named: 1, cheap: 0})
-    owned = body_of(cost(deck_id, user=owner))
+    owned = deck_cost(owner, deck_id)
     assert saving(owned["cheaper_versions"]) == ("priced", "0", "$0.00", "0", "0")
     assert owned["cheaper_versions"]["lines"] == []
-    assert [(item["edition_id"], item["cheapest_edition_id"]) for item in owned["cheapest_versions"]] == [(named, cheap)]
+    assert owned["cheapest_versions"] == []
 
 
 def test_a_switch_merges_into_a_line_that_already_names_the_cheaper_version(store):
@@ -274,7 +403,7 @@ def test_a_switch_merges_into_a_line_that_already_names_the_cheaper_version(stor
     named, cheap = edition[(1, "reverse-holofoil")], edition[(1, "normal")]
     owner, _ = new_owner()
     deck_id = a_deck(owner, {named: 2, cheap: 1})
-    cheaper = body_of(cost(deck_id, user=owner))["cheaper_versions"]
+    cheaper = deck_cost(owner, deck_id)["cheaper_versions"]
     [line] = cheaper["lines"]
     assert (line["named"]["listed"], line["cheaper"]["listed"], line["copies"]) == ("2", "1", "2")
     set_lines(owner, deck_id, switches(cheaper))

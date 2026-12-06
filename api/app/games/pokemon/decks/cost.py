@@ -22,10 +22,11 @@ their labelled cached view and are counted like any other.
 
 The fold (`summarize`, in `app.core.prices.cost`) is shared with the Want List, Trade value and Published Deck routes.
 
-Cheaper versions (#794): between the capture and the price read, one catalog read finds every listed line's playable
-versions (``cheaper_versions.read_playable``), and the one price read covers them too. ``cheaper_versions`` is what
-switching ``cost_to_complete``'s copies to the cheapest priced version saves; ``cheapest_versions`` names each line's
-cheapest priced version, for the copy sheet's swap list.
+Cheaper versions (#794), only with ``cheaper=true`` (the deck builder asks; the Decks index, the Deck heading and the
+Collection banner do not): between the capture and the price read, one catalog read finds the playable versions of every
+line with a copy still needed (``cheaper_versions.read_playable``, on its own share of the budget), and the one price
+read covers them too. ``cheaper_versions`` is what switching ``cost_to_complete``'s copies to the cheapest priced version
+saves; ``cheapest_versions`` names each of those lines' cheapest priced version, for the copy sheet's swap list.
 
 Contract: docs/prices.md ("Deck cost").
 """
@@ -37,7 +38,8 @@ from fastapi.responses import JSONResponse
 from starlette.background import BackgroundTask
 
 from app.core.prices.cost import (
-    CheaperVersions, CheapestVersion, DeckCost, DeckCostFigures, cheaper_versions, cheapest_version, summarize,
+    CheaperVersions, CheapestVersion, DeckCost, DeckCostFigures, Playable, cheaper_versions, cheapest_version,
+    summarize,
 )
 from app.core.decks.deck_list_capture import capture_deck_list
 from app.identity import verified_user
@@ -48,34 +50,35 @@ from app.core.prices.price_budget import Budget, trusted_budget
 router = APIRouter(prefix='/api/decks', tags=['decks'])
 
 
-def _uncaptured(deck_id: UUID, reason: str) -> DeckCost:
+def _uncaptured(deck_id: UUID, reason: str, cheaper: bool) -> DeckCost:
     """Nothing was captured: every figure is incomplete for the same reason, with no total and no coverage."""
     figures = DeckCostFigures(status='incomplete', reason=reason)
     return DeckCost(deck_id=deck_id, status='incomplete', reason=reason, deck_list_cost=figures,
-                    cost_to_complete=figures, cheaper_versions=CheaperVersions(status='incomplete', reason=reason))
+                    cost_to_complete=figures,
+                    cheaper_versions=CheaperVersions(status='incomplete', reason=reason) if cheaper else None)
 
 
-def private_deck_cost(deck_id: UUID, user_id: str, budget: Budget, releases: list) -> DeckCost:
-    """The cost of one private Deck's Holdings, its Deck List and its not-owned copies, inside ``budget``.
-    Raises the capture's 404 for a foreign Deck."""
+def private_deck_cost(deck_id: UUID, user_id: str, budget: Budget, releases: list, cheaper: bool = False) -> DeckCost:
+    """The cost of one private Deck's Holdings, its Deck List and its not-owned copies, inside ``budget``, and with
+    ``cheaper`` what cheaper versions of those copies save. Raises the capture's 404 for a foreign Deck."""
     if budget.wait_remaining() <= 0:
-        return _uncaptured(deck_id, 'deadline')
+        return _uncaptured(deck_id, 'deadline', cheaper)
     try:
         captured = prices._bounded(lambda: capture_deck_list(deck_id, user_id, budget.pg_timeout_ms()),
                                    budget.wait_remaining())
     except prices._Late:
-        return _uncaptured(deck_id, 'deadline')
+        return _uncaptured(deck_id, 'deadline', cheaper)
     except (psycopg.Error, OSError):
-        return _uncaptured(deck_id, 'inventory_unavailable')
+        return _uncaptured(deck_id, 'inventory_unavailable', cheaper)
     # The capture committed: no inventory lock or connection is held from here on.
     held = captured.holdings
     listed = {line.edition_id: line.quantity for line in captured.lines}
     missing = {line.edition_id: line.need for line in captured.lines if line.need > 0}
-    playable = read_playable(listed, budget)
+    playable = read_playable(missing, budget) if cheaper else Playable()
     versions = [version for found in playable.versions.values() for version in found]
     editions = list(dict.fromkeys([*held, *listed, *versions]))
-    # One read, one admission and at most one wait for every Edition the Deck holds or lists and their playable
-    # versions; none for an empty Deck.
+    # One read, one admission and at most one wait for every Edition the Deck holds or lists and the playable versions
+    # of those still needed; none for an empty Deck.
     views = prices.private_edition_quotes(editions, budget, releases) if editions else {}
     cheapest = {edition: cheapest_version(found, views) for edition, found in playable.versions.items()}
 
@@ -87,19 +90,21 @@ def private_deck_cost(deck_id: UUID, user_id: str, budget: Budget, releases: lis
                     settings_revision=captured.settings_revision, **figures(held),
                     deck_list_cost=DeckCostFigures(**figures(listed)),
                     cost_to_complete=DeckCostFigures(**figures(missing)),
-                    cheaper_versions=cheaper_versions(missing, views, playable, listed),
+                    cheaper_versions=cheaper_versions(missing, views, playable, listed) if cheaper else None,
                     cheapest_versions=[CheapestVersion(edition_id=edition, cheapest_edition_id=found)
                                        for edition, found in cheapest.items() if found is not None])
 
 
 @router.get('/{deck_id}/cost', response_model=DeckCost)
-def deck_cost(deck_id: UUID, user_id: str = Depends(verified_user), budget: Budget = Depends(trusted_budget)):
-    # A synchronous route on purpose: the HTTP record-store adapter refuses to run on an event loop.
+def deck_cost(deck_id: UUID, cheaper: bool = False, user_id: str = Depends(verified_user),
+              budget: Budget = Depends(trusted_budget)):
+    # A synchronous route on purpose: the HTTP record-store adapter refuses to run on an event loop. The budget signs
+    # the path, not the query; ``cheaper`` only adds figures to the caller's own Deck.
     if budget.caller != f'user:{user_id}':
         raise HTTPException(401, 'Authentication required')
     releases: list = []
     try:
-        cost = private_deck_cost(deck_id, user_id, budget, releases)
+        cost = private_deck_cost(deck_id, user_id, budget, releases, cheaper)
     except BaseException:
         prices._release_all(releases)
         raise

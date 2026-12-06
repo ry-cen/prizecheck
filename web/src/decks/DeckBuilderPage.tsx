@@ -492,7 +492,8 @@ export function DeckBuilderPage({
     detail?.owner_revision ?? null,
     refreshCount,
     detail?.settings_revision ?? null,
-    cardsRevision
+    cardsRevision,
+    true
   );
   // Put away for the surplus group (#180): its dialog and Undo toast outlive the phone's Deck and Library tabs.
   const putAway = usePutAway({

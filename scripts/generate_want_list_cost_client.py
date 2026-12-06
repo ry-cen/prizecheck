@@ -14,8 +14,11 @@ async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 // The Want List's cost for the same scope as GET /api/want-list (decklist import #210): a price access under ADR 0006,
 // read separately so the page draws first. Show it only for the answer whose setting, revisions and digest it names.
-export const getWantListCost = (deckId?: string | null, signal?: AbortSignal) =>
-  read<WantListCost>(scoped('/api/want-list/cost', deckId), signal);
+// `cheaper` also asks what cheaper versions save (#794), for the Want List page; the Deck page's panel leaves it off.
+export const getWantListCost = (deckId?: string | null, signal?: AbortSignal, cheaper = false) => {
+  const path = scoped('/api/want-list/cost', deckId);
+  return read<WantListCost>(cheaper ? path + (deckId ? '&' : '?') + 'cheaper=true' : path, signal);
+};
 // Buy on TCGplayer: the Mass Entry export of the combined total, or of one Deck's needs.
 export const getWantListMassEntry = (deckId?: string | null, signal?: AbortSignal) =>
   read<WantListMassEntryView>(scoped('/api/want-list/exports/tcgplayer', deckId), signal);
