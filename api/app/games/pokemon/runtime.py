@@ -4,9 +4,12 @@ Pokémon mounts its routers itself, in their historical order (app.games.pokemon
 the game-free Decklist Import and text export (its own deck_import reviews and creates with a Target Format, owned copies
 and prices), and a test checks that each declared capability's routes are among them."""
 import os
+from typing import get_args
 
 from app import db, identity
 from app.core.game_runtime import Capability, GameRuntime, RootUnsorted
+from app.core.inventory.collection import HoldingSort
+from app.core.inventory.preference_rules import CARD_SIZE, ON_OFF, Choice
 from app.core.ops import operation_counts
 
 
@@ -27,4 +30,7 @@ POKEMON = GameRuntime(
     capabilities=frozenset(Capability) - {Capability.DECKLIST},
     root_unsorted=RootUnsorted.MANAGEABLE,
     collection_import=collection_import,
+    # Collection's sort and display choices (#793). Its filters stay on each device.
+    preferences={'sort': Choice('name-asc', get_args(HoldingSort)), 'card_size': CARD_SIZE, 'names': ON_OFF,
+                 'prices': ON_OFF},
 )

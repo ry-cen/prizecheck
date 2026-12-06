@@ -3,8 +3,9 @@
 // starts its own stack (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
 //
 // Each test signs a new collector in, so it starts with an empty Collection; the two-owner test signs a second one in, in
-// its own browser context. What this proves: Collection and Location reads and writes, Undo and idempotent retries, and
-// that each collector sees only their own, with the user id the gateway signs.
+// its own browser context. What this proves: Collection and Location reads and writes, Undo and idempotent retries, that
+// each collector sees only their own, with the user id the gateway signs, and that Card size and Names follow the
+// collector's account to a second device (#793).
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openQueue } from "./support/add-bar";
 import {
@@ -98,6 +99,27 @@ async function locations(page: Page): Promise<Locator> {
     await page.getByRole("button", { name: "Locations", exact: true }).click();
   return drawer;
 }
+
+/** The collector's Collection preferences as the Riftbound API answers them. */
+async function accountPreferences(page: Page) {
+  const response = await page.request.get(
+    `${stack.origin}/api/riftbound/settings/preferences`
+  );
+  expect(response.status()).toBe(200);
+  return response.json();
+}
+/** Waits until this device has no preference change the account hasn't answered. */
+const accountSettled = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(() => {
+        const state = Object.entries(localStorage).find(([key]) =>
+          key.startsWith("prizecheck:riftbound:account-preferences:v1:")
+        )?.[1];
+        return state ? JSON.parse(state).unsent : null;
+      })
+    )
+    .toEqual({});
 
 /** Adds copies of a Catalog card to Unsorted from its details, and waits for the confirmation. */
 async function add(page: Page, card: string, copies: number) {
@@ -641,7 +663,7 @@ for (const width of [1280, 390]) {
       ).toHaveCount(0);
     });
 
-    test(`Card size and Names apply and are remembered for this collector in Riftbound's own storage at ${width}`, async ({
+    test(`Card size and Names apply and are remembered for this collector on the account and in Riftbound's own storage at ${width}`, async ({
       page,
     }) => {
       const before = await signIn(page);
@@ -666,28 +688,39 @@ for (const width of [1280, 390]) {
       await names.click();
       await expect(names).toHaveAttribute("aria-pressed", "true");
       await expect(tile).toContainText("OGN · P-7 · Normal");
+      await accountSettled(page);
 
       await page.reload();
       await expect(size).toHaveValue("medium");
       await expect(names).toHaveAttribute("aria-pressed", "true");
       await expect(tile).toContainText("OGN · P-7 · Normal");
-      // One Riftbound key holds the choice; the Pokémon preferences and the session storage are untouched.
+      expect(await accountPreferences(page)).toEqual({
+        preferences: { card_size: "medium", names: true },
+        revision: expect.any(Number),
+      });
+      // Two Riftbound keys hold the choice and its sync state; the Pokémon preferences and the session storage are
+      // untouched.
       await page.goto(`${stack.origin}/auth/session`);
       const after = await storage(page);
       expect(after.session).toEqual(before.session);
-      const added = Object.keys(after.local).filter(
-        (key) => !(key in before.local)
-      );
-      expect(added).toHaveLength(1);
-      expect(added[0]).toMatch(/^prizecheck:riftbound:collection-display:v1:/);
+      const added = Object.keys(after.local)
+        .filter((key) => !(key in before.local))
+        .sort();
+      expect(added).toEqual([
+        `prizecheck:riftbound:account-preferences:v1:${owner}`,
+        `prizecheck:riftbound:collection-display:v1:${owner}`,
+      ]);
       expect(JSON.parse(after.local[added[0]])).toEqual({
+        revision: expect.any(Number),
+        unsent: {},
+      });
+      expect(JSON.parse(after.local[added[1]])).toEqual({
         size: "medium",
         names: true,
       });
-      expect({ ...after.local, [added[0]]: undefined }).toEqual({
-        ...before.local,
-        [added[0]]: undefined,
-      });
+      const kept = { ...after.local };
+      for (const key of added) delete kept[key];
+      expect(kept).toEqual(before.local);
     });
 
     test(`queues Editions from the Catalog, adds them in one batch with one Undo, and keeps an unfinished queue through a reload at ${width}`, async ({
@@ -1115,3 +1148,68 @@ for (const width of [1280, 390]) {
     });
   });
 }
+
+test("Card size and Names chosen on one device are where a second signed-in device starts, and two devices keep different changes", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await signIn(page);
+  await open(page);
+  await add(page, SPRITE, 1);
+  await toCollection(page);
+  const revision = await stack.query(
+    "SELECT revision FROM inventory_owner WHERE user_id = $1",
+    [owner]
+  );
+  const size = (on: Page) =>
+    on.getByRole("combobox", { name: "Card size", exact: true });
+  const names = (on: Page) =>
+    on.getByRole("button", { name: "Names", exact: true });
+  await size(page).selectOption("medium");
+  await accountSettled(page);
+
+  // A second device: its own browser storage, signed in as the same collector.
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 844 },
+  });
+  try {
+    await context.addCookies(await page.context().cookies());
+    const other = await context.newPage();
+    await open(other, COLLECTION);
+    await expect(copyTiles(other)).toHaveCount(1);
+    await expect(size(other)).toHaveValue("medium");
+    await expect(names(other)).toHaveAttribute("aria-pressed", "false");
+
+    // Each device changes a different preference from the same revision: both changes stay.
+    await names(other).click();
+    await size(page).selectOption("small");
+    await accountSettled(other);
+    await accountSettled(page);
+    for (const device of [page, other]) {
+      await device.reload();
+      await expect(copyTiles(device)).toHaveCount(1);
+      await expect(size(device)).toHaveValue("small");
+      await expect(names(device)).toHaveAttribute("aria-pressed", "true");
+      await expect(copyTiles(device).first()).toContainText(
+        "OGN · P-7 · Normal"
+      );
+      await expect(
+        device.getByText("Your collection has changed", { exact: false })
+      ).toHaveCount(0);
+    }
+    expect(await accountPreferences(page)).toEqual({
+      preferences: { card_size: "small", names: true },
+      revision: 3,
+    });
+    // Preferences are not an inventory change.
+    expect(
+      await stack.query(
+        "SELECT revision FROM inventory_owner WHERE user_id = $1",
+        [owner]
+      )
+    ).toEqual(revision);
+  } finally {
+    await context.close();
+  }
+});

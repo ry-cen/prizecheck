@@ -51,7 +51,7 @@ def shared(snap):
 
 def test_entry_applies_core_then_the_riftbound_catalog_track(fresh):
     url, lines = fresh
-    names = ['core/000_baseline.sql', 'core/001_zip_centroids.sql'] + [f'riftbound/{name}' for name in
+    names = ['core/000_baseline.sql', 'core/001_zip_centroids.sql', 'core/002_collector_preferences.sql'] + [f'riftbound/{name}' for name in
         ('001_catalog.sql', '002_core_references.sql', '003_set_codes.sql', '004_writer_state.sql', '005_group_pull_review.sql')]
     assert lines == [f'Applied {name}' for name in names]
     assert [row[0] for row in ledger(url)] == sorted(names)
@@ -76,9 +76,13 @@ def test_the_sixteen_core_references_are_restored_exactly(history, fresh):
         assert left[key] == right[key]
 
 
+# The core tables after the baseline cut (core/002 onward), which the baseline fixture leaves out.
+CORE_TAIL = {'collector_preferences'}
+
+
 def test_no_pokemon_or_auth_object_and_no_unlisted_catalog_relation(fresh, baseline):
     with psycopg.connect(fresh[0]) as conn, psycopg.connect(baseline) as core:
-        assert set(schema_snapshot.relation_names(conn)) == set(schema_snapshot.relation_names(core)) | TABLES | VIEWS | {'riftbound_group_snapshot', 'riftbound_identity_evidence'}
+        assert set(schema_snapshot.relation_names(conn)) == set(schema_snapshot.relation_names(core)) | TABLES | VIEWS | {'riftbound_group_snapshot', 'riftbound_identity_evidence'} | CORE_TAIL
     snap = snapshot(fresh[0])[0]
     assert not {k.split(':')[1].split('(')[0] for k in snap if k.startswith('function:')} & (owners.POKEMON_FUNCTIONS - FUNCTIONS)
 

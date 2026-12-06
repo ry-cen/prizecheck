@@ -12,6 +12,7 @@ import hmac
 import os
 
 from app.core.game_runtime import Capability, GameRuntime, RootUnsorted
+from app.core.inventory.preference_rules import CARD_SIZE, ON_OFF
 from app.core.ops.operation_counts import OperationCounter
 from app.games.riftbound import db as rb_db, identity as rb_identity
 from app.games.riftbound.imports.collection_import import RIFTBOUND_IMPORT
@@ -27,9 +28,12 @@ RIFTBOUND = GameRuntime(
     counter=OperationCounter(),
     capabilities=frozenset({Capability.COLLECTION_READS, Capability.LOCATION_TREE_READ, Capability.COLLECTION_WRITES,
                             Capability.LOCATION_COMMANDS, Capability.DECKS, Capability.WANT_LIST,
-                            Capability.DECK_PICK_LIST, Capability.COLLECTION_IMPORT, Capability.DECKLIST}),
+                            Capability.DECK_PICK_LIST, Capability.COLLECTION_IMPORT, Capability.DECKLIST,
+                            Capability.PREFERENCES}),
     # CONTEXT.md "Unsorted", as an implementation hypothesis until the owner decides (#683, O3).
     root_unsorted=RootUnsorted.FIXED,
     collection_import=lambda: RIFTBOUND_IMPORT,
     decklist=lambda: RIFTBOUND_DECKLIST_RULES,
+    # Collection's display choices (#793). Its sort lives in the address.
+    preferences={'card_size': CARD_SIZE, 'names': ON_OFF},
 )

@@ -223,13 +223,15 @@ class PokemonEntryTest(unittest.TestCase):
             Track('core', recorded=('000_baseline.sql', '001_zip_centroids.sql')),
             Track(after='162_trade_loan_threads.sql')))
 
-    def test_on_todays_tree_the_plan_is_root_through_the_cutoff_then_the_recorded_core_names_then_root_after_it(self):
+    def test_on_todays_tree_the_plan_is_root_through_the_cutoff_then_the_core_track_then_root_after_it(self):
         migrate = load('migrate_plan', 'scripts/migrate.py')
         root_files = sorted(p.name for p in (ROOT / 'migrations').glob('*.sql'))
         before = [name for name in root_files if name <= migrate.CUTOFF]
         after = [name for name in root_files if name > migrate.CUTOFF]
+        core = [f'core/{p.name}' for p in sorted((ROOT / 'migrations/core').glob('*.sql'))]
+        self.assertEqual(core[:2], ['core/000_baseline.sql', 'core/001_zip_centroids.sql'])
         plan = migration_tracks.planned(ROOT / 'migrations', migrate.TRACKS)
-        self.assertEqual([name for name, _ in plan], [*before, 'core/000_baseline.sql', 'core/001_zip_centroids.sql', *after])
+        self.assertEqual([name for name, _ in plan], [*before, *core, *after])
         self.assertEqual(before[-1], migrate.CUTOFF)
         self.assertEqual(len(before), 86)
         self.assertEqual(migration_tracks.recorded_names(migrate.TRACKS), {'core/000_baseline.sql', 'core/001_zip_centroids.sql'})
