@@ -9,7 +9,8 @@ import { signInAsOwner } from "./support/sign-in";
 // Cheaper versions (#794) on the real stack. Furret's Reverse Holo costs $5.00 and its Normal $0.25; a Deck lists 3
 // Reverse Holo and holds 1, so 2 copies are still needed and the cheapest playable version saves 2 x $4.75 = $9.50.
 // The deck builder's cost line and the Want List offer the switch, review it, apply it in one batch and Undo it in one
-// step; the copy sheet's swap list marks the Normal as the cheapest. Desktop and phone width run the same flows.
+// step; the copy sheet's swap list marks the Normal as the cheapest. A second world adds Sentret, whose Reverse Holo has a
+// cheaper Normal too, so a review of two lines can keep one. Desktop and phone width run the same flows.
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -36,6 +37,31 @@ print('WORLD' + json.dumps(ids))`,
     {}
   );
   return JSON.parse(out.slice(out.lastIndexOf("WORLD") + 5)) as Ids;
+}
+
+type TwoCards = Record<
+  "furret-normal" | "furret-reverse" | "sentret-normal" | "sentret-reverse",
+  string
+>;
+
+/** Furret and Sentret, each its own card with a Normal and a Reverse Holo Edition, all four priced. */
+function seedTwoCards(): TwoCards {
+  const out = python(
+    `import json, sys
+from test_cheaper_versions import furrets
+from test_prices import ui_apply
+found = furrets(grouped=False, records={2: {'name': 'Sentret'}})
+names = {1: 'furret', 2: 'sentret'}
+ids = {names[n] + '-' + ('normal' if finish == 'normal' else 'reverse'): str(row['id'])
+       for (n, finish), row in found.items()}
+ui_apply([{'op': 'quote', 'edition': ids['furret-reverse'], 'amount': '5'},
+          {'op': 'quote', 'edition': ids['furret-normal'], 'amount': '0.25'},
+          {'op': 'quote', 'edition': ids['sentret-reverse'], 'amount': '4'},
+          {'op': 'quote', 'edition': ids['sentret-normal'], 'amount': '1'}])
+print('WORLD' + json.dumps(ids))`,
+    {}
+  );
+  return JSON.parse(out.slice(out.lastIndexOf("WORLD") + 5)) as TwoCards;
 }
 
 async function signIn(page: Page) {
@@ -65,8 +91,12 @@ async function api(
   return response.json();
 }
 
-/** A Deck listing 3 Reverse Holo Furret and holding 1 of them. */
-async function furretDeck(page: Page, ids: Ids) {
+/** A Deck holding one copy of `held` and listing `lines` ({Edition id: copies}). */
+async function deckWith(
+  page: Page,
+  held: string,
+  lines: Record<string, string>
+) {
   const name = `Furret ${randomUUID().slice(0, 6)}`;
   const created = await api(page, "POST", "/api/decks", {
     name,
@@ -76,7 +106,7 @@ async function furretDeck(page: Page, ids: Ids) {
   // A copy arriving in a Deck lists it (migration 031).
   await api(page, "POST", "/api/holdings", {
     location_id: deck,
-    edition_id: ids["reverse-holofoil"],
+    edition_id: held,
     quantity: "1",
     idempotency_key: randomUUID(),
   });
@@ -84,10 +114,17 @@ async function furretDeck(page: Page, ids: Ids) {
   await api(page, "POST", `/api/decks/${deck}/deck-list/changes`, {
     revision: detail.deck_list.revision,
     idempotency_key: randomUUID(),
-    changes: [{ edition_id: ids["reverse-holofoil"], quantity: "3" }],
+    changes: Object.entries(lines).map(([edition_id, quantity]) => ({
+      edition_id,
+      quantity,
+    })),
   });
   return { name, deck };
 }
+
+/** A Deck listing 3 Reverse Holo Furret and holding 1 of them. */
+const furretDeck = (page: Page, ids: Ids) =>
+  deckWith(page, ids["reverse-holofoil"], { [ids["reverse-holofoil"]]: "3" });
 
 async function deckList(page: Page, deck: string) {
   const detail = await api(page, "GET", `/api/decks/${deck}`);
@@ -184,6 +221,67 @@ for (const [label, viewport] of [
         .poll(() => deckList(page, deck))
         .toEqual({ [ids["reverse-holofoil"]]: "3" });
       await expect(offer).toBeVisible();
+    });
+
+    test("a review of two lines switches only the ticked one, and Undo puts it back", async ({
+      page,
+    }) => {
+      const ids = seedTwoCards();
+      await signIn(page);
+      // 2 Furret still needed save 2 x $4.75; 2 Sentret save 2 x $3.00.
+      const { deck } = await deckWith(page, ids["furret-reverse"], {
+        [ids["furret-reverse"]]: "3",
+        [ids["sentret-reverse"]]: "2",
+      });
+      const before = {
+        [ids["furret-reverse"]]: "3",
+        [ids["sentret-reverse"]]: "2",
+      };
+      await page.goto(`${ORIGIN}/decks/${deck}`);
+      if (phone) await page.getByRole("tab", { name: /^Deck \d/ }).click();
+      await expect(
+        page.getByText("Save $15.50 with cheaper versions")
+      ).toBeVisible();
+
+      await page.getByRole("button", { name: "Use cheaper versions" }).click();
+      const review = page.getByRole("dialog", { name: "Use cheaper versions" });
+      const furret = review.getByRole("checkbox", {
+        name: /^Switch 2 copies of Furret, .* · Reverse Holo, to .* · Normal$/,
+      });
+      const sentret = review.getByRole("checkbox", {
+        name: /^Switch 2 copies of Sentret, .* · Reverse Holo, to .* · Normal$/,
+      });
+      await expect(furret).toBeChecked();
+      await expect(sentret).toBeChecked();
+      await expect(
+        review.getByRole("button", { name: "Switch 4 copies · Save $15.50" })
+      ).toBeVisible();
+      await sentret.uncheck();
+      await review
+        .getByRole("button", { name: "Switch 2 copies · Save $9.50" })
+        .click();
+      await expect(review).toBeHidden();
+      await expect(
+        notifications(page).getByText("Switched 2 copies to cheaper versions.")
+      ).toBeVisible();
+      // Only the ticked line switched: Sentret keeps its Reverse Holo, and still offers its own saving.
+      await expect
+        .poll(() => deckList(page, deck))
+        .toEqual({
+          [ids["furret-reverse"]]: "1",
+          [ids["furret-normal"]]: "2",
+          [ids["sentret-reverse"]]: "2",
+        });
+      await expect(
+        page.getByText("Save $6.00 with cheaper versions")
+      ).toBeVisible();
+      await expectNoSidewaysScroll(page);
+
+      await notifications(page).getByRole("button", { name: "Undo" }).click();
+      await expect.poll(() => deckList(page, deck)).toEqual(before);
+      await expect(
+        page.getByText("Save $15.50 with cheaper versions")
+      ).toBeVisible();
     });
 
     test("the Want List shows the saving for the Deck and all Decks, and its section switches and undoes in one step", async ({
