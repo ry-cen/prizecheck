@@ -20,6 +20,7 @@ import { identitySignature, riftboundRoute } from "../src/upstreams";
 const origin = "http://localhost:5173";
 const cookie = "session=fixture";
 const secret = "riftbound-gateway-test-internal-secret";
+const betterAuthSecret = "riftbound-gateway-test-better-auth-secret";
 const sign = signer(secret);
 const riftboundKey = "riftbound-gateway-test-riftbound-key-0001";
 const signRiftbound = signer(riftboundKey);
@@ -49,9 +50,13 @@ async function listen(seen: Seen[], behaviour: () => Behaviour) {
   return port;
 }
 
-/** Starts both mock upstreams and a gateway; `riftbound` picks the RIFTBOUND_API_ORIGIN setting. */
+/**
+ * Starts both mock upstreams and a gateway; `riftbound` picks the RIFTBOUND_API_ORIGIN setting, and `overrides` replaces
+ * gateway settings (undefined removes one).
+ */
 async function start(
-  riftbound: "unset" | "empty" | "on" | ((riftboundPort: number) => string)
+  riftbound: "unset" | "empty" | "on" | ((riftboundPort: number) => string),
+  overrides: NodeJS.ProcessEnv = {}
 ) {
   pokemonSeen.length = 0;
   riftboundSeen.length = 0;
@@ -62,7 +67,7 @@ async function start(
     ...process.env,
     OWNER_EMAIL: "owner@example.test",
     INTERNAL_AUTH_SECRET: secret,
-    BETTER_AUTH_SECRET: "riftbound-gateway-test-better-auth-secret",
+    BETTER_AUTH_SECRET: betterAuthSecret,
     DATABASE_URL: "postgresql://unused/unused",
     AUTH_PORT: String(port),
     API_ORIGIN: `http://127.0.0.1:${pokemonPort}`,
@@ -75,6 +80,9 @@ async function start(
     env.RIFTBOUND_API_ORIGIN = `http://127.0.0.1:${riftboundPort}`;
   if (typeof riftbound === "function")
     env.RIFTBOUND_API_ORIGIN = riftbound(riftboundPort);
+  for (const [name, value] of Object.entries(overrides))
+    if (value === undefined) delete env[name];
+    else env[name] = value;
   gateway = launch(
     process.execPath,
     [
@@ -796,9 +804,52 @@ describe("Riftbound prefix, no Pokémon route features", () => {
 });
 
 describe("Riftbound's key", () => {
-  it("is never read while Riftbound is off, and is read when it is on", async () => {
+  const bad: [string, string | undefined][] = [
+    ["missing", undefined],
+    ["empty", ""],
+    ["31 characters long", "short-riftbound-key-".padEnd(31, "x")],
+    ["equal to INTERNAL_AUTH_SECRET", secret],
+    ["equal to BETTER_AUTH_SECRET", betterAuthSecret],
+  ];
+  for (const [name, key] of bad)
+    it(`stops the gateway at start-up when Riftbound is on and the key is ${name}, without printing it`, async () => {
+      await expect(
+        start("on", { RIFTBOUND_INTERNAL_AUTH_SECRET: key })
+      ).rejects.toThrow();
+      // Every line it wrote, not only what had arrived when the readiness probe saw it exit.
+      if (!gateway!.stderr!.closed)
+        await new Promise((resolve) => gateway!.stderr!.once("close", resolve));
+      expect(gateway!.exitCode).not.toBe(0);
+      expect(stderr).toContain(
+        "Error: RIFTBOUND_INTERNAL_AUTH_SECRET must be at least 32 characters"
+      );
+      if (key) expect(stderr).not.toContain(key);
+      expect(riftboundSeen).toEqual([]);
+    });
+
+  it("starts with a key of exactly 32 characters and signs with it", async () => {
+    const key = "riftbound-key-of-32-characters!!";
+    expect(key).toHaveLength(32);
+    const base = await start("on", { RIFTBOUND_INTERNAL_AUTH_SECRET: key });
+    expect(
+      (
+        await fetch(base + "/api/riftbound/catalog/sets", {
+          headers: { cookie },
+        })
+      ).status
+    ).toBe(200);
+    const { headers } = riftboundSeen[0];
+    const stamp = headers["x-internal-time"] as string;
+    expect(headers["x-internal-signature"]).toBe(
+      signer(key)(`GET\n/api/catalog/sets\n${hex("")}\nstream-reader\n${stamp}`)
+    );
+  });
+
+  it("is never read while Riftbound is off, even when it would stop the gateway, and is read when it is on", async () => {
     for (const setting of ["unset", "empty"] as const) {
-      const base = await start(setting);
+      const base = await start(setting, {
+        RIFTBOUND_INTERNAL_AUTH_SECRET: secret,
+      });
       await fetch(base + "/api/riftbound/catalog/sets", {
         headers: { cookie },
       });

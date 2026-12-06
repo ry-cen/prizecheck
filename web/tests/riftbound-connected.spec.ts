@@ -3,8 +3,8 @@
 // gateway and vite (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
 //
 // What this proves: Catalog reads for signed-in collectors, whose user ids the gateway signs with Riftbound's key, and
-// every page state; a gateway without that key is refused by the backend. The seed writes the accepted generation
-// directly: it proves reading an accepted snapshot, not the ingestion acceptance workflow.
+// every page state; a gateway without that key refuses to start. The seed writes the accepted generation directly: it
+// proves reading an accepted snapshot, not the ingestion acceptance workflow.
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import {
@@ -79,7 +79,7 @@ const items = (page: Page) => results(page).getByRole("listitem");
 const editionRequests = (seen: Seen[]) =>
   seen.filter((s) => s.path === API + "editions");
 const asked = (seen: Observed) => seen.requests.includes(API + "editions");
-/** The body of the next 401 the Edition list gets: the gateway answers `error`, the backend `detail`. */
+/** The body of the next 401 the Edition list gets. */
 const denial = (page: Page) =>
   page
     .waitForResponse(
@@ -381,24 +381,6 @@ for (const width of [1280, 390]) {
       expect(await denied).toEqual({ error: "Authentication required" });
     });
 
-    test(`signed in through a gateway without Riftbound's key, the collector is denied by the backend at ${width}`, async ({
-      page,
-    }) => {
-      stack.seed("populated");
-      const keyless = await stack.withoutKey();
-      await stack.signIn(page, keyless);
-      const seen = observe(page);
-      const denied = denial(page);
-      await page.goto("about:blank");
-      await page.goto(keyless.entry);
-      await expect(
-        page.getByRole("alert").getByText("Sign in to see the Catalog.")
-      ).toBeVisible();
-      expect(asked(seen)).toBe(true);
-      expect(editionRequests(seen).map((s) => s.status)).toContain(401);
-      expect(await denied).toEqual({ detail: "Authentication required" });
-    });
-
     test(`a real backend 500 shows the failure and Retry recovers at ${width}`, async ({
       page,
     }) => {
@@ -456,3 +438,9 @@ for (const width of [1280, 390]) {
     });
   });
 }
+
+test("a gateway with Riftbound on and no Riftbound key refuses to start", async () => {
+  await expect(stack.withoutKey()).rejects.toThrow(
+    "Riftbound stack: gateway failed (process exited before it answered)"
+  );
+});

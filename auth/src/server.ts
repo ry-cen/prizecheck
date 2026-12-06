@@ -55,6 +55,9 @@ const internalSecret = process.env.INTERNAL_AUTH_SECRET || "";
 // in the setting never changes the upstream path. Empty, unset or unparsable (the default) leaves /api/riftbound
 // switched off, without a crash, and Riftbound's key unread.
 const riftboundOrigin = originOf(process.env.RIFTBOUND_API_ORIGIN);
+const riftboundKey = riftboundOrigin
+  ? process.env.RIFTBOUND_INTERNAL_AUTH_SECRET || ""
+  : "";
 const publicReadLimiter = new PublicReadLimiter();
 const PUBLIC_ART_PATH = /^\/api\/public\/(?:art|edition-art)\/[^/]+\/[^/]+$/;
 const EDITION_ART_PATH = /^\/api\/public\/edition-art\/[^/]+\/[^/]+$/;
@@ -67,6 +70,17 @@ if (
 ) {
   throw new Error(
     "OWNER_EMAIL, INTERNAL_AUTH_SECRET, BETTER_AUTH_SECRET, DATABASE_URL are required"
+  );
+}
+// Riftbound's backend must never accept a signature made with Pokémon's key or the session secret (#786).
+if (
+  riftboundOrigin &&
+  (riftboundKey.length < 32 ||
+    riftboundKey === internalSecret ||
+    riftboundKey === process.env.BETTER_AUTH_SECRET)
+) {
+  throw new Error(
+    "RIFTBOUND_INTERNAL_AUTH_SECRET must be at least 32 characters, and differ from INTERNAL_AUTH_SECRET and BETTER_AUTH_SECRET, while RIFTBOUND_API_ORIGIN is set"
   );
 }
 // Whatever NODE_ENV says: a gateway nobody can sign in to is a misconfiguration, not a deployment.
@@ -143,7 +157,7 @@ const upstreams: { pokemon: Upstream; riftbound: Upstream | null } = {
   riftbound: riftboundOrigin
     ? {
         origin: riftboundOrigin,
-        key: process.env.RIFTBOUND_INTERNAL_AUTH_SECRET || "",
+        key: riftboundKey,
         route: riftboundRoute,
         routeFeatures: false,
       }
