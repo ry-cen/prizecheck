@@ -43,7 +43,9 @@ import {
   CostSummary,
   LineCost,
   RowCost,
+  SectionCheaper,
   SectionCost,
+  TotalCheaper,
   useTotalCostSuffix,
   useWantListCost,
   WantListCostContext,
@@ -312,6 +314,7 @@ export function WantListView({ onOpenDeck, onNavigate }: Props) {
               <WantListBuy list={list} onChanged={reload} />
             </div>
             <CostSummary compact />
+            <SectionCheaper section={list.sections[0]} swap={swap} />
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
               {viewSwitch && (
                 <div className="min-w-0 max-w-full">{viewSwitch}</div>
@@ -355,6 +358,7 @@ export function WantListView({ onOpenDeck, onNavigate }: Props) {
                 <WantListBuy list={list} onChanged={reload} />
               </div>
             </div>
+            <TotalCheaper />
             {viewSwitch && (
               <div className="min-w-0 max-w-full self-start">{viewSwitch}</div>
             )}
@@ -576,6 +580,9 @@ function DeckSection({
             </span>
           )}
           <SectionCost deckId={section.deck_id} />
+          <div className="order-last basis-full">
+            <SectionCheaper section={section} swap={swap} named />
+          </div>
           <a
             href={`/decks/${encodeURIComponent(section.deck_id)}`}
             onClick={(event) =>

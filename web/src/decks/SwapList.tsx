@@ -28,13 +28,15 @@ const CURRENT_ROW = `${BOX} border-control-outline`;
  * "Swap this copy for" in the copy sheet (#177): every functionally identical active Edition, from the
  * browse route (reprints_of, with the Deck's id for copies free of owned), newest set first. Choosing one swaps one
  * copy in one batch, so one Undo puts it back. Basic Energy can have hundreds of Editions, so
- * the list reads 60 at a time, with Show more.
+ * the list reads 60 at a time, with Show more. The cheapest priced Edition, from the Deck's cost read, is marked
+ * Cheapest (#794), on whichever page it falls.
  */
 export function SwapList({
   deckId,
   editionId,
   currentName,
   currentEdition,
+  cheapestEditionId,
   onSwap,
 }: {
   deckId: string;
@@ -43,6 +45,7 @@ export function SwapList({
   /** The copy's card name and "Set · number · Variant" words, for the Current row (the Edition may be on a later page). */
   currentName: string;
   currentEdition: string;
+  cheapestEditionId: string | null;
   onSwap: (row: BrowseEdition) => void;
 }) {
   const headingId = useId();
@@ -123,6 +126,7 @@ export function SwapList({
             name={currentName}
             edition={currentEdition}
             owned={loadedCurrent ? ownedWords(loadedCurrent) : null}
+            cheapest={cheapestEditionId === editionId}
           />
           {others.length === 0 && (
             <li className="text-meta text-text-muted">
@@ -130,7 +134,12 @@ export function SwapList({
             </li>
           )}
           {others.map((row) => (
-            <SwapRow key={row.edition_id} row={row} onSwap={onSwap} />
+            <SwapRow
+              key={row.edition_id}
+              row={row}
+              cheapest={cheapestEditionId === row.edition_id}
+              onSwap={onSwap}
+            />
           ))}
         </ul>
       )}
@@ -156,16 +165,21 @@ function CurrentRow({
   name,
   edition,
   owned,
+  cheapest,
 }: {
   editionId: string;
   name: string;
   edition: string;
   owned: string | null;
+  cheapest: boolean;
 }) {
   return (
     <li aria-current="true" className={CURRENT_ROW}>
       <span className="font-semibold">
-        {name} <span className="font-normal text-text-muted">· Current</span>
+        {name}{" "}
+        <span className="font-normal text-text-muted">
+          · Current{cheapest ? " · Cheapest" : ""}
+        </span>
       </span>
       <span className="text-text-muted tabular-nums">
         {edition}
@@ -181,9 +195,11 @@ function CurrentRow({
 /** One Edition to swap to: its name, set, number and Variant, copies free of owned, and its price. */
 function SwapRow({
   row,
+  cheapest,
   onSwap,
 }: {
   row: BrowseEdition;
+  cheapest: boolean;
   onSwap: (row: BrowseEdition) => void;
 }) {
   const priceId = useId();
@@ -193,11 +209,16 @@ function SwapRow({
       <button
         type="button"
         className={ROW}
-        aria-label={`${row.name}, ${edition}, ${ownedWords(row)}`}
+        aria-label={`${row.name}, ${edition}, ${ownedWords(row)}${cheapest ? ", cheapest" : ""}`}
         aria-describedby={priceId}
         onClick={() => onSwap(row)}
       >
-        <span className="font-semibold">{row.name}</span>
+        <span className="font-semibold">
+          {row.name}
+          {cheapest && (
+            <span className="font-normal text-text-muted"> · Cheapest</span>
+          )}
+        </span>
         <span className="text-text-muted tabular-nums">
           {edition} · {ownedWords(row)}
         </span>

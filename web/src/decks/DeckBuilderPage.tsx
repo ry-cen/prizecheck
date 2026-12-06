@@ -25,6 +25,8 @@ import { Segmented, segmentId } from "../ui/Segmented";
 import { MOBILE_QUERY, useMediaQuery } from "../workspace/media";
 import { CompetitionNotice, SurplusGroup } from "./Surplus";
 import { usePutAway } from "./usePutAway";
+import { CheaperVersionsOffer } from "./CheaperVersions";
+import { switchDeltas, switchedMessage } from "./cheaperVersionsModel";
 import { CopySheet } from "./CopySheet";
 import { DeckCostLine } from "./DeckCostLine";
 import { useDeckCover } from "./useDeckCover";
@@ -695,6 +697,24 @@ export function DeckBuilderPage({
         </div>
         <div className="col-start-1 row-start-2 flex min-w-0 flex-col gap-1">
           <DeckCostLine settled={cost} />
+          <CheaperVersionsOffer
+            cheaper={
+              cost?.kind === "cost" ? cost.cost.cheaper_versions : undefined
+            }
+            busy={edits.busy}
+            onApply={(lines) =>
+              edits.edit({
+                deltas: switchDeltas(lines),
+                names: new Map(
+                  lines.flatMap((line) => [
+                    [line.named.edition_id, line.named.name],
+                    [line.cheaper.edition_id, line.cheaper.name],
+                  ])
+                ),
+                message: switchedMessage(lines),
+              })
+            }
+          />
           <DeckReadinessSummary
             lines={model.lines}
             toGet={load.kind === "ready" ? load.readinessToGet : undefined}
@@ -879,6 +899,13 @@ export function DeckBuilderPage({
                   step(sheetLine.line.edition_id, sheetLine.line.name, delta);
                 },
                 onSwap: (row) => swap(sheetLine, row),
+                cheapestEditionId:
+                  cost?.kind === "cost"
+                    ? (cost.cost.cheapest_versions.find(
+                        (version) =>
+                          version.edition_id === sheetLine.line.edition_id
+                      )?.cheapest_edition_id ?? null)
+                    : null,
                 feedback: edits.feedback,
                 notice: edits.notice,
                 since: sheetSince,
