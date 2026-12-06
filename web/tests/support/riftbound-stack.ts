@@ -1,21 +1,21 @@
-// TEST ONLY. The spec-level stack for web/tests/riftbound-connected.spec.ts: a disposable migrated Riftbound database,
-// the Riftbound backend (app.riftbound_main), a signing relay, the real gateway and a dedicated vite.
+// TEST ONLY. The spec-level stack for the web/tests/riftbound-connected*.spec.ts files: a disposable migrated Riftbound
+// database, the Riftbound backend (app.riftbound_main), the real gateway and a dedicated vite.
 //
-// The relay stands in for the gateway-to-backend identity hop, which is undecided (#531): the gateway forwards no
-// x-internal-* header today, so every real Riftbound read is a 401. The relay signs `relay.principal`, a synthetic
-// principal the spec chooses, with a secret generated per run (held in memory only) and refuses any request that
-// already carries identity. It proves reads and writes for the principals it signs; identity propagation and per-user
-// authorization are not proven here.
+// The gateway signs each signed-in collector's user id with Riftbound's key (ADR 0023, amendment 3), a key generated per
+// run and held in memory only. Only the gateway and the backend receive it; the backend never receives the gateway's
+// INTERNAL_AUTH_SECRET. `signIn` signs a new collector in for each call, so a test starts with an empty Collection.
 //
 // Diagnostics name only the phase and the process, never a URL, environment, cookie, header or child output.
+import type { Page } from "@playwright/test";
 import { execFileSync, type ChildProcess } from "node:child_process";
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Pool } from "pg";
+import { retireOwnerSeat } from "./collectors";
 import { canonicalDsn, DsnRejected } from "./riftbound-dsn";
+import { fakeSignIn } from "./sign-in";
 import {
   NotVerificationDatabase,
   requireVerificationDatabase,
@@ -30,22 +30,17 @@ import {
   PLACEHOLDER_CREDENTIALS,
 } from "../../../auth/tests/support/oauth-gateway";
 
-export type RelayMode = "sign" | "unsigned";
-export type UpstreamCall = { method: string; path: string; status: number };
-export type RiftboundStack = {
-  origin: string;
-  entry: string;
+/** A gateway and its vite, at their own origin. */
+export type Front = { origin: string; entry: string };
+export type RiftboundStack = Front & {
   databaseUrl: string;
-  /** The validated DSN of the database the gateway signs in against (the stack's own, not a raw DATABASE_URL). */
-  authDatabaseUrl: string;
-  relay: {
-    mode: RelayMode;
-    /** The principal the relay signs; a spec may change it between page loads to act as another collector. */
-    principal: string;
-    calls: number;
-    identityHeadersSeen: number;
-    upstream: UpstreamCall[];
-  };
+  /**
+   * Signs a new collector in on `page` through the gateway at `at` (default the stack's own) and returns their user id.
+   * Pages signed in earlier keep their sessions, as other collectors.
+   */
+  signIn(page: Page, at?: Front): Promise<string>;
+  /** Another gateway and vite in front of the same backend, started without Riftbound's key. */
+  withoutKey(): Promise<Front>;
   seed(name: "empty" | "unaccepted" | "populated"): Record<string, string[]>;
   sql(statement: string): Promise<void>;
   /** Rows a read of the Riftbound database returns, with `$n` parameters. */
@@ -55,8 +50,6 @@ export type RiftboundStack = {
   ): Promise<Record<string, unknown>[]>;
   stop(): Promise<void>;
 };
-
-const PRINCIPAL = "riftbound-local-proof";
 
 class StackError extends Error {}
 class TeardownError extends StackError {}
@@ -74,7 +67,7 @@ function only(
   return { ...env, ...extra };
 }
 const BASE_KEYS = ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR"];
-// What the gateway reads and nothing else (auth/src/server.ts, auth.ts): its own secrets and owner, never Riftbound's.
+// What the gateway reads from this process and nothing else (auth/src/server.ts, auth.ts); Riftbound's key is the run's own.
 const GATEWAY_KEYS = [
   ...BASE_KEYS,
   "OWNER_EMAIL",
@@ -228,95 +221,6 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
     defer("backend process", () => terminate(backend));
     await ready("backend", [backend], `http://127.0.0.1:${apiPort}/api/health`);
 
-    // Relay.
-    const relay: RiftboundStack["relay"] = {
-      mode: "sign",
-      principal: PRINCIPAL,
-      calls: 0,
-      identityHeadersSeen: 0,
-      upstream: [],
-    };
-    const relayServer: Server = createServer(async (req, res) => {
-      relay.calls += 1;
-      const reply = (status: number, type: string, bytes: Buffer | string) => {
-        res.writeHead(status, { "content-type": type });
-        res.end(bytes);
-      };
-      try {
-        if (Object.keys(req.headers).some((h) => h.startsWith("x-internal-"))) {
-          relay.identityHeadersSeen += 1;
-          return reply(
-            500,
-            "application/json",
-            '{"error":"relay received identity"}'
-          );
-        }
-        const chunks: Buffer[] = [];
-        for await (const chunk of req) chunks.push(chunk as Buffer);
-        const body = Buffer.concat(chunks);
-        const method = req.method ?? "GET";
-        const target = req.url ?? "/";
-        const headers: Record<string, string> = {
-          "accept-encoding": "identity",
-        };
-        if (req.headers.accept) headers.accept = String(req.headers.accept);
-        if (req.headers["content-type"])
-          headers["content-type"] = String(req.headers["content-type"]);
-        if (relay.mode === "sign") {
-          const pathname = new URL(target, "http://relay").pathname;
-          let decoded = pathname;
-          try {
-            decoded = decodeURIComponent(pathname);
-          } catch {
-            /* the backend would see the raw path */
-          }
-          const stamp = String(Math.floor(Date.now() / 1000));
-          const digest = createHash("sha256").update(body).digest("hex");
-          const principal = relay.principal;
-          headers["x-internal-user"] = principal;
-          headers["x-internal-time"] = stamp;
-          headers["x-internal-signature"] = createHmac("sha256", secret)
-            .update(`${method}\n${decoded}\n${digest}\n${principal}\n${stamp}`)
-            .digest("hex");
-        }
-        const noBody = method === "GET" || method === "HEAD";
-        const upstream = await fetch(`http://127.0.0.1:${apiPort}${target}`, {
-          method,
-          headers,
-          ...(noBody ? {} : { body }),
-        });
-        relay.upstream.push({
-          method,
-          path: new URL(target, "http://relay").pathname,
-          status: upstream.status,
-        });
-        reply(
-          upstream.status,
-          upstream.headers.get("content-type") ?? "application/octet-stream",
-          Buffer.from(await upstream.arrayBuffer())
-        );
-      } catch {
-        if (!res.headersSent)
-          reply(502, "application/json", '{"error":"relay failed"}');
-        else res.end();
-      }
-    });
-    const relayPort = await freePort();
-    await new Promise<void>((resolve, reject) => {
-      relayServer.once("error", reject);
-      relayServer.listen(relayPort, "127.0.0.1", resolve);
-    }).catch(() => {
-      throw fail("relay", "listen");
-    });
-    defer(
-      "relay server",
-      () =>
-        new Promise<void>((resolve, reject) => {
-          relayServer.closeAllConnections();
-          relayServer.close((error) => (error ? reject(error) : resolve()));
-        })
-    );
-
     // Gateway and vite, restarted together with new ports once if either loses a port race.
     const gatewayEnvBase = {
       ...only(GATEWAY_KEYS, {}),
@@ -324,7 +228,7 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
       DATABASE_URL: adminDsn,
       AUTH_HOST: "127.0.0.1",
     };
-    const front = async () => {
+    const front = async (riftboundKey: string | undefined) => {
       const mine: Cleanup[] = [];
       try {
         const authPort = await freePort();
@@ -346,7 +250,10 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
               PUBLIC_ORIGIN: origin,
               TEST_ORIGIN: origin,
               REVIEW_BROWSER_ORIGIN: origin,
-              RIFTBOUND_API_ORIGIN: `http://127.0.0.1:${relayPort}`,
+              RIFTBOUND_API_ORIGIN: `http://127.0.0.1:${apiPort}`,
+              ...(riftboundKey
+                ? { RIFTBOUND_INTERNAL_AUTH_SECRET: riftboundKey }
+                : {}),
               EMAIL_SIGN_IN: "off",
             }
           )
@@ -398,10 +305,10 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
     };
     let up: Awaited<ReturnType<typeof front>>;
     try {
-      up = await front();
+      up = await front(secret);
     } catch (error) {
       if (error instanceof TeardownError) throw error; // a leftover child is not retried over
-      up = await front();
+      up = await front(secret);
     }
     for (const [name, stop] of up.stops) defer(name, stop);
 
@@ -423,8 +330,23 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
       origin: up.origin,
       entry: up.entry,
       databaseUrl,
-      authDatabaseUrl: adminDsn,
-      relay,
+      signIn: async (page, at = up) => {
+        await retireOwnerSeat(adminPool);
+        await fakeSignIn(page, {
+          origin: at.origin,
+          sanitized: true,
+          databaseUrl: adminDsn,
+        });
+        const session = await page.request.get(`${at.origin}/auth/session`);
+        const { userId } = (await session.json()) as { userId?: string };
+        if (!userId) throw fail("sign-in", "no session");
+        return userId;
+      },
+      withoutKey: async () => {
+        const keyless = await front(undefined);
+        for (const [name, stop] of keyless.stops) defer(name, stop);
+        return { origin: keyless.origin, entry: keyless.entry };
+      },
       seed: (scenario) =>
         JSON.parse(
           run(

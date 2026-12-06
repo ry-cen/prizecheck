@@ -8,19 +8,25 @@ import {
 } from "./support/gateway";
 import { afterEach, describe, expect, it } from "vitest";
 import { type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import { launch, serverReady } from "./support/servers";
+import { identitySignature, riftboundRoute } from "../src/upstreams";
 
-// ADR 0023 (2026-11-16 amendment): Riftbound gets its own /api/riftbound prefix through the gateway. It is off unless
-// RIFTBOUND_API_ORIGIN names an upstream, and when on it forwards no identity. The session lookup is replaced by a
-// stub that logs each call (support/riftbound-gateway.mjs); everything else is the real gateway.
+// ADR 0023 (2026-11-16 amendment and amendment 3): Riftbound gets its own /api/riftbound prefix through the gateway. It
+// is off unless RIFTBOUND_API_ORIGIN names an upstream, and when on the gateway signs the collector's user id with
+// Riftbound's own key. The session lookup is replaced by a stub that logs each call (support/riftbound-gateway.mjs);
+// everything else is the real gateway.
 const origin = "http://localhost:5173";
 const cookie = "session=fixture";
 const secret = "riftbound-gateway-test-internal-secret";
 const sign = signer(secret);
+const riftboundKey = "riftbound-gateway-test-riftbound-key-0001";
+const signRiftbound = signer(riftboundKey);
 
 let gateway: ChildProcess | undefined;
 let stderr = "";
+let keyReads = 0;
 const servers: Server[] = [];
 const pokemonSeen: Seen[] = [];
 const riftboundSeen: Seen[] = [];
@@ -61,6 +67,7 @@ async function start(
     AUTH_PORT: String(port),
     API_ORIGIN: `http://127.0.0.1:${pokemonPort}`,
     PUBLIC_ORIGIN: origin,
+    RIFTBOUND_INTERNAL_AUTH_SECRET: riftboundKey,
   };
   delete env.RIFTBOUND_API_ORIGIN;
   if (riftbound === "empty") env.RIFTBOUND_API_ORIGIN = "";
@@ -80,8 +87,10 @@ async function start(
     env
   );
   stderr = "";
+  keyReads = 0;
   gateway.stderr?.on("data", (chunk) => {
     stderr += chunk;
+    keyReads += String(chunk).split("riftbound-key-read").length - 1;
   });
   const base = `http://127.0.0.1:${port}`;
   await serverReady([gateway], base + "/auth/session");
@@ -229,9 +238,9 @@ describe("Riftbound prefix, with a synthetic upstream", () => {
     expect(riftboundSeen[0].headers["content-type"]).toBe("application/json");
   });
 
-  it("forwards no identity and strips spoofed x-internal headers", async () => {
+  it("signs the session's user id with Riftbound's key over the rewritten path, and drops client x-internal headers", async () => {
     const base = await start("on");
-    await fetch(base + "/api/riftbound/catalog/sets", {
+    await fetch(base + "/api/riftbound/catalog/sets?q=a", {
       headers: {
         cookie,
         "x-internal-user": "spoofed",
@@ -242,10 +251,38 @@ describe("Riftbound prefix, with a synthetic upstream", () => {
       },
     });
     expect(riftboundSeen).toHaveLength(1);
-    const names = Object.keys(riftboundSeen[0].headers);
-    expect(names.filter((name) => name.startsWith("x-internal"))).toEqual([]);
+    const { headers } = riftboundSeen[0];
+    const names = Object.keys(headers);
+    expect(
+      names.filter((name) => name.startsWith("x-internal")).sort()
+    ).toEqual(["x-internal-signature", "x-internal-time", "x-internal-user"]);
     expect(names).not.toContain("cookie");
     expect(names).not.toContain("authorization");
+    const stamp = headers["x-internal-time"] as string;
+    expect(Math.abs(Number(stamp) - Date.now() / 1000)).toBeLessThan(30);
+    expect(headers["x-internal-user"]).toBe("stream-reader");
+    expect(headers["x-internal-signature"]).toBe(
+      signRiftbound(
+        `GET\n/api/catalog/sets\n${hex("")}\nstream-reader\n${stamp}`
+      )
+    );
+  });
+
+  it("signs a POST body's hash with Riftbound's key", async () => {
+    const base = await start("on");
+    await fetch(base + "/api/riftbound/collection-imports/x/changes", {
+      method: "POST",
+      headers: { cookie, origin, "content-type": "application/json" },
+      body: '{"a":1}',
+    });
+    expect(riftboundSeen).toHaveLength(1);
+    const { headers } = riftboundSeen[0];
+    const stamp = headers["x-internal-time"] as string;
+    expect(headers["x-internal-signature"]).toBe(
+      signRiftbound(
+        `POST\n/api/collection-imports/x/changes\n${hex('{"a":1}')}\nstream-reader\n${stamp}`
+      )
+    );
   });
 
   it("relays the upstream status, content type and body", async () => {
@@ -589,5 +626,214 @@ describe("Riftbound and Pokémon prefixes together", () => {
       (await post("/api/pokemon/trades/value", "a".repeat(16_385))).status
     ).toBe(413);
     expect(pokemonSeen).toEqual([]);
+  });
+});
+
+describe("Riftbound prefix, the signed path", () => {
+  // The Riftbound backend checks the signature over request.url.path, which Starlette reads percent-decoded. The gateway
+  // signs that decoded path and forwards the target as it reads it, so the two agree.
+  it("signs a percent-encoded path decoded, as the backend reads it, and forwards it encoded", async () => {
+    const base = await start("on");
+    const response = await rawRequest(
+      base,
+      "/api/riftbound/catalog/editions/caf%C3%A9%20one?q=a%20b"
+    );
+    expect(response.status).toBe(200);
+    expect(riftboundSeen.map((r) => r.url)).toEqual([
+      "/api/catalog/editions/caf%C3%A9%20one?q=a%20b",
+    ]);
+    const { headers } = riftboundSeen[0];
+    const stamp = headers["x-internal-time"] as string;
+    expect(headers["x-internal-signature"]).toBe(
+      signRiftbound(
+        `GET\n/api/catalog/editions/café one\n${hex("")}\nstream-reader\n${stamp}`
+      )
+    );
+  });
+
+  it("answers 404, without a lookup or upstream call, to a path the backend would read differently or not at all", async () => {
+    const base = await start("on");
+    for (const target of [
+      "/api/riftbound/catalog/a%3Fb",
+      "/api/riftbound/catalog/a%23b",
+      "/api/riftbound/catalog/a%0Ab",
+      "/api/riftbound/catalog/a%09b",
+      "/api/riftbound/catalog/a%7Fb",
+      "/api/riftbound/catalog/a%FFb",
+      "/api/riftbound/catalog/a%zzb",
+      "/api/riftbound/catalog/a%C3",
+    ]) {
+      const response = await rawRequest(base, target);
+      expect([target, response.status]).toEqual([target, 404]);
+    }
+    expect(lookups()).toBe(0);
+    expect(riftboundSeen).toEqual([]);
+    expect(pokemonSeen).toEqual([]);
+  });
+});
+
+describe("Riftbound prefix, no Pokémon route features", () => {
+  // Pokémon's route tables match upstream paths literally. A Riftbound path rewritten to the same /api/<rest> gets none of
+  // their features: no budget, no larger import body, no public or health exemption, no art or download handling.
+  it("sends no budget on a path Pokémon budgets", async () => {
+    const base = await start("on");
+    await fetch(base + "/api/riftbound/trades/value", {
+      method: "POST",
+      headers: { cookie, origin, "content-type": "application/json" },
+      body: "{}",
+    });
+    await fetch(base + "/api/riftbound/decks/x/cost", { headers: { cookie } });
+    expect(riftboundSeen.map((r) => r.url)).toEqual([
+      "/api/trades/value",
+      "/api/decks/x/cost",
+    ]);
+    for (const seen of riftboundSeen)
+      expect(
+        Object.keys(seen.headers)
+          .filter((name) => name.startsWith("x-internal"))
+          .sort()
+      ).toEqual(["x-internal-signature", "x-internal-time", "x-internal-user"]);
+  });
+
+  it("keeps 16 KiB on paths Pokémon lets past it", async () => {
+    const base = await start("on");
+    for (const path of [
+      "/api/riftbound/decks/import",
+      "/api/riftbound/decks/import/review",
+      "/api/riftbound/collection-imports",
+      "/api/riftbound/collection-imports/x/changes",
+    ]) {
+      const response = await fetch(base + path, {
+        method: "POST",
+        headers: { cookie, origin, "content-type": "text/plain" },
+        body: "a".repeat(16_385),
+      });
+      expect([path, response.status]).toEqual([path, 413]);
+    }
+    expect(riftboundSeen).toEqual([]);
+  });
+
+  it("needs a session and signs it on paths Pokémon serves anonymously, and takes any method there", async () => {
+    const base = await start("on");
+    for (const path of [
+      "/api/riftbound/public/decks/x",
+      "/api/riftbound/public/art/x/200",
+      "/api/riftbound/health",
+    ]) {
+      const response = await fetch(base + path);
+      expect([path, response.status]).toEqual([path, 401]);
+    }
+    expect(riftboundSeen).toEqual([]);
+    expect(
+      (
+        await fetch(base + "/api/riftbound/public/decks/x", {
+          headers: { cookie },
+        })
+      ).status
+    ).toBe(200);
+    const post = await fetch(base + "/api/riftbound/public/decks/x", {
+      method: "POST",
+      headers: { cookie, origin, "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(post.status).toBe(200);
+    expect(riftboundSeen.map((r) => [r.method, r.url])).toEqual([
+      ["GET", "/api/public/decks/x"],
+      ["POST", "/api/public/decks/x"],
+    ]);
+    for (const seen of riftboundSeen)
+      expect(seen.headers["x-internal-user"]).toBe("stream-reader");
+  });
+
+  it("relays art and downloads as text, without Pokémon's art caching, retry hint or attachment headers", async () => {
+    const base = await start("on");
+    riftboundBehaviour = (request, response) => {
+      if (request.url === "/api/art/x/200") {
+        response.writeHead(200, {
+          "content-type": "image/png",
+          "cache-control": "public, max-age=60",
+        });
+        response.end("png");
+      } else if (request.url === "/api/art/y/200") {
+        response.writeHead(503, {
+          "content-type": "application/json",
+          "retry-after": "5",
+        });
+        response.end("{}");
+      } else {
+        response.writeHead(200, {
+          "content-type": "text/csv",
+          "content-disposition": 'attachment; filename="left-out.csv"',
+        });
+        response.end("a,b\n");
+      }
+    };
+    try {
+      const art = await fetch(base + "/api/riftbound/art/x/200", {
+        headers: { cookie },
+      });
+      expect(art.status).toBe(200);
+      expect(art.headers.get("cache-control")).toBe("no-store");
+      expect(art.headers.get("cross-origin-resource-policy")).toBeNull();
+      const busy = await fetch(base + "/api/riftbound/art/y/200", {
+        headers: { cookie },
+      });
+      expect(busy.headers.get("retry-after")).toBeNull();
+      const download = await fetch(
+        base + "/api/riftbound/collection-imports/x/left-out.csv",
+        { headers: { cookie } }
+      );
+      expect(download.headers.get("content-type")).toBe("text/csv");
+      expect(download.headers.get("content-disposition")).toBeNull();
+      expect(await download.text()).toBe("a,b\n");
+    } finally {
+      riftboundBehaviour = (_, response) => {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ from: "riftbound" }));
+      };
+    }
+  });
+});
+
+describe("Riftbound's key", () => {
+  it("is never read while Riftbound is off, and is read when it is on", async () => {
+    for (const setting of ["unset", "empty"] as const) {
+      const base = await start(setting);
+      await fetch(base + "/api/riftbound/catalog/sets", {
+        headers: { cookie },
+      });
+      await fetch(base + "/api/catalog/sets", { headers: { cookie } });
+      expect([setting, keyReads]).toEqual([setting, 0]);
+      await stopAll();
+    }
+    await start("on");
+    expect(keyReads).toBeGreaterThan(0);
+  });
+});
+
+describe("Riftbound identity vector", () => {
+  // The same fixed request is checked by api/tests/test_riftbound_identity_vector.py against the Riftbound verifier, so
+  // the gateway's signer and the backend's check agree on the message, the key and the percent-decoded path.
+  const vector = JSON.parse(
+    readFileSync("api/tests/riftbound_contract/identity-vector.json", "utf8")
+  ) as Record<string, string>;
+
+  it("maps the gateway target to the backend's target and signed path, and signs it to the vector's signature", () => {
+    const target = new URL(vector.gateway_target, origin);
+    const route = riftboundRoute(target.pathname, vector.gateway_target);
+    expect(route).toEqual({
+      path: vector.signed_path,
+      target: vector.backend_target,
+    });
+    expect(
+      identitySignature(
+        vector.key,
+        vector.method,
+        route!.path,
+        hex(vector.body),
+        vector.user,
+        vector.stamp
+      )
+    ).toBe(vector.signature);
   });
 });

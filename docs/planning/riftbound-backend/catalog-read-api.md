@@ -43,7 +43,7 @@ Each read runs in one `REPEATABLE READ` transaction, so `total` and `catalog_emp
 ## Remaining gates before the frontend connects
 
 1. Gateway routing is settled: the gateway maps `/api/riftbound/<rest>` to this backend's `/api/<rest>`, off unless `RIFTBOUND_API_ORIGIN` is set (ADR 0023, 2026-11-16 amendment; [public-routing.md](public-routing.md)).
-2. Identity propagation (#531, IM-16), the remaining gate: the gateway forwards no identity yet, so every Catalog read through it answers 401. How the signed user and Handle writes reach this backend is not decided.
+2. Identity propagation is settled for the user id (#531; ADR 0023, amendment 3): the gateway signs the collector's user id with `RIFTBOUND_INTERNAL_AUTH_SECRET` over the rewritten path (#785). Handle and Display Name writes (IM-16) and owner facts wait for owner or social routes (#683 M8).
 3. Key provisioning: creating, storing and rotating `RIFTBOUND_INTERNAL_AUTH_SECRET`, and the Riftbound database role and URL on a real host (owner approval).
 4. A generated web client for the Riftbound OpenAPI, and a thin adapter from `snake_case` fields and `finish` keys to the `CatalogReader` shape in `web/src/games/riftbound/catalog.ts` (on the #660 frontend branch, not yet on `dev`).
 5. D4 facets (domain, type, orientation): not decided, so not served.

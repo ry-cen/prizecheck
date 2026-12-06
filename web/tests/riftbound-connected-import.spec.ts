@@ -1,13 +1,10 @@
 // Riftbound Collection Import (M6 item 8 in #683) on the connected entry against a disposable migrated Riftbound
-// database: page -> generated client -> /api/riftbound -> the real gateway -> the TEST-ONLY signing relay -> the Riftbound
-// backend -> database. The file starts its own stack (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
+// database: page -> generated client -> /api/riftbound -> the real gateway -> the Riftbound backend -> database. The file
+// starts its own stack (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
 //
-// Each test signs a principal of its own through the relay; the two-owner test switches it between page loads. What
-// this does NOT prove: identity propagation from the gateway to the backend (#531), or a start body above the gateway's
-// 16 KiB, which the page refuses before it uploads.
+// Each test signs a new collector in; the two-owner test signs a second one in, in its own browser context. What this
+// does NOT prove: a start body above the gateway's 16 KiB, which the page refuses before it uploads.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
-import { randomUUID } from "node:crypto";
-import { fakeSignIn } from "./support/sign-in";
 import {
   startRiftboundStack,
   type RiftboundStack,
@@ -33,12 +30,8 @@ test.afterAll(async () => {
   else process.env.PLAYWRIGHT_NO_COPY_PROMPT = noSnapshot;
   await stack?.stop();
 });
+/** The collector the test's page signed in as. */
 let owner: string;
-test.beforeEach(() => {
-  stack.relay.mode = "sign";
-  owner = `riftbound-collector-${randomUUID()}`;
-  stack.relay.principal = owner;
-});
 
 const COLLECTION = "#riftbound:section=collection";
 const IMPORT = "#riftbound:section=import";
@@ -53,24 +46,20 @@ const CSV = [
 const DRAGON = "Synthetic Dragon · Synthetic Set 900 001/100";
 
 async function signIn(page: Page) {
-  await fakeSignIn(page, {
-    origin: stack.origin,
-    sanitized: true,
-    databaseUrl: stack.authDatabaseUrl,
-  });
+  owner = await stack.signIn(page);
 }
 const open = async (page: Page, hash = "") => {
   await page.goto("about:blank");
   await page.goto(stack.entry + hash);
 };
 /** This test's Holdings in the database, as "<Location name>: <quantity>", exact quantities, sorted. */
-const held = async (principal = owner) =>
+const held = async (collector = owner) =>
   (
     await stack.query(
       `SELECT l.name || ': ' || h.quantity::text AS line FROM holding h
        JOIN location l ON l.owner_id = h.owner_id AND l.id = h.location_id
        WHERE h.owner_id = $1 ORDER BY 1`,
-      [principal]
+      [collector]
     )
   ).map((row) => row.line);
 const phone = (page: Page) => page.viewportSize()!.width < 640;
@@ -185,15 +174,16 @@ for (const width of [1280, 390]) {
 
       // The first save's answer is lost on its way back: the cards are added, and the page says nothing was confirmed.
       const saves: { idempotency_key: string }[] = [];
-      const upstreamBefore = stack.relay.upstream.length;
+      const answered: number[] = [];
       let lose = true;
       await page.route(
         "**/api/riftbound/collection-imports/*/save",
         async (route) => {
           saves.push(route.request().postDataJSON());
-          if (!lose) return route.continue();
+          const answer = await route.fetch();
+          answered.push(answer.status());
+          if (!lose) return route.fulfill({ response: answer });
           lose = false;
-          await route.fetch();
           await route.abort("connectionreset");
         }
       );
@@ -217,10 +207,7 @@ for (const width of [1280, 390]) {
       expect(saves).toHaveLength(2);
       expect(saves[1].idempotency_key).toBe(saves[0].idempotency_key);
       expect(await held()).toEqual(["Binder: 1", "Binder: 2", "Binder: 3"]);
-      const answered = stack.relay.upstream
-        .slice(upstreamBefore)
-        .filter((call) => call.path.endsWith("/save"));
-      expect(answered.map((call) => call.status)).toEqual([200, 200]);
+      expect(answered).toEqual([200, 200]);
     });
 
     test(`a pasted list is added to Unsorted at ${width}`, async ({ page }) => {
@@ -247,9 +234,8 @@ for (const width of [1280, 390]) {
 
     test(`one open import is kept for its collector through a reload, and only for them at ${width}`, async ({
       page,
+      browser,
     }) => {
-      const first = owner;
-      const second = `riftbound-collector-${randomUUID()}`;
       await signIn(page);
       await openImport(page);
       await paste(page, "2 Alpha Sprite\nSynthetic Knight\n");
@@ -269,20 +255,28 @@ for (const width of [1280, 390]) {
       await expect(page.getByText("2 rows", { exact: true })).toBeVisible();
 
       // Another collector has no open import, and starting theirs leaves the first one's alone.
-      stack.relay.principal = second;
-      await open(page, IMPORT);
-      await expect(heading(page, "Import your collection")).toBeVisible();
-      await paste(page, "Synthetic Knight\n");
-      await expect(
-        page.getByRole("button", { name: "Review import", exact: true })
-      ).toBeEnabled();
-      await expect(
-        page.getByRole("heading", { name: "Unfinished import" })
-      ).toHaveCount(0);
-      await review(page);
-      await expect(page.getByText("Pasted list · 1 row")).toBeVisible();
+      const context = await browser.newContext({
+        viewport: { width, height: 844 },
+      });
+      let second: string;
+      try {
+        const other = await context.newPage();
+        second = await stack.signIn(other);
+        await open(other, IMPORT);
+        await expect(heading(other, "Import your collection")).toBeVisible();
+        await paste(other, "Synthetic Knight\n");
+        await expect(
+          other.getByRole("button", { name: "Review import", exact: true })
+        ).toBeEnabled();
+        await expect(
+          other.getByRole("heading", { name: "Unfinished import" })
+        ).toHaveCount(0);
+        await review(other);
+        await expect(other.getByText("Pasted list · 1 row")).toBeVisible();
+      } finally {
+        await context.close();
+      }
 
-      stack.relay.principal = first;
       await open(page, IMPORT);
       await expect(
         page.getByText(
@@ -298,7 +292,7 @@ for (const width of [1280, 390]) {
         .getByRole("dialog", { name: "Replace your unfinished import?" })
         .getByRole("button", { name: "Keep unfinished import", exact: true })
         .click();
-      expect(await held(first)).toEqual([]);
+      expect(await held()).toEqual([]);
       expect(await held(second)).toEqual([]);
     });
 
