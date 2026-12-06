@@ -140,6 +140,7 @@ available_outside = Spare Copies of the Edition in Storage Leaves that aren't De
 - In Stage 2 the scope is the source Location. In Stage 3 the scope is the tray, so `available_outside` counts every loose Spare Copy the collector owns.
 - The shortfall counts a Deck's own and Borrowed Copies, as the Pick List does (`api/app/core/decks/ownership.py`). A Deck filled with a Friend's copies is not short.
 - `available_outside` takes Spare Copies and their places from `spare_rule` and `reserved_picks` (`api/app/core/inventory/allocation.py`), so copies promised to a Loan or a Trade never count and are never worked out a second way.
+- In Stage 2 it is at most the source Location's copies that no Loan or Trade promises, so a promised copy is never sent to a Deck.
 - It counts physical copies and ignores the Want List counting setting, as the Pick List does.
 - Unlike the Pick List, it does not offer one Deck's surplus to another Deck. A sort never takes cards out of a Deck.
 - A new server function computes it. It does not reuse `allocate`, whose counts don't choose a source Location, or `edition_needs`, which answers what to buy.
