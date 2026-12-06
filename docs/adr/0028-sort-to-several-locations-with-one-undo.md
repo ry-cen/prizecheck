@@ -8,14 +8,14 @@ Two earlier decisions stand in the way. The collector workspace spec settled a M
 
 **Decision.**
 
-_A sort._ `POST /api/moves/sort` moves copies from one source Storage Leaf to several destination Storage Leaves in one command. Its body is `{ source_id, items: [{ edition_id, expected_version, quantity, destination_id }], idempotency_key }`, with at most 500 items. One Card Edition may appear once per destination, so its copies can split across Piles. Like a Move's commit, the command does the following.
+_A sort._ `POST /api/moves/sort` moves copies from one source Storage Leaf to several destination Storage Leaves in one command. Its body is `{ source_id, items: [{ edition_id, expected_version, quantity, destination_id }], idempotency_key }`, with at most 300 items. One Card Edition may appear once per destination, so its copies can split across Piles. Like a Move's commit, the command does the following.
 
 - Runs in one transaction under the owner lock and advances the owner revision once.
 - Checks that the source and every destination are the owner's Storage Leaves. It answers 404 `LOCATION_NOT_FOUND` with the `source_id` or `destination_id` when one is gone or has gained children.
 - Checks every item's Holding version and quantity (409 `STALE_HOLDING`, `INSUFFICIENT_QUANTITY`) and every destination's total (409 `QUANTITY_OVERFLOW`). It changes nothing when any check fails.
 - Replays by idempotency key, with the digest over the whole body. Another body under the same key answers 409 `IDEMPOTENCY_KEY_REUSED`.
 
-A sort also refuses a Deck as a destination (422 `DESTINATION_IS_DECK`), because the Pick List puts cards into Decks, and the source as a destination (422 `SAME_LOCATION`). It does not use the Move manifest, as the Pick List's confirmation does not, so a selection the collector is staging in Collection stays.
+A sort also refuses a Deck as its source (422 `SOURCE_IS_DECK`), because the Sort Unsorted dialog sorts only Storage Leaves that aren't Decks, and a Deck as a destination (422 `DESTINATION_IS_DECK`), because the Pick List puts cards into Decks. It refuses the source as a destination with 409 `SAME_LOCATION`, as a Move's commit and the Pick List do. It does not use the Move manifest, as the Pick List's confirmation does not, so a selection the collector is staging in Collection stays.
 
 _One Undo for the whole sort._ The sort writes one Inventory Undo record of a new kind, `sort`. Undo takes each item's copies out of its destination and puts them back in the source, all or nothing. It answers 409 `UNDO_INCOMPATIBLE` and changes nothing when the source or a destination is no longer a Storage Leaf, a destination holds fewer copies than arrived there, or a return would overflow. The five-record limit and the newest-only rule are unchanged.
 
@@ -23,14 +23,14 @@ _The record's shape keeps the previous release safe._ The previous release treat
 
 Migration `core/003_sort_undo.sql` widens `inventory_undo_action_check` to allow `sort` and adds a `sort` branch to `inventory_undo_source_present`: `source_id IS NULL AND destination_id IS NULL AND source_count = 1`. It only widens checks, so the previous release's CI passes against it. It is a core migration, because `inventory_undo` is in every game's database.
 
-_A Card Scan may save to one Storage Leaf per Pile._ Stage 3 of scan sorting ([#806](https://github.com/ry-cen/prizecheck/issues/806)) lets a Card Scan with a Sorting Setup save each Pile's rows to that Pile's Storage Leaf in one save. A scan without a Sorting Setup still saves to one Storage Leaf. A Deck is still never a scanner destination, and the save still writes no Undo record.
+_A Card Scan may save to one Storage Leaf per Pile._ Stage 3 of scan sorting ([#806](https://github.com/ry-cen/prizecheck/issues/806)) lets a Card Scan with a Sorting Setup save each Pile's rows to that Pile's Storage Leaf in one save. A scan without a Sorting Setup still saves to one Storage Leaf. A Deck is still never a scanner destination, and the save still writes no Undo record. A Pile may route copies by price (`price_at_least`) while scanning, but the scanner still never shows a price, so the card scanner spec's "Prices or values while scanning" stays out of scope for what the collector sees.
 
 **Consequences.**
 
 - A sort and its Undo cost the collector one tap each, and a sort takes one of the five Undo records.
 - A Move's commit still has one destination, and an Inventory Removal is unchanged.
 - During an activation overlap, or after a rollback, the previous release lists a `sort` record and offers its Undo. Undoing it answers `UNDO_INCOMPATIBLE` and changes nothing, and the collector can dismiss it. `api/tests/test_sort_moves.py` runs the previous release's Undo statements against a `sort` record.
-- The gateway accepts at most 16 KiB on this route today, about 100 items. The Sort Unsorted dialog needs a larger limit or fewer bytes per item before it sorts a large Location in one step.
+- The gateway accepts up to 64 KiB on this route, as on Decklist Import's (`auth/src/server.ts`), under nginx's 64k. 300 items with every number at its largest come to about 57 KB. A sort that needs more than 300 items, one per Card Edition and Pile, takes more than one command, and each takes one of the five Undo records.
 - `CONTEXT.md`'s **Card Scan** says "all into one chosen Storage Leaf". It changes when #806 lands.
 
 **Rejected options.**

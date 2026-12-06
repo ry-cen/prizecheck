@@ -206,7 +206,7 @@ def deck(owner, unsorted, first, second, binder, trade, other_leaf):
 def the_source(owner, unsorted, first, second, binder, trade, other_leaf):
     version = versions(owner, unsorted)
     return ([item(first, 1, version[first], binder), item(second, 1, version[second], unsorted)],
-            422, {"code": "SAME_LOCATION", "destination_id": unsorted})
+            409, {"code": "SAME_LOCATION", "destination_id": unsorted})
 
 
 def twice_to_one_destination(owner, unsorted, first, second, binder, trade, other_leaf):
@@ -237,6 +237,32 @@ def test_another_owners_source_is_not_found():
     owner, unsorted, other_leaf, first, _, binder, _ = box()
     refused = sort(owner, other_leaf, [item(first, 1, 1, binder)])
     assert refused.status_code == 404 and refused.json()["detail"] == {"code": "LOCATION_NOT_FOUND", "source_id": other_leaf}
+
+
+def test_a_deck_is_never_a_sort_source():
+    """The Sort Unsorted dialog sorts Storage Leaves that aren't Decks; a Deck's copies leave it through the Pick List or a
+    Move."""
+    owner, unsorted, _, first, _, binder, _ = box()
+    found = create(owner).json()["location"]["id"]
+    move_one(owner, unsorted, first, found)
+    version = versions(owner, found)
+    before = (revision(owner), every_holding(owner), undo_records(owner))
+    refused = sort(owner, found, [item(first, 1, version[first], binder)])
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"] == {"code": "SOURCE_IS_DECK", "source_id": found}
+    assert (revision(owner), every_holding(owner), undo_records(owner)) == before
+
+
+def test_a_sort_takes_at_most_300_items():
+    """300 items fit the gateway's 64 KiB for this route with every number at its largest; a 301st is refused."""
+    owner, unsorted, _, first, _, binder, _ = box()
+    destinations = [str(uuid4()) for _ in range(301)]
+    refused = sort(owner, unsorted, [item(first, 1, MAX, destination) for destination in destinations])
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"][0]["type"] == "too_long"
+    # 300 get past validation to the first check that reads the owner's Locations.
+    held_back = sort(owner, unsorted, [item(first, 1, MAX, destination) for destination in destinations[:300]])
+    assert held_back.status_code == 404 and held_back.json()["detail"]["code"] == "LOCATION_NOT_FOUND"
 
 
 def test_the_previous_release_refuses_a_sort_record_and_still_undoes_a_move():

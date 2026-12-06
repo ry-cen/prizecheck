@@ -15,8 +15,8 @@ import { Pool } from "pg";
 import { dropDatabase, launch, serverReady } from "./support/servers";
 
 // Collection Import's gateway limits (#226, spec "Gateway and proxy"): the start route alone takes a file up to 5 MiB,
-// forwarded as the bytes that arrived; the changes route joins decklist import's 64 KiB; every other route keeps
-// 16 KiB. The gateway runs against its own database and a scripted API that records the exact bytes it receives.
+// forwarded as the bytes that arrived; the changes route joins decklist import's and the sort's 64 KiB; every other route
+// keeps 16 KiB. The gateway runs against its own database and a scripted API that records the exact bytes it receives.
 const admin = new Pool({ connectionString: process.env.DATABASE_URL });
 const database = "tcg_import_gateway_" + randomUUID().replaceAll("-", "");
 const directory = mkdtempSync(join(tmpdir(), "tcg-import-gateway-"));
@@ -247,6 +247,27 @@ describe("Collection Import bodies", () => {
       expect((await post(path, exact + " ")).status).toBe(413);
     }
     expect(seen).toHaveLength(2);
+  });
+
+  it("gives a sort 64 KiB, so its largest 300-item body reaches the API and a body past 64 KiB is refused", async () => {
+    seen.length = 0;
+    // The API takes up to 300 items (MAX_SORT_ITEMS). With every number at its largest and Python's spaced JSON, the body
+    // is about 57 KB: past the 16 KiB every other Moves route keeps.
+    const id = randomUUID();
+    const largest = "9223372036854775807";
+    const item = `{"edition_id": "${id}", "expected_version": ${largest}, "quantity": "${largest}", "destination_id": "${id}"}`;
+    const body = `{"source_id": "${id}", "items": [${Array(300).fill(item).join(", ")}], "idempotency_key": "${id}"}`;
+    expect(body.length).toBeGreaterThan(56_000);
+    expect(body.length).toBeLessThan(65_536);
+    expect((await post("/api/moves/sort", body)).status).toBe(200);
+    expect(seen).toHaveLength(1);
+    expect(seen[0].body.toString("utf8")).toBe(body);
+    const past = " ".repeat(65_536 - 1) + "{}";
+    expect((await post("/api/moves/sort", past)).status).toBe(413);
+    // The rest of the Moves routes keep 16 KiB.
+    for (const path of ["/api/moves/sort/", "/api/moves/manifests/x/items"])
+      expect((await post(path, body)).status).toBe(503);
+    expect(seen).toHaveLength(1);
   });
 
   it("requires a session before reading a file", async () => {

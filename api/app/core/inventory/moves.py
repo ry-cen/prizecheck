@@ -23,6 +23,9 @@ from app.inventory_core import (MAX_QUANTITY, REPLAY, UNDO_LIMIT, check_promises
 router = APIRouter(prefix="/api/moves", tags=["moves"])
 fail = api_error  # other modules import moves.fail
 MAX_BATCH = 500
+# A sort's body passes the gateway's 64 KiB for this route (auth/src/server.ts IMPORT_ROUTES): 300 items with every
+# number at its largest is about 57 KB.
+MAX_SORT_ITEMS = 300
 
 
 class StartMove(BaseModel):
@@ -72,7 +75,7 @@ class SortItem(BaseModel):
 class SortHoldings(BaseModel):
     source_id: UUID
     # One Card Edition may appear once per destination, so its copies can split across several.
-    items: list[SortItem] = Field(min_length=1, max_length=MAX_BATCH)
+    items: list[SortItem] = Field(min_length=1, max_length=MAX_SORT_ITEMS)
     idempotency_key: UUID
 
 
@@ -334,15 +337,15 @@ def sort_holdings(command: SortHoldings, user_id: str = Depends(verified_user), 
     use the Move manifest, as the Pick List's confirmation does not, so a selection staged in Collection stays. Refusals,
     before anything changes: DUPLICATE_MOVE_ITEM for an Edition named twice for one destination, SAME_LOCATION for the
     source as a destination, LOCATION_NOT_FOUND for a source or destination that is not one of the owner's Storage Leaves
-    (gone, or given children), DESTINATION_IS_DECK, then STALE_HOLDING, INSUFFICIENT_QUANTITY and QUANTITY_OVERFLOW,
-    naming the source, Edition or destination. The same key and body, items in any order, replay the result; another
-    body under that key answers IDEMPOTENCY_KEY_REUSED."""
+    (gone, or given children), SOURCE_IS_DECK and DESTINATION_IS_DECK, then STALE_HOLDING, INSUFFICIENT_QUANTITY and
+    QUANTITY_OVERFLOW, naming the source, Edition or destination. The same key and body, items in any order, replay the
+    result; another body under that key answers IDEMPOTENCY_KEY_REUSED."""
     source = command.source_id
     pairs = [(item.edition_id, item.destination_id) for item in command.items]
     if len(pairs) != len(set(pairs)):
         api_error(422, "DUPLICATE_MOVE_ITEM")
     if any(item.destination_id == source for item in command.items):
-        api_error(422, "SAME_LOCATION", destination_id=source)
+        api_error(409, "SAME_LOCATION", destination_id=source)
     items = sorted(((item.edition_id, item.destination_id, quantity(item.quantity), item.expected_version)
                     for item in command.items), key=lambda item: (str(item[0]), str(item[1])))
     fingerprint = {"action": "sort", "source_id": str(source),
@@ -365,6 +368,8 @@ def sort_holdings(command: SortHoldings, user_id: str = Depends(verified_user), 
                 return replayed(previous, undo_id_for(user_id, command.idempotency_key))
             if not leaf(conn, user_id, source):
                 api_error(404, "LOCATION_NOT_FOUND", source_id=source)
+            if is_deck(conn, user_id, source):
+                api_error(422, "SOURCE_IS_DECK", source_id=source)
             gone = first_non_leaf(conn, user_id, destinations)
             if gone is not None:
                 api_error(404, "LOCATION_NOT_FOUND", destination_id=gone)

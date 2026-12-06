@@ -263,8 +263,8 @@ Tests assert what a collector sees: which Pile a copy goes to, where cards land 
 
 ## Open questions
 
-1. Stage 2 and Stage 3 change two decisions: a move goes to one destination, and a Card Scan saves to one Storage Leaf. Do you approve both changes, recorded in ADR 0028?
-2. Should Stage 3 offer `price_at_least` Piles, against the scanner spec's "no prices while scanning"?
+1. Stage 2 and Stage 3 change two decisions: a move goes to one destination, and a Card Scan saves to one Storage Leaf. Do you approve both changes, recorded in ADR 0028? **Answered** (owner, 2026-12-06, [#805](https://github.com/ry-cen/prizecheck/issues/805)): yes, both, as [ADR 0028](../../adr/0028-sort-to-several-locations-with-one-undo.md) records.
+2. Should Stage 3 offer `price_at_least` Piles, against the scanner spec's "no prices while scanning"? **Answered** (owner, 2026-12-06, [#805](https://github.com/ry-cen/prizecheck/issues/805)): yes. A Pile may route by price while scanning, and the scanner still never shows a price ([ADR 0028](../../adr/0028-sort-to-several-locations-with-one-undo.md)).
 3. Should Sorting Setups live on the account, after #793, or on each device?
 4. Is 8 Piles the right cap? More Piles than stacks fit on a table can slow a collector down.
 5. Should Stage 2 sort any Storage Leaf that isn't a Deck, or only Unsorted at first?
@@ -280,9 +280,9 @@ Each ticket below is one pull request to `dev`. Tickets with no dependency can r
 | S2 | Web: Starter Locations from the empty Collection and the Locations sidebar | S1 |
 | S3 | Web: `routeCopies`, `SortingSetup` and the ready-made setups, with unit tests | none |
 | S4 | API: the Deck need function and `POST /api/sorting/standing` | none |
-| S5 | ADR 0028 and `POST /api/moves/sort` with its Undo kind | owner answer 1 |
+| S5 | ADR 0028 and `POST /api/moves/sort` with its Undo kind | none (owner answer 1 given 2026-12-06) |
 | S6 | Web: Sort Unsorted dialog | S1, S3, S4, S5 |
-| S7 | API: `with_standing` on `/api/scanner/printings` and the scanner save with a Location per item | S4, S5, owner answer 2 |
+| S7 | API: `with_standing` on `/api/scanner/printings` and the scanner save with a Location per item | S4, S5 (owner answer 2 given 2026-12-06) |
 | S8 | Web: Tray version 2, Pile marks and tones, sorted confirm | S1, S3, S7 |
 
 Stage 1 is S1 and S2. Stage 2 adds S3 to S6. Stage 3 adds S7 and S8, and starts after Stage 2 has shipped, so the ready-made setups and the Pile cap can change with what collectors do in Sort Unsorted.
