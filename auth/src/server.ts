@@ -44,6 +44,7 @@ import {
 import {
   identitySignature,
   riftboundRoute,
+  type ImportRoute,
   type Upstream,
 } from "./upstreams.js";
 
@@ -114,10 +115,10 @@ const BUDGET_MS = 3_000;
 // The answer is gated at 3.0 s, so the abort fires early enough to write the 504 inside it.
 const RESPONSE_MARGIN_MS = 100;
 const BUDGET_BODY_BYTES = 16_384;
-// POST routes whose bodies may pass the 16 KiB other routes accept, matched on the path alone (never the query). Their
-// bodies are counted in bytes, refused with 413 as soon as the count passes the limit, and forwarded as the bytes that
-// arrived. Each limit is no more than nginx's client_max_body_size for the path (deploy/docker/nginx.conf: 64k for the
-// server, 5m for the Collection Import start route alone).
+// Pokémon's POST routes whose bodies may pass the 16 KiB other routes accept, matched on the path alone (never the
+// query). Their bodies are counted in bytes, refused with 413 as soon as the count passes the limit, and forwarded as the
+// bytes that arrived. Each limit is no more than nginx's client_max_body_size for the path (deploy/docker/nginx.conf: 64k
+// for the server, 5m for the Collection Import start route alone).
 // - Decklist Import (#212): the review carries a pasted list of up to 20,000 characters (the API's IMPORT_TOO_LONG)
 //   plus the collector's fixes, and creating the Deck carries up to 200 lines.
 // - Collection Import changes (#230): a change names up to 1,000 rows by number and a request holds up to 100 changes,
@@ -126,7 +127,7 @@ const BUDGET_BODY_BYTES = 16_384;
 //   MAX_IMPORT_BYTES), as raw bytes: a zip or a Windows-1252 export must reach the API unchanged.
 const IMPORT_BODY_BYTES = 65_536;
 const COLLECTION_IMPORT_BODY_BYTES = 5 * 1024 * 1024;
-const IMPORT_ROUTES: { pattern: RegExp; limit: number }[] = [
+const IMPORT_ROUTES: ImportRoute[] = [
   { pattern: /^\/api\/decks\/import(?:\/review)?$/, limit: IMPORT_BODY_BYTES },
   {
     pattern: /^\/api\/collection-imports\/[^/]+\/changes$/,
@@ -138,21 +139,44 @@ const IMPORT_ROUTES: { pattern: RegExp; limit: number }[] = [
   },
 ];
 
-/** The body limit of a POST to `path` that may pass 16 KiB, or undefined for every other request. */
-function importLimit(method: string | undefined, path: string) {
+// Riftbound's Collection Import (#787), on the path its backend reads (/api/<rest> for /api/riftbound/<rest>): the same
+// start and changes limits as Pokémon's. Every other Riftbound body, its Decklist Import's included, keeps 16 KiB.
+const RIFTBOUND_IMPORT_ROUTES: ImportRoute[] = [
+  {
+    pattern: /^\/api\/collection-imports\/[^/]+\/changes$/,
+    limit: IMPORT_BODY_BYTES,
+  },
+  {
+    pattern: /^\/api\/collection-imports$/,
+    limit: COLLECTION_IMPORT_BODY_BYTES,
+  },
+];
+
+/** The body limit of a POST to `path` that may pass 16 KiB in `routes`, or undefined for every other request. */
+function importLimit(
+  method: string | undefined,
+  path: string,
+  routes: ImportRoute[]
+) {
   if (method !== "POST") return undefined;
-  return IMPORT_ROUTES.find((route) => route.pattern.test(path))?.limit;
+  return routes.find((route) => route.pattern.test(path))?.limit;
 }
 
 // The game backends behind /api/ (ADR 0023, amendment 3), each signed with its own key. /api/riftbound/<rest> goes to
-// Riftbound and every other /api/ path to Pokémon. Pokémon's route features match Pokémon paths only; every Riftbound
-// route is a signed-in text request of at most 16 KiB (#787 gives it import limits and downloads).
+// Riftbound and every other /api/ path to Pokémon. Pokémon's route features match Pokémon paths only. Each backend's
+// import limits and download routes are its own: Pokémon streams an attachment from any route (Deck exports, the
+// scanner's files, Collection Import's rows), Riftbound from its Collection Import rows only.
+// A redirect is never followed to Riftbound: the signature covers the path, so the backend would refuse the request at
+// its new address, and the signed headers would go wherever the redirect points. The gateway answers 503 instead.
 const upstreams: { pokemon: Upstream; riftbound: Upstream | null } = {
   pokemon: {
     origin: apiOrigin,
     key: internalSecret,
     route: (path, target) => ({ path, target }),
     routeFeatures: true,
+    importRoutes: IMPORT_ROUTES,
+    downloads: /^\/api\//,
+    redirect: "follow",
   },
   riftbound: riftboundOrigin
     ? {
@@ -160,6 +184,10 @@ const upstreams: { pokemon: Upstream; riftbound: Upstream | null } = {
         key: riftboundKey,
         route: riftboundRoute,
         routeFeatures: false,
+        importRoutes: RIFTBOUND_IMPORT_ROUTES,
+        downloads:
+          /^\/api\/collection-imports\/[^/]+\/(?:skipped|left-out)\.csv$/,
+        redirect: "error",
       }
     : null,
 };
@@ -762,8 +790,11 @@ const server = createServer(async (request, response) => {
             : await session(request);
       if (!current && !publicPath && !healthPath)
         return json(response, 401, { error: "Authentication required" });
-      // Riftbound bodies are counted in bytes against the gateway's standard 16 KiB (413 past it).
-      const limit = features ? importLimit(request.method, path) : 16_384;
+      // Riftbound's other bodies are counted in bytes against the gateway's standard 16 KiB (413 past it); Pokémon's go
+      // through the text reader.
+      const limit =
+        importLimit(request.method, route.path, backend.importRoutes) ??
+        (features ? undefined : 16_384);
       const body: string | Buffer<ArrayBuffer> =
         request.method === "GET" || request.method === "HEAD"
           ? ""
@@ -824,7 +855,7 @@ const server = createServer(async (request, response) => {
           headers,
           body: body.length > 0 ? body : undefined,
           signal: controller?.signal,
-          redirect: artPath || publicArtPath ? "manual" : "follow",
+          redirect: artPath || publicArtPath ? "manual" : backend.redirect,
         });
         // The caller can leave while fetch is waiting for upstream headers. Do not create a Readable for a
         // closed destination: pipeline can reject during setup before installing its source error listeners
@@ -850,7 +881,7 @@ const server = createServer(async (request, response) => {
         }
         const disposition = upstream.headers.get("content-disposition");
         if (
-          features &&
+          backend.downloads.test(route.path) &&
           disposition &&
           /^attachment(?:;|$)/i.test(disposition) &&
           upstream.body

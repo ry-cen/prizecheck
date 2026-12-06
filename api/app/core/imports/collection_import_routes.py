@@ -52,10 +52,10 @@ Another collector's draft id answers 404 IMPORT_NOT_FOUND on every route, as an 
 JSON responses carry no raw source text, prices, marketplace IDs or the detected source: the UI must not show them.
 Every descriptor in a response keeps its physical keys only (the game's public_descriptor), so marketplace lookup IDs
 stay out. The one response that may name trackers is IMPORT_UNREADABLE's message, which says what the game reads.
-Nothing here reads or refreshes prices or starts a catalog pull. Pokémon's gateway caps request bodies
-(auth/src/server.ts IMPORT_ROUTES): 5 MiB for the start route, forwarded as raw bytes, 64 KiB for changes and 16 KiB for
-the rest; it streams the skipped and left-out rows' attachments as it streams Deck exports. Riftbound's gateway prefix
-still caps every body at 16 KiB. This API enforces MAX_IMPORT_BYTES and MAX_IMPORT_ROWS itself too.
+Nothing here reads or refreshes prices or starts a catalog pull. The gateway caps request bodies for both games
+(auth/src/server.ts IMPORT_ROUTES and RIFTBOUND_IMPORT_ROUTES): 5 MiB for the start route, forwarded as raw bytes, 64 KiB
+for changes and 16 KiB for the rest; it streams the skipped and left-out rows' attachments with their headers. This API
+enforces MAX_IMPORT_BYTES and MAX_IMPORT_ROWS itself too.
 """
 import csv
 import hashlib

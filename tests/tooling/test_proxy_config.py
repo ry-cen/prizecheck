@@ -19,7 +19,9 @@ DIRECTIVE = re.compile(r'^\s*([a-z0-9_]+)\s+([^;{}]*);', re.MULTILINE)
 START = 'location = /api/collection-imports {'
 # The same route under the per-game prefix the gateway serves beside the old path (docs/planning/pokemon-api-prefix.md).
 POKEMON_START = 'location = /api/pokemon/collection-imports {'
-STARTS = (START, POKEMON_START)
+# Riftbound's start route through the gateway's /api/riftbound prefix (#787), with the same 5m and the same directives.
+RIFTBOUND_START = 'location = /api/riftbound/collection-imports {'
+STARTS = (START, POKEMON_START, RIFTBOUND_START)
 GATEWAY = 'location ~ ^/(api|auth)/ {'
 CRAWLER_FILES = {'location = /robots.txt {': '/api/public/robots.txt', 'location = /sitemap.xml {': '/api/public/sitemap.xml'}
 
@@ -76,8 +78,8 @@ COEP = 'Cross-Origin-Embedder-Policy "require-corp" always'
 class ProxyConfigTest(unittest.TestCase):
     def test_only_the_collection_import_start_route_takes_more_than_64k(self):
         sizes = [value.strip() for name, value in DIRECTIVE.findall(CONFIG) if name == 'client_max_body_size']
-        # The start route's two paths (the old one and its /api/pokemon twin) are the only 5m locations.
-        self.assertEqual(sizes, ['64k', '5m', '5m'])
+        # The start route's paths (the old one, its /api/pokemon twin and Riftbound's) are the only 5m locations.
+        self.assertEqual(sizes, ['64k', '5m', '5m', '5m'])
         for opening in STARTS:
             self.assertIn(('client_max_body_size', '5m'), block(opening))
             self.assertEqual(CONFIG.count(opening), 1)
@@ -94,6 +96,14 @@ class ProxyConfigTest(unittest.TestCase):
     def test_the_pokemon_start_route_is_exact_and_matches_the_old_ones_directives(self):
         # An exact location, so only the start route itself gets 5m, never /api/pokemon/collection-imports/<id>/changes.
         self.assertEqual(block(POKEMON_START), block(START))
+
+    def test_the_riftbound_start_route_is_exact_and_matches_the_old_ones_directives(self):
+        # An exact location, so only the start route itself gets 5m, never /api/riftbound/collection-imports/<id>/changes.
+        self.assertEqual(block(RIFTBOUND_START), block(START))
+        self.assertIn(('client_max_body_size', '5m'), block(RIFTBOUND_START))
+        for header in ('X-Internal-User', 'X-Internal-Time', 'X-Internal-Signature', 'X-Internal-Caller',
+                       'X-Internal-Budget-Ms', 'X-Internal-Budget-Time', 'X-Internal-Budget-Signature'):
+            self.assertIn(('proxy_set_header', f'{header} ""'), block(RIFTBOUND_START), header)
 
     def test_assets_mjs_served_as_javascript(self):
         mjs = block(MJS)
