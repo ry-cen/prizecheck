@@ -10,7 +10,9 @@ its drift check:
   from core into the catalog as an explicit list of what the baseline leaves out;
 * the rows of every core table are compared by digest;
 * a stub game track (api/tests/fixtures/stub_game_track) proves a new game's install order: core baseline, core tail, game
-  track, which creates minimal catalog_* relations and adds the sixteen foreign keys back.
+  track, which creates minimal catalog_* relations and adds the sixteen foreign keys back;
+* a fully migrated Pokémon database, which records the baseline and seed and then runs the real core tail, defines every
+  object of the whole core track as a new game's database does.
 
 Ownership of each object is api/tests/core_baseline_ownership.py. An object it cannot place, or a name in it that no longer
 exists, fails here. No pg_dump: the host's pg_dump 17 cannot read PostgreSQL 16 and introspection runs anywhere the tests do.
@@ -103,6 +105,15 @@ def baseline(databases):
     url = databases()
     with psycopg.connect(url) as conn:
         migration_tracks.apply(conn, MIGRATIONS, (Track("core", through=SEED),), lambda line: None)
+    return url
+
+
+@pytest.fixture(scope="module")
+def core(databases):
+    """The whole core track on an empty database, as a new game's database starts: the baseline, the seed and the tail."""
+    url = databases()
+    with psycopg.connect(url) as conn:
+        migration_tracks.apply(conn, MIGRATIONS, (Track("core"),), lambda line: None)
     return url
 
 
@@ -254,6 +265,18 @@ def test_a_new_game_installs_core_baseline_then_core_tail_then_its_own_track(dat
     assert {key for key in owned(stub_snap, "pokemon") if key.startswith("table:")} == {"table:catalog_edition", "table:catalog_printing"}
     assert not owned(stub_snap, "auth")
     assert not [key for key in owned(stub_snap, "pokemon") if key.startswith(("function:", "view:", "trigger:"))]
+
+
+def test_a_pokemon_database_defines_every_core_object_as_the_whole_core_track_does(databases, core):
+    """Pokémon records the baseline and seed and then runs the core tail (scripts/migrate.py), where a new game runs the whole
+    core track: a core migration must leave both shapes alike. The Pokémon database also holds the foreign keys into the
+    catalog the baseline omits, and objects of its own track, so the comparison is over what the core track defines."""
+    url = databases()
+    with psycopg.connect(url) as conn:
+        migration_tracks.apply(conn, MIGRATIONS, ENTRY.TRACKS, lambda line: None)
+    pokemon, _ = snapshot(url)
+    expected = owned(snapshot(core)[0], "core")
+    assert {key: pokemon.get(key) for key in expected} == expected
 
 
 def test_the_order_matters_a_game_track_before_core_fails(databases, tmp_path):

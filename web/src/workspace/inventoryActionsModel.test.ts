@@ -159,6 +159,7 @@ test.each([
   ["remove", null, null, 2, "last", "Inventory Removal from 2 locations"],
   ["remove", "gone", null, 1, "last", "Inventory Removal"],
   ["add", null, "a", 0, "earlier", "add to Box"],
+  ["sort", null, null, 1, "last", "sort"],
 ] as const)(
   "names what an offered Undo would undo: %s %s %s %s %s",
   (action, source_id, destination_id, source_count, which, text) => {

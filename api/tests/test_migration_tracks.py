@@ -121,13 +121,21 @@ def test_a_recorded_core_file_is_refused_when_the_database_lacks_its_objects(scr
         assert conn.execute("SELECT to_regclass('schema_migration'), to_regclass('other')").fetchone() == (None, None)
 
 
-def test_on_todays_tree_the_ledger_holds_the_root_files_unqualified_and_the_two_recorded_core_names():
+RECORDED = ["core/000_baseline.sql", "core/001_zip_centroids.sql"]
+
+
+def core_tail(root):
+    """The core files after the two the Pokémon entry records, as ledger names in apply order."""
+    return [f"core/{path.name}" for path in sorted((root / "migrations/core").glob("*.sql")) if f"core/{path.name}" not in RECORDED]
+
+
+def test_on_todays_tree_the_ledger_holds_the_root_files_unqualified_and_every_core_file_qualified():
     """The test database was built by scripts/migrate.py: every root file under its old name, then the core baseline and seed
-    recorded, with nothing path-qualified besides them."""
+    recorded and the core tail run, with nothing else path-qualified."""
     with connect() as conn:
         names = {row["name"] for row in conn.execute("SELECT name FROM schema_migration")}
-    assert names == {path.name for path in (ROOT / "migrations").glob("*.sql")} | {"core/000_baseline.sql", "core/001_zip_centroids.sql"}
-    assert sorted(name for name in names if "/" in name) == ["core/000_baseline.sql", "core/001_zip_centroids.sql"]
+    assert names == {path.name for path in (ROOT / "migrations").glob("*.sql")} | {*RECORDED, *core_tail(ROOT)}
+    assert sorted(name for name in names if "/" in name) == [*RECORDED, *core_tail(ROOT)]
 
 
 def test_a_nested_migration_file_stops_the_run_before_anything_is_applied_or_recorded(scratch):
@@ -197,12 +205,14 @@ def run_migrate(root, url):
 
 def expected_log(root, extra_after=()):
     """The Applied and Recorded lines of a fresh run, built from the files on each side of the cutoff: root files through 162,
-    the two recorded core files, then root files after it (so a new root file changes the tree and not this rule)."""
+    the two recorded core files, the core tail, then root files after the cutoff (so a new root or core file changes the
+    tree and not this rule)."""
     names = sorted(path.name for path in (root / "migrations").glob("*.sql"))
     before = [name for name in names if name <= ENTRY_CUTOFF]
     after = [name for name in names if name > ENTRY_CUTOFF]
     return [*(f"Applied {name}" for name in before), "Recorded core/000_baseline.sql without running it",
-            "Recorded core/001_zip_centroids.sql without running it", *(f"Applied {name}" for name in after)]
+            "Recorded core/001_zip_centroids.sql without running it", *(f"Applied {name}" for name in core_tail(root)),
+            *(f"Applied {name}" for name in after)]
 
 
 ENTRY_CUTOFF = "162_trade_loan_threads.sql"
@@ -213,7 +223,7 @@ def test_a_fresh_pokemon_database_runs_every_root_file_then_records_the_core_bas
     lines = [line for line in output.splitlines() if line.startswith(("Applied ", "Recorded "))]
     assert lines == expected_log(real_root)
     root_files = {path.name for path in (real_root / "migrations").glob("*.sql")}
-    assert ledger(url) == {*root_files, "core/000_baseline.sql", "core/001_zip_centroids.sql"}
+    assert ledger(url) == {*root_files, *RECORDED, *core_tail(real_root)}
     with psycopg.connect(url) as conn:
         # The baseline would have failed on the existing tables; the seed is an upsert-free insert that would have failed
         # on the existing rows. The log above and the ledger are the evidence it was recorded and not run.
@@ -234,15 +244,20 @@ def test_a_new_root_file_runs_after_the_recorded_baseline_on_a_fresh_database_wi
     assert run.returncode == 0, run.stdout + run.stderr
     lines = [line for line in run.stdout.splitlines() if line.startswith(("Applied ", "Recorded "))]
     assert lines == expected_log(root)
-    # The two recorded core lines, then every root file after the cutoff in order, the probe last.
+    # The two recorded core lines and the core tail, then every root file after the cutoff in order, the probe last.
     after = sorted(path.name for path in (root / "migrations").glob("*.sql") if path.name > ENTRY_CUTOFF)
+    tail = core_tail(root)
     assert after[-1] == probe
-    assert lines[-(2 + len(after)):] == ["Recorded core/000_baseline.sql without running it",
-                                         "Recorded core/001_zip_centroids.sql without running it",
-                                         *(f"Applied {name}" for name in after)]
+    assert lines[-(2 + len(tail) + len(after)):] == ["Recorded core/000_baseline.sql without running it",
+                                                     "Recorded core/001_zip_centroids.sql without running it",
+                                                     *(f"Applied {name}" for name in tail),
+                                                     *(f"Applied {name}" for name in after)]
 
 
-def test_a_populated_pokemon_database_that_predates_the_baseline_gains_only_the_two_recorded_names(fresh, databases, real_root):
+def test_a_populated_pokemon_database_that_predates_the_baseline_records_two_names_and_reruns_the_core_tail(fresh, databases, real_root):
+    """Its ledger lacks every core name, as a database from before S10 did. The run records the two names without running
+    them, runs every core file after them (each is safe to run again on a schema that already has it) and leaves the root
+    ledger as it was."""
     _, name, _ = fresh
     url, copy = databases(template=name)
     with psycopg.connect(url) as conn:
@@ -250,12 +265,15 @@ def test_a_populated_pokemon_database_that_predates_the_baseline_gains_only_the_
         before = {row[0]: row[1] for row in conn.execute("SELECT name, applied_at FROM schema_migration")}
     run = run_migrate(real_root, url)
     assert run.returncode == 0, run.stdout + run.stderr
+    tail = core_tail(real_root)
+    assert tail, "the core tail is empty, so this test proves nothing about running it again"
     assert [line for line in run.stdout.splitlines() if line.startswith(("Applied ", "Recorded "))] == [
-        "Recorded core/000_baseline.sql without running it", "Recorded core/001_zip_centroids.sql without running it"]
+        "Recorded core/000_baseline.sql without running it", "Recorded core/001_zip_centroids.sql without running it",
+        *(f"Applied {name}" for name in tail)]
     with psycopg.connect(url) as conn:
         after = {row[0]: row[1] for row in conn.execute("SELECT name, applied_at FROM schema_migration")}
     assert {name: at for name, at in after.items() if name in before} == before
-    assert sorted(set(after) - set(before)) == ["core/000_baseline.sql", "core/001_zip_centroids.sql"]
+    assert sorted(set(after) - set(before)) == [*RECORDED, *tail]
     assert run_migrate(real_root, url).stdout.count("Applied ") == 0
 
 
