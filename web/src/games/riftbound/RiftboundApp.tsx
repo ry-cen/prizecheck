@@ -41,6 +41,7 @@ import { useCatalogAdd } from "./CatalogAdd";
 import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { CollectionImport } from "../../collectionImport/CollectionImport";
 import type { CollectionImportPort } from "../../collectionImport/importPort";
+import type { PreferencesPort } from "../../workspace/accountPreferences";
 
 /** An entry reached without navigate() (first load, a native link, Back to it) carries no game; never replace another game's state.
  * A link's old Catalog `mode` is dropped from it first. */
@@ -66,6 +67,8 @@ export function RiftboundApp(props: {
   decklists?: DeckLists;
   /** Collection Import, for an entry whose Collection the import routes serve. */
   imports?: CollectionImportPort;
+  /** The collector's account preferences, for an entry signed in to the Riftbound API. */
+  preferences?: PreferencesPort;
 }) {
   // Keyed by game and owner: the game-scoped hooks inside (the stored Add queue) serve one game for their life.
   const key = `riftbound:${props.collection?.owner ?? "catalog"}`;
@@ -85,6 +88,7 @@ function RiftboundComposition({
   wants,
   decklists,
   imports,
+  preferences,
 }: {
   reader: CatalogReader;
   collection?: CollectionReader;
@@ -93,6 +97,7 @@ function RiftboundComposition({
   wants?: DeckWants;
   decklists?: DeckLists;
   imports?: CollectionImportPort;
+  preferences?: PreferencesPort;
 }) {
   // The Decks view needs the Collection beside it: the controls, the view and the route all follow this one adapter.
   const decksAdapter = collection && decks ? { collection, decks } : undefined;
@@ -552,6 +557,7 @@ function RiftboundComposition({
           key={collection.owner}
           reader={collection}
           writer={writer}
+          preferences={preferences}
           revision={reads}
           onConfirmed={feedback}
           onReload={reload}
