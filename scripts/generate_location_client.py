@@ -2,7 +2,7 @@
 import client_generator as gen
 
 TARGET = "web/src/location_generated.ts"
-NAMES = ("TreeNode", "TreeLocation", "TreeResponse", "LocationCommandResult", "CreateLocation", "EditLocation", "DeleteLocation", "DeleteLocationResult", "SetLocationHidden", "LocationHiddenResult", "SetLocationForTrade", "LocationForTradeResult")
+NAMES = ("TreeNode", "TreeLocation", "TreeResponse", "LocationCommandResult", "CreateLocation", "NewLocation", "CreateLocations", "BatchLocation", "CreateLocationsResult", "EditLocation", "DeleteLocation", "DeleteLocationResult", "SetLocationHidden", "LocationHiddenResult", "SetLocationForTrade", "LocationForTradeResult")
 
 BODY = """
 %(error)s
@@ -13,6 +13,7 @@ async function locationRequest<T>(path: string, method = 'GET', body?: object): 
 }
 export const getLocationTree = () => locationRequest<TreeResponse>('/api/location-tree');
 export const createLocation = (body: CreateLocation) => locationRequest<LocationCommandResult>('/api/location-tree', 'POST', body);
+export const createLocations = (body: CreateLocations) => locationRequest<CreateLocationsResult>('/api/location-tree/batch', 'POST', body);
 export const editLocation = (id: string, body: EditLocation) => locationRequest<LocationCommandResult>(`/api/location-tree/${id}`, 'PATCH', body);
 export const deleteLocation = (id: string, body: DeleteLocation) => locationRequest<DeleteLocationResult>(`/api/location-tree/${id}`, 'DELETE', body);
 export const setLocationHidden = (id: string, body: SetLocationHidden) => locationRequest<LocationHiddenResult>(`/api/location-tree/${id}/hidden`, 'PUT', body);
