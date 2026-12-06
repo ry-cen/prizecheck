@@ -15,9 +15,19 @@ import time
 from fastapi import Header, HTTPException, Request
 
 SECRET_ENV = "RIFTBOUND_INTERNAL_AUTH_SECRET"
+MIN_KEY_LENGTH = 32
 MAX_SKEW_SECONDS = 30
 MAX_TIME_DIGITS = 12  # a Unix time is ten digits; anything longer is not a time the gateway signed
 HEX = frozenset("0123456789abcdef")
+
+
+def require_key() -> None:
+    """Refuses to start without a key of at least 32 characters, naming the setting but never its value (#786).
+
+    It cannot check that the key differs from Pokémon's, because this process never receives Pokémon's key; the gateway,
+    which holds both, checks that."""
+    if len(os.environ.get(SECRET_ENV, "")) < MIN_KEY_LENGTH:
+        raise RuntimeError(f"{SECRET_ENV} must be at least {MIN_KEY_LENGTH} characters")
 
 
 async def verified_user(

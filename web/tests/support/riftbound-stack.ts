@@ -35,11 +35,11 @@ export type Front = { origin: string; entry: string };
 export type RiftboundStack = Front & {
   databaseUrl: string;
   /**
-   * Signs a new collector in on `page` through the gateway at `at` (default the stack's own) and returns their user id.
-   * Pages signed in earlier keep their sessions, as other collectors.
+   * Signs a new collector in on `page` through the stack's gateway and returns their user id. Pages signed in earlier
+   * keep their sessions, as other collectors.
    */
-  signIn(page: Page, at?: Front): Promise<string>;
-  /** Another gateway and vite in front of the same backend, started without Riftbound's key. */
+  signIn(page: Page): Promise<string>;
+  /** Another gateway and vite in front of the same backend, started without Riftbound's key, which the gateway refuses. */
   withoutKey(): Promise<Front>;
   seed(name: "empty" | "unaccepted" | "populated"): Record<string, string[]>;
   sql(statement: string): Promise<void>;
@@ -330,14 +330,14 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
       origin: up.origin,
       entry: up.entry,
       databaseUrl,
-      signIn: async (page, at = up) => {
+      signIn: async (page) => {
         await retireOwnerSeat(adminPool);
         await fakeSignIn(page, {
-          origin: at.origin,
+          origin: up.origin,
           sanitized: true,
           databaseUrl: adminDsn,
         });
-        const session = await page.request.get(`${at.origin}/auth/session`);
+        const session = await page.request.get(`${up.origin}/auth/session`);
         const { userId } = (await session.json()) as { userId?: string };
         if (!userId) throw fail("sign-in", "no session");
         return userId;
