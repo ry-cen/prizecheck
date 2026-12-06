@@ -138,8 +138,16 @@ class BatchLocation(BaseModel):
     for_trade: bool
 
 
+class BatchParent(BaseModel):
+    """An existing Location the batch gave a child, with its version after the batch, for the next batch's
+    ``parent_version``."""
+    id: UUID
+    version: int
+
+
 class CreateLocationsResult(BaseModel):
     locations: list[BatchLocation]
+    parents: list[BatchParent]
     owner_revision: int
 
 
@@ -389,11 +397,13 @@ def create_locations(command: CreateLocations, user_id: str = Depends(verified_u
     """Create up to 100 Locations in one transaction, for the places a sort sends cards (Scan sorting, Writes, Stage 1).
     A name that matches an existing sibling, ignoring case, uses that Location: a Storage Leaf as it is, an
     Organizational Location as a parent. A Deck refuses the batch (LOCATION_NAME_CONFLICT), and so does a Storage Leaf
-    holding cards that would get a child (STOCKED_LOCATION_REQUIRES_CONVERSION with its ``location_id``). Every refusal
-    names its entry's ``key`` and creates nothing. Advances the owner revision once. Idempotent."""
+    holding cards that would get a child (STOCKED_LOCATION_REQUIRES_CONVERSION with its ``location_id``), and so do two
+    entries with the same name, ignoring case, under the same parent (INVALID_LOCATION_BATCH). Every refusal names its
+    entry's ``key`` and creates nothing. Advances the owner revision once, and only when it creates a Location, so a
+    batch that only reuses Locations changes nothing. Idempotent."""
     names = batch_names(command)
     with game.connect() as conn, conn.transaction():
-        _, rows = owner_and_rows(conn, user_id, game.root_unsorted)
+        revision, rows = owner_and_rows(conn, user_id, game.root_unsorted)
         digest, previous = replay(conn, user_id, command.idempotency_key, {"action": "create_batch", **command.model_dump(mode="json")})
         if previous:
             return previous
@@ -403,9 +413,14 @@ def create_locations(command: CreateLocations, user_id: str = Depends(verified_u
                 check_parent(entry.parent_id, entry.parent_version, rows, root_unsorted=game.root_unsorted)
         ids: dict[str, UUID] = {}
         created: set[UUID] = set()
+        named: set[tuple[UUID | None, str]] = set()
+        parents: dict[UUID, int] = {}
         for entry, name in zip(command.locations, names):
             with refusing_for(entry.key):
                 parent_id = ids[entry.parent_key] if entry.parent_key is not None else entry.parent_id
+                if (parent_id, name.casefold()) in named:
+                    error(422, "INVALID_LOCATION_BATCH")
+                named.add((parent_id, name.casefold()))
                 sibling = next((row for row in rows.values()
                                 if row["parent_id"] == parent_id and row["name"].casefold() == name.casefold()), None)
                 if sibling is not None:
@@ -422,19 +437,23 @@ def create_locations(command: CreateLocations, user_id: str = Depends(verified_u
                         error(409, "STOCKED_LOCATION_REQUIRES_CONVERSION", location_id=parent_id)
                     rows[parent_id] = conn.execute("""UPDATE location SET kind='organization',version=version+1 WHERE id=%s
                       RETURNING id,name,kind,parent_id,version""", (parent_id,)).fetchone()
+                    if parent_id not in created:
+                        parents[parent_id] = rows[parent_id]["version"]
                 row = conn.execute("""INSERT INTO location(id,owner_id,parent_id,name,kind,for_trade)
                   VALUES (%s,%s,%s,%s,'storage_leaf',%s) RETURNING id,name,kind,parent_id,version""",
                                    (uuid4(), user_id, parent_id, name, entry.for_trade)).fetchone()
                 rows[row["id"]] = row
                 ids[entry.key] = row["id"]
                 created.add(row["id"])
-        revision = conn.execute("UPDATE inventory_owner SET revision=revision+1 WHERE user_id=%s RETURNING revision", (user_id,)).fetchone()["revision"]
+        if created:
+            revision = conn.execute("UPDATE inventory_owner SET revision=revision+1 WHERE user_id=%s RETURNING revision", (user_id,)).fetchone()["revision"]
         marked = own_for_trade(conn, user_id)
         above = hidden_by({row_id: row["parent_id"] for row_id, row in rows.items()}, marked)
         result = CreateLocationsResult(
             locations=[BatchLocation(key=entry.key, location=node_model(rows[ids[entry.key]], rows), existed=ids[entry.key] not in created,
                                      for_trade=for_trade_fields(rows[ids[entry.key]], marked, above)["for_trade"])
                        for entry in command.locations],
+            parents=[BatchParent(id=parent_id, version=version) for parent_id, version in parents.items()],
             owner_revision=revision).model_dump(mode="json")
         record_response(conn, user_id, command.idempotency_key, digest, result)
         return result

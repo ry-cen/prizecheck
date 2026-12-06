@@ -121,3 +121,48 @@ def test_a_retry_returns_the_first_answer_and_another_body_is_refused():
     fresh = by_key(batch(owner, {"key": "box", "name": "Box"}, {"key": "pile", "name": "Pile", "parent_key": "box"}))
     assert fresh["box"]["existed"] and fresh["pile"]["existed"]
     assert fresh["pile"]["location"]["id"] == first.json()["locations"][1]["location"]["id"]
+
+
+def test_two_entries_with_one_name_under_one_parent_refuse_the_batch():
+    owner = str(uuid4())
+    shelf = make(owner, "Shelf").json()["location"]
+    under_shelf = {"parent_id": shelf["id"], "parent_version": shelf["version"]}
+    before, count = revision(owner), len(tree(owner))
+    refused(batch(owner, {"key": "a", "name": "Box"}, {"key": "b", "name": " box ", "for_trade": True}),
+            422, "INVALID_LOCATION_BATCH", key="b")
+    refused(batch(owner, {"key": "box", "name": "Box"}, {"key": "a", "name": "Pile", "parent_key": "box"},
+                  {"key": "b", "name": "PILE", "parent_key": "box"}), 422, "INVALID_LOCATION_BATCH", key="b")
+    refused(batch(owner, {"key": "a", "name": "Pile", **under_shelf}, {"key": "b", "name": "pile", **under_shelf}),
+            422, "INVALID_LOCATION_BATCH", key="b")
+    refused(batch(owner, {"key": "shelf", "name": "Shelf"}, {"key": "a", "name": "Pile", **under_shelf},
+                  {"key": "b", "name": "Pile", "parent_key": "shelf"}), 422, "INVALID_LOCATION_BATCH", key="b")
+    assert revision(owner) == before and len(tree(owner)) == count
+
+
+def test_a_batch_that_only_reuses_locations_changes_nothing():
+    owner = str(uuid4())
+    key = uuid4()
+    starter = ({"key": "box", "name": "Box"}, {"key": "pile", "name": "Pile", "parent_key": "box"})
+    assert batch(owner, *starter).status_code == 201
+    before, count = revision(owner), len(tree(owner))
+    again = batch(owner, *starter, key=key)
+    assert all(entry["existed"] for entry in by_key(again).values())
+    assert again.json()["owner_revision"] == before and again.json()["parents"] == []
+    assert revision(owner) == before and len(tree(owner)) == count
+    replayed = batch(owner, *starter, key=key)
+    assert replayed.status_code == 201 and replayed.json() == again.json()
+    assert revision(owner) == before
+
+
+def test_the_answer_gives_each_existing_parent_its_new_version_for_the_next_batch():
+    owner = str(uuid4())
+    shelf = make(owner, "Shelf").json()["location"]
+    first = batch(owner, {"key": "a", "name": "A", "parent_id": shelf["id"], "parent_version": shelf["version"]},
+                  {"key": "b", "name": "B", "parent_id": shelf["id"], "parent_version": shelf["version"]},
+                  {"key": "c", "name": "C", "parent_key": "b"})
+    assert first.status_code == 201, first.text
+    current = next(node for node in tree(owner) if node["id"] == shelf["id"])
+    assert first.json()["parents"] == [{"id": shelf["id"], "version": current["version"]}]
+    (parent,) = first.json()["parents"]
+    second = by_key(batch(owner, {"key": "d", "name": "D", "parent_id": parent["id"], "parent_version": parent["version"]}))
+    assert second["d"]["location"]["parent_id"] == shelf["id"] and not second["d"]["existed"]

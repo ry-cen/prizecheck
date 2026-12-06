@@ -2,7 +2,7 @@
 import client_generator as gen
 
 TARGET = "web/src/location_generated.ts"
-NAMES = ("TreeNode", "TreeLocation", "TreeResponse", "LocationCommandResult", "CreateLocation", "NewLocation", "CreateLocations", "BatchLocation", "CreateLocationsResult", "EditLocation", "DeleteLocation", "DeleteLocationResult", "SetLocationHidden", "LocationHiddenResult", "SetLocationForTrade", "LocationForTradeResult")
+NAMES = ("TreeNode", "TreeLocation", "TreeResponse", "LocationCommandResult", "CreateLocation", "NewLocation", "CreateLocations", "BatchLocation", "BatchParent", "CreateLocationsResult", "EditLocation", "DeleteLocation", "DeleteLocationResult", "SetLocationHidden", "LocationHiddenResult", "SetLocationForTrade", "LocationForTradeResult")
 
 BODY = """
 %(error)s
