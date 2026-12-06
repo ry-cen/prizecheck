@@ -1223,6 +1223,34 @@
     "title": "BatchAddResult",
     "type": "object"
    },
+   "BatchLocation": {
+    "description": "The Location a batch entry's ``key`` stands for, as it is after the batch. ``existed``: a sibling with the same\nname, ignoring case, was used instead of a new one, and its For trade mark was left as it was. Only a\n``storage_leaf`` can hold cards: an existing Organizational Location is used as a parent only. ``for_trade`` as the\ntree read reports it, marked or inside a marked Location.",
+    "properties": {
+     "existed": {
+      "title": "Existed",
+      "type": "boolean"
+     },
+     "for_trade": {
+      "title": "For Trade",
+      "type": "boolean"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "location": {
+      "$ref": "#/components/schemas/TreeNode"
+     }
+    },
+    "required": [
+     "key",
+     "location",
+     "existed",
+     "for_trade"
+    ],
+    "title": "BatchLocation",
+    "type": "object"
+   },
    "BlockCollector": {
     "properties": {
      "collector_id": {
@@ -5204,6 +5232,51 @@
      "idempotency_key"
     ],
     "title": "CreateLocation",
+    "type": "object"
+   },
+   "CreateLocations": {
+    "properties": {
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "locations": {
+      "items": {
+       "$ref": "#/components/schemas/NewLocation"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Locations",
+      "type": "array"
+     }
+    },
+    "required": [
+     "locations",
+     "idempotency_key"
+    ],
+    "title": "CreateLocations",
+    "type": "object"
+   },
+   "CreateLocationsResult": {
+    "properties": {
+     "locations": {
+      "items": {
+       "$ref": "#/components/schemas/BatchLocation"
+      },
+      "title": "Locations",
+      "type": "array"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "locations",
+     "owner_revision"
+    ],
+    "title": "CreateLocationsResult",
     "type": "object"
    },
    "DecisionInput": {
@@ -12052,6 +12125,67 @@
      "idempotency_key"
     ],
     "title": "NewInviteLink",
+    "type": "object"
+   },
+   "NewLocation": {
+    "description": "One Location of a batch. ``key`` names it within the batch. Its parent is an existing Location (``parent_id``\nwith its ``parent_version``), a Location earlier in the batch (``parent_key``), or neither for a top-level one.",
+    "properties": {
+     "for_trade": {
+      "default": false,
+      "title": "For Trade",
+      "type": "boolean"
+     },
+     "key": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
+     },
+     "parent_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Key"
+     },
+     "parent_version": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Version"
+     }
+    },
+    "required": [
+     "key",
+     "name"
+    ],
+    "title": "NewLocation",
     "type": "object"
    },
    "OfferSummary": {
@@ -34469,6 +34603,98 @@
      }
     },
     "summary": "Create Location",
+    "tags": [
+     "locations"
+    ]
+   }
+  },
+  "/api/location-tree/batch": {
+   "post": {
+    "description": "Create up to 100 Locations in one transaction, for the places a sort sends cards (Scan sorting, Writes, Stage 1).\nA name that matches an existing sibling, ignoring case, uses that Location: a Storage Leaf as it is, an\nOrganizational Location as a parent. A Deck refuses the batch (LOCATION_NAME_CONFLICT), and so does a Storage Leaf\nholding cards that would get a child (STOCKED_LOCATION_REQUIRES_CONVERSION with its ``location_id``). Every refusal\nnames its entry's ``key`` and creates nothing. Advances the owner revision once. Idempotent.",
+    "operationId": "create_locations_api_location_tree_batch_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateLocations"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CreateLocationsResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Locations",
     "tags": [
      "locations"
     ]
