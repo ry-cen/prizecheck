@@ -8,8 +8,9 @@ of its values, as the web's ``parsePrefs`` reads browser storage, and ignores na
 
 A write names only the preferences it changes and the revision it read. Each named preference replaces that preference
 alone, last writer wins, so a stale revision merges instead of failing and two devices that change different preferences
-both keep their change. A first upload (``first_upload``) sets only the preferences the account has no value for, so a
-device's stored choices reach a new account once and never overwrite choices another device already made.
+both keep their change. A first upload (``first_upload``) applies only while the account has no document for the game,
+so the first device's stored choices reach a new account once; any later device's upload changes nothing and that device
+takes the account's choices.
 
 A write is an owner command like a settings command: authenticated, under the owner row lock, idempotent through
 ``location_command``. It never touches ``inventory_owner``: the inventory revision and the settings revision stay put and
@@ -42,8 +43,10 @@ class Preferences(BaseModel):
 class SetPreferences(BaseModel):
     # The preferences this write changes, by name; a name the game doesn't keep is ignored.
     changes: dict[PreferenceName, PreferenceValue] = Field(max_length=20)
-    # Set only the preferences the account has no value for: a device's first upload of what it stored.
+    # A device's first upload of what it stored: applies only while the account has no document for the game.
     first_upload: bool = False
+    # The revision the device last read. Writes merge rather than compare it, so it serves only the idempotency digest:
+    # a replayed key must repeat the whole command, revision included.
     revision: int = Field(ge=0)
     idempotency_key: UUID
 

@@ -96,18 +96,18 @@ def test_two_writes_at_once_both_keep_their_change():
     assert read(owner) == {'preferences': {**DEFAULTS, 'prices': True, 'sort': 'set-asc'}, 'revision': 2}
 
 
-def test_a_first_upload_fills_only_what_the_account_lacks():
-    """A device's stored choices reach an account once; a second device's upload never overwrites what the first set."""
+def test_a_first_upload_reaches_only_an_account_with_no_preferences():
+    """A device's stored choices reach an account once; a second device's upload changes nothing and the account wins."""
     owner = new_owner()
-    laptop = written(owner, {'sort': 'set-asc', 'prices': True}, 0, first_upload=True)
-    assert laptop == {'preferences': {**DEFAULTS, 'sort': 'set-asc', 'prices': True}, 'revision': 1}
+    laptop = written(owner, {'sort': 'set-desc'}, 0, first_upload=True)
+    assert laptop == {'preferences': {**DEFAULTS, 'sort': 'set-desc'}, 'revision': 1}
+    # The phone stored medium cards and another sort; the account keeps the laptop's choices, card size included.
     phone = written(owner, {'sort': 'name-desc', 'card_size': 'medium'}, 0, first_upload=True)
-    assert phone == {'preferences': {**DEFAULTS, 'sort': 'set-asc', 'prices': True, 'card_size': 'medium'},
-                     'revision': 2}
-    # Nothing left to fill: the account is unchanged and its revision stays.
-    assert written(owner, {'sort': 'name-desc'}, 0, first_upload=True) == phone
+    assert phone == laptop
+    assert read(owner) == laptop
     # An ordinary change still replaces the preference.
-    assert written(owner, {'sort': 'name-desc'}, 2)['preferences']['sort'] == 'name-desc'
+    assert written(owner, {'card_size': 'medium'}, 1)['preferences'] == {**DEFAULTS, 'sort': 'set-desc',
+                                                                         'card_size': 'medium'}
 
 
 def test_a_change_to_the_current_value_leaves_the_revision():
@@ -161,9 +161,10 @@ def test_a_read_takes_the_default_for_a_missing_unknown_or_malformed_stored_valu
     owner = new_owner()
     store(owner, {'sort': 'price-desc', 'card_size': 'medium', 'names': 'yes', 'prices': 1, 'future': {'any': 'thing'}})
     assert read(owner) == {'preferences': {**DEFAULTS, 'card_size': 'medium'}, 'revision': 1}
-    # A first upload fills a preference whose stored value was malformed; what a newer release stored stays.
-    assert written(owner, {'sort': 'set-asc', 'card_size': 'small'}, 1, first_upload=True)['preferences'] == {
-        **DEFAULTS, 'sort': 'set-asc', 'card_size': 'medium'}
+    # The account has a document, so a first upload changes nothing; a change replaces the malformed value, and what a
+    # newer release stored stays.
+    assert written(owner, {'sort': 'set-asc', 'card_size': 'small'}, 1, first_upload=True) == read(owner)
+    assert written(owner, {'sort': 'set-asc'}, 1)['preferences'] == {**DEFAULTS, 'sort': 'set-asc', 'card_size': 'medium'}
     with psycopg.connect(os.environ['DATABASE_URL']) as conn:
         stored = conn.execute("SELECT preferences FROM collector_preferences WHERE owner_id=%s", (owner,)).fetchone()[0]
     assert stored['future'] == {'any': 'thing'}

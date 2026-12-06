@@ -27,8 +27,9 @@ def read_preferences(rules: PreferenceRules, stored: Mapping[str, object]) -> di
 
 def merge_preferences(rules: PreferenceRules, stored: Mapping[str, object], changes: Mapping[str, object],
                       first_upload: bool) -> dict[str, object]:
-    """The stored document with ``changes`` applied: each kept name replaces that preference, or, for a first upload,
-    only one the account has no value for. Names the game doesn't keep, stored by a newer release, stay."""
-    applied = {name: value for name, value in changes.items()
-               if name in rules and not (first_upload and rules[name].allows(stored.get(name)))}
-    return {**stored, **applied}
+    """The stored document with ``changes`` applied: each kept name replaces that preference. A first upload applies only
+    to an account with no document yet; once any device has written, the account wins and the upload changes nothing.
+    Names the game doesn't keep, stored by a newer release, stay."""
+    if first_upload and stored:
+        return dict(stored)
+    return {**stored, **{name: value for name, value in changes.items() if name in rules}}
