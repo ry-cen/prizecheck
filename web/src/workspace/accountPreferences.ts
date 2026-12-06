@@ -77,6 +77,25 @@ export function changedFields(previous: Fields, next: Fields): Fields {
   );
 }
 
+/** `unsent` without the `sent` changes the account has now taken or refused; one changed again since stays. */
+function withoutSent(unsent: Fields, sent: Fields): Fields {
+  return Object.fromEntries(
+    Object.entries(unsent).filter(([name, value]) => sent[name] !== value)
+  );
+}
+
+/** The account refused the write as it stands (a 4xx other than sign-in, timeout or rate limit): sending it again would
+ * fail again and hold back every later change. */
+function refused(error: unknown): boolean {
+  const status = (error as { status?: unknown } | null)?.status;
+  return (
+    typeof status === "number" &&
+    status >= 400 &&
+    status < 500 &&
+    ![401, 408, 429].includes(status)
+  );
+}
+
 function readSyncState(rules: PreferenceRules, key: string): SyncState {
   try {
     const stored = JSON.parse(window.localStorage.getItem(key) ?? "null");
@@ -100,15 +119,16 @@ function writeSyncState(key: string, state: SyncState) {
 }
 
 /** Keeps one game's preferences in step with the account. The page shows `fields` at once, from this device's cache.
- * The first exchange either uploads the choices this device made before the account kept any (a first upload, which
- * fills only what the account lacks) or reads the account; after that the account wins, overlaid with changes made here
- * that it hasn't answered yet. Changes go out one write at a time, each naming only what changed. A failed exchange
- * leaves the page as it is and is retried with the next change or the next visit. */
+ * The first exchange either uploads the choices this device made (a first upload, which the account takes only while
+ * it has none) or reads the account; after that the account wins, overlaid with changes made here that it hasn't
+ * answered yet. Changes go out one write at a time, each naming only what changed. A failed exchange leaves the page as
+ * it is and is retried with the next change or the next visit; a write the account refuses is dropped instead. */
 export class PreferenceSync {
   fields: Fields;
   private state: SyncState;
   private synced = false;
   private sending = false;
+  private uploadRefused = false;
   private onFields: ((fields: Fields) => void) | null = null;
 
   constructor(
@@ -154,8 +174,9 @@ export class PreferenceSync {
   private next(): Omit<PreferencesCommand, "idempotency_key"> | "read" | null {
     const { revision, unsent } = this.state;
     if (revision === null) {
-      const defaults = fullFields(this.rules, {});
-      const chosen = changedFields(defaults, this.fields);
+      const chosen = this.uploadRefused
+        ? {}
+        : changedFields(fullFields(this.rules, {}), this.fields);
       if (Object.keys(chosen).length > 0)
         return { changes: chosen, first_upload: true, revision: 0 };
       return "read";
@@ -188,19 +209,26 @@ export class PreferenceSync {
           next === "read" || next.first_upload ? {} : next.changes
         );
       },
-      () => {
+      (error: unknown) => {
         this.sending = false;
+        if (next === "read" || !refused(error)) return;
+        if (next.first_upload) {
+          this.uploadRefused = true;
+        } else {
+          this.state = {
+            ...this.state,
+            unsent: withoutSent(this.state.unsent, next.changes),
+          };
+          writeSyncState(this.key, this.state);
+        }
+        this.send();
       }
     );
   }
 
   /** Takes the account's answer: `sent` changes it has now answered leave the unsent ones, unless changed again since. */
   private take(answer: AccountPreferences, sent: Fields) {
-    const unsent = Object.fromEntries(
-      Object.entries(this.state.unsent).filter(
-        ([name, value]) => sent[name] !== value
-      )
-    );
+    const unsent = withoutSent(this.state.unsent, sent);
     this.state = { revision: answer.revision, unsent };
     // An account no device has written to leaves nothing to remember: this device stays one that never synced.
     if (answer.revision > 0 || Object.keys(unsent).length > 0)

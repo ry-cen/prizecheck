@@ -206,7 +206,8 @@ test("a device's choices from before carry over to the account once, and another
     await expect(
       phone.page.getByRole("button", { name: "Filters", exact: true })
     ).toBeVisible();
-    // A device with choices of its own from before: they fill only what the account never had.
+    // A device with choices of its own from before: the account already has choices, so it keeps them and the device
+    // takes them.
     await storedBeforeRelease(
       phone.page,
       {
@@ -217,16 +218,16 @@ test("a device's choices from before carry over to the account once, and another
       true
     );
     await settled(phone.page);
-    const merged = {
+    const account = {
       sort: "set-desc",
-      size: "medium",
+      size: "small",
       names: true,
       prices: false,
     };
-    await expectChoices(phone.page, merged);
+    await expectChoices(phone.page, account);
     await page.reload();
-    await expectChoices(page, merged);
-    expect((await accountPreferences(page)).revision).toBe(2);
+    await expectChoices(page, account);
+    expect((await accountPreferences(page)).revision).toBe(1);
   } finally {
     await phone.context.close();
   }

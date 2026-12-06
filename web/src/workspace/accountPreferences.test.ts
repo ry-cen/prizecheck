@@ -57,9 +57,11 @@ function account(initial: Record<string, unknown> = {}, revision = 0) {
       const request = pending.shift()!;
       if (request.kind === "write") {
         const { changes, first_upload } = request.command!;
-        const applied = Object.entries(changes).filter(
-          ([name]) => !(first_upload && name in state.document)
-        );
+        // A first upload reaches only an account with no preferences yet.
+        const applied =
+          first_upload && Object.keys(state.document).length > 0
+            ? []
+            : Object.entries(changes);
         if (applied.some(([name, value]) => state.document[name] !== value)) {
           state.document = {
             ...state.document,
@@ -74,6 +76,12 @@ function account(initial: Record<string, unknown> = {}, revision = 0) {
     },
     async fail() {
       pending.shift()!.reject(new Error("unreachable"));
+      await Promise.resolve();
+      await Promise.resolve();
+    },
+    /** Answers the oldest request with an HTTP error, as the generated clients throw it. */
+    async refuse(status: number) {
+      pending.shift()!.reject(Object.assign(new Error("refused"), { status }));
       await Promise.resolve();
       await Promise.resolve();
     },
@@ -117,7 +125,7 @@ test("a device that never synced uploads only the choices it made, once, then sh
   expect(again.pending.map((request) => request.kind)).toEqual(["read"]);
 });
 
-test("a second device's first upload never overwrites what the account already has", async () => {
+test("a second device's first upload changes nothing on an account that has preferences; the device takes the account's", async () => {
   const remote = account({ sort: "quantity-desc" }, 1);
   const { sync, shown } = engine(remote.port, {
     ...DEFAULTS,
@@ -125,15 +133,11 @@ test("a second device's first upload never overwrites what the account already h
     card_size: "medium",
   });
   await remote.settle();
-  expect(remote.state.document).toEqual({
-    sort: "quantity-desc",
-    card_size: "medium",
+  expect(remote.state).toEqual({
+    document: { sort: "quantity-desc" },
+    revision: 1,
   });
-  expect(sync.fields).toEqual({
-    ...DEFAULTS,
-    sort: "quantity-desc",
-    card_size: "medium",
-  });
+  expect(sync.fields).toEqual({ ...DEFAULTS, sort: "quantity-desc" });
   expect(shown).toEqual([sync.fields]);
 });
 
@@ -244,6 +248,50 @@ test("an unreachable account leaves the page as it is; the change is kept and se
   await later.settle();
   expect(visit.sync.fields).toEqual({ ...DEFAULTS, sort: "set-asc" });
   expect(later.state.document).toEqual({ sort: "set-asc" });
+});
+
+test("a change the account refuses is dropped, so later changes still reach it", async () => {
+  localStorage.setItem(KEY, JSON.stringify({ revision: 2, unsent: {} }));
+  const remote = account({}, 2);
+  const { sync } = engine(remote.port);
+  await remote.settle();
+  sync.change({ sort: "set-asc" });
+  await remote.refuse(422);
+  expect(remote.pending).toEqual([]);
+  expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({
+    revision: 2,
+    unsent: {},
+  });
+  sync.change({ names: true });
+  expect(remote.pending[0].command!.changes).toEqual({ names: true });
+  await remote.settle();
+  expect(remote.state.document).toEqual({ names: true });
+});
+
+test("a change refused for sign-in, a timeout or the rate limit is kept for the next try", async () => {
+  for (const status of [401, 408, 429]) {
+    localStorage.setItem(KEY, JSON.stringify({ revision: 2, unsent: {} }));
+    const remote = account({}, 2);
+    const { sync } = engine(remote.port);
+    await remote.settle();
+    sync.change({ sort: "set-asc" });
+    await remote.refuse(status);
+    sync.change({ names: true });
+    expect(remote.pending[0].command!.changes).toEqual({
+      sort: "set-asc",
+      names: true,
+    });
+    localStorage.clear();
+  }
+});
+
+test("a refused first upload falls back to reading the account", async () => {
+  const remote = account({}, 0);
+  const { sync } = engine(remote.port, { ...DEFAULTS, names: true });
+  await remote.refuse(422);
+  expect(remote.pending.map((request) => request.kind)).toEqual(["read"]);
+  await remote.settle();
+  expect(sync.fields).toEqual(DEFAULTS);
 });
 
 test("without an account the preferences stay on this device and nothing is stored for the account", async () => {
