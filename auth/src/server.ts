@@ -124,12 +124,14 @@ const BUDGET_BODY_BYTES = 16_384;
 //   plus the collector's fixes, and creating the Deck carries up to 200 lines.
 // - Collection Import changes (#230): a change names up to 1,000 rows by number and a request holds up to 100 changes,
 //   so this limit is the real bound. Every row of a 10,000-row file ticked one by one is about 49 KB of row numbers.
+// - Sort (#805, ADR 0028): up to 300 items (the API's MAX_SORT_ITEMS), about 57 KB with every number at its largest.
 // - Collection Import start (#226): the collector's file, up to the API's 5 MiB (collection_import_reader
 //   MAX_IMPORT_BYTES), as raw bytes: a zip or a Windows-1252 export must reach the API unchanged.
 const IMPORT_BODY_BYTES = 65_536;
 const COLLECTION_IMPORT_BODY_BYTES = 5 * 1024 * 1024;
 const IMPORT_ROUTES: ImportRoute[] = [
   { pattern: /^\/api\/decks\/import(?:\/review)?$/, limit: IMPORT_BODY_BYTES },
+  { pattern: /^\/api\/moves\/sort$/, limit: IMPORT_BODY_BYTES },
   {
     pattern: /^\/api\/collection-imports\/[^/]+\/changes$/,
     limit: IMPORT_BODY_BYTES,

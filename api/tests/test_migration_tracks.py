@@ -254,22 +254,26 @@ def test_a_new_root_file_runs_after_the_recorded_baseline_on_a_fresh_database_wi
                                                      *(f"Applied {name}" for name in after)]
 
 
-def test_a_populated_pokemon_database_that_predates_the_baseline_gains_only_the_two_recorded_names(fresh, databases, real_root):
-    """Its ledger lacks the two names, as a database from before S10 did. The core tail it already ran stays recorded, so the
-    run records the two names and runs nothing."""
+def test_a_populated_pokemon_database_that_predates_the_baseline_records_two_names_and_reruns_the_core_tail(fresh, databases, real_root):
+    """Its ledger lacks every core name, as a database from before S10 did. The run records the two names without running
+    them, runs every core file after them (each is safe to run again on a schema that already has it) and leaves the root
+    ledger as it was."""
     _, name, _ = fresh
     url, copy = databases(template=name)
     with psycopg.connect(url) as conn:
-        conn.execute("DELETE FROM schema_migration WHERE name = ANY(%s)", (RECORDED,))
+        conn.execute("DELETE FROM schema_migration WHERE name LIKE 'core/%'")
         before = {row[0]: row[1] for row in conn.execute("SELECT name, applied_at FROM schema_migration")}
     run = run_migrate(real_root, url)
     assert run.returncode == 0, run.stdout + run.stderr
+    tail = core_tail(real_root)
+    assert tail, "the core tail is empty, so this test proves nothing about running it again"
     assert [line for line in run.stdout.splitlines() if line.startswith(("Applied ", "Recorded "))] == [
-        "Recorded core/000_baseline.sql without running it", "Recorded core/001_zip_centroids.sql without running it"]
+        "Recorded core/000_baseline.sql without running it", "Recorded core/001_zip_centroids.sql without running it",
+        *(f"Applied {name}" for name in tail)]
     with psycopg.connect(url) as conn:
         after = {row[0]: row[1] for row in conn.execute("SELECT name, applied_at FROM schema_migration")}
     assert {name: at for name, at in after.items() if name in before} == before
-    assert sorted(set(after) - set(before)) == ["core/000_baseline.sql", "core/001_zip_centroids.sql"]
+    assert sorted(set(after) - set(before)) == [*RECORDED, *tail]
     assert run_migrate(real_root, url).stdout.count("Applied ") == 0
 
 

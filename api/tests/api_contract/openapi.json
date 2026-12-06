@@ -17728,7 +17728,7 @@
       "items": {
        "$ref": "#/components/schemas/SortItem"
       },
-      "maxItems": 500,
+      "maxItems": 300,
       "minItems": 1,
       "title": "Items",
       "type": "array"
@@ -36361,7 +36361,7 @@
   },
   "/api/moves/sort": {
    "post": {
-    "description": "Moves copies from one source Storage Leaf to several destination Storage Leaves in one command (ADR 0028), all or\nnothing under the owner lock, with one owner revision and one Inventory Undo record of the `sort` kind. It does not\nuse the Move manifest, as the Pick List's confirmation does not, so a selection staged in Collection stays. Refusals,\nbefore anything changes: DUPLICATE_MOVE_ITEM for an Edition named twice for one destination, SAME_LOCATION for the\nsource as a destination, LOCATION_NOT_FOUND for a source or destination that is not one of the owner's Storage Leaves\n(gone, or given children), DESTINATION_IS_DECK, then STALE_HOLDING, INSUFFICIENT_QUANTITY and QUANTITY_OVERFLOW,\nnaming the source, Edition or destination. The same key and body, items in any order, replay the result; another\nbody under that key answers IDEMPOTENCY_KEY_REUSED.",
+    "description": "Moves copies from one source Storage Leaf to several destination Storage Leaves in one command (ADR 0028), all or\nnothing under the owner lock, with one owner revision and one Inventory Undo record of the `sort` kind. It does not\nuse the Move manifest, as the Pick List's confirmation does not, so a selection staged in Collection stays. Refusals,\nbefore anything changes: DUPLICATE_MOVE_ITEM for an Edition named twice for one destination, SAME_LOCATION for the\nsource as a destination, LOCATION_NOT_FOUND for a source or destination that is not one of the owner's Storage Leaves\n(gone, or given children), SOURCE_IS_DECK and DESTINATION_IS_DECK, then STALE_HOLDING, INSUFFICIENT_QUANTITY and\nQUANTITY_OVERFLOW, naming the source, Edition or destination. The same key and body, items in any order, replay the\nresult; another body under that key answers IDEMPOTENCY_KEY_REUSED.",
     "operationId": "sort_holdings_api_moves_sort_post",
     "parameters": [
      {
