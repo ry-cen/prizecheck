@@ -29,6 +29,8 @@ type Props = {
     onChange: (delta: bigint) => void;
     /** Swap this copy for a functionally identical Edition. */
     onSwap: (row: BrowseEdition) => void;
+    /** The cheapest priced playable Edition, which the swap list marks; null when none has a price. */
+    cheapestEditionId: string | null;
     feedback: EditFeedback | null;
     /** Why the last change didn't land, and Try again when its outcome is unknown: the page's banner is behind this
      * sheet, so the sheet shows it. */
@@ -221,6 +223,7 @@ export function CopySheet({
               editionId={line.line.edition_id}
               currentName={line.line.name}
               currentEdition={editionText(line)}
+              cheapestEditionId={editing.cheapestEditionId}
               onSwap={editing.onSwap}
             />
           )}

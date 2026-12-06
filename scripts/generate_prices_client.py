@@ -2,7 +2,8 @@
 import client_generator as gen
 
 TARGET = "web/src/prices_generated.ts"
-NAMES = ("PriceRow", "PricesResponse", "DeckCostFigures", "DeckCost", "PublishedEditionPrice", "PublishedDeckCost")
+NAMES = ("PriceRow", "PricesResponse", "DeckCostFigures", "CheaperEdition", "CheaperLine", "CheaperSaving", "CheaperVersions",
+         "CheapestVersion", "DeckCost", "PublishedEditionPrice", "PublishedDeckCost")
 # The route always serializes every field, so every field is present even where the model has a default.
 STYLE = gen.TypeStyle(optional_marks=False)
 
@@ -16,9 +17,10 @@ export async function getEditionPrices(editionIds: string[], signal?: AbortSigna
 %(failure)s
   return response.json() as Promise<PricesResponse>;
 }
-// One access prices every copy of the Deck server-side; the browser never sums rows or pages.
-export async function getDeckCost(deckId: string, signal?: AbortSignal): Promise<DeckCost> {
-  const response = await fetch(`/api/decks/${encodeURIComponent(deckId)}/cost`, { method: 'GET', credentials: 'same-origin', signal });
+// One access prices every copy of the Deck server-side; the browser never sums rows or pages. `cheaper` also asks what
+// cheaper versions of the copies still needed save (#794), for the deck builder; other pages leave it off.
+export async function getDeckCost(deckId: string, signal?: AbortSignal, cheaper = false): Promise<DeckCost> {
+  const response = await fetch(`/api/decks/${encodeURIComponent(deckId)}/cost${cheaper ? '?cheaper=true' : ''}`, { method: 'GET', credentials: 'same-origin', signal });
 %(failure)s
   return response.json() as Promise<DeckCost>;
 }

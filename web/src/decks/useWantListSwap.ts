@@ -73,6 +73,13 @@ export type WantListSwap = {
   /** A Swap or its Undo is on its way: every Swap button ignores presses until it lands. */
   busy: boolean;
   swap: (section: WantListSection, line: WantListLine) => void;
+  /** Switch copies to cheaper versions (#794): a batch of totals sent to the section's Deck as Swap sends one, with
+   * `inverse` as its Undo. */
+  apply: (
+    section: WantListSection,
+    batch: { changes: DeckListChange[]; inverse: DeckListChange[] },
+    message: string
+  ) => void;
 };
 
 type Options = {
@@ -188,13 +195,29 @@ export function useWantListSwap({
     else toastId.current = kit.show(input);
   }
 
-  async function swap(section: WantListSection, line: WantListLine) {
+  function swap(section: WantListSection, line: WantListLine) {
     const hint = line.swap;
-    if (!hint || !start()) return;
+    if (!hint) return;
+    void send(
+      section,
+      swapChanges(line, hint),
+      `Swapped ${hint.count} ${line.name} for ${swapVersion(hint)} in ${section.name}.`,
+      "swap"
+    );
+  }
+
+  async function send(
+    section: WantListSection,
+    {
+      changes,
+      inverse,
+    }: { changes: DeckListChange[]; inverse: DeckListChange[] },
+    message: string,
+    kind: "swap" | "switch"
+  ) {
+    if (!start()) return;
     const epoch = generation.current;
     live.current.notify("");
-    const { changes, inverse } = swapChanges(line, hint);
-    const message = `Swapped ${hint.count} ${line.name} for ${swapVersion(hint)} in ${section.name}.`;
     try {
       const result = await changeDeckList(section.deck_id, {
         revision: section.deck_list_revision,
@@ -214,9 +237,9 @@ export function useWantListSwap({
       if (current(epoch))
         live.current.notify(
           !(cause instanceof DeckError) || cause.status >= 500
-            ? "Your swap may not have been saved. The Want List is up to date now: check the line and try again."
+            ? `Your ${kind} may not have been saved. The Want List is up to date now: check the ${kind === "swap" ? "line" : "Deck"} and try again.`
             : cause.code === "STALE_DECK_LIST"
-              ? `${section.name} changed somewhere else, so nothing was swapped. The Want List is up to date now.`
+              ? `${section.name} changed somewhere else, so nothing was ${kind === "swap" ? "swapped" : "switched"}. The Want List is up to date now.`
               : cause.code === "EDITION_UNAVAILABLE"
                 ? "That card can't be added any more, so the Deck List wasn't changed."
                 : "The Deck List couldn't be changed. Please try again."
@@ -264,5 +287,10 @@ export function useWantListSwap({
     }
   }
 
-  return { busy, swap: (section, line) => void swap(section, line) };
+  return {
+    busy,
+    swap,
+    apply: (section, batch, message) =>
+      void send(section, batch, message, "switch"),
+  };
 }
