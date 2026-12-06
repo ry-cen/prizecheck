@@ -4,10 +4,11 @@ import {
   type MoveResult,
 } from "./moves_generated";
 /** One Undo record from GET /api/moves/undo. `source_id` is set only when exactly one source was involved. An "add"
- * (a batch add, #175) has no source: `destination_id` is the Location its copies went to and `source_count` is 0. */
+ * (a batch add, #175) has no source: `destination_id` is the Location its copies went to and `source_count` is 0. A
+ * "sort" (ADR 0028) moved one source's copies to several destinations, so it names neither and `source_count` is 1. */
 export type UndoEntry = {
   id: string;
-  action: "move" | "remove" | "add";
+  action: "move" | "remove" | "add" | "sort";
   source_id: string | null;
   destination_id: string | null;
   source_count: number;

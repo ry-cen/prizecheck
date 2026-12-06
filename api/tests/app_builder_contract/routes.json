@@ -296,6 +296,14 @@
     "<class 'app.core.inventory.moves.MoveResult'>"
   ],
   [
+    "/api/moves/sort",
+    ["POST"],
+    "sort_holdings",
+    "app.core.inventory.moves",
+    "sort_holdings",
+    "<class 'app.core.inventory.moves.MoveResult'>"
+  ],
+  [
     "/api/moves/undo",
     ["GET"],
     "list_undo",

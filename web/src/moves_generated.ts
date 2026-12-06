@@ -2,6 +2,7 @@
 export type MoveItem = { edition_id: string; quantity: string; expected_version: number; source_id?: string | null };
 export type MoveManifest = { id: string; source_id: string | null; expires_at: string; item_count: number };
 export type MoveResult = { edition_count: number; copy_count: string; owner_revision: number; source_count: number; already_at_destination_count: string; undo_id?: string | null };
+export type SortItem = { edition_id: string; expected_version: number; quantity: string; destination_id: string };
 
 export type MoveErrorDetail = { source_id?: string; edition_id?: string; destination_id?: string };
 export class MoveError extends Error {
@@ -25,3 +26,5 @@ export const stageMove = (id: string, items: MoveItem[]) => request<MoveManifest
 // put_away marks the deck builder's Put away, whose Undo returns the copies to the Deck as surplus (migration 047).
 export const commitMove = (id: string, destination_id: string, idempotency_key: string, put_away = false) => request<MoveResult>(`/api/moves/manifests/${encodeURIComponent(id)}/commit`, 'POST', put_away ? { destination_id, idempotency_key, put_away } : { destination_id, idempotency_key });
 export const commitMoveWithoutUndo = (id: string, destination_id: string, idempotency_key: string) => request<MoveResult>(`/api/moves/manifests/${encodeURIComponent(id)}/commit-without-undo`, 'POST', { destination_id, idempotency_key });
+// A sort (ADR 0028): copies from one source to several destinations in one step, with one Undo record of the `sort` kind.
+export const sortHoldings = (source_id: string, items: SortItem[], idempotency_key: string) => request<MoveResult>('/api/moves/sort', 'POST', { source_id, items, idempotency_key });
