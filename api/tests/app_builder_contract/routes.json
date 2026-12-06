@@ -112,6 +112,14 @@
     "<class 'app.location_tree.LocationCommandResult'>"
   ],
   [
+    "/api/location-tree/batch",
+    ["POST"],
+    "create_locations",
+    "app.location_tree",
+    "create_locations",
+    "<class 'app.location_tree.CreateLocationsResult'>"
+  ],
+  [
     "/api/location-tree/{location_id}",
     ["PATCH"],
     "edit_location",

@@ -103,6 +103,13 @@
  ],
  [
   [
+   "POST"
+  ],
+  "/api/location-tree/batch",
+  "create_locations"
+ ],
+ [
+  [
    "PATCH"
   ],
   "/api/location-tree/{location_id}",
