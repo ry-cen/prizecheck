@@ -19,7 +19,7 @@ A local proof, not production identity (#531) and not a launch. It builds on `de
 
 **Fixtures** stay in `local/` and run only from `npm run dev:riftbound`. The connected entry never imports them and never falls back to them.
 
-**Identity.** The gateway signs the signed-in collector's user id with Riftbound's own key (ADR 0023, amendment 3; #785). The spec (`web/tests/riftbound-connected.spec.ts`, helper `web/tests/support/riftbound-stack.ts`) gives the gateway a key made per run and signs real collectors in through the fake OAuth sign-in; each `stack.signIn(page)` is a new collector. One test shows the backend refusing a collector signed in through a gateway that has no Riftbound key. The seed writes the accepted generation directly, so it proves reading an accepted snapshot, not ingestion acceptance.
+**Identity.** The gateway signs the signed-in collector's user id with Riftbound's own key (ADR 0023, amendment 3; #785). The spec (`web/tests/riftbound-connected.spec.ts`, helper `web/tests/support/riftbound-stack.ts`) gives the gateway a key made per run and signs real collectors in through the fake OAuth sign-in; each `stack.signIn(page)` is a new collector. One test shows that a gateway with Riftbound on and no Riftbound key refuses to start (#786). The seed writes the accepted generation directly, so it proves reading an accepted snapshot, not ingestion acceptance.
 
 **Run.** `TMPDIR=/tmp npm run verify:local -- --suite browser --shard 1/1 --browser-workers 1 -- web/tests/riftbound-connected.spec.ts`. It needs a database role that can create databases; it creates and drops one `tcg_rb_*` database per run.
 

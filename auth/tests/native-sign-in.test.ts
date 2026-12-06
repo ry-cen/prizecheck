@@ -34,6 +34,9 @@ let riftbound: Server;
 const riftboundSeen: { method: string; url: string }[] = [];
 // Every secret a test handles, so the last test can prove none of them reached a log.
 const secrets: string[] = [];
+// The `on` gateway's own Riftbound key: with Riftbound on, the gateway refuses to start without one (#786).
+const riftboundKey = randomBytes(32).toString("hex");
+secrets.push(riftboundKey);
 beforeAll(async () => {
   riftbound = createServer((request, response) => {
     riftboundSeen.push({
@@ -53,6 +56,7 @@ beforeAll(async () => {
         NATIVE_SIGN_IN: "on",
         SIGNUP_MODE: "local-public",
         RIFTBOUND_API_ORIGIN: `http://127.0.0.1:${riftboundPort}`,
+        RIFTBOUND_INTERNAL_AUTH_SECRET: riftboundKey,
       },
     }),
     startGateway(),

@@ -151,6 +151,24 @@ def test_every_route_requires_a_riftbound_signed_user(rb, monkeypatch, path, cas
     assert response.json() == {'detail': 'Authentication required'}
 
 
+@pytest.mark.parametrize('key', [None, '', 'short-riftbound-key-'.ljust(31, 'x')], ids=['missing', 'empty', '31-characters'])
+def test_the_entry_refuses_to_start_without_a_key_of_at_least_32_characters(entry, monkeypatch, key):
+    if key is None:
+        monkeypatch.delenv('RIFTBOUND_INTERNAL_AUTH_SECRET', raising=False)
+    else:
+        monkeypatch.setenv('RIFTBOUND_INTERNAL_AUTH_SECRET', key)
+    with pytest.raises(RuntimeError, match='^RIFTBOUND_INTERNAL_AUTH_SECRET must be at least 32 characters$') as refused:
+        with TestClient(entry.app):
+            pass
+    assert not key or key not in str(refused.value)
+
+
+def test_the_entry_starts_with_a_key_of_32_characters(entry, monkeypatch):
+    monkeypatch.setenv('RIFTBOUND_INTERNAL_AUTH_SECRET', 'riftbound-key-of-32-characters!!')
+    with TestClient(entry.app):
+        pass
+
+
 def test_a_riftbound_signed_request_passes_and_the_pokemon_secret_is_not_needed(rb, monkeypatch):
     monkeypatch.delenv('INTERNAL_AUTH_SECRET')
     assert rb.get('/api/catalog/sets').status_code == 200
