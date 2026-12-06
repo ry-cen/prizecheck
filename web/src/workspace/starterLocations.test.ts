@@ -145,6 +145,26 @@ describe("reviewStarter", () => {
     expect(review.batch).toBeNull();
   });
 
+  it("matches names as the server's casefold does, so ß and ss are one name", () => {
+    const drafts = simple();
+    drafts[0] = { ...drafts[0], name: "Straße" };
+    drafts[1] = { ...drafts[1], name: "STRAẞE" };
+    drafts[2] = { ...drafts[2], name: "STRASSE" };
+    expect(reviewStarter(drafts, indexLocations([unsorted])).rows).toEqual([
+      { kind: "invalid", reason: "duplicate" },
+      { kind: "invalid", reason: "duplicate" },
+      { kind: "invalid", reason: "duplicate" },
+    ]);
+    const tree = [unsorted, node("street", "strasse")];
+    drafts[1] = { ...drafts[1], picked: false };
+    drafts[2] = { ...drafts[2], picked: false };
+    expect(reviewStarter(drafts, indexLocations(tree)).rows[0]).toEqual({
+      kind: "exists",
+      location: tree[1],
+      notForTrade: false,
+    });
+  });
+
   it("lets an unticked row share a name with a ticked one", () => {
     const drafts = simple();
     drafts[0] = { ...drafts[0], name: "Bulk box", picked: false };

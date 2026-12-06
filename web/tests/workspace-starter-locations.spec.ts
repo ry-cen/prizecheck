@@ -132,10 +132,11 @@ test.describe("desktop", () => {
     await expect(page.getByText("Created 5 Locations.")).toBeVisible();
     expect(await shownTree(nav)).toEqual(BINDER_AND_BULK);
     expect(await topLevel(page)).toEqual(BINDER_AND_BULK);
-    // Its own change never reads as a change from elsewhere.
+    // The empty Collection stays on screen, so focus returns to its button. Its own change never reads as a change
+    // from elsewhere.
     await expect(
       page.getByRole("button", { name: "Set up Locations" })
-    ).toBeVisible();
+    ).toBeFocused();
     await expect(page.getByText("Your collection has changed")).toHaveCount(0);
 
     // The same set again, from below the tree: every row already exists and nothing changes.
@@ -206,6 +207,86 @@ test.describe("desktop", () => {
       "Trade binder",
       "Unsorted",
     ]);
+  });
+
+  test("a create whose answer is lost is sent again under the same key and applied once", async ({
+    page,
+  }) => {
+    await signIn(page);
+    const keys: string[] = [];
+    // The server creates the Locations, but the first answer never reaches the page.
+    await page.route("**/api/location-tree/batch", async (route) => {
+      keys.push(route.request().postDataJSON().idempotency_key);
+      if (keys.length > 1) return route.continue();
+      await route.fetch();
+      await route.abort("failed");
+    });
+
+    await page
+      .getByRole("button", { name: "Set up Locations", exact: true })
+      .click();
+    const dialog = starterDialog(page);
+    await dialog.getByRole("radio", { name: "Simple" }).click();
+    const create = dialog.getByRole("button", {
+      name: "Create Locations",
+      exact: true,
+    });
+    await create.click();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "Creating may not have finished. Press Create Locations again to check safely."
+    );
+    await create.click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText("Created 3 Locations.")).toBeVisible();
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+    expect(await topLevel(page)).toEqual([
+      "Bulk box",
+      "Keep",
+      "Trade binder (For trade)",
+      "Unsorted",
+    ]);
+  });
+
+  test("a refused create reloads the tree and marks the row it refused", async ({
+    page,
+  }) => {
+    await signIn(page);
+    await page
+      .getByRole("button", { name: "Set up Locations", exact: true })
+      .click();
+    const dialog = starterDialog(page);
+    await dialog.getByRole("radio", { name: "Simple" }).click();
+    await expect(notes(dialog).first()).toContainText("New.");
+
+    // A Deck named Keep is created elsewhere while the review is open.
+    const deck = await page.request.post(
+      new URL("/api/decks", page.url()).href,
+      {
+        headers: { origin: new URL(page.url()).origin },
+        data: { name: "Keep", idempotency_key: randomUUID() },
+      }
+    );
+    expect(deck.status()).toBe(201);
+
+    await dialog
+      .getByRole("button", { name: "Create Locations", exact: true })
+      .click();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "A Location changed while you were choosing. Review the list and create again."
+    );
+    await expect(notes(dialog).first()).toContainText(
+      "A Deck has this name. Choose another name."
+    );
+    await expect(names(dialog).first()).toHaveAttribute("aria-invalid", "true");
+    expect(await topLevel(page)).toEqual(["Keep", "Unsorted"]);
+
+    await names(dialog).first().fill("Keepers");
+    await dialog
+      .getByRole("button", { name: "Create Locations", exact: true })
+      .click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText("Created 3 Locations.")).toBeVisible();
   });
 });
 
