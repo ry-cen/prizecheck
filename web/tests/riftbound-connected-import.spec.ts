@@ -2,9 +2,12 @@
 // database: page -> generated client -> /api/riftbound -> the real gateway -> the Riftbound backend -> database. The file
 // starts its own stack (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
 //
-// Each test signs a new collector in; the two-owner test signs a second one in, in its own browser context. What this
-// does NOT prove: a start body above the gateway's 16 KiB, which the page refuses before it uploads.
+// Each test signs a new collector in; the two-owner test signs a second one in, in its own browser context. A file past
+// 16 KiB, and one of exactly 5 MiB, go through the gateway's Riftbound start route (#787); the skipped rows download as
+// an attachment, byte for byte. What this does NOT prove: nginx's 5m location, which this stack doesn't run
+// (tests/tooling/test_proxy_config.py checks it).
 import { expect as baseExpect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import {
   startRiftboundStack,
   type RiftboundStack,
@@ -44,6 +47,23 @@ const CSV = [
   "Synthetic Knight,Synthetic Set 900,002/100,3,",
 ].join("\n");
 const DRAGON = "Synthetic Dragon · Synthetic Set 900 001/100";
+const HEADER = "Name,Set,Number,Quantity,Finish";
+/** Row `n` (from 0) of a large file: one of the 25 Synthetic Units by set and number, each with one Edition. */
+const unit = (n: number) => {
+  const number = (n % 25) + 1;
+  return `Synthetic Unit ${String(number).padStart(2, "0")},Synthetic Set 900,${String(number + 2).padStart(3, "0")}/100,1,`;
+};
+const FIVE_MIB = 5 * 1024 * 1024;
+/** A file of exactly `size` bytes: the header, then Synthetic Unit rows, then newlines to fill it. */
+function sizedFile(size: number): Buffer {
+  const head = `${HEADER}\n`;
+  const row = `${unit(0)}\n`;
+  const text = head + row.repeat(Math.floor((size - head.length) / row.length));
+  return Buffer.concat([
+    Buffer.from(text),
+    Buffer.alloc(size - text.length, "\n"),
+  ]);
+}
 
 async function signIn(page: Page) {
   owner = await stack.signIn(page);
@@ -90,7 +110,10 @@ async function openImport(page: Page) {
 }
 async function chooseFile(page: Page, name: string, text: string | Buffer) {
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Choose file", exact: true }).click();
+  // "Choose another file" once a file is chosen.
+  await page
+    .getByRole("button", { name: /^Choose (?:another )?file$/ })
+    .click();
   await (
     await chooser
   ).setFiles({
@@ -296,39 +319,84 @@ for (const width of [1280, 390]) {
       expect(await held(second)).toEqual([]);
     });
 
-    test(`a file or list larger than 16 KB is refused before it uploads at ${width}`, async ({
+    test(`a file larger than 16 KB is reviewed, its skipped row downloads as the file held it, and it is added at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await openImport(page);
+      const missing = "Nothing Real,Synthetic Set 900,999/100,1,";
+      const large = [
+        HEADER,
+        missing,
+        ...Array.from({ length: 700 }, (_, n) => unit(n)),
+      ].join("\n");
+      expect(Buffer.byteLength(large)).toBeGreaterThan(16 * 1024);
+      await chooseFile(page, "everything.csv", large);
+      await expect(
+        page.getByRole("combobox", { name: "Put cards in", exact: true })
+      ).toHaveValue(/.+/);
+      await review(page);
+      await expect(page.getByText("everything.csv · 701 rows")).toBeVisible();
+
+      // The one row that names no card is skipped, and downloads in the file's own columns, as an attachment.
+      await page
+        .getByRole("button", { name: "Skip all 1", exact: true })
+        .click();
+      await expect(page.getByText("Skipped 1 row.")).toBeVisible();
+      const downloading = page.waitForEvent("download");
+      await saveBar(page)
+        .getByRole("link", { name: "Download skipped rows", exact: true })
+        .click();
+      const download = await downloading;
+      expect(download.suggestedFilename()).toBe("skipped-rows.csv");
+      // The API's bytes as it sent them, its BOM included, which a text relay would drop.
+      expect(readFileSync(await download.path())).toEqual(
+        Buffer.from(`﻿${HEADER}\r\n${missing}\r\n`, "utf8")
+      );
+
+      await saveBar(page)
+        .getByRole("button", { name: "Add 700 cards to Unsorted", exact: true })
+        .click();
+      await expect(notifications(page)).toContainText(
+        "Added 700 cards to Unsorted."
+      );
+      expect(await held()).toEqual(Array(25).fill("Unsorted: 28"));
+    });
+
+    test(`a 5 MB file reaches the server, and a larger file is refused before it uploads at ${width}`, async ({
       page,
     }) => {
       await signIn(page);
       await openImport(page);
       const sent = starts(page);
-      const rows = Array.from(
-        { length: 700 },
-        (_, n) => `Synthetic Unit ${(n % 25) + 1},Synthetic Set 900,,1,`
-      );
-      const large = ["Name,Set,Number,Quantity,Finish", ...rows].join("\n");
-      expect(Buffer.byteLength(large)).toBeGreaterThan(16 * 1024);
-      await chooseFile(page, "everything.csv", large);
-      await page
-        .getByRole("button", { name: "Review import", exact: true })
-        .click();
+      await expect(
+        page.getByRole("combobox", { name: "Put cards in", exact: true })
+      ).toHaveValue(/.+/);
+      const reviewImport = page.getByRole("button", {
+        name: "Review import",
+        exact: true,
+      });
+
+      // Exactly 5 MB goes through the gateway to the server, which reads it and finds too many rows.
+      await chooseFile(page, "five.csv", sizedFile(FIVE_MIB));
+      await reviewImport.click();
       await expect(
         page.getByText(
-          "This file is larger than 16 KB, the most PrizeCheck can import at once. Split it into smaller files and import each one."
+          "This file has more than 10,000 rows. Split it into two files and import each one."
         )
       ).toBeVisible();
+      expect(sent).toHaveLength(1);
 
-      await paste(page, rows.join("\n"));
-      await page
-        .getByRole("button", { name: "Review import", exact: true })
-        .click();
+      // A byte more is refused on the page, before anything uploads.
+      await chooseFile(page, "larger.csv", sizedFile(FIVE_MIB + 1));
+      await reviewImport.click();
       await expect(
         page.getByText(
-          "This list is larger than 16 KB, the most PrizeCheck can import at once. Split it into shorter lists and import each one."
+          "This file is larger than 5 MB. Split it into two files and import each one."
         )
       ).toBeVisible();
       await expect(heading(page, "Import your collection")).toBeVisible();
-      expect(sent).toEqual([]);
+      expect(sent).toHaveLength(1);
     });
   });
 }

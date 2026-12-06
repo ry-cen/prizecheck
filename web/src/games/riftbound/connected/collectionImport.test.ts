@@ -34,3 +34,15 @@ describe("Riftbound Collection Import's Catalog search and finishes", () => {
     ]);
   });
 });
+
+describe("Riftbound Collection Import's size limit", () => {
+  it("takes a file or list up to the gateway's 5 MiB, and names 5 MB when it refuses a larger one", () => {
+    expect(port.maxBytes).toBe(5 * 1024 * 1024);
+    expect(port.text.fileTooLarge).toBe(
+      "This file is larger than 5 MB. Split it into two files and import each one."
+    );
+    expect(port.text.listTooLarge).toBe(
+      "This list is larger than 5 MB. Split it into two lists and import each one."
+    );
+  });
+});

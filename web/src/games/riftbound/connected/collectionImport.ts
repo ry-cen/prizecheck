@@ -13,9 +13,9 @@ import {
 } from "../collection_import_generated";
 import { finishLabel } from "./reader";
 
-/** The most bytes the Riftbound gateway takes in one request body (auth/src/server.ts); a larger start is refused
- * before it uploads. */
-export const RIFTBOUND_IMPORT_BYTES = 16 * 1024;
+/** The most bytes a start takes: the API's MAX_IMPORT_BYTES and the gateway's limit for Riftbound's start route
+ * (auth/src/server.ts RIFTBOUND_IMPORT_ROUTES). A larger file or list is refused before it uploads. */
+export const RIFTBOUND_IMPORT_BYTES = 5 * 1024 * 1024;
 
 /** A Variant Descriptor's finish as the Riftbound Catalog names it; the Unspecified Variant has none. */
 function descriptorFinish(descriptor: Record<string, unknown>): string {
@@ -24,8 +24,8 @@ function descriptorFinish(descriptor: Record<string, unknown>): string {
 }
 
 /** Riftbound's Collection Import on the signed-in collector's routes, Locations and Catalog. Riftbound reads a CSV
- * file by its header and a pasted card list, so no tracker is named, and leaves no rows out. Its gateway takes 16 KiB
- * a request, so a larger file or list is refused with a clear line. */
+ * file by its header and a pasted card list, so no tracker is named, and leaves no rows out. A file or list takes
+ * up to 5 MiB, as Pokémon's does. */
 export function riftboundImport(
   collection: CollectionReader,
   catalog: CatalogReader
@@ -65,9 +65,9 @@ export function riftboundImport(
     maxBytes: RIFTBOUND_IMPORT_BYTES,
     text: {
       fileTooLarge:
-        "This file is larger than 16 KB, the most PrizeCheck can import at once. Split it into smaller files and import each one.",
+        "This file is larger than 5 MB. Split it into two files and import each one.",
       listTooLarge:
-        "This list is larger than 16 KB, the most PrizeCheck can import at once. Split it into shorter lists and import each one.",
+        "This list is larger than 5 MB. Split it into two lists and import each one.",
       unreadableFile:
         "PrizeCheck can't read this file. Use a CSV file with a header row and a column for each card's name, or for its set and number.",
       pasteHelp:

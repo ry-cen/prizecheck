@@ -3,10 +3,13 @@ import { createHmac } from "node:crypto";
 /** The path a game backend reads for a request, which the gateway signs, and the target the gateway fetches there. */
 export type Route = { path: string; target: string };
 
+/** A POST route whose body may pass the 16 KiB every other route takes, and the most bytes it takes. */
+export type ImportRoute = { pattern: RegExp; limit: number };
+
 /**
  * A game backend behind /api/ (ADR 0023, amendment 3). The gateway signs the collector's user id for it with its own key,
- * over the path it reads. Pokémon's route tables (budgets, import limits, art, public reads, health and downloads) apply
- * only where `routeFeatures` is set.
+ * over the path it reads. Pokémon's budget, art, public-read and health routes apply only where `routeFeatures` is set.
+ * Each backend has its own import limits and download routes, matched on the path it reads (`Route.path`).
  */
 export type Upstream = {
   origin: string;
@@ -14,6 +17,12 @@ export type Upstream = {
   /** Where a request at `path` (target `target`) goes on this backend, or null when it is not a route (404). */
   route: (path: string, target: string) => Route | null;
   routeFeatures: boolean;
+  /** Bodies past 16 KiB: counted in bytes, refused with 413 past the limit, and forwarded as the bytes that arrived. */
+  importRoutes: ImportRoute[];
+  /** Where an attachment answer streams with its content type and disposition, instead of being relayed as text. */
+  downloads: RegExp;
+  /** Whether the gateway follows a redirect from this backend, sending the signed request again to wherever it points. */
+  redirect: "follow" | "error";
 };
 
 /** The x-internal-signature that api/app/identity.py and api/app/games/riftbound/identity.py check. */
