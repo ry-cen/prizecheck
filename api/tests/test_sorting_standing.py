@@ -2,8 +2,8 @@
 signed, budgeted HTTP against PostgreSQL, and the tray scope through ``core.decks.deck_need.read_standing``.
 
 For each Card Edition a Location holds, ``deck_need`` is the copies the Decks are short (own and Borrowed Copies in each
-Deck) less the Spare Copies in other Storage Leaves that aren't Decks; ``owned_outside`` is every copy held outside the
-Location. Every test starts new collectors.
+Deck) less the Spare Copies in other Storage Leaves that aren't Decks, and at most the Location's unpromised copies;
+``owned_outside`` is every copy owned outside the Location, lent copies included. Every test starts new collectors.
 """
 import json
 import time
@@ -23,6 +23,7 @@ from test_friend_copies import node, place
 from test_holdings import call
 from test_loans import accept, pair, sent, view
 from test_prices import client, headers_for, seed, world
+from test_trade_promises import seed_trade
 from want_list_swap_fixtures import seed_swap_catalog
 
 PATH = "/api/sorting/standing"
@@ -123,6 +124,52 @@ def test_copies_promised_to_a_loan_never_fill_a_deck(store):
     assert tray(misty, iono) == ("5", "0")
 
 
+def test_copies_promised_to_a_trade_never_fill_a_deck_and_stay_owned(store):
+    iono = seed_swap_catalog()["PAL 185"]
+    ash, misty = pair()
+    binder = place(misty, "Binder")
+    charizard = deck(misty, "Charizard", 0)
+    line(misty, charizard, iono, 2)
+    hold(misty, binder, iono, 3)
+    unsorted = unsorted_of(misty)
+    hold(misty, unsorted, iono, 2)
+    assert facts(misty, unsorted) == {iono: ("3", "0")}
+    # Misty's side of a Trade gives Ash 3 copies, picked from the Binder.
+    seed_trade(misty, ash, gives=[(iono, 3)], picks=[("proposer", misty, binder, iono, 3)])
+    # The Binder's copies are promised, so both of Unsorted's copies go to the Deck. Misty still holds all 5.
+    assert facts(misty, unsorted) == {iono: ("3", "2")}
+    assert tray(misty, iono) == ("5", "0")
+
+
+def test_copies_promised_from_the_scope_are_never_sent_to_a_deck(store):
+    iono = seed_swap_catalog()["PAL 185"]
+    ash, misty = pair()
+    charizard = deck(misty, "Charizard", 0)
+    line(misty, charizard, iono, 2)
+    unsorted = unsorted_of(misty)
+    hold(misty, unsorted, iono, 3)
+    assert facts(misty, unsorted) == {iono: ("0", "2")}
+    # Ash borrows 2; the Loan Pick List takes them from Unsorted, the only loose Holding.
+    loan = sent(ash, misty, [(iono, 2)])
+    assert accept(misty, view(misty, loan), [(iono, 2)]).status_code == 200
+    # The Deck is still short 2, but only 1 of Unsorted's copies is unpromised, so only 1 goes to the Deck.
+    assert facts(misty, unsorted) == {iono: ("0", "1")}
+    # In the tray, Unsorted's 1 Spare Copy fills one of the 2.
+    assert tray(misty, iono) == ("3", "1")
+
+
+def test_lent_copies_are_owned_outside_the_scope(store):
+    iono = seed_swap_catalog()["PAL 185"]
+    ash, misty = pair()
+    unsorted = unsorted_of(misty)
+    hold(misty, unsorted, iono, 2)
+    # Misty lends Ash 3 copies from a Binder and both confirm the handover: they are in no Holding and still Misty's.
+    lend(ash, misty, iono, 3)
+    # With keep 4, routeCopies sends Unsorted's copies to beyond from copy 2 onward (3 + 2 > 4).
+    assert facts(misty, unsorted) == {iono: ("3", "0")}
+    assert tray(misty, iono) == ("5", "0")
+
+
 def test_another_decks_surplus_never_fills_a_short_deck(store):
     iono = seed_swap_catalog()["PAL 185"]
     owner, unsorted = new_owner()
@@ -186,6 +233,11 @@ def test_only_the_owners_own_storage_leaves_are_read(store):
     stranger, _ = new_owner()
     assert code(ask(stranger, unsorted)) == (404, "LOCATION_NOT_FOUND")
     assert code(ask(owner, deck(owner, "Charizard", 0))) == (409, "NOT_STORAGE_LEAF")
+    # A Location with a child Location is Organizational.
+    place(owner, "Shelf")
+    place(owner, "Box", "Shelf")
+    assert node(owner, "Shelf")["kind"] == "organization"
+    assert code(ask(owner, node(owner, "Shelf")["id"])) == (409, "NOT_STORAGE_LEAF")
     # The budget must be signed for the same collector.
     assert ask(owner, unsorted, caller=f"user:{stranger}").status_code == 401
     assert ask(owner, unsorted, budget=False).status_code == 401
@@ -217,7 +269,7 @@ def test_a_price_is_whole_cents_and_an_unpriced_or_unread_quote_is_null_without_
     assert all(set(row) == {"edition_id", "owned_outside", "deck_need", "price_cents"} for row in body["editions"])
 
 
-def test_an_exhausted_budget_reads_no_inventory(store, monkeypatch):
+def test_an_exhausted_budget_answers_inventory_unavailable_and_reads_no_price(store, monkeypatch):
     owner, unsorted = new_owner()
     monkeypatch.setattr(prices, "_read_rows", lambda *a, **k: pytest.fail("an exhausted budget read a price"))
     assert code(ask(owner, unsorted, ms=0)) == (503, "INVENTORY_TEMPORARILY_UNAVAILABLE")

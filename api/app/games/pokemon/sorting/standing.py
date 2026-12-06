@@ -42,8 +42,9 @@ class StandingRequest(BaseModel):
 
 class EditionStanding(BaseModel):
     edition_id: UUID
-    owned_outside: str               # Copies the collector holds outside the Location, Decks included.
-    deck_need: str                   # Copies the Decks are short that no Spare Copy outside the Location can fill.
+    owned_outside: str               # Copies the collector owns outside the Location, Decks and lent copies included.
+    deck_need: str                   # Copies the Decks are short that no Spare Copy outside the Location can fill,
+                                     # at most the Location's copies no Loan or Trade promises.
     price_cents: str | None          # The price estimate in US cents, or null.
 
 
