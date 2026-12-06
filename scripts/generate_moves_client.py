@@ -2,7 +2,7 @@
 import client_generator as gen
 
 TARGET = "web/src/moves_generated.ts"
-NAMES = ("MoveItem", "MoveManifest", "MoveResult")
+NAMES = ("MoveItem", "MoveManifest", "MoveResult", "SortItem")
 
 # A refused move names the source, Edition and destination it refused, when the API says which.
 FAILURE = """    const failure = payload?.detail;
@@ -19,6 +19,8 @@ export const stageMove = (id: string, items: MoveItem[]) => request<MoveManifest
 // put_away marks the deck builder's Put away, whose Undo returns the copies to the Deck as surplus (migration 047).
 export const commitMove = (id: string, destination_id: string, idempotency_key: string, put_away = false) => request<MoveResult>(`/api/moves/manifests/${encodeURIComponent(id)}/commit`, 'POST', put_away ? { destination_id, idempotency_key, put_away } : { destination_id, idempotency_key });
 export const commitMoveWithoutUndo = (id: string, destination_id: string, idempotency_key: string) => request<MoveResult>(`/api/moves/manifests/${encodeURIComponent(id)}/commit-without-undo`, 'POST', { destination_id, idempotency_key });
+// A sort (ADR 0028): copies from one source to several destinations in one step, with one Undo record of the `sort` kind.
+export const sortHoldings = (source_id: string, items: SortItem[], idempotency_key: string) => request<MoveResult>('/api/moves/sort', 'POST', { source_id, items, idempotency_key });
 """
 
 

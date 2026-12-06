@@ -51,7 +51,8 @@ def shared(snap):
 
 def test_entry_applies_core_then_the_riftbound_catalog_track(fresh):
     url, lines = fresh
-    names = ['core/000_baseline.sql', 'core/001_zip_centroids.sql', 'core/002_collector_preferences.sql'] + [f'riftbound/{name}' for name in
+    names = ['core/000_baseline.sql', 'core/001_zip_centroids.sql', 'core/002_collector_preferences.sql',
+             'core/003_sort_undo.sql'] + [f'riftbound/{name}' for name in
         ('001_catalog.sql', '002_core_references.sql', '003_set_codes.sql', '004_writer_state.sql', '005_group_pull_review.sql')]
     assert lines == [f'Applied {name}' for name in names]
     assert [row[0] for row in ledger(url)] == sorted(names)

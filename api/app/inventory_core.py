@@ -1,8 +1,8 @@
-"""Inventory mutation helpers with no routes, shared by the commands that change a Collection: Moves and Removals
+"""Inventory mutation helpers with no routes, shared by the commands that change a Collection: Moves, sorts and Removals
 (``moves.py``), batch add (``holdings.py``), Pick List confirmation, scanner save, Trade swaps, Loan handovers and
 Deck deletion. They run in the caller's transaction and, but for ``lock_owner``, assume the caller holds the owner lock.
-Every command that can be undone writes its one Inventory Undo record through ``record_undo``; an owner keeps their
-newest ``UNDO_LIMIT`` records, and only the newest can be undone.
+Every command that can be undone writes its one Inventory Undo record through ``write_undo``, most through
+``record_undo``; an owner keeps their newest ``UNDO_LIMIT`` records, and only the newest can be undone.
 """
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -41,11 +41,20 @@ def record_undo(conn, user_id: str, undo_id: UUID, action: str, destination_id: 
     ``{edition_id, quantity}``, source_id is NULL, source_count 0, and `destination_id` is the Location the copies
     went to. `returns_as_surplus` marks a Put away (migration 047): undoing it returns the copies to their Deck
     without covering them on its Deck List."""
+    write_undo(conn, user_id, undo_id, action, sources[0] if len(sources) == 1 else None, destination_id, len(sources),
+               payload, returns_as_surplus)
+
+
+def write_undo(conn, user_id: str, undo_id: UUID, action: str, source_id: UUID | None, destination_id: UUID | None,
+               source_count: int, payload: str, returns_as_surplus: bool = False):
+    """Writes one Inventory Undo record with exactly these columns, in the caller's transaction, and keeps this owner's
+    newest UNDO_LIMIT after dropping expired ones. ``record_undo`` derives the source columns of a Move, Removal or add;
+    a sort (migration core/003) calls this directly, because its record names no source or destination of its own:
+    source_id and destination_id NULL, source_count 1, and items ``{edition_id, quantity, from_id, to_id}``."""
     conn.execute("DELETE FROM inventory_undo WHERE owner_id=%s AND expires_at<=clock_timestamp()", (user_id,))
     conn.execute("""INSERT INTO inventory_undo(id,owner_id,action,source_id,destination_id,source_count,payload,
         returns_as_surplus) VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb,%s)""",
-                 (undo_id, user_id, action, sources[0] if len(sources) == 1 else None, destination_id, len(sources),
-                  payload, returns_as_surplus))
+                 (undo_id, user_id, action, source_id, destination_id, source_count, payload, returns_as_surplus))
     conn.execute("""DELETE FROM inventory_undo WHERE owner_id=%s AND id NOT IN
       (SELECT id FROM inventory_undo WHERE owner_id=%s ORDER BY created_at DESC,id DESC LIMIT %s)""",
                  (user_id, user_id, UNDO_LIMIT))
