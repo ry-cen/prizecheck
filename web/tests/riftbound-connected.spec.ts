@@ -1,14 +1,12 @@
 // The real Riftbound Catalog page against a disposable migrated Riftbound database (#661): page -> generated client ->
 // /api/riftbound -> the real gateway -> the Riftbound backend -> database. The file starts its own Riftbound backend, a
-// TEST-ONLY signing relay, a gateway and vite (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
+// gateway and vite (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
 //
-// What this proves: Catalog reads for ONE synthetic principal that the relay signs, and every page state. What it does
-// NOT prove: identity propagation from the gateway to the backend, or per-user authorization (#531). Today the gateway
-// forwards no identity, so a signed-in collector is denied; the "without forwarded identity" test pins that. The seed
-// writes the accepted generation directly: it proves reading an accepted snapshot, not the ingestion acceptance workflow.
+// What this proves: Catalog reads for signed-in collectors, whose user ids the gateway signs with Riftbound's key, and
+// every page state; a gateway without that key is refused by the backend. The seed writes the accepted generation
+// directly: it proves reading an accepted snapshot, not the ingestion acceptance workflow.
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { fakeSignIn } from "./support/sign-in";
 import {
   startRiftboundStack,
   type RiftboundStack,
@@ -19,7 +17,6 @@ test.describe.configure({ mode: "serial", timeout: 90_000 });
 test.use({ trace: "off", screenshot: "off", video: "off" });
 let stack: RiftboundStack;
 let noSnapshot: string | undefined;
-let principal: string;
 test.beforeAll(async () => {
   test.setTimeout(180_000);
   // Playwright's automatic page snapshot (error-context.md) is taken whatever the trace and screenshot settings say, and
@@ -27,16 +24,11 @@ test.beforeAll(async () => {
   noSnapshot = process.env.PLAYWRIGHT_NO_COPY_PROMPT;
   process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
   stack = await startRiftboundStack();
-  principal = stack.relay.principal;
 });
 test.afterAll(async () => {
   if (noSnapshot === undefined) delete process.env.PLAYWRIGHT_NO_COPY_PROMPT;
   else process.env.PLAYWRIGHT_NO_COPY_PROMPT = noSnapshot;
   await stack?.stop();
-});
-test.beforeEach(() => {
-  stack.relay.mode = "sign";
-  stack.relay.principal = principal;
 });
 // No afterEach navigation: the snapshot suppression above stays on through cleanup (afterEach runs before the context
 // closes and before the recorder's final snapshot), and an about:blank goto could race the OAuth redirect.
@@ -45,13 +37,9 @@ type Seen = { path: string; status: number };
 type Observed = Seen[] & { requests: string[] };
 const API = "/api/riftbound/catalog/";
 
-/** Signs in through the stack's own gateway, then leaves the page on a blank document with Pokémon sentinels stored. */
+/** Signs a new collector in through the stack's own gateway, then leaves the page with Pokémon sentinels stored. */
 async function signIn(page: Page) {
-  await fakeSignIn(page, {
-    origin: stack.origin,
-    sanitized: true,
-    databaseUrl: stack.authDatabaseUrl,
-  });
+  const user = await stack.signIn(page);
   await page.goto(`${stack.origin}/auth/session`);
   await page.evaluate(() => {
     localStorage.setItem(
@@ -60,7 +48,7 @@ async function signIn(page: Page) {
     );
     sessionStorage.setItem("prizecheck:session:sentinel", "session");
   });
-  return storage(page);
+  return { user, stored: await storage(page) };
 }
 const storage = (page: Page) =>
   page.evaluate(() => ({
@@ -91,6 +79,15 @@ const items = (page: Page) => results(page).getByRole("listitem");
 const editionRequests = (seen: Seen[]) =>
   seen.filter((s) => s.path === API + "editions");
 const asked = (seen: Observed) => seen.requests.includes(API + "editions");
+/** The body of the next 401 the Edition list gets: the gateway answers `error`, the backend `detail`. */
+const denial = (page: Page) =>
+  page
+    .waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === API + "editions" &&
+        response.status() === 401
+    )
+    .then((response) => response.json());
 /** Gives `owner` one copy of each Edition, in a Storage Leaf of their own, straight in the database. */
 async function hold(owner: string, editions: string[]) {
   await stack.query(
@@ -115,11 +112,11 @@ for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
     });
 
-    test(`populated Catalog for one signed synthetic principal: browse, paging, search, set and detail at ${width}`, async ({
+    test(`populated Catalog for a signed-in collector: browse, paging, search, set and detail at ${width}`, async ({
       page,
     }) => {
       const made = stack.seed("populated");
-      const before = await signIn(page);
+      const { stored: before } = await signIn(page);
       const seen = observe(page);
       await open(page);
       await expect(page.getByText("29 Editions · Page 1 of 2")).toBeVisible();
@@ -212,91 +209,96 @@ for (const width of [1280, 390]) {
       expect(paths).toContain(API + "sets");
       expect(paths).toContain(API + "editions");
       expect(page.url().includes("#riftbound:")).toBe(true);
-      expect(stack.relay.identityHeadersSeen).toBe(0);
       await page.goto(`${stack.origin}/auth/session`);
       expect(await storage(page)).toEqual(before);
     });
 
     test(`Owned only narrows the Catalog to this collector's Editions and stays in the address at ${width}`, async ({
       page,
+      browser,
     }) => {
       const made = stack.seed("populated");
-      const owner = `riftbound-owned-${randomUUID()}`;
-      const other = `riftbound-owned-${randomUUID()}`;
-      stack.relay.principal = owner;
-      await signIn(page);
-      await open(page);
-      await expect(items(page)).toHaveCount(24);
-      const ownedOnly = page.getByRole("button", {
-        name: "Owned only",
-        exact: true,
+      const { user: owner } = await signIn(page);
+      const context = await browser.newContext({
+        viewport: { width, height: 844 },
       });
-      await expect(ownedOnly).toHaveAttribute("aria-pressed", "false");
-
-      // Nothing owned yet: the no-match state, not the empty-catalog one, and Clear filters turns Owned only off.
-      await ownedOnly.click();
-      await expect(page.getByText("No cards you own match.")).toBeVisible();
-      await expect(page.getByText("No cards in this catalog yet.")).toHaveCount(
-        0
-      );
-      expect(new URL(page.url()).hash).toContain("owned=1");
-      await page
-        .getByRole("button", { name: "Clear filters", exact: true })
-        .click();
-      await expect(items(page)).toHaveCount(24);
-      await expect(ownedOnly).toHaveAttribute("aria-pressed", "false");
-      expect(new URL(page.url()).hash).not.toContain("owned");
-
-      // This collector holds the Dragon's Foil and Alpha Sprite; another collector holds Synthetic Knight.
-      await hold(owner, [
-        made["Synthetic Dragon|001/100"][1],
-        made["Alpha Sprite|P-7"][0],
-      ]);
-      await hold(other, [made["Synthetic Knight|002/100"][0]]);
-      await ownedOnly.click();
-      await expect(page.getByText("2 Editions · Page 1 of 1")).toBeVisible();
-      await expect(items(page)).toHaveCount(2);
-      for (const name of [
-        "Alpha Sprite, OGN P-7, Normal",
-        "Synthetic Dragon, 001/100, Foil",
-      ])
-        await expect(
-          results(page).getByRole("button", { name, exact: true })
-        ).toBeVisible();
-      const ownedHash = new URL(page.url()).hash;
-      expect(ownedHash).toContain("owned=1");
-
-      // Leave for the Collection, then Back, Forward and Back again: the address keeps Owned only.
-      await page
-        .getByRole("navigation", {
-          name: width < 640 ? "Mobile navigation" : "Main navigation",
-        })
-        .getByRole("button", { name: "Collection", exact: true })
-        .click();
-      await expect(results(page)).toBeHidden();
-      await page.goBack();
-      await expect(page).toHaveURL((url) => url.hash === ownedHash);
-      await expect(ownedOnly).toHaveAttribute("aria-pressed", "true");
-      await expect(items(page)).toHaveCount(2);
-      await page.goForward();
-      await expect(results(page)).toBeHidden();
-      await page.goBack();
-      await expect(page).toHaveURL((url) => url.hash === ownedHash);
-      await expect(items(page)).toHaveCount(2);
-      await page.reload();
-      await expect(ownedOnly).toHaveAttribute("aria-pressed", "true");
-      await expect(items(page)).toHaveCount(2);
-
-      // The same address read for the other collector lists only their copy.
-      stack.relay.principal = other;
-      await page.reload();
-      await expect(items(page)).toHaveCount(1);
-      await expect(
-        results(page).getByRole("button", {
-          name: "Synthetic Knight, 002/100, Unspecified Variant",
+      try {
+        const otherPage = await context.newPage();
+        const other = await stack.signIn(otherPage);
+        await open(page);
+        await expect(items(page)).toHaveCount(24);
+        const ownedOnly = page.getByRole("button", {
+          name: "Owned only",
           exact: true,
-        })
-      ).toBeVisible();
+        });
+        await expect(ownedOnly).toHaveAttribute("aria-pressed", "false");
+
+        // Nothing owned yet: the no-match state, not the empty-catalog one, and Clear filters turns Owned only off.
+        await ownedOnly.click();
+        await expect(page.getByText("No cards you own match.")).toBeVisible();
+        await expect(
+          page.getByText("No cards in this catalog yet.")
+        ).toHaveCount(0);
+        expect(new URL(page.url()).hash).toContain("owned=1");
+        await page
+          .getByRole("button", { name: "Clear filters", exact: true })
+          .click();
+        await expect(items(page)).toHaveCount(24);
+        await expect(ownedOnly).toHaveAttribute("aria-pressed", "false");
+        expect(new URL(page.url()).hash).not.toContain("owned");
+
+        // This collector holds the Dragon's Foil and Alpha Sprite; another collector holds Synthetic Knight.
+        await hold(owner, [
+          made["Synthetic Dragon|001/100"][1],
+          made["Alpha Sprite|P-7"][0],
+        ]);
+        await hold(other, [made["Synthetic Knight|002/100"][0]]);
+        await ownedOnly.click();
+        await expect(page.getByText("2 Editions · Page 1 of 1")).toBeVisible();
+        await expect(items(page)).toHaveCount(2);
+        for (const name of [
+          "Alpha Sprite, OGN P-7, Normal",
+          "Synthetic Dragon, 001/100, Foil",
+        ])
+          await expect(
+            results(page).getByRole("button", { name, exact: true })
+          ).toBeVisible();
+        const ownedHash = new URL(page.url()).hash;
+        expect(ownedHash).toContain("owned=1");
+
+        // Leave for the Collection, then Back, Forward and Back again: the address keeps Owned only.
+        await page
+          .getByRole("navigation", {
+            name: width < 640 ? "Mobile navigation" : "Main navigation",
+          })
+          .getByRole("button", { name: "Collection", exact: true })
+          .click();
+        await expect(results(page)).toBeHidden();
+        await page.goBack();
+        await expect(page).toHaveURL((url) => url.hash === ownedHash);
+        await expect(ownedOnly).toHaveAttribute("aria-pressed", "true");
+        await expect(items(page)).toHaveCount(2);
+        await page.goForward();
+        await expect(results(page)).toBeHidden();
+        await page.goBack();
+        await expect(page).toHaveURL((url) => url.hash === ownedHash);
+        await expect(items(page)).toHaveCount(2);
+        await page.reload();
+        await expect(ownedOnly).toHaveAttribute("aria-pressed", "true");
+        await expect(items(page)).toHaveCount(2);
+
+        // The same address read for the other collector lists only their copy.
+        await open(otherPage, ownedHash);
+        await expect(items(otherPage)).toHaveCount(1);
+        await expect(
+          results(otherPage).getByRole("button", {
+            name: "Synthetic Knight, 002/100, Unspecified Variant",
+            exact: true,
+          })
+        ).toBeVisible();
+      } finally {
+        await context.close();
+      }
     });
 
     test(`empty and unaccepted Catalog show the empty state, not an error, at ${width}`, async ({
@@ -361,8 +363,8 @@ for (const width of [1280, 390]) {
       page,
     }) => {
       stack.seed("populated");
-      const calls = stack.relay.calls;
       const seen = observe(page);
+      const denied = denial(page);
       await page.goto(stack.entry);
       await expect(
         page.getByRole("alert").getByText("Sign in to see the Catalog.")
@@ -376,30 +378,25 @@ for (const width of [1280, 390]) {
       ).toHaveCount(0);
       expect(asked(seen)).toBe(true);
       expect(editionRequests(seen).map((s) => s.status)).toContain(401);
-      expect(stack.relay.calls).toBe(calls);
+      expect(await denied).toEqual({ error: "Authentication required" });
     });
 
-    test(`signed in without forwarded identity is denied by the backend at ${width}`, async ({
+    test(`signed in through a gateway without Riftbound's key, the collector is denied by the backend at ${width}`, async ({
       page,
     }) => {
       stack.seed("populated");
-      stack.relay.mode = "unsigned";
-      await signIn(page);
-      const calls = stack.relay.calls;
-      const logged = stack.relay.upstream.length; // only entries after this belong to the Catalog opened below
+      const keyless = await stack.withoutKey();
+      await stack.signIn(page, keyless);
       const seen = observe(page);
-      await open(page);
+      const denied = denial(page);
+      await page.goto("about:blank");
+      await page.goto(keyless.entry);
       await expect(
         page.getByRole("alert").getByText("Sign in to see the Catalog.")
       ).toBeVisible();
       expect(asked(seen)).toBe(true);
       expect(editionRequests(seen).map((s) => s.status)).toContain(401);
-      expect(stack.relay.calls).toBeGreaterThan(calls);
-      expect(stack.relay.upstream.slice(logged)).toContainEqual({
-        method: "GET",
-        path: "/api/catalog/editions",
-        status: 401,
-      });
+      expect(await denied).toEqual({ detail: "Authentication required" });
     });
 
     test(`a real backend 500 shows the failure and Retry recovers at ${width}`, async ({

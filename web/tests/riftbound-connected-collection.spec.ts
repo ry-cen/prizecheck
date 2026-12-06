@@ -1,14 +1,11 @@
 // The connected Riftbound Collection and Locations (#662, WP-D2 in #683) against a disposable migrated Riftbound
-// database: page -> generated client -> /api/riftbound -> the real gateway -> the TEST-ONLY signing relay -> the Riftbound
-// backend -> database. The file starts its own stack (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
+// database: page -> generated client -> /api/riftbound -> the real gateway -> the Riftbound backend -> database. The file
+// starts its own stack (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
 //
-// Each test signs a principal of its own through the relay, so it starts with an empty Collection; the two-owner test
-// switches the principal between page loads. What this proves: Collection and Location reads and writes, Undo and
-// idempotent retries for principals the relay signs. What it does NOT prove: identity propagation from the gateway to
-// the backend, or per-user authorization (#531): the relay, not the session, chooses the principal.
+// Each test signs a new collector in, so it starts with an empty Collection; the two-owner test signs a second one in, in
+// its own browser context. What this proves: Collection and Location reads and writes, Undo and idempotent retries, and
+// that each collector sees only their own, with the user id the gateway signs.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { randomUUID } from "node:crypto";
-import { fakeSignIn } from "./support/sign-in";
 import { openQueue } from "./support/add-bar";
 import {
   startRiftboundStack,
@@ -33,25 +30,17 @@ test.afterAll(async () => {
   else process.env.PLAYWRIGHT_NO_COPY_PROMPT = noSnapshot;
   await stack?.stop();
 });
+/** The collector the test's page signed in as. */
 let owner: string;
-test.beforeEach(() => {
-  stack.relay.mode = "sign";
-  owner = `riftbound-collector-${randomUUID()}`;
-  stack.relay.principal = owner;
-});
 
 const COLLECTION = "#riftbound:section=collection";
 const SPRITE = "Alpha Sprite, OGN P-7, Normal";
 const KNIGHT = "Synthetic Knight, 002/100, Unspecified Variant";
 const DRAGON = "Synthetic Dragon, 001/100, Normal";
 
-/** Signs in through the stack's own gateway with Pokémon sentinels stored, and returns the storage to compare. */
+/** Signs a new collector in through the stack's own gateway with Pokémon sentinels stored, and returns the storage to compare. */
 async function signIn(page: Page) {
-  await fakeSignIn(page, {
-    origin: stack.origin,
-    sanitized: true,
-    databaseUrl: stack.authDatabaseUrl,
-  });
+  owner = await stack.signIn(page);
   await page.goto(`${stack.origin}/auth/session`);
   await page.evaluate(() => {
     localStorage.setItem(
@@ -72,13 +61,13 @@ const open = async (page: Page, hash = "") => {
   await page.goto(stack.entry + hash);
 };
 /** This test's Holdings in the database, as "<Location name>: <quantity>" with exact quantities. */
-const held = async (principal = owner) =>
+const held = async (collector = owner) =>
   (
     await stack.query(
       `SELECT l.name || ': ' || h.quantity::text AS line FROM holding h
        JOIN location l ON l.owner_id = h.owner_id AND l.id = h.location_id
        WHERE h.owner_id = $1 ORDER BY l.name`,
-      [principal]
+      [collector]
     )
   ).map((row) => row.line);
 const phone = (page: Page) => page.viewportSize()!.width < 640;
@@ -990,9 +979,8 @@ for (const width of [1280, 390]) {
 
     test(`two owners see only their own Collection and Locations at ${width}`, async ({
       page,
+      browser,
     }) => {
-      const first = owner;
-      const second = `riftbound-collector-${randomUUID()}`;
       await signIn(page);
       await open(page);
       await add(page, SPRITE, 1);
@@ -1000,19 +988,26 @@ for (const width of [1280, 390]) {
       await createLocation(page, "First binder");
       await expect(results(page).getByRole("listitem")).toHaveCount(1);
 
-      stack.relay.principal = second;
-      await open(page, COLLECTION);
-      await expect(
-        page.getByText("No cards in your Collection yet.")
-      ).toBeVisible();
-      await expect(
-        (await locations(page)).getByRole("link", { name: "First binder" })
-      ).toHaveCount(0);
-      await open(page);
-      await add(page, "Synthetic Knight, 002/100, Unspecified Variant", 2);
-      expect(await held(second)).toEqual(["Unsorted: 2"]);
+      const context = await browser.newContext({
+        viewport: { width, height: 844 },
+      });
+      try {
+        const other = await context.newPage();
+        const second = await stack.signIn(other);
+        await open(other, COLLECTION);
+        await expect(
+          other.getByText("No cards in your Collection yet.")
+        ).toBeVisible();
+        await expect(
+          (await locations(other)).getByRole("link", { name: "First binder" })
+        ).toHaveCount(0);
+        await open(other);
+        await add(other, "Synthetic Knight, 002/100, Unspecified Variant", 2);
+        expect(await held(second)).toEqual(["Unsorted: 2"]);
+      } finally {
+        await context.close();
+      }
 
-      stack.relay.principal = first;
       await open(page, COLLECTION);
       await expect(page.getByText("1 copy · 1 edition")).toBeVisible();
       await expect(
@@ -1024,7 +1019,7 @@ for (const width of [1280, 390]) {
       await expect(
         (await locations(page)).getByRole("link", { name: "First binder" })
       ).toBeVisible();
-      expect(await held(first)).toEqual(["Unsorted: 1"]);
+      expect(await held(owner)).toEqual(["Unsorted: 1"]);
     });
 
     test(`a server failure shows the failure, and Retry and a same-key retry recover at ${width}`, async ({

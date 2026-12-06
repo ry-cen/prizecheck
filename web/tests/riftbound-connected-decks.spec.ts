@@ -1,15 +1,11 @@
 // The connected Riftbound Decks (#663, WP-E2 in #683) against a disposable migrated Riftbound database: page ->
-// generated client -> /api/riftbound -> the real gateway -> the TEST-ONLY signing relay -> the Riftbound backend ->
-// database. The file starts its own stack (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
+// generated client -> /api/riftbound -> the real gateway -> the Riftbound backend -> database. The file starts its own
+// stack (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
 //
-// Each test signs a principal of its own through the relay, so it starts with no Decks and an empty Collection. What
-// this proves: Deck create, rename and delete, Deck List changes, ownership read from Holdings, a stale Deck List
-// revision, and the Want List, Pick List and Gather with its Undo, for principals the relay signs. What it does NOT
-// prove: identity propagation from the gateway to the backend, or per-user authorization (#531): the relay, not the
-// session, chooses the principal.
+// Each test signs a new collector in, so it starts with no Decks and an empty Collection. What this proves: Deck create,
+// rename and delete, Deck List changes, ownership read from Holdings, a stale Deck List revision, and the Want List, Pick
+// List and Gather with its Undo, for collectors whose user ids the gateway signs; another collector sees none of them.
 import { expect, test, type Page } from "@playwright/test";
-import { randomUUID } from "node:crypto";
-import { fakeSignIn } from "./support/sign-in";
 import {
   startRiftboundStack,
   type RiftboundStack,
@@ -34,23 +30,15 @@ test.afterAll(async () => {
   else process.env.PLAYWRIGHT_NO_COPY_PROMPT = noSnapshot;
   await stack?.stop();
 });
+/** The collector the test's page signed in as. */
 let owner: string;
-test.beforeEach(() => {
-  stack.relay.mode = "sign";
-  owner = `riftbound-collector-${randomUUID()}`;
-  stack.relay.principal = owner;
-});
 
 const SPRITE = "Alpha Sprite, OGN P-7, Normal";
 const sprite = () => editions["Alpha Sprite|P-7"][0];
 const knight = () => editions["Synthetic Knight|002/100"][0];
 
 async function signIn(page: Page) {
-  await fakeSignIn(page, {
-    origin: stack.origin,
-    sanitized: true,
-    databaseUrl: stack.authDatabaseUrl,
-  });
+  owner = await stack.signIn(page);
 }
 const open = async (page: Page, hash = "") => {
   await page.goto("about:blank");
@@ -671,6 +659,7 @@ for (const width of [1280, 390]) {
 
     test(`the Want List shows two Decks' needs, Gather moves owned copies with one Undo and refuses a stale Pick List at ${width}`, async ({
       page,
+      browser,
     }) => {
       await signIn(page);
       await open(page);
@@ -797,17 +786,24 @@ for (const width of [1280, 390]) {
       ).toBeEnabled();
 
       // Another collector sees none of these Decks, even at a Want List address that names one.
-      stack.relay.principal = `riftbound-collector-${randomUUID()}`;
-      await open(page, `#riftbound:section=decks&deck=&want=${morning}`);
-      await expect(
-        page.getByText("That Deck wasn't found. Showing All Decks.")
-      ).toBeVisible();
-      await expect(
-        page.getByText(
-          "No Decks yet. Create one on My Decks, and the Want List shows what it still needs."
-        )
-      ).toBeVisible();
-      stack.relay.principal = owner;
+      const context = await browser.newContext({
+        viewport: { width, height: 844 },
+      });
+      try {
+        const other = await context.newPage();
+        await stack.signIn(other);
+        await open(other, `#riftbound:section=decks&deck=&want=${morning}`);
+        await expect(
+          other.getByText("That Deck wasn't found. Showing All Decks.")
+        ).toBeVisible();
+        await expect(
+          other.getByText(
+            "No Decks yet. Create one on My Decks, and the Want List shows what it still needs."
+          )
+        ).toBeVisible();
+      } finally {
+        await context.close();
+      }
       await open(page, `#riftbound:section=decks&deck=&want=${morning}`);
       await expect(
         page.getByRole("heading", {
