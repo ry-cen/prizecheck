@@ -1,6 +1,6 @@
 """What one game's API supplies to the shared core: its database, sign-in check, cursor key, request counter, the core
 capabilities it serves, what its Location commands may do to the root Unsorted, how its Collection Import reads and
-matches, and how its Decklist Import reads and matches a pasted list. An app binds one runtime on ``app.state``; core handlers resolve it per request and never import an entry's
+matches, how its Decklist Import reads and matches a pasted list, and which preferences it keeps for a collector. An app binds one runtime on ``app.state``; core handlers resolve it per request and never import an entry's
 globals. An app with no runtime fails closed (500) before any database is opened."""
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -11,6 +11,7 @@ from fastapi import Header, Request
 
 from app.core.decks.decklist_rules import DecklistRules
 from app.core.imports.collection_draft import CollectionImportRules
+from app.core.inventory.preference_rules import PreferenceRules
 from app.core.ops.operation_counts import OperationCounter
 
 
@@ -25,6 +26,7 @@ class Capability(StrEnum):
     DECK_PICK_LIST = 'deck_pick_list'
     COLLECTION_IMPORT = 'collection_import'
     DECKLIST = 'decklist'
+    PREFERENCES = 'preferences'
 
 
 class RootUnsorted(StrEnum):
@@ -48,12 +50,17 @@ class GameRuntime:
     # The game's Decklist Import and text export rules, read at request time; None exactly when the game doesn't serve
     # Capability.DECKLIST.
     decklist: Callable[[], DecklistRules] | None = None
+    # The display and sort preferences a collector's devices share; None exactly when the game doesn't serve
+    # Capability.PREFERENCES.
+    preferences: PreferenceRules | None = None
 
     def __post_init__(self):
         if (Capability.COLLECTION_IMPORT in self.capabilities) != (self.collection_import is not None):
             raise ValueError('a game serves Collection Import exactly when it supplies its rules')
         if (Capability.DECKLIST in self.capabilities) != (self.decklist is not None):
             raise ValueError('a game serves Decklist Import exactly when it supplies its rules')
+        if (Capability.PREFERENCES in self.capabilities) != (self.preferences is not None):
+            raise ValueError('a game serves preferences exactly when it names them')
 
 
 def runtime_of(request: Request) -> GameRuntime:

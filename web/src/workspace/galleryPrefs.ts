@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { scopedPrefix, useFixedGame, type GameId } from "../gameScope";
 import type { ElementalType } from "../collection_generated";
 import {
@@ -13,9 +13,21 @@ import {
   type GalleryFilters,
   type GallerySort,
 } from "./galleryModel";
+import {
+  CARD_SIZE,
+  ON_OFF,
+  accountPreferencesKey,
+  changedFields,
+  useAccountPreferences,
+  type Fields,
+  type PreferenceRules,
+  type PreferencesPort,
+} from "./accountPreferences";
+import { getPreferences, setPreferences } from "../settings_generated";
 
-/** What the workspace remembers in this browser for each signed-in user: sort, filter values and
- * display choices. Search text and selection are never stored. */
+/** What the workspace remembers for each signed-in user: sort, filter values and display choices. Sort and display
+ * are kept on the account (#793), so every signed-in device starts from them; filters stay in this browser, since a
+ * filter set on another device could make Collection look empty. Search text and selection are never stored. */
 export type GalleryPrefs = {
   sort: GallerySort;
   filters: GalleryFilters;
@@ -106,15 +118,65 @@ function readPrefs(userId: string, game: GameId): GalleryPrefs {
   }
 }
 
-/** The signed-in user's gallery preferences. They are read before the first render, so the first
- * listing request already uses them, and every change is written back. When storage is unavailable
- * (private mode, quota) they last only for this visit. `game` is fixed for this instance (see
+/** Collection's preferences on the account, by the names the API uses. */
+const ACCOUNT_RULES: PreferenceRules = {
+  sort: {
+    default: DEFAULT_SORT,
+    values: SORT_OPTIONS.map((option) => option.value),
+  },
+  card_size: CARD_SIZE,
+  names: ON_OFF,
+  prices: ON_OFF,
+};
+
+/** Pokémon's account preferences, for a signed-in collector. */
+export const POKEMON_PREFERENCES: PreferencesPort = {
+  read: getPreferences,
+  write: setPreferences,
+};
+
+const accountFields = (prefs: GalleryPrefs): Fields => ({
+  sort: prefs.sort,
+  card_size: prefs.display.size,
+  names: prefs.display.names,
+  prices: prefs.display.prices,
+});
+
+/** The signed-in user's gallery preferences. They are read from this browser before the first render, so the first
+ * listing request already uses them, and every change is written back. With `account`, sort and display then follow
+ * the account from the first time the page is `active`. When storage is unavailable (private mode, quota) they last
+ * only for this visit, or come from the account. `game` and `account` are fixed for this instance (see
  * `useFixedGame`). */
-export function useGalleryPrefs(userId: string, game: GameId = "pokemon") {
+export function useGalleryPrefs(
+  userId: string,
+  game: GameId = "pokemon",
+  account?: PreferencesPort,
+  active = true
+) {
   useFixedGame(game, "useGalleryPrefs");
-  const [prefs, setPrefs] = useState<GalleryPrefs>(() =>
-    readPrefs(userId, game)
+  const [stored] = useState(() => readPrefs(userId, game));
+  const [filters, setFilters] = useState(stored.filters);
+  const [fields, changeFields] = useAccountPreferences(
+    ACCOUNT_RULES,
+    account,
+    accountPreferencesKey(userId, game),
+    () => accountFields(stored),
+    active
   );
+  const prefs = useMemo<GalleryPrefs>(
+    () => ({
+      sort: fields.sort as GallerySort,
+      filters,
+      display: {
+        size: fields.card_size as DisplayPrefs["size"],
+        names: fields.names as boolean,
+        prices: fields.prices as boolean,
+      },
+    }),
+    [fields, filters]
+  );
+  const latest = useRef(prefs);
+  latest.current = prefs;
   useEffect(() => {
     try {
       const key = prefsStorageKey(userId, game);
@@ -126,5 +188,17 @@ export function useGalleryPrefs(userId: string, game: GameId = "pokemon") {
       /* Preferences stay in memory for this visit. */
     }
   }, [userId, prefs]);
+  const setPrefs = useCallback(
+    (next: GalleryPrefs | ((previous: GalleryPrefs) => GalleryPrefs)) => {
+      const previous = latest.current;
+      const resolved = typeof next === "function" ? next(previous) : next;
+      latest.current = resolved;
+      setFilters(resolved.filters);
+      changeFields(
+        changedFields(accountFields(previous), accountFields(resolved))
+      );
+    },
+    [changeFields]
+  );
   return [prefs, setPrefs] as const;
 }

@@ -46,7 +46,11 @@ import {
   type GalleryFilters,
   type GalleryQuery,
 } from "./galleryModel";
-import { useGalleryPrefs, type GalleryPrefs } from "./galleryPrefs";
+import {
+  POKEMON_PREFERENCES,
+  useGalleryPrefs,
+  type GalleryPrefs,
+} from "./galleryPrefs";
 import { DetailsSheet, Inspector } from "./Inspector";
 import type { LendRow } from "./inventoryActionsModel";
 import { MoveDialog, RemovalDialog } from "./InventoryDialogs";
@@ -156,8 +160,13 @@ export function Workspace({
   const [createFor, setCreateFor] = useState<string | null | undefined>(
     undefined
   );
-  // Sort, filter values and display choices are remembered per user; search lives in the address.
-  const [prefs, setPrefs] = useGalleryPrefs(userId);
+  // Sort and display choices follow the account, filter values stay on this device; search lives in the address.
+  const [prefs, setPrefs] = useGalleryPrefs(
+    userId,
+    "pokemon",
+    POKEMON_PREFERENCES,
+    active
+  );
   const changePrefs = (next: GalleryPrefs) => {
     if (
       next.sort !== prefs.sort ||

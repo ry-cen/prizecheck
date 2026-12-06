@@ -28,6 +28,7 @@ from app.games.pokemon.prices.metadata_reviews import router as metadata_reviews
 from app.games.pokemon.prices.edition_proposals import router as edition_proposals_router
 from app.games.pokemon.catalog.missing_cards import router as missing_cards_router
 from app.core.inventory.moves import router as moves_router
+from app.core.inventory.preferences import router as preferences_router
 from app.operations import router as operations_router
 from app.games.pokemon.prices.prices import router as prices_router
 from app.games.pokemon.publications.publications import router as publications_router
@@ -71,7 +72,7 @@ ROUTERS = (
     locations_router, catalog_status_router,
     # inventory, search and settings
     location_tree_router, catalog_search_router, holdings_router, missing_cards_router, moves_router,
-    collection_router, catalog_browse_router, settings_router,
+    collection_router, catalog_browse_router, settings_router, preferences_router,
     # decks
     decks_router, deck_list_printing_router, deck_import_router, deck_pick_list_router, deck_deletion_router,
     # catalog review

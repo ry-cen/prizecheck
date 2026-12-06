@@ -53,6 +53,13 @@ def load_entry():
 
 ENTRY = load_entry()
 THROUGH_CUTOFF, CORE_TRACK, _ = ENTRY.TRACKS
+SEED = "001_zip_centroids.sql"
+
+
+def real_core_tail(folder, names):
+    """A ``shutil.copytree`` ignore that keeps ``migrations/core/`` through the seed, so a stub tail stands in for the real
+    one."""
+    return [name for name in names if name[:3] > SEED[:3]]
 
 
 @pytest.fixture(scope="module")
@@ -91,10 +98,11 @@ def history(databases):
 
 @pytest.fixture(scope="module")
 def baseline(databases):
-    """The core track on an empty database: the baseline and the seed, run."""
+    """The core track through the seed on an empty database: the baseline and the seed, run. The core tail (002 onward)
+    came after the cut, so the Pokémon history through the cutoff never had it."""
     url = databases()
     with psycopg.connect(url) as conn:
-        migration_tracks.apply(conn, MIGRATIONS, (Track("core"),), lambda line: None)
+        migration_tracks.apply(conn, MIGRATIONS, (Track("core", through=SEED),), lambda line: None)
     return url
 
 
@@ -228,7 +236,7 @@ def test_each_manifest_equals_what_its_file_builds(baseline):
 
 def test_a_new_game_installs_core_baseline_then_core_tail_then_its_own_track(databases, history, tmp_path):
     tree = tmp_path / "migrations"
-    shutil.copytree(MIGRATIONS / "core", tree / "core")
+    shutil.copytree(MIGRATIONS / "core", tree / "core", ignore=real_core_tail)
     shutil.copy2(STUB / "core/002_core_tail.sql", tree / "core/002_core_tail.sql")
     shutil.copytree(STUB / "stub_game", tree / "stub_game")
     url = databases()

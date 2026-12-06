@@ -45,39 +45,67 @@ import {
   DEFAULT_DISPLAY,
   type DisplayPrefs,
 } from "../../workspace/galleryModel";
+import {
+  CARD_SIZE,
+  ON_OFF,
+  accountPreferencesKey,
+  useAccountPreferences,
+  type PreferenceRules,
+  type PreferencesPort,
+} from "../../workspace/accountPreferences";
 
-/** Card size and Names, remembered in this browser for each collector as Pokémon remembers its display choices, under
- * a Riftbound key. Written only when the collector changes one. Riftbound has no prices, so Prices stays off. */
-function useDisplay(owner: string) {
+/** Card size and Names, Riftbound's Collection preferences on the account (#793), as Pokémon keeps its display
+ * choices. This browser keeps the last ones under a Riftbound key, written when they change, so the page draws them at
+ * once; signed in to the Riftbound API, they follow the account once Collection is first shown. Riftbound has no
+ * prices, so Prices stays off. */
+const DISPLAY_RULES: PreferenceRules = { card_size: CARD_SIZE, names: ON_OFF };
+
+function useDisplay(
+  owner: string,
+  account: PreferencesPort | undefined,
+  active: boolean
+) {
   const key = scopedPrefix("riftbound", "collection-display:v1") + owner;
-  const [display, setDisplay] = useState<DisplayPrefs>(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem(key) ?? "null");
-      return {
-        ...DEFAULT_DISPLAY,
-        size: stored?.size === "medium" ? "medium" : "small",
-        names: stored?.names === true,
-      };
-    } catch {
-      return DEFAULT_DISPLAY;
-    }
-  });
-  function change(next: DisplayPrefs) {
-    setDisplay(next);
+  const [fields, change] = useAccountPreferences(
+    DISPLAY_RULES,
+    account,
+    accountPreferencesKey(owner, "riftbound"),
+    () => {
+      try {
+        const stored = JSON.parse(localStorage.getItem(key) ?? "null");
+        return { card_size: stored?.size, names: stored?.names };
+      } catch {
+        return {};
+      }
+    },
+    active
+  );
+  const [first] = useState(fields);
+  const display: DisplayPrefs = {
+    ...DEFAULT_DISPLAY,
+    size: fields.card_size as DisplayPrefs["size"],
+    names: fields.names as boolean,
+  };
+  useEffect(() => {
+    if (fields === first) return;
     try {
       localStorage.setItem(
         key,
-        JSON.stringify({ size: next.size, names: next.names })
+        JSON.stringify({ size: fields.card_size, names: fields.names })
       );
     } catch {
       /* The choice lasts for this visit. */
     }
-  }
-  return [display, change] as const;
+  }, [key, fields, first]);
+  return [
+    display,
+    (next: DisplayPrefs) => change({ card_size: next.size, names: next.names }),
+  ] as const;
 }
 export function CollectionView({
   reader,
   writer,
+  preferences,
   revision = 1,
   onConfirmed,
   onReload,
@@ -90,6 +118,8 @@ export function CollectionView({
 }: {
   reader: CollectionReader;
   writer?: CollectionWriter;
+  /** The collector's account preferences, when signed in to the Riftbound API. */
+  preferences?: PreferencesPort;
   revision?: number;
   onConfirmed?: (
     result: WriteResult,
@@ -131,7 +161,7 @@ export function CollectionView({
   const selectedOpener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusAfterWrite = useRef(false);
-  const [display, setDisplay] = useDisplay(reader.owner);
+  const [display, setDisplay] = useDisplay(reader.owner, preferences, active);
   const viewKey = collectionKey(reader.owner, query);
   const key = JSON.stringify([viewKey, revision]);
   const trees = useRead(
