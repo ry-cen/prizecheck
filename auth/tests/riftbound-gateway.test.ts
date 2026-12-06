@@ -682,7 +682,8 @@ describe("Riftbound prefix, the signed path", () => {
 
 describe("Riftbound prefix, no Pokémon route features", () => {
   // Pokémon's route tables match upstream paths literally. A Riftbound path rewritten to the same /api/<rest> gets none of
-  // their features: no budget, no larger import body, no public or health exemption, no art or download handling.
+  // their features: no budget, no public or health exemption, no art handling, and only Riftbound's own import limits and
+  // download routes (the next describe).
   it("sends no budget on a path Pokémon budgets", async () => {
     const base = await start("on");
     await fetch(base + "/api/riftbound/trades/value", {
@@ -703,13 +704,11 @@ describe("Riftbound prefix, no Pokémon route features", () => {
       ).toEqual(["x-internal-signature", "x-internal-time", "x-internal-user"]);
   });
 
-  it("keeps 16 KiB on paths Pokémon lets past it", async () => {
+  it("keeps 16 KiB on Pokémon's decklist import paths", async () => {
     const base = await start("on");
     for (const path of [
       "/api/riftbound/decks/import",
       "/api/riftbound/decks/import/review",
-      "/api/riftbound/collection-imports",
-      "/api/riftbound/collection-imports/x/changes",
     ]) {
       const response = await fetch(base + path, {
         method: "POST",
@@ -753,7 +752,7 @@ describe("Riftbound prefix, no Pokémon route features", () => {
       expect(seen.headers["x-internal-user"]).toBe("stream-reader");
   });
 
-  it("relays art and downloads as text, without Pokémon's art caching, retry hint or attachment headers", async () => {
+  it("relays art, and an attachment outside Riftbound's download routes, as text, without Pokémon's art caching, retry hint or attachment headers", async () => {
     const base = await start("on");
     riftboundBehaviour = (request, response) => {
       if (request.url === "/api/art/x/200") {
@@ -787,10 +786,9 @@ describe("Riftbound prefix, no Pokémon route features", () => {
         headers: { cookie },
       });
       expect(busy.headers.get("retry-after")).toBeNull();
-      const download = await fetch(
-        base + "/api/riftbound/collection-imports/x/left-out.csv",
-        { headers: { cookie } }
-      );
+      const download = await fetch(base + "/api/riftbound/decks/x/export", {
+        headers: { cookie },
+      });
       expect(download.headers.get("content-type")).toBe("text/csv");
       expect(download.headers.get("content-disposition")).toBeNull();
       expect(await download.text()).toBe("a,b\n");
@@ -800,6 +798,213 @@ describe("Riftbound prefix, no Pokémon route features", () => {
         response.end(JSON.stringify({ from: "riftbound" }));
       };
     }
+  });
+});
+
+describe("Riftbound prefix, Collection Import limits and downloads", () => {
+  // Riftbound's own table entries (#787), matched on the path its backend reads: the start route takes a file up to
+  // 5 MiB and the changes route 64 KiB, as Pokémon's do, and the skipped and left-out rows stream as attachments.
+  const FIVE_MIB = 5 * 1024 * 1024;
+  /** `size` bytes holding every byte value in turn: NUL, invalid UTF-8 and all. */
+  const binary = (size: number) => {
+    const bytes = Buffer.alloc(size);
+    for (let index = 0; index < size; index += 1) bytes[index] = index % 256;
+    return bytes;
+  };
+  const post = (
+    base: string,
+    path: string,
+    body: string | Buffer,
+    contentType = "application/json",
+    method = "POST"
+  ) =>
+    fetch(base + path, {
+      method,
+      headers: { cookie, origin, "content-type": contentType },
+      body,
+    });
+
+  it("lets the start route carry a 5 MiB file, forwarded as the bytes that arrived, and refuses 5 MiB + 1 byte with 413", async () => {
+    const base = await start("on");
+    const file = binary(FIVE_MIB);
+    const started = await post(
+      base,
+      "/api/riftbound/collection-imports?location_id=leaf-1",
+      file,
+      "application/zip"
+    );
+    expect(started.status).toBe(200);
+    expect(riftboundSeen).toHaveLength(1);
+    const [seen] = riftboundSeen;
+    expect(seen.url).toBe("/api/collection-imports?location_id=leaf-1");
+    expect(seen.headers["content-type"]).toBe("application/zip");
+    expect(seen.bytes.equals(file)).toBe(true);
+    // Signed with Riftbound's key over the path its backend reads, without the query, and over the bytes forwarded.
+    const stamp = seen.headers["x-internal-time"] as string;
+    expect(seen.headers["x-internal-signature"]).toBe(
+      signRiftbound(
+        `POST\n/api/collection-imports\n${hex(file)}\nstream-reader\n${stamp}`
+      )
+    );
+    const refused = await post(
+      base,
+      "/api/riftbound/collection-imports?location_id=leaf-1",
+      Buffer.concat([file, Buffer.from([0x0a])]),
+      "text/csv"
+    );
+    expect(refused.status).toBe(413);
+    expect(await refused.json()).toEqual({ error: "Payload too large" });
+    expect(riftboundSeen).toHaveLength(1);
+    expect(pokemonSeen).toEqual([]);
+  });
+
+  it("gives the changes route 64 KiB and keeps every other Riftbound route at 16 KiB", async () => {
+    const base = await start("on");
+    const wide = " ".repeat(65_536 - 2) + "{}";
+    const changes = "/api/riftbound/collection-imports/x/changes";
+    expect((await post(base, changes, wide)).status).toBe(200);
+    expect(riftboundSeen.map((r) => [r.url, r.body])).toEqual([
+      ["/api/collection-imports/x/changes", wide],
+    ]);
+    expect((await post(base, changes, wide + " ")).status).toBe(413);
+    expect(riftboundSeen).toHaveLength(1);
+    const narrow = " ".repeat(16_384 - 2) + "{}";
+    for (const path of [
+      "/api/riftbound/collection-imports/x/save",
+      "/api/riftbound/collection-imports/x/changes/more",
+      "/api/riftbound/collection-imports/x",
+      "/api/riftbound/collection-imports/",
+      "/api/riftbound/collection-imports/current",
+      "/api/riftbound/locations",
+      "/api/riftbound/decks/import",
+    ]) {
+      riftboundSeen.length = 0;
+      expect([path, (await post(base, path, narrow)).status]).toEqual([
+        path,
+        200,
+      ]);
+      expect([path, (await post(base, path, narrow + " ")).status]).toEqual([
+        path,
+        413,
+      ]);
+      expect(riftboundSeen).toHaveLength(1);
+    }
+    // Only POST gets the start route's 5 MiB.
+    riftboundSeen.length = 0;
+    const put = await post(
+      base,
+      "/api/riftbound/collection-imports?location_id=leaf-1",
+      narrow + " ",
+      "text/csv",
+      "PUT"
+    );
+    expect(put.status).toBe(413);
+    expect(riftboundSeen).toEqual([]);
+    expect(pokemonSeen).toEqual([]);
+  });
+
+  it("streams the skipped and left-out rows byte-identical, with their content type and disposition", async () => {
+    const base = await start("on");
+    // A BOM, which a text relay would drop, then bytes that aren't UTF-8 (Windows-1252 "Poké"), which it would replace.
+    const bytes = Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      Buffer.from("Name,Set\r\nPok\xe9,Origins\r\n", "latin1"),
+    ]);
+    riftboundBehaviour = (request, response) => {
+      response.writeHead(200, {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": `attachment; filename="${request.url!.split("/").at(-1)}"`,
+        "cache-control": "no-store",
+      });
+      response.end(bytes);
+    };
+    try {
+      for (const name of ["skipped.csv", "left-out.csv"]) {
+        const response = await fetch(
+          base + `/api/riftbound/collection-imports/x/${name}`,
+          { headers: { cookie } }
+        );
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toBe(
+          "text/csv; charset=utf-8"
+        );
+        expect(response.headers.get("content-disposition")).toBe(
+          `attachment; filename="${name}"`
+        );
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(Buffer.from(await response.arrayBuffer()).equals(bytes)).toBe(
+          true
+        );
+      }
+      expect(riftboundSeen.map((r) => r.url)).toEqual([
+        "/api/collection-imports/x/skipped.csv",
+        "/api/collection-imports/x/left-out.csv",
+      ]);
+    } finally {
+      riftboundBehaviour = (_, response) => {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ from: "riftbound" }));
+      };
+    }
+  });
+
+  it("never follows a backend redirect, so the signed request is never sent again", async () => {
+    const base = await start("on");
+    // Starlette answers a trailing-slash spelling with a 307 to the other spelling, on the same backend.
+    riftboundBehaviour = (request, response) => {
+      response.writeHead(307, { location: request.url!.replace(/\/$/, "") });
+      response.end();
+    };
+    try {
+      const started = await post(
+        base,
+        "/api/riftbound/collection-imports/",
+        "Name\n",
+        "text/csv"
+      );
+      expect(started.status).toBe(503);
+      const download = await fetch(
+        base + "/api/riftbound/collection-imports/x/skipped.csv/",
+        { headers: { cookie } }
+      );
+      expect(download.status).toBe(503);
+      expect(download.headers.get("location")).toBeNull();
+      expect(riftboundSeen.map((r) => [r.method, r.url])).toEqual([
+        ["POST", "/api/collection-imports/"],
+        ["GET", "/api/collection-imports/x/skipped.csv/"],
+      ]);
+      expect(pokemonSeen).toEqual([]);
+    } finally {
+      riftboundBehaviour = (_, response) => {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ from: "riftbound" }));
+      };
+    }
+  });
+
+  it("leaves Pokémon's start route, and its /api/pokemon twin, at Pokémon's 5 MiB with Riftbound on", async () => {
+    const base = await start("on");
+    const file = binary(FIVE_MIB);
+    for (const path of [
+      "/api/collection-imports?location_id=leaf-1",
+      "/api/pokemon/collection-imports?location_id=leaf-1",
+    ]) {
+      pokemonSeen.length = 0;
+      expect([path, (await post(base, path, file, "text/csv")).status]).toEqual(
+        [path, 200]
+      );
+      expect(pokemonSeen.map((r) => r.url)).toEqual([
+        "/api/collection-imports?location_id=leaf-1",
+      ]);
+      expect(pokemonSeen[0].bytes.equals(file)).toBe(true);
+      const stamp = pokemonSeen[0].headers["x-internal-time"] as string;
+      expect(pokemonSeen[0].headers["x-internal-signature"]).toBe(
+        sign(
+          `POST\n/api/collection-imports\n${hex(file)}\nstream-reader\n${stamp}`
+        )
+      );
+    }
+    expect(riftboundSeen).toEqual([]);
   });
 });
 

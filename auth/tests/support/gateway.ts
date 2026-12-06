@@ -35,19 +35,24 @@ export type Seen = {
   url: string;
   headers: IncomingMessage["headers"];
   body: string;
+  /** The body's bytes exactly as they arrived. */
+  bytes: Buffer;
 };
 
-/** Records text requests before invoking the test's current response script. */
+/** Records requests before invoking the test's current response script. */
 export function scriptedApi(seen: Seen[], currentBehaviour: () => Behaviour) {
   return createServer((request, response) => {
-    let body = "";
-    request.on("data", (chunk) => (body += chunk));
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
+      const bytes = Buffer.concat(chunks);
+      const body = bytes.toString();
       seen.push({
         method: request.method!,
         url: request.url!,
         headers: request.headers,
         body,
+        bytes,
       });
       currentBehaviour()(request, response, body);
     });
