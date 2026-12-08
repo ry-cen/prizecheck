@@ -19,6 +19,7 @@ from app.core.inventory.idempotency import expire
 # Moved to inventory_core; other modules and branches still import these names from here.
 from app.inventory_core import (MAX_QUANTITY, REPLAY, UNDO_LIMIT, check_promises, first_non_leaf, is_deck, leaf, lock_owner,
                              quantity, record_undo, undo_id_for, write_undo)
+from app.inventory_core import add_in, take_out
 
 router = APIRouter(prefix="/api/moves", tags=["moves"])
 fail = api_error  # other modules import moves.fail
@@ -396,23 +397,12 @@ def sort_holdings(command: SortHoldings, user_id: str = Depends(verified_user), 
             if over:
                 api_error(409, "QUANTITY_OVERFLOW", source_id=source, edition_id=over["edition_id"],
                           destination_id=over["destination_id"])
-            new_revision = revision + 1
-            departures = json.dumps([{"edition_id": str(edition), "quantity": copies} for edition, copies in leaving.items()])
-            conn.execute("""DELETE FROM holding h USING jsonb_to_recordset(%s::jsonb) AS d(edition_id uuid,quantity bigint)
-              WHERE h.owner_id=%s AND h.location_id=%s AND h.edition_id=d.edition_id AND h.quantity=d.quantity""",
-                         (departures, user_id, source))
-            conn.execute("""UPDATE holding h SET quantity=h.quantity-d.quantity,version=%s
-              FROM jsonb_to_recordset(%s::jsonb) AS d(edition_id uuid,quantity bigint)
-              WHERE h.owner_id=%s AND h.location_id=%s AND h.edition_id=d.edition_id AND h.quantity>d.quantity""",
-                         (new_revision, departures, user_id, source))
-            conn.execute("""INSERT INTO holding(owner_id,location_id,edition_id,quantity,version)
-              SELECT %s,destination_id,edition_id,quantity,%s FROM jsonb_to_recordset(%s::jsonb)
-                AS a(edition_id uuid,destination_id uuid,quantity bigint) WHERE true
-              ON CONFLICT (owner_id,location_id,edition_id) DO UPDATE
-                SET quantity=holding.quantity+EXCLUDED.quantity,version=EXCLUDED.version""",
-                         (user_id, new_revision, arrivals))
+            new_revision = take_out(conn, user_id, [(source, edition, copies) for edition, copies in leaving.items()],
+                                    revision)
+            for destination in destinations:
+                add_in(conn, user_id, destination,
+                       [(edition, amount) for edition, to, amount, _ in items if to == destination], new_revision)
             copies = sum(leaving.values())
-            conn.execute("UPDATE inventory_owner SET revision=%s WHERE user_id=%s", (new_revision, user_id))
             conn.execute("""INSERT INTO mutation_request(owner_id,request_key,command_digest,result_revision)
               VALUES (%s,%s,%s,%s)""", (user_id, command.idempotency_key, digest, new_revision))
             conn.execute("""INSERT INTO move_response(owner_id,request_key,edition_count,copy_count,source_count,
