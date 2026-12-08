@@ -494,32 +494,6 @@ describe("parseSortingSetup", () => {
       },
     ],
     [
-      "a Trainer Pile narrowed by elemental type",
-      {
-        piles: [
-          pile("A", {
-            kind: "category",
-            category: "Trainer",
-            elemental_type: "Fire",
-          }),
-          other("B"),
-        ],
-      },
-    ],
-    [
-      "a Pokémon Pile narrowed by Trainer type",
-      {
-        piles: [
-          pile("A", {
-            kind: "category",
-            category: "Pokemon",
-            trainer_type: "item",
-          }),
-          other("B"),
-        ],
-      },
-    ],
-    [
       "an unknown elemental type",
       {
         piles: [
@@ -548,34 +522,3 @@ describe("parseSortingSetup", () => {
     expect(parseSortingSetup(raw)).toBeNull();
   });
 });
-
-// Shapes the compiler refuses, checked by `npm run check`.
-const need = {
-  mark: "A",
-  condition: { kind: "deck_need" },
-  location_id: null,
-} as const;
-const last = {
-  mark: "H",
-  condition: { kind: "other" },
-  location_id: null,
-} as const;
-const fits: SortingSetup = {
-  piles: [need, need, need, need, need, need, need, last],
-};
-// prettier-ignore
-const refused: SortingSetup[] = [
-  // @ts-expect-error: the catch-all Pile must be last.
-  { piles: [last, need] },
-  // @ts-expect-error: a setup needs a final catch-all Pile.
-  { piles: [need] },
-  // @ts-expect-error: no more than 8 Piles.
-  { piles: [need, need, need, need, need, need, need, need, last] },
-  // @ts-expect-error: two catch-all Piles.
-  { piles: [last, last] },
-  // @ts-expect-error: a set Pile picks a Location per set, never one Location.
-  { piles: [{ mark: "A", condition: { kind: "each_set", parent_id: null }, location_id: "loc" }] },
-  // @ts-expect-error: a Trainer Pile can't narrow by elemental type.
-  { piles: [{ mark: "A", condition: { kind: "category", category: "Trainer", elemental_type: "Fire" }, location_id: null }, last] },
-];
-void [fits, refused];

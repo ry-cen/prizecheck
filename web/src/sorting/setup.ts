@@ -9,55 +9,29 @@ import type {
 export const PILE_MARKS = ["A", "B", "C", "D", "E", "F", "G", "H"] as const;
 export type PileMark = (typeof PILE_MARKS)[number];
 
-export type CategoryCondition =
+export type PileCondition =
+  | { kind: "set"; set_ids: string[] }
   | {
       kind: "category";
-      category: Exclude<CardCategory, "Trainer">;
+      category: CardCategory;
       elemental_type?: ElementalType;
+      trainer_type?: TrainerType;
     }
-  | { kind: "category"; category: "Trainer"; trainer_type?: TrainerType };
-
-/** A condition some copies don't meet, so another Pile must follow it. */
-export type RoutingCondition =
-  | { kind: "set"; set_ids: string[] }
-  | CategoryCondition
   | { kind: "deck_need" }
   | { kind: "beyond"; keep: number }
-  | { kind: "price_at_least"; cents: number };
+  | { kind: "price_at_least"; cents: number }
+  | { kind: "each_set"; parent_id: string | null } // always matches
+  | { kind: "other" }; // always matches
 
-export type RoutingPile = {
+export type Pile = {
   mark: PileMark;
-  condition: RoutingCondition;
-  /** null: the collector picks or creates the Location before confirm. */
+  condition: PileCondition;
+  /** null: the collector picks or creates the Location before confirm. Always null for each_set. */
   location_id: string | null;
 };
 
-/** The last Pile, which every copy meets. A set Pile sends each set to its own Location under `parent_id`. */
-export type FinalPile =
-  | { mark: PileMark; condition: { kind: "other" }; location_id: string | null }
-  | {
-      mark: PileMark;
-      condition: { kind: "each_set"; parent_id: string | null };
-      location_id: null;
-    };
-
-export type Pile = RoutingPile | FinalPile;
-export type PileCondition = Pile["condition"];
-
-type Leading<P> =
-  | []
-  | [P]
-  | [P, P]
-  | [P, P, P]
-  | [P, P, P, P]
-  | [P, P, P, P, P]
-  | [P, P, P, P, P, P]
-  | [P, P, P, P, P, P, P];
-
-/** 1 to 8 Piles, the final Pile last. `X` adds fields to every Pile. */
-type Piles<X = unknown> = readonly [...Leading<RoutingPile & X>, FinalPile & X];
-
-export type SortingSetup = { piles: Piles };
+/** 1 to 8 Piles; exactly one each_set or other, always last (checked by parseSortingSetup). */
+export type SortingSetup = { piles: Pile[] };
 
 export type CardFacts = {
   set_id: string;
@@ -86,15 +60,12 @@ function meets(
     case "set":
       return condition.set_ids.includes(card.set_id);
     case "category":
-      if (card.category !== condition.category) return false;
-      if (condition.category === "Trainer")
-        return (
-          condition.trainer_type === undefined ||
-          card.trainer_type === condition.trainer_type
-        );
       return (
-        condition.elemental_type === undefined ||
-        card.elemental_types.includes(condition.elemental_type)
+        card.category === condition.category &&
+        (condition.elemental_type === undefined ||
+          card.elemental_types.includes(condition.elemental_type)) &&
+        (condition.trainer_type === undefined ||
+          card.trainer_type === condition.trainer_type)
       );
     case "deck_need":
       return copy <= standing.deck_need;
@@ -177,24 +148,25 @@ const isMember = <K extends string>(
   x: unknown
 ): x is K => isString(x) && Object.hasOwn(table, x);
 
-function parseCategory(c: Fields): CategoryCondition | null {
+function parseCategory(c: Fields): PileCondition | null {
   const { category, elemental_type, trainer_type } = c;
   if (!isMember(CATEGORIES, category)) return null;
-  if (category === "Trainer") {
-    if (elemental_type !== undefined) return null;
-    if (trainer_type === undefined) return { kind: "category", category };
-    return isMember(TRAINER_TYPES, trainer_type)
-      ? { kind: "category", category, trainer_type }
-      : null;
-  }
-  if (trainer_type !== undefined) return null;
-  if (elemental_type === undefined) return { kind: "category", category };
-  return isMember(ELEMENTAL_TYPES, elemental_type)
-    ? { kind: "category", category, elemental_type }
-    : null;
+  if (
+    elemental_type !== undefined &&
+    !isMember(ELEMENTAL_TYPES, elemental_type)
+  )
+    return null;
+  if (trainer_type !== undefined && !isMember(TRAINER_TYPES, trainer_type))
+    return null;
+  return {
+    kind: "category",
+    category,
+    ...(elemental_type !== undefined && { elemental_type }),
+    ...(trainer_type !== undefined && { trainer_type }),
+  };
 }
 
-function parseRoutingCondition(c: Fields): RoutingCondition | null {
+function parseRoutingCondition(c: Fields): PileCondition | null {
   switch (c.kind) {
     case "set":
       return Array.isArray(c.set_ids) &&
@@ -217,13 +189,13 @@ function parseRoutingCondition(c: Fields): RoutingCondition | null {
   }
 }
 
-function parseRoutingPile(p: Fields, mark: PileMark): RoutingPile | null {
+function parseRoutingPile(p: Fields, mark: PileMark): Pile | null {
   if (!isFields(p.condition) || !isOptionalId(p.location_id)) return null;
   const condition = parseRoutingCondition(p.condition);
   return condition && { mark, condition, location_id: p.location_id };
 }
 
-function parseFinalPile(p: Fields, mark: PileMark): FinalPile | null {
+function parseFinalPile(p: Fields, mark: PileMark): Pile | null {
   const c = p.condition;
   if (!isFields(c)) return null;
   if (c.kind === "other" && isOptionalId(p.location_id))
@@ -250,21 +222,18 @@ export function parseSortingSetup(raw: unknown): SortingSetup | null {
   const piles: unknown[] = raw.piles;
   if (piles.length < 1 || piles.length > PILE_MARKS.length) return null;
   const marks = new Set<PileMark>();
-  const leading: RoutingPile[] = [];
-  let final: FinalPile | null = null;
+  const parsed: Pile[] = [];
   for (const [i, p] of piles.entries()) {
     if (!isFields(p) || !isMark(p.mark) || marks.has(p.mark)) return null;
     marks.add(p.mark);
-    if (i < piles.length - 1) {
-      const pile = parseRoutingPile(p, p.mark);
-      if (!pile) return null;
-      leading.push(pile);
-    } else {
-      final = parseFinalPile(p, p.mark);
-    }
+    const pile =
+      i < piles.length - 1
+        ? parseRoutingPile(p, p.mark)
+        : parseFinalPile(p, p.mark);
+    if (!pile) return null;
+    parsed.push(pile);
   }
-  // At most 7 leading Piles, checked above, so the tuple fits `Piles`.
-  return final && { piles: [...leading, final] as unknown as Piles };
+  return { piles: parsed };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -277,7 +246,7 @@ export function parseSortingSetup(raw: unknown): SortingSetup | null {
  */
 export type ReadyMadeSetup = {
   name: string;
-  piles: Piles<{ location_name: string }>;
+  piles: (Pile & { location_name: string })[];
 };
 
 export const READY_MADE_SETUPS: readonly ReadyMadeSetup[] = [
