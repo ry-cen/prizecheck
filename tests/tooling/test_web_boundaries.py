@@ -86,6 +86,14 @@ class WebBoundariesTest(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(len(run(source)), 1)
 
+    def test_vitest_module_calls_count_in_a_game_test(self):
+        for source in ('vi.mock("../pokemon/formats", () => ({}));\n',
+                       'const f = await vi.importActual("../pokemon/formats");\n',
+                       'vi.doMock("../pokemon/formats");\n'):
+            with self.subTest(source=source):
+                self.assertEqual(len(run(source, 'web/src/games/riftbound/x.test.ts')), 1)
+        self.assertEqual(run('vi.mock(import("../../ui/Pill"));\n', 'web/src/games/riftbound/x.test.ts'), [])
+
     def test_a_reference_that_is_not_a_literal_fails_closed(self):
         for source, kind in (('const m = import(`../games/${name}/formats`);\n', 'dynamic'),
                              ('const m = import(name);\n', 'dynamic'),
