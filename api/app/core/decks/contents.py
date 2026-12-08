@@ -2,7 +2,7 @@ from uuid import UUID
 from pydantic import BaseModel
 from app.db import connect
 from app.location_tree import owner_and_rows, error
-from app.borrowed_copies import physical, borrowed_at
+from app.core.inventory.borrowed_copies import physical, borrowed_at
 
 
 class DeckEditionQuantity(BaseModel):

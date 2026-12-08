@@ -80,7 +80,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from ..card_accepts import accepts
+from ..core.trading.card_accepts import accepts
 from ..location_tree import error
 from ..db import connect
 from ..identity import verified_user

@@ -62,7 +62,7 @@ ALLOWED_IMPORTS = {
     'app.social.friend_copies': {('app.social', 'counts'), ('app.core.inventory', 'allocation'), ('app.core.inventory.allocation', 'allocate_rows'),
                                 ('app.core.inventory.allocation', 'AllocationRows')},
     'app.social.friend_reads': {
-        ('app.card_accepts', 'accepts'), ('app.core.trading.trade_wants', 'own_rules'),
+        ('app.core.trading.card_accepts', 'accepts'), ('app.core.trading.trade_wants', 'own_rules'),
         ('app.social', 'name_rules'), ('app', 'set_codes'), ('app.db', 'connect'), ('app.identity', 'verified_user'),
         # Only the error helper of the Location readers; the Want List's capture drives the wanted cards, and the catalog's
         # card facts and card order show them.
@@ -79,7 +79,7 @@ ALLOWED_IMPORTS = {
         ('app.social.friend_copies', 'friend_trade_copies'), ('app.social.friend_reads', 'FRIEND_BY_HANDLE'),
         ('app.social.friend_reads', 'PAGE_IDENTITIES'), ('app.core.catalog.card_facts', 'card_facts'), ('app.social.friend_reads', 'search_key'),
         ('app.trade_list', 'own_trade_copies'), ('app.core.trading.trade_wants', 'own_wants'), ('app.core.trading.trade_wants', 'own_rules'),
-        ('app.want_list', 'capture_want_list'), ('app.social.friend_copies', 'friend_wants'), ('app.card_accepts', 'accepts'),
+        ('app.want_list', 'capture_want_list'), ('app.social.friend_copies', 'friend_wants'), ('app.core.trading.card_accepts', 'accepts'),
         # WP3b, owner-approved: own needs by Edition stays under one viewer lock, using the existing Want List fold.
         ('app.core.decks.edition_needs', 'edition_needs'), ('app.social.owners', 'ensure_owner'), ('app.social.owners', 'lock_owners'),
         ('app.social.friends', 'friend_ids'),
@@ -131,8 +131,8 @@ ALLOWED_IMPORTS = {
     # app.loan_inventory, outside this area.
     'app.social.loans': {
         # The borrower's own count of written-off copies awaiting their keep-or-remove choice (#257): a count per Loan,
-        # read for the reader's Loans as borrower only, never a Location; the read stays in app.borrowed_copies.
-        ('app.borrowed_copies', 'awaiting_choice'),
+        # read for the reader's Loans as borrower only, never a Location; the read stays in app.core.inventory.borrowed_copies.
+        ('app.core.inventory.borrowed_copies', 'awaiting_choice'),
         # Which of the reader's Loans as lender have a reserved pick out of date, so Needs you and the inbox list them
         # (#259): a set of Loan ids from the lender's own Holdings, never a Location; the read stays in app.loan_picks.
         ('app.loan_picks', 'stale_pick_loans'),

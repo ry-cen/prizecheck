@@ -1,7 +1,7 @@
 from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from app.card_accepts import WillAcceptRule
+from app.core.trading.card_accepts import WillAcceptRule
 from app.games.pokemon.decks.line_display import read_line_display
 from app.core.catalog.card_facts import number_order
 from app.core.decks.want_list import DISPLAY_FIELDS

@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / 'api' / 'app'
 # Match the explicit scope of the existing API lock-mode tests, including the owner helper.
 STEP_MODULES = (
-    'social/owners.py', 'social/loans.py', 'loan_inventory.py', 'borrowed_copies.py',
+    'social/owners.py', 'social/loans.py', 'loan_inventory.py', 'core/inventory/borrowed_copies.py',
     'loan_picks.py', 'social/inbox.py', 'social/trades.py',
     'games/pokemon/trading/trade_inventory.py', 'trade_picks.py',
 )

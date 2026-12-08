@@ -79,7 +79,7 @@ from .copy_allocation import allocate
 from .core.inventory.account_settings import read_settings
 from app.core.decks.needs import allocation_needs
 from .deck_deletion import unsorted_leaf
-from .copy_picks import suggest_picks
+from .core.inventory.copy_picks import suggest_picks
 from .loan_picks import pick_shortfalls
 from app.core.inventory.location_paths import location_paths
 from .location_tree import VOID_DIGEST, error, refuse, replay

@@ -94,7 +94,7 @@ Two facts shape any batching. A strongly connected scan of these modules finds t
 | --- | --- | --- |
 | Characterize acceptance, equivalence, quantities, ranking, ties and privacy | Partial | Checked-in tests already assert much of this: acceptance rules (`api/tests/test_trade_wants.py:226`), quantity ranking, same-Printing Editions and reprint exclusions (`api/tests/test_want_list_swap.py:194`, `:205`, `:217`), ranking, ties, Will accept and privacy (`api/tests/test_trade_matches.py:121`, `:154`, `:478`, `:505`). Read, not rerun, and not proof that #529's criterion is met. The matching track names any missing seam-specific cases before extraction. |
 | Pokémon supplies policy; core has no Pokémon SQL or defaults | Remaining | `api/app/swap_hints.py:64`, `:76` and `api/app/social/friend_reads.py:98-99` read `catalog_reprint_group_member`. |
-| Audit `card_accepts` | Partial | `api/app/card_accepts.py:24-37` reads only contract relations through `identity_id`, so its SQL is game-free. Whether its three rules are reusable policy has not been judged. Matching track. |
+| Audit `card_accepts` | Partial | `api/app/core/trading/card_accepts.py:24-37` reads only contract relations through `identity_id`, so its SQL is game-free. Whether its three rules are reusable policy has not been judged. Matching track. |
 | Preserve the choke point, bounds, ordering and snapshots | Remaining | Nothing has been extracted, so nothing has been proved preserved. Existing tests to carry forward include `api/tests/test_friend_matches.py:183` and `api/tests/test_trade_matches.py:478`, `:505`. |
 
 ### #531 decide identity, migration tracks and baseline

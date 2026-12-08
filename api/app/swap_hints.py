@@ -55,7 +55,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from .card_accepts import accepts
+from .core.trading.card_accepts import accepts
 from .copy_allocation import Allocation, LineCount, allocate
 from .settings import WantListCounting
 

@@ -20,7 +20,7 @@ This is the giver's own read and write, outside ``/api/social``.
 """
 from uuid import UUID
 
-from .copy_picks import suggest_picks
+from .core.inventory.copy_picks import suggest_picks
 from app.core.inventory.pick_order import suggest
 from .loan_picks import pick_shortfalls
 from .trade_list import for_trade_places

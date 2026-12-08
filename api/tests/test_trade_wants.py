@@ -1,6 +1,6 @@
 """A collector's own Trade Wants and Will accept choices (Trading #275): ``GET /api/trade-wants``,
 ``PUT /api/trade-wants/{edition_id}`` and ``PUT /api/trade-wants/will-accept/{edition_id}`` (``app.trade_wants``), and
-the Will accept expansion ``app.card_accepts.accepts``, through signed HTTP against PostgreSQL.
+the Will accept expansion ``app.core.trading.card_accepts.accepts``, through signed HTTP against PostgreSQL.
 
 A Trade Wants line is one exact Card Edition and a quantity from 1 to 9999; "0" removes it, and a collector has at most
 500. A Will accept choice is one per Card Edition, wherever it appears on the Want List, and outlives the card leaving
@@ -19,7 +19,7 @@ from uuid import UUID, uuid4
 import psycopg
 
 from app.main import connect  # noqa: F401
-from app.card_accepts import accepts
+from app.core.trading.card_accepts import accepts
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import store  # noqa: F401  (autouse fixtures)
 from test_deck_counting import buy_missing, counting, deck, detail, hold, line, new_owner

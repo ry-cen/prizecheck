@@ -6,10 +6,7 @@
 #   root     the composition root and the entry shims (app.main is root without a line)
 # A package that moves a module, or adds one, updates this file in the same change.
 app core
-app.borrowed_copies core
-app.card_accepts core
 app.copy_allocation core
-app.copy_picks core
 app.db core
 app.deck_deletion core
 app.deck_pick_list core
