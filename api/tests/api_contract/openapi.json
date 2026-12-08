@@ -1251,26 +1251,6 @@
     "title": "BatchLocation",
     "type": "object"
    },
-   "BatchParent": {
-    "description": "An existing Location the batch gave a child, with its version after the batch, for the next batch's\n``parent_version``.",
-    "properties": {
-     "id": {
-      "format": "uuid",
-      "title": "Id",
-      "type": "string"
-     },
-     "version": {
-      "title": "Version",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "id",
-     "version"
-    ],
-    "title": "BatchParent",
-    "type": "object"
-   },
    "BlockCollector": {
     "properties": {
      "collector_id": {
@@ -5290,18 +5270,10 @@
      "owner_revision": {
       "title": "Owner Revision",
       "type": "integer"
-     },
-     "parents": {
-      "items": {
-       "$ref": "#/components/schemas/BatchParent"
-      },
-      "title": "Parents",
-      "type": "array"
      }
     },
     "required": [
      "locations",
-     "parents",
      "owner_revision"
     ],
     "title": "CreateLocationsResult",
@@ -34638,7 +34610,7 @@
   },
   "/api/location-tree/batch": {
    "post": {
-    "description": "Create up to 100 Locations in one transaction, for the places a sort sends cards (Scan sorting, Writes, Stage 1).\nA name that matches an existing sibling, ignoring case, uses that Location: a Storage Leaf as it is, an\nOrganizational Location as a parent. A Deck refuses the batch (LOCATION_NAME_CONFLICT), and so does a Storage Leaf\nholding cards that would get a child (STOCKED_LOCATION_REQUIRES_CONVERSION with its ``location_id``), and so do two\nentries with the same name, ignoring case, under the same parent (INVALID_LOCATION_BATCH). Every refusal names its\nentry's ``key`` and creates nothing. Advances the owner revision once, and only when it creates a Location, so a\nbatch that only reuses Locations changes nothing. Idempotent.",
+    "description": "Create up to 100 Locations in one transaction, for the places a sort sends cards (Scan sorting, Writes, Stage 1).\nA name that matches an existing sibling, ignoring case, uses that Location: a Storage Leaf as it is, an\nOrganizational Location as a parent. A Deck refuses the batch (LOCATION_NAME_CONFLICT), and so does a Storage Leaf\nholding cards that would get a child (STOCKED_LOCATION_REQUIRES_CONVERSION with its ``location_id``), and so do two\nentries with the same name, ignoring case, under the same parent (INVALID_LOCATION_BATCH). A refusal creates\nnothing. Advances the owner revision once, and only when it creates a Location, so a batch that only reuses\nLocations changes nothing. Idempotent.",
     "operationId": "create_locations_api_location_tree_batch_post",
     "parameters": [
      {

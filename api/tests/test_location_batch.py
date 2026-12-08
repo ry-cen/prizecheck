@@ -77,12 +77,12 @@ def test_a_deck_name_or_a_stocked_parent_refuses_the_whole_batch():
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         conn.execute("INSERT INTO location(id,owner_id,name,kind) VALUES (%s,%s,'Test Deck','deck')", (uuid4(), owner))
     before, count = revision(owner), len(tree(owner))
-    refused(batch(owner, {"key": "new", "name": "New"}, {"key": "deck", "name": "test deck"}), 409, "LOCATION_NAME_CONFLICT", key="deck")
+    refused(batch(owner, {"key": "new", "name": "New"}, {"key": "deck", "name": "test deck"}), 409, "LOCATION_NAME_CONFLICT")
     refused(batch(owner, {"key": "new", "name": "New"}, {"key": "inbox", "name": "unsorted"},
                   {"key": "pile", "name": "Pile", "parent_key": "inbox"}),
-            409, "STOCKED_LOCATION_REQUIRES_CONVERSION", key="pile", location_id=root["id"])
+            409, "STOCKED_LOCATION_REQUIRES_CONVERSION", location_id=root["id"])
     refused(batch(owner, {"key": "new", "name": "New"}, {"key": "pile", "name": "Pile", "parent_id": root["id"], "parent_version": root["version"]}),
-            409, "STOCKED_LOCATION_REQUIRES_CONVERSION", key="pile", location_id=root["id"])
+            409, "STOCKED_LOCATION_REQUIRES_CONVERSION", location_id=root["id"])
     assert revision(owner) == before and len(tree(owner)) == count
     assert holdings(owner)[0]["location_id"] == root["id"]
 
@@ -92,16 +92,16 @@ def test_parents_names_size_and_depth_are_checked():
     shelf = make(owner, "Shelf").json()["location"]
     make(owner, "Old", shelf)
     count = len(tree(owner))
-    refused(batch(owner, {"key": "a", "name": "A", "parent_id": shelf["id"], "parent_version": shelf["version"]}), 409, "STALE_LOCATION", key="a")
-    refused(batch(owner, {"key": "a", "name": "A", "parent_key": "b"}, {"key": "b", "name": "B"}), 422, "INVALID_LOCATION_BATCH", key="a")
-    refused(batch(owner, {"key": "a", "name": "A"}, {"key": "a", "name": "B"}), 422, "INVALID_LOCATION_BATCH", key="a")
+    refused(batch(owner, {"key": "a", "name": "A", "parent_id": shelf["id"], "parent_version": shelf["version"]}), 409, "STALE_LOCATION")
+    refused(batch(owner, {"key": "a", "name": "A", "parent_key": "b"}, {"key": "b", "name": "B"}), 422, "INVALID_LOCATION_BATCH")
+    refused(batch(owner, {"key": "a", "name": "A"}, {"key": "a", "name": "B"}), 422, "INVALID_LOCATION_BATCH")
     refused(batch(owner, {"key": "a", "name": "A"}, {"key": "b", "name": "B", "parent_key": "a", "parent_id": shelf["id"]}),
-            422, "INVALID_LOCATION_BATCH", key="b")
-    refused(batch(owner, {"key": "a", "name": " "}), 422, "INVALID_LOCATION_NAME", key="a")
-    refused(batch(owner, {"key": "a", "name": "x" * 121}), 422, "INVALID_LOCATION_NAME", key="a")
+            422, "INVALID_LOCATION_BATCH")
+    refused(batch(owner, {"key": "a", "name": " "}), 422, "INVALID_LOCATION_NAME")
+    refused(batch(owner, {"key": "a", "name": "x" * 121}), 422, "INVALID_LOCATION_NAME")
     assert batch(owner, *({"key": str(n), "name": f"Box {n}"} for n in range(101))).status_code == 422
     chain = [{"key": "0", "name": "Level 1"}, *({"key": str(n), "name": f"Level {n + 1}", "parent_key": str(n - 1)} for n in range(1, 13))]
-    refused(batch(owner, *chain), 409, "LOCATION_DEPTH_LIMIT", key="12")
+    refused(batch(owner, *chain), 409, "LOCATION_DEPTH_LIMIT")
     assert len(tree(owner)) == count
     answer = by_key(batch(owner, *chain[:12]))
     assert answer["11"]["location"]["depth"] == 12
@@ -129,13 +129,13 @@ def test_two_entries_with_one_name_under_one_parent_refuse_the_batch():
     under_shelf = {"parent_id": shelf["id"], "parent_version": shelf["version"]}
     before, count = revision(owner), len(tree(owner))
     refused(batch(owner, {"key": "a", "name": "Box"}, {"key": "b", "name": " box ", "for_trade": True}),
-            422, "INVALID_LOCATION_BATCH", key="b")
+            422, "INVALID_LOCATION_BATCH")
     refused(batch(owner, {"key": "box", "name": "Box"}, {"key": "a", "name": "Pile", "parent_key": "box"},
-                  {"key": "b", "name": "PILE", "parent_key": "box"}), 422, "INVALID_LOCATION_BATCH", key="b")
+                  {"key": "b", "name": "PILE", "parent_key": "box"}), 422, "INVALID_LOCATION_BATCH")
     refused(batch(owner, {"key": "a", "name": "Pile", **under_shelf}, {"key": "b", "name": "pile", **under_shelf}),
-            422, "INVALID_LOCATION_BATCH", key="b")
+            422, "INVALID_LOCATION_BATCH")
     refused(batch(owner, {"key": "shelf", "name": "Shelf"}, {"key": "a", "name": "Pile", **under_shelf},
-                  {"key": "b", "name": "Pile", "parent_key": "shelf"}), 422, "INVALID_LOCATION_BATCH", key="b")
+                  {"key": "b", "name": "Pile", "parent_key": "shelf"}), 422, "INVALID_LOCATION_BATCH")
     assert revision(owner) == before and len(tree(owner)) == count
 
 
@@ -147,22 +147,8 @@ def test_a_batch_that_only_reuses_locations_changes_nothing():
     before, count = revision(owner), len(tree(owner))
     again = batch(owner, *starter, key=key)
     assert all(entry["existed"] for entry in by_key(again).values())
-    assert again.json()["owner_revision"] == before and again.json()["parents"] == []
+    assert again.json()["owner_revision"] == before
     assert revision(owner) == before and len(tree(owner)) == count
     replayed = batch(owner, *starter, key=key)
     assert replayed.status_code == 201 and replayed.json() == again.json()
     assert revision(owner) == before
-
-
-def test_the_answer_gives_each_existing_parent_its_new_version_for_the_next_batch():
-    owner = str(uuid4())
-    shelf = make(owner, "Shelf").json()["location"]
-    first = batch(owner, {"key": "a", "name": "A", "parent_id": shelf["id"], "parent_version": shelf["version"]},
-                  {"key": "b", "name": "B", "parent_id": shelf["id"], "parent_version": shelf["version"]},
-                  {"key": "c", "name": "C", "parent_key": "b"})
-    assert first.status_code == 201, first.text
-    current = next(node for node in tree(owner) if node["id"] == shelf["id"])
-    assert first.json()["parents"] == [{"id": shelf["id"], "version": current["version"]}]
-    (parent,) = first.json()["parents"]
-    second = by_key(batch(owner, {"key": "d", "name": "D", "parent_id": parent["id"], "parent_version": parent["version"]}))
-    assert second["d"]["location"]["parent_id"] == shelf["id"] and not second["d"]["existed"]
