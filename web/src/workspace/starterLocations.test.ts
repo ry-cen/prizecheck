@@ -102,8 +102,8 @@ describe("reviewStarter", () => {
     ];
     const review = reviewStarter(simple(), indexLocations(tree));
     expect(review.rows).toEqual([
-      { kind: "exists", location: tree[1], notForTrade: false },
-      { kind: "exists", location: tree[2], notForTrade: true },
+      { kind: "exists", notForTrade: false },
+      { kind: "exists", notForTrade: true },
       { kind: "new" },
     ]);
     expect(review.batch).toHaveLength(3);
@@ -113,7 +113,6 @@ describe("reviewStarter", () => {
     const tree = [unsorted, node("trade", "Trade binder", { for_trade: true })];
     expect(reviewStarter(simple(), indexLocations(tree)).rows[1]).toEqual({
       kind: "exists",
-      location: tree[1],
       notForTrade: false,
     });
   });
@@ -160,9 +159,26 @@ describe("reviewStarter", () => {
     drafts[2] = { ...drafts[2], picked: false };
     expect(reviewStarter(drafts, indexLocations(tree)).rows[0]).toEqual({
       kind: "exists",
-      location: tree[1],
       notForTrade: false,
     });
+  });
+
+  it("counts a name's length in characters as the server does, so 120 emoji fit", () => {
+    const drafts = simple();
+    drafts[0] = { ...drafts[0], name: "\u{1F0CF}".repeat(120) };
+    drafts[1] = { ...drafts[1], name: "\u{1F0CF}".repeat(121) };
+    expect(kinds(drafts, [unsorted])).toEqual(["new", "invalid", "new"]);
+  });
+
+  it("keeps a dotless ı apart from i, as the server's casefold does", () => {
+    const drafts = simple();
+    drafts[0] = { ...drafts[0], name: "Kıt" };
+    drafts[1] = { ...drafts[1], name: "Kit" };
+    expect(kinds(drafts, [unsorted, node("kit", "KIT")])).toEqual([
+      "new",
+      "exists",
+      "new",
+    ]);
   });
 
   it("lets an unticked row share a name with a ticked one", () => {

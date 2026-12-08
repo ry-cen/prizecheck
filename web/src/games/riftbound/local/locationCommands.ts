@@ -7,7 +7,7 @@ import {
   type WriteOptions,
 } from "../collection";
 import type { FixtureStore } from "./collectionFixtures";
-import { casefold } from "./locationNames";
+import { casefold } from "../../../workspace/locationNames";
 
 export function cleanLocationName(raw: string): string {
   // Python str.strip includes U+001C–001F and U+0085, and excludes U+FEFF.
