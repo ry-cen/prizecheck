@@ -152,3 +152,14 @@ def test_a_batch_that_only_reuses_locations_changes_nothing():
     replayed = batch(owner, *starter, key=key)
     assert replayed.status_code == 201 and replayed.json() == again.json()
     assert revision(owner) == before
+
+
+def test_several_new_locations_under_one_existing_parent_share_its_version():
+    owner = str(uuid4())
+    shelf = make(owner, "Shelf").json()["location"]
+    under_shelf = {"parent_id": shelf["id"], "parent_version": shelf["version"]}
+    answer = by_key(batch(owner, {"key": "a", "name": "A", **under_shelf}, {"key": "b", "name": "B", **under_shelf},
+                          {"key": "c", "name": "C", "parent_key": "b"}))
+    assert answer["a"]["location"]["parent_id"] == shelf["id"] and answer["b"]["location"]["parent_id"] == shelf["id"]
+    assert answer["c"]["location"]["parent_id"] == answer["b"]["location"]["id"]
+    assert not any(entry["existed"] for entry in answer.values())
