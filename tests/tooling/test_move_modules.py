@@ -4,6 +4,7 @@ import io
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -286,14 +287,131 @@ class ShimTest(unittest.TestCase):
         manifest = tree.manifest('app.beta -> app.games.pokemon.beta shim: the host cron runs python -m app.beta\n')
         self.assertEqual(tree.run(manifest)[0], 0)
         self.assertEqual(tree.read('api/app/beta.py'),
-                         '"""Compatibility shim: the module lives in app.games.pokemon.beta. The host cron runs '
-                         'python -m app.beta"""\nimport sys\n\nfrom app.games.pokemon import beta\n\n'
-                         'sys.modules[__name__] = beta\n'.replace('The host', 'the host'))
+                         '"""Compatibility shim: the module lives in app.games.pokemon.beta. the host cron runs '
+                         'python -m app.beta"""\nimport runpy\nimport sys\n\nif __name__ == "__main__":\n'
+                         '    runpy.run_module("app.games.pokemon.beta", run_name="__main__", alter_sys=True)\n'
+                         'else:\n    from app.games.pokemon import beta\n\n    sys.modules[__name__] = beta\n')
         self.assertIn('from ...alpha import thing', tree.read('api/app/games/pokemon/beta.py'))
         self.assertIn('\napp.beta root\n', tree.read('scripts/python_module_owners.txt'))
         before = tree.snapshot()
         self.assertEqual(tree.run(manifest)[0], 0)
         self.assertEqual(tree.snapshot(), before)
+
+    def job_tree(self):
+        job = ('import sys\n\n\ndef main():\n    print("ran", __name__)\n    return 3\n\n\n'
+               'if __name__ == "__main__":\n    sys.exit(main())\n')
+        files = {**PYTHON, 'api/app/job.py': job}
+        tree = Fixture(files)
+        self.addCleanup(tree.directory.cleanup)
+        return tree, tree.manifest('app.job -> app.games.pokemon.job shim: the host cron runs python -m app.job\n')
+
+    def python(self, tree, *args):
+        return subprocess.run([sys.executable, *args], cwd=tree.root / 'api', capture_output=True, text=True,
+                              env=dict(git_free_environ(), PYTHONPATH=''))
+
+    def test_python_m_on_the_old_name_runs_the_module_and_an_import_is_the_module_itself(self):
+        tree, manifest = self.job_tree()
+        self.assertEqual(tree.run(manifest)[0], 0)
+        ran = self.python(tree, '-m', 'app.job')
+        self.assertEqual((ran.returncode, ran.stdout), (3, 'ran __main__\n'))
+        imported = self.python(tree, '-c', 'import app.job, app.games.pokemon.job as j; print(app.job is j, j.main())')
+        self.assertEqual(imported.stdout, 'ran app.games.pokemon.job\nTrue 3\n')
+
+    def test_a_shim_wave_stopped_before_staging_restages_on_rerun(self):
+        clean, manifest = self.job_tree()
+        self.assertEqual(clean.run(manifest)[0], 0)
+        tree, manifest = self.job_tree()
+        real = subprocess.run
+
+        def stop_at_add(command, *args, **kwargs):
+            if 'add' in command:
+                raise KeyboardInterrupt
+            return real(command, *args, **kwargs)
+
+        with mock.patch.object(move.subprocess, 'run', stop_at_add), self.assertRaises(KeyboardInterrupt):
+            tree.run(manifest)
+        self.assertEqual(tree.run('--check', manifest)[0], 1)
+        self.assertEqual(tree.run(manifest)[0], 0)
+        self.assertEqual(tree.status(), clean.status())
+        self.assertEqual(tree.index(), clean.index())
+        self.assertEqual(tree.run('--check', manifest)[0], 0)
+
+
+class EscapeTest(unittest.TestCase):
+    def test_names_right_after_an_escape_in_a_string_follow_and_identifiers_ending_in_app_do_not(self):
+        files = {**PYTHON, 'api/tests/test_site.py': ('SITE = "import app.alpha\\napp.alpha.thing = 2\\n"\n'
+                                                      'FILES = "x\\tapi/app/alpha.py"\nOTHER = "myapp.alpha"\n'),
+                 'web/src/site.ts': 'export const s = "a\\napi/app/alpha.py\\tapp.alpha";\n'}
+        tree = Fixture(files)
+        self.addCleanup(tree.directory.cleanup)
+        self.assertEqual(tree.run('app.alpha', 'app.core.trading.alpha')[0], 0)
+        self.assertEqual(tree.read('api/tests/test_site.py'),
+                         'SITE = "import app.core.trading.alpha\\napp.core.trading.alpha.thing = 2\\n"\n'
+                         'FILES = "x\\tapi/app/core/trading/alpha.py"\nOTHER = "myapp.alpha"\n')
+        self.assertEqual(tree.read('web/src/site.ts'),
+                         'export const s = "a\\napi/app/core/trading/alpha.py\\tapp.core.trading.alpha";\n')
+
+
+class AnchoredPathTest(unittest.TestCase):
+    """Paths written from web/, api/ or api/app rather than from the repository root."""
+
+    FILES = {**WEB, **PYTHON,
+             'scripts/check_bundle.py': "PAGES = ['src/Price.tsx', 'src/lib/index.ts', '../src/Price.tsx']\n",
+             'api/tests/test_paths.py': ("API = 'api'\nAPP = 'app'\nA = API + 'app/alpha.py'\n"
+                                         "B = APP + 'alpha.py'\nC = APP + 'pkg/inner.py'\n"),
+             'api/tests/test_other.py': "D = 'app/other/alpha.py'\n",
+             'scripts/routes.py': "ROUTES = ['/lib/settings', '/src/lib/index.ts']\n"}
+
+    def run_wave(self, text):
+        tree = Fixture(self.FILES)
+        self.addCleanup(tree.directory.cleanup)
+        code, out, err = tree.run(tree.manifest(text))
+        self.assertEqual((code, err), (0, ''))
+        return tree, out
+
+    def test_paths_from_web_and_api_follow_a_file_move(self):
+        tree, out = self.run_wave('web/src/Price.tsx -> web/src/games/pokemon/Price.tsx\n'
+                                  'app.alpha -> app.core.trading.alpha\n')
+        self.assertEqual(tree.read('scripts/check_bundle.py'),
+                         "PAGES = ['src/games/pokemon/Price.tsx', 'src/lib/index.ts', '../src/Price.tsx']\n")
+        self.assertIn("A = API + 'app/core/trading/alpha.py'\n", tree.read('api/tests/test_paths.py'))
+        self.assertIn("B = APP + 'alpha.py'\n", tree.read('api/tests/test_paths.py'))
+        self.assertIn('scripts/check_bundle.py:1: ../src/Price.tsx', out)
+        self.assertIn('api/tests/test_paths.py:4: alpha.py', out)
+        self.assertNotIn('scripts/check_bundle.py:1: src/games', out)
+        self.assertNotIn('api/tests/test_paths.py:3', out)
+        self.assertNotIn('api/tests/test_other.py', out)
+
+    def test_paths_from_web_and_api_follow_a_folder_move_or_are_listed(self):
+        tree, out = self.run_wave('web/src/lib -> web/src/games/pokemon/lib\napi/app/pkg -> api/app/core/pkg\n')
+        self.assertEqual(tree.read('scripts/check_bundle.py'),
+                         "PAGES = ['src/Price.tsx', 'src/games/pokemon/lib/index.ts', '../src/Price.tsx']\n")
+        self.assertIn('api/tests/test_paths.py:5: pkg/', out)
+        self.assertIn('scripts/routes.py:1: /src/lib\n', out)
+        self.assertNotIn('scripts/check_bundle.py:', out)
+        self.assertNotIn('/lib/settings', out)
+
+
+class SelfTest(unittest.TestCase):
+    def test_the_tool_and_its_tests_keep_their_examples(self):
+        files = {**PYTHON, 'scripts/move_modules.py': '"""app.alpha -> app.core.alpha"""\n',
+                 'tests/tooling/test_move_modules.py': "FILES = {'api/app/alpha.py': 'import app.alpha\\n'}\n"}
+        tree = Fixture(files)
+        self.addCleanup(tree.directory.cleanup)
+        self.assertEqual(tree.run('app.alpha', 'app.core.trading.alpha')[0], 0)
+        for path in ('scripts/move_modules.py', 'tests/tooling/test_move_modules.py'):
+            self.assertEqual(tree.read(path), files[path])
+
+
+class SiblingTestTest(unittest.TestCase):
+    def test_a_test_of_a_dotted_sibling_stays_with_that_sibling(self):
+        files = {**WEB, 'web/src/Price.utils.ts': 'export const u = 1;\n',
+                 'web/src/Price.utils.test.ts': 'import { u } from "./Price.utils";\n'}
+        tree = Fixture(files)
+        self.addCleanup(tree.directory.cleanup)
+        self.assertEqual(tree.run('web/src/Price.tsx', 'web/src/games/pokemon/Price.tsx')[0], 0)
+        self.assertEqual(tree.read('web/src/Price.utils.test.ts'), files['web/src/Price.utils.test.ts'])
+        self.assertTrue(tree.exists('web/src/games/pokemon/Price.local.test.ts'))
 
 
 class CheckAndConvergenceTest(unittest.TestCase):
@@ -392,6 +510,11 @@ class FailureTest(unittest.TestCase):
         files = {**WEB, 'web/src/games/pokemon/Price.tsx': 'export const Other = 1;\n'}
         self.assertIn('FAILED: web/src/games/pokemon/Price.tsx exists',
                       self.fails(files, 'web/src/Price.tsx', 'web/src/games/pokemon/Price.tsx'))
+
+    def test_a_folder_moved_into_an_existing_folder(self):
+        files = {**WEB, 'web/src/games/pokemon/lib/other.ts': 'export const O = 1;\n'}
+        self.assertIn('web/src/games/pokemon/lib already holds web/src/games/pokemon/lib/other.ts',
+                      self.fails(files, 'web/src/lib', 'web/src/games/pokemon/lib'))
 
     def test_a_malformed_or_impossible_line(self):
         err = self.fails(WEB, manifest='web/src/Price.tsx => web/src/x.tsx\nweb/src/b.ts -> api/app/b.py\n'

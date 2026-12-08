@@ -15,7 +15,8 @@ manifest `*.moves`: no run rewrites a `.moves` file, so a committed wave keeps i
 
 It reads and rewrites the files git tracks, so `git add` a new file before a wave names it. It rewrites:
 - Files. Each file moves, and a folder moves every file under it. The index records each move as `git mv` would. A web
-  file takes its sibling tests along: `X.test.ts`, `X.test.tsx` and `X.<any>.test.ts(x)` next to `X.tsx`.
+  file takes its sibling tests along: `X.test.ts(x)` and `X.<word>.test.ts(x)` next to `X.tsx`, unless `X.<word>` is
+  a file itself.
 - Web references. Every relative module reference that scripts/web_imports.mjs reads, in every TypeScript and
   JavaScript file: import, export from, import(), typeof import(), require(), import x = require(),
   new URL(x, import.meta.url), and vi.mock and the other Vitest calls that name a module. A reference to a moved file
@@ -25,17 +26,18 @@ It reads and rewrites the files git tracks, so `git add` a new file before a wav
   imports in every Python file, and the `app.x.y` attribute chains that a plain `import app.x` binds. An import that
   names moved and unmoved modules becomes one statement per module. A moved module's relative imports start from its
   new package.
-- Text. Repository paths (`web/src/x.ts`, `api/app/x.py`, and folders as prefixes) in every file, Vite's served paths
-  (`/src/x.ts`) in files under web/, and dotted names (`app.x`, `app.x.attr`, `app.x:attr`) in every file. Those cover
+- Text. Repository paths (`web/src/x.ts`, `api/app/x.py`, and folders as prefixes) in every file, the same paths
+  written from web/ or api/ (`src/x.ts`, `app/x.py`), Vite's served paths (`/src/x.ts`) in files under web/, and dotted
+  names (`app.x`, `app.x.attr`, `app.x:attr`) in every file, also right after an escape such as `\\n`. Those cover
   patch targets, import_module literals, the boundary allow-lists, the architecture rules, generator output paths,
   configs and docs. In a Python file, only strings and comments change this way. In
   scripts/python_architecture_rules.py the pair `('app', 'x')`, which spells `from app import x`, follows too.
 - scripts/python_module_owners.txt. A moved module's line is renamed, or dropped when the module lands under app.core or
   app.games.<game>, where the checker needs no line. A move that contradicts the line fails: `mixed` into either place,
   `core` into a game, or `pokemon` into app.core.
-- Shims. `shim: <reason>` on a module's line leaves a root alias at the old name, as api/app/public_catalog.py does, with
-  the reason in its docstring, and marks the old name `root`. ADR 0023 allows a shim only for an evidenced caller that
-  cannot change.
+- Shims. `shim: <reason>` on a module's line leaves a root alias at the old name, as api/app/public_catalog.py does,
+  with the reason in its docstring, and marks the old name `root`. `python -m <old name>` runs the new module as
+  __main__. ADR 0023 allows a shim only for an evidenced caller that cannot change.
 
 Each run reads the tree as it is. A move whose destination exists and whose source is gone is done. When both exist, a
 stopped run left them, and the move completes if the destination holds what this run would write. Otherwise the
@@ -43,7 +45,8 @@ destination exists and the run fails. A finished wave reruns as a no-op and exit
 and edits as a diff, and exits 1 when there are any.
 
 The run exits 2 before it changes anything when it finds:
-- a missing source, an existing destination, or a malformed or conflicting line
+- a missing source, an existing destination (for a folder, one holding a file the source does not have), or a
+  malformed or conflicting line
 - a relative reference in a moved file that resolves to nothing, or one elsewhere that resolves to nothing where a
   moved file was
 - an import that it would have to split around a comment
@@ -51,9 +54,10 @@ The run exits 2 before it changes anything when it finds:
 - a dynamic import that it cannot see through: a file with a reference whose module is not a literal (`import(path)`,
   `import_module(name)`), and a string that still names a moved file's old stem or folder as a path piece
 
-After a run it prints the touched files, the mentions of each old name for a person to check, and the follow-up
-commands. It runs no checks itself. It does not rewrite specifiers inside generator templates (scripts/generate_*.py,
-which `npm run check:client` catches) or relative references in CSS and HTML.
+After a run it prints the touched files, the mentions of each old name for a person to check (a path written from
+somewhere it cannot tell, such as `APP / 'social/x.py'`, and a bare file name), and the follow-up commands. It runs
+no checks itself. It never rewrites itself or tests/tooling/test_move_modules.py, nor specifiers inside generator
+templates (scripts/generate_*.py, which `npm run check:client` catches) or relative references in CSS and HTML.
 """
 import argparse
 import ast
@@ -76,7 +80,7 @@ READER = Path(__file__).resolve().parent / 'web_imports.mjs'
 WEB, API = 'web/src', 'api/app'
 SCRIPTS = ('.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs')
 RESOLVE = ('.ts', '.tsx', '.d.ts', '.js', '.jsx', '.mjs', '.cjs')
-SIBLING_TEST = r'(?:\.[^/]+)?\.test\.tsx?'
+SIBLING_TEST = r'(\.[^/.]+)?\.test\.tsx?'
 OWNERS = 'scripts/python_module_owners.txt'
 RULES = 'scripts/python_architecture_rules.py'
 MANIFEST = '.moves'
@@ -85,6 +89,12 @@ LINE = re.compile(r'(\S+) -> (\S+)(?: shim: (.+))?')
 DOTTED = re.compile(r'app(?:\.\w+)+')
 DYNAMIC = ('import_module', '__import__')
 LEFTOVER_LIMIT = 300
+SELF = ('scripts/move_modules.py', 'tests/tooling/test_move_modules.py')  # their examples name real modules
+
+
+def starts_after(chars):
+    """Where a name can start: after none of `chars`, or right after an escape such as `\\n` in source text."""
+    return rf'(?:(?<![{chars}])|(?<=(?<!\\)\\[abfnrtv]))'
 
 
 class Failed(Exception):
@@ -167,9 +177,11 @@ def module_of(path):
 
 
 def shim_text(new, reason):
+    """An alias for an import; for `python -m <old>`, a run of the new module as __main__."""
     parent, _, leaf = new.rpartition('.')
-    return (f'"""Compatibility shim: the module lives in {new}. {reason}"""\nimport sys\n\n'
-            f'from {parent} import {leaf}\n\nsys.modules[__name__] = {leaf}\n')
+    return (f'"""Compatibility shim: the module lives in {new}. {reason}"""\nimport runpy\nimport sys\n\n'
+            f'if __name__ == "__main__":\n    runpy.run_module("{new}", run_name="__main__", alter_sys=True)\n'
+            f'else:\n    from {parent} import {leaf}\n\n    sys.modules[__name__] = {leaf}\n')
 
 
 def stem(name):
@@ -186,6 +198,11 @@ def expand(moves, present):
 
     for move in moves:
         if move.folder:
+            under = {side: {p[len(side):] for p in present if p.startswith(side + '/')}
+                     for side in (move.src, move.dst)}
+            if under[move.src] and (foreign := sorted(under[move.dst] - under[move.src])):
+                errors.append(f'{move.where}: {move.dst} already holds {move.dst}{foreign[0]}, which {move.src} does '
+                              'not have; a folder moves to a new place')
             for path in present:
                 if path.startswith(move.src + '/'):
                     put(path, move.dst + path[len(move.src):], move.where)
@@ -196,13 +213,20 @@ def expand(moves, present):
         if move.python:
             continue
         (sdir, sname), (ddir, dname) = posixpath.split(move.src), posixpath.split(move.dst)
-        src_test = re.compile(re.escape(f'{sdir}/{stem(sname)}') + f'({SIBLING_TEST})')
-        dst_test = re.compile(re.escape(f'{ddir}/{stem(dname)}') + f'({SIBLING_TEST})')
+        src_base, dst_base = f'{sdir}/{stem(sname)}', f'{ddir}/{stem(dname)}'
+
+        def sibling(base, path):
+            """The test's suffix when it tests base: `X.test.ts`, or `X.<word>.test.ts` unless X.<word> is a file."""
+            match = re.fullmatch(re.escape(base) + f'({SIBLING_TEST})', path)
+            if match and not (match[2] and any(base + match[2] + ext in present for ext in SCRIPTS)):
+                return match[1]
+            return None
+
         for path in present:
-            if match := src_test.fullmatch(path):
-                put(path, f'{ddir}/{stem(dname)}{match[1]}', move.where)
-            elif match := dst_test.fullmatch(path):
-                put(f'{sdir}/{stem(sname)}{match[1]}', path, move.where)
+            if suffix := sibling(src_base, path):
+                put(path, dst_base + suffix, move.where)
+            elif suffix := sibling(dst_base, path):
+                put(src_base + suffix, path, move.where)
     olds, news = set(files), list(files.values())
     for new in sorted({n for n in news if news.count(n) > 1}):
         errors.append(f'two files would move to {new}')
@@ -211,10 +235,11 @@ def expand(moves, present):
     return files, errors
 
 
-def guarded(keys):
-    """A regular expression matching any of the keys as a whole path or path prefix (longest first)."""
+def guarded(keys, before=r'\w.-'):
+    """A regular expression matching any of the keys as a whole path or path prefix (longest first), after none of
+    the characters in `before`."""
     alternation = '|'.join(re.escape(key) for key in sorted(keys, key=len, reverse=True))
-    return re.compile(rf'(?<![\w.-])(?:{alternation})(?![\w-]|\.\w)') if keys else None
+    return re.compile(rf'{starts_after(before)}(?:{alternation})(?![\w-]|\.\w)') if keys else None
 
 
 class Names:
@@ -227,10 +252,14 @@ class Names:
         self.served = {key[len('web'):]: value[len('web'):] for key, value in self.paths.items()
                        if key.startswith(WEB + '/')}
         self.path_keys = sorted(self.paths, key=len, reverse=True)
+        # Paths written from web/ (`src/x.ts`) or api/ (`app/x.py`), not when a `/` puts something else before them.
+        self.anchored = {key.partition('/')[2]: value.partition('/')[2] for key, value in self.paths.items()}
         self.path_re = guarded(self.paths)
         self.served_re = guarded(self.served)
+        self.anchored_re = guarded(self.anchored, r'\w./-')
         keys = self.module_keys = sorted(self.modules, key=len, reverse=True)
-        self.module_re = (re.compile(rf'(?<![\w.])(?:{"|".join(map(re.escape, keys))})(?!\w)') if keys else None)
+        self.module_re = (re.compile(rf'{starts_after(r"\w.")}(?:{"|".join(map(re.escape, keys))})(?!\w)')
+                          if keys else None)
 
     def path(self, path):
         """Where a repository path ends up: a moved file's destination, a path under a moved folder by prefix."""
@@ -248,7 +277,7 @@ class Names:
     def edits(self, text, path, base=0):
         """(start, end, new) for every old path, served path and module name in text."""
         found = []
-        for pattern, table in ((self.path_re, self.paths), (self.module_re, None),
+        for pattern, table in ((self.path_re, self.paths), (self.module_re, None), (self.anchored_re, self.anchored),
                                (self.served_re if path.startswith('web/') else None, self.served)):
             for match in pattern.finditer(text) if pattern else ():
                 new = table[match[0]] if table else self.module(match[0])
@@ -629,25 +658,30 @@ class Tree:
     # --- Leftovers -------------------------------------------------------------------------------------------------
 
     def leftovers(self, finals):
-        """[(path, line, needle)]: a moved file's basename left anywhere, and its `stem` left in a doc."""
+        """[(path, line, mention)]: a moved file's or folder's name, with the path written before it, wherever that
+        path could still be the old one (`Price.tsx`, `../src/Price.tsx`, `APP / 'social/x.py'`), and its `stem` in a
+        doc. A path that ends the new path and not the old one is current; one that ends neither is another file."""
         checks = []
         for move in self.moves:
-            leaf = posixpath.basename(move.src)
-            parent = posixpath.basename(posixpath.dirname(move.dst))
-            guard = rf'(?<!{re.escape(parent)}/)(?<!{re.escape(parent)}\.)'
-            name = stem(leaf) if not move.folder else leaf
-            spelled = re.escape(leaf + ('/' if move.folder else ''))
-            plain = None if move.folder else re.compile(rf'{guard}(?<![\w.-]){spelled}(?![\w-])')
-            checks.append((plain, re.compile(rf'{guard}(?<![\w.-]){spelled}(?![\w-])|`{re.escape(name)}`')))
+            leaf = re.escape(posixpath.basename(move.src))
+            name = re.escape(posixpath.basename(move.src) if move.folder else stem(posixpath.basename(move.src)))
+            start = starts_after(r'\\\w./-')
+            # A folder's bare name is a common word, so it counts only with a path before it or a `/` after it.
+            mention = (rf'{start}(?:(?:[\w.-]*/)+{leaf}(?![\w-]|\.\w)|{leaf}/)' if move.folder
+                       else rf'{start}(?:[\w.-]*/)*{leaf}(?![\w-])')
+            checks.append((move, re.compile(mention), re.compile(rf'{mention}|`{name}`')))
         found = []
         moved = set(self.files.values()) | set(self.shims)
         for path, text in sorted(finals.items()):
             if path in moved or path.endswith(MANIFEST) or path in self.skip:
                 continue
-            for plain, doc in checks:
-                pattern = doc if path.endswith('.md') else plain
-                for match in pattern.finditer(text) if pattern else ():
-                    found.append((path, line_of(text, match.start()), match[0]))
+            for move, plain, doc in checks:
+                for match in (doc if path.endswith('.md') else plain).finditer(text):
+                    # A path from / is a served path (`/src/x.ts`) or a route (`/trades`); `./` and `../` start anywhere.
+                    written = match[0].rstrip('/')
+                    written = 'web' + written if written.startswith('/') else re.sub(r'^(?:\.{1,2}/)+', '', written)
+                    if match[0].startswith('`') or move.src == written or move.src.endswith('/' + written):
+                        found.append((path, line_of(text, match.start()), match[0]))
         return sorted(set(found))
 
 
@@ -767,9 +801,10 @@ def make_plan(root, moves, skip):
             errors.append(f'{new} exists; move or delete it first (it is not what moving {old} would write)')
         finishing.append((old, new))
     shims = {old: text for old, text in tree.shims.items() if read_text(root / old) != text}
-    # A move done on disk whose old path is still in the index (a run stopped before staging) is staged again.
-    restage = [(old, new) for old, new in tree.files.items()
-               if tree.state[old] == 'done' and old in tree.tracked and old not in tree.shims]
+    # A move done on disk that the index does not show (a run stopped before staging) is staged again: the old path
+    # still tracked, or for a shim, which keeps its old path, the new one untracked.
+    restage = [(old, new) for old, new in tree.files.items() if tree.state[old] == 'done' and old in tree.tracked
+               and (old not in tree.shims or new not in tree.tracked)]
     if errors:
         raise Failed(errors)
     return Plan(tree, texts, sources, moving, finishing, shims, restage)
@@ -823,6 +858,8 @@ def report_plan(plan):
         print(f'move {old} -> {new}')
     for old in plan.shims:
         print(f'shim {old}')
+    for old, new in plan.restage:
+        print(f'stage {old} -> {new}')
     for path, text in sorted(plan.texts.items()):
         before = next(p for p in (tree.olds.get(path), path) if p in plan.sources)
         diff = difflib.unified_diff(plan.sources[before].splitlines(keepends=True), text.splitlines(keepends=True),
@@ -871,9 +908,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
-        # This file's examples name real modules; a wave never rewrites them.
-        skip = {Path(__file__).resolve().relative_to(root).as_posix()} if Path(__file__).resolve().is_relative_to(
-            root) else set()
+        skip = set(SELF)
         if len(args.moves) == 1:
             manifest = Path(args.moves[0]).resolve()
             moves, errors = read_manifest(manifest.read_text(encoding='utf-8'), root)
