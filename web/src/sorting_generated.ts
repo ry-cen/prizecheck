@@ -1,7 +1,7 @@
 // Generated from FastAPI OpenAPI by scripts/generate_sorting_client.py. Do not edit.
 export type StandingRequest = { location_id: string; cursor?: string | null };
 export type EditionStanding = { edition_id: string; owned_outside: string; deck_need: string; price_cents: string | null };
-export type SortingStanding = { location_id: string; owner_revision: number; editions: EditionStanding[]; next_cursor: string | null };
+export type SortingStanding = { owner_revision: number; editions: EditionStanding[]; next_cursor: string | null };
 
 export class SortingError extends Error {
   constructor(public status: number, public code: string) { super(code); }

@@ -17726,14 +17726,10 @@
       "title": "Editions",
       "type": "array"
      },
-     "location_id": {
-      "format": "uuid",
-      "title": "Location Id",
-      "type": "string"
-     },
      "next_cursor": {
       "anyOf": [
        {
+        "format": "uuid",
         "type": "string"
        },
        {
@@ -17748,7 +17744,6 @@
      }
     },
     "required": [
-     "location_id",
      "owner_revision",
      "editions",
      "next_cursor"
@@ -17780,6 +17775,7 @@
      "cursor": {
       "anyOf": [
        {
+        "format": "uuid",
         "type": "string"
        },
        {

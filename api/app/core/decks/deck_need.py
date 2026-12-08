@@ -42,8 +42,8 @@ class Standing:
 
 
 def standing(held: Mapping[UUID, int], decks: Iterable[UUID], lines: Mapping[UUID, int],
-             borrowed: Mapping[UUID, int], scope: Scope, reserved: int = 0,
-             picked: Mapping[UUID | None, int] | None = None, lent: int = 0) -> Standing:
+             borrowed: Mapping[UUID, int], scope: Scope, reserved: int,
+             picked: Mapping[UUID | None, int] | None, lent: int) -> Standing:
     """One Edition's standing in ``scope``. ``held``: the owner's Holdings of it, copies by Location id. ``decks``: the
     ids of the owner's Decks among those Locations. ``lines``: the Deck List lines naming it, quantity by Deck id.
     ``borrowed``: Borrowed Copies of it by Deck id. ``reserved``, ``picked`` and ``lent``: its

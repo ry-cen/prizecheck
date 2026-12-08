@@ -37,7 +37,7 @@ PAGE_SIZE = 100
 class StandingRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     location_id: UUID
-    cursor: str | None = None        # ``next_cursor`` of the previous page; null for the first.
+    cursor: UUID | None = None       # ``next_cursor`` of the previous page; null for the first.
 
 
 class EditionStanding(BaseModel):
@@ -49,10 +49,9 @@ class EditionStanding(BaseModel):
 
 
 class SortingStanding(BaseModel):
-    location_id: UUID
     owner_revision: int
     editions: list[EditionStanding]  # The Editions the Location holds, in Edition id order.
-    next_cursor: str | None          # Null on the last page.
+    next_cursor: UUID | None         # Null on the last page.
 
 
 @dataclass(frozen=True)
@@ -60,16 +59,7 @@ class _Page:
     owner_revision: int
     editions: list[UUID]             # In Edition id order.
     standing: dict[UUID, Standing]
-    next_cursor: str | None
-
-
-def _after(cursor: str | None) -> UUID | None:
-    if cursor is None:
-        return None
-    try:
-        return UUID(cursor)
-    except ValueError:
-        api_error(400, 'INVALID_CURSOR')
+    next_cursor: UUID | None
 
 
 def _read_page(user_id: str, location_id: UUID, after: UUID | None, timeout_ms: int) -> _Page:
@@ -89,7 +79,7 @@ def _read_page(user_id: str, location_id: UUID, after: UUID | None, timeout_ms: 
         editions = editions[:PAGE_SIZE]
         return _Page(owner_revision=revision, editions=editions,
                      standing=read_standing(conn, user_id, editions, location_id),
-                     next_cursor=str(editions[-1]) if more else None)
+                     next_cursor=editions[-1] if more else None)
 
 
 def _cents(view: prices.QuoteView) -> str | None:
@@ -99,16 +89,15 @@ def _cents(view: prices.QuoteView) -> str | None:
 
 
 def sorting_standing(user_id: str, command: StandingRequest, budget: Budget) -> SortingStanding:
-    after = _after(command.cursor)
     try:
-        page = prices._bounded(lambda: _read_page(user_id, command.location_id, after, budget.pg_timeout_ms()),
+        page = prices._bounded(lambda: _read_page(user_id, command.location_id, command.cursor, budget.pg_timeout_ms()),
                                budget.wait_remaining())
     except (prices._Late, psycopg.Error, OSError):
         api_error(503, 'INVENTORY_TEMPORARILY_UNAVAILABLE')
     # The read committed: no inventory lock or connection is held from here on.
     views = prices.private_edition_quotes(page.editions, budget) if page.editions else {}
     return SortingStanding(
-        location_id=command.location_id, owner_revision=page.owner_revision, next_cursor=page.next_cursor,
+        owner_revision=page.owner_revision, next_cursor=page.next_cursor,
         editions=[EditionStanding(edition_id=edition, owned_outside=str(page.standing[edition].owned_outside),
                                   deck_need=str(page.standing[edition].deck_need), price_cents=_cents(views[edition]))
                   for edition in page.editions])
