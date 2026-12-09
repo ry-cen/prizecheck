@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ReviewImport } from "../../decks_generated";
+import type { ReviewImport } from "../../../../decks_generated";
 
 /** The owned-cards setting the review is posted with (#214): "exact" or "owned". */
 export type OwnedCards = NonNullable<ReviewImport["owned"]>;

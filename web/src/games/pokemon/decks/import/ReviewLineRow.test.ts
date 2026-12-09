@@ -2,11 +2,11 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { ReviewLine } from "../../decks_generated";
+import type { ReviewLine } from "../../../../decks_generated";
 import { ReviewLineRow } from "./ReviewLineRow";
 
 // The resolver searches the catalog as it opens; nothing here needs an answer.
-vi.mock("../../catalog_browse_generated", () => ({
+vi.mock("../../../../catalog_browse_generated", () => ({
   browseEditions: () => new Promise(() => undefined),
 }));
 (

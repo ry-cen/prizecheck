@@ -12,6 +12,7 @@ An emitter for another app may also define ``load_openapi()``; ``write_or_check`
 the shared one.
 """
 import json
+import posixpath
 import re
 import sys
 from dataclasses import dataclass
@@ -127,6 +128,14 @@ _POKEMON_LITERAL = re.compile(
 def pokemon_paths(text):
     """``text`` with each quoted ``/api/<moved route>`` rewritten to ``/api/pokemon/<moved route>``."""
     return _POKEMON_LITERAL.sub(lambda match: "/api/pokemon/" + (match.group(1) or match.group(2)), text)
+
+
+def import_from(target, emitter, clause):
+    """``<clause> from '<specifier>';``, the import of the client ``scripts/<emitter>.py`` writes, from ``target``. The
+    specifier comes from both TARGETs, so moving either client needs no edit here or in the emitter."""
+    other = re.search(r'^TARGET = "(.+)"$', (ROOT / "scripts" / f"{emitter}.py").read_text(), re.M).group(1)
+    path = posixpath.relpath(posixpath.splitext(other)[0], posixpath.dirname(target))
+    return f"{clause} from '{path if path.startswith('.') else './' + path}';"
 
 
 def assemble(lines, trailing=""):

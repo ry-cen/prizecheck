@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { browseEditions } from "../../catalog_browse_generated";
-import type { ReviewLine } from "../../decks_generated";
+import { browseEditions } from "../../../../catalog_browse_generated";
+import type { ReviewLine } from "../../../../decks_generated";
 import { ExternalLink as ExternalLinkIcon } from "lucide-react";
-import { Button } from "../../ui/Button";
-import { Icon } from "../../ui/Icon";
-import { TextField } from "../../ui/TextField";
-import { missingCardHref } from "../../reports/missingCardLink";
-import { CHOICE_ROW as ROW } from "../../ui/control";
-import { useDebouncedValue } from "../../workspace/useDebouncedValue";
+import { Button } from "../../../../ui/Button";
+import { Icon } from "../../../../ui/Icon";
+import { TextField } from "../../../../ui/TextField";
+import { missingCardHref } from "../../../../reports/missingCardLink";
+import { CHOICE_ROW as ROW } from "../../../../ui/control";
+import { useDebouncedValue } from "../../../../workspace/useDebouncedValue";
 import { printingText, searchStart, type Pick } from "./importModel";
 
 type Row = {

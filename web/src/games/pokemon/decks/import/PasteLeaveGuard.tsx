@@ -6,9 +6,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useLeaveGuard, type LeaveGuard } from "../../shell/useRoute";
-import { Button } from "../../ui/Button";
-import { Dialog } from "../../ui/Dialog";
+import { useLeaveGuard, type LeaveGuard } from "../../../../shell/useRoute";
+import { Button } from "../../../../ui/Button";
+import { Dialog } from "../../../../ui/Dialog";
 
 /**
  * Whether the import page holds something the collector would lose by leaving: a pasted list, or, for a copy of a

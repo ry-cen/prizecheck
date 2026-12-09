@@ -1,7 +1,7 @@
 """Generate the Mass entry client module from the API OpenAPI schema."""
 import client_generator as gen
 
-TARGET = "web/src/mass_entry_generated.ts"
+TARGET = "web/src/games/pokemon/mass_entry_generated.ts"
 NAMES = ("MassEntryLineView", "MassEntryView", "PublishedMassEntryView")
 # Array elements are always parenthesized here, as the generated file has them.
 STYLE = gen.TypeStyle(quote='"', parenthesize_arrays="always")

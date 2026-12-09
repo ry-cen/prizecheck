@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, CopyPlus, Link2, ShoppingCart } from "lucide-react";
 import { publishedDate } from "../discover/discoverText";
 import type { DeckView } from "../../../decks/deckListModel";
-import { copyPath } from "../../../decks/import/copyModel";
+import { copyPath } from "../decks/import/copyModel";
 import { FormatResultsDialog } from "../../../decks/FormatResultsDialog";
 import {
   flaggedLines,

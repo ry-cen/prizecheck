@@ -1,6 +1,6 @@
 // Generated from FastAPI OpenAPI by scripts/generate_want_list_cost_client.py. Do not edit.
 import type { CheaperSaving, CheaperVersions, DeckCostFigures } from './prices_generated';
-import type { MassEntryLineView } from './mass_entry_generated';
+import type { MassEntryLineView } from './games/pokemon/mass_entry_generated';
 export type WantListLineCost = { edition_id: string; need: string; price_each: string | null; cost: DeckCostFigures };
 export type WantListSectionCost = { deck_id: string; deck_list_revision: number; cost: DeckCostFigures; lines: WantListLineCost[]; cheaper_versions: CheaperVersions | null };
 export type WantListRowCost = { edition_id: string; need: string; cost: DeckCostFigures };

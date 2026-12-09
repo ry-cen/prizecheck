@@ -3,8 +3,8 @@ import type { WriteOptions } from "./collection";
 import type { Quantity } from "./quantity";
 
 /**
- * Decklist Import and the Deck List's text export, as Pokémon's (web/src/decks/import) without a Target Format, owned
- * copies, prices or a marketplace format. The API reads the paste (api/app/core/decks/decklist_import.py with
+ * Decklist Import and the Deck List's text export, as Pokémon's (web/src/games/pokemon/decks/import) without a Target
+ * Format, owned copies, prices or a marketplace format. The API reads the paste (api/app/core/decks/decklist_import.py with
  * Riftbound's grammar and matcher); nothing here parses text. A review is stateless: the dialog posts the text again
  * with the collector's fixes after every fix. Creating sends the reviewed Editions; Replace sends the review's batch
  * through the Deck List changes route at the reviewed revision, and its Undo is the inverse batch.

@@ -27,7 +27,7 @@ web/src/shell/routes.ts -> web/src/games/pokemon/owner/sections.ts
 # The friends list and friend paths, which read Pokémon's Inbox, loans-ending words and owned-card text; split in S4.
 web/src/social/FriendsDrawer.tsx -> web/src/inbox/Inbox.tsx
 web/src/social/FriendsDrawer.tsx -> web/src/games/pokemon/social/friendshipEnding.ts
-web/src/social/friendCards.ts -> web/src/decks/import/ownedCards.ts
+web/src/social/friendCards.ts -> web/src/games/pokemon/decks/import/ownedCards.ts
 
 # The Collection's gallery, selection and staleness, typed on Pokémon's Collection client; split in S3.
 web/src/workspace/GalleryControls.tsx -> web/src/collection_generated.ts

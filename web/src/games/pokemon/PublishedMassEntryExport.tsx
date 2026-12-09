@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { LiveExportPanel } from "./DeckLiveExport";
-import type { DeckChecks } from "./decks_generated";
+import { MassEntryPanel } from "./DeckMassEntryExport";
+import type { DeckChecks } from "../../decks_generated";
 import {
-  getPublishedLiveExport,
-  LiveExportError,
-  publishedLiveExportDownloadHref,
-  type PublishedLiveExportView,
-} from "./live_export_generated";
+  MassEntryError,
+  getPublishedMassEntry,
+  publishedMassEntryDownloadHref,
+  type PublishedMassEntryView,
+} from "./mass_entry_generated";
 
-// The Published Deck's Pokémon TCG Live export. Only the token and the snapshot version shown on this page are sent; the
-// server derives every row and quantity. An answer for another version is discarded, and a 409 (republished or
-// rewritten) or 404 (revoked) answer asks the page to read its snapshot again.
+// The Published Deck's TCGplayer Mass Entry export. Only the token and the snapshot version shown on this page are sent.
+// An answer for another version is discarded; a 409 or 404 answer asks the page to read its snapshot again.
 const CHANGED = "Published Deck changed; export again";
 
-export type PublishedLiveExportProps = {
+export type PublishedMassEntryExportProps = {
   token: string;
   version: number;
   checks: Pick<
@@ -25,15 +24,15 @@ export type PublishedLiveExportProps = {
   autoPrepare?: boolean;
 };
 
-export function PublishedLiveExport({
+export function PublishedMassEntryExport({
   token,
   version,
   checks,
   onChanged,
   autoPrepare = false,
-}: PublishedLiveExportProps) {
-  const [result, setResult] = useState<PublishedLiveExportView | null>(null);
-  const [status, setStatus] = useState("");
+}: PublishedMassEntryExportProps) {
+  const [view, setView] = useState<PublishedMassEntryView | null>(null);
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const latest = useRef(version);
   const attempt = useRef(0);
@@ -41,9 +40,9 @@ export function PublishedLiveExport({
   // A result belongs to one snapshot version; once the page shows another version it is discarded.
   useEffect(() => {
     latest.current = version;
-    setResult((previous) => {
+    setView((previous) => {
       if (previous && previous.version !== version) {
-        setStatus(CHANGED);
+        setNotice(CHANGED);
         return null;
       }
       return previous;
@@ -53,22 +52,22 @@ export function PublishedLiveExport({
   async function prepare() {
     const mine = ++attempt.current;
     setBusy(true);
-    setResult(null);
-    setStatus("");
+    setView(null);
+    setNotice("");
     try {
-      const view = await getPublishedLiveExport(token, version);
+      const result = await getPublishedMassEntry(token, version);
       if (mine !== attempt.current) return;
-      if (view.version !== latest.current) setStatus(CHANGED);
-      else setResult(view);
+      if (result.version !== latest.current) setNotice(CHANGED);
+      else setView(result);
     } catch (error) {
       if (mine !== attempt.current) return;
       if (
-        error instanceof LiveExportError &&
+        error instanceof MassEntryError &&
         (error.status === 409 || error.status === 404)
       ) {
-        setStatus(CHANGED);
+        setNotice(CHANGED);
         onChanged();
-      } else setStatus("Live export is temporarily unavailable. Please retry.");
+      } else setNotice("The export could not be prepared. Try again.");
     } finally {
       if (mine === attempt.current) setBusy(false);
     }
@@ -80,18 +79,17 @@ export function PublishedLiveExport({
   }, []);
 
   return (
-    <LiveExportPanel
+    <MassEntryPanel
       checks={checks}
       busy={busy}
       onPrepare={() => void prepare()}
-      result={result}
-      resultKey={result ? `${result.version}` : ""}
+      view={view}
       downloadHref={
-        result
-          ? publishedLiveExportDownloadHref(token, result.version)
+        view?.status === "text"
+          ? publishedMassEntryDownloadHref(token, view.version)
           : undefined
       }
-      status={status}
+      notice={notice}
     />
   );
 }

@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from "react";
-import { DeckLiveExport } from "../DeckLiveExport";
-import { DeckMassEntryExport } from "../DeckMassEntryExport";
+import { DeckLiveExport } from "../games/pokemon/DeckLiveExport";
+import { DeckMassEntryExport } from "../games/pokemon/DeckMassEntryExport";
 import type { DeckDetail } from "../decks_generated";
-import type { MassEntryScope } from "../mass_entry_generated";
+import type { MassEntryScope } from "../games/pokemon/mass_entry_generated";
 import { Dialog } from "../ui/Dialog";
 import { Segmented } from "../ui/Segmented";
 import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../workspace/legacyContent";

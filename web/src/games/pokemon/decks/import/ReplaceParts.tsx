@@ -1,6 +1,6 @@
 import { useId } from "react";
-import type { SurplusHolding } from "../../decks_generated";
-import { surplusCards, surplusTotal } from "../surplusModel";
+import type { SurplusHolding } from "../../../../decks_generated";
+import { surplusCards, surplusTotal } from "../../../../decks/surplusModel";
 import { plural } from "./importModel";
 
 /**
