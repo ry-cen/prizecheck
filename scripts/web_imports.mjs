@@ -9,7 +9,7 @@
 //
 // With --spans, each file maps to {refs: [[line, kind, specifier, start, end]], strings: [[start, end, text]]}: start
 // and end bound the specifier's literal, quotes included, in UTF-16 offsets. `strings` lists every string literal and
-// template piece, and only for a file with a reference whose module is not a literal.
+// template piece.
 import ts from "typescript";
 
 const SPANS = process.argv.includes("--spans");
@@ -124,9 +124,7 @@ function references(path, text) {
     ts.forEachChild(node, visit);
   };
   visit(file);
-  if (!SPANS) return found;
-  const opaque = found.some((entry) => entry[2] === null);
-  return { refs: found, strings: opaque ? strings : [] };
+  return SPANS ? { refs: found, strings } : found;
 }
 
 let input = "";

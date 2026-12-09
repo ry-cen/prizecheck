@@ -30,9 +30,10 @@ It reads and rewrites the files git tracks, so `git add` a new file before a wav
   written from web/ or api/ (`src/x.ts`, `app/x.py`), Vite's served paths (`/src/x.ts`) in files under web/, and dotted
   names (`app.x`, `app.x.attr`, `app.x:attr`) in every file, also right after an escape such as `\\n`. Those cover
   patch targets, import_module literals, the boundary allow-lists, the architecture rules, generator output paths,
-  configs and docs. `from app import x` and the other `from` imports written as text (Python run with `python -c` or
-  written to a file, in a Python string or a spec's template) follow as a Python import does, a mixed one split by `; `
-  or onto lines of its own. In a Python file, only strings and comments change this way. In
+  configs and docs. A folder whose files all move to one new folder follows as a folder move does, even when the
+  manifest names the files one by one. `from app import x` and the other `from` imports written as text (Python run
+  with `python -c` or written to a file, in a Python string or a spec's template) follow as a Python import does, a
+  mixed one split by `; ` or onto lines of its own. In a Python file, only strings and comments change this way. In
   scripts/python_architecture_rules.py the pair `('app', 'x')`, which spells `from app import x`, follows too.
 - scripts/python_module_owners.txt. A moved module's line is renamed, or dropped when the module lands under app.core or
   app.games.<game>, where the checker needs no line. A move that contradicts the line fails: `mixed` into either place,
@@ -56,11 +57,17 @@ The run exits 2 before it changes anything when it finds:
 - a dynamic import that it cannot see through: a file with a reference whose module is not a literal (`import(path)`,
   `import_module(name)`), and a string that still names a moved file's old stem or folder as a path piece
 
-After a run it prints the touched files, the mentions of each old name for a person to check (a path written from
-somewhere it cannot tell, such as `APP / 'social/x.py'`, a bare file name, and a `from app import` written as text that
-it cannot read whole, such as names split across string pieces), and the follow-up commands. It runs
-no checks itself. It never rewrites itself or tests/tooling/test_move_modules.py, nor specifiers inside generator
-templates (scripts/generate_*.py, which `npm run check:client` catches) or relative references in CSS and HTML.
+After a run it prints the touched files, the mentions of each old name for a person to check, and the follow-up
+commands. A mention is
+- a path written from somewhere it cannot tell, such as `APP / 'social/x.py'`, or a bare file name
+- a `from app import` written as text that it cannot read whole, such as names split across string pieces
+- a folder that some files leave, or that its files leave for more than one place, written whole (`'src/public'` in a
+  test's mkdir)
+- a relative specifier in a string that is no import, such as a test's fixture source, that a move breaks: read from
+  the folder of a moved file that its line names, or from any web folder when it names a moved file.
+It runs no checks itself. It never rewrites itself or tests/tooling/test_move_modules.py, nor specifiers inside
+generator templates (scripts/generate_*.py, which `npm run check:client` catches) or relative references in CSS and
+HTML.
 """
 import argparse
 import ast
@@ -93,6 +100,8 @@ DOTTED = re.compile(r'app(?:\.\w+)+')
 DYNAMIC = ('import_module', '__import__')
 LEFTOVER_LIMIT = 300
 SELF = ('scripts/move_modules.py', 'tests/tooling/test_move_modules.py')  # their examples name real modules
+SPECIFIER = re.compile(r'(?<![\w./-])\.\.?/[\w@$.-]+(?:/[\w@$.-]+)*')  # `./x`, `../x/y` in any text
+FORMS = (*RESOLVE, *(f'/index{ext}' for ext in RESOLVE))  # what a specifier may leave out
 
 
 def starts_after(chars):
@@ -261,6 +270,23 @@ def expand(moves, present):
     return files, errors
 
 
+def folder_fates(files, before):
+    """{folder: its new folder, or None} for each folder under web/src or api/app that a move takes a file out of: the
+    new folder when every file under it moves there and none moves in, None when some stay, part ways or arrive.
+    before: every file as it was before the moves."""
+    fates = {}
+    for folder in {d for old in files for d in ancestors(old)}:
+        if not folder.startswith((WEB + '/', API + '/')):
+            continue
+        ends = {None} if any(new.startswith(folder + '/') for new in files.values()) else set()
+        for path in before:
+            if path.startswith(folder + '/'):
+                new, rest = files.get(path), path[len(folder):]
+                ends.add(new[:-len(rest)] if new and new.endswith(rest) else None)
+        fates[folder] = ends.pop() if len(ends) == 1 else None
+    return fates
+
+
 def guarded(keys, before=r'\w.-'):
     """A regular expression matching any of the keys as a whole path or path prefix (longest first), after none of
     the characters in `before`."""
@@ -269,11 +295,12 @@ def guarded(keys, before=r'\w.-'):
 
 
 class Names:
-    """The moved paths and module names, old to new, and the text rewrite they make."""
+    """The moved paths and module names, old to new, and the text rewrite they make. folders: the folders whose files
+    all move to one new folder."""
 
-    def __init__(self, moves, files):
+    def __init__(self, moves, files, folders):
         self.files = files
-        self.paths = {**{m.src: m.dst for m in moves}, **files}
+        self.paths = {**{m.src: m.dst for m in moves}, **folders, **files}
         self.modules = {module_of(m.src): module_of(m.dst) for m in moves if m.python}
         self.served = {key[len('web'):]: value[len('web'):] for key, value in self.paths.items()
                        if key.startswith(WEB + '/')}
@@ -373,7 +400,7 @@ def resolve(importer, specifier, files, folders, root):
     base = posixpath.normpath(posixpath.join(posixpath.dirname(importer), specifier))
     if base in files:
         return base, ''
-    for form in (*RESOLVE, *(f'/index{ext}' for ext in RESOLVE)):
+    for form in FORMS:
         if base + form in files:
             return base + form, form
     if base in folders or (root / base).exists():
@@ -451,11 +478,13 @@ class Tree:
         # The index, not the disk: a run stopped mid-move leaves old paths there and new ones untracked.
         files, errors = expand(moves, sorted(self.tracked))
         self.present = {p for p in self.tracked | set(files) | set(files.values()) if (root / p).is_file()}
-        self.names = Names(moves, files)
         self.files = files
         self.skip = skip
         self.shims = {m.src: shim_text(module_of(m.dst), m.shim) for m in moves if m.shim}
         self.olds = {new: old for old, new in files.items()}
+        self.folders = folder_fates(files, {self.olds.get(p, p) for p in self.present} | set(files))
+        self.names = Names(moves, files, {old: new for old, new in self.folders.items() if new})
+        self.strings = {}  # {final path: [(line, piece)]}: the strings of a web file that are no reference
         self.state, more = self.states()
         if errors or more:
             raise Failed(errors + more)
@@ -471,11 +500,22 @@ class Tree:
         self.ghosts = set()
         for old in files:
             if not old.endswith('.py'):
-                for form in (*RESOLVE, *(f'/index{ext}' for ext in RESOLVE)):
+                for form in FORMS:
                     if old.endswith(form):
                         self.ghosts.add(old[:-len(form)])
         self.dirs = {d for p in self.known for d in ancestors(p)}
         self.final_dirs = {d for p in self.final_paths for d in ancestors(p)}
+        # Where fixture text's relative specifier could be read from, as (folder before, folder after): a moved web
+        # file's folders, when a line names it (`arrivals`, by its new path), and any web folder's when the specifier
+        # names a moved file or folder (whose `bases` it ends).
+        web_moves = {o: n for o, n in files.items() if o.startswith(WEB + '/')}
+        self.arrivals = path_pattern(web_moves.values(), r'(?![\w-]|\.\w)')
+        self.arrival_homes = {form: (posixpath.dirname(o), posixpath.dirname(n)) for o, n in web_moves.items()
+                              for form in (n, n[len('web'):], n[len('web/'):])}
+        self.everywhere = frozenset((d, self.names.path(d)) for d in self.dirs if d.startswith('web/'))
+        self.bases = [b for o in web_moves for b in (o, *(o[:-len(f)] for f in FORMS if o.endswith(f)))]
+        self.bases += list(self.folders)
+        self.broken = {}
         olds = [old for old in files if old.startswith(WEB + '/')]
         self.web_olds = olds + [old[len('web'):] for old in olds]
         self.module_olds = list(self.names.modules)
@@ -527,6 +567,9 @@ class Tree:
 
     def script(self, path, text, found):
         final, index, edits, errors, dynamic = self.final(path), utf16_index(text), [], [], []
+        refs = {start for *_, start, _ in found['refs']}
+        self.strings[final] = [(line_of(text, index(start)), piece) for start, _, piece in found['strings']
+                               if start not in refs and SPECIFIER.search(piece)]
         for line, kind, specifier, start, end in found['refs']:
             if specifier is None:
                 dynamic.append(line)
@@ -714,13 +757,53 @@ class Tree:
 
     # --- Leftovers -------------------------------------------------------------------------------------------------
 
+    def breaks(self, specifier, homes):
+        """Whether the moves break a relative specifier in fixture text: read from the folders of the moved files in
+        `homes`, or from any web folder when it names a moved file, it no longer reaches what it did."""
+        rest = re.sub(r'^(?:\.\.?/)+', '', specifier)
+        if any(base.endswith('/' + rest) for base in self.bases):
+            homes = homes | self.everywhere
+        if (specifier, homes) not in self.broken:
+            self.broken[specifier, homes] = False
+            for before, after in homes:
+                hit = resolve(before + '/', specifier, self.known, self.dirs, self.root)
+                again = hit and resolve(after + '/', specifier, self.final_paths, self.final_dirs, self.root)
+                if hit and not (again and again[0] == self.names.path(hit[0])):
+                    self.broken[specifier, homes] = True
+                    break
+        return self.broken[specifier, homes]
+
+    def fixture_specifiers(self, path, text):
+        """(line, specifier) for each relative specifier in a string that is no import (a Python file's strings and
+        comments, a web file's strings that are no reference) that the moves break."""
+        if path.endswith('.py'):
+            spans = literal_spans(text, path) if SPECIFIER.search(text) else []
+            pieces = [(line_of(text, start), text[start:end]) for start, end in spans
+                      if SPECIFIER.search(text[start:end])]
+        else:
+            pieces = self.strings.get(path, [])
+        lines = text.splitlines()
+        for first, piece in pieces:
+            for match in SPECIFIER.finditer(piece):
+                line = first + piece.count('\n', 0, match.start())
+                named = ' '.join(lines[n - 1] for n in {first, line} if n <= len(lines))
+                homes = frozenset(self.arrival_homes[m[0]] for m in self.arrivals.finditer(named)) \
+                    if self.arrivals else frozenset()
+                if self.breaks(match[0], homes):
+                    yield line, match[0]
+
     def leftovers(self, finals):
         """[(path, line, mention)]: a moved file's or folder's name, with the path written before it, wherever that
         path could still be the old one (`Price.tsx`, `../src/Price.tsx`, `APP / 'social/x.py'`), its `stem` in a
         doc, and a `from app import` written as text that could name a moved module but cannot be read whole. A path
         that ends the new path and not the old one is current; one that ends neither is another file."""
         checks = []
-        for move in self.moves:
+        # The outermost folder whose files all move to one place is listed as a folder move is, unless one covers it.
+        covered = [m.src for m in self.moves if m.folder]
+        derived = [Move(d, new, True, None, '') for d, new in self.folders.items()
+                   if new and not self.folders.get(posixpath.dirname(d))
+                   and not any(d == c or d.startswith(c + '/') for c in covered)]
+        for move in [*self.moves, *derived]:
             leaf = re.escape(posixpath.basename(move.src))
             name = re.escape(posixpath.basename(move.src) if move.folder else stem(posixpath.basename(move.src)))
             start = starts_after(r'\\\w./-')
@@ -730,8 +813,17 @@ class Tree:
             checks.append((move, re.compile(mention), re.compile(rf'{mention}|`{name}`')))
         found = []
         moved = set(self.files.values()) | set(self.shims)
+        # A folder written whole, with or without a trailing `/` (`src/public`, not `src/public/x.ts`).
+        gone = [d for d, new in self.folders.items() if new is None]
+        folders = path_pattern(gone, r'/?(?![\w-]|\.\w|/[\w.-])')
         for path, text in sorted(finals.items()):
-            if path in moved or path.endswith(MANIFEST) or path in self.skip:
+            if path.endswith(MANIFEST) or path in self.skip:
+                continue
+            named = folders and any(d.partition('/')[2] in text for d in gone)
+            for match in folders.finditer(text) if named else ():
+                found.append((path, line_of(text, match.start()), match[0]))
+            found += [(path, line, specifier) for line, specifier in self.fixture_specifiers(path, text)]
+            if path in moved:
                 continue
             for move, plain, doc in checks:
                 for match in (doc if path.endswith('.md') else plain).finditer(text):
@@ -744,6 +836,17 @@ class Tree:
                 for at, needle in self.names.unread_imports(text[start:end]):
                     found.append((path, line_of(text, start + at), needle))
         return sorted(set(found))
+
+
+def path_pattern(paths, end):
+    """A regular expression matching any of the paths written from the repository, from web/ or api/, or as a served
+    path (`web/src/x`, `src/x`, `/src/x`), then `end`."""
+    paths = sorted(paths, key=len, reverse=True)
+    rooted = [*paths, *(p[len('web'):] for p in paths if p.startswith(WEB + '/'))]
+    anchored = [p.partition('/')[2] for p in paths]
+    alternation = '|'.join([*(f'{starts_after(r"\w.-")}{re.escape(p)}' for p in rooted),
+                            *(f'{starts_after(r"\w./-")}{re.escape(p)}' for p in anchored)])
+    return re.compile(rf'(?:{alternation}){end}') if paths else None
 
 
 def dotted(node):

@@ -438,6 +438,63 @@ class AnchoredPathTest(unittest.TestCase):
         self.assertNotIn('/lib/settings', out)
 
 
+class FolderAndFixtureTextTest(unittest.TestCase):
+    """A test that builds a web tree as fixture text: a folder made by name, and a file written with its imports."""
+
+    FILES = {'web/src/public/Landing.tsx': 'import { pages } from "../shell/lazyPages";\nexport const L = pages;\n',
+             'web/src/public/Published.tsx': 'export const P = 1;\n',
+             'web/src/public/Invite.tsx': 'export const I = 1;\n',
+             'web/src/shell/lazyPages.ts': 'export const pages = [];\n',
+             'web/src/shell/index.ts': 'export const label = "./lazyPages";\n',
+             'tests/tooling/test_boundary.py': (
+                 "(web / 'src/public').mkdir()\n"
+                 "(web / 'src/public/Landing.tsx').write_text('import { X } from \"../shell/lazyPages\";')\n"
+                 "(web / 'src/public/Invite.tsx').write_text('export {};')\n"
+                 "OTHER = ['src/publicity', 'web/src/public/Invite.tsx', '../a/APage', '../shell/missing']\n"
+                 "(web / 'src/x/Y.tsx').write_text('import { P } from \"../public/Published\";')\n"),
+             'docs/public.md': 'Public pages live in `web/src/public/`, served from /src/public.\n'}
+
+    def run_wave(self, text):
+        tree = Fixture(self.FILES)
+        self.addCleanup(tree.directory.cleanup)
+        code, out, err = tree.run(tree.manifest(text))
+        self.assertEqual((code, err), (0, ''))
+        return tree, out
+
+    def test_a_folder_some_files_leave_and_a_moved_files_imports_in_fixture_text_are_listed(self):
+        tree, out = self.run_wave('web/src/public/Landing.tsx -> web/src/games/pokemon/public/Landing.tsx\n'
+                                  'web/src/public/Published.tsx -> web/src/games/pokemon/public/Published.tsx\n')
+        test = tree.read('tests/tooling/test_boundary.py')
+        self.assertIn("(web / 'src/public').mkdir()\n", test)
+        self.assertIn("(web / 'src/games/pokemon/public/Landing.tsx')", test)
+        for line, needle in ((1, 'src/public'), (2, '../shell/lazyPages'), (5, '../public/Published')):
+            self.assertIn(f'tests/tooling/test_boundary.py:{line}: {needle}\n', out)
+        self.assertIn('docs/public.md:1: web/src/public/\n', out)
+        self.assertNotIn('tests/tooling/test_boundary.py:3', out)
+        self.assertNotIn('tests/tooling/test_boundary.py:4', out)
+        self.assertNotIn('web/src/shell/index.ts', out)
+        self.assertNotIn('web/src/games/pokemon/public/Landing.tsx:', out)
+
+    def test_a_folder_whose_files_all_move_to_one_place_follows_and_one_they_scatter_from_is_listed(self):
+        tree, out = self.run_wave('web/src/public/Landing.tsx -> web/src/games/pokemon/public/Landing.tsx\n'
+                                  'web/src/public/Published.tsx -> web/src/games/pokemon/public/Published.tsx\n'
+                                  'web/src/public/Invite.tsx -> web/src/games/pokemon/public/Invite.tsx\n')
+        test = tree.read('tests/tooling/test_boundary.py')
+        self.assertIn("(web / 'src/games/pokemon/public').mkdir()\n", test)
+        self.assertIn("'web/src/games/pokemon/public/Invite.tsx'", test)
+        self.assertIn("'src/publicity'", test)
+        self.assertEqual(tree.read('docs/public.md'), 'Public pages live in `web/src/games/pokemon/public/`, '
+                                                      'served from /src/public.\n')
+        self.assertIn('docs/public.md:1: /src/public\n', out)
+        self.assertIn('tests/tooling/test_boundary.py:2: ../shell/lazyPages\n', out)
+        self.assertNotIn('tests/tooling/test_boundary.py:1', out)
+        tree, out = self.run_wave('web/src/public/Landing.tsx -> web/src/games/pokemon/public/Landing.tsx\n'
+                                  'web/src/public/Published.tsx -> web/src/games/pokemon/public/Published.tsx\n'
+                                  'web/src/public/Invite.tsx -> web/src/invite/Invite.tsx\n')
+        self.assertIn("(web / 'src/public').mkdir()\n", tree.read('tests/tooling/test_boundary.py'))
+        self.assertIn('tests/tooling/test_boundary.py:1: src/public\n', out)
+
+
 class SelfTest(unittest.TestCase):
     def test_the_tool_and_its_tests_keep_their_examples(self):
         files = {**PYTHON, 'scripts/move_modules.py': '"""app.alpha -> app.core.alpha"""\n',
