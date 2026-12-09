@@ -27,7 +27,8 @@ spec.loader.exec_module(job)
 
 MODEL = job.load_model(models_dir="/nonexistent")
 BASE = "https://assets.tcgdex.net/en/fx"
-FIXTURE = ROOT / "web" / "src" / "scanner" / "fixtures" / "parity" / "pcfp5.bin"
+SCANNER = ROOT / "web" / "src" / "games" / "pokemon" / "scanner"
+FIXTURE = SCANNER / "fixtures" / "parity" / "pcfp5.bin"
 
 
 def db():
@@ -141,7 +142,7 @@ def age_failures(interval):
 
 
 def test_model_id_is_the_one_the_web_build_carries():
-    declared = re.search(r'SCANNER_MODEL_ID = "([^"]+)"', (ROOT / "web" / "src" / "scanner" / "models.ts").read_text())
+    declared = re.search(r'SCANNER_MODEL_ID = "([^"]+)"', (SCANNER / "models.ts").read_text())
     assert MODEL.id == declared[1]
     assert re.fullmatch(r"[0-9a-f]{64}", MODEL.sha256)
     assert MODEL.path == Path("/nonexistent") / MODEL.sha256[:16] / MODEL.name

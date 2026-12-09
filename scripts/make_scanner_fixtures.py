@@ -37,7 +37,7 @@ import cv2
 import numpy as np
 
 REPO = Path(__file__).resolve().parent.parent
-FIX = REPO / "web" / "src" / "scanner" / "fixtures" / "parity"
+FIX = REPO / "web" / "src" / "games" / "pokemon" / "scanner" / "fixtures" / "parity"
 SEED = 20261022
 BROWSER_FIX = REPO / "web" / "tests" / "fixtures" / "scanner"
 BROWSER_W, BROWSER_H = 640, 480
