@@ -1,4 +1,4 @@
-import type { DeckListLine } from "../../../decks_generated";
+import type { DeckListLine } from "../decks_generated";
 import {
   deckLine,
   editionText,
@@ -6,11 +6,11 @@ import {
   lineTotal,
   type DeckLine,
   type LineGroup,
-} from "../../../decks/deckListModel";
-import type { PublishedFormatCheck } from "../../../format_checks_generated";
+} from "../decks/deckListModel";
+import type { PublishedFormatCheck } from "../format_checks_generated";
 import { POKEMON_DECK_GROUPING } from "../deckGroups";
-import type { PublishedDeckCost } from "../../../prices_generated";
-import type { PublicSnapshot } from "../../../publications_generated";
+import type { PublishedDeckCost } from "../prices_generated";
+import type { PublicSnapshot } from "../publications_generated";
 
 /**
  * A Published Deck snapshot as the page draws it (#183). Pure: everything comes from the public snapshot, its public

@@ -21,9 +21,9 @@ def run(source, path='web/src/catalog/a.ts', allow='', owners=''):
 
 
 # Pokémon's files outside web/src/games, as scripts/web_module_owners.txt lists them: a file and a folder.
-LISTED = {'web/src/DeckCost.tsx': 'export const Cost = 1;\n', 'web/src/decks/model.ts': 'export const M = 1;\n',
+LISTED = {'web/src/PokemonPage.tsx': 'export const Cost = 1;\n', 'web/src/decks/model.ts': 'export const M = 1;\n',
           'web/src/decks/inner/list.ts': 'export const L = 1;\n'}
-OWNERS = '# Pokémon\'s\nweb/src/DeckCost.tsx\nweb/src/decks/\n'
+OWNERS = '# Pokémon\'s\nweb/src/PokemonPage.tsx\nweb/src/decks/\n'
 
 
 def run_listed(source, path, allow=''):
@@ -182,7 +182,7 @@ class WebBoundariesTest(unittest.TestCase):
                           f'stale allow-list edge {TO_FORMATS}: no such forbidden import'])
 
     def test_a_shared_import_of_a_listed_file_fails_as_an_import_of_the_game_does(self):
-        for target, specifier in (('web/src/DeckCost.tsx', '../DeckCost'), ('web/src/decks/model.ts', '../decks/model'),
+        for target, specifier in (('web/src/PokemonPage.tsx', '../PokemonPage'), ('web/src/decks/model.ts', '../decks/model'),
                                   ('web/src/decks/inner/list.ts', '../decks/inner/list')):
             with self.subTest(target=target):
                 self.assertEqual(run_listed(f'import {{ X }} from "{specifier}";\n', 'web/src/catalog/a.ts'),
@@ -197,7 +197,7 @@ class WebBoundariesTest(unittest.TestCase):
 
     def test_a_listed_file_may_import_shared_code_and_pokemon_but_not_riftbound(self):
         source = ('import { Pill } from "../../ui/Pill";\nimport { F } from "../../games/pokemon/formats";\n'
-                  'import { C } from "../../DeckCost";\n')
+                  'import { C } from "../../PokemonPage";\n')
         self.assertEqual(run_listed(source, 'web/src/decks/inner/list.ts'), [])
         self.assertEqual(run_listed('import { D } from "../games/riftbound/domains";\n', 'web/src/decks/model.ts'),
                          ['forbidden import web/src/decks/model.ts -> web/src/games/riftbound/domains.ts '

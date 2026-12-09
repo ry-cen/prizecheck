@@ -104,7 +104,7 @@ with no TCGdex image shows the TCGplayer product image of its verified product.
   `stored_edition_quotes` (:288) and the route (:347). Consumers: `deck_cost.py:168`, `want_list_cost.py:96`,
   `trade_value.py:77` (all `private_edition_quotes`), plus `deck_list_printing.py:96`, `deck_import.py:394` and
   `import_allocation.py` (all `stored_edition_quotes`). The web client already hides source, age and refresh: it reads only
-  `status`, `display_amount` and the `deadline`/`validation_unavailable` reasons (`web/src/EditionPrice.tsx:128-137`).
+  `status`, `display_amount` and the `deadline`/`validation_unavailable` reasons (`web/src/games/pokemon/EditionPrice.tsx:128-137`).
   `DeckCost.tsx` does not render the stale counts.
 - **Public price read: `api/app/published_cost.py:60-125`** (`_label`, `public_quotes`, admission) and
   **`api/app/public_catalog.py:645-746`** (`MarketplaceState`, `_marketplace`, and `marketplace_states`, which reads

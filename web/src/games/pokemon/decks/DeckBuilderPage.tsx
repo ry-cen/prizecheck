@@ -1,0 +1,962 @@
+import type { Route } from "../../../shell/useRoute";
+import { isPlainClick } from "../../../shell/appLink";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ChevronLeft } from "lucide-react";
+import type { BrowseEdition } from "../../../catalog_browse_generated";
+import { POKEMON_DECK_GROUPING } from "../deckGroups";
+import {
+  DeckError,
+  getDeck,
+  setTargetFormat,
+  type DeckDetail,
+  type DeckListCommandResult,
+} from "../decks_generated";
+import { PageHeader } from "../../../shell/PageHeader";
+import { Button } from "../../../ui/Button";
+import { Icon } from "../../../ui/Icon";
+import { Segmented, segmentId } from "../../../ui/Segmented";
+import { MOBILE_QUERY, useMediaQuery } from "../../../workspace/media";
+import { CompetitionNotice, SurplusGroup } from "./Surplus";
+import { usePutAway } from "./usePutAway";
+import { CheaperVersionsOffer } from "./CheaperVersions";
+import { switchDeltas, switchedMessage } from "./cheaperVersionsModel";
+import { CopySheet } from "./CopySheet";
+import { DeckCostLine } from "./DeckCostLine";
+import { useDeckCover } from "./useDeckCover";
+import { useDeckRename } from "./DeckRename";
+import { DeckListBody, type OpenSheet } from "./DeckListViews";
+import { deckListModel, extendOrder, type DeckView } from "./deckListModel";
+import { GatherDialog } from "./GatherDialog";
+import { FormatResultsDialog } from "./FormatResultsDialog";
+import { useDeckActions } from "./useDeckActions";
+import { flaggedLines, resultFor, type TargetFormat } from "./targetFormat";
+import { TargetFormatControl } from "./TargetFormatControl";
+import { useCardsRevision, useDeckCost } from "./useDeckCost";
+import { useGatherToast } from "./useGatherToast";
+import { variantLabel } from "../../../ui/variantLabel";
+import { DeckLibrary } from "./DeckLibrary";
+import { editionText, type DeckLine } from "./deckListModel";
+import { DeckDragBadge, dropLook, useDeckDrag } from "./useDeckDrag";
+import { useDeckListEdits } from "./useDeckListEdits";
+import { useDeckListChanged } from "./deckListChanged";
+import { DeckReadinessSummary } from "./DeckReadinessSummary";
+import { DeckWantListPanel } from "./DeckWantListPanel";
+
+type Props = {
+  /** The Deck's id, from the address /decks/<id>. */
+  deckId: string;
+  address: string;
+  onNavigate: Route["navigate"];
+  onCloseCard: Route["closeOverlay"];
+  /** Back to the Decks index (/decks). */
+  onAllDecks: () => void;
+  /** Replace list… (/decks/<id>/replace, #215). */
+  onReplaceList: () => void;
+  /** Opens the Want List scoped to this Deck. */
+  onWantList: () => void;
+};
+
+type Load =
+  | { kind: "loading" }
+  | { kind: "ready"; detail: DeckDetail; readinessToGet?: string }
+  | { kind: "missing" }
+  | { kind: "failed" };
+
+type Pane = "library" | "deck";
+
+const READ_NOTICE =
+  "This Deck couldn't be loaded. Check your connection and try again.";
+
+const VIEWS = [
+  { value: "spread", label: "Spread" },
+  { value: "stacked", label: "Stacked" },
+  { value: "list", label: "List" },
+] as const;
+
+/** The search parameter that holds the Deck List layout the collector picked, so Back, Forward and a reload keep it. */
+const LAYOUT_PARAM = "layout";
+
+/** The layout an address names; null when it names none or one that doesn't exist (the default for the width applies). */
+export function layoutInAddress(search: string): DeckView | null {
+  const value = new URLSearchParams(search).get(LAYOUT_PARAM);
+  return VIEWS.find((view) => view.value === value)?.value ?? null;
+}
+
+/**
+ * The deck builder (#176): opening a Deck on the Decks page shows its Deck List as the main area, with every
+ * copy's ownership state and the cost, in Spread, Stacked and List, and the card library in a column on the right
+ * that scrolls on its own (#177). On a phone, Deck and Library tabs switch between the two, with the live count on the
+ * Deck tab: a Deck that lists cards opens on Deck and an empty one on Library. Both stay mounted, so the library keeps
+ * its search and results.
+ *
+ * Editing (#177): dragging a library tile onto the Deck List adds a copy, and the card popup's ±1 does too; a copy's
+ * sheet has ±1 and Swap this copy for; dragging a copy onto the library, or Delete or Backspace on it, takes it off.
+ * Every edit goes through the batch Deck List command, one at a time (useDeckListEdits), with an Undo toast.
+ *
+ * Row 1's Gather N opens the Pick List dialog (#179), as does the copy sheet's Gather on that card.
+ * Under row 1's cost, DeckReadinessSummary counts the Deck List's copies in this Deck, owned elsewhere, lent out and not owned.
+ * While copies are missing from this Deck, Ways to get missing cards opens its Want List lines in place (DeckWantListPanel).
+ *
+ * Header row 2 holds the Target Format control (#178): its menu changes the Deck's Target Format through its Deck List
+ * command, and the result opens the results dialog. A card-level issue in that result highlights its lines.
+ *
+ * The title has Rename (#291), which swaps it for a field. A copy's sheet has Set as cover (#291): the Deck's cover
+ * on My Decks, which stays automatic until one is picked.
+ *
+ * The page header holds Replace list… (#215), Export, Publish and Delete, and row 1 Buy missing after Gather N (#181,
+ * useDeckActions). A Replace's Undo runs from a toast outside the builder and announces the change; the builder reads
+ * again (deckListChanged).
+ */
+export function DeckBuilderPage({
+  deckId,
+  address,
+  onNavigate,
+  onCloseCard,
+  onAllDecks,
+  onReplaceList,
+  onWantList,
+}: Props) {
+  const phone = useMediaQuery(MOBILE_QUERY);
+  const idBase = useId();
+  const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const [notice, setNotice] = useState("");
+  const [readFailed, setReadFailed] = useState(false);
+  const [readNotice, setReadNotice] = useState("");
+  // The layout is the address's (`?layout=`); until one is picked, Stacked on a phone and Spread elsewhere.
+  const [defaultView] = useState<DeckView>(() =>
+    window.matchMedia(MOBILE_QUERY).matches ? "stacked" : "spread"
+  );
+  // The phone's tab: null until the first read picks it, then whatever the collector chooses.
+  const [chosenPane, setPane] = useState<Pane | null>(null);
+  const url = new URL(address, window.location.origin);
+  const view = layoutInAddress(url.search) ?? defaultView;
+  // Picking a layout rewrites the current entry, so Back from the Want List (or a reload) finds the same layout.
+  const chooseView = (next: DeckView) => {
+    const to = new URL(url);
+    to.searchParams.set(LAYOUT_PARAM, next);
+    const target = to.pathname + to.search;
+    if (target === url.pathname + url.search) return;
+    onNavigate(target, { replace: true, preserveScroll: true });
+  };
+  const editionId = url.searchParams.get("edition");
+  const copy = url.searchParams.get("copy");
+  const ordinal = copy === null ? null : Number(copy);
+  const cleanUrl = new URL(url);
+  cleanUrl.searchParams.delete("edition");
+  cleanUrl.searchParams.delete("copy");
+  const sheetClosedAddress = cleanUrl.pathname + cleanUrl.search;
+  const closeSheet = () => onCloseCard(sheetClosedAddress);
+  const pendingGather = useRef<string | null>(null);
+  // The Pick List dialog: open with the copy sheet's card (edition), or with none from Gather N.
+  const [gather, setGather] = useState<{ edition: string | null } | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const gatherOpener = useRef<HTMLElement | null>(null);
+  const [resultsOpen, setResultsOpen] = useState(false);
+  // The Target Format a change in flight asks for, and the last failed attempt, whose key a retry reuses.
+  const [changing, setChanging] = useState<TargetFormat | null>(null);
+  const failedChange = useRef<{
+    target: TargetFormat;
+    revision: number;
+    key: string;
+  } | null>(null);
+  // The Deck List revision a Target Format change produced: the cost isn't asked for again at it.
+  const formatOnlyRevision = useRef<number | null>(null);
+  const resultButton = useRef<HTMLButtonElement | null>(null);
+  const reads = useRef(0);
+  const readsInFlight = useRef(0);
+  const countKnown = useRef(false);
+  const pendingReplay = useRef(false);
+  // The newest Deck List revision shown, from a read or an edit's answer (#177): a read that left before an edit
+  // landed is behind it and is dropped (the edit queue reads again once it drains).
+  const shownRevision = useRef(0);
+  // After an edit takes a copy off from its control or its sheet: the Editions whose controls should take focus if
+  // the control that had it left the page (#177).
+  const refocus = useRef<string[] | null>(null);
+  const deckListRef = useRef<HTMLElement>(null);
+  const [sheetSince, setSheetSince] = useState(0);
+
+  async function read() {
+    await readDeck();
+  }
+
+  /** Reads the Deck and shows it, unless a newer read or a newer edit's answer came first; gives what it showed. */
+  async function readDeck(): Promise<DeckDetail | null> {
+    const ticket = ++reads.current;
+    readsInFlight.current++;
+    try {
+      const detail = await getDeck(deckId);
+      if (ticket !== reads.current) return null;
+      if (detail.deck_list.revision < shownRevision.current) {
+        if (!edits.busyNow() && !countKnown.current) {
+          setReadFailed(true);
+          setReadNotice(READ_NOTICE);
+        }
+        return null;
+      }
+      shownRevision.current = detail.deck_list.revision;
+      countKnown.current = true;
+      if (!edits.busyNow()) pendingReplay.current = false;
+      setLoad({ kind: "ready", detail, readinessToGet: detail.to_get });
+      setReadFailed(false);
+      setReadNotice("");
+      return detail;
+    } catch (cause) {
+      if (ticket !== reads.current) return null;
+      setReadFailed(true);
+      if (
+        cause instanceof DeckError &&
+        (cause.status === 404 || cause.status === 422)
+      )
+        setLoad({ kind: "missing" });
+      else {
+        setLoad((previous) =>
+          previous.kind === "ready" ? previous : { kind: "failed" }
+        );
+        setReadNotice(READ_NOTICE);
+      }
+      return null;
+    } finally {
+      readsInFlight.current--;
+    }
+  }
+
+  function invalidateCount() {
+    countKnown.current = false;
+    setLoad((previous) =>
+      previous.kind === "ready"
+        ? { ...previous, readinessToGet: undefined }
+        : previous
+    );
+  }
+
+  /** Server-side changes invalidate the count before requesting the current Deck. */
+  function refreshCount() {
+    void rereadFresh();
+  }
+
+  /** A re-read some command asked for because the server may have moved: never keeps the old count. */
+  function rereadFresh() {
+    invalidateCount();
+    return readDeck();
+  }
+
+  /** Coalesce deferred replays until the edit queue is no longer busy. */
+  function settleReads() {
+    if ((pendingReplay.current || !countKnown.current) && !edits.busyNow()) {
+      pendingReplay.current = false;
+      void read();
+    }
+  }
+
+  /** Supersede reads before a command; every command outcome settles the deferred replay. */
+  function beginCommand(): () => void {
+    const dropped = readsInFlight.current > 0;
+    pendingReplay.current ||= dropped;
+    reads.current++;
+    return () => {
+      pendingReplay.current ||= dropped;
+      settleReads();
+    };
+  }
+
+  /** An edit's answer (#177): its Deck List, Target Format and result show at once; the read that follows once the
+   * edits drain brings the ownership, checks and surplus up to date. */
+  function applyResult(result: DeckListCommandResult) {
+    countKnown.current = false;
+    shownRevision.current = Math.max(
+      shownRevision.current,
+      result.deck_list.revision
+    );
+    setLoad((previous) =>
+      previous.kind === "ready" &&
+      result.deck_list.revision >= previous.detail.deck_list.revision
+        ? {
+            ...previous,
+            kind: "ready",
+            // The command updates the list without acquisition counts; a failed read must not revive the old count.
+            readinessToGet: undefined,
+            detail: {
+              ...previous.detail,
+              deck_list: result.deck_list,
+              target_format: result.target_format,
+              format_checks:
+                result.format_checks ?? previous.detail.format_checks,
+              // A cover whose line left the Deck List is cleared with it, as the server does.
+              cover_edition_id: result.deck_list.lines.some(
+                (line) =>
+                  line.edition_id === (previous.detail.cover_edition_id ?? null)
+              )
+                ? (previous.detail.cover_edition_id ?? null)
+                : null,
+            },
+          }
+        : previous
+    );
+  }
+
+  /** Change the Target Format through its Deck List command (revision-checked, idempotent), one at a time. */
+  async function changeTarget(target: TargetFormat) {
+    // Not while Deck List edits are on their way: they move the revision this command is checked against.
+    if (load.kind !== "ready" || changing || edits.busy) return;
+    const current = load.detail;
+    if (target === current.target_format) return;
+    const revision = current.deck_list.revision;
+    const retry = failedChange.current;
+    const key =
+      retry && retry.target === target && retry.revision === revision
+        ? retry.key
+        : crypto.randomUUID();
+    failedChange.current = null;
+    setChanging(target);
+    setNotice("");
+    const settle = beginCommand();
+    try {
+      const result = await setTargetFormat(deckId, {
+        target_format: target,
+        revision,
+        idempotency_key: key,
+      });
+      formatOnlyRevision.current = result.deck_list.revision;
+      setLoad((previous) =>
+        previous.kind === "ready"
+          ? {
+              ...previous,
+              kind: "ready",
+              detail: {
+                ...previous.detail,
+                deck_list: result.deck_list,
+                target_format: result.target_format,
+                format_checks:
+                  result.format_checks ?? previous.detail.format_checks,
+              },
+            }
+          : previous
+      );
+      settle();
+    } catch (cause) {
+      if (cause instanceof DeckError && cause.status === 409) {
+        // Mark the count unknown and refresh the Deck before explaining the conflicting Target Format change.
+        const fresh = await rereadFresh();
+        setNotice(
+          fresh
+            ? "This Deck changed somewhere else, so its Target Format wasn't changed. It's up to date now: try again."
+            : "This Deck changed somewhere else, so its Target Format wasn't changed."
+        );
+      } else if (cause instanceof DeckError && cause.status === 404) {
+        setLoad({ kind: "missing" });
+      } else {
+        failedChange.current = { target, revision, key };
+        setNotice(
+          "The Target Format couldn't be changed. Check your connection and try again."
+        );
+        settle();
+      }
+    } finally {
+      setChanging(null);
+    }
+  }
+
+  // The shell starts each new entry at the top and restores a history entry's position (waiting out the read below),
+  // so the page doesn't scroll itself.
+  useLayoutEffect(() => {
+    void read();
+  }, []);
+  useDeckListChanged(deckId, refreshCount);
+  useEffect(() => {
+    if (!readFailed) return;
+    const retry = () => void read();
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [readFailed, deckId]);
+
+  const detail = load.kind === "ready" ? load.detail : null;
+  // A Deck that already lists cards opens on its Deck tab and an empty one on Library, picked once from the first read,
+  // so adding the first card from Library doesn't switch tabs and a tab the collector chose stays.
+  if (chosenPane === null && detail)
+    setPane(detail.deck_list.lines.length > 0 ? "deck" : "library");
+  const pane = chosenPane ?? "library";
+  const edits = useDeckListEdits({
+    deckId,
+    deckList: detail?.deck_list ?? null,
+    onResult: applyResult,
+    onSettled: () => {
+      // The hook emits this only for dirty commands, including a refused Undo after an external change.
+      invalidateCount();
+      settleReads();
+    },
+    reread: async () => (await rereadFresh())?.deck_list ?? null,
+    onMissing: () => setLoad({ kind: "missing" }),
+  });
+  const coverId = detail?.cover_edition_id ?? null;
+  const cover = useDeckCover({
+    deckId,
+    coverId,
+    beginCommand,
+    onCover: (id) =>
+      setLoad((previous) =>
+        previous.kind === "ready"
+          ? {
+              ...previous,
+              kind: "ready",
+              detail: { ...previous.detail, cover_edition_id: id },
+            }
+          : previous
+      ),
+    reread: rereadFresh,
+    onMissing: () => setLoad({ kind: "missing" }),
+  });
+  const rename = useDeckRename({
+    deckId,
+    deck: detail?.deck ?? null,
+    beginCommand,
+    onRenamed: (deck) =>
+      setLoad((previous) =>
+        previous.kind === "ready"
+          ? { ...previous, detail: { ...previous.detail, deck } }
+          : previous
+      ),
+    reread: rereadFresh,
+    onMissing: () => setLoad({ kind: "missing" }),
+  });
+  /** One Edition, `delta` copies on or off the Deck List, as one edit. */
+  const step = (editionId: string, name: string, delta: bigint) =>
+    edits.edit({
+      deltas: new Map([[editionId, delta]]),
+      names: new Map([[editionId, name]]),
+      message:
+        delta > 0n ? `Added ${delta} ${name}.` : `Removed ${-delta} ${name}.`,
+    });
+  /** Swap one copy of a line for another Edition of its Card Identity: one batch, so one Undo puts it back. */
+  const swap = (line: DeckLine, row: BrowseEdition) => {
+    const from = line.line.edition_id;
+    refocus.current = [row.edition_id, from];
+    closeSheet();
+    edits.edit({
+      deltas: new Map([
+        [from, -1n],
+        [row.edition_id, 1n],
+      ]),
+      names: new Map([
+        [from, line.line.name],
+        [row.edition_id, row.name],
+      ]),
+      message: `Swapped a copy of ${line.line.name} (${editionText(line)}) for ${row.name} (${row.set_name} · ${row.collector_number} · ${variantLabel(row.descriptor)}).`,
+    });
+  };
+  const drag = useDeckDrag({
+    enabled: !phone,
+    onDrop: (payload) =>
+      step(
+        payload.editionId,
+        payload.name,
+        payload.from === "library" ? 1n : -1n
+      ),
+  });
+  // A copy taken off from its control (Delete, or −1 in its sheet) can take that control with it: once the edits
+  // have landed, focus moves to the line's last control, or else to the toast's Undo.
+  useEffect(() => {
+    const wanted = refocus.current;
+    // busyNow, not busy: React can run the previous commit's effect late, after the keypress that set `wanted` has
+    // queued its edit; that render's own busy is stale and would use up `wanted` while the control is still there.
+    if (!wanted || edits.busyNow() || editionId) return;
+    refocus.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    for (const id of wanted) {
+      const controls = deckListRef.current?.querySelectorAll<HTMLElement>(
+        `[data-edition-id="${CSS.escape(id)}"]`
+      );
+      const last = controls?.[controls.length - 1];
+      if (last) {
+        last.focus();
+        return;
+      }
+    }
+    edits.focusUndo();
+  });
+  // A Target Format change moves the Deck List revision, not the cards, so it doesn't ask for the cost again.
+  const cardsRevision = useCardsRevision(
+    detail?.deck_list.revision ?? null,
+    formatOnlyRevision.current
+  );
+  const cost = useDeckCost(
+    deckId,
+    detail?.deck_list.revision ?? null,
+    detail?.owner_revision ?? null,
+    refreshCount,
+    detail?.settings_revision ?? null,
+    cardsRevision,
+    true
+  );
+  // Put away for the surplus group (#180): its dialog and Undo toast outlive the phone's Deck and Library tabs.
+  const putAway = usePutAway({
+    deckId,
+    deckName: detail?.deck.name ?? "",
+    surplus: detail?.surplus,
+    onChanged: refreshCount,
+  });
+  const lineOrder = useRef<Map<string, number> | null>(null);
+  const model = useMemo(
+    () =>
+      detail
+        ? deckListModel(
+            detail,
+            POKEMON_DECK_GROUPING,
+            lineOrder.current ?? undefined
+          )
+        : null,
+    [detail]
+  );
+  // Only committed, displayed lines acquire ranks; abandoned renders cannot change the order.
+  useEffect(() => {
+    if (model) lineOrder.current = extendOrder(lineOrder.current, model);
+  }, [model]);
+  const gathered = useGatherToast(detail?.deck.name ?? "", refreshCount);
+  const targetResult = detail
+    ? resultFor(detail.format_checks, detail.target_format)
+    : null;
+  const flagged = useMemo(() => flaggedLines(targetResult), [targetResult]);
+  const deckActions = useDeckActions({
+    deckId,
+    detail,
+    countReady:
+      !edits.busy && load.kind === "ready" && load.readinessToGet !== undefined,
+    result: changing ? null : targetResult,
+    target: changing ?? detail?.target_format ?? "standard",
+    read: refreshCount,
+    onAllDecks,
+    onReplaceList,
+  });
+  const open: OpenSheet = (line, ordinal, element) => {
+    opener.current = element;
+    cover.reset();
+    const next = new URL(sheetClosedAddress, window.location.origin);
+    next.searchParams.set("edition", line.line.edition_id);
+    if (ordinal !== null) next.searchParams.set("copy", String(ordinal));
+    onNavigate(next.pathname + next.search, {
+      overlay: true,
+      preserveScroll: true,
+    });
+  };
+  const selectedLine = model?.lines.find(
+    (line) => line.line.edition_id === editionId
+  );
+  const validCopy =
+    copy === null ||
+    (/^[1-9][0-9]*$/.test(copy) &&
+      Number.isSafeInteger(ordinal) &&
+      selectedLine !== undefined &&
+      BigInt(copy) <= selectedLine.quantity);
+  const sheetLine = editionId && validCopy ? (selectedLine ?? null) : null;
+  // Wait for the Deck read before rejecting a direct link. Later edits also invalidate removed copies. The sheet
+  // closes as its close button does: a sheet this page pushed goes back to the Deck's own entry, so the next Back
+  // leaves the Deck, and a direct link is replaced in place.
+  useEffect(() => {
+    if (
+      load.kind === "ready" &&
+      (editionId !== null || copy !== null) &&
+      !sheetLine
+    )
+      onCloseCard(sheetClosedAddress);
+  }, [load.kind, editionId, copy, sheetLine, sheetClosedAddress, onCloseCard]);
+  // A change that failed while the copy sheet was open was explained inside it. When the sheet closes, the page's
+  // banner takes focus, which brings it into view; a failure that arrives with the sheet already closed is scrolled to
+  // if it would sit off screen (focus stays with the collector).
+  const editBanner = useRef<HTMLDivElement>(null);
+  // Each new notice is announced through one surface only: the copy sheet's own line when the sheet is open as the
+  // notice arrives, else the banner. That is fixed for the notice's life, so opening or closing the sheet later never
+  // makes the banner announce it again.
+  const announcedBy = useRef<{ id: number; banner: boolean } | null>(null);
+  if (edits.notice && announcedBy.current?.id !== edits.notice.id)
+    announcedBy.current = { id: edits.notice.id, banner: sheetLine === null };
+  const sheetNotice = useRef<{
+    open: boolean;
+    opened: typeof edits.notice;
+    last: typeof edits.notice;
+  }>({ open: false, opened: null, last: null });
+  useEffect(() => {
+    const was = sheetNotice.current;
+    const notice = edits.notice;
+    const banner = editBanner.current;
+    if (sheetLine && !was.open) {
+      sheetNotice.current = { open: true, opened: notice, last: notice };
+      return;
+    }
+    sheetNotice.current = { ...was, open: sheetLine !== null, last: notice };
+    if (sheetLine || !banner || !notice) return;
+    if (was.open && notice !== was.opened) {
+      (banner.querySelector("button") ?? banner).focus();
+    } else if (!was.open && notice !== was.last) {
+      banner.scrollIntoView?.({ block: "nearest" });
+    }
+  });
+  // Let the history traversal finish closing the sheet before opening the Pick List.
+  useEffect(() => {
+    if (!sheetLine && pendingGather.current) {
+      const edition = pendingGather.current;
+      pendingGather.current = null;
+      setGather({ edition });
+    }
+  }, [sheetLine]);
+
+  const back = (
+    <a
+      href="/decks"
+      onClick={(event) => {
+        if (!isPlainClick(event)) return;
+        event.preventDefault();
+        onAllDecks();
+      }}
+      className="inline-flex h-control items-center gap-1 self-start rounded-control px-2 text-control font-medium text-text-muted no-underline hover:bg-surface-raised hover:text-text phone:h-control-phone"
+    >
+      <Icon icon={ChevronLeft} />
+      All Decks
+    </a>
+  );
+
+  if (!detail || !model)
+    return (
+      <main className="mx-auto box-border flex w-full min-w-0 max-w-7xl flex-col gap-4 px-7 py-6 phone:gap-2 phone:px-4 phone:py-2">
+        {back}
+        {load.kind === "missing" ? (
+          <>
+            <PageHeader title="Deck not found" />
+            <p className="m-0 text-body text-text-muted">
+              This Deck doesn't exist, or it was deleted.
+            </p>
+          </>
+        ) : load.kind === "failed" ? (
+          <>
+            <PageHeader title="Deck unavailable" />
+            <p role="status" className="m-0 text-body text-text-muted">
+              {readNotice}
+            </p>
+            <Button className="self-start" onClick={() => void read()}>
+              Retry
+            </Button>
+          </>
+        ) : (
+          <p
+            role="status"
+            data-page-loading=""
+            className="m-0 text-body text-text-muted"
+          >
+            Loading Deck…
+          </p>
+        )}
+      </main>
+    );
+
+  const deckTab = segmentId(idBase, "deck");
+  const toGather = model.lines.reduce(
+    (total, line) => total + line.elsewhere,
+    0n
+  );
+  const deckList = (
+    <section
+      ref={deckListRef}
+      aria-labelledby={phone ? deckTab : `${idBase}-deck-list`}
+      data-deck-drop="deck"
+      className={`flex min-w-0 flex-col gap-4 rounded-panel${dropLook(drag.dragging, "deck")}`}
+    >
+      <CompetitionNotice warnings={detail.competition} lines={model.lines} />
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-y border-border bg-surface px-3 py-2 phone:flex phone:flex-col phone:items-stretch phone:gap-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="m-0 shrink-0 tabular-nums">
+            <strong className="text-display font-semibold">
+              {model.total}
+            </strong>
+            <span className="text-body text-text-muted">/60</span>
+            <span className="sr-only"> cards</span>
+          </p>
+          <TargetFormatControl
+            value={changing ?? detail.target_format}
+            result={changing ? null : targetResult}
+            busy={changing !== null || edits.busy}
+            onChange={(target) => void changeTarget(target)}
+            onOpenResult={() => setResultsOpen(true)}
+            resultRef={resultButton}
+          />
+        </div>
+        <div
+          aria-hidden="true"
+          className="col-span-full row-start-3 h-1 overflow-hidden rounded-round bg-border"
+        >
+          <div
+            className="h-full bg-accent"
+            style={{
+              width: `${Math.min(100, (Number(model.total) / 60) * 100)}%`,
+            }}
+          />
+        </div>
+        <div className="col-start-1 row-start-2 flex min-w-0 flex-col gap-1">
+          <DeckCostLine settled={cost} />
+          <CheaperVersionsOffer
+            cheaper={
+              cost?.kind === "cost" ? cost.cost.cheaper_versions : undefined
+            }
+            busy={edits.busy}
+            onApply={(lines) =>
+              edits.edit({
+                deltas: switchDeltas(lines),
+                names: new Map(
+                  lines.flatMap((line) => [
+                    [line.named.edition_id, line.named.name],
+                    [line.cheaper.edition_id, line.cheaper.name],
+                  ])
+                ),
+                message: switchedMessage(lines),
+              })
+            }
+          />
+          <DeckReadinessSummary
+            lines={model.lines}
+            toGet={load.kind === "ready" ? load.readinessToGet : undefined}
+          />
+        </div>
+        <div className="col-start-2 row-span-2 row-start-1 flex flex-wrap items-center gap-2 phone:[&>button]:flex-1 phone:[&>button]:px-2">
+          <Button
+            disabled={toGather === 0n}
+            onClick={(event) => {
+              gatherOpener.current = event.currentTarget;
+              setGather({ edition: null });
+            }}
+          >
+            Gather {toGather.toString()}
+          </Button>
+          {deckActions.buyMissing}
+          <Button onClick={onWantList}>Want List</Button>
+        </div>
+      </div>
+      <DeckWantListPanel
+        deckId={deckId}
+        pins={`${detail.deck_list.revision}:${detail.owner_revision}:${detail.settings_revision}`}
+        missing={model.lines.some((line) => line.here < line.quantity)}
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2
+          id={`${idBase}-deck-list`}
+          className="m-0 text-heading font-semibold"
+        >
+          Deck List
+        </h2>
+        <Segmented
+          mode="choice"
+          label="Deck List view"
+          options={VIEWS}
+          value={view}
+          onChange={chooseView}
+        />
+      </div>
+      <DeckListBody
+        view={view}
+        groups={model.groups}
+        onOpen={(line, ordinal, element) => {
+          setSheetSince(edits.feedback?.id ?? 0);
+          open(line, ordinal, element);
+        }}
+        flagged={flagged}
+        editing={{
+          onRemove: (line) => {
+            refocus.current = [line.line.edition_id];
+            step(line.line.edition_id, line.line.name, -1n);
+          },
+          onStep: (line, delta) => {
+            if (delta < 0n) refocus.current = [line.line.edition_id];
+            step(line.line.edition_id, line.line.name, delta);
+          },
+          onDragStart: (line, event) =>
+            drag.start(
+              {
+                from: "deck",
+                editionId: line.line.edition_id,
+                name: line.line.name,
+              },
+              event
+            ),
+        }}
+      />
+      {view !== "list" && model.groups.length > 0 && (
+        <p className="m-0 border-t border-border pt-2 text-caption text-text-subtle">
+          Solid: in this Deck · Dashed ↻: owned elsewhere · Faded $: not owned
+        </p>
+      )}
+      <SurplusGroup
+        rows={detail.surplus}
+        view={view}
+        onPutAway={putAway.open}
+      />
+      {putAway.dialog}
+    </section>
+  );
+  // The library's format chip starts on the Deck's Target Format (#178).
+  const library = (
+    <DeckLibrary
+      deckId={deckId}
+      headingId={`${idBase}-library`}
+      targetFormat={detail.target_format}
+      ownScroll={!phone}
+      quantityOf={edits.quantityOf}
+      onChange={(row, delta) => step(row.edition_id, row.name, delta)}
+      feedback={edits.feedback}
+      onDragStart={drag.start}
+      dropClass={dropLook(drag.dragging, "library")}
+    />
+  );
+
+  return (
+    <main className="mx-auto box-border flex w-full min-w-0 max-w-7xl flex-col gap-4 px-7 py-6 phone:gap-2 phone:px-4 phone:py-2">
+      {back}
+      <div className="[&>div]:mb-0 phone:[&>div]:gap-2">
+        <PageHeader
+          title={detail.deck.name}
+          actions={deckActions.actions}
+          titleAction={rename.action}
+          titleEditor={rename.editor}
+        />
+      </div>
+      {rename.status}
+      {notice && (
+        <p role="status" className="m-0 text-body text-warning">
+          {notice}
+        </p>
+      )}
+      {readFailed && load.kind === "ready" && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-3 text-body text-warning"
+        >
+          <p className="m-0">{readNotice}</p>
+          <Button onClick={() => void read()}>Retry</Button>
+        </div>
+      )}
+      {edits.notice && (
+        <div
+          ref={editBanner}
+          tabIndex={-1}
+          data-edit-banner
+          role={announcedBy.current?.banner ? "alert" : undefined}
+          className="flex flex-wrap items-center gap-3 text-body text-warning"
+        >
+          <p className="m-0">{edits.notice.text}</p>
+          {edits.notice.retry && (
+            <Button onClick={edits.notice.retry}>Try again</Button>
+          )}
+        </div>
+      )}
+      {/* Keep both panes in the same tree: resizing must preserve panel state and in-flight commands. */}
+      <div className="hidden phone:block">
+        <Segmented
+          label="Deck builder"
+          idBase={idBase}
+          panelId={`${idBase}-panel`}
+          value={pane}
+          onChange={setPane}
+          options={[
+            { value: "library", label: "Library" },
+            { value: "deck", label: "Deck", count: `${model.total}/60` },
+          ]}
+        />
+      </div>
+      <div
+        role={phone ? "tabpanel" : undefined}
+        id={`${idBase}-panel`}
+        aria-labelledby={phone ? segmentId(idBase, pane) : undefined}
+        className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] items-start gap-6 compact:grid-cols-[minmax(0,1fr)_16rem] phone:block"
+      >
+        {/* Contents keeps the desktop grid items (including the sticky Library) in their original layout. */}
+        <div
+          className={`contents ${pane === "deck" ? "phone:block" : "phone:hidden"}`}
+        >
+          {deckList}
+        </div>
+        <div
+          className={`contents ${pane === "library" ? "phone:block" : "phone:hidden"}`}
+        >
+          {library}
+        </div>
+      </div>
+      {deckActions.dialogs}
+      <CopySheet
+        line={sheetLine}
+        ordinal={ordinal}
+        onClose={closeSheet}
+        returnFocus={opener}
+        editing={
+          sheetLine
+            ? {
+                deckId,
+                quantity: edits.quantityOf(sheetLine.line.edition_id),
+                unconfirmed: edits.uncertainOf(sheetLine.line.edition_id),
+                onChange: (delta) => {
+                  if (delta < 0n) refocus.current = [sheetLine.line.edition_id];
+                  step(sheetLine.line.edition_id, sheetLine.line.name, delta);
+                },
+                onSwap: (row) => swap(sheetLine, row),
+                cheapestEditionId:
+                  cost?.kind === "cost"
+                    ? (cost.cost.cheapest_versions.find(
+                        (version) =>
+                          version.edition_id === sheetLine.line.edition_id
+                      )?.cheapest_edition_id ?? null)
+                    : null,
+                feedback: edits.feedback,
+                notice: edits.notice,
+                since: sheetSince,
+              }
+            : undefined
+        }
+        cover={
+          sheetLine
+            ? {
+                isCover: sheetLine.line.edition_id === coverId,
+                busy: cover.busy,
+                message: cover.messageFor(sheetLine.line.edition_id),
+                onToggle: () => void cover.toggle(sheetLine.line.edition_id),
+              }
+            : undefined
+        }
+        onGather={(edition) => {
+          // The sheet closes and the Pick List opens on its card; closing that returns focus to the copy.
+          gatherOpener.current = opener.current;
+          pendingGather.current = edition;
+          closeSheet();
+        }}
+      />
+      <GatherDialog
+        open={gather !== null}
+        deckId={deckId}
+        lines={model.lines}
+        focusEdition={gather?.edition ?? null}
+        returnFocus={gatherOpener}
+        onClose={() => setGather(null)}
+        onConfirmed={(result) => {
+          setGather(null);
+          refreshCount();
+          void gathered(result);
+        }}
+        onChanged={refreshCount}
+      />
+      {targetResult && (
+        <FormatResultsDialog
+          open={resultsOpen}
+          onClose={() => setResultsOpen(false)}
+          returnFocus={resultButton}
+          deckId={deckId}
+          targetFormat={detail.target_format}
+          today={targetResult}
+          disclaimer={detail.format_checks.disclaimer}
+          lines={model.lines}
+        />
+      )}
+      <DeckDragBadge dragging={drag.dragging} />
+    </main>
+  );
+}

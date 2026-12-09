@@ -1,7 +1,7 @@
 """Generate the Want List cost and Buy on TCGplayer client module from the API OpenAPI schema (decklist import #210)."""
 import client_generator as gen
 
-TARGET = "web/src/want_list_cost_generated.ts"
+TARGET = "web/src/games/pokemon/want_list_cost_generated.ts"
 NAMES = ("WantListLineCost", "WantListSectionCost", "WantListRowCost", "WantListCost", "WantListMassEntryView")
 
 BODY = """

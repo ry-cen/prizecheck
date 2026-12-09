@@ -15,7 +15,7 @@ import {
   sendLendOffer,
   moveBorrowed,
 } from "../social_generated";
-import { getDecks } from "../decks_generated";
+import { getDecks } from "../games/pokemon/decks_generated";
 import { ToastProvider } from "../ui/Toast";
 import { useRoute } from "../shell/useRoute";
 import { indexLocations } from "../workspace/locationTree";
@@ -27,8 +27,8 @@ vi.mock("../social_generated", async (original) => ({
   sendLendOffer: vi.fn(),
   moveBorrowed: vi.fn(),
 }));
-vi.mock("../decks_generated", async (original) => ({
-  ...(await original<typeof import("../decks_generated")>()),
+vi.mock("../games/pokemon/decks_generated", async (original) => ({
+  ...(await original<typeof import("../games/pokemon/decks_generated")>()),
   getDecks: vi.fn(),
 }));
 vi.mock("../workspace/media", () => ({

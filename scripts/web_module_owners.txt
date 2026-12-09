@@ -32,11 +32,6 @@ web/src/collection_generated.ts
 web/src/collectionImport/CollectionImportPage.tsx
 web/src/collectionImport/ExportHelp.tsx
 web/src/collectionImport/route.ts
-web/src/DeckCost.tsx
-web/src/decks/
-web/src/decks_generated.ts
-web/src/EditionPrice.tsx
-web/src/format_checks_generated.ts
 web/src/generated.ts
 web/src/inbox/
 web/src/loans/
@@ -45,8 +40,6 @@ web/src/metadata_generated.ts
 web/src/MetadataReport.tsx
 web/src/metadataReportLink.ts
 web/src/MissingCardReports.tsx
-web/src/prices_generated.ts
-web/src/publications_generated.ts
 web/src/reports/
 web/src/shell/AppNavigation.test.ts
 web/src/shell/CatalogNavigation.test.ts
@@ -57,8 +50,6 @@ web/src/shell/openScanner.ts
 web/src/shell/PublishedDeckPanel.test.ts
 web/src/sorting/
 web/src/threads/
-web/src/want_list_cost_generated.ts
-web/src/want_list_generated.ts
 web/src/workspace/AddCardsGallery.tsx
 web/src/workspace/CorrectionsNotice.tsx
 web/src/workspace/CreateLocationDialog.tsx

@@ -11,7 +11,7 @@ export default defineConfig({
       "web/src/games/riftbound/**/*.test.ts",
       "web/src/catalog/**/*.test.ts",
       "web/src/commands/**/*.test.ts",
-      "web/src/decks/**/*.test.ts",
+      "web/src/games/pokemon/decks/**/*.test.ts",
       "web/src/loans/**/*.test.ts",
       "web/src/games/pokemon/owner/**/*.test.ts",
       "web/src/reports/**/*.test.ts",

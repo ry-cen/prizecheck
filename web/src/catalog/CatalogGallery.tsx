@@ -26,7 +26,7 @@ import type {
   BrowseKind,
   CatalogSet,
 } from "../catalog_browse_generated";
-import { EditionPrice } from "../EditionPrice";
+import { EditionPrice } from "../games/pokemon/EditionPrice";
 import { useToast, useShownToastId } from "../ui/Toast";
 import { Button } from "../ui/Button";
 import { EditionTile } from "../ui/EditionTile";

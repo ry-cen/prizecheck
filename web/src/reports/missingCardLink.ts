@@ -1,4 +1,4 @@
-import type { MissingCardPrefill } from "../decks_generated";
+import type { MissingCardPrefill } from "../games/pokemon/decks_generated";
 
 /** The Card reports link, /reports?report=printing&name=…&number=…&set_id=…&set_name=…&note=…, opens Card reports
  * on Report a card with the form filled in. Decklist Import's Not found lines link here (#213), with the values

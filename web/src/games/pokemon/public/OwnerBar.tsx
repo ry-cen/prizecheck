@@ -1,15 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { RevokeControl } from "../../../decks/RevokeControl";
-import { visibilityText } from "../../../decks/publication";
-import { formatLabel } from "../../../decks/targetFormat";
-import type { PublishedFormatCheck } from "../../../format_checks_generated";
+import { RevokeControl } from "../decks/RevokeControl";
+import { visibilityText } from "../decks/publication";
+import { formatLabel } from "../decks/targetFormat";
+import type { PublishedFormatCheck } from "../format_checks_generated";
 import {
   getOwnedPublications,
   PublicationError,
   revokePublication,
   setPublishedDeckVisibility,
   type OwnedPublication,
-} from "../../../publications_generated";
+} from "../publications_generated";
 import { Button } from "../../../ui/Button";
 import { SECONDARY } from "../../../public/controls";
 import { followLink } from "../../../public/publicRoutes";

@@ -10,7 +10,7 @@ import React, {
 } from "react";
 import { HoverArt } from "./HoverArt";
 import { MOBILE_QUERY } from "./media";
-import { EditionPrice } from "../EditionPrice";
+import { EditionPrice } from "../games/pokemon/EditionPrice";
 import { Button } from "../ui/Button";
 import { CopyTile } from "../ui/CopyTile";
 import { variantLabel } from "../ui/variantLabel";

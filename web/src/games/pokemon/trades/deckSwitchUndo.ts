@@ -1,5 +1,5 @@
-import { announceDeckListChanged } from "../../../decks/deckListChanged";
-import { changeDeckList, DeckError } from "../../../decks_generated";
+import { announceDeckListChanged } from "../decks/deckListChanged";
+import { changeDeckList, DeckError } from "../decks_generated";
 import type { DeckSwitchOffer, SwitchedDeck } from "../trades_generated";
 import type { useToast } from "../../../ui/Toast";
 import { switchUndoLabel, switchUndoneText } from "./tradeText";

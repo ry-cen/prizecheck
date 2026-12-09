@@ -8,7 +8,7 @@ vi.mock("../ui/Dialog", () => ({
   Dialog: ({ children }: { children: React.ReactNode }) =>
     React.createElement("div", null, children),
 }));
-vi.mock("../EditionPrice", () => ({ EditionPrice: () => null }));
+vi.mock("../games/pokemon/EditionPrice", () => ({ EditionPrice: () => null }));
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;

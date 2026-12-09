@@ -3,10 +3,7 @@ import { PageHeader } from "../../../../shell/PageHeader";
 import { Button } from "../../../../ui/Button";
 import { Select } from "../../../../ui/Select";
 import { TextArea, TextField } from "../../../../ui/TextField";
-import {
-  TARGET_FORMATS,
-  type TargetFormat,
-} from "../../../../decks/targetFormat";
+import { TARGET_FORMATS, type TargetFormat } from "../targetFormat";
 import { plural } from "./importModel";
 import type { ImportReviewState } from "./useImportReview";
 

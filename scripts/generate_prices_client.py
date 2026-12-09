@@ -1,7 +1,7 @@
 """Generate the Price client module from the API OpenAPI schema."""
 import client_generator as gen
 
-TARGET = "web/src/prices_generated.ts"
+TARGET = "web/src/games/pokemon/prices_generated.ts"
 NAMES = ("PriceRow", "PricesResponse", "DeckCostFigures", "CheaperEdition", "CheaperLine", "CheaperSaving", "CheaperVersions",
          "CheapestVersion", "DeckCost", "PublishedEditionPrice", "PublishedDeckCost")
 # The route always serializes every field, so every field is present even where the model has a default.

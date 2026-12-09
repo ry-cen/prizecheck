@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { CostSection } from "../DeckCost";
-import { DeckCostLine } from "../decks/DeckCostLine";
-import { useDeckCost } from "../decks/useDeckCost";
-import { getDeck, type DeckDetail } from "../decks_generated";
+import { CostSection } from "../games/pokemon/DeckCost";
+import { DeckCostLine } from "../games/pokemon/decks/DeckCostLine";
+import { useDeckCost } from "../games/pokemon/decks/useDeckCost";
+import { getDeck, type DeckDetail } from "../games/pokemon/decks_generated";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 

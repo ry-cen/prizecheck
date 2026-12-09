@@ -6,10 +6,10 @@ import {
   importDeck,
   type ImportDeckResult,
   type ImportReplace,
-} from "../../../../decks_generated";
+} from "../../decks_generated";
 import { attemptFor, type Attempt } from "../../../../commands/attempt";
 import { useToast } from "../../../../ui/Toast";
-import { formatLabel, type TargetFormat } from "../../../../decks/targetFormat";
+import { formatLabel, type TargetFormat } from "../targetFormat";
 import {
   fixesFor,
   fixRefused,

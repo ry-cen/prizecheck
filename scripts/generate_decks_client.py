@@ -1,7 +1,7 @@
 """Generate Deck request and response types from the API OpenAPI schema."""
 import client_generator as gen
 
-TARGET = "web/src/decks_generated.ts"
+TARGET = "web/src/games/pokemon/decks_generated.ts"
 NAMES = ("TreeNode", "LocationCommandResult", "CreateDeck", "EditDeck", "DeckIndexCover", "DeckIndexEntry", "DeckIndex", "IdentityCheck", "DeckChecks", "LoanLabel", "DeckLoanLine", "DeckDetail", "DeckEditionQuantity", "DeckContents",
          "DeckListLine", "DeckList", "AddDeckListLine", "ChangeDeckListLine", "RemoveDeckListLine", "SetTargetFormat",
          "DeckListCommandResult", "SetDeckCover", "DeckCoverResult",

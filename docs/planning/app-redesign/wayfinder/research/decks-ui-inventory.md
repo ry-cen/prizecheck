@@ -7,7 +7,7 @@
 **Sources:**
 - the [Deck Lists and format validation spec](../../../deck-format-validation/spec.md), cited as "story N" below;
 - the routes in `api/app/decks.py`, `deck_*.py`, `publications.py` and `published_*.py`;
-- the clients in `web/src/decks_generated.ts`, `format_checks_generated.ts`, `publications_generated.ts`, `mass_entry_generated.ts` and `prices_generated.ts`;
+- the clients in `web/src/games/pokemon/decks_generated.ts`, `format_checks_generated.ts`, `publications_generated.ts`, `mass_entry_generated.ts` and `prices_generated.ts`;
 - today's `web/src/Decks.tsx` and `web/src/workspace/DeckHeading.tsx`.
 
 The owner wants all of the Deck List spec presented. This is the checklist for [Prototype the Deck experience](https://github.com/ry-cen/prizecheck/issues/125) and the spec.

@@ -1,30 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, CopyPlus, Link2, ShoppingCart } from "lucide-react";
 import { publishedDate } from "../discover/discoverText";
-import type { DeckView } from "../../../decks/deckListModel";
+import type { DeckView } from "../decks/deckListModel";
 import { copyPath } from "../decks/import/copyModel";
-import { FormatResultsDialog } from "../../../decks/FormatResultsDialog";
+import { FormatResultsDialog } from "../decks/FormatResultsDialog";
 import {
   flaggedLines,
   formatLabel,
   issueCount,
   statusOf,
-} from "../../../decks/targetFormat";
+} from "../decks/targetFormat";
 import {
   FormatCheckError,
   getPublishedFormatChecks,
   type PublishedFormatCheck,
-} from "../../../format_checks_generated";
+} from "../format_checks_generated";
 import {
   getPublishedDeckCost,
   PriceError,
   type PublishedDeckCost,
-} from "../../../prices_generated";
+} from "../prices_generated";
 import {
   getPublicDeckPage,
   PublicationError,
   type PublicSnapshot,
-} from "../../../publications_generated";
+} from "../publications_generated";
 import { PageHeader } from "../../../shell/PageHeader";
 import { Button } from "../../../ui/Button";
 import { Segmented } from "../../../ui/Segmented";

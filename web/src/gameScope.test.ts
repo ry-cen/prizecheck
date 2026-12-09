@@ -4,7 +4,7 @@ import {
   announceDeckListChanged,
   deckListChangedEvent,
   useDeckListChanged,
-} from "./decks/deckListChanged";
+} from "./games/pokemon/decks/deckListChanged";
 import {
   AddQueueAccount,
   forgetAddQueues,

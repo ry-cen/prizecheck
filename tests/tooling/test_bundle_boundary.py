@@ -231,8 +231,8 @@ export const C = lazyPage(missing, (m) => m.C);
         public, private, extra, problems = boundary.page_sets(ROOT / 'web')
         self.assertEqual(problems, [])
         self.assertEqual(public, ['src/games/pokemon/discover/DiscoverPage.tsx', PUBLISHED, 'src/public/InvitePage.tsx'])
-        self.assertTrue({WORKSPACE, 'src/collectionImport/CollectionImportPage.tsx', 'src/decks/DecksPage.tsx',
-                         'src/decks/DeckBuilderPage.tsx', 'src/games/pokemon/decks/import/ImportPage.tsx',
+        self.assertTrue({WORKSPACE, 'src/collectionImport/CollectionImportPage.tsx', 'src/games/pokemon/decks/DecksPage.tsx',
+                         'src/games/pokemon/decks/DeckBuilderPage.tsx', 'src/games/pokemon/decks/import/ImportPage.tsx',
                          'src/games/pokemon/decks/import/ReplaceListPage.tsx', 'src/catalog/CatalogPage.tsx',
                          'src/loans/LoansPage.tsx',
                          'src/games/pokemon/trades/TradesPage.tsx', 'src/reports/MissingCardsPage.tsx',

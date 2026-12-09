@@ -21,7 +21,7 @@ web/src/shell/Shell.tsx -> web/src/games/pokemon/scanner/ui/landing.ts
 web/src/shell/Shell.tsx -> web/src/shell/HeaderActions.tsx
 web/src/shell/Shell.tsx -> web/src/shell/lazyPages.ts
 web/src/shell/Shell.tsx -> web/src/threads/threadPresentation.ts
-web/src/shell/routes.ts -> web/src/decks/wantListModel.ts
+web/src/shell/routes.ts -> web/src/games/pokemon/decks/wantListModel.ts
 web/src/shell/routes.ts -> web/src/games/pokemon/owner/sections.ts
 
 # The friends list and friend paths, which read Pokémon's Inbox, loans-ending words and owned-card text; split in S4.

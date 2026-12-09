@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { editionText } from "../../../decks/wantListModel";
+import { editionText } from "../decks/wantListModel";
 import {
   getTradeMatches,
   getTradeMatch,
@@ -10,7 +10,7 @@ import { Button } from "../../../ui/Button";
 import { useOpenProposal } from "../trades/openProposal";
 import { tradeCardName } from "../trades/tradeText";
 import { Pill } from "../../../ui/Pill";
-import type { CombinedRow } from "../../../want_list_generated";
+import type { CombinedRow } from "../want_list_generated";
 import { CopyArt } from "../../../ui/CopyTile";
 import {
   chipText,

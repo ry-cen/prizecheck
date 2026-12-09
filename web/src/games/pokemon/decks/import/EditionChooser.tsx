@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { ReviewLine } from "../../../../decks_generated";
+import type { ReviewLine } from "../../decks_generated";
 import { editionText } from "./importModel";
 import { CHOICE_ROW as ROW } from "../../../../ui/control";
 

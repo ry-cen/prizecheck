@@ -16,7 +16,7 @@ vi.mock("../ui/CardPopup", () => ({
 }));
 vi.mock("./cardActions", () => ({ addToCollection: vi.fn() }));
 vi.mock("../inventoryUndo", () => ({ applyUndo: vi.fn(), listUndo: vi.fn() }));
-vi.mock("../EditionPrice", () => ({ EditionPrice: () => null }));
+vi.mock("../games/pokemon/EditionPrice", () => ({ EditionPrice: () => null }));
 vi.mock("./useCardDetails", () => ({
   useCardDetails: (printing: string | null) => ({
     reload,

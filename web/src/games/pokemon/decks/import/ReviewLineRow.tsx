@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import type { ReviewLine } from "../../../../decks_generated";
+import type { ReviewLine } from "../../decks_generated";
 import { Button } from "../../../../ui/Button";
 import { Pill } from "../../../../ui/Pill";
 import { EditionChooser } from "./EditionChooser";

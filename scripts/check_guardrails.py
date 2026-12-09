@@ -341,7 +341,7 @@ SCROLL_AREA_MODULE = 'web/src/ui/ScrollArea.tsx'
 # Files that may name the class, each with why. A native <pre> or <textarea> that styles itself from a parent's
 # class list can scroll by itself, with OverlayScrollbarFor drawing its bar.
 SCROLL_CLASS_ALLOWED = {
-    'web/src/decks/ExportDialog.tsx': 'the export <pre> and <textarea> scroll themselves; ExportOutput gives them an OverlayScrollbarFor',
+    'web/src/games/pokemon/decks/ExportDialog.tsx': 'the export <pre> and <textarea> scroll themselves; ExportOutput gives them an OverlayScrollbarFor',
 }
 
 

@@ -4,7 +4,7 @@ import {
   reviewImport,
   type ImportFix,
   type ImportReview,
-} from "../../../../decks_generated";
+} from "../../decks_generated";
 import {
   characters,
   MAX_PASTE_CHARACTERS,
