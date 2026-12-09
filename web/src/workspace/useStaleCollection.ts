@@ -375,5 +375,5 @@ export function useStaleCollection({
     focusWorkspaceHeading();
   }, []);
 
-  return { stale, note, reload, dismissNote };
+  return { stale, note, reload, dismissNote, latest };
 }

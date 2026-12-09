@@ -40,6 +40,8 @@ type Props = {
     path: string;
   }) => void;
   onOpenDeck: (deckId: string) => void;
+  /** Sort this Location (#808): closes the settings and opens the sort. */
+  onSort: (id: string) => void;
 };
 
 type Step =
@@ -53,6 +55,7 @@ const HIDE_NOTE = "Friends can't see this Location or anything in it.";
 const TRADE_NOTE = "Offer the cards here, apart from Decks, in trades.";
 const DELETE_NOTE = "Remove this empty Location.";
 const OPEN_DECK_NOTE = "See and edit this Deck's cards.";
+const SORT_NOTE = "Move its cards to several Locations in one step.";
 const REASON = "m-0 text-meta text-text-muted";
 
 /** One Location's own settings (#292): Rename, Move, Hide from Friends, For trade and Delete, or for a Deck
@@ -67,6 +70,7 @@ export function LocationSettings({
   onChanged,
   onDeleted,
   onOpenDeck,
+  onSort,
 }: Props) {
   const beyond = useVisibleBeyondFriends();
   const model = useMemo(() => buildManageModel(nodes), [nodes]);
@@ -200,6 +204,22 @@ export function LocationSettings({
           )}
         </div>
         <div className="flex flex-col">
+          {node.kind === "storage_leaf" && node.copy_count !== "0" && (
+            <SettingRow
+              name="Sort"
+              note={SORT_NOTE}
+              noteId={`${reasonId}-sort`}
+            >
+              <Button
+                aria-haspopup="dialog"
+                aria-describedby={`${reasonId}-sort`}
+                disabled={busy}
+                onClick={() => onSort(node.id)}
+              >
+                Sort this Location
+              </Button>
+            </SettingRow>
+          )}
           <SettingRow
             name="Rename"
             note="Change this Location's name."

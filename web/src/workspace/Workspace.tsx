@@ -73,6 +73,7 @@ import {
 import { isCollectionIdle } from "./collectionIdle";
 import { StaleBanner } from "./StaleBanner";
 import { StarterLocationsDialog } from "./StarterLocationsDialog";
+import { SortLocationDialog, type Sorted } from "./SortLocationDialog";
 import { starterNotice } from "./starterLocations";
 import { DragBadge, useTileDrag } from "./tileDrag";
 import { useUndoNotice } from "../inventoryUndoLifecycle";
@@ -191,6 +192,9 @@ export function Workspace({
   const [manageOpen, setManageOpen] = useState(false);
   // Starter Locations (#807), from the empty Collection or below the Location tree.
   const [starterOpen, setStarterOpen] = useState(false);
+  // Sort Unsorted, or Sort this Location (#808): the Location being sorted, and where focus returns.
+  const [sortFrom, setSortFrom] = useState<string | null>(null);
+  const sortOpener = useRef<HTMLElement | null>(null);
   // A Location's settings (#292), opened from its gear in the sidebar or the drawer. On a phone it stacks over the
   // open drawer, so closing it can give focus back to the gear inside the drawer.
   const [settingsFor, setSettingsFor] = useState<{
@@ -257,6 +261,9 @@ export function Workspace({
   }, [loadTree]);
 
   const index = useMemo(() => indexLocations(nodes), [nodes]);
+  // The Location being sorted, while it is still a Storage Leaf.
+  const sortNode = sortFrom ? index.byId.get(sortFrom) : undefined;
+  const sortSource = sortNode?.kind === "storage_leaf" ? sortNode : undefined;
   const chosen = view === "all" ? undefined : index.byId.get(view);
   // Only a Storage Leaf or Deck opens. A Location that disappeared from the tree, or became a folder (Add child,
   // a nesting move, another tab), falls back to All owned; the gallery can't list a folder.
@@ -378,6 +385,7 @@ export function Workspace({
     setCreateFor(undefined);
     setManageOpen(false);
     setStarterOpen(false);
+    setSortFrom(null);
     setSettingsFor(null);
     setAdding(null);
     setLentOpen(false);
@@ -502,6 +510,7 @@ export function Workspace({
       createFor !== undefined ||
       manageOpen ||
       starterOpen ||
+      sortFrom !== null ||
       settingsFor !== null ||
       adding !== null ||
       lentOpen ||
@@ -653,6 +662,30 @@ export function Workspace({
     await loadTree();
     setStarterOpen(false);
     setLocationNotice(starterNotice(result.locations));
+  }
+  function openSort(id: string, opener: HTMLElement | null) {
+    sortOpener.current = opener;
+    setSettingsFor(null);
+    setDrawerOpen(false);
+    setSortFrom(id);
+  }
+  async function sorted({ result, deckNeed }: Sorted) {
+    const from = sortFrom ? index.byId.get(sortFrom)?.name : undefined;
+    setSortFrom(null);
+    const message = `Sorted ${plural(Number(result.copy_count), "card", "cards")}${from ? ` from ${from}` : ""}.`;
+    await actions.changed(
+      deckNeed > 0
+        ? `${message} ${plural(deckNeed, "card is", "cards are")} for your Decks.`
+        : message,
+      result.undo_id ?? undefined,
+      {
+        focus: true,
+        link:
+          deckNeed > 0
+            ? { label: "Open Decks", onAction: () => onNavigate("/decks") }
+            : undefined,
+      }
+    );
   }
   // Select the new Location with its ancestor path expanded. The parent was a leaf or a folder
   // before, so its own ancestors are already in the index; the reload adds the new node.
@@ -1006,6 +1039,20 @@ export function Workspace({
               </Button>
               <Button onClick={openScanner}>Scan cards</Button>
               <Button onClick={onImport}>Import…</Button>
+              {current &&
+                current.parent_id === null &&
+                current.name === "Unsorted" &&
+                current.kind === "storage_leaf" &&
+                current.copy_count !== "0" && (
+                  <Button
+                    aria-haspopup="dialog"
+                    onClick={(event) =>
+                      openSort(current.id, event.currentTarget)
+                    }
+                  >
+                    Sort Unsorted
+                  </Button>
+                )}
               {/* Mobile Select mode's toggle, on a phone only. */}
               <span className="hidden phone:flex">
                 <Button
@@ -1196,6 +1243,7 @@ export function Workspace({
             await loadTree();
           }}
           onDeleted={settingsDeleted}
+          onSort={(id) => openSort(id, settingsOpener.current)}
           onOpenDeck={(deckId) => {
             setSettingsFor(null);
             setDrawerOpen(false);
@@ -1244,6 +1292,22 @@ export function Workspace({
           initialParentId={createFor}
           onCreated={created}
           onCancel={() => setCreateFor(undefined)}
+          onTreeChanged={loadTree}
+        />
+      )}
+      {active && sortSource && (
+        <SortLocationDialog
+          userId={userId}
+          source={sortSource}
+          index={index}
+          latestRevision={Math.max(
+            staleness.latest ?? 0,
+            ownerRevision ?? 0,
+            gallery.ownerRevision ?? 0
+          )}
+          returnFocus={sortOpener}
+          onSorted={sorted}
+          onCancel={() => setSortFrom(null)}
           onTreeChanged={loadTree}
         />
       )}
