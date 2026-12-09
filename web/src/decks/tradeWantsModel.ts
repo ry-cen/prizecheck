@@ -1,4 +1,7 @@
-import type { SetWillAccept, TradeWants } from "../trades_generated";
+import type {
+  SetWillAccept,
+  TradeWants,
+} from "../games/pokemon/trades_generated";
 import { editionText } from "./wantListModel";
 
 /** A Will accept choice (Trading #275): this exact card, any finish of its Card Printing, or any card with the same

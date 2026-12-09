@@ -1,0 +1,5 @@
+# #801 wave W5: pure move of Trades and its two generated clients (trades, trade send) under games/pokemon/.
+# trades/ keeps its folder name as games/pokemon/trades/; the generated clients go directly under games/pokemon/.
+web/src/trades -> web/src/games/pokemon/trades
+web/src/trades_generated.ts -> web/src/games/pokemon/trades_generated.ts
+web/src/trade_send_generated.ts -> web/src/games/pokemon/trade_send_generated.ts

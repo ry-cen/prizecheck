@@ -5,12 +5,12 @@ import {
   prefilledMessagePath,
   readPrefill,
   withoutPrefill,
-} from "../src/trades/messagePrefill";
+} from "../src/games/pokemon/trades/messagePrefill";
 import {
   cardQuestion,
   meetTipShows,
   newConversationLimit,
-} from "../src/trades/strangerMessages";
+} from "../src/games/pokemon/trades/strangerMessages";
 
 // Trading #301 (messaging strangers): the card question, the prefill in the address, the daily limit's wait in hours,
 // and when the meet-in-public tip shows. Pure functions, no browser.

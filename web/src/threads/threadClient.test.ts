@@ -7,7 +7,10 @@ import {
   getThreadTimeline,
   sendThreadMessage,
 } from "../social_generated";
-import { prefilledMessagePath, readPrefill } from "../trades/messagePrefill";
+import {
+  prefilledMessagePath,
+  readPrefill,
+} from "../games/pokemon/trades/messagePrefill";
 afterEach(() => vi.unstubAllGlobals());
 function replies(...bodies: unknown[]) {
   const fetch = vi.fn();

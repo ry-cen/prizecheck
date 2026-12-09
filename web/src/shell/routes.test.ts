@@ -10,7 +10,7 @@ import {
 } from "./routes";
 import { publicPageAt } from "../public/publicRoutes";
 import { friendHandleAt } from "../social/friendCards";
-import { friendTradeListHandleAt } from "../trades/tradeListModel";
+import { friendTradeListHandleAt } from "../games/pokemon/trades/tradeListModel";
 
 it("classifies view switches and page entries", () => {
   for (const page of PAGES) {

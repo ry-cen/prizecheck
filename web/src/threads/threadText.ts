@@ -1,4 +1,4 @@
-import { tradeCardName } from "../trades/tradeText";
+import { tradeCardName } from "../games/pokemon/trades/tradeText";
 import type {
   LoanView,
   ThreadItem,

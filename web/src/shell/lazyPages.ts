@@ -83,7 +83,7 @@ export const LoansPage = lazyPage(
   (m) => m.LoansPage
 );
 export const TradesPage = lazyPage(
-  () => import("../trades/TradesPage"),
+  () => import("../games/pokemon/trades/TradesPage"),
   (m) => m.TradesPage
 );
 export const MissingCardsPage = lazyPage(
@@ -95,7 +95,7 @@ export const OwnerControlsPage = lazyPage(
   (m) => m.OwnerControlsPage
 );
 export const FriendTradeListPage = lazyPage(
-  () => import("../trades/FriendTradeListPage"),
+  () => import("../games/pokemon/trades/FriendTradeListPage"),
   (m) => m.FriendTradeListPage
 );
 export const DiscoverPage = lazyPage(loadDiscoverPage, (m) => m.DiscoverPage);

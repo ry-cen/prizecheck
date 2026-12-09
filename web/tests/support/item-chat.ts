@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import type { ThreadItem, TradeView } from "../../src/social_generated";
-import type { OwnTradeList } from "../../src/trades_generated";
+import type { OwnTradeList } from "../../src/games/pokemon/trades_generated";
 import { api } from "./loans";
 import { expect } from "./collectors";
 import { tradeStep } from "./trades";

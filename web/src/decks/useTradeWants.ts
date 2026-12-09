@@ -6,7 +6,7 @@ import {
   TradesError,
   type TradeWantLine,
   type TradeWants,
-} from "../trades_generated";
+} from "../games/pokemon/trades_generated";
 import { useToast } from "../ui/Toast";
 import {
   rulesOf,

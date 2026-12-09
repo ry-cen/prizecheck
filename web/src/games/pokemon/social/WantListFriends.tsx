@@ -7,8 +7,8 @@ import {
   type TradeMatchCard,
 } from "../../../social_generated";
 import { Button } from "../../../ui/Button";
-import { useOpenProposal } from "../../../trades/openProposal";
-import { tradeCardName } from "../../../trades/tradeText";
+import { useOpenProposal } from "../trades/openProposal";
+import { tradeCardName } from "../trades/tradeText";
 import { Pill } from "../../../ui/Pill";
 import type { CombinedRow } from "../../../want_list_generated";
 import { CopyArt } from "../../../ui/CopyTile";

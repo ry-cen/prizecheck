@@ -34,7 +34,7 @@ import {
 } from "../loans/BorrowDrafts";
 import { lendableText } from "../social/friendCards";
 import { FriendsWhoHaveThis } from "../games/pokemon/social/FriendsWhoHaveThis";
-import { AskToTrade } from "../trades/AskToTrade";
+import { AskToTrade } from "../games/pokemon/trades/AskToTrade";
 import { Stepper } from "../ui/Stepper";
 import { variantLabel } from "../ui/variantLabel";
 import { TILE_PRICE } from "../workspace/Gallery";

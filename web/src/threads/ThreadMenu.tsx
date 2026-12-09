@@ -2,8 +2,11 @@ import { useRef } from "react";
 import { Ellipsis } from "lucide-react";
 import { Menu } from "../ui/Menu";
 import { Icon } from "../ui/Icon";
-import { useTraderBlock, type BlockTarget } from "../trades/TraderBlock";
-import { useTraderReport } from "../trades/TraderReport";
+import {
+  useTraderBlock,
+  type BlockTarget,
+} from "../games/pokemon/trades/TraderBlock";
+import { useTraderReport } from "../games/pokemon/trades/TraderReport";
 
 /** The item chat keeps the existing Block and Report safeguards, independently of offer actions. */
 export function ThreadMenu({

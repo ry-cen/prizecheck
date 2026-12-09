@@ -19,9 +19,9 @@ function LoanScreen(props: Parameters<typeof Screen>[0]) {
     children: h(Screen, props),
   });
 }
-import { TradesPage } from "../trades/TradesPage";
+import { TradesPage } from "../games/pokemon/trades/TradesPage";
 import { getTrades } from "../social_generated";
-import { TradeScreen } from "../trades/TradeScreen";
+import { TradeScreen } from "../games/pokemon/trades/TradeScreen";
 import { ToastProvider } from "../ui/Toast";
 import {
   getInbox,
@@ -32,7 +32,7 @@ import {
   type LoanView,
   type TradeView,
 } from "../social_generated";
-import { getTradeSide } from "../trades_generated";
+import { getTradeSide } from "../games/pokemon/trades_generated";
 vi.mock("../social_generated", async (original) => ({
   ...(await original<typeof import("../social_generated")>()),
   getTrades: vi.fn(),
@@ -42,15 +42,15 @@ vi.mock("../social_generated", async (original) => ({
   getLoanSide: vi.fn(),
   getTrade: vi.fn(),
 }));
-vi.mock("../trades_generated", async (original) => ({
-  ...(await original<typeof import("../trades_generated")>()),
+vi.mock("../games/pokemon/trades_generated", async (original) => ({
+  ...(await original<typeof import("../games/pokemon/trades_generated")>()),
   getTradeSide: vi.fn(),
 }));
-vi.mock("../trades/useIncomingTradeMatch", () => ({
+vi.mock("../games/pokemon/trades/useIncomingTradeMatch", () => ({
   useIncomingTradeMatch: () => ({ match: null, needs: [] }),
 }));
-vi.mock("../trades/useTradeValue", async (original) => ({
-  ...(await original<typeof import("../trades/useTradeValue")>()),
+vi.mock("../games/pokemon/trades/useTradeValue", async (original) => ({
+  ...(await original<typeof import("../games/pokemon/trades/useTradeValue")>()),
   useTradeValue: () => ({ kind: "none" }),
 }));
 vi.mock("./ThreadTimeline", () => ({ ThreadTimeline: () => null }));

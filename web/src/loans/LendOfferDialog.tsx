@@ -18,7 +18,7 @@ import {
   SocialError,
   type Collector,
 } from "../social_generated";
-import { SUSPENDED_NOTE } from "../trades/conversationMessages";
+import { SUSPENDED_NOTE } from "../games/pokemon/trades/conversationMessages";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Select } from "../ui/Select";

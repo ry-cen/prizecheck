@@ -1,5 +1,5 @@
 import { TradingAvailability } from "./TradingAvailability";
-import type { BlockTarget } from "../trades/TraderBlock";
+import type { BlockTarget } from "../games/pokemon/trades/TraderBlock";
 import { ThreadMenu } from "./ThreadMenu";
 import { MESSAGE_LENGTH_TEXT, threadMessageError } from "./threadMessage";
 import { mergeTimeline } from "./timelineHistory";

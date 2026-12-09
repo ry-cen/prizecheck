@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getDiscovery } from "../social_generated";
-import { SUSPENDED_NOTE } from "../trades/conversationMessages";
+import { SUSPENDED_NOTE } from "../games/pokemon/trades/conversationMessages";
 
 /** Read only the signed-in collector's standing. Counterpart unavailability never
  * supplies a reason, and this notice never changes an agreement's allowed actions. */

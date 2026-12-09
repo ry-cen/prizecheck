@@ -46,7 +46,9 @@ vi.mock("./usePlaces", () => ({
 vi.mock("../games/pokemon/social/FriendsWhoHaveThis", () => ({
   FriendsWhoHaveThis: () => null,
 }));
-vi.mock("../trades/AskToTrade", () => ({ AskToTrade: () => null }));
+vi.mock("../games/pokemon/trades/AskToTrade", () => ({
+  AskToTrade: () => null,
+}));
 
 // The Add row's failure line: "You're offline" only when the browser says so, and Retry whenever the same add
 // can safely be sent again.

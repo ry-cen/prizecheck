@@ -8,7 +8,7 @@ import { indexLocations } from "../../../workspace/locationTree";
 import {
   FOR_TRADE_BEYOND_FRIENDS,
   FOR_TRADE_CHANGE_HINT,
-} from "../../../trades/nearYouMessages";
+} from "../trades/nearYouMessages";
 import { useDiscoveryVisibility } from "../../../settings/useVisibleBeyondFriends";
 import { useSettingsSectionSettled } from "../../../settings/settingsNavigation";
 

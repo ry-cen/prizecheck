@@ -3,7 +3,7 @@ import {
   type InboxUpdate,
   type LoanView,
 } from "../social_generated";
-import { SUSPENDED_NOTE } from "../trades/conversationMessages";
+import { SUSPENDED_NOTE } from "../games/pokemon/trades/conversationMessages";
 import { variantLabel } from "../ui/variantLabel";
 
 /** The Loans tab (social network #252): /loans, and one Loan at /loans/<id>. */

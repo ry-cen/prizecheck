@@ -60,11 +60,14 @@ import { EmailCodeForms, SignInScreen } from "./public/SignIn";
 import { clearFailureFromAddress, failureInAddress } from "./signInMessages";
 import { COLLECTION_IMPORT_PATH } from "./collectionImport/route";
 import { forgetBorrowDrafts } from "./loans/BorrowDrafts";
-import { OpenProposalProvider } from "./trades/openProposal";
+import { OpenProposalProvider } from "./games/pokemon/trades/openProposal";
 import { loanPath } from "./loans/loanText";
 import { FriendCollectionPage } from "./games/pokemon/social/FriendCollectionPage";
 import { friendCollectionPath, friendHandleAt } from "./social/friendCards";
-import { friendTradeListHandleAt, tradePath } from "./trades/tradeListModel";
+import {
+  friendTradeListHandleAt,
+  tradePath,
+} from "./games/pokemon/trades/tradeListModel";
 import { workspaceHref } from "./workspace/workspaceLink";
 import "./tokens.css";
 import "./tailwind.css";
