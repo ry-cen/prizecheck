@@ -14,7 +14,7 @@ import {
 } from "./collectionFixtures";
 import { editions } from "./fixtures";
 import { cleanLocationName } from "./locationCommands";
-import { casefold } from "./locationNames";
+import { casefold } from "../../../workspace/locationNames";
 export type DeckScenario =
   "normal" | "decks-empty" | "decks-failure" | "decks-slow" | "deck-stale";
 const readEdits = new WeakMap<FixtureStore, (() => void)[]>();

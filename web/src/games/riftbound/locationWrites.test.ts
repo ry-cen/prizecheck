@@ -6,7 +6,7 @@ import {
 } from "./local/collectionFixtures";
 import type { CollectionScenario } from "./local/collectionFixtures";
 import { cleanLocationName } from "./local/locationCommands";
-import { casefold } from "./local/locationNames";
+import { casefold } from "../../workspace/locationNames";
 let sequence = 0;
 const options = (idempotencyKey = `location-${++sequence}`) => ({
   signal: new AbortController().signal,
