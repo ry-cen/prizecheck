@@ -3,8 +3,8 @@ from collections.abc import Callable, Mapping
 from uuid import UUID, uuid4
 from pydantic import BaseModel, Field
 from app.core.game_runtime import RootUnsorted
-from app.inventory_core import quantity as parse_quantity
-from app.location_tree import EditLocation, check_name, cleaned_name, error, owner_and_rows, replay, store_result
+from app.core.inventory.inventory_core import quantity as parse_quantity
+from app.core.inventory.location_tree import EditLocation, check_name, cleaned_name, error, owner_and_rows, replay, store_result
 from app.core.inventory.borrowed_copies import borrowed_at, physical
 from app.copy_allocation import held_for_line
 from app.core.decks.ownership import held_in

@@ -17,7 +17,7 @@ from uuid import UUID
 
 from app.core.inventory.borrowed_copies import borrowed_at, physical
 from app.copy_allocation import deck_lines
-from app.location_tree import error, owner_and_rows
+from app.core.inventory.location_tree import error, owner_and_rows
 from app.db import connect
 from app.core.inventory.account_settings import read_settings
 from app.core.inventory.allocation import WantListCounting

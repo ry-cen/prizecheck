@@ -24,7 +24,7 @@ from pydantic import BaseModel
 from app.games.pokemon.decks.line_display import read_line_display
 from app.games.pokemon.decks.models import SurplusHolding
 from app.core.decks.ownership import beyond_list, surplus_holdings
-from app.location_tree import error
+from app.core.inventory.location_tree import error
 
 
 class ReplaceLine(BaseModel):

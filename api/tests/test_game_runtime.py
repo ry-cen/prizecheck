@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.testclient import TestClient
 
 import app.deck_deletion as deck_deletion
-import app.location_tree as location_tree
+import app.core.inventory.location_tree as location_tree
 from app import identity
 from app.core import app_builder, game_runtime as core_runtime
 from app.core.decks import index as deck_index
@@ -37,7 +37,7 @@ from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401
 
 API = Path(__file__).resolve().parents[1]
 CORE_HANDLER_MODULES = {'app.core.inventory.holdings', 'app.core.inventory.moves', 'app.core.inventory.locations',
-                        'app.location_tree', 'app.deck_deletion'}
+                        'app.core.inventory.location_tree', 'app.deck_deletion'}
 VERIFIERS = {identity.verified_user, core_runtime.verified_user, rb_identity.verified_user}
 CONTEXT = ['user', None, 'name', 3, 4]
 
@@ -123,7 +123,7 @@ def test_a_repeated_verifier_declaration_is_caught_even_when_it_would_run_twice(
 def test_core_seam_modules_name_no_entry_globals():
     seam = [API / 'app/core/inventory' / name for name in ('collection.py', 'collection_routes.py', 'capabilities.py', 'holdings.py',
                                                            'moves.py', 'locations.py', 'cursors.py')]
-    seam += [API / 'app/location_tree.py', API / 'app/deck_deletion.py', API / 'app/deck_pick_list.py',
+    seam += [API / 'app/core/inventory/location_tree.py', API / 'app/deck_deletion.py', API / 'app/deck_pick_list.py',
              API / 'app/core/decks/index.py', API / 'app/core/decks/store.py', API / 'app/core/decks/routes.py',
              API / 'app/core/decks/want_list.py', API / 'app/core/decks/decklist_import.py',
              API / 'app/core/decks/decklist_rules.py']
@@ -383,7 +383,7 @@ def test_importing_the_riftbound_entry_leaves_the_process_counter_alone():
 def test_importing_the_riftbound_entry_loads_no_pokemon_database_or_identity():
     script = ('import sys\n'
               'import app.riftbound_main\n'
-              "print(sorted(m for m in ('app.db', 'app.identity', 'app.settings') if m in sys.modules))\n")
+              "print(sorted(m for m in ('app.db', 'app.identity', 'app.core.inventory.settings') if m in sys.modules))\n")
     names = {'DATABASE_URL', 'INTERNAL_AUTH_SECRET', 'RIFTBOUND_DATABASE_URL', 'RIFTBOUND_INTERNAL_AUTH_SECRET'}
     env = {key: value for key, value in os.environ.items() if key not in names}
     done = subprocess.run([sys.executable, '-c', script], cwd=API, env=env, capture_output=True, text=True, timeout=120)

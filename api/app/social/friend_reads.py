@@ -40,7 +40,7 @@ from pydantic import BaseModel
 from ..core.catalog.card_facts import Card, card_facts
 from ..core.trading.card_accepts import accepts
 from ..core.trading.trade_wants import own_rules
-from ..location_tree import error
+from ..core.inventory.location_tree import error
 from ..db import connect
 from ..identity import verified_user
 from ..want_list import capture_want_list

@@ -1,0 +1,7 @@
+# #801 wave A4: pure move of the Location tree, the inventory mutation helpers and the account settings into the shared
+# core's inventory package. Riftbound reaches the first two through app.core.inventory.capabilities.
+app.location_tree -> app.core.inventory.location_tree
+app.inventory_core -> app.core.inventory.inventory_core
+app.settings -> app.core.inventory.settings
+keep: docs/planning/shared-core/split-map.md  records that app.inventory_core stayed in place in earlier packages
+keep: docs/planning/shared-core/backend-readiness.md  a dated audit; its example of a core module still at the root is app.location_tree

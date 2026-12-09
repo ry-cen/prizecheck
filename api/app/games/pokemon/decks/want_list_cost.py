@@ -37,7 +37,7 @@ from app.core.prices.cost import (
 from app.games.pokemon.decks.cheaper_versions import read_playable
 from app.identity import verified_user
 from app.core.prices.price_budget import Budget, trusted_budget
-from app.settings import WantListCounting
+from app.core.inventory.settings import WantListCounting
 from app.core.decks.want_list import combined
 from app.want_list import capture_want_list
 

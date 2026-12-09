@@ -22,7 +22,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.main import connect  # noqa: F401
-from app import inventory_core
+from app.core.inventory import inventory_core
 from app.core.social import counts
 from app.core.social.loans import LoanStep, run_step
 from test_batch_add import undo_records

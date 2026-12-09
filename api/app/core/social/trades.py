@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from psycopg import sql
 from pydantic import BaseModel, Field, ValidationError
 
-from ...location_tree import error, record_response
+from ..inventory.location_tree import error, record_response
 from ...db import connect
 from ...identity import verified_user
 from ...trade_picks import stale_pick_trades

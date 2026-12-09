@@ -1,5 +1,5 @@
 """The account's settings as Deck and Want List figures read them: a plain read on the caller's connection, so a game
-runtime reads them from its own database. ``app.settings`` serves and changes them for Pokémon."""
+runtime reads them from its own database. ``app.core.inventory.settings`` serves and changes them for Pokémon."""
 from dataclasses import dataclass
 
 from .allocation import WantListCounting

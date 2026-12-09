@@ -49,7 +49,7 @@ from pydantic import BaseModel
 from ..catalog import card_attributes
 from . import format_evaluator as evaluator
 from ..catalog.card_attributes import attribute_revision, read_card_attributes
-from app.location_tree import error
+from app.core.inventory.location_tree import error
 from app.db import connect
 from app.identity import verified_user
 

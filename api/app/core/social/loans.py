@@ -74,7 +74,7 @@ from pydantic import BaseModel, Field
 
 from ..inventory.borrowed_copies import awaiting_choice
 from ...loan_picks import stale_pick_loans
-from ...location_tree import error, record_response
+from ..inventory.location_tree import error, record_response
 from ...db import connect
 from ...identity import verified_user
 from ..catalog.card_facts import card_facts

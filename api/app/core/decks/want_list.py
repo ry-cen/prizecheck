@@ -38,7 +38,7 @@ from app.core.game_runtime import GameRuntime, RootUnsorted, game_runtime, verif
 from app.core.inventory.account_settings import read_settings
 from app.core.inventory.allocation import WantListCounting
 from app.core.inventory.collection import edition_display
-from app.location_tree import error, owner_and_rows
+from app.core.inventory.location_tree import error, owner_and_rows
 
 DISPLAY_FIELDS = ('name', 'set_id', 'set_name', 'collector_number', 'descriptor', 'image_url')
 

@@ -17,10 +17,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from .core.inventory.account_settings import read_settings
-from .core.inventory.allocation import WantListCounting
-from .db import connect
-from .identity import verified_user
+from .account_settings import read_settings
+from .allocation import WantListCounting
+from ...db import connect
+from ...identity import verified_user
 from .location_tree import error, owner_and_rows, replay
 
 router = APIRouter(prefix='/api/settings', tags=['settings'])

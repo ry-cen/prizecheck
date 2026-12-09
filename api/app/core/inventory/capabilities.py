@@ -1,7 +1,8 @@
 """The core routes behind each capability a game's runtime declares, so an app mounts exactly what it declares."""
 from fastapi import APIRouter
 
-from app import deck_deletion, deck_pick_list, location_tree
+from app import deck_deletion, deck_pick_list
+from app.core.inventory import location_tree
 from app.core.decks import decklist_import, routes as decks, want_list
 from app.core.game_runtime import Capability, GameRuntime
 from app.core.imports import collection_import_routes

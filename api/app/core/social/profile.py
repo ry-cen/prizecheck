@@ -28,7 +28,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from ...location_tree import error, owner_and_rows, replay
+from ..inventory.location_tree import error, owner_and_rows, replay
 from ...db import connect
 from ...identity import verified_user
 from ..publications.public_projection import ProjectionUnavailable

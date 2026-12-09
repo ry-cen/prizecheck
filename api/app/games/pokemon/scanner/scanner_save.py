@@ -26,7 +26,7 @@ from app.core.inventory.holdings import MAX_BATCH_EDITIONS
 from app.db import connect
 from app.identity import verified_user
 from app.core.inventory.idempotency import expire
-from app.inventory_core import MAX_QUANTITY, REPLAY, lock_owner
+from app.core.inventory.inventory_core import MAX_QUANTITY, REPLAY, lock_owner
 
 router = APIRouter(prefix="/api/scanner")
 MAX_SCAN_SAVE_PAIRS = MAX_BATCH_EDITIONS

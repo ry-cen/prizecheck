@@ -99,57 +99,57 @@
     "/api/location-tree",
     ["GET"],
     "tree",
-    "app.location_tree",
+    "app.core.inventory.location_tree",
     "tree",
-    "<class 'app.location_tree.TreeResponse'>"
+    "<class 'app.core.inventory.location_tree.TreeResponse'>"
   ],
   [
     "/api/location-tree",
     ["POST"],
     "create_location",
-    "app.location_tree",
+    "app.core.inventory.location_tree",
     "create_location",
-    "<class 'app.location_tree.LocationCommandResult'>"
+    "<class 'app.core.inventory.location_tree.LocationCommandResult'>"
   ],
   [
     "/api/location-tree/batch",
     ["POST"],
     "create_locations",
-    "app.location_tree",
+    "app.core.inventory.location_tree",
     "create_locations",
-    "<class 'app.location_tree.CreateLocationsResult'>"
+    "<class 'app.core.inventory.location_tree.CreateLocationsResult'>"
   ],
   [
     "/api/location-tree/{location_id}",
     ["PATCH"],
     "edit_location",
-    "app.location_tree",
+    "app.core.inventory.location_tree",
     "edit_location",
-    "<class 'app.location_tree.LocationCommandResult'>"
+    "<class 'app.core.inventory.location_tree.LocationCommandResult'>"
   ],
   [
     "/api/location-tree/{location_id}",
     ["DELETE"],
     "delete_location",
-    "app.location_tree",
+    "app.core.inventory.location_tree",
     "delete_location",
-    "<class 'app.location_tree.DeleteLocationResult'>"
+    "<class 'app.core.inventory.location_tree.DeleteLocationResult'>"
   ],
   [
     "/api/location-tree/{location_id}/hidden",
     ["PUT"],
     "set_location_hidden",
-    "app.location_tree",
+    "app.core.inventory.location_tree",
     "set_location_hidden",
-    "<class 'app.location_tree.LocationHiddenResult'>"
+    "<class 'app.core.inventory.location_tree.LocationHiddenResult'>"
   ],
   [
     "/api/location-tree/{location_id}/for-trade",
     ["PUT"],
     "set_location_for_trade",
-    "app.location_tree",
+    "app.core.inventory.location_tree",
     "set_location_for_trade",
-    "<class 'app.location_tree.LocationForTradeResult'>"
+    "<class 'app.core.inventory.location_tree.LocationForTradeResult'>"
   ],
   [
     "/api/catalog/search",
@@ -387,17 +387,17 @@
     "/api/settings",
     ["GET"],
     "get_settings",
-    "app.settings",
+    "app.core.inventory.settings",
     "get_settings",
-    "<class 'app.settings.AccountSettings'>"
+    "<class 'app.core.inventory.settings.AccountSettings'>"
   ],
   [
     "/api/settings/want-list-counting",
     ["PUT"],
     "set_want_list_counting",
-    "app.settings",
+    "app.core.inventory.settings",
     "set_want_list_counting",
-    "<class 'app.settings.AccountSettings'>"
+    "<class 'app.core.inventory.settings.AccountSettings'>"
   ],
   [
     "/api/settings/preferences",
@@ -421,7 +421,7 @@
     "create_deck",
     "app.games.pokemon.decks.routes",
     "create_deck",
-    "<class 'app.location_tree.LocationCommandResult'>"
+    "<class 'app.core.inventory.location_tree.LocationCommandResult'>"
   ],
   [
     "/api/decks/{deck_id}",
@@ -429,7 +429,7 @@
     "edit_deck",
     "app.games.pokemon.decks.routes",
     "edit_deck",
-    "<class 'app.location_tree.LocationCommandResult'>"
+    "<class 'app.core.inventory.location_tree.LocationCommandResult'>"
   ],
   [
     "/api/decks",

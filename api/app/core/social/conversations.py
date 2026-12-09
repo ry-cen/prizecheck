@@ -17,7 +17,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from ...location_tree import error
+from ..inventory.location_tree import error
 from ...db import connect
 from ...identity import verified_user
 from .discovery import Band, reach, reach_one, require_not_suspended

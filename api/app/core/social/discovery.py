@@ -51,7 +51,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from ...location_tree import error
+from ..inventory.location_tree import error
 from ...db import connect
 from ...identity import verified_user
 from .owners import ensure_owner, lock_owners

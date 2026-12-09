@@ -1,7 +1,7 @@
 from uuid import UUID
 from pydantic import BaseModel, Field
-from app.location_tree import TreeNode
-from app.settings import WantListCounting
+from app.core.inventory.location_tree import TreeNode
+from app.core.inventory.settings import WantListCounting
 from app.core.decks.index import DeckIndexRow
 from app.core.decks.store import DeckListLineBase
 from app.core.decks.ownership import SurplusHoldingBase, LineOwnership, CompetitionWarning

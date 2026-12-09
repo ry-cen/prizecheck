@@ -23,7 +23,7 @@ These are own reads and writes outside the social area: the contract guard lets 
 from collections.abc import Iterable, Mapping
 from uuid import UUID
 from app.core.trading.card_accepts import WillAcceptRule
-from app.location_tree import error
+from app.core.inventory.location_tree import error
 
 
 # Lines one collector's Trade Wants may hold (resolution "Data model" point 2).
