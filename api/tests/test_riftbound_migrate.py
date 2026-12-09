@@ -15,7 +15,7 @@ import pytest
 
 import core_baseline_ownership as owners
 import schema_snapshot
-from test_core_baseline import admin, baseline, databases, owned, real_core_tail, snapshot  # noqa: F401
+from test_core_baseline import admin, core, databases, owned, real_core_tail, snapshot  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
 STUB = Path(__file__).parent / "fixtures/stub_game_track"
@@ -47,7 +47,7 @@ def fresh(databases):
     return url, lines
 
 
-def test_fresh_entry_runs_exactly_core_and_the_riftbound_track(fresh, baseline):
+def test_fresh_entry_runs_exactly_core_and_the_riftbound_track(fresh, core):
     url, lines = fresh
     names = [f"core/{path.name}" for path in sorted((ROOT / "migrations/core").glob("*.sql"))]
     assert names[:2] == ["core/000_baseline.sql", "core/001_zip_centroids.sql"]
@@ -55,13 +55,13 @@ def test_fresh_entry_runs_exactly_core_and_the_riftbound_track(fresh, baseline):
     assert lines == [f"Applied {name}" for name in names]
     assert [row[0] for row in ledger(url)] == sorted(names)
     actual, extensions = snapshot(url)
-    expected, expected_extensions = snapshot(baseline)
+    expected, expected_extensions = snapshot(core)
     omitted = {f"constraint:{table}.{name}" for table, name, _ in owners.OMITTED_FOREIGN_KEYS}
     assert {key: value for key, value in owned(actual, "core").items() if key not in omitted and key in expected} == expected
     assert extensions == expected_extensions
     assert not owned(actual, "auth")
     assert omitted <= actual.keys()
-    assert {key: value for key, value in data(url).items() if key in data(baseline)} == data(baseline)
+    assert {key: value for key, value in data(url).items() if key in data(core)} == data(core)
 
 
 def test_rerunning_the_entry_changes_neither_schema_data_nor_ledger(fresh):

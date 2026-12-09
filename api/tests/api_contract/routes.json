@@ -264,6 +264,13 @@
  ],
  [
   [
+   "POST"
+  ],
+  "/api/moves/sort",
+  "sort_holdings"
+ ],
+ [
+  [
    "GET"
   ],
   "/api/moves/undo",

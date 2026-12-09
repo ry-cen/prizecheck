@@ -32,6 +32,7 @@ Where the sources disagree, the newest dated owner decision wins. These items in
 | Finish rule and story 30: a row starts on a finish chosen by a plain rule, shown selected. | From 2026-10-28 the rule applies only to a **direct add** (one active Edition and no look-alikes). Every card that needs a choice asks, and the scanner preselects no finish. |
 | Contract amendment: the worker tracks absence only while a `suggest` lock is pending. | From 2026-10-28 it tracks absence for every pending lock, whatever its `via`. |
 | Stories 22 to 26 and the Solution: a card whose printed number agrees enters the tray without a question. | It enters without asking *which card*, but asks for the finish when it has more than one active Edition, and shows the version choice when it has look-alikes. |
+| Decisions so far: one Storage Leaf destination and no Deck. Confirming: **Add N cards to <Location>** adds every row to one Storage Leaf. | From 2026-12-06 ([ADR 0028](../../adr/0028-sort-to-several-locations-with-one-undo.md)), a Card Scan with a Sorting Setup saves each Pile's rows to that Pile's Storage Leaf in one save. A Card Scan without one still saves to one Storage Leaf. A Deck is still never a destination, and the save still writes no Undo record. The save ships in [#806](https://github.com/ry-cen/prizecheck/issues/806). |
 
 ## Problem Statement
 

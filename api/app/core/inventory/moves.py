@@ -1,8 +1,9 @@
-"""Short-lived selections and atomic, owner-scoped Holding Moves across one or more sources, and Inventory Undo.
+"""Short-lived selections and atomic, owner-scoped Holding Moves across one or more sources, sorts from one source to
+several destinations (ADR 0028), and Inventory Undo.
 
-Every inventory command that can be undone writes its one Inventory Undo record through ``record_undo``: a Move or
-Removal here, a Pick List confirmation (``deck_pick_list.py``) and a batch add (``holdings.py``). An owner keeps their
-newest ``UNDO_LIMIT`` records, and only the newest can be undone.
+Every inventory command that can be undone writes its one Inventory Undo record: a Move or Removal here, a Pick List
+confirmation (``deck_pick_list.py``) and a batch add (``holdings.py``) through ``record_undo``, a sort here through
+``write_undo``. An owner keeps their newest ``UNDO_LIMIT`` records, and only the newest can be undone.
 """
 import hashlib
 import json
@@ -17,11 +18,15 @@ from app.core.game_runtime import GameRuntime, game_runtime, verified_user
 from app.core.inventory.idempotency import expire
 # Moved to inventory_core; other modules and branches still import these names from here.
 from app.inventory_core import (MAX_QUANTITY, REPLAY, UNDO_LIMIT, check_promises, first_non_leaf, is_deck, leaf, lock_owner,
-                             quantity, record_undo, undo_id_for)
+                             quantity, record_undo, undo_id_for, write_undo)
+from app.inventory_core import add_in, take_out
 
 router = APIRouter(prefix="/api/moves", tags=["moves"])
 fail = api_error  # other modules import moves.fail
 MAX_BATCH = 500
+# A sort's body passes the gateway's 64 KiB for this route (auth/src/server.ts IMPORT_ROUTES): 300 items with every
+# number at its largest is about 57 KB.
+MAX_SORT_ITEMS = 300
 
 
 class StartMove(BaseModel):
@@ -58,6 +63,20 @@ class CommitMoveWithoutUndo(BaseModel):
     # This route represents an ordinary Move only, never Put away or Removal.
     model_config = {"extra": "forbid"}
     destination_id: UUID | None = None
+    idempotency_key: UUID
+
+
+class SortItem(BaseModel):
+    edition_id: UUID
+    expected_version: int = Field(ge=1)
+    quantity: str
+    destination_id: UUID
+
+
+class SortHoldings(BaseModel):
+    source_id: UUID
+    # One Card Edition may appear once per destination, so its copies can split across several.
+    items: list[SortItem] = Field(min_length=1, max_length=MAX_SORT_ITEMS)
     idempotency_key: UUID
 
 
@@ -312,6 +331,95 @@ def apply_selection(manifest_id, command, user_id, *, connect, with_undo=True):
         api_error(503, "INVENTORY_TEMPORARILY_UNAVAILABLE")
 
 
+@router.post("/sort", response_model=MoveResult)
+def sort_holdings(command: SortHoldings, user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
+    """Moves copies from one source Storage Leaf to several destination Storage Leaves in one command (ADR 0028), all or
+    nothing under the owner lock, with one owner revision and one Inventory Undo record of the `sort` kind. It does not
+    use the Move manifest, as the Pick List's confirmation does not, so a selection staged in Collection stays. Refusals,
+    before anything changes: DUPLICATE_MOVE_ITEM for an Edition named twice for one destination, SAME_LOCATION for the
+    source as a destination, LOCATION_NOT_FOUND for a source or destination that is not one of the owner's Storage Leaves
+    (gone, or given children), SOURCE_IS_DECK and DESTINATION_IS_DECK, then STALE_HOLDING, INSUFFICIENT_QUANTITY and
+    QUANTITY_OVERFLOW, naming the source, Edition or destination. The same key and body, items in any order, replay the
+    result; another body under that key answers IDEMPOTENCY_KEY_REUSED."""
+    source = command.source_id
+    pairs = [(item.edition_id, item.destination_id) for item in command.items]
+    if len(pairs) != len(set(pairs)):
+        api_error(422, "DUPLICATE_MOVE_ITEM")
+    if any(item.destination_id == source for item in command.items):
+        api_error(409, "SAME_LOCATION", destination_id=source)
+    items = sorted(((item.edition_id, item.destination_id, quantity(item.quantity), item.expected_version)
+                    for item in command.items), key=lambda item: (str(item[0]), str(item[1])))
+    fingerprint = {"action": "sort", "source_id": str(source),
+                   "items": [[str(edition), str(destination), str(amount), version]
+                             for edition, destination, amount, version in items]}
+    digest = hashlib.sha256(json.dumps(fingerprint, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    # Copies leaving the source, per Card Edition: the sum over that Edition's destinations.
+    leaving: dict[UUID, int] = {}
+    for edition, _, amount, _ in items:
+        leaving[edition] = leaving.get(edition, 0) + amount
+    destinations = sorted({destination for _, destination, _, _ in items})
+    try:
+        with game.connect() as conn, conn.transaction():
+            revision = lock_owner(conn, user_id)
+            expire(conn, user_id)
+            previous = conn.execute(REPLAY, (user_id, command.idempotency_key)).fetchone()
+            if previous:
+                if previous["command_digest"] != digest:
+                    api_error(409, "IDEMPOTENCY_KEY_REUSED")
+                return replayed(previous, undo_id_for(user_id, command.idempotency_key))
+            if not leaf(conn, user_id, source):
+                api_error(404, "LOCATION_NOT_FOUND", source_id=source)
+            if is_deck(conn, user_id, source):
+                api_error(422, "SOURCE_IS_DECK", source_id=source)
+            gone = first_non_leaf(conn, user_id, destinations)
+            if gone is not None:
+                api_error(404, "LOCATION_NOT_FOUND", destination_id=gone)
+            deck = conn.execute("SELECT id FROM location WHERE owner_id=%s AND id=ANY(%s) AND kind='deck' ORDER BY id LIMIT 1",
+                                (user_id, destinations)).fetchone()
+            if deck:
+                api_error(422, "DESTINATION_IS_DECK", destination_id=deck["id"])
+            held = {row["edition_id"]: row for row in conn.execute(
+                "SELECT edition_id,quantity,version FROM holding WHERE owner_id=%s AND location_id=%s AND edition_id=ANY(%s)",
+                (user_id, source, sorted(leaving)))}
+            for edition, _, _, version in items:
+                if edition not in held or held[edition]["version"] != version:
+                    api_error(409, "STALE_HOLDING", source_id=source, edition_id=edition)
+            for edition in sorted(leaving, key=str):
+                if held[edition]["quantity"] < leaving[edition]:
+                    api_error(409, "INSUFFICIENT_QUANTITY", source_id=source, edition_id=edition)
+            arrivals = json.dumps([{"edition_id": str(edition), "destination_id": str(destination), "quantity": amount}
+                                   for edition, destination, amount, _ in items])
+            over = conn.execute("""SELECT a.edition_id,a.destination_id FROM jsonb_to_recordset(%s::jsonb)
+                AS a(edition_id uuid,destination_id uuid,quantity bigint)
+              JOIN holding h ON h.owner_id=%s AND h.location_id=a.destination_id AND h.edition_id=a.edition_id
+              WHERE h.quantity>%s-a.quantity ORDER BY a.edition_id,a.destination_id LIMIT 1""",
+                                (arrivals, user_id, MAX_QUANTITY)).fetchone()
+            if over:
+                api_error(409, "QUANTITY_OVERFLOW", source_id=source, edition_id=over["edition_id"],
+                          destination_id=over["destination_id"])
+            new_revision = take_out(conn, user_id, [(source, edition, copies) for edition, copies in leaving.items()],
+                                    revision)
+            for destination in destinations:
+                add_in(conn, user_id, destination,
+                       [(edition, amount) for edition, to, amount, _ in items if to == destination], new_revision)
+            copies = sum(leaving.values())
+            conn.execute("""INSERT INTO mutation_request(owner_id,request_key,command_digest,result_revision)
+              VALUES (%s,%s,%s,%s)""", (user_id, command.idempotency_key, digest, new_revision))
+            conn.execute("""INSERT INTO move_response(owner_id,request_key,edition_count,copy_count,source_count,
+                already_at_destination_count) VALUES (%s,%s,%s,%s,1,0)""",
+                         (user_id, command.idempotency_key, len(leaving), copies))
+            # The record names neither end and keeps the source out of every item's source_id, so the previous release
+            # reads a NULL source for each item and answers UNDO_INCOMPATIBLE (migration core/003).
+            undo_id = undo_id_for(user_id, command.idempotency_key)
+            write_undo(conn, user_id, undo_id, "sort", None, None, 1, json.dumps(
+                [{"edition_id": str(edition), "quantity": str(amount), "from_id": str(source), "to_id": str(destination)}
+                 for edition, destination, amount, _ in items]))
+            return MoveResult(edition_count=len(leaving), copy_count=str(copies), owner_revision=new_revision,
+                              source_count=1, already_at_destination_count="0", undo_id=undo_id)
+    except psycopg.Error:
+        api_error(503, "INVENTORY_TEMPORARILY_UNAVAILABLE")
+
+
 class UndoCommand(BaseModel):
     idempotency_key: UUID
 
@@ -352,17 +460,19 @@ def undo_inventory(undo_id: UUID, command: UndoCommand, user_id: str = Depends(v
             newest = conn.execute('SELECT id FROM inventory_undo WHERE owner_id=%s AND expires_at>clock_timestamp() ORDER BY created_at DESC,id DESC LIMIT 1', (user_id,)).fetchone()
             if newest['id'] != undo_id:
                 api_error(409, 'UNDO_NOT_NEWEST')
-            destination = entry['destination_id']
             if entry['action'] == 'add':
-                return undo_add(conn, user_id, undo_id, destination, revision, command.idempotency_key, digest)
-            # Items written before multi-source carry no source_id; their source is the record's.
+                return undo_add(conn, user_id, undo_id, entry['destination_id'], revision, command.idempotency_key, digest)
+            # Every item of a Move, Removal or sort as (source, destination, Card Edition, copies). A Move's or Removal's
+            # destination is the record's (none for a Removal), and its items written before multi-source carry no
+            # source_id: their source is the record's. A sort's items name both ends (from_id, to_id); its record neither.
             conn.execute('''CREATE TEMP TABLE undo_work ON COMMIT DROP AS
-              SELECT coalesce(p.source_id,u.source_id) AS source_id,p.edition_id,p.quantity
+              SELECT CASE WHEN u.action='sort' THEN p.from_id ELSE coalesce(p.source_id,u.source_id) END AS source_id,
+                CASE WHEN u.action='sort' THEN p.to_id ELSE u.destination_id END AS destination_id,
+                p.edition_id,p.quantity
               FROM inventory_undo u
-              CROSS JOIN LATERAL jsonb_to_recordset(u.payload) AS p(source_id uuid,edition_id uuid,quantity bigint)
+              CROSS JOIN LATERAL jsonb_to_recordset(u.payload)
+                AS p(source_id uuid,from_id uuid,to_id uuid,edition_id uuid,quantity bigint)
               WHERE u.owner_id=%s AND u.id=%s''', (user_id, undo_id))
-            conn.execute('CREATE UNIQUE INDEX ON undo_work(source_id,edition_id)')
-            conn.execute('ANALYZE undo_work')
             sources = [row['source_id'] for row in conn.execute('SELECT DISTINCT source_id FROM undo_work').fetchall()]
             if not sources or None in sources:
                 api_error(409, 'UNDO_INCOMPATIBLE')
@@ -370,35 +480,41 @@ def undo_inventory(undo_id: UUID, command: UndoCommand, user_id: str = Depends(v
             gone = first_non_leaf(conn, user_id, sources)
             if gone is not None:
                 api_error(409, 'UNDO_INCOMPATIBLE', source_id=gone)
-            if destination is not None and not leaf(conn, user_id, destination):
-                api_error(409, 'UNDO_INCOMPATIBLE', destination_id=destination)
-            overflow = conn.execute('''SELECT w.source_id,w.edition_id FROM undo_work w
+            destinations = sorted(row['destination_id'] for row in conn.execute(
+                'SELECT DISTINCT destination_id FROM undo_work WHERE destination_id IS NOT NULL'))
+            gone = first_non_leaf(conn, user_id, destinations)
+            if gone is not None:
+                api_error(409, 'UNDO_INCOMPATIBLE', destination_id=gone)
+            # One row per source and Card Edition: a sort returns one Edition's copies from each of its destinations.
+            conn.execute('''CREATE TEMP TABLE return_work ON COMMIT DROP AS
+              SELECT source_id,edition_id,sum(quantity) AS quantity FROM undo_work GROUP BY source_id,edition_id''')
+            conn.execute('ANALYZE return_work')
+            overflow = conn.execute('''SELECT w.source_id,w.edition_id FROM return_work w
               LEFT JOIN holding h ON h.owner_id=%s AND h.location_id=w.source_id AND h.edition_id=w.edition_id
               WHERE coalesce(h.quantity,0)>%s-w.quantity ORDER BY w.source_id,w.edition_id LIMIT 1''',
                                     (user_id, MAX_QUANTITY)).fetchone()
             if overflow:
                 api_error(409, 'UNDO_INCOMPATIBLE', source_id=overflow['source_id'], edition_id=overflow['edition_id'])
-            if destination is not None:
-                # One destination row per Card Edition: the destination must still hold
-                # every copy that arrived from all sources together.
-                conn.execute('''CREATE TEMP TABLE departure_work ON COMMIT DROP AS
-                  SELECT edition_id,sum(quantity) AS quantity,
-                    (array_agg(source_id ORDER BY source_id))[1] AS first_source_id
-                  FROM undo_work GROUP BY edition_id''')
-                short = conn.execute('''SELECT d.first_source_id,d.edition_id FROM departure_work d
-                  LEFT JOIN holding h ON h.owner_id=%s AND h.location_id=%s AND h.edition_id=d.edition_id
-                  WHERE coalesce(h.quantity,0)<d.quantity ORDER BY d.first_source_id,d.edition_id LIMIT 1''',
-                                     (user_id, destination)).fetchone()
-                if short:
-                    api_error(409, 'UNDO_INCOMPATIBLE', source_id=short['first_source_id'], edition_id=short['edition_id'])
+            # One row per destination and Card Edition: each destination must still hold every copy that arrived there
+            # from all sources together.
+            conn.execute('''CREATE TEMP TABLE departure_work ON COMMIT DROP AS
+              SELECT destination_id,edition_id,sum(quantity) AS quantity,
+                (array_agg(source_id ORDER BY source_id))[1] AS first_source_id
+              FROM undo_work WHERE destination_id IS NOT NULL GROUP BY destination_id,edition_id''')
+            conn.execute('ANALYZE departure_work')
+            short = conn.execute('''SELECT d.first_source_id,d.edition_id FROM departure_work d
+              LEFT JOIN holding h ON h.owner_id=%s AND h.location_id=d.destination_id AND h.edition_id=d.edition_id
+              WHERE coalesce(h.quantity,0)<d.quantity ORDER BY d.first_source_id,d.edition_id,d.destination_id LIMIT 1''',
+                                 (user_id,)).fetchone()
+            if short:
+                api_error(409, 'UNDO_INCOMPATIBLE', source_id=short['first_source_id'], edition_id=short['edition_id'])
             summary = conn.execute('SELECT count(DISTINCT edition_id) AS editions,sum(quantity) AS copies FROM undo_work').fetchone()
             new_revision = revision + 1
-            if destination is not None:
-                conn.execute('''DELETE FROM holding h USING departure_work d WHERE h.owner_id=%s AND h.location_id=%s
-                  AND h.edition_id=d.edition_id AND h.quantity=d.quantity''', (user_id, destination))
-                conn.execute('''UPDATE holding h SET quantity=h.quantity-d.quantity::bigint,version=%s FROM departure_work d
-                  WHERE h.owner_id=%s AND h.location_id=%s AND h.edition_id=d.edition_id AND h.quantity>d.quantity''',
-                             (new_revision, user_id, destination))
+            conn.execute('''DELETE FROM holding h USING departure_work d WHERE h.owner_id=%s AND h.location_id=d.destination_id
+              AND h.edition_id=d.edition_id AND h.quantity=d.quantity''', (user_id,))
+            conn.execute('''UPDATE holding h SET quantity=h.quantity-d.quantity::bigint,version=%s FROM departure_work d
+              WHERE h.owner_id=%s AND h.location_id=d.destination_id AND h.edition_id=d.edition_id AND h.quantity>d.quantity''',
+                         (new_revision, user_id))
             # Copies returned to a source Deck are covered by migration 031's holding trigger, except a Put away's
             # (migration 047): its copies return as surplus, so the trigger is switched off for this one statement (its
             # insert and its update firings) and on again before anything else writes a Holding. A Deck that loses
@@ -406,7 +522,7 @@ def undo_inventory(undo_id: UUID, command: UndoCommand, user_id: str = Depends(v
             if entry['returns_as_surplus']:
                 conn.execute("SELECT set_config('tcg.undo_returns_surplus','on',true)")
             conn.execute('''INSERT INTO holding(owner_id,location_id,edition_id,quantity,version)
-              SELECT %s,source_id,edition_id,quantity,%s FROM undo_work WHERE true
+              SELECT %s,source_id,edition_id,quantity,%s FROM return_work WHERE true
               ON CONFLICT(owner_id,location_id,edition_id) DO UPDATE SET quantity=holding.quantity+excluded.quantity,version=excluded.version''',
                          (user_id, new_revision))
             if entry['returns_as_surplus']:
