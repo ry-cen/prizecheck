@@ -495,6 +495,65 @@ class FolderAndFixtureTextTest(unittest.TestCase):
         self.assertIn('tests/tooling/test_boundary.py:1: src/public\n', out)
 
 
+class FolderPlaceTest(unittest.TestCase):
+    """What a folder named whole becomes when a wave moves its files one line each."""
+
+    def run_wave(self, files, text):
+        tree = Fixture(files)
+        self.addCleanup(tree.directory.cleanup)
+        code, out, err = tree.run(tree.manifest(text))
+        return tree, code, out, err
+
+    def test_a_folder_moved_into_one_that_holds_other_files_stays_and_is_listed(self):
+        files = {'web/src/x/A.ts': 'export const A = 1;\n', 'web/src/shared/B.ts': 'export const B = 1;\n',
+                 'scripts/rules.txt': 'web/src/x/ -> no-shell\n',
+                 'vitest.config.ts': 'export default { include: ["web/src/x/**/*.test.ts"] };\n'}
+        tree, code, out, err = self.run_wave(files, 'web/src/x/A.ts -> web/src/shared/A.ts\n')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(tree.read('scripts/rules.txt'), files['scripts/rules.txt'])
+        self.assertEqual(tree.read('vitest.config.ts'), files['vitest.config.ts'])
+        self.assertIn('scripts/rules.txt:1: web/src/x/\n', out)
+        self.assertIn('vitest.config.ts:1: web/src/x/\n', out)
+        _, code, _, err = self.run_wave(files, 'web/src/x -> web/src/shared\n')
+        self.assertEqual(code, 2)
+        self.assertIn('web/src/shared already holds web/src/shared/B.ts', err)
+
+    def test_a_folder_flattened_into_its_parent_stays_and_is_listed(self):
+        files = {'web/src/games/pokemon/x/A.ts': 'export const A = 1;\n',
+                 'vitest.config.ts': 'export default { include: ["web/src/games/pokemon/x/**/*.test.ts"] };\n'}
+        tree, code, out, err = self.run_wave(files, 'web/src/games/pokemon/x/A.ts -> web/src/games/pokemon/A.ts\n')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(tree.exists('web/src/games/pokemon/A.ts'))
+        self.assertEqual(tree.read('vitest.config.ts'), files['vitest.config.ts'])
+        self.assertIn('vitest.config.ts:1: web/src/games/pokemon/x/\n', out)
+
+    def test_a_short_specifier_is_listed_only_where_it_is_read_from(self):
+        files = {'web/src/x/index.ts': 'export const I = 1;\n',
+                 'web/src/x/keep.ts': 'export const label = "./index";\n',
+                 'web/src/other/use.ts': 'export const s = "./index";\n',
+                 'tests/t.py': "S = './index'\n"}
+        _, code, out, err = self.run_wave(files, 'web/src/x/index.ts -> web/src/z/index.ts\n')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('web/src/x/keep.ts:1: ./index\n', out)
+        self.assertNotIn('web/src/other/use.ts', out)
+        self.assertNotIn('tests/t.py', out)
+
+    def test_a_moved_folders_name_is_listed_only_written_as_a_path(self):
+        files = {'web/src/owner/Queue.tsx': 'export const Q = 1;\n',
+                 'web/tests/support/owner.ts': 'export const o = 1;\n',
+                 'web/tests/support/scanner.ts': 'import { o } from "./owner";\nexport const s = o;\n',
+                 'api/app/trades.py': '# Pure owner/key receipt presence.\n',
+                 'docs/owner.md': 'The `owner` pages.\n',
+                 'web/tests/owner.spec.ts': 'export const dir = "../src/owner";\n',
+                 'web/src/shell/nav.ts': '// The queue (owner/Queue) opens here.\n'}
+        _, code, out, err = self.run_wave(files, 'web/src/owner/Queue.tsx -> web/src/games/pokemon/owner/Queue.tsx\n')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('web/tests/owner.spec.ts:1: ../src/owner\n', out)
+        self.assertIn('web/src/shell/nav.ts:1: owner/Queue\n', out)
+        for path in ('web/tests/support/scanner.ts', 'api/app/trades.py', 'docs/owner.md'):
+            self.assertNotIn(path, out)
+
+
 class SelfTest(unittest.TestCase):
     def test_the_tool_and_its_tests_keep_their_examples(self):
         files = {**PYTHON, 'scripts/move_modules.py': '"""app.alpha -> app.core.alpha"""\n',
