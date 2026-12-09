@@ -365,8 +365,8 @@ run(AmbiguousSource({'card-1': 'Correction Pikachu', 'card-2': 'Unknown facets'}
         [
           "-c",
           `import json,time
-from app.public_projection import public_record_store
-from app.public_records import catalog_edition_key, catalog_printing_key
+from app.core.publications.public_projection import public_record_store
+from app.core.publications.public_records import catalog_edition_key, catalog_printing_key
 keys=[catalog_edition_key('${normalEdition.public_ref}'),catalog_printing_key('${normalEdition.printing_ref}')]
 rows=public_record_store().read_records(keys,deadline=time.monotonic()+5).records
 print(json.dumps({'edition':rows[keys[0]].value,'printing':rows[keys[1]].value}))`,

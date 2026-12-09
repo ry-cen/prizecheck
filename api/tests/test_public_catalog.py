@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 
 from app.main import connect
-from app.public_projection import FilePublicProjection, ProjectionUnavailable, public_record_store
-from app.public_records import FilePublicRecords, catalog_edition_key, catalog_format_key, catalog_printing_key
+from app.core.publications.public_projection import FilePublicProjection, ProjectionUnavailable, public_record_store
+from app.core.publications.public_records import FilePublicRecords, catalog_edition_key, catalog_format_key, catalog_printing_key
 from app.games.pokemon.prices.catalog_targets import LIVE, MATCHING
-from app.public_records import quarantine_key
+from app.core.publications.public_records import quarantine_key
 from test_catalog import reset_catalog
 from test_catalog_metadata import Records
 from test_catalog_search import promote
@@ -222,7 +222,7 @@ def test_backfill_script_publishes_existing_data_and_refuses_an_uninitialized_st
 def test_catalog_and_price_record_writes_leave_snapshots_discovery_revision_and_cursor_unchanged():
     from app.core.publications.discovery import cursor_encode
     from app.games.pokemon.catalog.public_catalog import backfill
-    from app.public_records import price_key
+    from app.core.publications.public_records import price_key
     from test_discovery import visibility
     from test_holdings import client
     owner, _, _, _, edition, _ = fixture()
@@ -301,7 +301,7 @@ def swap(changes):
 
 def test_marketplace_and_live_readers_use_one_generation_and_expose_quotes_only_for_verified_priced_editions():
     from app.games.pokemon.catalog.public_catalog import live_states, marketplace_states
-    from app.public_records import price_key
+    from app.core.publications.public_records import price_key
     pref, refs = staged_refs()
     normal = refs['normal']
     mapping_revision = read(quarantine_key(normal))[quarantine_key(normal)].value['mapping_revision']
@@ -326,7 +326,7 @@ def test_marketplace_and_live_readers_use_one_generation_and_expose_quotes_only_
 
 def test_a_price_record_is_kept_only_when_exactly_the_allowlist_and_it_agrees_with_the_edition_record(monkeypatch):
     from app.games.pokemon.catalog.public_catalog import marketplace_states
-    from app.public_records import price_key
+    from app.core.publications.public_records import price_key
     pref, refs = staged_refs()
     normal = refs['normal']
     store = public_record_store()
@@ -351,7 +351,7 @@ def test_a_price_record_is_kept_only_when_exactly_the_allowlist_and_it_agrees_wi
 
 def test_price_reads_off_reads_no_price_record(monkeypatch):
     from app.games.pokemon.catalog.public_catalog import marketplace_states
-    from app.public_records import FilePublicRecords, price_key
+    from app.core.publications.public_records import FilePublicRecords, price_key
     pref, refs = staged_refs()
     normal = refs['normal']
     revision = read(quarantine_key(normal))[quarantine_key(normal)].value['mapping_revision']

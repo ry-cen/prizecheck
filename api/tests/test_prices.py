@@ -67,7 +67,7 @@ from app.games.pokemon.prices import prices  # noqa: E402
 from app.core.inventory.bounded_work import Lane, Late  # noqa: E402
 from app.core.prices.price_reads import price_reads_enabled  # noqa: E402
 from app.games.pokemon.prices.catalog_targets import MATCHING  # noqa: E402
-from app.public_records import public_record_store  # noqa: E402
+from app.core.publications.public_records import public_record_store  # noqa: E402
 from test_catalog import reset_catalog  # noqa: E402
 from test_catalog_metadata import Records, furret  # noqa: E402
 from test_catalog_reconciliation import run  # noqa: E402
@@ -409,7 +409,7 @@ def test_price_reads_off_answers_no_price_for_every_row_without_a_query(store, m
 
 
 def test_no_price_route_reads_or_writes_the_record_store(store, monkeypatch):
-    from app import public_records
+    from app.core.publications import public_records
     editions = world()
     normal, reverse = editions["normal"], editions["reverse-holofoil"]
     seed(store, normal)

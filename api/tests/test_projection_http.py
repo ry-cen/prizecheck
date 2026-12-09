@@ -7,7 +7,7 @@ import time
 from uuid import uuid4
 import threading
 import pytest
-from app import public_projection
+from app.core.publications import public_projection
 from test_holdings import fixture, client
 from test_decks import create
 from test_publications import command, list_cards

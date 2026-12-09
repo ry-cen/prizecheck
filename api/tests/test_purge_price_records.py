@@ -12,9 +12,9 @@ import time
 
 import pytest
 
-from app import public_records as records
-from app.public_projection import ProjectionUnavailable
-from app.public_records import FilePublicRecords, catalog_edition_key, invite_key, price_key, quarantine_key
+from app.core.publications import public_records as records
+from app.core.publications.public_projection import ProjectionUnavailable
+from app.core.publications.public_records import FilePublicRecords, catalog_edition_key, invite_key, price_key, quarantine_key
 
 SCRIPT = Path(__file__).resolve().parents[2] / 'scripts' / 'purge_price_records.py'
 spec = importlib.util.spec_from_file_location('purge_price_records', SCRIPT)
@@ -79,7 +79,8 @@ def test_the_store_no_longer_registers_the_retired_families():
     # Conformance fixtures register evictable test families during collection. Check the actual production registry
     # in a fresh interpreter so this still fails if any production family becomes evictable, in either file order.
     subprocess.run([sys.executable, '-c',
-        'from app import public_records; assert all(not evictable for _, _, evictable in public_records._FAMILIES)'],
+        'from app.core.publications import public_records; '
+        'assert all(not evictable for _, _, evictable in public_records._FAMILIES)'],
         env={**os.environ, 'PYTHONPATH': str(Path(__file__).resolve().parents[1])}, check=True)
 
 

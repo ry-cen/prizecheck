@@ -18,8 +18,8 @@ import pytest
 from app.main import app, connect  # noqa: F401
 from app.games.pokemon.catalog import public_catalog
 from app.games.pokemon.prices.catalog_targets import LIVE, activate_rule
-from app.public_projection import FilePublicProjection
-from app.public_records import public_record_store
+from app.core.publications.public_projection import FilePublicProjection
+from app.core.publications.public_records import public_record_store
 from test_catalog import reset_catalog
 from test_catalog_targets import isolated_rules  # noqa: F401  (autouse: clears rule activations)
 from test_decks import create

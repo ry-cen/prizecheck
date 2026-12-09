@@ -21,8 +21,8 @@ from app.games.pokemon.publications import public_deck
 from app.games.pokemon.formats import format_evaluator
 from app.games.pokemon.catalog import public_catalog
 from app.games.pokemon.formats import published_format_checks
-from app.public_projection import ProjectionUnavailable
-from app.public_records import catalog_format_key, public_record_store
+from app.core.publications.public_projection import ProjectionUnavailable
+from app.core.publications.public_records import catalog_format_key, public_record_store
 from test_card_attributes import BULBASAUR_ME, ENERGY_SV, RARE_CANDY_ME, edition_of
 from test_catalog import reset_catalog
 from test_catalog_metadata import Records

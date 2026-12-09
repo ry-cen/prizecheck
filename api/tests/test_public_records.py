@@ -15,9 +15,9 @@ import time
 
 import pytest
 
-from app import public_records as records
-from app.public_projection import FilePublicProjection, ProjectionUnavailable
-from app.public_records import FilePublicRecords, OperationConflict, catalog_edition_key
+from app.core.publications import public_records as records
+from app.core.publications.public_projection import FilePublicProjection, ProjectionUnavailable
+from app.core.publications.public_records import FilePublicRecords, OperationConflict, catalog_edition_key
 from public_records_fixture import (  # test-only families: payload (evictable), marker, fence and scope keys
     fence_key, marker_key as result_key, payload_key as quote_key, scope_key as admission_key,
     scope_key as backoff_key, scope_key as lease_key,

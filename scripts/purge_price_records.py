@@ -21,8 +21,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'api'))
-from app.public_projection import ProjectionUnavailable  # noqa: E402
-from app.public_records import FilePublicRecords  # noqa: E402
+from app.core.publications.public_projection import ProjectionUnavailable  # noqa: E402
+from app.core.publications.public_records import FilePublicRecords  # noqa: E402
 
 FAMILIES = (
     ('quote', re.compile(r'quote:([0-9a-f]{48}):([1-9][0-9]{0,18})')),

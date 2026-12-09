@@ -462,8 +462,8 @@ test("a maintainer-cleared quarantine is visible in the public record after deli
         "-c",
         `import json,time
 from app.main import connect
-from app.public_projection import public_record_store
-from app.public_records import catalog_edition_key
+from app.core.publications.public_projection import public_record_store
+from app.core.publications.public_records import catalog_edition_key
 with connect() as conn:
     ref=conn.execute("SELECT public_ref FROM catalog_edition WHERE id=%s",('${quarantined.id}',)).fetchone()['public_ref']
 key=catalog_edition_key(ref)

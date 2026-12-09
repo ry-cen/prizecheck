@@ -301,7 +301,7 @@ web/tests/deck-cost.spec.ts web/tests/want-list-cost.spec.ts`.
 
 **Blocked by.** P3.
 
-**Likely touched.** `api/app/public_records.py`, new `api/app/public_prices.py`, `migrations/153_price_binding.sql` (the
+**Likely touched.** `api/app/core/publications/public_records.py`, new `api/app/public_prices.py`, `migrations/153_price_binding.sql` (the
 registry table, if P3 has not merged yet; otherwise a new `155_public_price_ref.sql`), `api/app/price_import.py`,
 `api/app/catalog.py` and `api/app/metadata_reviews.py`; tests: new `api/tests/test_public_prices.py` and
 `api/tests/test_public_records.py`.
@@ -462,7 +462,7 @@ Run this at least 7 days after the production cutover, with owner approval.
 **Blocked by.** P4, P5b, P8, release B, and 7 days in production after it.
 
 **Likely touched.** `api/app/price_*.py`, `api/app/quote_contract.py`, `api/app/tcgdex_record.py`, `api/app/prices.py`,
-`api/app/public_records.py`, `scripts/price_runners.py`, new `scripts/purge_price_records.py`, `compose.deploy.yml`,
+`api/app/core/publications/public_records.py`, `scripts/price_runners.py`, new `scripts/purge_price_records.py`, `compose.deploy.yml`,
 `docker-compose.yml`, `deploy/host/prizecheck-deploy.sh`, the tests named in §4.10, `docs/prices.md`,
 `docs/price-refresh.md`, `docs/adr/0006-*.md`, `0008-*.md`, `0013-*.md` and `scripts/check_guardrails.py` (if it names
 runner tests).

@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 
 from app.main import app  # noqa: F401
-from app.public_records import public_record_store
+from app.core.publications.public_records import public_record_store
 from test_catalog import reset_catalog
 from test_catalog_metadata import Records
 from test_catalog_reconciliation import run

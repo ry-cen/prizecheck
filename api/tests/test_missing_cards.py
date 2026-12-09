@@ -169,8 +169,8 @@ def test_next_pull_preserves_manual_printing_and_edition(seeded_catalog):
 
 
 def test_approved_printing_and_edition_are_published_as_public_catalog_records(tmp_path, monkeypatch):
-    from app.public_projection import public_record_store
-    from app.public_records import catalog_edition_key, catalog_printing_key
+    from app.core.publications.public_projection import public_record_store
+    from app.core.publications.public_records import catalog_edition_key, catalog_printing_key
     monkeypatch.setenv("PUBLIC_PROJECTION_DIR", str(tmp_path))
     deadline = time.monotonic() + 5
     public_record_store().initialize(deadline=deadline)

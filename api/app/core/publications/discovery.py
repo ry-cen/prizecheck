@@ -9,7 +9,7 @@ from datetime import datetime
 from fastapi import HTTPException
 
 from app.core.publications.publish import TOKEN, PUBLIC_HEADERS
-from app.public_projection import ProjectionUnavailable, public_projection_store
+from app.core.publications.public_projection import ProjectionUnavailable, public_projection_store
 
 HEADERS = {**PUBLIC_HEADERS, 'X-Robots-Tag': 'index, follow'}
 

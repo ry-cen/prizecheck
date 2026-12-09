@@ -13,9 +13,9 @@ import re
 from pathlib import Path
 import time
 
-from app import public_records as _records
-from app.public_records import FilePublicRecords, HttpPublicRecords, OperationConflict
-from app.public_projection import ProjectionUnavailable
+from app.core.publications import public_records as _records
+from app.core.publications.public_records import FilePublicRecords, HttpPublicRecords, OperationConflict
+from app.core.publications.public_projection import ProjectionUnavailable
 
 REF = 'c' * 48
 STORE_OPTIONS = ('max_entries', 'max_bytes', 'operation_ttl', 'generation_retention', 'tombstone_ttl')

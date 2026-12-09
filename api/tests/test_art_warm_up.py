@@ -164,7 +164,7 @@ def test_the_warm_up_is_off_when_disabled(stub, monkeypatch):
 
 def test_publish_warms_small_and_large(stub, tmp_path, monkeypatch):
     from test_publications import command, list_cards
-    from app.public_projection import FilePublicProjection
+    from app.core.publications.public_projection import FilePublicProjection
     from app.core.art.public import read_pointer
     monkeypatch.setenv("PUBLIC_PROJECTION_DIR", str(tmp_path / "public"))
     # Initialize the publication store independently of the art store fixture.

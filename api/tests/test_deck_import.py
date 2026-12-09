@@ -15,7 +15,7 @@ import pytest
 
 from app.main import app, connect  # noqa: F401
 from app.games.pokemon.prices import prices
-from app.public_records import price_key, public_record_store
+from app.core.publications.public_records import price_key, public_record_store
 from test_catalog import reset_catalog
 from test_catalog_metadata import Records
 from test_catalog_reconciliation import run

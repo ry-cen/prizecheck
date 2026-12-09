@@ -188,8 +188,8 @@ ALLOWED_IMPORTS = {
     'app.social.profile': {
         ('app.social', 'name_rules'), ('app.db', 'connect'), ('app.identity', 'verified_user'),
         ('app.location_tree', 'error'), ('app.location_tree', 'owner_and_rows'), ('app.location_tree', 'replay'),
-        ('app.public_projection', 'ProjectionUnavailable'), ('app.public_records', 'MAX_BATCH'),
-        ('app.public_records', 'invite_key'), ('app.public_records', 'public_record_store'),
+        ('app.core.publications.public_projection', 'ProjectionUnavailable'), ('app.core.publications.public_records', 'MAX_BATCH'),
+        ('app.core.publications.public_records', 'invite_key'), ('app.core.publications.public_records', 'public_record_store'),
         ('app.core.publications.publish', 'PUBLIC_HEADERS'), ('app.core.publications.publish', 'TOKEN')},
 }
 

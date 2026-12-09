@@ -31,7 +31,7 @@ from app.games.pokemon.catalog import set_codes
 from app.core.decks.decklist_text import MAX_CARD_LINES, CardLine
 from app.games.pokemon.imports.import_match_core import ACTIVE, Match
 from app.location_tree import error
-from app.public_projection import ProjectionUnavailable
+from app.core.publications.public_projection import ProjectionUnavailable
 from app.core.publications.publish import TOKEN
 
 SECTIONS = ('pokemon', 'trainer', 'energy')

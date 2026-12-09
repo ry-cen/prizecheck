@@ -153,7 +153,7 @@ Exports have no withheld answer: a failure is an error, and the snapshot route s
 
 ## Shared public records
 
-Public catalog metadata, quarantine, public prices and invite records live in `PUBLIC_PROJECTION_DIR/records`, separate from the Deck manifest. Record writes never change the manifest, its revision, or discovery cursors. `api/app/public_records.py` defines the typed key families and the store API. The HTTP relay equivalent is in `docs/http-public-projection.md`.
+Public catalog metadata, quarantine, public prices and invite records live in `PUBLIC_PROJECTION_DIR/records`, separate from the Deck manifest. Record writes never change the manifest, its revision, or discovery cursors. `api/app/core/publications/public_records.py` defines the typed key families and the store API. The HTTP relay equivalent is in `docs/http-public-projection.md`.
 
 The filesystem adapter stores immutable content-addressed generations behind one atomic pointer file. Its index has 4,096 shards, so a commit rewrites only the touched shards and a small manifest. Writers serialize on a shared `flock`. Reads take no lock, write nothing, and see one consistent generation. No registered family is evictable; the 250,000-entry and 256 MiB payload limits now apply only to the retired `quote:` payloads a store may still hold until `scripts/purge_price_records.py` deletes them (ADR 0019). Keys of the retired families (`quote`, `result`, `fence`, `work`, `admission`, `lease`, `backoff`) are inert: no store call accepts them, and only the purge's maintenance calls see them. A failed conditional commit writes nothing.
 

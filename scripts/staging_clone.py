@@ -1468,7 +1468,7 @@ def _app():
         sys.path.insert(0, api)
     from app.games.pokemon.catalog import public_catalog
     from app.games.pokemon.prices import catalog_targets, prices
-    from app.public_projection import public_record_store
+    from app.core.publications.public_projection import public_record_store
     return public_catalog, catalog_targets, prices, public_record_store
 
 

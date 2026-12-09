@@ -2,8 +2,8 @@
 import os
 import time
 
-from app.public_projection import ProjectionUnavailable, public_record_store
-from app.public_records import catalog_edition_key, edition_art_key
+from app.core.publications.public_projection import ProjectionUnavailable, public_record_store
+from app.core.publications.public_records import catalog_edition_key, edition_art_key
 from .public import REF
 from .urls import art_version
 
