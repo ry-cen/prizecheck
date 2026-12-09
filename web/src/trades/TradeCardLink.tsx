@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { CardImage } from "../social/FriendCollectionPage";
+import { CardImage } from "../games/pokemon/social/FriendCollectionPage";
 import type { TradeView } from "../social_generated";
 import { tradePath } from "./tradeListModel";
 import { tradeHeadline, tradeSubline, tradeWaitingLabel } from "./tradeText";

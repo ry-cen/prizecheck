@@ -1,20 +1,33 @@
-import { useReadOnShow } from "../shell/keptRead";
+import { useReadOnShow } from "../../../shell/keptRead";
 import { useEffect, useId, useRef, useState } from "react";
-import { getLocationTree, type TreeLocation } from "../location_generated";
-import { indexLocations } from "../workspace/locationTree";
-import { useSettingsSectionSettled } from "./settingsNavigation";
+import {
+  getLocationTree,
+  type TreeLocation,
+} from "../../../location_generated";
+import { indexLocations } from "../../../workspace/locationTree";
+import {
+  FOR_TRADE_BEYOND_FRIENDS,
+  FOR_TRADE_CHANGE_HINT,
+} from "../../../trades/nearYouMessages";
+import { useDiscoveryVisibility } from "../../../settings/useVisibleBeyondFriends";
+import { useSettingsSectionSettled } from "../../../settings/settingsNavigation";
 
 type Load =
   { kind: "loading" } | { kind: "ready"; paths: string[] } | { kind: "failed" };
 
 /**
- * Settings › Privacy's summary of Hidden Locations (social network #249): the Locations the collector hid from
- * Friends, by full path. Everything inside each one is hidden too. Hiding and showing happen in Collection's Manage
- * locations; this only lists them. Rendered inside the Privacy section (#246), under its own heading.
+ * Settings › Privacy's summary of For trade Locations (Trading #283): the Locations the collector marked, by full
+ * path, topmost marks only. Everything inside each one, apart from Decks, is offered too. Marking happens in each
+ * Location's settings in Collection (#292); this only lists them. Rendered inside the Privacy section beside Hidden Locations.
  */
-export function HiddenLocationsSection({ active }: { active: boolean }) {
+export function ForTradeLocationsSection({ active }: { active: boolean }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
-  useSettingsSectionSettled("hidden-locations", load.kind !== "loading");
+  // The wording below also depends on the discovery read, so the section is settled once both have answered.
+  const { beyond, settled: discoverySettled } = useDiscoveryVisibility(active);
+  useSettingsSectionSettled(
+    "for-trade-locations",
+    load.kind !== "loading" && discoverySettled
+  );
   const headingId = `${useId()}-heading`;
   const generation = useRef(0);
   function read() {
@@ -24,7 +37,10 @@ export function HiddenLocationsSection({ active }: { active: boolean }) {
         if (mine !== generation.current) return;
         const index = indexLocations(locations);
         const paths = locations
-          .filter((node: TreeLocation) => node.hidden)
+          .filter(
+            (node: TreeLocation) =>
+              node.for_trade === true && !node.for_trade_by
+          )
           .map((node) => index.path(node.id))
           .sort((a, b) =>
             a.localeCompare(b, undefined, {
@@ -51,27 +67,28 @@ export function HiddenLocationsSection({ active }: { active: boolean }) {
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h3 id={headingId} className="m-0 text-body font-semibold">
-        Hidden from Friends
+        For trade
       </h3>
       {load.kind === "loading" && (
         <p className="m-0 text-meta text-text-muted">Loading…</p>
       )}
       {load.kind === "failed" && (
         <p role="alert" className="m-0 text-meta text-danger">
-          Your Hidden Locations are temporarily unavailable. Please retry.
+          Your For trade Locations are temporarily unavailable. Please retry.
         </p>
       )}
       {load.kind === "ready" && load.paths.length === 0 && (
         <p className="m-0 text-meta text-text-muted">
-          Friends can see every Location. To hide one, open its settings from
-          the gear beside it in Collection and choose Hide from Friends.
+          Nothing is offered for trade. To offer a Location's cards, open its
+          settings from the gear beside it in Collection and choose For trade.
         </p>
       )}
       {load.kind === "ready" && load.paths.length > 0 && (
         <>
           <p className="m-0 text-meta text-text-muted">
-            Friends can't see these Locations or anything inside them. Change
-            this in each Location's settings in Collection.
+            {beyond
+              ? `${FOR_TRADE_BEYOND_FRIENDS} ${FOR_TRADE_CHANGE_HINT}`
+              : "Friends can trade for the cards in these Locations and everything inside them, apart from Decks. Change this in each Location's settings in Collection."}
           </p>
           <ul
             aria-labelledby={headingId}

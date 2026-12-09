@@ -10,7 +10,7 @@ import {
   type Ref,
 } from "react";
 import { lineEdition } from "../loans/loanText";
-import { CardImage } from "../social/FriendCollectionPage";
+import { CardImage } from "../games/pokemon/social/FriendCollectionPage";
 import type {
   NearbyMatchRow,
   TradeMatchCard,

@@ -6,22 +6,22 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { PageHeader } from "../shell/PageHeader";
+import { PageHeader } from "../../../shell/PageHeader";
 import {
   getFriendCollection,
   SocialError,
   type FriendCard,
   type FriendCollection,
-} from "../social_generated";
-import { useArtRetry } from "../ui/artRetry";
-import { Button } from "../ui/Button";
-import { Chip } from "../ui/Chip";
-import { Pill } from "../ui/Pill";
-import { SearchField } from "../ui/SearchField";
-import { variantLabel } from "../ui/variantLabel";
-import { AskControl, copyCap } from "../loans/BorrowDrafts";
-import { friendTradeListPath } from "../trades/tradeListModel";
-import { lendableText, readPrintings } from "./friendCards";
+} from "../../../social_generated";
+import { useArtRetry } from "../../../ui/artRetry";
+import { Button } from "../../../ui/Button";
+import { Chip } from "../../../ui/Chip";
+import { Pill } from "../../../ui/Pill";
+import { SearchField } from "../../../ui/SearchField";
+import { variantLabel } from "../../../ui/variantLabel";
+import { AskControl, copyCap } from "../../../loans/BorrowDrafts";
+import { friendTradeListPath } from "../../../trades/tradeListModel";
+import { lendableText, readPrintings } from "../../../social/friendCards";
 
 type Show = FriendCollection["show"];
 

@@ -9,7 +9,10 @@ import { ChevronRight } from "lucide-react";
 import { COUNTING_OPTIONS } from "../settings/wantListCounting";
 import type { FriendCopy } from "../social_generated";
 import { useBorrowMatches } from "./useBorrowMatches";
-import { FriendChips, GetFromFriends } from "../social/WantListFriends";
+import {
+  FriendChips,
+  GetFromFriends,
+} from "../games/pokemon/social/WantListFriends";
 import {
   AskChip,
   AskControl,

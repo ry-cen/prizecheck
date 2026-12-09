@@ -2,7 +2,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { PublishedDeckPanel } from "../public/PublishedDeckPanel";
+import { PublishedDeckPanel } from "../games/pokemon/public/PublishedDeckPanel";
 it("uses H2 card groups immediately beneath the page H1", () => {
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(

@@ -58,7 +58,7 @@ vi.mock("./usePlaces", () => ({
     leaves: [{ id: "u", label: "Unsorted" }],
   }),
 }));
-vi.mock("../social/FriendsWhoHaveThis", () => ({
+vi.mock("../games/pokemon/social/FriendsWhoHaveThis", () => ({
   FriendsWhoHaveThis: () => null,
 }));
 vi.mock("../trades/AskToTrade", () => ({ AskToTrade: () => null }));

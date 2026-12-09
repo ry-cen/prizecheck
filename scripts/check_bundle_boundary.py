@@ -7,7 +7,7 @@ the page into the entry or into a chunk a public page loads, and the build still
 It checks that
 - no lazy page's module is in the entry's static chunk graph, and every lazy page has a chunk of its own;
 - no private lazy page, nor any module in EXTRA_PRIVATE_MODULES, is in the static graph of a public page (the lazyPages
-  exports that web/src/public/PublicPageView.tsx imports) together with the entry's;
+  exports that web/src/games/pokemon/public/PublicPageView.tsx imports) together with the entry's;
 - the build has two HTML entries, the app's (index.html) and the scanner's (scan.html, served at /collection/scan); the
   scanner entry is the only one whose static graph may reach the recognition runtime, worker/recognizer.worker.ts,
   worker/ort.ts or onnxruntime-web (the main entry and every public page's graph must not), and it holds no lazy page;
@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LAZY_PAGES = 'src/shell/lazyPages.ts'  # relative to web/
 MAIN_ENTRY = 'index.html'
 SCANNER_ENTRY = 'scan.html'
-PUBLIC_VIEW = 'src/public/PublicPageView.tsx'
+PUBLIC_VIEW = 'src/games/pokemon/public/PublicPageView.tsx'
 # Inner modules of private pages that are not lazy pages themselves but must stay out of public graphs: the Trades
 # sub-screens, and the owner review screens.
 EXTRA_PRIVATE_MODULES = (
@@ -78,8 +78,11 @@ def lazy_pages(source):
 
 def public_page_names(source):
     """The lazyPages exports that PublicPageView.tsx imports."""
-    match = re.search(r'import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*"\.\./shell/lazyPages"', source)
-    return [name.strip() for name in match[1].split(',') if name.strip()] if match else []
+    lazy_module = LAZY_PAGES.removesuffix('.ts')
+    for match in re.finditer(r'import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*"([^"]+)"', source):
+        if posixpath.normpath(posixpath.join(posixpath.dirname(PUBLIC_VIEW), match[2])) == lazy_module:
+            return [name.strip() for name in match[1].split(',') if name.strip()]
+    return []
 
 
 def resolve_module(web_root, module):

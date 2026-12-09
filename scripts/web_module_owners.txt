@@ -57,14 +57,6 @@ web/src/MetadataReview.tsx
 web/src/MissingCardReports.tsx
 web/src/owner/
 web/src/prices_generated.ts
-web/src/public/LandingPage.tsx
-web/src/public/OwnerBar.tsx
-web/src/public/PublicPageView.tsx
-web/src/public/PublishedCardPopup.tsx
-web/src/public/publishedDeckModel.ts
-web/src/public/PublishedDeckPage.tsx
-web/src/public/PublishedDeckPanel.tsx
-web/src/public/PublishedExportDialog.tsx
 web/src/publications_generated.ts
 web/src/PublishedLiveExport.tsx
 web/src/PublishedMassEntryExport.tsx
@@ -72,10 +64,6 @@ web/src/reconciliation_generated.ts
 web/src/reports/
 web/src/scanner/
 web/src/scanner_generated.ts
-web/src/settings/ForTradeLocationsSection.tsx
-web/src/settings/HiddenLocationsSection.tsx
-web/src/settings/SettingsPage.tsx
-web/src/settings/WantListCountingSection.tsx
 web/src/shell/AppNavigation.test.ts
 web/src/shell/CatalogNavigation.test.ts
 web/src/shell/HeaderActions.tsx
@@ -83,11 +71,6 @@ web/src/shell/ios/
 web/src/shell/lazyPages.ts
 web/src/shell/openScanner.ts
 web/src/shell/PublishedDeckPanel.test.ts
-web/src/social/confirmationRetry.ts
-web/src/social/FriendCollectionPage.tsx
-web/src/social/friendshipEnding.ts
-web/src/social/FriendsWhoHaveThis.tsx
-web/src/social/WantListFriends.tsx
 web/src/sorting/
 web/src/sorting_generated.ts
 web/src/threads/

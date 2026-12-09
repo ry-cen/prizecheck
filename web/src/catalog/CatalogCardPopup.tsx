@@ -33,7 +33,7 @@ import {
   type ReviewOptions,
 } from "../loans/BorrowDrafts";
 import { lendableText } from "../social/friendCards";
-import { FriendsWhoHaveThis } from "../social/FriendsWhoHaveThis";
+import { FriendsWhoHaveThis } from "../games/pokemon/social/FriendsWhoHaveThis";
 import { AskToTrade } from "../trades/AskToTrade";
 import { Stepper } from "../ui/Stepper";
 import { variantLabel } from "../ui/variantLabel";

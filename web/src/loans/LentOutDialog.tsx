@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type RefObject } from "react";
-import { CardImage } from "../social/FriendCollectionPage";
+import { CardImage } from "../games/pokemon/social/FriendCollectionPage";
 import { getLentOut, type LentOut } from "../social_generated";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";

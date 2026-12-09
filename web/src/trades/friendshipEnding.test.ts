@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { LoanView } from "../social_generated";
-import { traderEnding } from "../social/friendshipEnding";
+import { traderEnding } from "../games/pokemon/social/friendshipEnding";
 const loan: LoanView = {
   id: "round",
   loan_id: "round",

@@ -425,7 +425,7 @@ Deletion is not built. Stage 2 makes it possible without building it: `conversat
 
 ### Hidden For trade Locations
 
-There is no API change beyond `visible_beyond_friends`. Stranger reads go through the listable rule, which already lists hidden For trade Locations. The wording keys on `visible_beyond_friends` in two places (`web/src/workspace/LocationSettings.tsx`, the For trade and hidden lines; `web/src/settings/ForTradeLocationsSection.tsx`); while it is false, Stage 1's copy stays. The copy is under Approved copy.
+There is no API change beyond `visible_beyond_friends`. Stranger reads go through the listable rule, which already lists hidden For trade Locations. The wording keys on `visible_beyond_friends` in two places (`web/src/workspace/LocationSettings.tsx`, the For trade and hidden lines; `web/src/games/pokemon/settings/ForTradeLocationsSection.tsx`); while it is false, Stage 1's copy stays. The copy is under Approved copy.
 
 ### Locks and concurrency
 

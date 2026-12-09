@@ -22,7 +22,7 @@ import {
 import { X } from "lucide-react";
 import { getDecks, type DeckIndexEntry } from "../decks_generated";
 import { useNoteLoansChanged } from "../inbox/Inbox";
-import { CardImage } from "../social/FriendCollectionPage";
+import { CardImage } from "../games/pokemon/social/FriendCollectionPage";
 import {
   type SendBorrowRequest,
   SocialError,

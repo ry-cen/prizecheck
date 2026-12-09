@@ -79,7 +79,7 @@ Timing tests use real time only where they say why. A timing budget warns and ne
 `scripts/check_bundle_boundary.py` guards the split that `web/src/shell/lazyPages.ts` makes, so a phone that opens a Published Deck link downloads only the shell, the sign-in screens and that one page. It fails when:
 
 - a lazy page from `lazyPages.ts` is in the entry's static graph;
-- a private page, or an `EXTRA_PRIVATE_MODULES` entry, is in a public page's static graph (the entry's plus the page's own); public means the `lazyPages` exports that `web/src/public/PublicPageView.tsx` imports, and every other lazy page is private;
+- a private page, or an `EXTRA_PRIVATE_MODULES` entry, is in a public page's static graph (the entry's plus the page's own); public means the `lazyPages` exports that `web/src/games/pokemon/public/PublicPageView.tsx` imports, and every other lazy page is private;
 - a lazy page has no chunk of its own;
 - the build lacks either HTML entry (`index.html`, and `scan.html` for the scanner, served at `/collection/scan`);
 - the main entry's or a public page's static graph reaches the scanner runtime (`src/scanner/worker/recognizer.worker.ts`, `src/scanner/worker/ort.ts`, both in `EXTRA_PRIVATE_MODULES`) or the `onnxruntime-web` package; only the scanner entry may. The scanner entry may hold no lazy page;
