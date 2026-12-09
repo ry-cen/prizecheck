@@ -15,3 +15,4 @@ app.social.profile -> app.core.social.profile
 app.social.reports -> app.core.social.reports
 app.social.threads -> app.core.social.threads
 app.social.trades -> app.core.social.trades
+keep: api/tests/trade_send_fixtures/legacy.json  records the blob of app/social/trades.py at an old commit

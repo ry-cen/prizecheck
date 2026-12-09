@@ -12,6 +12,11 @@ manifest `*.moves`: no run rewrites a `.moves` file, so a committed wave keeps i
     app.card_accepts -> app.core.trading.card_accepts
     api/app/social -> api/app/core/social
     app.public_prices -> app.games.pokemon.prices.public_prices shim: the host's cron runs python -m app.public_prices
+    keep: api/tests/trade_send_fixtures/legacy.json  records a file's path at an old commit
+
+A `keep: <repository path> <reason>` line names a file that records old paths and must go on naming them. The run
+leaves it alone and lists what it names. Files under migrations/ are always left so: the release gate
+(scripts/release.py) refuses any change to a shipped migration, its comments included.
 
 It reads and rewrites the files git tracks, so `git add` a new file before a wave names it. It rewrites:
 - Files. Each file moves, and a folder moves every file under it. The index records each move as `git mv` would. A web
@@ -36,6 +41,10 @@ It reads and rewrites the files git tracks, so `git add` a new file before a wav
   as a Python import does, a mixed one split by `; ` or onto lines of its own. In a Python file, only strings and
   comments change this way. In scripts/python_architecture_rules.py the pair `('app', 'x')`, which spells
   `from app import x`, follows too.
+- Joined paths. In Python, TypeScript and JavaScript files, a path written as quoted segments, with `/`
+  (`ROOT / "web" / "src" / "scanner"`) or as arguments of join, joinpath, resolve or Path
+  (`os.path.join(root, "src", "scanner")`), follows when it starts as a text path does, from the repository, web/ or
+  api/, and the move only adds folders to it. Any other that could still be the old path is listed.
 - scripts/python_module_owners.txt. A moved module's line is renamed, or dropped when the module lands under app.core or
   app.games.<game>, where the checker needs no line. A move that contradicts the line fails: `mixed` into either place,
   `core` into a game, or `pokemon` into app.core.
@@ -54,6 +63,8 @@ and edits as a diff, and exits 1 when there are any.
 The run exits 2 before it changes anything when it finds:
 - a missing source, an existing destination (for a folder, one holding a file the source does not have), or a
   malformed or conflicting line
+- a `keep:` line with no reason, or one whose file git does not track, moves in this wave, or holds no old path or
+  module name that the run would otherwise rewrite
 - a relative reference in a moved file that resolves to nothing, or one elsewhere that resolves to nothing where a
   moved file was
 - an import that it would have to split around a comment
@@ -63,9 +74,10 @@ The run exits 2 before it changes anything when it finds:
 
 After a run it prints the touched files, the mentions of each old name for a person to check, and the follow-up
 commands. A mention is
-- a path written from somewhere it cannot tell, such as `APP / 'social/x.py'`, or a bare file name; a moved folder's
-  name only with a folder before it or one of its files after it (`pokemon/owner`, `owner/Queue.tsx`, not `owner/key`
-  or `./owner`)
+- an old path or module name in a migration or a kept file
+- a path written from somewhere it cannot tell, such as `APP / 'social/x.py'` or `APP / 'social' / 'x.py'`, or a bare
+  file name; a moved folder's name only with a folder before it or one of its files after it (`pokemon/owner`,
+  `owner/Queue.tsx`, not `owner/key` or `./owner`)
 - a `from app import` written as text that it cannot read whole, such as names split across string pieces
 - a folder that some files leave, that its files leave for more than one place, or whose new place holds other files
   or the folder itself, written whole (`'src/public'` in a test's mkdir)
@@ -103,6 +115,8 @@ RULES = 'scripts/python_architecture_rules.py'
 MANIFEST = '.moves'
 ROOTS = ('/src/', 'web/src/', 'app.')  # a string piece shorter than these could start any path
 LINE = re.compile(r'(\S+) -> (\S+)(?: shim: (.+))?')
+KEEP = re.compile(r'keep: (\S+)\s+(\S.*)')
+FROZEN = 'migrations/'  # compatible() in scripts/release.py refuses a release that changes a shipped migration
 DOTTED = re.compile(r'app(?:\.\w+)+')
 DYNAMIC = ('import_module', '__import__')
 LEFTOVER_LIMIT = 300
@@ -140,6 +154,59 @@ def written_imports(text):
         if names is not None:
             names = [(alias[0], alias[-1]) for alias in (a.split() for a in re.split(r'[ \t]*,[ \t]*', names))]
         yield match, end, names
+
+
+# A quoted path segment, also inside a string (`\"src\"`), and two or more joined by `/` or by commas.
+QUOTES = (r'\\"', r"\\'", '"', "'", '`')
+SEGMENT = r'[rRfFuU]?(?:' + '|'.join(rf'{q}[\w@$./-]+{q}' for q in QUOTES) + ')'
+JOINED = re.compile(rf'{SEGMENT}(?:\s*/\s*{SEGMENT})+|{SEGMENT}(?:\s*,\s*{SEGMENT})+(?!\s*/\s*{SEGMENT})')
+JOINERS = ('join', 'joinpath', 'resolve', 'Path', 'PurePath', 'PurePosixPath')
+
+
+def called(text, at):
+    """The name of the function whose arguments hold the index `at`, or '' when none does."""
+    depth = 0
+    for index in range(at - 1, max(-1, at - 2000), -1):
+        if text[index] in ')]}':
+            depth += 1
+        elif text[index] in '([{':
+            if not depth:
+                return re.search(r'\w*$', text[max(0, index - 40):index])[0] if text[index] == '(' else ''
+            depth -= 1
+    return ''
+
+
+@dataclass(frozen=True)
+class Joined:
+    """A path written as quoted segments: the path they spell, and for each segment its start in that path, its span
+    in the text (quotes and prefix included) and the start of its value there."""
+    path: str
+    segments: list
+
+    def holding(self, index):
+        """The number of the segment that holds an index of `path`."""
+        return max(n for n, (offset, *_) in enumerate(self.segments) if offset <= index)
+
+    def line(self, text, index):
+        return line_of(text, self.segments[self.holding(index)][1])
+
+    def spans(self, start, end):
+        """Whether path[start:end] crosses segments, so that no one string of the text holds it."""
+        return self.holding(start) != self.holding(end - 1)
+
+
+def joined_paths(text, path):
+    """Each Joined path in the code and strings of a Python, TypeScript or JavaScript file."""
+    for match in JOINED.finditer(text) if path.endswith(('.py', *SCRIPTS)) else ():
+        values, segments, offset = [], [], 0
+        for piece in re.finditer(SEGMENT, match[0]):
+            value = re.search(r'[\w@$./-]+(?=\\?["\'`]$)', piece[0])
+            segments.append((offset, match.start() + piece.start(), match.start() + piece.end(),
+                             match.start() + piece.start() + value.start()))
+            values.append(value[0].rstrip('/'))
+            offset += len(values[-1]) + 1
+        if '/' in text[segments[0][2]:segments[1][1]] or called(text, match.start()) in JOINERS:
+            yield Joined('/'.join(values), segments)
 
 
 class Failed(Exception):
@@ -180,17 +247,24 @@ def locate(src, dst, shim, where, root):
 
 
 def read_manifest(text, root):
-    moves, errors = [], []
+    """(moves, {kept path: (where, reason)}, errors)"""
+    moves, keeps, errors = [], {}, []
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith('#'):
+            continue
+        if line.startswith('keep:'):
+            if match := KEEP.fullmatch(line):
+                keeps[match[1]] = f'line {number}', match[2]
+            else:
+                errors.append(f'line {number} is not `keep: <path> <reason>`: {line}')
             continue
         match = LINE.fullmatch(line)
         if not match:
             errors.append(f'line {number} is not `<source> -> <destination>` or `... shim: <reason>`: {line}')
         else:
             moves.append(locate(match[1], match[2], match[3], f'line {number}', root))
-    return moves, errors
+    return moves, keeps, errors
 
 
 def check_moves(moves):
@@ -388,8 +462,48 @@ class Names:
             if names is None and any(old.startswith(match[1] + '.') for old in self.modules):
                 yield match.start(), match[0]
 
+    def join_edits(self, text, path):
+        """(start, end, new) for each joined path that a move only adds folders to: the added folders, as segments of
+        their own where a segment starts and inside one where it does not."""
+        edits = []
+        for joined in joined_paths(text, path):
+            for start, end, new in self.edits(joined.path, path):
+                added = added_folders(joined.path[start:end], new) if joined.spans(start, end) else None
+                if not added:
+                    continue
+                at, folders = start + added[0], added[1]
+                number = joined.holding(at)
+                offset, opening, _, value = joined.segments[number]
+                if at == offset and number:
+                    between = text[joined.segments[number - 1][2]:opening]
+                    if '\n' in between:
+                        between = ' / ' if '/' in between else ', '
+                    quote = text[opening:value].lstrip('rRfFuU')
+                    edits.append((opening, opening, ''.join(f'{quote}{f}{quote}{between}' for f in folders)))
+                else:
+                    edits.append((value + at - offset, value + at - offset, '/'.join(folders) + '/'))
+        return edits
+
     def rewrite(self, text, path):
-        return splice(text, self.edits(text, path))
+        text = splice(text, self.edits(text, path))
+        return splice(text, self.join_edits(text, path))
+
+    def mentions(self, text, path):
+        """[(line, old)] for every old path and module name that a rewrite of text would change."""
+        return [*((line_of(text, start), text[start:end]) for start, end, _ in self.edits(text, path)),
+                *((joined.line(text, start), joined.path[start:end])
+                  for joined in joined_paths(text, path) for start, end, _ in self.edits(joined.path, path)
+                  if joined.spans(start, end))]
+
+
+def added_folders(old, new):
+    """(index in old, folders) when new is old with folders added at one place, else None."""
+    was, now = old.split('/'), new.split('/')
+    same = next((n for n, (a, b) in enumerate(zip(was, now)) if a != b), min(len(was), len(now)))
+    rest = len(was) - same
+    if not rest or len(now) <= len(was) or now[-rest:] != was[same:]:
+        return None
+    return len('/'.join(was[:same])) + bool(same), now[same:-rest]
 
 
 def splice(text, edits):
@@ -486,7 +600,8 @@ def opaque_errors(path, lines, pieces, olds, names, moved=False):
 class Tree:
     """The repository's files, the moves over them and every rewrite they need."""
 
-    def __init__(self, root, moves, skip):
+    def __init__(self, root, moves, skip, keeps):
+        self.keeps = keeps
         self.root = root
         self.moves = moves
         self.tracked = git_index(root)
@@ -547,7 +662,7 @@ class Tree:
 
     def plan(self):
         """{final path: new text} for every file whose text changes, and the errors."""
-        texts, errors = {}, []
+        texts, errors = {}, self.keep_errors()
         sources = {}
         for path in sorted(self.present):
             if path in self.skip or path.endswith(MANIFEST) or path in self.interrupted:
@@ -557,6 +672,8 @@ class Tree:
                 sources[path] = text
         scripts = read_scripts({p: t for p, t in sources.items() if p.endswith(SCRIPTS)})
         for path, text in sources.items():
+            if path in self.keeps or path.startswith(FROZEN):
+                continue
             if path == OWNERS:
                 new, more = self.owners(text)
             elif path == WEB_OWNERS:
@@ -571,6 +688,18 @@ class Tree:
             if new != text:
                 texts[self.final(path)] = new
         return texts, sources, errors
+
+    def keep_errors(self):
+        errors = []
+        for path, (where, _) in self.keeps.items():
+            if path not in self.tracked or path not in self.present:
+                errors.append(f'{where}: {path} is not a file git tracks')
+            elif self.moved(path):
+                errors.append(f'{where}: {path} is a file this wave moves')
+            elif path.startswith(FROZEN) or not self.names.mentions(read_text(self.root / path) or '', path):
+                errors.append(f'{where}: {path} holds no old path or module name this wave would rewrite; drop the '
+                              'line')
+        return errors
 
     def script(self, path, text, found):
         final, index, edits, errors, dynamic = self.final(path), utf16_index(text), [], [], []
@@ -685,7 +814,8 @@ class Tree:
             pieces = [(node.lineno, node.value) for node in ast.walk(tree)
                       if isinstance(node, ast.Constant) and isinstance(node.value, str)]
             errors += opaque_errors(path, dynamic, pieces, self.module_olds, self.names)
-        return splice(text, edits), errors
+        text = splice(text, edits)
+        return splice(text, self.names.join_edits(text, path)), errors
 
     def import_from(self, path, node, packages, final_package, text, at):
         """The edit for one `from ... import ...`, None when it needs none, or an error message. packages: the
@@ -854,37 +984,52 @@ class Tree:
         for path, text in sorted(finals.items()):
             if path.endswith(MANIFEST) or path in self.skip:
                 continue
+            if path in self.keeps:
+                found += [(path, line, f'{old} (kept: {self.keeps[path][1]})')
+                          for line, old in self.names.mentions(text, path)]
+                continue
+            if path.startswith(FROZEN):
+                found += [(path, line, old) for line, old in self.names.mentions(text, path)]
+            here = () if path in moved else checks
             named = folders and any(d.partition('/')[2] in text for d in gone)
-            for match in folders.finditer(text) if named else ():
-                found.append((path, line_of(text, match.start()), match[0]))
+            found += [(path, line_of(text, start), old)
+                      for start, _, old in self.old_names(text, path, here, folders if named else None)]
+            found += [(path, joined.line(text, start), old) for joined in joined_paths(text, path)
+                      for start, end, old in self.old_names(joined.path, path, here, folders)
+                      if joined.spans(start, end)]
             found += [(path, line, specifier) for line, specifier in self.fixture_specifiers(path, text)]
             if path in moved:
                 continue
-            for move, plain, doc in checks:
-                for match in (doc if path.endswith('.md') else plain).finditer(text):
-                    # A path from / is a served path (`/src/x.ts`) or a route (`/trades`); `./` and `../` start anywhere.
-                    written = match[0].rstrip('/')
-                    written = 'web' + written if written.startswith('/') else re.sub(r'^(?:\.{1,2}/)+', '', written)
-                    mention, under = match[0], move.folder and match['under']
-                    # `../owner/Queue` outside web/ (a web file's relative paths are read from its own place): the
-                    # first branch stops at the folder, so read its file or folder after it.
-                    tail = (move.folder and not under and '/' not in written and not path.startswith('web/')
-                            and TAIL.match(text, match.end()))
-                    if tail:
-                        mention, under = mention + tail[0], written + tail[0]
-                    if under:
-                        under = f'{posixpath.dirname(move.src)}/{under}'
-                        if under in self.dirs or any(under + form in self.known for form in ('', '.py', *FORMS)):
-                            found.append((path, line_of(text, match.start()), mention))
-                        continue
-                    if move.folder and '/' not in written:
-                        continue
-                    if match[0].startswith('`') or move.src == written or move.src.endswith('/' + written):
-                        found.append((path, line_of(text, match.start()), match[0]))
             for start, end in literal_spans(text, path):
                 for at, needle in self.names.unread_imports(text[start:end]):
                     found.append((path, line_of(text, start + at), needle))
         return sorted(set(found))
+
+    def old_names(self, text, path, checks, folders):
+        """(start, end, mention) for each name in text that `folders` or one of `checks` (leftovers) matches."""
+        for match in folders.finditer(text) if folders else ():
+            yield match.start(), match.end(), match[0]
+        for move, plain, doc in checks:
+            for match in (doc if path.endswith('.md') else plain).finditer(text):
+                # A path from / is a served path (`/src/x.ts`) or a route (`/trades`); `./` and `../` start anywhere.
+                written = match[0].rstrip('/')
+                written = 'web' + written if written.startswith('/') else re.sub(r'^(?:\.{1,2}/)+', '', written)
+                mention, under = match[0], move.folder and match['under']
+                # `../owner/Queue` outside web/ (a web file's relative paths are read from its own place): the
+                # first branch stops at the folder, so read its file or folder after it.
+                tail = (move.folder and not under and '/' not in written and not path.startswith('web/')
+                        and TAIL.match(text, match.end()))
+                if tail:
+                    mention, under = mention + tail[0], written + tail[0]
+                if under:
+                    under = f'{posixpath.dirname(move.src)}/{under}'
+                    if under in self.dirs or any(under + form in self.known for form in ('', '.py', *FORMS)):
+                        yield match.start(), match.start() + len(mention), mention
+                    continue
+                if move.folder and '/' not in written:
+                    continue
+                if match[0].startswith('`') or move.src == written or move.src.endswith('/' + written):
+                    yield match.start(), match.end(), match[0]
 
 
 def path_pattern(paths, end):
@@ -1010,8 +1155,8 @@ class Plan:
         return not (self.texts or self.moving or self.finishing or self.shims or self.restage)
 
 
-def make_plan(root, moves, skip):
-    tree = Tree(root, moves, skip)
+def make_plan(root, moves, skip, keeps):
+    tree = Tree(root, moves, skip, keeps)
     texts, sources, errors = tree.plan()
     moving = [(old, new) for old, new in tree.files.items() if tree.state[old] == 'pending']
     finishing = []
@@ -1134,17 +1279,17 @@ def main(argv=None):
         skip = set(SELF)
         if len(args.moves) == 1:
             manifest = Path(args.moves[0]).resolve()
-            moves, errors = read_manifest(manifest.read_text(encoding='utf-8'), root)
+            moves, keeps, errors = read_manifest(manifest.read_text(encoding='utf-8'), root)
             if manifest.is_relative_to(root):
                 skip.add(manifest.relative_to(root).as_posix())
         elif len(args.moves) == 2:
-            moves, errors = [locate(*args.moves, args.shim, 'arguments', root)], []
+            moves, keeps, errors = [locate(*args.moves, args.shim, 'arguments', root)], {}, []
         else:
             parser.error('give a manifest, or one source and one destination')
         errors += check_moves(moves)
         if errors:
             raise Failed(errors)
-        plan = make_plan(root, moves, skip)
+        plan = make_plan(root, moves, skip, keeps)
     except Failed as failure:
         for message in failure.messages:
             print(f'FAILED: {message}', file=sys.stderr)
