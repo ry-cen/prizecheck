@@ -2,17 +2,17 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { SCANNER_PATH } from "../../src/scanner/route";
+import { SCANNER_PATH } from "../../src/games/pokemon/scanner/route";
 import type {
   ScriptedFrame,
   ScannerTestScript,
-} from "../../src/scanner/ui/testHooks";
+} from "../../src/games/pokemon/scanner/ui/testHooks";
 import { artUpstream, PIXEL } from "./art-upstream";
 import { startAsNewOwner } from "./owner";
 import { signInAsOwner } from "./sign-in";
 
 // Browser tests of the scanner screen (#318). The page is the real scanner entry on the dev server; the stub recognizer
-// (web/src/scanner/testing/stubRecognizer.ts) answers from a script the test installs before the page loads, and a
+// (web/src/games/pokemon/scanner/testing/stubRecognizer.ts) answers from a script the test installs before the page loads, and a
 // scripted source hands it frames. The manifest, printings and save routes run against the test stack.
 
 /** A scripted frame as the specs write it: `url` (a fixture under web/tests/fixtures/scanner/, served by the dev server)

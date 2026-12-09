@@ -6,7 +6,7 @@
 // active Edition. Re-arming is the voter's: after any outcome it resets its absence run, so a card that left and came
 // back before the outcome must leave the guide again before the next lock.
 import type { ScannerPrinting } from "../../../scanner_generated";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../../../../../ui/variantLabel";
 import type { LockResult } from "../../tray/store";
 import type { LockVia, OutcomeReason } from "../../worker/messages";
 

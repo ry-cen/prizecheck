@@ -1,6 +1,6 @@
-import { Button } from "../../ui/Button";
-import { ChoiceChips } from "../../ui/Chip";
-import { Pill } from "../../ui/Pill";
+import { Button } from "../../../../ui/Button";
+import { ChoiceChips } from "../../../../ui/Chip";
+import { Pill } from "../../../../ui/Pill";
 import { MAX_ROW_COUNT, type TrayRow } from "../tray/store";
 import { CardArt } from "./CardArt";
 import { CHANGE_CARD, PICK_A_FINISH } from "./copy";

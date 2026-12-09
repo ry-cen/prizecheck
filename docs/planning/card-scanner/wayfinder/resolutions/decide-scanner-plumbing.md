@@ -41,10 +41,10 @@ Each gives the choice, then the alternatives rejected.
 - **Package.** Pin `onnxruntime-web@1.30.0` and import only the `onnxruntime-web/wasm` entry (about 50 KB of glue).
 - **Threads.** `numThreads = 1`, `proxy = false`. Version 1.30 ships only the threaded binary, which runs single-threaded when the page is not cross-origin isolated. The wasm is 14.2 MB raw and 3.7 MB gzipped (measured 2026-10-21).
 - **Same origin.** The glue and the wasm are imported with Vite `?url`, land in `/assets/` with hashed names, and `env.wasm.wasmPaths` is set explicitly so ORT never falls back to a CDN. ORT streams the wasm from the immutable URL, which keeps streaming compilation and the browser's compiled-code cache.
-- **One importer, including the URL imports.** Every `onnxruntime-web` import, the `?url` subpaths included, lives only in `web/src/scanner/worker/ort.ts`, inside the worker graph. The D13 guardrail has no exemption. The `init` message carries no runtime URLs.
+- **One importer, including the URL imports.** Every `onnxruntime-web` import, the `?url` subpaths included, lives only in `web/src/games/pokemon/scanner/worker/ort.ts`, inside the worker graph. The D13 guardrail has no exemption. The `init` message carries no runtime URLs.
 
   ```ts
-  // web/src/scanner/worker/ort.ts (worker only)
+  // web/src/games/pokemon/scanner/worker/ort.ts (worker only)
   import * as ort from "onnxruntime-web/wasm";
   import ortMjs from "onnxruntime-web/ort-wasm-simd-threaded.mjs?url";
   import ortWasm from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
@@ -66,7 +66,7 @@ Rejected:
 
 ### D2. Image work is hand-written TypeScript, not OpenCV.js
 
-The shipped spike path uses about 12 primitives: resize (area, linear, cubic), BGR to Lab, a 5x5 Gaussian, Sobel and Laplacian 3x3, `fitLine`, shoelace area, `getPerspectiveTransform` and bilinear `warpPerspective`. They are used by the guided corner finder, the rectify step, the gate, the embedding preprocessing and the OCR crops (spike repo: `scanspike/corners.py:389-430, 593-596`, `gate.py:27-49`, `embed.py:100-104`, `ocr.py:61-73`, `paddle_rec.py:112-124`). A few hundred lines under `web/src/scanner/vision/`, with parity pinned by fixtures (see "Test strategy").
+The shipped spike path uses about 12 primitives: resize (area, linear, cubic), BGR to Lab, a 5x5 Gaussian, Sobel and Laplacian 3x3, `fitLine`, shoelace area, `getPerspectiveTransform` and bilinear `warpPerspective`. They are used by the guided corner finder, the rectify step, the gate, the embedding preprocessing and the OCR crops (spike repo: `scanspike/corners.py:389-430, 593-596`, `gate.py:27-49`, `embed.py:100-104`, `ocr.py:61-73`, `paddle_rec.py:112-124`). A few hundred lines under `web/src/games/pokemon/scanner/vision/`, with parity pinned by fixtures (see "Test strategy").
 
 Rejected:
 - prebuilt OpenCV.js: about 10 MB more download for about 12 functions;
@@ -79,7 +79,7 @@ Rejected:
   - embedder `onnx-community/dinov2-small` at revision `8b1f705a3a7f6f062f6bdd21986c1583d3ef105d`, `onnx/model_quantized.onnx`, 24,446,700 B, sha256 `c179f8f7f592449c4c1bca4cd124a7538021428c5ffb89afde9503935b197efb` (spike repo: `scanspike/embed.py:14-20`);
   - OCR `monkt/paddleocr-onnx` at revision `7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65`: `languages/english/rec.onnx`, 7,830,888 B, sha256 `4e16deb22c4da6468bdca539b2cd3c8687825538b67109177c47d359ab994cd7`; `dict.txt`, 1,416 B, sha256 `e025a66d31f327ba0c232e03f407ae8d105e1e709e7ccb3f408aa778c24e70d6` (spike repo: `scanspike/paddle_rec.py:16-23`).
 - **Fetch.** `scripts/fetch-scanner-models.mjs` (Node, because `deploy/docker/web.Dockerfile`'s build stage has no Python) downloads from `huggingface.co` only, checks bytes and sha256, and writes `web/public/scanner/m/<sha256[0:16]>/<name>`, which is gitignored. The Dockerfile runs it before `vite build`. CI's build skips it; tests use stubs.
-- **Model id.** `SCANNER_MODEL_ID = "dinov2s-int8-c179f8f7-p1"` (model, first 8 hex of the sha, preprocessing version 1), in `web/src/scanner/models.ts`, generated from the lock file. `--check` fails if they disagree and runs in `npm run check`.
+- **Model id.** `SCANNER_MODEL_ID = "dinov2s-int8-c179f8f7-p1"` (model, first 8 hex of the sha, preprocessing version 1), in `web/src/games/pokemon/scanner/models.ts`, generated from the lock file. `--check` fails if they disagree and runs in `npm run check`.
 - **nginx.** A `location ^~ /scanner/m/`: GET/HEAD, `try_files $uri =404`, `Cache-Control: public, max-age=31536000, immutable`, plus the two security headers every location repeats (`deploy/docker/nginx.conf:68-74` is the pattern).
 - **gzip.** nginx has none today. Add `gzip on; gzip_types application/wasm;` in `location /assets/` (14.2 to 3.7 MB) and `gzip on; gzip_comp_level 5; gzip_types application/octet-stream text/plain;` in `/scanner/m/` (embedder 24.4 to 19.7 MB, OCR 7.8 to 7.2 MB, measured). `fetch` inflates before the sha256 check, so verification is unchanged. `gzip_static` is a later optimisation.
 - **The `.mjs` MIME type (blocking).** Upstream nginx `conf/mime.types` (release 1.28.0) maps `js` and `wasm` but has **no `mjs`**, and `nginxinc/nginx-unprivileged:1.28-alpine` installs the nginx.org packages that ship that file. So the glue `/assets/<name>-<hash>.mjs` would be served as `application/octet-stream`, and with `nosniff` the browser refuses the module `import()`. `.wasm` is verified as `application/wasm`. Add a nested regex location inside `location /assets/`. A bare `types {}` block is rejected because it would replace the whole map. `add_header`, `if` and `try_files` are not inherited into a nested location, so each is repeated:
@@ -261,9 +261,9 @@ The Collection changes only when every Edition is active at commit, under `catal
   - at most 9999 copies per Edition summed across rows.
 
   On the wire this is at most 200 items, `MAX_SCAN_SAVE_EDITIONS = 200` (the value of `MAX_BATCH_EDITIONS`, `holdings.py:28`). The tray merges rows that resolve to one Edition before saving, summing counts, so an item's `quantity` always fits `^[1-9][0-9]{0,3}$`. The largest body is about 14.6 KB, under the gateway's default 16,384 (`readBody`, `auth/src/server.ts:116-123`) and nginx's 64k, so **no `IMPORT_ROUTES` entry and no nginx location.**
-- **Enforcement on every edit.** One pure function, `trayEditAllowed(tray, edit) -> "ok" | "full" | "row_limit" | "edition_limit"`, in `web/src/scanner/tray/store.ts`. Every tray mutation calls it inside the Web Lock, before writing: a lock (a new row or a copy to an existing row), a chip change (the distinct count can rise if the old Edition stays in another row), a search pick (new row, or replacing a row's Printing and Edition; the row takes the explicit Edition the collector picks in search, per the closed Misses decision, and a Printing with no active Edition cannot be picked), a needs-pick resolution, and a count increase. A rejected edit leaves the tray unchanged. For a lock it sends `lockOutcome {added: false, reason: "full"}`: there is no 2 s pause, but the card must leave the frame before the next lock (as after `added: true`), and the worker stays paused while the full-tray prompt is open. `full` or `row_limit` shows the owner's "tray is full, confirm first" message; `edition_limit` shows a plain "That's the most copies of one card in a tray" hint (final wording for the spec).
+- **Enforcement on every edit.** One pure function, `trayEditAllowed(tray, edit) -> "ok" | "full" | "row_limit" | "edition_limit"`, in `web/src/games/pokemon/scanner/tray/store.ts`. Every tray mutation calls it inside the Web Lock, before writing: a lock (a new row or a copy to an existing row), a chip change (the distinct count can rise if the old Edition stays in another row), a search pick (new row, or replacing a row's Printing and Edition; the row takes the explicit Edition the collector picks in search, per the closed Misses decision, and a Printing with no active Edition cannot be picked), a needs-pick resolution, and a count increase. A rejected edit leaves the tray unchanged. For a lock it sends `lockOutcome {added: false, reason: "full"}`: there is no 2 s pause, but the card must leave the frame before the next lock (as after `added: true`), and the worker stays paused while the full-tray prompt is open. `full` or `row_limit` shows the owner's "tray is full, confirm first" message; `edition_limit` shows a plain "That's the most copies of one card in a tray" hint (final wording for the spec).
 - **No rate limit.** Saves are idempotent, bounded and owner-scoped; batch add has none.
-- **Module.** `api/app/scanner.py`, router prefix `/api/scanner`, included in `main.py`; `scripts/generate_scanner_client.py` writes `web/src/scanner_generated.ts`, added to `check:client`. The binary routes use plain `fetch`.
+- **Module.** `api/app/scanner.py`, router prefix `/api/scanner`, included in `main.py`; `scripts/generate_scanner_client.py` writes `web/src/games/pokemon/scanner_generated.ts`, added to `check:client`. The binary routes use plain `fetch`.
 
 Rejected:
 - reusing `POST /api/holdings/batch`: names only the lowest unavailable Edition, 24 h receipt, allows Decks, writes undo;
@@ -272,9 +272,9 @@ Rejected:
 
 ### D13. Bundle and code boundaries
 
-- `ScannerPage` is a new lazy page in `web/src/shell/lazyPages.ts`, so the bundle check covers it. Add `"scan"` to Collection's `sections` (`web/src/shell/routes.ts:37-45`) with `SCANNER_PATH = "/collection/scan"` in `web/src/scanner/route.ts`; the shell imports only that, as with `collectionImport/route.ts`.
-- Add `src/scanner/worker/recognizer.worker.ts` and `src/scanner/worker/ort.ts` to `EXTRA_PRIVATE_MODULES` (`scripts/check_bundle_boundary.py:35-40`). The check sees only the main build's static graph, so these catch a static import of worker or ORT code into the entry or a public page, which is the failure that matters.
-- A rule in `scripts/check_guardrails.py`: `from "onnxruntime-web` only in `web/src/scanner/worker/ort.ts`, with a test in `tests/tooling/`.
+- `ScannerPage` is a new lazy page in `web/src/shell/lazyPages.ts`, so the bundle check covers it. Add `"scan"` to Collection's `sections` (`web/src/shell/routes.ts:37-45`) with `SCANNER_PATH = "/collection/scan"` in `web/src/games/pokemon/scanner/route.ts`; the shell imports only that, as with `collectionImport/route.ts`.
+- Add `src/games/pokemon/scanner/worker/recognizer.worker.ts` and `src/games/pokemon/scanner/worker/ort.ts` to `EXTRA_PRIVATE_MODULES` (`scripts/check_bundle_boundary.py:35-40`). The check sees only the main build's static graph, so these catch a static import of worker or ORT code into the entry or a public page, which is the failure that matters.
+- A rule in `scripts/check_guardrails.py`: `from "onnxruntime-web` only in `web/src/games/pokemon/scanner/worker/ort.ts`, with a test in `tests/tooling/`.
 - **CSP.** None today. If added, the scanner needs `script-src 'self' 'wasm-unsafe-eval'`, `worker-src 'self'`, `connect-src 'self'` and `img-src 'self' https://assets.tcgdex.net data: blob:`, and `Permissions-Policy` must keep `camera=(self)`. Record this in `docs/deployment-boundaries.md`.
 - **HTTPS.** `getUserMedia` needs a secure context. The Unraid deployment is HTTPS through Tailscale Serve. Ticket 3's phone tests must use an HTTPS origin, not a LAN IP.
 
@@ -304,7 +304,7 @@ They are ordered closest first (ties by newer release, then id) and capped at 7.
 - True shared-art reprints have a median of 0.935 (Base Set 2 against Base Set, Jungle and Fossil, n=130) and 0.944 for Legendary Collection. About 4% fall below 0.86 and 10% below 0.88. Nidoking base1-11 against base4-11 is 0.901; Professor Oak base1-88 against base4-116 is 0.873.
 - Name-only at 0.86 gave stars of up to 15 members (30th Pikachu, basic energies). So the Reprint Group (identical rules text) removes different cards that share a name, and the cosine removes same-text alternate arts. The cap of 7 bounds what is left.
 
-*Dev-database check (owner round 2, 2026-10-28; model of the newest `scanner_index`).* There is no clean cut-off. Shared-art reprints sit at 0.88 to 0.92 (Nidoking base1/base2 0.90, Bulbasaur 0.904, Squirtle lc/base1 0.889). Different-art pairs of one card, such as a regular and a full-art or gold version, sit alongside them (Mewtwo VSTAR swsh10.5 086/031 at 0.869). At 0.85 there are 1,197 pairs and 1,870 Printings with look-alikes, the largest star is 7 and the 99th percentile is 4. **The owner accepted 0.85 and the extra versions it adds to the prompt** (owner answer 6). They come mostly from image-only locks; number narrowing drops them when the printed number is read. This replaces the earlier release criteria for the threshold. `LOOKALIKE.minCosine` is one constant in `web/src/scanner/recognize/constants.ts` and can be retuned without a contract change.
+*Dev-database check (owner round 2, 2026-10-28; model of the newest `scanner_index`).* There is no clean cut-off. Shared-art reprints sit at 0.88 to 0.92 (Nidoking base1/base2 0.90, Bulbasaur 0.904, Squirtle lc/base1 0.889). Different-art pairs of one card, such as a regular and a full-art or gold version, sit alongside them (Mewtwo VSTAR swsh10.5 086/031 at 0.869). At 0.85 there are 1,197 pairs and 1,870 Printings with look-alikes, the largest star is 7 and the 99th percentile is 4. **The owner accepted 0.85 and the extra versions it adds to the prompt** (owner answer 6). They come mostly from image-only locks; number narrowing drops them when the printed number is read. This replaces the earlier release criteria for the threshold. `LOOKALIKE.minCosine` is one constant in `web/src/games/pokemon/scanner/recognize/constants.ts` and can be retuned without a contract change.
 
 *Known blind spot, accepted.* Shared-art Printings in different Reprint Groups (the text changed between prints) are never look-alikes.
 
@@ -494,7 +494,7 @@ type TrayRow = {
 ### Worker message contract
 
 ```ts
-// web/src/scanner/worker/messages.ts — main thread <-> recognizer worker.
+// web/src/games/pokemon/scanner/worker/messages.ts — main thread <-> recognizer worker.
 // Frames: the main thread crops each camera frame to the guide rectangle expanded by 25% of the guide's width and
 // height on every side (clipped to the frame), at native resolution, and transfers it as an ImageBitmap. `guide` is
 // the guide rectangle in that bitmap's pixels [x0, y0, x1, y1]. At most one frame is in flight; the main thread drops
@@ -538,7 +538,7 @@ Rules:
 
 ### Pipeline parity table
 
-The browser pipeline, and the index job where marked **[job]**, match the recognition spike (`~/dev/prizecheck-scan-spike`, unpublished). Constants live in `web/src/scanner/recognize/constants.ts` and `api/app/scanner_constants.py`, each with a comment naming the spike file, and the parity tests keep the two in step. Spike sources are spike-repo paths.
+The browser pipeline, and the index job where marked **[job]**, match the recognition spike (`~/dev/prizecheck-scan-spike`, unpublished). Constants live in `web/src/games/pokemon/scanner/recognize/constants.ts` and `api/app/scanner_constants.py`, each with a comment naming the spike file, and the parity tests keep the two in step. Spike sources are spike-repo paths.
 
 | Step | Contract | Spike source |
 |---|---|---|
@@ -589,7 +589,7 @@ If G7 fails alone: keep one frame in flight, never dequantize the index, release
 - **Fixture rule: no Pokemon card artwork is committed anywhere in the repository,** including fixtures, test images, fake-camera clips, screenshots and baselines.
   - Every scanner fixture is synthetic: card-shaped rectangles in flat colours, collector numbers and set codes drawn from a bundled open font, plain or noise backgrounds, and the spike's perspective, blur and glare transforms.
   - Parity fixtures derived from the spike's synthetic renders (spike repo: `scanspike/synth.py`) are committed only after the card's art region is replaced by one flat colour. The art region is the card fractions x 0.08 to 0.92, y 0.10 to 0.55, the illustration window; only the border, the text box and the number strip remain.
-  - Fixtures that need real art (embedding parity against the real index, the ebay2 rerun G0, and the owner's cards in G10) run only locally and are never committed. They are listed in `.gitignore` under `web/src/scanner/__local__/` and `.local/scanner-models/`.
+  - Fixtures that need real art (embedding parity against the real index, the ebay2 rerun G0, and the owner's cards in G10) run only locally and are never committed. They are listed in `.gitignore` under `web/src/games/pokemon/scanner/__local__/` and `.local/scanner-models/`.
   - `scripts/make_scanner_fixtures.py` regenerates every committed scanner fixture deterministically with a fixed seed, and fails if the outputs exceed 2 MB in total.
 - **API (pytest, `api/tests/test_scanner_save.py`, `test_scanner_index.py`, structure of `api/tests/test_batch_add.py`).**
   - Save: one owner revision; Holdings incremented; `move_response` written; `expires_at` about 30 days out; no `inventory_undo` row; no `price_*`, `catalog_run` or `collection_import` row touched.
@@ -608,18 +608,18 @@ If G7 fails alone: keep one frame in flight, never dequantize the index, release
     - `test_systemic_failure_publishes_nothing`: more than 2% of the inputs fail, so the job exits 2 and the newest artifact is unchanged;
     - `test_unchanged_inputs_no_network`: digest equal and nothing due, so the fetcher is never called;
     - `test_image_url_change_resets_backoff`.
-- **Web unit and parity (vitest).** Add `web/src/scanner/**/*.test.ts` to `vitest.config.ts` (today only `auth/tests/**`); they run under `npm run verify -- --suite auth`, a naming quirk to note in the PR.
+- **Web unit and parity (vitest).** Add `web/src/games/pokemon/scanner/**/*.test.ts` to `vitest.config.ts` (today only `auth/tests/**`); they run under `npm run verify -- --suite auth`, a naming quirk to note in the PR.
   - Ports of the spike's own tests: numbers, combine (tuned config), guide, gate.
   - Vision primitives against OpenCV fixtures generated once in the spike repo, at most 2 MB total: resize max abs diff 1, Lab 2, Gaussian, Sobel and Laplacian 1e-3 relative, `getPerspectiveTransform` 1e-6, warp 1, guided corner quad 2 px on 10 synthetic scenes, gate measures within 1%.
   - CTC decode on canned logits; PCFP reader and int8 search on a 5-row fixture within 1e-5 of the Python scores.
   - Tray store: v1 round-trip; garbage left in place; per-user keys isolated; Web Locks serialise two writers; `pending_save` freezes edits; a 29-day-old key is dropped.
-  - **Tray cap** (`web/src/scanner/tray/store.test.ts`, on `trayEditAllowed`): `rejects_201st_distinct_edition_on_lock`; `rejects_chip_change_that_adds_201st_edition`; `allows_chip_change_that_keeps_count`; `rejects_search_pick_over_cap`; `rejects_401st_row`; `rejects_count_over_999_and_edition_total_over_9999`.
+  - **Tray cap** (`web/src/games/pokemon/scanner/tray/store.test.ts`, on `trayEditAllowed`): `rejects_201st_distinct_edition_on_lock`; `rejects_chip_change_that_adds_201st_edition`; `allows_chip_change_that_keeps_count`; `rejects_search_pick_over_cap`; `rejects_401st_row`; `rejects_count_over_999_and_edition_total_over_9999`.
   - **Row from the default:** a row built from `default_edition_id` always has an Edition with its chip selected, and Confirm is enabled. No test asserts a row without a finish blocking Confirm. A lock whose candidates all lack a `default_edition_id` writes no row.
   - Repeat lock adds one copy to the newest row with that Printing and Edition (changed 2026-10-28, D15). The D15 tests are listed there.
   - Voting: lock at 3 of 4; no relock without an absence; relock after one; shutter Borda; shutter `miss`.
   - Model-dependent parity (real ONNX models) in `*.models.test.ts` via `npm run test:scanner-models`: embedding cosine at least 0.995 to the spike's, OCR text equal on 10 strips, top-3 ids equal on a 200-row slice of the real index. Local only, never CI; ticket 3 and the gate run it.
 - **Browser (Playwright).**
-  - **Frame injection.** `FrameSource` in `web/src/scanner/frames.ts`:
+  - **Frame injection.** `FrameSource` in `web/src/games/pokemon/scanner/frames.ts`:
 
     ```ts
     export interface FrameSource {

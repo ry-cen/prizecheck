@@ -1,5 +1,5 @@
 import { Minus, Plus, Trash2 } from "lucide-react";
-import { Icon } from "../../ui/Icon";
+import { Icon } from "../../../../ui/Icon";
 
 const STEP =
   "m-0 box-border inline-flex h-full w-control cursor-pointer items-center justify-center border-0 bg-transparent p-0 font-sans text-text-muted enabled:hover:bg-surface-selected enabled:hover:text-text disabled:cursor-default disabled:opacity-45 phone:w-control-phone first:rounded-l-control last:rounded-r-control";

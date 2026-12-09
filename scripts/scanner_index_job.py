@@ -91,7 +91,7 @@ class Model:
 
 
 def load_model(lock_file=None, models_dir=None):
-    """The pinned embedder from the lock file the web image uses. The id is the one web/src/scanner/models.ts carries
+    """The pinned embedder from the lock file the web image uses. The id is the one web/src/games/pokemon/scanner/models.ts carries
     (scripts/fetch-scanner-models.mjs modelId): family, the first 8 hex of the embedder's sha256 and the preprocessing."""
     lock_file = Path(lock_file or os.environ.get("SCANNER_MODELS_LOCK") or LOCK_FILE)
     models_dir = Path(models_dir or os.environ.get("SCANNER_MODELS_DIR") or MODELS_DIR)

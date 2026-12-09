@@ -16,7 +16,7 @@ export default defineConfig({
       "web/src/games/pokemon/owner/**/*.test.ts",
       "web/src/reports/**/*.test.ts",
       "web/src/reports/**/*.test.tsx",
-      "web/src/scanner/**/*.test.ts",
+      "web/src/games/pokemon/scanner/**/*.test.ts",
       "web/src/social/**/*.test.ts",
       "web/src/sorting/**/*.test.ts",
       "web/src/trades/**/*.test.ts",

@@ -3,6 +3,7 @@
 document. Starts a real dev server on a free port with its own dependency cache; no API or gateway is needed."""
 from pathlib import Path
 import os
+import re
 import socket
 import subprocess
 import tempfile
@@ -13,6 +14,9 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 COOP, COEP = 'Cross-Origin-Opener-Policy', 'Cross-Origin-Embedder-Policy'
+# The entry module as web/scan.html names it, so the checks follow the scanner wherever its folder lives.
+ENTRY = re.search(r'<script\s+type="module"\s+src="([^"]+)"', (ROOT / 'web/scan.html').read_text())[1]
+SCANNER = ENTRY.removesuffix('/entry/main.tsx')
 
 
 def free_port():
@@ -54,7 +58,7 @@ class ScannerDevServerTest(unittest.TestCase):
     def test_the_scanner_entry_is_served_isolated_at_its_path(self):
         for path in ('/collection/scan', '/collection/scan?from=header'):
             body, headers = self.get(path, Accept='text/html', **{'Sec-Fetch-Dest': 'document'})
-            self.assertIn('/src/scanner/entry/main.tsx', body)
+            self.assertIn(ENTRY, body)
             self.assertNotIn('/src/main.tsx', body)
             self.assertEqual(headers[COOP], 'same-origin')
             self.assertEqual(headers[COEP], 'require-corp')
@@ -73,11 +77,11 @@ class ScannerDevServerTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, 404)
 
     def test_module_and_worker_urls_carry_coep(self):
-        for path in ('/src/scanner/entry/main.tsx', '/src/scanner/route.ts', '/src/scanner/models.ts'):
+        for path in (ENTRY, f'{SCANNER}/route.ts', f'{SCANNER}/models.ts'):
             _, headers = self.get(path, **{'Sec-Fetch-Dest': 'script'})
             self.assertEqual(headers[COEP], 'require-corp', path)
             self.assertIsNone(headers[COOP], path)
-        _, headers = self.get('/src/scanner/entry/main.tsx?worker_file&type=module', **{'Sec-Fetch-Dest': 'worker'})
+        _, headers = self.get(f'{ENTRY}?worker_file&type=module', **{'Sec-Fetch-Dest': 'worker'})
         self.assertEqual(headers[COEP], 'require-corp')
 
 

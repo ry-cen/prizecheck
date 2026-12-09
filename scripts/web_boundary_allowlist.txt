@@ -17,7 +17,7 @@ web/src/catalog/catalogText.ts -> web/src/catalog_browse_generated.ts
 web/src/shell/Shell.tsx -> web/src/inbox/Inbox.tsx
 web/src/shell/Shell.tsx -> web/src/loans/BorrowDrafts.tsx
 web/src/shell/Shell.tsx -> web/src/loans/LoanRecovery.tsx
-web/src/shell/Shell.tsx -> web/src/scanner/ui/landing.ts
+web/src/shell/Shell.tsx -> web/src/games/pokemon/scanner/ui/landing.ts
 web/src/shell/Shell.tsx -> web/src/shell/HeaderActions.tsx
 web/src/shell/Shell.tsx -> web/src/shell/lazyPages.ts
 web/src/shell/Shell.tsx -> web/src/threads/threadPresentation.ts

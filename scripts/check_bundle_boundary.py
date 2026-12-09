@@ -44,8 +44,8 @@ EXTRA_PRIVATE_MODULES = (
     'src/games/pokemon/CatalogReview.tsx',
     'src/games/pokemon/MetadataReview.tsx',
     # The scanner's recognition runtime: only the scanner entry's graph may reach these (spec "Web and delivery").
-    'src/scanner/worker/recognizer.worker.ts',
-    'src/scanner/worker/ort.ts',
+    'src/games/pokemon/scanner/worker/recognizer.worker.ts',
+    'src/games/pokemon/scanner/worker/ort.ts',
 )
 # Real paths containing this are the ONNX runtime package, which only the scanner entry may bundle.
 RUNTIME_PACKAGE = '/node_modules/onnxruntime-web/'

@@ -1,7 +1,7 @@
 """Generate the card scanner's request and response types and fetch helpers from the API's OpenAPI schema (#310)."""
 import client_generator as gen
 
-TARGET = "web/src/scanner_generated.ts"
+TARGET = "web/src/games/pokemon/scanner_generated.ts"
 NAMES = ("ScannerManifestCards", "ScannerManifestFingerprints", "ScannerManifest", "ScannerCardFacts",
          "ScannerPrintingsRequest", "ScannerPrintingsResponse", "ScanSaveItem", "ScanSave", "ScanSaveResult")
 ERROR = gen.error_class(
@@ -54,7 +54,7 @@ def render(openapi):
     extra = gen.DOUBLE.fields(schemas["ScannerPrinting"], all_required=True,
                               only=lambda field: field not in schemas["PrintingView"]["properties"])
     return gen.assemble([gen.header("generate_scanner_client"),
-                         "import type { PrintingView } from './generated';",
+                         "import type { PrintingView } from '../../generated';",
                          "import type { EditionStanding } from './sorting_generated';",
                          *gen.DOUBLE.aliases(schemas, NAMES),
                          f"export type ScannerPrinting = PrintingView & {{ {'; '.join(extra)} }};",

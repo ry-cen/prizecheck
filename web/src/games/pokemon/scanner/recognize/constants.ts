@@ -28,7 +28,7 @@ export const OCR_CROPS_FOUR: readonly CropSpec[] = [
   ["right_high", 0.72, 0.98, 0.91, 0.946],
 ];
 
-/** The plumbing resolution's "Frame voting and capture" starting rule (spike: web/src/scanner/recognize/constants.ts and vote.ts; the speed pass or a later retune may change it). */
+/** The plumbing resolution's "Frame voting and capture" starting rule (spike: its web app's scanner/recognize/constants.ts and vote.ts; the speed pass or a later retune may change it). */
 export const VOTE: VoteConfig = {
   windowFrames: 4,
   windowMs: 2000,

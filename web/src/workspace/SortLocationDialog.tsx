@@ -23,7 +23,7 @@ import {
   type SortItem,
 } from "../moves_generated";
 import { READY_MADE_SETUPS, type PileCondition } from "../sorting/setup";
-import { getSortingStanding } from "../sorting_generated";
+import { getSortingStanding } from "../games/pokemon/sorting_generated";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { CONTROL } from "../ui/control";

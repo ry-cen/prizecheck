@@ -1,0 +1,5 @@
+# #801 wave W3: pure move of the scanner and its generated client under games/pokemon/.
+# The folder keeps its name under games/pokemon/; the generated client goes directly under games/pokemon/.
+web/src/scanner -> web/src/games/pokemon/scanner
+web/src/scanner_generated.ts -> web/src/games/pokemon/scanner_generated.ts
+web/src/sorting_generated.ts -> web/src/games/pokemon/sorting_generated.ts

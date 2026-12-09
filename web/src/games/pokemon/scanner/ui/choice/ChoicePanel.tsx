@@ -1,6 +1,6 @@
-import { Button } from "../../../ui/Button";
-import { ChoiceChips } from "../../../ui/Chip";
-import { ScrollArea } from "../../../ui/ScrollArea";
+import { Button } from "../../../../../ui/Button";
+import { ChoiceChips } from "../../../../../ui/Chip";
+import { ScrollArea } from "../../../../../ui/ScrollArea";
 import { CardArt } from "../CardArt";
 import {
   CHOICE_FINISH_HEADING,

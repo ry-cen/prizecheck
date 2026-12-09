@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { Plugin } from "vite";
-import { SCANNER_PATH } from "./src/scanner/route";
+import { SCANNER_PATH } from "./src/games/pokemon/scanner/route";
 
 const DOCUMENT_DESTINATIONS = new Set([
   "document",

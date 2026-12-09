@@ -212,12 +212,12 @@ def oauth_fake_import_violations(source):
 
 # The ONNX runtime enters the web build through one module, so the bundle-boundary check has one place to guard
 # (ADR 0017, resolution D13). Subpath imports ("onnxruntime-web/wasm") and dynamic imports count.
-ORT_MODULE = 'web/src/scanner/worker/ort.ts'
+ORT_MODULE = 'web/src/games/pokemon/scanner/worker/ort.ts'
 ORT_IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["']onnxruntime-web(?:/[^"']*)?["']""")
 
 
 def onnxruntime_import_violations(source, filename):
-    """`onnxruntime-web` is imported only in web/src/scanner/worker/ort.ts."""
+    """`onnxruntime-web` is imported only in web/src/games/pokemon/scanner/worker/ort.ts."""
     if filename == ORT_MODULE:
         return []
     return [(number, f'Import onnxruntime-web only in {ORT_MODULE}')

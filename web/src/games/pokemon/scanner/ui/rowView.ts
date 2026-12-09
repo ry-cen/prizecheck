@@ -1,8 +1,8 @@
 // What one tray row shows, from the row (ids and a count) and whatever display data there is: this session's printings
 // answer, else the cached number table when the printings route could not be reached. Pure.
 import type { ScannerPrinting } from "../../scanner_generated";
-import type { ChoiceOption } from "../../ui/Chip";
-import { variantLabel } from "../../ui/variantLabel";
+import type { ChoiceOption } from "../../../../ui/Chip";
+import { variantLabel } from "../../../../ui/variantLabel";
 import type { TrayRow } from "../tray/store";
 import { finishGone, GONE_FROM_CATALOG } from "./copy";
 import type { CardFace } from "./offlineCards";

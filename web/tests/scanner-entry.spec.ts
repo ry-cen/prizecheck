@@ -5,7 +5,7 @@
 // 1280×800 and 375×812. The scanner page itself is #318; its cross-origin isolation is scanner-isolation.spec.ts (#321).
 import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
-import { SCANNER_PATH } from "../src/scanner/route";
+import { SCANNER_PATH } from "../src/games/pokemon/scanner/route";
 import { startAsNewOwner } from "./support/owner";
 import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type Ref } from "react";
-import { Button } from "../../ui/Button";
+import { Button } from "../../../../ui/Button";
 import { CardArt } from "./CardArt";
 import { cardsText, EMPTY_PEEK, REVIEW, TRAY } from "./copy";
 import type { RowView } from "./rowView";

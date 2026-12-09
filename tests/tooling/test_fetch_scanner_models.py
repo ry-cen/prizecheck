@@ -142,7 +142,7 @@ class FetchScannerModelsTest(unittest.TestCase):
         embedder = next(entry for entry in lock['files'] if entry['role'] == 'embedder')
         self.assertEqual(embedder['sha256'], 'c179f8f7f592449c4c1bca4cd124a7538021428c5ffb89afde9503935b197efb')
         self.assertEqual(embedder['bytes'], 24446700)
-        models = (ROOT / 'web/src/scanner/models.ts').read_text()
+        models = (ROOT / 'web/src/games/pokemon/scanner/models.ts').read_text()
         self.assertIn('export const SCANNER_MODEL_ID = "dinov2s-int8-c179f8f7-p1";', models)
 
     def test_the_web_image_runs_the_fetch_before_the_build_and_the_check_runs_in_npm_check(self):

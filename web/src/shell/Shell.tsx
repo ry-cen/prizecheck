@@ -33,7 +33,7 @@ import {
 import { BorrowDraftsProvider } from "../loans/BorrowDrafts";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
-import { takeLandingToast } from "../scanner/ui/landing";
+import { takeLandingToast } from "../games/pokemon/scanner/ui/landing";
 import { ToastProvider, useToast, useToastClearance } from "../ui/Toast";
 import { FriendsButton, FriendsProvider } from "../social/FriendsDrawer";
 import {
