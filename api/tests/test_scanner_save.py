@@ -1,6 +1,7 @@
 """Scanner save (#311; plumbing D11, D12): POST /api/scanner/save at the signed HTTP seam, in the structure of
 test_batch_add.py. One Storage Leaf, one owner revision, a 30-day receipt, no undo record, and refusals in the
-resolution's order with nothing written."""
+resolution's order with nothing written. With a Sorting Setup (#806) each item may name its own Storage Leaf."""
+import hashlib
 import json
 import os
 from uuid import uuid4
@@ -14,10 +15,15 @@ from test_decks import create
 from test_holdings import add, call, client, fixture
 from test_moves import leaf
 
+def body(location, items, key=None):
+    """Items are (edition, quantity) or, with a Sorting Setup, (edition, quantity, its Storage Leaf)."""
+    return {"location_id": location, "idempotency_key": str(key or uuid4()),
+            "items": [{"edition_id": item[0], "quantity": item[1], **({"location_id": item[2]} if len(item) > 2 else {})}
+                      for item in items]}
+
+
 def save(owner, location, items, key=None):
-    return call("POST", "/api/scanner/save", owner, {
-        "location_id": location, "idempotency_key": str(key or uuid4()),
-        "items": [{"edition_id": edition, "quantity": quantity} for edition, quantity in items]})
+    return call("POST", "/api/scanner/save", owner, body(location, items, key))
 
 
 def refused(response, status, code, **detail):
@@ -193,3 +199,103 @@ def test_a_signed_out_request_is_refused():
     owner, _, unsorted, _, edition, _ = fixture()
     payload = {"location_id": unsorted, "idempotency_key": str(uuid4()), "items": [{"edition_id": edition, "quantity": "1"}]}
     assert client.post("/api/scanner/save", json=payload).status_code in (401, 403)
+
+
+# ------------------------------------------------------------------ a Storage Leaf per item (scan sorting #806)
+
+
+def test_a_save_with_a_storage_leaf_per_item_adds_each_pile_in_one_revision_and_replays_by_key():
+    owner, _, unsorted, _, edition, generation = fixture()
+    first, second = editions(edition, generation, 2)
+    binder = leaf(owner, "Binder")
+    before, rows = revision(owner), counts(owner)
+    key = uuid4()
+    # One Edition split across two Storage Leaves; an item with no Storage Leaf goes to the save's.
+    items = [(first, "2", binder), (first, "1"), (second, "3", binder)]
+    result = ok(save(owner, unsorted, items, key))
+    assert result == {"location_id": unsorted, "edition_count": 2, "copy_count": "6", "owner_revision": before + 1}
+    assert held(owner, binder) == {first: "2", second: "3"} and held(owner, unsorted) == {first: "1"}
+    after = counts(owner)
+    assert after["inventory_undo"] == rows["inventory_undo"] and undo_records(owner) == []
+    # The same pairs in another order replay; the same Edition sent to another Storage Leaf is another save.
+    assert ok(save(owner, unsorted, [(second, "3", binder), (first, "1", unsorted), (first, "2", binder)], key)) == result
+    refused(save(owner, unsorted, [(first, "2"), (first, "1", binder), (second, "3", binder)], key), 409,
+            "IDEMPOTENCY_KEY_REUSED")
+    assert revision(owner) == before + 1 and held(owner, binder) == {first: "2", second: "3"}
+    # One Card Edition twice for one Storage Leaf, named or by default, is a duplicate.
+    refused(save(owner, unsorted, [(first, "1", unsorted), (first, "1")]), 422, "DUPLICATE_ADD_ITEM")
+    refused(save(owner, unsorted, [(first, "1", binder), (first, "2", binder)]), 422, "DUPLICATE_ADD_ITEM")
+
+
+def test_destination_changed_names_only_the_failed_storage_leaves_and_writes_nothing():
+    owner, _, unsorted, other_leaf, edition, generation = fixture()
+    first, second = editions(edition, generation, 2)
+    binder = leaf(owner, "Binder")
+    deck = create(owner).json()["location"]["id"]
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        gone = leaf(owner, "Gone")
+        conn.execute("DELETE FROM location WHERE id=%s", (gone,))
+        parent = leaf(owner, "Parent")
+        conn.execute("INSERT INTO location(id,owner_id,name,kind,parent_id) VALUES (%s,%s,'Child','storage_leaf',%s)",
+                     (uuid4(), owner, parent))
+    before = (revision(owner), held(owner, unsorted), held(owner, binder), counts(owner))
+    response = save(owner, unsorted, [(first, "1", binder), (first, "1", gone), (second, "1", deck),
+                                      (second, "1", parent), (first, "1", other_leaf), (second, "1")])
+    refused(response, 409, "DESTINATION_CHANGED", location_ids=sorted([gone, deck, parent, other_leaf]))
+    assert (revision(owner), held(owner, unsorted), held(owner, binder), counts(owner)) == before
+    # The save's own Storage Leaf is a destination only when an item goes there.
+    assert ok(save(owner, gone, [(first, "1", binder)]))["copy_count"] == "1"
+    refused(save(owner, gone, [(first, "1", binder), (second, "1")]), 409, "DESTINATION_CHANGED", location_ids=[gone])
+
+
+def test_the_cap_counts_card_edition_and_storage_leaf_pairs_and_fits_the_gateway_body_limit():
+    owner, _, unsorted, _, edition, generation = fixture()
+    binder = leaf(owner, "Binder")
+    many = editions(edition, generation, 100)
+    items = [(item, "9999", place) for item in many for place in (unsorted, binder)]
+    raw = json.dumps(body(unsorted, items), separators=(",", ":")).encode()
+    # Past the gateway's usual 16 KiB, within the 64 KiB it gives this route (auth/src/server.ts IMPORT_ROUTES).
+    assert 16384 < len(raw) <= 65536
+    result = ok(save(owner, unsorted, items))
+    assert (result["edition_count"], result["copy_count"]) == (100, str(200 * 9999))
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        landed = conn.execute("""SELECT location_id::text, count(*), sum(quantity) FROM holding WHERE owner_id=%s
+          GROUP BY location_id""", (owner,)).fetchall()
+    assert sorted(landed) == sorted([(unsorted, 100, 100 * 9999), (binder, 100, 100 * 9999)])
+    assert save(owner, unsorted, items + [(str(uuid4()), "1", binder)]).status_code == 422
+
+
+def test_overflow_and_unavailable_editions_are_counted_per_storage_leaf():
+    owner, _, unsorted, _, edition, generation = fixture()
+    first, second = editions(edition, generation, 2)
+    binder = leaf(owner, "Binder")
+    ok(add(owner, binder, second, str(2**63 - 2)))
+    before = (revision(owner), held(owner, unsorted), counts(owner))
+    refused(save(owner, unsorted, [(second, "2", binder)]), 422, "QUANTITY_OVERFLOW", edition_id=second)
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute("UPDATE catalog_generation_edition SET active=false WHERE generation_id=%s AND edition_id=%s",
+                     (generation, first))
+        printing = str(conn.execute("SELECT printing_id FROM catalog_edition WHERE id=%s", (first,)).fetchone()[0])
+    # An Edition sent to two Storage Leaves is named once.
+    response = save(owner, unsorted, [(first, "1", binder), (first, "1")])
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == {"code": "EDITIONS_CHANGED",
+                                         "editions": [{"edition_id": first, "printing_id": printing}]}
+    assert (revision(owner), held(owner, unsorted), counts(owner)) == before
+    # The same Edition into a Storage Leaf with room saves.
+    assert ok(save(owner, unsorted, [(second, "2")]))["copy_count"] == "2"
+
+
+def test_a_save_with_no_storage_leaf_per_item_keeps_its_receipt_so_a_tray_saved_before_scan_sorting_replays():
+    owner, _, unsorted, _, edition, generation = fixture()
+    first, second = editions(edition, generation, 2)
+    key = uuid4()
+    ok(save(owner, unsorted, [(second, "1"), (first, "2")], key))
+    # The digest a save without Sorting Setups has always stored: the Storage Leaf and (Edition, copies) in Edition order.
+    fingerprint = {"action": "scan_save", "location_id": unsorted,
+                   "items": [[item, amount] for item, amount in sorted([(first, "2"), (second, "1")])]}
+    digest = hashlib.sha256(json.dumps(fingerprint, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        stored = conn.execute("SELECT command_digest FROM mutation_request WHERE owner_id=%s AND request_key=%s",
+                              (owner, key)).fetchone()[0]
+    assert stored == digest

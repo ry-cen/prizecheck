@@ -165,3 +165,29 @@ describe("scanner binary attachments", () => {
     expect((await response.json()).detail.code).toBe("CARDS_NOT_CURRENT");
   });
 });
+
+describe("scanner save body", () => {
+  it("gives the save 64 KiB, so 200 items that each name a Storage Leaf reach the API and a body past it is refused", async () => {
+    behaviour = (_, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end("{}");
+    };
+    seen.length = 0;
+    // The API takes up to 200 items (MAX_SCAN_SAVE_PAIRS). With a Storage Leaf on each and every count at its largest,
+    // the body passes the 16 KiB other routes keep.
+    const id = randomUUID();
+    const item = JSON.stringify({
+      edition_id: id,
+      quantity: "9999",
+      location_id: id,
+    });
+    const body = `{"location_id":"${id}","idempotency_key":"${id}","items":[${Array(200).fill(item).join(",")}]}`;
+    expect(body.length).toBeGreaterThan(16_384);
+    expect((await gatewayPost("/api/scanner/save", body)).status).toBe(200);
+    expect(seen).toHaveLength(1);
+    expect(seen[0].body).toBe(body);
+    const past = " ".repeat(65_536 - 1) + "{}";
+    expect((await gatewayPost("/api/scanner/save", past)).status).toBe(413);
+    expect(seen).toHaveLength(1);
+  });
+});

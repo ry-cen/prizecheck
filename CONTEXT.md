@@ -118,7 +118,7 @@ Adding copies to the Collection from another tracker's export file or a pasted l
 _Avoid_: Catalog import, Decklist Import, sync, restore
 
 **Card Scan**:
-Adding copies to the Collection by showing cards to the device's camera, one at a time, through a Scan Tray that the collector confirms before anything is saved. Like Collection Import, it only adds Holdings, all into one chosen Storage Leaf that is not a Deck; it is a sibling of Collection Import, not a kind of it.
+Adding copies to the Collection by showing cards to the device's camera, one at a time, through a Scan Tray that the collector confirms before anything is saved. Like Collection Import, it only adds Holdings, into one chosen Storage Leaf or one per Pile of a Sorting Setup, never a Deck; it is a sibling of Collection Import, not a kind of it.
 _Avoid_: Camera import, photo upload, scan session
 
 **Scan Tray**:

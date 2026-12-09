@@ -16445,6 +16445,18 @@
       "title": "Edition Id",
       "type": "string"
      },
+     "location_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location Id"
+     },
      "quantity": {
       "pattern": "^[1-9][0-9]{0,3}$",
       "title": "Quantity",
@@ -16485,6 +16497,71 @@
      "owner_revision"
     ],
     "title": "ScanSaveResult",
+    "type": "object"
+   },
+   "ScannerCardFacts": {
+    "description": "What a Sorting Setup's category Piles match on, from the effective card attributes, as the Collection listing\nfilters on them.",
+    "properties": {
+     "category": {
+      "anyOf": [
+       {
+        "enum": [
+         "Pokemon",
+         "Trainer",
+         "Energy"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Category"
+     },
+     "elemental_types": {
+      "items": {
+       "enum": [
+        "Colorless",
+        "Darkness",
+        "Dragon",
+        "Fairy",
+        "Fighting",
+        "Fire",
+        "Grass",
+        "Lightning",
+        "Metal",
+        "Psychic",
+        "Water"
+       ],
+       "type": "string"
+      },
+      "title": "Elemental Types",
+      "type": "array"
+     },
+     "trainer_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "supporter",
+         "item",
+         "tool",
+         "stadium"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trainer Type"
+     }
+    },
+    "required": [
+     "category",
+     "elemental_types",
+     "trainer_type"
+    ],
+    "title": "ScannerCardFacts",
     "type": "object"
    },
    "ScannerManifest": {
@@ -16633,6 +16710,16 @@
       ],
       "title": "Evidence Url"
      },
+     "facts": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScannerCardFacts"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "high_image_url": {
       "anyOf": [
        {
@@ -16725,7 +16812,8 @@
      "high_image_url",
      "editions",
      "default_edition_id",
-     "art_url"
+     "art_url",
+     "facts"
     ],
     "title": "ScannerPrinting",
     "type": "object"
@@ -16741,6 +16829,11 @@
       "minItems": 1,
       "title": "Printing Ids",
       "type": "array"
+     },
+     "with_standing": {
+      "default": false,
+      "title": "With Standing",
+      "type": "boolean"
      }
     },
     "required": [
@@ -16769,12 +16862,27 @@
       },
       "title": "Printings",
       "type": "array"
+     },
+     "standing": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/EditionStanding"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Standing"
      }
     },
     "required": [
      "catalog_revision",
      "printings",
-     "missing"
+     "missing",
+     "standing"
     ],
     "title": "ScannerPrintingsResponse",
     "type": "object"
@@ -38413,7 +38521,7 @@
   },
   "/api/scanner/save": {
    "post": {
-    "description": "Adds every item's copies to one Storage Leaf, all or nothing, under the owner lock: one owner revision. The same\nkey and items (in any order) replay the result; other items or another route under that key answer\nIDEMPOTENCY_KEY_REUSED. A destination that is gone or not a childless Storage Leaf answers DESTINATION_CHANGED\nbefore any Edition is looked at; EDITIONS_CHANGED lists every Edition that is no longer active.",
+    "description": "Adds every item's copies to its Storage Leaf, all or nothing, under the owner lock: one owner revision. The same\nkey and items (in any order) replay the result; other items or another route under that key answer\nIDEMPOTENCY_KEY_REUSED. Before any Edition is looked at, a destination that is gone or not a childless Storage Leaf\nanswers DESTINATION_CHANGED: with ``location_id`` when no item names a Storage Leaf, else with ``location_ids``,\nevery failed destination in id order. EDITIONS_CHANGED lists every Edition that is no longer active.",
     "operationId": "save_api_scanner_save_post",
     "parameters": [
      {

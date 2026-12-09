@@ -73,6 +73,7 @@ const answer = (
   catalog_revision: 1,
   printings,
   missing,
+  standing: null,
 });
 
 function row(over: Partial<TrayRow> & { id: string }): TrayRow {

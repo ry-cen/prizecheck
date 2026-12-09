@@ -1,5 +1,5 @@
 """Trusted request budget for deadline-bound routes (Edition prices, private Deck cost, Published Deck cost, Want List
-cost, Trade value, Sort Unsorted's standing).
+cost, Trade value, Sort Unsorted's standing, the scanner's Printings and their standing).
 
 The gateway takes the receipt time, spends part of the three seconds on its own work, and signs what is
 left for the API: milliseconds remaining, the epoch millisecond it signed at, and the caller. A client can
@@ -39,6 +39,7 @@ BUDGETED_ROUTES = (
     ('GET', re.compile(r'^/api/want-list/cost$')),
     ('POST', re.compile(r'^/api/trades/value$')),
     ('POST', re.compile(r'^/api/sorting/standing$')),
+    ('POST', re.compile(r'^/api/scanner/printings$')),
 )
 
 

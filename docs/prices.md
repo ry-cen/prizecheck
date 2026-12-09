@@ -142,7 +142,7 @@ The existing `x-internal-*` identity message is unchanged. Client-supplied `x-in
 
 - `Budget(hard, caller, wait_until=hard-0.5)` with `remaining()`, `wait_remaining()`, `expired()` and `pg_timeout_ms(final=False)`. The timeout is never 0, because PostgreSQL reads 0 as "no timeout". The final phase leaves a 50 ms margin to answer.
 - `trusted_budget(request)` is the FastAPI dependency. It verifies the budget signature against the exact method, path, body hash, caller, milliseconds and time. A route that identifies a user also depends on `verified_user` and checks `budget.caller == f"user:{user_id}"`.
-- `BUDGETED_ROUTES` / `is_budgeted(method, path)` list the budgeted routes. Keep them in step with `BUDGETED_ROUTES` in `auth/src/server.ts`. Today they are `POST /api/prices/editions`, `GET /api/decks/{id}/cost`, `GET /api/public/decks/{token}/versions/{version}/cost`, `GET /api/want-list/cost`, `POST /api/trades/value` and `POST /api/sorting/standing`.
+- `BUDGETED_ROUTES` / `is_budgeted(method, path)` list the budgeted routes. Keep them in step with `BUDGETED_ROUTES` in `auth/src/server.ts`. Today they are `POST /api/prices/editions`, `GET /api/decks/{id}/cost`, `GET /api/public/decks/{token}/versions/{version}/cost`, `GET /api/want-list/cost`, `POST /api/trades/value`, `POST /api/sorting/standing` and `POST /api/scanner/printings`.
 
 Read order in `private_edition_quotes(edition_ids, budget)`:
 
@@ -251,6 +251,8 @@ Each side answers only `status` (`priced`, `empty`, `no_quotes`, `incomplete`), 
 ## Sorting standing (scan sorting #804)
 
 `POST /api/sorting/standing` (`app.games.pokemon.sorting.standing`) answers, a page of up to 100 Card Editions at a time, what Sort Unsorted needs to route the copies one of the collector's Storage Leaves holds: `owned_outside`, `deck_need` (`app.core.decks.deck_need`, spec [Deck need](planning/scan-sorting/spec.md#deck-need)) and `price_cents`. The body is `{location_id, cursor}`. It is budgeted like Want List cost: one inventory read under the owner lock, bounded by the budget and committed first, then one `private_edition_quotes` call for the page. `price_cents` is the market price in US cents, rounded half-up, or `null` for a quote that is unpriced or not read in time; the answer never says why. An inventory read that runs out of time is 503 `INVENTORY_TEMPORARILY_UNAVAILABLE`. A missing or foreign Location is 404 `LOCATION_NOT_FOUND` and a Deck or an Organizational Location 409 `NOT_STORAGE_LEAF`. Each page names `owner_revision`; a cursor stays valid when it moves, and the web app reads every page again when the pages' revisions differ.
+
+The scanner's `POST /api/scanner/printings` (`app.games.pokemon.scanner.scanner`) is budgeted too. With `with_standing: true` it answers the same `{edition_id, owned_outside, deck_need, price_cents}` for every active Card Edition of the Printings it resolves, with the Scan Tray as the scope (`deck_need.TRAY`), so Sort while scanning can pick a Pile when a card locks. The inventory read and the price read run as they do for Sort Unsorted, through the same `bounded_read` and `priced`. Without it the answer carries no standing and reads no price.
 
 ## Published Deck cost (ticket 12)
 
