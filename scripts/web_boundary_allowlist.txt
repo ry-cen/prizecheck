@@ -2,14 +2,36 @@
 # scripts/check_web_boundaries.py. Every other shared module imports no game.
 # Add a line only when a move into web/src/games/<game> makes a mixed module the place that composes it, and say so
 # in docs/planning/shared-core/frontend-composition.md. A line that matches no import fails.
+# A file listed in scripts/web_module_owners.txt counts as Pokémon's, so a mixed module's import of one is a line here
+# until the split the plan names removes it (docs/planning/shared-core/pokemon-folder-split.md, waves S1 to S5).
 
 # The Pokémon Formats and legality words, re-exported for callers that import them from the old mixed paths.
 web/src/catalog/catalogText.ts -> web/src/games/pokemon/formats.ts
-web/src/decks/targetFormat.ts -> web/src/games/pokemon/formats.ts
-web/src/discover/discoverText.ts -> web/src/games/pokemon/formats.ts
-web/src/owner/reprintValues.ts -> web/src/games/pokemon/formats.ts
 
-# Pokémon's Deck List grouping, passed into the shared groupLines and deckListModel, and its card-type words.
-web/src/decks/CopySheet.tsx -> web/src/games/pokemon/deckGroups.ts
-web/src/decks/DeckBuilderPage.tsx -> web/src/games/pokemon/deckGroups.ts
-web/src/public/publishedDeckModel.ts -> web/src/games/pokemon/deckGroups.ts
+# The Catalog's add queue and words, typed on Pokémon's Browse Editions and kinds; split in S2.
+web/src/catalog/addQueue.ts -> web/src/catalog_browse_generated.ts
+web/src/catalog/catalogText.ts -> web/src/catalog_browse_generated.ts
+
+# Pokémon's app frame (Shell.tsx, whose Wordmark the public pages use) and page table (routes.ts, whose path helpers
+# shared pages use); split in S5.
+web/src/shell/Shell.tsx -> web/src/inbox/Inbox.tsx
+web/src/shell/Shell.tsx -> web/src/loans/BorrowDrafts.tsx
+web/src/shell/Shell.tsx -> web/src/loans/LoanRecovery.tsx
+web/src/shell/Shell.tsx -> web/src/scanner/ui/landing.ts
+web/src/shell/Shell.tsx -> web/src/shell/HeaderActions.tsx
+web/src/shell/Shell.tsx -> web/src/shell/lazyPages.ts
+web/src/shell/Shell.tsx -> web/src/threads/threadPresentation.ts
+web/src/shell/routes.ts -> web/src/decks/wantListModel.ts
+web/src/shell/routes.ts -> web/src/owner/sections.ts
+
+# The friends list and friend paths, which read Pokémon's Inbox, loans-ending words and owned-card text; split in S4.
+web/src/social/FriendsDrawer.tsx -> web/src/inbox/Inbox.tsx
+web/src/social/FriendsDrawer.tsx -> web/src/social/friendshipEnding.ts
+web/src/social/friendCards.ts -> web/src/decks/import/ownedCards.ts
+
+# The Collection's gallery, selection and staleness, typed on Pokémon's Collection client; split in S3.
+web/src/workspace/GalleryControls.tsx -> web/src/collection_generated.ts
+web/src/workspace/galleryModel.ts -> web/src/collection_generated.ts
+web/src/workspace/galleryPrefs.ts -> web/src/collection_generated.ts
+web/src/workspace/selectionModel.ts -> web/src/collection_generated.ts
+web/src/workspace/useStaleCollection.ts -> web/src/collection_generated.ts

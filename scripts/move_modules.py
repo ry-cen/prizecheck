@@ -39,6 +39,9 @@ It reads and rewrites the files git tracks, so `git add` a new file before a wav
 - scripts/python_module_owners.txt. A moved module's line is renamed, or dropped when the module lands under app.core or
   app.games.<game>, where the checker needs no line. A move that contradicts the line fails: `mixed` into either place,
   `core` into a game, or `pokemon` into app.core.
+- scripts/web_module_owners.txt. A line whose files all move into web/src/games/pokemon is dropped, where the checker
+  needs no line; a line whose file or folder moves elsewhere is rewritten. A move that would take a listed file to
+  another game, or out of its line to a shared place, fails.
 - Shims. `shim: <reason>` on a module's line leaves a root alias at the old name, as api/app/public_catalog.py does,
   with the reason in its docstring, and marks the old name `root`. `python -m <old name>` runs the new module as
   __main__. ADR 0023 allows a shim only for an evidenced caller that cannot change.
@@ -95,6 +98,7 @@ SCRIPTS = ('.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs')
 RESOLVE = ('.ts', '.tsx', '.d.ts', '.js', '.jsx', '.mjs', '.cjs')
 SIBLING_TEST = r'(\.[^/.]+)?\.test\.tsx?'
 OWNERS = 'scripts/python_module_owners.txt'
+WEB_OWNERS = 'scripts/web_module_owners.txt'
 RULES = 'scripts/python_architecture_rules.py'
 MANIFEST = '.moves'
 ROOTS = ('/src/', 'web/src/', 'app.')  # a string piece shorter than these could start any path
@@ -555,6 +559,8 @@ class Tree:
         for path, text in sources.items():
             if path == OWNERS:
                 new, more = self.owners(text)
+            elif path == WEB_OWNERS:
+                new, more = self.web_owners(text)
             elif path.endswith('.py'):
                 new, more = self.python(path, text)
             elif path in scripts:
@@ -754,6 +760,30 @@ class Tree:
                                   'correct its line first')
             elif new not in named:
                 out.append(f'{new} {kind}\n')
+        return ''.join(out), errors
+
+    def web_owners(self, text):
+        out, errors = [], []
+        for raw in text.splitlines(keepends=True):
+            line = raw.strip()
+            path = line.removesuffix('/')
+            moved = [] if line.startswith('#') else [old for old in self.files
+                                                     if old == path or old.startswith(path + '/')]
+            if not moved:
+                out.append(raw)
+                continue
+            new = self.names.path(path)
+            for old in moved:
+                dst = self.files[old]
+                game = re.match(rf'{WEB}/games/([^/]+)/', dst)
+                if game and game[1] != 'pokemon':
+                    errors.append(f"{WEB_OWNERS}: {old} is Pokémon's, and {dst} would make it {game[1]}'s")
+                elif not game and dst != new and not dst.startswith(new + '/'):
+                    errors.append(f"{WEB_OWNERS}: {old} is Pokémon's ({line}), and {dst} would make it shared; move "
+                                  f'it into {WEB}/games/pokemon or correct the line first')
+            if not new.startswith(f'{WEB}/games/') and any(p == new or p.startswith(new + '/')
+                                                           for p in self.final_paths):
+                out.append(raw.replace(path, new, 1))
         return ''.join(out), errors
 
     # --- Leftovers -------------------------------------------------------------------------------------------------
