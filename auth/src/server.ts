@@ -126,7 +126,7 @@ const BUDGET_BODY_BYTES = 16_384;
 // - Collection Import changes (#230): a change names up to 1,000 rows by number and a request holds up to 100 changes,
 //   so this limit is the real bound. Every row of a 10,000-row file ticked one by one is about 49 KB of row numbers.
 // - Sort (#805, ADR 0028): up to 300 items (the API's MAX_SORT_ITEMS), about 57 KB with every number at its largest.
-// - Scanner save (#806, ADR 0028): up to 200 items, each naming its Pile's Storage Leaf, about 18 KB with every count
+// - Scanner save (#806, ADR 0028): up to 200 items, each naming its Pile's Storage Leaf, about 25 KB with every count
 //   at its largest: past 16 KiB.
 // - Collection Import start (#226): the collector's file, up to the API's 5 MiB (collection_import_reader
 //   MAX_IMPORT_BYTES), as raw bytes: a zip or a Windows-1252 export must reach the API unchanged.

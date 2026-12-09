@@ -136,6 +136,14 @@ _Avoid_: Twins, shared-art group
 **Scan Choice**:
 The scanner's question when a scanned card needs the collector to pick its version or finish; a Scan Suggestion is a Scan Choice for a card matched by artwork alone.
 
+**Sorting Setup**:
+An ordered list of Piles that divides cards. Each copy goes to the first Pile whose condition it meets. The last Pile always matches every copy.
+_Avoid_: Rule set, filter, sort order
+
+**Pile**:
+One step of a Sorting Setup: a condition, a mark the scanner shows, and where its copies go. A Pile sends copies to one Storage Leaf, except a set Pile, which sends each set's copies to its own Storage Leaf under one parent. On the table, a Pile is the stack the collector puts those cards on.
+_Avoid_: Bin, bucket, group
+
 **Inventory Removal**:
 An explicit decrease that takes selected copies out of the tracked Collection without moving them to another Location.
 _Avoid_: Move, delete card
