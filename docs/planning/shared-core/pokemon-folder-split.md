@@ -1,7 +1,7 @@
 # Pokémon folder split: classification and waves
 
 **Status:** plan for [#801](https://github.com/ry-cen/prizecheck/issues/801), step 1, made on `dev` at `e33644d1`
-(2026-12-07). No code has moved. Rules: [ADR 0023](../../adr/0023-split-core-and-games-by-composition.md) and
+(2026-12-07); the files `dev` added up to `b581db40` (2026-12-09) have rows too. No code has moved. Rules: [ADR 0023](../../adr/0023-split-core-and-games-by-composition.md) and
 [frontend composition](frontend-composition.md). Each wave rechecks its rows against the tree it starts from.
 
 ## Classes
@@ -25,8 +25,8 @@ a pokemon file, and Riftbound reaches pokemon files only through mixed ones. API
 (`*.test.ts`, `*.test.tsx`) follows the module with its name in the same folder, shown as "+1 test"; a test with no
 such module follows its folder row. Tests stay where their module goes.
 
-**Counts.** Web, outside `games/`, `ui/`, `shell/` and `commands/`: 758 tracked files in 113 rows, 666 pokemon (175 of
-them scanner fixtures), 68 shared, 24 mixed (17 modules and 7 tests). API: 47 tracked files in 46 rows
+**Counts.** Web, outside `games/`, `ui/`, `shell/` and `commands/`: 769 tracked files in 116 rows, 676 pokemon (175 of
+them scanner fixtures), 69 shared, 24 mixed (17 modules and 7 tests). API: 47 tracked files in 46 rows
 (`social/name_filter_words.txt` goes with `name_rules`); targets below.
 
 ## What the scan found
@@ -105,6 +105,7 @@ The rows in `shell/` and `ui/` that are not shared:
 | `publications_generated.ts` | pokemon | generate_publications_client.py; Pokémon Published Decks |
 | `reconciliation_generated.ts` | pokemon | generate_reconciliation_client.py; Pokémon catalog reviews |
 | `scanner_generated.ts` | pokemon | generate_scanner_client.py; Pokémon scanner |
+| `sorting_generated.ts` | pokemon | generate_sorting_client.py; `/api/sorting/standing`, which Pokémon's app serves (`games/pokemon/sorting/standing.py`); imported by `scanner_generated.ts` and Sort Unsorted |
 | `trade_send_generated.ts` | pokemon | generate_trade_send_client.py; only Pokémon's Trades page sends trades |
 | `trades_generated.ts` | pokemon | generate_trades_client.py; trades with /api/pokemon/trades/value |
 | `want_list_cost_generated.ts` | pokemon | generate_want_list_cost_client.py; /api/pokemon/want-list/cost |
@@ -231,6 +232,12 @@ The rows in `shell/` and `ui/` that are not shared:
 | `social/friendCards.ts` (+1 test) | mixed | friend paths are game-free (sign-in uses friendHandleAt); copy and Printing text is Pokémon's: split the paths out |
 | `social/friendshipEnding.ts` | pokemon | names the Pokémon loans an unfriend ends |
 
+**`sorting/`**
+
+| Path | Class | Why |
+| --- | --- | --- |
+| `sorting/**` (2 files) | pokemon | Sorting Setups and their Piles, with Pokémon's `CardCategory` conditions; only Sort Unsorted in Pokémon's Collection uses them, and Riftbound does not reach them |
+
 **`threads/`**
 
 | Path | Class | Why |
@@ -247,7 +254,7 @@ The rows in `shell/` and `ui/` that are not shared:
 
 | Path | Class | Why |
 | --- | --- | --- |
-| `workspace/**` (34 files) | pokemon | rest of workspace/: Pokémon's Collection page and its Location and Move dialogs |
+| `workspace/**` (41 files) | pokemon | rest of workspace/: Pokémon's Collection page and its Location, Move, Sort Unsorted and Starter Locations dialogs (Riftbound reaches none of the new ones) |
 | `workspace/GalleryControls.tsx` | mixed | Riftbound uses it; typed on Pokémon's CollectionSet: take the set type in |
 | `workspace/KitLayer.tsx` | shared | Riftbound reaches it |
 | `workspace/LocationNav.tsx` | shared | Riftbound uses it |
@@ -259,6 +266,7 @@ The rows in `shell/` and `ui/` that are not shared:
 | `workspace/galleryPrefs.ts` | mixed | Riftbound reaches it; POKEMON_PREFERENCES, ElementalType and default game "pokemon": take the port and game in |
 | `workspace/inventoryUndoLifecycle.test.ts` | shared | test of the shared inventoryUndoLifecycle.ts; stays |
 | `workspace/inventoryUndoNotice.test.ts` | shared | test of the shared inventoryUndoNotice.ts; stays |
+| `workspace/locationNames.ts` | shared | Location name casefolding; Riftbound uses it (moved here from `games/riftbound/local/`) |
 | `workspace/locationTree.ts` (+1 test) | shared | Riftbound uses it |
 | `workspace/media.ts` | shared | Riftbound uses it |
 | `workspace/selectionModel.ts` (+1 test) | mixed | Riftbound uses it; typed on Pokémon's BorrowedMoveItem: declare the shape it reads |
@@ -345,7 +353,7 @@ pre-rewrite base is marked "local". Waves that name only local worktrees go firs
 | 3 | W0 | tooling: `scripts/web_module_owners.txt` lists the top-level files this table marks pokemon (by folder where it can); `check_web_boundaries.py` treats them as Pokémon's, so shared or Riftbound imports of them fail as imports of `games/pokemon/` do, and a line naming no file fails. The allow-list drops the 6 lines whose importer becomes Pokémon's and adds the 19 mixed-to-pokemon edges in this table (20 lines). `vitest.config.ts` includes `web/src/games/pokemon/**` | checker, its test, two lists, one config line, `docs/agents/verification.md` | — | #810 and local card-reports-merge, ios-kickoff-baseline: one `vitest.config.ts` line |
 | 4 | W1 | pure move: the pokemon rows of `public/`, `settings/`, `social/` | 17 files, 29 edits | W0 | local catalog-one-mode, card-reports-merge: one import line in `catalog/CatalogCardPopup.tsx` |
 | 5 | W2 | pure move: `discover/`, `owner/`, `CatalogReview.tsx`, `MetadataReview.tsx`, `EditionCorrections.tsx`, `discovery_generated.ts`, `reconciliation_generated.ts` | 28 files, 14 edits | W0 | none |
-| 6 | W3 | pure move: `scanner/` (175 of them fixtures) and `scanner_generated.ts` | 298 files, 12 edits | W0 | local catalog-sticky-search: one import line in `shell/Shell.tsx` |
+| 6 | W3 | pure move: `scanner/` (175 of them fixtures), `scanner_generated.ts` and `sorting_generated.ts`, which the scanner client imports as a sibling | 299 files, 14 edits | W0 | local catalog-sticky-search: one import line in `shell/Shell.tsx` |
 | 7 | W4 | pure move: `decks/import/`, the four export pages, `ExportOutput.tsx`, `live_export_generated.ts`, `mass_entry_generated.ts` | 25 files, 13 edits | W0 | none |
 | 8 | W5 | pure move: `trades/`, `trades_generated.ts`, `trade_send_generated.ts` | 74 files, 30 edits | W0 | local catalog-one-mode, card-reports-merge: `catalog/CatalogCardPopup.tsx` |
 | 9 | W6 | pure move: rest of `decks/`, `DeckCost.tsx`, `EditionPrice.tsx` and the deck, format check, price, publication and Want List clients | 100 files, 44 edits | W0 | #815 (`workspace/Gallery.tsx`); local catalog-one-mode, catalog-sticky-search, card-reports-merge |
@@ -356,7 +364,7 @@ pre-rewrite base is marked "local". Waves that name only local worktrees go firs
 | 14 | A6 | pure move: `trade_list`, `trade_picks` to `core/trading/`; `loan_picks`, `loan_inventory` to a new `core/loans/` | 4 modules, ~28 files | A4 | #812 |
 | 15 | W8 | pure move: `reports/`, `MetadataReport.tsx`, `MissingCardReports.tsx`, `metadataReportLink.ts`, `generated.ts`, `metadata_generated.ts` | 12 files, 34 edits | W0 | local card-reports-merge (`reports/`, `MetadataReport.tsx`), catalog-one-mode |
 | 16 | W9 | pure move: the pokemon rows of `catalog/`, `catalog_browse_generated.ts` | 24 files, 18 edits | W0 | local catalog-one-mode (most of `catalog/`), catalog-sticky-search, card-reports-merge |
-| 17 | W10 | pure move: the pokemon rows of `workspace/` and `collectionImport/`, `collection_generated.ts` | 38 files, 33 edits | W0 | #815, #813 (`inventoryActionsModel.test.ts`); local catalog-one-mode, catalog-sticky-search, ios-kickoff-baseline (`shell/ios/`) |
+| 17 | W10 | pure move: the pokemon rows of `workspace/` and `collectionImport/`, `sorting/`, `collection_generated.ts` | 47 files, 33+ edits | W0 | #815, #813 (`inventoryActionsModel.test.ts`); local catalog-one-mode, catalog-sticky-search, ios-kickoff-baseline (`shell/ios/`) |
 | 18 | S1 | split: the generators of the five mixed clients write the core shapes to a shared file and Pokémon's requests to `games/pokemon/`; the seven Riftbound `TreeNode` imports and the shared importers switch to the shared file | 5 generators, 10 generated files, 74 importers | W10 | #811, #815 (location client), #813 (moves client) |
 | 19 | S2 | split: `catalog/catalogText.ts`, `addQueue.ts`, `cardActions.ts`, `useStoredAddQueue.ts`. After it Riftbound reaches no `games/pokemon/` file | 4 modules, 3 allow-list lines removed | W9 | local catalog-one-mode, catalog-sticky-search (`games/riftbound/CatalogAdd.tsx`) |
 | 20 | S3 | split: `workspace/accountPreferences.ts`, `GalleryControls.tsx`, `galleryModel.ts`, `galleryPrefs.ts`, `selectionModel.ts`, `useStaleCollection.ts` | 6 modules, 5 lines removed | W10 | none |
@@ -369,8 +377,10 @@ pre-rewrite base is marked "local". Waves that name only local worktrees go firs
 After wave 25 the top of `api/app/` holds `main`, `riftbound_main`, the six entry and alias shims, and the identity
 exceptions `identity`, `operations` and `host_readiness`.
 
-New files that land meanwhile get a row when they arrive: #810 adds `web/src/sorting/` and #812 adds
-`sorting_generated.ts` (Pokémon's `/api/pokemon` sorting standing read).
+New files that land meanwhile get a row when they arrive. `dev` up to `b581db40` added `sorting/`, `sorting_generated.ts`,
+seven `workspace/` files and `workspace/locationNames.ts`, all in the tables above. It added no module at the top of
+`api/app/`: `core/decks/deck_need.py` is core and imports `borrowed_copies` (A1) and `social.counts` (A3), and
+`games/pokemon/sorting/standing.py` is Pokémon's and imports `location_tree` (A4). Each wave's script rewrites them.
 
 ## Open questions
 
