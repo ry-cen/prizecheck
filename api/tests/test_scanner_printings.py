@@ -1,9 +1,5 @@
 """Scanner batch Printing route and the finish rule's starting Edition (#310; plumbing D8)."""
-import hashlib
-import hmac
 import json
-import os
-import time
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -14,8 +10,10 @@ from app.main import app, connect
 from app.games.pokemon.scanner.scanner import default_edition
 from test_catalog import headers
 from test_catalog_search import promote
+from test_prices import headers_for
 
 client = TestClient(app)
+PATH = "/api/scanner/printings"
 USER = "scanner-printings"
 UNSPECIFIED = {"kind": "unspecified", "label": "Unspecified Variant"}
 
@@ -72,17 +70,13 @@ def test_without_a_normal_the_first_active_edition_in_order_wins():
     assert default_edition(found) == found[0].id
 
 
-def post(ids, user=USER):
-    path = "/api/scanner/printings"
-    body = json.dumps({"printing_ids": [str(value) for value in ids]}, separators=(",", ":"))
-    return client.post(path, content=body, headers={**sign_body(user, path, body), "content-type": "application/json"})
-
-
-def sign_body(user, path, body):
-    stamp = str(int(time.time()))
-    payload = f"POST\n{path}\n{hashlib.sha256(body.encode()).hexdigest()}\n{user}\n{stamp}".encode()
-    signature = hmac.new(os.environ["INTERNAL_AUTH_SECRET"].encode(), payload, hashlib.sha256).hexdigest()
-    return {"x-internal-user": user, "x-internal-time": stamp, "x-internal-signature": signature}
+def post(ids, user=USER, with_standing=None, **options):
+    """The route through the gateway's signed identity and budget headers (``test_prices.headers_for``)."""
+    body = {"printing_ids": [str(value) for value in ids]}
+    if with_standing is not None:
+        body["with_standing"] = with_standing
+    raw = json.dumps(body, separators=(",", ":")).encode()
+    return client.post(PATH, content=raw, headers=headers_for(raw, path=PATH, user=user, **options))
 
 
 def seeded():
@@ -138,7 +132,10 @@ def test_one_to_a_hundred_ids_and_no_catalog():
     assert post([]).status_code == 422
     assert post([uuid4() for _ in range(101)]).status_code == 422
     assert post([uuid4() for _ in range(100)]).json()["missing"].__len__() == 100
-    assert client.post("/api/scanner/printings", json={"printing_ids": [str(ids["card-1"])]}).status_code == 401
+    assert client.post(PATH, json={"printing_ids": [str(ids["card-1"])]}).status_code == 401
+    # The route is budgeted: the budget must be signed, and for the same collector.
+    assert post([ids["card-1"]], budget=False).status_code == 401
+    assert post([ids["card-1"]], caller="user:someone-else").status_code == 401
     with connect() as conn:
         conn.execute("UPDATE catalog_state SET active_generation=NULL")
     body = post([ids["card-1"]]).json()

@@ -11,9 +11,14 @@ that doesn't finish in time is 503 ``INVENTORY_TEMPORARILY_UNAVAILABLE``.
 
 Each page carries ``owner_revision``. A cursor stays valid when the Collection changes: the web app compares the pages'
 revisions and reads every page again when they differ. Read-only: nothing is stored.
+
+``bounded_read`` and ``priced`` also serve the scanner's ``with_standing`` answer (``scanner.printings``), in the tray
+scope.
 """
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any, TypeVar
 from uuid import UUID
 
 import psycopg
@@ -32,6 +37,7 @@ from app.location_tree import owner_and_rows
 router = APIRouter(prefix='/api/sorting', tags=['sorting'])
 
 PAGE_SIZE = 100
+T = TypeVar('T')
 
 
 class StandingRequest(BaseModel):
@@ -62,24 +68,45 @@ class _Page:
     next_cursor: UUID | None
 
 
-def _read_page(user_id: str, location_id: UUID, after: UUID | None, timeout_ms: int) -> _Page:
-    with connect() as conn, conn.transaction():
-        conn.execute(f'SET LOCAL statement_timeout = {max(1, int(timeout_ms))}')
-        conn.execute(f'SET LOCAL lock_timeout = {max(1, int(timeout_ms))}')
-        revision, rows = owner_and_rows(conn, user_id)
-        if location_id not in rows:
-            api_error(404, 'LOCATION_NOT_FOUND')
-        if rows[location_id]['kind'] != 'storage_leaf':
-            api_error(409, 'NOT_STORAGE_LEAF')
-        later = ' AND edition_id>%s' if after else ''
-        editions = [row['edition_id'] for row in conn.execute(
-            f'SELECT edition_id FROM holding WHERE owner_id=%s AND location_id=%s{later} ORDER BY edition_id LIMIT %s',
-            (user_id, location_id, *([after] if after else []), PAGE_SIZE + 1))]
-        more = len(editions) > PAGE_SIZE
-        editions = editions[:PAGE_SIZE]
-        return _Page(owner_revision=revision, editions=editions,
-                     standing=read_standing(conn, user_id, editions, location_id),
-                     next_cursor=editions[-1] if more else None)
+def bounded_read(read: Callable[[Any], T], budget: Budget) -> T:
+    """``read(conn)`` in one transaction whose statements and lock waits stop at the budget's wait point, committed
+    before this returns. A read that doesn't finish in time is 503 ``INVENTORY_TEMPORARILY_UNAVAILABLE``."""
+    def run() -> T:
+        timeout_ms = budget.pg_timeout_ms()  # Read when the read starts, after any wait for a PostgreSQL slot.
+        with connect() as conn, conn.transaction():
+            conn.execute(f'SET LOCAL statement_timeout = {timeout_ms}')
+            conn.execute(f'SET LOCAL lock_timeout = {timeout_ms}')
+            return read(conn)
+    try:
+        return prices._bounded(run, budget.wait_remaining())
+    except (prices._Late, psycopg.Error, OSError):
+        api_error(503, 'INVENTORY_TEMPORARILY_UNAVAILABLE')
+
+
+def priced(editions: list[UUID], standing: Mapping[UUID, Standing], budget: Budget) -> list[EditionStanding]:
+    """Each Edition's standing with its price, in the given order, from one ``private_edition_quotes`` call. Call it
+    after the inventory read committed, so no inventory lock or connection is held during the price read."""
+    views = prices.private_edition_quotes(editions, budget) if editions else {}
+    return [EditionStanding(edition_id=edition, owned_outside=str(standing[edition].owned_outside),
+                            deck_need=str(standing[edition].deck_need), price_cents=_cents(views[edition]))
+            for edition in editions]
+
+
+def _read_page(conn, user_id: str, location_id: UUID, after: UUID | None) -> _Page:
+    revision, rows = owner_and_rows(conn, user_id)
+    if location_id not in rows:
+        api_error(404, 'LOCATION_NOT_FOUND')
+    if rows[location_id]['kind'] != 'storage_leaf':
+        api_error(409, 'NOT_STORAGE_LEAF')
+    later = ' AND edition_id>%s' if after else ''
+    editions = [row['edition_id'] for row in conn.execute(
+        f'SELECT edition_id FROM holding WHERE owner_id=%s AND location_id=%s{later} ORDER BY edition_id LIMIT %s',
+        (user_id, location_id, *([after] if after else []), PAGE_SIZE + 1))]
+    more = len(editions) > PAGE_SIZE
+    editions = editions[:PAGE_SIZE]
+    return _Page(owner_revision=revision, editions=editions,
+                 standing=read_standing(conn, user_id, editions, location_id),
+                 next_cursor=editions[-1] if more else None)
 
 
 def _cents(view: prices.QuoteView) -> str | None:
@@ -89,18 +116,9 @@ def _cents(view: prices.QuoteView) -> str | None:
 
 
 def sorting_standing(user_id: str, command: StandingRequest, budget: Budget) -> SortingStanding:
-    try:
-        page = prices._bounded(lambda: _read_page(user_id, command.location_id, command.cursor, budget.pg_timeout_ms()),
-                               budget.wait_remaining())
-    except (prices._Late, psycopg.Error, OSError):
-        api_error(503, 'INVENTORY_TEMPORARILY_UNAVAILABLE')
-    # The read committed: no inventory lock or connection is held from here on.
-    views = prices.private_edition_quotes(page.editions, budget) if page.editions else {}
-    return SortingStanding(
-        owner_revision=page.owner_revision, next_cursor=page.next_cursor,
-        editions=[EditionStanding(edition_id=edition, owned_outside=str(page.standing[edition].owned_outside),
-                                  deck_need=str(page.standing[edition].deck_need), price_cents=_cents(views[edition]))
-                  for edition in page.editions])
+    page = bounded_read(lambda conn: _read_page(conn, user_id, command.location_id, command.cursor), budget)
+    return SortingStanding(owner_revision=page.owner_revision, next_cursor=page.next_cursor,
+                           editions=priced(page.editions, page.standing, budget))
 
 
 @router.post('/standing', response_model=SortingStanding)

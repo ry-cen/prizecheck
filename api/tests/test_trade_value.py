@@ -176,5 +176,6 @@ def test_the_gateway_budgets_exactly_the_routes_the_api_lists():
     entries = {(method, pattern.replace("\\/", "/"))
                for method, pattern in re.findall(r'method:\s*"(\w+)",\s*pattern:\s*/(.+?)/\s*[,}]', block, re.S)}
     assert entries == {(method, pattern.pattern) for method, pattern in price_budget.BUDGETED_ROUTES}
-    assert len(entries) == 6 and ("POST", "^/api/trades/value$") in entries
+    assert len(entries) == 7 and ("POST", "^/api/trades/value$") in entries
     assert ("POST", "^/api/sorting/standing$") in entries
+    assert ("POST", "^/api/scanner/printings$") in entries

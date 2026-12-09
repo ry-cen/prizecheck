@@ -9,6 +9,11 @@ The table (format 2) carries an ``art`` column, the 8-hex art version of each Pr
 builds ``/api/art/{id}/small?v={art}`` from it (#359), so it never holds a raw TCGdex URL. A ``group`` column holds each
 Printing's Reprint Group ordinal (null unless the group has two or more Printings in the table); the device uses it to find
 look-alike Printings, and the cards key covers Reprint Group membership so a review reaches devices at the next manifest read.
+
+Sort while scanning (scan sorting spec "Standing", Stage 3): with ``with_standing``, the batch route also answers each
+Printing's card facts and each active Edition's standing in the Scan Tray scope (``core.decks.deck_need.TRAY``), the
+facts the web app's ``routeCopies`` needs to pick a Pile. The route carries the gateway's budget: the standing's
+inventory read is bounded by it and committed before the one price read, as Sort Unsorted's standing is.
 """
 import gzip
 import hashlib
@@ -23,12 +28,17 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from ..catalog import set_codes
+from ..inventory.collection import FACET_COLUMNS, FACET_JOINS, CardCategory, ElementalType, TrainerType
+from ..sorting.standing import EditionStanding, bounded_read, priced
 from app.core.art.urls import art_version
+from app.core.decks.deck_need import TRAY, Standing, read_standing
+from app.core.prices.price_budget import Budget, trusted_budget
 from app.games.pokemon.art.urls import art_url, tcgdex_source
 from ..catalog.catalog_search import EditionView, PrintingView, _state, _views
 from ..imports.collection_import_finish import NORMAL, choose, facets, fits
 from app.db import connect
 from app.identity import verified_user
+from app.location_tree import RootUnsorted, lock_tree_owner
 
 router = APIRouter(prefix="/api/scanner")
 
@@ -59,20 +69,33 @@ class ScannerManifest(BaseModel):
     fingerprints: ScannerManifestFingerprints | None
 
 
+class ScannerCardFacts(BaseModel):
+    """What a Sorting Setup's category Piles match on, from the effective card attributes, as the Collection listing
+    filters on them."""
+    category: CardCategory | None        # Null when the card kind is unknown.
+    elemental_types: list[ElementalType] # A Pokémon's types in printed order; empty otherwise and when unknown.
+    trainer_type: TrainerType | None     # Null unless a Trainer whose Trainer Type is known.
+
+
 class ScannerPrinting(PrintingView):
     default_edition_id: UUID | None
     # The small picture from the art route (/api/art), or null when the Printing has no image.
     art_url: str | None
+    facts: ScannerCardFacts | None       # With with_standing; otherwise null.
 
 
 class ScannerPrintingsRequest(BaseModel):
     printing_ids: list[UUID] = Field(min_length=1, max_length=100)
+    with_standing: bool = False
 
 
 class ScannerPrintingsResponse(BaseModel):
     catalog_revision: int
     printings: list[ScannerPrinting]
     missing: list[UUID]
+    # With with_standing: every active Edition of the answered Printings, in Edition id order, with the Scan Tray as the
+    # scope; otherwise null.
+    standing: list[EditionStanding] | None
 
 
 def default_edition(editions: list[EditionView]) -> UUID | None:
@@ -220,8 +243,24 @@ def fingerprints(sha256: str = Path(pattern="^[0-9a-f]{64}$"), user_id: str = De
     return _attachment(bytes(row["bytes"]), "fingerprints.bin")
 
 
+def _card_facts(conn, printing_ids: list[UUID]) -> dict[UUID, ScannerCardFacts]:
+    rows = conn.execute(f"""SELECT p.id, {FACET_COLUMNS} FROM catalog_printing p
+{FACET_JOINS}
+      WHERE p.id=ANY(%s)""", (printing_ids,)).fetchall()
+    return {row["id"]: ScannerCardFacts(category=row["category"], elemental_types=row["elemental_types"],
+                                        trainer_type=row["trainer_type"]) for row in rows}
+
+
+def _tray_standing(conn, user_id: str, editions: list[UUID]) -> dict[UUID, Standing]:
+    lock_tree_owner(conn, user_id, RootUnsorted.MANAGEABLE)
+    return read_standing(conn, user_id, editions, TRAY)
+
+
 @router.post("/printings", response_model=ScannerPrintingsResponse)
-def printings(body: ScannerPrintingsRequest, user_id: str = Depends(verified_user)):
+def printings(body: ScannerPrintingsRequest, user_id: str = Depends(verified_user),
+              budget: Budget = Depends(trusted_budget)):
+    if budget.caller != f"user:{user_id}":
+        raise HTTPException(401, "Authentication required")
     ids = list(dict.fromkeys(body.printing_ids))
     with connect() as conn, conn.transaction():
         _snapshot(conn)
@@ -242,9 +281,17 @@ def printings(body: ScannerPrintingsRequest, user_id: str = Depends(verified_use
                                 (state["active_generation"], ids)).fetchall()
             views = {view.id: view for view in _views(conn, state["active_generation"], rows)}
             image_urls = {row["printing_id"]: row["image_url"] for row in rows}
-        return ScannerPrintingsResponse(
-            catalog_revision=state["revision"],
-            printings=[ScannerPrinting(**views[value].model_dump(), default_edition_id=default_edition(views[value].editions),
-                             art_url=art_url(value, image_urls.get(value), "small"))
-                       for value in ids if value in views],
-            missing=[value for value in ids if value not in views])
+        facts = _card_facts(conn, list(views)) if body.with_standing and views else {}
+    standing = None
+    if body.with_standing:
+        editions = sorted({edition.id for view in views.values() for edition in view.editions if edition.active})
+        found = bounded_read(lambda conn: _tray_standing(conn, user_id, editions), budget) if editions else {}
+        standing = priced(editions, found, budget)
+    return ScannerPrintingsResponse(
+        catalog_revision=state["revision"],
+        printings=[ScannerPrinting(**views[value].model_dump(), default_edition_id=default_edition(views[value].editions),
+                                   art_url=art_url(value, image_urls.get(value), "small"),
+                                   facts=facts[value] if body.with_standing else None)
+                   for value in ids if value in views],
+        missing=[value for value in ids if value not in views],
+        standing=standing)

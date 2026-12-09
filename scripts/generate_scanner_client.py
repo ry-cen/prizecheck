@@ -2,8 +2,8 @@
 import client_generator as gen
 
 TARGET = "web/src/scanner_generated.ts"
-NAMES = ("ScannerManifestCards", "ScannerManifestFingerprints", "ScannerManifest", "ScannerPrintingsRequest",
-         "ScannerPrintingsResponse", "ScanSaveItem", "ScanSave", "ScanSaveResult")
+NAMES = ("ScannerManifestCards", "ScannerManifestFingerprints", "ScannerManifest", "ScannerCardFacts",
+         "ScannerPrintingsRequest", "ScannerPrintingsResponse", "ScanSaveItem", "ScanSave", "ScanSaveResult")
 ERROR = gen.error_class(
     "ScannerError", "public detail: Record<string, unknown> = {}",
     doc="""/** A failed scanner request. `code` is the API's error code (CARDS_NOT_CURRENT, FINGERPRINTS_NOT_FOUND,
@@ -30,14 +30,18 @@ export const getScannerManifest = async (model: string): Promise<ScannerManifest
  * The number table is gzip with no Content-Encoding: inflate it with DecompressionStream; 404 CARDS_NOT_CURRENT means
  * read the manifest again. */
 export const fetchScannerAsset = (url: string): Promise<Response> => request(url);
-/** One to 100 Printing ids; ids that are tombstoned or unknown come back in `missing`. */
-export const resolveScannerPrintings = async (printingIds: string[]): Promise<ScannerPrintingsResponse> =>
+/** One to 100 Printing ids; ids that are tombstoned or unknown come back in `missing`. With `withStanding`, each
+ * Printing's `facts` and each active Edition's `standing` in the Scan Tray scope come too, for a Sorting Setup's Piles;
+ * a standing read that runs out of time is 503 INVENTORY_TEMPORARILY_UNAVAILABLE. */
+export const resolveScannerPrintings = async (printingIds: string[], withStanding = false): Promise<ScannerPrintingsResponse> =>
   (await request('/api/scanner/printings', { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ printing_ids: printingIds } satisfies ScannerPrintingsRequest) })).json();
-/** Adds a confirmed tray to one Storage Leaf in one step. Retry with the same `idempotency_key` after a network or 503
- * failure; the receipt lasts 30 days. Refusals are ScannerError codes: DESTINATION_CHANGED (409), EDITIONS_CHANGED (409,
- * `detail.editions` is a ScanSaveChangedEdition[]), IDEMPOTENCY_KEY_REUSED, REPLAY_OUTCOME_UNAVAILABLE (409),
- * QUANTITY_OVERFLOW, DUPLICATE_ADD_ITEM (422), INVENTORY_TEMPORARILY_UNAVAILABLE (503). */
+    body: JSON.stringify({ printing_ids: printingIds, with_standing: withStanding } satisfies ScannerPrintingsRequest) })).json();
+/** Adds a confirmed tray in one step: each item to its own `location_id`, else to the save's. Retry with the same
+ * `idempotency_key` after a network or 503 failure; the receipt lasts 30 days. Refusals are ScannerError codes:
+ * DESTINATION_CHANGED (409; `detail.location_ids` names every failed Storage Leaf when an item names one, else
+ * `detail.location_id` the save's), EDITIONS_CHANGED (409, `detail.editions` is a ScanSaveChangedEdition[]),
+ * IDEMPOTENCY_KEY_REUSED, REPLAY_OUTCOME_UNAVAILABLE (409), QUANTITY_OVERFLOW, DUPLICATE_ADD_ITEM (422, a Card Edition
+ * twice for one Storage Leaf), INVENTORY_TEMPORARILY_UNAVAILABLE (503). */
 export const saveScannerTray = async (save: ScanSave): Promise<ScanSaveResult> =>
   (await request('/api/scanner/save', { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify(save) })).json();
@@ -51,6 +55,7 @@ def render(openapi):
                               only=lambda field: field not in schemas["PrintingView"]["properties"])
     return gen.assemble([gen.header("generate_scanner_client"),
                          "import type { PrintingView } from './generated';",
+                         "import type { EditionStanding } from './sorting_generated';",
                          *gen.DOUBLE.aliases(schemas, NAMES),
                          f"export type ScannerPrinting = PrintingView & {{ {'; '.join(extra)} }};",
                          BODY % {"error": ERROR}])
