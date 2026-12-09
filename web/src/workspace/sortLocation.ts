@@ -4,7 +4,6 @@ import {
   routeCopies,
   type CardFacts,
   type CopyStanding,
-  type PileCondition,
   type ReadyMadeSetup,
 } from "../sorting/setup";
 import { casefold } from "./locationNames";
@@ -184,10 +183,8 @@ export function planSort(
 
   const piles: PileReview[] = [];
   // Pairs in Pile order and then listing order; one Card Edition appears once per destination.
-  const pairs = new Map<
-    string,
-    PlannedItem & { pile: PileCondition["kind"] }
-  >();
+  // Each pair also counts its copies routed by a Pile for Deck need: two Piles can share a Location.
+  const pairs = new Map<string, PlannedItem & { deckNeed: number }>();
   setup.piles.forEach((pile, at) => {
     const choice = choices[at];
     const mine = cards.flatMap((card, row) => {
@@ -220,19 +217,20 @@ export function planSort(
       return review({ kind: "invalid", problem: target });
     if ("id" in target && target.id === sourceId)
       return review({ kind: "stays" });
+    const forDecks = pile.condition.kind === "deck_need";
     const add = (card: SortCard, quantity: number, to: Dest) => {
       if ("id" in to && to.id === sourceId) return;
       const key = `${destKey(to)}|${card.editionId}`;
-      const pair = pairs.get(key);
-      if (pair) pair.quantity += quantity;
-      else
-        pairs.set(key, {
-          editionId: card.editionId,
-          version: card.version,
-          quantity,
-          to,
-          pile: pile.condition.kind,
-        });
+      const pair = pairs.get(key) ?? {
+        editionId: card.editionId,
+        version: card.version,
+        quantity: 0,
+        to,
+        deckNeed: 0,
+      };
+      pair.quantity += quantity;
+      if (forDecks) pair.deckNeed += quantity;
+      pairs.set(key, pair);
     };
     if (pile.condition.kind !== "each_set") {
       for (const { card, copies: quantity } of mine)
@@ -285,13 +283,11 @@ export function planSort(
   for (const pair of taken) need(pair.to);
   return {
     piles,
-    items: taken.map(({ pile: _pile, ...item }) => item),
+    items: taken.map(({ deckNeed: _deckNeed, ...item }) => item),
     create: create.filter((entry) => needed.has(entry.key)),
     moving: taken.reduce((sum, pair) => sum + pair.quantity, 0),
     left,
-    deckNeed: taken
-      .filter((pair) => pair.pile === "deck_need")
-      .reduce((sum, pair) => sum + pair.quantity, 0),
+    deckNeed: taken.reduce((sum, pair) => sum + pair.deckNeed, 0),
     ready,
   };
 }

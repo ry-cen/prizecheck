@@ -186,7 +186,7 @@ This conflicts with the collector workspace spec's move rule. See [Conflicts wit
 - The dialog reads the source Location's Holdings from the Collection listing and their standing, runs `routeCopies` and shows the Piles. Changing the Sorting Setup redraws the Piles with no request.
 - The Location pickers offer Storage Leaves that aren't Decks, as the scanner's picker does. The sort command refuses a Deck destination too.
 - **Sort N cards** creates any missing Locations with the batch route, then sends one sort command.
-- After the sort, a toast offers **Undo**. When a `deck_need` Pile moved cards, the toast also links to the Pick List.
+- After the sort, a toast offers **Undo**. When a `deck_need` Pile moved cards, the toast also offers **Open Decks**, where each Deck's Pick List is. This replaces the link to the Pick List that this spec first planned: a Pick List belongs to one Deck, and the standing the dialog reads counts Deck need without naming a Deck.
 - The listing gives each Holding's `version`, so a card that changed in another tab fails the sort with `STALE_HOLDING`. The dialog then reloads the Piles, as Collection does for a stale move.
 
 ### Sort while scanning

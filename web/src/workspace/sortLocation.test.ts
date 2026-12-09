@@ -267,6 +267,62 @@ describe("planSort", () => {
     });
   });
 
+  it("counts only the copies a Deck need Pile routes when another Pile shares its Location", () => {
+    const choices = defaultChoices(DECKS_SPARES_SETS);
+    choices[1] = { ...choices[1], target: { name: "Deck staging" } };
+    const result = plan(
+      DECKS_SPARES_SETS,
+      [card("pikachu", 6, { deckNeed: 1 })],
+      [UNSORTED],
+      choices
+    );
+    expect(moves(result)).toEqual([
+      "pikachu x3 → Deck staging (new)",
+      "pikachu x3 → Binder (new) / Scarlet & Violet",
+    ]);
+    expect(result.deckNeed).toBe(1);
+  });
+
+  it("leaves the copies whose set Location is the source where they are", () => {
+    const nodes = [
+      UNSORTED,
+      node("binder", "Binder", { kind: "organization" }),
+      node("sv1-leaf", "Scarlet & Violet", {
+        parent_id: "binder",
+        copies: "3",
+      }),
+    ];
+    const result = planSort(
+      DECKS_SPARES_SETS,
+      defaultChoices(DECKS_SPARES_SETS),
+      [card("pikachu", 2), card("eevee", 1, { setName: "Paldea Evolved" })],
+      "sv1-leaf",
+      indexLocations(nodes)
+    );
+    expect(moves(result, nodes)).toEqual([
+      "eevee x1 → Binder / Paldea Evolved",
+    ]);
+    expect(result.moving).toBe(1);
+  });
+
+  it("refuses a folder chosen from the menu as a Pile's Location", () => {
+    const nodes = [UNSORTED, node("vault", "Vault", { kind: "organization" })];
+    const choices = defaultChoices(PULL_OUT_VALUE);
+    choices[0] = { ...choices[0], target: { id: "vault" } };
+    const result = plan(
+      PULL_OUT_VALUE,
+      [card("charizard", 1, { price: 900 })],
+      nodes,
+      choices
+    );
+    expect(result.piles[0].state).toEqual({
+      kind: "invalid",
+      problem: "folder",
+    });
+    expect(result.ready).toBe(false);
+    expect(result.items).toEqual([]);
+  });
+
   it("sends the first 300 pairs in one sort and leaves the rest for the next", () => {
     const cards = Array.from({ length: SORT_ITEM_LIMIT + 2 }, (_, at) =>
       card(`e${String(at).padStart(3, "0")}`, 2, {

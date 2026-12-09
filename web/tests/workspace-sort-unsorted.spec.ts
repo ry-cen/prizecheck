@@ -248,7 +248,7 @@ for (const phone of [false, true]) {
         piles(dialog).nth(1).getByRole("checkbox", { name: "Sort Pile B" })
       ).not.toBeChecked();
       await expect(
-        piles(dialog).nth(0).getByRole("combobox", { name: "Location" })
+        dialog.getByRole("combobox", { name: "Pile A Location" })
       ).toHaveValue(
         (await tree(page)).find((node) => node.name === "Deck staging")!.id
       );

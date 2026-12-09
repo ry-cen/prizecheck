@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
-import { attemptFor, type Attempt } from "../commands/attempt";
+import type { Attempt } from "../commands/attempt";
 import {
   getCollectionHoldings,
   type CardCategory,
@@ -242,6 +242,14 @@ const NO_ANSWER =
 const CHANGING = "Your collection is changing. Try again in a moment.";
 const UNAVAILABLE = "Unable to read the cards here. Please retry.";
 
+/** A sort sent with no answer yet: pressing Sort again sends it unchanged under its key, so the server applies it once
+ * and answers with the first outcome and its Undo. */
+type Held = {
+  attempt: Attempt<{ source: string; items: SortItem[] }>;
+  deckNeed: number;
+  remember: RememberedSetup;
+};
+
 type Read =
   | { state: "loading" }
   | { state: "ready"; revision: number; cards: SortCard[] }
@@ -286,9 +294,10 @@ export function SortLocationDialog({
   const [read, setRead] = useState<Read>({ state: "loading" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const retry = useRef<Attempt<{ source: string; items: SortItem[] }> | null>(
-    null
-  );
+  const [held, setHeld] = useState<Held | null>(null);
+  // Piles, by setup and Pile, whose picker the collector set to New Location…: they show the name box, even when its
+  // name matches an existing Location.
+  const [naming, setNaming] = useState<ReadonlySet<string>>(() => new Set());
   const generation = useRef(0);
 
   const reload = useCallback(async () => {
@@ -308,17 +317,19 @@ export function SortLocationDialog({
   useEffect(() => {
     void reload();
   }, [reload]);
-  // A change elsewhere draws the Piles again from a fresh read before the collector can sort.
+  // A change elsewhere draws the Piles again from a fresh read before the collector can sort. Not while a sort is held:
+  // it may have applied, and the next press must send it unchanged to learn its outcome.
   const revision = read.state === "ready" ? read.revision : null;
   useEffect(() => {
     if (
       !busy &&
+      held === null &&
       revision !== null &&
       latestRevision !== null &&
       latestRevision > revision
     )
       void reload();
-  }, [busy, revision, latestRevision, reload]);
+  }, [busy, held, revision, latestRevision, reload]);
 
   const setup = READY_MADE_SETUPS.find((entry) => entry.name === setupName)!;
   const mine = choices[setupName];
@@ -372,45 +383,56 @@ export function SortLocationDialog({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy || !plan) return;
-    if (!plan.ready) return setError("Fix the Piles marked below.");
+    if (!held && !plan.ready) return setError("Fix the Piles marked below.");
     setBusy(true);
     setError("");
+    let sending = held;
     let created = false;
     try {
-      const ids = await createMissing();
-      created = ids.size > 0;
-      const items = plan.items.map((item): SortItem => ({
-        edition_id: item.editionId,
-        expected_version: item.version,
-        quantity: String(item.quantity),
-        destination_id: "id" in item.to ? item.to.id : ids.get(item.to.key)!,
-      }));
-      retry.current = attemptFor(retry.current, { source: source.id, items });
-      const { command, key } = retry.current;
+      if (!sending) {
+        const ids = await createMissing();
+        created = ids.size > 0;
+        const items = plan.items.map((item): SortItem => ({
+          edition_id: item.editionId,
+          expected_version: item.version,
+          quantity: String(item.quantity),
+          destination_id: "id" in item.to ? item.to.id : ids.get(item.to.key)!,
+        }));
+        sending = {
+          attempt: {
+            command: { source: source.id, items },
+            key: crypto.randomUUID(),
+          },
+          deckNeed: plan.deckNeed,
+          remember: {
+            setup: setupName,
+            choices: mine.map((choice, at) => {
+              const state = plan.piles[at].state;
+              if (state.kind !== "moves") return choice;
+              const id =
+                "id" in state.dest ? state.dest.id : ids.get(state.dest.key);
+              return id ? { ...choice, target: { id } } : choice;
+            }),
+          },
+        };
+      }
+      const { command, key } = sending.attempt;
       const result = await sortHoldings(command.source, command.items, key);
-      retry.current = null;
-      saveRemembered(userId, {
-        setup: setupName,
-        choices: mine.map((choice, at) => {
-          const state = plan.piles[at].state;
-          if (state.kind !== "moves") return choice;
-          const id =
-            "id" in state.dest ? state.dest.id : ids.get(state.dest.key);
-          return id ? { ...choice, target: { id } } : choice;
-        }),
-      });
-      await onSorted({ result, deckNeed: plan.deckNeed });
+      setHeld(null);
+      saveRemembered(userId, sending.remember);
+      await onSorted({ result, deckNeed: sending.deckNeed });
     } catch (cause) {
       if (cause instanceof LocationError && cause.status < 500) {
         setError(LOCATION_CHANGED);
         await onTreeChanged();
       } else if (cause instanceof MoveError && cause.status < 500) {
-        retry.current = null;
+        setHeld(null);
         setError(SORT_REFUSED[cause.code] ?? LOCATION_CHANGED);
         await onTreeChanged();
         await reload();
       } else {
-        // No answer: the cards may or may not have moved. The same key makes pressing again apply it once.
+        // No answer: the cards may or may not have moved. Pressing again sends the same sort under the same key.
+        setHeld(sending);
         setError(NO_ANSWER);
         if (created) await onTreeChanged();
       }
@@ -421,6 +443,8 @@ export function SortLocationDialog({
 
   const leaves = leafChoices(index);
   const parents = parentChoices(index);
+  // A held sort keeps the Piles as they were sent.
+  const locked = busy || held !== null;
 
   return (
     <KitLayer>
@@ -436,7 +460,7 @@ export function SortLocationDialog({
           <Select
             label="Sorting Setup"
             value={setupName}
-            disabled={busy}
+            disabled={locked}
             onChange={(event) => {
               setSetupName(event.target.value);
               setError("");
@@ -468,8 +492,10 @@ export function SortLocationDialog({
                 const sets = pile.condition.kind === "each_set";
                 const options = sets ? parents : leaves;
                 const target = choice.target;
-                const value =
-                  "id" in target
+                const pileKey = `${setupName}/${at}`;
+                const value = naming.has(pileKey)
+                  ? "new"
+                  : "id" in target
                     ? target.id
                     : (options.find(
                         (node) =>
@@ -487,7 +513,7 @@ export function SortLocationDialog({
                     <Checkbox
                       aria-label={`Sort Pile ${pile.mark}`}
                       checked={choice.picked}
-                      disabled={busy}
+                      disabled={locked}
                       onChange={(event) =>
                         choose(at, { picked: event.target.checked })
                       }
@@ -515,22 +541,24 @@ export function SortLocationDialog({
                       )}
                       <Select
                         label={sets ? "Set Locations go in" : "Location"}
+                        aria-label={`Pile ${pile.mark} ${sets ? "Set Locations go in" : "Location"}`}
                         value={value}
-                        disabled={busy || !choice.picked}
+                        disabled={locked || !choice.picked}
                         aria-describedby={line ? noteId : undefined}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          const fresh = event.target.value === "new";
+                          setNaming((previous) => {
+                            const next = new Set(previous);
+                            if (fresh) next.add(pileKey);
+                            else next.delete(pileKey);
+                            return next;
+                          });
                           choose(at, {
-                            target:
-                              event.target.value === "new"
-                                ? {
-                                    name:
-                                      "name" in target
-                                        ? target.name
-                                        : pile.location_name,
-                                  }
-                                : { id: event.target.value },
-                          })
-                        }
+                            target: fresh
+                              ? { name: "" }
+                              : { id: event.target.value },
+                          });
+                        }}
                       >
                         {options.map((node) => (
                           <option key={node.id} value={node.id}>
@@ -547,7 +575,7 @@ export function SortLocationDialog({
                           value={target.name}
                           maxLength={120}
                           autoComplete="off"
-                          disabled={busy || !choice.picked}
+                          disabled={locked || !choice.picked}
                           onChange={(event) =>
                             choose(at, { target: { name: event.target.value } })
                           }
