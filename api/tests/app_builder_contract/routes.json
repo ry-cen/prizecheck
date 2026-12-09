@@ -1192,6 +1192,14 @@
     "<class 'app.games.pokemon.scanner.scanner_save.ScanSaveResult'>"
   ],
   [
+    "/api/sorting/standing",
+    ["POST"],
+    "sorting_standing_route",
+    "app.games.pokemon.sorting.standing",
+    "sorting_standing_route",
+    "<class 'app.games.pokemon.sorting.standing.SortingStanding'>"
+  ],
+  [
     "/api/threads/pulse",
     ["GET"],
     "read_pulse",
