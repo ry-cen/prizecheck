@@ -30,7 +30,9 @@ It reads and rewrites the files git tracks, so `git add` a new file before a wav
   written from web/ or api/ (`src/x.ts`, `app/x.py`), Vite's served paths (`/src/x.ts`) in files under web/, and dotted
   names (`app.x`, `app.x.attr`, `app.x:attr`) in every file, also right after an escape such as `\\n`. Those cover
   patch targets, import_module literals, the boundary allow-lists, the architecture rules, generator output paths,
-  configs and docs. In a Python file, only strings and comments change this way. In
+  configs and docs. `from app import x` and the other `from` imports written as text (Python run with `python -c` or
+  written to a file, in a Python string or a spec's template) follow as a Python import does, a mixed one split by `; `
+  or onto lines of its own. In a Python file, only strings and comments change this way. In
   scripts/python_architecture_rules.py the pair `('app', 'x')`, which spells `from app import x`, follows too.
 - scripts/python_module_owners.txt. A moved module's line is renamed, or dropped when the module lands under app.core or
   app.games.<game>, where the checker needs no line. A move that contradicts the line fails: `mixed` into either place,
@@ -55,7 +57,8 @@ The run exits 2 before it changes anything when it finds:
   `import_module(name)`), and a string that still names a moved file's old stem or folder as a path piece
 
 After a run it prints the touched files, the mentions of each old name for a person to check (a path written from
-somewhere it cannot tell, such as `APP / 'social/x.py'`, and a bare file name), and the follow-up commands. It runs
+somewhere it cannot tell, such as `APP / 'social/x.py'`, a bare file name, and a `from app import` written as text that
+it cannot read whole, such as names split across string pieces), and the follow-up commands. It runs
 no checks itself. It never rewrites itself or tests/tooling/test_move_modules.py, nor specifiers inside generator
 templates (scripts/generate_*.py, which `npm run check:client` catches) or relative references in CSS and HTML.
 """
@@ -95,6 +98,29 @@ SELF = ('scripts/move_modules.py', 'tests/tooling/test_move_modules.py')  # thei
 def starts_after(chars):
     """Where a name can start: after none of `chars`, or right after an escape such as `\\n` in source text."""
     return rf'(?:(?<![{chars}])|(?<=(?<!\\)\\[abfnrtv]))'
+
+
+IMPORT_FROM = re.compile(rf'{starts_after(r"\w.")}from[ \t]+(app(?:\.\w+)*)[ \t]+import\b')
+ALIAS = r'(?:\w+(?:[ \t]+as[ \t]+\w+)?|\*)'
+ALIASES = re.compile(rf'[ \t]*(?:\(([^()]*)\)|({ALIAS}(?:[ \t]*,[ \t]*{ALIAS})*))')
+
+
+def written_imports(text):
+    """(match, end, [(name, bound)]) for each `from app... import ...` written in text, as Python source in a string
+    (`'from app import x; ...'`, `\\nfrom app import (a, x)`) or as prose. The names are None, and end the match's,
+    when the statement cannot be read whole: names split across string pieces, a comment or `${...}` among them."""
+    for match in IMPORT_FROM.finditer(text):
+        names, end = None, match.end()
+        found = ALIASES.match(text, match.end())
+        if found and found[1] is not None:
+            inner = ' '.join(re.sub(r'\\[nrt]', ' ', found[1]).split()).removesuffix(',').strip()
+            if re.fullmatch(rf'{ALIAS}(?: ?, ?{ALIAS})*', inner):
+                names, end = inner, found.end()
+        elif found and found[2] and not re.match(r'[ \t]*(?:[,(]|\\(?![nrt]))', text[found.end():]):
+            names, end = found[2], found.end()
+        if names is not None:
+            names = [(alias[0], alias[-1]) for alias in (a.split() for a in re.split(r'[ \t]*,[ \t]*', names))]
+        yield match, end, names
 
 
 class Failed(Exception):
@@ -282,12 +308,43 @@ class Names:
             for match in pattern.finditer(text) if pattern else ():
                 new = table[match[0]] if table else self.module(match[0])
                 found.append((base + match.start(), base + match.end(), new))
+        found += [(base + start, base + end, new) for start, end, new in self.import_edits(text)]
         kept, end = [], -1
         for edit in sorted(found, key=lambda e: (e[0], -e[1])):
             if edit[0] >= end:
                 kept.append(edit)
                 end = edit[1]
         return kept
+
+    def import_edits(self, text):
+        """The edits for each `from app... import ...` written in text that names a moved module, as import_from
+        makes them for code: the module part alone, or one statement per new module, on its own line when the
+        statement starts one and after `; ` when it does not."""
+        edits = []
+        for match, end, names in written_imports(text) if self.modules else ():
+            if names is None:
+                continue
+            groups, renamed = {}, False
+            for name, bound in names:
+                new_from, _, new_name = self.module(f'{match[1]}.{name}').rpartition('.')
+                renamed |= new_name != name
+                groups.setdefault(new_from, []).append(new_name if bound == new_name else f'{new_name} as {bound}')
+            if len(groups) == 1 and not renamed:
+                (new_from,) = groups
+                if new_from != match[1]:
+                    edits.append((match.start(1), match.end(1), new_from))
+                continue
+            indent = text[text.rfind('\n', 0, match.start()) + 1:match.start()]
+            joined = ('\n' + indent if not indent.strip() else '; ').join(
+                f'from {f} import {", ".join(items)}' for f, items in groups.items())
+            edits.append((match.start(), end, joined))
+        return edits
+
+    def unread_imports(self, text):
+        """(index, text) of each `from app... import` that could import a moved module but cannot be read whole."""
+        for match, _, names in written_imports(text) if self.modules else ():
+            if names is None and any(old.startswith(match[1] + '.') for old in self.modules):
+                yield match.start(), match[0]
 
     def rewrite(self, text, path):
         return splice(text, self.edits(text, path))
@@ -659,8 +716,9 @@ class Tree:
 
     def leftovers(self, finals):
         """[(path, line, mention)]: a moved file's or folder's name, with the path written before it, wherever that
-        path could still be the old one (`Price.tsx`, `../src/Price.tsx`, `APP / 'social/x.py'`), and its `stem` in a
-        doc. A path that ends the new path and not the old one is current; one that ends neither is another file."""
+        path could still be the old one (`Price.tsx`, `../src/Price.tsx`, `APP / 'social/x.py'`), its `stem` in a
+        doc, and a `from app import` written as text that could name a moved module but cannot be read whole. A path
+        that ends the new path and not the old one is current; one that ends neither is another file."""
         checks = []
         for move in self.moves:
             leaf = re.escape(posixpath.basename(move.src))
@@ -682,6 +740,9 @@ class Tree:
                     written = 'web' + written if written.startswith('/') else re.sub(r'^(?:\.{1,2}/)+', '', written)
                     if match[0].startswith('`') or move.src == written or move.src.endswith('/' + written):
                         found.append((path, line_of(text, match.start()), match[0]))
+            for start, end in literal_spans(text, path):
+                for at, needle in self.names.unread_imports(text[start:end]):
+                    found.append((path, line_of(text, start + at), needle))
         return sorted(set(found))
 
 
@@ -713,6 +774,16 @@ def relative_spelling(package, target):
     while common < min(len(p), len(t)) and p[common] == t[common]:
         common += 1
     return '.' * (len(p) - common + 1) + '.'.join(t[common:]) if common else None
+
+
+def literal_spans(text, path):
+    """The spans that hold no Python code: a Python file's strings and comments, or the whole of any other file."""
+    if not path.endswith('.py'):
+        return [(0, len(text))]
+    try:
+        return python_strings(text)
+    except (tokenize.TokenError, SyntaxError):
+        return [(0, len(text))]
 
 
 def python_strings(text):

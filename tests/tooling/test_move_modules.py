@@ -352,6 +352,52 @@ class EscapeTest(unittest.TestCase):
                          'export const s = "a\\napi/app/core/trading/alpha.py\\tapp.core.trading.alpha";\n')
 
 
+class ImportTextTest(unittest.TestCase):
+    """`from app import x` written as text: Python source in a string or a spec's template, run with python -c."""
+
+    def run_move(self, files):
+        tree = Fixture({**PYTHON, **files})
+        self.addCleanup(tree.directory.cleanup)
+        code, out, err = tree.run('app.alpha', 'app.core.trading.alpha')
+        self.assertEqual((code, err), (0, ''))
+        return tree, out
+
+    def test_a_python_c_string_follows(self):
+        tree, _ = self.run_move({'api/tests/test_run.py': (
+            "subprocess.run([sys.executable, '-c',\n"
+            "    'from app import alpha; assert alpha.thing'], check=True)\n"
+            "SCRIPT = 'import sys\\nfrom app import alpha as a, db\\nfrom app.alpha import thing\\n'\n")})
+        self.assertEqual(tree.read('api/tests/test_run.py'), (
+            "subprocess.run([sys.executable, '-c',\n"
+            "    'from app.core.trading import alpha; assert alpha.thing'], check=True)\n"
+            "SCRIPT = 'import sys\\nfrom app.core.trading import alpha as a; from app import db\\n"
+            "from app.core.trading.alpha import thing\\n'\n"))
+
+    def test_a_mixed_parenthesized_import_in_a_string_or_a_template_splits(self):
+        tree, _ = self.run_move({
+            'api/tests/test_mixed.py': ("ONE = 'from app import (db, alpha); print(alpha)'\n"
+                                        'SITE = """\nif True:\n    from app import (\n        db,\n'
+                                        '        alpha,\n    )\n"""\n'),
+            'web/tests/seed.spec.ts': ('await python(`from app import (alpha, db)\nfrom app.db import connect\n'
+                                       'alpha.thing`);\n')})
+        self.assertEqual(tree.read('api/tests/test_mixed.py'), (
+            "ONE = 'from app import db; from app.core.trading import alpha; print(alpha)'\n"
+            'SITE = """\nif True:\n    from app import db\n    from app.core.trading import alpha\n"""\n'))
+        self.assertEqual(tree.read('web/tests/seed.spec.ts'), (
+            'await python(`from app.core.trading import alpha; from app import db\nfrom app.db import connect\n'
+            'alpha.thing`);\n'))
+
+    def test_an_import_it_cannot_read_whole_is_listed_and_left(self):
+        files = {'api/tests/test_split.py': ("SPLIT = ('from app import '\n         'alpha')\n"
+                                             "NAMED = f'from app import {name}'\n"
+                                             "OTHER = 'from app.db import ' + name\n")}
+        tree, out = self.run_move(files)
+        self.assertEqual(tree.read('api/tests/test_split.py'), files['api/tests/test_split.py'])
+        self.assertIn('api/tests/test_split.py:1: from app import\n', out)
+        self.assertIn('api/tests/test_split.py:3: from app import\n', out)
+        self.assertNotIn('api/tests/test_split.py:4', out)
+
+
 class AnchoredPathTest(unittest.TestCase):
     """Paths written from web/, api/ or api/app rather than from the repository root."""
 
