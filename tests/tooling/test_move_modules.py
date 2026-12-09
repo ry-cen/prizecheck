@@ -553,6 +553,17 @@ class FolderPlaceTest(unittest.TestCase):
         for path in ('web/tests/support/scanner.ts', 'api/app/trades.py', 'docs/owner.md'):
             self.assertNotIn(path, out)
 
+    def test_a_moved_folders_file_written_after_a_relative_folder_is_listed_in_any_file(self):
+        files = {'web/src/owner/Queue.tsx': 'export const Q = 1;\n',
+                 'tests/t.py': 'A = "../owner/Queue"\nB = "./owner/Queue.tsx"\nC = "./owner/Nothing"\n',
+                 'web/src/games/pokemon/x/use.ts': 'export const s = "../owner/Queue";\n'}
+        _, code, out, err = self.run_wave(files, 'web/src/owner -> web/src/games/pokemon/owner\n')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('tests/t.py:1: ../owner/Queue\n', out)
+        self.assertIn('tests/t.py:2: ./owner/Queue.tsx\n', out)
+        self.assertNotIn('tests/t.py:3:', out)
+        self.assertNotIn('use.ts', out)
+
 
 class SelfTest(unittest.TestCase):
     def test_the_tool_and_its_tests_keep_their_examples(self):

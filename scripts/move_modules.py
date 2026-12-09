@@ -107,6 +107,7 @@ SPECIFIER = re.compile(r'(?<![\w./-])\.\.?/[\w@$.-]+(?:/[\w@$.-]+)*')  # `./x`, 
 FORMS = (*RESOLVE, *(f'/index{ext}' for ext in RESOLVE))  # what a specifier may leave out
 # A web file's path from the repository, from web/ or served (`web/src/x/Y.tsx`, `src/x/Y.tsx`, `/src/x/Y.tsx`).
 WEB_FILE = re.compile(r'(?:(?<![\w./-])(?:web/)?src|(?<![\w.-])/src)((?:/[\w@$.-]+)+\.[A-Za-z]+)(?![\w-])')
+TAIL = re.compile(r'(?:/[\w.-]*[\w-])+')  # a folder's files and folders after its name: `/Queue`, `/a/B.tsx`
 
 
 def starts_after(chars):
@@ -812,7 +813,7 @@ class Tree:
             # A folder's name is a common word (`owner/key`, `./owner`), so it counts only written as a path: with a
             # folder before it (`src/owner`, `pokemon/owner`) or one of its files or folders after it
             # (`owner/Queue.tsx`, `loans/BorrowDrafts`), never alone or in backticks.
-            mention = (rf'{start}(?:(?:[\w.-]*/)+{leaf}(?![\w-]|\.\w)|(?P<under>{leaf}(?:/[\w.-]*[\w-])+))'
+            mention = (rf'{start}(?:(?:[\w.-]*/)+{leaf}(?![\w-]|\.\w)|(?P<under>{leaf}{TAIL.pattern}))'
                        if move.folder else rf'{start}(?:[\w.-]*/)*{leaf}(?![\w-])')
             checks.append((move, re.compile(mention), re.compile(mention if move.folder else rf'{mention}|`{name}`')))
         found = []
@@ -834,10 +835,17 @@ class Tree:
                     # A path from / is a served path (`/src/x.ts`) or a route (`/trades`); `./` and `../` start anywhere.
                     written = match[0].rstrip('/')
                     written = 'web' + written if written.startswith('/') else re.sub(r'^(?:\.{1,2}/)+', '', written)
-                    if move.folder and match['under']:
-                        under = f'{posixpath.dirname(move.src)}/{match["under"]}'
+                    mention, under = match[0], move.folder and match['under']
+                    # `../owner/Queue` outside web/ (a web file's relative paths are read from its own place): the
+                    # first branch stops at the folder, so read its file or folder after it.
+                    tail = (move.folder and not under and '/' not in written and not path.startswith('web/')
+                            and TAIL.match(text, match.end()))
+                    if tail:
+                        mention, under = mention + tail[0], written + tail[0]
+                    if under:
+                        under = f'{posixpath.dirname(move.src)}/{under}'
                         if under in self.dirs or any(under + form in self.known for form in ('', '.py', *FORMS)):
-                            found.append((path, line_of(text, match.start()), match[0]))
+                            found.append((path, line_of(text, match.start()), mention))
                         continue
                     if move.folder and '/' not in written:
                         continue
