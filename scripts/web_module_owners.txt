@@ -28,7 +28,6 @@ web/src/catalog/useCardDetails.ts
 web/src/catalog/useCatalogBrowse.test.ts
 web/src/catalog/useCatalogBrowse.ts
 web/src/catalog_browse_generated.ts
-web/src/CatalogReview.tsx
 web/src/collection_generated.ts
 web/src/collectionImport/CollectionImportPage.tsx
 web/src/collectionImport/ExportHelp.tsx
@@ -38,9 +37,6 @@ web/src/DeckLiveExport.tsx
 web/src/DeckMassEntryExport.tsx
 web/src/decks/
 web/src/decks_generated.ts
-web/src/discover/
-web/src/discovery_generated.ts
-web/src/EditionCorrections.tsx
 web/src/EditionPrice.tsx
 web/src/ExportOutput.tsx
 web/src/format_checks_generated.ts
@@ -53,14 +49,11 @@ web/src/mass_entry_generated.ts
 web/src/metadata_generated.ts
 web/src/MetadataReport.tsx
 web/src/metadataReportLink.ts
-web/src/MetadataReview.tsx
 web/src/MissingCardReports.tsx
-web/src/owner/
 web/src/prices_generated.ts
 web/src/publications_generated.ts
 web/src/PublishedLiveExport.tsx
 web/src/PublishedMassEntryExport.tsx
-web/src/reconciliation_generated.ts
 web/src/reports/
 web/src/scanner/
 web/src/scanner_generated.ts

@@ -51,7 +51,7 @@ test("a public page whose code fails to load offers a reload under the public he
   page,
 }) => {
   const isDiscoverCode = (url: URL) =>
-    url.pathname === "/src/discover/DiscoverPage.tsx";
+    url.pathname === "/src/games/pokemon/discover/DiscoverPage.tsx";
   await page.route(isDiscoverCode, (route) => route.abort());
 
   await page.goto(`${ORIGIN}/discover`);

@@ -71,7 +71,7 @@ Web:
 - `/api/social/*` trade types go into the explicit component list of `scripts/generate_social_client.py` (line 28).
 - A new `scripts/generate_trades_client.py` producing `web/src/trades_generated.ts` covers `/api/trades*` and `/api/trade-wants*`, and is added to `check:client` in `package.json`.
 - Page placement (a Trades tab or not) is the prototype ticket's choice. The API supports a `/trades/<id>` page with `param: true`, as Loans do in `web/src/shell/routes.ts` (`PageId`, `PAGES`).
-- `web/src/discover/` is Published Deck discovery, not trading.
+- `web/src/games/pokemon/discover/` is Published Deck discovery, not trading.
 
 ## Data model
 
@@ -604,7 +604,7 @@ Today `migrations/130_inbox.sql` creates `inbox_update(id, recipient_id [no FK o
 
 - **`PROMISED_TO_TRADE`** (409, detail `{edition_id, promised}`). `moves.check_promises` (`moves.py:108`) keeps one combined check: `promised` is Loans plus Trades from `reserved_counts`. It answers `PROMISED_TO_TRADE` when `counts.trade_reserved_counts(conn, owner, [edition])` (new, reading `trade_reserved_copies`) is above 0 for the refused Edition, and `PROMISED_TO_LOAN` otherwise, so every existing test and screen stays the same.
   - Callers that inherit it: Inventory Removal, Undo of an add, and Edition reassignment.
-  - The web must map it at the four sites where `PROMISED_TO_LOAN` is mapped today (`web/src/catalog/catalogText.ts:151`, `web/src/workspace/inventoryActionsModel.ts:203`, `web/src/workspace/useInventoryActions.ts:440` and `web/src/EditionCorrections.tsx:45`), with plain sentences, worded in the prototype ticket.
+  - The web must map it at the four sites where `PROMISED_TO_LOAN` is mapped today (`web/src/catalog/catalogText.ts:151`, `web/src/workspace/inventoryActionsModel.ts:203`, `web/src/workspace/useInventoryActions.ts:440` and `web/src/games/pokemon/EditionCorrections.tsx:45`), with plain sentences, worded in the prototype ticket.
 - **New codes:**
 
   | Code | Status | When |

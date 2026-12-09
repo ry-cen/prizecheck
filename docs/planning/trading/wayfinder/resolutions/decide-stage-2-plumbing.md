@@ -461,7 +461,7 @@ An accept or Confirm swap on one of those Trades holds a counterparty lock, so i
 
 **Removal** is `discovery.remove_from_discovery` plus the event, in one transaction under `lock_owners(account)`.
 
-**Web.** `web/src/owner/sections.ts` adds `{id: 'trade-reports', queue: true}`, a `TradeReportsQueue.tsx` and a detail page modelled on `MissingQueue.tsx`. The count goes through `useQueueCounts.ts`.
+**Web.** `web/src/games/pokemon/owner/sections.ts` adds `{id: 'trade-reports', queue: true}`, a `TradeReportsQueue.tsx` and a detail page modelled on `MissingQueue.tsx`. The count goes through `useQueueCounts.ts`.
 
 ## Add as Friend
 

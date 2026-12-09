@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import {
   getAttributeQueue,
   type AttributeEvidence,
-} from "../metadata_generated";
-import { Button } from "../ui/Button";
-import { useToast } from "../ui/Toast";
+} from "../../../metadata_generated";
+import { Button } from "../../../ui/Button";
+import { useToast } from "../../../ui/Toast";
 import { AttributeReviewCard } from "./AttributeReviewCard";
 import { AttributeSearch } from "./AttributeSearch";
 import { queueKind } from "./attributeValues";

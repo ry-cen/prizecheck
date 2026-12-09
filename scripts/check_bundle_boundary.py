@@ -41,8 +41,8 @@ PUBLIC_VIEW = 'src/games/pokemon/public/PublicPageView.tsx'
 EXTRA_PRIVATE_MODULES = (
     'src/trades/ProposalBuilderPage.tsx',
     'src/trades/TradeScreen.tsx',
-    'src/CatalogReview.tsx',
-    'src/MetadataReview.tsx',
+    'src/games/pokemon/CatalogReview.tsx',
+    'src/games/pokemon/MetadataReview.tsx',
     # The scanner's recognition runtime: only the scanner entry's graph may reach these (spec "Web and delivery").
     'src/scanner/worker/recognizer.worker.ts',
     'src/scanner/worker/ort.ts',

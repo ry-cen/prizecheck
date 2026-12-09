@@ -141,7 +141,7 @@ api/tests/test_catalog_metadata.py`
 **Blocked by.** P2.
 
 **Likely touched.** `api/app/metadata_reviews.py`, `api/app/catalog_targets.py` (the predicate), the owner metadata
-screen under `web/src/owner/`, the generated client, `api/tests/test_metadata_reviews.py` and
+screen under `web/src/games/pokemon/owner/`, the generated client, `api/tests/test_metadata_reviews.py` and
 `web/tests/owner-controls.spec.ts` (or the metadata review spec, if a separate one exists).
 
 **Verification.** `npm run verify -- --suite api -- api/tests/test_metadata_reviews.py -k card_number`;
@@ -357,7 +357,7 @@ web/tests/published-cost.spec.ts web/tests/published-deck.spec.ts`.
 
 **Blocked by.** P1, P3. Land after #340 if #340 is in flight (same files).
 
-**Likely touched.** `api/app/catalog_status.py`, `web/src/owner/StatusPanel.tsx`, `web/src/owner/health.ts` and
+**Likely touched.** `api/app/catalog_status.py`, `web/src/games/pokemon/owner/StatusPanel.tsx`, `web/src/games/pokemon/owner/health.ts` and
 `web/src/generated.ts`; tests `api/tests/test_catalog.py` (`-k catalog_runs`) and `web/tests/owner-controls.spec.ts`.
 
 **Verification.** `npm run verify -- --suite api -- api/tests/test_catalog.py -k catalog_runs`;
@@ -515,7 +515,7 @@ Added after release (v0.2.1). Design §4.14.
 
 **Blocked by.** P11 [#377](https://github.com/ry-cen/prizecheck/issues/377) (v5 reaches production by deploy, not by an owner activation). The code can be built in parallel.
 
-**Likely touched.** `api/app/catalog_targets.py`, `api/app/metadata_reviews.py`, `web/src/owner/NumberMatches.tsx`,
+**Likely touched.** `api/app/catalog_targets.py`, `api/app/metadata_reviews.py`, `web/src/games/pokemon/owner/NumberMatches.tsx`,
 `api/tests/test_catalog_targets.py`, `api/tests/test_metadata_reviews.py` and `api/tests/test_price_binding.py`.
 
 **Verification.** `npm run verify -- --suite api -- api/tests/test_catalog_targets.py api/tests/test_metadata_reviews.py
@@ -573,7 +573,7 @@ concurrency, a migration and a public (owner) interface, so it needs an independ
 `api/app/metadata_reviews.py`, `api/app/catalog.py`, `api/app/main.py`, `scripts/price_import_job.py`,
 `scripts/rule_rollout.py`, `deploy/host/prizecheck-deploy.sh`, `compose.deploy.yml`, `compose.prod.yml`,
 `deploy/host/prizecheck-prod.env.example`, `docs/deployment-oracle.md`, `docs/prices.md`,
-`docs/adr/0019-tcgcsv-daily-prices.md`, the owner rules panel under `web/src/owner/`, the generated clients,
+`docs/adr/0019-tcgcsv-daily-prices.md`, the owner rules panel under `web/src/games/pokemon/owner/`, the generated clients,
 `api/tests/test_rule_rollout.py`, `api/tests/test_metadata_reviews.py`, `tests/tooling/test_deploy_pipeline.py` and
 `web/tests/owner-controls.spec.ts`.
 

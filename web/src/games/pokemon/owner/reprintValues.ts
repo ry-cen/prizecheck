@@ -4,8 +4,8 @@ import type {
   GroupLegality,
   ReprintGroupDecisionInput,
   ReprintGroupPrinting,
-} from "../metadata_generated";
-import { FORMAT_SHORT_NAMES, STANDING_WORDS } from "../games/pokemon/formats";
+} from "../../../metadata_generated";
+import { FORMAT_SHORT_NAMES, STANDING_WORDS } from "../formats";
 
 /** One Card Identity in the Reprints queue (#171): the queue route lists manual Printings in no Reprint
  * Group, and the table lists their Card Identities, so an identity with two such Printings is one row. */

@@ -47,7 +47,8 @@ function lazyPage<M, P extends object>(
 }
 
 export const loadWorkspace = () => import("../workspace/Workspace");
-export const loadDiscoverPage = () => import("../discover/DiscoverPage");
+export const loadDiscoverPage = () =>
+  import("../games/pokemon/discover/DiscoverPage");
 export const loadInvitePage = () => import("../public/InvitePage");
 export const loadPublishedDeckPage = () =>
   import("../games/pokemon/public/PublishedDeckPage");
@@ -90,7 +91,7 @@ export const MissingCardsPage = lazyPage(
   (m) => m.MissingCardsPage
 );
 export const OwnerControlsPage = lazyPage(
-  () => import("../owner/OwnerControlsPage"),
+  () => import("../games/pokemon/owner/OwnerControlsPage"),
   (m) => m.OwnerControlsPage
 );
 export const FriendTradeListPage = lazyPage(

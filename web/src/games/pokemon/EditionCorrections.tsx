@@ -4,7 +4,7 @@ import {
   reassignHolding,
   type ReplacementView,
 } from "./reconciliation_generated";
-import { HoldingError, type HoldingView } from "./holdings_generated";
+import { HoldingError, type HoldingView } from "../../holdings_generated";
 export function Correction({
   holding,
   correction,

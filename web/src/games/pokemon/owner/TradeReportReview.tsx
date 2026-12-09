@@ -8,14 +8,14 @@ import {
   type SnapshotTrade,
   type TradeReportDetail,
   type TradeReportRow,
-} from "../social_generated";
+} from "../../../social_generated";
 import { when } from "../MetadataReview";
-import { REASONS } from "../trades/reportMessages";
-import { formatCents } from "../trades/tradeText";
-import { Button } from "../ui/Button";
-import { Pill } from "../ui/Pill";
-import { TextArea } from "../ui/TextField";
-import { useToast } from "../ui/Toast";
+import { REASONS } from "../../../trades/reportMessages";
+import { formatCents } from "../../../trades/tradeText";
+import { Button } from "../../../ui/Button";
+import { Pill } from "../../../ui/Pill";
+import { TextArea } from "../../../ui/TextField";
+import { useToast } from "../../../ui/Toast";
 import { CARD_HEADING, ReviewCard } from "./ReviewQueue";
 
 type Action = "dismiss" | "remove_from_discovery" | "suspend";

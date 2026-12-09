@@ -5,13 +5,13 @@ import {
   type DiscoverFormat,
   type PublicDeckSummary,
 } from "../discovery_generated";
-import { followLink } from "../public/publicRoutes";
-import { PageHeader } from "../shell/PageHeader";
-import { Button } from "../ui/Button";
-import { Chip } from "../ui/Chip";
-import { Pill } from "../ui/Pill";
-import { SearchField } from "../ui/SearchField";
-import { useDebouncedValue } from "../workspace/useDebouncedValue";
+import { followLink } from "../../../public/publicRoutes";
+import { PageHeader } from "../../../shell/PageHeader";
+import { Button } from "../../../ui/Button";
+import { Chip } from "../../../ui/Chip";
+import { Pill } from "../../../ui/Pill";
+import { SearchField } from "../../../ui/SearchField";
+import { useDebouncedValue } from "../../../workspace/useDebouncedValue";
 import {
   costText,
   FORMAT_CHIPS,

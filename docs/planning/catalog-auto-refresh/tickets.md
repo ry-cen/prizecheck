@@ -51,7 +51,7 @@ Each ticket is accepted on its own narrow tests plus `npm run check` and `npm ru
 
 **Blocked by.** Ticket 1 (the table).
 
-**Likely touched.** `api/app/catalog_status.py`; `web/src/owner/StatusPanel.tsx`, `web/src/owner/OwnerControlsPage.tsx`, `web/src/owner/health.ts`; `web/src/generated.ts`.
+**Likely touched.** `api/app/catalog_status.py`; `web/src/games/pokemon/owner/StatusPanel.tsx`, `web/src/games/pokemon/owner/OwnerControlsPage.tsx`, `web/src/games/pokemon/owner/health.ts`; `web/src/generated.ts`.
 
 **Verification.** `npm run verify -- --suite api -- api/tests/test_catalog.py -k catalog_runs` (the owner endpoint's tests live there); `npm run verify -- --suite browser -- web/tests/owner-controls.spec.ts`, with one test per outcome and one that a collector's catalog page carries no check text.
 

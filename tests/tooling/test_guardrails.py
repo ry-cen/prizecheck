@@ -114,7 +114,7 @@ class ScrollClassGuardrailTest(unittest.TestCase):
 
 
 class BareTextareaGuardrailTest(unittest.TestCase):
-    FILE = 'web/src/owner/Notes.tsx'
+    FILE = 'web/src/games/pokemon/owner/Notes.tsx'
 
     def test_a_bare_textarea_is_rejected(self):
         for source in ('<textarea value={note} />', '  <textarea\n', 'return <textarea rows={3}/>;'):

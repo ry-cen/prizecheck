@@ -32,15 +32,15 @@ The navigation rename in #494 and #497 changed labels only: the API paths, table
 
 The table is `missing_card_report` (`migrations/007_missing_card_reports.sql:1-22`). Its content columns are Pokémon catalog columns, with foreign keys to `catalog_printing` and `catalog_edition`. Later migrations do not alter it. Its `kind` is `printing` or `edition`, and its `CHECK` depends on that.
 
-There is no cursor or page. `my_reports` stops at `LIMIT 100` (line 122) and `review_queue` at `LIMIT 200` (line 150), with open reports first. The web queue count reads that list and filters it (`web/src/owner/useQueueCounts.ts:63-70`), so it can't count past 200 reports.
+There is no cursor or page. `my_reports` stops at `LIMIT 100` (line 122) and `review_queue` at `LIMIT 200` (line 150), with open reports first. The web queue count reads that list and filters it (`web/src/games/pokemon/owner/useQueueCounts.ts:63-70`), so it can't count past 200 reports.
 
 ### Dependencies
 
 ```text
 web/src/reports/* ─────┐
 web/src/MissingCardReports.tsx ─┤
-web/src/owner/MissingQueue.tsx ─┼─ generated client (scripts/generate_client.py:57-74)
-web/src/owner/useQueueCounts.ts ┘        │
+web/src/games/pokemon/owner/MissingQueue.tsx ─┼─ generated client (scripts/generate_client.py:57-74)
+web/src/games/pokemon/owner/useQueueCounts.ts ┘        │
                                          ▼
      7 routes in missing_cards.py, mounted at games/pokemon/app.py:27,64
         │            │              │              │

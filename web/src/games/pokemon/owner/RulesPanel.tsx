@@ -1,7 +1,10 @@
 import { useEffect, useId, useState } from "react";
-import { getMetadataRules, type MetadataRuleView } from "../metadata_generated";
+import {
+  getMetadataRules,
+  type MetadataRuleView,
+} from "../../../metadata_generated";
 import { when } from "../MetadataReview";
-import { Pill, type PillTone } from "../ui/Pill";
+import { Pill, type PillTone } from "../../../ui/Pill";
 
 const RULE_NAMES: Record<MetadataRuleView["kind"], string> = {
   live_derivation: "Live derivation",
