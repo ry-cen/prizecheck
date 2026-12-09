@@ -1211,241 +1211,241 @@
     "/api/threads/pulse",
     ["GET"],
     "read_pulse",
-    "app.social.threads",
+    "app.core.social.threads",
     "read_pulse",
-    "<class 'app.social.threads.Pulse'>"
+    "<class 'app.core.social.threads.Pulse'>"
   ],
   [
     "/api/trades",
     ["GET"],
     "listing",
-    "app.social.threads",
+    "app.core.social.threads",
     "register_routes.<locals>.listing",
-    "list[app.social.threads.ThreadItem]"
+    "list[app.core.social.threads.ThreadItem]"
   ],
   [
     "/api/trades/{thread_id}/timeline",
     ["GET"],
     "timeline",
-    "app.social.threads",
+    "app.core.social.threads",
     "register_routes.<locals>.timeline",
-    "<class 'app.social.threads.Timeline'>"
+    "<class 'app.core.social.threads.Timeline'>"
   ],
   [
     "/api/trades/{thread_id}/messages",
     ["POST"],
     "message",
-    "app.social.threads",
+    "app.core.social.threads",
     "register_routes.<locals>.message",
-    "<class 'app.social.threads.Message'>"
+    "<class 'app.core.social.threads.Message'>"
   ],
   [
     "/api/trades/{thread_id}/read",
     ["POST"],
     "read",
-    "app.social.threads",
+    "app.core.social.threads",
     "register_routes.<locals>.read",
-    "<class 'app.social.threads.ReadResult'>"
+    "<class 'app.core.social.threads.ReadResult'>"
   ],
   [
     "/api/loans",
     ["GET"],
     "listing",
-    "app.social.threads",
+    "app.core.social.threads",
     "register_routes.<locals>.listing",
-    "list[app.social.threads.ThreadItem]"
+    "list[app.core.social.threads.ThreadItem]"
   ],
   [
     "/api/loans/{thread_id}/timeline",
     ["GET"],
     "timeline",
-    "app.social.threads",
+    "app.core.social.threads",
     "register_routes.<locals>.timeline",
-    "<class 'app.social.threads.Timeline'>"
+    "<class 'app.core.social.threads.Timeline'>"
   ],
   [
     "/api/loans/{thread_id}/messages",
     ["POST"],
     "message",
-    "app.social.threads",
+    "app.core.social.threads",
     "register_routes.<locals>.message",
-    "<class 'app.social.threads.Message'>"
+    "<class 'app.core.social.threads.Message'>"
   ],
   [
     "/api/loans/{thread_id}/read",
     ["POST"],
     "read",
-    "app.social.threads",
+    "app.core.social.threads",
     "register_routes.<locals>.read",
-    "<class 'app.social.threads.ReadResult'>"
+    "<class 'app.core.social.threads.ReadResult'>"
   ],
   [
     "/api/profile",
     ["GET"],
     "get_profile",
-    "app.social.profile",
+    "app.core.social.profile",
     "get_profile",
-    "<class 'app.social.profile.CollectorProfile'>"
+    "<class 'app.core.social.profile.CollectorProfile'>"
   ],
   [
     "/api/profile/display-name",
     ["PUT"],
     "set_display_name",
-    "app.social.profile",
+    "app.core.social.profile",
     "set_display_name",
-    "<class 'app.social.profile.CollectorProfile'>"
+    "<class 'app.core.social.profile.CollectorProfile'>"
   ],
   [
     "/api/profile/invite-link",
     ["POST"],
     "new_invite_link",
-    "app.social.profile",
+    "app.core.social.profile",
     "new_invite_link",
-    "<class 'app.social.profile.CollectorProfile'>"
+    "<class 'app.core.social.profile.CollectorProfile'>"
   ],
   [
     "/api/profile/handle",
     ["PUT"],
     "set_handle",
-    "app.social.profile",
+    "app.core.social.profile",
     "set_handle",
-    "<class 'app.social.profile.CollectorProfile'>"
+    "<class 'app.core.social.profile.CollectorProfile'>"
   ],
   [
     "/api/public/invites/{token}",
     ["GET"],
     "public_invite",
-    "app.social.profile",
+    "app.core.social.profile",
     "public_invite",
-    "<class 'app.social.profile.PublicInvite'>"
+    "<class 'app.core.social.profile.PublicInvite'>"
   ],
   [
     "/api/social/friends",
     ["GET"],
     "friends",
-    "app.social.friends",
+    "app.core.social.friends",
     "friends",
-    "<class 'app.social.friends.FriendsView'>"
+    "<class 'app.core.social.friends.FriendsView'>"
   ],
   [
     "/api/social/lookup",
     ["POST"],
     "lookup",
-    "app.social.friends",
+    "app.core.social.friends",
     "lookup",
-    "<class 'app.social.friends.CollectorLookup'>"
+    "<class 'app.core.social.friends.CollectorLookup'>"
   ],
   [
     "/api/social/invites/{token}",
     ["GET"],
     "invite",
-    "app.social.friends",
+    "app.core.social.friends",
     "invite",
-    "<class 'app.social.friends.InviteCollector'>"
+    "<class 'app.core.social.friends.InviteCollector'>"
   ],
   [
     "/api/social/friend-requests",
     ["POST"],
     "send_friend_request",
-    "app.social.friends",
+    "app.core.social.friends",
     "send_friend_request",
-    "<class 'app.social.friends.FriendCommandResult'>"
+    "<class 'app.core.social.friends.FriendCommandResult'>"
   ],
   [
     "/api/social/friend-requests/{collector_id}/accept",
     ["POST"],
     "accept_friend_request",
-    "app.social.friends",
+    "app.core.social.friends",
     "accept_friend_request",
-    "<class 'app.social.friends.FriendCommandResult'>"
+    "<class 'app.core.social.friends.FriendCommandResult'>"
   ],
   [
     "/api/social/friend-requests/{collector_id}/decline",
     ["POST"],
     "decline_friend_request",
-    "app.social.friends",
+    "app.core.social.friends",
     "decline_friend_request",
-    "<class 'app.social.friends.FriendCommandResult'>"
+    "<class 'app.core.social.friends.FriendCommandResult'>"
   ],
   [
     "/api/social/friend-requests/{collector_id}/withdraw",
     ["POST"],
     "withdraw_friend_request",
-    "app.social.friends",
+    "app.core.social.friends",
     "withdraw_friend_request",
-    "<class 'app.social.friends.FriendCommandResult'>"
+    "<class 'app.core.social.friends.FriendCommandResult'>"
   ],
   [
     "/api/social/trades/{trade_id}/add-friend",
     ["POST"],
     "add_friend_from_trade",
-    "app.social.friends",
+    "app.core.social.friends",
     "add_friend_from_trade",
-    "<class 'app.social.friends.FriendCommandResult'>"
+    "<class 'app.core.social.friends.FriendCommandResult'>"
   ],
   [
     "/api/social/trades/{trade_id}/add-friend/withdraw",
     ["POST"],
     "withdraw_add_friend",
-    "app.social.friends",
+    "app.core.social.friends",
     "withdraw_add_friend",
-    "<class 'app.social.friends.FriendCommandResult'>"
+    "<class 'app.core.social.friends.FriendCommandResult'>"
   ],
   [
     "/api/social/friends/{collector_id}/remove",
     ["POST"],
     "remove_friend",
-    "app.social.friends",
+    "app.core.social.friends",
     "remove_friend",
-    "<class 'app.social.friends.FriendCommandResult'>"
+    "<class 'app.core.social.friends.FriendCommandResult'>"
   ],
   [
     "/api/social/blocks",
     ["GET"],
     "blocks",
-    "app.social.friends",
+    "app.core.social.friends",
     "blocks",
-    "<class 'app.social.friends.BlockedList'>"
+    "<class 'app.core.social.friends.BlockedList'>"
   ],
   [
     "/api/social/blocks",
     ["POST"],
     "block",
-    "app.social.friends",
+    "app.core.social.friends",
     "block",
-    "<class 'app.social.friends.FriendCommandResult'>"
+    "<class 'app.core.social.friends.FriendCommandResult'>"
   ],
   [
     "/api/social/blocks/{collector_id}/unblock",
     ["POST"],
     "unblock",
-    "app.social.friends",
+    "app.core.social.friends",
     "unblock",
-    "<class 'app.social.friends.FriendCommandResult'>"
+    "<class 'app.core.social.friends.FriendCommandResult'>"
   ],
   [
     "/api/social/traders/{trader_id}/block",
     ["POST"],
     "block_trader",
-    "app.social.friends",
+    "app.core.social.friends",
     "block_trader",
-    "<class 'app.social.friends.FriendCommandResult'>"
+    "<class 'app.core.social.friends.FriendCommandResult'>"
   ],
   [
     "/api/social/traders/{trader_id}/unblock",
     ["POST"],
     "unblock_trader",
-    "app.social.friends",
+    "app.core.social.friends",
     "unblock_trader",
-    "<class 'app.social.friends.FriendCommandResult'>"
+    "<class 'app.core.social.friends.FriendCommandResult'>"
   ],
   [
     "/api/social/blocked/{block_id}/unblock",
     ["POST"],
     "unblock_by_id",
-    "app.social.friends",
+    "app.core.social.friends",
     "unblock_by_id",
-    "<class 'app.social.friends.FriendCommandResult'>"
+    "<class 'app.core.social.friends.FriendCommandResult'>"
   ],
   [
     "/api/social/collections/{handle}",
@@ -1565,7 +1565,7 @@
     "send_borrow_request",
     "app.loan_inventory",
     "send_borrow_request",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/accept",
@@ -1573,7 +1573,7 @@
     "accept",
     "app.loan_inventory",
     "accept",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/offers",
@@ -1581,7 +1581,7 @@
     "send_lend_offer",
     "app.loan_inventory",
     "send_lend_offer",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/accept-offer",
@@ -1589,7 +1589,7 @@
     "accept_offer",
     "app.loan_inventory",
     "accept_offer",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/lent-out",
@@ -1645,7 +1645,7 @@
     "confirm_handover",
     "app.loan_inventory",
     "confirm_handover",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/take-back",
@@ -1653,7 +1653,7 @@
     "take_back",
     "app.loan_inventory",
     "take_back",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/picks/use-suggested",
@@ -1661,7 +1661,7 @@
     "use_suggested_picks",
     "app.loan_inventory",
     "use_suggested_picks",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/returns",
@@ -1669,7 +1669,7 @@
     "start_return",
     "app.loan_inventory",
     "start_return",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/returns/confirm",
@@ -1677,7 +1677,7 @@
     "confirm_return",
     "app.loan_inventory",
     "confirm_return",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/write-off",
@@ -1685,7 +1685,7 @@
     "write_off",
     "app.loan_inventory",
     "write_off",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/written-off",
@@ -1693,7 +1693,7 @@
     "choose_written_off",
     "app.loan_inventory",
     "choose_written_off",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{thread_id}/terms",
@@ -1701,111 +1701,111 @@
     "edit_terms",
     "app.loan_inventory",
     "edit_terms",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/resolve/{identifier}",
     ["GET"],
     "resolve_loan",
-    "app.social.loans",
+    "app.core.social.loans",
     "resolve_loan",
-    "<class 'app.social.loans.LoanResolution'>"
+    "<class 'app.core.social.loans.LoanResolution'>"
   ],
   [
     "/api/loans/{loan_id:uuid}",
     ["GET"],
     "read_loan",
-    "app.social.loans",
+    "app.core.social.loans",
     "read_loan",
-    "<class 'app.social.threads.LoanDetail'>"
+    "<class 'app.core.social.threads.LoanDetail'>"
   ],
   [
     "/api/loans/{loan_id}/decline",
     ["POST"],
     "decline",
-    "app.social.loans",
+    "app.core.social.loans",
     "decline",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/withdraw",
     ["POST"],
     "withdraw",
-    "app.social.loans",
+    "app.core.social.loans",
     "withdraw",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/cancel",
     ["POST"],
     "cancel",
-    "app.social.loans",
+    "app.core.social.loans",
     "cancel",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/return-by",
     ["POST"],
     "change_return_by",
-    "app.social.loans",
+    "app.core.social.loans",
     "change_return_by",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/extension",
     ["POST"],
     "ask_for_more_time",
-    "app.social.loans",
+    "app.core.social.loans",
     "ask_for_more_time",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/extension/approve",
     ["POST"],
     "approve_extension",
-    "app.social.loans",
+    "app.core.social.loans",
     "approve_extension",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/extension/decline",
     ["POST"],
     "decline_extension",
-    "app.social.loans",
+    "app.core.social.loans",
     "decline_extension",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/loans/{loan_id}/notices/seen",
     ["POST"],
     "see_notices",
-    "app.social.loans",
+    "app.core.social.loans",
     "see_notices",
-    "<class 'app.social.loans.LoanView'>"
+    "<class 'app.core.social.loans.LoanView'>"
   ],
   [
     "/api/social/inbox",
     ["GET"],
     "read_inbox",
-    "app.social.inbox",
+    "app.core.social.inbox",
     "read_inbox",
-    "<class 'app.social.inbox.InboxView'>"
+    "<class 'app.core.social.inbox.InboxView'>"
   ],
   [
     "/api/social/inbox/read",
     ["POST"],
     "mark_read",
-    "app.social.inbox",
+    "app.core.social.inbox",
     "mark_read",
-    "<class 'app.social.inbox.InboxView'>"
+    "<class 'app.core.social.inbox.InboxView'>"
   ],
   [
     "/api/social/inbox/clear",
     ["POST"],
     "clear",
-    "app.social.inbox",
+    "app.core.social.inbox",
     "clear",
-    "<class 'app.social.inbox.InboxView'>"
+    "<class 'app.core.social.inbox.InboxView'>"
   ],
   [
     "/api/trades/list",
@@ -1821,7 +1821,7 @@
     "send_trade_proposal",
     "app.games.pokemon.trading.trade_inventory",
     "send_trade_proposal",
-    "app.social.trades.TradeView | app.social.trades.ReplayedTradeSend"
+    "app.core.social.trades.TradeView | app.core.social.trades.ReplayedTradeSend"
   ],
   [
     "/api/trades/{trade_id}/accept",
@@ -1829,7 +1829,7 @@
     "accept_trade",
     "app.games.pokemon.trading.trade_inventory",
     "accept_trade",
-    "<class 'app.social.trades.TradeView'>"
+    "<class 'app.core.social.trades.TradeView'>"
   ],
   [
     "/api/trades/{trade_id}/offer",
@@ -1837,7 +1837,7 @@
     "change_offer",
     "app.games.pokemon.trading.trade_inventory",
     "change_offer",
-    "<class 'app.social.trades.TradeView'>"
+    "<class 'app.core.social.trades.TradeView'>"
   ],
   [
     "/api/trades/{trade_id}/side",
@@ -1853,7 +1853,7 @@
     "use_suggested_trade_picks",
     "app.games.pokemon.trading.trade_inventory",
     "use_suggested_trade_picks",
-    "<class 'app.social.trades.TradeView'>"
+    "<class 'app.core.social.trades.TradeView'>"
   ],
   [
     "/api/trades/{trade_id}/confirm-swap",
@@ -1875,73 +1875,73 @@
     "/api/trades/resolve/{identifier}",
     ["GET"],
     "resolve_trade",
-    "app.social.trades",
+    "app.core.social.trades",
     "resolve_trade",
-    "<class 'app.social.trades.TradeResolution'>"
+    "<class 'app.core.social.trades.TradeResolution'>"
   ],
   [
     "/api/trades/{trade_id:uuid}",
     ["GET"],
     "read_trade",
-    "app.social.trades",
+    "app.core.social.trades",
     "read_trade",
-    "<class 'app.social.threads.TradeDetail'>"
+    "<class 'app.core.social.threads.TradeDetail'>"
   ],
   [
     "/api/trades/{trade_id}/withdraw",
     ["POST"],
     "withdraw",
-    "app.social.trades",
+    "app.core.social.trades",
     "withdraw",
-    "<class 'app.social.trades.TradeView'>"
+    "<class 'app.core.social.trades.TradeView'>"
   ],
   [
     "/api/trades/{trade_id}/decline",
     ["POST"],
     "decline",
-    "app.social.trades",
+    "app.core.social.trades",
     "decline",
-    "<class 'app.social.trades.TradeView'>"
+    "<class 'app.core.social.trades.TradeView'>"
   ],
   [
     "/api/trades/{trade_id}/cancel",
     ["POST"],
     "cancel",
-    "app.social.trades",
+    "app.core.social.trades",
     "cancel",
-    "<class 'app.social.trades.TradeView'>"
+    "<class 'app.core.social.trades.TradeView'>"
   ],
   [
     "/api/social/trade-settings",
     ["GET"],
     "get_trade_settings",
-    "app.social.trades",
+    "app.core.social.trades",
     "get_trade_settings",
-    "<class 'app.social.trades.TradeSettings'>"
+    "<class 'app.core.social.trades.TradeSettings'>"
   ],
   [
     "/api/social/trade-settings",
     ["PUT"],
     "set_trade_settings",
-    "app.social.trades",
+    "app.core.social.trades",
     "set_trade_settings",
-    "<class 'app.social.trades.TradeSettings'>"
+    "<class 'app.core.social.trades.TradeSettings'>"
   ],
   [
     "/api/social/discovery",
     ["GET"],
     "get_discovery",
-    "app.social.discovery",
+    "app.core.social.discovery",
     "get_discovery",
-    "<class 'app.social.discovery.DiscoverySettings'>"
+    "<class 'app.core.social.discovery.DiscoverySettings'>"
   ],
   [
     "/api/social/discovery",
     ["PUT"],
     "set_discovery",
-    "app.social.discovery",
+    "app.core.social.discovery",
     "set_discovery",
-    "<class 'app.social.discovery.DiscoverySettings'>"
+    "<class 'app.core.social.discovery.DiscoverySettings'>"
   ],
   [
     "/api/trade-wants",
@@ -1971,40 +1971,40 @@
     "/api/social/reports",
     ["POST"],
     "report_collector",
-    "app.social.reports",
+    "app.core.social.reports",
     "report_collector",
-    "<class 'app.social.reports.ReportResult'>"
+    "<class 'app.core.social.reports.ReportResult'>"
   ],
   [
     "/api/admin/trade-reports",
     ["GET"],
     "list_trade_reports",
-    "app.social.reports",
+    "app.core.social.reports",
     "list_trade_reports",
-    "<class 'app.social.reports.TradeReportList'>"
+    "<class 'app.core.social.reports.TradeReportList'>"
   ],
   [
     "/api/admin/trade-reports/{report_id}",
     ["GET"],
     "read_trade_report",
-    "app.social.reports",
+    "app.core.social.reports",
     "read_trade_report",
-    "<class 'app.social.reports.TradeReportDetail'>"
+    "<class 'app.core.social.reports.TradeReportDetail'>"
   ],
   [
     "/api/admin/trade-reports/{report_id}/decision",
     ["POST"],
     "decide_trade_report",
-    "app.social.reports",
+    "app.core.social.reports",
     "decide_trade_report",
-    "<class 'app.social.reports.ReportDecided'>"
+    "<class 'app.core.social.reports.ReportDecided'>"
   ],
   [
     "/api/admin/collectors/{collector_id}/restore",
     ["POST"],
     "restore_collector",
-    "app.social.reports",
+    "app.core.social.reports",
     "restore_collector",
-    "<class 'app.social.reports.CollectorRestored'>"
+    "<class 'app.core.social.reports.CollectorRestored'>"
   ]
 ]

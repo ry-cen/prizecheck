@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.social import loans
+from app.core.social import loans
 from test_catalog_targets import isolated_rules  # noqa: F401
 from test_deck_cost import store  # noqa: F401
 from test_friend_copies import ok

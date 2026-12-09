@@ -28,12 +28,12 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from ..location_tree import error, owner_and_rows, replay
-from ..db import connect
-from ..identity import verified_user
-from ..core.publications.public_projection import ProjectionUnavailable
-from ..core.publications.public_records import MAX_BATCH, invite_key, public_record_store
-from ..core.publications.publish import PUBLIC_HEADERS, TOKEN
+from ...location_tree import error, owner_and_rows, replay
+from ...db import connect
+from ...identity import verified_user
+from ..publications.public_projection import ProjectionUnavailable
+from ..publications.public_records import MAX_BATCH, invite_key, public_record_store
+from ..publications.publish import PUBLIC_HEADERS, TOKEN
 from . import name_rules
 
 router = APIRouter(prefix='/api/profile', tags=['profile'])

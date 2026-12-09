@@ -545,7 +545,7 @@ row stays replaced, and no kept key changes. No override Edition aborts the expo
 **Strict JSON** (`check_json`, on both sides; an unexpected shape is refused, naming table and id; no coercion, `bool` is not
 an int):
 
-- `thread_event.data`: only the keys and shapes of `_EventData` (`api/app/social/threads.py:39-75`), with canonical uuid
+- `thread_event.data`: only the keys and shapes of `_EventData` (`api/app/core/social/threads.py:39-75`), with canonical uuid
   strings, ISO dates, non-negative ints, slots `low`/`high`. `kind` matches `^[a-z_]{1,40}$`.
 - `catalog_attribute_decision.correction`, `previous_correction`, `derived`: keys and value types of `AttributeValues`
   (`attribute_corrections.py:62-76`).

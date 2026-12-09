@@ -7,7 +7,7 @@ from stranger_fixtures import trader_of
 import pytest
 
 from app.main import connect
-from app.social import friends, reports
+from app.core.social import friends, reports
 from test_catalog_targets import isolated_rules  # noqa: F401
 from test_deck_cost import store  # noqa: F401
 from test_deck_counting import hold
@@ -222,10 +222,10 @@ def test_incoming_loan_creation_serializes_with_suspension(store,monkeypatch,kin
 
 @pytest.mark.slow(reason='capacity: 200 Trade rounds and 50 Loan rounds exercise batched closure prerequisites')
 def test_bulk_closure_prerequisite_selects_are_bounded_at_250_rounds(store):
-    from app.social.loans import end_loans_between
-    from app.social.trades import end_trades_between
-    from app.social.threads import touch_threads
-    from app.social.owners import lock_owners
+    from app.core.social.loans import end_loans_between
+    from app.core.social.trades import end_trades_between
+    from app.core.social.threads import touch_threads
+    from app.core.social.owners import lock_owners
     from test_threads import thread
     from test_trade_promises import reserved
     ids,ash,misty,binder,box=trading()

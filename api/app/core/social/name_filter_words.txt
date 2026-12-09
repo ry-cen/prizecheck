@@ -1,4 +1,4 @@
-# Words refused in Handles and Display Names (api/app/social/name_rules.py, social network #246).
+# Words refused in Handles and Display Names (api/app/core/social/name_rules.py, social network #246).
 #
 # The [words] section is the English list of "List of Dirty, Naughty, Obscene, and Otherwise Bad Words"
 # (https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words), licensed under

@@ -72,12 +72,12 @@ from fastapi import APIRouter, Depends
 from psycopg import sql
 from pydantic import BaseModel, Field
 
-from ..core.inventory.borrowed_copies import awaiting_choice
-from ..loan_picks import stale_pick_loans
-from ..location_tree import error, record_response
-from ..db import connect
-from ..identity import verified_user
-from ..core.catalog.card_facts import card_facts
+from ..inventory.borrowed_copies import awaiting_choice
+from ...loan_picks import stale_pick_loans
+from ...location_tree import error, record_response
+from ...db import connect
+from ...identity import verified_user
+from ..catalog.card_facts import card_facts
 from .threads import LoanDetail, touch_threads, write_event, thread_party
 from .owners import NOW, advance_revision, begin_owner_command, lock_owners
 
@@ -448,7 +448,7 @@ def loan_views(conn, user_id: str, rows, facts: dict[UUID, LoanFacts] | None = N
     handles = {profile['user_id']: profile['handle'] for profile in conn.execute(
         'SELECT user_id, handle FROM collector_profile WHERE user_id = ANY(%s)', (sorted(others),))} if others else {}
     # Edit and resend needs the lender to be the reader's Friend still: read once, and only when a Loan could offer it.
-    # Imported here because app.social.friends imports this module (``end_loans_between``).
+    # Imported here because app.core.social.friends imports this module (``end_loans_between``).
     from .friends import friend_ids
     friends = friend_ids(conn, user_id) if any(
         row['borrower_id'] == user_id and row['kind'] == 'borrow_request' for row in rows) else set()

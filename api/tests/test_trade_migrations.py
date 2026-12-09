@@ -23,8 +23,8 @@ from test_threads import thread as make_thread
 ROOT = Path(__file__).resolve().parents[2]
 TRADING = ('141_trades.sql', '142_trade_promises.sql', '143_trade_wants.sql', '144_trade_inbox.sql')
 
-# The previous API build's statements, copied from api/app/social/counts.py, api/app/loan_picks.py and
-# api/app/social/inbox.py as they were at commit c2371c2, with counts.RESERVING written out.
+# The previous API build's statements, copied from api/app/core/social/counts.py, api/app/loan_picks.py and
+# api/app/core/social/inbox.py as they were at commit c2371c2, with counts.RESERVING written out.
 PREVIOUS_RESERVED_COUNTS = 'SELECT edition_id, reserved FROM reserved_copies(%s::text[], %s::uuid[])'
 PREVIOUS_RESERVED_BY_OWNER = 'SELECT owner_id, edition_id, reserved FROM reserved_copies(%s::text[], %s::uuid[])'
 PREVIOUS_RESERVED_PICKS = """SELECT p.edition_id, p.source_location_id, sum(p.quantity)::bigint AS copies

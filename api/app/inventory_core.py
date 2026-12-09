@@ -7,7 +7,7 @@ Every command that can be undone writes its one Inventory Undo record through ``
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from app.core.ops.api_errors import api_error
-from .social import counts
+from .core.social import counts
 
 MAX_QUANTITY = 2**63 - 1
 # Inventory Undo keeps this many records per owner, newest first (the five-record limit).

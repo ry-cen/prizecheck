@@ -80,7 +80,7 @@ def test_watermark_moves_on_read_block_and_suspension_but_not_rename(store):
 
 @pytest.mark.parametrize('kind', ['trade', 'loan'])
 def test_pulse_equals_list_marks_without_loading_any_presentation(store, monkeypatch, kind):
-    from app.social import threads
+    from app.core.social import threads
     a, _ = collector()
     b, _ = collector()
     tid, _ = thread(a, b, kind=kind)
@@ -99,7 +99,7 @@ def test_pulse_equals_list_marks_without_loading_any_presentation(store, monkeyp
 
 
 def test_read_closed_history_requires_no_round_facts_or_presentation_on_pulse(store, monkeypatch):
-    from app.social import threads, trades, loans
+    from app.core.social import threads, trades, loans
     a, _ = collector()
     b, _ = collector()
     for kind in ('trade', 'loan'):
@@ -116,7 +116,7 @@ def test_read_closed_history_requires_no_round_facts_or_presentation_on_pulse(st
 
 
 def test_list_presentation_reads_only_the_selected_group(store, monkeypatch):
-    from app.social import threads
+    from app.core.social import threads
     from want_list_swap_fixtures import seed_swap_catalog
     editions = list(seed_swap_catalog().values())[:2]
     a, _ = collector()
@@ -142,7 +142,7 @@ def test_list_presentation_reads_only_the_selected_group(store, monkeypatch):
 
 
 def test_pulse_and_needs_you_list_use_the_same_lightweight_seam(store, monkeypatch):
-    from app.social import threads
+    from app.core.social import threads
     a, _ = collector()
     b, _ = collector()
     tid, _ = thread(a, b)
@@ -234,7 +234,7 @@ def test_already_read_agreed_erika_is_a_fourth_distinct_item(store):
 
 @pytest.mark.parametrize('kind', ['trade', 'loan'])
 def test_reading_event_only_history_does_not_invalidate_lists_but_unread_reads_do(store, kind):
-    from app.social.threads import write_event
+    from app.core.social.threads import write_event
     a, _ = collector()
     b, _ = collector()
     tid, rid = thread(a, b, kind=kind)
@@ -262,7 +262,7 @@ def test_reading_event_only_history_does_not_invalidate_lists_but_unread_reads_d
 
 def test_pulse_fingerprints_public_unread_marks_not_cursor_storage(monkeypatch):
     from contextlib import nullcontext
-    from app.social import threads
+    from app.core.social import threads
     cursor = [1]
     unread = [0]
     class Connection:

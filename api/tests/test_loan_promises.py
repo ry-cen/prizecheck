@@ -18,7 +18,7 @@ import psycopg
 import pytest
 
 from app.main import connect  # noqa: F401
-from app.social import counts, loans, owners
+from app.core.social import counts, loans, owners
 from test_batch_add import batch, undo, undo_records
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import store  # noqa: F401  (autouse fixtures)

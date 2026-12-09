@@ -79,7 +79,7 @@ from .core.inventory.allocation import (
     EditionCopies, _place, held_for_line, spare_rule, LineCount, Allocation, AllocationRows,
     oldest_first, _hand_out, allocate_rows, WantListCounting,
 )
-from .social import counts
+from .core.social import counts
 
 
 def deck_order(conn, user_id: str) -> tuple[UUID, ...]:

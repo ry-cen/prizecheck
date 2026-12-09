@@ -1,7 +1,7 @@
 """Send a Friend a Trade Proposal and withdraw it (Trading #270), accept, decline or cancel it (#271) and counter it
 (#278): ``POST /api/trades``, ``POST /api/trades/{id}/accept`` and ``POST /api/trades/{thread_id}/offer``
 (``app.trade_inventory``), the Trade reads and the withdraw, decline
-and cancel steps under ``/api/trades`` (``app.social.trades``) and the Trade Pick List (``app.trade_picks``),
+and cancel steps under ``/api/trades`` (``app.core.social.trades``) and the Trade Pick List (``app.trade_picks``),
 through signed HTTP against PostgreSQL.
 
 Every test seeds the Swap catalog (``want_list_swap_fixtures``) and starts new collectors: Misty W. and Ash K. are
@@ -18,7 +18,7 @@ import pytest
 
 from app.main import connect  # noqa: F401
 from app.games.pokemon.trading import trade_inventory
-from app.social import owners, trades
+from app.core.social import owners, trades
 from stranger_fixtures import far_zip, propose_to, strangers, trader_of
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import store  # noqa: F401  (autouse fixtures)

@@ -1,7 +1,7 @@
 """The reach rule at the SQL seam (Trading #299): migration 148's ``trade_reach`` (its branches and exclusions), its
 ``nearby_collectors``, and the migration itself (existing Blocks stay shown, re-runnable).
 
-The SQL tests name the discovery tables themselves. The Python side (``app.social.discovery.reach``, the choke point's
+The SQL tests name the discovery tables themselves. The Python side (``app.core.social.discovery.reach``, the choke point's
 ``among`` and ``visible_beyond_friends``) is covered at the end of the file.
 """
 import hashlib
@@ -12,7 +12,7 @@ import pytest
 from psycopg.rows import dict_row
 
 from app.main import connect  # noqa: F401
-from app.social import discovery, friend_copies
+from app.core.social import discovery, friend_copies
 from stranger_fixtures import strangers
 from test_catalog_references import migrate
 from test_blocks import unblock

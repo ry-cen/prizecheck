@@ -1,0 +1,17 @@
+# #801 wave A3: pure move of the game-free social modules into the shared core. The package's __init__.py and
+# name_filter_words.txt move by hand beside them: a line for app.social would also take app.social.friend_reads and
+# app.social.trade_matches, which are mixed and stay until wave A8, and the script moves only .py modules.
+app.social.conversations -> app.core.social.conversations
+app.social.counts -> app.core.social.counts
+app.social.discovery -> app.core.social.discovery
+app.social.friend_copies -> app.core.social.friend_copies
+app.social.friends -> app.core.social.friends
+app.social.hidden_locations -> app.core.social.hidden_locations
+app.social.inbox -> app.core.social.inbox
+app.social.loans -> app.core.social.loans
+app.social.name_rules -> app.core.social.name_rules
+app.social.owners -> app.core.social.owners
+app.social.profile -> app.core.social.profile
+app.social.reports -> app.core.social.reports
+app.social.threads -> app.core.social.threads
+app.social.trades -> app.core.social.trades

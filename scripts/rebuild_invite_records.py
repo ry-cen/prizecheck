@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'api'))
 import psycopg  # noqa: E402
 from app.main import connect  # noqa: E402
-from app.social.profile import drain_invites  # noqa: E402
+from app.core.social.profile import drain_invites  # noqa: E402
 
 
 def main():

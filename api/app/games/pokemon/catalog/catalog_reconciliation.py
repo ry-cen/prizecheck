@@ -175,7 +175,7 @@ def reassign(command: ReassignHolding,user_id: str=Depends(verified_user)):
     import hashlib,json
     from app.core.inventory.moves import leaf,quantity,MAX_QUANTITY,check_promises
     from app.loan_inventory import follow_replacement,replacement_parties
-    from app.social.owners import lock_owners
+    from app.core.social.owners import lock_owners
     amount=quantity(command.quantity)
     payload=command.model_dump(mode='json',exclude={'idempotency_key'})
     digest=hashlib.sha256(json.dumps({'action':'reassign',**payload},sort_keys=True).encode()).hexdigest()

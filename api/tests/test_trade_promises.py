@@ -23,8 +23,8 @@ from psycopg.rows import dict_row
 from app.main import connect  # noqa: F401
 from app.loan_inventory import replacement_picks
 from app.loan_picks import pick_shortfalls, stale_pick_loans
-from app.social import counts
-from app.social.owners import lock_owners
+from app.core.social import counts
+from app.core.social.owners import lock_owners
 from test_threads import thread as make_thread
 from test_batch_add import batch, undo, undo_records
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)

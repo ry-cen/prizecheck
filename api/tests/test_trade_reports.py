@@ -14,9 +14,9 @@ import pytest
 from psycopg.rows import dict_row
 
 from app.main import app, connect  # noqa: F401
-from app.social import conversations, reports
-from app.social.discovery import (account_state, remove_from_discovery, restore_discovery, switch_off)
-from app.social.friends import command_payload
+from app.core.social import conversations, reports
+from app.core.social.discovery import (account_state, remove_from_discovery, restore_discovery, switch_off)
+from app.core.social.friends import command_payload
 from report_comparison import scrub
 from stranger_fixtures import far_zip, propose_to, strangers, trader_of
 from test_catalog_references import migrate
@@ -1005,7 +1005,7 @@ def test_thread_snapshot_spans_two_threads_and_archive_without_duplicate_message
     Isolate snapshot construction from WP2c's closure callers. Message ids kept
     by M1 appear once even though the archive retains the same source message.
     """
-    from app.social.reports import ReportCollector, _file_report
+    from app.core.social.reports import ReportCollector, _file_report
     from test_thread_migration import MIGRATION, apply, message as archived_message, pair as archived_pair, trade as old_trade
     migrate(scratch, before='162_trade_loan_threads.sql')
     with psycopg.connect(scratch, row_factory=dict_row) as conn:
