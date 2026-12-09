@@ -836,6 +836,37 @@ export function useInventoryActions({
       ),
     [run]
   );
+  /** A change made outside the selection, a batch add or a sort (#808), succeeded: the toast names it, the gallery
+   * and the tree read again, and Undo is offered for its one record while that record is the newest (Undo applies the
+   * newest record alone). */
+  const changed = useCallback(
+    async (
+      message: string,
+      undoId: string | undefined,
+      extra: Pick<ToastState, "focus" | "link"> = {}
+    ) => {
+      showToast({
+        message,
+        undoId,
+        entry: null,
+        unavailable: false,
+        // Stays until the Undo lookup below answers; the answer sets its lifetime.
+        sticky: true,
+        ...extra,
+      });
+      live.current.reloadGallery();
+      void live.current.reloadTree();
+      const id = toastId.current;
+      const entries = await readUndo().catch(() => [] as UndoEntry[]);
+      const mine = undoId && entries[0]?.id === undoId ? entries[0] : null;
+      setToast((current) =>
+        current && current.id === id
+          ? { ...current, entry: mine, sticky: false }
+          : current
+      );
+    },
+    [showToast, readUndo]
+  );
   /** A batch add from Add cards (#175) succeeded: the toast names it, the gallery and the tree read again, and Undo
    * is offered for the add's one record while it is the newest (Undo applies the newest record alone). */
   const added = useCallback(
@@ -850,27 +881,10 @@ export function useInventoryActions({
         void live.current.reloadTree();
         return notify(result);
       }
-      showToast({
-        message: batchAddedText(result.copies, result.path),
-        undoId: result.undoId,
-        entry: null,
-        unavailable: false,
-        // Stays until the Undo lookup below answers; the answer sets its lifetime.
-        sticky: true,
-      });
-      live.current.reloadGallery();
-      void live.current.reloadTree();
-      const id = toastId.current;
-      const entries = await readUndo().catch(() => [] as UndoEntry[]);
-      const mine = entries[0]?.id === result.undoId ? entries[0] : null;
-      setToast((current) =>
-        current && current.id === id
-          ? { ...current, entry: mine, sticky: false }
-          : current
-      );
+      await changed(batchAddedText(result.copies, result.path), result.undoId);
       return null;
     },
-    [showToast, readUndo]
+    [changed]
   );
   // A Lend Offer (#258): the selected copies with their cards' names, as the offer dialog lists them.
   const lendRows = useCallback(
@@ -1277,6 +1291,7 @@ export function useInventoryActions({
     dropMove,
     clearSelection,
     added,
+    changed,
     undo,
     dismiss,
     closeToast,

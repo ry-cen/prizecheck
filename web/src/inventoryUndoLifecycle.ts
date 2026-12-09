@@ -18,6 +18,8 @@ export type UndoNotice<Entry> = {
   /** A failure or outcome with no Undo to press that has no other home: it stays until dismissed or replaced,
    * where a plain confirmation leaves on its own. */
   sticky?: boolean;
+  /** Where the collector may go next, beside Undo: a sort that moved cards for Decks offers Decks (#808). */
+  link?: { label: string; onAction: () => void };
 };
 
 type Options<Entry> = {
@@ -90,7 +92,9 @@ export function useUndoNotice<Entry>({
               busy,
               keepOpen: true,
             }
-          : undefined,
+          : toast.link
+            ? { ...toast.link, keepOpen: true }
+            : undefined,
       onDismiss: () => live.current.onClose(),
       // A confirmation with no Undo leaves on its own; the owner forgets it too, so it isn't drawn again on return.
       sticky: toast.sticky,

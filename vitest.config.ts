@@ -21,6 +21,7 @@ export default defineConfig({
       "web/src/threads/**/*.test.ts",
       "web/src/ui/**/*.test.ts",
       "web/src/workspace/**/*.test.ts",
+      "web/src/workspace/**/*.test.tsx",
     ],
     testTimeout: 15_000,
     // `npm run verify -- --fast` runs vitest with --tags-filter=!slow. A slow file (`// @module-tag slow`) or test
