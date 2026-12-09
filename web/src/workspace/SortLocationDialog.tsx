@@ -210,8 +210,13 @@ const PROBLEM: Record<PileProblem, string> = {
 
 const cards = (count: number) => plural(count, "card", "cards");
 
-/** The line under a Pile: where its cards go, or why they can't. */
-function note(review: PileReview, sourceName: string): string {
+/** The line under a Pile: where its cards go, or why they can't. `existing` names the Location a New Location… name
+ * turned out to match. */
+function note(
+  review: PileReview,
+  sourceName: string,
+  existing: string | null
+): string {
   const { state } = review;
   switch (state.kind) {
     case "skipped":
@@ -221,6 +226,10 @@ function note(review: PileReview, sourceName: string): string {
     case "invalid":
       return PROBLEM[state.problem];
     case "moves":
+      if (existing)
+        return review.sets > 0
+          ? `${existing} already exists. One Location for each of ${plural(review.sets, "set", "sets")} goes inside it.`
+          : `${existing} already exists. Cards go there.`;
       if (review.sets > 0)
         return `One Location for each of ${plural(review.sets, "set", "sets")}${state.created ? ", in a new Location" : ""}.`;
       return state.created ? "New Location." : "";
@@ -298,6 +307,9 @@ export function SortLocationDialog({
   // Piles, by setup and Pile, whose picker the collector set to New Location…: they show the name box, even when its
   // name matches an existing Location.
   const [naming, setNaming] = useState<ReadonlySet<string>>(() => new Set());
+  // Piles whose name box opened empty and hasn't been typed in: they wait to show the name problem until the collector
+  // types or presses Sort.
+  const [quiet, setQuiet] = useState<ReadonlySet<string>>(() => new Set());
   const generation = useRef(0);
 
   const reload = useCallback(async () => {
@@ -383,7 +395,10 @@ export function SortLocationDialog({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy || !plan) return;
-    if (!held && !plan.ready) return setError("Fix the Piles marked below.");
+    if (!held && !plan.ready) {
+      setQuiet(new Set());
+      return setError("Fix the Piles marked below.");
+    }
     setBusy(true);
     setError("");
     let sending = held;
@@ -502,9 +517,17 @@ export function SortLocationDialog({
                           node.parent_id === null &&
                           casefold(node.name) === casefold(target.name.trim())
                       )?.id ?? "new");
-                const invalid = review.state.kind === "invalid";
+                const hushed =
+                  review.state.kind === "invalid" && quiet.has(pileKey);
+                const invalid = review.state.kind === "invalid" && !hushed;
                 const noteId = `ws-sort-note-${pile.mark}`;
-                const line = note(review, source.name);
+                const existing =
+                  naming.has(pileKey) &&
+                  review.state.kind === "moves" &&
+                  "id" in review.state.dest
+                    ? (index.byId.get(review.state.dest.id)?.name ?? null)
+                    : null;
+                const line = hushed ? "" : note(review, source.name, existing);
                 return (
                   <li
                     key={`${setupName}-${pile.mark}`}
@@ -547,12 +570,14 @@ export function SortLocationDialog({
                         aria-describedby={line ? noteId : undefined}
                         onChange={(event) => {
                           const fresh = event.target.value === "new";
-                          setNaming((previous) => {
+                          const mark = (previous: ReadonlySet<string>) => {
                             const next = new Set(previous);
                             if (fresh) next.add(pileKey);
                             else next.delete(pileKey);
                             return next;
-                          });
+                          };
+                          setNaming(mark);
+                          setQuiet(mark);
                           choose(at, {
                             target: fresh
                               ? { name: "" }
@@ -576,9 +601,16 @@ export function SortLocationDialog({
                           maxLength={120}
                           autoComplete="off"
                           disabled={locked || !choice.picked}
-                          onChange={(event) =>
-                            choose(at, { target: { name: event.target.value } })
-                          }
+                          onChange={(event) => {
+                            setQuiet((previous) => {
+                              const next = new Set(previous);
+                              next.delete(pileKey);
+                              return next;
+                            });
+                            choose(at, {
+                              target: { name: event.target.value },
+                            });
+                          }}
                         />
                       )}
                       {line && (

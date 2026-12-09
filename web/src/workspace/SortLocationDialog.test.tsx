@@ -151,6 +151,8 @@ const select = (name: string) =>
   )!;
 const sortButton = () =>
   dialog().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+const pileNote = (mark: string) =>
+  dialog().querySelector(`#ws-sort-note-${mark}`)?.textContent ?? "";
 const alertText = () =>
   [...dialog().querySelectorAll('[role="alert"]')]
     .map((element) => element.textContent)
@@ -212,10 +214,20 @@ it("opens an empty name box for New Location… when the Pile's Location already
     'input[aria-label="New Location for Pile A"]'
   )!;
   expect(name.value).toBe("");
-  // A name that matches an existing Location keeps the box open while the collector types.
+  // The empty box waits for the collector before it asks for a name.
+  expect(pileNote("A")).toBe("");
+  expect(name.hasAttribute("aria-invalid")).toBe(false);
+  expect(sortButton().disabled).toBe(true);
+  // A name that matches an existing Location keeps the box open while the collector types, and says the cards go there.
   await type(name, "deck staging");
   expect(select("Pile A Location").value).toBe("new");
   expect(name.isConnected).toBe(true);
+  expect(pileNote("A")).toBe("Deck staging already exists. Cards go there.");
+
+  await type(name, "");
+  expect(pileNote("A")).toBe("Enter a name of 1 to 120 characters.");
+  expect(name.getAttribute("aria-invalid")).toBe("true");
+  expect(sortButton().disabled).toBe(true);
 
   await type(name, "Deck box");
   await pressSort();
