@@ -88,6 +88,8 @@ web/src/social/FriendCollectionPage.tsx
 web/src/social/friendshipEnding.ts
 web/src/social/FriendsWhoHaveThis.tsx
 web/src/social/WantListFriends.tsx
+web/src/sorting/
+web/src/sorting_generated.ts
 web/src/threads/
 web/src/trade_send_generated.ts
 web/src/trades/
@@ -118,6 +120,13 @@ web/src/workspace/pendingMove.test.ts
 web/src/workspace/pendingMove.ts
 web/src/workspace/PendingMoveNotice.tsx
 web/src/workspace/returnRefresh.test.ts
+web/src/workspace/sortLocation.test.ts
+web/src/workspace/sortLocation.ts
+web/src/workspace/SortLocationDialog.test.tsx
+web/src/workspace/SortLocationDialog.tsx
+web/src/workspace/starterLocations.test.ts
+web/src/workspace/starterLocations.ts
+web/src/workspace/StarterLocationsDialog.tsx
 web/src/workspace/tileDrag.tsx
 web/src/workspace/useGalleryData.ts
 web/src/workspace/useInventoryActions.test.ts
