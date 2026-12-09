@@ -5,9 +5,9 @@ import { OfferReview, offerChanges } from "./offerReview";
 import {
   threadVersionChanged,
   sameLoanTermsVersion,
-} from "../../../threads/commandChanges";
+} from "../threads/commandChanges";
 import { tradeStepMessage } from "./tradeText";
-import { loanStepMessage } from "../../../loans/loanText";
+import { loanStepMessage } from "../loans/loanText";
 const offeredCard = (edition_id: string, name: string) => ({
   edition_id,
   name,

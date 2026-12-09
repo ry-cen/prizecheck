@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLoansChanged, usePulseChanged } from "../../../inbox/Inbox";
+import { useLoansChanged, usePulseChanged } from "../inbox/Inbox";
 import {
   getPendingLoans,
   getWaitingLoans,
@@ -10,7 +10,7 @@ import {
   type WantListMatches,
 } from "../../../social_generated";
 import type { WantList } from "../want_list_generated";
-import { useBorrowReadiness } from "../../../loans/BorrowDrafts";
+import { useBorrowReadiness } from "../loans/BorrowDrafts";
 import type { PendingLine } from "../../../social_generated";
 import { waitingByDeck, type PendingState } from "./pendingLoans";
 

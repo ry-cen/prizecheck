@@ -13,7 +13,7 @@ vi.mock("./TradeScreen", () => ({
     return null;
   },
 }));
-vi.mock("../../../threads/ThreadList", () => ({
+vi.mock("../threads/ThreadList", () => ({
   ThreadList: ({ onOpen }: { onOpen: (id: string) => void }) => {
     openRow = onOpen;
     return null;

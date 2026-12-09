@@ -1,7 +1,7 @@
 import { trackRecord } from "./conversationMessages";
-import { ItemThreadLayout } from "../../../threads/ItemThreadLayout";
-import { threadVersionChanged } from "../../../threads/commandChanges";
-import { usePulseChanged } from "../../../inbox/Inbox";
+import { ItemThreadLayout } from "../threads/ItemThreadLayout";
+import { threadVersionChanged } from "../threads/commandChanges";
+import { usePulseChanged } from "../inbox/Inbox";
 import { canKeepSwapChoices, canRetrySwap } from "../social/confirmationRetry";
 import {
   useEffect,
@@ -12,7 +12,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { cardCount } from "../../../loans/loanText";
+import { cardCount } from "../loans/loanText";
 import { MOBILE_QUERY } from "../../../workspace/media";
 import {
   ArrowLeftRight,
@@ -24,7 +24,7 @@ import {
   getLocationTree,
   type TreeLocation,
 } from "../../../location_generated";
-import { useInboxRefresh, useOpenedFromInbox } from "../../../inbox/Inbox";
+import { useInboxRefresh, useOpenedFromInbox } from "../inbox/Inbox";
 import { PageHeader } from "../../../shell/PageHeader";
 import {
   cancelTrade,
@@ -68,7 +68,7 @@ import { useTraderReport } from "./TraderReport";
 import { LiabilityNotice } from "./LiabilityNotice";
 import { MeetInPublicTip } from "./MeetInPublicTip";
 import { valueLines } from "./proposalModel";
-import { ThreadTimeline } from "../../../threads/ThreadTimeline";
+import { ThreadTimeline } from "../threads/ThreadTimeline";
 import { counterPath, TRADES_PATH, tradePath } from "./tradeListModel";
 import {
   swapDoneMessage,

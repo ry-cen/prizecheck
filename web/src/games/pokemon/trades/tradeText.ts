@@ -1,4 +1,4 @@
-import { cardCount } from "../../../loans/loanText";
+import { cardCount } from "../loans/loanText";
 import {
   SocialError,
   type InboxTradeUpdate,

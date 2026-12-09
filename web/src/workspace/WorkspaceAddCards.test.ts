@@ -117,9 +117,15 @@ vi.mock("./Inspector", () => ({
 }));
 vi.mock("./CorrectionsNotice", () => ({ CorrectionsNotice: () => null }));
 vi.mock("../shell/HeaderActions", () => ({ PhoneHeaderActions: () => null }));
-vi.mock("../loans/BorrowedDialog", () => ({ BorrowedDialog: () => null }));
-vi.mock("../loans/LentOutDialog", () => ({ LentOutDialog: () => null }));
-vi.mock("../loans/LendOfferDialog", () => ({ LendOfferDialog: () => null }));
+vi.mock("../games/pokemon/loans/BorrowedDialog", () => ({
+  BorrowedDialog: () => null,
+}));
+vi.mock("../games/pokemon/loans/LentOutDialog", () => ({
+  LentOutDialog: () => null,
+}));
+vi.mock("../games/pokemon/loans/LendOfferDialog", () => ({
+  LendOfferDialog: () => null,
+}));
 
 let host: HTMLDivElement;
 let root: Root;

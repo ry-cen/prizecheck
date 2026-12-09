@@ -8,7 +8,7 @@ import {
   type WantListLine,
 } from "../want_list_generated";
 import type { FriendCopy } from "../../../social_generated";
-import { AskChip, AskControl } from "../../../loans/BorrowDrafts";
+import { AskChip, AskControl } from "../loans/BorrowDrafts";
 import { NeededLines, WantListView } from "./WantListView";
 import { pendingApi, useBorrowMatches } from "./useBorrowMatches";
 import type { PendingState } from "./pendingLoans";
@@ -22,7 +22,7 @@ vi.mock("../want_list_generated", async (original) => ({
   ...(await original<typeof import("../want_list_generated")>()),
   getWantList: vi.fn(),
 }));
-vi.mock("../../../loans/BorrowDrafts", () => ({
+vi.mock("../loans/BorrowDrafts", () => ({
   useBorrowDrafts: () => null,
   copyCard: (copy: FriendCopy, image_url: string | null) => ({
     ...copy,

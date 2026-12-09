@@ -1,7 +1,7 @@
 import { tradeCardName, tradeOutcomeUnknown } from "./tradeText";
 import { SocialError, type TradeView } from "../../../social_generated";
 import { TradesError, type ChangeOffer } from "../trades_generated";
-import { threadVersionChanged } from "../../../threads/commandChanges";
+import { threadVersionChanged } from "../threads/commandChanges";
 import { OfferInventoryChanged, offerVersion } from "./offerInventory";
 import type { ProposalCard } from "./proposalModel";
 import {

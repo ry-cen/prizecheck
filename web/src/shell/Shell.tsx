@@ -3,8 +3,8 @@ import { AddQueueAccount } from "../catalog/useStoredAddQueue";
 import { restorePageFocus, type PageFocus } from "./restorePageFocus";
 import { restorePageScroll } from "./restorePageScroll";
 import { usePageTitle } from "./usePageTitle";
-import { LoanRecoveryProvider } from "../loans/LoanRecovery";
-import { itemTabName } from "../threads/threadPresentation";
+import { LoanRecoveryProvider } from "../games/pokemon/loans/LoanRecovery";
+import { itemTabName } from "../games/pokemon/threads/threadPresentation";
 import { PageVisibility } from "../ui/PageVisibility";
 import { mountedPages } from "./keptPages";
 import { preloadShellPages } from "./lazyPages";
@@ -30,7 +30,7 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
-import { BorrowDraftsProvider } from "../loans/BorrowDrafts";
+import { BorrowDraftsProvider } from "../games/pokemon/loans/BorrowDrafts";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { takeLandingToast } from "../games/pokemon/scanner/ui/landing";
@@ -41,7 +41,7 @@ import {
   InboxButton,
   InboxProvider,
   useThreadCounts,
-} from "../inbox/Inbox";
+} from "../games/pokemon/inbox/Inbox";
 import {
   SettingsNavigationScope,
   useSettingsNavigation,

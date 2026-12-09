@@ -136,7 +136,7 @@ out of scope. It matches today's Want List, which doesn't follow changes from ot
 - `api/tests/test_pending_loans.py` (new).
 - `api/tests/api_contract/openapi.json` and `routes.json`, and the regenerated loans/social generated client.
 - `scripts/python_architecture_rules.py` only if the boundary check asks for it.
-- Web, after PR 455: `web/src/loans/usePendingLoans.ts` and its Vitest, the one-line `BorrowDrafts.tsx` hook, the
+- Web, after PR 455: `web/src/games/pokemon/loans/usePendingLoans.ts` and its Vitest, the one-line `BorrowDrafts.tsx` hook, the
   consumers in `WantListView` and `DeckWantListPanel`, and a Playwright spec.
 
 ## Acceptance tests

@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { lineEdition } from "../../../loans/loanText";
+import { lineEdition } from "../loans/loanText";
 import { CardImage } from "../social/FriendCollectionPage";
 import type {
   NearbyMatchRow,

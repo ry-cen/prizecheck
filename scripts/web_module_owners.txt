@@ -33,8 +33,6 @@ web/src/collectionImport/CollectionImportPage.tsx
 web/src/collectionImport/ExportHelp.tsx
 web/src/collectionImport/route.ts
 web/src/generated.ts
-web/src/inbox/
-web/src/loans/
 web/src/main.tsx
 web/src/metadata_generated.ts
 web/src/MetadataReport.tsx
@@ -49,7 +47,6 @@ web/src/shell/lazyPages.ts
 web/src/shell/openScanner.ts
 web/src/shell/PublishedDeckPanel.test.ts
 web/src/sorting/
-web/src/threads/
 web/src/workspace/AddCardsGallery.tsx
 web/src/workspace/CorrectionsNotice.tsx
 web/src/workspace/CreateLocationDialog.tsx

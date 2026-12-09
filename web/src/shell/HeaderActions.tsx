@@ -1,4 +1,4 @@
-import { InboxButton } from "../inbox/Inbox";
+import { InboxButton } from "../games/pokemon/inbox/Inbox";
 import { FriendsButton } from "../social/FriendsDrawer";
 import { PhoneAccountButton } from "./AccountSheet";
 

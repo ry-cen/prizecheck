@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { lineEdition } from "../../../loans/loanText";
+import { lineEdition } from "../loans/loanText";
 import { useArtRetry } from "../../../ui/artRetry";
 import { CardArt, CardPopup } from "../../../ui/CardPopup";
 

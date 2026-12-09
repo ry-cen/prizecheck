@@ -1,5 +1,8 @@
 import { forgetAddQueues } from "./catalog/useStoredAddQueue";
-import { accountToScrub, scrubLoanBodies } from "./loans/loanIntents";
+import {
+  accountToScrub,
+  scrubLoanBodies,
+} from "./games/pokemon/loans/loanIntents";
 import { pageAddress } from "./shell/keptPages";
 import React, {
   useEffect,
@@ -62,9 +65,9 @@ import {
 import { EmailCodeForms, SignInScreen } from "./public/SignIn";
 import { clearFailureFromAddress, failureInAddress } from "./signInMessages";
 import { COLLECTION_IMPORT_PATH } from "./collectionImport/route";
-import { forgetBorrowDrafts } from "./loans/BorrowDrafts";
+import { forgetBorrowDrafts } from "./games/pokemon/loans/BorrowDrafts";
 import { OpenProposalProvider } from "./games/pokemon/trades/openProposal";
-import { loanPath } from "./loans/loanText";
+import { loanPath } from "./games/pokemon/loans/loanText";
 import { FriendCollectionPage } from "./games/pokemon/social/FriendCollectionPage";
 import { friendCollectionPath, friendHandleAt } from "./social/friendCards";
 import {

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { useNoteLoansChanged } from "../../../inbox/Inbox";
+import { useNoteLoansChanged } from "../inbox/Inbox";
 import { CANCEL } from "../../../social/blockMessages";
 import { endingText, traderEnding } from "../social/friendshipEnding";
 import {
