@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/ios-prototype.yml"
       - "mobile/**"
-      - "web/src/shell/ios/**"
+      - "web/src/games/pokemon/shell/ios/**"
       - "capacitor.config.ts"
       - "package*.json"
 permissions:

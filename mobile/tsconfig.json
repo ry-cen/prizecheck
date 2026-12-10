@@ -3,7 +3,7 @@
   "include": [
     "../capacitor.config.ts",
     "../web/vite-ios.config.ts",
-    "../web/src/shell/ios/**/*.ts",
-    "../web/src/shell/ios/**/*.tsx"
+    "../web/src/games/pokemon/shell/ios/**/*.ts",
+    "../web/src/games/pokemon/shell/ios/**/*.tsx"
   ]
 }

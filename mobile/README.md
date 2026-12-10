@@ -10,7 +10,7 @@ Use the repository's `docs/agents/local-testing.md` instructions to install this
 
 ```sh
 npm run local:exclusive -- npm run build:ios
-npm run local:exclusive -- npx vitest run web/src/shell/ios/fixtureSession.test.ts
+npm run local:exclusive -- npx vitest run web/src/games/pokemon/shell/ios/fixtureSession.test.ts
 npm run local:exclusive -- npm run ios:sync
 ```
 
@@ -30,7 +30,7 @@ The app can also sign in through the gateway's native sign-in and read a real Co
 
 ## Collection source and states
 
-The prototype reads its Collection through a typed `CollectionSource` (`web/src/shell/ios/collectionSource.ts`): a page, signed out, or unavailable. The packaged app uses only the sample source: two sample pages, so it exercises **Show more**, **Refresh** and the session-ended message. The loading, empty, error with **Try again**, Refresh, Show more and session-ended states are implemented and unit-tested with injected sources; the sample source never returns an empty page or `unavailable`, and its loading lasts one microtask. The native test covers Show more and Refresh; see VERIFICATION.md for its hosted result. The header keeps saying "Demo with sample cards".
+The prototype reads its Collection through a typed `CollectionSource` (`web/src/games/pokemon/shell/ios/collectionSource.ts`): a page, signed out, or unavailable. The packaged app uses only the sample source: two sample pages, so it exercises **Show more**, **Refresh** and the session-ended message. The loading, empty, error with **Try again**, Refresh, Show more and session-ended states are implemented and unit-tested with injected sources; the sample source never returns an empty page or `unavailable`, and its loading lasts one microtask. The native test covers Show more and Refresh; see VERIFICATION.md for its hosted result. The header keeps saying "Demo with sample cards".
 
 `gatewayCollection.ts` is the same boundary for the real gateway. It wraps the generated `getCollection` client and maps a 401 to signed out. It is not imported by the packaged entry, and `mobile/index.html` still has `connect-src 'none'`. It stays unwired until the production handoff below is reviewed.
 

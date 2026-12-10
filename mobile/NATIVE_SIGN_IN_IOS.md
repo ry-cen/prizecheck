@@ -12,7 +12,7 @@ The app can sign a collector in through the gateway's native sign-in and read th
 
 The URL session is ephemeral, sets and stores no cookies, has no cache, refuses every redirect and times out after 15 s. Nothing here logs URLs, codes, tokens or response bodies. Every plugin method first checks that the web view is on the packaged origin (`capacitor://localhost`).
 
-The JavaScript side is `web/src/shell/ios/nativeSignIn.ts`. `IosPrototype` calls `status()` on mount: configured means native mode (header "Prizecheck", **Sign in**, the Collection states, **Sign out**); anything else, including a web build where the plugin does not exist, means the fixture demo.
+The JavaScript side is `web/src/games/pokemon/shell/ios/nativeSignIn.ts`. `IosPrototype` calls `status()` on mount: configured means native mode (header "Prizecheck", **Sign in**, the Collection states, **Sign out**); anything else, including a web build where the plugin does not exist, means the fixture demo.
 
 ## Configuring a gateway
 
