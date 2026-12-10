@@ -28,8 +28,8 @@ Characterization tests (`web/src/games/pokemon/catalog/formatVocabulary.test.ts`
 
 ## Deferred
 
-These need their own authorization. The Collection and Catalog facets (`KINDS`), `galleryPrefs`, `queryToParams` and the scanner were on this list until #801 moved them:
+These need their own authorization. The Collection and Catalog facets (`KINDS`), `galleryPrefs`, `queryToParams`, the exports and the scanner were on this list until #801 moved them:
 
 - identity-line and Variant consolidation;
-- export moves, client base paths;
+- client base paths;
 - a router and page table that both games share: Pokémon's moved whole, since nothing else uses it.
