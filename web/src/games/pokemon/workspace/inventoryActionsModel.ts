@@ -1,4 +1,4 @@
-import type { UndoEntry } from "../../../inventoryUndo";
+import type { UndoEntry } from "../inventoryUndo";
 import {
   BorrowedMoveError,
   type BorrowedMoveItem,

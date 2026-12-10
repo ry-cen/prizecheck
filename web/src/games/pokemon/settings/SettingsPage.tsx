@@ -4,7 +4,7 @@ import {
   SettingsNavigationScope,
   SETTINGS_LOADING_SECTIONS,
 } from "../../../settings/settingsNavigation";
-import { PriceCredit } from "../../../ui/PriceCredit";
+import { PriceCredit } from "./PriceCredit";
 import { PageHeader } from "../../../shell/PageHeader";
 import { SignInsSection } from "../../../shell/SignInsSection";
 import { BlockedSection } from "../../../settings/BlockedSection";

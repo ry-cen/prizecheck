@@ -9,7 +9,7 @@ import React, {
   type CSSProperties,
 } from "react";
 import { Camera as CameraIcon, Menu as MenuIcon, Plus } from "lucide-react";
-import { useAddToast, type AddedCards } from "../../../catalog/useAddToast";
+import { useAddToast, type AddedCards } from "../catalog/useAddToast";
 import {
   type CreateLocationsResult,
   type TreeLocation,

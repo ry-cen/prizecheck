@@ -1,5 +1,5 @@
 import { dismissUndo } from "./inventoryUndo";
-import { MoveError } from "./moves_generated";
+import { MoveError } from "../../moves_generated";
 
 /** One DELETE per record is shared page-wide. A turn may show a delayed notice
  * only while no other owner has shown since. */

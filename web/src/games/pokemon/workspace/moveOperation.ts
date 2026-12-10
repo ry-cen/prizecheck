@@ -1,4 +1,4 @@
-import { removeInventory } from "../../../inventoryUndo";
+import { removeInventory } from "../inventoryUndo";
 import {
   BorrowedMoveError,
   type BorrowedMoveItem,

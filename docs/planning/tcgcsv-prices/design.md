@@ -993,7 +993,7 @@ Stop and report instead of improvising when any of these happen:
      page it sits after the existing TCGdex not-endorsed note.
    - **Not on** the scanner page (`/collection/scan`, a separate isolated document) or any owner screen beyond what the
      shell already shows.
-   - **Component:** `web/src/ui/PriceCredit.tsx`, a dependency-free component so the bundle boundary check
+   - **Component:** `web/src/games/pokemon/settings/PriceCredit.tsx`, a dependency-free component so the bundle boundary check
      (`scripts/check_bundle_boundary.py`) still passes for the public route.
    - **Ticket:** P4b, shipped with release B, so the credit appears when TCGCSV prices do.
 3. **Delisted cards:** keep the last known price **indefinitely** (§4.9).

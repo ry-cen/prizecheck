@@ -28,7 +28,8 @@ type Options<Entry> = {
   /** False while another page is shown, or a sheet or drawer covers the page: the toast leaves with the page and
    * comes back with it, still offering its Undo. */
   shown: boolean;
-  /** The host id of this owner's notice while it is drawn, for the owner's notice turn (inventoryUndoNotice). */
+  /** The host id of this owner's notice while it is drawn, for the owner's notice turn (`noticeTurn` in
+   * games/pokemon/inventoryUndoNotice.ts). */
   hostNotice: { current: number | null };
   onSuperseded: (stateId: number) => void;
   onUndo: () => void;

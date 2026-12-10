@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { MoveError } from "../moves_generated";
+import { MoveError } from "../../../moves_generated";
 import { createUndoDismissals, noticeTurn } from "../inventoryUndoNotice";
 vi.mock("../inventoryUndo", () => ({ dismissUndo: vi.fn() }));
 function deferred() {
