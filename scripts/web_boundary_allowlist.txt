@@ -17,6 +17,3 @@ web/src/shell/Shell.tsx -> web/src/shell/lazyPages.ts
 web/src/shell/Shell.tsx -> web/src/games/pokemon/threads/threadPresentation.ts
 web/src/shell/routes.ts -> web/src/games/pokemon/decks/wantListModel.ts
 web/src/shell/routes.ts -> web/src/games/pokemon/owner/sections.ts
-
-# The friend card text, which reads Pokémon's owned-card choice; moves in S4.
-web/src/social/friendCards.ts -> web/src/games/pokemon/decks/import/ownedCards.ts

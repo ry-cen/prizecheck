@@ -6,7 +6,7 @@ import type {
 import { FormatStandings } from "../catalog/FormatStandings";
 import { EditionPrice } from "../EditionPrice";
 import { CardArt, CardPopup } from "../../../ui/CardPopup";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { DeckListStepper, EditFeedbackLine } from "./DeckListStepper";
 import type { EditFeedback } from "./useDeckListEdits";
 

@@ -1,6 +1,6 @@
 import type { CompetitionWarning, SurplusHolding } from "../decks_generated";
 import { MoveError } from "../../../moves_generated";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import type { DeckLine } from "./deckListModel";
 
 /**

@@ -21,7 +21,7 @@ type Props = Omit<
   /** The printed set code ("PAL"). When given, the Names line shows it in place of the set's name. */
   setCode?: string;
   collectorNumber: string;
-  /** The Variant Descriptor as words (ui/variantLabel), shown after set and number on the Names line. */
+  /** The Variant Descriptor as words (games/pokemon/variantLabel), shown after set and number on the Names line. */
   variant: string;
   borrowedFrom?: string | null;
   imageUrl: string | null;

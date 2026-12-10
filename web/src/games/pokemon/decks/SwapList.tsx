@@ -5,7 +5,7 @@ import {
 } from "../catalog_browse_generated";
 import { EditionPrice } from "../EditionPrice";
 import { Button } from "../../../ui/Button";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { TILE_PRICE } from "../workspace/Gallery";
 import { ownedWords } from "./LibraryCardPopup";
 

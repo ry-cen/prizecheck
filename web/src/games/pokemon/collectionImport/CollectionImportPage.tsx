@@ -12,7 +12,7 @@ import {
   type CollectionImportCard,
 } from "../../../collection_import_generated";
 import { openScanner } from "../../../shell/openScanner";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { CollectionImport } from "../../../collectionImport/CollectionImport";
 import { ExportHelp } from "./ExportHelp";
 import type { CollectionImportPort } from "../../../collectionImport/importPort";

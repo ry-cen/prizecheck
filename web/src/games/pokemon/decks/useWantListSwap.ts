@@ -5,7 +5,7 @@ import {
   type DeckListChange,
 } from "../decks_generated";
 import { useToast } from "../../../ui/Toast";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import type {
   SwapHint,
   WantList,

@@ -9,7 +9,7 @@ import {
 } from "../../../social_generated";
 import { Button } from "../../../ui/Button";
 import { SearchField } from "../../../ui/SearchField";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { trackRecord } from "./conversationMessages";
 import { proposeFromTradeList } from "./openProposal";
 import {

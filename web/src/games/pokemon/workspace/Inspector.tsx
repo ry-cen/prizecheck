@@ -11,7 +11,7 @@ import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { useLargeArt } from "../../../ui/largeArt";
 import { ScrollArea } from "../../../ui/ScrollArea";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { plural } from "../../../workspace/galleryModel";
 import {
   CATEGORY_LABELS,

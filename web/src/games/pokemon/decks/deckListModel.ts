@@ -6,7 +6,7 @@ import type {
   LineOwnership,
 } from "../decks_generated";
 import type { CopyState } from "../../../ui/CopyTile";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 
 /**
  * The deck builder's Deck List as the page draws it (#176): each line with its copies' states and its group.
@@ -47,7 +47,7 @@ export type DeckCopy = {
 
 export type DeckLine = {
   line: DeckListLine;
-  /** The Variant Descriptor in words (ui/variantLabel). */
+  /** The Variant Descriptor in words (games/pokemon/variantLabel). */
   variant: string;
   quantity: bigint;
   here: bigint;

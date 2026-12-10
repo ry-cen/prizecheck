@@ -13,7 +13,7 @@ import { MOBILE_QUERY } from "../../../workspace/media";
 import { EditionPrice } from "../EditionPrice";
 import { Button } from "../../../ui/Button";
 import { CopyTile } from "../../../ui/CopyTile";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import {
   computeLayout,
   readTileMetrics,

@@ -26,7 +26,7 @@ import { EditionTile } from "../../../ui/EditionTile";
 import { ScrollArea } from "../../../ui/ScrollArea";
 import { SearchField } from "../../../ui/SearchField";
 import { Segmented } from "../../../ui/Segmented";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { TILE_PRICE } from "../workspace/Gallery";
 import { useDebouncedValue } from "../../../workspace/useDebouncedValue";
 import { LibraryCardPopup } from "./LibraryCardPopup";

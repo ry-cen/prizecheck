@@ -1,4 +1,4 @@
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import type { WantListLine } from "../want_list_generated";
 
 /** The Decks page's two views (decklist import #209): My Decks at /decks, the Want List at /decks/want-list. */

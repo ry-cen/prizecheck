@@ -1,9 +1,6 @@
-import {
-  OWNED_CARDS_KEY,
-  parseOwnedCards,
-} from "../games/pokemon/decks/import/ownedCards";
-import type { FriendCopy, Printings } from "../social_generated";
-import { variantLabel } from "../ui/variantLabel";
+import { OWNED_CARDS_KEY, parseOwnedCards } from "../decks/import/ownedCards";
+import type { FriendCopy, Printings } from "../../../social_generated";
+import { variantLabel } from "../variantLabel";
 
 /**
  * Collection and catalog-popup matching: the device's owned-cards choice from Decklist

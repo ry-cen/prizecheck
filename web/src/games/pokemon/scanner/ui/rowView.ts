@@ -2,7 +2,7 @@
 // answer, else the cached number table when the printings route could not be reached. Pure.
 import type { ScannerPrinting } from "../../scanner_generated";
 import type { ChoiceOption } from "../../../../ui/Chip";
-import { variantLabel } from "../../../../ui/variantLabel";
+import { variantLabel } from "../../variantLabel";
 import type { TrayRow } from "../tray/store";
 import { finishGone, GONE_FROM_CATALOG } from "./copy";
 import type { CardFace } from "./offlineCards";

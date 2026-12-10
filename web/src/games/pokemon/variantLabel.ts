@@ -1,4 +1,4 @@
-import { UNSPECIFIED_VARIANT } from "./unspecifiedVariant";
+import { UNSPECIFIED_VARIANT } from "../../ui/unspecifiedVariant";
 
 /** Catalog finish values and how a collector names them. */
 const FINISHES: Record<string, string> = {

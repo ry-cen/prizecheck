@@ -3,7 +3,7 @@ import { App } from "@capacitor/app";
 import { AppLauncher } from "@capacitor/app-launcher";
 import { Button } from "../../ui/Button";
 import { CopyTile } from "../../ui/CopyTile";
-import { variantLabel } from "../../ui/variantLabel";
+import { variantLabel } from "../../games/pokemon/variantLabel";
 import type { CollectionEntry } from "../../games/pokemon/collection_generated";
 import {
   fixtureCollectionSource,

@@ -1,0 +1,4 @@
+# #801 wave S4, the commit after the split: pure move of the friend card words and of the Variant words. The split before
+# it was done by hand; it left social/friendPaths.ts and ui/unspecifiedVariant.ts, which both games use, where they are.
+web/src/social/friendCards.ts -> web/src/games/pokemon/social/friendCards.ts
+web/src/ui/variantLabel.ts -> web/src/games/pokemon/variantLabel.ts

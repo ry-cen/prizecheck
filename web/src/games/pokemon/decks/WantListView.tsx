@@ -16,7 +16,7 @@ import {
   copyCard,
   useBorrowDrafts,
 } from "../loans/BorrowDrafts";
-import { lendableText } from "../../../social/friendCards";
+import { lendableText } from "../social/friendCards";
 import { Button } from "../../../ui/Button";
 import { Chip } from "../../../ui/Chip";
 import { Icon } from "../../../ui/Icon";

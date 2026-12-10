@@ -7,7 +7,7 @@ import type {
   TrainerType,
 } from "../collection_generated";
 import type { HoldingView } from "../../../holdings_generated";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import type {
   GallerySort,
   GalleryStatus,

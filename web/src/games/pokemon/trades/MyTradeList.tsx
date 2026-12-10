@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { CardImage } from "../social/FriendCollectionPage";
 import { getTradeList, type OwnTradeList } from "../trades_generated";
 import { Button } from "../../../ui/Button";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { HIDDEN_ON_TRADE_LIST } from "../../../workspace/locationTree";
 import { OpenToCashOffers } from "./OpenToCashOffers";
 import { tradeListPanels, type TradeListPanel } from "./tradeListModel";

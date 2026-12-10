@@ -18,10 +18,10 @@ import { Button } from "../../../ui/Button";
 import { Chip } from "../../../ui/Chip";
 import { Pill } from "../../../ui/Pill";
 import { SearchField } from "../../../ui/SearchField";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { AskControl, copyCap } from "../loans/BorrowDrafts";
 import { friendTradeListPath } from "../trades/tradeListModel";
-import { lendableText, readPrintings } from "../../../social/friendCards";
+import { lendableText, readPrintings } from "./friendCards";
 
 type Show = FriendCollection["show"];
 

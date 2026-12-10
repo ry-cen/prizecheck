@@ -14,7 +14,7 @@ type Props = Omit<
   /** The printed set code ("PAL"), or the TCGdex set ID when the set has none: the Names line shows "PAL 185". */
   setCode: string;
   collectorNumber: string;
-  /** The Variant Descriptor as words (ui/variantLabel), shown after set and number and read in the label. */
+  /** The Variant Descriptor as words (games/pokemon/variantLabel), shown after set and number and read in the label. */
   variant: string;
   imageUrl: string | null;
   /** Copies the collector owns. With none the artwork is darkened and there is no owned badge. */

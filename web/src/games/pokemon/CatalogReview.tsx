@@ -22,7 +22,7 @@ import { ScrollTable } from "../../ui/ScrollTable";
 import { Select } from "../../ui/Select";
 import { TextArea, TextField } from "../../ui/TextField";
 import { useToast } from "../../ui/Toast";
-import { variantLabel } from "../../ui/variantLabel";
+import { variantLabel } from "./variantLabel";
 
 const text = (value: unknown) =>
   typeof value === "string" && value.trim() ? value.trim() : null;
