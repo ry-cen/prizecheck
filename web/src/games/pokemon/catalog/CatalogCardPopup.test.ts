@@ -55,7 +55,7 @@ vi.mock("./useCardDetails", () => ({
   }),
   useCopiesWhere: () => ({ state: "ready", holdings: [] }),
 }));
-vi.mock("../../../catalog/usePlaces", () => ({
+vi.mock("./usePlaces", () => ({
   usePlaces: () => ({
     state: "ready",
     leaves: [{ id: "u", label: "Unsorted" }],

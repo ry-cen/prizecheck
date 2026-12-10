@@ -1,7 +1,7 @@
-import { getLocationTree } from "../location_generated";
-import { useStorageLeaves } from "../workspace/useStorageLeaves";
+import { getLocationTree } from "../../../location_generated";
+import { useStorageLeaves } from "../../../workspace/useStorageLeaves";
 
-export type { Place, Places } from "../workspace/useStorageLeaves";
+export type { Place, Places } from "../../../workspace/useStorageLeaves";
 
 const readTree = () => getLocationTree().then((tree) => tree.locations);
 

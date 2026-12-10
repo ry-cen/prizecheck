@@ -1,4 +1,4 @@
-import { usePlaces } from "../../../catalog/usePlaces";
+import { usePlaces } from "../catalog/usePlaces";
 import { browseEditions } from "../catalog_browse_generated";
 import {
   changeCollectionImport,

@@ -64,7 +64,7 @@ import {
   type InlineUndo,
 } from "../../../catalog/useAddToast";
 import { useCatalogBrowse } from "./useCatalogBrowse";
-import { usePlaces, type Place } from "../../../catalog/usePlaces";
+import { usePlaces, type Place } from "./usePlaces";
 
 const SEARCH_DELAY_MS = 250;
 // The next page loads while the end of the gallery is still this far below the window (or the dialog's body).
