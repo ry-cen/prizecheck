@@ -1,5 +1,6 @@
 import { WANT_LIST_SEGMENT } from "../games/pokemon/decks/wantListModel";
 import { OWNER_SUBPATHS } from "../games/pokemon/owner/sections";
+import { DEFAULT_PATH } from "../public/publicRoutes";
 
 /** The signed-in shell tabs and their addresses. Tab roots stay mounted; detail screens exist only while shown. */
 export type PageId =
@@ -117,9 +118,6 @@ export const PHONE_TABS: readonly PageId[] = [
 ];
 /** The desktop avatar menu's pages (Owner controls for the owner only), before Sign out. */
 export const ACCOUNT_PAGES: readonly PageId[] = ["settings", "owner"];
-
-/** Where signing in lands by default. */
-export const DEFAULT_PATH = "/collection";
 
 /** Old addresses: for Collection the bare origin, the retired /workspace, /locations and /old-collection; for Settings
  * (#207) the retired Sign-ins page's /settings/sign-ins, where the auth gateway still returns link starts with a

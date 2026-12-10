@@ -6,8 +6,6 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { canonicalPath, pageAt } from "../shell/routes";
-import { friendHandleAt } from "../social/friendPaths";
 import {
   clearFailureFromAddress,
   failureInAddress,
@@ -127,13 +125,12 @@ export function useSignInMethods(): {
  * /sign-in or any other address that is no page. Either way without a sign-in failure's parameters, so a failure
  * isn't replayed after signing in. The gateway checks it (auth/src/nextPath.ts).
  */
-export function providerNext(): string | null {
+export function providerNext(visiting: string | null): string | null {
   const asked = new URLSearchParams(location.search).get("next");
   if (asked) return withoutFailure(asked);
-  const path = canonicalPath(location.pathname);
-  return pageAt(path) || friendHandleAt(path) !== null
-    ? withoutFailure(`${path}${location.search}${location.hash}`)
-    : null;
+  return visiting === null
+    ? null
+    : withoutFailure(`${visiting}${location.search}${location.hash}`);
 }
 
 /** The start link for a provider, with `next` when there is one. */
@@ -242,6 +239,8 @@ export function SignInAlert({
 
 type ScreenProps = {
   continuing: boolean;
+  /** The signed-in page being visited, as its current path; null at /sign-in or an address that is no page. */
+  visiting: string | null;
   status: string;
   /** The email-code forms, shown only when email sign-in is on. */
   emailForms: ReactNode;
@@ -255,6 +254,7 @@ type ScreenProps = {
  */
 export function SignInScreen({
   continuing,
+  visiting,
   status,
   emailForms,
   onNavigate,
@@ -279,7 +279,7 @@ export function SignInScreen({
             ?.name ?? null
         )
       : null;
-  const next = providerNext();
+  const next = providerNext(visiting);
   return (
     <SignInCard continuing={continuing} status={status}>
       {unavailable && !methods && (

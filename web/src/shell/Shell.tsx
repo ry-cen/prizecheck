@@ -50,6 +50,7 @@ import {
 import { AccountSheetProvider, Avatar } from "./AccountSheet";
 import { PhoneHeaderActions } from "./HeaderActions";
 import { PageStandInContext, type PageStandIn } from "./PageFrame";
+import { Wordmark } from "./Wordmark";
 import {
   ACCOUNT_PAGES,
   DESKTOP_TABS,
@@ -503,15 +504,3 @@ function ShellFrame({
 
 const TAB_BAR_BUTTON =
   "flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 border-0 bg-transparent p-0 text-caption font-medium text-text-muted aria-[current=page]:text-accent-strong";
-
-/** The PrizeCheck wordmark, shared with the public header (#163). */
-export function Wordmark() {
-  return (
-    <span className="whitespace-nowrap text-meta font-bold uppercase tracking-[2px]">
-      <span aria-hidden="true" className="mr-2 text-accent">
-        ✦
-      </span>
-      PrizeCheck
-    </span>
-  );
-}

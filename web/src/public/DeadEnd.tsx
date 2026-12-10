@@ -1,6 +1,10 @@
 import { CARD, CENTRED_MAIN, PRIMARY, SECONDARY } from "./controls";
-import { DEFAULT_PATH } from "../shell/routes";
-import { DISCOVER_PATH, followLink, SIGN_IN_PATH } from "./publicRoutes";
+import {
+  DEFAULT_PATH,
+  DISCOVER_PATH,
+  followLink,
+  SIGN_IN_PATH,
+} from "./publicRoutes";
 
 const COPY = {
   "not-found": {

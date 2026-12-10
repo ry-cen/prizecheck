@@ -1,4 +1,3 @@
-import { activationRead } from "./keptPages";
 import { createContext, useContext, useEffect, useRef } from "react";
 
 export const FirstReadContext = createContext<(() => void) | null>(null);
@@ -8,6 +7,16 @@ export function useFirstReadSettled(settled: boolean) {
   useEffect(() => {
     if (settled) report?.();
   }, [settled, report]);
+}
+
+/** null skips the read; false retries the initial failure normally; true refreshes quietly. */
+export function activationRead(
+  everShown: boolean,
+  failed: boolean,
+  skip: boolean
+): boolean | null {
+  if (skip || (!everShown && !failed)) return null;
+  return everShown;
 }
 
 /** Mount reads belong to the instance. Activation never cancels a read already in flight. */

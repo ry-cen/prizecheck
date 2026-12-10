@@ -46,7 +46,6 @@ import { Shell } from "./shell/Shell";
 import { DocumentScrollbar } from "./ui/ScrollArea";
 import {
   canonicalPath,
-  DEFAULT_PATH,
   pageAt,
   pageDef,
   sectionAt,
@@ -60,6 +59,7 @@ import { LoadingScreen } from "./public/LoadingScreen";
 import { PublicLayout } from "./public/PublicLayout";
 import { PublicPageView } from "./games/pokemon/public/PublicPageView";
 import {
+  DEFAULT_PATH,
   LANDING_PATH,
   publicPageAt,
   publicPageLabel,
@@ -115,6 +115,13 @@ function safeDestination(): string {
   return url.origin === location.origin
     ? `${canonicalPath(url.pathname)}${url.search}${url.hash}`
     : DEFAULT_PATH;
+}
+
+/** The signed-in page being visited, which a provider sign-in returns to; null at /sign-in or an address that is no
+ * page. A Friend's Trade List is null here, though safeDestination() accepts it. */
+function visitedPage(): string | null {
+  const path = canonicalPath(location.pathname);
+  return pageAt(path) || friendHandleAt(path) !== null ? path : null;
 }
 
 function App() {
@@ -321,6 +328,7 @@ function App() {
       <PublicLayout current="sign-in" onNavigate={go}>
         <SignInScreen
           continuing={safeDestination() !== DEFAULT_PATH}
+          visiting={visitedPage()}
           status={message}
           onNavigate={go}
           emailForms={
