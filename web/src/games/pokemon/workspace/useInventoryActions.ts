@@ -28,7 +28,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addUndoneText, batchAddedText } from "../../../catalog/catalogText";
 import type { AddedCards, InlineUndo } from "../../../catalog/useAddToast";
 import { applyUndo, listUndo, type UndoEntry } from "../../../inventoryUndo";
-import { MoveError, stageMove, startMove } from "../../../moves_generated";
+import { MoveError } from "../../../moves_generated";
+import { stageMove, startMove } from "../moves_generated";
 import { plural, type GalleryStatus } from "../../../workspace/galleryModel";
 import {
   appendedFrom,

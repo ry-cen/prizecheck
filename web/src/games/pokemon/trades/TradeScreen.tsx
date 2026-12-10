@@ -20,10 +20,8 @@ import {
   Ellipsis,
   TriangleAlert,
 } from "lucide-react";
-import {
-  getLocationTree,
-  type TreeLocation,
-} from "../../../location_generated";
+import type { TreeLocation } from "../../../location_generated";
+import { getLocationTree } from "../location_generated";
 import { useInboxRefresh, useOpenedFromInbox } from "../inbox/Inbox";
 import { PageHeader } from "../../../shell/PageHeader";
 import {

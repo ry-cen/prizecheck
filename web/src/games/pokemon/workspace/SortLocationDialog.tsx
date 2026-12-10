@@ -10,18 +10,17 @@ import {
 } from "../collection_generated";
 import { HoldingError } from "../../../holdings_generated";
 import {
-  createLocations,
-  getLocationTree,
   LocationError,
   type NewLocation,
   type TreeLocation,
 } from "../../../location_generated";
+import { createLocations, getLocationTree } from "../location_generated";
 import {
   MoveError,
-  sortHoldings,
   type MoveResult,
   type SortItem,
 } from "../../../moves_generated";
+import { sortHoldings } from "../moves_generated";
 import { READY_MADE_SETUPS, type PileCondition } from "../sorting/setup";
 import { getSortingStanding } from "../sorting_generated";
 import { Button } from "../../../ui/Button";

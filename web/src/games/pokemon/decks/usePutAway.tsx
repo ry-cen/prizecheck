@@ -1,14 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SurplusHolding } from "../decks_generated";
 import { applyUndo, listUndo, type UndoEntry } from "../../../inventoryUndo";
-import { getLocationTree } from "../../../location_generated";
-import {
-  commitMove,
-  MoveError,
-  stageMove,
-  startMove,
-  type MoveResult,
-} from "../../../moves_generated";
+import { getLocationTree } from "../location_generated";
+import { MoveError, type MoveResult } from "../../../moves_generated";
+import { commitMove, stageMove, startMove } from "../moves_generated";
 import { useToast, type ToastInput } from "../../../ui/Toast";
 import { MoveDialog } from "../workspace/InventoryDialogs";
 import { STAGE_BATCH } from "../workspace/inventoryActionsModel";

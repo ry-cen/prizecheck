@@ -2,11 +2,11 @@ import React, { useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { attemptFor, type Attempt } from "../../../commands/attempt";
 import {
-  createLocations,
   LocationError,
   type CreateLocationsResult,
   type NewLocation,
 } from "../../../location_generated";
+import { createLocations } from "../location_generated";
 import { Button } from "../../../ui/Button";
 import { Checkbox } from "../../../ui/Checkbox";
 import { CONTROL } from "../../../ui/control";

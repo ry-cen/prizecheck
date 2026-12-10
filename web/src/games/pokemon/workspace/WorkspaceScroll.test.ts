@@ -7,8 +7,8 @@ import { restorePageScroll } from "../../../shell/restorePageScroll";
 import { ToastProvider, useToast } from "../../../ui/Toast";
 import { Workspace } from "./Workspace";
 
-vi.mock("../../../location_generated", async (original) => ({
-  ...(await original<typeof import("../../../location_generated")>()),
+vi.mock("../location_generated", async (original) => ({
+  ...(await original<typeof import("../location_generated")>()),
   getLocationTree: async () => ({
     locations: ["A", "B"].map((id) => ({
       id,

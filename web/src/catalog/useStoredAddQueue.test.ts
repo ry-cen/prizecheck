@@ -24,15 +24,17 @@ import type { BrowseEdition } from "../games/pokemon/catalog_browse_generated";
 import { browseEditions } from "../games/pokemon/catalog_browse_generated";
 import { outcomeKind, type AddItem } from "./cardActions";
 import type { PokemonAddOutcome } from "../games/pokemon/catalog/pokemonAdd";
-import { getLocationTree } from "../location_generated";
+import { getLocationTree } from "../games/pokemon/location_generated";
 vi.mock("../games/pokemon/catalog_browse_generated", () => ({
   browseEditions: vi.fn(),
 }));
-vi.mock("../holdings_generated", async (original) => ({
-  ...(await original<typeof import("../holdings_generated")>()),
+vi.mock("../games/pokemon/holdings_generated", async (original) => ({
+  ...(await original<typeof import("../games/pokemon/holdings_generated")>()),
   batchAddHoldings: vi.fn(),
 }));
-vi.mock("../location_generated", () => ({ getLocationTree: vi.fn() }));
+vi.mock("../games/pokemon/location_generated", () => ({
+  getLocationTree: vi.fn(),
+}));
 const edition = {
   edition_id: "one",
   printing_id: "printing",
@@ -834,7 +836,8 @@ test.each([false, true])(
   "reload replays original key exactly once (committed=%s)",
   async (committed) => {
     const { addCards } = await import("../games/pokemon/catalog/pokemonAdd");
-    const { batchAddHoldings } = await import("../holdings_generated");
+    const { batchAddHoldings } =
+      await import("../games/pokemon/holdings_generated");
     const send = vi.mocked(batchAddHoldings);
     const keys = new Set<string>();
     let copies = 0;
@@ -938,7 +941,8 @@ test("storage read errors leave Add usable in memory", async () => {
 
 test("Discard abandons a persisted pending command after failed restoration and retains the warning", async () => {
   const { addCards } = await import("../games/pokemon/catalog/pokemonAdd");
-  const { batchAddHoldings } = await import("../holdings_generated");
+  const { batchAddHoldings } =
+    await import("../games/pokemon/holdings_generated");
   const send = vi.mocked(batchAddHoldings);
   send.mockReset().mockRejectedValueOnce(Error("never committed"));
   let close = await mount();
@@ -1003,7 +1007,8 @@ test.each([false, 0, "", [], { key: "partial" }])(
     expect(queue.pending.current).toBe(null);
     expect(rec()).toBe(null);
     const { addCards } = await import("../games/pokemon/catalog/pokemonAdd");
-    const { batchAddHoldings } = await import("../holdings_generated");
+    const { batchAddHoldings } =
+      await import("../games/pokemon/holdings_generated");
     const send = vi.mocked(batchAddHoldings);
     send.mockReset().mockResolvedValueOnce({
       copy_count: "1",
@@ -1040,8 +1045,9 @@ test.each(
   "independent warning survives $origin → B → $terminal (reload=$reload)",
   async ({ origin, terminal, reload }) => {
     const { addCards } = await import("../games/pokemon/catalog/pokemonAdd");
-    const { batchAddHoldings, HoldingError } =
-      await import("../holdings_generated");
+    const { batchAddHoldings } =
+      await import("../games/pokemon/holdings_generated");
+    const { HoldingError } = await import("../holdings_generated");
     const send = vi.mocked(batchAddHoldings);
     send.mockReset();
     const committed = new Set<string>();

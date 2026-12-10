@@ -6,10 +6,8 @@ import React, {
   useState,
 } from "react";
 import { Menu as Handle, Settings } from "lucide-react";
-import {
-  getLocationTree,
-  type TreeLocation,
-} from "../../../location_generated";
+import type { TreeLocation } from "../../../location_generated";
+import { getLocationTree } from "../location_generated";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { focusableIn } from "../../../ui/focusable";

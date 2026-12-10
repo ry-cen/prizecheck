@@ -5,7 +5,8 @@ import {
   type AddOutcome,
   type AddSender,
 } from "../../../catalog/cardActions";
-import { batchAddHoldings, HoldingError } from "../../../holdings_generated";
+import { HoldingError } from "../../../holdings_generated";
+import { batchAddHoldings } from "../holdings_generated";
 
 /**
  * The CardPopup's add (#174), kept apart so a later ticket swaps what it sends without touching the popup: #175 moved

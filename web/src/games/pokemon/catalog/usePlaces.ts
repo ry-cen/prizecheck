@@ -1,4 +1,4 @@
-import { getLocationTree } from "../../../location_generated";
+import { getLocationTree } from "../location_generated";
 import { useStorageLeaves } from "../../../workspace/useStorageLeaves";
 
 export type { Place, Places } from "../../../workspace/useStorageLeaves";

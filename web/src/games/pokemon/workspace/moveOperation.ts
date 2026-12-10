@@ -5,14 +5,13 @@ import {
   type BorrowedMoveResult,
   moveBorrowedCopies,
 } from "../collection_generated";
+import { MoveError, type MoveResult } from "../../../moves_generated";
 import {
-  MoveError,
   startMove,
   stageMove,
   commitMove,
   commitMoveWithoutUndo,
-  type MoveResult,
-} from "../../../moves_generated";
+} from "../moves_generated";
 import { STAGE_BATCH, type ActionTarget } from "./inventoryActionsModel";
 import type { SelectedGroup } from "../../../workspace/selectionModel";
 

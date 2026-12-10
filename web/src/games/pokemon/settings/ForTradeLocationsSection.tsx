@@ -1,9 +1,7 @@
 import { useReadOnShow } from "../../../shell/keptRead";
 import { useEffect, useId, useRef, useState } from "react";
-import {
-  getLocationTree,
-  type TreeLocation,
-} from "../../../location_generated";
+import type { TreeLocation } from "../../../location_generated";
+import { getLocationTree } from "../location_generated";
 import { indexLocations } from "../../../workspace/locationTree";
 import {
   FOR_TRADE_BEYOND_FRIENDS,

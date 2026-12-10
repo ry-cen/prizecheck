@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  getLocationTree,
-  type TreeLocation,
-} from "../../../../location_generated";
+import type { TreeLocation } from "../../../../location_generated";
+import { getLocationTree } from "../../location_generated";
 import {
   indexLocations,
   inTreeOrder,

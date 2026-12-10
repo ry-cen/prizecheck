@@ -1,9 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import {
-  setLocationForTrade,
-  setLocationHidden,
-} from "../../../location_generated";
+import { setLocationForTrade, setLocationHidden } from "../location_generated";
 import type { TreeLocation } from "../../../location_generated";
 import { Button } from "../../../ui/Button";
 import { Checkbox } from "../../../ui/Checkbox";

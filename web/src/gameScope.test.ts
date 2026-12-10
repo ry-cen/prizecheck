@@ -51,7 +51,9 @@ import { act } from "react";
 vi.mock("./games/pokemon/catalog_browse_generated", () => ({
   browseEditions: vi.fn(),
 }));
-vi.mock("./location_generated", () => ({ getLocationTree: vi.fn() }));
+vi.mock("./games/pokemon/location_generated", () => ({
+  getLocationTree: vi.fn(),
+}));
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }

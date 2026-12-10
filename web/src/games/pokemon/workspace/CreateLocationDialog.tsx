@@ -1,10 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
-import {
-  createLocation,
-  LocationError,
-  type TreeNode,
-} from "../../../location_generated";
+import { LocationError, type TreeNode } from "../../../location_generated";
+import { createLocation } from "../location_generated";
 import { Button } from "../../../ui/Button";
 import { CONTROL } from "../../../ui/control";
 import { Dialog } from "../../../ui/Dialog";

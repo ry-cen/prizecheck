@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  getSettings,
-  setWantListCounting,
   SettingsError,
   type AccountSettings,
   type WantListCounting,
 } from "../../../settings_generated";
+import { getSettings, setWantListCounting } from "../settings_generated";
 import {
   COUNTING_OPTIONS,
   countingLabel,

@@ -179,12 +179,13 @@ class DomainDifferencesInTheCommittedClients(unittest.TestCase):
             self.assertEqual(self.error_signature(name, cls), base + ', public detail: Record<string, unknown> = {}')
 
     def test_each_domains_default_code(self):
-        defaults = {'location': 'LOCATION_REQUEST_FAILED', 'holdings': 'HOLDING_REQUEST_FAILED',
-                    'decks': 'DECK_REQUEST_FAILED', 'settings': 'SETTINGS_REQUEST_FAILED',
+        defaults = {'pokemon_location': 'LOCATION_REQUEST_FAILED', 'pokemon_holdings': 'HOLDING_REQUEST_FAILED',
+                    'pokemon_moves': 'MOVE_REQUEST_FAILED',
+                    'decks': 'DECK_REQUEST_FAILED', 'pokemon_settings': 'SETTINGS_REQUEST_FAILED',
                     'social': 'SOCIAL_REQUEST_FAILED', 'trades': 'TRADES_REQUEST_FAILED',
                     'scanner': 'SCANNER_REQUEST_FAILED', 'prices': 'PRICE_REQUEST_FAILED',
                     'catalog_browse': 'CATALOG_BROWSE_FAILED', 'live_export': 'LIVE_EXPORT_FAILED',
-                    'collection_import': 'COLLECTION_IMPORT_REQUEST_FAILED'}
+                    'pokemon_collection_import': 'COLLECTION_IMPORT_REQUEST_FAILED'}
         for name, code in defaults.items():
             self.assertIn(f"'{code}'", generated(name), name)
 
@@ -192,7 +193,8 @@ class DomainDifferencesInTheCommittedClients(unittest.TestCase):
         for name in ('discovery', 'trades', 'social', 'prices', 'want_list', 'want_list_cost', 'format_checks',
                      'catalog_browse', 'mass_entry', 'live_export'):
             self.assertIn('AbortSignal', generated(name), name)
-        for name in ('holdings', 'moves', 'decks', 'settings', 'profile', 'publications', 'location'):
+        for name in ('pokemon_holdings', 'pokemon_moves', 'decks', 'pokemon_settings', 'profile', 'publications',
+                     'pokemon_location'):
             self.assertNotIn('AbortSignal', generated(name), name)
 
     def test_published_reads_send_no_cookie(self):
@@ -206,7 +208,7 @@ class DomainDifferencesInTheCommittedClients(unittest.TestCase):
             self.assertNotRegex(types_block, r'\w\?:', name)
 
     def test_no_undo_move_has_a_dedicated_route_and_normal_requests_are_unchanged(self):
-        moves = generated('moves')
+        moves = generated('pokemon_moves')
         self.assertIn('put_away = false)', moves)
         self.assertIn('put_away ? { destination_id, idempotency_key, put_away } : { destination_id, idempotency_key }', moves)
         self.assertIn('export const commitMoveWithoutUndo =', moves)
@@ -230,6 +232,38 @@ class DomainDifferencesInTheCommittedClients(unittest.TestCase):
         self.assertIn('throw new BorrowedMoveError', write_body)
         self.assertNotIn('HoldingError', write_body)
         self.assertNotIn('new BorrowedMoveError', collection.replace(write_body, ''))
+
+
+class SharedShapesAndPokemonRequests(unittest.TestCase):
+    """Five clients are two files: the shapes and error class in web/src, and Pokémon's requests in games/pokemon."""
+
+    PAIRS = {'collection_import': 'CollectionImportError', 'holdings': 'HoldingError', 'location': 'LocationError',
+             'moves': 'MoveError', 'settings': 'SettingsError'}
+
+    def exports(self, text):
+        return set(re.findall(r'^export (?:async )?(?:type|class|const|function) (\w+)', text, re.M))
+
+    def test_the_shared_file_calls_no_api_and_the_pair_exports_nothing_twice(self):
+        for name, error in self.PAIRS.items():
+            with self.subTest(name):
+                self.assertEqual(load(f'generate_{name}_client').TARGET, f'web/src/{name}_generated.ts')
+                self.assertEqual(load(f'generate_pokemon_{name}_client').TARGET,
+                                 f'web/src/games/pokemon/{name}_generated.ts')
+                shared, pokemon = generated(name), generated(f'pokemon_{name}')
+                for request in ('/api/', 'fetch(', 'import '):
+                    self.assertNotIn(request, shared)
+                self.assertIn('/api/', pokemon)
+                self.assertIn(error, self.exports(shared))
+                self.assertTrue(self.exports(pokemon))
+                self.assertEqual(self.exports(shared) & self.exports(pokemon), set())
+
+    def test_the_requests_throw_the_shared_error_so_instanceof_works_across_both_files(self):
+        for name, error in self.PAIRS.items():
+            with self.subTest(name):
+                pokemon = generated(f'pokemon_{name}')
+                self.assertRegex(pokemon, rf"(?m)^import \{{ {error}, [^}}]*\}} from '\.\./\.\./{name}_generated';$")
+                self.assertIn(f'throw new {error}(', pokemon)
+                self.assertNotIn('export class', pokemon)
 
 
 class Emitters(unittest.TestCase):
@@ -370,7 +404,7 @@ class PokemonPrefix(unittest.TestCase):
             self.assertIsNone(pattern.search(path.read_text()), path.name)
         for name, expected in (('want_list', "'/api/pokemon/want-list'"), ('prices', "'/api/pokemon/prices/editions'"),
                                ('trades', "'/api/pokemon/trades/value'"),
-                               ('collection_import', '`/api/pokemon/collection-imports?'),
+                               ('pokemon_collection_import', '`/api/pokemon/collection-imports?'),
                                ('catalog_browse', '`/api/pokemon/catalog/editions'),
                                ('reconciliation', "'/api/pokemon/holdings/reassign'"),
                                ('metadata', "'/api/pokemon/admin/reprint-groups/decisions'"),
@@ -389,6 +423,15 @@ class PokemonPrefix(unittest.TestCase):
         source = (SCRIPTS / 'generate_catalog_browse_client.py').read_text()
         self.assertIn('assert "/api/catalog/editions" in openapi["paths"]', source)
         self.assertNotIn('/api/pokemon', source)
+
+
+class ImportBetweenClients(unittest.TestCase):
+    def test_the_specifier_follows_both_targets(self):
+        clause = 'import { HoldingError }'
+        for target, specifier in (('web/src/games/pokemon/x_generated.ts', '../../holdings_generated'),
+                                  ('web/src/x_generated.ts', './holdings_generated'),
+                                  ('web/src/a/b/c/x_generated.ts', '../../../holdings_generated')):
+            self.assertEqual(gen.import_from(target, 'generate_holdings_client', clause), f"{clause} from '{specifier}';")
 
 
 class WriteOrCheck(unittest.TestCase):
