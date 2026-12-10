@@ -63,8 +63,8 @@ MESSAGE_CALLERS = {'core/social/conversations.py', 'core/social/reports.py'}
 LISTABLE_CALL = re.compile(r'\btrade_listable\s*\(')
 FOR_TRADE_CALL = re.compile(r'\bfor_trade_locations\s*\(')
 RESERVING_PICKS_CALLERS = {'core/social/counts.py', 'core/social/friend_copies.py'}
-LISTABLE_CALLERS = {'trade_list.py', 'core/social/friend_copies.py'}
-FOR_TRADE_CALLERS = {'trade_list.py'}
+LISTABLE_CALLERS = {'core/trading/trade_list.py', 'core/social/friend_copies.py'}
+FOR_TRADE_CALLERS = {'core/trading/trade_list.py'}
 # A read of several collectors' inventory in one statement (ADR 0015): a string constant that reads an inventory table
 # and filters on a list of owners or borrowers. Only the choke point may write one. Owner and admin aggregate reads in
 # another form are exempt by the ADR, and review catches the forms this misses (IN lists, joins, split constants).

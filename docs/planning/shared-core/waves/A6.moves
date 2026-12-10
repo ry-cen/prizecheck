@@ -1,0 +1,11 @@
+# #801 wave A6: pure move of the collector's own Trade List and the Trade picks into the shared core's trading package,
+# and of the Loan picks and the Loan steps that touch a collector's own inventory into a new loans package. Like decks
+# and trading, loans has no __init__.py.
+app.trade_list -> app.core.trading.trade_list
+app.trade_picks -> app.core.trading.trade_picks
+app.loan_picks -> app.core.loans.loan_picks
+app.loan_inventory -> app.core.loans.loan_inventory
+keep: docs/planning/shared-core/split-map.md  its dated entries record that app.loan_inventory stayed at the root then
+keep: docs/planning/shared-core/backend-readiness.md  a dated audit; it cites the line of app.loan_inventory that blocked the move then
+keep: docs/planning/social-network/borrowed-in-locations-473-brief.md  a design brief whose line numbers are for commit 32b7d5c
+keep: docs/planning/social-network/want-list-pending-loans.md  a design and its validation record of 2026-10-31, at named commits

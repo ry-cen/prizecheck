@@ -1555,15 +1555,15 @@
     "/api/loans/command-keys/void",
     ["POST"],
     "void_command_key",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "void_command_key",
-    "<class 'app.loan_inventory.CommandKeyOutcome'>"
+    "<class 'app.core.loans.loan_inventory.CommandKeyOutcome'>"
   ],
   [
     "/api/loans",
     ["POST"],
     "send_borrow_request",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "send_borrow_request",
     "<class 'app.core.social.loans.LoanView'>"
   ],
@@ -1571,7 +1571,7 @@
     "/api/loans/{loan_id}/accept",
     ["POST"],
     "accept",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "accept",
     "<class 'app.core.social.loans.LoanView'>"
   ],
@@ -1579,7 +1579,7 @@
     "/api/loans/offers",
     ["POST"],
     "send_lend_offer",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "send_lend_offer",
     "<class 'app.core.social.loans.LoanView'>"
   ],
@@ -1587,7 +1587,7 @@
     "/api/loans/{loan_id}/accept-offer",
     ["POST"],
     "accept_offer",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "accept_offer",
     "<class 'app.core.social.loans.LoanView'>"
   ],
@@ -1595,55 +1595,55 @@
     "/api/loans/lent-out",
     ["GET"],
     "lent_out",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "lent_out",
-    "<class 'app.loan_inventory.LentOut'>"
+    "<class 'app.core.loans.loan_inventory.LentOut'>"
   ],
   [
     "/api/loans/pending",
     ["GET"],
     "pending_loans",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "pending_loans",
-    "<class 'app.loan_inventory.PendingLoans'>"
+    "<class 'app.core.loans.loan_inventory.PendingLoans'>"
   ],
   [
     "/api/loans/waiting",
     ["GET"],
     "waiting_loans",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "waiting_loans",
-    "<class 'app.loan_inventory.WaitingLoans'>"
+    "<class 'app.core.loans.loan_inventory.WaitingLoans'>"
   ],
   [
     "/api/loans/borrowed",
     ["GET"],
     "list_borrowed",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "list_borrowed",
-    "<class 'app.loan_inventory.BorrowedCopies'>"
+    "<class 'app.core.loans.loan_inventory.BorrowedCopies'>"
   ],
   [
     "/api/loans/borrowed/move",
     ["POST"],
     "move_borrowed",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "move_borrowed",
-    "<class 'app.loan_inventory.BorrowedCopies'>"
+    "<class 'app.core.loans.loan_inventory.BorrowedCopies'>"
   ],
   [
     "/api/loans/{loan_id}/side",
     ["GET"],
     "loan_side",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "loan_side",
-    "<class 'app.loan_inventory.LoanSide'>"
+    "<class 'app.core.loans.loan_inventory.LoanSide'>"
   ],
   [
     "/api/loans/{loan_id}/handover",
     ["POST"],
     "confirm_handover",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "confirm_handover",
     "<class 'app.core.social.loans.LoanView'>"
   ],
@@ -1651,7 +1651,7 @@
     "/api/loans/{loan_id}/take-back",
     ["POST"],
     "take_back",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "take_back",
     "<class 'app.core.social.loans.LoanView'>"
   ],
@@ -1659,7 +1659,7 @@
     "/api/loans/{loan_id}/picks/use-suggested",
     ["POST"],
     "use_suggested_picks",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "use_suggested_picks",
     "<class 'app.core.social.loans.LoanView'>"
   ],
@@ -1667,7 +1667,7 @@
     "/api/loans/{loan_id}/returns",
     ["POST"],
     "start_return",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "start_return",
     "<class 'app.core.social.loans.LoanView'>"
   ],
@@ -1675,7 +1675,7 @@
     "/api/loans/{loan_id}/returns/confirm",
     ["POST"],
     "confirm_return",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "confirm_return",
     "<class 'app.core.social.loans.LoanView'>"
   ],
@@ -1683,7 +1683,7 @@
     "/api/loans/{loan_id}/write-off",
     ["POST"],
     "write_off",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "write_off",
     "<class 'app.core.social.loans.LoanView'>"
   ],
@@ -1691,7 +1691,7 @@
     "/api/loans/{loan_id}/written-off",
     ["POST"],
     "choose_written_off",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "choose_written_off",
     "<class 'app.core.social.loans.LoanView'>"
   ],
@@ -1699,7 +1699,7 @@
     "/api/loans/{thread_id}/terms",
     ["POST"],
     "edit_terms",
-    "app.loan_inventory",
+    "app.core.loans.loan_inventory",
     "edit_terms",
     "<class 'app.core.social.loans.LoanView'>"
   ],
@@ -1811,9 +1811,9 @@
     "/api/trades/list",
     ["GET"],
     "trade_list",
-    "app.trade_list",
+    "app.core.trading.trade_list",
     "trade_list",
-    "<class 'app.trade_list.OwnTradeList'>"
+    "<class 'app.core.trading.trade_list.OwnTradeList'>"
   ],
   [
     "/api/trades",

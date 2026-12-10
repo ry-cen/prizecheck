@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 import test_holdings
 from pydantic import BaseModel, Field, ValidationError
 
-from app import loan_inventory
+from app.core.loans import loan_inventory
 from app.core.inventory.location_tree import VOID_DIGEST
 from app.core.social import loans
 from app.core.social.owners import COMMANDS_PER_HOUR

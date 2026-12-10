@@ -220,7 +220,7 @@ def test_a_block_keeps_a_loan_the_lender_already_handed_over(store):
 
 
 def test_the_read_is_one_statement_whatever_the_loans_and_takes_no_owner_lock(store, monkeypatch):
-    from app import loan_inventory
+    from app.core.loans import loan_inventory
     ids, iono, ash, misty, charizard = lending(copies=6, deck_line=6)
     arven = ids['SVI 166']
     hold(misty, node(misty, 'Binder')['id'], arven, 2)
@@ -286,7 +286,7 @@ def test_same_named_lenders_keep_their_distinct_collector_ids(store):
 
 
 def test_lender_id_is_required_even_when_the_account_was_deleted():
-    from app.loan_inventory import PendingLender
+    from app.core.loans.loan_inventory import PendingLender
     assert 'lender_id' in PendingLender.model_json_schema()['required']
     assert PendingLender(lender='Former Friend', lender_id=None, state='accepted', copies='1').lender_id is None
 
@@ -383,7 +383,7 @@ def test_waiting_needs_a_signed_in_collector():
 
 
 def test_waiting_line_ids_are_required_and_nullable():
-    from app.loan_inventory import WaitingLine
+    from app.core.loans.loan_inventory import WaitingLine
     required = WaitingLine.model_json_schema()['required']
     assert 'lender_id' in required and 'deck_id' in required
     line = WaitingLine(lender='Former Friend', lender_id=None, edition_id=uuid4(), deck_id=None, state='accepted',
@@ -422,7 +422,7 @@ def test_waiting_shows_an_edited_and_resent_request_once(store):
 
 
 def test_waiting_is_one_statement_and_takes_no_owner_lock(store, monkeypatch):
-    from app import loan_inventory
+    from app.core.loans import loan_inventory
     ids, iono, ash, misty, charizard = lending(copies=6, deck_line=6)
     arven = ids['SVI 166']
     hold(misty, node(misty, 'Binder')['id'], arven, 2)

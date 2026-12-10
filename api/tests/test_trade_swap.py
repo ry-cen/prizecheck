@@ -1,6 +1,6 @@
 """Each side's own view of a Trade, Use suggested picks and Confirm swap (Trading #272): ``GET /api/trades/{id}/side``,
 ``POST /api/trades/{id}/picks/use-suggested`` and ``POST /api/trades/{id}/confirm-swap`` (``app.trade_inventory``) over
-the Trade Pick List (``app.trade_picks``), through signed HTTP against PostgreSQL.
+the Trade Pick List (``app.core.trading.trade_picks``), through signed HTTP against PostgreSQL.
 
 Each side confirms the in-person swap for their own inventory only: the copies they give leave their Collection with
 Removal semantics and no Undo record, the copies they get arrive as new Holdings where they chose (Unsorted by default),
@@ -849,7 +849,7 @@ def test_a_confirm_and_a_removal_of_the_same_holding_run_one_after_the_other(sto
 # Static guards, as test_handover's for Loans.
 
 
-TRADE_MODULES = ('core/social/trades.py', 'games/pokemon/trading/trade_inventory.py', 'trade_picks.py')
+TRADE_MODULES = ('core/social/trades.py', 'games/pokemon/trading/trade_inventory.py', 'core/trading/trade_picks.py')
 
 
 def _string_constants(path):
@@ -867,7 +867,7 @@ def test_a_trade_step_writes_its_trade_row_once():
     # too, once per Trade); a second write would key-share the other side's owner row after the step's own locks.
     app_dir = Path(__file__).resolve().parents[1] / 'app'
     writes = {name: len(re.findall(r'\bUPDATE\s+trade\s', _string_constants(app_dir / name))) for name in TRADE_MODULES}
-    assert writes == {'core/social/trades.py': 1, 'games/pokemon/trading/trade_inventory.py': 0, 'trade_picks.py': 0}
+    assert writes == {'core/social/trades.py': 1, 'games/pokemon/trading/trade_inventory.py': 0, 'core/trading/trade_picks.py': 0}
 
 
 def test_no_trade_step_takes_a_lock_that_holds_off_a_foreign_key_check():

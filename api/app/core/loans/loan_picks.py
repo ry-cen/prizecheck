@@ -1,5 +1,5 @@
 """The lender's Loan Pick List against their own Holdings (social network #253, spec "Stale picks are computed, not
-stored"): which reserved picks are out of date. The Loan steps (``app.loan_inventory``) check them before the lender's
+stored"): which reserved picks are out of date. The Loan steps (``app.core.loans.loan_inventory``) check them before the lender's
 handover and replace them with **Use suggested picks**; the Loans tab and the inbox (#259) read which of a lender's Loans
 wait on them to do that (``stale_pick_loans``).
 
@@ -8,7 +8,7 @@ call it under the lender's owner lock, the reads without one.
 """
 from uuid import UUID
 
-from .core.social import counts
+from ..social import counts
 
 
 def pick_shortfalls(conn, lender_id: str, edition_ids) -> tuple[list[dict], dict[int, int], dict[UUID, dict]]:

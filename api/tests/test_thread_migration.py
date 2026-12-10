@@ -316,7 +316,7 @@ def test_deck_location_deletion_borrowed_rows_and_existing_writers(old):
     old.execute('UPDATE loan_return SET borrower_confirmed_at=now(),completed_at=now() WHERE id=%s', (ret,))
     old.execute('UPDATE loan_line SET written_off=1 WHERE loan_id=%s', (lo,))
     # Exercise the previously under-described edition-reassignment writer itself.
-    from app.loan_inventory import _move_lines
+    from app.core.loans.loan_inventory import _move_lines
     replacement = edition(old)
     _move_lines(old, lo, card, replacement)
     assert old.execute('SELECT edition_id FROM borrowed_holding').fetchone()['edition_id'] == replacement
