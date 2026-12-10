@@ -5,7 +5,7 @@
 [ADR 0023](../../adr/0023-split-core-and-games-by-composition.md) and [frontend composition](frontend-composition.md).
 
 **Progress, 2026-12-10.** Every wave but three is built and in an open pull request, stacked in the order of the
-[waves table](#waves); none has merged. A8 and A9 are still to do. A7 is skipped. The scan's findings, the counts, the
+[waves table](#waves), with a cleanup pull request that moves no file, #857, on top; none has merged. A8 and A9 are still to do. A7 is skipped. The scan's findings, the counts, the
 paths and the sizes below describe `dev` at the commits above, before any move. Where a wave found a class or target
 wrong, its row is corrected and names the wave.
 
@@ -390,7 +390,8 @@ pre-rewrite base is marked "local". Waves that name only local worktrees go firs
 | 27 | A9 | open | split and move: `swap_hints` (ranking to `core/decks/`, Reprint Group CTE to `games/pokemon/decks/`), then `want_list`: the capture to `games/pokemon/decks/want_list_capture.py`, `DeckSwitch` and `deck_switch_candidates` to `core/trading/deck_switches.py`. **Leaves `python_module_owners.txt` with no `mixed` line**; the top-level `core` lines left are `app`, `identity`, `operations` and `db` | 2 modules, ~19 files | A8 | #813 (`game-runtime.md`) |
 
 After A9 the top of `api/app/` holds `main`, `riftbound_main`, `db`, the five entry and alias shims, and the identity
-exceptions `identity`, `operations` and `host_readiness`.
+exceptions `identity`, `operations` and `host_readiness`. `db` is the one #801's acceptance doesn't allow for yet
+(question 2).
 
 New files that land meanwhile get a row when they arrive. `dev` up to `b581db40` added `sorting/`, `sorting_generated.ts`,
 seven `workspace/` files and `workspace/locationNames.ts`, all in the tables above. It added no module at the top of
@@ -404,7 +405,9 @@ seven `workspace/` files and `workspace/locationNames.ts`, all in the tables abo
    Inbox and threads shared now, they become mixed rows and S4 grows by them. **Built as planned** (W5, W7).
 2. **`app.db`.** It reads `DATABASE_URL`, Pokémon's and identity's database. Moving it to `core/db.py` (A7) matches its
    `core` owner line; keeping it at the top with the identity exceptions matches how Riftbound's core routes connect
-   (`GameRuntime.connect`). **A7 is skipped**, so `db` stays at the top.
+   (`GameRuntime.connect`). **A7 was skipped by default while building; the owner has not ruled on it.** #801's
+   acceptance allows only entry points, shims and identity exceptions at the top of `api/app/`, so `db` needs the owner
+   to accept it as one more documented exception, or A7 to run.
 3. **W0.** It adds a checked owner list for `web/src`, like `python_module_owners.txt`. Without it the waves go
    importers first, the 234-file cycle moves in one pull request, and most waves wait for `workspace/Workspace.tsx`
    and `Gallery.tsx`, which #815 changes. **Built** (#826), and deleted by S5c (#855) once no file needed it.
