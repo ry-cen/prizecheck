@@ -5,7 +5,7 @@ import pytest
 
 from app.core.trading.card_accepts import accepts
 from app.main import connect
-from app.social import trade_matches
+from app.core.social import trade_matches
 from test_catalog_targets import isolated_rules  # noqa: F401 (autouse fixture)
 from test_deck_cost import store  # noqa: F401 (autouse fixtures)
 from test_deck_counting import counting, deck, hold, line, new_owner

@@ -12,7 +12,7 @@ import re
 
 # Every package directory named `social` under api/app must be listed here (rule social-area-complete); the social area
 # is every module under one of these packages.
-SOCIAL_PACKAGES = ['app.core.social', 'app.games.pokemon.social', 'app.social']
+SOCIAL_PACKAGES = ['app.core.social', 'app.games.pokemon.social']
 
 # --- Helpers' patterns, copied unchanged from api/tests/test_social_contract.py --------------------------------------
 # Reads of inventory tables, schema-qualified, quoted, ONLY or comma-joined too. Matched against the string constants of
@@ -60,8 +60,8 @@ ALLOWED_IMPORTS = {
     # The choke point counts each Friend's wants with the pure allocation over rows it reads itself (trading #276).
     'app.core.social.friend_copies': {('app.core.social', 'counts'), ('app.core.inventory', 'allocation'), ('app.core.inventory.allocation', 'allocate_rows'),
                                 ('app.core.inventory.allocation', 'AllocationRows')},
-    # Friends' cards (#801 wave A8; the owner approved this entry, the next and trade_matches's on 2026-12-10). The game
-    # passes in the Editions that match, so this module has no Want List capture.
+    # Friends' cards (#801 wave A8). The game passes in the Editions that match, so this module has no Want List capture.
+    # On 2026-12-10 the owner approved this entry, the next two and app.games.pokemon.social as a social package.
     'app.core.social.friend_reads': {
         ('app.core.trading.card_accepts', 'accepts'), ('app.core.trading.trade_wants', 'own_rules'),
         ('app.core.social', 'name_rules'), ('app.db', 'connect'),
@@ -82,7 +82,7 @@ ALLOWED_IMPORTS = {
     # (the Want List's capture, their Trade Wants and their Will accept choices) and Trade List from the inventory
     # modules, the Friends' copies and wants from the choke point, the catalog's Will accept expansion, and the one
     # definition of "are Friends", a set of account ids.
-    'app.social.trade_matches': {
+    'app.core.social.trade_matches': {
         ('app.core.social', 'name_rules'), ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.core.inventory.location_tree', 'error'),
         ('app.core.social.friend_copies', 'friend_trade_copies'), ('app.core.social.friend_reads', 'FRIEND_BY_HANDLE'),
         ('app.core.social.friend_reads', 'PAGE_IDENTITIES'), ('app.core.catalog.card_facts', 'card_facts'), ('app.core.social.friend_reads', 'search_key'),
@@ -291,13 +291,13 @@ RULES = {
     # isn't named is refused: Riftbound has no Friends' cards. Relative import_module calls and __import__ aren't seen.
     'friend-copies-importers': {
         'imported': 'app.core.social.friend_copies',
-        'importers': {'app.core.loans.loan_inventory', 'app.core.social.friend_reads', 'app.social.trade_matches',
+        'importers': {'app.core.loans.loan_inventory', 'app.core.social.friend_reads', 'app.core.social.trade_matches',
                       'app.games.pokemon.trading.trade_inventory'}},
     'friend-reads-importers': {
         'imported': 'app.core.social.friend_reads',
-        'importers': {'app.social.trade_matches', 'app.games.pokemon.social.friend_reads'}},
+        'importers': {'app.core.social.trade_matches', 'app.games.pokemon.social.friend_reads'}},
     'trade-matches-importers': {
-        'imported': 'app.social.trade_matches', 'importers': {'app.games.pokemon.app'}},
+        'imported': 'app.core.social.trade_matches', 'importers': {'app.games.pokemon.app'}},
     # The trade steps no longer ask the Friends set: they take the ids they are given.
     'trade-steps-no-friend-ids': {'module': 'app.games.pokemon.trading.trade_inventory', 'name': 'friend_ids'},
     'social-area-complete': {'directory': 'social'},

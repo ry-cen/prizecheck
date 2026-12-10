@@ -14,7 +14,7 @@ import pytest
 from test_threads import thread as make_thread
 
 from app.main import connect  # noqa: F401
-from app.social import trade_matches
+from app.core.social import trade_matches
 from app.core.social.friend_copies import TradeCopies, friend_trade_copies
 from app.core.trading.trade_list import own_trade_copies
 from stranger_fixtures import far_zip, strangers, trader_of

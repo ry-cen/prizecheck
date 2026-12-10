@@ -80,26 +80,26 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from ..core.trading.card_accepts import accepts
-from ..core.inventory.location_tree import error
-from ..db import connect
-from ..identity import verified_user
-from ..core.trading.trade_list import own_trade_copies
+from ..trading.card_accepts import accepts
+from ..inventory.location_tree import error
+from ...db import connect
+from ...identity import verified_user
+from ..trading.trade_list import own_trade_copies
 from app.core.trading.trade_wants import own_rules, own_wants
 from app.core.decks.edition_needs import edition_needs
 from app.core.decks.needs import allocation_needs
 from app.core.decks.want_list import capture_want_list
 from app.core.game_runtime import GameRuntime, game_runtime
 
-from ..core.social.owners import ensure_owner, lock_owners
-from ..core.catalog.card_facts import card_facts
-from ..core.social import name_rules
-from ..core.social.conversations import pair_row, standings
-from ..core.social.discovery import BANDS, Band, DiscoveryStatus, Radius, nearby, reach_one, search_setting, trader_user
-from ..core.social.friend_copies import friend_trade_copies, friend_wants
-from ..core.social.friend_reads import FRIEND_BY_HANDLE, PAGE_IDENTITIES, search_key
-from ..core.social.friends import add_friend_state, friend_ids
-from ..core.social.trades import completed_trades
+from .owners import ensure_owner, lock_owners
+from ..catalog.card_facts import card_facts
+from . import name_rules
+from .conversations import pair_row, standings
+from .discovery import BANDS, Band, DiscoveryStatus, Radius, nearby, reach_one, search_setting, trader_user
+from .friend_copies import friend_trade_copies, friend_wants
+from .friend_reads import FRIEND_BY_HANDLE, PAGE_IDENTITIES, search_key
+from .friends import add_friend_state, friend_ids
+from .trades import completed_trades
 
 router = APIRouter(prefix='/api/social', tags=['social'])
 

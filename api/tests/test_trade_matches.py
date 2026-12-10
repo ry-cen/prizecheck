@@ -22,7 +22,7 @@ import pytest
 
 from app.main import connect  # noqa: F401
 from app.core.social import friend_copies
-from app.social import trade_matches
+from app.core.social import trade_matches
 from app.core.social.friend_copies import FriendWant, friend_wants
 from stranger_fixtures import far_zip, strangers, trader_of
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)

@@ -1475,81 +1475,81 @@
     "/api/social/trade-lists/{handle}",
     ["GET"],
     "friend_trade_list",
-    "app.social.trade_matches",
+    "app.core.social.trade_matches",
     "friend_trade_list",
-    "<class 'app.social.trade_matches.FriendTradeList'>"
+    "<class 'app.core.social.trade_matches.FriendTradeList'>"
   ],
   [
     "/api/social/trade-matches",
     ["GET"],
     "trade_matches",
-    "app.social.trade_matches",
+    "app.core.social.trade_matches",
     "trade_matches",
-    "<class 'app.social.trade_matches.TradeMatches'>"
+    "<class 'app.core.social.trade_matches.TradeMatches'>"
   ],
   [
     "/api/social/trade-matches/near",
     ["GET"],
     "nearby_matches",
-    "app.social.trade_matches",
+    "app.core.social.trade_matches",
     "nearby_matches",
-    "<class 'app.social.trade_matches.NearbyMatches'>"
+    "<class 'app.core.social.trade_matches.NearbyMatches'>"
   ],
   [
     "/api/social/trade-matches/needs",
     ["GET"],
     "own_trade_needs",
-    "app.social.trade_matches",
+    "app.core.social.trade_matches",
     "own_trade_needs",
-    "list[app.social.trade_matches.OwnTradeNeed]"
+    "list[app.core.social.trade_matches.OwnTradeNeed]"
   ],
   [
     "/api/social/trade-matches/{collector_id}",
     ["GET"],
     "friend_trade_match",
-    "app.social.trade_matches",
+    "app.core.social.trade_matches",
     "friend_trade_match",
-    "<class 'app.social.trade_matches.TradeMatchRow'>"
+    "<class 'app.core.social.trade_matches.TradeMatchRow'>"
   ],
   [
     "/api/social/traders/{trader_id}",
     ["GET"],
     "trader_view",
-    "app.social.trade_matches",
+    "app.core.social.trade_matches",
     "trader_view",
-    "<class 'app.social.trade_matches.TraderView'>"
+    "<class 'app.core.social.trade_matches.TraderView'>"
   ],
   [
     "/api/social/traders/{trader_id}/trade-list",
     ["GET"],
     "trader_trade_list",
-    "app.social.trade_matches",
+    "app.core.social.trade_matches",
     "trader_trade_list",
-    "<class 'app.social.trade_matches.TraderTradeList'>"
+    "<class 'app.core.social.trade_matches.TraderTradeList'>"
   ],
   [
     "/api/social/traders/{trader_id}/matches",
     ["GET"],
     "trader_match",
-    "app.social.trade_matches",
+    "app.core.social.trade_matches",
     "trader_match",
-    "<class 'app.social.trade_matches.TraderMatchRow'>"
+    "<class 'app.core.social.trade_matches.TraderMatchRow'>"
   ],
   [
     "/api/social/trade-card-matches",
     ["GET"],
     "trade_card_matches",
-    "app.social.trade_matches",
+    "app.core.social.trade_matches",
     "trade_card_matches",
-    "<class 'app.social.trade_matches.TradeCardMatches'>"
+    "<class 'app.core.social.trade_matches.TradeCardMatches'>"
   ],
   [
     "/api/social/trade-card-search",
     ["GET"],
     "trade_card_search",
-    "app.social.trade_matches",
+    "app.core.social.trade_matches",
     "trade_card_search",
-    "<class 'app.social.trade_matches.TradeCardSearch'>"
+    "<class 'app.core.social.trade_matches.TradeCardSearch'>"
   ],
   [
     "/api/loans/command-keys/void",

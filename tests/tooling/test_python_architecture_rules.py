@@ -484,11 +484,11 @@ class FriendsCardsReachTest(unittest.TestCase):
     # Today's importers of each reader, written out here so that a new one in the rule data fails too.
     IMPORTERS = {
         'friend-copies-importers': ('app.core.social.friend_copies', {
-            'app.core.loans.loan_inventory', 'app.core.social.friend_reads', 'app.social.trade_matches',
+            'app.core.loans.loan_inventory', 'app.core.social.friend_reads', 'app.core.social.trade_matches',
             'app.games.pokemon.trading.trade_inventory'}),
         'friend-reads-importers': ('app.core.social.friend_reads', {
-            'app.social.trade_matches', 'app.games.pokemon.social.friend_reads'}),
-        'trade-matches-importers': ('app.social.trade_matches', {'app.games.pokemon.app'}),
+            'app.core.social.trade_matches', 'app.games.pokemon.social.friend_reads'}),
+        'trade-matches-importers': ('app.core.social.trade_matches', {'app.games.pokemon.app'}),
     }
     POKEMON = 'app.games.pokemon.social.friend_reads'
 
@@ -668,7 +668,7 @@ class EngineTest(unittest.TestCase):
         pins = boundaries.architecture(boundaries.ROOT, REAL)[0]
         self.assertEqual(pins['set-codes-importers'], sorted(REAL.RULES['set-codes-importers']['importers']))
         self.assertEqual(pins['import-aliases-tsv-readers'], ['api/app/games/pokemon/imports/import_aliases.py'])
-        self.assertEqual(pins['social-area-complete'], ['app.core.social', 'app.games.pokemon.social', 'app.social'])
+        self.assertEqual(pins['social-area-complete'], ['app.core.social', 'app.games.pokemon.social'])
 
     def test_every_module_the_rule_data_names_exists_and_every_social_package_holds_one(self):
         def named(value):

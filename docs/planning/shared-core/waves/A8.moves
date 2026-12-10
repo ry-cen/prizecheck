@@ -1,0 +1,8 @@
+# #801 wave A8: pure move of Friends' Trade Lists and Find trades into the shared core, the last module of app.social.
+# The commit before split friend_reads by hand, because the script moves whole modules, and took Pokémon's Want List out
+# of trade_matches.
+app.social.trade_matches -> app.core.social.trade_matches
+keep: docs/planning/shared-core/backend-readiness.md  an audit dated 2026-11-07 of dev at 434f5b7a
+keep: docs/planning/shared-core/riftbound-backend-readiness.md  an audit dated 2026-11-08 of dev at 3e921b0d
+keep: docs/planning/trading/wayfinder/resolutions/decide-stage-2-plumbing.md  a resolution of 2026-10-22, with line numbers
+keep: docs/planning/trading/wayfinder/resolutions/decide-trading-plumbing.md  a resolution of 2026-10-17, with line numbers

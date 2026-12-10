@@ -2,7 +2,7 @@
 import json
 import pytest
 
-from app.social import trade_matches
+from app.core.social import trade_matches
 from stranger_fixtures import trader_of
 from test_catalog_targets import isolated_rules  # noqa: F401
 from test_deck_cost import store  # noqa: F401
