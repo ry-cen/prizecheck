@@ -92,12 +92,10 @@ test("pokemon keys are byte-identical to the legacy literals", () => {
     expect(game ? moveActivityKey(owner, game) : moveActivityKey(owner)).toBe(
       `prizecheck:mixed-move:${enc}:activity`
     );
-    expect(
-      game
-        ? ownerRevisionChannelName("u1", game)
-        : ownerRevisionChannelName("u1")
-    ).toBe("prizecheck-owner-revision:u1");
   }
+  expect(ownerRevisionChannelName("u1", "pokemon")).toBe(
+    "prizecheck-owner-revision:u1"
+  );
   expect(scopedPrefix("riftbound", "add-queue")).toBe(
     "prizecheck:riftbound:add-queue:"
   );
@@ -119,11 +117,11 @@ test("another game never shares a key, lock, channel or event with Pokémon", ()
   expect(moveLockName(owner, other)).not.toBe(moveLockName(owner));
   expect(moveActivityKey(owner, other)).not.toBe(moveActivityKey(owner));
   expect(ownerRevisionChannelName("u1", other)).not.toBe(
-    ownerRevisionChannelName("u1")
+    ownerRevisionChannelName("u1", "pokemon")
   );
   expect(deckListChangedEvent(other)).not.toBe(deckListChangedEvent());
   // A user id that looks like a game prefix cannot reach the other game's channel.
-  expect(ownerRevisionChannelName("riftbound:x")).not.toBe(
+  expect(ownerRevisionChannelName("riftbound:x", "pokemon")).not.toBe(
     ownerRevisionChannelName("x", "riftbound")
   );
   // Neither game's keys are a prefix of the other's, so a prefix scan cannot cross over.
@@ -231,7 +229,6 @@ test("a revision message naming another game is ignored by the receiver", () => 
 });
 
 test("a legacy channel message without game still reaches Pokémon", () => {
-  expect(sharedRevision({ revision: 5 })).toBe(5);
   expect(sharedRevision({ revision: 5 }, "pokemon")).toBe(5);
   expect(sharedRevision({ revision: 5 }, "riftbound")).toBeNull();
   // A game tag that is present must name the receiver's own game; absence alone means Pokémon.
@@ -250,13 +247,13 @@ test("a legacy channel message without game still reaches Pokémon", () => {
     [7],
     [{ revision: 7 }],
   ]) {
-    expect(() => sharedRevision(payload)).not.toThrow();
-    expect(sharedRevision(payload)).toBeNull();
+    expect(() => sharedRevision(payload, "pokemon")).not.toThrow();
+    expect(sharedRevision(payload, "pokemon")).toBeNull();
     expect(sharedRevision(payload, "riftbound")).toBeNull();
   }
-  expect(sharedRevision({ revision: 7, game: "pokemon" })).toBe(7);
-  expect(sharedRevision({ revision: 0 })).toBeNull();
-  expect(sharedRevision(null)).toBeNull();
+  expect(sharedRevision({ revision: 7, game: "pokemon" }, "pokemon")).toBe(7);
+  expect(sharedRevision({ revision: 0 }, "pokemon")).toBeNull();
+  expect(sharedRevision(null, "pokemon")).toBeNull();
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -756,7 +753,9 @@ test.each(MODES)(
     await sleep();
     if (mode === "keyed") expect(suspendedRenders).toBeGreaterThan(0);
     else expect(caught).not.toBeNull();
-    const poster = new BroadcastChannel(ownerRevisionChannelName("u1"));
+    const poster = new BroadcastChannel(
+      ownerRevisionChannelName("u1", "pokemon")
+    );
     poster.postMessage({ revision: 10 });
     await sleep();
     if (mode === "keyed") {
@@ -866,7 +865,7 @@ test.each(MODES)(
     await view.mount();
     await sleep();
     const pokemonChannel = made.find(
-      (c) => c.name === ownerRevisionChannelName("u1")
+      (c) => c.name === ownerRevisionChannelName("u1", "pokemon")
     )!;
     // The Pokémon update is queued in a transition, then the Riftbound switch commits synchronously.
     startTransition(() => {

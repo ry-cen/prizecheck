@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { scopedPrefix, useFixedGame, type GameId } from "../gameScope";
-import { getCollectionRevision } from "../games/pokemon/collection_generated";
 import type { GalleryStatus } from "./galleryModel";
 import { returnRefreshDue } from "./collectionIdle";
 import { focusWorkspaceHeading } from "./SelectionBar";
@@ -32,20 +31,14 @@ export function isStale(
 }
 
 /** The BroadcastChannel tabs share revisions on. Pokémon keeps its original name. */
-export const ownerRevisionChannelName = (
-  userId: string,
-  game: GameId = "pokemon"
-) =>
+export const ownerRevisionChannelName = (userId: string, game: GameId) =>
   game === "pokemon"
     ? `prizecheck-owner-revision:${userId}`
     : `${scopedPrefix(game, "owner-revision")}${userId}`;
 
 /** The revision in a channel message meant for `game`, or null. A message with no `game` field comes from an
  * older tab and counts as Pokémon's; a `game` that is present but another game or malformed is never accepted. */
-export function sharedRevision(
-  data: unknown,
-  game: GameId = "pokemon"
-): number | null {
+export function sharedRevision(data: unknown, game: GameId): number | null {
   // A BroadcastChannel can deliver any structured-clone value; only a plain object can carry a revision.
   if (typeof data !== "object" || data === null || Array.isArray(data))
     return null;
@@ -60,12 +53,8 @@ export function sharedRevision(
     : null;
 }
 
-/** Reads the owner revision for one game. Pokémon's is the default; another game must supply its own. */
+/** Reads the owner revision for one game. */
 export type ReadRevision = () => Promise<{ owner_revision: number }>;
-
-type GameOptions =
-  | { game?: "pokemon"; readRevision?: ReadRevision }
-  | { game: Exclude<GameId, "pokemon">; readRevision: ReadRevision };
 
 type BaseOptions = {
   /** The signed-in user. Tabs share revisions on a channel named for them. */
@@ -96,7 +85,7 @@ type BaseOptions = {
   refreshTree?: (mayLand: () => boolean) => void | Promise<void>;
 };
 
-type Options = BaseOptions & GameOptions;
+type Options = BaseOptions & { game: GameId; readRevision: ReadRevision };
 
 type PendingNote = { snapshot: Selection; key: string; revision: number };
 
@@ -114,7 +103,7 @@ type PendingNote = { snapshot: Selection; key: string; revision: number };
  * effect after its render commits. */
 export function useStaleCollection({
   userId,
-  game = "pokemon",
+  game,
   galleryRevision,
   galleryStatus,
   byKey,
@@ -140,10 +129,6 @@ export function useStaleCollection({
   useEffect(() => {
     readerRef.current = readRevision;
   });
-  const pickReader = () =>
-    game === "pokemon"
-      ? (readerRef.current ?? getCollectionRevision)
-      : readerRef.current;
   const [note, setNote] = useState("");
   const channel = useRef<BroadcastChannel | null>(null);
   const posted = useRef(0);
@@ -232,8 +217,7 @@ export function useStaleCollection({
     let inFlight = false;
     const probe = () => {
       if (inFlight || document.visibilityState !== "visible") return;
-      const read = pickReader();
-      if (!read) return;
+      const read = readerRef.current;
       inFlight = true;
       read()
         .then((result) => {
@@ -297,13 +281,7 @@ export function useStaleCollection({
     };
     // A failed read still settles: a change already seen refreshes, or shows the banner. The next focus or
     // return tries the read again.
-    const read = pickReader();
-    if (!read) {
-      settle(null);
-      return () => {
-        alive = false;
-      };
-    }
+    const read = readerRef.current;
     read().then(
       (result) => {
         if (alive)

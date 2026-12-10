@@ -23,6 +23,7 @@ import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { useToastClearance } from "../../../ui/Toast";
 import { SearchField } from "../../../ui/SearchField";
+import { getCollectionRevision } from "../collection_generated";
 import { PhoneHeaderActions } from "../../../shell/HeaderActions";
 import { openScanner } from "../../../shell/openScanner";
 import { AddCardsGallery } from "./AddCardsGallery";
@@ -32,21 +33,22 @@ import { DeckHeading } from "./DeckHeading";
 import { Gallery } from "./Gallery";
 import {
   DisplayControls,
+  SortControl,
+} from "../../../workspace/GalleryControls";
+import {
   FilterControls,
   FiltersDrawer,
   FiltersDrawerButton,
   FiltersToggle,
-  SortControl,
-} from "../../../workspace/GalleryControls";
+} from "./FilterControls";
+import { plural, type DisplayPrefs } from "../../../workspace/galleryModel";
 import {
   activeFilterCount,
   NO_FILTERS,
-  plural,
   queryToParams,
-  type DisplayPrefs,
   type GalleryFilters,
   type GalleryQuery,
-} from "../../../workspace/galleryModel";
+} from "./collectionModel";
 import {
   POKEMON_PREFERENCES,
   useGalleryPrefs,
@@ -68,11 +70,8 @@ import {
   focusWorkspaceHeading,
   SelectionBar,
 } from "../../../workspace/SelectionBar";
-import {
-  selectedBorrowed,
-  selectedGroups,
-  selectionScope,
-} from "../../../workspace/selectionModel";
+import { selectedGroups } from "../../../workspace/selectionModel";
+import { selectedBorrowed, selectionScope } from "./collectionSelection";
 import { isCollectionIdle } from "../../../workspace/collectionIdle";
 import { StaleBanner } from "../../../workspace/StaleBanner";
 import { StarterLocationsDialog } from "./StarterLocationsDialog";
@@ -522,6 +521,8 @@ export function Workspace({
   });
   const staleness = useStaleCollection({
     userId,
+    game: "pokemon",
+    readRevision: getCollectionRevision,
     galleryRevision: gallery.ownerRevision,
     // A quiet re-read keeps the old tiles "ready"; their revision is not settled until the answer lands.
     galleryStatus: gallery.refreshing ? "loading" : gallery.status,

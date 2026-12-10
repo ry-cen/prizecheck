@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import { DetailsSheet, Inspector } from "./Inspector";
 import type { Inspected } from "../../../workspace/useSelection";
+import type { GalleryHolding } from "./collectionModel";
 vi.mock("../../../ui/Dialog", () => ({
   Dialog: ({ children }: { children: React.ReactNode }) =>
     React.createElement("div", null, children),
@@ -30,7 +31,7 @@ test.each([false, true])(
           descriptor: {},
         },
       },
-    } as Inspected;
+    } as Inspected<GalleryHolding>;
     const onMove = vi.fn();
     const onRemove = vi.fn();
     const node = document.createElement("div");
@@ -83,7 +84,7 @@ test.each([false, true])(
           descriptor: {},
         },
       },
-    } as Inspected;
+    } as Inspected<GalleryHolding>;
     const onMove = vi.fn();
     const onRemove = vi.fn();
     const node = document.createElement("div");
@@ -137,7 +138,7 @@ test("the desktop aside keeps the copy's details but offers no Move… or Remove
         descriptor: {},
       },
     },
-  } as Inspected;
+  } as Inspected<GalleryHolding>;
   const node = document.createElement("div");
   const root = createRoot(node);
   const render = (actionsHidden: boolean) =>

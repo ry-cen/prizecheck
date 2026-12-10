@@ -136,7 +136,7 @@ export function pageHoldings(
   return page;
 }
 
-/** Local copy only: shared galleryModel contains game-specific runtime labels. */
+/** Takes a Quantity as well as a number; the shared one (workspace/galleryModel) takes only a number. */
 export function plural(
   count: Quantity | number,
   singular: string,

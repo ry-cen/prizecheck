@@ -3,7 +3,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import { useSelection, type SelectionState } from "./useSelection";
-import type { GalleryHolding } from "./galleryModel";
+import type { GalleryHolding } from "../games/pokemon/workspace/collectionModel";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -18,7 +18,7 @@ test("a sheet action selects one viewed copy and restores the prior selection on
   } as GalleryHolding;
   const holdings = [holding];
   const byKey = new Map([[holding.key, holding]]);
-  let selection!: SelectionState;
+  let selection!: SelectionState<GalleryHolding>;
   const node = document.createElement("div");
   const root = createRoot(node);
   function Host() {
@@ -74,7 +74,7 @@ test("cancel reconciles the saved selection and focus after a complete action-er
   } as GalleryHolding;
   let holdings = [a, b];
   let byKey = new Map(holdings.map((holding) => [holding.key, holding]));
-  let selection!: SelectionState;
+  let selection!: SelectionState<GalleryHolding>;
   const root = createRoot(document.createElement("div"));
   function Host() {
     selection = useSelection({
@@ -136,7 +136,7 @@ for (const hadCompleteSnapshot of [false, true]) {
       let status: import("./galleryModel").GalleryStatus = hadCompleteSnapshot
         ? "ready"
         : "loading";
-      let selection!: SelectionState;
+      let selection!: SelectionState<GalleryHolding>;
       const root = createRoot(document.createElement("div"));
       function Host() {
         selection = useSelection({
@@ -198,7 +198,7 @@ test("completion after Cancel during refresh reconciles the inspected ordinal as
   let holdings = [holding];
   let byKey = new Map([[holding.key, holding]]);
   let status: import("./galleryModel").GalleryStatus = "ready";
-  let selection!: SelectionState;
+  let selection!: SelectionState<GalleryHolding>;
   const root = createRoot(document.createElement("div"));
   function Host() {
     selection = useSelection({
@@ -269,7 +269,7 @@ for (const changed of [false, true]) {
       let holdings = [holding];
       let byKey = new Map([[holding.key, holding]]);
       let status: import("./galleryModel").GalleryStatus = "ready";
-      let selection!: SelectionState;
+      let selection!: SelectionState<GalleryHolding>;
       const root = createRoot(document.createElement("div"));
       function Host() {
         selection = useSelection({

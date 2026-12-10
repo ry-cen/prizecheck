@@ -17,17 +17,19 @@ import { variantLabel } from "../../../ui/variantLabel";
 import {
   computeLayout,
   readTileMetrics,
-  tileAt,
-  tileLabel,
   tileRect,
-  tileTitle,
   type DisplayPrefs,
-  type GalleryData,
-  type GalleryHolding,
   type GridLayout,
   type TileMetrics,
   type TileRef,
 } from "../../../workspace/galleryModel";
+import {
+  tileAt,
+  tileLabel,
+  tileTitle,
+  type GalleryData,
+  type GalleryHolding,
+} from "./collectionModel";
 import {
   isTileSelected,
   marqueeSpans,
@@ -60,11 +62,11 @@ type Props = {
   /** Ticket 105: the selection, mobile Select mode and the gestures that change them (see useSelection). */
   selected: Selection;
   selectMode: boolean;
-  onTile: (tile: TileRef, gesture: TileGesture) => void;
+  onTile: (tile: TileRef<GalleryHolding>, gesture: TileGesture) => void;
   onMarquee: (event: MarqueeEvent) => void;
   /** Ticket 107: a press on a tile that may become a drag (see useTileDrag). Must be stable. */
   onTilePointerDown?: (
-    tile: TileRef,
+    tile: TileRef<GalleryHolding>,
     event: React.PointerEvent<HTMLElement>
   ) => void;
 };
@@ -641,9 +643,9 @@ type TileProps = {
   /** Display index. */
   index: number;
   selected: boolean;
-  onTile: (tile: TileRef, gesture: TileGesture) => void;
+  onTile: (tile: TileRef<GalleryHolding>, gesture: TileGesture) => void;
   onPointerDown?: (
-    tile: TileRef,
+    tile: TileRef<GalleryHolding>,
     event: React.PointerEvent<HTMLElement>
   ) => void;
   /** Keyboard focus entered or left this tile (display index, Holding key). */
@@ -684,7 +686,11 @@ const Tile = memo(function Tile({
 }: TileProps) {
   const { holding } = entry;
   const priceId = useId();
-  const ref = (): TileRef => ({ holding: entry, ordinal, index });
+  const ref = (): TileRef<GalleryHolding> => ({
+    holding: entry,
+    ordinal,
+    index,
+  });
   return (
     <CopyTile
       absolute

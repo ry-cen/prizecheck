@@ -2,17 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { scopedPrefix, useFixedGame, type GameId } from "../gameScope";
 import type { ElementalType } from "../games/pokemon/collection_generated";
 import {
-  CATEGORY_OPTIONS,
   DEFAULT_DISPLAY,
   DEFAULT_SORT,
-  ELEMENTAL_TYPES,
-  NO_FILTERS,
   SORT_OPTIONS,
-  type CategoryFilter,
   type DisplayPrefs,
-  type GalleryFilters,
   type GallerySort,
 } from "./galleryModel";
+import {
+  CATEGORY_OPTIONS,
+  ELEMENTAL_TYPES,
+  NO_FILTERS,
+  type CategoryFilter,
+  type GalleryFilters,
+} from "../games/pokemon/workspace/collectionModel";
 import {
   CARD_SIZE,
   ON_OFF,

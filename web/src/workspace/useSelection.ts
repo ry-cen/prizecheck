@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { GalleryHolding, GalleryStatus, TileRef } from "./galleryModel";
+import type { GalleryStatus, TileRef } from "./galleryModel";
 import {
   addSpans,
   dropBorrowedSelection,
@@ -28,7 +28,7 @@ export type MarqueeEvent = {
 };
 
 /** A copy shown in the inspector or the details sheet. */
-export type Inspected<H extends SelectableHolding = GalleryHolding> = {
+export type Inspected<H extends SelectableHolding> = {
   holding: H;
   ordinal: number;
 };
@@ -48,7 +48,7 @@ type Options<H extends SelectableHolding> = {
   onDetails?: (card: Inspected<H> | null) => void;
 };
 
-export type SelectionState<H extends SelectableHolding = GalleryHolding> = {
+export type SelectionState<H extends SelectableHolding> = {
   selected: Selection;
   /** Select one viewed tile through the same selection model; returns a cancellation restore. */
   selectForAction: (card: Inspected<H>) => () => void;
@@ -71,7 +71,7 @@ export type SelectionState<H extends SelectableHolding = GalleryHolding> = {
 /** Selection, inspection and Select mode for the workspace gallery (resolution 29), and for any listing of
  * SelectableHolding tiles (Riftbound's Collection page). Callbacks are stable, so memoized tiles don't re-render when
  * the selection changes elsewhere. */
-export function useSelection<H extends SelectableHolding = GalleryHolding>({
+export function useSelection<H extends SelectableHolding>({
   holdings,
   byKey,
   status,

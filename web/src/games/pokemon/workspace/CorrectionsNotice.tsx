@@ -4,10 +4,8 @@ import {
   getEditionReplacements,
   type ReplacementView,
 } from "../reconciliation_generated";
-import type {
-  GalleryHolding,
-  GalleryStatus,
-} from "../../../workspace/galleryModel";
+import type { GalleryStatus } from "../../../workspace/galleryModel";
+import type { GalleryHolding } from "./collectionModel";
 import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "./legacyContent";
 
 // The existing Correction component (EditionCorrections.tsx), styled from here so its markup stays unchanged:

@@ -7,7 +7,7 @@ import {
   tileAt,
   tileLabel,
   type GalleryData,
-} from "./galleryModel";
+} from "../games/pokemon/workspace/collectionModel";
 import type { CollectionHoldingView } from "../games/pokemon/collection_generated";
 const row: CollectionHoldingView = {
   edition_id: "edition",

@@ -14,7 +14,7 @@ import {
   type GalleryTotals,
   queryToParams,
   sameListing,
-} from "../../../workspace/galleryModel";
+} from "./collectionModel";
 
 /** A cursor became stale mid-walk; the walk restarts from the first page at most this many times. */
 const MAX_RESTARTS = 2;
