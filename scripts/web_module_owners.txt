@@ -1,6 +1,0 @@
-# Pokémon's files outside web/src/games, read by scripts/check_web_boundaries.py: one repository path per line, a file
-# or a folder (`/` at the end) that covers every file under it. The check treats a listed file as Pokémon's, as if it
-# were under web/src/games/pokemon: shared code and Riftbound may not import it, and it may import Pokémon's own files.
-# A line that names no file fails, so the list only shrinks. Each wave of #801 that moves files into
-# web/src/games/pokemon drops their lines (scripts/move_modules.py does it), and the last wave deletes this file.
-# Classes: docs/planning/shared-core/pokemon-folder-split.md (the pokemon rows of its web table).

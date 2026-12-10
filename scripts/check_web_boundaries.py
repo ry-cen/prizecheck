@@ -2,9 +2,7 @@
 imports another. Standard library only; the imports come from the installed TypeScript parser (scripts/web_imports.mjs).
 
 Owners. A file under web/src/games/<g>/ belongs to game <g>; a file directly under web/src/games belongs to none and
-fails. A file that scripts/web_module_owners.txt lists, by its path or a folder above it, belongs to pokemon, as if it
-were under web/src/games/pokemon: Pokémon's files that still sit at the top of web/src (#801 moves them a wave at a
-time). A line that names no file fails, so the list only shrinks. Every other file under web/src is shared.
+fails. Every other file under web/src is shared.
 
 Forbidden edges, each a relative specifier resolved from the importing file:
 - shared to any game;
@@ -38,7 +36,6 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 WEB = 'web/src'
 ALLOWLIST = ROOT / 'scripts/web_boundary_allowlist.txt'
-OWNERS = ROOT / 'scripts/web_module_owners.txt'
 SOURCES = ('.ts', '.tsx')
 TESTS = ('.test.ts', '.test.tsx')
 READER = ROOT / 'scripts/web_imports.mjs'
@@ -81,9 +78,9 @@ def resolve(importer, specifier, files):
     return base
 
 
-def owner_of(path, pokemon):
-    """('game', g) for a file of game g or one in `pokemon` (the listed files), ('games', None) for a file directly
-    under web/src/games, ('shared', None) for any other file under web/src, None outside it."""
+def owner_of(path):
+    """('game', g) for a file of game g, ('games', None) for a file directly under web/src/games, ('shared', None) for
+    any other file under web/src, None outside it."""
     parts = PurePosixPath(path).parts
     root = PurePosixPath(WEB).parts
     if parts[:len(root)] != root:
@@ -91,12 +88,12 @@ def owner_of(path, pokemon):
     inside = parts[len(root):]
     if inside[:1] == ('games',):
         return ('game', inside[1]) if len(inside) > 2 else ('games', None)
-    return ('game', 'pokemon') if path in pokemon else ('shared', None)
+    return ('shared', None)
 
 
-def forbidden(importer, target, pokemon):
+def forbidden(importer, target):
     """The reason an import is forbidden, or None."""
-    src, dst = owner_of(importer, pokemon), owner_of(target, pokemon)
+    src, dst = owner_of(importer), owner_of(target)
     if not src or not dst or dst[0] != 'game':
         return None
     if src[0] == 'shared' and not importer.endswith(TESTS):
@@ -125,30 +122,12 @@ def read_allowlist(text, failures):
     return edges
 
 
-def read_owners(text, files, failures):
-    """The files the owners file lists, out of {path: text}."""
-    pokemon = set()
-    for number, line in enumerate(text.splitlines(), 1):
-        line = line.strip()
-        if not line or line.startswith('#'):
-            continue
-        path = line.removesuffix('/')
-        if not re.fullmatch(rf'{WEB}/\S+', path) or path.startswith(f'{WEB}/games/'):
-            failures.append(f'owners line {number} is not a path under {WEB} outside {WEB}/games: {line}')
-            continue
-        listed = {file for file in files if file == path or file.startswith(path + '/')}
-        if not listed:
-            failures.append(f'owners line names no file: {line}')
-        pokemon |= listed
-    return pokemon
-
-
-def scan(files, declared, pokemon):
-    """({`src -> dst`: reason}, [failures]) for {path: text}, the declared package names and the listed files."""
+def scan(files, declared):
+    """({`src -> dst`: reason}, [failures]) for {path: text} and the declared package names."""
     edges, failures = {}, []
     found = references(files)
     for path in files:
-        if owner_of(path, pokemon) == ('games', None):
+        if owner_of(path) == ('games', None):
             failures.append(f'{path} is directly under {WEB}/games: put it in a game')
         for line, kind, specifier in found.get(path, []):
             if specifier is None:
@@ -160,19 +139,15 @@ def scan(files, declared, pokemon):
                     failures.append(f'{path} line {line}: {specifier} is neither relative nor a declared package')
                 continue
             target = resolve(path, specifier, files)
-            reason = forbidden(path, target, pokemon)
+            reason = forbidden(path, target)
             if reason:
                 edges.setdefault(f'{path} -> {target}', f'{reason}, line {line}')
     return edges, failures
 
 
-def check(files, allow_text, declared, owners_text):
-    """The FAILED reasons for {path: text}, an allow-list's text, the declared package names and an owners file's
-    text."""
-    failures = []
-    pokemon = read_owners(owners_text, files, failures)
-    edges, more = scan(files, declared, pokemon)
-    failures += more
+def check(files, allow_text, declared):
+    """The FAILED reasons for {path: text}, an allow-list's text and the declared package names."""
+    edges, failures = scan(files, declared)
     allowed = read_allowlist(allow_text, failures)
     for edge, reason in sorted(edges.items()):
         if edge not in allowed:
@@ -183,8 +158,7 @@ def check(files, allow_text, declared, owners_text):
 
 
 def main():
-    failures = check(sources(ROOT), ALLOWLIST.read_text(encoding='utf-8'), packages(PACKAGE.read_text(encoding='utf-8')),
-                     OWNERS.read_text(encoding='utf-8'))
+    failures = check(sources(ROOT), ALLOWLIST.read_text(encoding='utf-8'), packages(PACKAGE.read_text(encoding='utf-8')))
     for reason in failures:
         print(f'FAILED: {reason}')
     return int(bool(failures))
