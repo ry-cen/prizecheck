@@ -35,7 +35,8 @@ import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { takeLandingToast } from "../games/pokemon/scanner/ui/landing";
 import { ToastProvider, useToast, useToastClearance } from "../ui/Toast";
-import { FriendsButton, FriendsProvider } from "../social/FriendsDrawer";
+import { PokemonFriends } from "../games/pokemon/social/PokemonFriends";
+import { FriendsButton } from "../social/FriendsDrawer";
 import {
   Badge,
   InboxButton,
@@ -120,7 +121,7 @@ export function Shell(props: Props) {
         onOpenLoan={props.onOpenLoan}
         onOpenTrade={props.onOpenTrade}
       >
-        <FriendsProvider
+        <PokemonFriends
           onPrivacy={() => props.onNavigate("settings")}
           onOpenCollection={props.onOpenFriend}
         >
@@ -137,7 +138,7 @@ export function Shell(props: Props) {
               </AddQueueAccount.Provider>
             </BorrowDraftsProvider>
           </LoanRecoveryProvider>
-        </FriendsProvider>
+        </PokemonFriends>
       </InboxProvider>
     </ToastProvider>
   );

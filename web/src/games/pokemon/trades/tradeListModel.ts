@@ -5,7 +5,7 @@ import type {
   TradeListLocation,
 } from "../trades_generated";
 import type { SegmentedOption } from "../../../ui/Segmented";
-import { FRIENDS_PATH } from "../../../social/friendCards";
+import { FRIENDS_PATH } from "../../../social/friendPaths";
 import { compareNames } from "../../../workspace/locationTree";
 
 /** The Trades tab's views (Trading #269, #270 and #276, prototype verdict variant A: `Trades · Find trades · My Trade

@@ -9,7 +9,7 @@ import {
   withoutTrailingSlash,
 } from "./routes";
 import { publicPageAt } from "../public/publicRoutes";
-import { friendHandleAt } from "../social/friendCards";
+import { friendHandleAt } from "../social/friendPaths";
 import { friendTradeListHandleAt } from "../games/pokemon/trades/tradeListModel";
 
 it("classifies view switches and page entries", () => {

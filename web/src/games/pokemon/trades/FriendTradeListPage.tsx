@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "../../../shell/PageHeader";
-import { friendCollectionPath } from "../../../social/friendCards";
+import { friendCollectionPath } from "../../../social/friendPaths";
 import {
   getFriendTradeList,
   SocialError,

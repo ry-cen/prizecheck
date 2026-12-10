@@ -10,7 +10,6 @@ import {
   type RefObject,
 } from "react";
 import { Ellipsis, Smile } from "lucide-react";
-import { useNoteLoansChanged } from "../games/pokemon/inbox/Inbox";
 import { getProfile } from "../profile_generated";
 import { inviteUrl } from "../settings/PrivacySection";
 import {
@@ -28,6 +27,8 @@ import {
   type CollectorLookup,
   type FriendCommandResult,
   type FriendsView,
+  type LoanView,
+  type TradeView,
   unblockCollector,
 } from "../social_generated";
 import { Button } from "../ui/Button";
@@ -35,11 +36,6 @@ import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { TextField } from "../ui/TextField";
-import {
-  endingText,
-  friendshipEnding,
-  type FriendshipEnding,
-} from "../games/pokemon/social/friendshipEnding";
 import { endSentence } from "./sentenceEnd";
 import { commandMessage, lookupMessage } from "./socialMessages";
 
@@ -53,12 +49,13 @@ import { commandMessage, lookupMessage } from "./socialMessages";
  * The shell provides it; the desktop header and the phone headers (the shell's and Collection's own) draw the button.
  * The badge is read when the shell starts, when the drawer opens, after each change and when the window regains focus;
  * nothing polls. Remove Friend and Block cancel the Loans the two have that nobody handed over (#260), and their Trade
- * Proposals and the Trades nobody has confirmed the swap for (Trading #274), so each change reads the inbox again too,
- * for the bell's and the Loans and Trades tabs' badges, and has the Loans and Trades lists read again. Their question
- * says what it cancels and what stays ("This cancels 1 open Loan that hasn't been handed over, 1 Trade Proposal and 1
- * Trade that hasn't been swapped. 1 Trade that one of you has confirmed stays open so it can finish."; owner's
- * decision, 2026-10-16, and the trading prototype's Proposed wording), from the Loans tab's and the Trades list's
- * reads, and says nothing while either read is out, when either fails, or for none.
+ * Proposals and the Trades nobody has confirmed the swap for (Trading #274), so each change also tells the game
+ * (`onFriendshipChanged`), which reads the inbox again for the bell's and the Loans and Trades tabs' badges, and has the
+ * Loans and Trades lists read again. Their question says what it cancels and what stays, in the game's words
+ * (`endingText`: "This cancels 1 open Loan that hasn't been handed over, 1 Trade Proposal and 1 Trade that hasn't been
+ * swapped. 1 Trade that one of you has confirmed stays open so it can finish."; owner's decision, 2026-10-16, and the
+ * trading prototype's Proposed wording), from the Loans tab's and the Trades list's reads, and says nothing while
+ * either read is out, when either fails, or for none.
  *
  * Focus: choosing Remove Friend or Block from a ⋯ swaps the row for its confirmation and focuses the confirming
  * button, and Cancel returns focus to that row's ⋯. A command that removes its own row moves focus to the "Your
@@ -87,6 +84,12 @@ export function useOpenFriends():
   return useContext(FriendsContext)?.open ?? null;
 }
 
+type EndingText = (
+  loans: readonly LoanView[],
+  trades: readonly TradeView[],
+  collectorId: string
+) => string;
+
 type Load =
   | { kind: "loading" }
   | { kind: "ready"; view: FriendsView }
@@ -95,19 +98,25 @@ type Load =
 export function FriendsProvider({
   onPrivacy,
   onOpenCollection,
+  onFriendshipChanged,
+  endingText,
   children,
 }: {
   /** Opens Settings, whose Privacy section lists Blocked collectors (#248). */
   onPrivacy: () => void;
   /** Opens a Friend's Collection (#250), by their Handle. */
   onOpenCollection: (handle: string) => void;
+  /** After each command the drawer sends, refused or not: the game reads again what a friendship ending may cancel. */
+  onFriendshipChanged: () => void;
+  /** What ending the friendship would cancel and leave open, in words; "" for nothing. Pass the same function on every
+   * render: a new one reads the Loans and Trades again. */
+  endingText: EndingText;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const opener = useRef<HTMLElement | null>(null);
   const reads = useRef(0);
-  const noteLoansChanged = useNoteLoansChanged();
 
   const refresh = useCallback(() => {
     const read = ++reads.current;
@@ -160,10 +169,11 @@ export function FriendsProvider({
         onClose={() => setOpen(false)}
         onChanged={() => {
           refresh();
-          noteLoansChanged();
+          onFriendshipChanged();
         }}
         onPrivacy={onPrivacy}
         onOpenCollection={onOpenCollection}
+        endingText={endingText}
       />
     </FriendsContext.Provider>
   );
@@ -316,6 +326,7 @@ function FriendsDialog({
   onChanged,
   onPrivacy,
   onOpenCollection,
+  endingText,
 }: {
   open: boolean;
   load: Load;
@@ -324,6 +335,7 @@ function FriendsDialog({
   onChanged: () => void;
   onPrivacy: () => void;
   onOpenCollection: (handle: string) => void;
+  endingText: EndingText;
 }) {
   const [adding, setAdding] = useState(false);
   const [status, setStatus] = useState("");
@@ -337,7 +349,7 @@ function FriendsDialog({
   // What the waiting Remove Friend or Block would cancel and leave open, once both lists are read.
   const [ending, setEnding] = useState<{
     id: string;
-    ending: FriendshipEnding;
+    text: string;
   } | null>(null);
   const endingId = confirming?.id ?? null;
   useEffect(() => {
@@ -348,14 +360,14 @@ function FriendsDialog({
       .then(([loans, trades]) =>
         setEnding({
           id: endingId,
-          ending: friendshipEnding(loans, trades, endingId),
+          text: endingText(loans, trades, endingId),
         })
       )
       .catch(() => undefined);
     return () => abort.abort();
-  }, [endingId]);
+  }, [endingId, endingText]);
   const cancels = (person: Collector) =>
-    ending?.id === person.collector_id ? endingText(ending.ending) : "";
+    ending?.id === person.collector_id ? ending.text : "";
   const base = useId();
   const body = useRef<HTMLDivElement>(null);
   const friendsHeading = useRef<HTMLHeadingElement>(null);

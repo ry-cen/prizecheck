@@ -7,7 +7,7 @@ import {
   type Ref,
 } from "react";
 import { canonicalPath, pageAt } from "../shell/routes";
-import { friendHandleAt } from "../social/friendCards";
+import { friendHandleAt } from "../social/friendPaths";
 import {
   clearFailureFromAddress,
   failureInAddress,

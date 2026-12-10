@@ -5,24 +5,6 @@ import {
 import type { FriendCopy, Printings } from "../social_generated";
 import { variantLabel } from "../ui/variantLabel";
 
-/** A Friend's Collection (#250): /friends/<Handle>. The Handle is the one the Friends drawer shows. */
-export const FRIENDS_PATH = "/friends";
-
-export function friendCollectionPath(handle: string): string {
-  return `${FRIENDS_PATH}/${encodeURIComponent(handle)}`;
-}
-
-/** The Handle a Friend's Collection address names, or null for any other address. */
-export function friendHandleAt(path: string): string | null {
-  const match = /^\/friends\/([^/]+)$/.exec(path);
-  if (!match) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Collection and catalog-popup matching: the device's owned-cards choice from Decklist
  * Import (Exact printings, or Use cards I own, the default). Want List chips use each card's Will accept instead.
