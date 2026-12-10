@@ -1,7 +1,7 @@
 import type { FormEvent } from "react";
-import { Button } from "../ui/Button";
-import { Select } from "../ui/Select";
-import { TextArea, TextField } from "../ui/TextField";
+import { Button } from "../../../ui/Button";
+import { Select } from "../../../ui/Select";
+import { TextArea, TextField } from "../../../ui/TextField";
 
 export type ReportDraft = {
   kind: "printing" | "edition";

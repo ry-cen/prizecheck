@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import {
   getCardIdentityQueue,
   type CardIdentityQueueItem,
-} from "../../../metadata_generated";
+} from "../metadata_generated";
 import { Button } from "../../../ui/Button";
 import { useToast } from "../../../ui/Toast";
 import { ReprintReviewCard } from "./ReprintReviewCard";

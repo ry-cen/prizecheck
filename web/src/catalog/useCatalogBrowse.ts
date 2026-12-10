@@ -13,7 +13,7 @@ import {
   type BrowseQuery,
 } from "../catalog_browse_generated";
 import { getCollectionRevision } from "../collection_generated";
-import { getCatalogStatus } from "../generated";
+import { getCatalogStatus } from "../games/pokemon/generated";
 import {
   BROWSE_FAILED,
   CATALOG_REFRESHED,

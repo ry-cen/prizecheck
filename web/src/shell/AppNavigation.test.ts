@@ -8,8 +8,8 @@ const bootstrap = vi.hoisted(() => ({
 vi.mock("react-dom/client", () => ({
   createRoot: () => ({ render: bootstrap.render }),
 }));
-vi.mock("../generated", async (original) => ({
-  ...(await original<typeof import("../generated")>()),
+vi.mock("../games/pokemon/generated", async (original) => ({
+  ...(await original<typeof import("../games/pokemon/generated")>()),
   getOwnerCatalogStatus: async () => null,
 }));
 vi.mock("../ui/ScrollArea", async (original) => ({

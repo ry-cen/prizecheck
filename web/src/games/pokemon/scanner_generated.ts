@@ -1,5 +1,5 @@
 // Generated from FastAPI OpenAPI by scripts/generate_scanner_client.py. Do not edit.
-import type { PrintingView } from '../../generated';
+import type { PrintingView } from './generated';
 import type { EditionStanding } from './sorting_generated';
 export type ScannerManifestCards = { key: string; url: string; bytes: number };
 export type ScannerManifestFingerprints = { sha256: string; url: string; bytes: number; count: number; dim: number };

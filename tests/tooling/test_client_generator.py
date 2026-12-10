@@ -376,12 +376,12 @@ class PokemonPrefix(unittest.TestCase):
                                ('metadata', "'/api/pokemon/admin/reprint-groups/decisions'"),
                                ('want_list_cost', "'/api/pokemon/want-list/cost'")):
             self.assertIn(expected, generated(name), name)
-        self.assertIn("'/api/pokemon/admin/catalog-runs'", (ROOT / 'web/src/generated.ts').read_text())
+        self.assertIn("'/api/pokemon/admin/catalog-runs'", (ROOT / 'web/src/games/pokemon/generated.ts').read_text())
 
     def test_unmoved_routes_keep_their_paths(self):
         self.assertIn("'/api/trades/list'", generated('trades'))
         self.assertIn("'/api/trade-wants'", generated('trades'))
-        self.assertIn("'/api/locations'", (ROOT / 'web/src/generated.ts').read_text())
+        self.assertIn("'/api/locations'", (ROOT / 'web/src/games/pokemon/generated.ts').read_text())
         self.assertNotIn('/api/pokemon', generated('scanner'))
         self.assertNotIn('/api/pokemon', generated('decks'))
 

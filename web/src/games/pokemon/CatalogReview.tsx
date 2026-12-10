@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { searchCatalog } from "../../generated";
+import { searchCatalog } from "./generated";
 import {
   getCatalogReviews,
   getReviewEditions,

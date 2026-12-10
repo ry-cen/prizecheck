@@ -5,7 +5,7 @@ import {
   type BrowsePage,
 } from "../catalog_browse_generated";
 import { getEditionDistribution } from "../collection_generated";
-import { getPrinting, type PrintingView } from "../generated";
+import { getPrinting, type PrintingView } from "../games/pokemon/generated";
 import type { HoldingView } from "../holdings_generated";
 
 /** One Card Edition of the open Printing, as the popup's Edition picker shows it. */

@@ -235,7 +235,7 @@ export const C = lazyPage(missing, (m) => m.C);
                          'src/games/pokemon/decks/DeckBuilderPage.tsx', 'src/games/pokemon/decks/import/ImportPage.tsx',
                          'src/games/pokemon/decks/import/ReplaceListPage.tsx', 'src/catalog/CatalogPage.tsx',
                          'src/games/pokemon/loans/LoansPage.tsx',
-                         'src/games/pokemon/trades/TradesPage.tsx', 'src/reports/MissingCardsPage.tsx',
+                         'src/games/pokemon/trades/TradesPage.tsx', 'src/games/pokemon/reports/MissingCardsPage.tsx',
                          'src/games/pokemon/owner/OwnerControlsPage.tsx',
                          'src/games/pokemon/trades/FriendTradeListPage.tsx'} <= set(private))
         self.assertEqual(len(extra), 6)

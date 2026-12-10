@@ -5,7 +5,7 @@ import { ExternalLink as ExternalLinkIcon } from "lucide-react";
 import { Button } from "../../../../ui/Button";
 import { Icon } from "../../../../ui/Icon";
 import { TextField } from "../../../../ui/TextField";
-import { missingCardHref } from "../../../../reports/missingCardLink";
+import { missingCardHref } from "../../reports/missingCardLink";
 import { CHOICE_ROW as ROW } from "../../../../ui/control";
 import { useDebouncedValue } from "../../../../workspace/useDebouncedValue";
 import { printingText, searchStart, type Pick } from "./importModel";

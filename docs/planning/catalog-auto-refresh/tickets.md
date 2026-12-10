@@ -46,12 +46,12 @@ Each ticket is accepted on its own narrow tests plus `npm run check` and `npm ru
 - [ ] A `paused` check shows that automatic pulls are paused and why (the last error code); once a later pull succeeds the panel no longer says paused. A test covers both.
 - [ ] A non-zero `index_exit_code` shows as a failed scanner index with its code; zero or null shows nothing extra.
 - [ ] A non-owner gets 403 as before; `GET /api/catalog/status` is unchanged and no collector page or response mentions the check.
-- [ ] The generated API client (`web/src/generated.ts`) is regenerated, not hand-edited.
+- [ ] The generated API client (`web/src/games/pokemon/generated.ts`) is regenerated, not hand-edited.
 - [ ] The panel stays readable on a phone width and keeps its 5-second refresh while a run is active.
 
 **Blocked by.** Ticket 1 (the table).
 
-**Likely touched.** `api/app/catalog_status.py`; `web/src/games/pokemon/owner/StatusPanel.tsx`, `web/src/games/pokemon/owner/OwnerControlsPage.tsx`, `web/src/games/pokemon/owner/health.ts`; `web/src/generated.ts`.
+**Likely touched.** `api/app/catalog_status.py`; `web/src/games/pokemon/owner/StatusPanel.tsx`, `web/src/games/pokemon/owner/OwnerControlsPage.tsx`, `web/src/games/pokemon/owner/health.ts`; `web/src/games/pokemon/generated.ts`.
 
 **Verification.** `npm run verify -- --suite api -- api/tests/test_catalog.py -k catalog_runs` (the owner endpoint's tests live there); `npm run verify -- --suite browser -- web/tests/owner-controls.spec.ts`, with one test per outcome and one that a collector's catalog page carries no check text.
 

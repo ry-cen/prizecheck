@@ -1,7 +1,7 @@
 """Small deterministic OpenAPI-to-TypeScript generator for this initial API contract."""
 import client_generator as gen
 
-TARGET = "web/src/generated.ts"
+TARGET = "web/src/games/pokemon/generated.ts"
 NAMES = ("Location", "LocationsResponse", "HealthResponse", "CatalogStatus", "CatalogRun", "CatalogReview", "PriceImportRun", "CatalogCheck", "OwnerCatalogStatus", "EditionView", "PrintingView", "SearchResponse", "DetailResponse", "ReportInput", "ReportView", "ReportUpdate", "DecisionInput", "QuotaStatus", "OperationsStatus")
 
 # Hand-written routes: each throws a plain Error with its own message, so there is no shared error class.

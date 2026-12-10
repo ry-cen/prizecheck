@@ -5,8 +5,8 @@ import {
   submitMissingCardReport,
   type ReportView,
 } from "./generated";
-import { SelectBox } from "./ui/Select";
-import { TextArea } from "./ui/TextField";
+import { SelectBox } from "../../ui/Select";
+import { TextArea } from "../../ui/TextField";
 
 type Kind = "printing" | "edition";
 

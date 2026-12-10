@@ -1,4 +1,4 @@
-import { useFirstReadSettled } from "../shell/keptRead";
+import { useFirstReadSettled } from "../../../shell/keptRead";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   getMyMissingCardReports,
@@ -9,8 +9,8 @@ import {
   answerMetadataReport,
   getMyMetadataReports,
 } from "../metadata_generated";
-import { PageHeader } from "../shell/PageHeader";
-import { Segmented, segmentId } from "../ui/Segmented";
+import { PageHeader } from "../../../shell/PageHeader";
+import { Segmented, segmentId } from "../../../ui/Segmented";
 import {
   MyReports,
   type ReportKind,
