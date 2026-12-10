@@ -9,7 +9,7 @@ import {
   DisplayControls,
   SortControl,
 } from "../../../workspace/GalleryControls";
-import type { GalleryPrefs } from "../../../workspace/galleryPrefs";
+import type { GalleryPrefs } from "./galleryPrefs";
 import { MOBILE_QUERY } from "../../../workspace/media";
 import {
   activeFilterCount,

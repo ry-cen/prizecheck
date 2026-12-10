@@ -21,7 +21,3 @@ web/src/shell/routes.ts -> web/src/games/pokemon/owner/sections.ts
 web/src/social/FriendsDrawer.tsx -> web/src/games/pokemon/inbox/Inbox.tsx
 web/src/social/FriendsDrawer.tsx -> web/src/games/pokemon/social/friendshipEnding.ts
 web/src/social/friendCards.ts -> web/src/games/pokemon/decks/import/ownedCards.ts
-
-# The Collection's stored preferences, typed on Pokémon's filters; the next commit moves them.
-web/src/workspace/galleryPrefs.ts -> web/src/games/pokemon/collection_generated.ts
-web/src/workspace/galleryPrefs.ts -> web/src/games/pokemon/workspace/collectionModel.ts

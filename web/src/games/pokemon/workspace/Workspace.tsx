@@ -53,7 +53,7 @@ import {
   POKEMON_PREFERENCES,
   useGalleryPrefs,
   type GalleryPrefs,
-} from "../../../workspace/galleryPrefs";
+} from "./galleryPrefs";
 import { DetailsSheet, Inspector } from "./Inspector";
 import type { LendRow } from "./inventoryActionsModel";
 import { MoveDialog, RemovalDialog } from "./InventoryDialogs";

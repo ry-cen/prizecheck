@@ -17,7 +17,7 @@ import {
   prefsStorageKey,
   useGalleryPrefs,
   type GalleryPrefs,
-} from "./workspace/galleryPrefs";
+} from "./games/pokemon/workspace/galleryPrefs";
 import {
   moveActivityKey,
   moveLockName,

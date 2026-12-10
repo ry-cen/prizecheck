@@ -1,0 +1,5 @@
+# #801 wave S3, the commit after the split: pure move of the Collection's stored preferences and of the test of the
+# listing model. The split before it was done by hand; it left collectionModel.ts, collectionSelection.ts and
+# FilterControls.tsx in games/pokemon/workspace/. The other files in workspace/ are shared with Riftbound and stay.
+web/src/workspace/galleryPrefs.ts -> web/src/games/pokemon/workspace/galleryPrefs.ts
+web/src/workspace/galleryModel.test.ts -> web/src/games/pokemon/workspace/collectionModel.test.ts

@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { scopedPrefix, useFixedGame, type GameId } from "../gameScope";
-import type { ElementalType } from "../games/pokemon/collection_generated";
+import { scopedPrefix, useFixedGame, type GameId } from "../../../gameScope";
+import type { ElementalType } from "../collection_generated";
 import {
   DEFAULT_DISPLAY,
   DEFAULT_SORT,
   SORT_OPTIONS,
   type DisplayPrefs,
   type GallerySort,
-} from "./galleryModel";
+} from "../../../workspace/galleryModel";
 import {
   CATEGORY_OPTIONS,
   ELEMENTAL_TYPES,
   NO_FILTERS,
   type CategoryFilter,
   type GalleryFilters,
-} from "../games/pokemon/workspace/collectionModel";
+} from "./collectionModel";
 import {
   CARD_SIZE,
   ON_OFF,
@@ -24,8 +24,8 @@ import {
   type Fields,
   type PreferenceRules,
   type PreferencesPort,
-} from "./accountPreferences";
-import { getPreferences, setPreferences } from "../settings_generated";
+} from "../../../workspace/accountPreferences";
+import { getPreferences, setPreferences } from "../../../settings_generated";
 
 /** What the workspace remembers for each signed-in user: sort, filter values and display choices. Sort and display
  * are kept on the account (#793), so every signed-in device starts from them; filters stay in this browser, since a
