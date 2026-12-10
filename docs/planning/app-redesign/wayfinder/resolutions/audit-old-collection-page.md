@@ -4,7 +4,7 @@
 
 **Audited:** 2026-10-12, on `feature/app-redesign` at `6507500`
 
-**Question:** Does Collection (the renamed workspace, `web/src/workspace/`) cover everything the old Collection page (`web/src/Collection.tsx`, the `collection` view in `web/src/games/pokemon/main.tsx`) does, so that the old page can be retired?
+**Question:** Does Collection (the renamed workspace, `web/src/workspace/`) cover everything the old Collection page (`web/src/Collection.tsx`, the `collection` view in `web/src/main.tsx`) does, so that the old page can be retired?
 
 ## Answer
 

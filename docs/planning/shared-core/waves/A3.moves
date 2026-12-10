@@ -16,3 +16,15 @@ app.social.reports -> app.core.social.reports
 app.social.threads -> app.core.social.threads
 app.social.trades -> app.core.social.trades
 keep: api/tests/trade_send_fixtures/legacy.json  records the blob of app/social/trades.py at an old commit
+keep: api/tests/test_trade_migrations.py  copies statements from files as they were at commit c2371c2
+keep: docs/planning/dev-staging-clone/design.md  a design whose line numbers are for commit bdb29768
+keep: docs/planning/shared-core/backend-readiness.md  an audit dated 2026-11-07 of dev at 434f5b7a
+keep: docs/planning/shared-core/design-brief.md  a brief from 2026-10-29 for the tree at 2f335c7, with line numbers
+keep: docs/planning/shared-core/identity-migration-decisions.md  an audit of dev at 434f5b7a, with line numbers
+keep: docs/planning/shared-core/identity-propagation-options.md  options decided 2026-12-05; their line numbers are for commit b8322377
+keep: docs/planning/shared-core/riftbound-backend-readiness.md  an audit dated 2026-11-08 of dev at 3e921b0d
+keep: docs/planning/shared-core/split-map.md  a plan from 2026-10-29 at 2f335c7, with dated entries
+keep: docs/planning/social-network/want-list-pending-loans.md  a design and its validation record of 2026-10-31, at named commits
+keep: docs/planning/state-invariants/stage2-plan.md  a plan authorized on 2026-11-09, with the #528 ruling of that time
+keep: docs/planning/trading/wayfinder/resolutions/decide-stage-2-plumbing.md  a resolution of 2026-10-22, with line numbers
+keep: docs/planning/trading/wayfinder/resolutions/decide-trading-plumbing.md  a resolution of 2026-10-17, with line numbers

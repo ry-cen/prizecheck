@@ -61,7 +61,7 @@ type BaseOptions = {
   userId: string;
   galleryRevision: number | null;
   galleryStatus: GalleryStatus;
-  /** The gallery's Holdings by key (GalleryData.byKey, or another game's listed Holdings). */
+  /** The listed Holdings by key. */
   byKey: ReadonlyMap<string, SelectableHolding>;
   /** The gallery query's key: a note waiting for a reload is dropped when the view changes. */
   galleryKey: string;

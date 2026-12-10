@@ -81,7 +81,7 @@ with no TCGdex image shows the TCGplayer product image of its verified product.
   assets.tcgdex.net sends `Access-Control-Allow-Origin: *`.
 - The repository sets no Content-Security-Policy (`git grep` finds none), so `img-src` needs no change. Only
   `/collection/scan` and the scanner assets send COEP `require-corp` (`deploy/docker/nginx.conf:80-87,121,135`). The
-  scanner's `CardArt` uses `crossOrigin="anonymous"` (`web/src/games/pokemon/scanner/ui/CardArt.tsx`), so a TCGplayer CDN image cannot
+  scanner's `CardArt` uses `crossOrigin="anonymous"` (`web/src/scanner/ui/CardArt.tsx`), so a TCGplayer CDN image cannot
   load on the scanner page.
 - `scripts/scanner_index_job.py:337-344` takes only Printings with a non-empty `image_url`, and fetches only from
   `*.tcgdex.net` (`ALLOWED_HOST`, :55). **The 91 failing Printings are therefore not the image-less ones.** They have a
@@ -104,13 +104,13 @@ with no TCGdex image shows the TCGplayer product image of its verified product.
   `stored_edition_quotes` (:288) and the route (:347). Consumers: `deck_cost.py:168`, `want_list_cost.py:96`,
   `trade_value.py:77` (all `private_edition_quotes`), plus `deck_list_printing.py:96`, `deck_import.py:394` and
   `import_allocation.py` (all `stored_edition_quotes`). The web client already hides source, age and refresh: it reads only
-  `status`, `display_amount` and the `deadline`/`validation_unavailable` reasons (`web/src/games/pokemon/EditionPrice.tsx:128-137`).
+  `status`, `display_amount` and the `deadline`/`validation_unavailable` reasons (`web/src/EditionPrice.tsx:128-137`).
   `DeckCost.tsx` does not render the stale counts.
 - **Public price read: `api/app/published_cost.py:60-125`** (`_label`, `public_quotes`, admission) and
   **`api/app/public_catalog.py:645-746`** (`MarketplaceState`, `_marketplace`, and `marketplace_states`, which reads
   `catalog:edition` and `quarantine` records plus `quote_states` at one pinned generation). The drainer's conventions are in
   `public_catalog.py:1-60` (CAS ≤128 keys, `CHUNK_SECONDS`, `ATTEMPTS`). Key families are in
-  `api/app/core/publications/public_records.py:~100-140` (`_FAMILIES`) and `quote_states` (:1011). Prod uses the filesystem adapter on a
+  `api/app/public_records.py:~100-140` (`_FAMILIES`) and `quote_states` (:1011). Prod uses the filesystem adapter on a
   shared volume (`compose.deploy.yml:27-29`). `api/app/publish_refresh.py` admits a refresh at publish time.
 - **Seeding: `api/app/catalog.py`.** `PRICE_VIEW_KEYS`/`price_view` (:157-163), `TCGdexSource.price_views` (:172, :256) and
   `_publish_after_commit` (:767-781, the `seed_from_import` call). `tcgdex_record.py` also holds identity helpers that
@@ -988,12 +988,12 @@ Stop and report instead of improvising when any of these happen:
    AGENTS.md's no-provenance rule, and the only one.
    - **Text:** exactly `Prices from TCGCSV`, where "TCGCSV" links `https://tcgcsv.com` (`rel="noopener"`, same tab).
      It is one line in the caption style (`text-caption text-text-subtle`) with no time, date or freshness.
-   - **Where:** at the end of the signed-in shell's page area (`web/src/games/pokemon/shell/Shell.tsx`) and of the public layout
+   - **Where:** at the end of the signed-in shell's page area (`web/src/shell/Shell.tsx`) and of the public layout
      (`web/src/public/PublicLayout.tsx`, which covers Published Deck, invite and sign-in pages). On the Published Deck
      page it sits after the existing TCGdex not-endorsed note.
    - **Not on** the scanner page (`/collection/scan`, a separate isolated document) or any owner screen beyond what the
      shell already shows.
-   - **Component:** `web/src/games/pokemon/settings/PriceCredit.tsx`, a dependency-free component so the bundle boundary check
+   - **Component:** `web/src/ui/PriceCredit.tsx`, a dependency-free component so the bundle boundary check
      (`scripts/check_bundle_boundary.py`) still passes for the public route.
    - **Ticket:** P4b, shipped with release B, so the credit appears when TCGCSV prices do.
 3. **Delisted cards:** keep the last known price **indefinitely** (§4.9).

@@ -50,3 +50,7 @@ web/src/sorting -> web/src/games/pokemon/sorting
 web/src/collection_generated.ts -> web/src/games/pokemon/collection_generated.ts
 keep: docs/planning/app-redesign/wayfinder/research/decks-ui-inventory.md  an inventory dated 2026-10-12 of feature/app-redesign at 6507500
 keep: docs/planning/social-network/borrowed-in-locations-473-brief.md  a design brief whose line numbers are for commit 32b7d5c
+keep: docs/planning/app-redesign/wayfinder/prototypes/deck-experience/README.md  describes the throwaway branch prototype/deck-experience
+keep: docs/planning/app-redesign/wayfinder/resolutions/decide-deck-experience.md  a resolution the owner confirmed on 2026-10-12
+keep: docs/planning/trading/wayfinder/resolutions/decide-stage-2-plumbing.md  a resolution of 2026-10-22, with line numbers
+keep: docs/planning/trading/wayfinder/resolutions/decide-trading-plumbing.md  a resolution of 2026-10-17, with line numbers

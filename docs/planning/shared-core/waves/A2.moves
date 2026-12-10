@@ -1,3 +1,6 @@
 # #801 wave A2: pure move of the two public-record modules, which import each other, into the shared core.
 app.public_projection -> app.core.publications.public_projection
 app.public_records -> app.core.publications.public_records
+keep: docs/planning/card-scanner/wayfinder/resolutions/decide-scanner-plumbing.md  a resolution of 2026-10-22, with line numbers
+keep: docs/planning/shared-core/split-map.md  a plan from 2026-10-29 at 2f335c7, with dated entries
+keep: docs/planning/tcgcsv-prices/design.md  a design dated 2026-10-27, with line numbers for commit ea2f1b2

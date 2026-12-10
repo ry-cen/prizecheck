@@ -28,3 +28,8 @@ web/src/EditionCorrections.tsx -> web/src/games/pokemon/EditionCorrections.tsx
 web/src/MetadataReview.tsx -> web/src/games/pokemon/MetadataReview.tsx
 web/src/discovery_generated.ts -> web/src/games/pokemon/discovery_generated.ts
 web/src/reconciliation_generated.ts -> web/src/games/pokemon/reconciliation_generated.ts
+keep: docs/planning/dev-staging-clone/design.md  a design whose line numbers are for commit bdb29768
+keep: docs/planning/shared-core/card-reports-assessment.md  an assessment dated 2026-11-04; its line references are to dev at 41ffcbab
+keep: docs/planning/shared-core/identity-migration-decisions.md  an audit of dev at 434f5b7a, with line numbers
+keep: docs/planning/trading/wayfinder/resolutions/decide-stage-2-plumbing.md  a resolution of 2026-10-22, with line numbers
+keep: docs/planning/trading/wayfinder/resolutions/decide-trading-plumbing.md  a resolution of 2026-10-17, with line numbers

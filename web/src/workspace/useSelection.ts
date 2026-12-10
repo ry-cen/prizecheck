@@ -35,10 +35,10 @@ export type Inspected<H extends SelectableHolding> = {
 
 type Options<H extends SelectableHolding> = {
   holdings: readonly H[];
-  /** The gallery's Holdings by key (GalleryData.byKey). */
+  /** The listed Holdings by key. */
   byKey: ReadonlyMap<string, H>;
   status: GalleryStatus;
-  /** selectionScope(query): the selection clears whenever this changes. */
+  /** What the page lists, sort order aside: the selection clears whenever this changes. */
   scope: string;
   /** The mobile layout: a tap opens details unless Select mode is on. */
   mobile: boolean;

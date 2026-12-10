@@ -84,3 +84,7 @@ web/src/prices_generated.ts -> web/src/games/pokemon/prices_generated.ts
 web/src/publications_generated.ts -> web/src/games/pokemon/publications_generated.ts
 web/src/want_list_cost_generated.ts -> web/src/games/pokemon/want_list_cost_generated.ts
 web/src/want_list_generated.ts -> web/src/games/pokemon/want_list_generated.ts
+keep: docs/planning/app-redesign/wayfinder/research/decks-ui-inventory.md  an inventory dated 2026-10-12 of feature/app-redesign at 6507500
+keep: docs/planning/riftbound-frontend/decks-slice.md  a slice record whose line numbers are for the stack at 4360fbfc
+keep: docs/planning/social-network/want-list-pending-loans.md  a design and its validation record of 2026-10-31, at named commits
+keep: docs/planning/tcgcsv-prices/design.md  a design dated 2026-10-27, with line numbers for commit ea2f1b2

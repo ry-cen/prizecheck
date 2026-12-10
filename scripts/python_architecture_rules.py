@@ -48,8 +48,7 @@ SEVERAL_OWNERS_FILTER = re.compile(r'\b(?:owner_id|borrower_id)\s*=\s*ANY\s*\(',
 
 # What each social module may import from inside the app, as (module, name), both absolute. A new import of the Want List,
 # copy allocation, the Location readers, hidden_locations or friend_copies.READ fails (rule social-allowed-imports) until
-# someone justifies it by adding it. Spelled as the old test spelled it relative to app.social, now absolute: `.x` is
-# app.social.x, `..x` is app.x, `.` is app.social and `..` is app.
+# someone justifies it by adding it.
 ALLOWED_IMPORTS = {
     'app.core.social': set(),
     'app.core.social.counts': set(),

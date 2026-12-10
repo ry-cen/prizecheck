@@ -17,3 +17,4 @@ web/src/social/FriendsWhoHaveThis.tsx -> web/src/games/pokemon/social/FriendsWho
 web/src/social/WantListFriends.tsx -> web/src/games/pokemon/social/WantListFriends.tsx
 web/src/social/confirmationRetry.ts -> web/src/games/pokemon/social/confirmationRetry.ts
 web/src/social/friendshipEnding.ts -> web/src/games/pokemon/social/friendshipEnding.ts
+keep: docs/planning/trading/wayfinder/resolutions/decide-stage-2-plumbing.md  a resolution of 2026-10-22, with line numbers

@@ -3,3 +3,4 @@
 # FilterControls.tsx in games/pokemon/workspace/. The other files in workspace/ are shared with Riftbound and stay.
 web/src/workspace/galleryPrefs.ts -> web/src/games/pokemon/workspace/galleryPrefs.ts
 web/src/workspace/galleryModel.test.ts -> web/src/games/pokemon/workspace/collectionModel.test.ts
+keep: docs/planning/card-scanner/wayfinder/resolutions/decide-scanner-plumbing.md  a resolution of 2026-10-22, with line numbers

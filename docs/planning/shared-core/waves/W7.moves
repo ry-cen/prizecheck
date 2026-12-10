@@ -3,3 +3,7 @@
 web/src/threads -> web/src/games/pokemon/threads
 web/src/inbox -> web/src/games/pokemon/inbox
 web/src/loans -> web/src/games/pokemon/loans
+keep: docs/planning/social-network/want-list-pending-loans.md  a design and its validation record of 2026-10-31, at named commits
+keep: docs/planning/trading/wayfinder/resolutions/decide-stage-2-plumbing.md  a resolution of 2026-10-22, with line numbers
+keep: docs/planning/trading/wayfinder/resolutions/decide-trading-plumbing.md  a resolution of 2026-10-17, with line numbers
+keep: mobile/VERIFICATION.md  a verification record that names one run's failing file

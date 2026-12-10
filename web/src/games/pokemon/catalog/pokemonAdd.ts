@@ -1,3 +1,7 @@
+/**
+ * The CardPopup's add (#174), kept apart so a later ticket swaps what it sends without touching the popup: #175 moved
+ * it onto batch add (POST /api/holdings/batch, one Undo record per add), which the add bar's Add N cards shares.
+ */
 import {
   addWith,
   type AddCommand,
@@ -7,11 +11,6 @@ import {
 } from "../../../catalog/cardActions";
 import { HoldingError } from "../../../holdings_generated";
 import { batchAddHoldings } from "../holdings_generated";
-
-/**
- * The CardPopup's add (#174), kept apart so a later ticket swaps what it sends without touching the popup: #175 moved
- * it onto batch add (POST /api/holdings/batch, one Undo record per add), which the add bar's Add N cards shares.
- */
 
 /** What Pokémon's batch add answers beside the items it added. */
 export type AddReceipt = {
