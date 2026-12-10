@@ -4,8 +4,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CatalogGallery } from "./CatalogGallery";
 import { useCatalogBrowse } from "./useCatalogBrowse";
-import { usePlaces } from "./usePlaces";
-import { ToastProvider } from "../ui/Toast";
+import { usePlaces } from "../../../catalog/usePlaces";
+import { ToastProvider } from "../../../ui/Toast";
 import type { CatalogView } from "./catalogUrl";
 
 vi.mock("../catalog_browse_generated", async (original) => ({
@@ -16,9 +16,9 @@ vi.mock("../catalog_browse_generated", async (original) => ({
     sets: [{ set_id: "base", name: "Base Set", code: "BS" }],
   })),
 }));
-vi.mock("../shell/keptRead", () => ({ useFirstReadSettled: () => {} }));
+vi.mock("../../../shell/keptRead", () => ({ useFirstReadSettled: () => {} }));
 vi.mock("./CatalogFilters", () => ({ CatalogFilters: () => null }));
-vi.mock("./usePlaces", () => ({
+vi.mock("../../../catalog/usePlaces", () => ({
   usePlaces: vi.fn(() => ({ leaves: [], state: "ready" })),
 }));
 vi.mock("./useCatalogBrowse", () => ({ useCatalogBrowse: vi.fn() }));

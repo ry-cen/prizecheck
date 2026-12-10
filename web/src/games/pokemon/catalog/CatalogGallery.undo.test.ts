@@ -2,15 +2,19 @@
 import { act, createElement as h, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { AddQueueAccount } from "./useStoredAddQueue";
+import { AddQueueAccount } from "../../../catalog/useStoredAddQueue";
 import { useCatalogBrowse } from "./useCatalogBrowse";
-import { usePlaces } from "./usePlaces";
-import type { AddBar } from "./AddBar";
+import { usePlaces } from "../../../catalog/usePlaces";
+import type { AddBar } from "../../../catalog/AddBar";
 import { CatalogGallery } from "./CatalogGallery";
 import type { CatalogCardPopup } from "./CatalogCardPopup";
-import { useAddToast, type AddedCards, type InlineUndo } from "./useAddToast";
-import { applyUndo, listUndo } from "../inventoryUndo";
-import { useToast, ToastProvider } from "../ui/Toast";
+import {
+  useAddToast,
+  type AddedCards,
+  type InlineUndo,
+} from "../../../catalog/useAddToast";
+import { applyUndo, listUndo } from "../../../inventoryUndo";
+import { useToast, ToastProvider } from "../../../ui/Toast";
 import { getCatalogSets } from "../catalog_browse_generated";
 import { parseCatalogView } from "./catalogUrl";
 import type { BrowseEdition } from "../catalog_browse_generated";
@@ -23,10 +27,13 @@ vi.mock("../catalog_browse_generated", async (original) => ({
     sets: [],
   })),
 }));
-vi.mock("../inventoryUndo", () => ({ applyUndo: vi.fn(), listUndo: vi.fn() }));
-vi.mock("../shell/keptRead", () => ({ useFirstReadSettled: () => {} }));
+vi.mock("../../../inventoryUndo", () => ({
+  applyUndo: vi.fn(),
+  listUndo: vi.fn(),
+}));
+vi.mock("../../../shell/keptRead", () => ({ useFirstReadSettled: () => {} }));
 vi.mock("./CatalogFilters", () => ({ CatalogFilters: () => null }));
-vi.mock("./AddBar", () => ({
+vi.mock("../../../catalog/AddBar", () => ({
   AddBar: (props: Parameters<typeof AddBar>[0]) => {
     barProps = props;
     return h(
@@ -49,7 +56,7 @@ vi.mock("./AddBar", () => ({
     );
   },
 }));
-vi.mock("./usePlaces", () => ({
+vi.mock("../../../catalog/usePlaces", () => ({
   usePlaces: vi.fn(() => ({ leaves: [], state: "ready" })),
 }));
 vi.mock("./useCatalogBrowse", () => ({

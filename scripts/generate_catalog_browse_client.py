@@ -1,7 +1,7 @@
 """Generate the Catalog browse client module (app redesign #173) from the API OpenAPI schema."""
 import client_generator as gen
 
-TARGET = "web/src/catalog_browse_generated.ts"
+TARGET = "web/src/games/pokemon/catalog_browse_generated.ts"
 NAMES = ("FormatStandingView", "EditionStandings", "BrowseEdition", "BrowseSearch", "BrowsePage", "CatalogSet",
          "CatalogSetList")
 # The routes always serialize every field, so every field is present even where the model has a default.

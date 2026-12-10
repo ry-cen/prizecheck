@@ -4,19 +4,22 @@ import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import { ADD_GUARD_MS, CatalogCardPopup } from "./CatalogCardPopup";
-import { useAddToast, type InlineUndo } from "./useAddToast";
-import { addToCollection, type AddOutcome } from "./cardActions";
-import { applyUndo, listUndo } from "../inventoryUndo";
-import { useToast, ToastProvider } from "../ui/Toast";
+import { useAddToast, type InlineUndo } from "../../../catalog/useAddToast";
+import { addToCollection, type AddOutcome } from "../../../catalog/cardActions";
+import { applyUndo, listUndo } from "../../../inventoryUndo";
+import { useToast, ToastProvider } from "../../../ui/Toast";
 
-vi.mock("../ui/CardPopup", () => ({
+vi.mock("../../../ui/CardPopup", () => ({
   CardPopup: ({ children, open }: { children: ReactNode; open: boolean }) =>
     h("div", { role: "dialog", hidden: !open }, children),
   CardArt: () => null,
 }));
-vi.mock("./cardActions", () => ({ addToCollection: vi.fn() }));
-vi.mock("../inventoryUndo", () => ({ applyUndo: vi.fn(), listUndo: vi.fn() }));
-vi.mock("../games/pokemon/EditionPrice", () => ({ EditionPrice: () => null }));
+vi.mock("../../../catalog/cardActions", () => ({ addToCollection: vi.fn() }));
+vi.mock("../../../inventoryUndo", () => ({
+  applyUndo: vi.fn(),
+  listUndo: vi.fn(),
+}));
+vi.mock("../EditionPrice", () => ({ EditionPrice: () => null }));
 vi.mock("./useCardDetails", () => ({
   useCardDetails: (printing: string | null) => ({
     reload,
@@ -52,16 +55,16 @@ vi.mock("./useCardDetails", () => ({
   }),
   useCopiesWhere: () => ({ state: "ready", holdings: [] }),
 }));
-vi.mock("./usePlaces", () => ({
+vi.mock("../../../catalog/usePlaces", () => ({
   usePlaces: () => ({
     state: "ready",
     leaves: [{ id: "u", label: "Unsorted" }],
   }),
 }));
-vi.mock("../games/pokemon/social/FriendsWhoHaveThis", () => ({
+vi.mock("../social/FriendsWhoHaveThis", () => ({
   FriendsWhoHaveThis: () => null,
 }));
-vi.mock("../games/pokemon/trades/AskToTrade", () => ({
+vi.mock("../trades/AskToTrade", () => ({
   AskToTrade: () => null,
 }));
 

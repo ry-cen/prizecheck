@@ -5,14 +5,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CatalogGallery } from "./CatalogGallery";
 import type { CatalogCardPopup } from "./CatalogCardPopup";
 import { useCatalogBrowse } from "./useCatalogBrowse";
-import { usePlaces } from "./usePlaces";
-import { TOAST_LIFETIME_MS, ToastProvider } from "../ui/Toast";
+import { usePlaces } from "../../../catalog/usePlaces";
+import { TOAST_LIFETIME_MS, ToastProvider } from "../../../ui/Toast";
 
 // An Add that failed after its row closed is reported in a toast: the collector has to read it, and the page shows
 // it nowhere else, so it stays up past a confirmation's TOAST_LIFETIME_MS.
-vi.mock("../shell/keptRead", () => ({ useFirstReadSettled: () => {} }));
+vi.mock("../../../shell/keptRead", () => ({ useFirstReadSettled: () => {} }));
 vi.mock("./CatalogFilters", () => ({ CatalogFilters: () => null }));
-vi.mock("./usePlaces", () => ({
+vi.mock("../../../catalog/usePlaces", () => ({
   usePlaces: vi.fn(() => ({ leaves: [], state: "ready" })),
 }));
 vi.mock("./useCatalogBrowse", () => ({ useCatalogBrowse: vi.fn() }));

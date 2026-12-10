@@ -11,14 +11,14 @@ import type {
   BrowseEdition,
   BrowseFormat,
   BrowseKind,
-} from "../../../catalog_browse_generated";
+} from "../catalog_browse_generated";
 import {
   closeSpellings,
   FORMAT_NAMES,
   FORMATS,
   KINDS,
 } from "../../../catalog/catalogText";
-import { useCatalogBrowse } from "../../../catalog/useCatalogBrowse";
+import { useCatalogBrowse } from "../catalog/useCatalogBrowse";
 import { EditionPrice } from "../EditionPrice";
 import { Button } from "../../../ui/Button";
 import { Chip } from "../../../ui/Chip";

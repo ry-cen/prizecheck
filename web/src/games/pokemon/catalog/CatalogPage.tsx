@@ -8,7 +8,7 @@ import {
   type CatalogView,
 } from "./catalogUrl";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readMetadataReportLink } from "../games/pokemon/metadataReportLink";
+import { readMetadataReportLink } from "../metadataReportLink";
 import { CatalogGallery } from "./CatalogGallery";
 import type { CardRequest } from "./CatalogCardPopup";
 

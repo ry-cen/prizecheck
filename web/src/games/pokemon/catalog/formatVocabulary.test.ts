@@ -4,17 +4,10 @@ import {
   FORMATS,
   STANDING_TONES,
   STANDING_WORDS,
-} from "./catalogText";
-import {
-  formatLabel,
-  statusOf,
-  TARGET_FORMATS,
-} from "../games/pokemon/decks/targetFormat";
-import {
-  FORMAT_CHIPS,
-  FORMAT_LABELS,
-} from "../games/pokemon/discover/discoverText";
-import { legalityText } from "../games/pokemon/owner/reprintValues";
+} from "../../../catalog/catalogText";
+import { formatLabel, statusOf, TARGET_FORMATS } from "../decks/targetFormat";
+import { FORMAT_CHIPS, FORMAT_LABELS } from "../discover/discoverText";
+import { legalityText } from "../owner/reprintValues";
 
 // The Pokémon Formats' words wherever a collector or the owner reads them: the order, the short name on a chip or
 // pill ("GLC") and the long name in a picker or sentence ("Gym Leader Challenge").

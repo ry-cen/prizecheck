@@ -1,5 +1,5 @@
 import { usePlaces } from "../catalog/usePlaces";
-import { browseEditions } from "../catalog_browse_generated";
+import { browseEditions } from "../games/pokemon/catalog_browse_generated";
 import {
   changeCollectionImport,
   collectionImportLeftOutHref,

@@ -17,14 +17,16 @@ import {
   type AddQueueSource,
   type StoredAddItem,
 } from "./useStoredAddQueue";
-import { pokemonAddQueue } from "./pokemonAddQueue";
+import { pokemonAddQueue } from "../games/pokemon/catalog/pokemonAddQueue";
 import type { GameId } from "../gameScope";
 import { bump } from "./addQueue";
-import type { BrowseEdition } from "../catalog_browse_generated";
-import { browseEditions } from "../catalog_browse_generated";
+import type { BrowseEdition } from "../games/pokemon/catalog_browse_generated";
+import { browseEditions } from "../games/pokemon/catalog_browse_generated";
 import { outcomeKind, type AddOutcome, type AddItem } from "./cardActions";
 import { getLocationTree } from "../location_generated";
-vi.mock("../catalog_browse_generated", () => ({ browseEditions: vi.fn() }));
+vi.mock("../games/pokemon/catalog_browse_generated", () => ({
+  browseEditions: vi.fn(),
+}));
 vi.mock("../holdings_generated", async (original) => ({
   ...(await original<typeof import("../holdings_generated")>()),
   batchAddHoldings: vi.fn(),

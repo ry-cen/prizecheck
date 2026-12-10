@@ -4,17 +4,20 @@ import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CatalogCardPopup } from "./CatalogCardPopup";
-import { addToCollection, type AddOutcome } from "./cardActions";
-import { ToastProvider } from "../ui/Toast";
+import { addToCollection, type AddOutcome } from "../../../catalog/cardActions";
+import { ToastProvider } from "../../../ui/Toast";
 
-vi.mock("../ui/CardPopup", () => ({
+vi.mock("../../../ui/CardPopup", () => ({
   CardPopup: ({ children, open }: { children: ReactNode; open: boolean }) =>
     h("div", { role: "dialog", hidden: !open }, children),
   CardArt: () => null,
 }));
-vi.mock("./cardActions", () => ({ addToCollection: vi.fn() }));
-vi.mock("../inventoryUndo", () => ({ applyUndo: vi.fn(), listUndo: vi.fn() }));
-vi.mock("../games/pokemon/EditionPrice", () => ({ EditionPrice: () => null }));
+vi.mock("../../../catalog/cardActions", () => ({ addToCollection: vi.fn() }));
+vi.mock("../../../inventoryUndo", () => ({
+  applyUndo: vi.fn(),
+  listUndo: vi.fn(),
+}));
+vi.mock("../EditionPrice", () => ({ EditionPrice: () => null }));
 vi.mock("./useCardDetails", () => ({
   useCardDetails: () => ({
     reload: vi.fn(),
@@ -36,17 +39,17 @@ vi.mock("./useCardDetails", () => ({
   }),
   useCopiesWhere: () => ({ state: "ready", holdings: [] }),
 }));
-vi.mock("./usePlaces", () => ({
+vi.mock("../../../catalog/usePlaces", () => ({
   usePlaces: () => ({
     state: "ready",
     leaves: [{ id: "u", label: "Unsorted" }],
     reload: vi.fn(),
   }),
 }));
-vi.mock("../games/pokemon/social/FriendsWhoHaveThis", () => ({
+vi.mock("../social/FriendsWhoHaveThis", () => ({
   FriendsWhoHaveThis: () => null,
 }));
-vi.mock("../games/pokemon/trades/AskToTrade", () => ({
+vi.mock("../trades/AskToTrade", () => ({
   AskToTrade: () => null,
 }));
 

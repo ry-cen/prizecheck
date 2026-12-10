@@ -1,5 +1,5 @@
 import { useRef, type RefObject } from "react";
-import { CatalogGallery } from "../catalog/CatalogGallery";
+import { CatalogGallery } from "../games/pokemon/catalog/CatalogGallery";
 import type { AddedCards, InlineUndo } from "../catalog/useAddToast";
 import type { Place } from "../catalog/usePlaces";
 import { Dialog } from "../ui/Dialog";

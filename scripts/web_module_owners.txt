@@ -4,30 +4,6 @@
 # A line that names no file fails, so the list only shrinks. Each wave of #801 that moves files into
 # web/src/games/pokemon drops their lines (scripts/move_modules.py does it), and the last wave deletes this file.
 # Classes: docs/planning/shared-core/pokemon-folder-split.md (the pokemon rows of its web table).
-web/src/catalog/CatalogCardPopup.offline.test.ts
-web/src/catalog/CatalogCardPopup.test.ts
-web/src/catalog/CatalogCardPopup.tsx
-web/src/catalog/CatalogFilters.tsx
-web/src/catalog/CatalogGallery.focus.test.ts
-web/src/catalog/CatalogGallery.noMatch.test.ts
-web/src/catalog/CatalogGallery.route.test.ts
-web/src/catalog/CatalogGallery.sticky.test.ts
-web/src/catalog/CatalogGallery.tsx
-web/src/catalog/CatalogGallery.undo.test.ts
-web/src/catalog/CatalogPage.tsx
-web/src/catalog/CatalogPage.url.test.ts
-web/src/catalog/catalogUrl.test.ts
-web/src/catalog/catalogUrl.ts
-web/src/catalog/FormatStandings.test.ts
-web/src/catalog/FormatStandings.tsx
-web/src/catalog/formatVocabulary.test.ts
-web/src/catalog/pokemonAddQueue.ts
-web/src/catalog/setEras.test.ts
-web/src/catalog/setEras.ts
-web/src/catalog/useCardDetails.ts
-web/src/catalog/useCatalogBrowse.test.ts
-web/src/catalog/useCatalogBrowse.ts
-web/src/catalog_browse_generated.ts
 web/src/collection_generated.ts
 web/src/collectionImport/CollectionImportPage.tsx
 web/src/collectionImport/ExportHelp.tsx

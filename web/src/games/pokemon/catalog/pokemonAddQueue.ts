@@ -2,8 +2,8 @@ import {
   browseEditions,
   type BrowseEdition,
 } from "../catalog_browse_generated";
-import { getLocationTree } from "../location_generated";
-import type { AddQueueSource } from "./useStoredAddQueue";
+import { getLocationTree } from "../../../location_generated";
+import type { AddQueueSource } from "../../../catalog/useStoredAddQueue";
 
 /** Pokémon's Add queue readers: a queued Edition is found again by paging its printing's Editions, and the chosen
  * Location must still be a Storage Leaf or Deck. */

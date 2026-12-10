@@ -3,7 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import { CatalogPage } from "./CatalogPage";
-import { AddQueueAccount } from "./useStoredAddQueue";
+import { AddQueueAccount } from "../../../catalog/useStoredAddQueue";
 const P = "0a1b2c3d-0000-4000-8000-00000000000a";
 const E = "0a1b2c3d-0000-4000-8000-00000000000b";
 const CARD = { printingId: P, editionId: E };

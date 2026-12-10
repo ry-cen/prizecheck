@@ -1,5 +1,5 @@
 import { useRef, type RefObject } from "react";
-import type { BrowseEdition } from "../../../catalog_browse_generated";
+import type { BrowseEdition } from "../catalog_browse_generated";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { CopyArt } from "../../../ui/CopyTile";
