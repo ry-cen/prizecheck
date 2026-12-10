@@ -1,7 +1,6 @@
 import type { CatalogCard, CatalogView } from "./catalogUrl";
 import { getCatalogSets } from "../catalog_browse_generated";
 import {
-  QUEUE_CLEARED,
   useRecoveryNotice,
   type AddNotice,
   type ClearNotice,
@@ -55,6 +54,7 @@ import {
   earlierBatchFinished,
   MAX_ADD,
   NO_MATCH,
+  QUEUE_CLEARED,
   QUEUE_FULL,
 } from "../../../catalog/catalogText";
 import { FORMAT_NAMES, searchHint } from "./browseText";

@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import type { InlineUndo } from "./useAddToast";
 
-export const QUEUE_CLEARED = "Queue cleared.";
 export type AddNotice = {
   kind: "add";
   message: string;

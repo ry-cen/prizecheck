@@ -15,9 +15,9 @@ import {
   batchFailed,
   earlierBatchFinished,
   MAX_ADD,
+  QUEUE_CLEARED,
   QUEUE_FULL,
 } from "../../catalog/catalogText";
-import { QUEUE_CLEARED } from "../../catalog/recoveryNotice";
 import { QuickAdd } from "../../catalog/QuickAdd";
 import { useStoredAddQueue } from "../../catalog/useStoredAddQueue";
 import { Button } from "../../ui/Button";

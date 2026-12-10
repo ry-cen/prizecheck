@@ -21,6 +21,10 @@ export const KINDS: readonly { value: BrowseKind; label: string }[] = [
 
 export const FORMAT_NAMES: Record<BrowseFormat, string> = FORMAT_LONG_NAMES;
 
+/** A search refused because the Format Standings are being rebuilt (FORMAT_STANDING_BUSY). */
+export const STANDING_BUSY =
+  "Card legality is being updated. Retry in a moment.";
+
 /** What to type, before the first answer arrives. */
 export const SEARCH_EXAMPLE =
   "Type a card name, or a set code and number such as PAL 185.";
