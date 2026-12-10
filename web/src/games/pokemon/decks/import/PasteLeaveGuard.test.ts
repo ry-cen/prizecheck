@@ -2,7 +2,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { LeaveGuard } from "../../../../shell/useRoute";
+import type { LeaveGuard } from "../../shell/useRoute";
 import {
   draftIsUnapplied,
   usePasteLeaveGuard,
@@ -13,7 +13,7 @@ import {
 
 // The page's leave guard is the shell's registry; here it is a stand-in that keeps the registered guard.
 const registered: { guard: LeaveGuard | null } = { guard: null };
-vi.mock("../../../../shell/useRoute", () => ({
+vi.mock("../../shell/useRoute", () => ({
   useLeaveGuard: (guard: LeaveGuard) => {
     registered.guard = guard;
   },

@@ -14,8 +14,8 @@ import {
   type ComponentType,
   type ReactElement,
 } from "react";
-import { COLLECTION_IMPORT_PATH } from "../games/pokemon/collectionImport/route";
-import { publicPageAt } from "../public/publicRoutes";
+import { COLLECTION_IMPORT_PATH } from "../collectionImport/route";
+import { publicPageAt } from "../../../public/publicRoutes";
 import { pageAt, type PageId } from "./routes";
 
 type PreloadablePage<P> = ((props: P) => ReactElement) & {
@@ -46,57 +46,55 @@ function lazyPage<M, P extends object>(
   return Object.assign(Page, { preload });
 }
 
-export const loadWorkspace = () =>
-  import("../games/pokemon/workspace/Workspace");
-export const loadDiscoverPage = () =>
-  import("../games/pokemon/discover/DiscoverPage");
-export const loadInvitePage = () => import("../public/InvitePage");
+export const loadWorkspace = () => import("../workspace/Workspace");
+export const loadDiscoverPage = () => import("../discover/DiscoverPage");
+export const loadInvitePage = () => import("../../../public/InvitePage");
 export const loadPublishedDeckPage = () =>
-  import("../games/pokemon/public/PublishedDeckPage");
+  import("../public/PublishedDeckPage");
 
 export const Workspace = lazyPage(loadWorkspace, (m) => m.Workspace);
 export const CollectionImportPage = lazyPage(
-  () => import("../games/pokemon/collectionImport/CollectionImportPage"),
+  () => import("../collectionImport/CollectionImportPage"),
   (m) => m.CollectionImportPage
 );
 export const DecksPage = lazyPage(
-  () => import("../games/pokemon/decks/DecksPage"),
+  () => import("../decks/DecksPage"),
   (m) => m.DecksPage
 );
 export const DeckBuilderPage = lazyPage(
-  () => import("../games/pokemon/decks/DeckBuilderPage"),
+  () => import("../decks/DeckBuilderPage"),
   (m) => m.DeckBuilderPage
 );
 export const ImportPage = lazyPage(
-  () => import("../games/pokemon/decks/import/ImportPage"),
+  () => import("../decks/import/ImportPage"),
   (m) => m.ImportPage
 );
 export const ReplaceListPage = lazyPage(
-  () => import("../games/pokemon/decks/import/ReplaceListPage"),
+  () => import("../decks/import/ReplaceListPage"),
   (m) => m.ReplaceListPage
 );
 export const CatalogPage = lazyPage(
-  () => import("../games/pokemon/catalog/CatalogPage"),
+  () => import("../catalog/CatalogPage"),
   (m) => m.CatalogPage
 );
 export const LoansPage = lazyPage(
-  () => import("../games/pokemon/loans/LoansPage"),
+  () => import("../loans/LoansPage"),
   (m) => m.LoansPage
 );
 export const TradesPage = lazyPage(
-  () => import("../games/pokemon/trades/TradesPage"),
+  () => import("../trades/TradesPage"),
   (m) => m.TradesPage
 );
 export const MissingCardsPage = lazyPage(
-  () => import("../games/pokemon/reports/MissingCardsPage"),
+  () => import("../reports/MissingCardsPage"),
   (m) => m.MissingCardsPage
 );
 export const OwnerControlsPage = lazyPage(
-  () => import("../games/pokemon/owner/OwnerControlsPage"),
+  () => import("../owner/OwnerControlsPage"),
   (m) => m.OwnerControlsPage
 );
 export const FriendTradeListPage = lazyPage(
-  () => import("../games/pokemon/trades/FriendTradeListPage"),
+  () => import("../trades/FriendTradeListPage"),
   (m) => m.FriendTradeListPage
 );
 export const DiscoverPage = lazyPage(loadDiscoverPage, (m) => m.DiscoverPage);

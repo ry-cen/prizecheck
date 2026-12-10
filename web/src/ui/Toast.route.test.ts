@@ -3,7 +3,7 @@ import { act, createElement as h, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import { ToastProvider, useToast } from "./Toast";
-import { useRoute, type Route } from "../shell/useRoute";
+import { useRoute, type Route } from "../games/pokemon/shell/useRoute";
 import { closeLayer, openLayer } from "./historyLayers";
 
 // The real router and a real layer entry: a dialog with `history` (Delete Deck) whose caller shows a confirmation and

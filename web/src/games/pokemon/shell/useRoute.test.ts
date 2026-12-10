@@ -3,8 +3,12 @@ import { act, createElement, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { useLeaveGuard, useRoute, type Route } from "./useRoute";
-import { closeLayer, openLayer, pendingPathname } from "../ui/historyLayers";
-import { restorePageFocus } from "./restorePageFocus";
+import {
+  closeLayer,
+  openLayer,
+  pendingPathname,
+} from "../../../ui/historyLayers";
+import { restorePageFocus } from "../../../shell/restorePageFocus";
 
 let route: Route;
 let root: ReturnType<typeof createRoot>;

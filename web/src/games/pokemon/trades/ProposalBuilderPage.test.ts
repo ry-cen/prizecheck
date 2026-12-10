@@ -19,7 +19,7 @@ import {
   restorePageFocus,
 } from "../../../shell/restorePageFocus";
 import { RESTORE_WINDOW_MS } from "../../../shell/restorePageScroll";
-import { useRoute, type Route } from "../../../shell/useRoute";
+import { useRoute, type Route } from "../shell/useRoute";
 import { ProposalRedirect } from "./ProposalRedirect";
 import { CounterPage } from "./CounterPage";
 import { ProposalBuilderPage } from "./ProposalBuilderPage";

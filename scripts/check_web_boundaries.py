@@ -12,8 +12,7 @@ Forbidden edges, each a relative specifier resolved from the importing file:
 A game may import shared code. A test file (`*.test.ts`, `*.test.tsx`) outside the games may import a game: it checks
 the composition, it is not part of it. A test inside a game is still held to the game-to-game rule.
 
-Mixed composition points. A shared module that passes a game's values into shared code (Shell.tsx putting
-Pokémon's Inbox and Loan drafts in the app frame) is listed in
+Mixed composition points. A shared module that passes a game's values into shared code would be listed in
 scripts/web_boundary_allowlist.txt as `<importer> -> <imported>`, repository-relative. A line that matches no forbidden
 edge fails, so a module that stops composing leaves the list. See docs/planning/shared-core/frontend-composition.md.
 

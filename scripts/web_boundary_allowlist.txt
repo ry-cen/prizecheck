@@ -1,18 +1,4 @@
 # Mixed composition points in web/src: shared modules that pass a game's values into shared code, as found by
-# scripts/check_web_boundaries.py. Every other shared module imports no game.
-# Add a line only when a move into web/src/games/<game> makes a mixed module the place that composes it, and say so
-# in docs/planning/shared-core/frontend-composition.md. A line that matches no import fails.
-# A file listed in scripts/web_module_owners.txt counts as Pokémon's, so a mixed module's import of one is a line here
-# until the split the plan names removes it (docs/planning/shared-core/pokemon-folder-split.md, waves S1 to S5).
-
-# Pokémon's app frame (Shell.tsx) and page table (routes.ts). No shared module imports either; wave S5b moves both.
-web/src/shell/Shell.tsx -> web/src/games/pokemon/inbox/Inbox.tsx
-web/src/shell/Shell.tsx -> web/src/games/pokemon/loans/BorrowDrafts.tsx
-web/src/shell/Shell.tsx -> web/src/games/pokemon/loans/LoanRecovery.tsx
-web/src/shell/Shell.tsx -> web/src/games/pokemon/scanner/ui/landing.ts
-web/src/shell/Shell.tsx -> web/src/games/pokemon/social/PokemonFriends.tsx
-web/src/shell/Shell.tsx -> web/src/shell/HeaderActions.tsx
-web/src/shell/Shell.tsx -> web/src/shell/lazyPages.ts
-web/src/shell/Shell.tsx -> web/src/games/pokemon/threads/threadPresentation.ts
-web/src/shell/routes.ts -> web/src/games/pokemon/decks/wantListModel.ts
-web/src/shell/routes.ts -> web/src/games/pokemon/owner/sections.ts
+# scripts/check_web_boundaries.py. There are none: no shared module imports a game (#801).
+# Add a line, as `<importer> -> <imported>`, only when a move into web/src/games/<game> makes a mixed module the place
+# that composes it, and say so in docs/planning/shared-core/frontend-composition.md. A line that matches no import fails.

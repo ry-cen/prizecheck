@@ -149,7 +149,7 @@ export function ScrollArea({
 }
 
 /**
- * The page's own overlay scroll bar, mounted once at the app's root (main.tsx). The page keeps scrolling
+ * The page's own overlay scroll bar, mounted once at the app's root (games/pokemon/main.tsx). The page keeps scrolling
  * in document.scrollingElement; this rail is fixed to the window's right edge, and is hidden while a modal
  * dialog locks the page's scroll. Inside the app shell (the Shell sets data-app-shell on <html>) it starts below the
  * sticky header and, on a phone, ends above the bottom tab bar; signed-out screens have neither.

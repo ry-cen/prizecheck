@@ -1,6 +1,6 @@
-import { WANT_LIST_SEGMENT } from "../games/pokemon/decks/wantListModel";
-import { OWNER_SUBPATHS } from "../games/pokemon/owner/sections";
-import { DEFAULT_PATH } from "../public/publicRoutes";
+import { WANT_LIST_SEGMENT } from "../decks/wantListModel";
+import { OWNER_SUBPATHS } from "../owner/sections";
+import { DEFAULT_PATH } from "../../../public/publicRoutes";
 
 /** The signed-in shell tabs and their addresses. Tab roots stay mounted; detail screens exist only while shown. */
 export type PageId =

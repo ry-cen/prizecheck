@@ -30,7 +30,7 @@ import {
 } from "react";
 import { useInboxRefresh } from "../inbox/Inbox";
 import { PageHeader } from "../../../shell/PageHeader";
-import { useLeaveGuard, type LeaveGuard } from "../../../shell/useRoute";
+import { useLeaveGuard, type LeaveGuard } from "../shell/useRoute";
 import { TradeTermsRow } from "./TradeTermsRow";
 import {
   getTrade,

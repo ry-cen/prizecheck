@@ -988,7 +988,7 @@ Stop and report instead of improvising when any of these happen:
    AGENTS.md's no-provenance rule, and the only one.
    - **Text:** exactly `Prices from TCGCSV`, where "TCGCSV" links `https://tcgcsv.com` (`rel="noopener"`, same tab).
      It is one line in the caption style (`text-caption text-text-subtle`) with no time, date or freshness.
-   - **Where:** at the end of the signed-in shell's page area (`web/src/shell/Shell.tsx`) and of the public layout
+   - **Where:** at the end of the signed-in shell's page area (`web/src/games/pokemon/shell/Shell.tsx`) and of the public layout
      (`web/src/public/PublicLayout.tsx`, which covers Published Deck, invite and sign-in pages). On the Published Deck
      page it sits after the existing TCGdex not-endorsed note.
    - **Not on** the scanner page (`/collection/scan`, a separate isolated document) or any owner screen beyond what the

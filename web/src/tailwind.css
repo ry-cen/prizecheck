@@ -1,6 +1,6 @@
 /*
  * Tailwind CSS v4 on PrizeCheck's tokens (ADR 0012). The app's only Tailwind entry and its only global
- * stylesheet; main.tsx imports it after tokens.css.
+ * stylesheet; games/pokemon/main.tsx imports it after tokens.css.
  *
  * - Preflight is on (#184, which deleted the old global stylesheet): bare button, input, select and heading
  *   elements get no look, and every visible control comes from the kit. It sits in the base layer before

@@ -1,6 +1,6 @@
 /**
- * The kit's side of "a layer overlay owns one history entry". The router (`shell/useRoute`) installs itself here;
- * a `Dialog` opened with `history` asks for an entry while it is open. The kit never imports the router.
+ * The kit's side of "a layer overlay owns one history entry". The router (`games/pokemon/shell/useRoute`) installs
+ * itself here; a `Dialog` opened with `history` asks for an entry while it is open. The kit never imports the router.
  */
 export type LayerRouter = {
   /** Asks for a layer entry at the current address and returns its token, or null when it is refused (another layer

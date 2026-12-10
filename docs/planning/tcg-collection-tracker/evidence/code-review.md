@@ -10,7 +10,7 @@ Date: 2026-10-06. User-confirmed baseline: `a38c674`. Reviewed application tip: 
 ## Spec
 
 - P1 — Existing source IDs can promote changed set/collector-number metadata while retaining Printing/Edition IDs. Search then labels the same inventory kind as another physical Printing while Holdings keep immutable original metadata. Ticket14 requires source drift held for review. Preserve established references and queue proposed changes. (api/app/catalog.py:262)
-- P2 — Protected destinations change URL but the rendered view always initializes as Locations. Spec requires safe same-origin destination restoration. Initialize and update the view from /decks or /collection after sign-in and refresh. (web/src/main.tsx:27,73)
+- P2 — Protected destinations change URL but the rendered view always initializes as Locations. Spec requires safe same-origin destination restoration. Initialize and update the view from /decks or /collection after sign-in and refresh. (web/src/games/pokemon/main.tsx:27,73)
 - P2 — PublishDeck prefers any pending action regardless of clicked action. After uncertain republish, Revoke can retry republish and leave the token live. Spec requires permanent revocation. Bind retry to its action or recover then execute the requested revoke. (web/src/PublishDeck.tsx:19)
 
 Two Standards findings (worst P2); three Spec findings (worst P1). All were resolved by one review-fix implementer in `e058f71`, integrated in `ca44d56`, with a browser expectation follow-up integrated in `859f2aa`.

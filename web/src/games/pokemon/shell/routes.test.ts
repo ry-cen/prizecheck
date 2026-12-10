@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { OWNER_SUBPATHS } from "../games/pokemon/owner/sections";
+import { OWNER_SUBPATHS } from "../owner/sections";
 import {
   PAGES,
   isViewAddress,
@@ -8,9 +8,9 @@ import {
   pageAt,
   withoutTrailingSlash,
 } from "./routes";
-import { publicPageAt } from "../public/publicRoutes";
-import { friendHandleAt } from "../social/friendPaths";
-import { friendTradeListHandleAt } from "../games/pokemon/trades/tradeListModel";
+import { publicPageAt } from "../../../public/publicRoutes";
+import { friendHandleAt } from "../../../social/friendPaths";
+import { friendTradeListHandleAt } from "../trades/tradeListModel";
 
 it("classifies view switches and page entries", () => {
   for (const page of PAGES) {

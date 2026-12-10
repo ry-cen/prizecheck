@@ -1,6 +1,6 @@
-import { InboxButton } from "../games/pokemon/inbox/Inbox";
-import { FriendsButton } from "../social/FriendsDrawer";
-import { PhoneAccountButton } from "./AccountSheet";
+import { InboxButton } from "../inbox/Inbox";
+import { FriendsButton } from "../../../social/FriendsDrawer";
+import { PhoneAccountButton } from "../../../shell/AccountSheet";
 
 /**
  * The actions at the end of every phone header (social network, spec "Web screens"): the inbox's bell (#259), the

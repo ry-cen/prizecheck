@@ -83,7 +83,7 @@ export async function fakeSignIn(
   await walkFakeSignInSanitized(page, start.href, FAKE_SIGN_IN_DEADLINE_MS);
 }
 
-/** The old Collection addresses the app rewrites to /collection (web/src/shell/routes.ts canonicalPath). */
+/** The old Collection addresses the app rewrites to /collection (web/src/games/pokemon/shell/routes.ts canonicalPath). */
 const OLD_COLLECTION_PATHS = [
   "/",
   "/workspace",

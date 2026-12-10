@@ -8,7 +8,7 @@ export type ScannerStart =
   | { kind: "unavailable" };
 
 /**
- * Reads the signed-in user from the session cookie, as web/src/main.tsx does. The tray key needs the user id. A
+ * Reads the signed-in user from the session cookie, as web/src/games/pokemon/main.tsx does. The tray key needs the user id. A
  * response that is not a signed-in session with a user id counts as signed out; a failed read is "unavailable".
  */
 export async function startScanner(

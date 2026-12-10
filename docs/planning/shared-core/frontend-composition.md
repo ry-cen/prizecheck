@@ -8,7 +8,7 @@ This is a narrow follow-on, not a rewrite of the web app's architecture. It appl
 
 - **Shared code is a library.** A file outside `web/src/games/<game>/` is shared. It imports no game and names no game's values in the pieces moved so far.
 - **The game composes.** `web/src/games/pokemon/` owns the Pokémon values it holds. Shared code that needs one takes it as a required argument with no default, so a missed call site fails to typecheck.
-- **Composition points are listed.** A shared module that passes a game's values into shared code (a page, or a text module that keeps an old export in place) is a mixed composition point. It is named in `scripts/web_boundary_allowlist.txt`, and `scripts/check_web_boundaries.py` fails on any other shared-to-game import and on any game-to-game import. See [verification](../../agents/verification.md#web-boundaries).
+- **Composition points are listed.** A shared module that passes a game's values into shared code (a page, or a text module that keeps an old export in place) is a mixed composition point. It is named in `scripts/web_boundary_allowlist.txt`, which is empty since #801's wave S5 moved Pokémon's app frame and page table: no shared module composes a game. `scripts/check_web_boundaries.py` fails on any other shared-to-game import and on any game-to-game import. See [verification](../../agents/verification.md#web-boundaries).
 - **No registry, no `GAME` flag, no inheritance and no second-game framework.** A new piece moves only code that exists today.
 - **Nothing a collector sees changes**: words, order, tones, headings, labels, accessible names and routes stay the same, and so do the API and its OpenAPI document.
 
@@ -20,7 +20,8 @@ This is a narrow follow-on, not a rewrite of the web app's architecture. It appl
    - `discover/discoverText.ts`: `FORMAT_CHIPS`, `FORMAT_LABELS` (short);
    - `owner/reprintValues.ts`: `legalityText` (short names, standing words).
 2. **Deck List grouping**: `web/src/games/pokemon/deckGroups.ts`. `POKEMON_DECK_GROUPING` holds the group order, headings and the group a line belongs to, and `kindText` holds a line's card-type words. `decks/deckListModel.ts` stays shared: `groupLines(lines, grouping)` and `deckListModel(detail, grouping)` take a `DeckGrouping` as a required parameter and keep copies, places, loans and prices. The deck builder (`DeckBuilderPage.tsx`) and the Published Deck (`publishedDeckModel.ts`) pass Pokémon's grouping in, and the copy sheet (`CopySheet.tsx`) reads `kindText` from the game. The three Tool words stay distinct: the group heading `Tools`, the line's `Trainer · Tool`, and Catalog's `Tool` chip.
-3. **The Friends drawer's game parts** (#801, wave S4): `web/src/games/pokemon/social/PokemonFriends.tsx`. The drawer, `web/src/social/FriendsDrawer.tsx`, stays shared, since Friends belong to the account. `shell/Shell.tsx` renders it through `PokemonFriends`, which passes the two things the drawer takes from a game: what to read again after a friendship changes, and the words for what ending one cancels. That import is a line in the allow-list until #801's wave S5 moves the shell.
+3. **The Friends drawer's game parts** (#801, wave S4): `web/src/games/pokemon/social/PokemonFriends.tsx`. The drawer, `web/src/social/FriendsDrawer.tsx`, stays shared, since Friends belong to the account. `games/pokemon/shell/Shell.tsx` renders it through `PokemonFriends`, which passes the two things the drawer takes from a game: what to read again after a friendship changes, and the words for what ending one cancels.
+4. **The app's entry point, frame and router** (#801, wave S5): `web/src/games/pokemon/main.tsx`, which `web/index.html` names, and `web/src/games/pokemon/shell/` (`Shell.tsx`, `HeaderActions.tsx`, `lazyPages.ts`, `openScanner.ts`, `routes.ts`, `keptPages.ts`, `useRoute.ts`). The shared pages take what they need from shared code or as props: `shell/Wordmark.tsx`, `DEFAULT_PATH` in `public/publicRoutes.ts`, `activationRead` in `shell/keptRead.ts`, and the signed-in page being visited, which `public/SignIn.tsx` takes as `visiting`.
 
 Characterization tests (`web/src/games/pokemon/catalog/formatVocabulary.test.ts`, `web/src/games/pokemon/decks/deckGrouping.test.ts`) were written against the code before the move and still pass unchanged after it. They live in folders that `vitest.config.ts` already includes.
 
@@ -31,5 +32,5 @@ These need their own authorization. Some overlap open work:
 - Collection and Workspace facets, `galleryPrefs` and `queryToParams` (overlap PR #447);
 - identity-line and Variant consolidation;
 - export and scanner moves, client base paths;
-- shell, routing, lazy pages and preloading (overlap PR #447);
+- a router and page table that both games share: Pokémon's moved whole, since nothing else uses it;
 - Catalog's type chips (`KINDS`) and the Workspace's `Pokémon Tool` facet words.

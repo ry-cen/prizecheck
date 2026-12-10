@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { OWNER_SUBPATHS } from "../games/pokemon/owner/sections";
+import { OWNER_SUBPATHS } from "../owner/sections";
 import { useLeaveGuard, useRoute, type Route } from "./useRoute";
 
 it("keeps Collection queries reactive and restores separate visits to the same detail address", async () => {

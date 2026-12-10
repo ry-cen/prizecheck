@@ -1,8 +1,5 @@
-import { forgetAddQueues } from "./catalog/useStoredAddQueue";
-import {
-  accountToScrub,
-  scrubLoanBodies,
-} from "./games/pokemon/loans/loanIntents";
+import { forgetAddQueues } from "../../catalog/useStoredAddQueue";
+import { accountToScrub, scrubLoanBodies } from "./loans/loanIntents";
 import { pageAddress } from "./shell/keptPages";
 import React, {
   useEffect,
@@ -12,20 +9,11 @@ import React, {
   useState,
 } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  getOwnerCatalogStatus,
-  type OwnerCatalogStatus,
-} from "./games/pokemon/generated";
-import {
-  replacedDeckAt,
-  replacePath,
-} from "./games/pokemon/decks/import/replaceList";
-import {
-  wantListPath,
-  WANT_LIST_SEGMENT,
-} from "./games/pokemon/decks/wantListModel";
-import { ownerSection, ownerSectionPath } from "./games/pokemon/owner/sections";
-import { SettingsPage } from "./games/pokemon/settings/SettingsPage";
+import { getOwnerCatalogStatus, type OwnerCatalogStatus } from "./generated";
+import { replacedDeckAt, replacePath } from "./decks/import/replaceList";
+import { wantListPath, WANT_LIST_SEGMENT } from "./decks/wantListModel";
+import { ownerSection, ownerSectionPath } from "./owner/sections";
+import { SettingsPage } from "./settings/SettingsPage";
 import {
   CatalogPage,
   CollectionImportPage,
@@ -41,9 +29,9 @@ import {
   TradesPage,
   Workspace,
 } from "./shell/lazyPages";
-import { PageFrame } from "./shell/PageFrame";
+import { PageFrame } from "../../shell/PageFrame";
 import { Shell } from "./shell/Shell";
-import { DocumentScrollbar } from "./ui/ScrollArea";
+import { DocumentScrollbar } from "../../ui/ScrollArea";
 import {
   canonicalPath,
   pageAt,
@@ -53,33 +41,33 @@ import {
   type PageId,
 } from "./shell/routes";
 import { useRoute, withoutListOverlays } from "./shell/useRoute";
-import { DeadEnd } from "./public/DeadEnd";
-import { LandingPage } from "./games/pokemon/public/LandingPage";
-import { LoadingScreen } from "./public/LoadingScreen";
-import { PublicLayout } from "./public/PublicLayout";
-import { PublicPageView } from "./games/pokemon/public/PublicPageView";
+import { DeadEnd } from "../../public/DeadEnd";
+import { LandingPage } from "./public/LandingPage";
+import { LoadingScreen } from "../../public/LoadingScreen";
+import { PublicLayout } from "../../public/PublicLayout";
+import { PublicPageView } from "./public/PublicPageView";
 import {
   DEFAULT_PATH,
   LANDING_PATH,
   publicPageAt,
   publicPageLabel,
   SIGN_IN_PATH,
-} from "./public/publicRoutes";
-import { EmailCodeForms, SignInScreen } from "./public/SignIn";
-import { clearFailureFromAddress, failureInAddress } from "./signInMessages";
-import { COLLECTION_IMPORT_PATH } from "./games/pokemon/collectionImport/route";
-import { forgetBorrowDrafts } from "./games/pokemon/loans/BorrowDrafts";
-import { OpenProposalProvider } from "./games/pokemon/trades/openProposal";
-import { loanPath } from "./games/pokemon/loans/loanText";
-import { FriendCollectionPage } from "./games/pokemon/social/FriendCollectionPage";
-import { friendCollectionPath, friendHandleAt } from "./social/friendPaths";
+} from "../../public/publicRoutes";
+import { EmailCodeForms, SignInScreen } from "../../public/SignIn";
 import {
-  friendTradeListHandleAt,
-  tradePath,
-} from "./games/pokemon/trades/tradeListModel";
-import { workspaceHref } from "./games/pokemon/workspace/workspaceLink";
-import "./tokens.css";
-import "./tailwind.css";
+  clearFailureFromAddress,
+  failureInAddress,
+} from "../../signInMessages";
+import { COLLECTION_IMPORT_PATH } from "./collectionImport/route";
+import { forgetBorrowDrafts } from "./loans/BorrowDrafts";
+import { OpenProposalProvider } from "./trades/openProposal";
+import { loanPath } from "./loans/loanText";
+import { FriendCollectionPage } from "./social/FriendCollectionPage";
+import { friendCollectionPath, friendHandleAt } from "../../social/friendPaths";
+import { friendTradeListHandleAt, tradePath } from "./trades/tradeListModel";
+import { workspaceHref } from "./workspace/workspaceLink";
+import "../../tokens.css";
+import "../../tailwind.css";
 
 type Session = {
   signedIn: boolean;

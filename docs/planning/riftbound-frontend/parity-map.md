@@ -4,7 +4,7 @@ Frozen visual reference: Pokémon M7 `ed1231d521dc1210e2ab4ca558e5b2fb9952b1d1`;
 
 | Surface | Pokémon source (base path) and M7 screenshot | Riftbound file (under web/src/games/riftbound/) | Status | Re-check when Pokémon changes |
 | --- | --- | --- | --- | --- |
-| Desktop top nav | shell/Shell.tsx; B/desktop-collection.png | RiftboundApp.tsx | mirrored-locally | Nav order, active marker, header spacing |
+| Desktop top nav | games/pokemon/shell/Shell.tsx; B/desktop-collection.png | RiftboundApp.tsx | mirrored-locally | Nav order, active marker, header spacing |
 | Locations heading, All owned, tree read order | workspace/LocationNav.tsx, workspace/locationTree.ts; B/desktop-collection.png | CollectionView.tsx | shared-primitive | Tree ordering, disclosure and current state; folders disclose; leaves are links (`hrefFor`, #669) that choose on a plain click and open in a new tab otherwise |
 | Organization-level listing | workspace/LocationNav.tsx; B/desktop-collection.png | local/collectionFixtures.ts | omitted (folders disclose only, matching Pokémon) | Revisit only if Pokémon makes organization listing reachable |
 | Page heading and copies/Edition totals | games/pokemon/workspace/Workspace.tsx; B/desktop-collection.png | CollectionView.tsx | mirrored-locally | PageHeader and lowercase pluralized totals share a baseline row; subtle tabular meta and mb-5 spacing |
@@ -14,7 +14,7 @@ Frozen visual reference: Pokémon M7 `ed1231d521dc1210e2ab4ca558e5b2fb9952b1d1`;
 | Desktop inspector | games/pokemon/workspace/Inspector.tsx; B/desktop-detail-collection-detail.png | CollectionView.tsx | mirrored-locally | Sticky header offset and bounded scrolling; semibold title, Variant finish, divider, domain/type and exact per-Location quantities |
 | Phone Locations drawer | games/pokemon/workspace/Workspace.tsx, ui/Dialog.tsx; A/j3-phone-locations-drawer.png | CollectionView.tsx | shared-primitive | Side drawer, touch rows, focus return to opener |
 | Phone details sheet | games/pokemon/workspace/Inspector.tsx, ui/Dialog.tsx; B/phone-detail-collection-detail.png | CollectionView.tsx | shared-primitive | Sheet focus trap, Escape/close, contained art |
-| Phone Collection/tab bar | games/pokemon/workspace/Workspace.tsx, shell/Shell.tsx; B/phone-j1-collection.png | RiftboundApp.tsx, CollectionView.tsx | mirrored-locally | Token-sized grid, tabs and bottom spacing |
+| Phone Collection/tab bar | games/pokemon/workspace/Workspace.tsx, games/pokemon/shell/Shell.tsx; B/phone-j1-collection.png | RiftboundApp.tsx, CollectionView.tsx | mirrored-locally | Token-sized grid, tabs and bottom spacing |
 | Loading, empty Collection, empty Location, no matches and retry | games/pokemon/workspace/Gallery.tsx; B/desktop-collection.png (populated reference only) | CollectionView.tsx | mirrored-locally | Preserve distinct states; no fixtures as failure fallback |
 | Back/Forward and query restoration | games/pokemon/workspace/Workspace.tsx; B/desktop-collection.png | navigation.ts, RiftboundApp.tsx | mirrored-locally | Section query retention, focus and selection clearing |
 | Sort control | workspace/GalleryControls.tsx; B/desktop-collection.png | CollectionView.tsx, navigation.ts, connected/collection.ts, local/collectionFixtures.ts | shared-primitive (#739) | The API orders the listing (`sort` on every page request); the fixture store orders the same way, Location ties kept in store order. Kept in the address (`collectionSort`), so Back, Forward and reload restore it; Pokémon stores sort with its filters, which are Pokémon-shaped. A new order starts at page 1 and clears the selection |
@@ -27,7 +27,7 @@ Frozen visual reference: Pokémon M7 `ed1231d521dc1210e2ab4ca558e5b2fb9952b1d1`;
 | Create, rename, move and settings for Locations | games/pokemon/workspace/ManageLocations.tsx; A/j3-phone-locations-drawer.png | CollectionView.tsx | deferred (after WP2) | Optional LocationNav management props stay absent |
 | Loans, social, decks, scanner and import | games/pokemon/workspace/Workspace.tsx; B/desktop-collection.png | CollectionView.tsx | omitted (outside WP1) | Do not inherit game-specific behavior through shared imports |
 | M7 stale action reopening detail above retry | games/pokemon/workspace/Workspace.tsx; B/desktop-detail-collection-detail.png | CollectionView.tsx | omitted (defect not copied) | No retained action callback; retry clears selection, selection is view-keyed |
-| M7 focus hidden behind fixed phone tabs | shell/Shell.tsx; B/phone-detail-collection-detail.png | RiftboundApp.tsx | mirrored-locally (defect corrected) | Document scroll-padding-bottom covers both Catalog and Collection; test actual focus bounds |
+| M7 focus hidden behind fixed phone tabs | games/pokemon/shell/Shell.tsx; B/phone-detail-collection-detail.png | RiftboundApp.tsx | mirrored-locally (defect corrected) | Document scroll-padding-bottom covers both Catalog and Collection; test actual focus bounds |
 
 ## Propagating a Pokémon UI change
 

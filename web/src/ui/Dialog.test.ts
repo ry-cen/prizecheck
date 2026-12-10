@@ -4,7 +4,11 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Dialog } from "./Dialog";
 import { installLayerRouter, type LayerRouter } from "./historyLayers";
-import { useLeaveGuard, useRoute, type Route } from "../shell/useRoute";
+import {
+  useLeaveGuard,
+  useRoute,
+  type Route,
+} from "../games/pokemon/shell/useRoute";
 
 vi.mock("./ScrollArea", () => ({
   ScrollArea: ({ children }: { children: React.ReactNode }) =>

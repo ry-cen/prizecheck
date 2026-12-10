@@ -85,7 +85,7 @@ class GuardrailTest(unittest.TestCase):
     def test_colour_scope_covers_the_web_sources(self):
         names = {path.relative_to(guardrails.ROOT).as_posix() for path in guardrails.colour_scope_files()}
         self.assertIn('web/index.html', names)
-        self.assertIn('web/src/main.tsx', names)
+        self.assertIn('web/src/games/pokemon/main.tsx', names)
         self.assertIn('web/src/tokens.css', names)
 
 class ScrollClassGuardrailTest(unittest.TestCase):

@@ -76,7 +76,7 @@ Timing tests use real time only where they say why. A timing budget warns and ne
 
 ## Bundle boundary
 
-`scripts/check_bundle_boundary.py` guards the split that `web/src/shell/lazyPages.ts` makes, so a phone that opens a Published Deck link downloads only the shell, the sign-in screens and that one page. It fails when:
+`scripts/check_bundle_boundary.py` guards the split that `web/src/games/pokemon/shell/lazyPages.ts` makes, so a phone that opens a Published Deck link downloads only the shell, the sign-in screens and that one page. It fails when:
 
 - a lazy page from `lazyPages.ts` is in the entry's static graph;
 - a private page, or an `EXTRA_PRIVATE_MODULES` entry, is in a public page's static graph (the entry's plus the page's own); public means the `lazyPages` exports that `web/src/games/pokemon/public/PublicPageView.tsx` imports, and every other lazy page is private;

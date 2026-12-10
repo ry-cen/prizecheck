@@ -17,7 +17,7 @@ import {
 } from "../../../social_generated";
 import { getDecks } from "../decks_generated";
 import { ToastProvider } from "../../../ui/Toast";
-import { useRoute } from "../../../shell/useRoute";
+import { useRoute } from "../shell/useRoute";
 import { indexLocations } from "../../../workspace/locationTree";
 vi.mock("../../../social_generated", async (original) => ({
   ...(await original<typeof import("../../../social_generated")>()),
