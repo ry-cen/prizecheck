@@ -749,8 +749,9 @@ class JoinedPathTest(unittest.TestCase):
                                       'G = api / "src" / "scanner"\n')},
             self.WAVE, 't.py', [*((n, 'web/src/scanner') for n in range(1, 7)), (7, 'src/scanner')])
         self.assert_listed_and_left(
-            {**self.SCANNER, 'web/t.ts': 'const a = join(...parts, "web", "src", "scanner");\n'},
-            self.WAVE, 'web/t.ts', [(1, 'web/src/scanner')])
+            {**self.SCANNER, 'web/t.ts': ('const a = join(...parts, "web", "src", "scanner");\n'
+                                          'const b = join(...parts, "..", "web", "src", "scanner");\n')},
+            self.WAVE, 'web/t.ts', [(1, 'web/src/scanner'), (2, 'web/src/scanner')])
         self.assert_listed_and_left(
             {**self.SCANNER, 'api/t.py': 'A = root / "src" / "scanner"\n'},
             self.WAVE, 'api/t.py', [(1, 'src/scanner')])

@@ -86,3 +86,33 @@ test("a provider link at /friends/<Handle> carries that page as next", async ({
     page.getByRole("link", { name: "Continue with Google" })
   ).toHaveAttribute("href", "/auth/sign-in/google?next=%2Ffriends%2Fmisty");
 });
+
+// At a Friend's Trade List the two ways differ today: an email code returns to the list, and a provider link carries
+// no next, so a provider sign-in lands on the default page.
+test("a Friend's Trade List is where an email-code sign-in returns, but no provider link's next", async ({
+  page,
+}) => {
+  await mockEmailSignIn(page);
+  await page.route("**/auth/methods", (route) =>
+    route.fulfill({
+      json: {
+        providers: [{ id: "google", name: "Google" }],
+        emailSignIn: true,
+      },
+      headers: { "cache-control": "no-store" },
+    })
+  );
+  // The page says its reads failed; an empty answer would not be a Trade List.
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ status: 503, json: {} })
+  );
+  await page.goto(`${ORIGIN}/friends/misty/trade-list`);
+  await expect(
+    page.getByRole("link", { name: "Continue with Google" })
+  ).toHaveAttribute("href", "/auth/sign-in/google");
+  await signInByCode(page);
+  await expect(
+    page.getByRole("heading", { name: "Friend's Trade List" })
+  ).toBeVisible();
+  await expect(page).toHaveURL(`${ORIGIN}/friends/misty/trade-list`);
+});

@@ -218,7 +218,7 @@ class DomainDifferencesInTheCommittedClients(unittest.TestCase):
 
     def test_domain_errors_stay_separate_except_the_shared_holding_error(self):
         for name in ('collection', 'reconciliation', 'metadata'):
-            self.assertRegex(generated(name), r"from '(?:\./|(?:\.\./)+)holdings_generated'")
+            self.assertIn("from '../../holdings_generated'", generated(name))
             if name != 'collection':
                 self.assertNotIn('export class', generated(name))
         # #473 keeps HoldingError for every Collection read; only the borrowed batch Move has its own write error.
@@ -243,15 +243,19 @@ class SharedShapesAndPokemonRequests(unittest.TestCase):
     def exports(self, text):
         return set(re.findall(r'^export (?:async )?(?:type|class|const|function) (\w+)', text, re.M))
 
-    def test_the_shared_file_calls_no_api_and_the_pair_exports_nothing_twice(self):
+    def test_only_the_account_clients_make_requests_outside_the_games(self):
+        account = {'profile_generated.ts', 'social_generated.ts'}  # their routes are no game's
+        for path in (ROOT / 'web/src').glob('*_generated.ts'):
+            if path.name not in account:
+                self.assertNotRegex(path.read_text(), r'(?m)/api/|fetch\(|^import ', path.name)
+
+    def test_the_pair_exports_nothing_twice(self):
         for name, error in self.PAIRS.items():
             with self.subTest(name):
                 self.assertEqual(load(f'generate_{name}_client').TARGET, f'web/src/{name}_generated.ts')
                 self.assertEqual(load(f'generate_pokemon_{name}_client').TARGET,
                                  f'web/src/games/pokemon/{name}_generated.ts')
                 shared, pokemon = generated(name), generated(f'pokemon_{name}')
-                for request in ('/api/', 'fetch(', 'import '):
-                    self.assertNotIn(request, shared)
                 self.assertIn('/api/', pokemon)
                 self.assertIn(error, self.exports(shared))
                 self.assertTrue(self.exports(pokemon))

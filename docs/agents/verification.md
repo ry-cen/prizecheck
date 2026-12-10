@@ -112,8 +112,8 @@ The copies in `api/tests/test_social_contract.py` stay unchanged until a later r
 
 `scripts/check_web_boundaries.py` guards the same split in `web/src` ([frontend composition](../planning/shared-core/frontend-composition.md)). `npm run guardrails` runs it, after the Python check. `scripts/web_imports.mjs` reads each `.ts` and `.tsx` file with the installed TypeScript parser and lists its module references: `import`, `export … from`, `import x = require()`, `import()`, `typeof import()`, `require()`, `new URL("…", import.meta.url)` and `vi.mock("…")` with the other Vitest calls that name a module. Code inside a template's `${…}` counts; text in strings, comments and regular expressions does not. It fails when:
 
-- a shared file (anything outside `web/src/games/<game>/`) imports a game, unless the edge is a listed composition point in `scripts/web_boundary_allowlist.txt`; a `*.test.ts(x)` file outside the games may import one;
-- a game imports another game;
+- a shared file (anything outside `web/src/games/<game>/`) imports a game, unless the edge is a listed composition point in `scripts/web_boundary_allowlist.txt`. A `*.test.ts(x)` file outside the games is exempt and may import any game, since it checks the composition;
+- a game imports another game. A test inside a game is held to this too;
 - a reference's module is not a string literal (`import(name)`, `import.meta.glob(…)`), or a non-relative specifier is neither a `node:` builtin nor a package `package.json` declares. The repository has no path aliases, so either could reach a game unseen;
 - a file sits directly under `web/src/games`;
 - an allow-list line matches no import.
@@ -138,11 +138,12 @@ Run browser specs one worktree at a time. In the same measurement `--suite brows
 
 ## Moving modules
 
-`scripts/move_modules.py` runs the module moves of #801. It moves web files and folders under `web/src`, and API modules and packages under `api/app`. It rewrites every import, `vi.mock` path, patch string, owners line, allow-list line, architecture rule and doc path that names them, and paths joined from quoted segments such as `ROOT / "web" / "src" / "scanner"`. It lists a joined path instead when another path piece comes before it (`ROOT / kind / "src" / "scanner"`), when it hangs off a root the script doesn't know (`mobile / "web" / "src" / "scanner"`, `join(...parts, "web", "src", "scanner")`), or when it cannot rewrite the spelling, such as a segment with an f-string field, a glob, `%s` or a space. It neither rewrites nor lists these, so search for them by hand:
+`scripts/move_modules.py` runs the module moves of #801. It moves web files and folders under `web/src`, and API modules and packages under `api/app`. It rewrites every import, `vi.mock` path, patch string, owners line, allow-list line, architecture rule and doc path that names them, and paths joined from quoted segments such as `ROOT / "web" / "src" / "scanner"`. It takes any `Path(__file__).resolve().parents[n]` for the repository root, whatever `n` is. It lists a joined path instead when another path piece comes before it (`ROOT / kind / "src" / "scanner"`), when it hangs off a root the script doesn't know (`mobile / "web" / "src" / "scanner"`, `join(...parts, "web", "src", "scanner")`), or when it cannot rewrite the spelling, such as a segment with an f-string field, a glob, `%s` or a space. It neither rewrites nor lists these, so search for them by hand:
 
 - a path with an unquoted piece inside it (`"web" / SRC / "scanner"`), or put together with `+` or a call such as `.concat("/scanner")`
 - a path joined from a list or tuple (`["web", "src", "scanner"].join("/")`, `Path(*["web", "src", "scanner"])`)
-- a path whose moved name is itself an f-string field
+- a path whose moved name is itself an f-string field, or whose start is filled in (`"{}/scanner".format(src)`, `f"{SRC}/scanner"`)
+- a path passed to `glob` or `rglob` by keyword (`(WEB / "src").glob(pattern="scanner/*")`)
 - a path with a `.` or `..` after its start (`"src" / "./scanner"`), a segment in brackets of its own (`/ ("scanner")`) or in triple quotes, or a backslash in a segment
 
 It never edits `migrations/`, because the release gate refuses a changed migration. Write a wave as a `*.moves` manifest with one `<source> -> <destination>` line per move, and a `keep: <path> <reason>` line for a file that records old paths and must not change, then check it and run it:
