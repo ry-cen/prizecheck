@@ -8,7 +8,7 @@ import {
 } from "../../../catalog/recoveryNotice";
 import { useStoredAddQueue } from "../../../catalog/useStoredAddQueue";
 import { QuickAdd } from "../../../catalog/QuickAdd";
-import { pokemonAddQueue } from "./pokemonAddQueue";
+import { editionWords, pokemonAddQueue } from "./pokemonAddQueue";
 import { useFirstReadSettled } from "../../../shell/keptRead";
 import {
   useCallback,
@@ -35,13 +35,9 @@ import { variantLabel } from "../../../ui/variantLabel";
 import { TILE_PRICE } from "../workspace/Gallery";
 import { useDebouncedValue } from "../../../workspace/useDebouncedValue";
 import { AddBar } from "../../../catalog/AddBar";
-import {
-  bump,
-  editionWords,
-  hasRoom,
-  queueItems,
-} from "../../../catalog/addQueue";
-import { addCards, type AddCommand } from "../../../catalog/cardActions";
+import { bump, hasRoom, queueItems } from "../../../catalog/addQueue";
+import type { AddCommand } from "../../../catalog/cardActions";
+import { addCards } from "./pokemonAdd";
 import { CatalogCardPopup, type CardRequest } from "./CatalogCardPopup";
 import { CatalogFilters } from "./CatalogFilters";
 import {
@@ -57,12 +53,11 @@ import {
   CATALOG_UNAVAILABLE,
   CLEAR_SEARCH,
   earlierBatchFinished,
-  FORMAT_NAMES,
   MAX_ADD,
   NO_MATCH,
   QUEUE_FULL,
-  searchHint,
 } from "../../../catalog/catalogText";
+import { FORMAT_NAMES, searchHint } from "./browseText";
 import {
   useAddToast,
   type AddedCards,

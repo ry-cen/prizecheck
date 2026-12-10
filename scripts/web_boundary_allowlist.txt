@@ -5,13 +5,6 @@
 # A file listed in scripts/web_module_owners.txt counts as Pokémon's, so a mixed module's import of one is a line here
 # until the split the plan names removes it (docs/planning/shared-core/pokemon-folder-split.md, waves S1 to S5).
 
-# The Pokémon Formats and legality words, re-exported for callers that import them from the old mixed paths.
-web/src/catalog/catalogText.ts -> web/src/games/pokemon/formats.ts
-
-# The Catalog's add queue and words, typed on Pokémon's Browse Editions and kinds; split in S2.
-web/src/catalog/addQueue.ts -> web/src/games/pokemon/catalog_browse_generated.ts
-web/src/catalog/catalogText.ts -> web/src/games/pokemon/catalog_browse_generated.ts
-
 # Pokémon's app frame (Shell.tsx, whose Wordmark the public pages use) and page table (routes.ts, whose path helpers
 # shared pages use); split in S5.
 web/src/shell/Shell.tsx -> web/src/games/pokemon/inbox/Inbox.tsx

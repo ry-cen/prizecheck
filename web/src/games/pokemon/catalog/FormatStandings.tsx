@@ -1,10 +1,7 @@
 import type { EditionStandings } from "../catalog_browse_generated";
 import { Pill } from "../../../ui/Pill";
-import {
-  FORMATS,
-  STANDING_TONES,
-  STANDING_WORDS,
-} from "../../../catalog/catalogText";
+import { STANDING_TONES, STANDING_WORDS } from "../formats";
+import { FORMATS } from "./browseText";
 
 /** Card facts can leave several Formats unknown. Explain that once, without internal reasons. */
 export function FormatStandings({

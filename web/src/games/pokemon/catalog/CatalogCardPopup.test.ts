@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import { ADD_GUARD_MS, CatalogCardPopup } from "./CatalogCardPopup";
 import { useAddToast, type InlineUndo } from "../../../catalog/useAddToast";
-import { addToCollection, type AddOutcome } from "../../../catalog/cardActions";
+import { addToCollection, type PokemonAddOutcome } from "./pokemonAdd";
 import { applyUndo, listUndo } from "../../../inventoryUndo";
 import { useToast, ToastProvider } from "../../../ui/Toast";
 
@@ -14,7 +14,7 @@ vi.mock("../../../ui/CardPopup", () => ({
     h("div", { role: "dialog", hidden: !open }, children),
   CardArt: () => null,
 }));
-vi.mock("../../../catalog/cardActions", () => ({ addToCollection: vi.fn() }));
+vi.mock("./pokemonAdd", () => ({ addToCollection: vi.fn() }));
 vi.mock("../../../inventoryUndo", () => ({
   applyUndo: vi.fn(),
   listUndo: vi.fn(),
@@ -117,7 +117,7 @@ test("the Add row visibly labels its Location and retains the Add to Collection 
   }
 });
 
-const result: AddOutcome = {
+const result: PokemonAddOutcome = {
   ok: true,
   locationId: "u",
   path: "Unsorted",
@@ -251,7 +251,7 @@ test.each(["card", "edition", "close/reopen"])(
 
 test("closing during Add leaves its eventual Undo with the toast and reopening cannot claim it", async () => {
   await journey(async ({ host, button, render }) => {
-    let finish!: (value: AddOutcome) => void;
+    let finish!: (value: PokemonAddOutcome) => void;
     vi.mocked(addToCollection).mockReturnValueOnce(
       new Promise((resolve) => {
         finish = resolve;
@@ -513,7 +513,7 @@ test.each([false, true])(
   "failed Add is reported once (closed mid-Add: %s)",
   async (closed) => {
     await journey(async ({ host, button, render }) => {
-      let finish!: (value: AddOutcome) => void;
+      let finish!: (value: PokemonAddOutcome) => void;
       vi.mocked(addToCollection).mockReturnValueOnce(
         new Promise((resolve) => {
           finish = resolve;
@@ -580,7 +580,7 @@ test.each(["edition", "card", "reopen"])(
   "a delayed Add failure is announced in the current modal after %s",
   async (transition) => {
     await journey(async ({ host, button, render }) => {
-      let finish!: (value: AddOutcome) => void;
+      let finish!: (value: PokemonAddOutcome) => void;
       vi.mocked(addToCollection).mockReturnValueOnce(
         new Promise((resolve) => {
           finish = resolve;
@@ -733,7 +733,7 @@ test.each(
         await render(null);
         await render("p");
       }
-      let finishAdd!: (value: AddOutcome) => void;
+      let finishAdd!: (value: PokemonAddOutcome) => void;
       let finishLookup!: (value: Awaited<ReturnType<typeof listUndo>>) => void;
       vi.mocked(addToCollection).mockReturnValueOnce(
         new Promise((resolve) => {

@@ -17,7 +17,7 @@ import {
   FORMAT_NAMES,
   FORMATS,
   KINDS,
-} from "../../../catalog/catalogText";
+} from "../catalog/browseText";
 import { useCatalogBrowse } from "../catalog/useCatalogBrowse";
 import { EditionPrice } from "../EditionPrice";
 import { Button } from "../../../ui/Button";

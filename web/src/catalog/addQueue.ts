@@ -1,5 +1,3 @@
-import type { BrowseEdition } from "../games/pokemon/catalog_browse_generated";
-import { variantLabel } from "../ui/variantLabel";
 import type { AddItem } from "./cardActions";
 import { MAX_ADD, MAX_BATCH_EDITIONS } from "./catalogText";
 
@@ -77,9 +75,4 @@ export function queueItems(queue: AddQueue<unknown>): AddItem[] {
 /** True when a new Edition can still be queued. */
 export function hasRoom(queue: AddQueue<unknown>): boolean {
   return queue.size < MAX_BATCH_EDITIONS;
-}
-
-/** A Card Edition in a few words: "Bulbasaur MEG 001 Reverse Holo". */
-export function editionWords(edition: BrowseEdition): string {
-  return `${edition.name} ${edition.set_code} ${edition.collector_number} ${variantLabel(edition.descriptor)}`;
 }

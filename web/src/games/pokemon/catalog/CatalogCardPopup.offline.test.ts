@@ -4,7 +4,7 @@ import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CatalogCardPopup } from "./CatalogCardPopup";
-import { addToCollection, type AddOutcome } from "../../../catalog/cardActions";
+import { addToCollection, type PokemonAddOutcome } from "./pokemonAdd";
 import { ToastProvider } from "../../../ui/Toast";
 
 vi.mock("../../../ui/CardPopup", () => ({
@@ -12,7 +12,7 @@ vi.mock("../../../ui/CardPopup", () => ({
     h("div", { role: "dialog", hidden: !open }, children),
   CardArt: () => null,
 }));
-vi.mock("../../../catalog/cardActions", () => ({ addToCollection: vi.fn() }));
+vi.mock("./pokemonAdd", () => ({ addToCollection: vi.fn() }));
 vi.mock("../../../inventoryUndo", () => ({
   applyUndo: vi.fn(),
   listUndo: vi.fn(),
@@ -55,13 +55,13 @@ vi.mock("../trades/AskToTrade", () => ({
 
 // The Add row's failure line: "You're offline" only when the browser says so, and Retry whenever the same add
 // can safely be sent again.
-const unknown: AddOutcome = {
+const unknown: PokemonAddOutcome = {
   ok: false,
   code: "",
   editionId: null,
   retry: true,
 };
-const refused: AddOutcome = {
+const refused: PokemonAddOutcome = {
   ok: false,
   code: "EDITION_UNAVAILABLE",
   editionId: "e",
@@ -124,7 +124,7 @@ test("Retry sends the add again and takes focus to Add while it runs", async () 
   online.mockReturnValue(false);
   vi.mocked(addToCollection).mockResolvedValueOnce(unknown);
   await act(async () => button("Add 1")!.click());
-  let finish!: (value: AddOutcome) => void;
+  let finish!: (value: PokemonAddOutcome) => void;
   vi.mocked(addToCollection).mockReturnValueOnce(
     new Promise((resolve) => {
       finish = resolve;

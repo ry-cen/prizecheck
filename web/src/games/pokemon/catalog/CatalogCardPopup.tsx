@@ -39,7 +39,8 @@ import { Stepper } from "../../../ui/Stepper";
 import { variantLabel } from "../../../ui/variantLabel";
 import { TILE_PRICE } from "../workspace/Gallery";
 import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../workspace/legacyContent";
-import { addToCollection, type AddCommand } from "../../../catalog/cardActions";
+import type { AddCommand } from "../../../catalog/cardActions";
+import { addToCollection } from "./pokemonAdd";
 import {
   addedText,
   addFailed,

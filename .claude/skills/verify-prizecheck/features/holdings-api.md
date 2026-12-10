@@ -11,7 +11,7 @@ The API behind adding copies to a collector's Collection: an Add is idempotent o
 
 ## How to get to it (user POV)
 
-- Every `Add cards` action in Collection or Catalog adds through `POST /api/holdings/batch` (`web/src/catalog/cardActions.ts`), covered by `test_batch_add.py` (see [Collection: add cards](./collection-add-cards.md)). `POST /api/holdings` and `GET /api/holdings/{location_id}` have no caller in the web app; specs use them to set up data, and `test_holdings.py` proves their server side.
+- Every `Add cards` action in Collection or Catalog adds through `POST /api/holdings/batch` (`web/src/games/pokemon/catalog/pokemonAdd.ts`), covered by `test_batch_add.py` (see [Collection: add cards](./collection-add-cards.md)). `POST /api/holdings` and `GET /api/holdings/{location_id}` have no caller in the web app; specs use them to set up data, and `test_holdings.py` proves their server side.
 
 ## Driving it with npm run verify
 

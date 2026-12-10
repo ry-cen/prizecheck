@@ -11,7 +11,7 @@ import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { totalCopies, type AddQueue } from "./addQueue";
 import { addAllLabel, cards, QUEUE_HINT } from "./catalogText";
-import type { Place } from "./usePlaces";
+import type { Place } from "../workspace/useStorageLeaves";
 
 // The bar lists this many of the most recently queued cards, then says how many more there are.
 const SHOWN = 6;
