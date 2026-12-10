@@ -139,7 +139,14 @@ Run browser specs one worktree at a time. In the same measurement `--suite brows
 
 ## Moving modules
 
-`scripts/move_modules.py` runs the module moves of #801. It moves web files and folders under `web/src`, and API modules and packages under `api/app`. It rewrites every import, `vi.mock` path, patch string, owners line, allow-list line, architecture rule and doc path that names them, and paths joined from quoted segments such as `ROOT / "web" / "src" / "scanner"`. It lists a joined path instead when another path piece comes before it (`ROOT / kind / "src" / "scanner"`), or when it cannot rewrite the spelling, such as an f-string segment. It misses a path with an unquoted piece inside it (`"web" / SRC / "scanner"`) or put together with `+`. It never edits `migrations/`, because the release gate refuses a changed migration. Write a wave as a `*.moves` manifest with one `<source> -> <destination>` line per move, and a `keep: <path> <reason>` line for a file that records old paths and must not change, then check it and run it:
+`scripts/move_modules.py` runs the module moves of #801. It moves web files and folders under `web/src`, and API modules and packages under `api/app`. It rewrites every import, `vi.mock` path, patch string, owners line, allow-list line, architecture rule and doc path that names them, and paths joined from quoted segments such as `ROOT / "web" / "src" / "scanner"`. It lists a joined path instead when another path piece comes before it (`ROOT / kind / "src" / "scanner"`), when it hangs off a root the script doesn't know (`mobile / "web" / "src" / "scanner"`, `join(...parts, "web", "src", "scanner")`), or when it cannot rewrite the spelling, such as a segment with an f-string field, a glob, `%s` or a space. It neither rewrites nor lists these, so search for them by hand:
+
+- a path with an unquoted piece inside it (`"web" / SRC / "scanner"`), or put together with `+` or a call such as `.concat("/scanner")`
+- a path joined from a list or tuple (`["web", "src", "scanner"].join("/")`, `Path(*["web", "src", "scanner"])`)
+- a path whose moved name is itself an f-string field
+- a path with a `.` or `..` after its start (`"src" / "./scanner"`), a segment in brackets of its own (`/ ("scanner")`) or in triple quotes, or a backslash in a segment
+
+It never edits `migrations/`, because the release gate refuses a changed migration. Write a wave as a `*.moves` manifest with one `<source> -> <destination>` line per move, and a `keep: <path> <reason>` line for a file that records old paths and must not change, then check it and run it:
 
 ```sh
 .venv/bin/python scripts/move_modules.py --check <wave>.moves

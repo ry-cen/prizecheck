@@ -698,6 +698,22 @@ class JoinedPathTest(unittest.TestCase):
                                                 'const b = join(root, "src", // the code\n  "scanner");\n')},
             self.WAVE, 'web/tests/t.ts', [(1, 'src/scanner'), (2, 'src/scanner')])
 
+    def test_a_segment_with_a_glob_placeholder_space_or_two_letter_prefix_is_listed(self):
+        self.assert_listed_and_left(
+            {**self.SCANNER, 't.py': ('A = ROOT / "web" / "src" / "scanner/*.ts"\n'
+                                      'B = ROOT / "web/src" / "scanner/%s.ts" % name\n'
+                                      'C = ROOT / "web" / "src" / f"scanner/{n} copy.ts"\n'
+                                      'D = ROOT / "web" / "src" / fr"scanner/{n}"\n'
+                                      'E = Path(ROOT, "web", "src",) / "scanner"\n'
+                                      'F = (ROOT / "web" / "src").glob("scanner/*.ts")\n'
+                                      'G = ROOT / kind / fr"web" / "src" / "scanner"\n'
+                                      'H = os.path.join(b"web", b"src", rb"scanner")\n')},
+            self.WAVE, 't.py', [(n, 'web/src/scanner') for n in range(1, 9)])
+        self.assert_listed_and_left(
+            {**self.SCANNER, 'web/tests/t.ts': ('const a = join(root, "src", "scanner/**/*.ts");\n'
+                                                'const b = join(root, "src", `scanner/${f({})}.ts`);\n')},
+            self.WAVE, 'web/tests/t.ts', [(1, 'src/scanner'), (2, 'src/scanner')])
+
     def test_quoted_segments_that_no_join_holds_are_not_listed(self):
         tree, out = self.run_wave(
             {**self.SCANNER, 't.py': ('A = ("src", "scanner")\nB = f(Path("web/src"), "scanner")\n'
@@ -722,9 +738,26 @@ class JoinedPathTest(unittest.TestCase):
             {**self.SCANNER, 'auth/t.ts': 'const a = join(authRoot, "src", "scanner");\n'},
             self.WAVE, 'auth/t.ts', [(1, 'src/scanner')])
 
+    def test_a_join_whose_root_is_not_surely_the_repository_is_listed(self):
+        self.assert_listed_and_left(
+            {**self.SCANNER, 't.py': ('A = ROOT.joinpath(kind) / "web" / "src" / "scanner"\n'
+                                      'B = ROOT.joinpath(kind).joinpath("web", "src", "scanner")\n'
+                                      'C = join(*parts, "web", "src", "scanner")\n'
+                                      'D = join(ROOT + kind, "web", "src", "scanner")\n'
+                                      'E = join(*parts, "..", "web", "src", "scanner")\n'
+                                      'F = mobile / "web" / "src" / "scanner"\n'
+                                      'G = api / "src" / "scanner"\n')},
+            self.WAVE, 't.py', [*((n, 'web/src/scanner') for n in range(1, 7)), (7, 'src/scanner')])
+        self.assert_listed_and_left(
+            {**self.SCANNER, 'web/t.ts': 'const a = join(...parts, "web", "src", "scanner");\n'},
+            self.WAVE, 'web/t.ts', [(1, 'web/src/scanner')])
+        self.assert_listed_and_left(
+            {**self.SCANNER, 'api/t.py': 'A = root / "src" / "scanner"\n'},
+            self.WAVE, 'api/t.py', [(1, 'src/scanner')])
+
     def test_a_join_from_a_known_root_follows(self):
         text = ('A = Path(__file__).resolve().parents[1] / "web" / "src" / "scanner"\n'
-                'B = join(dirname(here), "web", "src", "scanner")\n'
+                'B = join(repo_root(), "web", "src", "scanner")\n'
                 'C = join(here, "..", "web", "src", "scanner")\n'
                 'D = web_root / "src" / "scanner"\n'
                 'E = REPO.joinpath("web", "src", "scanner")\n')
@@ -793,6 +826,17 @@ class LeftAloneTest(unittest.TestCase):
         code, out, err = tree.run('--check', manifest)
         self.assertEqual((code, err, out.splitlines()[-1]), (0, '', 'Nothing to do.'))
         self.assertIn('  docs/record.json:1: web/src/decks (kept: an old commit)\n', out)
+
+    def test_a_finished_wave_refuses_a_keep_line_whose_file_is_gone(self):
+        tree = Fixture(self.FILES)
+        self.addCleanup(tree.directory.cleanup)
+        manifest = tree.manifest(self.MOVE + self.KEEP)
+        self.assertEqual(tree.run(manifest)[::2], (0, ''))
+        git(tree.root, 'mv', 'api/tests/legacy.json', 'api/tests/old.json')
+        before = tree.snapshot()
+        code, _, err = tree.run(manifest)
+        self.assertEqual((code, tree.snapshot()), (2, before))
+        self.assertIn('line 2: api/tests/legacy.json is not a file git tracks', err)
 
     def test_two_keep_lines_for_one_file(self):
         self.assertIn('line 3: line 2 already keeps api/tests/legacy.json', self.fails(self.MOVE + self.KEEP * 2))
