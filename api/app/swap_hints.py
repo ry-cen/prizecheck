@@ -56,7 +56,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from .core.trading.card_accepts import accepts
-from .copy_allocation import Allocation, LineCount, allocate
+from .core.decks.copy_allocation import Allocation, LineCount, allocate
 from .core.inventory.settings import WantListCounting
 
 # The effective groups of the given Editions' Printings.

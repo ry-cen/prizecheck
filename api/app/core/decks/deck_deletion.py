@@ -19,10 +19,10 @@ import psycopg
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from .core.inventory.location_tree import cleaned_name, error, owner_and_rows, replay
+from ..inventory.location_tree import cleaned_name, error, owner_and_rows, replay
 from app.core.game_runtime import GameRuntime, game_runtime, verified_user
-from .core.inventory.inventory_core import MAX_QUANTITY
-from .core.social import counts
+from ..inventory.inventory_core import MAX_QUANTITY
+from ..social import counts
 
 router = APIRouter(prefix='/api/decks', tags=['decks'])
 

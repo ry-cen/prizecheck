@@ -27,7 +27,7 @@ from typing import Literal
 from uuid import UUID
 
 from app.core.decks.printing import choose_edition
-from app.copy_allocation import Available
+from app.core.decks.copy_allocation import Available
 from app.core.prices.quote_contract import parse_amount
 
 Source = Literal['in_deck', 'elsewhere', 'new']

@@ -38,7 +38,7 @@ from . import import_aliases
 from ..prices import prices
 from ..catalog import set_codes
 from app.games.pokemon.imports import import_publication
-from app.copy_allocation import Availability
+from app.core.decks.copy_allocation import Availability
 from app.core.prices.cost import summarize
 from app.core.decks.decklist_text import MAX_CARD_LINES, CardLine, TooLong, TooManyLines, read
 from .decklist_grammar import POKEMON_DECKLIST

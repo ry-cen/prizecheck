@@ -19,7 +19,7 @@ import pytest
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.testclient import TestClient
 
-import app.deck_deletion as deck_deletion
+import app.core.decks.deck_deletion as deck_deletion
 import app.core.inventory.location_tree as location_tree
 from app import identity
 from app.core import app_builder, game_runtime as core_runtime
@@ -37,7 +37,7 @@ from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401
 
 API = Path(__file__).resolve().parents[1]
 CORE_HANDLER_MODULES = {'app.core.inventory.holdings', 'app.core.inventory.moves', 'app.core.inventory.locations',
-                        'app.core.inventory.location_tree', 'app.deck_deletion'}
+                        'app.core.inventory.location_tree', 'app.core.decks.deck_deletion'}
 VERIFIERS = {identity.verified_user, core_runtime.verified_user, rb_identity.verified_user}
 CONTEXT = ['user', None, 'name', 3, 4]
 
@@ -123,7 +123,7 @@ def test_a_repeated_verifier_declaration_is_caught_even_when_it_would_run_twice(
 def test_core_seam_modules_name_no_entry_globals():
     seam = [API / 'app/core/inventory' / name for name in ('collection.py', 'collection_routes.py', 'capabilities.py', 'holdings.py',
                                                            'moves.py', 'locations.py', 'cursors.py')]
-    seam += [API / 'app/core/inventory/location_tree.py', API / 'app/deck_deletion.py', API / 'app/deck_pick_list.py',
+    seam += [API / 'app/core/inventory/location_tree.py', API / 'app/core/decks/deck_deletion.py', API / 'app/core/decks/deck_pick_list.py',
              API / 'app/core/decks/index.py', API / 'app/core/decks/store.py', API / 'app/core/decks/routes.py',
              API / 'app/core/decks/want_list.py', API / 'app/core/decks/decklist_import.py',
              API / 'app/core/decks/decklist_rules.py']

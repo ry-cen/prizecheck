@@ -545,10 +545,10 @@ class GuardHelpersTest(unittest.TestCase):
         self.assertEqual(found('from ..want_list import capture_want_list\nfrom . import counts\nfrom .x import y\nimport json'),
                          {('app.want_list', 'capture_want_list'), ('app.social', 'counts'), ('app.social.x', 'y')})
         self.assertEqual(found('from app.want_list import capture_want_list\nimport app.core.inventory.location_tree as lt\n'
-                               'from app.core.social.friend_copies import READ\nfrom app import copy_allocation\n'
+                               'from app.core.social.friend_copies import READ\nfrom app.core.decks import copy_allocation\n'
                                'def f():\n    from ..hidden_locations import x'),
                          {('app.want_list', 'capture_want_list'), ('app.core.inventory.location_tree', '*'),
-                          ('app.core.social.friend_copies', 'READ'), ('app', 'copy_allocation'), ('app.hidden_locations', 'x')})
+                          ('app.core.social.friend_copies', 'READ'), ('app.core.decks', 'copy_allocation'), ('app.hidden_locations', 'x')})
 
     def test_a_package_init_resolves_relative_imports_from_its_own_directory(self):
         self.assertEqual(boundaries.app_imports('app.social', 'from . import a\nfrom .. import b', True, 'app'),

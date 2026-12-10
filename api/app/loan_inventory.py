@@ -75,10 +75,10 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .copy_allocation import allocate
+from .core.decks.copy_allocation import allocate
 from .core.inventory.account_settings import read_settings
 from app.core.decks.needs import allocation_needs
-from .deck_deletion import unsorted_leaf
+from .core.decks.deck_deletion import unsorted_leaf
 from .core.inventory.copy_picks import suggest_picks
 from .loan_picks import pick_shortfalls
 from app.core.inventory.location_paths import location_paths

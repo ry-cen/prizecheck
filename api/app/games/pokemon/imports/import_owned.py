@@ -23,7 +23,7 @@ Neither read touches prices; the review reads stored quotes afterwards with no c
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.copy_allocation import Availability, available_to
+from app.core.decks.copy_allocation import Availability, available_to
 from app.games.pokemon.imports.import_energy_matching import CATALOG_NAME
 from app.games.pokemon.imports.import_match_core import ACTIVE, NEWEST_COLUMNS, RELEASE_JOINS, newest_first, release_params
 from app.games.pokemon.imports.import_replace import ReplacedDeck, read_replaced

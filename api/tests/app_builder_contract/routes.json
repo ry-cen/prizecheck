@@ -531,25 +531,25 @@
     "/api/decks/{deck_id}/pick-list",
     ["GET"],
     "pick_list",
-    "app.deck_pick_list",
+    "app.core.decks.deck_pick_list",
     "pick_list",
-    "<class 'app.deck_pick_list.PickList'>"
+    "<class 'app.core.decks.deck_pick_list.PickList'>"
   ],
   [
     "/api/decks/{deck_id}/pick-list/confirm",
     ["POST"],
     "confirm_picks",
-    "app.deck_pick_list",
+    "app.core.decks.deck_pick_list",
     "confirm_picks",
-    "<class 'app.deck_pick_list.PickConfirmResult'>"
+    "<class 'app.core.decks.deck_pick_list.PickConfirmResult'>"
   ],
   [
     "/api/decks/{deck_id}",
     ["DELETE"],
     "delete_deck",
-    "app.deck_deletion",
+    "app.core.decks.deck_deletion",
     "delete_deck",
-    "<class 'app.deck_deletion.DeleteDeckResult'>"
+    "<class 'app.core.decks.deck_deletion.DeleteDeckResult'>"
   ],
   [
     "/api/admin/catalog-reviews",

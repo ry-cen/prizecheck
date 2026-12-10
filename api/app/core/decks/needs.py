@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from app.copy_allocation import Allocation
+from app.core.decks.copy_allocation import Allocation
 
 
 def allocation_needs(allocation: Allocation) -> dict[UUID, int]:

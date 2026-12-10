@@ -32,7 +32,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.copy_allocation import Allocation, LineCount, allocate, deck_order
+from app.core.decks.copy_allocation import Allocation, LineCount, allocate, deck_order
 from app.core.catalog.card_facts import number_order
 from app.core.game_runtime import GameRuntime, RootUnsorted, game_runtime, verified_user
 from app.core.inventory.account_settings import read_settings

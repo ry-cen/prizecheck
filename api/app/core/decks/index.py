@@ -8,7 +8,7 @@ from uuid import UUID
 from app.core.game_runtime import RootUnsorted
 from app.core.inventory.location_tree import TreeNode, error, lock_tree_owner
 from app.core.inventory.borrowed_copies import borrowed_in
-from app.copy_allocation import held_for_line
+from app.core.decks.copy_allocation import held_for_line
 
 # Decks on one index page.
 PAGE_SIZE = 30

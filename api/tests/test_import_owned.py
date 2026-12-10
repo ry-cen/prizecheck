@@ -376,7 +376,7 @@ def test_the_capture_reads_only_the_holdings_of_the_cards_the_lines_reach(monkey
 
 
 def test_available_to_an_existing_deck_takes_its_own_copies_out_of_the_pool_before_the_walk():
-    from app.copy_allocation import Kept, available_to
+    from app.core.decks.copy_allocation import Kept, available_to
     e = editions()
     owner, _ = new_owner()
     binder = place(owner, "Binder")

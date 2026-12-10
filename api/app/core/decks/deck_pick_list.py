@@ -38,12 +38,12 @@ from app.core.decks.ownership import CompetitionWarning, read_ownership
 from app.core.decks.store import check_revision, read_deck_list_revision, require_deck
 from app.core.inventory.location_paths import location_paths
 from app.core.game_runtime import GameRuntime, game_runtime, verified_user
-from .core.inventory.location_tree import owner_and_rows
-from .core.inventory.idempotency import expire
-from .core.inventory.inventory_core import MAX_QUANTITY, first_non_leaf, quantity, record_undo, undo_id_for
+from ..inventory.location_tree import owner_and_rows
+from ..inventory.idempotency import expire
+from ..inventory.inventory_core import MAX_QUANTITY, first_non_leaf, quantity, record_undo, undo_id_for
 from app.core.inventory.moves import MAX_BATCH
 from app.core.inventory.pick_order import order_key, suggest
-from .core.social import counts
+from ..social import counts
 
 router = APIRouter(prefix='/api/decks', tags=['decks'])
 
