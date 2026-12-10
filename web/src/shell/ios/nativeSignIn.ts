@@ -1,5 +1,5 @@
 import { registerPlugin } from "@capacitor/core";
-import type { CollectionPage } from "../../collection_generated";
+import type { CollectionPage } from "../../games/pokemon/collection_generated";
 import type { CollectionRead, CollectionSource } from "./collectionSource";
 
 export type NativeSignInResult = "signed-in" | "cancelled" | "error";

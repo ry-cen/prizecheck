@@ -37,12 +37,8 @@ import { FriendsWhoHaveThis } from "../social/FriendsWhoHaveThis";
 import { AskToTrade } from "../trades/AskToTrade";
 import { Stepper } from "../../../ui/Stepper";
 import { variantLabel } from "../../../ui/variantLabel";
-import { TILE_PRICE } from "../../../workspace/Gallery";
-import {
-  OLD_BUTTONS,
-  OLD_FIELDS,
-  OLD_TEXT,
-} from "../../../workspace/legacyContent";
+import { TILE_PRICE } from "../workspace/Gallery";
+import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../workspace/legacyContent";
 import { addToCollection, type AddCommand } from "../../../catalog/cardActions";
 import {
   addedText,

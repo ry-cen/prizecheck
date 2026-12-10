@@ -67,7 +67,7 @@ import {
 } from "./public/publicRoutes";
 import { EmailCodeForms, SignInScreen } from "./public/SignIn";
 import { clearFailureFromAddress, failureInAddress } from "./signInMessages";
-import { COLLECTION_IMPORT_PATH } from "./collectionImport/route";
+import { COLLECTION_IMPORT_PATH } from "./games/pokemon/collectionImport/route";
 import { forgetBorrowDrafts } from "./games/pokemon/loans/BorrowDrafts";
 import { OpenProposalProvider } from "./games/pokemon/trades/openProposal";
 import { loanPath } from "./games/pokemon/loans/loanText";
@@ -77,7 +77,7 @@ import {
   friendTradeListHandleAt,
   tradePath,
 } from "./games/pokemon/trades/tradeListModel";
-import { workspaceHref } from "./workspace/workspaceLink";
+import { workspaceHref } from "./games/pokemon/workspace/workspaceLink";
 import "./tokens.css";
 import "./tailwind.css";
 

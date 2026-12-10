@@ -72,7 +72,7 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
   const isWorkspaceCode = (url: URL) =>
-    url.pathname === "/src/workspace/Workspace.tsx";
+    url.pathname === "/src/games/pokemon/workspace/Workspace.tsx";
 
   test("Collection whose code fails to load keeps the shell's phone header, and Reload brings back Collection's own", async ({
     page,

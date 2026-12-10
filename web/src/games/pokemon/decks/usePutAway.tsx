@@ -10,8 +10,8 @@ import {
   type MoveResult,
 } from "../../../moves_generated";
 import { useToast, type ToastInput } from "../../../ui/Toast";
-import { MoveDialog } from "../../../workspace/InventoryDialogs";
-import { STAGE_BATCH } from "../../../workspace/inventoryActionsModel";
+import { MoveDialog } from "../workspace/InventoryDialogs";
+import { STAGE_BATCH } from "../workspace/inventoryActionsModel";
 import {
   indexLocations,
   type LocationIndex,

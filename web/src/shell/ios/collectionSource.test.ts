@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { CollectionPage } from "../../collection_generated";
+import type { CollectionPage } from "../../games/pokemon/collection_generated";
 import { HoldingError } from "../../holdings_generated";
 import { collectionFixturePages } from "./collectionFixture";
 import { fixtureCollectionSource } from "./collectionSource";

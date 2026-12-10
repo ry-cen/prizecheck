@@ -1,4 +1,4 @@
-import type { BorrowedMoveItem } from "../collection_generated";
+import type { BorrowedMoveItem } from "../games/pokemon/collection_generated";
 import type { GalleryQuery, GridLayout } from "./galleryModel";
 
 /** What the selection reads of a listed Holding. Pokémon's GalleryHolding has this shape, and so does a Riftbound

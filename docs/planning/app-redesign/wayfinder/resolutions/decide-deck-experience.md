@@ -90,7 +90,7 @@
 - A Published Deck whose Deck was deleted is listed under **Published Decks** on the Decks index, with Make Unlisted and Revoke. **This placement is a proposal.** [Decide the Published Deck and Discover pages](https://github.com/ry-cen/prizecheck/issues/127) has the final say.
 
 **Dragging**
-- Dragging uses **pointer events, the same pattern as Collection's tile drag** (`web/src/workspace/tileDrag.tsx`):
+- Dragging uses **pointer events, the same pattern as Collection's tile drag** (`web/src/games/pokemon/workspace/tileDrag.tsx`):
   - mouse and pen only;
   - a 6 px threshold before a press becomes a drag;
   - a badge follows the pointer and the drop target is highlighted;

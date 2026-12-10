@@ -30,8 +30,8 @@ web/src/social/FriendsDrawer.tsx -> web/src/games/pokemon/social/friendshipEndin
 web/src/social/friendCards.ts -> web/src/games/pokemon/decks/import/ownedCards.ts
 
 # The Collection's gallery, selection and staleness, typed on Pokémon's Collection client; split in S3.
-web/src/workspace/GalleryControls.tsx -> web/src/collection_generated.ts
-web/src/workspace/galleryModel.ts -> web/src/collection_generated.ts
-web/src/workspace/galleryPrefs.ts -> web/src/collection_generated.ts
-web/src/workspace/selectionModel.ts -> web/src/collection_generated.ts
-web/src/workspace/useStaleCollection.ts -> web/src/collection_generated.ts
+web/src/workspace/GalleryControls.tsx -> web/src/games/pokemon/collection_generated.ts
+web/src/workspace/galleryModel.ts -> web/src/games/pokemon/collection_generated.ts
+web/src/workspace/galleryPrefs.ts -> web/src/games/pokemon/collection_generated.ts
+web/src/workspace/selectionModel.ts -> web/src/games/pokemon/collection_generated.ts
+web/src/workspace/useStaleCollection.ts -> web/src/games/pokemon/collection_generated.ts

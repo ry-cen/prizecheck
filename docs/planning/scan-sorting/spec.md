@@ -102,7 +102,7 @@ type SortingSetup = { piles: Pile[] }; // 1 to 8 Piles; exactly one each_set or 
 - `each_set` sends each set's copies to a Location named after the set under `parent_id`, Unsorted's level when null. It matches every copy, so it ends a Sorting Setup in place of `other`. The scanner shows the set code from `catalog_set_code` as its mark. Where a set has no code, the mark is the Pile letter and the set name.
 - A Pile whose Location is the source leaves its copies where they are. They are shown in the review and never staged in the move.
 
-The type lives in `web/src/sorting/setup.ts`. The API validates the same shape with a Pydantic model when Sorting Setups are saved to the account. See [Where Sorting Setups live](#where-sorting-setups-live).
+The type lives in `web/src/games/pokemon/sorting/setup.ts`. The API validates the same shape with a Pydantic model when Sorting Setups are saved to the account. See [Where Sorting Setups live](#where-sorting-setups-live).
 
 ### Routing is one pure function in the web app
 

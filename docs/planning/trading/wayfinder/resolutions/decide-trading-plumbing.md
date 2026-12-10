@@ -604,7 +604,7 @@ Today `migrations/130_inbox.sql` creates `inbox_update(id, recipient_id [no FK o
 
 - **`PROMISED_TO_TRADE`** (409, detail `{edition_id, promised}`). `moves.check_promises` (`moves.py:108`) keeps one combined check: `promised` is Loans plus Trades from `reserved_counts`. It answers `PROMISED_TO_TRADE` when `counts.trade_reserved_counts(conn, owner, [edition])` (new, reading `trade_reserved_copies`) is above 0 for the refused Edition, and `PROMISED_TO_LOAN` otherwise, so every existing test and screen stays the same.
   - Callers that inherit it: Inventory Removal, Undo of an add, and Edition reassignment.
-  - The web must map it at the four sites where `PROMISED_TO_LOAN` is mapped today (`web/src/catalog/catalogText.ts:151`, `web/src/workspace/inventoryActionsModel.ts:203`, `web/src/workspace/useInventoryActions.ts:440` and `web/src/games/pokemon/EditionCorrections.tsx:45`), with plain sentences, worded in the prototype ticket.
+  - The web must map it at the four sites where `PROMISED_TO_LOAN` is mapped today (`web/src/catalog/catalogText.ts:151`, `web/src/games/pokemon/workspace/inventoryActionsModel.ts:203`, `web/src/games/pokemon/workspace/useInventoryActions.ts:440` and `web/src/games/pokemon/EditionCorrections.tsx:45`), with plain sentences, worded in the prototype ticket.
 - **New codes:**
 
   | Code | Status | When |

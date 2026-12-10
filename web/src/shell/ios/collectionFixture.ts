@@ -1,7 +1,7 @@
 import type {
   CollectionEntry,
   CollectionPage,
-} from "../../collection_generated";
+} from "../../games/pokemon/collection_generated";
 
 // Uses the existing Collection response contract. Synthetic data only; no art/network requests.
 function sample(id: string, name: string, number: string): CollectionEntry {

@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import { TOAST_LIFETIME_MS, ToastProvider, useToast } from "../ui/Toast";
 import { useUndoExpiry, useUndoNotice } from "../inventoryUndoLifecycle";
-import type { ToastState } from "./useInventoryActions";
+import type { ToastState } from "../games/pokemon/workspace/useInventoryActions";
 let root: ReturnType<typeof createRoot>,
   element: HTMLDivElement,
   kit: ReturnType<typeof useToast>;

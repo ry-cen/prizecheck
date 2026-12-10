@@ -1,0 +1,52 @@
+# #801 wave W10: pure move of the Collection page with its Location, Move, Sort and Starter Locations dialogs, the
+# Collection Import page, the Sorting Setups and the Collection client under games/pokemon/. Riftbound uses the other
+# files in workspace/ and collectionImport/, so those stay and the lines name the files one by one. The mixed ones wait
+# for wave S3.
+web/src/workspace/AddCardsGallery.tsx -> web/src/games/pokemon/workspace/AddCardsGallery.tsx
+web/src/workspace/CorrectionsNotice.tsx -> web/src/games/pokemon/workspace/CorrectionsNotice.tsx
+web/src/workspace/CreateLocationDialog.tsx -> web/src/games/pokemon/workspace/CreateLocationDialog.tsx
+web/src/workspace/DeckHeading.tsx -> web/src/games/pokemon/workspace/DeckHeading.tsx
+web/src/workspace/Gallery.tsx -> web/src/games/pokemon/workspace/Gallery.tsx
+web/src/workspace/HoverArt.tsx -> web/src/games/pokemon/workspace/HoverArt.tsx
+web/src/workspace/Inspector.test.ts -> web/src/games/pokemon/workspace/Inspector.test.ts
+web/src/workspace/Inspector.tsx -> web/src/games/pokemon/workspace/Inspector.tsx
+web/src/workspace/InventoryDialogs.tsx -> web/src/games/pokemon/workspace/InventoryDialogs.tsx
+web/src/workspace/LocationSettings.tsx -> web/src/games/pokemon/workspace/LocationSettings.tsx
+web/src/workspace/ManageLocations.tsx -> web/src/games/pokemon/workspace/ManageLocations.tsx
+web/src/workspace/PendingMoveNotice.tsx -> web/src/games/pokemon/workspace/PendingMoveNotice.tsx
+web/src/workspace/SortLocationDialog.test.tsx -> web/src/games/pokemon/workspace/SortLocationDialog.test.tsx
+web/src/workspace/SortLocationDialog.tsx -> web/src/games/pokemon/workspace/SortLocationDialog.tsx
+web/src/workspace/StarterLocationsDialog.tsx -> web/src/games/pokemon/workspace/StarterLocationsDialog.tsx
+web/src/workspace/Workspace.tsx -> web/src/games/pokemon/workspace/Workspace.tsx
+web/src/workspace/WorkspaceAddCards.test.ts -> web/src/games/pokemon/workspace/WorkspaceAddCards.test.ts
+web/src/workspace/WorkspaceScroll.test.ts -> web/src/games/pokemon/workspace/WorkspaceScroll.test.ts
+web/src/workspace/inventoryActionsModel.test.ts -> web/src/games/pokemon/workspace/inventoryActionsModel.test.ts
+web/src/workspace/inventoryActionsModel.ts -> web/src/games/pokemon/workspace/inventoryActionsModel.ts
+web/src/workspace/legacyContent.ts -> web/src/games/pokemon/workspace/legacyContent.ts
+web/src/workspace/locationSteps.tsx -> web/src/games/pokemon/workspace/locationSteps.tsx
+web/src/workspace/manageLocationsModel.ts -> web/src/games/pokemon/workspace/manageLocationsModel.ts
+web/src/workspace/moveOperation.test.ts -> web/src/games/pokemon/workspace/moveOperation.test.ts
+web/src/workspace/moveOperation.ts -> web/src/games/pokemon/workspace/moveOperation.ts
+web/src/workspace/moveRecovery.test.ts -> web/src/games/pokemon/workspace/moveRecovery.test.ts
+web/src/workspace/moveRecovery.ts -> web/src/games/pokemon/workspace/moveRecovery.ts
+web/src/workspace/pendingMove.test.ts -> web/src/games/pokemon/workspace/pendingMove.test.ts
+web/src/workspace/pendingMove.ts -> web/src/games/pokemon/workspace/pendingMove.ts
+web/src/workspace/returnRefresh.test.ts -> web/src/games/pokemon/workspace/returnRefresh.test.ts
+web/src/workspace/sortLocation.test.ts -> web/src/games/pokemon/workspace/sortLocation.test.ts
+web/src/workspace/sortLocation.ts -> web/src/games/pokemon/workspace/sortLocation.ts
+web/src/workspace/starterLocations.test.ts -> web/src/games/pokemon/workspace/starterLocations.test.ts
+web/src/workspace/starterLocations.ts -> web/src/games/pokemon/workspace/starterLocations.ts
+web/src/workspace/tileDrag.tsx -> web/src/games/pokemon/workspace/tileDrag.tsx
+web/src/workspace/useGalleryData.ts -> web/src/games/pokemon/workspace/useGalleryData.ts
+web/src/workspace/useInventoryActions.test.ts -> web/src/games/pokemon/workspace/useInventoryActions.test.ts
+web/src/workspace/useInventoryActions.ts -> web/src/games/pokemon/workspace/useInventoryActions.ts
+web/src/workspace/useOwnedSets.ts -> web/src/games/pokemon/workspace/useOwnedSets.ts
+web/src/workspace/workspaceLink.test.ts -> web/src/games/pokemon/workspace/workspaceLink.test.ts
+web/src/workspace/workspaceLink.ts -> web/src/games/pokemon/workspace/workspaceLink.ts
+web/src/collectionImport/CollectionImportPage.tsx -> web/src/games/pokemon/collectionImport/CollectionImportPage.tsx
+web/src/collectionImport/ExportHelp.tsx -> web/src/games/pokemon/collectionImport/ExportHelp.tsx
+web/src/collectionImport/route.ts -> web/src/games/pokemon/collectionImport/route.ts
+web/src/sorting -> web/src/games/pokemon/sorting
+web/src/collection_generated.ts -> web/src/games/pokemon/collection_generated.ts
+keep: docs/planning/app-redesign/wayfinder/research/decks-ui-inventory.md  an inventory dated 2026-10-12 of feature/app-redesign at 6507500
+keep: docs/planning/social-network/borrowed-in-locations-473-brief.md  a design brief whose line numbers are for commit 32b7d5c

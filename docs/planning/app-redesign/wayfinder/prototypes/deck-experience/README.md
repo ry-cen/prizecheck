@@ -47,7 +47,7 @@ Where does Deck work live in the new shell: a Decks page, a Deck view inside Col
   - **Deck header.** The count pops when it changes. It also shows Deck List cost, cost to complete, the format results, "Gather N I own" and "Buy missing".
   - **Removing.** Tapping a copy opens its sheet: what that copy is and where, ±1, Gather, and swapping it for another Edition. Dragging a copy onto the library also removes it, and so do Delete or Backspace.
   - **Undo.** Every add, remove or swap shows an Undo toast, and Undo restores the previous Deck List.
-  - **Drag uses pointer events, the same pattern as Collection's tile drag (`web/src/workspace/tileDrag.tsx`):**
+  - **Drag uses pointer events, the same pattern as Collection's tile drag (`web/src/games/pokemon/workspace/tileDrag.tsx`):**
     - mouse and pen only;
     - a 6 px threshold before a press becomes a drag;
     - a badge follows the pointer and the drop target is highlighted;

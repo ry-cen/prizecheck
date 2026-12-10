@@ -14,7 +14,7 @@ import {
   type ComponentType,
   type ReactElement,
 } from "react";
-import { COLLECTION_IMPORT_PATH } from "../collectionImport/route";
+import { COLLECTION_IMPORT_PATH } from "../games/pokemon/collectionImport/route";
 import { publicPageAt } from "../public/publicRoutes";
 import { pageAt, type PageId } from "./routes";
 
@@ -46,7 +46,8 @@ function lazyPage<M, P extends object>(
   return Object.assign(Page, { preload });
 }
 
-export const loadWorkspace = () => import("../workspace/Workspace");
+export const loadWorkspace = () =>
+  import("../games/pokemon/workspace/Workspace");
 export const loadDiscoverPage = () =>
   import("../games/pokemon/discover/DiscoverPage");
 export const loadInvitePage = () => import("../public/InvitePage");
@@ -55,7 +56,7 @@ export const loadPublishedDeckPage = () =>
 
 export const Workspace = lazyPage(loadWorkspace, (m) => m.Workspace);
 export const CollectionImportPage = lazyPage(
-  () => import("../collectionImport/CollectionImportPage"),
+  () => import("../games/pokemon/collectionImport/CollectionImportPage"),
   (m) => m.CollectionImportPage
 );
 export const DecksPage = lazyPage(

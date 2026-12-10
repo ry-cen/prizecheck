@@ -22,9 +22,12 @@ import {
   moveActivityKey,
   moveLockName,
   withMoveWriter,
-} from "./workspace/moveRecovery";
-import { pendingMovePrefix, pendingMoves } from "./workspace/pendingMove";
-import { createOperation } from "./workspace/moveOperation";
+} from "./games/pokemon/workspace/moveRecovery";
+import {
+  pendingMovePrefix,
+  pendingMoves,
+} from "./games/pokemon/workspace/pendingMove";
+import { createOperation } from "./games/pokemon/workspace/moveOperation";
 import {
   ownerRevisionChannelName,
   sharedRevision,
