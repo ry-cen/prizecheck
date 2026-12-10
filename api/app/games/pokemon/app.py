@@ -50,7 +50,7 @@ from app.core.social.loans import LoanView
 TradeDetail.model_rebuild(_types_namespace={"TradeView": TradeView})
 LoanDetail.model_rebuild(_types_namespace={"LoanView": LoanView})
 from app.core.social.discovery import router as open_discovery_router
-from app.social.friend_reads import router as friend_reads_router
+from app.games.pokemon.social.friend_reads import router as friend_reads_router
 from app.core.social.friends import router as friends_router
 from app.core.social.inbox import router as inbox_router
 from app.core.social.loans import router as loans_router

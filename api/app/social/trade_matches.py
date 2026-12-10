@@ -87,15 +87,17 @@ from ..identity import verified_user
 from ..core.trading.trade_list import own_trade_copies
 from app.core.trading.trade_wants import own_rules, own_wants
 from app.core.decks.edition_needs import edition_needs
+from app.core.decks.needs import allocation_needs
+from app.core.decks.want_list import capture_want_list
+from app.core.game_runtime import GameRuntime, game_runtime
 
-from ..want_list import capture_want_list
 from ..core.social.owners import ensure_owner, lock_owners
 from ..core.catalog.card_facts import card_facts
 from ..core.social import name_rules
 from ..core.social.conversations import pair_row, standings
 from ..core.social.discovery import BANDS, Band, DiscoveryStatus, Radius, nearby, reach_one, search_setting, trader_user
 from ..core.social.friend_copies import friend_trade_copies, friend_wants
-from .friend_reads import FRIEND_BY_HANDLE, PAGE_IDENTITIES, search_key
+from ..core.social.friend_reads import FRIEND_BY_HANDLE, PAGE_IDENTITIES, search_key
 from ..core.social.friends import add_friend_state, friend_ids
 from ..core.social.trades import completed_trades
 
@@ -414,20 +416,11 @@ class Matched:
     want_list_need: int
 
 
-def viewer_needs(user_id: str, conn=None) -> dict[UUID, int]:
+def viewer_needs(user_id: str, game: GameRuntime) -> dict[UUID, int]:
     """The viewer's Want List need per Card Edition over every Deck, hidden ones included, combined as the Want List's
     total combines it: the sum of the lines' needs under Every Deck built at once, the largest under One Deck at a time.
     One capture under the viewer's own owner lock."""
-    if conn is not None:
-        # Own-only reads can keep allocation, Trade Wants and Will accept in one transaction under one owner lock.
-        return edition_needs(conn, user_id)
-    capture = capture_want_list(user_id)
-    lines: dict[UUID, list[int]] = {}
-    for (_, edition), line in capture.allocation.lines.items():
-        if line.need > 0:
-            lines.setdefault(edition, []).append(line.need)
-    pick = sum if capture.counting == 'all_at_once' else max
-    return {edition: pick(needs) for edition, needs in lines.items()}
+    return allocation_needs(capture_want_list(user_id, connect=game.connect, root_unsorted=game.root_unsorted).allocation)
 
 
 def widen(conn, wants: dict[UUID, Want]) -> dict[UUID, set[UUID]]:
@@ -556,12 +549,12 @@ def nearby_parties(user_id: str, radius: Radius, limit: int) -> Parties:
     return lambda conn: dict(nearby(conn, user_id, radius, limit))
 
 
-def discover(user_id: str, parties: Parties, among: Literal['friends', 'reach'] = 'friends',
-             whole: bool = False) -> tuple[bool, list[PartyMatch]]:
+def discover(user_id: str, parties: Parties, deck_needs: dict[UUID, int],
+             among: Literal['friends', 'reach'] = 'friends', whole: bool = False) -> tuple[bool, list[PartyMatch]]:
     """Whether the viewer has anyone to match with, and every matching party. ``parties`` names who is matched, read
-    inside the second snapshot; ``among`` is the choke point's rule for their copies and wants. ``whole=True`` keeps each
-    party whatever it matches and carries every card. See the module docstring."""
-    deck_needs = viewer_needs(user_id)
+    inside the second snapshot; ``deck_needs`` is ``viewer_needs``, read before either; ``among`` is the choke point's rule
+    for their copies and wants. ``whole=True`` keeps each party whatever it matches and carries every card. See the module
+    docstring."""
     with connect() as conn, conn.transaction():
         conn.execute(READ_ONLY)
         trade_wants = own_wants(conn, user_id)
@@ -647,10 +640,10 @@ def friend_row(row: PartyMatch) -> TradeMatchRow:
 
 
 @router.get('/trade-matches', response_model=TradeMatches)
-def trade_matches(user_id: str = Depends(verified_user)):
+def trade_matches(user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
     """Discovery: one row per Friend who has cards the viewer wants or wants cards the viewer has, with at most
     ``CARDS_PER_SIDE`` cards per side. No prices or values."""
-    has_friends, found = discover(user_id, friend_parties(user_id))
+    has_friends, found = discover(user_id, friend_parties(user_id), viewer_needs(user_id, game))
     rows = [friend_row(row) for row in found]
     rows.sort(key=lambda row: (KIND_ORDER.get(row.match or '', 3), row.display_name.casefold(), row.handle.casefold(),
                                row.collector_id))
@@ -667,7 +660,7 @@ def nearby_row(row: PartyMatch) -> NearbyMatchRow:
 
 
 @router.get('/trade-matches/near', response_model=NearbyMatches)
-def nearby_matches(user_id: str = Depends(verified_user)):
+def nearby_matches(user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
     """Near you: the matching collectors near the viewer who are not Friends, within the radius stored in their
     discovery setting. The candidates (at most ``NEAR_CANDIDATES``) are read inside ``discover``'s snapshot; rows are
     sorted by kind, band, Display Name and trader id and cut to ``NEAR_ROWS``. Rows are empty, and no Want List is read,
@@ -676,7 +669,8 @@ def nearby_matches(user_id: str = Depends(verified_user)):
         setting = search_setting(conn, user_id)
     if setting.status != 'on':
         return NearbyMatches(status=setting.status, radius_mi=setting.radius_mi, rows=[])
-    _, found = discover(user_id, nearby_parties(user_id, setting.radius_mi, NEAR_CANDIDATES), among='reach')
+    _, found = discover(user_id, nearby_parties(user_id, setting.radius_mi, NEAR_CANDIDATES),
+                        viewer_needs(user_id, game), among='reach')
     rows = [nearby_row(row) for row in found]
     rows.sort(key=lambda row: (KIND_ORDER[row.match], BAND_ORDER[row.band], row.display_name.casefold(),
                                str(row.trader_id)))
@@ -702,7 +696,8 @@ def own_trade_needs(edition_id: list[UUID] = Query(default=[], max_length=50),
     with connect() as conn, conn.transaction():
         ensure_owner(conn, user_id)
         lock_owners(conn, user_id)
-        needs = viewer_needs(user_id, conn)
+        # Allocation, Trade Wants and Will accept in one transaction, under one owner lock.
+        needs = edition_needs(conn, user_id)
         trade = own_wants(conn, user_id)
         rules = own_rules(conn, user_id)
         wants = {edition: Want(want_list_need=need, trade_wants_quantity=trade.get(edition, 0),
@@ -717,7 +712,8 @@ def own_trade_needs(edition_id: list[UUID] = Query(default=[], max_length=50),
 
 
 @router.get('/trade-matches/{collector_id}', response_model=TradeMatchRow)
-def friend_trade_match(collector_id: str, user_id: str = Depends(verified_user)):
+def friend_trade_match(collector_id: str, user_id: str = Depends(verified_user),
+                       game: GameRuntime = Depends(game_runtime)):
     """One Friend's discovery row with every card on both sides, and a null ``match`` when nothing matches now. 404
     FRIEND_NOT_FOUND unless ``collector_id`` is one of the viewer's Friends."""
     # Resolve the Friend before anything costs: a refusal pays for no Want List read.
@@ -725,7 +721,7 @@ def friend_trade_match(collector_id: str, user_id: str = Depends(verified_user))
         known = collector_id in friend_ids(conn, user_id)
     if not known:
         error(404, 'FRIEND_NOT_FOUND')
-    _, rows = discover(user_id, friend_parties(user_id, collector_id), whole=True)
+    _, rows = discover(user_id, friend_parties(user_id, collector_id), viewer_needs(user_id, game), whole=True)
     if not rows:
         error(404, 'FRIEND_NOT_FOUND')
     return friend_row(rows[0])
@@ -785,7 +781,8 @@ def trader_trade_list(trader_id: UUID, q: str = Query('', max_length=100), page:
 
 
 @router.get('/traders/{trader_id}/matches', response_model=TraderMatchRow)
-def trader_match(trader_id: UUID, user_id: str = Depends(verified_user)):
+def trader_match(trader_id: UUID, user_id: str = Depends(verified_user),
+                 game: GameRuntime = Depends(game_runtime)):
     """The discovery row of a collector in reach, with every card on both sides and a null ``match`` when nothing
     matches now. 404 COLLECTOR_NOT_FOUND unless the reach rule holds."""
     # Resolve before anything costs: a refusal pays for no Want List read.
@@ -793,7 +790,7 @@ def trader_match(trader_id: UUID, user_id: str = Depends(verified_user)):
         other = trader_other(conn, user_id, trader_id)
         if reach_one(conn, user_id, other) is None:
             error(404, 'COLLECTOR_NOT_FOUND')
-    _, rows = discover(user_id, trader_parties(user_id, other), among='reach', whole=True)
+    _, rows = discover(user_id, trader_parties(user_id, other), viewer_needs(user_id, game), among='reach', whole=True)
     if not rows:
         error(404, 'COLLECTOR_NOT_FOUND')
     row = rows[0]

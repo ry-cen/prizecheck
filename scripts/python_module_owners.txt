@@ -10,8 +10,7 @@ app.db core
 app.host_readiness root
 app.identity core
 app.operations core
-app.social.friend_reads mixed
-app.social.trade_matches mixed
+app.social.trade_matches core
 app.swap_hints mixed
 app.want_list mixed
 app.catalog_import root

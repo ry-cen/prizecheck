@@ -420,11 +420,6 @@ def test_the_import_guard_reads_every_way_to_import_inside_the_app():
             ('..core.decks', 'copy_allocation'), ('..hidden_locations', 'x')}
 
 
-def sources() -> dict[str, str]:
-    return {str(path.relative_to(APP)): path.read_text(encoding='utf-8') for folder in (SOCIAL, APP / 'social')
-            for path in folder.rglob('*.py')}
-
-
 def test_the_choke_points_statement_never_reads_borrowed_holdings():
     from app.core.social import friend_copies
     assert 'borrowed_holding' not in friend_copies.READ

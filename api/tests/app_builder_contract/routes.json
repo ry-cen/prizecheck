@@ -1451,25 +1451,25 @@
     "/api/social/collections/{handle}",
     ["GET"],
     "friend_collection",
-    "app.social.friend_reads",
+    "app.games.pokemon.social.friend_reads",
     "friend_collection",
-    "<class 'app.social.friend_reads.FriendCollection'>"
+    "<class 'app.core.social.friend_reads.FriendCollection'>"
   ],
   [
     "/api/social/want-list-matches",
     ["GET"],
     "want_list_matches",
-    "app.social.friend_reads",
+    "app.games.pokemon.social.friend_reads",
     "want_list_matches",
-    "<class 'app.social.friend_reads.WantListMatches'>"
+    "<class 'app.core.social.friend_reads.WantListMatches'>"
   ],
   [
     "/api/social/card-matches",
     ["GET"],
     "card_matches",
-    "app.social.friend_reads",
+    "app.games.pokemon.social.friend_reads",
     "card_matches",
-    "<class 'app.social.friend_reads.CardMatches'>"
+    "<class 'app.core.social.friend_reads.CardMatches'>"
   ],
   [
     "/api/social/trade-lists/{handle}",

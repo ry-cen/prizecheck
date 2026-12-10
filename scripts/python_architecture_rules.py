@@ -12,7 +12,7 @@ import re
 
 # Every package directory named `social` under api/app must be listed here (rule social-area-complete); the social area
 # is every module under one of these packages.
-SOCIAL_PACKAGES = ['app.core.social', 'app.social']
+SOCIAL_PACKAGES = ['app.core.social', 'app.games.pokemon.social', 'app.social']
 
 # --- Helpers' patterns, copied unchanged from api/tests/test_social_contract.py --------------------------------------
 # Reads of inventory tables, schema-qualified, quoted, ONLY or comma-joined too. Matched against the string constants of
@@ -60,14 +60,23 @@ ALLOWED_IMPORTS = {
     # The choke point counts each Friend's wants with the pure allocation over rows it reads itself (trading #276).
     'app.core.social.friend_copies': {('app.core.social', 'counts'), ('app.core.inventory', 'allocation'), ('app.core.inventory.allocation', 'allocate_rows'),
                                 ('app.core.inventory.allocation', 'AllocationRows')},
-    'app.social.friend_reads': {
+    # Friends' cards (#801 wave A8; the owner approved this entry, the next and trade_matches's on 2026-12-10). The game
+    # passes in the Editions that match, so this module has no Want List capture.
+    'app.core.social.friend_reads': {
         ('app.core.trading.card_accepts', 'accepts'), ('app.core.trading.trade_wants', 'own_rules'),
-        ('app.core.social', 'name_rules'), ('app', 'set_codes'), ('app.db', 'connect'), ('app.identity', 'verified_user'),
-        # Only the error helper of the Location readers; the Want List's capture drives the wanted cards, and the catalog's
-        # card facts and card order show them.
-        ('app.core.inventory.location_tree', 'error'), ('app.want_list', 'capture_want_list'),
+        ('app.core.social', 'name_rules'), ('app.db', 'connect'),
+        # Only the error helper of the Location readers; the catalog's card facts and card order show the cards.
+        ('app.core.inventory.location_tree', 'error'),
         ('app.core.catalog.card_facts', 'Card'), ('app.core.catalog.card_facts', 'card_facts'),
         ('app.core.social.friend_copies', 'friend_copies')},
+    # Pokémon's routes over it: the viewer's own Want List capture drives the wanted cards and Reprint Groups widen them.
+    # Friends' copies come only through core's functions, never from friend_copies or friends_of here.
+    'app.games.pokemon.social.friend_reads': {
+        ('app.core.social.friend_reads', 'CardMatches'), ('app.core.social.friend_reads', 'FriendCollection'),
+        ('app.core.social.friend_reads', 'WantListMatches'), ('app.core.social.friend_reads', 'friend_by_handle'),
+        ('app.core.social.friend_reads', 'friend_collection_page'), ('app.core.social.friend_reads', 'matches'),
+        ('app.core.social.friend_reads', 'want_list_friends'),
+        ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.want_list', 'capture_want_list')},
     # A Friend's Trade List (trading #269): the Friend by Handle and the card facts as a Friend's Collection reads them,
     # and their listable copies from the choke point. Discovery and Ask to trade (trading #276): the viewer's own wants
     # (the Want List's capture, their Trade Wants and their Will accept choices) and Trade List from the inventory
@@ -75,10 +84,13 @@ ALLOWED_IMPORTS = {
     # definition of "are Friends", a set of account ids.
     'app.social.trade_matches': {
         ('app.core.social', 'name_rules'), ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.core.inventory.location_tree', 'error'),
-        ('app.core.social.friend_copies', 'friend_trade_copies'), ('app.social.friend_reads', 'FRIEND_BY_HANDLE'),
-        ('app.social.friend_reads', 'PAGE_IDENTITIES'), ('app.core.catalog.card_facts', 'card_facts'), ('app.social.friend_reads', 'search_key'),
+        ('app.core.social.friend_copies', 'friend_trade_copies'), ('app.core.social.friend_reads', 'FRIEND_BY_HANDLE'),
+        ('app.core.social.friend_reads', 'PAGE_IDENTITIES'), ('app.core.catalog.card_facts', 'card_facts'), ('app.core.social.friend_reads', 'search_key'),
         ('app.core.trading.trade_list', 'own_trade_copies'), ('app.core.trading.trade_wants', 'own_wants'), ('app.core.trading.trade_wants', 'own_rules'),
-        ('app.want_list', 'capture_want_list'), ('app.core.social.friend_copies', 'friend_wants'), ('app.core.trading.card_accepts', 'accepts'),
+        # The viewer's own Want List capture, on the database and root Unsorted rule of the game serving the route.
+        ('app.core.decks.want_list', 'capture_want_list'), ('app.core.decks.needs', 'allocation_needs'),
+        ('app.core.game_runtime', 'GameRuntime'), ('app.core.game_runtime', 'game_runtime'),
+        ('app.core.social.friend_copies', 'friend_wants'), ('app.core.trading.card_accepts', 'accepts'),
         # WP3b, owner-approved: own needs by Edition stays under one viewer lock, using the existing Want List fold.
         ('app.core.decks.edition_needs', 'edition_needs'), ('app.core.social.owners', 'ensure_owner'), ('app.core.social.owners', 'lock_owners'),
         ('app.core.social.friends', 'friend_ids'),
@@ -228,8 +240,7 @@ RULES = {
     # (import_publication). The collection import (#228, #234) reads it to match a Dragon Shield or Sorted set code and a
     # pasted decklist-style line (collection_import_matcher). The scanner's number table (#310) carries each set's printed
     # code so the phone can match an OCR'd "PAL 254" (scanner). Collection's tiles and inspector (#192) show each holding's
-    # printed code (holdings, collection). app.social.friend_reads is new here: the old top-level glob never scanned the
-    # social package.
+    # printed code (holdings, collection).
     'set-codes-importers': {
         'imported': 'app.games.pokemon.catalog.set_codes',
         'importers': {'app.games.pokemon.catalog.catalog_browse', 'app.games.pokemon.imports.collection_import_matcher', 'app.games.pokemon.imports.deck_import',
@@ -253,7 +264,7 @@ RULES = {
     # The one place that may ask which Friends a collector has (ADR 0014: "only code"); everything else goes through them.
     'friends-of-readers': {
         'pattern': re.compile(r'\bfriends_of\b'),
-        'readers': {'app.core.social.friends', 'app.core.social.friend_copies', 'app.social.friend_reads'}},
+        'readers': {'app.core.social.friends', 'app.core.social.friend_copies', 'app.core.social.friend_reads'}},
     # Only the choke point may write a read of several collectors' inventory in one statement (ADR 0015). A subset.
     'several-owners-readers': {'readers': {'app.core.social.friend_copies'}},
     # Subset with counts mandatory; every matching counts string must retain the single-owner ARRAY[%s] form.
@@ -276,6 +287,17 @@ RULES = {
         'pattern': LISTABLE_CALL, 'callers': {'app.core.trading.trade_list', 'app.core.social.friend_copies'}, 'exact': True},
     'for-trade-callers': {
         'pattern': FOR_TRADE_CALL, 'callers': {'app.core.trading.trade_list'}, 'exact': True},
+    # Who may import the reads of Friends' cards (#840; the owner approved today's importers on 2026-12-10). A game that
+    # isn't named is refused: Riftbound has no Friends' cards. Relative import_module calls and __import__ aren't seen.
+    'friend-copies-importers': {
+        'imported': 'app.core.social.friend_copies',
+        'importers': {'app.core.loans.loan_inventory', 'app.core.social.friend_reads', 'app.social.trade_matches',
+                      'app.games.pokemon.trading.trade_inventory'}},
+    'friend-reads-importers': {
+        'imported': 'app.core.social.friend_reads',
+        'importers': {'app.social.trade_matches', 'app.games.pokemon.social.friend_reads'}},
+    'trade-matches-importers': {
+        'imported': 'app.social.trade_matches', 'importers': {'app.games.pokemon.app'}},
     # The trade steps no longer ask the Friends set: they take the ids they are given.
     'trade-steps-no-friend-ids': {'module': 'app.games.pokemon.trading.trade_inventory', 'name': 'friend_ids'},
     'social-area-complete': {'directory': 'social'},
