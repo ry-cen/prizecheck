@@ -29,13 +29,12 @@ import { addUndoneText, batchAddedText } from "../../../catalog/catalogText";
 import type { AddedCards, InlineUndo } from "../../../catalog/useAddToast";
 import { applyUndo, listUndo, type UndoEntry } from "../../../inventoryUndo";
 import { MoveError, stageMove, startMove } from "../../../moves_generated";
+import { plural, type GalleryStatus } from "../../../workspace/galleryModel";
 import {
   appendedFrom,
   EMPTY_GALLERY,
-  plural,
   type GalleryHolding,
-  type GalleryStatus,
-} from "../../../workspace/galleryModel";
+} from "./collectionModel";
 import {
   cardLabel,
   cardText,
@@ -57,10 +56,10 @@ import { focusWorkspaceHeading } from "../../../workspace/SelectionBar";
 import {
   reconcileSelection,
   selectedGroups,
-  selectedBorrowed,
   type SelectedGroup,
   type Selection,
 } from "../../../workspace/selectionModel";
+import { selectedBorrowed } from "./collectionSelection";
 import type { SelectionState } from "../../../workspace/useSelection";
 
 /** The fewest names and paths kept after trimming; see the labels effect. */
@@ -79,7 +78,7 @@ export type ToastState = UndoNotice<UndoEntry> & {
 type Options = {
   active?: boolean;
   userId: string;
-  selection: SelectionState;
+  selection: SelectionState<GalleryHolding>;
   holdings: GalleryHolding[];
   /** The gallery's Holdings by key (GalleryData.byKey). */
   byKey: ReadonlyMap<string, GalleryHolding>;

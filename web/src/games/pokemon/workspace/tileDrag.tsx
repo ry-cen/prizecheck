@@ -7,10 +7,11 @@ import { isFolder, type LocationIndex } from "../../../workspace/locationTree";
 import {
   isTileSelected,
   selectedGroups,
-  selectedBorrowed,
   type SelectedGroup,
 } from "../../../workspace/selectionModel";
+import { selectedBorrowed } from "./collectionSelection";
 import type { SelectionState } from "../../../workspace/useSelection";
+import type { GalleryHolding } from "./collectionModel";
 
 /** Pointer travel, in px, that turns a press on a tile into a drag. Less is a click. */
 const DRAG_THRESHOLD = 6;
@@ -22,7 +23,7 @@ type Options = {
   /** Desktop only, and not while an action runs. */
   enabled: boolean;
   index: LocationIndex;
-  selection: SelectionState;
+  selection: SelectionState<GalleryHolding>;
   /** A drop on a valid Storage Leaf: move these groups there now. */
   onDrop: (
     destinationId: string,
@@ -72,7 +73,7 @@ export function useTileDrag({ enabled, index, selection, onDrop }: Options) {
   useEffect(() => () => stopActive.current?.(), []);
 
   const start = useCallback(
-    (tile: TileRef, event: React.PointerEvent<HTMLElement>) => {
+    (tile: TileRef<GalleryHolding>, event: React.PointerEvent<HTMLElement>) => {
       if (
         !live.current.enabled ||
         event.button !== 0 ||

@@ -1,5 +1,4 @@
-import type { BorrowedMoveItem } from "../games/pokemon/collection_generated";
-import type { GalleryQuery, GridLayout } from "./galleryModel";
+import type { GridLayout } from "./galleryModel";
 
 /** What the selection reads of a listed Holding. Pokémon's GalleryHolding has this shape, and so does a Riftbound
  * Collection page's Holding (games/riftbound/collection.ts, pageTiles). */
@@ -56,16 +55,6 @@ export type SelectionSummary = {
 
 /** Inclusive display-index spans, such as one per grid row of a marquee. */
 export type IndexSpans = ReadonlyArray<readonly [number, number]>;
-
-/** What decides whether the selection resets: the gallery query without its sort.
- * Changing search, filters or Location clears the selection; changing the sort keeps it.
- * Ticket 104 adds search and filter fields to GalleryQuery and must name its sort field `sort`. */
-export function selectionScope(query: GalleryQuery): string {
-  const { sort: _sort, ...listed } = query as GalleryQuery & {
-    sort?: unknown;
-  };
-  return JSON.stringify(listed);
-}
 
 function runsHave(runs: Runs, ordinal: number): boolean {
   let low = 0;
@@ -363,21 +352,6 @@ export function marqueeSpans(
     if (first <= last) spans.push([first, last]);
   }
   return spans;
-}
-
-export function selectedBorrowed(selection: Selection): BorrowedMoveItem[] {
-  return Array.from(selection.values()).flatMap((entry) =>
-    entry.loanId
-      ? [
-          {
-            loan_id: entry.loanId,
-            edition_id: entry.editionId,
-            from_location_id: entry.locationId,
-            quantity: String(entry.count),
-          },
-        ]
-      : []
-  );
 }
 
 /** Drop only Borrowed entries after their Move stage is confirmed. */

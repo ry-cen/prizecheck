@@ -2,13 +2,14 @@
 import { act, createElement as h, useLayoutEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest";
+import { DEFAULT_SORT } from "../../../workspace/galleryModel";
 import {
-  DEFAULT_SORT,
   NO_FILTERS,
   type GalleryHolding,
   type GalleryQuery,
-} from "../../../workspace/galleryModel";
+} from "./collectionModel";
 import { EMPTY_SELECTION } from "../../../workspace/selectionModel";
+import { getCollectionRevision } from "../collection_generated";
 import { useGalleryData } from "./useGalleryData";
 import { useStaleCollection } from "../../../workspace/useStaleCollection";
 
@@ -142,6 +143,8 @@ function Probe({ active, idle }: Controls) {
   };
   const staleness = useStaleCollection({
     userId: "collector",
+    game: "pokemon",
+    readRevision: getCollectionRevision,
     galleryRevision: gallery.ownerRevision,
     galleryStatus: gallery.refreshing ? "loading" : gallery.status,
     byKey: gallery.byKey,

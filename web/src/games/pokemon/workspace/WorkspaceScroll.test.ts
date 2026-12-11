@@ -30,7 +30,7 @@ vi.mock("../../../location_generated", async (original) => ({
   }),
 }));
 vi.mock("./useGalleryData", async () => {
-  const { EMPTY_GALLERY } = await import("../../../workspace/galleryModel");
+  const { EMPTY_GALLERY } = await import("./collectionModel");
   const ready = {
     ...EMPTY_GALLERY,
     status: "ready",

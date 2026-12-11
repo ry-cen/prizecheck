@@ -12,11 +12,12 @@ import { Dialog } from "../../../ui/Dialog";
 import { useLargeArt } from "../../../ui/largeArt";
 import { ScrollArea } from "../../../ui/ScrollArea";
 import { variantLabel } from "../../../ui/variantLabel";
+import { plural } from "../../../workspace/galleryModel";
 import {
   CATEGORY_LABELS,
   TRAINER_TYPE_LABELS,
-  plural,
-} from "../../../workspace/galleryModel";
+  type GalleryHolding,
+} from "./collectionModel";
 import type { Inspected } from "../../../workspace/useSelection";
 
 /** Range and marquee selection can change focus rapidly; debounce distribution reads. */
@@ -30,7 +31,7 @@ export type LeafCopies = {
 };
 
 type DetailsProps = {
-  card: Inspected;
+  card: Inspected<GalleryHolding>;
   /** Full path such as "Shelf / Binder 2", or undefined when the tree doesn't know the Location. */
   locationPath: (id: string) => string | undefined;
   /** The gallery listing's owner revision; a new revision re-reads the copies owned. */
@@ -270,7 +271,7 @@ function DetailsArt({
 }
 
 type CardActionProps = {
-  card: Inspected;
+  card: Inspected<GalleryHolding>;
   onMove: (opener: HTMLButtonElement) => void;
   onRemove: (opener: HTMLButtonElement) => void;
   disabled?: boolean;
@@ -300,7 +301,7 @@ function CardActions({ card, onMove, onRemove, disabled }: CardActionProps) {
 }
 
 type InspectorProps = Omit<DetailsProps, "card" | "sheet" | "actions"> & {
-  card: Inspected | null;
+  card: Inspected<GalleryHolding> | null;
   /** Move… and Remove… open the same dialogs the phone sheet's do, for the copy shown here. */
   onMove: (opener: HTMLButtonElement) => void;
   onRemove: (opener: HTMLButtonElement) => void;
