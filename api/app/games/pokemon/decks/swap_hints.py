@@ -1,6 +1,9 @@
 """Pokémon's half of the Want List's Swap hint (decklist import #211): which Card Editions share a Reprint Group
 (``catalog_reprint_group_member``, ``app.games.pokemon.catalog.reprint_groups``), read for the lines that still need
-copies. What a hint offers, and the collector's Will accept choices, are ``app.core.decks.swap_hints``."""
+copies. What a hint offers, and the collector's Will accept choices, are ``app.core.decks.swap_hints``.
+
+Every Basic Energy Printing is in no Reprint Group, so it gets no hint ("No group, no hint" there). The import's Basic
+Energy grouping (spec "Allocation and Edition choice") does not apply here."""
 from collections.abc import Iterable
 from uuid import UUID
 

@@ -29,8 +29,7 @@ read offers exactly what the All Decks read offers that Deck.
 Edition that may start a new Deck List line is offered (active in the active catalog generation, of a Printing that
 isn't withdrawn, as the batch route checks), unless D already lists it.
 
-**No group, no hint.** A Printing in no Reprint Group (every Basic Energy among them) gets no hint, not even for its own
-other Editions. The import's Basic Energy grouping (spec "Allocation and Edition choice") does not apply here.
+**No group, no hint.** A Printing in no Reprint Group gets no hint, not even for its own other Editions.
 
 **Will accept (Trading #275).** A line whose Card Edition has a widened Will accept choice (a ``trade_accept`` row:
 any finish, or any card with the same name, ``card_accepts.accepts``) is also offered the Editions that choice accepts,

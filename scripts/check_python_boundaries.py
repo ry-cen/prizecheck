@@ -242,8 +242,8 @@ def several_owners_reads(source, rules):
 
 
 def app_imports(name, source, package, root):
-    """(module, name) of every import inside the app, both absolute: `from ..x import y` in app.social.z is
-    ('app.x', 'y'), `from . import y` is ('app.social', 'y'), a plain `import app.x` is ('app.x', '*'), and an
+    """(module, name) of every import inside the app, both absolute: `from ..x import y` in app.core.social.z is
+    ('app.core.x', 'y'), `from . import y` is ('app.core.social', 'y'), a plain `import app.x` is ('app.x', '*'), and an
     importlib.import_module literal is (the literal, '*'). Function-level imports count."""
     def inside(module):
         return module == root or module.startswith(f'{root}.')

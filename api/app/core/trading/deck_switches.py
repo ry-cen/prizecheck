@@ -86,4 +86,3 @@ def deck_switch_candidates(conn, user_id: str, received: Sequence[tuple[UUID, in
                     pool[to] -= n
                     rem[(deck, want)] -= n
     return found
-
