@@ -11,6 +11,10 @@ import {
 } from "./support/loans";
 import { forTradeLeaf, propose } from "./support/trades";
 
+// Each case tabs through every control on four pages. That took 27 s in CI on dev (run 48526917822) and over 30 s on a
+// slower runner, so the default 30 s limit failed on the runner's speed. This is a little over twice the dev time.
+test.setTimeout(60_000);
+
 for (const [label, options] of [
   [
     "phone",
