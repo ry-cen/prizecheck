@@ -16,8 +16,9 @@ scripts/web_boundary_allowlist.txt as `<importer> -> <imported>`, repository-rel
 edge fails, so a module that stops composing leaves the list. See docs/planning/shared-core/frontend-composition.md.
 
 What counts as a reference: scripts/web_imports.mjs parses every file with the installed TypeScript parser and lists
-`import`/`export ... from`, `import x = require("x")`, `import("x")`, `typeof import("x")`, `require("x")` and
-`new URL("x", import.meta.url)` (how Vite bundles a worker or an asset). Strings, comments, template literals and
+`import`/`export ... from`, `import x = require("x")`, `import("x")`, `typeof import("x")`, `require("x")`,
+`new URL("x", import.meta.url)` (how Vite bundles a worker or an asset) and `vi.mock("x")`, `vi.importActual("x")` and
+the other Vitest calls that name a module. Strings, comments, template literals and
 regular expressions are parsed as what they are, so text in them is not a reference and code in a `${...}` is.
 
 Fail closed. A reference whose module is not a string literal (`import(name)`, `import.meta.glob(...)`) fails, and so

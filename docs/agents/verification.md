@@ -110,7 +110,7 @@ The copies in `api/tests/test_social_contract.py` stay unchanged until a later r
 
 ## Web boundaries
 
-`scripts/check_web_boundaries.py` guards the same split in `web/src` ([frontend composition](../planning/shared-core/frontend-composition.md)). `npm run guardrails` runs it, after the Python check. `scripts/web_imports.mjs` reads each `.ts` and `.tsx` file with the installed TypeScript parser and lists its module references: `import`, `export … from`, `import x = require()`, `import()`, `typeof import()`, `require()` and `new URL("…", import.meta.url)`. Code inside a template's `${…}` counts; text in strings, comments and regular expressions does not. It fails when:
+`scripts/check_web_boundaries.py` guards the same split in `web/src` ([frontend composition](../planning/shared-core/frontend-composition.md)). `npm run guardrails` runs it, after the Python check. `scripts/web_imports.mjs` reads each `.ts` and `.tsx` file with the installed TypeScript parser and lists its module references: `import`, `export … from`, `import x = require()`, `import()`, `typeof import()`, `require()`, `new URL("…", import.meta.url)` and `vi.mock("…")` with the other Vitest calls that name a module. Code inside a template's `${…}` counts; text in strings, comments and regular expressions does not. It fails when:
 
 - a shared file (anything outside `web/src/games/<game>/`) imports a game, unless the edge is a listed composition point in `scripts/web_boundary_allowlist.txt`; a `*.test.ts(x)` file outside the games may import one;
 - a game imports another game;
@@ -135,6 +135,17 @@ Eligibility comes from real pytest collection of the exact selection under exclu
 One measurement on the dev container (16 threads, about 7.8 GiB of memory available, no other gates running; 2026-10-31, base `c0ad5cd`): the same eight-file `--suite api --pytest-workers 6` selection of 124 tests took 224.7 s and 229.1 s run one after the other (453.8 s) and about 248.9 s run in both worktrees at once, about 0.55 of the time. Each concurrent run was 9 to 11% slower than its serial equivalent; CPU peaked at 85%, load at 13, and available memory fell to 4.7 GiB. It is one trial, and the serial runs went first and warmed both worktrees' caches, which favours the concurrent pair. It says nothing about more than two runs, about gates, or about other hosts.
 
 Run browser specs one worktree at a time. In the same measurement `--suite browser --shard 1/1 --browser-workers 1 -- web/tests/deck-builder.spec.ts` passed in both worktrees one after the other, but run in both at once each failed the same test: `deck-builder.spec.ts:325` took 28.8 to 29.2 s alone and 31.1 and 31.4 s together, past the 30 s test timeout. That fits a test with little margin slowed by load, though one trial does not rule out an isolation fault. The fix belongs in the test (make it faster or split it), not in a longer timeout or a weaker assertion.
+
+## Moving modules
+
+`scripts/move_modules.py` runs the module moves of #801. It moves web files and folders under `web/src`, and API modules and packages under `api/app`. It rewrites every import, `vi.mock` path, patch string, owners line, allow-list line, architecture rule and doc path that names them. Write a wave as a `*.moves` manifest with one `<source> -> <destination>` line per move, then check it and run it:
+
+```sh
+.venv/bin/python scripts/move_modules.py --check <wave>.moves
+.venv/bin/python scripts/move_modules.py <wave>.moves
+```
+
+`--check` prints the planned moves and edits as a diff and exits 1 when any are pending. A rerun of a finished wave changes nothing. A run that stops partway converges on the next run. The script exits 2, before it changes anything, on a reference it cannot resolve or rewrite. After a run, check the mentions it lists, then run the follow-up commands it prints: Prettier on the touched files, `npm run check`, `npm run guardrails` and the touched tests. The script's docstring lists every rewrite, failure and limit. Its fixture tests are in `tests/tooling/test_move_modules.py`.
 
 ## Artifacts
 
