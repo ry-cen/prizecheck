@@ -57,7 +57,7 @@ from pydantic import BaseModel
 
 from .core.trading.card_accepts import accepts
 from .copy_allocation import Allocation, LineCount, allocate
-from .settings import WantListCounting
+from .core.inventory.settings import WantListCounting
 
 # The effective groups of the given Editions' Printings.
 GROUPS = """SELECT DISTINCT g.group_id FROM catalog_edition e

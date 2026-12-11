@@ -20,10 +20,10 @@ from ..prices.catalog_targets import edition_targets
 from app.core.decks.deck_list_capture import capture_deck_list
 from app.core.decks.mass_entry import (MAX_LINK_QUANTITY, MAX_URL_BYTES, MassEntryExport, MassEntryInputRow,
                                        format_mass_entry, iter_mass_entry_text, mass_entry_text)
-from app.location_tree import error
+from app.core.inventory.location_tree import error
 from app.db import connect
 from app.identity import verified_user
-from app.settings import WantListCounting
+from app.core.inventory.settings import WantListCounting
 
 router = APIRouter(prefix='/api/decks', tags=['deck-exports'])
 INLINE_LIMIT_BYTES = 256 * 1024

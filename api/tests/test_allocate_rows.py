@@ -167,7 +167,8 @@ def test_the_rows_are_never_changed(counting):
 
 
 def test_allocation_facade_preserves_symbol_identity():
-    from app import copy_allocation, settings
+    from app import copy_allocation
+    from app.core.inventory import settings
     from app.core.inventory import allocation
 
     for name in ('EditionCopies', '_place', 'held_for_line', 'spare_rule', 'LineCount', 'Allocation',

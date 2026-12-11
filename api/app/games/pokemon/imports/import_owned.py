@@ -27,7 +27,7 @@ from app.copy_allocation import Availability, available_to
 from app.games.pokemon.imports.import_energy_matching import CATALOG_NAME
 from app.games.pokemon.imports.import_match_core import ACTIVE, NEWEST_COLUMNS, RELEASE_JOINS, newest_first, release_params
 from app.games.pokemon.imports.import_replace import ReplacedDeck, read_replaced
-from app.location_tree import error
+from app.core.inventory.location_tree import error
 from app.db import connect
 from app.core.inventory.account_settings import read_settings
 from app.core.inventory.allocation import WantListCounting

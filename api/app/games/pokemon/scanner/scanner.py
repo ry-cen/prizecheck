@@ -38,7 +38,7 @@ from ..catalog.catalog_search import EditionView, PrintingView, _state, _views
 from ..imports.collection_import_finish import NORMAL, choose, facets, fits
 from app.db import connect
 from app.identity import verified_user
-from app.location_tree import RootUnsorted, lock_tree_owner
+from app.core.inventory.location_tree import RootUnsorted, lock_tree_owner
 
 router = APIRouter(prefix="/api/scanner")
 

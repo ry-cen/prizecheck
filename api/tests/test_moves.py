@@ -173,7 +173,7 @@ def stage_quantity(owner, source, edition, count):
 
 def test_move_without_undo_writes_no_record_and_replays_without_one():
     from uuid import UUID
-    from app.inventory_core import undo_id_for
+    from app.core.inventory.inventory_core import undo_id_for
     owner, _, source, _, edition, _ = fixture()
     destination = leaf(owner)
     assert add(owner, source, edition, '12').status_code == 200

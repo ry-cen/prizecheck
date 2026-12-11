@@ -26,7 +26,7 @@ from app.core.decks.store import check_revision, keep_response, line_exists, req
 from app.games.pokemon.prices import prices
 from app.core.inventory.holdings import parse_quantity
 from app.identity import verified_user
-from app.location_tree import error, owner_and_rows, replay
+from app.core.inventory.location_tree import error, owner_and_rows, replay
 from app.core.prices.quote_contract import parse_amount
 
 router = APIRouter(prefix='/api/decks', tags=['decks'])

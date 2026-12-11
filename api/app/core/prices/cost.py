@@ -20,7 +20,7 @@ from pydantic import BaseModel
 
 from app.core.decks.printing import choose_edition
 from app.core.prices.quote_contract import parse_amount
-from app.settings import WantListCounting
+from app.core.inventory.settings import WantListCounting
 
 CostStatus = Literal['priced', 'empty', 'no_quotes', 'incomplete']
 IncompleteReason = Literal['deadline', 'store_unavailable', 'validation_unavailable', 'inventory_unavailable']

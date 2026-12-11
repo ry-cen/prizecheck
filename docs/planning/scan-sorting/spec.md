@@ -173,7 +173,7 @@ A sort that needs more than 100 new Locations sends more than one batch. Batches
 - The command checks the source and every destination as a move commit checks them today, moves every item in one transaction under the owner lock and advances the owner revision once. A destination equal to the source is refused, because the dialog never stages one.
 - It writes one Undo record of a new kind, `sort`, with a destination on each item. One Undo restores the whole sort. `UNDO_LIMIT` and the newest-only rule are unchanged.
 - The previous application release treats every record kind except `add` as a move. On that path it answers `UNDO_INCOMPATIBLE` when an item's source reads NULL, which is how migration 046 kept it from misapplying an `add` record (`api/app/core/inventory/moves.py`, `undo`). A `sort` record therefore leaves the record's `source_id` and `destination_id` NULL. Its payload stays a JSON array, which the previous release reads with `jsonb_to_recordset`. Each item is `{ edition_id, quantity, from_id, to_id }`, with the source repeated on every item under `from_id`, never under `source_id`.
-- The sort command writes its record directly. It does not use `record_undo` (`api/app/inventory_core.py`), which copies a single source into `source_id`.
+- The sort command writes its record directly. It does not use `record_undo` (`api/app/core/inventory/inventory_core.py`), which copies a single source into `source_id`.
 - The migration widens `inventory_undo_action_check` to allow `sort`, and adds a `sort` branch to `inventory_undo_source_present` (`migrations/core/000_baseline.sql`): `source_id IS NULL AND destination_id IS NULL AND source_count = 1`. Loosening a check only expands the schema, so the previous release's CI passes against it.
 
 This conflicts with the collector workspace spec's move rule. See [Conflicts with earlier decisions](#conflicts-with-earlier-decisions).
@@ -224,7 +224,7 @@ Unsorted stays the root Storage Leaf in every set. **Binder** is created empty, 
 
 ### Where Sorting Setups live
 
-The proposal stores named Sorting Setups on the account, with the account settings rules in `api/app/settings.py`: revision-checked, idempotent and never moving the inventory revision. A setup made on a desktop is then ready on the phone that scans. This depends on [#793](https://github.com/ry-cen/prizecheck/issues/793). Until #793 lands, Stage 2 ships with the ready-made setups, and each device remembers the last setup used.
+The proposal stores named Sorting Setups on the account, with the account settings rules in `api/app/core/inventory/settings.py`: revision-checked, idempotent and never moving the inventory revision. A setup made on a desktop is then ready on the phone that scans. This depends on [#793](https://github.com/ry-cen/prizecheck/issues/793). Until #793 lands, Stage 2 ships with the ready-made setups, and each device remembers the last setup used.
 
 ### UI copy
 

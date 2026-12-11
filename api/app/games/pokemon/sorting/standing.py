@@ -32,7 +32,7 @@ from app.core.prices.price_budget import Budget, trusted_budget
 from app.db import connect
 from app.games.pokemon.prices import prices
 from app.identity import verified_user
-from app.location_tree import owner_and_rows
+from app.core.inventory.location_tree import owner_and_rows
 
 router = APIRouter(prefix='/api/sorting', tags=['sorting'])
 

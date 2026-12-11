@@ -22,7 +22,7 @@ from app.games.pokemon.publications.discovery import router as discovery_router
 from app.games.pokemon.formats.format_standing import rebuild_on_startup as rebuild_format_standing, router as format_standing_router
 from app.core.inventory.holdings import router as holdings_router
 from app.loan_inventory import router as loan_inventory_router
-from app.location_tree import router as location_tree_router
+from app.core.inventory.location_tree import router as location_tree_router
 from app.core.inventory.locations import router as locations_router
 from app.games.pokemon.prices.metadata_reviews import router as metadata_reviews_router
 from app.games.pokemon.prices.edition_proposals import router as edition_proposals_router
@@ -41,7 +41,7 @@ from app.games.pokemon.catalog.rule_rollout import start_on_startup as start_rul
 from app.games.pokemon.scanner.scanner import router as scanner_router
 from app.games.pokemon.scanner.scanner_save import router as scanner_save_router
 from app.games.pokemon.sorting.standing import router as sorting_standing_router
-from app.settings import router as settings_router
+from app.core.inventory.settings import router as settings_router
 from app.core.social.threads import router as threads_router, trade_router as trade_threads_router, loan_router as loan_threads_router
 from app.core.social.threads import TradeDetail, LoanDetail
 from app.core.social.trades import TradeView

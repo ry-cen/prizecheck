@@ -19,9 +19,9 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from .deck_mass_entry import MassEntryLineView, formatted, input_rows, text_download, view_fields
-from app.location_tree import error
+from app.core.inventory.location_tree import error
 from app.identity import verified_user
-from app.settings import WantListCounting
+from app.core.inventory.settings import WantListCounting
 from app.core.decks.want_list import WantListCapture, combined
 from app.want_list import capture_want_list
 

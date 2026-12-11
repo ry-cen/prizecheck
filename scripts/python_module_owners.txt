@@ -12,12 +12,9 @@ app.deck_deletion core
 app.deck_pick_list core
 app.host_readiness root
 app.identity core
-app.inventory_core core
 app.loan_inventory core
 app.loan_picks core
-app.location_tree core
 app.operations core
-app.settings core
 app.social.friend_reads mixed
 app.social.trade_matches mixed
 app.swap_hints mixed

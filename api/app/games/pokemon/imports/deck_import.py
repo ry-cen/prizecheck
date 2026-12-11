@@ -52,10 +52,10 @@ from app.games.pokemon.imports.import_allocation import ChosenBy, OwnedCards, Pa
 from .import_matching import Match, match_lines
 from app.games.pokemon.imports.import_owned import capture_owned, groups
 from app.games.pokemon.imports.import_replace import ImportReplace, replacement
-from app.location_tree import TreeNode, check_name, cleaned_name, error, node_model, owner_and_rows, replay
+from app.core.inventory.location_tree import TreeNode, check_name, cleaned_name, error, node_model, owner_and_rows, replay
 from app.db import connect
 from app.identity import verified_user
-from app.settings import WantListCounting
+from app.core.inventory.settings import WantListCounting
 
 router = APIRouter(prefix='/api/decks', tags=['decks'])
 

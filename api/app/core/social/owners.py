@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException
 from psycopg import sql
 
-from ...location_tree import replay, replay_with_presence
+from ..inventory.location_tree import replay, replay_with_presence
 
 COMMANDS_PER_HOUR = 120
 # A column value a step's ``apply`` returns for the transaction's time (``loans.run_step``, ``trades.run_trade_step``).

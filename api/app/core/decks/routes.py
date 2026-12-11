@@ -15,7 +15,7 @@ from app.core.decks.store import (ChangeDeckList, CreateDeck, DeckListLineBase, 
                                   apply_deck_list_changes, keep_response, new_deck, read_deck_list, require_deck)
 from app.core.game_runtime import GameRuntime, game_runtime, verified_user
 from app.core.inventory.collection import edition_display
-from app.location_tree import LocationCommandResult, TreeNode, apply_edit, node_model, owner_and_rows
+from app.core.inventory.location_tree import LocationCommandResult, TreeNode, apply_edit, node_model, owner_and_rows
 
 router = APIRouter(prefix='/api/decks', tags=['decks'])
 

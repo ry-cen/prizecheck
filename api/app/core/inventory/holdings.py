@@ -19,7 +19,7 @@ from app.core.ops.api_errors import api_error
 from app.core.art.urls import route_address
 from app.core.game_runtime import GameRuntime, game_runtime, verified_user
 from app.core.inventory.idempotency import expire
-from app.inventory_core import MAX_QUANTITY, REPLAY, leaf, lock_owner, quantity, record_undo, undo_id_for
+from app.core.inventory.inventory_core import MAX_QUANTITY, REPLAY, leaf, lock_owner, quantity, record_undo, undo_id_for
 
 router = APIRouter(prefix="/api/holdings", tags=["holdings"])
 # The most Card Editions one batch add takes.

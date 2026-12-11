@@ -243,7 +243,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ...db import connect
 from ..catalog.card_facts import card_facts
 from ...identity import verified_user
-from ...location_tree import error
+from ..inventory.location_tree import error
 from .owners import lock_owners
 from .discovery import reach, reach_one, require_not_suspended, count_new_contact, new_contact_lock
 

@@ -55,7 +55,7 @@ Trading lives in the `social` area and follows the Loan split exactly. The socia
 | `api/app/trade_picks.py` | none | `trade_pick_shortfalls`, `stale_pick_trades`, `suggest_trade_picks` (own Holdings only) |
 | `api/app/trade_wants.py` | `/api/trade-wants` | own Trade Wants and Will accept: `GET /api/trade-wants`, `PUT /api/trade-wants/{edition_id}`, `PUT /api/trade-wants/will-accept/{edition_id}`, plus `own_wants(conn, user_id)` and `own_rules(conn, user_id)` (the collector's widened Will accept choices, Trading #276) for `trade_matches` |
 | `api/app/trade_value.py` | `/api/trades` | `POST /api/trades/value` (budgeted) |
-| `api/app/location_tree.py` (extended) | `/api/location-tree` | `PUT /{location_id}/for-trade`, and `for_trade` / `for_trade_by` on tree nodes |
+| `api/app/core/inventory/location_tree.py` (extended) | `/api/location-tree` | `PUT /{location_id}/for-trade`, and `for_trade` / `for_trade_by` on tree nodes |
 
 **Reasons.**
 

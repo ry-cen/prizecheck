@@ -8,7 +8,7 @@ All cited code was re-read in the accepted stack at `4360fbfc`.
 
 | Verified core fact | Fixture implementation |
 | --- | --- |
-| Deck is a Location of kind deck (`migrations/core/000_baseline.sql:519`, kind constraint `:531`); a Deck cannot parent Locations (`api/app/location_tree.py:168`). | Deck nodes share Collection's owner-scoped store; they are holding leaves, never parent-picker choices. |
+| Deck is a Location of kind deck (`migrations/core/000_baseline.sql:519`, kind constraint `:531`); a Deck cannot parent Locations (`api/app/core/inventory/location_tree.py:168`). | Deck nodes share Collection's owner-scoped store; they are holding leaves, never parent-picker choices. |
 | Deck List header (`000_baseline.sql:228`), exact Edition line PK `(owner_id, deck_id, edition_id)` (`:1797`), revision starts at 1 (`:231`); header trigger (`:1133`, `:2845`). | Separate headers/revisions and exact Edition totals. No target_format field is simulated. |
 | Quantities are decimal strings, positive per-line (`api/app/core/decks/store.py:20`); batch zero removes (`:98`). Batch validation and normalized replay (`api/app/games/pokemon/decks/routes.py:273`). | Small safe-integer numbers, new-total batches; zero deletes, same normalized batch/key replays once and reuse refuses. No lossless HTTP conversion claim. |
 | List writes leave Holdings and inventory revision alone (`store.py:98`); revision mismatch (`:84`), advancement (`:147`). | Only listRevision advances per batch. Holding changes are visible on fresh Deck reads. |
@@ -17,7 +17,7 @@ All cited code was re-read in the accepted stack at `4360fbfc`.
 | Delete confirms cleaned name and version, replays before Deck lookup, merges owned Holdings into root Unsorted, then deletes (`api/app/deck_deletion.py:46`, `:65`, `:89`). | Name/version confirmation, owner-scoped successful replay, merge with updated Holding versions and owner revision. UNSORTED_UNAVAILABLE and overflow are typed conflicts. No Loan promises simulated. UI requires exact typed name. |
 | Create root Deck, cleaned/check name/replay (`api/app/games/pokemon/decks/routes.py:29`); rename shared Location editing (`:46`, `core/decks/store.py:11`). | Root creation, casefold sibling uniqueness and versioned rename. |
 | Only **new** batch lines require active Editions (`api/app/games/pokemon/decks/routes.py:273`, especially `new` construction and availability check). | Accepted brief correction: an existing retained-Edition line can increase **or** decrease. Once removed, it cannot be re-created by an explicit Deck List command (EDITION_UNAVAILABLE). Owned Holding arrivals are a separate core operation, described below. Tests cover both directions and refusal after removal. |
-| Move leaf destinations include Decks (`api/app/inventory_core.py:145`; `core/inventory/moves.py:236`). | WP2 Move accepts Deck destinations and updates the shared Holdings store. WP3 parent pickers continue excluding Decks. |
+| Move leaf destinations include Decks (`api/app/core/inventory/inventory_core.py:145`; `core/inventory/moves.py:236`). | WP2 Move accepts Deck destinations and updates the shared Holdings store. WP3 parent pickers continue excluding Decks. |
 | LocationNav suppresses Add child for deck (`web/src/workspace/LocationNav.tsx:173`); row text is just name (`:235`), no special Deck marker. | Reuse unchanged tree presentation, no invented marker. Gear opens only “Manage this Deck from Decks.” Ordinary management picker excludes Decks. |
 | Pokémon auto-cover prefers Pokémon cards (`api/app/games/pokemon/decks/routes.py:76`). | Neutral placeholder; no cover selection or automatic policy. |
 
@@ -54,7 +54,7 @@ Unit tests exercise exact Edition totals/zero deletion, independent revisions, s
 
 Reference correction: supplied `j6-phone-builder.png` actually depicts “Trade Proposal to sam”, not a Deck builder. It was inspected read-only and not mirrored. `j4-phone-library.png` supplies the Library reference instead.
 
-Validation order mirrors core: names are cleaned before replay (`api/app/location_tree.py:318`, `api/app/deck_deletion.py:67`); batch shape/duplicate/quantity validation precedes owner lock, replay and list revision (`api/app/games/pokemon/decks/routes.py:250`). Unit assertions cover invalid batches combined with stale revisions.
+Validation order mirrors core: names are cleaned before replay (`api/app/core/inventory/location_tree.py:318`, `api/app/deck_deletion.py:67`); batch shape/duplicate/quantity validation precedes owner lock, replay and list revision (`api/app/games/pokemon/decks/routes.py:250`). Unit assertions cover invalid batches combined with stale revisions.
 
 ## Core arrival-coverage correction
 

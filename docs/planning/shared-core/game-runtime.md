@@ -29,7 +29,7 @@ A `Capability` names a group of core routes, and `app.core.inventory.capabilitie
 | Capability | Routes |
 | --- | --- |
 | `COLLECTION_READS` | `GET /api/collection/holdings`, `/editions/{id}`, `/sets`, `/revision` (`app.core.inventory.collection_routes`) |
-| `LOCATION_TREE_READ` | `GET /api/location-tree` (the `tree` route of `app.location_tree`) |
+| `LOCATION_TREE_READ` | `GET /api/location-tree` (the `tree` route of `app.core.inventory.location_tree`) |
 | `COLLECTION_WRITES` | `POST /api/holdings/batch` (batch Add), and the selection, Move, Inventory Removal and Undo routes of `app.core.inventory.moves`: `POST /api/moves/manifests`, `PUT …/{id}/items`, `DELETE …/{id}`, `POST …/{id}/commit`, `POST …/{id}/remove`, `GET /api/moves/undo`, `POST` and `DELETE /api/moves/undo/{id}` |
 | `LOCATION_COMMANDS` | `POST /api/location-tree`, `PATCH` and `DELETE /api/location-tree/{id}` (create, rename and move, delete) |
 | `DECKS` | `POST` and `GET /api/decks`, `GET` and `PATCH /api/decks/{id}`, `POST /api/decks/{id}/deck-list/changes` (`app.core.decks.routes`), and `DELETE /api/decks/{id}` (the `delete_deck` route of `app.deck_deletion`): create, rename and move, the index, the detail, the batch Deck List change and delete to Unsorted |
@@ -58,7 +58,7 @@ Riftbound's Decks client is `web/src/games/riftbound/decks_generated.ts`. `scrip
 
 ## Root Unsorted
 
-A runtime's `root_unsorted` is a `RootUnsorted` value. The Location commands (`app.location_tree`) read it, so the policy is the game's and the handlers stay shared.
+A runtime's `root_unsorted` is a `RootUnsorted` value. The Location commands (`app.core.inventory.location_tree`) read it, so the policy is the game's and the handlers stay shared.
 
 | Value | Game | Behaviour |
 | --- | --- | --- |

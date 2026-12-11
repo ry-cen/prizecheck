@@ -81,7 +81,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from ..core.trading.card_accepts import accepts
-from ..location_tree import error
+from ..core.inventory.location_tree import error
 from ..db import connect
 from ..identity import verified_user
 from ..trade_list import own_trade_copies

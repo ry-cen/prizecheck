@@ -15,7 +15,7 @@ from psycopg import sql
 
 from app.db import connect
 from app.games.pokemon.trading.trade_inventory import SendTradeProposal, trade_send_payload
-from app.location_tree import VOID_DIGEST
+from app.core.inventory.location_tree import VOID_DIGEST
 from app.core.social.threads import normalize_text
 from test_catalog_references import migrate
 from test_deck_cost import store  # noqa: F401
@@ -605,7 +605,7 @@ def test_initial_send_validates_receipt_committed_before_lookup(legacy, monkeypa
 def test_replay_presence_and_legacy_pair_use_real_receipts(legacy):
     import inspect
     from fastapi import HTTPException
-    from app.location_tree import replay, replay_with_presence
+    from app.core.inventory.location_tree import replay, replay_with_presence
     from app.core.social import owners
 
     assert list(inspect.signature(replay).parameters) == ['conn', 'user_id', 'key', 'payload']

@@ -57,7 +57,7 @@ ALLOWED_IMPORTS = {
     'app.core.social.name_rules': set(),
     # The owner facts the Loan and Trade steps share: the inventory revision, the command start (replay, hourly count).
     # Pure owner/key receipt presence; no inventory or hidden-Location access.
-    'app.core.social.owners': {('app.location_tree', 'replay'), ('app.location_tree', 'replay_with_presence')},
+    'app.core.social.owners': {('app.core.inventory.location_tree', 'replay'), ('app.core.inventory.location_tree', 'replay_with_presence')},
     # The choke point counts each Friend's wants with the pure allocation over rows it reads itself (trading #276).
     'app.core.social.friend_copies': {('app.core.social', 'counts'), ('app.core.inventory', 'allocation'), ('app.core.inventory.allocation', 'allocate_rows'),
                                 ('app.core.inventory.allocation', 'AllocationRows')},
@@ -66,7 +66,7 @@ ALLOWED_IMPORTS = {
         ('app.core.social', 'name_rules'), ('app', 'set_codes'), ('app.db', 'connect'), ('app.identity', 'verified_user'),
         # Only the error helper of the Location readers; the Want List's capture drives the wanted cards, and the catalog's
         # card facts and card order show them.
-        ('app.location_tree', 'error'), ('app.want_list', 'capture_want_list'),
+        ('app.core.inventory.location_tree', 'error'), ('app.want_list', 'capture_want_list'),
         ('app.core.catalog.card_facts', 'Card'), ('app.core.catalog.card_facts', 'card_facts'),
         ('app.core.social.friend_copies', 'friend_copies')},
     # A Friend's Trade List (trading #269): the Friend by Handle and the card facts as a Friend's Collection reads them,
@@ -75,7 +75,7 @@ ALLOWED_IMPORTS = {
     # modules, the Friends' copies and wants from the choke point, the catalog's Will accept expansion, and the one
     # definition of "are Friends", a set of account ids.
     'app.social.trade_matches': {
-        ('app.core.social', 'name_rules'), ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.location_tree', 'error'),
+        ('app.core.social', 'name_rules'), ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.core.inventory.location_tree', 'error'),
         ('app.core.social.friend_copies', 'friend_trade_copies'), ('app.social.friend_reads', 'FRIEND_BY_HANDLE'),
         ('app.social.friend_reads', 'PAGE_IDENTITIES'), ('app.core.catalog.card_facts', 'card_facts'), ('app.social.friend_reads', 'search_key'),
         ('app.trade_list', 'own_trade_copies'), ('app.core.trading.trade_wants', 'own_wants'), ('app.core.trading.trade_wants', 'own_rules'),
@@ -98,7 +98,7 @@ ALLOWED_IMPORTS = {
         ('app.core.social.friends', 'add_friend_state')},
     'app.core.social.friends': {
         ('app.core.social', 'name_rules'), ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.core.publications.publish', 'TOKEN'),
-        ('app.location_tree', 'error'), ('app.location_tree', 'replay'), ('app.core.social.owners', 'ensure_owner'),
+        ('app.core.inventory.location_tree', 'error'), ('app.core.inventory.location_tree', 'replay'), ('app.core.social.owners', 'ensure_owner'),
         ('app.core.social.owners', 'lock_owners'), ('app.core.social.profile', 'token_hash'),
         # Ending a friendship cancels the pair's Loans nobody has confirmed a handover for (#260), then their Trades
         # nobody has confirmed the swap for (trading #274), inside the command that already locked both owners; the
@@ -115,7 +115,7 @@ ALLOWED_IMPORTS = {
     # counterparties, and card facts for the snapshot.
     'app.core.social.reports': {
         ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.identity', 'require_owner'),
-        ('app.location_tree', 'error'), ('app.location_tree', 'replay'), ('app.core.social.owners', 'lock_owners'),
+        ('app.core.inventory.location_tree', 'error'), ('app.core.inventory.location_tree', 'replay'), ('app.core.social.owners', 'lock_owners'),
         ('app.core.social.friends', '_command'), ('app.core.social.friends', 'command_payload'), ('app.core.social.friends', 'place_block'),
         ('app.core.social.discovery', 'reach_one'), ('app.core.social.discovery', 'trader_user'), ('app.core.social.discovery', 'lock_discovery'),
         ('app.core.social.discovery', 'switch_off'), ('app.core.social.discovery', 'remove_from_discovery'), ('app.core.social.discovery', 'restore_discovery'),
@@ -136,8 +136,8 @@ ALLOWED_IMPORTS = {
         # Which of the reader's Loans as lender have a reserved pick out of date, so Needs you and the inbox list them
         # (#259): a set of Loan ids from the lender's own Holdings, never a Location; the read stays in app.loan_picks.
         ('app.loan_picks', 'stale_pick_loans'),
-        ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.location_tree', 'error'),
-        ('app.location_tree', 'record_response'), ('app.core.catalog.card_facts', 'card_facts'), ('app.core.social.owners', 'NOW'),
+        ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.core.inventory.location_tree', 'error'),
+        ('app.core.inventory.location_tree', 'record_response'), ('app.core.catalog.card_facts', 'card_facts'), ('app.core.social.owners', 'NOW'),
         ('app.core.social.owners', 'advance_revision'), ('app.core.social.owners', 'begin_owner_command'), ('app.core.social.owners', 'lock_owners'),
         # Whether the lender is still the reader's Friend, so Edit and resend is offered only then (owner's decision,
         # 2026-10-16): the one definition of "are Friends", a set of account ids, never anything of their inventory.
@@ -162,7 +162,7 @@ ALLOWED_IMPORTS = {
     # app.core.social.friends imports this module (``end_trades_between``).
     'app.core.social.trades': {
         ('app.trade_picks', 'stale_pick_trades'), ('app.db', 'connect'), ('app.identity', 'verified_user'),
-        ('app.location_tree', 'error'), ('app.location_tree', 'record_response'), ('app.core.catalog.card_facts', 'card_facts'),
+        ('app.core.inventory.location_tree', 'error'), ('app.core.inventory.location_tree', 'record_response'), ('app.core.catalog.card_facts', 'card_facts'),
         ('app.core.social.owners', 'ensure_owner'), ('app.core.social.owners', 'lock_owners'), ('app.core.social.owners', 'advance_revision'), ('app.core.social.owners', 'NOW'),
         ('app.core.social.owners', 'begin_owner_command'),
         ('app.core.social.friends', 'friend_ids'),
@@ -174,7 +174,7 @@ ALLOWED_IMPORTS = {
     # app.core.social.friends imports app.core.social.trades), and the completed-Trade count. Nothing of another collector's
     # inventory.
     'app.core.social.conversations': {
-        ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.location_tree', 'error'),
+        ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.core.inventory.location_tree', 'error'),
         ('app.core.social.owners', 'ensure_owner'), ('app.core.social.owners', 'lock_owners'), ('app.core.social.friends', 'friend_ids'),
         ('app.core.social.trades', 'TRADES'), ('app.core.social.trades', 'TradeView'), ('app.core.social.trades', 'trade_facts'), ('app.core.social.trades', 'trade_views'),
         ('app.core.social.trades', 'waiting_trade_step'), ('app.core.social.trades', 'completed_trades'),
@@ -183,11 +183,11 @@ ALLOWED_IMPORTS = {
         ('app.core.social.discovery', 'Band'), ('app.core.social.discovery', 'reach'), ('app.core.social.discovery', 'reach_one'),
         ('app.core.social.discovery', 'require_not_suspended')},
     'app.core.social.discovery': {
-        ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.location_tree', 'error'),
+        ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.core.inventory.location_tree', 'error'),
         ('app.core.social.owners', 'ensure_owner'), ('app.core.social.owners', 'lock_owners')},
     'app.core.social.profile': {
         ('app.core.social', 'name_rules'), ('app.db', 'connect'), ('app.identity', 'verified_user'),
-        ('app.location_tree', 'error'), ('app.location_tree', 'owner_and_rows'), ('app.location_tree', 'replay'),
+        ('app.core.inventory.location_tree', 'error'), ('app.core.inventory.location_tree', 'owner_and_rows'), ('app.core.inventory.location_tree', 'replay'),
         ('app.core.publications.public_projection', 'ProjectionUnavailable'), ('app.core.publications.public_records', 'MAX_BATCH'),
         ('app.core.publications.public_records', 'invite_key'), ('app.core.publications.public_records', 'public_record_store'),
         ('app.core.publications.publish', 'PUBLIC_HEADERS'), ('app.core.publications.publish', 'TOKEN')},
@@ -204,7 +204,7 @@ for _caller in ('trades', 'loans', 'friends', 'reports'):
         ('app.core.social.threads', name) for name in THREAD_EXPORTS)
 ALLOWED_IMPORTS['app.core.social.threads'] = {
     ('app.core.catalog.card_facts', 'card_facts'),
-    ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.location_tree', 'error'),
+    ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.core.inventory.location_tree', 'error'),
     ('app.core.social.owners', 'lock_owners'), ('app.core.social.discovery', 'reach_one'),
     ('app.core.social.discovery', 'reach'), ('app.core.social.discovery', 'count_new_contact'),
     ('app.core.social.discovery', 'new_contact_lock'),

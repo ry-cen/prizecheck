@@ -39,7 +39,7 @@ import psycopg
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, model_validator
 
-from ...location_tree import error, replay
+from ..inventory.location_tree import error, replay
 from ...db import connect
 from ...identity import require_owner, verified_user
 from ..catalog.card_facts import card_facts

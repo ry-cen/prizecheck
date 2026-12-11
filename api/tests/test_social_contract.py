@@ -413,10 +413,10 @@ def test_the_inventory_guard_catches_every_way_to_read_an_inventory_table():
 def test_the_import_guard_reads_every_way_to_import_inside_the_app():
     assert app_imports('from ..want_list import capture_want_list\nfrom . import counts\nfrom .x import y\nimport json') \
         == {('..want_list', 'capture_want_list'), ('.', 'counts'), ('.x', 'y')}
-    assert app_imports('from app.want_list import capture_want_list\nimport app.location_tree as lt\n'
+    assert app_imports('from app.want_list import capture_want_list\nimport app.core.inventory.location_tree as lt\n'
                        'from app.social.friend_reads import READ\nfrom app import copy_allocation\n'
                        'def f():\n    from ..hidden_locations import x') \
-        == {('..want_list', 'capture_want_list'), ('..location_tree', '*'), ('.friend_reads', 'READ'),
+        == {('..want_list', 'capture_want_list'), ('..core.inventory.location_tree', '*'), ('.friend_reads', 'READ'),
             ('..', 'copy_allocation'), ('..hidden_locations', 'x')}
 
 

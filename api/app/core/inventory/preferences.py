@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field, StrictBool, StringConstraints
 
 from app.core.game_runtime import GameRuntime, game_runtime, verified_user
 from app.core.inventory.preference_rules import PreferenceRules, merge_preferences, read_preferences
-from app.location_tree import error, owner_and_rows, record_response, replay
+from app.core.inventory.location_tree import error, owner_and_rows, record_response, replay
 
 router = APIRouter(prefix='/api/settings/preferences', tags=['settings'])
 

@@ -17,9 +17,9 @@ from app.core.ops.api_errors import api_error
 from app.core.game_runtime import GameRuntime, game_runtime, verified_user
 from app.core.inventory.idempotency import expire
 # Moved to inventory_core; other modules and branches still import these names from here.
-from app.inventory_core import (MAX_QUANTITY, REPLAY, UNDO_LIMIT, check_promises, first_non_leaf, is_deck, leaf, lock_owner,
+from app.core.inventory.inventory_core import (MAX_QUANTITY, REPLAY, UNDO_LIMIT, check_promises, first_non_leaf, is_deck, leaf, lock_owner,
                              quantity, record_undo, undo_id_for, write_undo)
-from app.inventory_core import add_in, take_out
+from app.core.inventory.inventory_core import add_in, take_out
 
 router = APIRouter(prefix="/api/moves", tags=["moves"])
 fail = api_error  # other modules import moves.fail
