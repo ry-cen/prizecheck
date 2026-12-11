@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { CardImage } from "../social/FriendCollectionPage";
+import { CardImage } from "../games/pokemon/social/FriendCollectionPage";
 import { getTradeList, type OwnTradeList } from "../trades_generated";
 import { Button } from "../ui/Button";
 import { variantLabel } from "../ui/variantLabel";

@@ -2,7 +2,10 @@ import { trackRecord } from "./conversationMessages";
 import { ItemThreadLayout } from "../threads/ItemThreadLayout";
 import { threadVersionChanged } from "../threads/commandChanges";
 import { usePulseChanged } from "../inbox/Inbox";
-import { canKeepSwapChoices, canRetrySwap } from "../social/confirmationRetry";
+import {
+  canKeepSwapChoices,
+  canRetrySwap,
+} from "../games/pokemon/social/confirmationRetry";
 import {
   useEffect,
   useId,

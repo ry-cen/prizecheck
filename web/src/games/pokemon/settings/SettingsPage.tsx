@@ -1,17 +1,17 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { FirstReadContext, useFirstReadSettled } from "../shell/keptRead";
+import { FirstReadContext, useFirstReadSettled } from "../../../shell/keptRead";
 import {
   SettingsNavigationScope,
   SETTINGS_LOADING_SECTIONS,
-} from "./settingsNavigation";
-import { PriceCredit } from "../ui/PriceCredit";
-import { PageHeader } from "../shell/PageHeader";
-import { SignInsSection } from "../shell/SignInsSection";
-import { BlockedSection } from "./BlockedSection";
+} from "../../../settings/settingsNavigation";
+import { PriceCredit } from "../../../ui/PriceCredit";
+import { PageHeader } from "../../../shell/PageHeader";
+import { SignInsSection } from "../../../shell/SignInsSection";
+import { BlockedSection } from "../../../settings/BlockedSection";
 import { ForTradeLocationsSection } from "./ForTradeLocationsSection";
 import { HiddenLocationsSection } from "./HiddenLocationsSection";
-import { OpenDiscoverySection } from "./OpenDiscoverySection";
-import { PrivacySection } from "./PrivacySection";
+import { OpenDiscoverySection } from "../../../settings/OpenDiscoverySection";
+import { PrivacySection } from "../../../settings/PrivacySection";
 import { WantListCountingSection } from "./WantListCountingSection";
 
 /**

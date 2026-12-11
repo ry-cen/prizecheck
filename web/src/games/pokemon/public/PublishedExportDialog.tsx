@@ -1,9 +1,9 @@
 import { useRef, type RefObject } from "react";
-import { EXPORT_CONTENT } from "../decks/ExportDialog";
-import { PublishedLiveExport } from "../PublishedLiveExport";
-import { PublishedMassEntryExport } from "../PublishedMassEntryExport";
-import type { PublicSnapshot } from "../publications_generated";
-import { Dialog } from "../ui/Dialog";
+import { EXPORT_CONTENT } from "../../../decks/ExportDialog";
+import { PublishedLiveExport } from "../../../PublishedLiveExport";
+import { PublishedMassEntryExport } from "../../../PublishedMassEntryExport";
+import type { PublicSnapshot } from "../../../publications_generated";
+import { Dialog } from "../../../ui/Dialog";
 
 export type PublishedExport = "live" | "mass";
 

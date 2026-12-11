@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { DeckDetail, DeckListLine } from "../decks_generated";
-import { publishedGroups } from "../public/publishedDeckModel";
+import { publishedGroups } from "../games/pokemon/public/publishedDeckModel";
 import { kindText, POKEMON_DECK_GROUPING } from "../games/pokemon/deckGroups";
 import { deckLine, deckListModel, groupLines } from "./deckListModel";
 

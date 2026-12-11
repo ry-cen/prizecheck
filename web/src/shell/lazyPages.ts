@@ -50,7 +50,7 @@ export const loadWorkspace = () => import("../workspace/Workspace");
 export const loadDiscoverPage = () => import("../discover/DiscoverPage");
 export const loadInvitePage = () => import("../public/InvitePage");
 export const loadPublishedDeckPage = () =>
-  import("../public/PublishedDeckPage");
+  import("../games/pokemon/public/PublishedDeckPage");
 
 export const Workspace = lazyPage(loadWorkspace, (m) => m.Workspace);
 export const CollectionImportPage = lazyPage(

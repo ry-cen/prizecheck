@@ -5,9 +5,12 @@ import {
   SettingsError,
   type AccountSettings,
   type WantListCounting,
-} from "../settings_generated";
-import { COUNTING_OPTIONS, countingLabel } from "./wantListCounting";
-import { useSettingsSectionSettled } from "./settingsNavigation";
+} from "../../../settings_generated";
+import {
+  COUNTING_OPTIONS,
+  countingLabel,
+} from "../../../settings/wantListCounting";
+import { useSettingsSectionSettled } from "../../../settings/settingsNavigation";
 
 type Load =
   | { kind: "loading" }

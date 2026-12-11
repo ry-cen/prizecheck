@@ -32,7 +32,7 @@ import {
   useBorrowReadiness,
 } from "../loans/BorrowDrafts";
 import { getDecks } from "../decks_generated";
-import { GetFromFriends } from "../social/WantListFriends";
+import { GetFromFriends } from "../games/pokemon/social/WantListFriends";
 import { OpenProposalContext } from "../trades/openProposal";
 const { send, noteChanged, toast } = vi.hoisted(() => ({
   send: vi.fn(),

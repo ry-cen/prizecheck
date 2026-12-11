@@ -1,5 +1,5 @@
-import { loansEnding } from "../loans/loanText";
-import type { LoanView, TradeView } from "../social_generated";
+import { loansEnding } from "../../../loans/loanText";
+import type { LoanView, TradeView } from "../../../social_generated";
 
 /**
  * What Remove Friend or Block would end with one collector (#260, Trading #274): the open Loans nobody has handed

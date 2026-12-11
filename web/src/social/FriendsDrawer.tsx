@@ -39,7 +39,7 @@ import {
   endingText,
   friendshipEnding,
   type FriendshipEnding,
-} from "./friendshipEnding";
+} from "../games/pokemon/social/friendshipEnding";
 import { endSentence } from "./sentenceEnd";
 import { commandMessage, lookupMessage } from "./socialMessages";
 

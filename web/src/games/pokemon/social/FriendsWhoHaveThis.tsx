@@ -3,9 +3,13 @@ import {
   getCardMatches,
   type CardMatches,
   type FriendCopy,
-} from "../social_generated";
-import { Pill } from "../ui/Pill";
-import { lendableText, otherEditionText, readPrintings } from "./friendCards";
+} from "../../../social_generated";
+import { Pill } from "../../../ui/Pill";
+import {
+  lendableText,
+  otherEditionText,
+  readPrintings,
+} from "../../../social/friendCards";
 
 /**
  * "Friends who have this" in Catalog's card popup (#251, the Friends' cards verdict): each Friend's copies of the Card

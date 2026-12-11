@@ -272,7 +272,7 @@ web/tests/deck-cost.spec.ts web/tests/want-list-cost.spec.ts`.
 **Blocked by.** Nothing, but merge with release B (P4) so the credit appears with TCGCSV prices.
 
 **Likely touched.** New `web/src/ui/PriceCredit.tsx`, `web/src/shell/Shell.tsx`, `web/src/public/PublicLayout.tsx` and
-`web/src/public/PublishedDeckPage.tsx` (placement only); new `web/tests/price-credit.spec.ts`.
+`web/src/games/pokemon/public/PublishedDeckPage.tsx` (placement only); new `web/tests/price-credit.spec.ts`.
 
 **Verification.** `npm run verify -- --suite browser -- web/tests/price-credit.spec.ts web/tests/published-deck.spec.ts`;
 `npm run check`; `npm run guardrails`.

@@ -13,7 +13,7 @@ import { getOwnerCatalogStatus, type OwnerCatalogStatus } from "./generated";
 import { replacedDeckAt, replacePath } from "./decks/import/replaceList";
 import { wantListPath, WANT_LIST_SEGMENT } from "./decks/wantListModel";
 import { ownerSection, ownerSectionPath } from "./owner/sections";
-import { SettingsPage } from "./settings/SettingsPage";
+import { SettingsPage } from "./games/pokemon/settings/SettingsPage";
 import {
   CatalogPage,
   CollectionImportPage,
@@ -43,10 +43,10 @@ import {
 } from "./shell/routes";
 import { useRoute, withoutListOverlays } from "./shell/useRoute";
 import { DeadEnd } from "./public/DeadEnd";
-import { LandingPage } from "./public/LandingPage";
+import { LandingPage } from "./games/pokemon/public/LandingPage";
 import { LoadingScreen } from "./public/LoadingScreen";
 import { PublicLayout } from "./public/PublicLayout";
-import { PublicPageView } from "./public/PublicPageView";
+import { PublicPageView } from "./games/pokemon/public/PublicPageView";
 import {
   LANDING_PATH,
   publicPageAt,
@@ -59,7 +59,7 @@ import { COLLECTION_IMPORT_PATH } from "./collectionImport/route";
 import { forgetBorrowDrafts } from "./loans/BorrowDrafts";
 import { OpenProposalProvider } from "./trades/openProposal";
 import { loanPath } from "./loans/loanText";
-import { FriendCollectionPage } from "./social/FriendCollectionPage";
+import { FriendCollectionPage } from "./games/pokemon/social/FriendCollectionPage";
 import { friendCollectionPath, friendHandleAt } from "./social/friendCards";
 import { friendTradeListHandleAt, tradePath } from "./trades/tradeListModel";
 import { workspaceHref } from "./workspace/workspaceLink";

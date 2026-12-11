@@ -14,7 +14,7 @@ import {
 } from "react";
 import { useLoansChanged } from "../inbox/Inbox";
 import { PageHeader } from "../shell/PageHeader";
-import { CardImage } from "../social/FriendCollectionPage";
+import { CardImage } from "../games/pokemon/social/FriendCollectionPage";
 import { ThreadList } from "../threads/ThreadList";
 import { Button } from "../ui/Button";
 import { ListDetailLayout } from "../ui/ListDetailLayout";

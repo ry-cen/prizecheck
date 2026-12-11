@@ -1,0 +1,19 @@
+# #801 wave W1: pure move of the Pokémon-only files in public/, settings/ and social/ under games/pokemon/.
+# Sign-in, Settings' account sections, Friends and Invite Link stay shared.
+web/src/public/LandingPage.tsx -> web/src/games/pokemon/public/LandingPage.tsx
+web/src/public/OwnerBar.tsx -> web/src/games/pokemon/public/OwnerBar.tsx
+web/src/public/PublicPageView.tsx -> web/src/games/pokemon/public/PublicPageView.tsx
+web/src/public/PublishedCardPopup.tsx -> web/src/games/pokemon/public/PublishedCardPopup.tsx
+web/src/public/PublishedDeckPage.tsx -> web/src/games/pokemon/public/PublishedDeckPage.tsx
+web/src/public/PublishedDeckPanel.tsx -> web/src/games/pokemon/public/PublishedDeckPanel.tsx
+web/src/public/PublishedExportDialog.tsx -> web/src/games/pokemon/public/PublishedExportDialog.tsx
+web/src/public/publishedDeckModel.ts -> web/src/games/pokemon/public/publishedDeckModel.ts
+web/src/settings/ForTradeLocationsSection.tsx -> web/src/games/pokemon/settings/ForTradeLocationsSection.tsx
+web/src/settings/HiddenLocationsSection.tsx -> web/src/games/pokemon/settings/HiddenLocationsSection.tsx
+web/src/settings/SettingsPage.tsx -> web/src/games/pokemon/settings/SettingsPage.tsx
+web/src/settings/WantListCountingSection.tsx -> web/src/games/pokemon/settings/WantListCountingSection.tsx
+web/src/social/FriendCollectionPage.tsx -> web/src/games/pokemon/social/FriendCollectionPage.tsx
+web/src/social/FriendsWhoHaveThis.tsx -> web/src/games/pokemon/social/FriendsWhoHaveThis.tsx
+web/src/social/WantListFriends.tsx -> web/src/games/pokemon/social/WantListFriends.tsx
+web/src/social/confirmationRetry.ts -> web/src/games/pokemon/social/confirmationRetry.ts
+web/src/social/friendshipEnding.ts -> web/src/games/pokemon/social/friendshipEnding.ts

@@ -5,7 +5,7 @@ import {
   canKeepSwapChoices,
   canRetryHandover,
   canRetrySwap,
-} from "../social/confirmationRetry";
+} from "../games/pokemon/social/confirmationRetry";
 
 const card = {
   edition_id: "iono",

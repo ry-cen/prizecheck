@@ -1,18 +1,22 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { editionText } from "../decks/wantListModel";
+import { editionText } from "../../../decks/wantListModel";
 import {
   getTradeMatches,
   getTradeMatch,
   type FriendCopy,
   type TradeMatchCard,
-} from "../social_generated";
-import { Button } from "../ui/Button";
-import { useOpenProposal } from "../trades/openProposal";
-import { tradeCardName } from "../trades/tradeText";
-import { Pill } from "../ui/Pill";
-import type { CombinedRow } from "../want_list_generated";
-import { CopyArt } from "../ui/CopyTile";
-import { chipText, lendableText, otherEditionText } from "./friendCards";
+} from "../../../social_generated";
+import { Button } from "../../../ui/Button";
+import { useOpenProposal } from "../../../trades/openProposal";
+import { tradeCardName } from "../../../trades/tradeText";
+import { Pill } from "../../../ui/Pill";
+import type { CombinedRow } from "../../../want_list_generated";
+import { CopyArt } from "../../../ui/CopyTile";
+import {
+  chipText,
+  lendableText,
+  otherEditionText,
+} from "../../../social/friendCards";
 
 /**
  * A Want List line's Friend chips (#251, the Friends' cards verdict): "Friends:" and one chip per Friend and Edition

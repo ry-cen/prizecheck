@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState } from "react";
-import { CardImage } from "../social/FriendCollectionPage";
+import { CardImage } from "../games/pokemon/social/FriendCollectionPage";
 import {
   getTradeSide,
   type DeckSwitchOffer,

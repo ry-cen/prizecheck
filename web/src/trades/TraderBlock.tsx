@@ -6,7 +6,10 @@ import {
   blockQuestion,
   CANCEL,
 } from "../social/blockMessages";
-import { endingText, traderEnding } from "../social/friendshipEnding";
+import {
+  endingText,
+  traderEnding,
+} from "../games/pokemon/social/friendshipEnding";
 import { commandMessage } from "../social/socialMessages";
 import {
   getFriends,

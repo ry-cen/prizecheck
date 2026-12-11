@@ -13,7 +13,7 @@ spec = importlib.util.spec_from_file_location('check_bundle_boundary', ROOT / 's
 boundary = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(boundary)
 
-PUBLISHED = 'src/public/PublishedDeckPage.tsx'
+PUBLISHED = 'src/games/pokemon/public/PublishedDeckPage.tsx'
 WORKSPACE = 'src/workspace/Workspace.tsx'
 RUNTIME = 'src/scanner/worker/ort.ts'
 WORKER = 'src/scanner/worker/recognizer.worker.ts'
@@ -217,9 +217,9 @@ export const C = lazyPage(missing, (m) => m.C);
         with tempfile.TemporaryDirectory() as directory:
             web = Path(directory) / 'web'
             (web / 'src/shell').mkdir(parents=True)
-            (web / 'src/public').mkdir()
+            (web / 'src/games/pokemon/public').mkdir(parents=True)
             (web / 'src/shell/lazyPages.ts').write_text(source)
-            (web / 'src/public/PublicPageView.tsx').write_text('import { X } from "../shell/lazyPages";')
+            (web / 'src/games/pokemon/public/PublicPageView.tsx').write_text('import { X } from "../../../shell/lazyPages";')
             problems = boundary.page_sets(web)[3]
             self.assertIn('X in lazyPages.ts has no import path', problems)
             self.assertTrue(problems)
@@ -227,7 +227,7 @@ export const C = lazyPage(missing, (m) => m.C);
     def test_the_real_lazy_pages_split_into_public_and_private(self):
         public, private, extra, problems = boundary.page_sets(ROOT / 'web')
         self.assertEqual(problems, [])
-        self.assertEqual(public, ['src/discover/DiscoverPage.tsx', 'src/public/InvitePage.tsx', PUBLISHED])
+        self.assertEqual(public, ['src/discover/DiscoverPage.tsx', PUBLISHED, 'src/public/InvitePage.tsx'])
         self.assertTrue({WORKSPACE, 'src/collectionImport/CollectionImportPage.tsx', 'src/decks/DecksPage.tsx',
                          'src/decks/DeckBuilderPage.tsx', 'src/decks/import/ImportPage.tsx',
                          'src/decks/import/ReplaceListPage.tsx', 'src/catalog/CatalogPage.tsx', 'src/loans/LoansPage.tsx',

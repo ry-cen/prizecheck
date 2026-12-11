@@ -43,7 +43,7 @@ vi.mock("./usePlaces", () => ({
     reload: vi.fn(),
   }),
 }));
-vi.mock("../social/FriendsWhoHaveThis", () => ({
+vi.mock("../games/pokemon/social/FriendsWhoHaveThis", () => ({
   FriendsWhoHaveThis: () => null,
 }));
 vi.mock("../trades/AskToTrade", () => ({ AskToTrade: () => null }));

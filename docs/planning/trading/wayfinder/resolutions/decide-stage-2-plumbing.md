@@ -513,7 +513,7 @@ There is no API change beyond `visible_beyond_friends`: stranger reads go throug
 The wording keys on `visible_beyond_friends`, which is true while discovery is on or while any non-Friend can reach the collector through a conversation. It goes in two places:
 
 - `web/src/workspace/LocationSettings.tsx`: the For trade and hidden lines.
-- `web/src/settings/ForTradeLocationsSection.tsx:63-65`.
+- `web/src/games/pokemon/settings/ForTradeLocationsSection.tsx:63-65`.
 
 The copy is under Approved copy. While the flag is false, Stage 1's copy stays.
 

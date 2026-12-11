@@ -11,7 +11,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { CardImage } from "../social/FriendCollectionPage";
+import { CardImage } from "../games/pokemon/social/FriendCollectionPage";
 import {
   getBorrowed,
   type MoveBorrowed,

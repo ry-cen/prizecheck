@@ -5,7 +5,7 @@ import {
   ACCOUNT_SUSPENDED_NOTE,
   DISCOVERY_REMOVED,
 } from "../settings/discoveryMessages";
-import { CardImage } from "../social/FriendCollectionPage";
+import { CardImage } from "../games/pokemon/social/FriendCollectionPage";
 import {
   getTradeCardSearch,
   type CardHolder,

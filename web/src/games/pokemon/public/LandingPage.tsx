@@ -1,6 +1,10 @@
 import { useId } from "react";
-import { PRIMARY, SECONDARY } from "./controls";
-import { DISCOVER_PATH, followLink, SIGN_IN_PATH } from "./publicRoutes";
+import { PRIMARY, SECONDARY } from "../../../public/controls";
+import {
+  DISCOVER_PATH,
+  followLink,
+  SIGN_IN_PATH,
+} from "../../../public/publicRoutes";
 
 const FEATURES = [
   {

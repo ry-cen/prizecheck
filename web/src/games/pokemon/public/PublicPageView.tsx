@@ -3,9 +3,9 @@ import {
   DiscoverPage,
   InvitePage,
   PublishedDeckPage,
-} from "../shell/lazyPages";
-import { DeadEnd } from "./DeadEnd";
-import type { PublicPage } from "./publicRoutes";
+} from "../../../shell/lazyPages";
+import { DeadEnd } from "../../../public/DeadEnd";
+import type { PublicPage } from "../../../public/publicRoutes";
 
 type Props = {
   page: PublicPage;
