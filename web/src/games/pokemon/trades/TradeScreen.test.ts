@@ -34,7 +34,7 @@ vi.mock("./useTradeValue", async (original) => ({
   ...(await original<typeof import("./useTradeValue")>()),
   useTradeValue: () => ({ kind: "none" }),
 }));
-vi.mock("../../../threads/ThreadTimeline", () => ({
+vi.mock("../threads/ThreadTimeline", () => ({
   ThreadTimeline: () => null,
 }));
 const trade: TradeView = {

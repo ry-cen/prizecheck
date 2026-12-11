@@ -16,9 +16,9 @@ import {
   type TreeLocation,
   type TreeNode,
 } from "../location_generated";
-import { BorrowedDialog } from "../loans/BorrowedDialog";
-import { LendOfferDialog } from "../loans/LendOfferDialog";
-import { LentOutDialog } from "../loans/LentOutDialog";
+import { BorrowedDialog } from "../games/pokemon/loans/BorrowedDialog";
+import { LendOfferDialog } from "../games/pokemon/loans/LendOfferDialog";
+import { LentOutDialog } from "../games/pokemon/loans/LentOutDialog";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { useToastClearance } from "../ui/Toast";

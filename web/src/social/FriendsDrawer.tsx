@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { Ellipsis, Smile } from "lucide-react";
-import { useNoteLoansChanged } from "../inbox/Inbox";
+import { useNoteLoansChanged } from "../games/pokemon/inbox/Inbox";
 import { getProfile } from "../profile_generated";
 import { inviteUrl } from "../settings/PrivacySection";
 import {

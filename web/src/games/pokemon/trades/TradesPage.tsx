@@ -1,9 +1,9 @@
 import { ListDetailLayout } from "../../../ui/ListDetailLayout";
-import { LegacyThreadLink } from "../../../threads/LegacyThreadLink";
+import { LegacyThreadLink } from "../threads/LegacyThreadLink";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { TradesViewHeader } from "./TradesViewHeader";
 import { segmentId } from "../../../ui/Segmented";
-import { ThreadList } from "../../../threads/ThreadList";
+import { ThreadList } from "../threads/ThreadList";
 
 import { CounterPage } from "./CounterPage";
 import { FindTrades } from "./FindTrades";

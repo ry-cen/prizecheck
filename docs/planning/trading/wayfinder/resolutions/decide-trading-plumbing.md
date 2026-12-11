@@ -571,7 +571,7 @@ All cross-collector Trade reads are in `social/friend_copies.py`, the module the
 
 ## Inbox
 
-Today `migrations/130_inbox.sql` creates `inbox_update(id, recipient_id [no FK on purpose], kind CHECK(...), loan_id NOT NULL FK, other_name, created_at, read_at, dismissed_at)`; `social/inbox.py:65` defines `InboxWaiting(LoanView)`; `:138` reads event updates with `JOIN loan o ON o.id = u.loan_id`; `/read` and `/clear` take bare update UUIDs (`_split`, `:153`); and the web bell badge is `view.waiting.length` (`web/src/inbox/Inbox.tsx:156`).
+Today `migrations/130_inbox.sql` creates `inbox_update(id, recipient_id [no FK on purpose], kind CHECK(...), loan_id NOT NULL FK, other_name, created_at, read_at, dismissed_at)`; `social/inbox.py:65` defines `InboxWaiting(LoanView)`; `:138` reads event updates with `JOIN loan o ON o.id = u.loan_id`; `/read` and `/clear` take bare update UUIDs (`_split`, `:153`); and the web bell badge is `view.waiting.length` (`web/src/games/pokemon/inbox/Inbox.tsx:156`).
 
 - **Migration 144:**
   - `ALTER TABLE inbox_update ALTER COLUMN loan_id DROP NOT NULL`;

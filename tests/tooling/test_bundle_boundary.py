@@ -234,7 +234,7 @@ export const C = lazyPage(missing, (m) => m.C);
         self.assertTrue({WORKSPACE, 'src/collectionImport/CollectionImportPage.tsx', 'src/games/pokemon/decks/DecksPage.tsx',
                          'src/games/pokemon/decks/DeckBuilderPage.tsx', 'src/games/pokemon/decks/import/ImportPage.tsx',
                          'src/games/pokemon/decks/import/ReplaceListPage.tsx', 'src/catalog/CatalogPage.tsx',
-                         'src/loans/LoansPage.tsx',
+                         'src/games/pokemon/loans/LoansPage.tsx',
                          'src/games/pokemon/trades/TradesPage.tsx', 'src/reports/MissingCardsPage.tsx',
                          'src/games/pokemon/owner/OwnerControlsPage.tsx',
                          'src/games/pokemon/trades/FriendTradeListPage.tsx'} <= set(private))

@@ -30,7 +30,7 @@ import {
   BorrowDraftsProvider,
   useBorrowDrafts,
   useBorrowReadiness,
-} from "../../../loans/BorrowDrafts";
+} from "../loans/BorrowDrafts";
 import { getDecks } from "../decks_generated";
 import { GetFromFriends } from "../social/WantListFriends";
 import { OpenProposalContext } from "../trades/openProposal";
@@ -39,7 +39,7 @@ const { send, noteChanged, toast } = vi.hoisted(() => ({
   noteChanged: vi.fn(),
   toast: { show: vi.fn(), setLift: vi.fn() },
 }));
-vi.mock("../../../loans/LoanRecovery", () => ({
+vi.mock("../loans/LoanRecovery", () => ({
   useLoanRecovery: () => ({
     store: { blockerFor: () => null },
     blockerFor: () => null,
@@ -66,7 +66,7 @@ vi.mock("../../../workspace/media", () => ({
 }));
 vi.mock("../decks_generated", () => ({ getDecks: vi.fn() }));
 let pulse = 0;
-vi.mock("../../../inbox/Inbox", () => ({
+vi.mock("../inbox/Inbox", () => ({
   usePulseChanged: () => pulse,
   useLoansChanged: () => 0,
   useNoteLoansChanged: () => noteChanged,

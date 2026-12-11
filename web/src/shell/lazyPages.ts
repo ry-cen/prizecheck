@@ -79,7 +79,7 @@ export const CatalogPage = lazyPage(
   (m) => m.CatalogPage
 );
 export const LoansPage = lazyPage(
-  () => import("../loans/LoansPage"),
+  () => import("../games/pokemon/loans/LoansPage"),
   (m) => m.LoansPage
 );
 export const TradesPage = lazyPage(

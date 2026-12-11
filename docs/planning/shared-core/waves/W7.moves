@@ -1,0 +1,5 @@
+# #801 wave W7: pure move of the Inbox, the item threads of Trades and Loans, and Loans under games/pokemon/.
+# Each folder keeps its name.
+web/src/threads -> web/src/games/pokemon/threads
+web/src/inbox -> web/src/games/pokemon/inbox
+web/src/loans -> web/src/games/pokemon/loans

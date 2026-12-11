@@ -615,7 +615,7 @@ Reused codes:
 - **Settings:**
   - Open discovery: the switch, the zip, changes left, the removed and suspended states, and the GeoNames credit line. The radius is not here.
   - Blocked: `BlockedCollector` entries, with Unblock by `block_id`.
-- **Shell:** a `usePulse` hook in `web/src/inbox/`. The Trades badge becomes `tradesWaiting + unread_conversations` (`Shell.tsx:137-138`).
+- **Shell:** a `usePulse` hook in `web/src/games/pokemon/inbox/`. The Trades badge becomes `tradesWaiting + unread_conversations` (`Shell.tsx:137-138`).
 - **Owner:** the Trade reports section, showing the snapshot only.
 - **Clients:** new `/api/social` components go into `scripts/generate_social_client.py`, and `trades_generated.ts` is regenerated.
 

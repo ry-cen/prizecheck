@@ -1,4 +1,4 @@
-import { loansEnding } from "../../../loans/loanText";
+import { loansEnding } from "../loans/loanText";
 import type { LoanView, TradeView } from "../../../social_generated";
 
 /**

@@ -1,4 +1,4 @@
-import { lineEdition } from "../../../loans/loanText";
+import { lineEdition } from "../loans/loanText";
 import { Button } from "../../../ui/Button";
 import { tradeCardName } from "./tradeText";
 import {

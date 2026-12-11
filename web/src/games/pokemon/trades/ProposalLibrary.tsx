@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { lineEdition } from "../../../loans/loanText";
+import { lineEdition } from "../loans/loanText";
 import type {
   FriendTradeCard,
   TraderMatchRow,

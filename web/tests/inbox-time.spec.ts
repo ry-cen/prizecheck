@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { inboxTime } from "../src/inbox/inboxTime";
+import { inboxTime } from "../src/games/pokemon/inbox/inboxTime";
 
 // Owner's decision (2026-10-16): each inbox update says when it happened, "just now" to "6 days ago" under a week,
 // then the day, with the year when it isn't this year. The instants are at midday UTC, so the calendar day is the same

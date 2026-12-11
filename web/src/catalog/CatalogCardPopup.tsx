@@ -31,7 +31,7 @@ import {
   useBorrowDrafts,
   type DraftFriend,
   type ReviewOptions,
-} from "../loans/BorrowDrafts";
+} from "../games/pokemon/loans/BorrowDrafts";
 import { lendableText } from "../social/friendCards";
 import { FriendsWhoHaveThis } from "../games/pokemon/social/FriendsWhoHaveThis";
 import { AskToTrade } from "../games/pokemon/trades/AskToTrade";
