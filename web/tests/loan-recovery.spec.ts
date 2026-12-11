@@ -15,6 +15,7 @@ import {
   seedCatalog,
   unsorted,
 } from "./support/loans";
+import { layerEntryGone } from "./support/layers";
 import { signInAsOwner } from "./support/sign-in";
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -818,6 +819,7 @@ test("a legacy replaces draft cannot be sent", async ({ page, collectors }) => {
   const view = await loanView(page, f.id);
   await draft(page, f.lender, view.lines[0].edition_id);
   await composer(page).getByRole("button", { name: "Keep draft" }).click();
+  await layerEntryGone(page);
   const account = await accountId(page);
   await page.evaluate(
     ({ account, id }) => {
