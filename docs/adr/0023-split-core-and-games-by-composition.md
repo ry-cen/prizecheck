@@ -109,3 +109,15 @@ _Still not decided._
 - IM-16 itself, what a backend must prove to change shared identity, with IM-3, IM-4, IM-5, IM-7 and IM-17. They wait for Riftbound owner or social routes (#683 M8).
 - Creating and storing the Riftbound key (O2 and D3 in #683 M7).
 - The deploy-file changes, under O9.
+
+**Amendment (2026-12-10, #801): what stays at the top of `api/app/`.** The owner decided on 2026-12-10 that `app.db` stays at `api/app/db.py`, as a documented exception to moving game-free modules into `app.core`.
+
+_Decided._
+
+- `app.db` opens the database in `DATABASE_URL`, which holds Pokémon's tables and the identity tables. Core modules may import it, as they do today. Riftbound doesn't: its core routes connect through `GameRuntime.connect`.
+- With it, the top of `api/app/` holds only:
+  - the entry points `main` and `riftbound_main`;
+  - the root shims `catalog_import`, `catalog_refresh`, `catalog_targets`, `public_catalog` and `public_prices` (`:13`);
+  - the identity exceptions `identity`, `operations` and `host_readiness`, until the identity work. `host_readiness` is also a root shim.
+
+A new game-free module goes in `app.core`, and a game's module in its game folder. This amendment moves no code.

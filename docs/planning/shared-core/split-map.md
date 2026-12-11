@@ -1030,6 +1030,16 @@ same way as WP-B3, before `social/` and `trade_list` move.
 
 ## 10. Notes as built (dated)
 
+**2026-12-10 — Swap hints and Want List split (#801, wave A9)**
+
+- `swap_hints` is split. `core/decks/swap_hints.py` ranks the hints and reads the Will accept choices.
+  `games/pokemon/decks/swap_hints.py` reads which Card Editions share a Reprint Group. Section 1A planned to pass the
+  Reprint Group query into core. Core takes the Editions as data instead, in the keyword-only `group_editions`.
+- `want_list` is split. `games/pokemon/decks/want_list_capture.py` holds Pokémon's capture and its answer models, whose lines
+  carry the hint. `core/trading/deck_switches.py` holds `DeckSwitch` and `deck_switch_candidates`, which are game-free.
+- `scripts/python_module_owners.txt` has no `mixed` line left. `app.db` stays at the top of `api/app/` by the owner's decision
+  ([ADR 0023](../../adr/0023-split-core-and-games-by-composition.md), amendment of 2026-12-10).
+
 **2026-12-10 — Social split (#801, wave A8)**
 
 - `social/friend_reads` is split. `core/social/friend_reads.py` holds the models and the reads of Friends' cards.

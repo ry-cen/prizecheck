@@ -4,8 +4,8 @@
 combined total, each Deck's section and each of their lines, and each combined row, every figure with Pricing Coverage.
 It is a separate request so the page draws before prices arrive.
 
-It is budgeted like Deck cost (``deck_cost``): one capture (``want_list.capture_want_list`` under ``prices._bounded``,
-committed and unlocked before the price read), then one ``prices.private_edition_quotes`` call over every distinct
+It is budgeted like Deck cost (``deck_cost``): one capture (``want_list_capture.capture_want_list`` under
+``prices._bounded``, committed and unlocked before the price read), then one ``prices.private_edition_quotes`` call over every distinct
 Edition the scope still needs: one PostgreSQL read of the stored prices (ADR 0019), inside the one gateway budget of this
 request. Editions the Collection already covers are not read: only what is bought is priced.
 
@@ -39,7 +39,7 @@ from app.identity import verified_user
 from app.core.prices.price_budget import Budget, trusted_budget
 from app.core.inventory.settings import WantListCounting
 from app.core.decks.want_list import combined
-from app.want_list import capture_want_list
+from app.games.pokemon.decks.want_list_capture import capture_want_list
 
 router = APIRouter(prefix='/api/want-list', tags=['want-list'])
 

@@ -76,7 +76,8 @@ ALLOWED_IMPORTS = {
         ('app.core.social.friend_reads', 'WantListMatches'), ('app.core.social.friend_reads', 'friend_by_handle'),
         ('app.core.social.friend_reads', 'friend_collection_page'), ('app.core.social.friend_reads', 'matches'),
         ('app.core.social.friend_reads', 'want_list_friends'),
-        ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.want_list', 'capture_want_list')},
+        ('app.db', 'connect'), ('app.identity', 'verified_user'),
+        ('app.games.pokemon.decks.want_list_capture', 'capture_want_list')},
     # A Friend's Trade List (trading #269): the Friend by Handle and the card facts as a Friend's Collection reads them,
     # and their listable copies from the choke point. Discovery and Ask to trade (trading #276): the viewer's own wants
     # (the Want List's capture, their Trade Wants and their Will accept choices) and Trade List from the inventory

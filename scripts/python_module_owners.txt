@@ -1,7 +1,8 @@
 # Owner of each module under api/app that is not under app.core, app.games.<game> or app.main (read by
 # scripts/check_python_boundaries.py). Format: `<dotted module> <core|mixed|pokemon|root>`.
-#   core     game-free; moves to app.core Later
-#   mixed    core mechanics with a game dependency, split by composition in a Now or Later package (split-map 1A)
+#   core     game-free. The ones left at the top of api/app stay there: app.identity and app.operations until the identity
+#            work, and app.db by the owner's decision of 2026-12-10 (ADR 0023)
+#   mixed    core mechanics with a game dependency, to be split by composition (split-map 1A); none is left
 #   pokemon  Pokémon-only; moves to app.games.pokemon in WP-I1
 #   root     the composition root and the entry shims (app.main is root without a line)
 # A package that moves a module, or adds one, updates this file in the same change.
@@ -10,8 +11,6 @@ app.db core
 app.host_readiness root
 app.identity core
 app.operations core
-app.swap_hints mixed
-app.want_list mixed
 app.catalog_import root
 app.catalog_refresh root
 app.catalog_targets root

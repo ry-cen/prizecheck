@@ -23,7 +23,7 @@ from app.core.inventory.location_tree import error
 from app.identity import verified_user
 from app.core.inventory.settings import WantListCounting
 from app.core.decks.want_list import WantListCapture, combined
-from app.want_list import capture_want_list
+from app.games.pokemon.decks.want_list_capture import capture_want_list
 
 router = APIRouter(prefix='/api/want-list/exports', tags=['want-list'])
 

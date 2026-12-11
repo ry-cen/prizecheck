@@ -5,7 +5,7 @@ Want List counting setting: one section per Deck, oldest Deck first, and a combi
 the Decks that need it. ``?deck=<id>`` scopes the answer to one Deck: its section only, and a combined total of that
 Deck's needs. It is derived only; nothing here is stored. A game serves the route here through its
 ``Capability.WANT_LIST``; Pokémon serves the same path from ``app.games.pokemon.decks.want_list``, whose lines add the
-Swap hint (``app.want_list``).
+Swap hint (``app.games.pokemon.decks.want_list_capture``).
 
 Every count comes from ``copy_allocation.allocate``, the one allocation behind the Deck detail's ``to_get``, the cost
 to complete and Buy missing, so a Deck's section needs exactly what its builder says it does. Counting is per Card
