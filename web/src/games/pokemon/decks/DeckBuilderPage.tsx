@@ -1,4 +1,4 @@
-import type { Route } from "../../../shell/useRoute";
+import type { Route } from "../shell/useRoute";
 import { isPlainClick } from "../../../shell/appLink";
 import {
   useEffect,

@@ -8,12 +8,12 @@ const bootstrap = vi.hoisted(() => ({
 vi.mock("react-dom/client", () => ({
   createRoot: () => ({ render: bootstrap.render }),
 }));
-vi.mock("../games/pokemon/generated", async (original) => ({
-  ...(await original<typeof import("../games/pokemon/generated")>()),
+vi.mock("../generated", async (original) => ({
+  ...(await original<typeof import("../generated")>()),
   getOwnerCatalogStatus: async () => null,
 }));
-vi.mock("../ui/ScrollArea", async (original) => ({
-  ...(await original<typeof import("../ui/ScrollArea")>()),
+vi.mock("../../../ui/ScrollArea", async (original) => ({
+  ...(await original<typeof import("../../../ui/ScrollArea")>()),
   DocumentScrollbar: () => null,
 }));
 vi.mock("./Shell", async (original) => ({

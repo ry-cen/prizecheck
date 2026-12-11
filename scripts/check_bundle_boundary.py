@@ -1,7 +1,7 @@
 """Route-isolation check for the web build: no private page in a public page's static graph, no lazy page in the entry,
 and the scanner's runtime in no graph but its own entry's.
 
-web/src/shell/lazyPages.ts loads every page on its first visit, so a phone that opens a Published Deck link downloads
+web/src/games/pokemon/shell/lazyPages.ts loads every page on its first visit, so a phone that opens a Published Deck link downloads
 only the shell, the sign-in screens and that one page. One stray static import undoes that quietly: the bundler folds
 the page into the entry or into a chunk a public page loads, and the build still passes. This script fails in that case.
 It checks that
@@ -32,7 +32,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-LAZY_PAGES = 'src/shell/lazyPages.ts'  # relative to web/
+LAZY_PAGES = 'src/games/pokemon/shell/lazyPages.ts'  # relative to web/
 MAIN_ENTRY = 'index.html'
 SCANNER_ENTRY = 'scan.html'
 PUBLIC_VIEW = 'src/games/pokemon/public/PublicPageView.tsx'
@@ -72,7 +72,7 @@ def lazy_pages(source):
         else:
             loader = re.search(r'\blazy\(\s*\(\)\s*=>\s*(\w+)\(\)', part) or re.search(r'\blazyPage\(\s*(\w+)\s*,', part)
             target = loaders.get(loader[1]) if loader else None
-        pages[name] = posixpath.normpath(posixpath.join('src/shell', target)) if target else None
+        pages[name] = posixpath.normpath(posixpath.join(posixpath.dirname(LAZY_PAGES), target)) if target else None
     return pages
 
 

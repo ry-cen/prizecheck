@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useLeaveGuard, type LeaveGuard } from "../../../../shell/useRoute";
+import { useLeaveGuard, type LeaveGuard } from "../../shell/useRoute";
 import { Button } from "../../../../ui/Button";
 import { Dialog } from "../../../../ui/Dialog";
 

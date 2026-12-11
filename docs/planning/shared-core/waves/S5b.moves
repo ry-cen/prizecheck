@@ -1,0 +1,17 @@
+# #801 wave S5b: pure move of Pokémon's app entry point, its frame and its router, after S5a took the shared pages off them.
+# web/index.html stays and names the new entry. The shared tests that drive the router (ui/Dialog.test.ts,
+# ui/Toast.route.test.ts and shell/pageEntryFocus.test.ts) stay too: a shared test may import a game.
+keep: docs/planning/riftbound-frontend/parity-map.md  names the page table as it was on dev at 1bac5801
+web/src/main.tsx -> web/src/games/pokemon/main.tsx
+web/src/shell/Shell.tsx -> web/src/games/pokemon/shell/Shell.tsx
+web/src/shell/lazyPages.ts -> web/src/games/pokemon/shell/lazyPages.ts
+web/src/shell/HeaderActions.tsx -> web/src/games/pokemon/shell/HeaderActions.tsx
+web/src/shell/openScanner.ts -> web/src/games/pokemon/shell/openScanner.ts
+web/src/shell/routes.ts -> web/src/games/pokemon/shell/routes.ts
+web/src/shell/keptPages.ts -> web/src/games/pokemon/shell/keptPages.ts
+web/src/shell/useRoute.ts -> web/src/games/pokemon/shell/useRoute.ts
+web/src/shell/guardedRoute.test.ts -> web/src/games/pokemon/shell/guardedRoute.test.ts
+web/src/shell/historyScroll.test.ts -> web/src/games/pokemon/shell/historyScroll.test.ts
+web/src/shell/AppNavigation.test.ts -> web/src/games/pokemon/shell/AppNavigation.test.ts
+web/src/shell/CatalogNavigation.test.ts -> web/src/games/pokemon/shell/CatalogNavigation.test.ts
+web/src/shell/PublishedDeckPanel.test.ts -> web/src/games/pokemon/shell/PublishedDeckPanel.test.ts

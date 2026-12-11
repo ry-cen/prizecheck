@@ -18,7 +18,7 @@ import {
   SocialError,
   type LoanView,
 } from "../../../social_generated";
-import { useRoute } from "../../../shell/useRoute";
+import { useRoute } from "../shell/useRoute";
 import { LoanScreen as Screen } from "./LoanScreen";
 import { LoanRecoveryProvider } from "./LoanRecovery";
 import { deferred, fixture, reply } from "./testing/loanFakes";

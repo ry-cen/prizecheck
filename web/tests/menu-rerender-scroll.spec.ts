@@ -25,7 +25,7 @@ for (const identity of ["same", "new"] as const) {
       await page.evaluate(async (identity) => {
         // Read Vite's transformed app entry so these imports use the app's exact
         // optimized module URLs (including their version), sharing its React runtime.
-        const response = await fetch("/src/main.tsx");
+        const response = await fetch("/src/games/pokemon/main.tsx");
         if (!response.ok) throw new Error("Vite did not serve the app source");
         const source = await response.text();
         const reactUrl = source.match(/from "([^"]*\/react\.js\?[^"]*)"/)?.[1];

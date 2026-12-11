@@ -59,14 +59,14 @@ class ScannerDevServerTest(unittest.TestCase):
         for path in ('/collection/scan', '/collection/scan?from=header'):
             body, headers = self.get(path, Accept='text/html', **{'Sec-Fetch-Dest': 'document'})
             self.assertIn(ENTRY, body)
-            self.assertNotIn('/src/main.tsx', body)
+            self.assertNotIn('/src/games/pokemon/main.tsx', body)
             self.assertEqual(headers[COOP], 'same-origin')
             self.assertEqual(headers[COEP], 'require-corp')
 
     def test_no_other_html_document_is_isolated(self):
         for path in ('/', '/collection', '/collection/import', '/collection/scan/'):
             body, headers = self.get(path, Accept='text/html', **{'Sec-Fetch-Dest': 'document'})
-            self.assertIn('/src/main.tsx', body, path)
+            self.assertIn('/src/games/pokemon/main.tsx', body, path)
             self.assertIsNone(headers[COOP], path)
             self.assertIsNone(headers[COEP], path)
 

@@ -2,7 +2,7 @@
 import { act, createElement as h, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { useRoute, type Route } from "../../../shell/useRoute";
+import { useRoute, type Route } from "../shell/useRoute";
 import { restorePageScroll } from "../../../shell/restorePageScroll";
 import { ToastProvider, useToast } from "../../../ui/Toast";
 import { Workspace } from "./Workspace";
@@ -72,7 +72,7 @@ vi.mock("./Inspector", () => ({
   DetailsSheet: () => null,
 }));
 vi.mock("./CorrectionsNotice", () => ({ CorrectionsNotice: () => null }));
-vi.mock("../../../shell/HeaderActions", () => ({
+vi.mock("../shell/HeaderActions", () => ({
   PhoneHeaderActions: () => null,
 }));
 vi.mock("../loans/BorrowedDialog", () => ({

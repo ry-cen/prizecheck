@@ -7,7 +7,7 @@ Supports [Prototype the app shell and navigation](https://github.com/ry-cen/priz
 The prototype code lives on the throwaway branch `prototype/app-shell`, not on `feature/app-redesign` or `dev`. To run it, check out that branch, run `npm run dev:web -- --port 5185 --strictPort`, then open `/collection?prototype=shell&variant=A` (or `B` or `C`).
 
 - Code: `web/src/prototypes/app-shell/`.
-- Mount: a dev-only lazy import in `web/src/main.tsx`.
+- Mount: a dev-only lazy import in `web/src/games/pokemon/main.tsx`.
 - Data: in-memory sample data only. No API or auth server is needed.
 
 ## Variants

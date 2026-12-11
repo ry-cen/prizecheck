@@ -1,14 +1,17 @@
-import { isPlainClick } from "./appLink";
-import { AddQueueAccount } from "../catalog/useStoredAddQueue";
-import { restorePageFocus, type PageFocus } from "./restorePageFocus";
-import { restorePageScroll } from "./restorePageScroll";
-import { usePageTitle } from "./usePageTitle";
-import { LoanRecoveryProvider } from "../games/pokemon/loans/LoanRecovery";
-import { itemTabName } from "../games/pokemon/threads/threadPresentation";
-import { PageVisibility } from "../ui/PageVisibility";
+import { isPlainClick } from "../../../shell/appLink";
+import { AddQueueAccount } from "../../../catalog/useStoredAddQueue";
+import {
+  restorePageFocus,
+  type PageFocus,
+} from "../../../shell/restorePageFocus";
+import { restorePageScroll } from "../../../shell/restorePageScroll";
+import { usePageTitle } from "../../../shell/usePageTitle";
+import { LoanRecoveryProvider } from "../loans/LoanRecovery";
+import { itemTabName } from "../threads/threadPresentation";
+import { PageVisibility } from "../../../ui/PageVisibility";
 import { mountedPages } from "./keptPages";
 import { preloadShellPages } from "./lazyPages";
-import { FirstReadContext } from "./keptRead";
+import { FirstReadContext } from "../../../shell/keptRead";
 import React, {
   useCallback,
   useEffect,
@@ -30,27 +33,27 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
-import { BorrowDraftsProvider } from "../games/pokemon/loans/BorrowDrafts";
-import { Icon } from "../ui/Icon";
-import { Menu, type MenuItem } from "../ui/Menu";
-import { takeLandingToast } from "../games/pokemon/scanner/ui/landing";
-import { ToastProvider, useToast, useToastClearance } from "../ui/Toast";
-import { PokemonFriends } from "../games/pokemon/social/PokemonFriends";
-import { FriendsButton } from "../social/FriendsDrawer";
+import { BorrowDraftsProvider } from "../loans/BorrowDrafts";
+import { Icon } from "../../../ui/Icon";
+import { Menu, type MenuItem } from "../../../ui/Menu";
+import { takeLandingToast } from "../scanner/ui/landing";
+import { ToastProvider, useToast, useToastClearance } from "../../../ui/Toast";
+import { PokemonFriends } from "../social/PokemonFriends";
+import { FriendsButton } from "../../../social/FriendsDrawer";
 import {
   Badge,
   InboxButton,
   InboxProvider,
   useThreadCounts,
-} from "../games/pokemon/inbox/Inbox";
+} from "../inbox/Inbox";
 import {
   SettingsNavigationScope,
   useSettingsNavigation,
-} from "../settings/settingsNavigation";
-import { AccountSheetProvider, Avatar } from "./AccountSheet";
+} from "../../../settings/settingsNavigation";
+import { AccountSheetProvider, Avatar } from "../../../shell/AccountSheet";
 import { PhoneHeaderActions } from "./HeaderActions";
-import { PageStandInContext, type PageStandIn } from "./PageFrame";
-import { Wordmark } from "./Wordmark";
+import { PageStandInContext, type PageStandIn } from "../../../shell/PageFrame";
+import { Wordmark } from "../../../shell/Wordmark";
 import {
   ACCOUNT_PAGES,
   DESKTOP_TABS,

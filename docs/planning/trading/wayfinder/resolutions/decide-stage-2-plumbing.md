@@ -595,7 +595,7 @@ Reused codes:
 
 ## Web surfaces
 
-- **Routes** (`web/src/shell/routes.ts:66-79`):
+- **Routes** (`web/src/games/pokemon/shell/routes.ts:66-79`):
   - `/trades`: the conversation list, replacing `TradesList.tsx`.
   - `/trades/with/<trader_id>`: a conversation; an empty composer until the first message.
   - `/trades/trader/<trader_id>`: a stranger's Trade List.

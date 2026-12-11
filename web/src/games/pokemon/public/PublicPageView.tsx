@@ -3,7 +3,7 @@ import {
   DiscoverPage,
   InvitePage,
   PublishedDeckPage,
-} from "../../../shell/lazyPages";
+} from "../shell/lazyPages";
 import { DeadEnd } from "../../../public/DeadEnd";
 import type { PublicPage } from "../../../public/publicRoutes";
 

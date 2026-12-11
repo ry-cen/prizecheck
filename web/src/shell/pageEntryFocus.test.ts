@@ -3,7 +3,7 @@ import { act, createElement as h, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { createPageEntryFocus, restorePageFocus } from "./restorePageFocus";
-import { useRoute, type Route } from "./useRoute";
+import { useRoute, type Route } from "../games/pokemon/shell/useRoute";
 
 for (const late of [false, true])
   for (const completed of [false, true])

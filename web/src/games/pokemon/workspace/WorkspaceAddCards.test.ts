@@ -9,7 +9,7 @@ import {
 } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useRoute } from "../../../shell/useRoute";
+import { useRoute } from "../shell/useRoute";
 import { ToastProvider } from "../../../ui/Toast";
 import type { TreeResponse } from "../../../location_generated";
 import { Workspace } from "./Workspace";
@@ -116,7 +116,7 @@ vi.mock("./Inspector", () => ({
   DetailsSheet: () => null,
 }));
 vi.mock("./CorrectionsNotice", () => ({ CorrectionsNotice: () => null }));
-vi.mock("../../../shell/HeaderActions", () => ({
+vi.mock("../shell/HeaderActions", () => ({
   PhoneHeaderActions: () => null,
 }));
 vi.mock("../loans/BorrowedDialog", () => ({

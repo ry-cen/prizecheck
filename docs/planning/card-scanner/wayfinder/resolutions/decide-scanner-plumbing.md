@@ -234,7 +234,7 @@ Rejected:
 ### D10. Tray identity, versioning and accounts
 
 - **Key and version.** `prizecheck:scanner:tray:v1:<userId>`, with `"v": 1` in the value too. A future v2 reads v1, writes v2, and deletes v1 only after the write succeeds, so a rollback still finds v1. An unparseable or unknown value is treated as an empty tray and left in place until the collector changes the tray.
-- **Accounts.** Per user id. Another account on the device never sees it. `signOut()` (`web/src/main.tsx:209-226`, which calls `forgetBorrowDrafts()`) does not clear it. The tray is restored when that account signs back in (Q8).
+- **Accounts.** Per user id. Another account on the device never sees it. `signOut()` (`web/src/games/pokemon/main.tsx:209-226`, which calls `forgetBorrowDrafts()`) does not clear it. The tray is restored when that account signs back in (Q8).
 - **Pending saves.** While a save's outcome is unknown, `pending_save` is set and **the tray is read-only**: changing items would change the digest and a retry would answer `IDEMPOTENCY_KEY_REUSED`. Retry uses the same key and items. A definite answer below 500 clears `pending_save`; success clears the tray. A network error or 5xx keeps the tray frozen with a Retry action.
 
 Rejected: clearing the tray at sign-out (the Q8 alternative; the owner chose keep). Nothing else considered for versioning.
@@ -272,7 +272,7 @@ Rejected:
 
 ### D13. Bundle and code boundaries
 
-- `ScannerPage` is a new lazy page in `web/src/shell/lazyPages.ts`, so the bundle check covers it. Add `"scan"` to Collection's `sections` (`web/src/shell/routes.ts:37-45`) with `SCANNER_PATH = "/collection/scan"` in `web/src/games/pokemon/scanner/route.ts`; the shell imports only that, as with `collectionImport/route.ts`.
+- `ScannerPage` is a new lazy page in `web/src/games/pokemon/shell/lazyPages.ts`, so the bundle check covers it. Add `"scan"` to Collection's `sections` (`web/src/games/pokemon/shell/routes.ts:37-45`) with `SCANNER_PATH = "/collection/scan"` in `web/src/games/pokemon/scanner/route.ts`; the shell imports only that, as with `collectionImport/route.ts`.
 - Add `src/games/pokemon/scanner/worker/recognizer.worker.ts` and `src/games/pokemon/scanner/worker/ort.ts` to `EXTRA_PRIVATE_MODULES` (`scripts/check_bundle_boundary.py:35-40`). The check sees only the main build's static graph, so these catch a static import of worker or ORT code into the entry or a public page, which is the failure that matters.
 - A rule in `scripts/check_guardrails.py`: `from "onnxruntime-web` only in `web/src/games/pokemon/scanner/worker/ort.ts`, with a test in `tests/tooling/`.
 - **CSP.** None today. If added, the scanner needs `script-src 'self' 'wasm-unsafe-eval'`, `worker-src 'self'`, `connect-src 'self'` and `img-src 'self' https://assets.tcgdex.net data: blob:`, and `Permissions-Policy` must keep `camera=(self)`. Record this in `docs/deployment-boundaries.md`.

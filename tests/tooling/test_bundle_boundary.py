@@ -39,7 +39,7 @@ def write_build(directory, records):
 def clean(**changes):
     records = {
         'index.html': {'file': 'assets/index.js', 'isEntry': True, 'imports': ['_shared.js'],
-                       'dynamicImports': [PUBLISHED, WORKSPACE], 'sources': ['src/main.tsx', 'src/shell/Shell.tsx']},
+                       'dynamicImports': [PUBLISHED, WORKSPACE], 'sources': ['src/games/pokemon/main.tsx', 'src/games/pokemon/shell/Shell.tsx']},
         'scan.html': {'file': 'assets/scan.js', 'isEntry': True, 'imports': ['_shared.js'],
                       'sources': ['src/games/pokemon/scanner/entry/main.tsx']},
         '_shared.js': {'file': 'assets/_shared.js', 'sources': ['src/ui/Button.tsx']},
@@ -84,7 +84,7 @@ class BundleBoundaryTest(unittest.TestCase):
 
     def test_the_runtime_in_the_main_entry_fails(self):
         for source in (RUNTIME, WORKER):
-            records = clean(**{'index.html': {'sources': ['src/main.tsx', source]}})
+            records = clean(**{'index.html': {'sources': ['src/games/pokemon/main.tsx', source]}})
             with tempfile.TemporaryDirectory() as directory:
                 result = run_check(directory, records, extra=[RUNTIME, WORKER])
                 self.assertFalse(result['ok'])
@@ -98,7 +98,7 @@ class BundleBoundaryTest(unittest.TestCase):
             self.assertIn(f'{RUNTIME} is in assets/_runtime.js on the {PUBLISHED} route', result['problems'])
 
     def test_the_onnx_package_is_only_allowed_in_the_scanner_entry(self):
-        records = clean(**{'index.html': {'sources': ['src/main.tsx', ORT_PACKAGE]}})
+        records = clean(**{'index.html': {'sources': ['src/games/pokemon/main.tsx', ORT_PACKAGE]}})
         with tempfile.TemporaryDirectory() as directory:
             out, web = write_build(directory, records)
             result = boundary.check(out, web, [PUBLISHED], [WORKSPACE], [])
@@ -143,7 +143,7 @@ class BundleBoundaryTest(unittest.TestCase):
             self.assertFalse(result['ok'])
 
     def test_a_lazy_page_folded_into_the_entry_fails(self):
-        records = clean(**{'index.html': {'sources': ['src/main.tsx', 'src/games/pokemon/trades/TradesPage.tsx']}})
+        records = clean(**{'index.html': {'sources': ['src/games/pokemon/main.tsx', 'src/games/pokemon/trades/TradesPage.tsx']}})
         with tempfile.TemporaryDirectory() as directory:
             out, web = write_build(directory, records)
             result = boundary.check(out, web, [PUBLISHED], [WORKSPACE, 'src/games/pokemon/trades/TradesPage.tsx'], [])
@@ -154,7 +154,7 @@ class BundleBoundaryTest(unittest.TestCase):
                           result['problems'])
 
     def test_a_public_page_in_the_entry_fails(self):
-        records = clean(**{'index.html': {'sources': ['src/main.tsx', PUBLISHED]}})
+        records = clean(**{'index.html': {'sources': ['src/games/pokemon/main.tsx', PUBLISHED]}})
         with tempfile.TemporaryDirectory() as directory:
             self.assertFalse(run_check(directory, records)['ok'])
 
@@ -201,7 +201,7 @@ export function preload(path: string): void {
   loadA();
 }
 '''
-        self.assertEqual(boundary.lazy_pages(source), {'A': 'src/a/APage', 'B': 'src/b/BPage'})
+        self.assertEqual(boundary.lazy_pages(source), {'A': 'src/games/pokemon/a/APage', 'B': 'src/games/pokemon/b/BPage'})
 
     def test_lazy_page_helper_pages_are_parsed_in_both_forms(self):
         source = '''export const loadA = () => import("../a/APage");
@@ -212,17 +212,17 @@ export const B = lazyPage(
 );
 export const C = lazyPage(missing, (m) => m.C);
 '''
-        self.assertEqual(boundary.lazy_pages(source), {'A': 'src/a/APage', 'B': 'src/b/BPage', 'C': None})
+        self.assertEqual(boundary.lazy_pages(source), {'A': 'src/games/pokemon/a/APage', 'B': 'src/games/pokemon/b/BPage', 'C': None})
 
     def test_a_lazy_page_without_an_import_is_reported(self):
         source = 'export const X = lazy(() => missing().then((m) => ({ default: m.X })));'
         self.assertEqual(boundary.lazy_pages(source), {'X': None})
         with tempfile.TemporaryDirectory() as directory:
             web = Path(directory) / 'web'
-            (web / 'src/shell').mkdir(parents=True)
+            (web / 'src/games/pokemon/shell').mkdir(parents=True)
             (web / 'src/games/pokemon/public').mkdir(parents=True)
-            (web / 'src/shell/lazyPages.ts').write_text(source)
-            (web / 'src/games/pokemon/public/PublicPageView.tsx').write_text('import { X } from "../../../shell/lazyPages";')
+            (web / 'src/games/pokemon/shell/lazyPages.ts').write_text(source)
+            (web / 'src/games/pokemon/public/PublicPageView.tsx').write_text('import { X } from "../shell/lazyPages";')
             problems = boundary.page_sets(web)[3]
             self.assertIn('X in lazyPages.ts has no import path', problems)
             self.assertTrue(problems)

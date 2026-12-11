@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { installLayerRouter } from "../ui/historyLayers";
+import { installLayerRouter } from "../../../ui/historyLayers";
 import { PAGES, opensPage, isViewAddress } from "./routes";
 import {
   saveFocus,
@@ -7,7 +7,7 @@ import {
   type PageEntryFocus,
   type SavedFocus,
   type PageFocus,
-} from "./restorePageFocus";
+} from "../../../shell/restorePageFocus";
 
 /** Session-only history positions: keep recent entries without growing with every navigation. */
 const SCROLL_CACHE_LIMIT = 128;

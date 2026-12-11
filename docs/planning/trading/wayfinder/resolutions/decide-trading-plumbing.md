@@ -70,7 +70,7 @@ Web:
 
 - `/api/social/*` trade types go into the explicit component list of `scripts/generate_social_client.py` (line 28).
 - A new `scripts/generate_trades_client.py` producing `web/src/games/pokemon/trades_generated.ts` covers `/api/trades*` and `/api/trade-wants*`, and is added to `check:client` in `package.json`.
-- Page placement (a Trades tab or not) is the prototype ticket's choice. The API supports a `/trades/<id>` page with `param: true`, as Loans do in `web/src/shell/routes.ts` (`PageId`, `PAGES`).
+- Page placement (a Trades tab or not) is the prototype ticket's choice. The API supports a `/trades/<id>` page with `param: true`, as Loans do in `web/src/games/pokemon/shell/routes.ts` (`PageId`, `PAGES`).
 - `web/src/games/pokemon/discover/` is Published Deck discovery, not trading.
 
 ## Data model

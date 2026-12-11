@@ -11,7 +11,7 @@ import {
   startCollectionImport,
   startCollectionImportPaste,
 } from "../collection_import_generated";
-import { openScanner } from "../../../shell/openScanner";
+import { openScanner } from "../shell/openScanner";
 import { variantLabel } from "../variantLabel";
 import { CollectionImport } from "../../../collectionImport/CollectionImport";
 import { ExportHelp } from "./ExportHelp";

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { useLeaveGuard, type LeaveGuard } from "../../../shell/useRoute";
+import { useLeaveGuard, type LeaveGuard } from "../shell/useRoute";
 import { Button } from "../../../ui/Button";
 
 /** Retained authority lives at the POST owner, before I/O or a recovery render.
