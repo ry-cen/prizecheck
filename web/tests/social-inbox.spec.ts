@@ -28,6 +28,7 @@ import {
   seedCatalog,
   unsorted,
 } from "./support/loans";
+import { layerEntryGone } from "./support/layers";
 import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";
 
@@ -191,6 +192,7 @@ test("the bell lists the Loans waiting on you, opens one, and Clear empties Earl
   await expect(earlier.getByRole("heading", { name: "Earlier" })).toBeFocused();
   await drawer(page).getByRole("button", { name: "Close Inbox" }).click();
   await expect(bell(page)).toBeFocused();
+  await layerEntryGone(page);
   await page.reload();
   await bell(page).click();
   await expect(earlier).toContainText("No updates.");
@@ -344,6 +346,7 @@ async function tradeStory(
     /^New: Ash K accepted your Trade Proposal /,
   ]);
   await drawer(page).getByRole("button", { name: "Close Inbox" }).click();
+  await layerEntryGone(page);
 
   // Misty's Iono moves to her Box: her pick is out of date, which waits on her.
   await move(page, shelf, iono, 1, box);
