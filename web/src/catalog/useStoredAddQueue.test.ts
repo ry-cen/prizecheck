@@ -22,7 +22,8 @@ import type { GameId } from "../gameScope";
 import { bump } from "./addQueue";
 import type { BrowseEdition } from "../games/pokemon/catalog_browse_generated";
 import { browseEditions } from "../games/pokemon/catalog_browse_generated";
-import { outcomeKind, type AddOutcome, type AddItem } from "./cardActions";
+import { outcomeKind, type AddItem } from "./cardActions";
+import type { PokemonAddOutcome } from "../games/pokemon/catalog/pokemonAdd";
 import { getLocationTree } from "../location_generated";
 vi.mock("../games/pokemon/catalog_browse_generated", () => ({
   browseEditions: vi.fn(),
@@ -40,7 +41,10 @@ const edition = {
 const second = { ...edition, edition_id: "two", name: "Two" };
 const A2 = [{ editionId: "one", quantity: 2 }];
 const AB = [...A2, { editionId: "two", quantity: 1 }];
-function ok(items: readonly AddItem[], settledEarlier = false): AddOutcome {
+function ok(
+  items: readonly AddItem[],
+  settledEarlier = false
+): PokemonAddOutcome {
   return {
     ok: true,
     items,
@@ -53,7 +57,7 @@ function ok(items: readonly AddItem[], settledEarlier = false): AddOutcome {
     undoId: "undo",
   };
 }
-function no(code: string, editionId: string | null = null): AddOutcome {
+function no(code: string, editionId: string | null = null): PokemonAddOutcome {
   const o = { ok: false as const, code, editionId, retry: false };
   o.retry = outcomeKind(o) === "unknown";
   return o;
@@ -299,7 +303,7 @@ async function edit(card = edition, by: 1 | -1 = 1) {
 async function submit(items: readonly AddItem[] = A2) {
   await act(async () => queue.submitting(items));
 }
-async function settle(o: AddOutcome) {
+async function settle(o: PokemonAddOutcome) {
   await act(async () => queue.settle(o));
 }
 async function base(level: number) {
@@ -829,7 +833,7 @@ test("pending immutable command and visible copies survive reload", async () => 
 test.each([false, true])(
   "reload replays original key exactly once (committed=%s)",
   async (committed) => {
-    const { addCards } = await import("./cardActions");
+    const { addCards } = await import("../games/pokemon/catalog/pokemonAdd");
     const { batchAddHoldings } = await import("../holdings_generated");
     const send = vi.mocked(batchAddHoldings);
     const keys = new Set<string>();
@@ -933,7 +937,7 @@ test("storage read errors leave Add usable in memory", async () => {
 });
 
 test("Discard abandons a persisted pending command after failed restoration and retains the warning", async () => {
-  const { addCards } = await import("./cardActions");
+  const { addCards } = await import("../games/pokemon/catalog/pokemonAdd");
   const { batchAddHoldings } = await import("../holdings_generated");
   const send = vi.mocked(batchAddHoldings);
   send.mockReset().mockRejectedValueOnce(Error("never committed"));
@@ -998,7 +1002,7 @@ test.each([false, 0, "", [], { key: "partial" }])(
     const close = await mount();
     expect(queue.pending.current).toBe(null);
     expect(rec()).toBe(null);
-    const { addCards } = await import("./cardActions");
+    const { addCards } = await import("../games/pokemon/catalog/pokemonAdd");
     const { batchAddHoldings } = await import("../holdings_generated");
     const send = vi.mocked(batchAddHoldings);
     send.mockReset().mockResolvedValueOnce({
@@ -1035,7 +1039,7 @@ test.each(
 )(
   "independent warning survives $origin → B → $terminal (reload=$reload)",
   async ({ origin, terminal, reload }) => {
-    const { addCards } = await import("./cardActions");
+    const { addCards } = await import("../games/pokemon/catalog/pokemonAdd");
     const { batchAddHoldings, HoldingError } =
       await import("../holdings_generated");
     const send = vi.mocked(batchAddHoldings);

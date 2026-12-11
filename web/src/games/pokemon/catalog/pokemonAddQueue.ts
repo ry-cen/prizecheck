@@ -4,6 +4,7 @@ import {
 } from "../catalog_browse_generated";
 import { getLocationTree } from "../../../location_generated";
 import type { AddQueueSource } from "../../../catalog/useStoredAddQueue";
+import { variantLabel } from "../../../ui/variantLabel";
 
 /** Pokémon's Add queue readers: a queued Edition is found again by paging its printing's Editions, and the chosen
  * Location must still be a Storage Leaf or Deck. */
@@ -38,3 +39,8 @@ export const pokemonAddQueue: AddQueueSource<BrowseEdition> = {
   },
   printingId: (edition) => edition.printing_id,
 };
+
+/** A Card Edition in a few words: "Bulbasaur MEG 001 Reverse Holo". */
+export function editionWords(edition: BrowseEdition): string {
+  return `${edition.name} ${edition.set_code} ${edition.collector_number} ${variantLabel(edition.descriptor)}`;
+}

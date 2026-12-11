@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AddQueueAccount } from "../../../catalog/useStoredAddQueue";
 import { useCatalogBrowse } from "./useCatalogBrowse";
-import { usePlaces } from "../../../catalog/usePlaces";
+import { usePlaces } from "./usePlaces";
 import type { AddBar } from "../../../catalog/AddBar";
 import { CatalogGallery } from "./CatalogGallery";
 import type { CatalogCardPopup } from "./CatalogCardPopup";
@@ -56,7 +56,7 @@ vi.mock("../../../catalog/AddBar", () => ({
     );
   },
 }));
-vi.mock("../../../catalog/usePlaces", () => ({
+vi.mock("./usePlaces", () => ({
   usePlaces: vi.fn(() => ({ leaves: [], state: "ready" })),
 }));
 vi.mock("./useCatalogBrowse", () => ({

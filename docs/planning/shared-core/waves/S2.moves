@@ -1,0 +1,3 @@
+# #801 wave S2, after the split by hand: every caller of the usePlaces hook is Pokémon's, so it moves beside the Catalog
+# page. The shared AddBar.tsx takes its Place type from workspace/useStorageLeaves.ts, where it is defined.
+web/src/catalog/usePlaces.ts -> web/src/games/pokemon/catalog/usePlaces.ts

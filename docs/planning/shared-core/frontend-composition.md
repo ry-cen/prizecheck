@@ -15,7 +15,7 @@ This is a narrow follow-on, not a rewrite of the web app's architecture. It appl
 ## What moved
 
 1. **Formats and legality words**: `web/src/games/pokemon/formats.ts`. The Formats in their order, each with a short name (`GLC`, for chips, pills and deck cards) and a long name (`Gym Leader Challenge`, for pickers and sentences), the standing words, and the standing tones the Catalog and deck builder card popups share. The five lists that repeated them now derive from it. Their old exports stay in place, so callers keep their import lines:
-   - `catalog/catalogText.ts`: `FORMATS` (short), `FORMAT_NAMES` (long), and the `STANDING_WORDS` and `STANDING_TONES` re-exports;
+   - `catalog/catalogText.ts`: `FORMATS` (short), `FORMAT_NAMES` (long), and the `STANDING_WORDS` and `STANDING_TONES` re-exports (since #801's wave S2, `FORMATS` and `FORMAT_NAMES` are in `games/pokemon/catalog/browseText.ts` and callers import the standing words from `formats.ts`);
    - `decks/targetFormat.ts`: `TargetFormat`, `TARGET_FORMATS` (long), `formatLabel`, and `statusOf`'s words and tones;
    - `discover/discoverText.ts`: `FORMAT_CHIPS`, `FORMAT_LABELS` (short);
    - `owner/reprintValues.ts`: `legalityText` (short names, standing words).

@@ -1,5 +1,5 @@
 import type { BrowseFormat, BrowseKind } from "../catalog_browse_generated";
-import { FORMATS, KINDS } from "../../../catalog/catalogText";
+import { FORMATS, KINDS } from "./browseText";
 export type CatalogView = {
   q: string;
   format: BrowseFormat | null;

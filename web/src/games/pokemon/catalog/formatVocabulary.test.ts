@@ -1,10 +1,6 @@
 import { expect, test } from "vitest";
-import {
-  FORMAT_NAMES,
-  FORMATS,
-  STANDING_TONES,
-  STANDING_WORDS,
-} from "../../../catalog/catalogText";
+import { STANDING_TONES, STANDING_WORDS } from "../formats";
+import { FORMAT_NAMES, FORMATS } from "./browseText";
 import { formatLabel, statusOf, TARGET_FORMATS } from "../decks/targetFormat";
 import { FORMAT_CHIPS, FORMAT_LABELS } from "../discover/discoverText";
 import { legalityText } from "../owner/reprintValues";

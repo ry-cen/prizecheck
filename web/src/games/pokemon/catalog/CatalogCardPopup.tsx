@@ -39,7 +39,8 @@ import { Stepper } from "../../../ui/Stepper";
 import { variantLabel } from "../../../ui/variantLabel";
 import { TILE_PRICE } from "../workspace/Gallery";
 import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../workspace/legacyContent";
-import { addToCollection, type AddCommand } from "../../../catalog/cardActions";
+import type { AddCommand } from "../../../catalog/cardActions";
+import { addToCollection } from "./pokemonAdd";
 import {
   addedText,
   addFailed,
@@ -54,7 +55,7 @@ import {
   type PopupEdition,
 } from "./useCardDetails";
 import type { AddedCards, InlineUndo } from "../../../catalog/useAddToast";
-import { usePlaces, type Place, type Places } from "../../../catalog/usePlaces";
+import { usePlaces, type Place, type Places } from "./usePlaces";
 
 /** A report flow opened from the footer: a metadata report preset to an Edition (null: the Printing's metadata), or
  * a missing-Edition report. */
