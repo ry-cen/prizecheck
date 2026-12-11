@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.card_accepts import accepts
+from app.core.trading.card_accepts import accepts
 from app.main import connect
 from app.social import trade_matches
 from test_catalog_targets import isolated_rules  # noqa: F401 (autouse fixture)

@@ -1057,7 +1057,7 @@ Edition/Printing/Identity catalog contract**, rather than Pokémon Reprint Group
 That judgment follows its behavior, not its current `core` owner label:
 
 - Exact acceptance is singleton Edition equality; it reads nothing, including for an
-  unknown Edition (`api/app/card_accepts.py:40-48`). Finish acceptance traverses only
+  unknown Edition (`api/app/core/trading/card_accepts.py:40-48`). Finish acceptance traverses only
   `catalog_edition.printing_id` (`:24-32`). It does not inspect finish descriptors.
 - Identity acceptance traverses `catalog_printing.identity_id` (`:33-37`), irrespective
   of rules text, artwork, language, generation eligibility or Reprint Group membership.

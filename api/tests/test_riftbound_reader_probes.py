@@ -16,7 +16,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.core.catalog.card_facts import CARD_FACTS, card_facts
-from app.card_accepts import accepts
+from app.core.trading.card_accepts import accepts
 from app.core.trading.trade_wants import AVAILABLE
 from app.core.inventory import collection as inventory
 from app.core.decks import contents, deck_list_capture

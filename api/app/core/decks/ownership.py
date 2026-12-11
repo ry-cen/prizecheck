@@ -14,7 +14,7 @@ with an ordinary Move, which needs the version.
 from dataclasses import dataclass
 from uuid import UUID
 from pydantic import BaseModel
-from app.borrowed_copies import borrowed_at
+from app.core.inventory.borrowed_copies import borrowed_at
 from app.copy_allocation import held_for_line, spare_rule
 from app.social import counts
 

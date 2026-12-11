@@ -69,7 +69,7 @@ from app.games.pokemon.runtime import POKEMON
 from app.core.inventory.holdings import fail
 from app.core.art.urls import route_address
 from app.games.pokemon.art.urls import art_url
-from app.borrowed_copies import borrowed_in
+from app.core.inventory.borrowed_copies import borrowed_in
 from app.db import connect
 from app.identity import verified_user
 from app.social import counts

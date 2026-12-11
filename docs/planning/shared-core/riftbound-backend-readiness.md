@@ -180,7 +180,7 @@ transaction, which is ADR 0023's model. Pydantic models move with the route, cla
   imports: `want_list` (`:89`) and three `friend_reads` names (`:96`). Its Will accept expansion uses only
   `card_accepts`' `printing` and `identity` rules (`:436`, `:573`, `:593`).
 - `card_accepts.accepts` reads only `catalog_edition` and `catalog_printing` by `identity_id`
-  (`api/app/card_accepts.py:24-37`). It is already contract-only SQL, which #529's audit is confirming.
+  (`api/app/core/trading/card_accepts.py:24-37`). It is already contract-only SQL, which #529's audit is confirming.
 - Today's seams already take equivalence as data. `friend_reads.matches(conn, user_id, reached)` receives a precomputed
   reach map (`friend_reads.py:213`), and `swap_hints.hints(capture, decks, order)` is pure over a captured
   `SwapCapture` (`swap_hints.py:171-237`). The SQL that builds those inputs is the Pokémon part.

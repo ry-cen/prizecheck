@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 import psycopg
 import pytest
 
-from app import card_accepts
+from app.core.trading import card_accepts
 from app.core.art import store
 from app.core.art.urls import route_address
 from app.core.catalog.card_facts import CARD_FACTS, card_facts

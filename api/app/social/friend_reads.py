@@ -38,7 +38,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from ..core.catalog.card_facts import Card, card_facts
-from ..card_accepts import accepts
+from ..core.trading.card_accepts import accepts
 from ..core.trading.trade_wants import own_rules
 from ..location_tree import error
 from ..db import connect

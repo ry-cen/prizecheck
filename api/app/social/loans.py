@@ -72,7 +72,7 @@ from fastapi import APIRouter, Depends
 from psycopg import sql
 from pydantic import BaseModel, Field
 
-from ..borrowed_copies import awaiting_choice
+from ..core.inventory.borrowed_copies import awaiting_choice
 from ..loan_picks import stale_pick_loans
 from ..location_tree import error, record_response
 from ..db import connect

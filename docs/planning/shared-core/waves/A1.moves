@@ -1,0 +1,4 @@
+# #801 wave A1: pure move of three game-free helpers into the shared core.
+app.card_accepts -> app.core.trading.card_accepts
+app.borrowed_copies -> app.core.inventory.borrowed_copies
+app.copy_picks -> app.core.inventory.copy_picks
