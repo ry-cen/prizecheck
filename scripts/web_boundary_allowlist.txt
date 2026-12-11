@@ -5,8 +5,7 @@
 # A file listed in scripts/web_module_owners.txt counts as Pokémon's, so a mixed module's import of one is a line here
 # until the split the plan names removes it (docs/planning/shared-core/pokemon-folder-split.md, waves S1 to S5).
 
-# Pokémon's app frame (Shell.tsx, whose Wordmark the public pages use) and page table (routes.ts, whose path helpers
-# shared pages use); split in S5.
+# Pokémon's app frame (Shell.tsx) and page table (routes.ts). No shared module imports either; wave S5b moves both.
 web/src/shell/Shell.tsx -> web/src/games/pokemon/inbox/Inbox.tsx
 web/src/shell/Shell.tsx -> web/src/games/pokemon/loans/BorrowDrafts.tsx
 web/src/shell/Shell.tsx -> web/src/games/pokemon/loans/LoanRecovery.tsx

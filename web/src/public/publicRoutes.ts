@@ -5,6 +5,9 @@ export const LANDING_PATH = "/";
 export const SIGN_IN_PATH = "/sign-in";
 export const DISCOVER_PATH = "/discover";
 
+/** Where signing in lands by default. */
+export const DEFAULT_PATH = "/collection";
+
 /** A public page: readable signed out under the public header, and inside the shell when signed in. An Invite Link
  * (social network #246) is /invite/<token>. */
 export type PublicPage =

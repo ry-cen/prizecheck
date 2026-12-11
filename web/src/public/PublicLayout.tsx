@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { usePageTitle } from "../shell/usePageTitle";
-import { Wordmark } from "../shell/Shell";
+import { Wordmark } from "../shell/Wordmark";
 import { PRIMARY, QUIET } from "./controls";
 import { DISCOVER_PATH, followLink, SIGN_IN_PATH } from "./publicRoutes";
 

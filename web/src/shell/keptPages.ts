@@ -17,13 +17,3 @@ export function mountedPages(
       (id === showing || visited.has(id) || warm.has(id))
   );
 }
-
-/** null skips the read; false retries the initial failure normally; true refreshes quietly. */
-export function activationRead(
-  everShown: boolean,
-  failed: boolean,
-  skip: boolean
-): boolean | null {
-  if (skip || (!everShown && !failed)) return null;
-  return everShown;
-}
