@@ -3,6 +3,8 @@
 **Status:** historical plan from 2026-10-29, branch `refactor/shared-core`, HEAD 2f335c7. Section 10 records the
 implemented boundaries, including the Collection extraction in #521; the original tables retain their planning scope.
 
+**Pokémon folder split (#801):** [pokemon-folder-split.md](pokemon-folder-split.md) classifies the remaining modules.
+
 **Scope.** This map covers `api/app`, `migrations/`, `auth/src`, `scripts/`, `deploy/` and the tooling tests. `web/` is
 out of scope and stays untouched.
 
