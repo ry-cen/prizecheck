@@ -32,11 +32,11 @@ import {
   type DraftFriend,
   type ReviewOptions,
 } from "../loans/BorrowDrafts";
-import { lendableText } from "../../../social/friendCards";
+import { lendableText } from "../social/friendCards";
 import { FriendsWhoHaveThis } from "../social/FriendsWhoHaveThis";
 import { AskToTrade } from "../trades/AskToTrade";
 import { Stepper } from "../../../ui/Stepper";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { TILE_PRICE } from "../workspace/Gallery";
 import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../workspace/legacyContent";
 import type { AddCommand } from "../../../catalog/cardActions";

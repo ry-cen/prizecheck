@@ -31,7 +31,7 @@ import { useToast, useShownToastId } from "../../../ui/Toast";
 import { Button } from "../../../ui/Button";
 import { EditionTile } from "../../../ui/EditionTile";
 import { SearchField } from "../../../ui/SearchField";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { TILE_PRICE } from "../workspace/Gallery";
 import { useDebouncedValue } from "../../../workspace/useDebouncedValue";
 import { AddBar } from "../../../catalog/AddBar";

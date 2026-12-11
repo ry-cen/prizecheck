@@ -9,7 +9,7 @@ import {
   type DeckSwitchOffer,
   type TradePickPlace,
 } from "../trades_generated";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { SUSPENDED_NOTE } from "./conversationMessages";
 import { newConversationLimit } from "./strangerMessages";
 import { SEND_UNAVAILABLE } from "./traderMessages";

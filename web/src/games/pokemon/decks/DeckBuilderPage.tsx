@@ -40,7 +40,7 @@ import { flaggedLines, resultFor, type TargetFormat } from "./targetFormat";
 import { TargetFormatControl } from "./TargetFormatControl";
 import { useCardsRevision, useDeckCost } from "./useDeckCost";
 import { useGatherToast } from "./useGatherToast";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { DeckLibrary } from "./DeckLibrary";
 import { editionText, type DeckLine } from "./deckListModel";
 import { DeckDragBadge, dropLook, useDeckDrag } from "./useDeckDrag";

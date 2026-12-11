@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { FriendCopy } from "../social_generated";
+import type { FriendCopy } from "../../../social_generated";
 import { otherEditionText } from "./friendCards";
 
 it.each([

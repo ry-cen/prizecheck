@@ -1,27 +1,6 @@
-import {
-  OWNED_CARDS_KEY,
-  parseOwnedCards,
-} from "../games/pokemon/decks/import/ownedCards";
-import type { FriendCopy, Printings } from "../social_generated";
-import { variantLabel } from "../ui/variantLabel";
-
-/** A Friend's Collection (#250): /friends/<Handle>. The Handle is the one the Friends drawer shows. */
-export const FRIENDS_PATH = "/friends";
-
-export function friendCollectionPath(handle: string): string {
-  return `${FRIENDS_PATH}/${encodeURIComponent(handle)}`;
-}
-
-/** The Handle a Friend's Collection address names, or null for any other address. */
-export function friendHandleAt(path: string): string | null {
-  const match = /^\/friends\/([^/]+)$/.exec(path);
-  if (!match) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return null;
-  }
-}
+import { OWNED_CARDS_KEY, parseOwnedCards } from "../decks/import/ownedCards";
+import type { FriendCopy, Printings } from "../../../social_generated";
+import { variantLabel } from "../variantLabel";
 
 /**
  * Collection and catalog-popup matching: the device's owned-cards choice from Decklist

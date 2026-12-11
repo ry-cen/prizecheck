@@ -4,7 +4,7 @@ import {
   type LoanView,
 } from "../../../social_generated";
 import { SUSPENDED_NOTE } from "../trades/conversationMessages";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 
 /** The Loans tab (social network #252): /loans, and one Loan at /loans/<id>. */
 export const LOANS_PATH = "/loans";

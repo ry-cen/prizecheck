@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { variantLabel } from "../src/ui/variantLabel";
+import { variantLabel } from "../src/games/pokemon/variantLabel";
 
 // A live TCGdex variant carries its marketplace IDs in the Edition descriptor; the Variant reads only the
 // physical keys.

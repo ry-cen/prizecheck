@@ -12,7 +12,7 @@ import { Pill } from "../../../ui/Pill";
 import { ScrollArea } from "../../../ui/ScrollArea";
 import { SearchField } from "../../../ui/SearchField";
 import { Segmented } from "../../../ui/Segmented";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { useDebouncedValue } from "../../../workspace/useDebouncedValue";
 import {
   libraryCards,

@@ -72,7 +72,7 @@ import { forgetBorrowDrafts } from "./games/pokemon/loans/BorrowDrafts";
 import { OpenProposalProvider } from "./games/pokemon/trades/openProposal";
 import { loanPath } from "./games/pokemon/loans/loanText";
 import { FriendCollectionPage } from "./games/pokemon/social/FriendCollectionPage";
-import { friendCollectionPath, friendHandleAt } from "./social/friendCards";
+import { friendCollectionPath, friendHandleAt } from "./social/friendPaths";
 import {
   friendTradeListHandleAt,
   tradePath,

@@ -4,7 +4,7 @@ import {
   type TradeCardMatches,
 } from "../../../social_generated";
 import { Pill } from "../../../ui/Pill";
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { Button } from "../../../ui/Button";
 import { useOpenProposal } from "./openProposal";
 import { tradeCardName } from "./tradeText";

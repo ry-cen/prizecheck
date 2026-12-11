@@ -13,7 +13,7 @@ import {
   RiftboundCatalogError,
   type CatalogEdition,
 } from "../catalog_generated";
-import { UNSPECIFIED_VARIANT } from "../../../ui/variantLabel";
+import { UNSPECIFIED_VARIANT } from "../../../ui/unspecifiedVariant";
 
 export const MAX_SEARCH = 120;
 export const MAX_SET = 80;

@@ -1,5 +1,4 @@
-/** The wording for a Card Edition whose physical variant isn't known (CONTEXT.md). */
-export const UNSPECIFIED_VARIANT = "Unspecified Variant";
+import { UNSPECIFIED_VARIANT } from "../../ui/unspecifiedVariant";
 
 /** Catalog finish values and how a collector names them. */
 const FINISHES: Record<string, string> = {

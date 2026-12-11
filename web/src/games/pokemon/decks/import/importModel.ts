@@ -9,7 +9,7 @@ import type {
   ImportTotals,
   ReviewLine,
 } from "../../decks_generated";
-import { variantLabel } from "../../../../ui/variantLabel";
+import { variantLabel } from "../../variantLabel";
 
 /**
  * Decklist Import's pure helpers (#212): which lines need the collector, the filter chips, the sections, the words a

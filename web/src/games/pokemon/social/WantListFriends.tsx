@@ -12,11 +12,7 @@ import { tradeCardName } from "../trades/tradeText";
 import { Pill } from "../../../ui/Pill";
 import type { CombinedRow } from "../want_list_generated";
 import { CopyArt } from "../../../ui/CopyTile";
-import {
-  chipText,
-  lendableText,
-  otherEditionText,
-} from "../../../social/friendCards";
+import { chipText, lendableText, otherEditionText } from "./friendCards";
 
 /**
  * A Want List line's Friend chips (#251, the Friends' cards verdict): "Friends:" and one chip per Friend and Edition

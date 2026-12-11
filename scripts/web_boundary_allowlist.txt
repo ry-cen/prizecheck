@@ -11,13 +11,9 @@ web/src/shell/Shell.tsx -> web/src/games/pokemon/inbox/Inbox.tsx
 web/src/shell/Shell.tsx -> web/src/games/pokemon/loans/BorrowDrafts.tsx
 web/src/shell/Shell.tsx -> web/src/games/pokemon/loans/LoanRecovery.tsx
 web/src/shell/Shell.tsx -> web/src/games/pokemon/scanner/ui/landing.ts
+web/src/shell/Shell.tsx -> web/src/games/pokemon/social/PokemonFriends.tsx
 web/src/shell/Shell.tsx -> web/src/shell/HeaderActions.tsx
 web/src/shell/Shell.tsx -> web/src/shell/lazyPages.ts
 web/src/shell/Shell.tsx -> web/src/games/pokemon/threads/threadPresentation.ts
 web/src/shell/routes.ts -> web/src/games/pokemon/decks/wantListModel.ts
 web/src/shell/routes.ts -> web/src/games/pokemon/owner/sections.ts
-
-# The friends list and friend paths, which read Pokémon's Inbox, loans-ending words and owned-card text; split in S4.
-web/src/social/FriendsDrawer.tsx -> web/src/games/pokemon/inbox/Inbox.tsx
-web/src/social/FriendsDrawer.tsx -> web/src/games/pokemon/social/friendshipEnding.ts
-web/src/social/friendCards.ts -> web/src/games/pokemon/decks/import/ownedCards.ts

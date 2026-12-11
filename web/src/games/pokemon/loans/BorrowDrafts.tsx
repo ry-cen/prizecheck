@@ -1,4 +1,4 @@
-import { variantLabel } from "../../../ui/variantLabel";
+import { variantLabel } from "../variantLabel";
 import { useFlowGuard, useLoanRecovery, useDurableSend } from "./LoanRecovery";
 import { PendingLoanNotice } from "./PendingLoanNotice";
 import { refusalError, type FlowOutcome } from "./loanIntents";
