@@ -419,6 +419,8 @@ export class DeckEdits {
         this.error = this.totals.size
           ? "That card can't be added any more. Your other changes are still being saved."
           : "That card can't be added any more. Review the Deck List.";
+        // Said before the reread: a step made during it clears the error, seen or not.
+        this.changed();
         try {
           const fresh = await this.writerRead();
           if (!this.alive) return;
