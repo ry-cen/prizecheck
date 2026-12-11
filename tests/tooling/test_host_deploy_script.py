@@ -3616,10 +3616,12 @@ exec REALSTAT "$@"
             code, output = self.check([*PROD, *extra])
             self.assertNotEqual(code, 0, extra)
             self.assertIn(key, output, extra)
+            # Each output line starts with its UTC time, which can itself contain a refused HH:MM value.
+            said = re.sub(r'(?m)^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ ', '', output)
             for line in extra:
                 value = line.split('=', 1)[1]
                 if value not in ('on', 'maybe') and len(value) > 3:
-                    self.assertNotIn(value, output, extra)
+                    self.assertNotIn(value, said, extra)
             self.assertNoSecrets(output)
         on_dev = [(['STAGING_EXPORT=on', 'STAGING_EXPORT_DIR=/srv/x'], 'STAGING_EXPORT'), (['STAGING_EXPORT_TIMER=on'], 'STAGING_EXPORT'),
                   (['STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:00'], 'STAGING_CLONE_TIMER'),
