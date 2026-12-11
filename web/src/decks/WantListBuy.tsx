@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MassEntryPanel } from "../DeckMassEntryExport";
+import { MassEntryPanel } from "../games/pokemon/DeckMassEntryExport";
 import { countingLabel } from "../settings/wantListCounting";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";

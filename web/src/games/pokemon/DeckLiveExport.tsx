@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { DeckChecks } from "./decks_generated";
+import type { DeckChecks } from "../../decks_generated";
 import { ExportOutput } from "./ExportOutput";
 import {
   getLiveExport,

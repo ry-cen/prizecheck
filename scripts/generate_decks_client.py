@@ -65,7 +65,7 @@ def render(openapi):
     body = BODY % {"error": gen.error_class("DeckError"),
                    "request": gen.simple_request("DeckError", "DECK_REQUEST_FAILED")}
     return gen.assemble([gen.header("generate_decks_client"),
-                         "import type { DeckFormatChecks } from './format_checks_generated';",
+                         gen.import_from(TARGET, "generate_format_checks_client", "import type { DeckFormatChecks }"),
                          *gen.SINGLE.aliases(schemas, NAMES), body])
 
 

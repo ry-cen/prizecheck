@@ -129,8 +129,10 @@ def render(openapi):
     types += gen.SINGLE.aliases(schemas, REQUESTS)
     body = BODY % {"error": gen.error_class("RiftboundDeckError", doc=CLASS_DOC)}
     return gen.assemble([gen.header("generate_riftbound_decks_client"),
-                         "import { RIFTBOUND_API_PREFIX } from './catalog_generated';",
-                         "import type { LocationCommandResult, TreeNode } from './inventory_generated';", *types, body])
+                         gen.import_from(TARGET, "generate_riftbound_catalog_client", "import { RIFTBOUND_API_PREFIX }"),
+                         gen.import_from(TARGET, "generate_riftbound_inventory_client",
+                                         "import type { LocationCommandResult, TreeNode }"),
+                         *types, body])
 
 
 if __name__ == "__main__":

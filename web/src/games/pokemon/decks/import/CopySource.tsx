@@ -1,4 +1,4 @@
-import { Button } from "../../ui/Button";
+import { Button } from "../../../../ui/Button";
 import { COPY_TOO_MANY_LINES, copyGone } from "./copyModel";
 import { plural, sectionsOf } from "./importModel";
 import type { ImportReviewState } from "./useImportReview";

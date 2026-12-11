@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { OverlayScrollbarFor } from "./ui/ScrollArea";
+import { OverlayScrollbarFor } from "../../ui/ScrollArea";
 
 export const INLINE_EXPORT_LIMIT_BYTES = 256 * 1024;
 

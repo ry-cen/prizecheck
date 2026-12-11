@@ -67,11 +67,11 @@ export const DeckBuilderPage = lazyPage(
   (m) => m.DeckBuilderPage
 );
 export const ImportPage = lazyPage(
-  () => import("../decks/import/ImportPage"),
+  () => import("../games/pokemon/decks/import/ImportPage"),
   (m) => m.ImportPage
 );
 export const ReplaceListPage = lazyPage(
-  () => import("../decks/import/ReplaceListPage"),
+  () => import("../games/pokemon/decks/import/ReplaceListPage"),
   (m) => m.ReplaceListPage
 );
 export const CatalogPage = lazyPage(

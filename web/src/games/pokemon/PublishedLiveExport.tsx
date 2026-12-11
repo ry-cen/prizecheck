@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { MassEntryPanel } from "./DeckMassEntryExport";
-import type { DeckChecks } from "./decks_generated";
+import { LiveExportPanel } from "./DeckLiveExport";
+import type { DeckChecks } from "../../decks_generated";
 import {
-  MassEntryError,
-  getPublishedMassEntry,
-  publishedMassEntryDownloadHref,
-  type PublishedMassEntryView,
-} from "./mass_entry_generated";
+  getPublishedLiveExport,
+  LiveExportError,
+  publishedLiveExportDownloadHref,
+  type PublishedLiveExportView,
+} from "./live_export_generated";
 
-// The Published Deck's TCGplayer Mass Entry export. Only the token and the snapshot version shown on this page are sent.
-// An answer for another version is discarded; a 409 or 404 answer asks the page to read its snapshot again.
+// The Published Deck's Pokémon TCG Live export. Only the token and the snapshot version shown on this page are sent; the
+// server derives every row and quantity. An answer for another version is discarded, and a 409 (republished or
+// rewritten) or 404 (revoked) answer asks the page to read its snapshot again.
 const CHANGED = "Published Deck changed; export again";
 
-export type PublishedMassEntryExportProps = {
+export type PublishedLiveExportProps = {
   token: string;
   version: number;
   checks: Pick<
@@ -24,15 +25,15 @@ export type PublishedMassEntryExportProps = {
   autoPrepare?: boolean;
 };
 
-export function PublishedMassEntryExport({
+export function PublishedLiveExport({
   token,
   version,
   checks,
   onChanged,
   autoPrepare = false,
-}: PublishedMassEntryExportProps) {
-  const [view, setView] = useState<PublishedMassEntryView | null>(null);
-  const [notice, setNotice] = useState("");
+}: PublishedLiveExportProps) {
+  const [result, setResult] = useState<PublishedLiveExportView | null>(null);
+  const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const latest = useRef(version);
   const attempt = useRef(0);
@@ -40,9 +41,9 @@ export function PublishedMassEntryExport({
   // A result belongs to one snapshot version; once the page shows another version it is discarded.
   useEffect(() => {
     latest.current = version;
-    setView((previous) => {
+    setResult((previous) => {
       if (previous && previous.version !== version) {
-        setNotice(CHANGED);
+        setStatus(CHANGED);
         return null;
       }
       return previous;
@@ -52,22 +53,22 @@ export function PublishedMassEntryExport({
   async function prepare() {
     const mine = ++attempt.current;
     setBusy(true);
-    setView(null);
-    setNotice("");
+    setResult(null);
+    setStatus("");
     try {
-      const result = await getPublishedMassEntry(token, version);
+      const view = await getPublishedLiveExport(token, version);
       if (mine !== attempt.current) return;
-      if (result.version !== latest.current) setNotice(CHANGED);
-      else setView(result);
+      if (view.version !== latest.current) setStatus(CHANGED);
+      else setResult(view);
     } catch (error) {
       if (mine !== attempt.current) return;
       if (
-        error instanceof MassEntryError &&
+        error instanceof LiveExportError &&
         (error.status === 409 || error.status === 404)
       ) {
-        setNotice(CHANGED);
+        setStatus(CHANGED);
         onChanged();
-      } else setNotice("The export could not be prepared. Try again.");
+      } else setStatus("Live export is temporarily unavailable. Please retry.");
     } finally {
       if (mine === attempt.current) setBusy(false);
     }
@@ -79,17 +80,18 @@ export function PublishedMassEntryExport({
   }, []);
 
   return (
-    <MassEntryPanel
+    <LiveExportPanel
       checks={checks}
       busy={busy}
       onPrepare={() => void prepare()}
-      view={view}
+      result={result}
+      resultKey={result ? `${result.version}` : ""}
       downloadHref={
-        view?.status === "text"
-          ? publishedMassEntryDownloadHref(token, view.version)
+        result
+          ? publishedLiveExportDownloadHref(token, result.version)
           : undefined
       }
-      notice={notice}
+      status={status}
     />
   );
 }

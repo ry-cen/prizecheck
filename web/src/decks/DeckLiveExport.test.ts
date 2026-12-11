@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { LiveExportPanel } from "../DeckLiveExport";
+import { LiveExportPanel } from "../games/pokemon/DeckLiveExport";
 
 const reasons = {
   rule_uncovered: "Live export isn't available for this Card Printing yet.",

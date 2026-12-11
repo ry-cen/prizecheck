@@ -1,7 +1,7 @@
 """Generate the Live export client module from the API OpenAPI schema."""
 import client_generator as gen
 
-TARGET = "web/src/live_export_generated.ts"
+TARGET = "web/src/games/pokemon/live_export_generated.ts"
 NAMES = ("LiveBlockerView", "LiveExportView", "PublishedLiveBlockerView", "PublishedLiveExportView")
 
 BODY = """

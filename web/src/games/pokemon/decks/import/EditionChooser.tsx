@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
-import type { ReviewLine } from "../../decks_generated";
+import type { ReviewLine } from "../../../../decks_generated";
 import { editionText } from "./importModel";
-import { CHOICE_ROW as ROW } from "../../ui/control";
+import { CHOICE_ROW as ROW } from "../../../../ui/control";
 
 /**
  * The Edition chooser under a resolved line (#212): every active Edition of its Printing with the stored price, the

@@ -10,7 +10,10 @@ import React, {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { getOwnerCatalogStatus, type OwnerCatalogStatus } from "./generated";
-import { replacedDeckAt, replacePath } from "./decks/import/replaceList";
+import {
+  replacedDeckAt,
+  replacePath,
+} from "./games/pokemon/decks/import/replaceList";
 import { wantListPath, WANT_LIST_SEGMENT } from "./decks/wantListModel";
 import { ownerSection, ownerSectionPath } from "./games/pokemon/owner/sections";
 import { SettingsPage } from "./games/pokemon/settings/SettingsPage";

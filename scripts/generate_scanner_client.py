@@ -54,8 +54,8 @@ def render(openapi):
     extra = gen.DOUBLE.fields(schemas["ScannerPrinting"], all_required=True,
                               only=lambda field: field not in schemas["PrintingView"]["properties"])
     return gen.assemble([gen.header("generate_scanner_client"),
-                         "import type { PrintingView } from '../../generated';",
-                         "import type { EditionStanding } from './sorting_generated';",
+                         gen.import_from(TARGET, "generate_client", "import type { PrintingView }"),
+                         gen.import_from(TARGET, "generate_sorting_client", "import type { EditionStanding }"),
                          *gen.DOUBLE.aliases(schemas, NAMES),
                          f"export type ScannerPrinting = PrintingView & {{ {'; '.join(extra)} }};",
                          BODY % {"error": ERROR}])

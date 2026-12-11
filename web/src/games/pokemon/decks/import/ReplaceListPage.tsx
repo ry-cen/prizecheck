@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { DeckError, getDeck } from "../../decks_generated";
-import { PageHeader } from "../../shell/PageHeader";
-import { Button } from "../../ui/Button";
+import { DeckError, getDeck } from "../../../../decks_generated";
+import { PageHeader } from "../../../../shell/PageHeader";
+import { Button } from "../../../../ui/Button";
 import { ImportPage } from "./ImportPage";
 
 type Load =

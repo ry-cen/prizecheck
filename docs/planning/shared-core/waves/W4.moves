@@ -1,0 +1,12 @@
+# #801 wave W4: pure move of deck import, the four export pages, their shared output box and the TCG Live and
+# TCGplayer Mass Entry clients under games/pokemon/.
+# decks/import keeps its place under games/pokemon/decks/ (the rest of decks/ follows in W6); top-level pages and
+# generated clients go directly under games/pokemon/.
+web/src/decks/import -> web/src/games/pokemon/decks/import
+web/src/DeckLiveExport.tsx -> web/src/games/pokemon/DeckLiveExport.tsx
+web/src/DeckMassEntryExport.tsx -> web/src/games/pokemon/DeckMassEntryExport.tsx
+web/src/PublishedLiveExport.tsx -> web/src/games/pokemon/PublishedLiveExport.tsx
+web/src/PublishedMassEntryExport.tsx -> web/src/games/pokemon/PublishedMassEntryExport.tsx
+web/src/ExportOutput.tsx -> web/src/games/pokemon/ExportOutput.tsx
+web/src/live_export_generated.ts -> web/src/games/pokemon/live_export_generated.ts
+web/src/mass_entry_generated.ts -> web/src/games/pokemon/mass_entry_generated.ts

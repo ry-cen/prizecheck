@@ -1,4 +1,7 @@
-import { OWNED_CARDS_KEY, parseOwnedCards } from "../decks/import/ownedCards";
+import {
+  OWNED_CARDS_KEY,
+  parseOwnedCards,
+} from "../games/pokemon/decks/import/ownedCards";
 import type { FriendCopy, Printings } from "../social_generated";
 import { variantLabel } from "../ui/variantLabel";
 
