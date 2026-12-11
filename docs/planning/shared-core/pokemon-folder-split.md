@@ -4,9 +4,8 @@
 (2026-12-07); the files `dev` added up to `b581db40` (2026-12-09) have rows too. Rules:
 [ADR 0023](../../adr/0023-split-core-and-games-by-composition.md) and [frontend composition](frontend-composition.md).
 
-**Progress, 2026-12-11.** Every wave but A7 is built and in an open pull request, stacked in the order of the
-[waves table](#waves); none has merged. A cleanup pull request that moves no file, #857, sits between W11 and A8. A7 is
-skipped: the owner decided on 2026-12-10 that `app.db` stays where it is. The scan's findings, the counts, the paths and the
+**Progress, 2026-12-11.** Every wave but A7 has merged into `dev`, in the order of the [waves table](#waves), ending at
+`4f5e2a93`. A cleanup pull request that moves no file, #857, landed between W11 and A8. A7 is skipped: the owner decided on 2026-12-10 that `app.db` stays where it is. The scan's findings, the counts, the paths and the
 sizes below describe `dev` at the commits above, before any move. Where a wave found a class or target wrong, its row is
 corrected and names the wave.
 
