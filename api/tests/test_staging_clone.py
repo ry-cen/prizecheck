@@ -432,7 +432,7 @@ def leaks(url):
 
 def run_rollout_and_backfill(url, monkeypatch, tmp_path):
     from app.games.pokemon.catalog import public_catalog, rule_rollout
-    from app.public_projection import public_record_store
+    from app.core.publications.public_projection import public_record_store
     monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setenv("PUBLIC_PROJECTION_DIR", str(tmp_path / "projection"))
     (tmp_path / "projection").mkdir(exist_ok=True)
@@ -789,8 +789,8 @@ def reexamine(url, monkeypatch, edition, owner):
     monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setattr(price_import, "make_client", lambda *a, **k: pytest.fail("rebind-only must not fetch"))
     # a price record of the kind production publishes, left on the replaced Edition: --rebind-only must remove it
-    from app.public_projection import public_record_store
-    from app.public_records import price_key
+    from app.core.publications.public_projection import public_record_store
+    from app.core.publications.public_records import price_key
     store = public_record_store()
     ref = scalar(url, "SELECT public_ref FROM catalog_edition WHERE id = %s", edition)
     key = price_key(ref)
@@ -1144,8 +1144,8 @@ def test_live_never_copied(world, monkeypatch, tmp_path):
         assert (state, identity, claim) == ("unsupported", None, None), printing
     assert after[ids[0]][-2:] == ("reviewed_unsupported", True) and after[ids[1]][-2:] == ("reviewed_unsupported", True)
     assert after[ids[2]][-2:] == OPEN_AFTER_ROLLOUT, after[ids[2]][-2:]
-    from app.public_projection import public_record_store
-    from app.public_records import catalog_printing_key
+    from app.core.publications.public_projection import public_record_store
+    from app.core.publications.public_records import catalog_printing_key
     ref = scalar(url, "SELECT public_ref FROM catalog_printing WHERE id = %s", ids[0])
     value = public_record_store().read_records([catalog_printing_key(ref)], deadline=time.monotonic() + 10).records[catalog_printing_key(ref)].value
     assert value["live"]["state"] == "unsupported" and value["live"]["identity"] is None and value["live"]["rule_version"] is None
@@ -2454,8 +2454,8 @@ def case_failed_rollout_of_an_inactive_activation(world, url, facts):
 
 
 def case_image_changed(world, url, facts):
-    from app.public_projection import public_record_store
-    from app.public_records import catalog_printing_key
+    from app.core.publications.public_projection import public_record_store
+    from app.core.publications.public_records import catalog_printing_key
     store, ref = public_record_store(), scalar(url, "SELECT public_ref FROM catalog_printing WHERE id = %s", facts["printing"])
     key = catalog_printing_key(ref)
     current = store.read_records([key], deadline=time.monotonic() + 10).records[key]

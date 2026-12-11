@@ -16,8 +16,8 @@ from app.games.pokemon.catalog.card_identity import card_identity_key
 from app.games.pokemon.catalog.catalog import claim_run, execute_run
 from app.main import connect
 from app.games.pokemon.catalog.public_catalog import rebuild
-from app.public_projection import FilePublicProjection, public_record_store
-from app.public_records import catalog_printing_key
+from app.core.publications.public_projection import FilePublicProjection, public_record_store
+from app.core.publications.public_records import catalog_printing_key
 
 from test_catalog import reset_catalog
 from test_catalog_metadata import Records

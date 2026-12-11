@@ -17,8 +17,6 @@ app.loan_inventory core
 app.loan_picks core
 app.location_tree core
 app.operations core
-app.public_projection core
-app.public_records core
 app.settings core
 app.social core
 app.social.conversations core

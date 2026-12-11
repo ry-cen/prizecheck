@@ -139,7 +139,7 @@ Rejected:
 Rejected:
 - the API image plus an ADR 0003 detached launch: about 200 MB of ML dependencies on every replica;
 - a shared volume read by nginx: the `web` container is `read_only` on `edge` only (`compose.deploy.yml:134-139`), it would make the index public, and the undecided provider may not offer a shared filesystem;
-- the public projection filesystem adapter (`api/app/public_projection.py:19-62`): it serves sanitized snapshots anonymously;
+- the public projection filesystem adapter (`api/app/core/publications/public_projection.py:19-62`): it serves sanitized snapshots anonymously;
 - base-plus-delta downloads: one 8 MB file per catalog change is acceptable because pulls are owner-triggered and rare.
 
 ### D5. The number table is built by the API on request

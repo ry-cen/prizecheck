@@ -20,8 +20,8 @@ from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
 
 from app.main import app, connect  # noqa: F401
-from app.public_projection import ProjectionUnavailable
-from app.public_records import FilePublicRecords, invite_key
+from app.core.publications.public_projection import ProjectionUnavailable
+from app.core.publications.public_records import FilePublicRecords, invite_key
 from app.social import profile as profile_module
 from test_catalog_references import migrate
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
@@ -346,7 +346,7 @@ def test_migration_100_gives_every_existing_account_a_profile_and_runs_again():
 
 
 def test_invite_records_are_a_protected_key_family():
-    from app import public_records as records
+    from app.core.publications import public_records as records
     key = invite_key('a' * 64)
     assert key == 'invite:' + 'a' * 64
     assert records.key_family(key).name == 'invite' and not records.key_family(key).evictable
@@ -362,7 +362,7 @@ def test_the_rebuild_restores_lost_invite_records(tmp_path, monkeypatch, capsys)
     token = profile(owner)['invite_token']
     # The records store is lost and initialized empty.
     monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path / 'fresh'))
-    from app.public_records import public_record_store
+    from app.core.publications.public_records import public_record_store
     public_record_store().initialize(deadline=time.monotonic() + 5)
     assert public(token).status_code == 404
     spec = importlib.util.spec_from_file_location('rebuild_invite_records', ROOT / 'scripts' / 'rebuild_invite_records.py')

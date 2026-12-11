@@ -27,8 +27,8 @@ from app.games.pokemon.publications import public_deck
 from ..catalog.card_attributes import UNKNOWN
 from .deck_format_checks import DISCLAIMER, format_check, parse_as_of, today
 from ..catalog.public_catalog import format_facts
-from app.public_projection import ProjectionUnavailable
-from app.public_records import public_record_store
+from app.core.publications.public_projection import ProjectionUnavailable
+from app.core.publications.public_records import public_record_store
 
 router = APIRouter(tags=['published-format-checks'])
 QUERY = frozenset({'as_of'})

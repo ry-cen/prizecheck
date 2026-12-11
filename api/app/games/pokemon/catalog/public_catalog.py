@@ -41,9 +41,9 @@ from psycopg.pq import TransactionStatus
 
 from .card_attributes import FORMAT_FACT_COLUMNS, CardAttributeRules, CardAttributes
 from app.db import connect
-from app.public_projection import ProjectionUnavailable, public_record_store
+from app.core.publications.public_projection import ProjectionUnavailable, public_record_store
 from app.core.prices.price_reads import price_reads_enabled
-from app.public_records import (catalog_edition_key, catalog_format_key, catalog_printing_key, price_key, quarantine_key, edition_art_key)
+from app.core.publications.public_records import (catalog_edition_key, catalog_format_key, catalog_printing_key, price_key, quarantine_key, edition_art_key)
 from app.core.prices.quote_contract import parse_amount
 from app.core.art.editions import ART_PREFIX, sidecars_enabled
 from app.core.art.urls import art_version

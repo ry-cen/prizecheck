@@ -202,7 +202,7 @@ const readPrice = async (edition: Edition) =>
   JSON.parse(
     await python(
       `import json, sys, time
-from app.public_records import price_key, public_record_store
+from app.core.publications.public_records import price_key, public_record_store
 key = price_key(json.load(open(sys.argv[1])))
 print(json.dumps(public_record_store().read_records([key], deadline=time.monotonic() + 5).records[key].value))
 `,

@@ -12,8 +12,8 @@ from app.games.pokemon.catalog import public_catalog
 from app.games.pokemon.prices.catalog_targets import LIVE, MATCHING
 from app.main import connect
 from app.games.pokemon.catalog.public_catalog import LOCK, drain, mark_all_dirty, rebuild, stored_revision
-from app.public_projection import FilePublicProjection, ProjectionUnavailable, public_record_store
-from app.public_records import FilePublicRecords, _clear_cache, catalog_edition_key, catalog_printing_key, quarantine_key
+from app.core.publications.public_projection import FilePublicProjection, ProjectionUnavailable, public_record_store
+from app.core.publications.public_records import FilePublicRecords, _clear_cache, catalog_edition_key, catalog_printing_key, quarantine_key
 from test_catalog import reset_catalog
 from test_catalog_metadata import Records
 from test_catalog_targets import activate, card, isolated_rules, metadata, run as import_records  # noqa: F401  (isolated_rules is autouse)

@@ -15,7 +15,7 @@ import time
 from uuid import UUID, uuid4
 
 from app.main import connect  # noqa: F401
-from app.public_records import price_key
+from app.core.publications.public_records import price_key
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import store  # noqa: F401  (autouse fixture)
 from test_deck_counting import counting, deck, hold, line, new_owner

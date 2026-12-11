@@ -110,7 +110,7 @@ with no TCGdex image shows the TCGplayer product image of its verified product.
   **`api/app/public_catalog.py:645-746`** (`MarketplaceState`, `_marketplace`, and `marketplace_states`, which reads
   `catalog:edition` and `quarantine` records plus `quote_states` at one pinned generation). The drainer's conventions are in
   `public_catalog.py:1-60` (CAS ≤128 keys, `CHUNK_SECONDS`, `ATTEMPTS`). Key families are in
-  `api/app/public_records.py:~100-140` (`_FAMILIES`) and `quote_states` (:1011). Prod uses the filesystem adapter on a
+  `api/app/core/publications/public_records.py:~100-140` (`_FAMILIES`) and `quote_states` (:1011). Prod uses the filesystem adapter on a
   shared volume (`compose.deploy.yml:27-29`). `api/app/publish_refresh.py` admits a refresh at publish time.
 - **Seeding: `api/app/catalog.py`.** `PRICE_VIEW_KEYS`/`price_view` (:157-163), `TCGdexSource.price_views` (:172, :256) and
   `_publish_after_commit` (:767-781, the `seed_from_import` call). `tcgdex_record.py` also holds identity helpers that

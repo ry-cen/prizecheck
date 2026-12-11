@@ -365,8 +365,8 @@ describe("live Better Auth boundary", () => {
         [
           "-c",
           `import time
-from app.public_projection import public_record_store
-from app.public_records import catalog_edition_key
+from app.core.publications.public_projection import public_record_store
+from app.core.publications.public_records import catalog_edition_key
 store = public_record_store()
 store.initialize(deadline=time.monotonic() + 5)
 ref = '${edition.edition_ref}'

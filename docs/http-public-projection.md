@@ -23,7 +23,7 @@ Every request is an authenticated `POST <PUBLIC_PROJECTION_URL>/records/<action>
 
 Status codes are significant. Return 409 when an `operation_id` is replayed with different `expected`/`changes`. The client raises `OperationConflict`, a programming error, rather than an outage. Return 400 for invalid requests and 401 for a bad token. Return 503 when the relay is unavailable or cannot complete within `timeout_ms`. The client treats every non-200, non-409 response as `ProjectionUnavailable`. It never treats one as empty data.
 
-The relay must provide the same semantics as `FilePublicRecords` (see `api/app/public_records.py`):
+The relay must provide the same semantics as `FilePublicRecords` (see `api/app/core/publications/public_records.py`):
 
 - **Linearizable conditional commits.** Exactly one of any number of concurrent contenders for the same version wins, including contenders arriving through different relay processes. A version conflict returns `committed: false` and publishes nothing.
 - **Opaque, never-repeating versions.** A missing key has a version too. Delete/recreate, eviction and tombstone compaction must never make an older version, including an older "absent" version, current again.

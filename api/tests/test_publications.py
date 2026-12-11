@@ -15,7 +15,7 @@ import publish_gate_fixture  # noqa: E402
 @pytest.fixture(autouse=True)
 def public_objects(tmp_path, monkeypatch):
     monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path))
-    from app.public_projection import FilePublicProjection
+    from app.core.publications.public_projection import FilePublicProjection
     with FilePublicProjection().writer(initialize=True):
         pass
 

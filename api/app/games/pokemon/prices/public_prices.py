@@ -15,8 +15,8 @@ from decimal import Decimal
 from psycopg.pq import TransactionStatus
 
 from .price_binding import PRICE_LOCK
-from app.public_projection import public_record_store
-from app.public_records import MAX_BATCH, price_key
+from app.core.publications.public_projection import public_record_store
+from app.core.publications.public_records import MAX_BATCH, price_key
 from app.core.prices.quote_contract import parse_amount
 
 log = logging.getLogger(__name__)

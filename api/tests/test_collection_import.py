@@ -18,7 +18,7 @@ from uuid import uuid4
 import pytest
 
 from app.main import connect  # first: app.main imports the routers, and they import it
-from app import public_records  # noqa: E402
+from app.core.publications import public_records  # noqa: E402
 from app.games.pokemon.catalog import catalog_dispatch  # noqa: E402
 from app.games.pokemon.prices import prices  # noqa: E402
 from test_batch_add import batch, held, revision, undo_records

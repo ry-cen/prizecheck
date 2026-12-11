@@ -27,7 +27,7 @@ from app.main import app, connect  # noqa: F401
 from app.games.pokemon.publications import discovery
 from app.games.pokemon.formats import deck_format_checks
 from app.games.pokemon.formats import format_evaluator
-from app.public_records import catalog_edition_key, price_key, quarantine_key
+from app.core.publications.public_records import catalog_edition_key, price_key, quarantine_key
 from test_card_attributes import BULBASAUR_ME, ENERGY_MEE, ENERGY_SV, RARE_CANDY_ME, card, edition_of
 from test_catalog import reset_catalog
 from test_catalog_metadata import Records
@@ -149,7 +149,7 @@ def listing_world(prefix):
     "Partial" (two Fixture Sprout ex not priced), "Bare" (no copy priced; Target Format Expanded) and "Over" (not legal,
     so never shown). Returns {name: token}."""
     from app.games.pokemon.catalog import public_catalog
-    from app.public_records import public_record_store
+    from app.core.publications.public_records import public_record_store
     catalog(SPROUT_EX, ENERGY_MEE)
     with connect() as conn:
         public_catalog.drain_to_completion(conn)

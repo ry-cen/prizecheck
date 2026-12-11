@@ -1,0 +1,3 @@
+# #801 wave A2: pure move of the two public-record modules, which import each other, into the shared core.
+app.public_projection -> app.core.publications.public_projection
+app.public_records -> app.core.publications.public_records

@@ -61,7 +61,7 @@ describe("public invite page", () => {
           [
             "-c",
             `import time
-from app.public_records import invite_key, public_record_store
+from app.core.publications.public_records import invite_key, public_record_store
 store = public_record_store()
 key = invite_key('${hash}')
 found = store.read_records([key], deadline=time.monotonic() + 5).records

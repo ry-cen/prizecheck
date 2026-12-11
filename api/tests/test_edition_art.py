@@ -19,8 +19,8 @@ from app.games.pokemon.decks.line_display import read_line_display, with_line_di
 from app.games.pokemon.art.hosts import linked_product_url
 from app.games.pokemon.art.selection import public_images
 from app.main import app
-from app.public_projection import FilePublicProjection, public_record_store, ProjectionUnavailable
-from app.public_records import catalog_edition_key, edition_art_key
+from app.core.publications.public_projection import FilePublicProjection, public_record_store, ProjectionUnavailable
+from app.core.publications.public_records import catalog_edition_key, edition_art_key
 from test_catalog import Source, headers, reset_catalog, claim_current
 from test_catalog_search import search
 
@@ -517,7 +517,7 @@ def mapping_receipt(eid):
 
 
 def test_old_reader_writer_and_rebuild_preserve_prices_exports_with_sidecars_present(pair, monkeypatch):
-    from app import public_records as records
+    from app.core.publications import public_records as records
     _, pc = pair
     verify_mapping_for_compatibility(pc)
     store = public_record_store()
@@ -640,7 +640,7 @@ def test_new_writer_batches_parent_quarantine_and_art_within_single_cas(pair, mo
         assert public_catalog.drain(conn, RecordingStore()).pending == 0
     sidecar = edition_art_key(pc['public_ref'])
     parent = catalog_edition_key(pc['public_ref'])
-    from app.public_records import quarantine_key
+    from app.core.publications.public_records import quarantine_key
     batch = next(change for change in writes if sidecar in change)
     assert parent in batch and quarantine_key(pc['public_ref']) in batch
     assert batch[sidecar]['revision'] == batch[parent]['revision'] == batch[quarantine_key(pc['public_ref'])]['revision']

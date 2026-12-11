@@ -13,7 +13,7 @@ from app.db import connect
 from app.games.pokemon.prices import metadata_reviews, price_import, promo_corrections, public_prices
 from app.games.pokemon.prices.catalog_targets import MATCHING, TargetContext, refresh_editions, rule_projection
 from app.games.pokemon.prices.price_binding import join_spawned_rebinds, rebind_best_effort
-from app.public_records import price_key
+from app.core.publications.public_records import price_key
 from test_catalog_metadata import Records
 from test_catalog_reconciliation import run
 from test_catalog_targets import isolated_rules, listing, promo, stock_prices, tcgplayer_products  # noqa: F401

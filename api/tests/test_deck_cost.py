@@ -13,7 +13,7 @@ import pytest
 
 from app.main import app, connect  # noqa: F401
 from app.games.pokemon.prices import prices
-from app.public_records import public_record_store
+from app.core.publications.public_records import public_record_store
 from test_catalog_targets import isolated_rules, owner  # noqa: F401  (isolated_rules is autouse)
 from test_holdings import add, call
 from test_prices import ago, client, headers_for, seed, world

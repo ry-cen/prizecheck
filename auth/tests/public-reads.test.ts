@@ -77,8 +77,8 @@ describe("public catalog records rebuild", () => {
             [
               "-c",
               `import json, time
-from app.public_projection import public_record_store
-from app.public_records import catalog_edition_key, catalog_printing_key, quarantine_key
+from app.core.publications.public_projection import public_record_store
+from app.core.publications.public_records import catalog_edition_key, catalog_printing_key, quarantine_key
 keys = [catalog_printing_key('${printingRef}'), catalog_edition_key('${editionRef}'), quarantine_key('${editionRef}')]
 rows = public_record_store().read_records(keys, deadline=time.monotonic() + 5).records
 print(json.dumps([rows[k].value for k in keys]))`,

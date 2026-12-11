@@ -11,7 +11,7 @@ from app.games.pokemon.art.selection import public_images
 from app.core.art.store import warm_deck
 from app.games.pokemon.art import route as art_route
 from app.identity import verified_user
-from app.public_projection import public_projection_store, ProjectionUnavailable
+from app.core.publications.public_projection import public_projection_store, ProjectionUnavailable
 from app.core.publications.publish import (
     TOKEN, PUBLIC_HEADERS, PublishCommand, RevokeCommand, VisibilityCommand,
     PublicationStatus, PublicationResult, OwnedPublication, OwnedPublications, owned_deck, mutate,

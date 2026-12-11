@@ -13,8 +13,8 @@ from app.games.pokemon.prices import price_import
 from app.games.pokemon.prices import public_prices
 from app.db import connect
 from app.games.pokemon.prices.public_prices import publish
-from app.public_projection import ProjectionUnavailable
-from app.public_records import FilePublicRecords, price_key
+from app.core.publications.public_projection import ProjectionUnavailable
+from app.core.publications.public_records import FilePublicRecords, price_key
 from test_price_binding import HOLO, NORMAL, REVERSE, add_editions, do_rebind, stock, world  # noqa: F401  (world is a fixture)
 from test_price_import import Tcgcsv, price, product
 

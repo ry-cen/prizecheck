@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, ValidationEr
 
 from app.core.ops.api_errors import api_error
 from app.db import connect
-from app.public_projection import public_projection_store, ProjectionUnavailable
+from app.core.publications.public_projection import public_projection_store, ProjectionUnavailable
 
 TOKEN = re.compile(r'[A-Za-z0-9_-]{32}')
 PUBLIC_HEADERS = {'Cache-Control': 'no-store', 'Pragma': 'no-cache', 'X-Robots-Tag': 'noindex, nofollow'}

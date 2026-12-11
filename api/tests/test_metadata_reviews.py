@@ -58,7 +58,7 @@ def price_store(monkeypatch, tmp_path):
     """The `price:` store the post-commit publish writes to; every thread the routes spawn is joined before the next test."""
     from app.games.pokemon.prices import price_binding
     from app.games.pokemon.prices import public_prices
-    from app.public_records import FilePublicRecords
+    from app.core.publications.public_records import FilePublicRecords
     records = FilePublicRecords(tmp_path / "price-store")
     records.initialize(deadline=time.monotonic() + 10)
     monkeypatch.setattr(public_prices, "public_record_store", lambda: records)
@@ -925,7 +925,7 @@ def test_the_owner_status_counts_card_number_matches_and_collector_status_does_n
 
 def price_records(store):
     """{edition id: stored amount} for every `price:` record in the store."""
-    from app.public_records import price_key
+    from app.core.publications.public_records import price_key
     with connect() as conn:
         refs = {r["public_ref"]: str(r["id"]) for r in conn.execute("SELECT id, public_ref FROM catalog_edition")}
         registered = [r["edition_ref"] for r in conn.execute("SELECT edition_ref FROM public_price_ref")]

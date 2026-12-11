@@ -18,8 +18,8 @@ from uuid import uuid4
 import pytest
 
 from app.main import app, connect  # noqa: F401
-from app.public_projection import FilePublicProjection
-from app.public_records import public_record_store
+from app.core.publications.public_projection import FilePublicProjection
+from app.core.publications.public_records import public_record_store
 from test_catalog_targets import isolated_rules  # noqa: F401  (autouse)
 from test_deck_counting import hold, new_owner
 from test_deck_import import sql

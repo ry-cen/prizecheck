@@ -12,8 +12,8 @@ from app.core.art.urls import art_version
 from app.games.pokemon.prices.catalog_targets import MATCHING  # noqa: F401  (imported so the rule tables exist in the schema under test)
 from app.db import connect
 from app.games.pokemon.catalog.public_catalog import drain
-from app.public_projection import FilePublicProjection, public_record_store
-from app.public_records import catalog_printing_key
+from app.core.publications.public_projection import FilePublicProjection, public_record_store
+from app.core.publications.public_records import catalog_printing_key
 from test_catalog import reset_catalog
 from test_catalog_search import client, headers, promote, search
 from test_price_import import Tcgcsv, product, price

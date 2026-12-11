@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from app.main import app  # noqa: F401
-from app import public_projection
-from app.public_projection import FilePublicProjection, ProjectionUnavailable
+from app.core.publications import public_projection
+from app.core.publications.public_projection import FilePublicProjection, ProjectionUnavailable
 
 A, B = 'A' * 32, 'B' * 32
 

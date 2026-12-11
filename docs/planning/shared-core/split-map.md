@@ -873,7 +873,7 @@ modules move or when identity splits.
 | `scripts/format_standing_job.py` | `app.format_standing` | Now | new path |
 | `scripts/generate_prices_client.py` | `app.prices` | Now | new path; `check:client` must stay diff-free |
 | `scripts/price_import_job.py` | `app.price_import`, `app.rule_rollout` | Now | new paths |
-| `scripts/price_runners.py`, `init_public_projection.py`, `init_public_records.py`, `backfill_public_catalog.py` | `app.public_projection`, `app.public_records` | Later (core move) | new paths |
+| `scripts/price_runners.py`, `init_public_projection.py`, `init_public_records.py`, `backfill_public_catalog.py` | `app.core.publications.public_projection`, `app.core.publications.public_records` | Later (core move) | new paths |
 | `scripts/rebuild_invite_records.py` | `app.social.profile` | Later | new path |
 | `scripts/rule_rollout.py`, `client_generator.py` | `app.db`, `app.main` | Later (`app.main` stays) | new `db` path only |
 | `scripts/bind_owner.py`, `scripts/operations_mail.py` | SQL on `owner_binding`, `"user"` | Later (identity) | `AUTH_DATABASE_URL` |
