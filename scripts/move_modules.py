@@ -43,8 +43,11 @@ It reads and rewrites the files git tracks, so `git add` a new file before a wav
   `from app import x`, follows too.
 - Joined paths. In Python, TypeScript and JavaScript files, a path written as quoted segments, with `/`
   (`ROOT / "web" / "src" / "scanner"`) or as arguments of join, joinpath, resolve or Path
-  (`os.path.join(root, "src", "scanner")`), follows when it starts as a text path does, from the repository, web/ or
-  api/, and the move only adds folders to it. Any other that could still be the old path is listed.
+  (`os.path.join(web, "src", "scanner")`), follows when the move only adds folders to it and its start is sure: `"web"`
+  or `"api"` at the start of the path, right after `ROOT`, `REPO`, `repo_root`, `self.root`, `root()` or
+  `Path(__file__).resolve().parents[1]`, or after a name and `".."`; `"src"` right after `web` or `webRoot`, and
+  `"app"` right after `api` or `api_root`, or either right after `root` in a file under its own web/ or api/. Any other
+  that could still be the old path, such as one after a root it does not know, is listed.
 - scripts/python_module_owners.txt. A moved module's line is renamed, or dropped when the module lands under app.core or
   app.games.<game>, where the checker needs no line. A move that contradicts the line fails: `mixed` into either place,
   `core` into a game, or `pokemon` into app.core.
@@ -63,8 +66,8 @@ and edits as a diff, and exits 1 when there are any.
 The run exits 2 before it changes anything when it finds:
 - a missing source, an existing destination (for a folder, one holding a file the source does not have), or a
   malformed or conflicting line
-- a `keep:` line with no reason, or one whose file git does not track, moves in this wave, or holds no old path or
-  module name that the run would otherwise rewrite
+- a `keep:` line with no reason, for a file kept twice, or whose file git does not track, moves in this wave, is a
+  migration or, until the wave is finished, holds no old path or module name that the run would otherwise rewrite
 - a relative reference in a moved file that resolves to nothing, or one elsewhere that resolves to nothing where a
   moved file was
 - an import that it would have to split around a comment
@@ -77,7 +80,14 @@ commands. A mention is
 - an old path or module name in a migration or a kept file
 - a path written from somewhere it cannot tell, such as `APP / 'social/x.py'` or `APP / 'social' / 'x.py'`, or a bare
   file name; a moved folder's name only with a folder before it or one of its files after it (`pokemon/owner`,
-  `owner/Queue.tsx`, not `owner/key` or `./owner`)
+  `owner/Queue.tsx`, not `owner/key` or `./owner`). In a file that the wave moves, only one joined from segments
+- a joined path that did not follow, also with a `{...}`, `${...}`, `%s`, glob or space in a segment, a closing
+  bracket, comment or `\\` line end around the `/` or comma, or `.joinpath(`, `.glob(` or `.rglob(` between segments.
+  Not found, so search for these by hand: a path with an unquoted piece inside it (`"web" / SRC / "scanner"`), put
+  together with `+` or another call (`.concat("/scanner")`), or joined from a list or tuple
+  (`["web", "src", "scanner"].join("/")`, `Path(*["web", "src"])`); one whose moved name is itself a `{...}`; and one
+  with a `.` or `..` after its start (`"src" / "./scanner"`), a segment in brackets of its own (`/ ("scanner")`) or in
+  triple quotes, or a backslash in a segment
 - a `from app import` written as text that it cannot read whole, such as names split across string pieces
 - a folder that some files leave, that its files leave for more than one place, or whose new place holds other files
   or the folder itself, written whole (`'src/public'` in a test's mkdir)
@@ -156,24 +166,82 @@ def written_imports(text):
         yield match, end, names
 
 
-# A quoted path segment, also inside a string (`\"src\"`), and two or more joined by `/` or by commas.
-QUOTES = (r'\\"', r"\\'", '"', "'", '`')
-SEGMENT = r'[rRfFuU]?(?:' + '|'.join(rf'{q}[\w@$./-]+{q}' for q in QUOTES) + ')'
-JOINED = re.compile(rf'{SEGMENT}(?:\s*/\s*{SEGMENT})+|{SEGMENT}(?:\s*,\s*{SEGMENT})+(?!\s*/\s*{SEGMENT})')
+# A path written as quoted segments, also inside a string (`\"src\"`). The plain form can be rewritten. The loose form
+# is only listed: it also reads `{...}`, globs, `%s` and spaces in a segment, and closing brackets, comments and `\`
+# line ends around the `/`, the comma or the `.joinpath(` or `.glob(` between two.
 JOINERS = ('join', 'joinpath', 'resolve', 'Path', 'PurePath', 'PurePosixPath')
+GAP = r'(?:\s|\\\n|#.*\n|//.*\n|/\*[^*]*\*/)*'
 
 
-def called(text, at):
-    """The name of the function whose arguments hold the index `at`, or '' when none does."""
+def segment(chars, prefix='rRfFuU'):
+    return re.compile(rf'[{prefix}]{{0,2}}(?P<quote>\\?["\'`])(?P<value>(?:{chars})+)(?P=quote)')
+
+
+PLAIN = segment(r'[\w@$./-]'), re.compile(r'\s*(?P<mark>[/,])\s*')
+LOOSE = (segment(r'[^"\'`\\\n{]|\{[^{}\n]*\}|\{(?![^{}\n]*\})', 'rRfFuUbB'),
+         re.compile(rf'{GAP}(?:(?:(?:,{GAP})?\){GAP})*(?P<mark>[/,])|(?:,{GAP})?\){GAP}\.(?:joinpath|r?glob)\(){GAP}'))
+# What a join may hang off for `"web"` or `"api"` to be the repository's, nothing aside: `ROOT / "web"`,
+# `join(repoRoot, "web")`, and any plain name before `".."`. Off anything else it is only listed.
+REPO_ROOT = re.compile(r'(?:(?:self|this)\.)?(?:(?:repo_?)?root|repo)(?:\(\))?'
+                       r'|Path\(__file__\)\.resolve\(\)\.parents\[\d\]', re.I)
+PLAIN_NAME = re.compile(r'[\w$.]*')
+# The same for `"src"` to be web/'s and `"app"` api/'s: `web / "src"`, `join(webRoot, "src")`. In a file under that
+# folder, `root` is too.
+SIDE_ROOT = {side: re.compile(rf'{side}(?:_?root)?(?:\(\))?', re.I) for side in ('web', 'api')}
+OWN_ROOT = re.compile(r'root(?:\(\))?', re.I)
+
+
+def opener(text, at):
+    """The index of the bracket that holds the index `at`, or -1 when none does within 2000 characters."""
     depth = 0
     for index in range(at - 1, max(-1, at - 2000), -1):
         if text[index] in ')]}':
             depth += 1
         elif text[index] in '([{':
             if not depth:
-                return re.search(r'\w*$', text[max(0, index - 40):index])[0] if text[index] == '(' else ''
+                return index
             depth -= 1
-    return ''
+    return -1
+
+
+def called(text, at):
+    """The name of the function whose arguments hold the index `at`, or '' when none does."""
+    index = opener(text, at)
+    return re.search(r'\w*$', text[max(0, index - 40):index])[0] if index >= 0 and text[index] == '(' else ''
+
+
+def expression(text, end):
+    """The start of the names, dots and bracketed groups that end at `end`: of `Path(x).parents[1]`."""
+    start, depth = end, 0
+    while start and (depth or re.match(r'[\w$.)\]]', text[start - 1])):
+        start -= 1
+        depth += (text[start] in ')]') - (text[start] in '([')
+    return start
+
+
+def joined_root(text, at):
+    """What the join whose first segment is at `at` hangs off: `ROOT` in `ROOT / "web"`, `join(ROOT, "web")` and
+    `ROOT.joinpath("web")`, '' for nothing. None when that follows a path piece or cannot be read, as in
+    `ROOT / kind / "web"`."""
+    before, call = text[:at].rstrip(), called(text, at)
+    if before.endswith('/'):
+        end = len(before[:-1].rstrip())
+        line = before[before.rfind('\n', 0, end) + 1:end]
+        if '\n' in before[end:] and ('#' in line or '//' in line):
+            return None  # what ends there may be a comment
+        start = expression(text, end)
+        root = text[start:end] or None
+    elif call not in JOINERS:
+        return ''
+    elif before.endswith('('):
+        start = expression(text, len(before) - 1)
+        root = text[start:len(before) - 1].removesuffix('.joinpath') if call == 'joinpath' else ''
+    elif before.endswith(',') and call != 'joinpath':
+        opening = opener(text, at)
+        start, root = expression(text, opening), before[opening + 1:-1].strip()
+    else:
+        return None
+    return None if text[:start].rstrip().endswith('/') else root
 
 
 @dataclass(frozen=True)
@@ -195,18 +263,35 @@ class Joined:
         return self.holding(start) != self.holding(end - 1)
 
 
-def joined_paths(text, path):
-    """Each Joined path in the code and strings of a Python, TypeScript or JavaScript file."""
-    for match in JOINED.finditer(text) if path.endswith(('.py', *SCRIPTS)) else ():
+def joined_paths(text, path, form=PLAIN):
+    """Each Joined path in the code and strings of a Python, TypeScript or JavaScript file. A comma joins two segments
+    only among the arguments of one of JOINERS."""
+    segment, link = form
+    at = 0
+    while path.endswith(('.py', *SCRIPTS)) and (first := segment.search(text, at)):
+        run, at, joins, comma = [first], first.start() + 1, False, False
+        while (between := link.match(text, run[-1].end())) and (piece := segment.match(text, between.end())):
+            if between['mark'] != ',':
+                joins = True
+            elif not comma or ')' in between[0]:
+                joins = called(text, between.start('mark')) in JOINERS
+            comma = between['mark'] == ','
+            if not joins:
+                yield from joined_run(run)
+                run = []
+            run.append(piece)
+            at = piece.end()
+        yield from joined_run(run)
+
+
+def joined_run(run):
+    if len(run) > 1:
         values, segments, offset = [], [], 0
-        for piece in re.finditer(SEGMENT, match[0]):
-            value = re.search(r'[\w@$./-]+(?=\\?["\'`]$)', piece[0])
-            segments.append((offset, match.start() + piece.start(), match.start() + piece.end(),
-                             match.start() + piece.start() + value.start()))
-            values.append(value[0].rstrip('/'))
+        for piece in run:
+            segments.append((offset, *piece.span(), piece.start('value')))
+            values.append(piece['value'].rstrip('/'))
             offset += len(values[-1]) + 1
-        if '/' in text[segments[0][2]:segments[1][1]] or called(text, match.start()) in JOINERS:
-            yield Joined('/'.join(values), segments)
+        yield Joined('/'.join(values), segments)
 
 
 class Failed(Exception):
@@ -254,10 +339,13 @@ def read_manifest(text, root):
         if not line or line.startswith('#'):
             continue
         if line.startswith('keep:'):
-            if match := KEEP.fullmatch(line):
-                keeps[match[1]] = f'line {number}', match[2]
-            else:
+            match = KEEP.fullmatch(line)
+            if not match:
                 errors.append(f'line {number} is not `keep: <path> <reason>`: {line}')
+            elif match[1] in keeps:
+                errors.append(f'line {number}: {keeps[match[1]][0]} already keeps {match[1]}')
+            else:
+                keeps[match[1]] = f'line {number}', match[2]
             continue
         match = LINE.fullmatch(line)
         if not match:
@@ -469,7 +557,7 @@ class Names:
         for joined in joined_paths(text, path):
             for start, end, new in self.edits(joined.path, path):
                 added = added_folders(joined.path[start:end], new) if joined.spans(start, end) else None
-                if not added:
+                if not added or not self.rooted(joined, start, text, path):
                     continue
                 at, folders = start + added[0], added[1]
                 number = joined.holding(at)
@@ -484,6 +572,18 @@ class Names:
                     edits.append((value + at - offset, value + at - offset, '/'.join(folders) + '/'))
         return edits
 
+    @staticmethod
+    def rooted(joined, start, text, path):
+        """Whether the old path at `start` of a join is surely this repository's: only `..` segments come before it,
+        and the join hangs off a root known to hold it."""
+        root, before = joined_root(text, joined.segments[0][1]), joined.path[:start]
+        if root is None or not re.fullmatch(r'(?:\.{1,2}/)*', before):
+            return False
+        if joined.path.startswith(('web/', 'api/'), start):
+            return bool(not root or REPO_ROOT.fullmatch(root) or ('..' in before and PLAIN_NAME.fullmatch(root)))
+        side = 'api' if joined.path.startswith('app/', start) else 'web'
+        return bool(SIDE_ROOT[side].fullmatch(root) or (path.startswith(side + '/') and OWN_ROOT.fullmatch(root)))
+
     def rewrite(self, text, path):
         text = splice(text, self.edits(text, path))
         return splice(text, self.join_edits(text, path))
@@ -491,9 +591,16 @@ class Names:
     def mentions(self, text, path):
         """[(line, old)] for every old path and module name that a rewrite of text would change."""
         return [*((line_of(text, start), text[start:end]) for start, end, _ in self.edits(text, path)),
-                *((joined.line(text, start), joined.path[start:end])
-                  for joined in joined_paths(text, path) for start, end, _ in self.edits(joined.path, path)
-                  if joined.spans(start, end))]
+                *self.joined_mentions(text, path)]
+
+    def joined_mentions(self, text, path, others=lambda joined: ()):
+        """(line, old) for every old path that a joined path in text holds across its segments, and for each
+        (start, end, old) that `others` finds in it."""
+        for form in (PLAIN, LOOSE):
+            for joined in joined_paths(text, path, form):
+                for start, end, *_ in [*self.edits(joined.path, path), *others(joined.path)]:
+                    if joined.spans(start, end):
+                        yield joined.line(text, start), joined.path[start:end]
 
 
 def added_folders(old, new):
@@ -691,12 +798,15 @@ class Tree:
 
     def keep_errors(self):
         errors = []
+        # On a rerun the tree has moved on since the wave, and so may what the kept files name.
+        finished = all(state == 'done' for state in self.state.values())
         for path, (where, _) in self.keeps.items():
             if path not in self.tracked or path not in self.present:
                 errors.append(f'{where}: {path} is not a file git tracks')
             elif self.moved(path):
                 errors.append(f'{where}: {path} is a file this wave moves')
-            elif path.startswith(FROZEN) or not self.names.mentions(read_text(self.root / path) or '', path):
+            elif path.startswith(FROZEN) or not (
+                    finished or self.names.mentions(read_text(self.root / path) or '', path)):
                 errors.append(f'{where}: {path} holds no old path or module name this wave would rewrite; drop the '
                               'line')
         return errors
@@ -985,8 +1095,9 @@ class Tree:
             if path.endswith(MANIFEST) or path in self.skip:
                 continue
             if path in self.keeps:
+                whole = [(line_of(text, start), old) for start, _, old in self.old_names(text, path, (), folders)]
                 found += [(path, line, f'{old} (kept: {self.keeps[path][1]})')
-                          for line, old in self.names.mentions(text, path)]
+                          for line, old in [*self.names.mentions(text, path), *whole]]
                 continue
             if path.startswith(FROZEN):
                 found += [(path, line, old) for line, old in self.names.mentions(text, path)]
@@ -994,9 +1105,8 @@ class Tree:
             named = folders and any(d.partition('/')[2] in text for d in gone)
             found += [(path, line_of(text, start), old)
                       for start, _, old in self.old_names(text, path, here, folders if named else None)]
-            found += [(path, joined.line(text, start), old) for joined in joined_paths(text, path)
-                      for start, end, old in self.old_names(joined.path, path, here, folders)
-                      if joined.spans(start, end)]
+            found += [(path, line, old) for line, old in self.names.joined_mentions(
+                text, path, lambda joined: self.old_names(joined, path, checks, folders))]
             found += [(path, line, specifier) for line, specifier in self.fixture_specifiers(path, text)]
             if path in moved:
                 continue

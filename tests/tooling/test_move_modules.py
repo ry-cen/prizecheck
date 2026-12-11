@@ -668,6 +668,106 @@ class JoinedPathTest(unittest.TestCase):
         self.assertNotIn('tests/t.py:5', out)
         self.assertNotIn('tests/t.py:6', out)
 
+    def assert_listed_and_left(self, files, wave, path, expected):
+        """expected: (line, mention) for each join in `path` that the run must list and not change."""
+        tree, out = self.run_wave(files, wave)
+        self.assertEqual(tree.read(path), files[path])
+        for line, needle in expected:
+            self.assertIn(f'  {path}:{line}: {needle}\n', out)
+
+    def test_a_join_in_a_moved_file_that_cannot_follow_is_listed(self):
+        tree, out = self.run_wave(
+            {'web/src/Cost.ts': 'export const p = join(root, "web", "src", "Price.tsx");\n',
+             'web/src/Price.tsx': 'export const P = 1;\n', 'web/src/main.ts': 'export {};\n'},
+            'web/src/Cost.ts -> web/src/games/pokemon/Cost.ts\n'
+            'web/src/Price.tsx -> web/src/games/pokemon/Fee.tsx\n')
+        self.assertIn('  web/src/games/pokemon/Cost.ts:1: web/src/Price.tsx\n', out)
+
+    def test_a_spelling_it_can_read_but_not_rewrite_is_listed(self):
+        self.assert_listed_and_left(
+            {**self.SCANNER, 't.py': ('A = ROOT / "web" / "src" / f"scanner/{name}.ts"\n'
+                                      'B = Path("web/src") / "scanner"\n'
+                                      'C = ROOT.joinpath("web").joinpath("src").joinpath("scanner")\n'
+                                      'D = (ROOT / "web" / "src"  # the "app" code\n     / "scanner")\n'
+                                      'E = ROOT / "web" / "src" \\\n    / "scanner"\n'
+                                      'F = os.path.join(os.path.join(ROOT, "web", "src"), "scanner")\n'
+                                      'G = Path("web", "src") / "scanner"\n')},
+            self.WAVE, 't.py', [(n, 'web/src/scanner') for n in (1, 2, 3, 4, 6, 8, 9)])
+        self.assert_listed_and_left(
+            {**self.SCANNER, 'web/tests/t.ts': ('const a = join(root, "src", `scanner/${n}.ts`);\n'
+                                                'const b = join(root, "src", // the code\n  "scanner");\n')},
+            self.WAVE, 'web/tests/t.ts', [(1, 'src/scanner'), (2, 'src/scanner')])
+
+    def test_a_segment_with_a_glob_placeholder_space_or_two_letter_prefix_is_listed(self):
+        self.assert_listed_and_left(
+            {**self.SCANNER, 't.py': ('A = ROOT / "web" / "src" / "scanner/*.ts"\n'
+                                      'B = ROOT / "web/src" / "scanner/%s.ts" % name\n'
+                                      'C = ROOT / "web" / "src" / f"scanner/{n} copy.ts"\n'
+                                      'D = ROOT / "web" / "src" / fr"scanner/{n}"\n'
+                                      'E = Path(ROOT, "web", "src",) / "scanner"\n'
+                                      'F = (ROOT / "web" / "src").glob("scanner/*.ts")\n'
+                                      'G = ROOT / kind / fr"web" / "src" / "scanner"\n'
+                                      'H = os.path.join(b"web", b"src", rb"scanner")\n')},
+            self.WAVE, 't.py', [(n, 'web/src/scanner') for n in range(1, 9)])
+        self.assert_listed_and_left(
+            {**self.SCANNER, 'web/tests/t.ts': ('const a = join(root, "src", "scanner/**/*.ts");\n'
+                                                'const b = join(root, "src", `scanner/${f({})}.ts`);\n')},
+            self.WAVE, 'web/tests/t.ts', [(1, 'src/scanner'), (2, 'src/scanner')])
+
+    def test_quoted_segments_that_no_join_holds_are_not_listed(self):
+        tree, out = self.run_wave(
+            {**self.SCANNER, 't.py': ('A = ("src", "scanner")\nB = f(Path("web/src"), "scanner")\n'
+                                      'C = [join(a, "src"), "scanner"]\n')}, self.WAVE)
+        self.assertNotIn('t.py:', out)
+
+    def test_a_join_under_another_root_is_listed_and_not_rewritten(self):
+        self.assert_listed_and_left(
+            {**self.SCANNER, 't.py': ('A = ROOT / "mobile" / kind / "src" / "scanner"\n'
+                                      'B = (ROOT / "mobile") / "src" / "scanner"\n'
+                                      'C = os.path.join(ROOT, "mobile", f"{x}", "src", "scanner")\n'
+                                      'D = ROOT / kind / "web" / "src" / "scanner"\n'
+                                      'E = join(ROOT, kind, "web", "src", "scanner")\n'
+                                      'F = ROOT / "copy" / "web" / "src" / "scanner"\n'
+                                      'G = ROOT.joinpath("mobile").joinpath("src", "scanner")\n'
+                                      'H = (ROOT / kind  # beside web\n     / "web" / "src" / "scanner")\n'
+                                      'I = root / "src" / "scanner"\n'
+                                      'J = ROOT / kind / Path("web", "src", "scanner")\n')},
+            self.WAVE, 't.py', [*((n, 'src/scanner') for n in (1, 2, 3, 7, 10)),
+                                *((n, 'web/src/scanner') for n in (4, 5, 6, 9, 11))])
+        self.assert_listed_and_left(
+            {**self.SCANNER, 'auth/t.ts': 'const a = join(authRoot, "src", "scanner");\n'},
+            self.WAVE, 'auth/t.ts', [(1, 'src/scanner')])
+
+    def test_a_join_whose_root_is_not_surely_the_repository_is_listed(self):
+        self.assert_listed_and_left(
+            {**self.SCANNER, 't.py': ('A = ROOT.joinpath(kind) / "web" / "src" / "scanner"\n'
+                                      'B = ROOT.joinpath(kind).joinpath("web", "src", "scanner")\n'
+                                      'C = join(*parts, "web", "src", "scanner")\n'
+                                      'D = join(ROOT + kind, "web", "src", "scanner")\n'
+                                      'E = join(*parts, "..", "web", "src", "scanner")\n'
+                                      'F = mobile / "web" / "src" / "scanner"\n'
+                                      'G = api / "src" / "scanner"\n')},
+            self.WAVE, 't.py', [*((n, 'web/src/scanner') for n in range(1, 7)), (7, 'src/scanner')])
+        self.assert_listed_and_left(
+            {**self.SCANNER, 'web/t.ts': 'const a = join(...parts, "web", "src", "scanner");\n'},
+            self.WAVE, 'web/t.ts', [(1, 'web/src/scanner')])
+        self.assert_listed_and_left(
+            {**self.SCANNER, 'api/t.py': 'A = root / "src" / "scanner"\n'},
+            self.WAVE, 'api/t.py', [(1, 'src/scanner')])
+
+    def test_a_join_from_a_known_root_follows(self):
+        text = ('A = Path(__file__).resolve().parents[1] / "web" / "src" / "scanner"\n'
+                'B = join(repo_root(), "web", "src", "scanner")\n'
+                'C = join(here, "..", "web", "src", "scanner")\n'
+                'D = web_root / "src" / "scanner"\n'
+                'E = REPO.joinpath("web", "src", "scanner")\n')
+        tree, out = self.run_wave({**self.SCANNER, 't.py': text}, self.WAVE)
+        self.assertEqual(tree.read('t.py'), text.replace('"scanner"', '"games" / "pokemon" / "scanner"', 1)
+                         .replace(', "scanner"', ', "games", "pokemon", "scanner"')
+                         .replace('D = web_root / "src" / "scanner"',
+                                  'D = web_root / "src" / "games" / "pokemon" / "scanner"'))
+        self.assertNotIn('t.py:', out)
+
 
 class LeftAloneTest(unittest.TestCase):
     """Files that hold old paths for good: shipped migrations, and records a manifest's `keep:` line names."""
@@ -713,6 +813,33 @@ class LeftAloneTest(unittest.TestCase):
         for out in outs:
             self.assertIn('  api/tests/legacy.json:1: api/app/alpha.py (kept: records the path at an old commit)\n',
                           out)
+
+    def test_a_finished_wave_reruns_clean_when_a_kept_folder_gains_a_file(self):
+        tree = Fixture({'web/src/decks/A.ts': 'export {};\n', 'web/src/decks/B.ts': 'export {};\n',
+                        'web/src/main.ts': 'export {};\n', 'docs/record.json': '{"folder": "web/src/decks"}\n'})
+        self.addCleanup(tree.directory.cleanup)
+        manifest = tree.manifest(''.join(f'web/src/decks/{n}.ts -> web/src/games/pokemon/decks/{n}.ts\n' for n in 'AB')
+                                 + 'keep: docs/record.json  an old commit\n')
+        self.assertEqual(tree.run(manifest)[::2], (0, ''))
+        (tree.root / 'web/src/games/pokemon/decks/C.ts').write_text('export {};\n')
+        git(tree.root, 'add', '-A')
+        code, out, err = tree.run('--check', manifest)
+        self.assertEqual((code, err, out.splitlines()[-1]), (0, '', 'Nothing to do.'))
+        self.assertIn('  docs/record.json:1: web/src/decks (kept: an old commit)\n', out)
+
+    def test_a_finished_wave_refuses_a_keep_line_whose_file_is_gone(self):
+        tree = Fixture(self.FILES)
+        self.addCleanup(tree.directory.cleanup)
+        manifest = tree.manifest(self.MOVE + self.KEEP)
+        self.assertEqual(tree.run(manifest)[::2], (0, ''))
+        git(tree.root, 'mv', 'api/tests/legacy.json', 'api/tests/old.json')
+        before = tree.snapshot()
+        code, _, err = tree.run(manifest)
+        self.assertEqual((code, tree.snapshot()), (2, before))
+        self.assertIn('line 2: api/tests/legacy.json is not a file git tracks', err)
+
+    def test_two_keep_lines_for_one_file(self):
+        self.assertIn('line 3: line 2 already keeps api/tests/legacy.json', self.fails(self.MOVE + self.KEEP * 2))
 
     def test_a_keep_line_without_a_reason(self):
         self.assertIn('line 2 is not `keep: <path> <reason>`: keep: api/tests/legacy.json',
