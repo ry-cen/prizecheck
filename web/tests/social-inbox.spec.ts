@@ -346,6 +346,7 @@ async function tradeStory(
     /^New: Ash K accepted your Trade Proposal /,
   ]);
   await drawer(page).getByRole("button", { name: "Close Inbox" }).click();
+  await layerEntryGone(page);
 
   // Misty's Iono moves to her Box: her pick is out of date, which waits on her.
   await move(page, shelf, iono, 1, box);
