@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import type { DeckCostFigures } from "../src/games/pokemon/prices_generated";
+import { deckCostAnswer, isDeckCost } from "./support/deck-cost";
 import { signInAsOwner } from "./support/sign-in";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -127,9 +129,9 @@ const costHold: { gate: Promise<void> | null } = { gate: null };
 async function stubPrices(page: Page, deckId: string) {
   costReads.count = 0;
   costHold.gate = null;
-  const figure = {
-    status: "unavailable",
-    reason: "not_cached",
+  const figure: DeckCostFigures = {
+    status: "incomplete",
+    reason: "store_unavailable",
     total_copies: "60",
     priced_copies: "0",
     stale_copies: "0",
@@ -139,7 +141,7 @@ async function stubPrices(page: Page, deckId: string) {
     display_amount: null,
     currency: "USD",
   };
-  await page.route("**/api/decks/*/cost", async (route) => {
+  await page.route(isDeckCost, async (route) => {
     costReads.count++;
     let deckListRevision: number | null = null;
     if (costHold.gate) {
@@ -147,14 +149,14 @@ async function stubPrices(page: Page, deckId: string) {
       deckListRevision = (await deckRead(page, deckId)).deck_list.revision;
     }
     return route.fulfill({
-      json: {
+      json: deckCostAnswer({
         deck_id: deckId,
         ...figure,
         owner_revision: null,
         deck_list_revision: deckListRevision,
         deck_list_cost: figure,
         cost_to_complete: figure,
-      },
+      }),
     });
   });
   await page.route("**/api/pokemon/prices/editions", async (route) => {

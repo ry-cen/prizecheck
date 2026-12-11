@@ -1,4 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import type { DeckCostFigures } from "../src/games/pokemon/prices_generated";
+import { deckCostAnswer, isDeckCost } from "./support/deck-cost";
 import { signInAsOwner } from "./support/sign-in";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
@@ -44,7 +46,7 @@ async function signIn(page: Page) {
 
 /** Fixed cost answers, so nothing waits on the price cache: every Deck costs $12.34 to complete, 57 of 57 priced. */
 async function stubCost(page: Page) {
-  const figure = (amount: string | null, copies: string) => ({
+  const figure = (amount: string | null, copies: string): DeckCostFigures => ({
     status: amount === null ? "empty" : "priced",
     reason: null,
     total_copies: copies,
@@ -56,17 +58,17 @@ async function stubCost(page: Page) {
     display_amount: amount === null ? "$0.00" : `$${amount}`,
     currency: "USD",
   });
-  await page.route("**/api/decks/*/cost", (route) => {
+  await page.route(isDeckCost, (route) => {
     const deckId = new URL(route.request().url()).pathname.split("/")[3];
     return route.fulfill({
-      json: {
+      json: deckCostAnswer({
         deck_id: deckId,
         ...figure("15.00", "60"),
         owner_revision: null,
         deck_list_revision: null,
         deck_list_cost: figure("15.00", "60"),
         cost_to_complete: figure("12.34", "57"),
-      },
+      }),
     });
   });
 }
