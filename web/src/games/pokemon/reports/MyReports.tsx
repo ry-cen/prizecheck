@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useId, useRef, type ReactNode } from "react";
 import type { ReportView } from "../generated";
 import type { MetadataReportView } from "../metadata_generated";
-import { Button } from "../ui/Button";
-import { Pill } from "../ui/Pill";
-import { ScrollTable } from "../ui/ScrollTable";
-import { TextArea } from "../ui/TextField";
+import { Button } from "../../../ui/Button";
+import { Pill } from "../../../ui/Pill";
+import { ScrollTable } from "../../../ui/ScrollTable";
+import { TextArea } from "../../../ui/TextField";
 import {
   detailIssue,
   detailProposal,

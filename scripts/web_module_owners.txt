@@ -32,13 +32,7 @@ web/src/collection_generated.ts
 web/src/collectionImport/CollectionImportPage.tsx
 web/src/collectionImport/ExportHelp.tsx
 web/src/collectionImport/route.ts
-web/src/generated.ts
 web/src/main.tsx
-web/src/metadata_generated.ts
-web/src/MetadataReport.tsx
-web/src/metadataReportLink.ts
-web/src/MissingCardReports.tsx
-web/src/reports/
 web/src/shell/AppNavigation.test.ts
 web/src/shell/CatalogNavigation.test.ts
 web/src/shell/HeaderActions.tsx

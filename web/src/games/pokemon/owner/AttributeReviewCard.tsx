@@ -5,7 +5,7 @@ import {
   getAttributeEvidence,
   type AttributeEvidence,
   type AttributeReportView,
-} from "../../../metadata_generated";
+} from "../metadata_generated";
 import { Button } from "../../../ui/Button";
 import { ScrollTable } from "../../../ui/ScrollTable";
 import { Select } from "../../../ui/Select";

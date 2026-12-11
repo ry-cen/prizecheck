@@ -4,7 +4,7 @@ import {
   decideMetadata,
   getMetadataQueue,
   type MetadataQueueItem,
-} from "../../../metadata_generated";
+} from "../metadata_generated";
 import { Button } from "../../../ui/Button";
 import { TextArea, TextField } from "../../../ui/TextField";
 import { useToast } from "../../../ui/Toast";

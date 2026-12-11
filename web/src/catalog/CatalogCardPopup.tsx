@@ -16,8 +16,8 @@ import type {
   EditionStandings,
 } from "../catalog_browse_generated";
 import { EditionPrice } from "../games/pokemon/EditionPrice";
-import { MetadataReport } from "../MetadataReport";
-import { MissingCardReports } from "../MissingCardReports";
+import { MetadataReport } from "../games/pokemon/MetadataReport";
+import { MissingCardReports } from "../games/pokemon/MissingCardReports";
 import { useShownToastId } from "../ui/Toast";
 import { Button } from "../ui/Button";
 import { CardArt, CardPopup } from "../ui/CardPopup";

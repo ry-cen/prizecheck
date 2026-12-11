@@ -4,7 +4,7 @@ import {
   getLikelyReprints,
   undoLikelyReprints,
   type LikelyReprintPair,
-} from "../../../metadata_generated";
+} from "../metadata_generated";
 import { HoldingError } from "../../../holdings_generated";
 import { Button } from "../../../ui/Button";
 import { ReprintReviewCard } from "./ReprintReviewCard";

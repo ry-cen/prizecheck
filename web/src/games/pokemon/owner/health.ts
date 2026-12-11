@@ -1,4 +1,4 @@
-import type { OperationsStatus, OwnerCatalogStatus } from "../../../generated";
+import type { OperationsStatus, OwnerCatalogStatus } from "../generated";
 
 /** bad: wrong now (a stale backup); warn: needs attention soon (a 70% allowance warning); unverified: no
  * recent measurement; ok: fine. A check isn't OK only when the server flags it or can't measure it. Counts

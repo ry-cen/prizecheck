@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
-import { searchCatalog, type PrintingView } from "../../../generated";
+import { searchCatalog, type PrintingView } from "../generated";
 import {
   getAttributeEvidence,
   type AttributeEvidence,
-} from "../../../metadata_generated";
+} from "../metadata_generated";
 import { Button } from "../../../ui/Button";
 import { SearchField } from "../../../ui/SearchField";
 import { Select } from "../../../ui/Select";

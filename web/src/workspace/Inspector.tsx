@@ -6,7 +6,7 @@ import {
 } from "../collection_generated";
 import { EditionPrice } from "../games/pokemon/EditionPrice";
 import type { HoldingView } from "../holdings_generated";
-import { metadataReportHref } from "../metadataReportLink";
+import { metadataReportHref } from "../games/pokemon/metadataReportLink";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { useLargeArt } from "../ui/largeArt";

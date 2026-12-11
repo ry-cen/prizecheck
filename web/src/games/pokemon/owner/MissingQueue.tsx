@@ -4,7 +4,7 @@ import {
   decideMissingCardReport,
   getOwnerMissingCardReports,
   type ReportView,
-} from "../../../generated";
+} from "../generated";
 import { when } from "../MetadataReview";
 import { Button } from "../../../ui/Button";
 import { Pill } from "../../../ui/Pill";

@@ -1,13 +1,13 @@
 import { useReadOnShow } from "../../../shell/keptRead";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getOwnerMissingCardReports } from "../../../generated";
+import { getOwnerMissingCardReports } from "../generated";
 import { getOwnerTradeReports } from "../../../social_generated";
 import {
   getAttributeQueue,
   getCardIdentityQueue,
   getLikelyReprints,
   getMetadataQueue,
-} from "../../../metadata_generated";
+} from "../metadata_generated";
 import type { OwnerSection } from "./sections";
 
 /** A queue tab's count: "3", or "100+" when the queue has more than its first page. Absent until it loads,

@@ -3,8 +3,8 @@ import {
   submitMetadataReport,
   type MetadataReportInput,
 } from "./metadata_generated";
-import { SelectBox } from "./ui/Select";
-import { TextArea } from "./ui/TextField";
+import { SelectBox } from "../../ui/Select";
+import { TextArea } from "../../ui/TextField";
 
 export type ReportableEdition = { id: string; label: string };
 

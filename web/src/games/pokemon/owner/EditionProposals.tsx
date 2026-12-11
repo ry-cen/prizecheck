@@ -7,7 +7,7 @@ import {
   type ProposalSetSummary,
   type ProposalSetView,
   type ProposalView,
-} from "../../../metadata_generated";
+} from "../metadata_generated";
 import { Button } from "../../../ui/Button";
 import { ScrollTable } from "../../../ui/ScrollTable";
 import { TextArea } from "../../../ui/TextField";

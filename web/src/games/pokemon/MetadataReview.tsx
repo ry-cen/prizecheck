@@ -8,7 +8,7 @@ import {
   type MetadataDecisionInput,
   type MetadataDecisionRow,
   type MetadataQueueItem,
-} from "../../metadata_generated";
+} from "./metadata_generated";
 import {
   CARD_HEADING,
   Differs,

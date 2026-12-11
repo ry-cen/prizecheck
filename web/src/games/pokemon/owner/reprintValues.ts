@@ -4,7 +4,7 @@ import type {
   GroupLegality,
   ReprintGroupDecisionInput,
   ReprintGroupPrinting,
-} from "../../../metadata_generated";
+} from "../metadata_generated";
 import { FORMAT_SHORT_NAMES, STANDING_WORDS } from "../formats";
 
 /** One Card Identity in the Reprints queue (#171): the queue route lists manual Printings in no Reprint

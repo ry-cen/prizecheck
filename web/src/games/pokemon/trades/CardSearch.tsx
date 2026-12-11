@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { searchCatalog, type PrintingView } from "../../../generated";
+import { searchCatalog, type PrintingView } from "../generated";
 import { lineEdition } from "../loans/loanText";
 import {
   ACCOUNT_SUSPENDED_NOTE,

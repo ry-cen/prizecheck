@@ -1,8 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import {
-  getMetadataRules,
-  type MetadataRuleView,
-} from "../../../metadata_generated";
+import { getMetadataRules, type MetadataRuleView } from "../metadata_generated";
 import { when } from "../MetadataReview";
 import { Pill, type PillTone } from "../../../ui/Pill";
 

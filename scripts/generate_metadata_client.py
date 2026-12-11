@@ -1,7 +1,7 @@
 """Generate metadata, card attribute and Reprint Group review types from the API contract."""
 import client_generator as gen
 
-TARGET = "web/src/metadata_generated.ts"
+TARGET = "web/src/games/pokemon/metadata_generated.ts"
 NAMES = ('LikelyReprintEvidence','LikelyReprintPrinting','LikelyReprintPair','LikelyReprintPage','LikelyReprintDismissal','LikelyReprintDecision','MetadataReportInput','MetadataReportView','MetadataReportUpdate','MetadataReportDecision','MatchedProduct','MetadataQueueItem','MetadataQueuePage',
              'MetadataDecisionRow','MetadataDecisionInput','MetadataDecisionResult','RuleVersionView','ActiveRuleView','RuleRolloutView','MetadataRuleView',
              'AttributeValues','AttributeReportInput','AttributeReportView',
@@ -60,7 +60,7 @@ export const mergeCardIdentities=(body: CardIdentityMergeInput)=>request<CardIde
 def render(openapi):
     schemas = openapi["components"]["schemas"]
     return gen.assemble([gen.header("generate_metadata_client", source=False),
-                         "import { HoldingError } from './holdings_generated';",
+                         gen.import_from(TARGET, "generate_holdings_client", "import { HoldingError }"),
                          *STYLE.aliases(schemas, NAMES), BODY], trailing="\n")
 
 

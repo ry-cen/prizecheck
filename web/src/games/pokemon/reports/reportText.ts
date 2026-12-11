@@ -1,6 +1,6 @@
 import type { ReportView } from "../generated";
 import type { MetadataReportView } from "../metadata_generated";
-import type { PillTone } from "../ui/Pill";
+import type { PillTone } from "../../../ui/Pill";
 
 /** The card a report names, as today's page wrote it ("Pikachu · Jungle #99"). */
 export function reportLabel(report: ReportView): string {

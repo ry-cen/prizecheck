@@ -87,7 +87,7 @@ export const TradesPage = lazyPage(
   (m) => m.TradesPage
 );
 export const MissingCardsPage = lazyPage(
-  () => import("../reports/MissingCardsPage"),
+  () => import("../games/pokemon/reports/MissingCardsPage"),
   (m) => m.MissingCardsPage
 );
 export const OwnerControlsPage = lazyPage(

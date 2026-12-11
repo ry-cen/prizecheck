@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { searchCatalog } from "../../../generated";
+import { searchCatalog } from "../generated";
 import {
   decideReprintGroups,
   getCardIdentityEvidence,
   mergeCardIdentities,
   type CardIdentityEvidence,
-} from "../../../metadata_generated";
+} from "../metadata_generated";
 import { Button } from "../../../ui/Button";
 import { ScrollTable } from "../../../ui/ScrollTable";
 import { SearchField } from "../../../ui/SearchField";

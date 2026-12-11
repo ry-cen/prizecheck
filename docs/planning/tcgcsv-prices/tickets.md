@@ -358,7 +358,7 @@ web/tests/published-cost.spec.ts web/tests/published-deck.spec.ts`.
 **Blocked by.** P1, P3. Land after #340 if #340 is in flight (same files).
 
 **Likely touched.** `api/app/catalog_status.py`, `web/src/games/pokemon/owner/StatusPanel.tsx`, `web/src/games/pokemon/owner/health.ts` and
-`web/src/generated.ts`; tests `api/tests/test_catalog.py` (`-k catalog_runs`) and `web/tests/owner-controls.spec.ts`.
+`web/src/games/pokemon/generated.ts`; tests `api/tests/test_catalog.py` (`-k catalog_runs`) and `web/tests/owner-controls.spec.ts`.
 
 **Verification.** `npm run verify -- --suite api -- api/tests/test_catalog.py -k catalog_runs`;
 `npm run verify -- --suite browser -- web/tests/owner-controls.spec.ts`.

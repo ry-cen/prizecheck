@@ -13,7 +13,7 @@ import {
   startCatalogRun,
   type OperationsStatus,
   type OwnerCatalogStatus,
-} from "../../../generated";
+} from "../generated";
 import { CatalogReview } from "../CatalogReview";
 import { MetadataReview } from "../MetadataReview";
 import { MissingQueue } from "./MissingQueue";

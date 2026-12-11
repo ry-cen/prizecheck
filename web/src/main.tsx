@@ -12,7 +12,10 @@ import React, {
   useState,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { getOwnerCatalogStatus, type OwnerCatalogStatus } from "./generated";
+import {
+  getOwnerCatalogStatus,
+  type OwnerCatalogStatus,
+} from "./games/pokemon/generated";
 import {
   replacedDeckAt,
   replacePath,

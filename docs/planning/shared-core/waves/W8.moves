@@ -1,0 +1,11 @@
+# #801 wave W8: pure move of the card reports, the card-attribute report and the catalog and metadata clients under
+# games/pokemon/. reports/ keeps its name; top-level pages and generated clients go directly under games/pokemon/.
+web/src/reports -> web/src/games/pokemon/reports
+web/src/MetadataReport.tsx -> web/src/games/pokemon/MetadataReport.tsx
+web/src/MissingCardReports.tsx -> web/src/games/pokemon/MissingCardReports.tsx
+web/src/metadataReportLink.ts -> web/src/games/pokemon/metadataReportLink.ts
+web/src/generated.ts -> web/src/games/pokemon/generated.ts
+web/src/metadata_generated.ts -> web/src/games/pokemon/metadata_generated.ts
+keep: docs/planning/app-redesign/wayfinder/research/reconcile-workspace-tickets.md  an audit dated 2026-10-12 of dev at 70fb46e, with line numbers
+keep: docs/planning/shared-core/card-reports-assessment.md  an assessment dated 2026-11-04; its line references are to dev at 41ffcbab
+keep: docs/planning/dev-staging-clone/design.md  a design whose line numbers are for commit bdb29768
