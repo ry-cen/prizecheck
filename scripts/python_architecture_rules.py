@@ -288,8 +288,10 @@ RULES = {
         'pattern': LISTABLE_CALL, 'callers': {'app.core.trading.trade_list', 'app.core.social.friend_copies'}, 'exact': True},
     'for-trade-callers': {
         'pattern': FOR_TRADE_CALL, 'callers': {'app.core.trading.trade_list'}, 'exact': True},
-    # Who may import the reads of Friends' cards (#840; the owner approved today's importers on 2026-12-10). A game that
-    # isn't named is refused: Riftbound has no Friends' cards. Relative import_module calls and __import__ aren't seen.
+    # Who may import the reads of Friends' cards (#840; the owner approved today's importers on 2026-12-10). A module that
+    # isn't named may not import them: Riftbound has no Friends' cards. Only an import statement or an import_module literal
+    # that names the reader is seen. A re-export from a named importer, attribute access on a package, and any other dynamic
+    # import still pass (#840).
     'friend-copies-importers': {
         'imported': 'app.core.social.friend_copies',
         'importers': {'app.core.loans.loan_inventory', 'app.core.social.friend_reads', 'app.core.social.trade_matches',
