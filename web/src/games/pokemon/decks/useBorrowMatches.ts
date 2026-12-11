@@ -3,12 +3,14 @@ import { useLoansChanged, usePulseChanged } from "../inbox/Inbox";
 import {
   getPendingLoans,
   getWaitingLoans,
-  getWantListMatches,
-  type FriendCopy,
   type PendingLoans,
   type WaitingLoans,
-  type WantListMatches,
 } from "../../../social_generated";
+import {
+  getWantListMatches,
+  type FriendCopy,
+  type WantListMatches,
+} from "../social_generated";
 import type { WantList } from "../want_list_generated";
 import { useBorrowReadiness } from "../loans/BorrowDrafts";
 import type { PendingLine } from "../../../social_generated";

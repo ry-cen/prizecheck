@@ -32,12 +32,6 @@ export type FriendCommand = { idempotency_key: string };
 export type FriendCommandResult = { relation: "self" | "none" | "friends" | "request_sent" | "request_received" | "blocked" };
 export type BlockCollector = { collector_id: string; idempotency_key: string };
 export type BlockedList = { blocked: BlockedCollector[] };
-export type FriendCard = { edition_id: string; name: string; set_code: string; set_name: string; collector_number: string; descriptor: Record<string, unknown>; image_url: string | null; spare: string; in_deck: string; wanted: boolean };
-export type FriendCollection = { collector_id: string; handle: string; display_name: string; show: "wanted" | "all"; cards: FriendCard[]; next_page: number | null };
-export type FriendCopy = { collector_id: string; handle: string; display_name: string; edition_id: string; name: string; set_code: string; collector_number: string; descriptor: Record<string, unknown>; other_printing: boolean; spare: string; in_deck: string };
-export type WantedCard = { edition_id: string; copies: FriendCopy[] };
-export type WantListMatches = { has_friends: boolean; cards: WantedCard[] };
-export type CardMatches = { has_friends: boolean; copies: FriendCopy[] };
 export type LoanParty = { collector_id: string | null; display_name: string };
 export type LoanCard = { edition_id: string; name: string; set_code: string; set_name: string; collector_number: string; descriptor: Record<string, unknown>; image_url: string | null; requested: string; promised: string; written_off: string; returned?: string };
 export type ReturnLine = { edition_id: string; copies: string };
@@ -153,8 +147,6 @@ const query = (params: Record<string, string | number | null | undefined>) => {
   const text = search.toString();
   return text ? `?${text}` : '';
 };
-/** Which other Card Editions count for a wanted one (Decklist Import's Exact printings or Use cards I own). */
-export type Printings = 'exact' | 'reprint_group';
 // The Friends drawer: requests received, Friends and requests sent.
 export const getFriends = () => request<FriendsView>('/api/social/friends', 'GET');
 // Find a collector by their exact Handle; counted toward the hourly limit.
@@ -186,17 +178,6 @@ export const unblockById = (blockId: string, body: FriendCommand) =>
   request<FriendCommandResult>(`/api/social/blocked/${at(blockId)}/unblock`, 'POST', body);
 // Report (trading #303): Report by trader id, which also Blocks.
 export const reportCollector = (body: ReportCollector) => request<ReportResult>('/api/social/reports', 'POST', body);
-// A Friend's Collection (#250): one page of the cards they could lend now, found by their Handle among your Friends.
-export const getFriendCollection = (handle: string,
-  params: { show?: 'wanted' | 'all'; q?: string; printings?: Printings; page?: number }, signal?: AbortSignal) =>
-  request<FriendCollection>(`/api/social/collections/${at(handle)}${query(params)}`, 'GET', undefined, signal);
-// Friends' cards for the Want List in scope (#251): its own read, apart from the Want List's.
-export const getWantListMatches = (params: { deck?: string | null }, signal?: AbortSignal) =>
-  request<WantListMatches>(`/api/social/want-list-matches${query(params)}`, 'GET', undefined, signal);
-// Friends who have this (#251): Friends' copies of one Card Printing, for the card popup.
-export const getCardMatches = (printingId: string, params: { printings?: Printings }, signal?: AbortSignal) =>
-  request<CardMatches>(`/api/social/card-matches${query({ printing_id: printingId, ...params })}`, 'GET', undefined,
-    signal);
 // A Friend's Trade List (trading #269): one page of the cards they offer to trade now, found by their Handle among your
 // Friends.
 export const getFriendTradeList = (handle: string, params: { q?: string; page?: number }, signal?: AbortSignal) =>

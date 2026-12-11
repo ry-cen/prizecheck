@@ -235,10 +235,11 @@ class DomainDifferencesInTheCommittedClients(unittest.TestCase):
 
 
 class SharedShapesAndPokemonRequests(unittest.TestCase):
-    """Five clients are two files: the shapes and error class in web/src, and Pokémon's requests in games/pokemon."""
+    """Six clients are two files: the shared part, with the error class, in web/src, and Pokémon's requests in games/pokemon.
+    The shared part of five is only shapes; the social one also makes the requests that are no game's."""
 
     PAIRS = {'collection_import': 'CollectionImportError', 'holdings': 'HoldingError', 'location': 'LocationError',
-             'moves': 'MoveError', 'settings': 'SettingsError'}
+             'moves': 'MoveError', 'settings': 'SettingsError', 'social': 'SocialError'}
 
     def exports(self, text):
         return set(re.findall(r'^export (?:async )?(?:type|class|const|function) (\w+)', text, re.M))
@@ -265,7 +266,7 @@ class SharedShapesAndPokemonRequests(unittest.TestCase):
         for name, error in self.PAIRS.items():
             with self.subTest(name):
                 pokemon = generated(f'pokemon_{name}')
-                self.assertRegex(pokemon, rf"(?m)^import \{{ {error}, [^}}]*\}} from '\.\./\.\./{name}_generated';$")
+                self.assertRegex(pokemon, rf"(?m)^import \{{ {error}[, ][^}}]*\}} from '\.\./\.\./{name}_generated';$")
                 self.assertIn(f'throw new {error}(', pokemon)
                 self.assertNotIn('export class', pokemon)
 

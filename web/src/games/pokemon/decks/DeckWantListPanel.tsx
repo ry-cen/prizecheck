@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { COUNTING_OPTIONS } from "../../../settings/wantListCounting";
-import type { FriendCopy } from "../../../social_generated";
+import type { FriendCopy } from "../social_generated";
 import { useBorrowMatches } from "./useBorrowMatches";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
