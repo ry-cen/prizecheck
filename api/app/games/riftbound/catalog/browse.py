@@ -29,6 +29,8 @@ NO_NUL = r"^[^\x00]*$"
 MAX_PAGE = 100000
 
 router = APIRouter(prefix="/api/catalog", dependencies=[Depends(verified_user)])
+# The Edition list needs the collector's id, so it declares the sign-in check itself. On `router` it would be declared twice.
+editions_router = APIRouter(prefix="/api/catalog")
 
 
 class CatalogSet(BaseModel):
@@ -105,7 +107,7 @@ def sets():
         return [CatalogSet(**row) for row in conn.execute(SETS).fetchall()]
 
 
-@router.get("/editions", response_model=CatalogEditionPage)
+@editions_router.get("/editions", response_model=CatalogEditionPage)
 def editions(q: str = Query("", max_length=120, pattern=NO_NUL),
              set_id: str = Query("", alias="set", max_length=80, pattern=NO_NUL),
              page: int = Query(1, ge=1, le=MAX_PAGE),

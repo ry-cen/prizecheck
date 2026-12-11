@@ -42,15 +42,15 @@
   [
    "GET"
   ],
-  "/api/catalog/sets",
-  "sets"
+  "/api/catalog/editions",
+  "editions"
  ],
  [
   [
    "GET"
   ],
-  "/api/catalog/editions",
-  "editions"
+  "/api/catalog/sets",
+  "sets"
  ],
  [
   [
