@@ -18,6 +18,7 @@ the privacy rule and needs the owner's say, not an entry here.
 import ast
 import json
 import re
+from importlib.util import resolve_name
 from pathlib import Path
 
 from app.main import app
@@ -186,24 +187,17 @@ def callers(pattern: re.Pattern) -> set[str]:
             if any(pattern.search(text) for text in string_constants(path.read_text(encoding='utf-8')))}
 
 
-def app_imports(source: str) -> set[tuple[str, str]]:
-    """(module, name) of every import that reaches inside the app, relative to ``app.social`` as a relative import
-    writes it: ``..want_list`` for ``app.want_list`` however it is spelled, a plain ``import app.x`` with name ``*``."""
-    def relative(module: str) -> str | None:
-        if module == 'app.social' or module.startswith('app.social.'):
-            return module.removeprefix('app.social') or '.'
-        if module == 'app' or module.startswith('app.'):
-            return '..' + module.removeprefix('app').lstrip('.')
-        return None
-
+def app_imports(source: str, package: str) -> set[tuple[str, str]]:
+    """(module, name) of every import inside the app by a module of ``package``, both absolute: ``from ..decks import x``
+    in ``app.core.social`` is ('app.core.decks', 'x'), and a plain ``import app.x`` is ('app.x', '*')."""
     found = set()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.ImportFrom):
-            module = '.' * node.level + (node.module or '') if node.level else relative(node.module or '')
-            found |= {(module, alias.name) for alias in node.names} if module else set()
+            module = resolve_name('.' * node.level + (node.module or ''), package)
+            found |= {(module, alias.name) for alias in node.names}
         elif isinstance(node, ast.Import):
-            found |= {(relative(alias.name), '*') for alias in node.names if relative(alias.name)}
-    return found
+            found |= {(alias.name, '*') for alias in node.names}
+    return {(module, name) for module, name in found if module == 'app' or module.startswith('app.')}
 
 
 def social_responses():
@@ -411,13 +405,32 @@ def test_the_inventory_guard_catches_every_way_to_read_an_inventory_table():
 
 
 def test_the_import_guard_reads_every_way_to_import_inside_the_app():
-    assert app_imports('from ..want_list import capture_want_list\nfrom . import counts\nfrom .x import y\nimport json') \
-        == {('..want_list', 'capture_want_list'), ('.', 'counts'), ('.x', 'y')}
-    assert app_imports('from app.want_list import capture_want_list\nimport app.core.inventory.location_tree as lt\n'
-                       'from app.social.friend_reads import READ\nfrom app.core.decks import copy_allocation\n'
-                       'def f():\n    from ..hidden_locations import x') \
-        == {('..want_list', 'capture_want_list'), ('..core.inventory.location_tree', '*'), ('.friend_reads', 'READ'),
-            ('..core.decks', 'copy_allocation'), ('..hidden_locations', 'x')}
+    assert app_imports('from ..decks import want_list\nfrom . import counts\nfrom .x import y\nimport json\n'
+                       'from ...db import connect\nfrom app.core.social.friend_copies import READ\n'
+                       'import app.core.inventory.location_tree as lt\ndef f():\n    from .hidden_locations import z',
+                       'app.core.social') \
+        == {('app.core.decks', 'want_list'), ('app.core.social', 'counts'), ('app.core.social.x', 'y'),
+            ('app.db', 'connect'), ('app.core.social.friend_copies', 'READ'),
+            ('app.core.inventory.location_tree', '*'), ('app.core.social.hidden_locations', 'z')}
+
+
+def test_no_social_module_imports_a_read_of_where_a_collectors_cards_are():
+    """No social module imports copy allocation, the hidden-Location rules or the choke point's statement. What each one
+    may import is listed in scripts/python_architecture_rules.py (``social-allowed-imports``)."""
+    from app.core.decks import copy_allocation
+    from app.core.social import friend_copies, hidden_locations
+    assert friend_copies.READ
+    places = (copy_allocation.__name__, hidden_locations.__name__, f'{friend_copies.__name__}.READ')
+    found = set()
+    for folder in (SOCIAL, APP / 'games/pokemon/social'):
+        paths = sorted(folder.rglob('*.py'))
+        assert paths, folder
+        for path in paths:
+            package = '.'.join(('app', *path.parent.relative_to(APP).parts))
+            imported = {f'{module}.{name}' for module, name in app_imports(path.read_text(encoding='utf-8'), package)}
+            found |= {(str(path.relative_to(APP)), name) for name in imported
+                      if any(f'{name}.'.startswith(f'{place}.') for place in places)}
+    assert found == set()
 
 
 def test_the_choke_points_statement_never_reads_borrowed_holdings():
