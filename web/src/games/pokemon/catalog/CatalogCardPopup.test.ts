@@ -4,9 +4,9 @@ import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import { ADD_GUARD_MS, CatalogCardPopup } from "./CatalogCardPopup";
-import { useAddToast, type InlineUndo } from "../../../catalog/useAddToast";
+import { useAddToast, type InlineUndo } from "./useAddToast";
 import { addToCollection, type PokemonAddOutcome } from "./pokemonAdd";
-import { applyUndo, listUndo } from "../../../inventoryUndo";
+import { applyUndo, listUndo } from "../inventoryUndo";
 import { useToast, ToastProvider } from "../../../ui/Toast";
 
 vi.mock("../../../ui/CardPopup", () => ({
@@ -15,7 +15,7 @@ vi.mock("../../../ui/CardPopup", () => ({
   CardArt: () => null,
 }));
 vi.mock("./pokemonAdd", () => ({ addToCollection: vi.fn() }));
-vi.mock("../../../inventoryUndo", () => ({
+vi.mock("../inventoryUndo", () => ({
   applyUndo: vi.fn(),
   listUndo: vi.fn(),
 }));

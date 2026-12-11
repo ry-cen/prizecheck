@@ -1,0 +1,11 @@
+# #801 wave W11, the commit after the split: pure move of the files that an audit of web/src found to be Pokémon's alone.
+# They are the Undo client, which calls Pokémon's /api/moves/undo, with its dismissals; the Catalog's add toast and
+# recovery notice, which use it; the price credit, which only Pokémon's Settings shows; and the test of EditionPrice.
+# inventoryUndoLifecycle.ts stays: Riftbound draws its Undo notice with it.
+web/src/inventoryUndo.ts -> web/src/games/pokemon/inventoryUndo.ts
+web/src/inventoryUndoNotice.ts -> web/src/games/pokemon/inventoryUndoNotice.ts
+web/src/workspace/inventoryUndoNotice.test.ts -> web/src/games/pokemon/workspace/inventoryUndoNotice.test.ts
+web/src/catalog/useAddToast.ts -> web/src/games/pokemon/catalog/useAddToast.ts
+web/src/catalog/recoveryNotice.ts -> web/src/games/pokemon/catalog/recoveryNotice.ts
+web/src/ui/PriceCredit.tsx -> web/src/games/pokemon/settings/PriceCredit.tsx
+web/src/ui/editionPrice.test.ts -> web/src/games/pokemon/EditionPrice.test.ts

@@ -54,7 +54,7 @@ import {
   useCopiesWhere,
   type PopupEdition,
 } from "./useCardDetails";
-import type { AddedCards, InlineUndo } from "../../../catalog/useAddToast";
+import type { AddedCards, InlineUndo } from "./useAddToast";
 import { usePlaces, type Place, type Places } from "./usePlaces";
 
 /** A report flow opened from the footer: a metadata report preset to an Edition (null: the Printing's metadata), or

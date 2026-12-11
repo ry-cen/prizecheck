@@ -1,7 +1,7 @@
 import { keyFor } from "../../../commands/attempt";
 import { useCallback, useEffect, useRef } from "react";
 import type { PickConfirmResult } from "../decks_generated";
-import { applyUndo, listUndo, type UndoEntry } from "../../../inventoryUndo";
+import { applyUndo, listUndo, type UndoEntry } from "../inventoryUndo";
 import { MoveError } from "../../../moves_generated";
 import { useToast } from "../../../ui/Toast";
 import { copiesText, locationsText } from "./gatherModel";

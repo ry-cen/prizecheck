@@ -1,11 +1,10 @@
 import type { CatalogCard, CatalogView } from "./catalogUrl";
 import { getCatalogSets } from "../catalog_browse_generated";
 import {
-  QUEUE_CLEARED,
   useRecoveryNotice,
   type AddNotice,
   type ClearNotice,
-} from "../../../catalog/recoveryNotice";
+} from "./recoveryNotice";
 import { useStoredAddQueue } from "../../../catalog/useStoredAddQueue";
 import { QuickAdd } from "../../../catalog/QuickAdd";
 import { editionWords, pokemonAddQueue } from "./pokemonAddQueue";
@@ -55,14 +54,11 @@ import {
   earlierBatchFinished,
   MAX_ADD,
   NO_MATCH,
+  QUEUE_CLEARED,
   QUEUE_FULL,
 } from "../../../catalog/catalogText";
 import { FORMAT_NAMES, searchHint } from "./browseText";
-import {
-  useAddToast,
-  type AddedCards,
-  type InlineUndo,
-} from "../../../catalog/useAddToast";
+import { useAddToast, type AddedCards, type InlineUndo } from "./useAddToast";
 import { useCatalogBrowse } from "./useCatalogBrowse";
 import { usePlaces, type Place } from "./usePlaces";
 

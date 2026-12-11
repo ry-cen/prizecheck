@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { undoDismissals } from "../../../inventoryUndoNotice";
-import { applyUndo, dismissUndo } from "../../../inventoryUndo";
+import { undoDismissals } from "../inventoryUndoNotice";
+import { applyUndo, dismissUndo } from "../inventoryUndo";
 import { MoveError } from "../../../moves_generated";
 import type { MoveLocks } from "./moveRecovery";
 import { indexLocations } from "../../../workspace/locationTree";
@@ -98,7 +98,7 @@ vi.mock("react", async (importOriginal) => ({
 vi.mock("../../../workspace/SelectionBar", () => ({
   focusWorkspaceHeading: vi.fn(),
 }));
-vi.mock("../../../inventoryUndo", () => ({
+vi.mock("../inventoryUndo", () => ({
   listUndo: vi.fn(),
   applyUndo: vi.fn(),
   dismissUndo: vi.fn(),
@@ -119,7 +119,7 @@ import {
   RESTORE_TREE_WAIT_MS,
   useInventoryActions,
 } from "./useInventoryActions";
-import { listUndo } from "../../../inventoryUndo";
+import { listUndo } from "../inventoryUndo";
 import {
   commitMoveWithoutUndo,
   startMove,
@@ -798,7 +798,7 @@ test("restores on return to Collection and expires through the existing timer", 
 });
 
 test("Dismiss deletes a restored record and an empty list never offers it again", async () => {
-  const { dismissUndo } = await import("../../../inventoryUndo");
+  const { dismissUndo } = await import("../inventoryUndo");
   vi.mocked(listUndo).mockResolvedValue([
     { ...older, expires_at: new Date(Date.now() + 600000).toISOString() },
   ]);
@@ -839,7 +839,7 @@ test("a persisted mixed Move never restores an Undo offer", async () => {
 });
 
 test("return reconciles a newer Add over an existing success notice and preserves the same offer", async () => {
-  const { applyUndo } = await import("../../../inventoryUndo");
+  const { applyUndo } = await import("../inventoryUndo");
   const entry = {
     ...older,
     action: "remove" as const,
@@ -879,7 +879,7 @@ test("return reconciles a newer Add over an existing success notice and preserve
 });
 
 test("a delayed Dismiss failure cannot replace a newer Add", async () => {
-  const { dismissUndo } = await import("../../../inventoryUndo");
+  const { dismissUndo } = await import("../inventoryUndo");
   let reject!: (error: Error) => void;
   vi.mocked(dismissUndo).mockReturnValueOnce(
     new Promise((_, fail) => {

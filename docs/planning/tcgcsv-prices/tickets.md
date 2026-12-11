@@ -252,7 +252,7 @@ web/tests/deck-cost.spec.ts web/tests/want-list-cost.spec.ts`.
 
 **What to build.**
 
-- `web/src/ui/PriceCredit.tsx` renders one line: `Prices from <a href="https://tcgcsv.com" rel="noopener">TCGCSV</a>`,
+- `web/src/games/pokemon/settings/PriceCredit.tsx` renders one line: `Prices from <a href="https://tcgcsv.com" rel="noopener">TCGCSV</a>`,
   in `text-caption text-text-subtle`, with no date or time.
 - Render it at the end of the signed-in shell's page area (`web/src/games/pokemon/shell/Shell.tsx`) and of the public layout
   (`web/src/public/PublicLayout.tsx`). On the Published Deck page it comes after the TCGdex not-endorsed note.
@@ -271,7 +271,7 @@ web/tests/deck-cost.spec.ts web/tests/want-list-cost.spec.ts`.
 
 **Blocked by.** Nothing, but merge with release B (P4) so the credit appears with TCGCSV prices.
 
-**Likely touched.** New `web/src/ui/PriceCredit.tsx`, `web/src/games/pokemon/shell/Shell.tsx`, `web/src/public/PublicLayout.tsx` and
+**Likely touched.** New `web/src/games/pokemon/settings/PriceCredit.tsx`, `web/src/games/pokemon/shell/Shell.tsx`, `web/src/public/PublicLayout.tsx` and
 `web/src/games/pokemon/public/PublishedDeckPage.tsx` (placement only); new `web/tests/price-credit.spec.ts`.
 
 **Verification.** `npm run verify -- --suite browser -- web/tests/price-credit.spec.ts web/tests/published-deck.spec.ts`;

@@ -1,11 +1,15 @@
-import { keyFor } from "../commands/attempt";
+import { keyFor } from "../../../commands/attempt";
 import { undoDismissals, noticeTurn } from "../inventoryUndoNotice";
 import { useCallback, useEffect, useRef } from "react";
 import { applyUndo, listUndo, type UndoEntry } from "../inventoryUndo";
-import { MoveError } from "../moves_generated";
-import { type ToastInput, useToast } from "../ui/Toast";
-import type { AddItem } from "./cardActions";
-import { addUndoFailed, addUndoneText, batchAddedText } from "./catalogText";
+import { MoveError } from "../../../moves_generated";
+import { type ToastInput, useToast } from "../../../ui/Toast";
+import type { AddItem } from "../../../catalog/cardActions";
+import {
+  addUndoFailed,
+  addUndoneText,
+  batchAddedText,
+} from "../../../catalog/catalogText";
 
 /** A batch add that succeeded (#175): where the copies went, what they were, and the add's one Undo record. */
 export type AddedCards = {

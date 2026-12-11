@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { undoDismissals } from "../inventoryUndoNotice";
 import { applyUndo, dismissUndo, listUndo } from "../inventoryUndo";
-import { TOAST_LIFETIME_MS, ToastProvider, useToast } from "../ui/Toast";
+import { TOAST_LIFETIME_MS, ToastProvider, useToast } from "../../../ui/Toast";
 import { useAddToast, type AddedCards, type InlineUndo } from "./useAddToast";
 
 vi.mock("../inventoryUndo", () => ({
@@ -208,7 +208,7 @@ test.each([false, true])(
 );
 
 test("a missing record is harmless after a failed list request", async () => {
-  const { MoveError } = await import("../moves_generated");
+  const { MoveError } = await import("../../../moves_generated");
   vi.mocked(listUndo).mockRejectedValueOnce(new Error("503"));
   vi.mocked(dismissUndo).mockRejectedValueOnce(
     new MoveError(404, "UNDO_NOT_FOUND")
@@ -262,7 +262,7 @@ test("a failed Dismiss with no Undo offer stays up past the lifetime: it has no 
 });
 
 test("an incompatible Undo keeps its persistent Dismiss", async () => {
-  const { MoveError } = await import("../moves_generated");
+  const { MoveError } = await import("../../../moves_generated");
   vi.mocked(applyUndo).mockRejectedValueOnce(
     new MoveError(409, "UNDO_INCOMPATIBLE")
   );

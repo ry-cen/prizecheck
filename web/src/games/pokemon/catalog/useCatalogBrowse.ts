@@ -18,8 +18,8 @@ import {
   BROWSE_FAILED,
   CATALOG_REFRESHED,
   COLLECTION_REFRESHED,
-  STANDING_BUSY,
 } from "../../../catalog/catalogText";
+import { STANDING_BUSY } from "./browseText";
 
 /** Copies the collector's own command changed for one Card Edition: added (a batch add) or, below 0, taken out
  * again (its Undo). */

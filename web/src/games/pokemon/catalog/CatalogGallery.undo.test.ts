@@ -8,12 +8,8 @@ import { usePlaces } from "./usePlaces";
 import type { AddBar } from "../../../catalog/AddBar";
 import { CatalogGallery } from "./CatalogGallery";
 import type { CatalogCardPopup } from "./CatalogCardPopup";
-import {
-  useAddToast,
-  type AddedCards,
-  type InlineUndo,
-} from "../../../catalog/useAddToast";
-import { applyUndo, listUndo } from "../../../inventoryUndo";
+import { useAddToast, type AddedCards, type InlineUndo } from "./useAddToast";
+import { applyUndo, listUndo } from "../inventoryUndo";
 import { useToast, ToastProvider } from "../../../ui/Toast";
 import { getCatalogSets } from "../catalog_browse_generated";
 import { parseCatalogView } from "./catalogUrl";
@@ -27,7 +23,7 @@ vi.mock("../catalog_browse_generated", async (original) => ({
     sets: [],
   })),
 }));
-vi.mock("../../../inventoryUndo", () => ({
+vi.mock("../inventoryUndo", () => ({
   applyUndo: vi.fn(),
   listUndo: vi.fn(),
 }));

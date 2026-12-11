@@ -8,8 +8,6 @@ export const CATALOG_REFRESHED =
   "Catalog changed. Results refreshed from page one.";
 export const COLLECTION_REFRESHED =
   "Your collection changed. Results refreshed from page one.";
-export const STANDING_BUSY =
-  "Card legality is being updated. Retry in a moment.";
 export const BROWSE_FAILED =
   "Catalog search is temporarily unavailable. Please retry.";
 
@@ -95,6 +93,7 @@ export function addAllLabel(count: number): string {
 }
 
 export const QUEUE_HINT = "Use + on cards, then add them together.";
+export const QUEUE_CLEARED = "Queue cleared.";
 export const QUEUE_FULL = `A batch holds up to ${MAX_BATCH_EDITIONS} different cards. Add these first, then queue more.`;
 
 /** The Undo toast after a batch add, and after its Undo. */

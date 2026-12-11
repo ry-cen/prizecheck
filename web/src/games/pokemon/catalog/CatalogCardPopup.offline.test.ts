@@ -13,7 +13,7 @@ vi.mock("../../../ui/CardPopup", () => ({
   CardArt: () => null,
 }));
 vi.mock("./pokemonAdd", () => ({ addToCollection: vi.fn() }));
-vi.mock("../../../inventoryUndo", () => ({
+vi.mock("../inventoryUndo", () => ({
   applyUndo: vi.fn(),
   listUndo: vi.fn(),
 }));

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SurplusHolding } from "../decks_generated";
-import { applyUndo, listUndo, type UndoEntry } from "../../../inventoryUndo";
+import { applyUndo, listUndo, type UndoEntry } from "../inventoryUndo";
 import { getLocationTree } from "../location_generated";
 import { MoveError, type MoveResult } from "../../../moves_generated";
 import { commitMove, stageMove, startMove } from "../moves_generated";
