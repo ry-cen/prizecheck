@@ -309,10 +309,10 @@ test.describe("pulse timing", () => {
     page.on("request", (request) => {
       if (isPulse(request.url())) pulses++;
     });
-    const load = async (url: string) => {
-      const readPath = new URL(url).pathname.startsWith("/trades/")
-        ? `/api${new URL(url).pathname}/read`
-        : null;
+    // Runs `act` and waits for the pulse it starts. On a conversation page, also waits for the one that follows
+    // marking its timeline read, so no read is left on its way when the count is taken.
+    const settle = async (path: string, act: () => Promise<unknown>) => {
+      const readPath = path.startsWith("/trades/") ? `/api${path}/read` : null;
       let readAnswered = false;
       const feedback = new Set<Request>();
       const responseSeen = (response: Response) => {
@@ -328,18 +328,19 @@ test.describe("pulse timing", () => {
         ? page.waitForResponse((response) => feedback.has(response.request()))
         : first;
       try {
-        await page.goto(url);
+        await act();
         await first;
-        // Opening an item marks its timeline read and explicitly polls. Finish
-        // that startup chain before measuring timer-only cadence.
         await (await settled).finished();
         await page.evaluate(() => Promise.resolve());
-        await expect(page.getByRole("main")).toBeVisible();
-        return pulses;
       } finally {
         page.off("response", responseSeen);
         page.off("request", requestSeen);
       }
+    };
+    const load = async (url: string) => {
+      await settle(new URL(url).pathname, () => page.goto(url));
+      await expect(page.getByRole("main")).toBeVisible();
+      return pulses;
     };
     await page.clock.install();
 
@@ -347,10 +348,14 @@ test.describe("pulse timing", () => {
     const base = await load(conversation);
     await page.clock.runFor(14_000);
     await expect.poll(() => pulses).toBe(base);
+    const timed = page.waitForResponse((response) => isPulse(response.url()));
     await page.clock.runFor(1_000);
     await expect.poll(() => pulses).toBe(base + 1);
+    // Reads asked for while this one is out would merge into one, and the count below needs both.
+    await (await timed).finished();
 
-    // Hidden: none however long, and one at once on becoming visible.
+    // Hidden: none however long, then two on becoming visible: one at once, and one after the timeline
+    // is marked read again.
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", {
         configurable: true,
@@ -360,15 +365,13 @@ test.describe("pulse timing", () => {
     });
     await page.clock.runFor(120_000);
     await expect.poll(() => pulses).toBe(base + 1);
-    const answered = page.waitForResponse((response) =>
-      isPulse(response.url())
+    await settle(new URL(conversation).pathname, () =>
+      page.evaluate(() => {
+        delete (document as unknown as Record<string, unknown>).visibilityState;
+        document.dispatchEvent(new Event("visibilitychange"));
+      })
     );
-    await page.evaluate(() => {
-      delete (document as unknown as Record<string, unknown>).visibilityState;
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await expect.poll(() => pulses).toBe(base + 2);
-    await answered;
+    await expect.poll(() => pulses).toBe(base + 3);
 
     // Any other page: none at 15 s, one at 60 s.
     const other = await load(`${ORIGIN}/collection`);
