@@ -1,77 +1,24 @@
-"""Pokémon's Want List (decklist import #209; spec "The Want List"): the game-free capture, counting and answer are
-``app.core.decks.want_list``; this module binds them to Pokémon's database and adds what only Pokémon has.
-
-The Swap hint (#211, ``swap_hints``) is ``WantListLine.swap``. The route asks the capture for it (``swaps=True``), which
-reads the Reprint Groups of the lines that still need copies in the same transaction; other callers don't pay for it.
-The collector's Will accept choices (Trading #275, ``trade_accept``) widen only the hint: no count, total, export or
-pin reads them. None of the three pins the cost and the Mass Entry export are paired on (``owner_revision``,
-``settings_revision`` and ``deck_lists_digest``) covers the hint, and a Will accept choice moves none of them. The cost
-of the same scope (#210) and its Mass Entry export reuse ``capture_want_list`` and ``combined``.
-
-``edition_needs`` (Trading #275) is the combined need of some Card Editions over every Deck, hidden ones included, as
-the combined total counts it, for Confirm swap: received copies fill the Decks' needs first and only the rest lowers
-the collector's Trade Wants. It runs under the shared owner lock the Trade step took and takes no ``FOR UPDATE`` lock.
+"""The Deck switches a Trade offers, game-free.
 
 ``deck_switch_candidates`` (Trading #279) is what Confirm swap and the side read offer to switch: for each Deck line of
 a wanted Edition that one of the received Editions satisfies through the collector's Will accept rule, the copies of the
 received Edition that no Deck's exact need and no Trade Wants line claims. It reads every ``trade_accept`` row with
-plain SQL (``trade_wants`` imports this module, so it can't be imported here), runs one ``allocate`` and takes no lock.
-One pool of switchable copies per received Edition is drawn down across all Decks, oldest first, under both counting
-settings; received copies of a wanted Edition fill its own lines first; a target that can't start a new line is offered
-only to a Deck that lists it; and with a Deck destination only that Deck is offered.
+plain SQL, runs one ``allocate`` and takes no lock. One pool of switchable copies per received Edition is drawn down
+across all Decks, oldest first, under both counting settings; received copies of a wanted Edition fill its own lines
+first; a target that can't start a new line is offered only to a Deck that lists it; and with a Deck destination only
+that Deck is offered.
 """
 from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.core.decks import want_list as core
-from app.core.game_runtime import RootUnsorted
-
-from .core.trading.card_accepts import accepts
-from .core.decks.copy_allocation import allocate
-from .db import connect
-from .core.inventory.account_settings import read_settings
-from .core.inventory.allocation import WantListCounting
-from .swap_hints import FACTS, SwapCapture, SwapHint, capture_swaps, has_rules
-
-
-class WantListLine(core.WantListLine):
-    """One Deck List line that still needs copies. ``held + borrowed + spare + other_decks + lent + need ==
-    quantity``."""
-    swap: SwapHint | None = None  # Another Edition of the line's Reprint Group the collector can Swap in (#211).
-
-
-class WantListSection(core.WantListSection):
-    lines: list[WantListLine]
-
-
-class WantList(core.WantList):
-    sections: list[WantListSection]
-
-
-def read_swaps(conn, user_id: str, deck_id: UUID | None, needed: set[UUID], counting: WantListCounting) -> SwapCapture:
-    """What the Swap hints of the lines in scope need (#211), read in the capture's transaction."""
-    if deck_id is not None and has_rules(conn, user_id):
-        # Will accept isn't closed under Reprint Groups (#275): hand the hints out over every Deck's needed lines, as
-        # the All Decks read does, so this Deck is offered exactly what that read offers it.
-        every = {row['edition_id'] for row in conn.execute(
-            'SELECT edition_id FROM deck_list_line WHERE owner_id=%s', (user_id,))}
-        needed = {edition for (_, edition), line in allocate(conn, user_id, every, counting).lines.items()
-                  if line.need > 0}
-    return capture_swaps(conn, user_id, needed, counting)
-
-
-def capture_want_list(user_id: str, deck_id: UUID | None = None, timeout_ms: int | None = None,
-                      swaps: bool = False) -> core.WantListCapture:
-    """The core capture on Pokémon's database. Raises 404 ``DECK_NOT_FOUND`` when ``deck_id`` names a missing, foreign or
-    non-Deck Location. ``timeout_ms`` bounds every statement and lock wait, for a budgeted caller (#210). ``swaps``
-    also reads what the Swap hints of the lines in scope need (#211) into the capture's ``extra``."""
-    return core.capture_want_list(user_id, deck_id, connect=connect, root_unsorted=RootUnsorted.MANAGEABLE,
-                                  timeout_ms=timeout_ms, extra=read_swaps if swaps else None)
-
+from app.core.decks.copy_allocation import allocate
+from app.core.decks.swap_hints import FACTS
+from app.core.inventory.account_settings import read_settings
+from app.core.trading.card_accepts import accepts
 
 # Every Will accept choice of the owner for an Edition some Deck lists (the others offer nothing), and the owner's
-# Trade Wants copies of some Editions (Trading #279). Plain SQL: ``trade_wants`` imports this module.
+# Trade Wants copies of some Editions (Trading #279).
 ALL_RULES = '''SELECT t.edition_id, t.rule FROM trade_accept t WHERE t.owner_id = %s AND EXISTS (
   SELECT 1 FROM deck_list_line l WHERE l.owner_id = t.owner_id AND l.edition_id = t.edition_id)'''
 TRADE_WANT_COPIES = 'SELECT edition_id, quantity FROM trade_want WHERE owner_id = %s AND edition_id = ANY(%s)'

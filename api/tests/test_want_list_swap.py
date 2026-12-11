@@ -16,9 +16,9 @@ Reprint Group get no hint. Swap is one existing batch (``POST /api/decks/{id}/de
 
 Every test seeds the Swap catalog (``want_list_swap_fixtures``) and starts a new owner.
 """
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from app.main import connect  # noqa: F401
+from app.main import connect
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import store  # noqa: F401  (autouse fixtures)
 from test_deck_counting import counting, deck, detail, hold, line, new_owner
@@ -231,6 +231,43 @@ def test_basic_energy_and_cards_in_no_reprint_group_get_no_hint(store):
             ids["PAL 172"]: None, ids["SVE 13"]: None}
 
 
+def test_a_group_whose_other_editions_the_collector_does_not_own_gives_no_hint(store):
+    ids = seed_swap_catalog()
+    owner, unsorted = new_owner()
+    wanting = deck(owner, "Wanting", 0)
+    line(owner, wanting, ids["PAL 185"], 4)   # in the Iono group
+    line(owner, wanting, ids["SVE 13"], 2)    # in no group
+    hold(owner, unsorted, ids["PAL 185"], 1)  # its own spare counts for the line and is never offered to it
+    for setting in ("all_at_once", "one_at_a_time"):
+        counting(owner, setting)
+        body = want_list(owner)
+        check_shape(body)
+        assert {item["edition_id"]: (item["need"], item["swap"]) for item in section(body, wanting)["lines"]} == {
+            ids["PAL 185"]: ("3", None), ids["SVE 13"]: ("2", None)}
+    # A copy of another Edition in the group is offered as soon as the collector owns one, and SVE 13 still gets nothing.
+    hold(owner, unsorted, ids["PAF 80"], 1)
+    body = want_list(owner)
+    assert swap_of(body, wanting, ids["PAL 185"]) == hint(ids["PAF 80"], "1", code="PAF", number="080")
+    assert swap_of(body, wanting, ids["SVE 13"]) is None
+
+
+def test_lines_in_no_reprint_group_with_no_will_accept_choice_allocate_nothing(store, monkeypatch):
+    from app.core.decks import swap_hints
+    from app.games.pokemon.decks.swap_hints import group_editions
+    ids = seed_swap_catalog()
+    owner, unsorted = new_owner()
+    hold(owner, unsorted, ids["SVE 5"], 4)
+    allocated = []
+    monkeypatch.setattr(swap_hints, "allocate", lambda *args: allocated.append(args))
+    with connect() as conn:
+        needed = {UUID(ids["SVE 13"]), UUID(ids["PAL 172"])}
+        found = group_editions(conn, needed)
+        capture = swap_hints.capture_swaps(conn, owner, needed, "all_at_once", group_editions=found)
+    assert (found, allocated) == ([], [])
+    assert capture == swap_hints.SwapCapture()
+    assert swap_hints.hints(capture, [], lambda edition: ()) == {}
+
+
 def test_the_scoped_read_carries_the_same_hints_as_all_decks(store):
     ids = seed_swap_catalog()
     owner, unsorted = new_owner()
@@ -276,7 +313,7 @@ def test_a_swap_or_undo_after_the_list_changed_is_refused_as_stale(store):
 
 
 def test_the_hint_reads_only_the_groups_of_lines_that_need_copies(store, monkeypatch):
-    from app import want_list as want_list_module
+    from app.games.pokemon.decks import want_list_capture as want_list_module
     from app.games.pokemon.decks import want_list as want_list_route
     ids = seed_swap_catalog()
     owner, unsorted = new_owner()

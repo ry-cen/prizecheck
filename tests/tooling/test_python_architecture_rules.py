@@ -509,7 +509,7 @@ class FriendsCardsReachTest(unittest.TestCase):
                     files = {**self.files(rule), self.path(name): ''}
                     self.assertEqual(run(rule, files, **REAL.RULES[rule]), [f'{rule}: missing {name}'])
 
-    def test_riftbound_and_any_other_module_are_refused_in_every_spelling(self):
+    def test_riftbound_and_any_other_module_may_not_import_them_by_name(self):
         for rule, (target, _) in self.IMPORTERS.items():
             package, _, module = target.rpartition('.')
             for source in (f'from {target} import read', f'from {package} import {module}', f'import {target}',

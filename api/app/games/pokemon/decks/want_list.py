@@ -1,19 +1,19 @@
 """The Want List route (decklist import #209; spec "The Want List"): ``GET /api/want-list``.
 
 The capture, the counting and the answer are game-free and live in ``app.core.decks.want_list``; this route adds the
-Pokémon line display (``line_display.read_line_display``) and the Swap hints (``app.want_list``).
+Pokémon line display (``line_display.read_line_display``) and the Swap hints (``want_list_capture``).
 """
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
 from app.core.catalog.card_facts import number_order
+from app.core.decks.swap_hints import GroupEdition, hints, swap_hint
 from app.core.decks.want_list import card_order, want_list_answer
 from app.db import connect
 from app.games.pokemon.decks.line_display import read_line_display
+from app.games.pokemon.decks.want_list_capture import WantList, WantListLine, WantListSection, capture_want_list
 from app.identity import verified_user
-from app.swap_hints import GroupEdition, hints, swap_hint
-from app.want_list import WantList, WantListLine, WantListSection, capture_want_list
 
 router = APIRouter(prefix='/api/want-list', tags=['want-list'])
 

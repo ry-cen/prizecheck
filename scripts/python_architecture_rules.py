@@ -76,7 +76,8 @@ ALLOWED_IMPORTS = {
         ('app.core.social.friend_reads', 'WantListMatches'), ('app.core.social.friend_reads', 'friend_by_handle'),
         ('app.core.social.friend_reads', 'friend_collection_page'), ('app.core.social.friend_reads', 'matches'),
         ('app.core.social.friend_reads', 'want_list_friends'),
-        ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.want_list', 'capture_want_list')},
+        ('app.db', 'connect'), ('app.identity', 'verified_user'),
+        ('app.games.pokemon.decks.want_list_capture', 'capture_want_list')},
     # A Friend's Trade List (trading #269): the Friend by Handle and the card facts as a Friend's Collection reads them,
     # and their listable copies from the choke point. Discovery and Ask to trade (trading #276): the viewer's own wants
     # (the Want List's capture, their Trade Wants and their Will accept choices) and Trade List from the inventory
@@ -287,8 +288,10 @@ RULES = {
         'pattern': LISTABLE_CALL, 'callers': {'app.core.trading.trade_list', 'app.core.social.friend_copies'}, 'exact': True},
     'for-trade-callers': {
         'pattern': FOR_TRADE_CALL, 'callers': {'app.core.trading.trade_list'}, 'exact': True},
-    # Who may import the reads of Friends' cards (#840; the owner approved today's importers on 2026-12-10). A game that
-    # isn't named is refused: Riftbound has no Friends' cards. Relative import_module calls and __import__ aren't seen.
+    # Who may import the reads of Friends' cards (#840; the owner approved today's importers on 2026-12-10). A module that
+    # isn't named may not import them: Riftbound has no Friends' cards. Only an import statement or an import_module literal
+    # that names the reader is seen. A re-export from a named importer, attribute access on a package, and any other dynamic
+    # import still pass (#840).
     'friend-copies-importers': {
         'imported': 'app.core.social.friend_copies',
         'importers': {'app.core.loans.loan_inventory', 'app.core.social.friend_reads', 'app.core.social.trade_matches',

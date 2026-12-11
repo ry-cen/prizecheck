@@ -16,8 +16,8 @@ reaches every Edition of the other Card Printings in its effective Reprint Group
 whose copies are marked ``other_printing``. A Printing in no Reprint Group, every Basic Energy among them, reaches only
 itself: Decklist Import's Basic Energy grouping doesn't apply, as for the Want List's Swap hint.
 
-The viewer's Want List is read with ``want_list.capture_want_list`` in its own transaction, under the viewer's owner
-lock; the Friend read runs afterwards on its own connection, under no lock.
+The viewer's Want List is read with ``want_list_capture.capture_want_list`` in its own transaction, under the viewer's
+owner lock; the Friend read runs afterwards on its own connection, under no lock.
 """
 from typing import Literal
 from uuid import UUID
@@ -27,8 +27,8 @@ from fastapi import APIRouter, Depends, Query
 from app.core.social.friend_reads import (
     CardMatches, FriendCollection, WantListMatches, friend_by_handle, friend_collection_page, matches, want_list_friends)
 from app.db import connect
+from app.games.pokemon.decks.want_list_capture import capture_want_list
 from app.identity import verified_user
-from app.want_list import capture_want_list
 
 router = APIRouter(prefix='/api/social', tags=['social'])
 

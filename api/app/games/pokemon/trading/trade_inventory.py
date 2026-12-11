@@ -35,7 +35,7 @@ from app.core.trading.trade_picks import (insert_trade_picks, make_trade_picks, 
                           trade_pick_shortfalls)
 from app.core.trading.trade_wants import lower_trade_wants
 from app.core.decks.edition_needs import edition_needs
-from app.want_list import DeckSwitch, deck_switch_candidates
+from app.core.trading.deck_switches import DeckSwitch, deck_switch_candidates
 
 router = APIRouter(prefix='/api/trades', tags=['trades'])
 

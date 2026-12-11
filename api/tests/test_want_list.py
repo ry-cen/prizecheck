@@ -290,7 +290,7 @@ class CountingConnection:
 
 
 def test_the_read_is_bounded_by_deck_list_lines_not_the_collection(store, monkeypatch):
-    from app import want_list as want_list_module
+    from app.games.pokemon.decks import want_list_capture as want_list_module
     from app.games.pokemon.decks import want_list as want_list_route
     found = world(pagers=12)
     listed = found["normal"]

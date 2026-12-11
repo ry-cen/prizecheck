@@ -997,7 +997,7 @@
     "want_list",
     "app.games.pokemon.decks.want_list",
     "want_list",
-    "<class 'app.want_list.WantList'>"
+    "<class 'app.games.pokemon.decks.want_list_capture.WantList'>"
   ],
   [
     "/api/want-list/cost",

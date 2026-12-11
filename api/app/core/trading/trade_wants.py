@@ -67,7 +67,7 @@ def own_rules(conn, user_id: str) -> dict[UUID, WillAcceptRule]:
 
 def lower_trade_wants(conn, user_id: str, received: Iterable[tuple[UUID, int]], needs: Mapping[UUID, int]) -> None:
     """Confirm swap's last inventory-side step (spec "Confirm swap" step 5): for each received Card Edition, the copies
-    left after the Decks' needs for that exact Edition (``needs``, read before any write, ``want_list.edition_needs``)
+    left after the Decks' needs for that exact Edition (``needs``, read before any write, ``decks.edition_needs``)
     lower its Trade Wants line, which goes when they cover it and is never set to 0. Copies of one Edition never lower
     another Edition's line, whatever Will accept says. The caller holds the confirmer's shared owner lock."""
     for edition, copies in received:
