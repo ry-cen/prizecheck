@@ -5,11 +5,11 @@ import {
   useRecoveryNotice,
   type AddNotice,
   type ClearNotice,
-} from "./recoveryNotice";
-import { useStoredAddQueue } from "./useStoredAddQueue";
-import { QuickAdd } from "./QuickAdd";
+} from "../../../catalog/recoveryNotice";
+import { useStoredAddQueue } from "../../../catalog/useStoredAddQueue";
+import { QuickAdd } from "../../../catalog/QuickAdd";
 import { pokemonAddQueue } from "./pokemonAddQueue";
-import { useFirstReadSettled } from "../shell/keptRead";
+import { useFirstReadSettled } from "../../../shell/keptRead";
 import {
   useCallback,
   useEffect,
@@ -26,20 +26,29 @@ import type {
   BrowseKind,
   CatalogSet,
 } from "../catalog_browse_generated";
-import { EditionPrice } from "../games/pokemon/EditionPrice";
-import { useToast, useShownToastId } from "../ui/Toast";
-import { Button } from "../ui/Button";
-import { EditionTile } from "../ui/EditionTile";
-import { SearchField } from "../ui/SearchField";
-import { variantLabel } from "../ui/variantLabel";
-import { TILE_PRICE } from "../workspace/Gallery";
-import { useDebouncedValue } from "../workspace/useDebouncedValue";
-import { AddBar } from "./AddBar";
-import { bump, editionWords, hasRoom, queueItems } from "./addQueue";
-import { addCards, type AddCommand } from "./cardActions";
+import { EditionPrice } from "../EditionPrice";
+import { useToast, useShownToastId } from "../../../ui/Toast";
+import { Button } from "../../../ui/Button";
+import { EditionTile } from "../../../ui/EditionTile";
+import { SearchField } from "../../../ui/SearchField";
+import { variantLabel } from "../../../ui/variantLabel";
+import { TILE_PRICE } from "../../../workspace/Gallery";
+import { useDebouncedValue } from "../../../workspace/useDebouncedValue";
+import { AddBar } from "../../../catalog/AddBar";
+import {
+  bump,
+  editionWords,
+  hasRoom,
+  queueItems,
+} from "../../../catalog/addQueue";
+import { addCards, type AddCommand } from "../../../catalog/cardActions";
 import { CatalogCardPopup, type CardRequest } from "./CatalogCardPopup";
 import { CatalogFilters } from "./CatalogFilters";
-import { PINNED_CLEARANCE, PinnedControls, type Stick } from "./PinnedControls";
+import {
+  PINNED_CLEARANCE,
+  PinnedControls,
+  type Stick,
+} from "../../../catalog/PinnedControls";
 import {
   ADD_UNKNOWN,
   batchFailed,
@@ -53,10 +62,14 @@ import {
   NO_MATCH,
   QUEUE_FULL,
   searchHint,
-} from "./catalogText";
-import { useAddToast, type AddedCards, type InlineUndo } from "./useAddToast";
+} from "../../../catalog/catalogText";
+import {
+  useAddToast,
+  type AddedCards,
+  type InlineUndo,
+} from "../../../catalog/useAddToast";
 import { useCatalogBrowse } from "./useCatalogBrowse";
-import { usePlaces, type Place } from "./usePlaces";
+import { usePlaces, type Place } from "../../../catalog/usePlaces";
 
 const SEARCH_DELAY_MS = 250;
 // The next page loads while the end of the gallery is still this far below the window (or the dialog's body).

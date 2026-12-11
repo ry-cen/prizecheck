@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import {
   browseEditions,
   type BrowseEdition,
-} from "../../../catalog_browse_generated";
+} from "../catalog_browse_generated";
 import { EditionPrice } from "../EditionPrice";
 import { Button } from "../../../ui/Button";
 import { variantLabel } from "../../../ui/variantLabel";

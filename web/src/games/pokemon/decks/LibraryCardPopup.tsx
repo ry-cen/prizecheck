@@ -2,8 +2,8 @@ import { useId, type RefObject } from "react";
 import type {
   BrowseEdition,
   EditionStandings,
-} from "../../../catalog_browse_generated";
-import { FormatStandings } from "../../../catalog/FormatStandings";
+} from "../catalog_browse_generated";
+import { FormatStandings } from "../catalog/FormatStandings";
 import { EditionPrice } from "../EditionPrice";
 import { CardArt, CardPopup } from "../../../ui/CardPopup";
 import { variantLabel } from "../../../ui/variantLabel";

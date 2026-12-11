@@ -15,15 +15,15 @@ import type {
   BrowseEdition,
   EditionStandings,
 } from "../catalog_browse_generated";
-import { EditionPrice } from "../games/pokemon/EditionPrice";
-import { MetadataReport } from "../games/pokemon/MetadataReport";
-import { MissingCardReports } from "../games/pokemon/MissingCardReports";
-import { useShownToastId } from "../ui/Toast";
-import { Button } from "../ui/Button";
-import { CardArt, CardPopup } from "../ui/CardPopup";
+import { EditionPrice } from "../EditionPrice";
+import { MetadataReport } from "../MetadataReport";
+import { MissingCardReports } from "../MissingCardReports";
+import { useShownToastId } from "../../../ui/Toast";
+import { Button } from "../../../ui/Button";
+import { CardArt, CardPopup } from "../../../ui/CardPopup";
 import { FormatStandings } from "./FormatStandings";
-import { Pill } from "../ui/Pill";
-import { Select } from "../ui/Select";
+import { Pill } from "../../../ui/Pill";
+import { Select } from "../../../ui/Select";
 import {
   AskControl,
   copyCap,
@@ -31,15 +31,19 @@ import {
   useBorrowDrafts,
   type DraftFriend,
   type ReviewOptions,
-} from "../games/pokemon/loans/BorrowDrafts";
-import { lendableText } from "../social/friendCards";
-import { FriendsWhoHaveThis } from "../games/pokemon/social/FriendsWhoHaveThis";
-import { AskToTrade } from "../games/pokemon/trades/AskToTrade";
-import { Stepper } from "../ui/Stepper";
-import { variantLabel } from "../ui/variantLabel";
-import { TILE_PRICE } from "../workspace/Gallery";
-import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../workspace/legacyContent";
-import { addToCollection, type AddCommand } from "./cardActions";
+} from "../loans/BorrowDrafts";
+import { lendableText } from "../../../social/friendCards";
+import { FriendsWhoHaveThis } from "../social/FriendsWhoHaveThis";
+import { AskToTrade } from "../trades/AskToTrade";
+import { Stepper } from "../../../ui/Stepper";
+import { variantLabel } from "../../../ui/variantLabel";
+import { TILE_PRICE } from "../../../workspace/Gallery";
+import {
+  OLD_BUTTONS,
+  OLD_FIELDS,
+  OLD_TEXT,
+} from "../../../workspace/legacyContent";
+import { addToCollection, type AddCommand } from "../../../catalog/cardActions";
 import {
   addedText,
   addFailed,
@@ -47,14 +51,14 @@ import {
   copies,
   earlierAddFinishedFor,
   MAX_ADD,
-} from "./catalogText";
+} from "../../../catalog/catalogText";
 import {
   useCardDetails,
   useCopiesWhere,
   type PopupEdition,
 } from "./useCardDetails";
-import type { AddedCards, InlineUndo } from "./useAddToast";
-import { usePlaces, type Place, type Places } from "./usePlaces";
+import type { AddedCards, InlineUndo } from "../../../catalog/useAddToast";
+import { usePlaces, type Place, type Places } from "../../../catalog/usePlaces";
 
 /** A report flow opened from the footer: a metadata report preset to an Edition (null: the Printing's metadata), or
  * a missing-Edition report. */

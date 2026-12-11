@@ -3,7 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import { CatalogGallery } from "./CatalogGallery";
-import { ToastProvider, useToast } from "../ui/Toast";
+import { ToastProvider, useToast } from "../../../ui/Toast";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

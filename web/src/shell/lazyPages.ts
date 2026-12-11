@@ -75,7 +75,7 @@ export const ReplaceListPage = lazyPage(
   (m) => m.ReplaceListPage
 );
 export const CatalogPage = lazyPage(
-  () => import("../catalog/CatalogPage"),
+  () => import("../games/pokemon/catalog/CatalogPage"),
   (m) => m.CatalogPage
 );
 export const LoansPage = lazyPage(

@@ -1,4 +1,4 @@
-import type { BrowseEdition } from "../catalog_browse_generated";
+import type { BrowseEdition } from "../games/pokemon/catalog_browse_generated";
 import { variantLabel } from "../ui/variantLabel";
 import type { AddItem } from "./cardActions";
 import { MAX_ADD, MAX_BATCH_EDITIONS } from "./catalogText";

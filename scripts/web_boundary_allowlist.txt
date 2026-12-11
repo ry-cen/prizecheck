@@ -9,8 +9,8 @@
 web/src/catalog/catalogText.ts -> web/src/games/pokemon/formats.ts
 
 # The Catalog's add queue and words, typed on Pokémon's Browse Editions and kinds; split in S2.
-web/src/catalog/addQueue.ts -> web/src/catalog_browse_generated.ts
-web/src/catalog/catalogText.ts -> web/src/catalog_browse_generated.ts
+web/src/catalog/addQueue.ts -> web/src/games/pokemon/catalog_browse_generated.ts
+web/src/catalog/catalogText.ts -> web/src/games/pokemon/catalog_browse_generated.ts
 
 # Pokémon's app frame (Shell.tsx, whose Wordmark the public pages use) and page table (routes.ts, whose path helpers
 # shared pages use); split in S5.

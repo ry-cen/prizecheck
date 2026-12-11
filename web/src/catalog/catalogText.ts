@@ -2,7 +2,7 @@ import type {
   BrowseFormat,
   BrowseKind,
   BrowseSearch,
-} from "../catalog_browse_generated";
+} from "../games/pokemon/catalog_browse_generated";
 import { FORMAT_LONG_NAMES, POKEMON_FORMATS } from "../games/pokemon/formats";
 
 export { STANDING_TONES, STANDING_WORDS } from "../games/pokemon/formats";

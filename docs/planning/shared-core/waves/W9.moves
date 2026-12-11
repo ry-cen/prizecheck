@@ -1,0 +1,28 @@
+# #801 wave W9: pure move of the Catalog page and its browse client under games/pokemon/. Riftbound uses the other files
+# in catalog/, so those stay and the lines name the files one by one. catalogText.ts, addQueue.ts, cardActions.ts and
+# useStoredAddQueue.ts are mixed; wave S2 splits them.
+web/src/catalog/CatalogCardPopup.offline.test.ts -> web/src/games/pokemon/catalog/CatalogCardPopup.offline.test.ts
+web/src/catalog/CatalogCardPopup.test.ts -> web/src/games/pokemon/catalog/CatalogCardPopup.test.ts
+web/src/catalog/CatalogCardPopup.tsx -> web/src/games/pokemon/catalog/CatalogCardPopup.tsx
+web/src/catalog/CatalogFilters.tsx -> web/src/games/pokemon/catalog/CatalogFilters.tsx
+web/src/catalog/CatalogGallery.focus.test.ts -> web/src/games/pokemon/catalog/CatalogGallery.focus.test.ts
+web/src/catalog/CatalogGallery.noMatch.test.ts -> web/src/games/pokemon/catalog/CatalogGallery.noMatch.test.ts
+web/src/catalog/CatalogGallery.route.test.ts -> web/src/games/pokemon/catalog/CatalogGallery.route.test.ts
+web/src/catalog/CatalogGallery.sticky.test.ts -> web/src/games/pokemon/catalog/CatalogGallery.sticky.test.ts
+web/src/catalog/CatalogGallery.tsx -> web/src/games/pokemon/catalog/CatalogGallery.tsx
+web/src/catalog/CatalogGallery.undo.test.ts -> web/src/games/pokemon/catalog/CatalogGallery.undo.test.ts
+web/src/catalog/CatalogPage.tsx -> web/src/games/pokemon/catalog/CatalogPage.tsx
+web/src/catalog/CatalogPage.url.test.ts -> web/src/games/pokemon/catalog/CatalogPage.url.test.ts
+web/src/catalog/FormatStandings.test.ts -> web/src/games/pokemon/catalog/FormatStandings.test.ts
+web/src/catalog/FormatStandings.tsx -> web/src/games/pokemon/catalog/FormatStandings.tsx
+web/src/catalog/catalogUrl.test.ts -> web/src/games/pokemon/catalog/catalogUrl.test.ts
+web/src/catalog/catalogUrl.ts -> web/src/games/pokemon/catalog/catalogUrl.ts
+web/src/catalog/formatVocabulary.test.ts -> web/src/games/pokemon/catalog/formatVocabulary.test.ts
+web/src/catalog/pokemonAddQueue.ts -> web/src/games/pokemon/catalog/pokemonAddQueue.ts
+web/src/catalog/setEras.test.ts -> web/src/games/pokemon/catalog/setEras.test.ts
+web/src/catalog/setEras.ts -> web/src/games/pokemon/catalog/setEras.ts
+web/src/catalog/useCardDetails.ts -> web/src/games/pokemon/catalog/useCardDetails.ts
+web/src/catalog/useCatalogBrowse.test.ts -> web/src/games/pokemon/catalog/useCatalogBrowse.test.ts
+web/src/catalog/useCatalogBrowse.ts -> web/src/games/pokemon/catalog/useCatalogBrowse.ts
+web/src/catalog_browse_generated.ts -> web/src/games/pokemon/catalog_browse_generated.ts
+keep: docs/planning/shared-core/card-reports-assessment.md  an assessment dated 2026-11-04; its line references are to dev at 41ffcbab

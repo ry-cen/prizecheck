@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { CatalogGallery } from "./CatalogGallery";
 import type { CatalogCard } from "./catalogUrl";
-import { ToastProvider } from "../ui/Toast";
+import { ToastProvider } from "../../../ui/Toast";
 
 const json = (value: unknown) => new Response(JSON.stringify(value));
 const P1 = "0a1b2c3d-0000-4000-8000-0000000000a1";

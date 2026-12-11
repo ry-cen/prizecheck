@@ -54,8 +54,8 @@ const OWNS_ARROWS =
  * control that uses the arrows itself. The artwork sits beside the details, with a footer under both.
  *
  * It only lays out and steps. The page fills the columns and owns the data and the actions: Catalog's Browse popup
- * (catalog/CatalogCardPopup), the deck builder's library (#177) and the read-only published deck (#182) each pass
- * their own details and action rows.
+ * (games/pokemon/catalog/CatalogCardPopup), the deck builder's library (#177) and the read-only published deck (#182)
+ * each pass their own details and action rows.
  */
 export function CardPopup({
   open,

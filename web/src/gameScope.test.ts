@@ -11,7 +11,7 @@ import {
   useStoredAddQueue,
   type AddQueueSource,
 } from "./catalog/useStoredAddQueue";
-import { pokemonAddQueue } from "./catalog/pokemonAddQueue";
+import { pokemonAddQueue } from "./games/pokemon/catalog/pokemonAddQueue";
 import { GAME_IDS, scopedPrefix, useFixedGame, type GameId } from "./gameScope";
 import {
   prefsStorageKey,
@@ -45,7 +45,9 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 
-vi.mock("./catalog_browse_generated", () => ({ browseEditions: vi.fn() }));
+vi.mock("./games/pokemon/catalog_browse_generated", () => ({
+  browseEditions: vi.fn(),
+}));
 vi.mock("./location_generated", () => ({ getLocationTree: vi.fn() }));
 
 (

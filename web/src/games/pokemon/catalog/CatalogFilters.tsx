@@ -12,13 +12,13 @@ import {
   type BrowseKind,
   type CatalogSet,
 } from "../catalog_browse_generated";
-import { Chip, PickerChip } from "../ui/Chip";
-import { Dialog } from "../ui/Dialog";
-import { Icon } from "../ui/Icon";
-import { SearchField } from "../ui/SearchField";
-import { FORMATS, KINDS } from "./catalogText";
+import { Chip, PickerChip } from "../../../ui/Chip";
+import { Dialog } from "../../../ui/Dialog";
+import { Icon } from "../../../ui/Icon";
+import { SearchField } from "../../../ui/SearchField";
+import { FORMATS, KINDS } from "../../../catalog/catalogText";
 import { eraKeyOf, groupSetsByEra, hasEras, type SetEra } from "./setEras";
-import { ScrollArea } from "../ui/ScrollArea";
+import { ScrollArea } from "../../../ui/ScrollArea";
 
 type Props = {
   format: BrowseFormat | null;

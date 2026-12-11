@@ -12,14 +12,14 @@ import {
   type BrowsePage,
   type BrowseQuery,
 } from "../catalog_browse_generated";
-import { getCollectionRevision } from "../collection_generated";
-import { getCatalogStatus } from "../games/pokemon/generated";
+import { getCollectionRevision } from "../../../collection_generated";
+import { getCatalogStatus } from "../generated";
 import {
   BROWSE_FAILED,
   CATALOG_REFRESHED,
   COLLECTION_REFRESHED,
   STANDING_BUSY,
-} from "./catalogText";
+} from "../../../catalog/catalogText";
 
 /** Copies the collector's own command changed for one Card Edition: added (a batch add) or, below 0, taken out
  * again (its Undo). */

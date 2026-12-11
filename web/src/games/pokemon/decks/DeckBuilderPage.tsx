@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { ChevronLeft } from "lucide-react";
-import type { BrowseEdition } from "../../../catalog_browse_generated";
+import type { BrowseEdition } from "../catalog_browse_generated";
 import { POKEMON_DECK_GROUPING } from "../deckGroups";
 import {
   DeckError,
