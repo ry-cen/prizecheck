@@ -396,10 +396,8 @@ for (const width of [1280, 375]) {
     }
     const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
     await tabTo(page, move.getByRole("combobox", { name: "Location" }));
-    await page.keyboard.press("End");
-    // The two Deck destinations follow the ordinary Locations in this fixture.
-    await page.keyboard.press("ArrowUp");
-    await page.keyboard.press("ArrowUp");
+    // Typing a name picks its option on every platform. On macOS the arrow keys open the native popup instead.
+    await page.keyboard.type("Empty");
     await expect(move.getByRole("combobox", { name: "Location" })).toHaveValue(
       "5"
     );
