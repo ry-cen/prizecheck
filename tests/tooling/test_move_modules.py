@@ -210,6 +210,37 @@ class WebFolderTest(unittest.TestCase):
         self.assertIn('web/src/lib -> web/src/games/pokemon/lib', tree.read('wave.moves'))
 
 
+class WebOwnersTest(unittest.TestCase):
+    OWNERS = '# Pokémon\'s\nweb/src/Price.tsx\nweb/src/b.ts\nweb/src/lib/\n'
+
+    def moved(self, manifest, files=None):
+        tree = Fixture({**WEB, **(files or {}), 'scripts/web_module_owners.txt': self.OWNERS})
+        self.addCleanup(tree.directory.cleanup)
+        code, _, err = tree.run(tree.manifest(manifest))
+        self.assertEqual((code, err), (0, ''))
+        owners = tree.read('scripts/web_module_owners.txt')
+        self.assertEqual(tree.run(tree.manifest(manifest))[0], 0)
+        self.assertEqual(tree.read('scripts/web_module_owners.txt'), owners)
+        return owners
+
+    def test_lines_that_move_into_pokemon_drop_and_the_rest_stay(self):
+        self.assertEqual(self.moved('web/src/Price.tsx -> web/src/games/pokemon/Price.tsx\n'
+                                    'web/src/lib -> web/src/games/pokemon/lib\n'),
+                         '# Pokémon\'s\nweb/src/b.ts\n')
+
+    def test_a_folder_line_stays_while_it_holds_a_file_and_drops_when_it_holds_none(self):
+        extra = {'web/src/lib/extra.ts': 'export const E = 1;\n'}
+        self.assertEqual(self.moved('web/src/lib/index.ts -> web/src/games/pokemon/lib/index.ts\n', extra),
+                         self.OWNERS)
+        self.assertEqual(self.moved('web/src/lib/index.ts -> web/src/games/pokemon/lib/index.ts\n'
+                                    'web/src/lib/extra.ts -> web/src/games/pokemon/lib/extra.ts\n', extra),
+                         '# Pokémon\'s\nweb/src/Price.tsx\nweb/src/b.ts\n')
+
+    def test_a_line_that_moves_elsewhere_is_rewritten(self):
+        self.assertEqual(self.moved('web/src/Price.tsx -> web/src/pricing/Price.tsx\nweb/src/lib -> web/src/library\n'),
+                         '# Pokémon\'s\nweb/src/pricing/Price.tsx\nweb/src/b.ts\nweb/src/library/\n')
+
+
 class PythonMoveTest(unittest.TestCase):
     def setUp(self):
         self.tree = Fixture(PYTHON)
@@ -731,6 +762,17 @@ class FailureTest(unittest.TestCase):
         files = {**PYTHON, 'scripts/python_module_owners.txt': 'app core\napp.alpha mixed\napp.beta core\n'}
         self.assertIn('app.alpha is `mixed`, and app.core.trading.alpha would make it core',
                       self.fails(files, 'app.alpha', 'app.core.trading.alpha'))
+
+
+    def test_a_web_owner_line_the_move_would_contradict(self):
+        files = {**WEB, 'web/src/lib/extra.ts': 'export const E = 1;\n',
+                 'scripts/web_module_owners.txt': 'web/src/Price.tsx\nweb/src/lib/\n'}
+        err = self.fails(files, manifest='web/src/Price.tsx -> web/src/games/riftbound/Price.tsx\n'
+                                         'web/src/lib/extra.ts -> web/src/extra.ts\n')
+        self.assertIn("web/src/Price.tsx is Pokémon's, and web/src/games/riftbound/Price.tsx would make it "
+                      "riftbound's", err)
+        self.assertIn("web/src/lib/extra.ts is Pokémon's (web/src/lib/), and web/src/extra.ts would make it shared",
+                      err)
 
 
 if __name__ == '__main__':
