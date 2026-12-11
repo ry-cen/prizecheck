@@ -30,7 +30,7 @@ All installs/builds/checks used the existing Linux admission commands and worktr
 NODE_OPTIONS=--no-experimental-webstorage npm run verify:local -- --suite auth --fast
 ```
 
-Run `20261115T021846Z-cc929de9`: **3,143 passed, 17 failed, 33 skipped**. All failures are the unchanged `web/src/games/pokemon/loans/loanCreationAuthority.test.ts` setup using Node 26's unavailable `window.localStorage`. The isolated runner intentionally inherits only selected variables and drops `NODE_OPTIONS`; the flag that fixes the direct unit run therefore does not reach this run. No isolation setting was broadened to work around it.
+Run `20261115T021846Z-cc929de9`: **3,143 passed, 17 failed, 33 skipped**. All failures are the unchanged `web/src/loans/loanCreationAuthority.test.ts` setup using Node 26's unavailable `window.localStorage`. The isolated runner intentionally inherits only selected variables and drops `NODE_OPTIONS`; the flag that fixes the direct unit run therefore does not reach this run. No isolation setting was broadened to work around it.
 
 The JUnit report's `auth/tests/` subset is **191 passed, zero failed, 28 skipped** (slow checks excluded by `--fast`). The run's guardrails, type checks, web build and bundle boundary passed. Database cleanup completed with no failures. This is a failed aggregate run, not a green gate.
 

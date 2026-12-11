@@ -9,3 +9,6 @@ keep: docs/planning/shared-core/split-map.md  its dated entries record that app.
 keep: docs/planning/shared-core/backend-readiness.md  a dated audit; it cites the line of app.loan_inventory that blocked the move then
 keep: docs/planning/social-network/borrowed-in-locations-473-brief.md  a design brief whose line numbers are for commit 32b7d5c
 keep: docs/planning/social-network/want-list-pending-loans.md  a design and its validation record of 2026-10-31, at named commits
+keep: api/tests/test_trade_migrations.py  copies statements from files as they were at commit c2371c2
+keep: docs/planning/riftbound-frontend/collection-slice.md  a slice record whose line numbers are for the stack it was read in
+keep: docs/planning/trading/wayfinder/resolutions/decide-trading-plumbing.md  a resolution of 2026-10-17, with line numbers

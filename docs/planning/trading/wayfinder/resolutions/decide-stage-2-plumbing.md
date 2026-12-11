@@ -39,15 +39,15 @@ Stage 1 promised that non-Friend reads would add "a second filter beside `friend
 
 | Module | Prefix | Owns |
 | --- | --- | --- |
-| `api/app/core/social/friend_copies.py` (extended) | none | `TRADE_READ` and `WANTS_FRIENDS` filter through `trade_reach`. `friend_trade_copies(..., among=)` and `friend_wants(..., among=)`. `READ` (Collections) stays Friends-only on `friends_of` |
-| `api/app/core/social/discovery.py` (new) | `/api/social/discovery` | Own settings and the zip-change limit. `reach`, `reach_one`, `nearby`, `trader_user`, `require_not_suspended`. `remove_from_discovery`, `restore_discovery` and `switch_off` for the owner routes. The only module that names `discovery_setting`, `zip_centroid`, `open_discovery`, `trade_reach(` or `nearby_collectors(` outside `friend_copies.py` |
-| `api/app/core/social/conversations.py` (new) | `/api/social/conversations`, `/api/social/traders/{trader_id}/messages` | List, timeline, messages, read, archive and pulse. `open_conversation`, `count_new_conversation`, `partners`, `normalize_text` |
+| `api/app/social/friend_copies.py` (extended) | none | `TRADE_READ` and `WANTS_FRIENDS` filter through `trade_reach`. `friend_trade_copies(..., among=)` and `friend_wants(..., among=)`. `READ` (Collections) stays Friends-only on `friends_of` |
+| `api/app/social/discovery.py` (new) | `/api/social/discovery` | Own settings and the zip-change limit. `reach`, `reach_one`, `nearby`, `trader_user`, `require_not_suspended`. `remove_from_discovery`, `restore_discovery` and `switch_off` for the owner routes. The only module that names `discovery_setting`, `zip_centroid`, `open_discovery`, `trade_reach(` or `nearby_collectors(` outside `friend_copies.py` |
+| `api/app/social/conversations.py` (new) | `/api/social/conversations`, `/api/social/traders/{trader_id}/messages` | List, timeline, messages, read, archive and pulse. `open_conversation`, `count_new_conversation`, `partners`, `normalize_text` |
 | `api/app/social/trade_matches.py` (extended) | `/api/social` | Near you, card search, `GET /traders/{trader_id}`, `/trade-list` and `/matches`. `discover` is generalised over a party set |
-| `api/app/core/social/friends.py` (extended) | `/api/social` | `/traders/{trader_id}/block`, `/unblock` and `/blocked/{block_id}/unblock`. The Block row's `via` and `handle_shown`. `/trades/{id}/add-friend`. `_command` generalised (Report) |
-| `api/app/core/social/trades.py` (extended) | `/api/social/trades` | `TradeParty` fields, `completed_trades(conn, ids)`, inline Trade views |
-| `api/app/core/social/reports.py` (new) | `/api/social/reports`. `admin_router`: `/api/admin/trade-reports`, `/api/admin/collectors` | Report (plus Block), snapshot, owner queue and decisions, suspension, audit. Never writes discovery tables; it calls `discovery` helpers |
+| `api/app/social/friends.py` (extended) | `/api/social` | `/traders/{trader_id}/block`, `/unblock` and `/blocked/{block_id}/unblock`. The Block row's `via` and `handle_shown`. `/trades/{id}/add-friend`. `_command` generalised (Report) |
+| `api/app/social/trades.py` (extended) | `/api/social/trades` | `TradeParty` fields, `completed_trades(conn, ids)`, inline Trade views |
+| `api/app/social/reports.py` (new) | `/api/social/reports`. `admin_router`: `/api/admin/trade-reports`, `/api/admin/collectors` | Report (plus Block), snapshot, owner queue and decisions, suspension, audit. Never writes discovery tables; it calls `discovery` helpers |
 | `api/app/trade_inventory.py` (changed) | `/api/trades` | Send, Counter and accept check `reach_one`. Send takes `recipient_trader_id` and locks both owners |
-| `api/app/core/social/loans.py` (two lines) | `/api/social/loans` | Borrow Request sends and Lend Offer sends call `require_not_suspended` |
+| `api/app/social/loans.py` (two lines) | `/api/social/loans` | Borrow Request sends and Lend Offer sends call `require_not_suspended` |
 
 ## The reach rule (the second filter)
 
@@ -461,7 +461,7 @@ An accept or Confirm swap on one of those Trades holds a counterparty lock, so i
 
 **Removal** is `discovery.remove_from_discovery` plus the event, in one transaction under `lock_owners(account)`.
 
-**Web.** `web/src/games/pokemon/owner/sections.ts` adds `{id: 'trade-reports', queue: true}`, a `TradeReportsQueue.tsx` and a detail page modelled on `MissingQueue.tsx`. The count goes through `useQueueCounts.ts`.
+**Web.** `web/src/owner/sections.ts` adds `{id: 'trade-reports', queue: true}`, a `TradeReportsQueue.tsx` and a detail page modelled on `MissingQueue.tsx`. The count goes through `useQueueCounts.ts`.
 
 ## Add as Friend
 
@@ -512,8 +512,8 @@ There is no API change beyond `visible_beyond_friends`: stranger reads go throug
 
 The wording keys on `visible_beyond_friends`, which is true while discovery is on or while any non-Friend can reach the collector through a conversation. It goes in two places:
 
-- `web/src/games/pokemon/workspace/LocationSettings.tsx`: the For trade and hidden lines.
-- `web/src/games/pokemon/settings/ForTradeLocationsSection.tsx:63-65`.
+- `web/src/workspace/LocationSettings.tsx`: the For trade and hidden lines.
+- `web/src/settings/ForTradeLocationsSection.tsx:63-65`.
 
 The copy is under Approved copy. While the flag is false, Stage 1's copy stays.
 
@@ -595,7 +595,7 @@ Reused codes:
 
 ## Web surfaces
 
-- **Routes** (`web/src/games/pokemon/shell/routes.ts:66-79`):
+- **Routes** (`web/src/shell/routes.ts:66-79`):
   - `/trades`: the conversation list, replacing `TradesList.tsx`.
   - `/trades/with/<trader_id>`: a conversation; an empty composer until the first message.
   - `/trades/trader/<trader_id>`: a stranger's Trade List.
@@ -615,7 +615,7 @@ Reused codes:
 - **Settings:**
   - Open discovery: the switch, the zip, changes left, the removed and suspended states, and the GeoNames credit line. The radius is not here.
   - Blocked: `BlockedCollector` entries, with Unblock by `block_id`.
-- **Shell:** a `usePulse` hook in `web/src/games/pokemon/inbox/`. The Trades badge becomes `tradesWaiting + unread_conversations` (`Shell.tsx:137-138`).
+- **Shell:** a `usePulse` hook in `web/src/inbox/`. The Trades badge becomes `tradesWaiting + unread_conversations` (`Shell.tsx:137-138`).
 - **Owner:** the Trade reports section, showing the snapshot only.
 - **Clients:** new `/api/social` components go into `scripts/generate_social_client.py`, and `trades_generated.ts` is regenerated.
 

@@ -3,3 +3,6 @@
 web/src/scanner -> web/src/games/pokemon/scanner
 web/src/scanner_generated.ts -> web/src/games/pokemon/scanner_generated.ts
 web/src/sorting_generated.ts -> web/src/games/pokemon/sorting_generated.ts
+keep: docs/planning/card-scanner/wayfinder/resolutions/decide-scanner-plumbing.md  a resolution of 2026-10-22, with line numbers
+keep: docs/planning/shared-core/frontend-boundary-assessment.md  an assessment dated 2026-11-04 of dev at 41ffcbab
+keep: docs/planning/tcgcsv-prices/design.md  a design dated 2026-10-27, with line numbers for commit ea2f1b2

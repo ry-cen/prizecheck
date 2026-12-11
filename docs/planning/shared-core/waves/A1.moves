@@ -2,3 +2,7 @@
 app.card_accepts -> app.core.trading.card_accepts
 app.borrowed_copies -> app.core.inventory.borrowed_copies
 app.copy_picks -> app.core.inventory.copy_picks
+keep: docs/planning/shared-core/backend-readiness.md  an audit dated 2026-11-07 of dev at 434f5b7a
+keep: docs/planning/shared-core/riftbound-backend-readiness.md  an audit dated 2026-11-08 of dev at 3e921b0d
+keep: docs/planning/shared-core/split-map.md  a plan from 2026-10-29 at 2f335c7, with dated entries
+keep: docs/planning/trading/wayfinder/resolutions/decide-trading-plumbing.md  a resolution of 2026-10-17, with line numbers

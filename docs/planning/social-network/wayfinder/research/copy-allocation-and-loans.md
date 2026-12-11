@@ -33,7 +33,7 @@ Codebase research done on 2026-10-15 against `feature/social-network` (HEAD `775
   - The live body is `047_put_away_undo_returns_surplus.sql:20+`. It is 039's EXECUTE form plus a `tcg.undo_returns_surplus` early return at :23-25.
   - Every join in it is owner-scoped (`d.owner_id = n.owner_id`).
   - Triggers: `031:69-74`.
-- **Owner row lock and revision.** `location_tree.owner_and_rows` (`api/app/core/inventory/location_tree.py:79-85`) creates the owner if needed and takes `inventory_owner ... FOR UPDATE`. Every Holding, Deck List and settings writer takes it, and so does every consistent reader.
+- **Owner row lock and revision.** `location_tree.owner_and_rows` (`api/app/location_tree.py:79-85`) creates the owner if needed and takes `inventory_owner ... FOR UPDATE`. Every Holding, Deck List and settings writer takes it, and so does every consistent reader.
   - Each inventory write advances `inventory_owner.revision`, for example `moves.py:347`.
   - Clients pin figures to that revision.
 - **No RLS.** No migration has `CREATE POLICY` or `ROW LEVEL SECURITY`. Isolation is `verified_user` (`api/app/main.py:69`) plus `WHERE owner_id=%s` in every query. Reading a Friend's Collection would be the first cross-owner read.

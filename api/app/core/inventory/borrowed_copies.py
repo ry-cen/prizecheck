@@ -7,7 +7,7 @@ contents, capture and Estimated Deck Cost, and reads "from Ash K." on the Deck's
 Surplus, never offered by Use cards I own, Swap hints or Replace's preview, never removed or undone, and never counted in
 the Collection or shown to Friends: those reads keep reading ``holding`` only.
 
-This module is outside ``app.social`` on purpose: the social area's guard (``test_social_contract``) lets only the
+This module is outside ``app.core.social`` on purpose: the social area's guard (``test_social_contract``) lets only the
 Friend choke point read an inventory table there, and these are the borrower's own reads, never a Friend's. Nothing here
 locks: every caller holds the borrower's owner row lock already.
 """

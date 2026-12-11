@@ -29,8 +29,8 @@ That boundary is no longer what stands between this tree and a second backend:
 
 | ID | Requirement | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- |
-| A1 | Core never imports a game, a root module or a mixed module (`0023:9`) | Completed | Checker exit 0. Core's non-core imports are only core-owned modules: `api/app/core/decks/contents.py`, `core/inventory/holdings.py` and others reach `app.db`, `app.identity`, `app.location_tree`, `app.core.social.counts`. | None. |
-| A2 | Core holds no game literals (`0023:9`) | Partial | `api/app/core/prices/cost.py:37`, `:52` default `currency` to `'USD'`. `api/app/core/social/name_rules.py:33-35` reserves `pokemon`, `nintendo`, `tcgplayer`, `thepokemoncompany`. `api/app/core/social/threads.py:373-377` maps `normal`, `holo` and `reverse` to labels. | Three literal sites remain (R5, R6). ADR `0023:23` expects some until their package lands. |
+| A1 | Core never imports a game, a root module or a mixed module (`0023:9`) | Completed | Checker exit 0. Core's non-core imports are only core-owned modules: `api/app/core/decks/contents.py`, `core/inventory/holdings.py` and others reach `app.db`, `app.identity`, `app.location_tree`, `app.social.counts`. | None. |
+| A2 | Core holds no game literals (`0023:9`) | Partial | `api/app/core/prices/cost.py:37`, `:52` default `currency` to `'USD'`. `api/app/social/name_rules.py:33-35` reserves `pokemon`, `nintendo`, `tcgplayer`, `thepokemoncompany`. `api/app/social/threads.py:373-377` maps `normal`, `holo` and `reverse` to labels. | Three literal sites remain (R5, R6). ADR `0023:23` expects some until their package lands. |
 | A3 | A core function needing a game value takes a keyword-only parameter with no default (`0023:10`) | Partial | Done for art (`core/art/store.py:75`, `:230`), quotes (`core/prices/quote_contract.py:565`), the runner (`core/prices/runner.py:134`), Collection (`core/inventory/collection.py:124`, `:210`) and publishing (`core/publications/publish.py:118`). | The `cost.py` model default in A2 is the one exception found. |
 | A4 | A route that needs a Pokémon value moves whole to the game (`0023:11`) | Partial | Done for Decks, Collection, the Borrowed gallery, publishing and imports. `api/app/social/friend_reads.py` and `api/app/social/trade_matches.py` keep routers in `mixed` modules. | Matching track (R7). |
 | A5 | `main.py` mounts the Pokémon app: `ROUTERS` and `LIFESPAN_HOOKS` (`0023:12`) | Partial | `api/app/main.py:13`, `:43-44`, but `api/app/main.py:9`, `:41` also import and mount the Borrowed gallery router outside `ROUTERS`. | A second mount would have to edit around a Pokémon router (R2). |
@@ -81,7 +81,7 @@ Two facts shape any batching. A strongly connected scan of these modules finds t
 
 | Criterion | Status | Evidence and gap |
 | --- | --- | --- |
-| Verify `inventory_core`, Holdings, moves and locations | Partial | Holdings, moves and locations are in `core/inventory/`. `inventory_core.py` is not: its only non-core import is `app.core.social.counts`. Inventory track. |
+| Verify `inventory_core`, Holdings, moves and locations | Partial | Holdings, moves and locations are in `core/inventory/`. `inventory_core.py` is not: its only non-core import is `app.social.counts`. Inventory track. |
 | Keep operations identity SQL a separate decision | Completed | `api/app/operations.py:75-76` unchanged and still allow-listed. |
 | Preserve the six caller scans before social or `trade_list` moves | Remaining | `api/tests/test_social_contract.py:50-67` keys them on `social/…` and `trade_list.py` paths. No planted-violation test exists for them under `tests/tooling`. R4. |
 | Update owners, paths, docs and pins without weakening them | Partial | Met for every landed batch: owners and pins match, and split-map section 10 dates each one. Applies again to each later batch. |
@@ -94,7 +94,7 @@ Two facts shape any batching. A strongly connected scan of these modules finds t
 | --- | --- | --- |
 | Characterize acceptance, equivalence, quantities, ranking, ties and privacy | Partial | Checked-in tests already assert much of this: acceptance rules (`api/tests/test_trade_wants.py:226`), quantity ranking, same-Printing Editions and reprint exclusions (`api/tests/test_want_list_swap.py:194`, `:205`, `:217`), ranking, ties, Will accept and privacy (`api/tests/test_trade_matches.py:121`, `:154`, `:478`, `:505`). Read, not rerun, and not proof that #529's criterion is met. The matching track names any missing seam-specific cases before extraction. |
 | Pokémon supplies policy; core has no Pokémon SQL or defaults | Remaining | `api/app/swap_hints.py:64`, `:76` and `api/app/social/friend_reads.py:98-99` read `catalog_reprint_group_member`. |
-| Audit `card_accepts` | Partial | `api/app/core/trading/card_accepts.py:24-37` reads only contract relations through `identity_id`, so its SQL is game-free. Whether its three rules are reusable policy has not been judged. Matching track. |
+| Audit `card_accepts` | Partial | `api/app/card_accepts.py:24-37` reads only contract relations through `identity_id`, so its SQL is game-free. Whether its three rules are reusable policy has not been judged. Matching track. |
 | Preserve the choke point, bounds, ordering and snapshots | Remaining | Nothing has been extracted, so nothing has been proved preserved. Existing tests to carry forward include `api/tests/test_friend_matches.py:183` and `api/tests/test_trade_matches.py:478`, `:505`. |
 
 ### #531 decide identity, migration tracks and baseline
@@ -111,13 +111,13 @@ Gaps it must close, listed only as gaps: the seven `[sql]` exceptions in `script
 | `app.operations` | `auth_rate_event` | `api/app/operations.py:76` |
 | `app.operations` | `auth_send_event` | `api/app/operations.py:75` |
 | `app.games.pokemon.catalog.rule_rollout` | `owner_binding` | `api/app/games/pokemon/catalog/rule_rollout.py:186`, `:426` |
-| `app.core.social.profile` | `released_handle` | `api/app/core/social/profile.py:255-263` |
+| `app.social.profile` | `released_handle` | `api/app/social/profile.py:255-263` |
 
 Findings from this audit that its baseline will meet, offered as inputs and not as design:
 
 - `deck_list.target_format` is a Pokémon column in a core table: `DEFAULT 'standard'` and `CHECK` on three Pokémon Formats (`migrations/045_deck_list_target_format.sql:14`, `:21`).
 - Decision D4 decides whether catalog migrations belong in a shared baseline, so D4 and #531 cannot close separately.
-- Handles are shared across games, so `RESERVED` in `api/app/core/social/name_rules.py:31` is an identity question too.
+- Handles are shared across games, so `RESERVED` in `api/app/social/name_rules.py:31` is an identity question too.
 
 ### #533 implement approved identity and migration slices
 

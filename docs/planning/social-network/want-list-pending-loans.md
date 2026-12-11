@@ -75,7 +75,7 @@ class PendingLoans(BaseModel):
 
 - `deck` is required and must be one of the caller's own Decks, otherwise 404 `DECK_NOT_FOUND`. There is no All
   Decks form.
-- The read is one batched statement through `app.core.social.counts.pending_for_borrower(conn, borrower_id, deck_id)`.
+- The read is one batched statement through `app.social.counts.pending_for_borrower(conn, borrower_id, deck_id)`.
   It joins `loan` and `loan_line` with the semi-join `edition_id IN (SELECT edition_id FROM deck_list_line WHERE
   owner_id=%s AND deck_id=%s)` and `borrower_id = caller`. It takes no owner lock, runs no per-line query and reads
   no prices.
@@ -131,12 +131,12 @@ out of scope. It matches today's Want List, which doesn't follow changes from ot
 
 ## Affected files (when authorized)
 
-- `api/app/core/social/counts.py`: `pending_for_borrower`.
+- `api/app/social/counts.py`: `pending_for_borrower`.
 - `api/app/loan_inventory.py`: the route and its models.
 - `api/tests/test_pending_loans.py` (new).
 - `api/tests/api_contract/openapi.json` and `routes.json`, and the regenerated loans/social generated client.
 - `scripts/python_architecture_rules.py` only if the boundary check asks for it.
-- Web, after PR 455: `web/src/games/pokemon/loans/usePendingLoans.ts` and its Vitest, the one-line `BorrowDrafts.tsx` hook, the
+- Web, after PR 455: `web/src/loans/usePendingLoans.ts` and its Vitest, the one-line `BorrowDrafts.tsx` hook, the
   consumers in `WantListView` and `DeckWantListPanel`, and a Playwright spec.
 
 ## Acceptance tests
@@ -196,7 +196,7 @@ User approved the endpoint (2026-10-30 23:58). Drafted:
   foreign or missing Deck gives no row and 404), and `loan_inventory.pending_loans` (`GET /api/loans/pending`) with
   `PendingLender` / `PendingLine` / `PendingLoans`. `routes.json`, `generate_social_client.py` and
   `social_generated.ts` updated by hand to match the generator. `openapi.json` must be regenerated in the gate window.
-- Tests: `api/tests/test_pending_loans.py` (15 cases) and `web/src/games/pokemon/decks/pendingLoans.test.ts` (reader rules,
+- Tests: `api/tests/test_pending_loans.py` (15 cases) and `web/src/decks/pendingLoans.test.ts` (reader rules,
   write-off-at-return, failure, disposal).
 - Web: `decks/pendingLoans.ts` (pure reader and note text), `decks/usePendingLoans.ts`, `NeededLines` /
   `NeededLine` / `DeckSection` / `WantListView` (scoped Deck only) and `DeckWantListPanel` `PanelBody`.
@@ -242,7 +242,7 @@ Regressions:
 - Generators: `generate_all_clients.py` output for `social_generated.ts` is byte-identical to the hand edit.
   `openapi.json` was regenerated with the contract test's own serializer (+175 lines, additive only). The regenerated
   `routes.json` equals the hand edit.
-- Guardrail fix: `social-inventory-readers` rejected `app.core.social.counts` reading `location`/`deck_list_line` (ADR 0014
+- Guardrail fix: `social-inventory-readers` rejected `app.social.counts` reading `location`/`deck_list_line` (ADR 0014
   boundary). `PENDING_FOR_DECK` / `pending_for_deck` moved to `app.loan_inventory`; `counts.py` is unchanged.
 - TS fix: a name clash with WantListView's existing `pending` (Friend matches); the hook value is now `friendRequests`.
 - `npm run check` passed. `npm run guardrails` passed (508 tooling tests). Vitest `pendingLoans.test.ts` 11/11.

@@ -45,9 +45,10 @@ It reads and rewrites the files git tracks, so `git add` a new file before a wav
   (`ROOT / "web" / "src" / "scanner"`) or as arguments of join, joinpath, resolve or Path
   (`os.path.join(web, "src", "scanner")`), follows when the move only adds folders to it and its start is sure: `"web"`
   or `"api"` at the start of the path, right after `ROOT`, `REPO`, `repo_root`, `self.root`, `root()` or
-  `Path(__file__).resolve().parents[1]`, or after a name and `".."`; `"src"` right after `web` or `webRoot`, and
-  `"app"` right after `api` or `api_root`, or either right after `root` in a file under its own web/ or api/. Any other
-  that could still be the old path, such as one after a root it does not know, is listed.
+  `Path(__file__).resolve().parents[n]` (taken for the repository root whatever `n` is), or after a name and `".."`;
+  `"src"` right after `web` or `webRoot`, and `"app"` right after `api` or `api_root`, or either right after `root` in a
+  file under its own web/ or api/. Any other that could still be the old path, such as one after a root it does not
+  know, is listed.
 - scripts/python_module_owners.txt. A moved module's line is renamed, or dropped when the module lands under app.core or
   app.games.<game>, where the checker needs no line. A move that contradicts the line fails: `mixed` into either place,
   `core` into a game, or `pokemon` into app.core.
@@ -85,9 +86,10 @@ commands. A mention is
   bracket, comment or `\\` line end around the `/` or comma, or `.joinpath(`, `.glob(` or `.rglob(` between segments.
   Not found, so search for these by hand: a path with an unquoted piece inside it (`"web" / SRC / "scanner"`), put
   together with `+` or another call (`.concat("/scanner")`), or joined from a list or tuple
-  (`["web", "src", "scanner"].join("/")`, `Path(*["web", "src"])`); one whose moved name is itself a `{...}`; and one
-  with a `.` or `..` after its start (`"src" / "./scanner"`), a segment in brackets of its own (`/ ("scanner")`) or in
-  triple quotes, or a backslash in a segment
+  (`["web", "src", "scanner"].join("/")`, `Path(*["web", "src"])`); one whose moved name is itself a `{...}`, or whose
+  start is filled in (`"{}/scanner".format(src)`); one given to `glob` or `rglob` by keyword (`pattern="scanner/*"`);
+  and one with a `.` or `..` after its start (`"src" / "./scanner"`), a segment in brackets of its own
+  (`/ ("scanner")`) or in triple quotes, or a backslash in a segment
 - a `from app import` written as text that it cannot read whole, such as names split across string pieces
 - a folder that some files leave, that its files leave for more than one place, or whose new place holds other files
   or the folder itself, written whole (`'src/public'` in a test's mkdir)
@@ -184,7 +186,7 @@ LOOSE = (segment(r'[^"\'`\\\n{]|\{[^{}\n]*\}|\{(?![^{}\n]*\})', 'rRfFuUbB'),
 # `join(repoRoot, "web")`, and any plain name before `".."`. Off anything else it is only listed.
 REPO_ROOT = re.compile(r'(?:(?:self|this)\.)?(?:(?:repo_?)?root|repo)(?:\(\))?'
                        r'|Path\(__file__\)\.resolve\(\)\.parents\[\d\]', re.I)
-PLAIN_NAME = re.compile(r'[\w$.]*')
+PLAIN_NAME = re.compile(r'[\w$][\w$.]*')
 # The same for `"src"` to be web/'s and `"app"` api/'s: `web / "src"`, `join(webRoot, "src")`. In a file under that
 # folder, `root` is too.
 SIDE_ROOT = {side: re.compile(rf'{side}(?:_?root)?(?:\(\))?', re.I) for side in ('web', 'api')}

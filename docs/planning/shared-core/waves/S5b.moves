@@ -15,3 +15,11 @@ web/src/shell/historyScroll.test.ts -> web/src/games/pokemon/shell/historyScroll
 web/src/shell/AppNavigation.test.ts -> web/src/games/pokemon/shell/AppNavigation.test.ts
 web/src/shell/CatalogNavigation.test.ts -> web/src/games/pokemon/shell/CatalogNavigation.test.ts
 web/src/shell/PublishedDeckPanel.test.ts -> web/src/games/pokemon/shell/PublishedDeckPanel.test.ts
+keep: docs/planning/app-redesign/wayfinder/prototypes/app-shell/README.md  describes the throwaway branch prototype/app-shell
+keep: docs/planning/app-redesign/wayfinder/research/reconcile-workspace-tickets.md  an audit dated 2026-10-12 of dev at 70fb46e
+keep: docs/planning/app-redesign/wayfinder/resolutions/audit-old-collection-page.md  an audit dated 2026-10-12 of feature/app-redesign at 6507500
+keep: docs/planning/card-scanner/wayfinder/resolutions/decide-scanner-plumbing.md  a resolution of 2026-10-22, with line numbers
+keep: docs/planning/tcg-collection-tracker/evidence/code-review.md  a review dated 2026-10-06 of d2c81bf, with line numbers
+keep: docs/planning/tcgcsv-prices/design.md  a design dated 2026-10-27, with line numbers for commit ea2f1b2
+keep: docs/planning/trading/wayfinder/resolutions/decide-stage-2-plumbing.md  a resolution of 2026-10-22, with line numbers
+keep: docs/planning/trading/wayfinder/resolutions/decide-trading-plumbing.md  a resolution of 2026-10-17, with line numbers

@@ -78,7 +78,7 @@ for.
 
 | Write | Where | Notes |
 | --- | --- | --- |
-| Display Name change | `api/app/core/social/profile.py:178-194`, `UPDATE` at `:191` | Under the owner lock, idempotent by key |
+| Display Name change | `api/app/social/profile.py:178-194`, `UPDATE` at `:191` | Under the owner lock, idempotent by key |
 | Handle change | `profile.py:213-272`, `UPDATE`s at `:236` and `:264` | Format, filter, 30-day limit, hourly attempt limit (`handle_lookup_event`, `:250`), then the taken check against `collector_profile` and `released_handle` (`:254-256`) |
 | Released Handle hold and prune | `profile.py:260-263` | 30 days |
 | Generated Handle and placeholder Display Name `Collector` | `create_collector_profile`, `000_baseline.sql:1109-1127`, through the `inventory_owner` trigger | Runs on first touch in both databases |
@@ -93,7 +93,7 @@ shows it.
 
 - **Pokémon API.** `require_owner` reads the singleton `owner_binding` on the game connection and answers 403 otherwise
   (`api/app/identity.py:35-39`). The signed request carries no owner fact. Callers include the operations panel
-  (`api/app/operations.py:61`) and the Card Report admin routes (`api/app/core/social/reports.py:353`, `:372`).
+  (`api/app/operations.py:61`) and the Card Report admin routes (`api/app/social/reports.py:353`, `:372`).
 - **Binding.** `scripts/bind_owner.py:10-15` checks `"user"`, then inserts `inventory_owner` and `owner_binding` in the
   Pokémon database.
 - **Gateway.** The sign-up gate reads `owner_binding` joined to `"user"` (`auth/src/auth.ts:134-148`). This is the

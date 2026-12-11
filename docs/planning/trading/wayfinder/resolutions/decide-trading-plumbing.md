@@ -35,7 +35,7 @@ These came after the nine questions, so they are not numbered with them.
   1. The Deck List changes batch's write part is extracted as a function that takes the connection and runs no lock, replay or revision check. The route keeps its own lock and checks and calls it; Confirm swap calls it under `lock_owners`.
   2. When the destination is a Deck `D`, the received copies are already committed to `D`'s line of the received Edition by `add_in`, so switch candidates for those copies are offered for `D` only, and such a switch only lowers `D`'s original line. Copies sent to a Deck are never offered as switches into another Deck.
   3. Under either counting setting (one pool per received Edition, settled #279), the copies switched across all Decks total at most the copies available for switching, allocated oldest Deck first.
-  4. `accepts` lives outside the social area, in `api/app/core/trading/card_accepts.py` (Trading #275), which `swap_hints` imports and, from Trading #276, the social matches module (`ALLOWED_IMPORTS['social/trade_matches.py']` lists `('..card_accepts','accepts')`) and from #279 Confirm swap's Deck switches. It was never in `social/friend_reads.py`, so no `ALLOWED_IMPORTS` entry was replaced.
+  4. `accepts` lives outside the social area, in `api/app/card_accepts.py` (Trading #275), which `swap_hints` imports and, from Trading #276, the social matches module (`ALLOWED_IMPORTS['social/trade_matches.py']` lists `('..card_accepts','accepts')`) and from #279 Confirm swap's Deck switches. It was never in `social/friend_reads.py`, so no `ALLOWED_IMPORTS` entry was replaced.
   5. The implementation ticket checks whether a Want List revision pin or the Mass Entry 409 hashes the Swap hint. If one does, a pin that changes when the collector widens Will accept is acceptable, because the hint changed. **Checked (Trading #275):** none does. The pins the Want List answers carry and the Mass Entry, export and cost routes compare are `owner_revision`, `settings_revision` and `deck_lists_digest`, read from the inventory, the settings row and the Deck List lines; none reads `trade_accept` or the hints, so widening Will accept moves no pin, and a download at the pins read before the change still succeeds (`test_trade_wants.py`). The Want List page reads the Want List again after a choice so the hints follow it.
   6. The Swap hint with Will accept widened applies even when the line's Printing is in no Reprint Group ("No group, no hint" is relaxed only for Editions the rule accepts).
   7. At most 50 chosen switches per step (`MAX_TRADE_LINES`), else 422 `TOO_MANY_LINES`, which keeps the body under the gateway limit.
@@ -43,19 +43,19 @@ These came after the nine questions, so they are not numbered with them.
 
 ## Module boundary
 
-Trading lives in the `social` area and follows the Loan split exactly. The social area is split today between `api/app/core/social/loans.py:84`, which serves `/api/social/loans` (the shared Loan facts and the steps that change no inventory), and `api/app/core/loans/loan_inventory.py:83` (`APIRouter(prefix='/api/loans')`), which serves the steps that read or write one collector's own inventory. The contract guard `api/tests/test_social_contract.py` enforces the split: `READERS` (line ~38) lets only `social/friend_copies.py` and `social/hidden_locations.py` name `holding|deck_list_line|deck_list|location|borrowed_holding` in SQL; `ALLOWED_IMPORTS` lists every app import each social module may use; `FRIENDS_OF_READERS` lists the only modules that may call `friends_of`; and the OpenAPI walk refuses any `/api/social` response field or component whose name contains `location`, `locations`, `deck`, `decks`, `leaf`, `leaves`, `unsorted`, `binder`, `shelf` or `storage` (`FORBIDDEN`), with `in_deck` the one exception (`ALLOWED`) and free-form objects allowed only when listed in `OPAQUE`.
+Trading lives in the `social` area and follows the Loan split exactly. The social area is split today between `api/app/social/loans.py:84`, which serves `/api/social/loans` (the shared Loan facts and the steps that change no inventory), and `api/app/loan_inventory.py:83` (`APIRouter(prefix='/api/loans')`), which serves the steps that read or write one collector's own inventory. The contract guard `api/tests/test_social_contract.py` enforces the split: `READERS` (line ~38) lets only `social/friend_copies.py` and `social/hidden_locations.py` name `holding|deck_list_line|deck_list|location|borrowed_holding` in SQL; `ALLOWED_IMPORTS` lists every app import each social module may use; `FRIENDS_OF_READERS` lists the only modules that may call `friends_of`; and the OpenAPI walk refuses any `/api/social` response field or component whose name contains `location`, `locations`, `deck`, `decks`, `leaf`, `leaves`, `unsorted`, `binder`, `shelf` or `storage` (`FORBIDDEN`), with `in_deck` the one exception (`ALLOWED`) and free-form objects allowed only when listed in `OPAQUE`.
 
 | Module | Prefix | Owns |
 | --- | --- | --- |
-| `api/app/core/social/trades.py` | `/api/social/trades` | TradeView, `TradeStep`, list and read, decline, withdraw, cancel, `run_trade_step`, `write_trade`, `close_trade`, `end_trades_between`, `TRADES`, `trade_facts`, `trade_views`, `record_trade_update`, `waiting_trade_step`, `trade_waiting_since`, the `allowed` rule, and Open to cash offers (`GET/PUT /api/social/trade-settings`, declared in this module with its own path) |
+| `api/app/social/trades.py` | `/api/social/trades` | TradeView, `TradeStep`, list and read, decline, withdraw, cancel, `run_trade_step`, `write_trade`, `close_trade`, `end_trades_between`, `TRADES`, `trade_facts`, `trade_views`, `record_trade_update`, `waiting_trade_step`, `trade_waiting_since`, the `allowed` rule, and Open to cash offers (`GET/PUT /api/social/trade-settings`, declared in this module with its own path) |
 | `api/app/social/trade_matches.py` | `/api/social` | `GET /trade-matches`, `GET /trade-lists/{handle}`, `GET /trade-card-matches?printing_id=` |
-| `api/app/core/social/friend_copies.py` (extended) | none | adds `TRADE_READ` + `friend_trade_copies`, and `friend_wants`, the only cross-collector Trade reads |
+| `api/app/social/friend_copies.py` (extended) | none | adds `TRADE_READ` + `friend_trade_copies`, and `friend_wants`, the only cross-collector Trade reads |
 | `api/app/trade_inventory.py` | `/api/trades` | send, counter, accept, confirm swap, use suggested picks, own side view (`GET /api/trades/{id}/side`, which also returns the reader's Deck switch candidates as `deck_switches`) |
-| `api/app/core/trading/trade_list.py` | `/api/trades` | own Trade List (`GET /api/trades/list`, with the collector's own Location names) and `own_trade_copies(conn, user_id, edition_ids=None) -> dict[edition, listable]`, which `trade_inventory` (send, Counter and Accept caps) and `social/trade_matches` import |
-| `api/app/core/trading/trade_picks.py` | none | `trade_pick_shortfalls`, `stale_pick_trades`, `suggest_trade_picks` (own Holdings only) |
+| `api/app/trade_list.py` | `/api/trades` | own Trade List (`GET /api/trades/list`, with the collector's own Location names) and `own_trade_copies(conn, user_id, edition_ids=None) -> dict[edition, listable]`, which `trade_inventory` (send, Counter and Accept caps) and `social/trade_matches` import |
+| `api/app/trade_picks.py` | none | `trade_pick_shortfalls`, `stale_pick_trades`, `suggest_trade_picks` (own Holdings only) |
 | `api/app/trade_wants.py` | `/api/trade-wants` | own Trade Wants and Will accept: `GET /api/trade-wants`, `PUT /api/trade-wants/{edition_id}`, `PUT /api/trade-wants/will-accept/{edition_id}`, plus `own_wants(conn, user_id)` and `own_rules(conn, user_id)` (the collector's widened Will accept choices, Trading #276) for `trade_matches` |
 | `api/app/trade_value.py` | `/api/trades` | `POST /api/trades/value` (budgeted) |
-| `api/app/core/inventory/location_tree.py` (extended) | `/api/location-tree` | `PUT /{location_id}/for-trade`, and `for_trade` / `for_trade_by` on tree nodes |
+| `api/app/location_tree.py` (extended) | `/api/location-tree` | `PUT /{location_id}/for-trade`, and `for_trade` / `for_trade_by` on tree nodes |
 
 **Reasons.**
 
@@ -69,9 +69,9 @@ Stage 2 reuses the same modules. Non-Friend reads add a second filter beside `fr
 Web:
 
 - `/api/social/*` trade types go into the explicit component list of `scripts/generate_social_client.py` (line 28).
-- A new `scripts/generate_trades_client.py` producing `web/src/games/pokemon/trades_generated.ts` covers `/api/trades*` and `/api/trade-wants*`, and is added to `check:client` in `package.json`.
-- Page placement (a Trades tab or not) is the prototype ticket's choice. The API supports a `/trades/<id>` page with `param: true`, as Loans do in `web/src/games/pokemon/shell/routes.ts` (`PageId`, `PAGES`).
-- `web/src/games/pokemon/discover/` is Published Deck discovery, not trading.
+- A new `scripts/generate_trades_client.py` producing `web/src/trades_generated.ts` covers `/api/trades*` and `/api/trade-wants*`, and is added to `check:client` in `package.json`.
+- Page placement (a Trades tab or not) is the prototype ticket's choice. The API supports a `/trades/<id>` page with `param: true`, as Loans do in `web/src/shell/routes.ts` (`PageId`, `PAGES`).
+- `web/src/discover/` is Published Deck discovery, not trading.
 
 ## Data model
 
@@ -508,7 +508,7 @@ All cross-collector Trade reads are in `social/friend_copies.py`, the module the
     - the pure `allocate_rows(rows, editions, counting) -> Allocation`.
 
     `allocate(conn, user_id, editions, counting)` becomes `allocate_rows(read_allocation_rows(...), ...)` with unchanged figures, and the existing Want List, Deck cost and import tests are the proof. No multi-owner reader is added to `copy_allocation`, `counts` or `borrowed_copies`. `friend_wants` builds one `AllocationRows` per prefiltered Friend from its own batched statements in `friend_copies.py` (`WANTS_READ`, `owner_id = ANY(%s)` over `holding`, `deck_list_line`, Deck `created_at` from `location`, `inventory_owner.want_list_counting`, the Friends' own `borrowed_holding` in their Decks, lent picks, and which Decks sit in Hidden Locations from `hidden_locations(friends)`) plus `counts.reserved_by_owner` and `reserving_picks`. It then calls the pure `copy_allocation.allocate_rows` over every Deck, hidden ones included, drops the hidden Decks' lines from the result and only then combines, all inside one `REPEATABLE READ READ ONLY` transaction: one snapshot, no locks, so a Friend read never waits on a Friend's writes. ADR 0014 forbids allocation once per Friend; this reads once for all of them. `WANTS_READ` may read `borrowed_holding`, because Borrowed Copies fill the Friend's own Deck lines, but it returns only needs. `test_the_choke_points_statement_never_reads_borrowed_holdings` keeps checking `READ` and adds `TRADE_READ`, not `WANTS_READ`.
-- **Expansion for Will accept** (new and separate from `reach` in `social/friend_reads.py:146`, whose `'exact'` already means "any finish" and which also has `'reprint_group'`): `accepts(conn, wanted: dict[edition, rule]) -> dict[wanted_edition, set[edition]]`, in `api/app/core/trading/card_accepts.py`, outside the social area (Later decisions point 4):
+- **Expansion for Will accept** (new and separate from `reach` in `social/friend_reads.py:146`, whose `'exact'` already means "any finish" and which also has `'reprint_group'`): `accepts(conn, wanted: dict[edition, rule]) -> dict[wanted_edition, set[edition]]`, in `api/app/card_accepts.py`, outside the social area (Later decisions point 4):
   - `edition` gives `{w}`;
   - `printing` gives every Edition of `w`'s Card Printing;
   - `identity` gives every Edition of every Card Printing with `w`'s `identity_id` (`catalog_printing.identity_id`, `friend_reads.py:96-104`) (question 9).
@@ -517,7 +517,7 @@ All cross-collector Trade reads are in `social/friend_copies.py`, the module the
 - **The Swap hint also uses `accepts`** (Later decisions). `swap_hints.hints` offers, for a line that still needs copies, the Editions of the line's Reprint Group that the counting setting makes available (today's rule) and also the Editions `accepts({line edition: rule})` returns for the line's `trade_accept` rule, with the same availability and the same one-pass, never-offered-twice pass over every Deck oldest first, and still one Edition per hint (the most copies available, then card order). Sending the hint is the same Deck List changes batch. With the rule `edition` (no row) `accepts` adds nothing, so hints, counts and the existing Swap hint tests are unchanged. `swap_hints` reads `trade_accept` for the owner (an own read, not a social module) and needs `accepts` (Later decisions point 4). The hint is how a spare copy of an accepted Edition comes to count against a Deck line; until it is taken the spare copy reduces no need, in the Want List or in discovery.
 - **`GET /api/social/trade-matches`** (`trade_matches.py`) runs in this order:
   1. Viewer's wants: `want_list.capture_want_list(user_id)` under the viewer's own lock (as `friend_reads.wanted_editions`), plus `trade_wants.own_wants`. Each want is `(edition, want_list_need, trade_wants_quantity, rule)`: the Want List part over every Deck, hidden ones included (question 2), combined by the viewer's counting setting, and the Trade Wants quantity. The Will accept rule widens the Want List part only. The viewer's own spare copies of Editions their rule accepts do not reduce this need (Later decisions, F3).
-  2. Viewer's Trade List: `trade_list.own_trade_copies(conn, user_id)`, an own read in the inventory module `api/app/core/trading/trade_list.py` that also backs `GET /api/trades/list`.
+  2. Viewer's Trade List: `trade_list.own_trade_copies(conn, user_id)`, an own read in the inventory module `api/app/trade_list.py` that also backs `GET /api/trades/list`.
   3. On a separate connection in one `REPEATABLE READ READ ONLY` transaction, call `friend_trade_copies(viewer, None, union of accepts(viewer wants))` and `friend_wants(viewer, None, candidate Editions of the viewer's Trade List)`.
   4. Pair the results in memory.
 
@@ -571,7 +571,7 @@ All cross-collector Trade reads are in `social/friend_copies.py`, the module the
 
 ## Inbox
 
-Today `migrations/130_inbox.sql` creates `inbox_update(id, recipient_id [no FK on purpose], kind CHECK(...), loan_id NOT NULL FK, other_name, created_at, read_at, dismissed_at)`; `social/inbox.py:65` defines `InboxWaiting(LoanView)`; `:138` reads event updates with `JOIN loan o ON o.id = u.loan_id`; `/read` and `/clear` take bare update UUIDs (`_split`, `:153`); and the web bell badge is `view.waiting.length` (`web/src/games/pokemon/inbox/Inbox.tsx:156`).
+Today `migrations/130_inbox.sql` creates `inbox_update(id, recipient_id [no FK on purpose], kind CHECK(...), loan_id NOT NULL FK, other_name, created_at, read_at, dismissed_at)`; `social/inbox.py:65` defines `InboxWaiting(LoanView)`; `:138` reads event updates with `JOIN loan o ON o.id = u.loan_id`; `/read` and `/clear` take bare update UUIDs (`_split`, `:153`); and the web bell badge is `view.waiting.length` (`web/src/inbox/Inbox.tsx:156`).
 
 - **Migration 144:**
   - `ALTER TABLE inbox_update ALTER COLUMN loan_id DROP NOT NULL`;
@@ -604,7 +604,7 @@ Today `migrations/130_inbox.sql` creates `inbox_update(id, recipient_id [no FK o
 
 - **`PROMISED_TO_TRADE`** (409, detail `{edition_id, promised}`). `moves.check_promises` (`moves.py:108`) keeps one combined check: `promised` is Loans plus Trades from `reserved_counts`. It answers `PROMISED_TO_TRADE` when `counts.trade_reserved_counts(conn, owner, [edition])` (new, reading `trade_reserved_copies`) is above 0 for the refused Edition, and `PROMISED_TO_LOAN` otherwise, so every existing test and screen stays the same.
   - Callers that inherit it: Inventory Removal, Undo of an add, and Edition reassignment.
-  - The web must map it at the four sites where `PROMISED_TO_LOAN` is mapped today (`web/src/catalog/catalogText.ts:151`, `web/src/games/pokemon/workspace/inventoryActionsModel.ts:203`, `web/src/games/pokemon/workspace/useInventoryActions.ts:440` and `web/src/games/pokemon/EditionCorrections.tsx:45`), with plain sentences, worded in the prototype ticket.
+  - The web must map it at the four sites where `PROMISED_TO_LOAN` is mapped today (`web/src/catalog/catalogText.ts:151`, `web/src/workspace/inventoryActionsModel.ts:203`, `web/src/workspace/useInventoryActions.ts:440` and `web/src/EditionCorrections.tsx:45`), with plain sentences, worded in the prototype ticket.
 - **New codes:**
 
   | Code | Status | When |

@@ -5,3 +5,8 @@ app.inventory_core -> app.core.inventory.inventory_core
 app.settings -> app.core.inventory.settings
 keep: docs/planning/shared-core/split-map.md  records that app.inventory_core stayed in place in earlier packages
 keep: docs/planning/shared-core/backend-readiness.md  a dated audit; its example of a core module still at the root is app.location_tree
+keep: docs/planning/riftbound-frontend/collection-slice.md  a slice record whose line numbers are for the stack it was read in
+keep: docs/planning/riftbound-frontend/decks-slice.md  a slice record whose line numbers are for the stack at 4360fbfc
+keep: docs/planning/shared-core/riftbound-backend-readiness.md  an audit dated 2026-11-08 of dev at 3e921b0d
+keep: docs/planning/social-network/wayfinder/research/copy-allocation-and-loans.md  research dated 2026-10-15; its paths and lines are for commit 7752082
+keep: docs/planning/trading/wayfinder/resolutions/decide-trading-plumbing.md  a resolution of 2026-10-17, with line numbers

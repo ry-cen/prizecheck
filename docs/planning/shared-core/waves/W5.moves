@@ -3,3 +3,4 @@
 web/src/trades -> web/src/games/pokemon/trades
 web/src/trades_generated.ts -> web/src/games/pokemon/trades_generated.ts
 web/src/trade_send_generated.ts -> web/src/games/pokemon/trade_send_generated.ts
+keep: docs/planning/trading/wayfinder/resolutions/decide-trading-plumbing.md  a resolution of 2026-10-17, with line numbers

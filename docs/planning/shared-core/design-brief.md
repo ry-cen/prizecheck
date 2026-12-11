@@ -114,7 +114,7 @@ clients stay exactly as they are.
   `onboard_collector_profile` (`migrations/100_collector_profile.sql:89-96`) to make the profile. They also run
   `UPDATE collector_profile SET handle/display_name/suspended_at` on the game connection (for example
   `api/tests/test_conversations.py:229`).
-- The Handle rules live in `api/app/core/social/profile.py:213-272` (`set_handle`). The order of checks matters:
+- The Handle rules live in `api/app/social/profile.py:213-272` (`set_handle`). The order of checks matters:
   1. the format;
   2. the same key in another case;
   3. the 30-day limit;
@@ -652,7 +652,7 @@ The identity packages below (WP-A, WP-C, WP-D, WP-E) and WP-H are kept as refere
 ### WP-D: the API IdentityStore
 - **Owned files:**
   - new: `api/app/identity_store.py`, `api/tests/test_identity_split.py`;
-  - `api/app/identity.py` (`require_owner` body only), `api/app/core/social/profile.py`, `api/app/operations.py`,
+  - `api/app/identity.py` (`require_owner` body only), `api/app/social/profile.py`, `api/app/operations.py`,
     `api/app/host_readiness.py`, `api/app/rule_rollout.py`, the lazy-creation sites listed in D6, `scripts/bind_owner.py`,
     `scripts/operations_mail.py`;
   - `scripts/python_boundary_allowlist.txt` (removing the SQL lines only).
@@ -922,7 +922,7 @@ The identity packages below (WP-A, WP-C, WP-D, WP-E) and WP-H are kept as refere
     `test_social_contract.py` and `test_price_import.py`.
 - **Rule conventions:**
   - Scan `api/app/**/*.py` recursively, and `scripts/**/*.py` where the old test did.
-  - Name modules by dotted name (`app.core.social.friends`). The one exception is `import-aliases-tsv-readers`, whose old
+  - Name modules by dotted name (`app.social.friends`). The one exception is `import-aliases-tsv-readers`, whose old
     test listed repository paths.
   - Resolve imports with the WP-B resolver: relative and absolute imports, `import app.x` as name `*`, and
     function-level imports.
@@ -952,7 +952,7 @@ The identity packages below (WP-A, WP-C, WP-D, WP-E) and WP-H are kept as refere
   6. `tcgcsv-host`: the modules whose text contains `tcgcsv.com` (case-insensitive) are a subset of
      `{app.price_import}`.
   7. `social-inventory-readers`: the social-area modules for which `inventory_reads` is true equal
-     `{app.core.social.friend_copies, app.core.social.hidden_locations}`.
+     `{app.social.friend_copies, app.social.hidden_locations}`.
   8. `social-allowed-imports`:
      - the set of social-area modules equals the map's keys;
      - each module's imports are a subset of its entry.
@@ -964,10 +964,10 @@ The identity packages below (WP-A, WP-C, WP-D, WP-E) and WP-H are kept as refere
      - `'..'` becomes `app`.
 
      The names are unchanged.
-  9. `friends-of-readers`: the modules whose whole text matches `\bfriends_of\b` equal `{app.core.social.friends,
-     app.core.social.friend_copies, app.social.friend_reads}`.
+  9. `friends-of-readers`: the modules whose whole text matches `\bfriends_of\b` equal `{app.social.friends,
+     app.social.friend_copies, app.social.friend_reads}`.
   10. `several-owners-readers`: the modules for which `several_owners_reads` is true are a subset of
-      `{app.core.social.friend_copies}`.
+      `{app.social.friend_copies}`.
   11. `trade-steps-no-friend-ids`: `app.trade_inventory` imports no name `friend_ids`.
   12. `social-area-complete` (new): every package directory named `social` under `api/app` is in `SOCIAL_PACKAGES`.
 - **Steps:**

@@ -9,3 +9,4 @@ web/src/catalog/useAddToast.ts -> web/src/games/pokemon/catalog/useAddToast.ts
 web/src/catalog/recoveryNotice.ts -> web/src/games/pokemon/catalog/recoveryNotice.ts
 web/src/ui/PriceCredit.tsx -> web/src/games/pokemon/settings/PriceCredit.tsx
 web/src/ui/editionPrice.test.ts -> web/src/games/pokemon/EditionPrice.test.ts
+keep: docs/planning/tcgcsv-prices/design.md  a design dated 2026-10-27, with line numbers for commit ea2f1b2

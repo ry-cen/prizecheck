@@ -65,7 +65,7 @@ This section covers #531's first acceptance criterion.
 | Gateway tables        | `auth_send_event`, `auth_rate_event`, and three names in `operations_counter`                                               | `001:21-28`, `040:5-16`, `019:20`                                                        |
 | Owner                 | Singleton `owner_binding`, foreign key to `inventory_owner`, not to `"user"`                                                | `001:16-20`                                                                              |
 | Handle, Display Name  | `collector_profile` columns beside game-only `open_to_cash_offers`, `trader_id`, `suspended_at`                             | `100:8-14`, `143:27`, `145:14,17`                                                        |
-| Released Handles      | `released_handle`, held 30 days                                                                                             | `100:18-21`, `api/app/core/social/profile.py:255-263`                                         |
+| Released Handles      | `released_handle`, held 30 days                                                                                             | `100:18-21`, `api/app/social/profile.py:255-263`                                         |
 | Handle writes         | Only `set_handle`, in one game transaction under the owner lock                                                             | `profile.py:214-272`, writes at `:236` and `:264`                                        |
 | Display Name writes   | Only `set_display_name`; triggers copy it into Invite records and later tables                                              | `profile.py:191`, `100:121-122`                                                          |
 | Cross-table sign-up   | `"user"` insert fires a trigger that inserts `inventory_owner` and Unsorted, which fires a trigger that makes the profile   | `020:1-12`, `100:87-96`                                                                  |
@@ -92,7 +92,7 @@ names means editing those pins, which needs owner approval.
 | 4 | `app.operations: auth_rate_event`                     | `api/app/operations.py:76`   | Sign-ups in 24 hours, a subselect in a statement that also reads game tables                                                    | IM-2. Split the statement                                                                                                                 |
 | 5 | `app.operations: auth_send_event`                     | `api/app/operations.py:75`   | Sign-in requests in 24 hours, same statement                                                                                    | IM-2                                                                                                                                      |
 | 6 | `app.games.pokemon.catalog.rule_rollout: owner_binding` | `rule_rollout.py:186,426`    | A startup job and a restore need the owner's id as `reviewer_id`. Neither runs inside a request                                 | IM-7. A signed claim cannot serve this line, because there is no request to carry it                                                      |
-| 7 | `app.core.social.profile: released_handle`                 | `profile.py:255,260,263`     | The 30-day hold check, the release and the prune                                                                                | IM-3                                                                                                                                      |
+| 7 | `app.social.profile: released_handle`                 | `profile.py:255,260,263`     | The 30-day hold check, the release and the prune                                                                                | IM-3                                                                                                                                      |
 
 Exception 2 is a text hit, not SQL. Exception 6 is the one to weigh hardest, because it decides whether IM-7 can be a
 claim alone.
@@ -149,7 +149,7 @@ or timing out while the gateway is otherwise serving.
 | Option | When the read fails | For | Against |
 | --- | --- | --- | --- |
 | 1. Fail the read with 503 | The whole panel read fails | No contract change; no false number; the web page already shows a failure state (`OwnerControlsPage.tsx:92-99`) | One failed read hides every other panel figure until a retry works |
-| 2. Change the contract | Counts become nullable, with the rest of the panel intact | Honest partial panel | Needs owner approval, a new snapshot, the generated client and `web/src/games/pokemon/owner/health.ts:63,84-86`; `signup_warning` needs a defined value |
+| 2. Change the contract | Counts become nullable, with the rest of the panel intact | Honest partial panel | Needs owner approval, a new snapshot, the generated client and `web/src/owner/health.ts:63,84-86`; `signup_warning` needs a defined value |
 | 3. Last-known values cached in the game database | Old numbers, same shape | Partial panel with no contract change | The response cannot say they are stale, and a new database has no honest value to return |
 | 4. Return 0 | Zero | None | Rejected: it reports an unknown as a measured zero and clears the sign-up warning |
 
