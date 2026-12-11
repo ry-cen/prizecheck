@@ -42,22 +42,22 @@ from app.games.pokemon.scanner.scanner import router as scanner_router
 from app.games.pokemon.scanner.scanner_save import router as scanner_save_router
 from app.games.pokemon.sorting.standing import router as sorting_standing_router
 from app.settings import router as settings_router
-from app.social.threads import router as threads_router, trade_router as trade_threads_router, loan_router as loan_threads_router
-from app.social.threads import TradeDetail, LoanDetail
-from app.social.trades import TradeView
-from app.social.loans import LoanView
+from app.core.social.threads import router as threads_router, trade_router as trade_threads_router, loan_router as loan_threads_router
+from app.core.social.threads import TradeDetail, LoanDetail
+from app.core.social.trades import TradeView
+from app.core.social.loans import LoanView
 
 TradeDetail.model_rebuild(_types_namespace={"TradeView": TradeView})
 LoanDetail.model_rebuild(_types_namespace={"LoanView": LoanView})
-from app.social.discovery import router as open_discovery_router
+from app.core.social.discovery import router as open_discovery_router
 from app.social.friend_reads import router as friend_reads_router
-from app.social.friends import router as friends_router
-from app.social.inbox import router as inbox_router
-from app.social.loans import router as loans_router
-from app.social.profile import router as profile_router, public_router as public_invite_router
-from app.social.reports import router as reports_router, admin_router as trade_reports_admin_router
+from app.core.social.friends import router as friends_router
+from app.core.social.inbox import router as inbox_router
+from app.core.social.loans import router as loans_router
+from app.core.social.profile import router as profile_router, public_router as public_invite_router
+from app.core.social.reports import router as reports_router, admin_router as trade_reports_admin_router
 from app.social.trade_matches import router as trade_matches_router
-from app.social.trades import router as trades_router, settings_router as trade_settings_router
+from app.core.social.trades import router as trades_router, settings_router as trade_settings_router
 from app.games.pokemon.trading.trade_inventory import router as trade_inventory_router
 from app.trade_list import router as trade_list_router
 from app.games.pokemon.trading.trade_value import router as trade_value_router

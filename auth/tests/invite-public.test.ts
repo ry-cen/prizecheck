@@ -55,7 +55,7 @@ describe("public invite page", () => {
           }
         );
         expect(init.status).toBe(0);
-        // The record the profile drain writes (api/app/social/profile.py), written here without PostgreSQL.
+        // The record the profile drain writes (api/app/core/social/profile.py), written here without PostgreSQL.
         execFileSync(
           ".venv/bin/python",
           [

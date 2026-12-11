@@ -1,8 +1,8 @@
-"""The Handle and Display Name rules (social network #246, ``app.social.name_rules``). Pure: no database."""
+"""The Handle and Display Name rules (social network #246, ``app.core.social.name_rules``). Pure: no database."""
 import pytest
 
-from app.social import name_rules
-from app.social.name_rules import NameRefused, clean_display_name, clean_handle, offensive
+from app.core.social import name_rules
+from app.core.social.name_rules import NameRefused, clean_display_name, clean_handle, offensive
 
 
 def refusal(rule, value):

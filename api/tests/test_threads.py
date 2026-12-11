@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.main import app, connect
-from app.social.threads import (EventView, ThreadParty, decode_cursor, encode_cursor, event_data,
+from app.core.social.threads import (EventView, ThreadParty, decode_cursor, encode_cursor, event_data,
                                 normalize_text, touch_threads, write_event)
 from test_api_contract import route_table
 from test_deck_cost import store  # noqa: F401
@@ -142,8 +142,8 @@ def test_thread_schema_id_kind_and_event_privacy():
 
 
 def test_new_contact_limit_exempts_shared_threads_and_friends(store):
-    from app.social.discovery import count_new_contact, new_contact_lock
-    from app.social.owners import lock_owners
+    from app.core.social.discovery import count_new_contact, new_contact_lock
+    from app.core.social.owners import lock_owners
     from test_friend_copies import befriend
     a, _ = collector()
     b, _ = collector()
@@ -178,7 +178,7 @@ def test_message_rate_limit_rolls_back_and_replay_does_not_count(store):
 
 
 def test_timeline_pages_have_no_duplicates_and_message_times_match_touch(store):
-    from app.social.threads import ThreadTouch
+    from app.core.social.threads import ThreadTouch
     a, _ = collector()
     b, _ = collector()
     tid, rid = thread(a, b, closed=True)
@@ -203,8 +203,8 @@ def test_timeline_pages_have_no_duplicates_and_message_times_match_touch(store):
 
 
 def test_legacy_contact_exempts_first_new_trade_and_unseen_contact_is_counted(store):
-    from app.social.discovery import count_new_contact, new_contact_lock
-    from app.social.owners import lock_owners
+    from app.core.social.discovery import count_new_contact, new_contact_lock
+    from app.core.social.owners import lock_owners
     a, _ = collector()
     b, _ = collector()
     c, _ = collector()
@@ -406,7 +406,7 @@ def test_each_timeline_page_resolves_all_public_event_editions_without_mutating_
 
 @pytest.mark.parametrize('low', [True, False])
 def test_private_closure_projection_fences_every_public_event_field(low):
-    from app.social.threads import timeline_item
+    from app.core.social.threads import timeline_item
     row = dict(id=uuid4(), created_at=datetime.now(timezone.utc), item_kind='event',
                actor='high' if low else 'low', round_id=uuid4(), return_id=None, data={})
     blocked = timeline_item(dict(row, kind='closed_blocked'), low).model_dump(mode='json')
@@ -422,7 +422,7 @@ def test_private_closure_projection_fences_every_public_event_field(low):
 
 
 def test_event_variant_identity_is_typed_and_never_projects_arbitrary_descriptor_data():
-    from app.social.threads import EventEdition, public_variant_label
+    from app.core.social.threads import EventEdition, public_variant_label
     assert set(EventEdition.model_fields) == {'edition_id', 'name', 'set_code', 'collector_number', 'variant_label'}
     assert EventEdition.model_fields['variant_label'].annotation is str
     cases = [({}, 'Unspecified Variant'), ({'finish': 'reverse'}, 'Reverse Holo'),

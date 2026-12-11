@@ -9,8 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 from app.main import connect  # noqa: F401
-from app.social import friends as friends_module
-from app.social import trades
+from app.core.social import friends as friends_module
+from app.core.social import trades
 from stranger_fixtures import propose_to, strangers, trader_of
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_conversations import detail, swapped

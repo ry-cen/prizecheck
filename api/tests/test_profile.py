@@ -22,7 +22,7 @@ from psycopg.rows import dict_row
 from app.main import app, connect  # noqa: F401
 from app.core.publications.public_projection import ProjectionUnavailable
 from app.core.publications.public_records import FilePublicRecords, invite_key
-from app.social import profile as profile_module
+from app.core.social import profile as profile_module
 from test_catalog_references import migrate
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import store  # noqa: F401  (autouse fixtures)

@@ -252,15 +252,15 @@ class StringCallersTest(unittest.TestCase):
     # Expectations independent of the rule data: four exact sets and two subsets with one mandatory caller each.
     CASES = {
         'reserving-picks-callers': ('SELECT 1 FROM reserving_picks (ARRAY[%s]::text[], %s::uuid[])',
-                                    {'app.social.counts', 'app.social.friend_copies'}, {'app.social.counts'}),
-        'discovery-callers': ('SELECT 1 FROM discovery_setting', {'app.social.discovery'}, {'app.social.discovery'}),
+                                    {'app.core.social.counts', 'app.core.social.friend_copies'}, {'app.core.social.counts'}),
+        'discovery-callers': ('SELECT 1 FROM discovery_setting', {'app.core.social.discovery'}, {'app.core.social.discovery'}),
         'reach-callers': ('SELECT 1 FROM trade_reach(%s)',
-                          {'app.social.discovery', 'app.social.friend_copies'},
-                          {'app.social.discovery', 'app.social.friend_copies'}),
+                          {'app.core.social.discovery', 'app.core.social.friend_copies'},
+                          {'app.core.social.discovery', 'app.core.social.friend_copies'}),
         'message-callers': ('SELECT 1 FROM message',
-                            {'app.social.conversations', 'app.social.reports'}, {'app.social.conversations'}),
+                            {'app.core.social.conversations', 'app.core.social.reports'}, {'app.core.social.conversations'}),
         'listable-callers': ('SELECT 1 FROM trade_listable(%s)',
-                             {'app.trade_list', 'app.social.friend_copies'}, {'app.trade_list', 'app.social.friend_copies'}),
+                             {'app.trade_list', 'app.core.social.friend_copies'}, {'app.trade_list', 'app.core.social.friend_copies'}),
         'for-trade-callers': ('SELECT 1 FROM for_trade_locations(ARRAY[%s]::text[])',
                               {'app.trade_list'}, {'app.trade_list'}),
     }
@@ -380,55 +380,55 @@ class StringCallersTest(unittest.TestCase):
                     'FROM reserving_picks(array[%s]::text[], NULL)', 'FROM reserving_picks(ARRAY[ %s]::text[], NULL)'):
             # A second matching string cannot hide behind the first, valid one in counts.
             files = {**self.files(rule)}
-            files['api/app/social/counts.py'] += f'OTHER = {sql!r}\n'
+            files['api/app/core/social/counts.py'] += f'OTHER = {sql!r}\n'
             with self.subTest(sql=sql):
                 self.assertEqual(run(rule, files, **REAL.RULES[rule]),
-                                 [f'{rule}: app.social.counts must match '
+                                 [f'{rule}: app.core.social.counts must match '
                                   r'\breserving_picks\s*\(\s*ARRAY\[%s\] in every matching string constant'])
             # The optional choke point has no single-owner restriction.
-            files = {**self.files(rule), 'api/app/social/friend_copies.py': f'SQL = {sql!r}\n'}
+            files = {**self.files(rule), 'api/app/core/social/friend_copies.py': f'SQL = {sql!r}\n'}
             self.assertEqual(run(rule, files, **REAL.RULES[rule]), [])
 
     def test_counts_keeps_the_old_per_string_search_semantics(self):
         rule = 'reserving-picks-callers'
         sql = 'FROM reserving_picks ( ARRAY[%s]::text[], NULL) JOIN reserving_picks(%s) ON true'
-        files = {**self.files(rule), 'api/app/social/counts.py': f'SQL = {sql!r}\n'}
+        files = {**self.files(rule), 'api/app/core/social/counts.py': f'SQL = {sql!r}\n'}
         self.assertEqual(run(rule, files, **REAL.RULES[rule]), [])
 
     def test_a_stale_caller_pattern_fails_after_the_caller_sets_move_even_with_an_old_shim(self):
         rule = 'reserving-picks-callers'
-        data = {**REAL.RULES[rule], 'callers': {'app.core.social.counts', 'app.social.friend_copies'},
-                'required': {'app.core.social.counts'}}
-        # The caller sets moved, but caller_patterns still names app.social.counts. Neither removing the old module
+        data = {**REAL.RULES[rule], 'callers': {'app.core.moved.counts', 'app.core.social.friend_copies'},
+                'required': {'app.core.moved.counts'}}
+        # The caller sets moved, but caller_patterns still names app.core.social.counts. Neither removing the old module
         # nor leaving an import-only shim may silently discard its single-owner constraint.
-        for old_source in (None, 'from app.core.social.counts import SQL\n'):
-            files = {**self.files(rule), 'api/app/social/counts.py': old_source,
-                     'api/app/core/social/counts.py': 'SQL = "FROM reserving_picks(%s)"\n'}
+        for old_source in (None, 'from app.core.moved.counts import SQL\n'):
+            files = {**self.files(rule), 'api/app/core/social/counts.py': old_source,
+                     'api/app/core/moved/counts.py': 'SQL = "FROM reserving_picks(%s)"\n'}
             with self.subTest(old_source=old_source):
                 self.assertEqual(run(rule, files, **data),
-                                 [f'{rule}: caller pattern for app.social.counts must name an allowed matching caller'])
+                                 [f'{rule}: caller pattern for app.core.social.counts must name an allowed matching caller'])
         # A matching key must also be allowed; a matching old caller cannot keep a stale pattern pin valid.
-        files['api/app/social/counts.py'] = self.files(rule)['api/app/social/counts.py']
+        files['api/app/core/social/counts.py'] = self.files(rule)['api/app/core/social/counts.py']
         self.assertEqual(run(rule, files, **data),
-                         [f'{rule}: unexpected app.social.counts',
-                          f'{rule}: caller pattern for app.social.counts must name an allowed matching caller'])
+                         [f'{rule}: unexpected app.core.social.counts',
+                          f'{rule}: caller pattern for app.core.social.counts must name an allowed matching caller'])
 
     def test_a_relocated_caller_still_enforces_its_updated_pattern(self):
         rule = 'reserving-picks-callers'
-        pattern = REAL.RULES[rule]['caller_patterns']['app.social.counts']
-        data = {**REAL.RULES[rule], 'callers': {'app.core.social.counts', 'app.social.friend_copies'},
-                'required': {'app.core.social.counts'}, 'caller_patterns': {'app.core.social.counts': pattern}}
-        files = {**self.files(rule), 'api/app/social/counts.py': 'from app.core.social.counts import SQL\n',
-                 'api/app/core/social/counts.py': self.files(rule)['api/app/social/counts.py']
+        pattern = REAL.RULES[rule]['caller_patterns']['app.core.social.counts']
+        data = {**REAL.RULES[rule], 'callers': {'app.core.moved.counts', 'app.core.social.friend_copies'},
+                'required': {'app.core.moved.counts'}, 'caller_patterns': {'app.core.moved.counts': pattern}}
+        files = {**self.files(rule), 'api/app/core/social/counts.py': 'from app.core.moved.counts import SQL\n',
+                 'api/app/core/moved/counts.py': self.files(rule)['api/app/core/social/counts.py']
                  + 'OTHER = "FROM reserving_picks(%s)"\n'}
         self.assertEqual(run(rule, files, **data),
-                         [f'{rule}: app.core.social.counts must match '
+                         [f'{rule}: app.core.moved.counts must match '
                           r'\breserving_picks\s*\(\s*ARRAY\[%s\] in every matching string constant'])
         # Even an allowed pattern key must still match; an import-only module is not a constrained SQL caller.
-        files['api/app/core/social/counts.py'] = 'from app.social.friend_copies import SQL\n'
+        files['api/app/core/moved/counts.py'] = 'from app.core.social.friend_copies import SQL\n'
         self.assertEqual(run(rule, files, **data),
-                         [f'{rule}: missing app.core.social.counts',
-                          f'{rule}: caller pattern for app.core.social.counts must name an allowed matching caller'])
+                         [f'{rule}: missing app.core.moved.counts',
+                          f'{rule}: caller pattern for app.core.moved.counts must name an allowed matching caller'])
 
     def test_one_tree_extracts_each_modules_strings_once_across_rules_and_a_new_tree_sees_changes(self):
         def tree_of(directory, source):
@@ -464,7 +464,7 @@ class StringCallersTest(unittest.TestCase):
 
     def test_a_later_move_updates_only_module_identities_in_rule_data(self):
         def moved(name):
-            return name.replace('app.social.', 'app.core.social.').replace('app.trade_list', 'app.core.trading.trade_list')
+            return name.replace('app.core.social.', 'app.core.moved.').replace('app.trade_list', 'app.core.trading.trade_list')
 
         for rule, (sql, callers, _) in self.CASES.items():
             data = {**REAL.RULES[rule], 'callers': {moved(name) for name in callers}}
@@ -483,15 +483,15 @@ class NoFriendIdsTest(unittest.TestCase):
     DATA = {'module': 'app.trade_inventory', 'name': 'friend_ids'}
 
     def test_other_imports_pass(self):
-        files = {'api/app/trade_inventory.py': 'from .social.friends import other\nfrom .social import friend_ids_x'}
+        files = {'api/app/trade_inventory.py': 'from .core.social.friends import other\nfrom .core.social import friend_ids_x'}
         self.assertEqual(run('trade-steps-no-friend-ids', files, **self.DATA), [])
 
     def test_importing_the_friends_set_fails_however_it_is_spelled(self):
-        for source in ('from .social.friends import friend_ids', 'from app.social.friends import friend_ids as f',
-                       'def f():\n    from .social.friends import friend_ids'):
+        for source in ('from .core.social.friends import friend_ids', 'from app.core.social.friends import friend_ids as f',
+                       'def f():\n    from .core.social.friends import friend_ids'):
             self.assertEqual(run('trade-steps-no-friend-ids', {'api/app/trade_inventory.py': source}, **self.DATA),
                              ['trade-steps-no-friend-ids: app.trade_inventory imports the name friend_ids: '
-                              'app.social.friends friend_ids'], source)
+                              'app.core.social.friends friend_ids'], source)
 
     def test_a_missing_module_fails(self):
         self.assertEqual(run('trade-steps-no-friend-ids', {}, **self.DATA),
@@ -545,10 +545,10 @@ class GuardHelpersTest(unittest.TestCase):
         self.assertEqual(found('from ..want_list import capture_want_list\nfrom . import counts\nfrom .x import y\nimport json'),
                          {('app.want_list', 'capture_want_list'), ('app.social', 'counts'), ('app.social.x', 'y')})
         self.assertEqual(found('from app.want_list import capture_want_list\nimport app.location_tree as lt\n'
-                               'from app.social.friend_copies import READ\nfrom app import copy_allocation\n'
+                               'from app.core.social.friend_copies import READ\nfrom app import copy_allocation\n'
                                'def f():\n    from ..hidden_locations import x'),
                          {('app.want_list', 'capture_want_list'), ('app.location_tree', '*'),
-                          ('app.social.friend_copies', 'READ'), ('app', 'copy_allocation'), ('app.hidden_locations', 'x')})
+                          ('app.core.social.friend_copies', 'READ'), ('app', 'copy_allocation'), ('app.hidden_locations', 'x')})
 
     def test_a_package_init_resolves_relative_imports_from_its_own_directory(self):
         self.assertEqual(boundaries.app_imports('app.social', 'from . import a\nfrom .. import b', True, 'app'),
@@ -582,7 +582,7 @@ class EngineTest(unittest.TestCase):
         pins = boundaries.architecture(boundaries.ROOT, REAL)[0]
         self.assertEqual(pins['set-codes-importers'], sorted(REAL.RULES['set-codes-importers']['importers']))
         self.assertEqual(pins['import-aliases-tsv-readers'], ['api/app/games/pokemon/imports/import_aliases.py'])
-        self.assertEqual(pins['social-area-complete'], ['app.social'])
+        self.assertEqual(pins['social-area-complete'], ['app.core.social', 'app.social'])
 
     def test_a_rule_in_the_data_without_an_engine_fails_and_so_does_an_unconfigured_engine_rule(self):
         with tempfile.TemporaryDirectory() as directory:

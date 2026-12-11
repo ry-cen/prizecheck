@@ -39,15 +39,15 @@ Stage 1 promised that non-Friend reads would add "a second filter beside `friend
 
 | Module | Prefix | Owns |
 | --- | --- | --- |
-| `api/app/social/friend_copies.py` (extended) | none | `TRADE_READ` and `WANTS_FRIENDS` filter through `trade_reach`. `friend_trade_copies(..., among=)` and `friend_wants(..., among=)`. `READ` (Collections) stays Friends-only on `friends_of` |
-| `api/app/social/discovery.py` (new) | `/api/social/discovery` | Own settings and the zip-change limit. `reach`, `reach_one`, `nearby`, `trader_user`, `require_not_suspended`. `remove_from_discovery`, `restore_discovery` and `switch_off` for the owner routes. The only module that names `discovery_setting`, `zip_centroid`, `open_discovery`, `trade_reach(` or `nearby_collectors(` outside `friend_copies.py` |
-| `api/app/social/conversations.py` (new) | `/api/social/conversations`, `/api/social/traders/{trader_id}/messages` | List, timeline, messages, read, archive and pulse. `open_conversation`, `count_new_conversation`, `partners`, `normalize_text` |
+| `api/app/core/social/friend_copies.py` (extended) | none | `TRADE_READ` and `WANTS_FRIENDS` filter through `trade_reach`. `friend_trade_copies(..., among=)` and `friend_wants(..., among=)`. `READ` (Collections) stays Friends-only on `friends_of` |
+| `api/app/core/social/discovery.py` (new) | `/api/social/discovery` | Own settings and the zip-change limit. `reach`, `reach_one`, `nearby`, `trader_user`, `require_not_suspended`. `remove_from_discovery`, `restore_discovery` and `switch_off` for the owner routes. The only module that names `discovery_setting`, `zip_centroid`, `open_discovery`, `trade_reach(` or `nearby_collectors(` outside `friend_copies.py` |
+| `api/app/core/social/conversations.py` (new) | `/api/social/conversations`, `/api/social/traders/{trader_id}/messages` | List, timeline, messages, read, archive and pulse. `open_conversation`, `count_new_conversation`, `partners`, `normalize_text` |
 | `api/app/social/trade_matches.py` (extended) | `/api/social` | Near you, card search, `GET /traders/{trader_id}`, `/trade-list` and `/matches`. `discover` is generalised over a party set |
-| `api/app/social/friends.py` (extended) | `/api/social` | `/traders/{trader_id}/block`, `/unblock` and `/blocked/{block_id}/unblock`. The Block row's `via` and `handle_shown`. `/trades/{id}/add-friend`. `_command` generalised (Report) |
-| `api/app/social/trades.py` (extended) | `/api/social/trades` | `TradeParty` fields, `completed_trades(conn, ids)`, inline Trade views |
-| `api/app/social/reports.py` (new) | `/api/social/reports`. `admin_router`: `/api/admin/trade-reports`, `/api/admin/collectors` | Report (plus Block), snapshot, owner queue and decisions, suspension, audit. Never writes discovery tables; it calls `discovery` helpers |
+| `api/app/core/social/friends.py` (extended) | `/api/social` | `/traders/{trader_id}/block`, `/unblock` and `/blocked/{block_id}/unblock`. The Block row's `via` and `handle_shown`. `/trades/{id}/add-friend`. `_command` generalised (Report) |
+| `api/app/core/social/trades.py` (extended) | `/api/social/trades` | `TradeParty` fields, `completed_trades(conn, ids)`, inline Trade views |
+| `api/app/core/social/reports.py` (new) | `/api/social/reports`. `admin_router`: `/api/admin/trade-reports`, `/api/admin/collectors` | Report (plus Block), snapshot, owner queue and decisions, suspension, audit. Never writes discovery tables; it calls `discovery` helpers |
 | `api/app/trade_inventory.py` (changed) | `/api/trades` | Send, Counter and accept check `reach_one`. Send takes `recipient_trader_id` and locks both owners |
-| `api/app/social/loans.py` (two lines) | `/api/social/loans` | Borrow Request sends and Lend Offer sends call `require_not_suspended` |
+| `api/app/core/social/loans.py` (two lines) | `/api/social/loans` | Borrow Request sends and Lend Offer sends call `require_not_suspended` |
 
 ## The reach rule (the second filter)
 

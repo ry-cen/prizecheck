@@ -596,6 +596,139 @@ class FolderPlaceTest(unittest.TestCase):
         self.assertNotIn('use.ts', out)
 
 
+class JoinedPathTest(unittest.TestCase):
+    """Paths joined from quoted segments: `ROOT / "web" / "src" / "scanner"`, `join(root, "src", "scanner")`."""
+
+    # The two lines of api/tests/test_scanner_index_job.py that #801's scanner move (W3) broke.
+    JOB = ('FIXTURE = ROOT / "web" / "src" / "scanner" / "fixtures" / "parity" / "pcfp5.bin"\n'
+           'declared = re.search(r\'SCANNER_MODEL_ID = "([^"]+)"\', (ROOT / "web" / "src" / "scanner" / "models.ts")'
+           '.read_text())\n')
+    SCANNER = {'web/src/scanner/models.ts': 'export const SCANNER_MODEL_ID = "x";\n',
+               'web/src/scanner/fixtures/parity/pcfp5.bin': 'x\n',
+               'web/src/shell/Shell.tsx': 'export const S = 1;\n'}
+    WAVE = 'web/src/scanner -> web/src/games/pokemon/scanner\n'
+
+    def run_wave(self, files, text):
+        tree = Fixture(files)
+        self.addCleanup(tree.directory.cleanup)
+        manifest = tree.manifest(text)
+        code, out, err = tree.run(manifest)
+        self.assertEqual((code, err), (0, ''))
+        code, again, _ = tree.run('--check', manifest)
+        self.assertEqual(code, 0, again)
+        return tree, out
+
+    def test_the_lines_the_scanner_move_broke_follow_it(self):
+        tree, out = self.run_wave({**self.SCANNER, 'api/tests/test_job.py': self.JOB}, self.WAVE)
+        self.assertEqual(tree.read('api/tests/test_job.py'),
+                         self.JOB.replace('"src" / "scanner"', '"src" / "games" / "pokemon" / "scanner"'))
+        self.assertNotIn('api/tests/test_job.py:', out)
+
+    def test_every_spelling_of_a_join_follows_the_move_in_its_own_style(self):
+        tree, out = self.run_wave({
+            **self.SCANNER, **PYTHON,
+            'scripts/joins.py': ("A = os.path.join(root, 'web', 'src', 'scanner', name)\n"
+                                 "B = ROOT/'web/src'/'scanner'/'models.ts'\n"
+                                 "C = web.joinpath('src', 'scanner')\n"
+                                 "D = (ROOT / 'web'\n     / 'src'\n     / 'scanner')\n"
+                                 "E = API / 'app/pkg' / 'inner.py'\n"
+                                 "F = 'p = web / \"src\" / \"scanner\"'\n"
+                                 "G = ROOT / 'web' / 'src' / 'scanner' / f'{name}.ts'\n"),
+            'web/tests/joins.ts': ('const a = path.join(root(), "src", "scanner", "models.ts");\n'
+                                   "const b = resolve('web', 'src', 'scanner');\n")},
+            self.WAVE + 'app.pkg.inner -> app.core.pkg.inner\n')
+        self.assertEqual(tree.read('scripts/joins.py'), (
+            "A = os.path.join(root, 'web', 'src', 'games', 'pokemon', 'scanner', name)\n"
+            "B = ROOT/'web/src'/'games'/'pokemon'/'scanner'/'models.ts'\n"
+            "C = web.joinpath('src', 'games', 'pokemon', 'scanner')\n"
+            "D = (ROOT / 'web'\n     / 'src'\n     / 'games' / 'pokemon' / 'scanner')\n"
+            "E = API / 'app/core/pkg' / 'inner.py'\n"
+            "F = 'p = web / \"src\" / \"games\" / \"pokemon\" / \"scanner\"'\n"
+            "G = ROOT / 'web' / 'src' / 'games' / 'pokemon' / 'scanner' / f'{name}.ts'\n"))
+        self.assertEqual(tree.read('web/tests/joins.ts'), (
+            'const a = path.join(root(), "src", "games", "pokemon", "scanner", "models.ts");\n'
+            "const b = resolve('web', 'src', 'games', 'pokemon', 'scanner');\n"))
+        self.assertNotIn('scanner', out.partition('Mentions left')[2].partition('Moved ')[0])
+
+    def test_a_join_it_cannot_rewrite_cleanly_is_listed_and_left(self):
+        files = {**self.SCANNER, 'web/src/Price.tsx': 'export const P = 1;\n',
+                 'web/src/public/A.tsx': 'export const A = 1;\n', 'web/src/public/B.tsx': 'export const B = 1;\n',
+                 'tests/t.py': ("A = ROOT / 'web' / 'src' / 'Price.tsx'\n"
+                                "B = SRC / 'scanner' / 'models.ts'\n"
+                                "C = web / 'src' / 'public'\n"
+                                "D = os.path.join(here, '../src', 'scanner')\n"
+                                "PAIR = ('src', 'scanner')\n"
+                                "E = web / 'src' / 'shell'\n")}
+        tree, out = self.run_wave(files, self.WAVE + 'web/src/Price.tsx -> web/src/games/pokemon/Cost.tsx\n'
+                                                     'web/src/public/A.tsx -> web/src/games/pokemon/public/A.tsx\n')
+        self.assertEqual(tree.read('tests/t.py'), files['tests/t.py'])
+        for line, needle in ((1, 'web/src/Price.tsx'), (2, 'scanner/models.ts'), (3, 'src/public'),
+                             (4, '../src/scanner')):
+            self.assertIn(f'tests/t.py:{line}: {needle}\n', out)
+        self.assertNotIn('tests/t.py:5', out)
+        self.assertNotIn('tests/t.py:6', out)
+
+
+class LeftAloneTest(unittest.TestCase):
+    """Files that hold old paths for good: shipped migrations, and records a manifest's `keep:` line names."""
+
+    FILES = {**PYTHON, 'migrations/145_alpha.sql': '-- Only api/app/alpha.py (app.alpha) names these.\nSELECT 1;\n',
+             'migrations/core/001_base.manifest': 'app.alpha\n',
+             'api/tests/legacy.json': '{"files": {"api/app/alpha.py": "dda474a2"}}\n'}
+    MOVE = 'app.alpha -> app.core.trading.alpha\n'
+    KEEP = 'keep: api/tests/legacy.json  records the path at an old commit\n'
+
+    def run_wave(self, text):
+        tree = Fixture(self.FILES)
+        self.addCleanup(tree.directory.cleanup)
+        manifest = tree.manifest(text)
+        code, out, err = tree.run(manifest)
+        self.assertEqual((code, err), (0, ''))
+        code, again, _ = tree.run('--check', manifest)
+        self.assertEqual((code, again.splitlines()[-1]), (0, 'Nothing to do.'))
+        return tree, out, again
+
+    def fails(self, text, files=None):
+        tree = Fixture(files or self.FILES)
+        self.addCleanup(tree.directory.cleanup)
+        manifest = tree.manifest(text)
+        before = tree.snapshot()
+        code, _, err = tree.run(manifest)
+        self.assertEqual((code, tree.snapshot()), (2, before))
+        return err
+
+    def test_a_migration_is_listed_and_never_rewritten(self):
+        tree, *outs = self.run_wave(self.MOVE)
+        for path in ('migrations/145_alpha.sql', 'migrations/core/001_base.manifest'):
+            self.assertEqual(tree.read(path), self.FILES[path])
+        for out in outs:
+            self.assertIn('  migrations/145_alpha.sql:1: api/app/alpha.py\n', out)
+            self.assertIn('  migrations/145_alpha.sql:1: app.alpha\n', out)
+            self.assertIn('  migrations/core/001_base.manifest:1: app.alpha\n', out)
+
+    def test_a_kept_file_is_listed_with_its_reason_and_left(self):
+        tree, *outs = self.run_wave(self.MOVE + self.KEEP)
+        self.assertEqual(tree.read('api/tests/legacy.json'), self.FILES['api/tests/legacy.json'])
+        self.assertIn('from app.core.trading.alpha import thing', tree.read('api/tests/test_alpha.py'))
+        for out in outs:
+            self.assertIn('  api/tests/legacy.json:1: api/app/alpha.py (kept: records the path at an old commit)\n',
+                          out)
+
+    def test_a_keep_line_without_a_reason(self):
+        self.assertIn('line 2 is not `keep: <path> <reason>`: keep: api/tests/legacy.json',
+                      self.fails(self.MOVE + 'keep: api/tests/legacy.json\n'))
+
+    def test_a_keep_line_that_keeps_nothing(self):
+        self.assertIn('line 2: api/tests/gone.json is not a file git tracks',
+                      self.fails(self.MOVE + 'keep: api/tests/gone.json  why\n'))
+        for path in ('deploy/none.sh', 'migrations/145_alpha.sql'):
+            files = {**self.FILES, 'deploy/none.sh': 'true\n'}
+            self.assertIn(f'line 2: {path} holds no old path or module name this wave would rewrite',
+                          self.fails(self.MOVE + f'keep: {path}  why\n', files))
+        self.assertIn('line 2: api/app/alpha.py is a file this wave moves',
+                      self.fails(self.MOVE + 'keep: api/app/alpha.py  why\n'))
+
+
 class SelfTest(unittest.TestCase):
     def test_the_tool_and_its_tests_keep_their_examples(self):
         files = {**PYTHON, 'scripts/move_modules.py': '"""app.alpha -> app.core.alpha"""\n',

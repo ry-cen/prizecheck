@@ -11,4 +11,4 @@ app.identity: owner_binding
 app.operations: auth_rate_event
 app.operations: auth_send_event
 app.games.pokemon.catalog.rule_rollout: owner_binding
-app.social.profile: released_handle
+app.core.social.profile: released_handle

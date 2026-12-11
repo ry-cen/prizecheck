@@ -14,7 +14,7 @@ from psycopg import sql
 from psycopg.rows import dict_row
 
 from app.main import connect  # noqa: F401
-from app.social import loans, trades
+from app.core.social import loans, trades
 from test_deck_cost import store  # noqa: F401  (autouse fixtures)
 from test_deck_counting import hold
 from test_friend_copies import node, ok

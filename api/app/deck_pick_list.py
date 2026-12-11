@@ -43,7 +43,7 @@ from .core.inventory.idempotency import expire
 from .inventory_core import MAX_QUANTITY, first_non_leaf, quantity, record_undo, undo_id_for
 from app.core.inventory.moves import MAX_BATCH
 from app.core.inventory.pick_order import order_key, suggest
-from .social import counts
+from .core.social import counts
 
 router = APIRouter(prefix='/api/decks', tags=['decks'])
 

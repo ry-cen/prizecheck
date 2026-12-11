@@ -51,10 +51,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from ..location_tree import error, replay
-from ..db import connect
-from ..identity import verified_user
-from ..core.publications.publish import TOKEN
+from ...location_tree import error, replay
+from ...db import connect
+from ...identity import verified_user
+from ..publications.publish import TOKEN
 from . import name_rules
 from .conversations import pair_changed
 from .threads import ThreadTouch, touch_threads

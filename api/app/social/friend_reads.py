@@ -44,8 +44,8 @@ from ..location_tree import error
 from ..db import connect
 from ..identity import verified_user
 from ..want_list import capture_want_list
-from . import name_rules
-from .friend_copies import friend_copies
+from ..core.social import name_rules
+from ..core.social.friend_copies import friend_copies
 
 router = APIRouter(prefix='/api/social', tags=['social'])
 

@@ -18,7 +18,7 @@ import pytest
 
 from app import loan_inventory, loan_picks
 from app.main import connect  # noqa: F401
-from app.social import loans
+from app.core.social import loans
 from test_catalog_targets import isolated_rules  # noqa: F401
 from test_deck_cost import store  # noqa: F401
 from test_deck_counting import hold
@@ -368,7 +368,7 @@ def test_a_terms_edit_and_the_lenders_rename_both_commit(store, monkeypatch, bor
     fn = 'loan_lock_gate_' + suffix
     with race() as r:
         observe(r, monkeypatch)
-        from app.social import profile
+        from app.core.social import profile
         owner_rows = profile.owner_and_rows
         def identify_rename(conn, user, *args, **kwargs):
             if user == l:
@@ -527,7 +527,7 @@ def test_the_suspended_collectors_own_take_back_and_a_suspension_settle_in_one_s
 
 
 def _take_back_suspension(store, monkeypatch, suspended, order, own):
-    from app.social import reports
+    from app.core.social import reports
     from test_trade_reports import as_owner, filed, decide
     from test_friend_copies import collector, befriend, place
     edition, b, l, q = world()
@@ -860,7 +860,7 @@ def test_closure_helper_preserves_order_recipients_and_lender_revision_dedup(sto
 
 
 def test_closure_and_replacement_sentinels_are_mutually_exclusive(store, monkeypatch):
-    from app.social.loans import LoanStep
+    from app.core.social.loans import LoanStep
     _, b, l, q = world()
     ok(command(b, q, 'handover'))
     q = view(b, q)
@@ -885,7 +885,7 @@ def test_closure_and_replacement_sentinels_are_mutually_exclusive(store, monkeyp
 @pytest.mark.parametrize('taker_role', ['lender', 'borrower'])
 @pytest.mark.parametrize('suspended_side', ['self', 'partner'])
 def test_a_suspension_lift_and_take_back_serialize_on_the_suspended_owner(store, monkeypatch, order, taker_role, suspended_side):
-    from app.social import reports
+    from app.core.social import reports
     from test_trade_reports import restore
     _, b, l, q, taker, partner, admin = suspended_loan(taker_role, who=suspended_side)
     account = taker if suspended_side == 'self' else partner

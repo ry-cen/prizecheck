@@ -9,8 +9,8 @@ from pydantic import BaseModel, Field
 
 from app.core.ops.api_errors import api_error
 from app.core.game_runtime import GameRuntime, RootUnsorted, game_runtime, verified_user
-from .social import counts
-from .social.hidden_locations import hidden_by, own_hidden
+from .core.social import counts
+from .core.social.hidden_locations import hidden_by, own_hidden
 
 router = APIRouter(prefix="/api/location-tree", tags=["locations"])
 

@@ -8,8 +8,8 @@ import pytest
 from test_catalog_targets import isolated_rules  # noqa: F401
 from test_deck_cost import store  # noqa: F401
 from app.main import connect
-from app.social.trades import end_trades_between
-from app.social.owners import lock_owners
+from app.core.social.trades import end_trades_between
+from app.core.social.owners import lock_owners
 from test_friend_copies import ok
 from test_holdings import call
 from test_loans import revision_of

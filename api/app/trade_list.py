@@ -25,9 +25,9 @@ from pydantic import BaseModel
 
 from .db import connect
 from .identity import verified_user
-from .social import counts
+from .core.social import counts
 from .core.catalog.card_facts import card_facts
-from .social.hidden_locations import hidden_by
+from .core.social.hidden_locations import hidden_by
 
 router = APIRouter(prefix='/api/trades', tags=['trades'])
 

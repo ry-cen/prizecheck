@@ -72,7 +72,7 @@ from app.games.pokemon.art.urls import art_url
 from app.core.inventory.borrowed_copies import borrowed_in
 from app.db import connect
 from app.identity import verified_user
-from app.social import counts
+from app.core.social import counts
 
 router = APIRouter(prefix="/api/catalog", tags=["catalog"])
 

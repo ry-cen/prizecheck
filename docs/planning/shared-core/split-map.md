@@ -768,7 +768,7 @@ Rows above 160 that read differently in the S10 classification (`FILE_OWNERS` in
 `api/tests/test_core_baseline.py` for every root file through 162): `008` and `107` leave a fresh schema unchanged and act on core tables
 only, so they are core; `019_operations.sql` is core only (`operations_counter`'s gateway names move with the auth copy later);
 `020_signup.sql` is auth only (the `"user"` trigger and `onboard_auth_account`); `100_collector_profile.sql` is core, because the S10
-baseline keeps `released_handle` (read by the core function `create_collector_profile`, written by `api/app/social/profile.py`)
+baseline keeps `released_handle` (read by the core function `create_collector_profile`, written by `api/app/core/social/profile.py`)
 until the identity split decides otherwise; `002_auth.sql` is auth only. Files that mix owners in S10's classification: `001`,
 `007`, `013`, `040` and `161_tcgplayer_large_art`.
 
@@ -874,7 +874,7 @@ modules move or when identity splits.
 | `scripts/generate_prices_client.py` | `app.prices` | Now | new path; `check:client` must stay diff-free |
 | `scripts/price_import_job.py` | `app.price_import`, `app.rule_rollout` | Now | new paths |
 | `scripts/price_runners.py`, `init_public_projection.py`, `init_public_records.py`, `backfill_public_catalog.py` | `app.core.publications.public_projection`, `app.core.publications.public_records` | Later (core move) | new paths |
-| `scripts/rebuild_invite_records.py` | `app.social.profile` | Later | new path |
+| `scripts/rebuild_invite_records.py` | `app.core.social.profile` | Later | new path |
 | `scripts/rule_rollout.py`, `client_generator.py` | `app.db`, `app.main` | Later (`app.main` stays) | new `db` path only |
 | `scripts/bind_owner.py`, `scripts/operations_mail.py` | SQL on `owner_binding`, `"user"` | Later (identity) | `AUTH_DATABASE_URL` |
 | `scripts/migrate.py`, `release.py:106-107`, `verify_resources.py:26-30` | `migrations/*.sql`, `DATABASE_URL` only | Later (tracks, identity) | design-brief WP-A, WP-E |
@@ -1010,7 +1010,7 @@ and only they leave `api/tests`. Design-brief **WP-B3** does the port, right aft
 | `test_social_contract.py:562` (`READERS`) | `social-inventory-readers`, exact set | same |
 | `test_social_contract.py:567` (`ALLOWED_IMPORTS`) | `social-allowed-imports`, the same map spelled as absolute module names | same |
 | `test_social_contract.py:574` (`FRIENDS_OF_READERS`) | `friends-of-readers`, exact set | same |
-| `test_social_contract.py:590` (several owners' inventory) | `several-owners-readers`, subset of `{app.social.friend_copies}` | same |
+| `test_social_contract.py:590` (several owners' inventory) | `several-owners-readers`, subset of `{app.core.social.friend_copies}` | same |
 | `test_social_contract.py:636` (`APP / 'trade_inventory.py'`) | `trade-steps-no-friend-ids` | same |
 | none | `social-area-complete`: every package named `social` is in the scanned social area | new: closes the gap a move into a new `social` folder would open |
 
@@ -1245,7 +1245,7 @@ below says where each group ended up; the module map in section 1 stays the plan
   It also holds seven `[sql]` lines, the identity-table reads that wait for the auth-database work:
   `app.host_readiness` (`owner_binding`, `user`), `app.identity` (`owner_binding`), `app.operations`
   (`auth_rate_event`, `auth_send_event`), `app.games.pokemon.catalog.rule_rollout` (`owner_binding`) and
-  `app.social.profile` (`released_handle`).
+  `app.core.social.profile` (`released_handle`).
 - **Rebased onto dev 32b7d5c.** The branch was rebased onto dev at `32b7d5c`. That carried dev's #395 change
   (`card_tcgplayer_candidate` and `add_card_tcgplayer`) into its new homes, `games/pokemon/prices/catalog_targets.py`
   and `games/pokemon/catalog/rule_rollout.py`.

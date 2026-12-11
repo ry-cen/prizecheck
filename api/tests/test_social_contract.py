@@ -23,7 +23,7 @@ from pathlib import Path
 from app.main import app
 
 APP = Path(__file__).resolve().parents[1] / 'app'
-SOCIAL = APP / 'social'
+SOCIAL = APP / 'core/social'
 # Reads of inventory tables, schema-qualified, quoted, ONLY or comma-joined too. Matched against the string constants of
 # a module (and the pieces of its f-strings), never its docstrings. A collector's own Trade Wants and Will accept choices
 # (trading #268) count as inventory: in the social area only the choke point may read them.
@@ -42,28 +42,28 @@ HIDDEN_CALL = re.compile(r'\b(?:hidden_location(?:s|_ids)|for_trade_locations|tr
 # rule (trading #269); the Trade List alone for the For trade rule. The choke point calls the placement rule for its
 # Friend wants read (trading #276).
 RESERVING_PICKS_CALL = re.compile(r'\breserving_picks\s*\(')
-# Open discovery (trading #297): only social/discovery.py may name the setting, the zip centroids or the open view in
+# Open discovery (trading #297): only core/social/discovery.py may name the setting, the zip centroids or the open view in
 # SQL. Matched against string constants, never docstrings.
 DISCOVERY_TABLE = re.compile(
     r'(?:\bFROM|\bJOIN|\bUPDATE|\bINTO|\bUSING|\bTRUNCATE(?:\s+TABLE)?|\bLATERAL|,|\()\s*(?:ONLY\s+)?(?:"?\w+"?\s*\.\s*)?"?'
     r'(?:discovery_setting|zip_centroid|open_discovery)"?\b', re.IGNORECASE)
-DISCOVERY_CALLERS = {'social/discovery.py'}
+DISCOVERY_CALLERS = {'core/social/discovery.py'}
 # (The exact-set test below already fails a future reports.py that names a discovery table.)
 # The reach rule (trading #299, migration 148): only the choke point (the Trade List and wants statements) and
-# social/discovery.py (``reach``, and #300's nearby search) may call ``trade_reach`` or ``nearby_collectors``. Matched
+# core/social/discovery.py (``reach``, and #300's nearby search) may call ``trade_reach`` or ``nearby_collectors``. Matched
 # against string constants only, so no message or other string may write a call form.
 REACH_CALL = re.compile(r'\b(?:trade_reach|nearby_collectors)\s*\(')
-REACH_CALLERS = {'social/friend_copies.py', 'social/discovery.py'}
-# Conversations (trading #298): only social/conversations.py (and the future reports module) may name the message and
+REACH_CALLERS = {'core/social/friend_copies.py', 'core/social/discovery.py'}
+# Conversations (trading #298): only core/social/conversations.py (and the future reports module) may name the message and
 # member tables in SQL. Matched against string constants, never docstrings.
 MESSAGE_TABLE = re.compile(
     r'(?:\bFROM|\bJOIN|\bUPDATE|\bINTO|\bUSING|\bTRUNCATE(?:\s+TABLE)?|\bLATERAL|,|(?<!%)\()\s*(?:ONLY\s+)?(?:"?\w+"?\s*\.\s*)?"?'
     r'(?:message|conversation_member)"?\b', re.IGNORECASE)
-MESSAGE_CALLERS = {'social/conversations.py', 'social/reports.py'}
+MESSAGE_CALLERS = {'core/social/conversations.py', 'core/social/reports.py'}
 LISTABLE_CALL = re.compile(r'\btrade_listable\s*\(')
 FOR_TRADE_CALL = re.compile(r'\bfor_trade_locations\s*\(')
-RESERVING_PICKS_CALLERS = {'social/counts.py', 'social/friend_copies.py'}
-LISTABLE_CALLERS = {'trade_list.py', 'social/friend_copies.py'}
+RESERVING_PICKS_CALLERS = {'core/social/counts.py', 'core/social/friend_copies.py'}
+LISTABLE_CALLERS = {'trade_list.py', 'core/social/friend_copies.py'}
 FOR_TRADE_CALLERS = {'trade_list.py'}
 # A read of several collectors' inventory in one statement (ADR 0015): a string constant that reads an inventory table
 # and filters on a list of owners or borrowers. Only the choke point may write one. Owner and admin aggregate reads in
@@ -414,23 +414,24 @@ def test_the_import_guard_reads_every_way_to_import_inside_the_app():
     assert app_imports('from ..want_list import capture_want_list\nfrom . import counts\nfrom .x import y\nimport json') \
         == {('..want_list', 'capture_want_list'), ('.', 'counts'), ('.x', 'y')}
     assert app_imports('from app.want_list import capture_want_list\nimport app.location_tree as lt\n'
-                       'from app.social.friend_copies import READ\nfrom app import copy_allocation\n'
+                       'from app.social.friend_reads import READ\nfrom app import copy_allocation\n'
                        'def f():\n    from ..hidden_locations import x') \
-        == {('..want_list', 'capture_want_list'), ('..location_tree', '*'), ('.friend_copies', 'READ'),
+        == {('..want_list', 'capture_want_list'), ('..location_tree', '*'), ('.friend_reads', 'READ'),
             ('..', 'copy_allocation'), ('..hidden_locations', 'x')}
 
 
 def sources() -> dict[str, str]:
-    return {str(path.relative_to(APP)): path.read_text(encoding='utf-8') for path in SOCIAL.rglob('*.py')}
+    return {str(path.relative_to(APP)): path.read_text(encoding='utf-8') for folder in (SOCIAL, APP / 'social')
+            for path in folder.rglob('*.py')}
 
 
 def test_the_choke_points_statement_never_reads_borrowed_holdings():
-    from app.social import friend_copies
+    from app.core.social import friend_copies
     assert 'borrowed_holding' not in friend_copies.READ
 
 
 def test_the_trade_statement_never_reads_borrowed_holdings():
-    from app.social import friend_copies
+    from app.core.social import friend_copies
     assert 'borrowed_holding' not in friend_copies.TRADE_READ
 
 
@@ -451,7 +452,7 @@ def test_the_several_owners_guard_catches_a_filter_on_a_list_of_owners():
 
 def test_only_counts_and_the_choke_point_call_reserving_picks():
     found = callers(RESERVING_PICKS_CALL)
-    assert 'social/counts.py' in found and found <= RESERVING_PICKS_CALLERS, found
+    assert 'core/social/counts.py' in found and found <= RESERVING_PICKS_CALLERS, found
     # counts reads it for one owner only; several owners' picks are read only by the choke point.
     calls = [text for text in string_constants((SOCIAL / 'counts.py').read_text(encoding='utf-8'))
              if RESERVING_PICKS_CALL.search(text)]
@@ -468,7 +469,7 @@ def test_only_the_choke_point_and_discovery_call_the_reach_rule():
 
 
 def test_the_trade_list_and_wants_statements_ask_the_reach_rule_and_the_collection_read_does_not():
-    from app.social import friend_copies
+    from app.core.social import friend_copies
     assert 'trade_reach(' in friend_copies.TRADE_READ
     assert 'trade_reach(' in friend_copies.WANTS_FRIENDS
     assert 'trade_reach' not in friend_copies.READ
@@ -492,7 +493,7 @@ def test_the_discovery_guard_matches_sql_and_never_docstrings():
 
 def test_only_the_conversation_module_names_the_message_tables():
     found = callers(MESSAGE_TABLE)
-    assert 'social/conversations.py' in found and found <= MESSAGE_CALLERS, found
+    assert 'core/social/conversations.py' in found and found <= MESSAGE_CALLERS, found
 
 
 def test_the_message_guard_matches_sql_and_never_docstrings():
@@ -605,7 +606,7 @@ def test_the_identity_table_holds_in_the_openapi_schema():
 
 def thread_contract_schemas():
     import copy
-    from app.social.threads import TradeDetail, LoanDetail
+    from app.core.social.threads import TradeDetail, LoanDetail
     components = copy.deepcopy(app.openapi()['components']['schemas'])
     for model in (TradeDetail, LoanDetail):
         schema = model.model_json_schema(mode='serialization')

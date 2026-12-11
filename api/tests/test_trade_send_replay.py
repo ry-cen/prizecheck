@@ -16,7 +16,7 @@ from psycopg import sql
 from app.db import connect
 from app.games.pokemon.trading.trade_inventory import SendTradeProposal, trade_send_payload
 from app.location_tree import VOID_DIGEST
-from app.social.threads import normalize_text
+from app.core.social.threads import normalize_text
 from test_catalog_references import migrate
 from test_deck_cost import store  # noqa: F401
 from test_holdings import call
@@ -308,7 +308,7 @@ def test_quantity_text_and_line_order_remain_distinct():
 
 def test_unexpected_snapshot_database_error_stays_unknown_and_rolls_back(legacy, monkeypatch):
     import psycopg
-    from app.social import trades
+    from app.core.social import trades
     before = snapshot()
     def unavailable_connection():
         raise psycopg.OperationalError('synthetic snapshot connection outage')
@@ -520,7 +520,7 @@ def _insert_observed_receipt(key, digest, stored):
 def test_initial_send_validates_receipt_committed_before_lookup(legacy, monkeypatch, family, at_quota):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
-    from app.social import owners
+    from app.core.social import owners
 
     key = str(uuid4())
     current = None
@@ -606,7 +606,7 @@ def test_replay_presence_and_legacy_pair_use_real_receipts(legacy):
     import inspect
     from fastapi import HTTPException
     from app.location_tree import replay, replay_with_presence
-    from app.social import owners
+    from app.core.social import owners
 
     assert list(inspect.signature(replay).parameters) == ['conn', 'user_id', 'key', 'payload']
     assert list(inspect.signature(owners.replay_owner_command).parameters) == ['conn', 'user_id', 'key', 'payload', 'kind']
@@ -639,7 +639,7 @@ def test_replay_presence_and_legacy_pair_use_real_receipts(legacy):
 
 @pytest.mark.parametrize('family', ['absent', 'null', 'dict'])
 def test_begin_owner_command_preserves_null_count_condition(legacy, family):
-    from app.social import owners
+    from app.core.social import owners
     payload, digest = json.loads(GOLD['variants'][0]['canonical']), GOLD['variants'][0]['digest']
     key = str(uuid4()) if family == 'absent' else KEY
     stored = {'done': True} if family == 'dict' else None

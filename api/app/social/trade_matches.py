@@ -89,15 +89,15 @@ from app.core.trading.trade_wants import own_rules, own_wants
 from app.core.decks.edition_needs import edition_needs
 
 from ..want_list import capture_want_list
-from .owners import ensure_owner, lock_owners
+from ..core.social.owners import ensure_owner, lock_owners
 from ..core.catalog.card_facts import card_facts
-from . import name_rules
-from .conversations import pair_row, standings
-from .discovery import BANDS, Band, DiscoveryStatus, Radius, nearby, reach_one, search_setting, trader_user
-from .friend_copies import friend_trade_copies, friend_wants
+from ..core.social import name_rules
+from ..core.social.conversations import pair_row, standings
+from ..core.social.discovery import BANDS, Band, DiscoveryStatus, Radius, nearby, reach_one, search_setting, trader_user
+from ..core.social.friend_copies import friend_trade_copies, friend_wants
 from .friend_reads import FRIEND_BY_HANDLE, PAGE_IDENTITIES, search_key
-from .friends import add_friend_state, friend_ids
-from .trades import completed_trades
+from ..core.social.friends import add_friend_state, friend_ids
+from ..core.social.trades import completed_trades
 
 router = APIRouter(prefix='/api/social', tags=['social'])
 

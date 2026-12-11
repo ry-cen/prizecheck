@@ -16,9 +16,9 @@ from fastapi import HTTPException
 from psycopg.rows import dict_row
 
 from app.main import connect  # noqa: F401
-from app.social import conversations, trades
-from app.social.conversations import normalize_text
-from app.social.owners import lock_owners
+from app.core.social import conversations, trades
+from app.core.social.conversations import normalize_text
+from app.core.social.owners import lock_owners
 from test_catalog_references import migrate
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import store  # noqa: F401  (autouse fixtures)
@@ -248,7 +248,7 @@ def test_a_rename_follows_into_conversations_without_moving_them(scratch):
 
 
 # Current chat is scoped to an item. There is no pair-level Conversation API.
-from app.social.threads import normalize_text, encode_cursor
+from app.core.social.threads import normalize_text, encode_cursor
 from test_threads import timeline as thread_timeline
 
 

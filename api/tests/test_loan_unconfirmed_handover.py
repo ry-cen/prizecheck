@@ -12,9 +12,9 @@ from itertools import product
 import pytest
 
 from app.main import connect
-from app.social import loans, reports
-from app.social.loans import end_loans_between
-from app.social.owners import lock_owners
+from app.core.social import loans, reports
+from app.core.social.loans import end_loans_between
+from app.core.social.owners import lock_owners
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import store  # noqa: F401  (autouse fixtures)
 from test_friend_copies import collector

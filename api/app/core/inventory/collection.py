@@ -13,7 +13,7 @@ from app.core.ops.api_errors import api_error as fail
 from app.core.art.urls import route_address
 from app.core.inventory.holdings import HoldingView
 from app.core.inventory.location_paths import LOCATION_PATHS
-from app.social import counts
+from app.core.social import counts
 from .cursors import anchor_columns, anchor_json, anchor_value, cursor_key, decode_cursor, encode_cursor
 
 

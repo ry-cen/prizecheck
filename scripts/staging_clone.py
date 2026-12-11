@@ -298,7 +298,7 @@ def _list_of(value, check):
 
 
 def event_data_ok(data):
-    """The keys and shapes of ``_EventData`` (api/app/social/threads.py), strictly: no coercion, ``bool`` is not an int."""
+    """The keys and shapes of ``_EventData`` (api/app/core/social/threads.py), strictly: no coercion, ``bool`` is not an int."""
     if not _keys(data, (), ("lines", "cash", "return_by", "not_lent", "returned")):
         return False
     cash = data.get("cash")

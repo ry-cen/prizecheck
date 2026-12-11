@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from .location_tree import cleaned_name, error, owner_and_rows, replay
 from app.core.game_runtime import GameRuntime, game_runtime, verified_user
 from .inventory_core import MAX_QUANTITY
-from .social import counts
+from .core.social import counts
 
 router = APIRouter(prefix='/api/decks', tags=['decks'])
 

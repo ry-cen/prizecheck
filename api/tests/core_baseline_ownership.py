@@ -7,7 +7,7 @@ The core baseline holds core-owned objects only. Ownership is by relation and fu
 * **Auth**: the gateway's tables (``AUTH_RELATIONS``) and the trigger function that onboards a new account from them. The
   auth track will own these (S4).
 * **Core**: everything else, including ``released_handle`` and ``legacy_contact``. ``released_handle`` is read by the core
-  function ``create_collector_profile`` and written by ``api/app/social/profile.py``, so a core-only database needs it to
+  function ``create_collector_profile`` and written by ``api/app/core/social/profile.py``, so a core-only database needs it to
   create a Handle; it stays core until the identity split (IM-3) decides otherwise, and a core tail migration can then
   drop it. ``art_large_upgrade`` is core because ``api/app/core/art/store.py`` reads and writes it, although its foreign
   key points at ``catalog_printing`` (omitted below).

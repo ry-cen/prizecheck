@@ -8,8 +8,8 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / 'api' / 'app'
 # Match the explicit scope of the existing API lock-mode tests, including the owner helper.
 STEP_MODULES = (
-    'social/owners.py', 'social/loans.py', 'loan_inventory.py', 'core/inventory/borrowed_copies.py',
-    'loan_picks.py', 'social/inbox.py', 'social/trades.py',
+    'core/social/owners.py', 'core/social/loans.py', 'loan_inventory.py', 'core/inventory/borrowed_copies.py',
+    'loan_picks.py', 'core/social/inbox.py', 'core/social/trades.py',
     'games/pokemon/trading/trade_inventory.py', 'trade_picks.py',
 )
 
@@ -123,12 +123,12 @@ class RoundPredicates(unittest.TestCase):
                     check_latest_definitions(changed)
 
     def test_loan_reservation_parity_in_both_migrations_and_picks(self):
-        loan_parity((APP / 'social/counts.py').read_text(),
+        loan_parity((APP / 'core/social/counts.py').read_text(),
                     (ROOT / 'migrations/106_loan_promises.sql').read_text(),
                     (ROOT / 'migrations/142_trade_promises.sql').read_text())
 
     def test_loan_parity_rejects_planted_changes_on_either_side(self):
-        original = [(APP / 'social/counts.py').read_text(),
+        original = [(APP / 'core/social/counts.py').read_text(),
                     (ROOT / 'migrations/106_loan_promises.sql').read_text(),
                     (ROOT / 'migrations/142_trade_promises.sql').read_text()]
         for side in range(3):
@@ -161,11 +161,11 @@ class RoundPredicates(unittest.TestCase):
 
     def test_trade_unconfirmed_is_distinct_from_each_sides_reservations(self):
         trade_contract((ROOT / 'migrations/142_trade_promises.sql').read_text(),
-                       (APP / 'social/trades.py').read_text())
+                       (APP / 'core/social/trades.py').read_text())
 
     def test_trade_contract_rejects_planted_state_null_and_operator_changes(self):
         original = [(ROOT / 'migrations/142_trade_promises.sql').read_text(),
-                    (APP / 'social/trades.py').read_text()]
+                    (APP / 'core/social/trades.py').read_text()]
         for side in range(2):
             for before, after in [("'proposed'", "'closed'"),
                                   ('proposer_swap_at IS NULL', 'proposer_swap_at IS NOT NULL'),
@@ -203,7 +203,7 @@ class RoundPredicates(unittest.TestCase):
 
     def test_owner_helper_sorts_and_deduplicates_before_locking(self):
         # This pins this helper's contract only; it cannot prove ordering across round/thread writers.
-        tree = ast.parse((APP / 'social/owners.py').read_text())
+        tree = ast.parse((APP / 'core/social/owners.py').read_text())
         helper = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'lock_owners')
         loops = [node for node in helper.body if isinstance(node, ast.For)]
         self.assertEqual(len(loops), 1)

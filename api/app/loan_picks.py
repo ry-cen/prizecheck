@@ -8,7 +8,7 @@ call it under the lender's owner lock, the reads without one.
 """
 from uuid import UUID
 
-from .social import counts
+from .core.social import counts
 
 
 def pick_shortfalls(conn, lender_id: str, edition_ids) -> tuple[list[dict], dict[int, int], dict[UUID, dict]]:

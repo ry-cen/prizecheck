@@ -20,8 +20,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app import loan_inventory
 from app.location_tree import VOID_DIGEST
-from app.social import loans
-from app.social.owners import COMMANDS_PER_HOUR
+from app.core.social import loans
+from app.core.social.owners import COMMANDS_PER_HOUR
 from test_catalog_targets import isolated_rules  # noqa: F401
 from test_deck_cost import store  # noqa: F401
 from test_deck_counting import hold

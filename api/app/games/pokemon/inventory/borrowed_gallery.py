@@ -19,7 +19,7 @@ from app.db import connect
 from app.identity import verified_user
 from app.inventory_core import first_non_leaf, quantity
 from app.location_tree import record_response, replay
-from app.social.owners import advance_revision, ensure_owner, lock_owners
+from app.core.social.owners import advance_revision, ensure_owner, lock_owners
 
 router = APIRouter(prefix='/api/collection/borrowed', tags=['collection'])
 BORROWED_GALLERY_CAP = 2000

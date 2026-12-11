@@ -118,9 +118,9 @@ def test_handover_rejects_stale_revision_while_step_is_still_allowed(store):
 
 def test_end_loans_returns_threads_and_writes_one_closure_event_per_item(store):
     from uuid import UUID
-    from app.social.loans import end_loans_between
-    from app.social.owners import lock_owners
-    from app.social.threads import touch_threads
+    from app.core.social.loans import end_loans_between
+    from app.core.social.owners import lock_owners
+    from app.core.social.threads import touch_threads
     ids = seed_swap_catalog()
     borrower, lender = pair()
     edition = ids['PAL 185']
@@ -200,9 +200,9 @@ def test_all_back_omits_editions_already_fully_returned(store):
 @pytest.mark.parametrize('action', ['decline', 'withdraw', 'cancel'])
 def test_never_accepted_closures_keep_requested_counts_without_false_line_changes(store, action):
     from uuid import UUID
-    from app.social.loans import end_loans_between, event_snapshot
-    from app.social.owners import lock_owners
-    from app.social.threads import EventView, touch_threads
+    from app.core.social.loans import end_loans_between, event_snapshot
+    from app.core.social.owners import lock_owners
+    from app.core.social.threads import EventView, touch_threads
     from test_loans import step
     ids = seed_swap_catalog()
     borrower, lender = pair()
@@ -234,7 +234,7 @@ def test_never_accepted_closures_keep_requested_counts_without_false_line_change
 
 
 def test_accepted_then_closed_snapshot_uses_promised_counts_even_after_write_off(store):
-    from app.social.loans import event_snapshot
+    from app.core.social.loans import event_snapshot
     from test_handover import handover
     from test_write_off import write_off
     ids = seed_swap_catalog()

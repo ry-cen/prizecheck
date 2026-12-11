@@ -22,13 +22,13 @@ from app.location_tree import error, refuse
 from app.db import connect
 from app.identity import verified_user
 from app.inventory_core import add_in, is_deck, leaf, quantity, take_out
-from app.social.threads import count_message, member_thread, normalize_text, touch_threads, write_event
-from app.social.discovery import count_new_contact, new_contact_lock
-from app.social.discovery import reach_one, require_not_suspended, trader_user
+from app.core.social.threads import count_message, member_thread, normalize_text, touch_threads, write_event
+from app.core.social.discovery import count_new_contact, new_contact_lock
+from app.core.social.discovery import reach_one, require_not_suspended, trader_user
 from app.core.catalog.card_facts import card_facts
-from app.social.friend_copies import friend_trade_copies
-from app.social.owners import NOW, advance_revision, begin_owner_command, count_owner_command, lock_owners, replay_owner_receipt
-from app.social.trades import (TRADES, ReplayedTradeSend, replay_initial_trade_send, TradeStep, TradeView, allowed, close_trade, other_side, record_trade_update, role_of,
+from app.core.social.friend_copies import friend_trade_copies
+from app.core.social.owners import NOW, advance_revision, begin_owner_command, count_owner_command, lock_owners, replay_owner_receipt
+from app.core.social.trades import (TRADES, ReplayedTradeSend, replay_initial_trade_send, TradeStep, TradeView, allowed, close_trade, other_side, record_trade_update, role_of,
                             run_trade_step, side_gives, store_trade, write_trade, trade_slot, offer_diff)
 from app.trade_list import own_trade_copies
 from app.trade_picks import (insert_trade_picks, make_trade_picks, replacement_trade_picks, stale_pick_trades,
@@ -326,7 +326,7 @@ def send_trade_proposal(command: SendTradeProposal, user_id: str = Depends(verif
             if message is not None:
                 conn.execute('INSERT INTO thread_message(id,thread_id,from_low,client_key,body,created_at) VALUES (%s,%s,%s,%s,%s,clock_timestamp())',
                              (uuid4(), thread_id, user_id == low, command.idempotency_key, message))
-            from app.social.threads import ThreadTouch
+            from app.core.social.threads import ThreadTouch
             if give:
                 advance_revision(conn, user_id)
             touch_threads(conn, [ThreadTouch(id=thread_id, from_low=(user_id == low) if message else None)])

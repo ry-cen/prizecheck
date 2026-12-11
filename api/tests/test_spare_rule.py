@@ -16,7 +16,7 @@ import pytest
 from app.main import connect  # noqa: F401
 from app import copy_allocation
 from app.copy_allocation import held_for_line, spare_rule
-from app.social import counts
+from app.core.social import counts
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import store  # noqa: F401  (autouse fixtures)
 from test_deck_counting import counting, deck, detail, hold, iono_world, line, need, new_owner

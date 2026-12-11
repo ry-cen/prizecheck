@@ -305,8 +305,8 @@ def test_deck_location_deletion_borrowed_rows_and_existing_writers(old):
     # deliberately update columns outside thread_immutable's UPDATE OF list.
     old.execute("UPDATE collector_profile SET display_name='Renamed' WHERE user_id='A'")
     old.execute("UPDATE trade SET revision=revision+1,accepted_at=now(),proposer_swap_at=now() WHERE id=%s", (tr,))
-    from app.social.loans import write_loan
-    from app.social.trades import write_trade
+    from app.core.social.loans import write_loan
+    from app.core.social.trades import write_trade
     from datetime import date
     write_loan(old, lo, {'return_by': date.today(), 'extension_to': date.today()})
     write_trade(old, tr, {})

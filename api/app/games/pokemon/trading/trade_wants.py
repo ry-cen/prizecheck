@@ -5,7 +5,7 @@ from app.core.trading.card_accepts import WillAcceptRule
 from app.games.pokemon.decks.line_display import read_line_display
 from app.core.catalog.card_facts import number_order
 from app.core.decks.want_list import DISPLAY_FIELDS
-from app.social.owners import ensure_owner, lock_owners
+from app.core.social.owners import ensure_owner, lock_owners
 from app.location_tree import error
 from app.db import connect
 from app.identity import verified_user
