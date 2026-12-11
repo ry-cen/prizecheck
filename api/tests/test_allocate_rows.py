@@ -15,7 +15,7 @@ from uuid import UUID
 import pytest
 
 from app.main import connect  # noqa: F401
-from app.copy_allocation import AllocationRows, allocate_rows
+from app.core.decks.copy_allocation import AllocationRows, allocate_rows
 
 E, F = UUID(int=101), UUID(int=102)                       # Card Editions
 # Decks: OLD is the oldest but has the larger id, so a test that passes orders by age, not by id.
@@ -167,7 +167,7 @@ def test_the_rows_are_never_changed(counting):
 
 
 def test_allocation_facade_preserves_symbol_identity():
-    from app import copy_allocation
+    from app.core.decks import copy_allocation
     from app.core.inventory import settings
     from app.core.inventory import allocation
 

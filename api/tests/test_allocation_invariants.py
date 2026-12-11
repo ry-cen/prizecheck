@@ -12,7 +12,7 @@ from typing import get_args
 
 import pytest
 
-from app.copy_allocation import AllocationRows, allocate_rows
+from app.core.decks.copy_allocation import AllocationRows, allocate_rows
 from app.core.inventory.settings import WantListCounting
 from test_allocate_rows import E, F, OLD, MID, NEW, OTHER, LOOSE, figures, rows
 

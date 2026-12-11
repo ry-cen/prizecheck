@@ -950,7 +950,7 @@ function definitive(e: unknown) {
       "DECK_NOT_FOUND",
       "IDEMPOTENCY_KEY_REUSED",
       // Deleting: raised inside the rolled-back transaction, after the replay
-      // check (api/app/deck_deletion.py:59, :106; replay at :74).
+      // check (api/app/core/decks/deck_deletion.py:59, :106; replay at :74).
       "UNSORTED_UNAVAILABLE",
       "QUANTITY_OVERFLOW",
     ].includes(e.code)

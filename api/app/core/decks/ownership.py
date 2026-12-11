@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from uuid import UUID
 from pydantic import BaseModel
 from app.core.inventory.borrowed_copies import borrowed_at
-from app.copy_allocation import held_for_line, spare_rule
+from app.core.decks.copy_allocation import held_for_line, spare_rule
 from app.core.social import counts
 
 

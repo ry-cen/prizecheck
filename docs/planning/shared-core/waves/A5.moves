@@ -1,0 +1,8 @@
+# #801 wave A5: pure move of the game-free Deck modules that Riftbound reaches (copy allocation, Deck deletion and the
+# pick list) into the shared core's decks package.
+app.copy_allocation -> app.core.decks.copy_allocation
+app.deck_deletion -> app.core.decks.deck_deletion
+app.deck_pick_list -> app.core.decks.deck_pick_list
+keep: docs/planning/shared-core/split-map.md  its dated entries record where the pick order and the allocation stood at the time
+keep: docs/planning/social-network/wayfinder/research/copy-allocation-and-loans.md  research dated 2026-10-15; its paths and lines are for commit 7752082
+keep: docs/planning/app-redesign/wayfinder/research/reconcile-workspace-tickets.md  an audit dated 2026-10-12 of dev at 70fb46e

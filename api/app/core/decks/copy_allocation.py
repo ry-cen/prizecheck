@@ -74,12 +74,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from uuid import UUID
 
-from .core.inventory.borrowed_copies import borrowed_in
-from .core.inventory.allocation import (
+from ..inventory.borrowed_copies import borrowed_in
+from ..inventory.allocation import (
     EditionCopies, _place, held_for_line, spare_rule, LineCount, Allocation, AllocationRows,
     oldest_first, _hand_out, allocate_rows, WantListCounting,
 )
-from .core.social import counts
+from ..social import counts
 
 
 def deck_order(conn, user_id: str) -> tuple[UUID, ...]:

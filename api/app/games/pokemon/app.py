@@ -10,13 +10,13 @@ from app.games.pokemon.catalog.catalog_status import router as catalog_status_ro
 from app.games.pokemon.inventory.collection import router as collection_router
 from app.core.imports.collection_import_routes import router as collection_import_router
 from app.games.pokemon.decks.cost import router as deck_cost_router
-from app.deck_deletion import router as deck_deletion_router
+from app.core.decks.deck_deletion import router as deck_deletion_router
 from app.games.pokemon.formats.deck_format_checks import router as deck_format_checks_router
 from app.games.pokemon.imports.deck_import import router as deck_import_router
 from app.games.pokemon.decks.printing import router as deck_list_printing_router
 from app.games.pokemon.exports.deck_live_export import router as deck_live_export_router
 from app.games.pokemon.exports.deck_mass_entry import router as deck_mass_entry_router
-from app.deck_pick_list import router as deck_pick_list_router
+from app.core.decks.deck_pick_list import router as deck_pick_list_router
 from app.games.pokemon.decks.routes import router as decks_router
 from app.games.pokemon.publications.discovery import router as discovery_router
 from app.games.pokemon.formats.format_standing import rebuild_on_startup as rebuild_format_standing, router as format_standing_router

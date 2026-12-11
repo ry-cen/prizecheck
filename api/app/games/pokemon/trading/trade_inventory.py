@@ -14,7 +14,7 @@ import psycopg
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from app.deck_deletion import unsorted_leaf
+from app.core.decks.deck_deletion import unsorted_leaf
 from app.core.decks.store import write_deck_list
 from app.games.pokemon.decks.commands import advance_deck_list
 from app.core.inventory.location_paths import location_paths

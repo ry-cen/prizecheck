@@ -1,5 +1,5 @@
 """The game-free Decks routes (#663, WP-E1 in #683): create, rename or move, the index, the detail and the batch Deck List
-change. Deleting a Deck is ``app.deck_deletion``'s route. A game mounts them through its ``Capability.DECKS``; Pokémon
+change. Deleting a Deck is ``app.core.decks.deck_deletion``'s route. A game mounts them through its ``Capability.DECKS``; Pokémon
 serves the same paths from its own modules, whose answers add its Target Format, format results and cover.
 
 A Deck here carries no Format: the Deck List's Target Format column is never read, written or returned. A Deck List line
