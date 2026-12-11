@@ -20,8 +20,8 @@ type Read = {
 };
 const tree = vi.hoisted(() => ({ reads: [] as Read[] }));
 
-vi.mock("../../../location_generated", async (original) => ({
-  ...(await original<typeof import("../../../location_generated")>()),
+vi.mock("../location_generated", async (original) => ({
+  ...(await original<typeof import("../location_generated")>()),
   getLocationTree: () =>
     new Promise<TreeResponse>((resolve, reject) => {
       tree.reads.push({

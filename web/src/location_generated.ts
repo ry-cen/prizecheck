@@ -19,18 +19,3 @@ export type LocationForTradeResult = { location: TreeNode; for_trade: boolean; f
 export class LocationError extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
-async function locationRequest<T>(path: string, method = 'GET', body?: object): Promise<T> {
-  const response = await fetch(path, { method, credentials: 'same-origin', headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({}));
-    throw new LocationError(response.status, payload?.detail?.code ?? 'LOCATION_REQUEST_FAILED');
-  }
-  return response.json() as Promise<T>;
-}
-export const getLocationTree = () => locationRequest<TreeResponse>('/api/location-tree');
-export const createLocation = (body: CreateLocation) => locationRequest<LocationCommandResult>('/api/location-tree', 'POST', body);
-export const createLocations = (body: CreateLocations) => locationRequest<CreateLocationsResult>('/api/location-tree/batch', 'POST', body);
-export const editLocation = (id: string, body: EditLocation) => locationRequest<LocationCommandResult>(`/api/location-tree/${id}`, 'PATCH', body);
-export const deleteLocation = (id: string, body: DeleteLocation) => locationRequest<DeleteLocationResult>(`/api/location-tree/${id}`, 'DELETE', body);
-export const setLocationHidden = (id: string, body: SetLocationHidden) => locationRequest<LocationHiddenResult>(`/api/location-tree/${id}/hidden`, 'PUT', body);
-export const setLocationForTrade = (id: string, body: SetLocationForTrade) => locationRequest<LocationForTradeResult>(`/api/location-tree/${id}/for-trade`, 'PUT', body);

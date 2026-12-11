@@ -1,5 +1,5 @@
 import { timedRead } from "./timedRead";
-import { getSettings } from "../../../settings_generated";
+import { getSettings } from "../settings_generated";
 import { useFirstReadSettled, useReadOnShow } from "../../../shell/keptRead";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";

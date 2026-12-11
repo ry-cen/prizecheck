@@ -1,5 +1,6 @@
 import { usePlaces } from "../catalog/usePlaces";
 import { browseEditions } from "../catalog_browse_generated";
+import type { CollectionImportCard } from "../../../collection_import_generated";
 import {
   changeCollectionImport,
   collectionImportLeftOutHref,
@@ -9,8 +10,7 @@ import {
   saveCollectionImport,
   startCollectionImport,
   startCollectionImportPaste,
-  type CollectionImportCard,
-} from "../../../collection_import_generated";
+} from "../collection_import_generated";
 import { openScanner } from "../../../shell/openScanner";
 import { variantLabel } from "../variantLabel";
 import { CollectionImport } from "../../../collectionImport/CollectionImport";

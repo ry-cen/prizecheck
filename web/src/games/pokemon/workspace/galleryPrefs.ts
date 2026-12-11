@@ -25,7 +25,7 @@ import {
   type PreferenceRules,
   type PreferencesPort,
 } from "../../../workspace/accountPreferences";
-import { getPreferences, setPreferences } from "../../../settings_generated";
+import { getPreferences, setPreferences } from "../settings_generated";
 
 /** What the workspace remembers for each signed-in user: sort, filter values and display choices. Sort and display
  * are kept on the account (#793), so every signed-in device starts from them; filters stay in this browser, since a

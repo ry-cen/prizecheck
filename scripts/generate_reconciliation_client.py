@@ -23,7 +23,7 @@ export const reassignHolding=(body: ReassignHolding)=>request<ReassignResult>('/
 def render(openapi):
     schemas = openapi["components"]["schemas"]
     return gen.assemble([gen.header("generate_reconciliation_client", source=False),
-                         "import { HoldingError } from '../../holdings_generated';",
+                         gen.import_from(TARGET, "generate_holdings_client", "import { HoldingError }"),
                          *gen.DOUBLE.aliases(schemas, NAMES), BODY], trailing="\n")
 
 

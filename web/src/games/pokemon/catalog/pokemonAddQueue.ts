@@ -2,7 +2,7 @@ import {
   browseEditions,
   type BrowseEdition,
 } from "../catalog_browse_generated";
-import { getLocationTree } from "../../../location_generated";
+import { getLocationTree } from "../location_generated";
 import type { AddQueueSource } from "../../../catalog/useStoredAddQueue";
 import { variantLabel } from "../variantLabel";
 

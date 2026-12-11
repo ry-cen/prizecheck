@@ -104,8 +104,8 @@ vi.mock("../../../inventoryUndo", () => ({
   dismissUndo: vi.fn(),
   removeInventory: vi.fn(),
 }));
-vi.mock("../../../moves_generated", async (original) => ({
-  ...(await original<typeof import("../../../moves_generated")>()),
+vi.mock("../moves_generated", async (original) => ({
+  ...(await original<typeof import("../moves_generated")>()),
   startMove: vi.fn(),
   stageMove: vi.fn(),
   commitMove: vi.fn(),
@@ -124,7 +124,7 @@ import {
   commitMoveWithoutUndo,
   startMove,
   stageMove,
-} from "../../../moves_generated";
+} from "../moves_generated";
 import { moveBorrowedCopies } from "../collection_generated";
 import { pendingMoves } from "./pendingMove";
 
@@ -637,7 +637,8 @@ test("another tab's terminal receipt clears the old uncertainty message as well 
 });
 
 test("a refused normal drag Move focuses Actions before the refreshed tile unmounts", async () => {
-  const { commitMove, MoveError } = await import("../../../moves_generated");
+  const { commitMove } = await import("../moves_generated");
+  const { MoveError } = await import("../../../moves_generated");
   vi.mocked(commitMove).mockRejectedValue(new MoveError(409, "STALE_HOLDING"));
   const focus = vi.fn(),
     opts = options();
@@ -1125,7 +1126,7 @@ test("failed Dismiss of a record-only notice keeps its record for retry", async 
   expect(vi.mocked(dismissUndo).mock.calls).toEqual([["new"], ["new"]]);
 });
 test("owned Move success whose list read failed still dismisses its record", async () => {
-  const { commitMove } = await import("../../../moves_generated");
+  const { commitMove } = await import("../moves_generated");
   vi.mocked(commitMove).mockResolvedValueOnce({
     copy_count: "2",
     edition_count: 1,
@@ -1163,7 +1164,7 @@ test.each([
 ])(
   "a Move confirmation whose Undo list read is still out stays up, then takes $name from the answer",
   async ({ mine }) => {
-    const { commitMove } = await import("../../../moves_generated");
+    const { commitMove } = await import("../moves_generated");
     vi.mocked(commitMove).mockResolvedValueOnce({
       copy_count: "2",
       edition_count: 1,

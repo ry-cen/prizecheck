@@ -1,10 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { BorrowedMoveError } from "../collection_generated";
-import {
-  MoveError,
-  commitMove,
-  commitMoveWithoutUndo,
-} from "../../../moves_generated";
+import { MoveError } from "../../../moves_generated";
+import { commitMove, commitMoveWithoutUndo } from "../moves_generated";
 import {
   advance,
   createOperation,

@@ -1,9 +1,10 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import type { AddCommand } from "../../../catalog/cardActions";
-import { batchAddHoldings, HoldingError } from "../../../holdings_generated";
+import { HoldingError } from "../../../holdings_generated";
+import { batchAddHoldings } from "../holdings_generated";
 import { addCards, addToCollection } from "./pokemonAdd";
-vi.mock("../../../holdings_generated", async (orig) => ({
-  ...(await orig<typeof import("../../../holdings_generated")>()),
+vi.mock("../holdings_generated", async (orig) => ({
+  ...(await orig<typeof import("../holdings_generated")>()),
   batchAddHoldings: vi.fn(),
 }));
 const send = vi.mocked(batchAddHoldings);

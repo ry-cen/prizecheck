@@ -11,11 +11,11 @@ import React, {
 import { Camera as CameraIcon, Menu as MenuIcon, Plus } from "lucide-react";
 import { useAddToast, type AddedCards } from "../../../catalog/useAddToast";
 import {
-  getLocationTree,
   type CreateLocationsResult,
   type TreeLocation,
   type TreeNode,
 } from "../../../location_generated";
+import { getLocationTree } from "../location_generated";
 import { BorrowedDialog } from "../loans/BorrowedDialog";
 import { LendOfferDialog } from "../loans/LendOfferDialog";
 import { LentOutDialog } from "../loans/LentOutDialog";

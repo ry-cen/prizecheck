@@ -1,4 +1,4 @@
-"""Shared knowledge for the generated TypeScript clients (``web/src/*_generated.ts``).
+"""Shared knowledge for the generated TypeScript clients (``web/src/**/*generated.ts``).
 
 Every ``scripts/generate_*client.py`` is a small emitter: it names its target file, the OpenAPI schemas it exports as
 types, and its routes and domain-specific errors. This module owns what they had in common: loading the contract,

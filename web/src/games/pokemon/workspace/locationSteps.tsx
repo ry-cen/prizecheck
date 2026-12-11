@@ -1,12 +1,11 @@
 import React, { useState } from "react";
 import { DeckError, editDeck } from "../decks_generated";
 import {
-  deleteLocation,
-  editLocation,
   LocationError,
   type EditLocation,
   type TreeLocation,
 } from "../../../location_generated";
+import { deleteLocation, editLocation } from "../location_generated";
 import { Button } from "../../../ui/Button";
 import { TextField } from "../../../ui/TextField";
 import { branchOf } from "../../../workspace/locationTree";

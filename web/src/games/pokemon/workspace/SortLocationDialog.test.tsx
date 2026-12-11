@@ -32,12 +32,12 @@ vi.mock("../sorting_generated", async (actual) => ({
   ...(await actual<object>()),
   getSortingStanding: api.standing,
 }));
-vi.mock("../../../location_generated", async (actual) => ({
+vi.mock("../location_generated", async (actual) => ({
   ...(await actual<object>()),
   createLocations: api.create,
   getLocationTree: vi.fn(),
 }));
-vi.mock("../../../moves_generated", async (actual) => ({
+vi.mock("../moves_generated", async (actual) => ({
   ...(await actual<object>()),
   sortHoldings: api.sort,
 }));
