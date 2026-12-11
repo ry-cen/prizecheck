@@ -1,4 +1,6 @@
 import { expect, type Page } from "@playwright/test";
+import type { DeckCostFigures } from "../src/games/pokemon/prices_generated";
+import { deckCostAnswer, isDeckCost } from "./support/deck-cost";
 import { signInAsOwner } from "./support/sign-in";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -246,7 +248,11 @@ async function buildDeck(page: Page): Promise<Built> {
 
 /** Fixed cost and price answers, so the header and the List view's prices don't depend on the price cache. */
 async function stubPrices(page: Page, built: Built) {
-  const figure = (total: string, priced: string, display: string) => ({
+  const figure = (
+    total: string,
+    priced: string,
+    display: string
+  ): DeckCostFigures => ({
     status: "priced",
     reason: null,
     total_copies: total,
@@ -258,16 +264,16 @@ async function stubPrices(page: Page, built: Built) {
     display_amount: display,
     currency: "USD",
   });
-  await page.route("**/api/decks/*/cost", (route) =>
+  await page.route(isDeckCost, (route) =>
     route.fulfill({
-      json: {
+      json: deckCostAnswer({
         deck_id: built.deckId,
         ...figure("16", "16", "$9.00"),
         owner_revision: null,
         deck_list_revision: null,
         deck_list_cost: figure("23", "20", "$12.34"),
         cost_to_complete: figure("4", "2", "$3.21"),
-      },
+      }),
     })
   );
   const professor = built.editions["Professor's Research"];

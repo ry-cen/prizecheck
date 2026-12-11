@@ -1,3 +1,4 @@
+import { isDeckCost } from "./support/deck-cost";
 import {
   itemRow,
   itemOffer,
@@ -748,7 +749,8 @@ for (const mode of ["failed", "held"] as const) {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await page.route(`**/api/decks/${id}/cost`, async (route) => {
+    const isThisCost = (url: URL) => url.pathname === `/api/decks/${id}/cost`;
+    await page.route(isThisCost, async (route) => {
       count++;
       if (count === 1 && mode === "failed")
         await route.fulfill({ status: 503, json: {} });
@@ -1206,7 +1208,7 @@ test("slow but healthy tile reads all finish, since waiting for a worker does no
       await route.continue();
     }
   );
-  await page.route(/\/api\/decks\/[^/]+\/cost$/, async (route) => {
+  await page.route(isDeckCost, async (route) => {
     await new Promise<void>((resolve) => setTimeout(resolve, 2200));
     await route.continue();
   });

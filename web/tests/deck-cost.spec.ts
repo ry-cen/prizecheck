@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { isDeckCost } from "./support/deck-cost";
 import { signInAsOwner } from "./support/sign-in";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -160,7 +161,7 @@ test("a Deck spread over several Holding pages is priced in full before More car
   for (const pager of ids.pagers) quantities[pager] = 1;
   const deck = await deckWith(page, quantities);
   const requested: string[] = [];
-  await page.route("**/api/decks/*/cost", async (route) => {
+  await page.route(isDeckCost, async (route) => {
     requested.push(route.request().url());
     await route.continue();
   });
@@ -210,7 +211,7 @@ test("an incomplete 200 answer without a total falls back to the checks total, a
     [ids["reverse-holofoil"]]: 2,
     [ids.unspecified]: 1,
   });
-  await page.route("**/api/decks/*/cost", (route) =>
+  await page.route(isDeckCost, (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -228,9 +229,9 @@ test("an incomplete 200 answer without a total falls back to the checks total, a
   let cost = await openDeck(page, deck);
   await expect(cost).toContainText("Price unavailable");
   await expect(cost).not.toContainText("cards priced");
-  await page.unroute("**/api/decks/*/cost");
+  await page.unroute(isDeckCost);
 
-  await page.route("**/api/decks/*/cost", (route) =>
+  await page.route(isDeckCost, (route) =>
     route.fulfill({
       status: 404,
       contentType: "application/json",
@@ -255,7 +256,7 @@ test(
       [ids["reverse-holofoil"]]: 2,
       [ids.unspecified]: 1,
     });
-    await page.route("**/api/decks/*/cost", (route) =>
+    await page.route(isDeckCost, (route) =>
       route.fulfill({
         status: 504,
         contentType: "application/json",
@@ -265,10 +266,10 @@ test(
     let cost = await openDeck(page, deck);
     await expect(cost).toContainText("Price unavailable");
     await expect(cost).not.toContainText("cards priced");
-    await page.unroute("**/api/decks/*/cost");
+    await page.unroute(isDeckCost);
 
     // A response that never comes: checks and rows render at once, only the cost waits, then falls back.
-    await page.route("**/api/decks/*/cost", async (route) => {
+    await page.route(isDeckCost, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 6_000));
       await route.continue().catch(() => undefined);
     });
@@ -302,7 +303,7 @@ test("a cost for an older inventory revision is discarded and a concurrent chang
   const gate = new Promise<void>((resolve) => (release = resolve));
   let calls = 0;
   let captured = false;
-  await page.route("**/api/decks/*/cost", async (route) => {
+  await page.route(isDeckCost, async (route) => {
     calls += 1;
     if (calls > 1) return route.continue();
     const response = await route.fetch();
@@ -344,7 +345,7 @@ test("a cost for an older inventory revision is discarded and a concurrent chang
   await page.waitForTimeout(500);
   await expect(cost).not.toContainText("$99.99");
   await expect(cost).toContainText("$1.00 · 4/4 cards priced");
-  await page.unroute("**/api/decks/*/cost");
+  await page.unroute(isDeckCost);
 
   // 2. The Deck changes between the checks read and the cost capture: the answer names a newer revision, so the page
   //    reloads its checks and prices that revision instead of pairing a new total with old checks.
@@ -352,7 +353,7 @@ test("a cost for an older inventory revision is discarded and a concurrent chang
   let resume: () => void = () => undefined;
   const paused = new Promise<void>((resolve) => (resume = resolve));
   const seen: string[] = [];
-  await page.route("**/api/decks/*/cost", async (route) => {
+  await page.route(isDeckCost, async (route) => {
     seen.push(route.request().url());
     if (held) {
       held = false;

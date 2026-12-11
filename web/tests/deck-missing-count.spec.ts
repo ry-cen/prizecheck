@@ -37,7 +37,7 @@ for (const viewport of [
         );
         const initialCostResponse = active.waitForResponse(
           (response) =>
-            response.url() === `${deckUrl}/cost` &&
+            new URL(response.url()).pathname === `/api/decks/${deck}/cost` &&
             response.request().method() === "GET"
         );
         await active.goto(`${ORIGIN}/decks/${deck}`);

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { isDeckCost } from "./support/deck-cost";
 import { signInAsOwner } from "./support/sign-in";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -379,7 +380,7 @@ test("an open Deck's banner shows its cost and coverage and links to the deck bu
   });
   expect(created.status()).toBe(201);
   const requested: string[] = [];
-  await page.route("**/api/decks/*/cost", async (route) => {
+  await page.route(isDeckCost, async (route) => {
     requested.push(route.request().url());
     await route.continue();
   });
@@ -469,7 +470,7 @@ test("a cost for a newer inventory revision re-reads the Deck and prices the new
   let resume: () => void = () => undefined;
   const paused = new Promise<void>((resolve) => (resume = resolve));
   const seen: string[] = [];
-  await page.route("**/api/decks/*/cost", async (route) => {
+  await page.route(isDeckCost, async (route) => {
     seen.push(route.request().url());
     if (held) {
       held = false;
