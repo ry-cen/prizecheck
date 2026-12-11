@@ -39,7 +39,7 @@ def runtime_fixtures():
             with tarfile.open(archive) as source:
                 source.extractall(target, filter='data')
         else:
-            for name in ('api', 'auth', 'scripts', 'migrations', 'web'):
+            for name in ('api', 'auth', 'scripts', 'migrations', 'web', 'mobile'):
                 shutil.copytree(ROOT/name, target/name, ignore=shutil.ignore_patterns('__pycache__', '.pytest_cache'))
             for name in ('package.json', 'package-lock.json', 'vitest.config.ts'):
                 shutil.copy2(ROOT/name, target/name)
