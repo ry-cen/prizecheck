@@ -481,6 +481,71 @@ for (const width of [1280, 375]) {
     ).toBeVisible();
     await expect(page.getByRole("status")).toHaveCount(0);
   });
+  test(`says a card was refused before the Deck is read again at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${entry}#riftbound:section=decks&deck=deck-1`);
+    await page.evaluate(async () => {
+      const path = "/src/games/riftbound/local/deckFixtures.ts";
+      const api = (await import(path)).deckFixture("a");
+      const write = api.changeDeckList,
+        read = api.deck;
+      let refused = false;
+      const gate = new Promise<void>((resolve) =>
+        Object.assign(window, { __answerRead: resolve })
+      );
+      api.changeDeckList = async (input: unknown, options: unknown) => {
+        try {
+          return await write(input, options);
+        } catch (e) {
+          refused = true;
+          throw e;
+        }
+      };
+      api.deck = async (id: string, signal: AbortSignal) => {
+        const held = refused;
+        const detail = await read(id, signal);
+        if (held) {
+          document.body.dataset.readHeld = "true";
+          await gate;
+          document.body.dataset.readHeld = "false";
+        }
+        return detail;
+      };
+    });
+    await page
+      .getByRole("button", {
+        name: "Edit Forgotten Sentinel Standard",
+        exact: true,
+      })
+      .click();
+    await page.getByRole("dialog").evaluate((dialog) => {
+      (
+        dialog.querySelector(
+          '[aria-label="Decrease quantity"]'
+        ) as HTMLButtonElement
+      ).click();
+      (
+        dialog.querySelector(
+          '[aria-label="Increase quantity"]'
+        ) as HTMLButtonElement
+      ).click();
+    });
+    const body = page.locator("body");
+    await expect(body).toHaveAttribute("data-read-held", "true");
+    await expect(page.getByRole("alert")).toHaveText(
+      "That card can't be added any more. Review the Deck List."
+    );
+    await page.evaluate(() =>
+      (window as unknown as { __answerRead: () => void }).__answerRead()
+    );
+    await expect(body).toHaveAttribute("data-read-held", "false");
+    await expect(page.getByRole("button", { name: "Rename" })).toBeEnabled();
+    await expect(page.getByRole("alert")).toHaveText(
+      "That card can't be added any more. Review the Deck List."
+    );
+  });
   for (const mixed of [false, true]) {
     test(`retained refusal preserves ${mixed ? "mixed batch" : "later queued"} changes at ${width}`, async ({
       page,
