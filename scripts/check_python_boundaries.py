@@ -417,6 +417,9 @@ ARCHITECTURE_RULES = {
     'message-callers': rule_string_callers,
     'listable-callers': rule_string_callers,
     'for-trade-callers': rule_string_callers,
+    'friend-copies-importers': rule_importers,
+    'friend-reads-importers': rule_importers,
+    'trade-matches-importers': rule_importers,
     'trade-steps-no-friend-ids': rule_no_name,
     'social-area-complete': rule_social_complete,
 }

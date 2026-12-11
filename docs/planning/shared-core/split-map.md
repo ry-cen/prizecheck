@@ -1030,6 +1030,17 @@ same way as WP-B3, before `social/` and `trade_list` move.
 
 ## 10. Notes as built (dated)
 
+**2026-12-10 — Social split (#801, wave A8)**
+
+- `social/friend_reads` is split. `core/social/friend_reads.py` holds the models and the reads of Friends' cards.
+  `games/pokemon/social/friend_reads.py` holds the three routes, the Reprint Group query and the Want List read. Section
+  1A planned to pass the Reprint Group query into core. Core takes the matching Editions as data instead.
+- `social/trade_matches` is in `core/social/` whole, with its router. Section 1A planned its router for Pokémon, but its only
+  Pokémon import was the Want List capture. It now uses the core capture with the `GameRuntime` of the game that
+  serves the route. `api/app/social/` is gone.
+- The owner approved the privacy pin changes on 2026-12-10. They include three new importer lists, for `friend_copies`,
+  `friend_reads` and `trade_matches` (#840). No list names Riftbound.
+
 **2026-11-22 — Social/Trade List caller scans in tooling (#528, R4)**
 
 - The six caller scans from `api/tests/test_social_contract.py` now also run through

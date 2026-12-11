@@ -479,6 +479,92 @@ class StringCallersTest(unittest.TestCase):
                 self.assertEqual(run(rule, files, **data), [f'{rule}: unexpected app.unlisted'])
 
 
+class FriendsCardsReachTest(unittest.TestCase):
+    """Who can reach Friends' cards, with the real rule data on a small tree (#801 wave A8, #840)."""
+    # Today's importers of each reader, written out here so that a new one in the rule data fails too.
+    IMPORTERS = {
+        'friend-copies-importers': ('app.core.social.friend_copies', {
+            'app.core.loans.loan_inventory', 'app.core.social.friend_reads', 'app.core.social.trade_matches',
+            'app.games.pokemon.trading.trade_inventory'}),
+        'friend-reads-importers': ('app.core.social.friend_reads', {
+            'app.core.social.trade_matches', 'app.games.pokemon.social.friend_reads'}),
+        'trade-matches-importers': ('app.core.social.trade_matches', {'app.games.pokemon.app'}),
+    }
+    POKEMON = 'app.games.pokemon.social.friend_reads'
+
+    @staticmethod
+    def path(name):
+        return 'api/' + name.replace('.', '/') + '.py'
+
+    def files(self, rule):
+        target, importers = self.IMPORTERS[rule]
+        return {self.path(target): '', **{self.path(name): f'from {target} import read\n' for name in importers}}
+
+    def test_todays_importers_pass_and_each_list_is_exact(self):
+        for rule, (_, importers) in self.IMPORTERS.items():
+            with self.subTest(rule=rule):
+                self.assertEqual(run(rule, self.files(rule), **REAL.RULES[rule]), [])
+            for name in importers:
+                with self.subTest(rule=rule, missing=name):
+                    files = {**self.files(rule), self.path(name): ''}
+                    self.assertEqual(run(rule, files, **REAL.RULES[rule]), [f'{rule}: missing {name}'])
+
+    def test_riftbound_and_any_other_module_are_refused_in_every_spelling(self):
+        for rule, (target, _) in self.IMPORTERS.items():
+            package, _, module = target.rpartition('.')
+            for source in (f'from {target} import read', f'from {package} import {module}', f'import {target}',
+                           f'import {target} as reader', f'def f():\n    from {target} import read',
+                           f'import importlib\nimportlib.import_module("{target}")'):
+                for name in ('app.games.riftbound.friends', 'app.games.riftbound.app', 'app.games.pokemon.decks.other',
+                             'app.core.social.other'):
+                    with self.subTest(rule=rule, name=name, source=source):
+                        files = {**self.files(rule), self.path(name): source}
+                        self.assertEqual(run(rule, files, **REAL.RULES[rule]), [f'{rule}: unexpected {name}'])
+
+    def social_rule(self, rule, source):
+        """The failures of a social-area rule on the real area with empty modules, the two that read inventory, and
+        ``source`` as Pokémon's friend_reads."""
+        files = {self.path(name): '' for name in REAL.ALLOWED_IMPORTS if name not in REAL.SOCIAL_PACKAGES}
+        files['api/app/core/social/__init__.py'] = ''
+        for name in ('app.core.social.friend_copies', 'app.core.social.hidden_locations'):
+            files[self.path(name)] = 'SQL = "SELECT 1 FROM holding"\n'
+        files[self.path(self.POKEMON)] = source
+        with tempfile.TemporaryDirectory() as directory:
+            for relative, text in files.items():
+                path = Path(directory) / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            return boundaries.run_rule(boundaries.Tree(directory), rule, REAL)[1]
+
+    def test_pokemons_friend_reads_may_not_import_the_choke_point(self):
+        rule = 'social-allowed-imports'
+        self.assertEqual(self.social_rule(rule, 'from app.core.social.friend_reads import matches\n'), [])
+        for source, found in (('from app.core.social.friend_copies import friend_copies', 'app.core.social.friend_copies friend_copies'),
+                              ('from app.core.social import friend_copies', 'app.core.social friend_copies'),
+                              ('import app.core.social.friend_copies', 'app.core.social.friend_copies *'),
+                              ('from app.core.social.friend_reads import friend_copies', 'app.core.social.friend_reads friend_copies')):
+            with self.subTest(source=source):
+                self.assertEqual(self.social_rule(rule, source),
+                                 [f'{rule}: {self.POKEMON} imports {found}, which its entry does not allow'])
+
+    def test_pokemons_friend_reads_may_not_read_inventory(self):
+        rule = 'social-inventory-readers'
+        self.assertEqual(self.social_rule(rule, 'SQL = "SELECT 1 FROM catalog_reprint_group_member g"\n'), [])
+        for source in ('SQL = "SELECT 1 FROM holding h WHERE h.owner_id = %s"\n',
+                       'SQL = "SELECT 1 FROM catalog_edition e JOIN deck_list_line l ON true"\n',
+                       'SQL = "SELECT 1 FROM hidden_locations(%s)"\n'):
+            with self.subTest(source=source):
+                self.assertEqual(self.social_rule(rule, source), [f'{rule}: unexpected {self.POKEMON}'])
+
+    def test_pokemons_friend_reads_may_not_ask_which_friends_a_collector_has(self):
+        rule = 'friends-of-readers'
+        files = {self.path(name): 'SQL = "FROM friends_of(%s)"\n' for name in
+                 ('app.core.social.friends', 'app.core.social.friend_copies', 'app.core.social.friend_reads')}
+        self.assertEqual(run(rule, files, **REAL.RULES[rule]), [])
+        files[self.path(self.POKEMON)] = 'SQL = "SELECT 1 FROM friends_of(ARRAY[%s]::text[])"\n'
+        self.assertEqual(run(rule, files, **REAL.RULES[rule]), [f'{rule}: unexpected {self.POKEMON}'])
+
+
 class NoFriendIdsTest(unittest.TestCase):
     DATA = {'module': 'app.trade_inventory', 'name': 'friend_ids'}
 
@@ -573,7 +659,7 @@ class GuardHelpersTest(unittest.TestCase):
 class EngineTest(unittest.TestCase):
     def test_every_rule_in_the_checker_is_configured_in_the_data_and_the_reverse(self):
         self.assertEqual(set(REAL.RULES), set(boundaries.ARCHITECTURE_RULES))
-        self.assertEqual(len(REAL.RULES), 17)
+        self.assertEqual(len(REAL.RULES), 20)
 
     def test_the_real_tree_passes_every_rule(self):
         self.assertEqual(boundaries.architecture(boundaries.ROOT, REAL)[1], [])
@@ -582,7 +668,20 @@ class EngineTest(unittest.TestCase):
         pins = boundaries.architecture(boundaries.ROOT, REAL)[0]
         self.assertEqual(pins['set-codes-importers'], sorted(REAL.RULES['set-codes-importers']['importers']))
         self.assertEqual(pins['import-aliases-tsv-readers'], ['api/app/games/pokemon/imports/import_aliases.py'])
-        self.assertEqual(pins['social-area-complete'], ['app.core.social', 'app.social'])
+        self.assertEqual(pins['social-area-complete'], ['app.core.social', 'app.games.pokemon.social'])
+
+    def test_every_module_the_rule_data_names_exists_and_every_social_package_holds_one(self):
+        def named(value):
+            if isinstance(value, dict):
+                return named(list(value)) | named(list(value.values()))
+            if isinstance(value, (set, list, tuple)):
+                return {name for item in value for name in named(item)}
+            return {value} if isinstance(value, str) and value.startswith('app.') else set()
+
+        names = boundaries.Tree(boundaries.ROOT).names
+        packages = {name.rpartition('.')[0] for name in names}
+        self.assertEqual(set(REAL.SOCIAL_PACKAGES) - packages, set())
+        self.assertEqual(named(REAL.RULES) - set(names) - packages, set())
 
     def test_a_rule_in_the_data_without_an_engine_fails_and_so_does_an_unconfigured_engine_rule(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -618,7 +717,7 @@ class EngineTest(unittest.TestCase):
             code = boundaries.main(['--show-pins'])
         self.assertEqual(code, 0)
         self.assertIn('set-codes-importers:', out.getvalue().splitlines())
-        self.assertIn('  app.social.friend_reads', out.getvalue().splitlines())
+        self.assertIn('  app.core.social.friend_reads', out.getvalue().splitlines())
 
 
 if __name__ == '__main__':
