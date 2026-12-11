@@ -185,6 +185,7 @@ test(
   { tag: "@slow" },
   async ({ page }) => {
     const prefix = `Paging ${randomUUID().slice(0, 8)}`;
+    const unmatched = `Unmatched ${randomUUID().slice(0, 8)}`;
     execFileSync(
       ".venv/bin/python",
       [
@@ -198,24 +199,33 @@ for index in range(32):
     deck = create(owner, ${JSON.stringify(prefix)} + str(index)).json()['location']['id']
     add(owner, deck, edition, '1')
     command(owner, deck, title=${JSON.stringify(prefix)} + f' {index:02}')
-    visibility(owner, deck, 'listed')`,
+    visibility(owner, deck, 'listed')
+deck = create(owner, ${JSON.stringify(unmatched)}).json()['location']['id']
+command(owner, deck, title=${JSON.stringify(unmatched)})
+visibility(owner, deck, 'listed')`,
       ],
       { env: { ...process.env, PYTHONPATH: "api:api/tests" } }
     );
     const decks = page
       .getByRole("list", { name: "Decks" })
       .getByRole("listitem");
-    const searchDecks = page.getByRole("searchbox", { name: "Search decks" });
+    // The newest deck is on the unfiltered first page and doesn't match the search. That page can hold 30 decks too and
+    // stays on screen until the search answers, so a count alone can't tell the two pages apart.
+    const searchPrefix = async () => {
+      const newest = page.getByRole("link", { name: unmatched, exact: true });
+      await expect(newest).toBeVisible();
+      await page.getByRole("searchbox", { name: "Search decks" }).fill(prefix);
+      await expect(newest).toHaveCount(0);
+      await expect(decks).toHaveCount(30);
+    };
     await page.goto(
       `${process.env.TEST_ORIGIN || "http://localhost:5173"}/discover`
     );
-    await searchDecks.fill(prefix);
-    await expect(decks).toHaveCount(30);
+    await searchPrefix();
     await page.getByRole("button", { name: "More decks", exact: true }).click();
     await expect(decks).toHaveCount(32);
     await page.reload();
-    await searchDecks.fill(prefix);
-    await expect(decks).toHaveCount(30);
+    await searchPrefix();
     execFileSync(
       ".venv/bin/python",
       [
