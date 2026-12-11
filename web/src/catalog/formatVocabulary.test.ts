@@ -5,7 +5,11 @@ import {
   STANDING_TONES,
   STANDING_WORDS,
 } from "./catalogText";
-import { formatLabel, statusOf, TARGET_FORMATS } from "../decks/targetFormat";
+import {
+  formatLabel,
+  statusOf,
+  TARGET_FORMATS,
+} from "../games/pokemon/decks/targetFormat";
 import {
   FORMAT_CHIPS,
   FORMAT_LABELS,

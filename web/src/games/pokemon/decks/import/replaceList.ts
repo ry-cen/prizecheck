@@ -4,10 +4,10 @@ import {
   type DeckListChange,
   type DeckListCommandResult,
   type ImportReplace,
-} from "../../../../decks_generated";
+} from "../../decks_generated";
 import type { useToast } from "../../../../ui/Toast";
-import { announceDeckListChanged } from "../../../../decks/deckListChanged";
-import { WANT_LIST_SEGMENT } from "../../../../decks/wantListModel";
+import { announceDeckListChanged } from "../deckListChanged";
+import { WANT_LIST_SEGMENT } from "../wantListModel";
 import { plural } from "./importModel";
 
 /**

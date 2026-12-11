@@ -1,7 +1,7 @@
 import type { ReactNode, RefObject } from "react";
-import type { DeckLine } from "../../../decks/deckListModel";
-import { formatLabel, statusOf } from "../../../decks/targetFormat";
-import type { PublishedFormatCheck } from "../../../format_checks_generated";
+import type { DeckLine } from "../decks/deckListModel";
+import { formatLabel, statusOf } from "../decks/targetFormat";
+import type { PublishedFormatCheck } from "../format_checks_generated";
 import { CardArt, CardPopup } from "../../../ui/CardPopup";
 import { Pill } from "../../../ui/Pill";
 import {

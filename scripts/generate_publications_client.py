@@ -1,7 +1,7 @@
 """Generate Publication request and response types from the API OpenAPI schema."""
 import client_generator as gen
 
-TARGET = "web/src/publications_generated.ts"
+TARGET = "web/src/games/pokemon/publications_generated.ts"
 NAMES = ("VisibilityCommand", "PublishCommand", "RevokeCommand", "PublicationStatus", "PublicationResult", "OwnedPublication", "OwnedPublications", "PublicEdition", "PublicIdentity", "PublicIdentityCheck", "PublicChecks", "PublicSnapshot")
 
 BODY = """

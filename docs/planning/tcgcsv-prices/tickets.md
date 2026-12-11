@@ -236,7 +236,7 @@ api/tests/test_catalog.py -k "promot or publish"`
 
 **Likely touched.** `api/app/prices.py`, `api/app/catalog.py`, `api/tests/test_price_fixture.py`, `api/tests/test_prices.py`,
 `api/tests/test_deck_cost.py`, `api/tests/test_want_list_cost.py`, `api/tests/test_trade_value.py` and the tests of
-`deck_list_printing`/`deck_import`; also `web/src/prices_generated.ts` (regenerated), `web/tests/prices.spec.ts` and
+`deck_list_printing`/`deck_import`; also `web/src/games/pokemon/prices_generated.ts` (regenerated), `web/tests/prices.spec.ts` and
 `web/tests/workspace-prices.spec.ts`, plus the fixtures they use.
 
 **Verification.** `npm run verify -- --suite api -- api/tests/test_prices.py api/tests/test_deck_cost.py

@@ -21,7 +21,7 @@ This is a narrow follow-on, not a rewrite of the web app's architecture. It appl
    - `owner/reprintValues.ts`: `legalityText` (short names, standing words).
 2. **Deck List grouping**: `web/src/games/pokemon/deckGroups.ts`. `POKEMON_DECK_GROUPING` holds the group order, headings and the group a line belongs to, and `kindText` holds a line's card-type words. `decks/deckListModel.ts` stays shared: `groupLines(lines, grouping)` and `deckListModel(detail, grouping)` take a `DeckGrouping` as a required parameter and keep copies, places, loans and prices. The deck builder (`DeckBuilderPage.tsx`) and the Published Deck (`publishedDeckModel.ts`) pass Pokémon's grouping in, and the copy sheet (`CopySheet.tsx`) reads `kindText` from the game. The three Tool words stay distinct: the group heading `Tools`, the line's `Trainer · Tool`, and Catalog's `Tool` chip.
 
-Characterization tests (`web/src/catalog/formatVocabulary.test.ts`, `web/src/decks/deckGrouping.test.ts`) were written against the code before the move and still pass unchanged after it. They live in folders that `vitest.config.ts` already includes.
+Characterization tests (`web/src/catalog/formatVocabulary.test.ts`, `web/src/games/pokemon/decks/deckGrouping.test.ts`) were written against the code before the move and still pass unchanged after it. They live in folders that `vitest.config.ts` already includes.
 
 ## Deferred
 

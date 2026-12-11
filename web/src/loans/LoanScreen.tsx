@@ -24,7 +24,7 @@ import { useInboxRefresh, useOpenedFromInbox } from "../inbox/Inbox";
 import { PendingLoanRequest, useLoanCommand } from "./PendingLoanRequest";
 import { PageHeader } from "../shell/PageHeader";
 import { CardImage } from "../games/pokemon/social/FriendCollectionPage";
-import type { DeckIndexEntry } from "../decks_generated";
+import type { DeckIndexEntry } from "../games/pokemon/decks_generated";
 import {
   editLoanTerms,
   acceptBorrowRequest,

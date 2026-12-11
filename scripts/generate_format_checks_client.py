@@ -1,7 +1,7 @@
 """Generate the format check client module from the API OpenAPI schema."""
 import client_generator as gen
 
-TARGET = "web/src/format_checks_generated.ts"
+TARGET = "web/src/games/pokemon/format_checks_generated.ts"
 NAMES = ("FormatIssue", "FormatCheck", "DeckFormatChecks", "PublishedFormatIssue", "PublishedFormatCheck",
          "PublishedDeckFormatChecks")
 # The routes always serialize every field, so every field is present even where the model has a default.

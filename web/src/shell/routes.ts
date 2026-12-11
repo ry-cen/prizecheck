@@ -1,4 +1,4 @@
-import { WANT_LIST_SEGMENT } from "../decks/wantListModel";
+import { WANT_LIST_SEGMENT } from "../games/pokemon/decks/wantListModel";
 import { OWNER_SUBPATHS } from "../games/pokemon/owner/sections";
 
 /** The signed-in shell tabs and their addresses. Tab roots stay mounted; detail screens exist only while shown. */

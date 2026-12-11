@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { DeckError, editDeck } from "../decks_generated";
+import { DeckError, editDeck } from "../games/pokemon/decks_generated";
 import {
   deleteLocation,
   editLocation,

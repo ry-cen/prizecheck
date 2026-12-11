@@ -8,7 +8,7 @@ import type {
   ImportReview,
   ImportTotals,
   ReviewLine,
-} from "../../../../decks_generated";
+} from "../../decks_generated";
 import { variantLabel } from "../../../../ui/variantLabel";
 
 /**

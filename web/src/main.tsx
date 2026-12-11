@@ -14,7 +14,10 @@ import {
   replacedDeckAt,
   replacePath,
 } from "./games/pokemon/decks/import/replaceList";
-import { wantListPath, WANT_LIST_SEGMENT } from "./decks/wantListModel";
+import {
+  wantListPath,
+  WANT_LIST_SEGMENT,
+} from "./games/pokemon/decks/wantListModel";
 import { ownerSection, ownerSectionPath } from "./games/pokemon/owner/sections";
 import { SettingsPage } from "./games/pokemon/settings/SettingsPage";
 import {

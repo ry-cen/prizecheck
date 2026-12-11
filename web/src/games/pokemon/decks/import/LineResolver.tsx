@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { browseEditions } from "../../../../catalog_browse_generated";
-import type { ReviewLine } from "../../../../decks_generated";
+import type { ReviewLine } from "../../decks_generated";
 import { ExternalLink as ExternalLinkIcon } from "lucide-react";
 import { Button } from "../../../../ui/Button";
 import { Icon } from "../../../../ui/Icon";

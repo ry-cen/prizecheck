@@ -20,7 +20,10 @@ import {
   type RefObject,
 } from "react";
 import { X } from "lucide-react";
-import { getDecks, type DeckIndexEntry } from "../decks_generated";
+import {
+  getDecks,
+  type DeckIndexEntry,
+} from "../games/pokemon/decks_generated";
 import { useNoteLoansChanged } from "../inbox/Inbox";
 import { CardImage } from "../games/pokemon/social/FriendCollectionPage";
 import {

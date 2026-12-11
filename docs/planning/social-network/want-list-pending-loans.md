@@ -196,7 +196,7 @@ User approved the endpoint (2026-10-30 23:58). Drafted:
   foreign or missing Deck gives no row and 404), and `loan_inventory.pending_loans` (`GET /api/loans/pending`) with
   `PendingLender` / `PendingLine` / `PendingLoans`. `routes.json`, `generate_social_client.py` and
   `social_generated.ts` updated by hand to match the generator. `openapi.json` must be regenerated in the gate window.
-- Tests: `api/tests/test_pending_loans.py` (15 cases) and `web/src/decks/pendingLoans.test.ts` (reader rules,
+- Tests: `api/tests/test_pending_loans.py` (15 cases) and `web/src/games/pokemon/decks/pendingLoans.test.ts` (reader rules,
   write-off-at-return, failure, disposal).
 - Web: `decks/pendingLoans.ts` (pure reader and note text), `decks/usePendingLoans.ts`, `NeededLines` /
   `NeededLine` / `DeckSection` / `WantListView` (scoped Deck only) and `DeckWantListPanel` `PanelBody`.

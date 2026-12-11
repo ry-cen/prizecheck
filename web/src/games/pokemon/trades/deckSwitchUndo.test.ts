@@ -7,11 +7,11 @@ const { changeDeckList, announceDeckListChanged } = vi.hoisted(() => ({
   changeDeckList: vi.fn(),
   announceDeckListChanged: vi.fn(),
 }));
-vi.mock("../../../decks_generated", async (original) => ({
+vi.mock("../decks_generated", async (original) => ({
   ...(await original<object>()),
   changeDeckList,
 }));
-vi.mock("../../../decks/deckListChanged", () => ({ announceDeckListChanged }));
+vi.mock("../decks/deckListChanged", () => ({ announceDeckListChanged }));
 
 const card = {
   edition_id: "a",

@@ -4,7 +4,7 @@ import {
   type DeckLine,
   type DeckView,
   type LineGroup,
-} from "../../../decks/deckListModel";
+} from "../decks/deckListModel";
 import { CopyArt, CopyTile } from "../../../ui/CopyTile";
 import {
   cardPrice,

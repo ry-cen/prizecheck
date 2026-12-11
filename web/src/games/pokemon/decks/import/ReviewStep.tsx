@@ -1,5 +1,5 @@
 import { useId, type ReactNode, type Ref } from "react";
-import type { ImportReview, ReviewLine } from "../../../../decks_generated";
+import type { ImportReview, ReviewLine } from "../../decks_generated";
 import { PageHeader } from "../../../../shell/PageHeader";
 import { Button } from "../../../../ui/Button";
 import { Chip } from "../../../../ui/Chip";

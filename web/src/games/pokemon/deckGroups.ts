@@ -1,5 +1,5 @@
-import type { DeckListLine } from "../../decks_generated";
-import type { DeckGrouping } from "../../decks/deckListModel";
+import type { DeckListLine } from "./decks_generated";
+import type { DeckGrouping } from "./decks/deckListModel";
 
 /** The Pokémon card-type groups of a Deck List (#176), as the deck builder and the Published Deck (#183) show them. */
 export type PokemonGroupKind =

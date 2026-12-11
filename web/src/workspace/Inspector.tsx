@@ -4,7 +4,7 @@ import {
   type CardCategory,
   type TrainerType,
 } from "../collection_generated";
-import { EditionPrice } from "../EditionPrice";
+import { EditionPrice } from "../games/pokemon/EditionPrice";
 import type { HoldingView } from "../holdings_generated";
 import { metadataReportHref } from "../metadataReportLink";
 import { Button } from "../ui/Button";

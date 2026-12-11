@@ -1,7 +1,7 @@
 """Generate the Want List client module from the API OpenAPI schema (decklist import #209)."""
 import client_generator as gen
 
-TARGET = "web/src/want_list_generated.ts"
+TARGET = "web/src/games/pokemon/want_list_generated.ts"
 NAMES = ("WantListDeck", "CountedFromDeck", "SwapHint", "WantListLine", "WantListSection", "CombinedDeckNeed", "CombinedRow",
          "WantList")
 

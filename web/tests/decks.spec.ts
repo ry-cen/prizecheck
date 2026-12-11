@@ -265,7 +265,7 @@ promote({'card-1': 'Pikachu', **{f'card-{i}': f'Pikachu {i:02}' for i in range(2
             currentRevision += 1;
           },
         });
-        const modulePath = "/src/decks_generated.ts";
+        const modulePath = "/src/games/pokemon/decks_generated.ts";
         const { getDeckContents } = await import(modulePath);
         try {
           await getDeckContents(deckId, () => currentRevision);

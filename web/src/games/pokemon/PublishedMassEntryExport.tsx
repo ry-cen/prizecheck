@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { MassEntryPanel } from "./DeckMassEntryExport";
-import type { DeckChecks } from "../../decks_generated";
+import type { DeckChecks } from "./decks_generated";
 import {
   MassEntryError,
   getPublishedMassEntry,

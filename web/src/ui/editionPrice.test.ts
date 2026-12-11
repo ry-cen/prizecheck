@@ -10,8 +10,8 @@ vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   useEffect: (effect: () => void) => effects.push(effect),
 }));
-vi.mock("../prices_generated", async (original) => ({
-  ...(await original<typeof import("../prices_generated")>()),
+vi.mock("../games/pokemon/prices_generated", async (original) => ({
+  ...(await original<typeof import("../games/pokemon/prices_generated")>()),
   getEditionPrices: getPrices,
 }));
 
@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 async function slot(id = "edition") {
-  const { EditionPrice } = await import("../EditionPrice");
+  const { EditionPrice } = await import("../games/pokemon/EditionPrice");
   const html = renderToStaticMarkup(
     createElement(EditionPrice, { editionId: id })
   );

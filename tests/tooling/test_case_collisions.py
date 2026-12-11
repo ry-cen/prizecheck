@@ -83,8 +83,8 @@ class CaseCollisionsTest(unittest.TestCase):
                          [('docs/Guide.md', 'docs/guide.md')])
 
     def test_module_stems_collide_across_extensions(self):
-        self.assertEqual(collisions(['web/src/decks/DeckReadiness.tsx', 'web/src/decks/deckReadiness.ts']),
-                         [('web/src/decks/DeckReadiness.tsx', 'web/src/decks/deckReadiness.ts')])
+        self.assertEqual(collisions(['web/src/stems/DeckReadiness.tsx', 'web/src/stems/deckReadiness.ts']),
+                         [('web/src/stems/DeckReadiness.tsx', 'web/src/stems/deckReadiness.ts')])
         for extension in ('.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts'):
             with self.subTest(extension=extension):
                 self.assertTrue(collisions(['a/Foo.ts', 'a/foo' + extension]))

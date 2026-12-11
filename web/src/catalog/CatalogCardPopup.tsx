@@ -15,7 +15,7 @@ import type {
   BrowseEdition,
   EditionStandings,
 } from "../catalog_browse_generated";
-import { EditionPrice } from "../EditionPrice";
+import { EditionPrice } from "../games/pokemon/EditionPrice";
 import { MetadataReport } from "../MetadataReport";
 import { MissingCardReports } from "../MissingCardReports";
 import { useShownToastId } from "../ui/Toast";

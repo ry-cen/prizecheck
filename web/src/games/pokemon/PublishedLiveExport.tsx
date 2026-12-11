@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { LiveExportPanel } from "./DeckLiveExport";
-import type { DeckChecks } from "../../decks_generated";
+import type { DeckChecks } from "./decks_generated";
 import {
   getPublishedLiveExport,
   LiveExportError,

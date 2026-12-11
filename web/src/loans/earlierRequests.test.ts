@@ -2,7 +2,7 @@
 import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { getDecks } from "../decks_generated";
+import { getDecks } from "../games/pokemon/decks_generated";
 import { getWaitingLoans, type WaitingLine } from "../social_generated";
 import {
   AskControl,
@@ -37,7 +37,7 @@ vi.mock("../workspace/media", () => ({
   MOBILE_QUERY: "phone",
   useMediaQuery: () => false,
 }));
-vi.mock("../decks_generated", () => ({ getDecks: vi.fn() }));
+vi.mock("../games/pokemon/decks_generated", () => ({ getDecks: vi.fn() }));
 let pulse = 0;
 vi.mock("../inbox/Inbox", () => ({
   usePulseChanged: () => pulse,
