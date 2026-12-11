@@ -1,6 +1,6 @@
 import { Volume2, VolumeX, X } from "lucide-react";
 import { type ReactNode, type RefObject } from "react";
-import { Button } from "../../ui/Button";
+import { Button } from "../../../../ui/Button";
 import { CLOSE_SCANNER, LOCK_SOUND, SHUTTER } from "./copy";
 import type { Box } from "./useGuideBox";
 

@@ -246,8 +246,8 @@ class FlakeGuardrailTest(unittest.TestCase):
         self.assertFalse(guardrails.oauth_fake_import_violations(source))
 
     def test_onnxruntime_imports_only_in_ort_ts(self):
-        ort = 'web/src/scanner/worker/ort.ts'
-        other = 'web/src/scanner/worker/recognizer.worker.ts'
+        ort = 'web/src/games/pokemon/scanner/worker/ort.ts'
+        other = 'web/src/games/pokemon/scanner/worker/recognizer.worker.ts'
         for source in ('import * as ort from "onnxruntime-web";', "import { InferenceSession } from 'onnxruntime-web'",
                        'import type { Tensor } from "onnxruntime-web/wasm";', 'const ort = await import("onnxruntime-web");',
                        'export * from "onnxruntime-web"', 'import "onnxruntime-web";',
@@ -256,7 +256,7 @@ class FlakeGuardrailTest(unittest.TestCase):
             self.assertFalse(guardrails.onnxruntime_import_violations(source, ort), source)
 
     def test_other_imports_and_mentions_of_onnxruntime_are_allowed(self):
-        other = 'web/src/scanner/worker/recognizer.worker.ts'
+        other = 'web/src/games/pokemon/scanner/worker/recognizer.worker.ts'
         for source in ('import { createSession } from "./ort";', '// loads onnxruntime-web through ort.ts',
                        ' * from "onnxruntime-web" is only allowed in ort.ts', 'const name = "onnxruntime-web";'):
             self.assertFalse(guardrails.onnxruntime_import_violations(source, other), source)

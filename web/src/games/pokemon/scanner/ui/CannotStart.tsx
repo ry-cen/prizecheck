@@ -1,7 +1,7 @@
 import { CameraOff } from "lucide-react";
-import { Button } from "../../ui/Button";
-import { Icon } from "../../ui/Icon";
-import { ScrollArea } from "../../ui/ScrollArea";
+import { Button } from "../../../../ui/Button";
+import { Icon } from "../../../../ui/Icon";
+import { ScrollArea } from "../../../../ui/ScrollArea";
 import {
   CANNOT_START,
   CAUSE_DENIED,

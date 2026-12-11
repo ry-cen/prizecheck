@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { useRef, type Ref } from "react";
-import { Button } from "../../ui/Button";
-import { Icon } from "../../ui/Icon";
+import { Button } from "../../../../ui/Button";
+import { Icon } from "../../../../ui/Icon";
 import type { TrayRow } from "../tray/store";
 import {
   cardsText,
@@ -24,7 +24,7 @@ import {
   staleFooter,
   TRAY,
 } from "./copy";
-import { ScrollArea } from "../../ui/ScrollArea";
+import { ScrollArea } from "../../../../ui/ScrollArea";
 import type { RowView } from "./rowView";
 import { swipeHandlers } from "./TrayPeek";
 import { TrayRowItem, type RowActions } from "./TrayRowItem";

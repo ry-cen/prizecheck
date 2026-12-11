@@ -55,8 +55,6 @@ web/src/publications_generated.ts
 web/src/PublishedLiveExport.tsx
 web/src/PublishedMassEntryExport.tsx
 web/src/reports/
-web/src/scanner/
-web/src/scanner_generated.ts
 web/src/shell/AppNavigation.test.ts
 web/src/shell/CatalogNavigation.test.ts
 web/src/shell/HeaderActions.tsx
@@ -65,7 +63,6 @@ web/src/shell/lazyPages.ts
 web/src/shell/openScanner.ts
 web/src/shell/PublishedDeckPanel.test.ts
 web/src/sorting/
-web/src/sorting_generated.ts
 web/src/threads/
 web/src/trade_send_generated.ts
 web/src/trades/

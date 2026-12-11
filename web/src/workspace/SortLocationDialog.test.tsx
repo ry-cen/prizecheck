@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CollectionHoldingPage } from "../collection_generated";
 import type { TreeLocation } from "../location_generated";
 import type { MoveResult, SortItem } from "../moves_generated";
-import type { SortingStanding } from "../sorting_generated";
+import type { SortingStanding } from "../games/pokemon/sorting_generated";
 import { indexLocations } from "./locationTree";
 
 const api = vi.hoisted(() => ({
@@ -28,7 +28,7 @@ vi.mock("../collection_generated", async (actual) => ({
   ...(await actual<object>()),
   getCollectionHoldings: api.holdings,
 }));
-vi.mock("../sorting_generated", async (actual) => ({
+vi.mock("../games/pokemon/sorting_generated", async (actual) => ({
   ...(await actual<object>()),
   getSortingStanding: api.standing,
 }));

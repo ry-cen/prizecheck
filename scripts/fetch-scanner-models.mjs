@@ -3,8 +3,8 @@
 //
 //   node scripts/fetch-scanner-models.mjs            download what is missing or wrong, verify bytes and sha256
 //   node scripts/fetch-scanner-models.mjs --check    validate web/scanner-models.lock.json and that
-//                                                    web/src/scanner/models.ts agrees with it (npm run check)
-//   node scripts/fetch-scanner-models.mjs --write    regenerate web/src/scanner/models.ts from the lock file
+//                                                    web/src/games/pokemon/scanner/models.ts agrees with it (npm run check)
+//   node scripts/fetch-scanner-models.mjs --write    regenerate web/src/games/pokemon/scanner/models.ts from the lock file
 //
 // Options: --lock FILE, --out DIR, --models-ts FILE override the paths (tests use them).
 // Environment: SCANNER_MODELS_STUB_DIR serves each URL from DIR/<name> instead of the network, for tests and CI;
@@ -174,7 +174,7 @@ export async function main(argv) {
   const options = {
     lock: path.join(ROOT, "web/scanner-models.lock.json"),
     out: path.join(ROOT, "web/public/scanner/m"),
-    modelsTs: path.join(ROOT, "web/src/scanner/models.ts"),
+    modelsTs: path.join(ROOT, "web/src/games/pokemon/scanner/models.ts"),
   };
   let mode = "fetch";
   for (let index = 0; index < argv.length; index++) {

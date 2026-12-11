@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import {
   browseEditions,
   type BrowseEdition,
-} from "../../catalog_browse_generated";
-import { Button } from "../../ui/Button";
-import { CONTROL_BOX } from "../../ui/control";
-import { Dialog } from "../../ui/Dialog";
-import { variantLabel } from "../../ui/variantLabel";
-import { useDebouncedValue } from "../../workspace/useDebouncedValue";
+} from "../../../../catalog_browse_generated";
+import { Button } from "../../../../ui/Button";
+import { CONTROL_BOX } from "../../../../ui/control";
+import { Dialog } from "../../../../ui/Dialog";
+import { variantLabel } from "../../../../ui/variantLabel";
+import { useDebouncedValue } from "../../../../workspace/useDebouncedValue";
 import { CardArt } from "./CardArt";
 import {
   BACK_TO_SCANNING,

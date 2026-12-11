@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { LoadingScreen } from "../../public/LoadingScreen";
+import { LoadingScreen } from "../../../../public/LoadingScreen";
 import { leaveForSignIn, startScanner, type ScannerStart } from "./bootstrap";
 import { ScannerPage } from "../ui/ScannerPage";
-import "../../tokens.css";
-import "../../tailwind.css";
+import "../../../../tokens.css";
+import "../../../../tailwind.css";
 
 /** The scanner's own entry (web/scan.html, served at /collection/scan with COOP and COEP). It mounts the scanner and
  * nothing else of the app. */

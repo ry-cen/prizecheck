@@ -81,7 +81,7 @@ with no TCGdex image shows the TCGplayer product image of its verified product.
   assets.tcgdex.net sends `Access-Control-Allow-Origin: *`.
 - The repository sets no Content-Security-Policy (`git grep` finds none), so `img-src` needs no change. Only
   `/collection/scan` and the scanner assets send COEP `require-corp` (`deploy/docker/nginx.conf:80-87,121,135`). The
-  scanner's `CardArt` uses `crossOrigin="anonymous"` (`web/src/scanner/ui/CardArt.tsx`), so a TCGplayer CDN image cannot
+  scanner's `CardArt` uses `crossOrigin="anonymous"` (`web/src/games/pokemon/scanner/ui/CardArt.tsx`), so a TCGplayer CDN image cannot
   load on the scanner page.
 - `scripts/scanner_index_job.py:337-344` takes only Printings with a non-empty `image_url`, and fetches only from
   `*.tcgdex.net` (`ALLOWED_HOST`, :55). **The 91 failing Printings are therefore not the image-less ones.** They have a

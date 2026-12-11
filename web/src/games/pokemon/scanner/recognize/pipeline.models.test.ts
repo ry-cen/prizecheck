@@ -1,5 +1,5 @@
 // Local only: real models (ONNX runtime, wasm, one thread) against the Python reference on real photos. Skipped unless
-// web/src/scanner/__local__/ (gitignored) exists. It needs, besides e2e.json and its photos:
+// web/src/games/pokemon/scanner/__local__/ (gitignored) exists. It needs, besides e2e.json and its photos:
 //   - the pinned models in web/public/scanner/m/ (`node scripts/fetch-scanner-models.mjs`), and
 //   - __local__/index/cards.bin (the inflated-or-gzipped card table) and __local__/index/fingerprints.pcfp (a built index).
 // Run with `npm run test:scanner-models`.
@@ -56,9 +56,12 @@ type E2E = {
 };
 
 type Tally = { eq: number; tie: number; emb: number; ocr: number; bad: number };
-const PUBLIC = fileURLToPath(new URL("../../../public", import.meta.url));
+const PUBLIC = fileURLToPath(new URL("../../../../../public", import.meta.url));
 const ORT_DIST = fileURLToPath(
-  new URL("../../../../node_modules/onnxruntime-web/dist/", import.meta.url)
+  new URL(
+    "../../../../../../node_modules/onnxruntime-web/dist/",
+    import.meta.url
+  )
 );
 const modelBytes = (role: string): Uint8Array => {
   const file = SCANNER_MODEL_FILES.find((f) => f.role === role);

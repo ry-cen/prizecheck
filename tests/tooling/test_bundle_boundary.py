@@ -15,8 +15,8 @@ spec.loader.exec_module(boundary)
 
 PUBLISHED = 'src/games/pokemon/public/PublishedDeckPage.tsx'
 WORKSPACE = 'src/workspace/Workspace.tsx'
-RUNTIME = 'src/scanner/worker/ort.ts'
-WORKER = 'src/scanner/worker/recognizer.worker.ts'
+RUNTIME = 'src/games/pokemon/scanner/worker/ort.ts'
+WORKER = 'src/games/pokemon/scanner/worker/recognizer.worker.ts'
 ORT_PACKAGE = '/node_modules/onnxruntime-web/dist/ort.mjs'
 
 
@@ -41,7 +41,7 @@ def clean(**changes):
         'index.html': {'file': 'assets/index.js', 'isEntry': True, 'imports': ['_shared.js'],
                        'dynamicImports': [PUBLISHED, WORKSPACE], 'sources': ['src/main.tsx', 'src/shell/Shell.tsx']},
         'scan.html': {'file': 'assets/scan.js', 'isEntry': True, 'imports': ['_shared.js'],
-                      'sources': ['src/scanner/entry/main.tsx']},
+                      'sources': ['src/games/pokemon/scanner/entry/main.tsx']},
         '_shared.js': {'file': 'assets/_shared.js', 'sources': ['src/ui/Button.tsx']},
         PUBLISHED: {'file': 'assets/published.js', 'isDynamicEntry': True, 'imports': ['_shared.js'],
                     'sources': [PUBLISHED]},
@@ -108,7 +108,7 @@ class BundleBoundaryTest(unittest.TestCase):
             self.assertFalse(run_check(directory, records)['ok'])
 
     def test_a_lazy_page_in_the_scanner_entry_fails(self):
-        records = clean(**{'scan.html': {'sources': ['src/scanner/entry/main.tsx', WORKSPACE]}})
+        records = clean(**{'scan.html': {'sources': ['src/games/pokemon/scanner/entry/main.tsx', WORKSPACE]}})
         with tempfile.TemporaryDirectory() as directory:
             result = run_check(directory, records)
             self.assertIn(f'{WORKSPACE} is in assets/scan.js on the scanner route', result['problems'])

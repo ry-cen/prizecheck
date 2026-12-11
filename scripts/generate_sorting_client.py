@@ -1,7 +1,7 @@
 """Generate the scan sorting client module from the API OpenAPI schema (scan sorting #804)."""
 import client_generator as gen
 
-TARGET = "web/src/sorting_generated.ts"
+TARGET = "web/src/games/pokemon/sorting_generated.ts"
 NAMES = ("StandingRequest", "EditionStanding", "SortingStanding")
 
 BODY = """

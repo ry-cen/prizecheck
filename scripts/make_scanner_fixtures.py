@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Regenerate the committed scanner parity fixtures under web/src/scanner/fixtures/parity/.
+"""Regenerate the committed scanner parity fixtures under web/src/games/pokemon/scanner/fixtures/parity/.
 
-The fixtures pin the hand-written TypeScript image primitives in web/src/scanner/vision/ to OpenCV and to the
+The fixtures pin the hand-written TypeScript image primitives in web/src/games/pokemon/scanner/vision/ to OpenCV and to the
 spike's Python (corner finder, gate, rectify, OCR crops). They need cv2, numpy and the `scanspike` package, so run
 this with the spike repository's Python (the shared .venv has no cv2):
 
@@ -12,7 +12,7 @@ Fixture rule (docs/planning/card-scanner/wayfinder/resolutions/decide-scanner-pl
 synthetic and carries no Pokemon card artwork. The scene cards are drawn from flat colours, lines and OpenCV's
 Hershey font; the art region (card fractions x 0.08 to 0.92, y 0.10 to 0.55) is one flat colour. Output is
 deterministic (fixed seed, lossless PNG and raw little-endian blobs) and the script fails if it exceeds 2 MB.
-Real-art fixtures are never written here; they live in the gitignored web/src/scanner/__local__/.
+Real-art fixtures are never written here; they live in the gitignored web/src/games/pokemon/scanner/__local__/.
 
 The browser fixtures (web/tests/fixtures/scanner/) are written by `--browser`, which needs only cv2 and numpy (no spike):
 
@@ -37,7 +37,7 @@ import cv2
 import numpy as np
 
 REPO = Path(__file__).resolve().parent.parent
-FIX = REPO / "web" / "src" / "scanner" / "fixtures" / "parity"
+FIX = REPO / "web" / "src" / "games" / "pokemon" / "scanner" / "fixtures" / "parity"
 SEED = 20261022
 BROWSER_FIX = REPO / "web" / "tests" / "fixtures" / "scanner"
 BROWSER_W, BROWSER_H = 640, 480
@@ -435,7 +435,7 @@ def make_scenes(out: Out, uctx, rows, params, blob_scenes: int) -> list:
 def browser_frame(w: int, h: int, card_bgr, label: str | None, shift: int = 0) -> np.ndarray:
     """A table (flat, dark) with a card-shaped rectangle on the guide (flat colour, light border, a drawn number).
 
-    The rectangle is the guide's 63:88 shape at 80% of the height, as web/src/scanner/guide.ts places it, so a
+    The rectangle is the guide's 63:88 shape at 80% of the height, as web/src/games/pokemon/scanner/guide.ts places it, so a
     frame's 32x32 guide thumbnail differs a lot between a card and the bare table (the voter's absence rule)."""
     img = np.empty((h, w, 3), np.uint8)
     img[:] = (38, 36, 34)

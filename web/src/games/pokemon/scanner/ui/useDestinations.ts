@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getLocationTree, type TreeLocation } from "../../location_generated";
+import {
+  getLocationTree,
+  type TreeLocation,
+} from "../../../../location_generated";
 import {
   indexLocations,
   inTreeOrder,
   isFolder,
-} from "../../workspace/locationTree";
+} from "../../../../workspace/locationTree";
 
 export type Place = { id: string; label: string };
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { COLLECTION_IMPORT_PATH } from "../../collectionImport/route";
-import { workspaceHref } from "../../workspace/workspaceLink";
+import { COLLECTION_IMPORT_PATH } from "../../../../collectionImport/route";
+import { workspaceHref } from "../../../../workspace/workspaceLink";
 import { CLOSE_PATH } from "../entry/paths";
 import type { LockResult, TrayRow, TrayStore } from "../tray/store";
 import type { LockVia } from "../worker/messages";
