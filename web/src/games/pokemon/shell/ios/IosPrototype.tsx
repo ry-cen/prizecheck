@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { App } from "@capacitor/app";
 import { AppLauncher } from "@capacitor/app-launcher";
-import { Button } from "../../ui/Button";
-import { CopyTile } from "../../ui/CopyTile";
-import { variantLabel } from "../../games/pokemon/variantLabel";
-import type { CollectionEntry } from "../../games/pokemon/collection_generated";
+import { Button } from "../../../../ui/Button";
+import { CopyTile } from "../../../../ui/CopyTile";
+import { variantLabel } from "../../variantLabel";
+import type { CollectionEntry } from "../../collection_generated";
 import {
   fixtureCollectionSource,
   type CollectionSource,
@@ -16,8 +16,8 @@ import {
   nativeStatus,
   type NativeSignInPlugin,
 } from "./nativeSignIn";
-import "../../tokens.css";
-import "../../tailwind.css";
+import "../../../../tokens.css";
+import "../../../../tailwind.css";
 
 const ENDED = "Your session ended. Sign in again.";
 type Mode = "first" | "refresh" | "more";

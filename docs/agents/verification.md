@@ -110,14 +110,13 @@ The copies in `api/tests/test_social_contract.py` stay unchanged until a later r
 
 ## Web boundaries
 
-`scripts/check_web_boundaries.py` guards the same split in `web/src` ([frontend composition](../planning/shared-core/frontend-composition.md)). `npm run guardrails` runs it, after the Python check. `scripts/web_imports.mjs` reads each `.ts` and `.tsx` file with the installed TypeScript parser and lists its module references: `import`, `export … from`, `import x = require()`, `import()`, `typeof import()`, `require()`, `new URL("…", import.meta.url)` and `vi.mock("…")` with the other Vitest calls that name a module. Code inside a template's `${…}` counts; text in strings, comments and regular expressions does not. `scripts/web_module_owners.txt` lists Pokémon's files that still sit outside `web/src/games` (#801 moves them there a wave at a time), each a file or a folder ending in `/`; the check treats a listed file as Pokémon's, as if it were under `web/src/games/pokemon/`, and `scripts/move_modules.py` drops a line when its files move there. It fails when:
+`scripts/check_web_boundaries.py` guards the same split in `web/src` ([frontend composition](../planning/shared-core/frontend-composition.md)). `npm run guardrails` runs it, after the Python check. `scripts/web_imports.mjs` reads each `.ts` and `.tsx` file with the installed TypeScript parser and lists its module references: `import`, `export … from`, `import x = require()`, `import()`, `typeof import()`, `require()`, `new URL("…", import.meta.url)` and `vi.mock("…")` with the other Vitest calls that name a module. Code inside a template's `${…}` counts; text in strings, comments and regular expressions does not. It fails when:
 
-- a shared file (anything outside `web/src/games/<game>/` and the owners list) imports a game or a listed file, unless the edge is a listed composition point in `scripts/web_boundary_allowlist.txt`; a `*.test.ts(x)` file outside the games may import one;
+- a shared file (anything outside `web/src/games/<game>/`) imports a game, unless the edge is a listed composition point in `scripts/web_boundary_allowlist.txt`; a `*.test.ts(x)` file outside the games may import one;
 - a game imports another game;
 - a reference's module is not a string literal (`import(name)`, `import.meta.glob(…)`), or a non-relative specifier is neither a `node:` builtin nor a package `package.json` declares. The repository has no path aliases, so either could reach a game unseen;
 - a file sits directly under `web/src/games`;
-- an allow-list line matches no import;
-- an owners line names no file, or names a path outside `web/src` or inside `web/src/games`.
+- an allow-list line matches no import.
 
 Fixture tests are in `tests/tooling/test_web_boundaries.py`.
 

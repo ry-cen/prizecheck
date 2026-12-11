@@ -16,18 +16,8 @@ TO_FORMATS = 'web/src/catalog/a.ts -> web/src/games/pokemon/formats.ts'
 DECLARED = {'react', 'react-dom', '@scope/kit'}
 
 
-def run(source, path='web/src/catalog/a.ts', allow='', owners=''):
-    return boundaries.check({**GAME, path: source}, allow, DECLARED, owners)
-
-
-# Pokémon's files outside web/src/games, as scripts/web_module_owners.txt lists them: a file and a folder.
-LISTED = {'web/src/PokemonPage.tsx': 'export const Cost = 1;\n', 'web/src/decks/model.ts': 'export const M = 1;\n',
-          'web/src/decks/inner/list.ts': 'export const L = 1;\n'}
-OWNERS = '# Pokémon\'s\nweb/src/PokemonPage.tsx\nweb/src/decks/\n'
-
-
-def run_listed(source, path, allow=''):
-    return boundaries.check({**GAME, **LISTED, path: source}, allow, DECLARED, OWNERS)
+def run(source, path='web/src/catalog/a.ts', allow=''):
+    return boundaries.check({**GAME, path: source}, allow, DECLARED)
 
 
 def shared_to_formats(line=1):
@@ -181,53 +171,6 @@ class WebBoundariesTest(unittest.TestCase):
                          ['allow-list line 2 is not `<importer> -> <imported>`: not an edge',
                           f'stale allow-list edge {TO_FORMATS}: no such forbidden import'])
 
-    def test_a_shared_import_of_a_listed_file_fails_as_an_import_of_the_game_does(self):
-        for target, specifier in (('web/src/PokemonPage.tsx', '../PokemonPage'), ('web/src/decks/model.ts', '../decks/model'),
-                                  ('web/src/decks/inner/list.ts', '../decks/inner/list')):
-            with self.subTest(target=target):
-                self.assertEqual(run_listed(f'import {{ X }} from "{specifier}";\n', 'web/src/catalog/a.ts'),
-                                 [f'forbidden import web/src/catalog/a.ts -> {target} '
-                                  '(shared to game pokemon, line 1)'])
-        self.assertEqual(run_listed('import { M } from "../decks/model";\n', 'web/src/catalog/a.test.ts'), [])
-
-    def test_a_riftbound_import_of_a_listed_file_fails(self):
-        self.assertEqual(run_listed('import { M } from "../../decks/model";\n', 'web/src/games/riftbound/x.ts'),
-                         ['forbidden import web/src/games/riftbound/x.ts -> web/src/decks/model.ts '
-                          '(game riftbound to game pokemon, line 1)'])
-
-    def test_a_listed_file_may_import_shared_code_and_pokemon_but_not_riftbound(self):
-        source = ('import { Pill } from "../../ui/Pill";\nimport { F } from "../../games/pokemon/formats";\n'
-                  'import { C } from "../../PokemonPage";\n')
-        self.assertEqual(run_listed(source, 'web/src/decks/inner/list.ts'), [])
-        self.assertEqual(run_listed('import { D } from "../games/riftbound/domains";\n', 'web/src/decks/model.ts'),
-                         ['forbidden import web/src/decks/model.ts -> web/src/games/riftbound/domains.ts '
-                          '(game pokemon to game riftbound, line 1)'])
-
-    def test_an_allow_listed_import_of_a_listed_file_passes_and_goes_stale_with_the_import(self):
-        allow = 'web/src/catalog/a.ts -> web/src/decks/model.ts\n'
-        self.assertEqual(run_listed('import { M } from "../decks/model";\n', 'web/src/catalog/a.ts', allow), [])
-        self.assertEqual(run_listed('import { P } from "../ui/Pill";\n', 'web/src/catalog/a.ts', allow),
-                         ['stale allow-list edge web/src/catalog/a.ts -> web/src/decks/model.ts: '
-                          'no such forbidden import'])
-
-    def test_an_allow_list_line_whose_importer_is_listed_is_stale(self):
-        allow = 'web/src/decks/model.ts -> web/src/games/pokemon/formats.ts\n'
-        self.assertEqual(run_listed('import { F } from "../games/pokemon/formats";\n', 'web/src/decks/model.ts', allow),
-                         ['stale allow-list edge web/src/decks/model.ts -> web/src/games/pokemon/formats.ts: '
-                          'no such forbidden import'])
-
-    def test_an_owners_line_that_names_no_file_or_is_not_a_top_level_path_fails(self):
-        owners = ('web/src/Gone.tsx\nweb/src/gone/\nweb/src/deck\nweb/src/games/pokemon/formats.ts\n'
-                  'api/app/x.py\nweb/src/a.ts web/src/b.ts\n')
-        self.assertEqual(run('import { Pill } from "../ui/Pill";\n', owners=owners),
-                         ['owners line names no file: web/src/Gone.tsx',
-                          'owners line names no file: web/src/gone/',
-                          'owners line names no file: web/src/deck',
-                          'owners line 4 is not a path under web/src outside web/src/games: '
-                          'web/src/games/pokemon/formats.ts',
-                          'owners line 5 is not a path under web/src outside web/src/games: api/app/x.py',
-                          'owners line 6 is not a path under web/src outside web/src/games: web/src/a.ts web/src/b.ts'])
-
     def test_sources_reads_ts_and_tsx_under_web_src_only(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -239,7 +182,7 @@ class WebBoundariesTest(unittest.TestCase):
     def test_the_tree_matches_its_allow_list(self):
         declared = boundaries.packages(boundaries.PACKAGE.read_text(encoding='utf-8'))
         self.assertEqual(boundaries.check(boundaries.sources(ROOT), boundaries.ALLOWLIST.read_text(encoding='utf-8'),
-                                          declared, boundaries.OWNERS.read_text(encoding='utf-8')), [])
+                                          declared), [])
 
 
 if __name__ == '__main__':

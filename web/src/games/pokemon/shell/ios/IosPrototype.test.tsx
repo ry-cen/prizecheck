@@ -4,7 +4,7 @@ import { JSDOM } from "jsdom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FixtureSession, RETURN_URL } from "./fixtureSession";
-import type { CollectionPage } from "../../games/pokemon/collection_generated";
+import type { CollectionPage } from "../../collection_generated";
 import type { CollectionRead, CollectionSource } from "./collectionSource";
 
 const native = vi.hoisted(() => ({

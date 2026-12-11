@@ -1,5 +1,5 @@
-import { getCollection } from "../../games/pokemon/collection_generated";
-import { HoldingError } from "../../holdings_generated";
+import { getCollection } from "../../collection_generated";
+import { HoldingError } from "../../../../holdings_generated";
 import type { CollectionRead, CollectionSource } from "./collectionSource";
 
 export type SessionRead = "signed-in" | "signed-out" | "unavailable";

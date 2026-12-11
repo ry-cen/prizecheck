@@ -1,0 +1,2 @@
+# #801 wave S5c: pure move of the iOS prototype's shell, the last of Pokémon's files outside web/src/games.
+web/src/shell/ios -> web/src/games/pokemon/shell/ios
