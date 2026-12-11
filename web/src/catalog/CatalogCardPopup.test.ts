@@ -61,7 +61,9 @@ vi.mock("./usePlaces", () => ({
 vi.mock("../games/pokemon/social/FriendsWhoHaveThis", () => ({
   FriendsWhoHaveThis: () => null,
 }));
-vi.mock("../trades/AskToTrade", () => ({ AskToTrade: () => null }));
+vi.mock("../games/pokemon/trades/AskToTrade", () => ({
+  AskToTrade: () => null,
+}));
 
 test("the Add row visibly labels its Location and retains the Add to Collection group", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

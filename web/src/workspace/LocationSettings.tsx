@@ -9,7 +9,7 @@ import { focusableIn } from "../ui/focusable";
 import { Icon } from "../ui/Icon";
 import { SettingRow } from "../ui/SettingRow";
 import { useVisibleBeyondFriends } from "../settings/useVisibleBeyondFriends";
-import { hiddenStillOffered } from "../trades/nearYouMessages";
+import { hiddenStillOffered } from "../games/pokemon/trades/nearYouMessages";
 import {
   DeleteStep,
   MoveStep,

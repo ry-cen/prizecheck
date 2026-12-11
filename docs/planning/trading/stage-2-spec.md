@@ -563,7 +563,7 @@ The owner approved all of the copy below on 2026-10-23, including a replacement 
 | A hidden For trade Location while `visible_beyond_friends` (Location settings) | "<path> is hidden from Friends, but its cards are still on your Trade List for Friends and for collectors near you or in your conversations." |
 | Credit (Settings, Open discovery; legally required) | "Zip code locations include data from GeoNames (geonames.org), CC BY 4.0." |
 
-Copy the owner approved when signing off Near you and card search (#300), shipped in `web/src/trades/nearYouMessages.ts`:
+Copy the owner approved when signing off Near you and card search (#300), shipped in `web/src/games/pokemon/trades/nearYouMessages.ts`:
 
 | Where | Approved copy |
 | --- | --- |
@@ -574,7 +574,7 @@ Copy the owner approved when signing off Near you and card search (#300), shippe
 | Card search | heading "Search for a card"; help "Find Friends and collectors near you who have a card for trade."; field "Card name"; scope label "Search in" with "Every printing" / "This set" / "This printing" |
 | Card search results | "Friends with this card" / "Collectors near you with this card"; empty "None of your Friends has this card for trade." / "Nobody near you has this card for trade."; discovery off "Turn on open discovery to search collectors near you." (no button; the Turn on button is in Near you); "1 more card" / "N more cards" |
 
-Copy the owner approved for Report (#303) on 2026-10-24, shipped in `web/src/trades/reportMessages.ts`:
+Copy the owner approved for Report (#303) on 2026-10-24, shipped in `web/src/games/pokemon/trades/reportMessages.ts`:
 
 | Where | Approved copy |
 | --- | --- |

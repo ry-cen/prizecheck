@@ -17,12 +17,12 @@ import {
   markInboxRead,
   type InboxView,
 } from "../social_generated";
-import { tradePath } from "../trades/tradeListModel";
+import { tradePath } from "../games/pokemon/trades/tradeListModel";
 import {
   tradeSubline,
   tradeUpdateText,
   tradeWaitingLabel,
-} from "../trades/tradeText";
+} from "../games/pokemon/trades/tradeText";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";

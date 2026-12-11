@@ -7,7 +7,7 @@ OpenAPI schema. Shared Trade facts under ``/api/social`` stay in the social clie
 which this module imports its ``TradeStep`` and ``TradeView`` from."""
 import client_generator as gen
 
-TARGET = "web/src/trades_generated.ts"
+TARGET = "web/src/games/pokemon/trades_generated.ts"
 NAMES = ("TradeListPlace", "TradeListLocation", "TradeListCard", "OwnTradeList", "TradeLineRequest",
          "TradeCashRequest", "SendTradeProposal", "ChangeOffer", "TradePickPlace", "SwitchCard", "DeckSwitchOffer",
          "OwnTradeSide", "DeckSwitchRequest", "ConfirmSwap", "SwitchedLine", "SwitchedDeck", "TradeWantLine",
@@ -72,7 +72,7 @@ def render(openapi):
             types.append(f"export type ConfirmedSwap = TradeView & {{ {'; '.join(extra)} }};")
     request = gen.json_request(gen.detail_failure_lines("TradesError", "TRADES_REQUEST_FAILED"), signal=True)
     return gen.assemble([gen.header("generate_trades_client"),
-                         'import type { TradeStep, TradeView } from "./social_generated";',
+                         gen.import_from(TARGET, "generate_social_client", "import type { TradeStep, TradeView }"),
                          *types, BODY % {"error": ERROR, "request": request}])
 
 

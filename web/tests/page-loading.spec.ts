@@ -13,7 +13,7 @@ test("a page whose code fails to load offers a reload, and the rest of the app k
 }) => {
   // Before sign-in: the signed-in shell preloads the other pages' code in the background.
   const isTradesCode = (url: URL) =>
-    url.pathname === "/src/trades/TradesPage.tsx";
+    url.pathname === "/src/games/pokemon/trades/TradesPage.tsx";
   await page.route(isTradesCode, (route) => route.abort());
   await signInAsOwner(page, "/collection");
   const heading = page.getByRole("heading", { level: 1 });

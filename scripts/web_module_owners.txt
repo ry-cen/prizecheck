@@ -57,9 +57,6 @@ web/src/shell/openScanner.ts
 web/src/shell/PublishedDeckPanel.test.ts
 web/src/sorting/
 web/src/threads/
-web/src/trade_send_generated.ts
-web/src/trades/
-web/src/trades_generated.ts
 web/src/want_list_cost_generated.ts
 web/src/want_list_generated.ts
 web/src/workspace/AddCardsGallery.tsx

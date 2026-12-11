@@ -39,8 +39,8 @@ PUBLIC_VIEW = 'src/games/pokemon/public/PublicPageView.tsx'
 # Inner modules of private pages that are not lazy pages themselves but must stay out of public graphs: the Trades
 # sub-screens, and the owner review screens.
 EXTRA_PRIVATE_MODULES = (
-    'src/trades/ProposalBuilderPage.tsx',
-    'src/trades/TradeScreen.tsx',
+    'src/games/pokemon/trades/ProposalBuilderPage.tsx',
+    'src/games/pokemon/trades/TradeScreen.tsx',
     'src/games/pokemon/CatalogReview.tsx',
     'src/games/pokemon/MetadataReview.tsx',
     # The scanner's recognition runtime: only the scanner entry's graph may reach these (spec "Web and delivery").

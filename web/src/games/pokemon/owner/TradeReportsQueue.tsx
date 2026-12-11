@@ -3,7 +3,7 @@ import {
   getOwnerTradeReports,
   type TradeReportRow,
 } from "../../../social_generated";
-import { REASONS } from "../../../trades/reportMessages";
+import { REASONS } from "../trades/reportMessages";
 import { Button } from "../../../ui/Button";
 import { Select } from "../../../ui/Select";
 import { ReviewQueue } from "./ReviewQueue";

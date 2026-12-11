@@ -10,8 +10,8 @@ import {
   type TradeReportRow,
 } from "../../../social_generated";
 import { when } from "../MetadataReview";
-import { REASONS } from "../../../trades/reportMessages";
-import { formatCents } from "../../../trades/tradeText";
+import { REASONS } from "../trades/reportMessages";
+import { formatCents } from "../trades/tradeText";
 import { Button } from "../../../ui/Button";
 import { Pill } from "../../../ui/Pill";
 import { TextArea } from "../../../ui/TextField";

@@ -33,7 +33,7 @@ import {
 } from "../loans/BorrowDrafts";
 import { getDecks } from "../decks_generated";
 import { GetFromFriends } from "../games/pokemon/social/WantListFriends";
-import { OpenProposalContext } from "../trades/openProposal";
+import { OpenProposalContext } from "../games/pokemon/trades/openProposal";
 const { send, noteChanged, toast } = vi.hoisted(() => ({
   send: vi.fn(),
   noteChanged: vi.fn(),

@@ -137,19 +137,21 @@ class BundleBoundaryTest(unittest.TestCase):
             self.assertIn(f'{WORKSPACE} is in assets/_leak.js on the {PUBLISHED} route', result['problems'])
 
     def test_an_extra_private_module_in_a_public_graph_fails(self):
-        records = clean(**{PUBLISHED: {'sources': [PUBLISHED, 'src/trades/TradeScreen.tsx']}})
+        records = clean(**{PUBLISHED: {'sources': [PUBLISHED, 'src/games/pokemon/trades/TradeScreen.tsx']}})
         with tempfile.TemporaryDirectory() as directory:
-            result = run_check(directory, records, extra=['src/trades/TradeScreen.tsx'])
+            result = run_check(directory, records, extra=['src/games/pokemon/trades/TradeScreen.tsx'])
             self.assertFalse(result['ok'])
 
     def test_a_lazy_page_folded_into_the_entry_fails(self):
-        records = clean(**{'index.html': {'sources': ['src/main.tsx', 'src/trades/TradesPage.tsx']}})
+        records = clean(**{'index.html': {'sources': ['src/main.tsx', 'src/games/pokemon/trades/TradesPage.tsx']}})
         with tempfile.TemporaryDirectory() as directory:
             out, web = write_build(directory, records)
-            result = boundary.check(out, web, [PUBLISHED], [WORKSPACE, 'src/trades/TradesPage.tsx'], [])
+            result = boundary.check(out, web, [PUBLISHED], [WORKSPACE, 'src/games/pokemon/trades/TradesPage.tsx'], [])
             self.assertFalse(result['ok'])
-            self.assertIn('src/trades/TradesPage.tsx has no chunk of its own; something imports it statically', result['problems'])
-            self.assertIn('src/trades/TradesPage.tsx is in assets/index.js on the entry route', result['problems'])
+            self.assertIn('src/games/pokemon/trades/TradesPage.tsx has no chunk of its own; something imports it statically',
+                          result['problems'])
+            self.assertIn('src/games/pokemon/trades/TradesPage.tsx is in assets/index.js on the entry route',
+                          result['problems'])
 
     def test_a_public_page_in_the_entry_fails(self):
         records = clean(**{'index.html': {'sources': ['src/main.tsx', PUBLISHED]}})
@@ -157,12 +159,13 @@ class BundleBoundaryTest(unittest.TestCase):
             self.assertFalse(run_check(directory, records)['ok'])
 
     def test_dynamic_imports_are_not_followed(self):
-        records = clean(**{'index.html': {'dynamicImports': [PUBLISHED, WORKSPACE, 'src/trades/TradesPage.tsx']}})
-        records['src/trades/TradesPage.tsx'] = {'file': 'assets/trades.js', 'isDynamicEntry': True,
-                                                'sources': ['src/trades/TradesPage.tsx']}
+        records = clean(**{'index.html': {'dynamicImports': [PUBLISHED, WORKSPACE,
+                                                             'src/games/pokemon/trades/TradesPage.tsx']}})
+        records['src/games/pokemon/trades/TradesPage.tsx'] = {'file': 'assets/trades.js', 'isDynamicEntry': True,
+                                                              'sources': ['src/games/pokemon/trades/TradesPage.tsx']}
         with tempfile.TemporaryDirectory() as directory:
             out, web = write_build(directory, records)
-            result = boundary.check(out, web, [PUBLISHED], [WORKSPACE, 'src/trades/TradesPage.tsx'], [])
+            result = boundary.check(out, web, [PUBLISHED], [WORKSPACE, 'src/games/pokemon/trades/TradesPage.tsx'], [])
             self.assertTrue(result['ok'], result['problems'])
 
     def test_a_module_outside_the_web_root_is_not_a_leak(self):
@@ -232,8 +235,9 @@ export const C = lazyPage(missing, (m) => m.C);
                          'src/decks/DeckBuilderPage.tsx', 'src/games/pokemon/decks/import/ImportPage.tsx',
                          'src/games/pokemon/decks/import/ReplaceListPage.tsx', 'src/catalog/CatalogPage.tsx',
                          'src/loans/LoansPage.tsx',
-                         'src/trades/TradesPage.tsx', 'src/reports/MissingCardsPage.tsx',
-                         'src/games/pokemon/owner/OwnerControlsPage.tsx', 'src/trades/FriendTradeListPage.tsx'} <= set(private))
+                         'src/games/pokemon/trades/TradesPage.tsx', 'src/reports/MissingCardsPage.tsx',
+                         'src/games/pokemon/owner/OwnerControlsPage.tsx',
+                         'src/games/pokemon/trades/FriendTradeListPage.tsx'} <= set(private))
         self.assertEqual(len(extra), 6)
 
     def test_main_writes_the_report_before_failing(self):

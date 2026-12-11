@@ -1,9 +1,6 @@
 import type { TreeLocation } from "../../../location_generated";
 import type { LoanSide, LoanView, TradeView } from "../../../social_generated";
-import type {
-  DeckSwitchRequest,
-  OwnTradeSide,
-} from "../../../trades_generated";
+import type { DeckSwitchRequest, OwnTradeSide } from "../trades_generated";
 
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
