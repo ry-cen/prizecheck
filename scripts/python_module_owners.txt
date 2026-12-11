@@ -9,14 +9,10 @@ app core
 app.db core
 app.host_readiness root
 app.identity core
-app.loan_inventory core
-app.loan_picks core
 app.operations core
 app.social.friend_reads mixed
 app.social.trade_matches mixed
 app.swap_hints mixed
-app.trade_list core
-app.trade_picks core
 app.want_list mixed
 app.catalog_import root
 app.catalog_refresh root

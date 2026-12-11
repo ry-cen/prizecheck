@@ -78,7 +78,7 @@ ALLOWED_IMPORTS = {
         ('app.core.social', 'name_rules'), ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.core.inventory.location_tree', 'error'),
         ('app.core.social.friend_copies', 'friend_trade_copies'), ('app.social.friend_reads', 'FRIEND_BY_HANDLE'),
         ('app.social.friend_reads', 'PAGE_IDENTITIES'), ('app.core.catalog.card_facts', 'card_facts'), ('app.social.friend_reads', 'search_key'),
-        ('app.trade_list', 'own_trade_copies'), ('app.core.trading.trade_wants', 'own_wants'), ('app.core.trading.trade_wants', 'own_rules'),
+        ('app.core.trading.trade_list', 'own_trade_copies'), ('app.core.trading.trade_wants', 'own_wants'), ('app.core.trading.trade_wants', 'own_rules'),
         ('app.want_list', 'capture_want_list'), ('app.core.social.friend_copies', 'friend_wants'), ('app.core.trading.card_accepts', 'accepts'),
         # WP3b, owner-approved: own needs by Edition stays under one viewer lock, using the existing Want List fold.
         ('app.core.decks.edition_needs', 'edition_needs'), ('app.core.social.owners', 'ensure_owner'), ('app.core.social.owners', 'lock_owners'),
@@ -128,14 +128,14 @@ ALLOWED_IMPORTS = {
         ('app.core.catalog.card_facts', 'card_facts')},
     # The Loans both sides read and the steps that change no inventory (#252). Card facts are catalog facts; the owner
     # lock and the command plumbing are the Friend commands'. Steps that touch a collector's own inventory are in
-    # app.loan_inventory, outside this area.
+    # app.core.loans.loan_inventory, outside this area.
     'app.core.social.loans': {
         # The borrower's own count of written-off copies awaiting their keep-or-remove choice (#257): a count per Loan,
         # read for the reader's Loans as borrower only, never a Location; the read stays in app.core.inventory.borrowed_copies.
         ('app.core.inventory.borrowed_copies', 'awaiting_choice'),
         # Which of the reader's Loans as lender have a reserved pick out of date, so Needs you and the inbox list them
-        # (#259): a set of Loan ids from the lender's own Holdings, never a Location; the read stays in app.loan_picks.
-        ('app.loan_picks', 'stale_pick_loans'),
+        # (#259): a set of Loan ids from the lender's own Holdings, never a Location; the read stays in app.core.loans.loan_picks.
+        ('app.core.loans.loan_picks', 'stale_pick_loans'),
         ('app.db', 'connect'), ('app.identity', 'verified_user'), ('app.core.inventory.location_tree', 'error'),
         ('app.core.inventory.location_tree', 'record_response'), ('app.core.catalog.card_facts', 'card_facts'), ('app.core.social.owners', 'NOW'),
         ('app.core.social.owners', 'advance_revision'), ('app.core.social.owners', 'begin_owner_command'), ('app.core.social.owners', 'lock_owners'),
@@ -156,12 +156,12 @@ ALLOWED_IMPORTS = {
     # Trade Proposals and Trades both sides read (trading #270), as the Loans read theirs: card facts, the owner lock and
     # the Loans' revision helper. Steps that touch a collector's own inventory are in app.games.pokemon.trading.trade_inventory. Which of the
     # reader's Trades have a pick out of date, so Needs you and the inbox list them (``trade_picks.stale_pick_trades``,
-    # #273): a set of Trade ids from the reader's own Holdings, never a Location; the read stays in app.trade_picks. The
+    # #273): a set of Trade ids from the reader's own Holdings, never a Location; the read stays in app.core.trading.trade_picks. The
     # Friends set is allowed ahead of Counter (#278), as the resolution lists it; ending a friendship's Trades (#274)
     # needs none. ``friend_ids`` must be imported inside the function that uses it, as in core/social/loans.py, because
     # app.core.social.friends imports this module (``end_trades_between``).
     'app.core.social.trades': {
-        ('app.trade_picks', 'stale_pick_trades'), ('app.db', 'connect'), ('app.identity', 'verified_user'),
+        ('app.core.trading.trade_picks', 'stale_pick_trades'), ('app.db', 'connect'), ('app.identity', 'verified_user'),
         ('app.core.inventory.location_tree', 'error'), ('app.core.inventory.location_tree', 'record_response'), ('app.core.catalog.card_facts', 'card_facts'),
         ('app.core.social.owners', 'ensure_owner'), ('app.core.social.owners', 'lock_owners'), ('app.core.social.owners', 'advance_revision'), ('app.core.social.owners', 'NOW'),
         ('app.core.social.owners', 'begin_owner_command'),
@@ -274,9 +274,9 @@ RULES = {
         'pattern': MESSAGE_TABLE, 'callers': {'app.core.social.conversations', 'app.core.social.reports'}, 'exact': False,
         'required': {'app.core.social.conversations'}},
     'listable-callers': {
-        'pattern': LISTABLE_CALL, 'callers': {'app.trade_list', 'app.core.social.friend_copies'}, 'exact': True},
+        'pattern': LISTABLE_CALL, 'callers': {'app.core.trading.trade_list', 'app.core.social.friend_copies'}, 'exact': True},
     'for-trade-callers': {
-        'pattern': FOR_TRADE_CALL, 'callers': {'app.trade_list'}, 'exact': True},
+        'pattern': FOR_TRADE_CALL, 'callers': {'app.core.trading.trade_list'}, 'exact': True},
     # The trade steps no longer ask the Friends set: they take the ids they are given.
     'trade-steps-no-friend-ids': {'module': 'app.games.pokemon.trading.trade_inventory', 'name': 'friend_ids'},
     'social-area-complete': {'directory': 'social'},

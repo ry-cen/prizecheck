@@ -75,25 +75,25 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .core.decks.copy_allocation import allocate
-from .core.inventory.account_settings import read_settings
+from ..decks.copy_allocation import allocate
+from ..inventory.account_settings import read_settings
 from app.core.decks.needs import allocation_needs
-from .core.decks.deck_deletion import unsorted_leaf
-from .core.inventory.copy_picks import suggest_picks
+from ..decks.deck_deletion import unsorted_leaf
+from ..inventory.copy_picks import suggest_picks
 from .loan_picks import pick_shortfalls
 from app.core.inventory.location_paths import location_paths
-from .core.inventory.location_tree import VOID_DIGEST, error, refuse, replay
-from .db import connect
-from .identity import verified_user
-from .core.inventory.inventory_core import MAX_QUANTITY, first_non_leaf, put_back, quantity, record_undo, take_out, undo_id_for
-from .core.social import counts, loans
-from .core.social.friend_copies import friend_copies
-from .core.catalog.card_facts import card_facts
-from .core.social.discovery import reach_one, require_not_suspended
-from .core.social.friends import friend_ids
-from .core.social.threads import touch_threads
-from .core.social.loans import event_snapshot, log_step, new_loan_thread, opened_loan, LoanStep, LoanView, close, record_update, return_by_columns, run_step, store, today, write_loan
-from .core.social.owners import NOW, advance_revision, begin_owner_command, count_owner_command, ensure_owner, lock_owners
+from ..inventory.location_tree import VOID_DIGEST, error, refuse, replay
+from ...db import connect
+from ...identity import verified_user
+from ..inventory.inventory_core import MAX_QUANTITY, first_non_leaf, put_back, quantity, record_undo, take_out, undo_id_for
+from ..social import counts, loans
+from ..social.friend_copies import friend_copies
+from ..catalog.card_facts import card_facts
+from ..social.discovery import reach_one, require_not_suspended
+from ..social.friends import friend_ids
+from ..social.threads import touch_threads
+from ..social.loans import event_snapshot, log_step, new_loan_thread, opened_loan, LoanStep, LoanView, close, record_update, return_by_columns, run_step, store, today, write_loan
+from ..social.owners import NOW, advance_revision, begin_owner_command, count_owner_command, ensure_owner, lock_owners
 
 router = APIRouter(prefix='/api/loans', tags=['loans'])
 
@@ -1001,7 +1001,7 @@ def take_back(loan_id: UUID, step: LoanStep, user_id: str = Depends(verified_use
         other = row['borrower_id'] if user_id == row['lender_id'] else row['lender_id']
         # When both are suspended, choose the other participant: one valid serial order, not the only one.
         actor = other if other in suspended else user_id
-        from .core.social.loans import cancel_unconfirmed
+        from ..social.loans import cancel_unconfirmed
         closing, lender = cancel_unconfirmed(conn, row, actor)
         if lender is not None:
             advance_revision(conn, lender)

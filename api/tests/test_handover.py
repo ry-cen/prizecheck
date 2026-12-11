@@ -410,8 +410,8 @@ def test_a_loan_step_writes_its_loan_row_once():
     app = Path(__file__).resolve().parents[1] / 'app'
     writes = {name: len(re.findall(r'\bUPDATE\s+loan\s', _string_constants(app / name)))
               for name in (*LOAN_MODULES, 'core/social/friends.py')}
-    assert writes == {'core/social/owners.py': 0, 'core/social/loans.py': 1, 'loan_inventory.py': 0, 'core/inventory/borrowed_copies.py': 0,
-                      'loan_picks.py': 0, 'core/social/inbox.py': 0, 'core/social/friends.py': 0}
+    assert writes == {'core/social/owners.py': 0, 'core/social/loans.py': 1, 'core/loans/loan_inventory.py': 0, 'core/inventory/borrowed_copies.py': 0,
+                      'core/loans/loan_picks.py': 0, 'core/social/inbox.py': 0, 'core/social/friends.py': 0}
 
 
 def test_no_loan_step_takes_a_lock_that_holds_off_a_foreign_key_check():
@@ -422,12 +422,12 @@ def test_no_loan_step_takes_a_lock_that_holds_off_a_foreign_key_check():
         sql = _string_constants(app / name)
         assert 'FOR UPDATE' not in sql.replace('FOR NO KEY UPDATE', ''), name
         # The modules that only read take no lock at all.
-        assert 'FOR NO KEY UPDATE' in sql or name in ('core/inventory/borrowed_copies.py', 'loan_picks.py', 'core/social/inbox.py'), name
-    assert 'owner_and_rows(' not in (app / 'loan_inventory.py').read_text()
+        assert 'FOR NO KEY UPDATE' in sql or name in ('core/inventory/borrowed_copies.py', 'core/loans/loan_picks.py', 'core/social/inbox.py'), name
+    assert 'owner_and_rows(' not in (app / 'core/loans/loan_inventory.py').read_text()
 
 
 # The modules with Loan steps or Loan reads.
-LOAN_MODULES = ('core/social/owners.py', 'core/social/loans.py', 'loan_inventory.py', 'core/inventory/borrowed_copies.py', 'loan_picks.py',
+LOAN_MODULES = ('core/social/owners.py', 'core/social/loans.py', 'core/loans/loan_inventory.py', 'core/inventory/borrowed_copies.py', 'core/loans/loan_picks.py',
                 'core/social/inbox.py')
 
 

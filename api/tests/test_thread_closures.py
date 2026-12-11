@@ -161,7 +161,7 @@ def test_incoming_loan_creation_serializes_with_suspension(store,monkeypatch,kin
     import os
     from threading import Event
     import psycopg
-    from app import loan_inventory
+    from app.core.loans import loan_inventory
     from test_loan_promises import _waiting_on_a_row
     from test_lend_offers import offer
     from test_loans import send

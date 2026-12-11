@@ -36,7 +36,7 @@ Friends rule.
 
 **A Friend's Trade List** (``friend_trade_copies``, ``TRADE_READ``) is one statement too (two when asked about every
 Friend: ``TRADE_FRIENDS`` names them first): the same Friends only, joined to migration 142's one listable rule, which
-the collector's own Trade List (``app.trade_list``) also calls, so the two can never disagree. For trade membership
+the collector's own Trade List (``app.core.trading.trade_list``) also calls, so the two can never disagree. For trade membership
 comes from that rule with no hidden filter: a hidden For trade Location's cards are listed, and its name and id never
 leave the statement. Promised copies are left out by the rule, Decks are never For trade, lent copies are in no Holding
 and Borrowed Copies are never read. Only positive counts come back. It takes no lock and sets no isolation level, so a

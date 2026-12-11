@@ -16,7 +16,7 @@ from uuid import uuid4
 import psycopg
 import pytest
 
-from app import loan_inventory, loan_picks
+from app.core.loans import loan_inventory, loan_picks
 from app.main import connect  # noqa: F401
 from app.core.social import loans
 from test_catalog_targets import isolated_rules  # noqa: F401

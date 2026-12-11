@@ -222,8 +222,8 @@ class FriendsOfTest(unittest.TestCase):
         self.assertEqual(run('friends-of-readers', social({'api/app/social/a.py': 'Q = "friends_of(x)"'}), **self.DATA), [])
 
     def test_any_other_module_naming_it_fails_even_outside_the_social_area(self):
-        files = social({'api/app/social/a.py': 'friends_of', 'api/app/trade_list.py': 'SQL = "friends_of(%s)"'})
-        self.assertEqual(run('friends-of-readers', files, **self.DATA), ['friends-of-readers: unexpected app.trade_list'])
+        files = social({'api/app/social/a.py': 'friends_of', 'api/app/core/trading/trade_list.py': 'SQL = "friends_of(%s)"'})
+        self.assertEqual(run('friends-of-readers', files, **self.DATA), ['friends-of-readers: unexpected app.core.trading.trade_list'])
 
     def test_a_longer_name_is_not_the_friends_rule(self):
         files = social({'api/app/social/a.py': 'friends_of', 'api/app/x.py': 'friends_of_friends = 1'})
@@ -260,9 +260,9 @@ class StringCallersTest(unittest.TestCase):
         'message-callers': ('SELECT 1 FROM message',
                             {'app.core.social.conversations', 'app.core.social.reports'}, {'app.core.social.conversations'}),
         'listable-callers': ('SELECT 1 FROM trade_listable(%s)',
-                             {'app.trade_list', 'app.core.social.friend_copies'}, {'app.trade_list', 'app.core.social.friend_copies'}),
+                             {'app.core.trading.trade_list', 'app.core.social.friend_copies'}, {'app.core.trading.trade_list', 'app.core.social.friend_copies'}),
         'for-trade-callers': ('SELECT 1 FROM for_trade_locations(ARRAY[%s]::text[])',
-                              {'app.trade_list'}, {'app.trade_list'}),
+                              {'app.core.trading.trade_list'}, {'app.core.trading.trade_list'}),
     }
 
     @staticmethod
@@ -464,7 +464,7 @@ class StringCallersTest(unittest.TestCase):
 
     def test_a_later_move_updates_only_module_identities_in_rule_data(self):
         def moved(name):
-            return name.replace('app.core.social.', 'app.core.moved.').replace('app.trade_list', 'app.core.trading.trade_list')
+            return name.replace('app.core.social.', 'app.core.moved.').replace('app.core.trading.trade_list', 'app.core.moved.trade_list')
 
         for rule, (sql, callers, _) in self.CASES.items():
             data = {**REAL.RULES[rule], 'callers': {moved(name) for name in callers}}

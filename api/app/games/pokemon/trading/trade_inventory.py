@@ -30,8 +30,8 @@ from app.core.social.friend_copies import friend_trade_copies
 from app.core.social.owners import NOW, advance_revision, begin_owner_command, count_owner_command, lock_owners, replay_owner_receipt
 from app.core.social.trades import (TRADES, ReplayedTradeSend, replay_initial_trade_send, TradeStep, TradeView, allowed, close_trade, other_side, record_trade_update, role_of,
                             run_trade_step, side_gives, store_trade, write_trade, trade_slot, offer_diff)
-from app.trade_list import own_trade_copies
-from app.trade_picks import (insert_trade_picks, make_trade_picks, replacement_trade_picks, stale_pick_trades,
+from app.core.trading.trade_list import own_trade_copies
+from app.core.trading.trade_picks import (insert_trade_picks, make_trade_picks, replacement_trade_picks, stale_pick_trades,
                           trade_pick_shortfalls)
 from app.core.trading.trade_wants import lower_trade_wants
 from app.core.decks.edition_needs import edition_needs

@@ -1,7 +1,7 @@
 """Send a Friend a Trade Proposal and withdraw it (Trading #270), accept, decline or cancel it (#271) and counter it
 (#278): ``POST /api/trades``, ``POST /api/trades/{id}/accept`` and ``POST /api/trades/{thread_id}/offer``
 (``app.trade_inventory``), the Trade reads and the withdraw, decline
-and cancel steps under ``/api/trades`` (``app.core.social.trades``) and the Trade Pick List (``app.trade_picks``),
+and cancel steps under ``/api/trades`` (``app.core.social.trades``) and the Trade Pick List (``app.core.trading.trade_picks``),
 through signed HTTP against PostgreSQL.
 
 Every test seeds the Swap catalog (``want_list_swap_fixtures``) and starts new collectors: Misty W. and Ash K. are

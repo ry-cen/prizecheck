@@ -16,7 +16,7 @@ from test_threads import thread as make_thread
 from app.main import connect  # noqa: F401
 from app.social import trade_matches
 from app.core.social.friend_copies import TradeCopies, friend_trade_copies
-from app.trade_list import own_trade_copies
+from app.core.trading.trade_list import own_trade_copies
 from stranger_fixtures import far_zip, strangers, trader_of
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import store  # noqa: F401  (autouse fixtures)

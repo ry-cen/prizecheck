@@ -23,11 +23,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from .db import connect
-from .identity import verified_user
-from .core.social import counts
-from .core.catalog.card_facts import card_facts
-from .core.social.hidden_locations import hidden_by
+from ...db import connect
+from ...identity import verified_user
+from ..social import counts
+from ..catalog.card_facts import card_facts
+from ..social.hidden_locations import hidden_by
 
 router = APIRouter(prefix='/api/trades', tags=['trades'])
 
@@ -41,7 +41,7 @@ FOR_TRADE_HOLDINGS = """WITH ft AS (SELECT DISTINCT f.location_id FROM for_trade
 # The collector's own Locations: names, the tree and what they hid.
 OWN_LOCATIONS = 'SELECT id, name, parent_id, hidden FROM location WHERE owner_id = %s'
 # The collector's own Holdings of some Editions in their For trade Locations, with each Location's name and kind, for
-# the Trade Pick List (trading #270, ``app.trade_picks``).
+# the Trade Pick List (trading #270, ``app.core.trading.trade_picks``).
 FOR_TRADE_PLACES = """WITH ft AS (SELECT DISTINCT f.location_id FROM for_trade_locations(ARRAY[%s]::text[]) f)
   SELECT h.location_id, h.edition_id, h.quantity, l.name, l.kind
   FROM holding h JOIN ft ON ft.location_id = h.location_id
@@ -99,7 +99,7 @@ def own_trade_copies(conn, user_id: str, edition_ids: Iterable[UUID] | None = No
 def for_trade_places(conn, user_id: str, edition_ids: Iterable[UUID]) -> dict[UUID, list[dict]]:
     """The collector's own Holdings of these Editions in their For trade Locations (migration 140's rule, which never
     answers a Deck), hidden or not: per Edition, each Location's ``location_id``, ``name``, ``kind`` and ``held``
-    copies. Runs on the caller's connection and transaction: the Trade Pick List (``app.trade_picks``) reads it under
+    copies. Runs on the caller's connection and transaction: the Trade Pick List (``app.core.trading.trade_picks``) reads it under
     the collector's owner lock. Takes no lock and writes nothing."""
     editions = sorted(set(edition_ids))
     if not editions:

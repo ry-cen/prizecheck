@@ -5,7 +5,7 @@ was asked and promised, each side's handover confirmation and the other collecto
 a Deck of either side. The steps that change no inventory are here too: the lender's decline, the borrower's withdraw
 and either side's cancel of an accepted Loan nobody has confirmed a handover for. The steps that read or write a
 collector's own inventory (sending a request that names the borrower's Deck, accepting with the Loan Pick List, each
-side's own view of the Loan; from #253 the handover) are inventory code in ``app.loan_inventory`` under ``/api/loans``.
+side's own view of the Loan; from #253 the handover) are inventory code in ``app.core.loans.loan_inventory`` under ``/api/loans``.
 They run through ``run_step`` and answer ``loan_view`` too, so every step answers the same Loan.
 
 **Steps** name the Loan ``revision`` they read (409 LOAN_CHANGED when it moved on) and an idempotency key (replayed from
@@ -23,13 +23,13 @@ inventory revision.
 'loan_command' (``owners.begin_owner_command``), apart from the Friend commands' count. A replay isn't counted again;
 the count is taken before any other collector's row is locked; a refused step rolls back with its count.
 
-**Handover** (#253): each side confirms for its own inventory, with ``app.loan_inventory``'s routes; the Loan is
+**Handover** (#253): each side confirms for its own inventory, with ``app.core.loans.loan_inventory``'s routes; the Loan is
 ``handed_over`` once both have. Until the other side confirms, a side may take its confirmation back, and while
 neither has, either may cancel.
 
 **Returns** (#255): either side starts a return of some or all of the copies out from its side, which is that side's
 confirmation, and the other side confirms it; each confirmation moves only that side's own inventory, with
-``app.loan_inventory``'s routes. A Loan has at most one pending return. A return only one side confirmed is complete
+``app.core.loans.loan_inventory``'s routes. A Loan has at most one pending return. A return only one side confirmed is complete
 when the other side's account no longer exists. ``loan_facts`` reads what the steps depend on beyond the Loan row: the
 pending return, the copies returned, the copies still out from each side and whether the other side exists.
 
@@ -44,7 +44,7 @@ nobody answered, or an accepted Loan nobody confirmed a handover for, story 89) 
 notice the reader sees once (``loan_notice_seen``): 'overdue', 'nudge_answer' and 'nudge_handover', so seeing a
 request's nudge never hides the accepted Loan's.
 
-**Lend Offers** (#258): the lender sends one from the Collection, which reserves its copies (``app.loan_inventory``);
+**Lend Offers** (#258): the lender sends one from the Collection, which reserves its copies (``app.core.loans.loan_inventory``);
 the borrower accepts all or part of it there, or declines it here, and the lender withdraws it here. Declining or
 withdrawing releases the copies, so it moves the lender's revision: a decline locks both owners, a withdraw the
 lender. An offer nobody answered for 14 days nudges both sides once, as a Borrow Request does.
@@ -73,7 +73,7 @@ from psycopg import sql
 from pydantic import BaseModel, Field
 
 from ..inventory.borrowed_copies import awaiting_choice
-from ...loan_picks import stale_pick_loans
+from ..loans.loan_picks import stale_pick_loans
 from ..inventory.location_tree import error, record_response
 from ...db import connect
 from ...identity import verified_user

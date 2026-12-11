@@ -84,7 +84,7 @@ from ..core.trading.card_accepts import accepts
 from ..core.inventory.location_tree import error
 from ..db import connect
 from ..identity import verified_user
-from ..trade_list import own_trade_copies
+from ..core.trading.trade_list import own_trade_copies
 from app.core.trading.trade_wants import own_rules, own_wants
 from app.core.decks.edition_needs import edition_needs
 

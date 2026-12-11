@@ -21,8 +21,8 @@ import pytest
 from psycopg.rows import dict_row
 
 from app.main import connect  # noqa: F401
-from app.loan_inventory import replacement_picks
-from app.loan_picks import pick_shortfalls, stale_pick_loans
+from app.core.loans.loan_inventory import replacement_picks
+from app.core.loans.loan_picks import pick_shortfalls, stale_pick_loans
 from app.core.social import counts
 from app.core.social.owners import lock_owners
 from test_threads import thread as make_thread
