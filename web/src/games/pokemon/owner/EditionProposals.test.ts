@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 const toast = vi.hoisted(() => ({ show: vi.fn() }));
-vi.mock("../ui/Toast", () => ({ useToast: () => toast }));
+vi.mock("../../../ui/Toast", () => ({ useToast: () => toast }));
 import { EditionProposals } from "./EditionProposals";
 
 (

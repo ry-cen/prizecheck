@@ -13,7 +13,7 @@ export default defineConfig({
       "web/src/commands/**/*.test.ts",
       "web/src/decks/**/*.test.ts",
       "web/src/loans/**/*.test.ts",
-      "web/src/owner/**/*.test.ts",
+      "web/src/games/pokemon/owner/**/*.test.ts",
       "web/src/reports/**/*.test.ts",
       "web/src/reports/**/*.test.tsx",
       "web/src/scanner/**/*.test.ts",

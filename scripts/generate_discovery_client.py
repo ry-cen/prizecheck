@@ -1,7 +1,7 @@
 """Generate Discovery response types from the API OpenAPI schema."""
 import client_generator as gen
 
-TARGET = "web/src/discovery_generated.ts"
+TARGET = "web/src/games/pokemon/discovery_generated.ts"
 NAMES = ("PublicCheckSummary", "DiscoverCost", "PublicDeckSummary", "DiscoveryPage")
 
 BODY = """

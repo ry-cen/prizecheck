@@ -1,0 +1,30 @@
+# #801 wave W2: pure move of Discover, the owner's controls and review pages, and the discovery and reconciliation clients under games/pokemon/.
+# Folders keep their name under games/pokemon/; top-level pages and generated clients go directly under games/pokemon/.
+web/src/discover/DiscoverPage.tsx -> web/src/games/pokemon/discover/DiscoverPage.tsx
+web/src/discover/discoverText.ts -> web/src/games/pokemon/discover/discoverText.ts
+web/src/owner/AttributeReviewCard.tsx -> web/src/games/pokemon/owner/AttributeReviewCard.tsx
+web/src/owner/AttributeSearch.tsx -> web/src/games/pokemon/owner/AttributeSearch.tsx
+web/src/owner/AttributesQueue.tsx -> web/src/games/pokemon/owner/AttributesQueue.tsx
+web/src/owner/EditionProposals.test.ts -> web/src/games/pokemon/owner/EditionProposals.test.ts
+web/src/owner/EditionProposals.tsx -> web/src/games/pokemon/owner/EditionProposals.tsx
+web/src/owner/LikelyReprints.tsx -> web/src/games/pokemon/owner/LikelyReprints.tsx
+web/src/owner/MissingQueue.tsx -> web/src/games/pokemon/owner/MissingQueue.tsx
+web/src/owner/NumberMatches.tsx -> web/src/games/pokemon/owner/NumberMatches.tsx
+web/src/owner/OwnerControlsPage.tsx -> web/src/games/pokemon/owner/OwnerControlsPage.tsx
+web/src/owner/ReprintReviewCard.tsx -> web/src/games/pokemon/owner/ReprintReviewCard.tsx
+web/src/owner/ReprintsQueue.tsx -> web/src/games/pokemon/owner/ReprintsQueue.tsx
+web/src/owner/ReviewQueue.tsx -> web/src/games/pokemon/owner/ReviewQueue.tsx
+web/src/owner/RulesPanel.tsx -> web/src/games/pokemon/owner/RulesPanel.tsx
+web/src/owner/StatusPanel.tsx -> web/src/games/pokemon/owner/StatusPanel.tsx
+web/src/owner/TradeReportReview.tsx -> web/src/games/pokemon/owner/TradeReportReview.tsx
+web/src/owner/TradeReportsQueue.tsx -> web/src/games/pokemon/owner/TradeReportsQueue.tsx
+web/src/owner/attributeValues.ts -> web/src/games/pokemon/owner/attributeValues.ts
+web/src/owner/health.ts -> web/src/games/pokemon/owner/health.ts
+web/src/owner/reprintValues.ts -> web/src/games/pokemon/owner/reprintValues.ts
+web/src/owner/sections.ts -> web/src/games/pokemon/owner/sections.ts
+web/src/owner/useQueueCounts.ts -> web/src/games/pokemon/owner/useQueueCounts.ts
+web/src/CatalogReview.tsx -> web/src/games/pokemon/CatalogReview.tsx
+web/src/EditionCorrections.tsx -> web/src/games/pokemon/EditionCorrections.tsx
+web/src/MetadataReview.tsx -> web/src/games/pokemon/MetadataReview.tsx
+web/src/discovery_generated.ts -> web/src/games/pokemon/discovery_generated.ts
+web/src/reconciliation_generated.ts -> web/src/games/pokemon/reconciliation_generated.ts

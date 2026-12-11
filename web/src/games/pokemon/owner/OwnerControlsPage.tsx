@@ -1,4 +1,4 @@
-import { useFirstReadSettled, useReadOnShow } from "../shell/keptRead";
+import { useFirstReadSettled, useReadOnShow } from "../../../shell/keptRead";
 import {
   useCallback,
   useEffect,
@@ -13,16 +13,16 @@ import {
   startCatalogRun,
   type OperationsStatus,
   type OwnerCatalogStatus,
-} from "../generated";
+} from "../../../generated";
 import { CatalogReview } from "../CatalogReview";
 import { MetadataReview } from "../MetadataReview";
 import { MissingQueue } from "./MissingQueue";
 import { NumberMatches } from "./NumberMatches";
 import { EditionProposals } from "./EditionProposals";
-import { PageHeader } from "../shell/PageHeader";
-import { Button } from "../ui/Button";
-import { Pill } from "../ui/Pill";
-import { Segmented, segmentId } from "../ui/Segmented";
+import { PageHeader } from "../../../shell/PageHeader";
+import { Button } from "../../../ui/Button";
+import { Pill } from "../../../ui/Pill";
+import { Segmented, segmentId } from "../../../ui/Segmented";
 import { AttributesQueue } from "./AttributesQueue";
 import { healthChecks, problems } from "./health";
 import { ReprintsQueue } from "./ReprintsQueue";

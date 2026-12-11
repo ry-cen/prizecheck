@@ -832,7 +832,7 @@ def test_c1_settlement_keeps_a_conflict_whose_block_names_a_second_product(world
 
 
 def test_c2_a_printing_with_a_labelled_missing_card_edition_gets_no_proposal(world):
-    # Round 4, B finding 2: the missing-card screens send {label: ...} descriptors (web/src/owner/MissingQueue.tsx).
+    # Round 4, B finding 2: the missing-card screens send {label: ...} descriptors (web/src/games/pokemon/owner/MissingQueue.tsx).
     begun = signed("POST", "/api/admin/missing-card-reports", world,
                    {"kind": "edition", "printing_id": str(printing_of("Heracross")), "descriptor": {"label": "Reverse Holo"},
                     "evidence_url": "https://www.tcgplayer.com/product/1", "note": "Seen"})

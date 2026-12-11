@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { searchCatalog } from "./generated";
+import { searchCatalog } from "../../generated";
 import {
   getCatalogReviews,
   getReviewEditions,
@@ -8,7 +8,7 @@ import {
   type CatalogDecision,
   type ReviewEditionView,
 } from "./reconciliation_generated";
-import { HoldingError } from "./holdings_generated";
+import { HoldingError } from "../../holdings_generated";
 import {
   CARD_HEADING,
   Differs,
@@ -17,12 +17,12 @@ import {
   ReviewQueue,
   type QueueRow,
 } from "./owner/ReviewQueue";
-import { Button } from "./ui/Button";
-import { ScrollTable } from "./ui/ScrollTable";
-import { Select } from "./ui/Select";
-import { TextArea, TextField } from "./ui/TextField";
-import { useToast } from "./ui/Toast";
-import { variantLabel } from "./ui/variantLabel";
+import { Button } from "../../ui/Button";
+import { ScrollTable } from "../../ui/ScrollTable";
+import { Select } from "../../ui/Select";
+import { TextArea, TextField } from "../../ui/TextField";
+import { useToast } from "../../ui/Toast";
+import { variantLabel } from "../../ui/variantLabel";
 
 const text = (value: unknown) =>
   typeof value === "string" && value.trim() ? value.trim() : null;

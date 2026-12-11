@@ -7,11 +7,11 @@ import {
   type ProposalSetSummary,
   type ProposalSetView,
   type ProposalView,
-} from "../metadata_generated";
-import { Button } from "../ui/Button";
-import { ScrollTable } from "../ui/ScrollTable";
-import { TextArea } from "../ui/TextField";
-import { useToast } from "../ui/Toast";
+} from "../../../metadata_generated";
+import { Button } from "../../../ui/Button";
+import { ScrollTable } from "../../../ui/ScrollTable";
+import { TextArea } from "../../../ui/TextField";
+import { useToast } from "../../../ui/Toast";
 import {
   CARD_HEADING,
   FIELDS,

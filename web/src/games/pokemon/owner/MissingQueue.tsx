@@ -4,13 +4,13 @@ import {
   decideMissingCardReport,
   getOwnerMissingCardReports,
   type ReportView,
-} from "../generated";
+} from "../../../generated";
 import { when } from "../MetadataReview";
-import { Button } from "../ui/Button";
-import { Pill } from "../ui/Pill";
-import { Select } from "../ui/Select";
-import { TextArea, TextField } from "../ui/TextField";
-import { useToast } from "../ui/Toast";
+import { Button } from "../../../ui/Button";
+import { Pill } from "../../../ui/Pill";
+import { Select } from "../../../ui/Select";
+import { TextArea, TextField } from "../../../ui/TextField";
+import { useToast } from "../../../ui/Toast";
 import { CARD_HEADING, FIELDS, ReviewCard, ReviewQueue } from "./ReviewQueue";
 
 type Kind = "printing" | "edition";

@@ -1,4 +1,7 @@
-import type { AttributeEvidence, AttributeValues } from "../metadata_generated";
+import type {
+  AttributeEvidence,
+  AttributeValues,
+} from "../../../metadata_generated";
 
 /** The reviewed card attributes, as the correction form holds them: one text value each. */
 export type ReviewedKey = keyof AttributeValues & string;

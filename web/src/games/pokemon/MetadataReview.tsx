@@ -8,7 +8,7 @@ import {
   type MetadataDecisionInput,
   type MetadataDecisionRow,
   type MetadataQueueItem,
-} from "./metadata_generated";
+} from "../../metadata_generated";
 import {
   CARD_HEADING,
   Differs,
@@ -17,12 +17,12 @@ import {
   ReviewQueue,
   type QueueRow,
 } from "./owner/ReviewQueue";
-import { Button } from "./ui/Button";
-import { Pill } from "./ui/Pill";
-import { ScrollTable } from "./ui/ScrollTable";
-import { Select } from "./ui/Select";
-import { TextArea, TextField } from "./ui/TextField";
-import { useToast } from "./ui/Toast";
+import { Button } from "../../ui/Button";
+import { Pill } from "../../ui/Pill";
+import { ScrollTable } from "../../ui/ScrollTable";
+import { Select } from "../../ui/Select";
+import { TextArea, TextField } from "../../ui/TextField";
+import { useToast } from "../../ui/Toast";
 
 const messages: Record<string, string> = {
   METADATA_EVIDENCE_CHANGED:

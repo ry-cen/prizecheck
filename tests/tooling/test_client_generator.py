@@ -154,7 +154,8 @@ class Transport(unittest.TestCase):
 
 
 def generated(name):
-    return (ROOT / 'web/src' / f'{name}_generated.ts').read_text()
+    """The committed client its generator writes, wherever the generator's TARGET puts it."""
+    return (ROOT / load(f'generate_{name}_client').TARGET).read_text()
 
 
 class DomainDifferencesInTheCommittedClients(unittest.TestCase):
@@ -215,7 +216,7 @@ class DomainDifferencesInTheCommittedClients(unittest.TestCase):
 
     def test_domain_errors_stay_separate_except_the_shared_holding_error(self):
         for name in ('collection', 'reconciliation', 'metadata'):
-            self.assertIn("from './holdings_generated'", generated(name))
+            self.assertRegex(generated(name), r"from '(?:\./|(?:\.\./)+)holdings_generated'")
             if name != 'collection':
                 self.assertNotIn('export class', generated(name))
         # #473 keeps HoldingError for every Collection read; only the borrowed batch Move has its own write error.
@@ -364,7 +365,8 @@ class PokemonPrefix(unittest.TestCase):
 
     def test_no_committed_client_calls_a_moved_route_by_its_old_path(self):
         pattern = re.compile(r"""['"`]/api/(?:%s)(?=[/?'"`$])""" % '|'.join(map(re.escape, gen.POKEMON_ROUTES)))
-        for path in sorted((ROOT / 'web/src').glob('*generated.ts')):
+        pokemon = (ROOT / 'web/src/games/pokemon').rglob('*generated.ts')
+        for path in sorted([*(ROOT / 'web/src').glob('*generated.ts'), *pokemon]):
             self.assertIsNone(pattern.search(path.read_text()), path.name)
         for name, expected in (('want_list', "'/api/pokemon/want-list'"), ('prices', "'/api/pokemon/prices/editions'"),
                                ('trades', "'/api/pokemon/trades/value'"),

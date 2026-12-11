@@ -1,7 +1,7 @@
 """Generate catalog decision and reassignment types from the API contract."""
 import client_generator as gen
 
-TARGET = "web/src/reconciliation_generated.ts"
+TARGET = "web/src/games/pokemon/reconciliation_generated.ts"
 NAMES = ('CatalogReviewView', 'ReviewEditionView', 'EditionReplacementInput', 'CatalogDecision', 'ReassignHolding',
          'ReassignResult', 'ReplacementView')
 
@@ -23,7 +23,7 @@ export const reassignHolding=(body: ReassignHolding)=>request<ReassignResult>('/
 def render(openapi):
     schemas = openapi["components"]["schemas"]
     return gen.assemble([gen.header("generate_reconciliation_client", source=False),
-                         "import { HoldingError } from './holdings_generated';",
+                         "import { HoldingError } from '../../holdings_generated';",
                          *gen.DOUBLE.aliases(schemas, NAMES), BODY], trailing="\n")
 
 

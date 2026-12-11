@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import {
   getCardIdentityQueue,
   type CardIdentityQueueItem,
-} from "../metadata_generated";
-import { Button } from "../ui/Button";
-import { useToast } from "../ui/Toast";
+} from "../../../metadata_generated";
+import { Button } from "../../../ui/Button";
+import { useToast } from "../../../ui/Toast";
 import { ReprintReviewCard } from "./ReprintReviewCard";
 import { identityRows, place, type IdentityRow } from "./reprintValues";
 import { ReviewQueue } from "./ReviewQueue";

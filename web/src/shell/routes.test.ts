@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { OWNER_SUBPATHS } from "../owner/sections";
+import { OWNER_SUBPATHS } from "../games/pokemon/owner/sections";
 import {
   PAGES,
   isViewAddress,

@@ -227,12 +227,12 @@ export const C = lazyPage(missing, (m) => m.C);
     def test_the_real_lazy_pages_split_into_public_and_private(self):
         public, private, extra, problems = boundary.page_sets(ROOT / 'web')
         self.assertEqual(problems, [])
-        self.assertEqual(public, ['src/discover/DiscoverPage.tsx', PUBLISHED, 'src/public/InvitePage.tsx'])
+        self.assertEqual(public, ['src/games/pokemon/discover/DiscoverPage.tsx', PUBLISHED, 'src/public/InvitePage.tsx'])
         self.assertTrue({WORKSPACE, 'src/collectionImport/CollectionImportPage.tsx', 'src/decks/DecksPage.tsx',
                          'src/decks/DeckBuilderPage.tsx', 'src/decks/import/ImportPage.tsx',
                          'src/decks/import/ReplaceListPage.tsx', 'src/catalog/CatalogPage.tsx', 'src/loans/LoansPage.tsx',
                          'src/trades/TradesPage.tsx', 'src/reports/MissingCardsPage.tsx',
-                         'src/owner/OwnerControlsPage.tsx', 'src/trades/FriendTradeListPage.tsx'} <= set(private))
+                         'src/games/pokemon/owner/OwnerControlsPage.tsx', 'src/trades/FriendTradeListPage.tsx'} <= set(private))
         self.assertEqual(len(extra), 6)
 
     def test_main_writes_the_report_before_failing(self):

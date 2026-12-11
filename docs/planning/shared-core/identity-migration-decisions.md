@@ -149,7 +149,7 @@ or timing out while the gateway is otherwise serving.
 | Option | When the read fails | For | Against |
 | --- | --- | --- | --- |
 | 1. Fail the read with 503 | The whole panel read fails | No contract change; no false number; the web page already shows a failure state (`OwnerControlsPage.tsx:92-99`) | One failed read hides every other panel figure until a retry works |
-| 2. Change the contract | Counts become nullable, with the rest of the panel intact | Honest partial panel | Needs owner approval, a new snapshot, the generated client and `web/src/owner/health.ts:63,84-86`; `signup_warning` needs a defined value |
+| 2. Change the contract | Counts become nullable, with the rest of the panel intact | Honest partial panel | Needs owner approval, a new snapshot, the generated client and `web/src/games/pokemon/owner/health.ts:63,84-86`; `signup_warning` needs a defined value |
 | 3. Last-known values cached in the game database | Old numbers, same shape | Partial panel with no contract change | The response cannot say they are stale, and a new database has no honest value to return |
 | 4. Return 0 | Zero | None | Rejected: it reports an unknown as a measured zero and clears the sign-up warning |
 

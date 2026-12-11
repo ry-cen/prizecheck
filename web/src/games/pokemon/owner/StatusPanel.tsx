@@ -1,8 +1,8 @@
 import { useId } from "react";
-import type { OperationsStatus, OwnerCatalogStatus } from "../generated";
-import { Button } from "../ui/Button";
-import { Pill, type PillTone } from "../ui/Pill";
-import { ScrollTable } from "../ui/ScrollTable";
+import type { OperationsStatus, OwnerCatalogStatus } from "../../../generated";
+import { Button } from "../../../ui/Button";
+import { Pill, type PillTone } from "../../../ui/Pill";
+import { ScrollTable } from "../../../ui/ScrollTable";
 import { catalogCheckLines, healthChecks, priceImportLines } from "./health";
 
 export const PANEL =

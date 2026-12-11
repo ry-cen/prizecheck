@@ -6,9 +6,9 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Button } from "../ui/Button";
-import { Pill } from "../ui/Pill";
-import { ScrollTable } from "../ui/ScrollTable";
+import { Button } from "../../../ui/Button";
+import { Pill } from "../../../ui/Pill";
+import { ScrollTable } from "../../../ui/ScrollTable";
 import { PANEL } from "./StatusPanel";
 
 /** One item in a review queue's table (spec "Queues"). */

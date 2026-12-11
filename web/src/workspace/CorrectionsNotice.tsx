@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Correction } from "../EditionCorrections";
+import { Correction } from "../games/pokemon/EditionCorrections";
 import {
   getEditionReplacements,
   type ReplacementView,
-} from "../reconciliation_generated";
+} from "../games/pokemon/reconciliation_generated";
 import type { GalleryHolding, GalleryStatus } from "./galleryModel";
 import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "./legacyContent";
 
