@@ -269,6 +269,12 @@ for (const height of [800, 600])
       await page.goto(`${ORIGIN}/decks/want-list`);
       const panel = page.locator("#main-content aside");
       await expect(panel.getByRole("listitem")).toHaveCount(8);
+      // Prices arrive after the list draws and make the page taller.
+      await expect(
+        page.getByRole("main").locator("[data-page-loading]")
+      ).toHaveCount(0);
+      // Chromium can drop the scroll of a key pressed before the page has drawn its first frame.
+      await settleFocus(page);
       const geometry = () =>
         panel.evaluate((el) => ({
           height: document.documentElement.scrollHeight,

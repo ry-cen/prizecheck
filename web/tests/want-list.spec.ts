@@ -162,6 +162,12 @@ const deckSection = (page: Page, name: string) =>
   page.getByRole("region", { name, exact: true });
 const needs = (page: Page, name: string) =>
   page.getByRole("list", { name: `What ${name} needs` }).getByRole("listitem");
+/**
+ * Waits for what arrives after the list draws: prices, Friends' cards and Trade Wants. Each can change the page's
+ * height, so a scroll position read or scrolled to before then moves. Call it once the list is on the page.
+ */
+const settled = (page: Page) =>
+  expect(page.getByRole("main").locator("[data-page-loading]")).toHaveCount(0);
 const total = (page: Page) =>
   page.getByRole("complementary", { name: /^Combined total/ });
 const indexRow = (page: Page, name: string) =>
@@ -522,6 +528,8 @@ test("phone Want List restores its history entry scroll after opening a Deck", a
   const open = deckSection(page, names.gardevoir).getByRole("link", {
     name: `Open Deck ${names.gardevoir}`,
   });
+  await expect(open).toBeVisible();
+  await settled(page);
   await open.scrollIntoViewIfNeeded();
   const saved = await page.evaluate(() => window.scrollY);
   expect(saved).toBeGreaterThan(0);
@@ -668,6 +676,7 @@ test("Want List Back returns to where the page was when Open Deck was pressed, a
     .getByRole("link", { name: /^Open Deck / })
     .first();
   await expect(open).toBeVisible();
+  await settled(page);
   await page.evaluate(() => window.scrollTo(0, 9999));
   const scripted = await page.evaluate(() => window.scrollY);
   await page.evaluate(() => {
