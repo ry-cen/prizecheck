@@ -1,4 +1,4 @@
-import type { CollectionPage } from "../../collection_generated";
+import type { CollectionPage } from "../../games/pokemon/collection_generated";
 import { collectionFixturePages } from "./collectionFixture";
 import type { FixtureSession } from "./fixtureSession";
 

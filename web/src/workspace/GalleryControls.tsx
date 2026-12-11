@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
-import type { CollectionSet } from "../collection_generated";
+import type { CollectionSet } from "../games/pokemon/collection_generated";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";

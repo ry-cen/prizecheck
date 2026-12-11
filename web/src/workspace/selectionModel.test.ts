@@ -11,7 +11,7 @@ import {
   selectedGroups,
   summarizeSelection,
 } from "./selectionModel";
-import type { CollectionHoldingView } from "../collection_generated";
+import type { CollectionHoldingView } from "../games/pokemon/collection_generated";
 
 const row: CollectionHoldingView = {
   edition_id: "edition",

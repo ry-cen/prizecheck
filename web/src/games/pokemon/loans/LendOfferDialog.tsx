@@ -23,7 +23,7 @@ import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Select } from "../../../ui/Select";
 import { TextField } from "../../../ui/TextField";
-import type { LendRow } from "../../../workspace/inventoryActionsModel";
+import type { LendRow } from "../workspace/inventoryActionsModel";
 import { cardCount, outcomeUnknown, today } from "./loanText";
 
 type Friends =

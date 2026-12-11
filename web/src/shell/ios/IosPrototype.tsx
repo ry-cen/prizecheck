@@ -4,7 +4,7 @@ import { AppLauncher } from "@capacitor/app-launcher";
 import { Button } from "../../ui/Button";
 import { CopyTile } from "../../ui/CopyTile";
 import { variantLabel } from "../../ui/variantLabel";
-import type { CollectionEntry } from "../../collection_generated";
+import type { CollectionEntry } from "../../games/pokemon/collection_generated";
 import {
   fixtureCollectionSource,
   type CollectionSource,

@@ -6,7 +6,7 @@ import type {
   ElementalType,
   HoldingSort,
   TrainerType,
-} from "../collection_generated";
+} from "../games/pokemon/collection_generated";
 import type { HoldingView } from "../holdings_generated";
 import { variantLabel } from "../ui/variantLabel";
 import type { WorkspaceView } from "./LocationNav";

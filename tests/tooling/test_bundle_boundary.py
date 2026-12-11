@@ -14,7 +14,7 @@ boundary = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(boundary)
 
 PUBLISHED = 'src/games/pokemon/public/PublishedDeckPage.tsx'
-WORKSPACE = 'src/workspace/Workspace.tsx'
+WORKSPACE = 'src/games/pokemon/workspace/Workspace.tsx'
 RUNTIME = 'src/games/pokemon/scanner/worker/ort.ts'
 WORKER = 'src/games/pokemon/scanner/worker/recognizer.worker.ts'
 ORT_PACKAGE = '/node_modules/onnxruntime-web/dist/ort.mjs'
@@ -231,7 +231,7 @@ export const C = lazyPage(missing, (m) => m.C);
         public, private, extra, problems = boundary.page_sets(ROOT / 'web')
         self.assertEqual(problems, [])
         self.assertEqual(public, ['src/games/pokemon/discover/DiscoverPage.tsx', PUBLISHED, 'src/public/InvitePage.tsx'])
-        self.assertTrue({WORKSPACE, 'src/collectionImport/CollectionImportPage.tsx', 'src/games/pokemon/decks/DecksPage.tsx',
+        self.assertTrue({WORKSPACE, 'src/games/pokemon/collectionImport/CollectionImportPage.tsx', 'src/games/pokemon/decks/DecksPage.tsx',
                          'src/games/pokemon/decks/DeckBuilderPage.tsx', 'src/games/pokemon/decks/import/ImportPage.tsx',
                          'src/games/pokemon/decks/import/ReplaceListPage.tsx', 'src/games/pokemon/catalog/CatalogPage.tsx',
                          'src/games/pokemon/loans/LoansPage.tsx',

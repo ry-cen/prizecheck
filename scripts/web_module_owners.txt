@@ -4,10 +4,6 @@
 # A line that names no file fails, so the list only shrinks. Each wave of #801 that moves files into
 # web/src/games/pokemon drops their lines (scripts/move_modules.py does it), and the last wave deletes this file.
 # Classes: docs/planning/shared-core/pokemon-folder-split.md (the pokemon rows of its web table).
-web/src/collection_generated.ts
-web/src/collectionImport/CollectionImportPage.tsx
-web/src/collectionImport/ExportHelp.tsx
-web/src/collectionImport/route.ts
 web/src/main.tsx
 web/src/shell/AppNavigation.test.ts
 web/src/shell/CatalogNavigation.test.ts
@@ -16,45 +12,3 @@ web/src/shell/ios/
 web/src/shell/lazyPages.ts
 web/src/shell/openScanner.ts
 web/src/shell/PublishedDeckPanel.test.ts
-web/src/sorting/
-web/src/workspace/AddCardsGallery.tsx
-web/src/workspace/CorrectionsNotice.tsx
-web/src/workspace/CreateLocationDialog.tsx
-web/src/workspace/DeckHeading.tsx
-web/src/workspace/Gallery.tsx
-web/src/workspace/HoverArt.tsx
-web/src/workspace/Inspector.test.ts
-web/src/workspace/Inspector.tsx
-web/src/workspace/inventoryActionsModel.test.ts
-web/src/workspace/inventoryActionsModel.ts
-web/src/workspace/InventoryDialogs.tsx
-web/src/workspace/legacyContent.ts
-web/src/workspace/LocationSettings.tsx
-web/src/workspace/locationSteps.tsx
-web/src/workspace/ManageLocations.tsx
-web/src/workspace/manageLocationsModel.ts
-web/src/workspace/moveOperation.test.ts
-web/src/workspace/moveOperation.ts
-web/src/workspace/moveRecovery.test.ts
-web/src/workspace/moveRecovery.ts
-web/src/workspace/pendingMove.test.ts
-web/src/workspace/pendingMove.ts
-web/src/workspace/PendingMoveNotice.tsx
-web/src/workspace/returnRefresh.test.ts
-web/src/workspace/sortLocation.test.ts
-web/src/workspace/sortLocation.ts
-web/src/workspace/SortLocationDialog.test.tsx
-web/src/workspace/SortLocationDialog.tsx
-web/src/workspace/starterLocations.test.ts
-web/src/workspace/starterLocations.ts
-web/src/workspace/StarterLocationsDialog.tsx
-web/src/workspace/tileDrag.tsx
-web/src/workspace/useGalleryData.ts
-web/src/workspace/useInventoryActions.test.ts
-web/src/workspace/useInventoryActions.ts
-web/src/workspace/useOwnedSets.ts
-web/src/workspace/Workspace.tsx
-web/src/workspace/WorkspaceAddCards.test.ts
-web/src/workspace/workspaceLink.test.ts
-web/src/workspace/workspaceLink.ts
-web/src/workspace/WorkspaceScroll.test.ts

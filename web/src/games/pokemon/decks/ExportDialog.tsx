@@ -5,11 +5,7 @@ import type { DeckDetail } from "../decks_generated";
 import type { MassEntryScope } from "../mass_entry_generated";
 import { Dialog } from "../../../ui/Dialog";
 import { Segmented } from "../../../ui/Segmented";
-import {
-  OLD_BUTTONS,
-  OLD_FIELDS,
-  OLD_TEXT,
-} from "../../../workspace/legacyContent";
+import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../workspace/legacyContent";
 
 export type ExportKind = "live" | "mass";
 export type ExportStart = { kind: ExportKind; scope: MassEntryScope };

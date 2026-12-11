@@ -7,15 +7,15 @@ import {
   CatalogBrowseError,
   type BrowsePage,
 } from "../catalog_browse_generated";
-import { getCollectionRevision } from "../../../collection_generated";
+import { getCollectionRevision } from "../collection_generated";
 import { useCatalogBrowse, type CatalogBrowse } from "./useCatalogBrowse";
 import { COLLECTION_REFRESHED } from "../../../catalog/catalogText";
 vi.mock("../catalog_browse_generated", async (original) => ({
   ...(await original<typeof import("../catalog_browse_generated")>()),
   browseEditions: vi.fn(),
 }));
-vi.mock("../../../collection_generated", async (original) => ({
-  ...(await original<typeof import("../../../collection_generated")>()),
+vi.mock("../collection_generated", async (original) => ({
+  ...(await original<typeof import("../collection_generated")>()),
   getCollectionRevision: vi.fn(),
 }));
 const first: BrowsePage = {

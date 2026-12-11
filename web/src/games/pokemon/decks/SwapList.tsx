@@ -6,7 +6,7 @@ import {
 import { EditionPrice } from "../EditionPrice";
 import { Button } from "../../../ui/Button";
 import { variantLabel } from "../../../ui/variantLabel";
-import { TILE_PRICE } from "../../../workspace/Gallery";
+import { TILE_PRICE } from "../workspace/Gallery";
 import { ownedWords } from "./LibraryCardPopup";
 
 type Found =

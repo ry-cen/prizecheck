@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { scopedPrefix, useFixedGame, type GameId } from "../gameScope";
-import type { ElementalType } from "../collection_generated";
+import type { ElementalType } from "../games/pokemon/collection_generated";
 import {
   CATEGORY_OPTIONS,
   DEFAULT_DISPLAY,

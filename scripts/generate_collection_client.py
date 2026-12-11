@@ -1,7 +1,7 @@
 """Generate Collection read response types from FastAPI OpenAPI."""
 import client_generator as gen
 
-TARGET = "web/src/collection_generated.ts"
+TARGET = "web/src/games/pokemon/collection_generated.ts"
 NAMES = ('CollectionEntry', 'CollectionPage', 'Distribution', 'CollectionTotals', 'CollectionHoldingView',
          'CollectionHoldingPage', 'CollectionSet', 'CollectionSetList', 'CollectionRevision', 'BorrowedGalleryView', 'BorrowedGalleryPage', 'BorrowedMoveItem', 'MoveBorrowedCopies', 'BorrowedMoveResult')
 
@@ -44,7 +44,8 @@ export const getCollectionRevision = () => read<CollectionRevision>('/api/collec
 def render(openapi):
     schemas = openapi["components"]["schemas"]
     return gen.assemble([gen.header("generate_collection_client", source=False),
-                         "import { HoldingError, type HoldingView } from './holdings_generated';",
+                         gen.import_from(TARGET, "generate_holdings_client",
+                                         "import { HoldingError, type HoldingView }"),
                          *gen.SINGLE.aliases(schemas, NAMES), BODY], trailing="\n")
 
 

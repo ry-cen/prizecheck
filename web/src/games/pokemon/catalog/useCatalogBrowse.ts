@@ -12,7 +12,7 @@ import {
   type BrowsePage,
   type BrowseQuery,
 } from "../catalog_browse_generated";
-import { getCollectionRevision } from "../../../collection_generated";
+import { getCollectionRevision } from "../collection_generated";
 import { getCatalogStatus } from "../generated";
 import {
   BROWSE_FAILED,

@@ -23,7 +23,7 @@ import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Select } from "../../../ui/Select";
 import { Stepper } from "../../../ui/Stepper";
-import { leavesOf } from "../../../workspace/InventoryDialogs";
+import { leavesOf } from "../workspace/InventoryDialogs";
 import type { LocationIndex } from "../../../workspace/locationTree";
 import { outcomeUnknown } from "./loanText";
 

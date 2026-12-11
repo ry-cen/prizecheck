@@ -4,7 +4,7 @@ import {
   type BrowseEdition,
   type BrowsePage,
 } from "../catalog_browse_generated";
-import { getEditionDistribution } from "../../../collection_generated";
+import { getEditionDistribution } from "../collection_generated";
 import { getPrinting, type PrintingView } from "../generated";
 import type { HoldingView } from "../../../holdings_generated";
 

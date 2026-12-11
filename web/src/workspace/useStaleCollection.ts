@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { scopedPrefix, useFixedGame, type GameId } from "../gameScope";
-import { getCollectionRevision } from "../collection_generated";
+import { getCollectionRevision } from "../games/pokemon/collection_generated";
 import type { GalleryStatus } from "./galleryModel";
 import { returnRefreshDue } from "./collectionIdle";
 import { focusWorkspaceHeading } from "./SelectionBar";
