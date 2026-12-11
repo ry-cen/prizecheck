@@ -216,7 +216,7 @@ The client (`web/src/games/pokemon/DeckCost.tsx`) asks once per Deck and invento
 
 One access:
 
-1. One Want List capture (`want_list.capture_want_list`) under the budget's statement and lock timeouts, run under `_bounded`. It holds the owner row lock and commits before any store I/O.
+1. One Want List capture (`want_list_capture.capture_want_list`) under the budget's statement and lock timeouts, run under `_bounded`. It holds the owner row lock and commits before any store I/O.
 2. One `private_edition_quotes` call over every distinct Edition the scope still needs (need > 0): one PostgreSQL read. Editions the Collection already covers are not read. Nothing to get means no price read.
 3. Each figure is `deck_cost.summarize` over its own copies (`DeckCostFigures`, with the statuses, counts and labels of Deck cost): `total` (the combined total, or the scoped Deck's needs), each section's `cost`, each section line's `cost` with `price_each` (the per-copy display price of a priced Edition, else null), and each combined row's `cost`. An unpriced copy is never $0, and a failed row makes only the figures containing it `incomplete`.
 

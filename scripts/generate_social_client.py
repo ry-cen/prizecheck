@@ -1,5 +1,5 @@
-"""Generate the social client module (Friends and Friend Requests, social network #247, Blocks, #248, Friends' cards,
-#250 and #251, Loans, #252 and #253, Borrowed Copies, #254, Returns, #255, Write-off, #257, the inbox, #259, and a
+"""Generate the social client module (Friends and Friend Requests, social network #247, Blocks, #248, Loans, #252 and
+#253, Borrowed Copies, #254, Returns, #255, Write-off, #257, the inbox, #259, and a
 Friend's Trade List, trading #269, Trades as both sides read them, trading #270, declining and cancelling one,
 trading #271, the inbox's Trade lines, trading #273, and Find trades and Ask to trade, trading #276, and Open to cash
 offers, trading #277, Open discovery, trading #297, and Conversations, trading #298, and the trader reads, trading #299, and Reports and the owner queue, trading #303) from the API OpenAPI schema."""
@@ -7,8 +7,7 @@ import client_generator as gen
 
 TARGET = "web/src/social_generated.ts"
 NAMES = ("TradeResolution", "LoanResolution", 'OfferSummary', 'SummaryCard', 'SummaryCash', 'PulseCount', 'EventEdition', 'EventView', '_EventData', '_EventLine', '_CashChange', '_Cash', '_DateChange', '_Quantity', "EditTerms", "ThreadItem", "ThreadParty", "TradeDetail", "LoanDetail", "Timeline", "Pulse", "ReadResult", "ConfirmReturn", "Collector", "CollectorLookup", "InviteCollector", "FriendsView", "LookupHandle", "SendFriendRequest",
-         "FriendCommand", "FriendCommandResult", "BlockCollector", "BlockedList", "FriendCard", "FriendCollection",
-         "FriendCopy", "WantedCard", "WantListMatches", "CardMatches", "LoanParty", "LoanCard", "ReturnLine",
+         "FriendCommand", "FriendCommandResult", "BlockCollector", "BlockedList", "LoanParty", "LoanCard", "ReturnLine",
          "PendingReturn", "LoanView",
           "VoidCommandKey", "CommandKeyOutcome", "LoanStep", "LoanLineRequest", "SendBorrowRequest", "PromisedLine", "AcceptBorrowRequest",
          "PromiseLimit", "LoanPickPlace", "LoanDeck", "DeckUse", "LoanSide", "LentCard", "LentOut", "BorrowedCard",
@@ -29,9 +28,8 @@ ERROR = gen.error_class(
     "SocialError", "public detail: Record<string, unknown> = {}",
     doc="""/** A refused social request: the API's code, and for TOO_MANY_LOOKUPS the detail that says when to try again. */""")
 
-BODY = """
-%(error)s
-%(request)s
+# The fetch helper and the URL helpers. Pokémon's Friend reads client (generate_pokemon_social_client) carries the same text.
+HELPERS = gen.json_request(gen.detail_failure_lines("SocialError", "SOCIAL_REQUEST_FAILED"), signal=True) + """
 const at = (id: string) => encodeURIComponent(id);
 /** "?a=1&b=2" from the parameters that are set, or "" when none is. */
 const query = (params: Record<string, string | number | null | undefined>) => {
@@ -41,9 +39,11 @@ const query = (params: Record<string, string | number | null | undefined>) => {
   const text = search.toString();
   return text ? `?${text}` : '';
 };
-/** Which other Card Editions count for a wanted one (Decklist Import's Exact printings or Use cards I own). */
-export type Printings = 'exact' | 'reprint_group';
-// The Friends drawer: requests received, Friends and requests sent.
+"""
+
+BODY = """
+%(error)s
+%(helpers)s// The Friends drawer: requests received, Friends and requests sent.
 export const getFriends = () => request<FriendsView>('/api/social/friends', 'GET');
 // Find a collector by their exact Handle; counted toward the hourly limit.
 export const lookupHandle = (body: LookupHandle) => request<CollectorLookup>('/api/social/lookup', 'POST', body);
@@ -74,17 +74,6 @@ export const unblockById = (blockId: string, body: FriendCommand) =>
   request<FriendCommandResult>(`/api/social/blocked/${at(blockId)}/unblock`, 'POST', body);
 // Report (trading #303): Report by trader id, which also Blocks.
 export const reportCollector = (body: ReportCollector) => request<ReportResult>('/api/social/reports', 'POST', body);
-// A Friend's Collection (#250): one page of the cards they could lend now, found by their Handle among your Friends.
-export const getFriendCollection = (handle: string,
-  params: { show?: 'wanted' | 'all'; q?: string; printings?: Printings; page?: number }, signal?: AbortSignal) =>
-  request<FriendCollection>(`/api/social/collections/${at(handle)}${query(params)}`, 'GET', undefined, signal);
-// Friends' cards for the Want List in scope (#251): its own read, apart from the Want List's.
-export const getWantListMatches = (params: { deck?: string | null }, signal?: AbortSignal) =>
-  request<WantListMatches>(`/api/social/want-list-matches${query(params)}`, 'GET', undefined, signal);
-// Friends who have this (#251): Friends' copies of one Card Printing, for the card popup.
-export const getCardMatches = (printingId: string, params: { printings?: Printings }, signal?: AbortSignal) =>
-  request<CardMatches>(`/api/social/card-matches${query({ printing_id: printingId, ...params })}`, 'GET', undefined,
-    signal);
 // A Friend's Trade List (trading #269): one page of the cards they offer to trade now, found by their Handle among your
 // Friends.
 export const getFriendTradeList = (handle: string, params: { q?: string; page?: number }, signal?: AbortSignal) =>
@@ -264,9 +253,8 @@ export const restoreCollector = (collectorId: string, body: RestoreCollector) =>
 
 def render(openapi):
     schemas = openapi["components"]["schemas"]
-    request = gen.json_request(gen.detail_failure_lines("SocialError", "SOCIAL_REQUEST_FAILED"), signal=True)
     return gen.assemble([gen.header("generate_social_client"), *gen.DOUBLE.aliases(schemas, NAMES),
-                         BODY % {"error": ERROR, "request": request}])
+                         BODY % {"error": ERROR, "helpers": HELPERS}])
 
 
 if __name__ == "__main__":

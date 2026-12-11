@@ -10,7 +10,11 @@ Core handlers take `user_id = Depends(verified_user)` and `game = Depends(game_r
 
 ## Rule
 
-Core never imports `app.db` or `app.identity`, and never names `INTERNAL_AUTH_SECRET`. Shared reads and commands take `connect=` and `cursor_secret=` from the caller. A test pins this.
+The core handlers for Collection, Holdings, Moves, Locations, Decks, the Want List, the Pick List and imports never import `app.db` or `app.identity`. Their reads and commands take `connect=` and `cursor_secret=` from the caller. `test_core_seam_modules_name_no_entry_globals` in `api/tests/test_game_runtime.py` pins this for a list of modules, not for all of core. It does not check a module outside the list, even one that a listed module imports.
+
+Other core modules may import `app.db` ([ADR 0023](../../adr/0023-split-core-and-games-by-composition.md), amendment of 2026-12-10). Those that do include Friends, Loans, the Trade List, account settings, a Deck's captured contents, publishing, card art and readiness. Most of them also import `app.identity`. Riftbound's app loads neither `app.db` nor `app.identity`: its core routes connect through `GameRuntime.connect`.
+
+The same test reads every core module for the name `INTERNAL_AUTH_SECRET` and allows it only in `prices/price_budget.py` and `publications/discovery.py`.
 
 ## Cursors
 

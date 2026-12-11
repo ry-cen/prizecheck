@@ -26,9 +26,9 @@ import { CardImage } from "../social/FriendCollectionPage";
 import {
   type SendBorrowRequest,
   SocialError,
-  type FriendCopy,
   type LoanView,
 } from "../../../social_generated";
+import type { FriendCopy } from "../social_generated";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Select } from "../../../ui/Select";

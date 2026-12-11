@@ -1,8 +1,5 @@
-import type {
-  FriendCopy,
-  PendingLine,
-  WaitingLine,
-} from "../../../social_generated";
+import type { PendingLine, WaitingLine } from "../../../social_generated";
+import type { FriendCopy } from "../social_generated";
 
 /**
  * What one Deck is waiting on from Friends (`GET /api/loans/pending`): copies asked for and copies promised but not yet

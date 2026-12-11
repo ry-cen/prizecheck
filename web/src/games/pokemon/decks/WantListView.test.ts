@@ -7,7 +7,7 @@ import {
   type WantList,
   type WantListLine,
 } from "../want_list_generated";
-import type { FriendCopy } from "../../../social_generated";
+import type { FriendCopy } from "../social_generated";
 import { AskChip, AskControl } from "../loans/BorrowDrafts";
 import { NeededLines, WantListView } from "./WantListView";
 import { pendingApi, useBorrowMatches } from "./useBorrowMatches";

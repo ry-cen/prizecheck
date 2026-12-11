@@ -7,7 +7,7 @@ import {
 } from "react";
 import { ChevronRight } from "lucide-react";
 import { COUNTING_OPTIONS } from "../../../settings/wantListCounting";
-import type { FriendCopy } from "../../../social_generated";
+import type { FriendCopy } from "../social_generated";
 import { useBorrowMatches } from "./useBorrowMatches";
 import { FriendChips, GetFromFriends } from "../social/WantListFriends";
 import {

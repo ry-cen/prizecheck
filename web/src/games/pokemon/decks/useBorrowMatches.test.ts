@@ -7,10 +7,9 @@ import {
   getTradeMatch,
   getTradeMatches,
   getWaitingLoans,
-  getWantListMatches,
   type PendingLoans,
-  type WantListMatches,
 } from "../../../social_generated";
+import { getWantListMatches, type WantListMatches } from "../social_generated";
 import type { WantList } from "../want_list_generated";
 import {
   borrowDefault,
@@ -77,6 +76,9 @@ vi.mock("../../../social_generated", async (original) => ({
   getTradeMatch: vi.fn(),
   getTradeMatches: vi.fn(),
   getWaitingLoans: vi.fn(),
+}));
+vi.mock("../social_generated", async (original) => ({
+  ...(await original<typeof import("../social_generated")>()),
   getWantListMatches: vi.fn(),
 }));
 const pending = (requested: string, accepted = "0"): PendingLoans => ({

@@ -3,9 +3,9 @@ import { editionText } from "../decks/wantListModel";
 import {
   getTradeMatches,
   getTradeMatch,
-  type FriendCopy,
   type TradeMatchCard,
 } from "../../../social_generated";
+import type { FriendCopy } from "../social_generated";
 import { Button } from "../../../ui/Button";
 import { useOpenProposal } from "../trades/openProposal";
 import { tradeCardName } from "../trades/tradeText";

@@ -7,12 +7,12 @@ import {
   type ReactNode,
 } from "react";
 import { PageHeader } from "../../../shell/PageHeader";
+import { SocialError } from "../../../social_generated";
 import {
   getFriendCollection,
-  SocialError,
   type FriendCard,
   type FriendCollection,
-} from "../../../social_generated";
+} from "../social_generated";
 import { useArtRetry } from "../../../ui/artRetry";
 import { Button } from "../../../ui/Button";
 import { Chip } from "../../../ui/Chip";

@@ -3,7 +3,7 @@ import {
   getCardMatches,
   type CardMatches,
   type FriendCopy,
-} from "../../../social_generated";
+} from "../social_generated";
 import { Pill } from "../../../ui/Pill";
 import { lendableText, otherEditionText, readPrintings } from "./friendCards";
 
