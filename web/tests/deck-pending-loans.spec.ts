@@ -20,6 +20,7 @@ import {
   unsorted,
 } from "./support/loans";
 import { signInAsOwner } from "./support/sign-in";
+import { openCompleteDeck } from "./support/deck-builder";
 
 // Seed once per worker and prepare the collectors before the behavior assertions.
 const test = base.extend<
@@ -412,18 +413,17 @@ test("editing the same Deck to a card a request already waits on shows the reque
   page,
   collectors,
 }) => {
-  const { ids, misty, deck, deckName } = await lending(page, collectors, 2, 2);
+  const { ids, misty, deck } = await lending(page, collectors, 2, 2);
   const alternate = ids["PAL 254"];
   await hold(misty, await unsorted(misty), alternate, 1);
   // Asked for a card the Deck List doesn't name yet: nothing shows for it.
   await request(page, misty, alternate, 1, deck);
 
   await page.goto(`${ORIGIN}/decks/${deck}`);
-  await page.getByRole("button", { name: "Ways to get missing cards" }).click();
-  const panel = page.getByRole("region", { name: "Ways to get missing cards" });
-  const lines = panel.getByRole("list", { name: `What ${deckName} needs` });
-  await expect(lines).toContainText("2 of 2");
-  await expect(lines).not.toContainText("Asked Misty W");
+  const panel = await openCompleteDeck(page, "Buy the rest");
+  const toBuy = panel.getByRole("list", { name: "Cards to buy" });
+  await expect(toBuy).toContainText("2× Iono");
+  await expect(panel).not.toContainText("Asked Misty W");
 
   // The Deck List gains the card elsewhere and the builder hears of it (the in-app signal Replace list's Undo uses):
   // its pins move, the panel reads the Want List again, and the pending read follows the same pins.
@@ -435,23 +435,28 @@ test("editing the same Deck to a card a request already waits on shows the reque
     );
   }, deck);
   await reread;
-  await expect(lines).toContainText("Asked Misty W for 1");
-  await expect(lines).toContainText("1 of 1");
+  await expect(toBuy).toContainText("1× Iono");
+  await openCompleteDeck(page, "Borrow from friends");
+  await expect(
+    panel.getByRole("list", { name: "Cards to borrow" })
+  ).toContainText("Asked Misty W for 1");
 });
 
 test("the missing-cards panel offers only the remainder after asking and no duplicate when covered", async ({
   page,
   collectors,
 }) => {
-  const { iono, misty, deck, deckName } = await lending(page, collectors, 2, 2);
+  const { iono, misty, deck } = await lending(page, collectors, 2, 2);
   await request(page, misty, iono, 1, deck);
   await page.goto(`${ORIGIN}/decks/${deck}`);
-  await page.getByRole("button", { name: "Ways to get missing cards" }).click();
-  const panel = page.getByRole("region", { name: "Ways to get missing cards" });
+  const panel = await openCompleteDeck(page, "Borrow from friends");
   await expect(panel).toContainText("Asked Misty W for 1");
   await panel
     .getByRole("button", { name: /^Ask for 1 more from Misty W/ })
     .click();
+  // The draft waits in the tray under the panel.
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
   await page
     .getByRole("button", { name: "Review Borrow Request to Misty W" })
     .click();
@@ -460,6 +465,9 @@ test("the missing-cards panel offers only the remainder after asking and no dupl
   });
   await expect(composer.getByLabel("For Deck")).toHaveValue(deck);
   await composer.getByRole("button", { name: "Send Borrow Request" }).click();
+  const toast = page.getByRole("region", { name: "Notifications" });
+  await expect(toast).toContainText("Borrow Request sent to Misty W.");
+  await openCompleteDeck(page, "Borrow from friends");
   await expect(panel).toContainText(
     "Asked Misty W for 1 · Asked Misty W for 1"
   );
@@ -468,12 +476,11 @@ test("the missing-cards panel offers only the remainder after asking and no dupl
       name: /^(Borrow from|Ask for .* more from) Misty W/,
     })
   ).toHaveCount(0);
-  const toast = page.getByRole("region", { name: "Notifications" });
-  await expect(toast).toContainText("Borrow Request sent to Misty W.");
   await test.info().attach("missing-cards-panel-after", {
     body: await panel.innerText(),
     contentType: "text/plain",
   });
+  await page.keyboard.press("Escape");
   await toast.getByRole("button", { name: "View", exact: true }).click();
   await expect(page).toHaveURL(/\/loans\/[0-9a-f-]+$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(

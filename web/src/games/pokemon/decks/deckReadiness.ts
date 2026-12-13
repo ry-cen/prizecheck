@@ -44,6 +44,6 @@ export function missingCountNote(
   const extra = BigInt(toGet) - notOwned;
   if (extra <= 0n) return null;
   return extra === 1n
-    ? "Ways to get missing cards counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
-    : `Ways to get missing cards counts ${extra} more copies: some copies you own are promised in a Trade or Loan, or counted for another Deck.`;
+    ? "Complete deck counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
+    : `Complete deck counts ${extra} more copies: some copies you own are promised in a Trade or Loan, or counted for another Deck.`;
 }

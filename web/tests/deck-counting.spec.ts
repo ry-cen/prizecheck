@@ -6,13 +6,19 @@ import { Pool } from "pg";
 import { layerEntryGone } from "./support/layers";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
+import {
+  completeDeckButton,
+  completeDeckPanel,
+  completeDeckWay,
+  openCompleteDeck,
+} from "./support/deck-builder";
 
 // Deck figures follow the Want List counting setting (decklist import #208). The spec's worked example on one Edition:
 // Charizard ex (older) lists 4 and holds 1, Gardevoir ex (newer) lists 2 and holds none, and one copy is loose on a
 // Shelf. Under Every Deck built at once (the default) the older Deck takes the loose copy, so the newer one needs both
 // of its copies; under One Deck at a time it counts the older Deck's copy and the loose one and needs none. The deck
-// builder's "to complete", Buy missing and the Decks index row change with the setting on their next read; Gather
-// doesn't. Prices are real cached quotes (fresh, so no refresh waits), as in workspace-deck-heading.spec.ts.
+// builder's "to complete", Complete deck's Buy the rest and the Decks index row change with the setting on their next
+// read; Gather doesn't. Prices are real cached quotes (fresh, so no refresh waits), as in workspace-deck-heading.spec.ts.
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -125,7 +131,10 @@ async function setLine(
 
 const costLine = (page: Page) => page.getByText(/ to complete/);
 const buyMissing = (page: Page) =>
-  page.getByRole("button", { name: "Buy missing", exact: true });
+  completeDeckPanel(page).getByRole("button", {
+    name: "Buy missing",
+    exact: true,
+  });
 const indexRow = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Deck index" })
@@ -167,9 +176,13 @@ test("a newer Deck's to complete and Buy missing follow the counting setting, an
   await expect(costLine(page)).toHaveText(
     "$0.50 deck (2/2 priced) · $0.50 to complete (2/2 priced)"
   );
+  await expect(completeDeckButton(page)).toHaveText("Complete deck 4");
+  await openCompleteDeck(page);
   await expect(buyMissing(page)).toBeEnabled();
   // Gather offers the older Deck's copy and the loose one whatever the setting.
-  await expect(page.getByRole("button", { name: "Gather 2" })).toBeEnabled();
+  await expect(completeDeckWay(page, "Gather from your collection")).toHaveText(
+    "Gather from your collection · 2"
+  );
   await buyMissing(page).click();
   const dialog = page.getByRole("dialog", { name: "Export" });
   await expect(
@@ -206,6 +219,11 @@ test("a newer Deck's to complete and Buy missing follow the counting setting, an
   await expect(costLine(page)).toHaveText(
     "$0.50 deck (2/2 priced) · $0.00 to complete"
   );
-  await expect(buyMissing(page)).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Gather 2" })).toBeEnabled();
+  // Nothing to buy: Buy the rest is left out, and Gather stays.
+  await expect(completeDeckButton(page)).toHaveText("Complete deck 2");
+  await openCompleteDeck(page);
+  await expect(completeDeckWay(page, "Buy the rest")).toHaveCount(0);
+  await expect(completeDeckWay(page, "Gather from your collection")).toHaveText(
+    "Gather from your collection · 2"
+  );
 });

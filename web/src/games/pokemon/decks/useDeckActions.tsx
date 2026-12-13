@@ -32,6 +32,8 @@ type Options = {
   onWantList: () => void;
   /** A phone: Import and Export move into the ⋯ menu. */
   phone: boolean;
+  /** Buy missing was pressed (in the Complete deck panel, which this closes): gives where its export returns focus. */
+  onBuy?: () => HTMLElement | null;
 };
 
 const plural = (count: string) =>
@@ -39,7 +41,8 @@ const plural = (count: string) =>
 
 /**
  * The deck builder's header actions (#181, #875): Import (#215) and Export beside a ⋯ menu with Publish, Open in Want
- * List and Delete Deck… (on a phone Import and Export move into the menu too), Buy missing, and their three dialogs.
+ * List and Delete Deck… (on a phone Import and Export move into the menu too), Buy missing for the Complete deck panel
+ * (#877), and their three dialogs.
  *
  * - **Import** opens the import on this Deck, to paste a new list over its Deck List.
  * - **Export** opens the export dialog on Pokémon TCG Live; **Buy missing** on TCGplayer Mass Entry with the copies
@@ -60,6 +63,7 @@ export function useDeckActions({
   onReplaceList,
   onWantList,
   phone,
+  onBuy,
 }: Options) {
   const idBase = useId();
   const kit = useToast();
@@ -145,7 +149,7 @@ export function useDeckActions({
         disabled={!countReady || toGet === 0n}
         aria-describedby={!countReady ? countReasonId : undefined}
         onClick={(event) => {
-          exportOpener.current = event.currentTarget;
+          exportOpener.current = onBuy?.() ?? event.currentTarget;
           setExporting({ kind: "mass", scope: "not_owned" });
         }}
       >
@@ -154,7 +158,7 @@ export function useDeckActions({
       {!countReady && (
         <span
           id={countReasonId}
-          className="order-last basis-full text-right text-meta text-text-muted phone:text-left"
+          className="order-last basis-full text-meta text-text-muted"
         >
           Wait for this Deck's missing count.
         </span>

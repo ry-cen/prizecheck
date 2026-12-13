@@ -16,10 +16,11 @@ import { expectPageChecks } from "./support/page-check";
 import { layerEntryGone } from "./support/layers";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
+import { completeDeckWay, openCompleteDeck } from "./support/deck-builder";
 
-// The deck builder's Ways to get missing cards uses the Want List's Friend chips (#251): a chip there asks the Friend
-// through the same Borrow Request drafts (#252) as the Want List page, so asking needs no trip to that page, and a new
-// draft is For the builder's Deck. Brock has a spare Iono PAL 254, another Printing of the PAL 185 the Deck needs (the
+// The deck builder's Complete deck panel (#877) uses the Want List's Friend chips (#251) in Borrow from friends: a chip
+// there asks the Friend through the same Borrow Request drafts (#252) as the Want List page, so asking needs no trip to
+// that page, and a new draft is For the builder's Deck. Brock has a spare Iono PAL 254, another Printing of the PAL 185 the Deck needs (the
 // Swap catalog, api/tests/want_list_swap_fixtures.py). The other collector signs in first, so the test's own page signs
 // in afterwards as a new account.
 
@@ -65,52 +66,56 @@ test("a Friend chip in the deck builder's panel asks the Friend through the Borr
       url.searchParams.get("deck") === deck
     );
   });
-  await page.getByRole("button", { name: "Ways to get missing cards" }).click();
-  const panel = page.getByRole("region", { name: "Ways to get missing cards" });
-  const chip = panel
-    .getByRole("list", { name: "Friends who can lend Iono" })
-    .getByRole("button", { name: "Borrow from Brock S · 1 spare · PAL 254" });
+  await openCompleteDeck(page, "Buy the rest");
   // Wait for the exact-Edition read so absence cannot pass just because chips are still loading.
   const firstAnswer = await (await firstMatches).json();
   expect(firstAnswer.cards).toEqual([]);
-  const willAccept = panel.getByRole("combobox", {
-    name: /^Will accept for Iono/,
+  await expect(completeDeckWay(page, "Borrow from friends")).toHaveCount(0);
+
+  // Widening Will accept (the Want List's, #275) brings Brock's PAL 254 into Borrow from friends.
+  await api(page, "PUT", `/api/trade-wants/will-accept/${ids["PAL 185"]}`, {
+    rule: "identity",
   });
-  await expect(willAccept).toHaveValue("edition");
-  await expect(chip).toHaveCount(0);
-  // Widening the choice refetches Friends in this panel without a page reload.
-  await willAccept.selectOption("identity");
+  await page.reload();
+  const panel = await openCompleteDeck(page, "Borrow from friends");
+  const chip = panel
+    .getByRole("list", { name: "Friends who can lend Iono" })
+    .getByRole("button", { name: "Borrow from Brock S · 1 spare · PAL 254" });
   await expect(chip).toHaveAttribute("aria-pressed", "false");
   await expect(chip).toHaveText("Borrow from Brock S · 1 spare · PAL 254");
-  await expectPageChecks(page, "the deck builder's panel with Friend chips");
+  await expectPageChecks(page, "the Complete deck panel with Friend chips");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expectTouchTarget(chip);
   await expect(chip).toHaveText("Borrow from Brock S · 1 spare · PAL 254");
-  await expectPageChecks(page, "the deck builder's borrowing chip on a phone");
+  await expectPageChecks(
+    page,
+    "the Complete deck panel's borrowing chip on a phone"
+  );
 
+  // The draft waits in the tray under the panel.
+  const drafts = page.getByRole("region", { name: "Borrow Request drafts" });
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    page.getByRole("region", { name: "Borrow Request drafts" })
-  ).toContainText("1 card");
+  await page.keyboard.press("Escape");
+  await expect(drafts).toContainText("1 card");
   // A second activation deselects, and reselecting starts exactly one unsent line again.
+  await openCompleteDeck(page, "Borrow from friends");
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "false");
-  await expect(
-    page.getByRole("region", { name: "Borrow Request drafts" })
-  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(drafts).toHaveCount(0);
+  await openCompleteDeck(page, "Borrow from friends");
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    page.getByRole("region", { name: "Borrow Request drafts" })
-  ).toContainText("1 card");
+  // The ask changes no count: the Deck still needs both copies.
+  await expect(completeDeckWay(page, "Buy the rest")).toHaveText(
+    "Buy the rest · 2"
+  );
+  await page.keyboard.press("Escape");
+  await expect(drafts).toContainText("1 card");
   const loans = await loanItems(page);
   expect(loans).toEqual([]);
-  // The ask changes no count: the line still needs both copies.
-  await expect(
-    panel.getByRole("list", { name: `What ${deckName} needs` })
-  ).toContainText("2 of 2");
 
   // The new draft is For this Deck, and For Deck still changes it.
   await page
@@ -132,12 +137,13 @@ test("a Friend chip in the deck builder's panel asks the Friend through the Borr
   await hold(brock.page, await unsorted(brock.page), ids["PAL 172"], 1);
   await setLine(page, deck, ids["PAL 172"], 1);
   await page.goto(`${ORIGIN}/decks/${deck}`);
-  await page.getByRole("button", { name: "Ways to get missing cards" }).click();
-  await page
-    .getByRole("region", { name: "Ways to get missing cards" })
+  await (
+    await openCompleteDeck(page, "Borrow from friends")
+  )
     .getByRole("list", { name: "Friends who can lend Boss's Orders" })
     .getByRole("button", { name: /^Borrow from Brock S/ })
     .click();
+  await page.keyboard.press("Escape");
   await page
     .getByRole("region", { name: "Borrow Request drafts" })
     .getByRole("button", { name: "Review Borrow Request to Brock S" })

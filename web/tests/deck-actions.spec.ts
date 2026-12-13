@@ -4,7 +4,12 @@ import { deckCostAnswer, isDeckCost } from "./support/deck-cost";
 import { signInAsOwner } from "./support/sign-in";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { exportDialog } from "./support/deck-builder";
+import {
+  buyMissingButton,
+  completeDeckButton,
+  completeDeckPanel,
+  exportDialog,
+} from "./support/deck-builder";
 import {
   buildLegalDeck,
   hold,
@@ -292,9 +297,9 @@ test.describe("on a desktop", () => {
     const built = await stockedDeck(page);
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
 
-    // Not owned: 1 Bulbasaur, 4 Rare Candy and 48 Energy; the Switch are owned elsewhere (Gather, not buy).
-    const buy = page.getByRole("button", { name: "Buy missing", exact: true });
-    await buy.click();
+    // Not owned: 1 Bulbasaur, 4 Rare Candy and 48 Energy; the Switch are owned elsewhere (Gather, not buy). Buy missing
+    // is in Complete deck's Buy the rest (#877).
+    await (await buyMissingButton(page)).click();
     const dialog = exportDialog(page);
     await expect(
       dialog.getByRole("radio", { name: "TCGplayer Mass Entry" })
@@ -334,21 +339,23 @@ test.describe("on a desktop", () => {
       "4 Switch",
       "51 Basic Grass Energy",
     ]);
+    // The export gives focus back to Complete deck, whose panel Buy missing closed.
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
-    await expect(buy).toBeFocused();
+    await expect(completeDeckButton(page)).toBeFocused();
 
-    // Escape then Enter with no wait reopens the dialog: the close event queued by the Escape must not shut it again.
+    // Escape then Enter with no wait reopens the panel: the close event queued by the Escape must not shut it again.
+    const panel = completeDeckPanel(page);
     await page.keyboard.press("Enter");
-    await expect(dialog).toBeVisible();
+    await expect(panel).toBeVisible();
     await page.keyboard.press("Escape");
     await page.keyboard.press("Enter");
-    await expect(dialog).toBeVisible();
+    await expect(panel).toBeVisible();
     // flake-exempt wait-for-timeout (quiet): a stale close event, if the bug returns, lands after the reopen
     await page.waitForTimeout(300);
-    await expect(dialog).toBeVisible();
+    await expect(panel).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
+    await expect(panel).toBeHidden();
 
     // Export opens on Pokémon TCG Live, which exports the whole Deck List (here every card lacks reviewed Live data).
     await header(page).exportButton.click();
@@ -509,13 +516,9 @@ test.describe("on a phone", () => {
     // Narrower than the reference phone: wrapping must not depend on the host's font metrics.
     await page.setViewportSize({ width: 320, height: 812 });
     await expectPageChecks(page, "320 px published deck builder header");
-    // Import and Export are in the ⋯ menu on a phone: the header keeps Gather, Buy missing and ⋯.
+    // Import and Export are in the ⋯ menu on a phone: the header keeps Complete deck and ⋯.
     await expect(header(page).exportButton).toBeHidden();
-    const actions = [
-      page.getByRole("button", { name: /^Gather / }),
-      page.getByRole("button", { name: "Buy missing", exact: true }),
-      header(page).more,
-    ];
+    const actions = [completeDeckButton(page), header(page).more];
     for (const fontSize of [18, 26]) {
       for (const action of actions) {
         await action.evaluate((button, size) => {
@@ -571,7 +574,7 @@ test.describe("on a phone", () => {
     await managing.getByRole("button", { name: "Close Publish" }).tap();
 
     await page.getByRole("tab", { name: /^Deck / }).tap();
-    await page.getByRole("button", { name: "Buy missing" }).tap();
+    await (await buyMissingButton(page)).tap();
     await expect(
       exportDialog(page).getByRole("radio", { name: /^Cards you don't own/ })
     ).toBeChecked();

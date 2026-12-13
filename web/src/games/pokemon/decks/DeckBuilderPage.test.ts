@@ -133,7 +133,7 @@ vi.mock("./DeckLibrary", () => ({ DeckLibrary: () => null }));
 vi.mock("./CopySheet", () => ({ CopySheet: () => null }));
 vi.mock("./GatherDialog", () => ({ GatherDialog: () => null }));
 vi.mock("./FormatResultsDialog", () => ({ FormatResultsDialog: () => null }));
-vi.mock("./DeckWantListPanel", () => ({ DeckWantListPanel: () => null }));
+vi.mock("./CompleteDeck", () => ({ CompleteDeck: () => null }));
 vi.mock("./Surplus", () => ({
   CompetitionNotice: () => null,
   SurplusGroup: () => null,

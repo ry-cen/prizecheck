@@ -14,6 +14,7 @@ import {
   unsorted,
 } from "./support/loans";
 import { forTradeLeaf, propose, tradeStep } from "./support/trades";
+import { completeDeckWay, openCompleteDeck } from "./support/deck-builder";
 
 for (const viewport of [
   { width: 1280, height: 800 },
@@ -173,12 +174,10 @@ for (const viewport of [
       await expect(initialSummary).toContainText("Not owned31");
       await expect(initialSummary).not.toContainText("more copy:");
       await expect(initialSummary).not.toContainText("more copies:");
-      await page
-        .getByRole("button", { name: "Ways to get missing cards" })
-        .click();
-      await expect(
-        page.getByRole("region", { name: "Ways to get missing cards" })
-      ).toContainText("31 of 51");
+      await openCompleteDeck(page);
+      await expect(completeDeckWay(page, "Buy the rest")).toHaveText(
+        "Buy the rest · 31"
+      );
       const trade = await propose(page, friend.userId, [[ids["SVE 5"], 1]], []);
       await tradeStep(friend.page, trade, "accept");
       for (const borrowed of [0, 15]) {
@@ -190,14 +189,12 @@ for (const viewport of [
         });
         await expect(summary).toContainText(`Not owned${31 - borrowed}`);
         await expect(summary).toContainText(
-          "Ways to get missing cards counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
+          "Complete deck counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
         );
-        await page
-          .getByRole("button", { name: "Ways to get missing cards" })
-          .click();
-        await expect(
-          page.getByRole("region", { name: "Ways to get missing cards" })
-        ).toContainText(`${32 - borrowed} of 51`);
+        await openCompleteDeck(page);
+        await expect(completeDeckWay(page, "Buy the rest")).toHaveText(
+          `Buy the rest · ${32 - borrowed}`
+        );
       }
       await tradeStep(page, trade, "confirm-swap");
       await tradeStep(friend.page, trade, "confirm-swap");
@@ -208,12 +205,10 @@ for (const viewport of [
       await expect(finalSummary).toContainText("Not owned17");
       await expect(finalSummary).not.toContainText("more copy:");
       await expect(finalSummary).not.toContainText("more copies:");
-      await page
-        .getByRole("button", { name: "Ways to get missing cards" })
-        .click();
-      await expect(
-        page.getByRole("region", { name: "Ways to get missing cards" })
-      ).toContainText("17 of 51");
+      await openCompleteDeck(page);
+      await expect(completeDeckWay(page, "Buy the rest")).toHaveText(
+        "Buy the rest · 17"
+      );
     });
   });
 }

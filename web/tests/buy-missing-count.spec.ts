@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { test, expect } from "./support/collectors";
 import { createDeck, ORIGIN, setLine } from "./support/loans";
-import { headerAction } from "./support/deck-builder";
+import { headerAction, openCompleteDeck } from "./support/deck-builder";
 
 for (const viewport of [
   { width: 1280, height: 800 },
@@ -48,10 +48,12 @@ print("EDITION" + edition)
       await expect(page.getByText(/ to complete/)).toContainText(
         "60/60 priced"
       );
+      // Buy missing is in Complete deck's Buy the rest (#877); pressing it closes the panel.
       const buy = page.getByRole("button", {
         name: "Buy missing",
         exact: true,
       });
+      await openCompleteDeck(page);
       await buy.click();
       const dialog = page.getByRole("dialog", { name: "Export", exact: true });
       await expect(
@@ -148,12 +150,14 @@ print("EDITION" + edition)
           ).not.toHaveAttribute("aria-busy", "true");
         } else {
           // If buying is offered, it must never advertise the previous count as current.
+          await openCompleteDeck(page);
           if (!conflicts && (await buy.isEnabled())) {
             await buy.click();
             await expect
               .soft(dialog)
               .not.toContainText("Cards you don't own (60)");
             await dialog.getByRole("button", { name: "Close export" }).click();
+            await openCompleteDeck(page);
           }
           await expect(buy).toBeDisabled();
           await expect(buy).toHaveAccessibleDescription(
@@ -168,6 +172,7 @@ print("EDITION" + edition)
           if (conflicts)
             await expect(page.getByText(/up to date/)).toHaveCount(0);
           // Export remains usable, but cannot offer a stale not-owned count or prepare that export.
+          await page.keyboard.press("Escape");
           await headerAction(page, "Export");
           await dialog
             .getByRole("radio", { name: "TCGplayer Mass Entry", exact: true })
@@ -184,6 +189,7 @@ print("EDITION" + edition)
         release();
       }
       if (outcome === "target") {
+        await openCompleteDeck(page);
         await expect(buy).toBeEnabled();
         await expect(
           page.getByText("Wait for this Deck's missing count.", { exact: true })
@@ -213,6 +219,7 @@ print("EDITION" + edition)
             exact: true,
           })
         ).toBeVisible();
+        await openCompleteDeck(page);
         await expect(buy).toBeEnabled();
         await expect(
           page.getByText("Wait for this Deck's missing count.", { exact: true })
@@ -240,9 +247,11 @@ print("EDITION" + edition)
             )
           ).toBeVisible();
         }
-        await expect(buy).toBeDisabled();
         await expect(dialog).not.toContainText("Cards you don't own (60)");
         await dialog.getByRole("button", { name: "Close export" }).click();
+        await openCompleteDeck(page);
+        await expect(buy).toBeDisabled();
+        await page.keyboard.press("Escape");
         await page.unroute(url, holdRead);
         if (outcome === "failed" || outcome === "conflict-failed")
           await page
@@ -250,6 +259,7 @@ print("EDITION" + edition)
             .click();
         else
           await page.evaluate(() => window.dispatchEvent(new Event("online")));
+        await openCompleteDeck(page);
         await expect(buy).toBeEnabled();
         await expect(
           page.getByText("Wait for this Deck's missing count.", { exact: true })
@@ -273,6 +283,7 @@ print("EDITION" + edition)
           })
         ).toBeChecked();
         await dialog.getByRole("button", { name: "Close export" }).click();
+        await openCompleteDeck(page);
         await expect(buy).toBeEnabled();
         await expect(
           page.getByText("Wait for this Deck's missing count.", { exact: true })

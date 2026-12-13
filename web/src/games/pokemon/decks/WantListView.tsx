@@ -60,7 +60,12 @@ import {
   WillAcceptRadios,
 } from "./TradeWantsPanel";
 import { useTradeWants, type TradeWantsApi } from "./useTradeWants";
-import { borrowOffer, pendingText, rowCoverage } from "./pendingLoans";
+import {
+  borrowOffer,
+  pendingText,
+  rowCoverage,
+  type PendingState,
+} from "./pendingLoans";
 import type { PendingApi } from "./useBorrowMatches";
 
 type Props = {
@@ -636,7 +641,7 @@ function DeckSection({
 
 /**
  * A section's lines that still need copies (#209), each with its Will accept select (#275), Swap hint (#211) and Friend
- * chips with Ask (#251). The Want List's Deck sections and the deck builder's Ways to get missing cards panel draw them.
+ * chips with Ask (#251). The Want List's Deck sections draw them.
  * A chip counts `borrowFor`, the section's Deck, as its card's one Deck toward the draft's For Deck, on All Decks too.
  */
 export function NeededLines({
@@ -721,47 +726,12 @@ export function NeededLines({
                   : undefined
               }
             />
-            <FriendChips
-              name={line.name}
-              edition={editionText(line)}
-              wanted={line.edition_id}
+            <BorrowChips
+              line={line}
               copies={byCard.get(line.edition_id)}
-              chip={(copy, text) => {
-                const pendingLine =
-                  waiting?.kind === "ready"
-                    ? waiting.lines.get(line.edition_id)
-                    : undefined;
-                const offer = borrowOffer(
-                  Number(line.need),
-                  copy,
-                  pendingLine,
-                  waiting?.kind === "ready"
-                    ? waiting.lines.get(copy.edition_id)
-                    : undefined
-                );
-                const known =
-                  borrowReady &&
-                  (!borrowFor || (waiting?.kind === "ready" && !waiting.stale));
-                return (
-                  <AskChip
-                    friend={copy}
-                    card={copyCard(
-                      copy,
-                      copy.edition_id === line.edition_id
-                        ? line.image_url
-                        : null
-                    )}
-                    cap={offer.cap}
-                    current={known}
-                    initialQuantity={offer.quantity}
-                    more={!!pendingLine}
-                    limit={offer.limit}
-                    lendable={lendableText(copy)}
-                    text={text}
-                    deckId={borrowFor}
-                  />
-                );
-              }}
+              waiting={waiting}
+              borrowFor={borrowFor}
+              borrowReady={borrowReady}
             />
           </NeededLine>
         ))}
@@ -770,8 +740,71 @@ export function NeededLines({
   );
 }
 
+/**
+ * A Want List line's Friend chips with Ask (#251): each Friend's copies of the card, capped by what the line still needs
+ * less what this Deck already asked them for. A new Borrow Request draft is For `borrowFor`.
+ */
+export function BorrowChips({
+  line,
+  copies,
+  waiting,
+  borrowFor,
+  borrowReady,
+}: {
+  line: WantListLine;
+  copies: FriendCopy[] | undefined;
+  /** What the line's Deck is waiting on from Friends, or null when no read covers it. */
+  waiting: Exclude<PendingState, { kind: "idle" }> | null;
+  /** The Deck a new Borrow Request draft is For, or null for none. */
+  borrowFor: string | null;
+  borrowReady: boolean;
+}) {
+  return (
+    <FriendChips
+      name={line.name}
+      edition={editionText(line)}
+      wanted={line.edition_id}
+      copies={copies}
+      chip={(copy, text) => {
+        const pendingLine =
+          waiting?.kind === "ready"
+            ? waiting.lines.get(line.edition_id)
+            : undefined;
+        const offer = borrowOffer(
+          Number(line.need),
+          copy,
+          pendingLine,
+          waiting?.kind === "ready"
+            ? waiting.lines.get(copy.edition_id)
+            : undefined
+        );
+        const known =
+          borrowReady &&
+          (!borrowFor || (waiting?.kind === "ready" && !waiting.stale));
+        return (
+          <AskChip
+            friend={copy}
+            card={copyCard(
+              copy,
+              copy.edition_id === line.edition_id ? line.image_url : null
+            )}
+            cap={offer.cap}
+            current={known}
+            initialQuantity={offer.quantity}
+            more={!!pendingLine}
+            limit={offer.limit}
+            lendable={lendableText(copy)}
+            text={text}
+            deckId={borrowFor}
+          />
+        );
+      }}
+    />
+  );
+}
+
 /** The one notice for a failed or stale requests read, with Retry. */
-function PendingReadNotice({
+export function PendingReadNotice({
   notice,
   retry,
   panel = false,
