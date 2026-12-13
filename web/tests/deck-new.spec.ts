@@ -161,7 +161,9 @@ test.describe("on a desktop", () => {
     await expect(page.getByRole("button", { name: "Import" })).toBeVisible();
     const id = (await decks(page))[mine];
     expect(page.url()).toBe(`${ORIGIN}/decks/${id}`);
-    expect(sent.map((body) => body.name)).toEqual([taken.toLowerCase(), mine]);
+    await expect
+      .poll(() => sent.map((body) => body.name))
+      .toEqual([taken.toLowerCase(), mine]);
 
     await page.goBack();
     await expect(page).toHaveURL(`${ORIGIN}/decks`);
@@ -212,9 +214,11 @@ test.describe("on a desktop", () => {
     await expect(page).toHaveURL(new RegExp(`/decks/${UUID}$`));
     await expect(saveLabel(page)).toHaveText("Saved");
     await expect(field(page)).toHaveValue("New Deck 2");
-    expect(sent.map((body) => body.name)).toEqual(["New Deck", "New Deck 2"]);
+    await expect
+      .poll(() => sent.map((body) => body.name))
+      .toEqual(["New Deck", "New Deck 2"]);
     expect(sent[0].idempotency_key).not.toBe(sent[1].idempotency_key);
-    expect(changes).toHaveLength(1);
+    await expect.poll(() => changes.length).toBe(1);
     expect(changes[0]).toMatchObject({
       revision: 1,
       changes: [{ quantity: "3" }],

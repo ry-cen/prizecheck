@@ -1436,9 +1436,10 @@ for (const width of [1280, 375]) {
         return change(...args);
       };
     });
-    const tiles = () =>
-      page.getByRole("button", { name: / cards in this Deck$/ }).count();
-    const before = await tiles();
+    const tiles = page.getByRole("button", { name: / cards in this Deck$/ });
+    // The fixture's two Decks, First Light and New ideas, once the list has rendered.
+    await expect(tiles).toHaveCount(2);
+    const before = await tiles.count();
     const newDeck = async () => {
       await page.getByRole("button", { name: "New Deck", exact: true }).click();
       await expect(page).toHaveURL(/deck=new&/);
@@ -1465,7 +1466,7 @@ for (const width of [1280, 375]) {
     await expect(
       page.getByRole("heading", { name: "Decks", exact: true })
     ).toBeVisible();
-    expect(await tiles()).toBe(before);
+    await expect(tiles).toHaveCount(before);
 
     // Name first.
     await page.evaluate(() => (window as unknown as Held).__hold());
@@ -1523,11 +1524,10 @@ for (const width of [1280, 375]) {
     await expect(
       page.getByRole("tab", { name: "Deck 2", exact: true })
     ).toBeVisible();
-    const changes = await page.evaluate(
-      () => (window as unknown as Held).__changes
-    );
-    expect(changes).toHaveLength(1);
-    expect(changes[0]).toMatchObject({
+    const changes = () =>
+      page.evaluate(() => (window as unknown as Held).__changes);
+    await expect.poll(async () => (await changes()).length).toBe(1);
+    expect((await changes())[0]).toMatchObject({
       listRevision: 1,
       changes: [{ quantity: 2 }],
     });
