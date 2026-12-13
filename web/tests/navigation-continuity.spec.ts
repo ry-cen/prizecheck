@@ -176,7 +176,11 @@ test.describe("a phone sheet still pushes", () => {
   });
 });
 
-for (const viewport of [DESKTOP, PHONE]) {
+// The Deck's four lines fit a 1280×800 window in Rows, the default since #878, so the desktop runs in a shorter
+// window, still above the 480 px "short" layout, where the Deck page is taller than the window and can scroll.
+const DESKTOP_SHORT = { width: 1280, height: 560 };
+
+for (const viewport of [DESKTOP_SHORT, PHONE]) {
   test.describe(`Deck scroll at ${viewport.width}`, () => {
     test.use({ viewport, hasTouch: viewport.width === 375 });
 
