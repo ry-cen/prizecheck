@@ -194,7 +194,9 @@ test.describe("on a desktop", () => {
       await route.continue();
     });
     await openNewDeck(page);
-    await library(page).getByRole("radio", { name: "All" }).click();
+    await library(page)
+      .getByRole("button", { name: "Remove filter: Owned", exact: true })
+      .click();
     await library(page)
       .getByRole("button", { name: /^Pikachu, / })
       .click();
