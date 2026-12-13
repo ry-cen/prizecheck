@@ -6,15 +6,19 @@ import {
   type RefObject,
 } from "react";
 
-/** "page": under the app header (none on a Pokémon phone); "dialog": the top of the dialog's body. */
-export type Stick = "page" | "dialog";
+/** "page": under the app header (none on a Pokémon phone), over the page; "panel": the same, over a panel's Felt
+ * (a deck builder's Library); "dialog": the top of the dialog's body, or of a scrolling panel. */
+export type Stick = "page" | "panel" | "dialog";
 
+const UNDER_HEADER =
+  "**:scroll-mt-[calc(var(--layout-sticky-top)+var(--catalog-pinned-height,0px)+var(--focus-width)+var(--focus-offset))]";
 /**
  * Keeps a tile focused under the pinned controls (closing its card, or the keyboard) scrolled to just below them.
  * Goes on the tile list, which must share a parent with PinnedControls: it reads the height published there.
  */
 export const PINNED_CLEARANCE: Record<Stick, string> = {
-  page: "**:scroll-mt-[calc(var(--layout-sticky-top)+var(--catalog-pinned-height,0px)+var(--focus-width)+var(--focus-offset))]",
+  page: UNDER_HEADER,
+  panel: UNDER_HEADER,
   dialog:
     "**:scroll-mt-[calc(var(--catalog-pinned-height,0px)+var(--focus-width)+var(--focus-offset))]",
 };
@@ -22,6 +26,7 @@ export const PINNED_CLEARANCE: Record<Stick, string> = {
 /** Where the box pins, and the background the tiles scroll under. */
 const BOX: Record<Stick, string> = {
   page: "top-(--layout-sticky-top) bg-bg",
+  panel: "top-(--layout-sticky-top) bg-surface",
   dialog: "top-0 bg-surface",
 };
 
@@ -67,6 +72,7 @@ class HoldBelow extends Component<{
 /**
  * A Catalog's search box and filter row, with the add bar above them while it shows (#773), pinned while the gallery
  * scrolls under them, so the collector can change a search, queue a card and search again without scrolling back up.
+ * A deck builder's Library pins its heading, search and Filters the same way (#876).
  * A phone pins them too, with the bar kept to one row there (AddBar's compact layout, #775), and a screen too short to
  * pin controls (short, at any width) pins nothing. The pinned height goes to its parent as --catalog-pinned-height for
  * PINNED_CLEARANCE.

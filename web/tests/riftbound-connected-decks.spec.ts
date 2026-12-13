@@ -143,7 +143,9 @@ async function add(page: Page, card: string, copies: number) {
 async function addFromLibrary(page: Page, search: string, card: string) {
   await page.getByRole("tab", { name: "Library", exact: true }).click();
   const library = page.getByRole("tabpanel", { name: "Library" });
-  await library.getByRole("textbox", { name: "Search cards" }).fill(search);
+  await library
+    .getByRole("searchbox", { name: "Search the library" })
+    .fill(search);
   await library
     .getByRole("button", { name: `Add ${card}`, exact: true })
     .click();

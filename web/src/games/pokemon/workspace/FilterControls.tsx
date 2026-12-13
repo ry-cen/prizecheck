@@ -2,6 +2,7 @@ import React, { useEffect, useRef, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import type { CollectionSet } from "../collection_generated";
 import { Button } from "../../../ui/Button";
+import { ActiveCount } from "../../../ui/FoldedFilters";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
 import { Select } from "../../../ui/Select";
@@ -18,20 +19,6 @@ import {
   NO_FILTERS,
   type GalleryFilters,
 } from "./collectionModel";
-
-/** The visible active-filter count. The control's accessible name carries it too ("Filters, 2 active"),
- * set through aria-label because the badge's box would otherwise add a space ("Filters , 2 active"). */
-function ActiveCount({ count }: { count: number }) {
-  if (!count) return null;
-  return (
-    <span
-      className="box-border inline-block h-4.5 min-w-4.5 rounded-round bg-accent px-1 text-center text-micro leading-4.5 font-bold text-on-accent tabular-nums"
-      aria-hidden="true"
-    >
-      {count}
-    </span>
-  );
-}
 
 /** "Filters" or "Filters, 2 active". */
 const activeName = (name: string, filters: GalleryFilters) => {

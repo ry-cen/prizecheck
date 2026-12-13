@@ -16,10 +16,22 @@ import { useNewDeck, type CreateOutcome } from "../../ui/useNewDeck";
 import { PageHeader } from "../../shell/PageHeader";
 import { MOBILE_QUERY, useMediaQuery } from "../../workspace/media";
 import { TextField } from "../../ui/TextField";
+import { SearchField } from "../../ui/SearchField";
+import {
+  FoldedFilters,
+  showFilter,
+  type FoldedFilter,
+} from "../../ui/FoldedFilters";
+import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { Dialog } from "../../ui/Dialog";
 import { useToast, type ToastInput } from "../../ui/Toast";
 import { ROOT, ART } from "../../ui/CopyTile";
-import { type CatalogReader, type Edition, emptyQuery } from "./catalog";
+import {
+  type CatalogReader,
+  type CatalogSet,
+  type Edition,
+  emptyQuery,
+} from "./catalog";
 import type { CollectionReader } from "./collection";
 import {
   DeckError,
@@ -467,6 +479,7 @@ function Editor({
   useEffect(() => {
     setSelected(null);
     setDeleting(null);
+    setPicking(false);
   }, [tab]);
   const opener = useRef<HTMLElement | null>(null);
   const [gathering, setGathering] = useState(false);
@@ -478,15 +491,60 @@ function Editor({
   const exportOpener = useRef<HTMLElement | null>(null);
   const phone = useMediaQuery(MOBILE_QUERY);
   const [search, setSearch] = useState("");
+  const [owned, setOwned] = useState(false);
+  // The chosen set with its name, so its chip reads right even when the set list can't be read.
+  const [set, setSet] = useState<CatalogSet | null>(null);
+  const [picking, setPicking] = useState(false);
+  const picker = useRef<HTMLButtonElement>(null);
   const [page, setPage] = useState(1);
   const library = useRead(
-    JSON.stringify(["riftbound", reader.owner, "library", search, page]),
+    JSON.stringify([
+      "riftbound",
+      reader.owner,
+      "library",
+      search,
+      owned,
+      set?.id ?? "",
+      page,
+    ]),
     useCallback(
-      (s) => catalog.list({ ...emptyQuery, search, page }, s),
-      [catalog, search, page]
+      (s) =>
+        catalog.list(
+          { ...emptyQuery, search, owned, set: set?.id ?? "", page },
+          s
+        ),
+      [catalog, search, owned, set, page]
     ),
     tab === "library"
   );
+  // Read only while the set picker is open: the chip names the chosen set from state, not from this list.
+  const sets = useRead(
+    "riftbound:library-sets",
+    useCallback((s) => catalog.sets(s), [catalog]),
+    picking && tab === "library"
+  );
+  const chooseSet = (next: CatalogSet | null) => {
+    setSet(next);
+    setPage(1);
+    setPicking(false);
+  };
+  // The filters the Catalog's browse API serves today (#876); card type and domain wait for it to serve them (#883).
+  const filters: FoldedFilter[] = [
+    showFilter(owned, (next) => {
+      setOwned(next);
+      setPage(1);
+    }),
+    {
+      label: "Set",
+      value: set?.id ?? "",
+      off: "",
+      chosen: set?.name ?? "Any set",
+      // A chip's × is the only change made here; the picker chooses a set.
+      onChange: () => chooseSet(null),
+      pick: () => setPicking(true),
+      pickerRef: picker,
+    },
+  ];
   const holdings = useRead(
     JSON.stringify(["riftbound", reader.owner, "deck-copies", selected]),
     useCallback(
@@ -717,24 +775,65 @@ function Editor({
           role="tabpanel"
           id="riftbound-editor-panel"
           aria-labelledby={segmentId("riftbound-editor", "library")}
-          className="rounded-card border border-border bg-surface p-4"
+          // Riftbound's header sticks at every width, so the Library's top pins under it.
+          className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 [--layout-sticky-top:var(--spacing-header)]"
         >
-          <h2 className="mt-0 text-heading font-semibold">Library</h2>
-          <TextField
-            label="Search cards"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
+          <PinnedControls stick="panel">
+            <h2 className="m-0 text-heading font-semibold">Library</h2>
+            <FoldedFilters
+              filters={filters}
+              search={
+                <SearchField
+                  label="Search the library"
+                  placeholder="Card name or collector number"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                />
+              }
+            />
+          </PinnedControls>
+          <Dialog
+            open={picking}
+            title="Choose a set"
+            onClose={() => setPicking(false)}
+            returnFocus={picker}
+          >
+            {sets.failed ? (
+              <div role="alert" className="flex flex-col items-start gap-3">
+                <p className="m-0">Sets couldn't be loaded.</p>
+                <Button onClick={sets.retry}>Retry</Button>
+              </div>
+            ) : !sets.value ? (
+              <p role="status">Loading sets…</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <Button aria-pressed={!set} onClick={() => chooseSet(null)}>
+                  Any set
+                </Button>
+                {sets.value.map((s) => (
+                  <Button
+                    key={s.id}
+                    aria-pressed={set?.id === s.id}
+                    onClick={() => chooseSet(s)}
+                  >
+                    {s.name}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </Dialog>
           {library.failed ? (
             <Failure retry={library.retry} />
           ) : !library.value ? (
             <p role="status">Loading cards…</p>
           ) : (
             <>
-              <ul className="my-5 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))] gap-3 p-0">
+              <ul
+                className={`m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))] gap-3 p-0 ${PINNED_CLEARANCE.panel}`}
+              >
                 {library.value.editions.map((e) => (
                   <li key={e.id} className="min-w-0">
                     <div className={ROOT}>
@@ -755,7 +854,9 @@ function Editor({
                 ))}
               </ul>
               {!library.value.editions.length && (
-                <p>No cards match your search.</p>
+                <p className="m-0">
+                  {owned ? "No cards you own match." : "No cards match."}
+                </p>
               )}
               <div className="flex gap-2">
                 <Button

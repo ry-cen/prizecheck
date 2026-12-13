@@ -1,5 +1,5 @@
-import type { ReactNode, Ref } from "react";
-import { ChevronDown } from "lucide-react";
+import { useRef, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { ChevronDown, X } from "lucide-react";
 import { Icon } from "./Icon";
 
 type Props = {
@@ -69,6 +69,106 @@ export function PickerChip({
         <Icon icon={ChevronDown} size={14} />
       </span>
     </button>
+  );
+}
+
+/**
+ * A filter that is on, shown as a selected chip with an ×: pressing it turns the filter off. Its name says so
+ * ("Remove filter: Owned"), since the × alone says nothing to a screen reader.
+ */
+export function RemoveChip({
+  onRemove,
+  children,
+}: {
+  onRemove: () => void;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={`Remove filter: ${children}`}
+      onClick={onRemove}
+      className={OUTER}
+    >
+      <span className={`${INNER} ${ON} pr-1.5`}>
+        {children}
+        <Icon icon={X} size={14} />
+      </span>
+    </button>
+  );
+}
+
+/**
+ * A row of chips with exactly one chosen, read as a radio group (#876): Owned / All, or a format with Any. It wraps
+ * instead of scrolling. As in any radio group, Tab reaches the chosen chip and the arrow keys, Home and End move
+ * the choice. Drawn like Chip, with the chosen chip in the selected look.
+ */
+export function RadioChips({
+  labelledBy,
+  options,
+  value,
+  onChange,
+}: {
+  /** The id of the element that names the group. */
+  labelledBy: string;
+  options: readonly ChoiceOption[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const chosen = Math.max(
+    0,
+    options.findIndex((option) => option.value === value)
+  );
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const radios = Array.from(
+      row.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? []
+    );
+    const index = radios.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
+    const next =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? (index + 1) % radios.length
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? (index - 1 + radios.length) % radios.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? radios.length - 1
+              : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    radios[next].focus();
+    if (options[next].value !== value) onChange(options[next].value);
+  }
+  return (
+    <div
+      ref={row}
+      role="radiogroup"
+      aria-labelledby={labelledBy}
+      onKeyDown={onKeyDown}
+      className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 phone:gap-y-0"
+    >
+      {options.map((option, index) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={option.value === value}
+          tabIndex={index === chosen ? 0 : -1}
+          onClick={() => {
+            if (option.value !== value) onChange(option.value);
+          }}
+          className={OUTER}
+        >
+          <span
+            className={`${INNER} ${OFF} group-aria-checked:border-accent-border group-aria-checked:bg-accent-wash group-aria-checked:text-accent-strong`}
+          >
+            {option.label}
+          </span>
+        </button>
+      ))}
+    </div>
   );
 }
 

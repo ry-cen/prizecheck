@@ -1006,7 +1006,7 @@ export function DeckBuilderPage({
         role={phone ? "tabpanel" : undefined}
         id={`${idBase}-panel`}
         aria-labelledby={phone ? segmentId(idBase, pane) : undefined}
-        className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] items-start gap-6 compact:grid-cols-[minmax(0,1fr)_16rem] phone:block"
+        className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(22rem,29rem)] items-start gap-6 compact:grid-cols-[minmax(0,1fr)_20rem] phone:block"
       >
         {/* Contents keeps the desktop grid items (including the sticky Library) in their original layout. */}
         <div

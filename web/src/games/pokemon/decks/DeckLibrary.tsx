@@ -20,12 +20,19 @@ import {
 } from "../catalog/browseText";
 import { useCatalogBrowse } from "../catalog/useCatalogBrowse";
 import { EditionPrice } from "../EditionPrice";
+import {
+  PINNED_CLEARANCE,
+  PinnedControls,
+} from "../../../catalog/PinnedControls";
 import { Button } from "../../../ui/Button";
-import { Chip } from "../../../ui/Chip";
 import { EditionTile } from "../../../ui/EditionTile";
+import {
+  FoldedFilters,
+  showFilter,
+  type FoldedFilter,
+} from "../../../ui/FoldedFilters";
 import { ScrollArea } from "../../../ui/ScrollArea";
 import { SearchField } from "../../../ui/SearchField";
-import { Segmented } from "../../../ui/Segmented";
 import { variantLabel } from "../variantLabel";
 import { TILE_PRICE } from "../workspace/Gallery";
 import { useDebouncedValue } from "../../../workspace/useDebouncedValue";
@@ -37,11 +44,9 @@ const SEARCH_DELAY_MS = 250;
 // The next page loads while the end of the library is still this far below its scroll box.
 const SCROLL_AHEAD = "0px 0px 600px 0px";
 
-type Shown = "owned" | "all";
-const SHOWN = [
-  { value: "owned", label: "Owned" },
-  { value: "all", label: "All" },
-] as const;
+const ANY = { value: "", label: "Any" };
+const ANY_FORMAT = [ANY, ...FORMATS];
+const ANY_KIND = [ANY, ...KINDS];
 
 type Props = {
   /** The Deck the tiles count free copies against; null for a new Deck, which holds none. */
@@ -68,10 +73,11 @@ type Props = {
 
 /**
  * The deck builder's library (#177, spec "Deck builder": library): Card Editions from the browse route with the
- * Deck's id, each tile showing copies free (owned, not in this Deck) of copies owned, and its price. Owned / All
- * starts on Owned, and an unowned Edition is darkened. A search box, format chips (Any, Standard, Expanded, GLC,
- * starting on the Deck's Target Format; a chip hides only cards that aren't legal, and an unknown one shows "?")
- * and type chips narrow it. The list scrolls on, page after page.
+ * Deck's id, each tile showing copies free (owned, not in this Deck) of copies owned, and its price. A search box
+ * narrows it, and Filters (#876) holds Show (Owned / All, starting on Owned; an unowned Edition is darkened), Format
+ * (Any, Standard, Expanded, GLC, starting on the Deck's Target Format; a format hides only cards that aren't legal,
+ * and an unknown one shows "?") and Card type (Any, Pokémon, Supporter, Item, Tool, Stadium, Energy). The heading,
+ * search and Filters stay put while the list scrolls on, page after page, under them.
  *
  * Dragging a tile onto the Deck List adds one copy; tapping it opens the card popup with −1 / N on Deck List / +1.
  * The column is also where a copy dragged off the Deck List is dropped. Deck List edits never change a tile: free
@@ -90,12 +96,12 @@ export function DeckLibrary({
 }: Props) {
   const [text, setText] = useState("");
   const q = useDebouncedValue(text.trim(), SEARCH_DELAY_MS);
-  const [shown, setShown] = useState<Shown>("owned");
+  const [owned, setOwned] = useState(true);
   const [format, setFormat] = useState<BrowseFormat | null>(targetFormat);
   const [kind, setKind] = useState<BrowseKind | null>(null);
   const query = useMemo(
-    () => ({ q, format, kind, owned: shown === "owned", deck_id: deckId }),
-    [q, format, kind, shown, deckId]
+    () => ({ q, format, kind, owned, deck_id: deckId }),
+    [q, format, kind, owned, deckId]
   );
   const browse = useCatalogBrowse(query, true);
   const rows = browse.editions;
@@ -152,6 +158,28 @@ export function DeckLibrary({
     return () => observer.disconnect();
   }, [canLoad, ownScroll, rows.length, browse.loadingMore, loadMore]);
 
+  const filters: FoldedFilter[] = [
+    showFilter(owned, setOwned),
+    {
+      label: "Format",
+      options: ANY_FORMAT,
+      value: format ?? "",
+      off: "",
+      onChange: (value) =>
+        setFormat(FORMATS.find((o) => o.value === value)?.value ?? null),
+    },
+    {
+      label: "Card type",
+      options: ANY_KIND,
+      value: kind ?? "",
+      off: "",
+      onChange: (value) =>
+        setKind(KINDS.find((o) => o.value === value)?.value ?? null),
+    },
+  ];
+  // Desktop: pinned to the top of the column's own scroll box; a phone: to the top of the screen.
+  const stick = ownScroll ? "dialog" : "panel";
+
   const first = browse.first;
   // A close-spelling search says so above the count, and the search box reads it first.
   const close = first?.search.mode === "fuzzy" ? first.search.text : null;
@@ -172,60 +200,26 @@ export function DeckLibrary({
         viewportRef={scroller}
         viewportClassName={`flex flex-col gap-3 p-4 phone:gap-2 phone:p-3${ownScroll ? " overscroll-contain" : ""}`}
       >
-        <h2 id={headingId} className="m-0 text-heading font-semibold">
-          Library
-        </h2>
-        <SearchField
-          label="Search the library"
-          placeholder="Card name, or set code and number"
-          value={text}
-          maxLength={120}
-          aria-describedby={close === null ? countId : `${closeId} ${countId}`}
-          onChange={(event) => setText(event.target.value)}
-        />
-        {/* A scroll container (Segmented) has no automatic minimum height, so keep it from shrinking in the Library column. */}
-        <div className="shrink-0">
-          <Segmented
-            mode="choice"
-            label="Library cards"
-            options={SHOWN}
-            value={shown}
-            onChange={setShown}
+        <PinnedControls stick={stick}>
+          <h2 id={headingId} className="m-0 text-heading font-semibold">
+            Library
+          </h2>
+          <FoldedFilters
+            filters={filters}
+            search={
+              <SearchField
+                label="Search the library"
+                placeholder="Card name, or set code and number"
+                value={text}
+                maxLength={120}
+                aria-describedby={
+                  close === null ? countId : `${closeId} ${countId}`
+                }
+                onChange={(event) => setText(event.target.value)}
+              />
+            }
           />
-        </div>
-        {/* Formats, then card types, each on its own row: the panel is too narrow for one row, and a divider would
-          land at the end or the start of a wrapped line. */}
-        <div
-          role="group"
-          aria-label="Library filters"
-          className="flex min-w-0 flex-col gap-1.5"
-        >
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <Chip selected={format === null} onChange={() => setFormat(null)}>
-              Any format
-            </Chip>
-            {FORMATS.map((option) => (
-              <Chip
-                key={option.value}
-                selected={format === option.value}
-                onChange={(on) => setFormat(on ? option.value : null)}
-              >
-                {option.label}
-              </Chip>
-            ))}
-          </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            {KINDS.map((option) => (
-              <Chip
-                key={option.value}
-                selected={kind === option.value}
-                onChange={(on) => setKind(on ? option.value : null)}
-              >
-                {option.label}
-              </Chip>
-            ))}
-          </div>
-        </div>
+        </PinnedControls>
         <div role="status" className="flex flex-col gap-0.5 text-meta">
           {browse.notice && (
             <p className="m-0 font-medium text-text">{browse.notice}</p>
@@ -243,8 +237,8 @@ export function DeckLibrary({
                   ? "Loading the library…"
                   : ""
                 : rows.length === 0
-                  ? shown === "owned" && !q && !format && !kind
-                    ? "You don't own any cards yet. Choose All to plan cards you don't own."
+                  ? owned && !q && !format && !kind
+                    ? "You don't own any cards yet. Choose All under Filters to plan cards you don't own."
                     : "No cards match."
                   : `Showing ${rows.length.toLocaleString()} of ${(first.matches ?? rows.length).toLocaleString()} cards`}
           </p>
@@ -262,7 +256,7 @@ export function DeckLibrary({
           <ul
             aria-label="Library results"
             aria-busy={browse.loading}
-            className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))] gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0"
+            className={`m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))] gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0 ${PINNED_CLEARANCE[stick]}`}
           >
             {rows.map((edition, position) => (
               <li

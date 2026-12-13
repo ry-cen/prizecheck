@@ -324,7 +324,9 @@ test.describe("desktop", () => {
   }) => {
     const built = await setup(page);
     const library = page.getByRole("complementary", { name: "Library" });
-    await library.getByRole("radio", { name: "All", exact: true }).click();
+    await library
+      .getByRole("button", { name: "Remove filter: Owned", exact: true })
+      .click();
     await library.getByRole("button", { name: /^Pikachu, / }).click();
     const sheet = page.getByRole("dialog", { name: "Pikachu", exact: true });
     for (let i = 0; i < 2; i++) {
@@ -371,7 +373,9 @@ test.describe("new Library line", () => {
   test("a new line follows displayed lines in its group", async ({ page }) => {
     const built = await setup(page);
     const library = page.getByRole("complementary", { name: "Library" });
-    await library.getByRole("radio", { name: "All", exact: true }).click();
+    await library
+      .getByRole("button", { name: "Remove filter: Owned", exact: true })
+      .click();
     await library
       .getByRole("button", { name: /^Charmander, set-c 9, Gamma Set/ })
       .click();
