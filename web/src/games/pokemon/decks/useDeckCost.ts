@@ -24,6 +24,10 @@ export type DeckCostSettled =
  * revisions start a new access, while an answer is still checked against the current `deckListRevision`. A Deck List
  * revision change alone keeps a cost already held, but restarts a request that has not answered (it could name the new
  * revision, which nothing would then read again).
+ *
+ * An answer is returned only for the inputs it was asked for: from the render that changes them it is null, so nothing
+ * drawn from the old answer (the cheaper-versions review's switches, which are relative to the Deck as read) can be
+ * used in the frame before the new request starts.
  */
 export function useDeckCost(
   deckId: string,
@@ -35,14 +39,13 @@ export function useDeckCost(
   /** Also read what cheaper versions save (#794): only the deck builder shows it. */
   cheaper = false
 ): DeckCostSettled {
-  const [settled, setSettled] = useState<DeckCostSettled>(null);
+  const [settled, setSettled] = useState<{
+    inputs: readonly unknown[];
+    value: DeckCostSettled;
+  } | null>(null);
   // The answer held and the inputs the last run asked for, so a Deck List revision change alone can keep a held cost.
   const held = useRef<DeckCostSettled>(null);
-  const asked = useRef<unknown[] | null>(null);
-  const settle = (value: DeckCostSettled) => {
-    held.current = value;
-    setSettled(value);
-  };
+  const asked = useRef<readonly unknown[] | null>(null);
   const latest = useRef({
     deckList: deckListRevision,
     owner: ownerRevision,
@@ -56,10 +59,12 @@ export function useDeckCost(
       settings: settingsRevision,
     };
     const inputs = [deckId, cardsRevision, ownerRevision, settingsRevision];
-    const unchanged =
-      asked.current !== null &&
-      inputs.every((input, index) => input === asked.current![index]);
+    const unchanged = asked.current !== null && same(inputs, asked.current);
     asked.current = inputs;
+    const settle = (value: DeckCostSettled) => {
+      held.current = value;
+      setSettled({ inputs, value });
+    };
     // Only the Deck List revision moved (a Target Format change) and a cost is held: it still stands.
     if (unchanged && held.current?.kind === "cost") return;
     settle(null);
@@ -110,7 +115,22 @@ export function useDeckCost(
     settingsRevision,
   ]);
 
-  return settled;
+  return settled &&
+    same(settled.inputs, [
+      deckId,
+      cardsRevision,
+      ownerRevision,
+      settingsRevision,
+    ])
+    ? settled.value
+    : null;
+}
+
+function same(left: readonly unknown[], right: readonly unknown[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((input, index) => input === right[index])
+  );
 }
 
 /**

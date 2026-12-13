@@ -80,14 +80,15 @@ export function CheaperVersionsOffer({
 export function CheaperVersionsDialog({
   open,
   lines,
-  checking = false,
+  notice = "",
   returnFocus,
   onClose,
   onApply,
 }: {
   open: boolean;
   lines: CheaperLine[];
-  checking?: boolean;
+  /** Why the lines shown can't be switched now, for example while prices are checked again; Switch is off while set. */
+  notice?: string;
   returnFocus: React.RefObject<HTMLElement | null>;
   onClose: () => void;
   onApply: (lines: CheaperLine[]) => void;
@@ -98,6 +99,7 @@ export function CheaperVersionsDialog({
     if (open) setKept(new Set());
   }, [open]);
   const chosen = lines.filter((line) => !kept.has(line.named.edition_id));
+  const off = notice !== "" || chosen.length === 0;
   const copies = chosen.reduce(
     (total, line) => total + BigInt(line.copies),
     0n
@@ -135,18 +137,18 @@ export function CheaperVersionsDialog({
         ))}
       </ul>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {checking && (
-          <p role="status" className="m-0 mr-auto text-meta text-text-muted">
-            Checking prices again…
-          </p>
-        )}
+        <p role="status" className="m-0 mr-auto text-meta text-text-muted">
+          {notice}
+        </p>
         <Button variant="quiet" onClick={onClose}>
           Cancel
         </Button>
         <Button
           variant="primary"
-          disabled={checking || chosen.length === 0}
-          onClick={() => onApply(chosen)}
+          aria-disabled={off || undefined}
+          onClick={() => {
+            if (!off) onApply(chosen);
+          }}
         >
           {chosen.length === 0
             ? "Switch copies"

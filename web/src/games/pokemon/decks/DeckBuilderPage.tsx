@@ -587,20 +587,28 @@ export function DeckBuilderPage({
     [detail]
   );
   const gathered = useGatherToast(detail?.deck.name ?? "", refreshCount);
-  // The cheaper-versions review shows and applies the cost's live lines, whose switches are relative to the Deck as
-  // read. While the cost is read again it keeps the last lines with Switch off; when none are left it closes and says so.
-  const liveCheaper =
-    cost?.kind === "cost"
-      ? (cost.cost.cheaper_versions?.lines ?? NO_CHEAPER)
+  // The cheaper-versions review shows and applies the lines of a priced answer, whose switches are relative to the Deck
+  // as read. Without one it keeps the last lines with Switch off and says why: the cost is being read again, or its
+  // prices couldn't be checked. A priced answer with no lines closes it and says so.
+  const pricedCheaper =
+    cost?.kind === "cost" && cost.cost.cheaper_versions?.status === "priced"
+      ? cost.cost.cheaper_versions.lines
       : null;
   const [lastCheaper, setLastCheaper] = useState(NO_CHEAPER);
-  if (liveCheaper && liveCheaper !== lastCheaper) setLastCheaper(liveCheaper);
+  if (pricedCheaper && pricedCheaper !== lastCheaper)
+    setLastCheaper(pricedCheaper);
+  const cheaperNotice = pricedCheaper
+    ? ""
+    : cost === null
+      ? "Checking prices again…"
+      : "Prices couldn't be checked, so nothing can be switched now.";
   const kit = useToast();
   useEffect(() => {
-    if (!reviewingCheaper || liveCheaper === null || liveCheaper.length) return;
+    if (!reviewingCheaper || pricedCheaper === null || pricedCheaper.length)
+      return;
     setReviewingCheaper(false);
     kit.show({ message: "No cheaper versions are left to switch to." });
-  }, [reviewingCheaper, liveCheaper, kit]);
+  }, [reviewingCheaper, pricedCheaper, kit]);
   const targetResult = detail
     ? resultFor(detail.format_checks, detail.target_format)
     : null;
@@ -1070,8 +1078,8 @@ export function DeckBuilderPage({
       )}
       <CheaperVersionsDialog
         open={reviewingCheaper}
-        lines={liveCheaper ?? lastCheaper}
-        checking={liveCheaper === null}
+        lines={pricedCheaper ?? lastCheaper}
+        notice={cheaperNotice}
         returnFocus={completeButton}
         onClose={() => setReviewingCheaper(false)}
         onApply={(lines) => {
