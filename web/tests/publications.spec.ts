@@ -187,6 +187,8 @@ promote({'card-1': 'Pikachu'})`,
     expect(reference.printing_ref).toMatch(/^[0-9a-f]{48}$/);
     expect(reference.edition_ref).not.toBe(reference.printing_ref);
     expect(reference.printing_name).toBe("Pikachu");
+    // Its place in the Deck List when published (#880): the Deck's only line.
+    expect(reference.position).toBe(0);
     expect(Object.keys(reference).sort()).toEqual([
       "card_kind",
       "collector_number",
@@ -196,6 +198,7 @@ promote({'card-1': 'Pikachu'})`,
       "evolves_from",
       "image_url",
       "large_image_url",
+      "position",
       "printing_name",
       "printing_ref",
       "quantity",
