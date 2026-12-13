@@ -49,8 +49,14 @@ def _clean(value: str) -> str:
     return _UNSAFE.sub(" ", value).strip()
 
 
+def name_order(item: MassEntryInputRow) -> tuple[str, str]:
+    """A sort key that lists rows by card name, then Printing: for a caller with no order of its own (the Want List)."""
+    return (_clean(item.display_name) or "Unnamed card").casefold(), item.printing_key
+
+
 def _lines(rows: list[MassEntryInputRow]) -> tuple[MassEntryLine, ...]:
-    """One line per Printing, summing its Editions. Same-name Printings are never merged."""
+    """One line per Printing, summing its Editions, where the Printing's first row is (a Deck's rows come in its Deck
+    List's order, #880). Same-name Printings are never merged."""
     groups: dict[str, list[MassEntryInputRow]] = {}
     for item in rows:
         groups.setdefault(item.printing_key, []).append(item)
@@ -62,9 +68,8 @@ def _lines(rows: list[MassEntryInputRow]) -> tuple[MassEntryLine, ...]:
         text = f"{quantity} {name}"
         if specificity:
             text += f" [{_clean(specificity[0])}] {_clean(specificity[1])}"
-        lines.append((name.casefold(), printing_key, MassEntryLine(
-            quantity, text, specificity is None, tuple(sorted(m.key for m in members)))))
-    return tuple(line for *_, line in sorted(lines, key=lambda entry: entry[:2]))
+        lines.append(MassEntryLine(quantity, text, specificity is None, tuple(sorted(m.key for m in members))))
+    return tuple(lines)
 
 
 def format_mass_entry(rows: Iterable[MassEntryInputRow], *, productline: str, max_url_bytes: int = MAX_URL_BYTES,

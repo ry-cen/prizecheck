@@ -81,8 +81,31 @@ def test_references_and_edition_printing_correspondence_are_immutable_and_unique
     assert new_ref not in {row["public_ref"] for row in printings + editions}
 
 
+def pokemon_tracks():
+    """scripts/migrate.py's tracks, read without its habit of switching bytecode writing off for the rest of this process."""
+    import importlib.util
+    flag = sys.dont_write_bytecode
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    spec = importlib.util.spec_from_file_location("pokemon_migrate_entry", ROOT / "scripts/migrate.py")
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = flag
+    return module.TRACKS
+
+
 def migrate(url, before=None):
-    """Apply repository migrations like scripts/migrate.py, optionally stopping before one file."""
+    """Apply repository migrations like scripts/migrate.py, optionally stopping before one root file. Stopping applies only
+    the root files before it; running to the end applies every track in the entry's order, as a later root file may need
+    a core one (170 needs core/004)."""
+    if before is None:
+        tracks = pokemon_tracks()  # puts scripts/ on the path first
+        import migration_tracks
+        with psycopg.connect(url) as conn:
+            migration_tracks.apply(conn, ROOT / "migrations", tracks, lambda line: None)
+        return
     with psycopg.connect(url) as conn:
         conn.execute("CREATE TABLE IF NOT EXISTS schema_migration (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())")
         for path in sorted((ROOT / "migrations").glob("*.sql")):

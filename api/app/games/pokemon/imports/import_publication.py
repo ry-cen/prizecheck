@@ -8,7 +8,8 @@ card lines.
   public read reads it (``public_deck.read_current``, bounded by the export deadline). A malformed, unknown or revoked
   token answers 404 PUBLISHED_DECK_NOT_FOUND and an unreadable projection 503 PUBLIC_PROJECTION_UNAVAILABLE. The review
   screen pins the version its first answer read, so a fix always names the row it was made on: another active version
-  answers 409 PUBLISHED_DECK_CHANGED. Each row (``identities[].editions[]``, in snapshot order) becomes one card line,
+  answers 409 PUBLISHED_DECK_CHANGED. Each row (``identities[].editions[]``, in the order the Published Deck page lists
+  them, ``ActiveSnapshot.display_order``) becomes one card line,
   numbered from 1: its quantity, its own Card Printing name (a snapshot published before Deck Lists 09 has only its
   group's Card Identity name), the printed set code (``set_codes.code_for``), the number and the snapshot's card kind
   as the section. More than 200 rows answers 422 IMPORT_TOO_MANY_LINES, as a paste does.
@@ -82,7 +83,9 @@ def read(token: str, version: int | None) -> Publication:
     if version is not None and active.version != version:
         error(409, 'PUBLISHED_DECK_CHANGED')
     snapshot = active.snapshot
-    editions = [(identity, edition) for identity in snapshot.identities for edition in identity.editions]
+    # In the order the Published Deck page lists them (#880), so the copy keeps it.
+    flat = [(identity, edition) for identity in snapshot.identities for edition in identity.editions]
+    editions = [flat[index] for index in active.display_order()]
     if len(editions) > MAX_CARD_LINES:
         error(422, 'IMPORT_TOO_MANY_LINES')
     rows = []

@@ -301,7 +301,8 @@ test.describe("desktop", () => {
       page.getByRole("dialog", { name: "Charmander", exact: true })
     ).toBeHidden();
   });
-  test("Spread: a line keeps its place after +1 until the Deck is opened again", async ({
+  // #880: the Deck List keeps each line where it was added, so the place survives opening the Deck again.
+  test("Spread: a line keeps its place after +1, also when the Deck is opened again", async ({
     page,
   }) => {
     const built = await setup(page);
@@ -316,9 +317,9 @@ test.describe("desktop", () => {
     }
     await order(page, "Charmander");
     await page.reload();
-    await order(page, "Pikachu");
+    await order(page, "Charmander");
   });
-  test("Library additions and removing then Undo preserve displayed order; reopening resets it", async ({
+  test("Library additions and removing then Undo keep the order, and so does opening the Deck again", async ({
     page,
   }) => {
     const built = await setup(page);
@@ -362,7 +363,7 @@ test.describe("desktop", () => {
     await order(page, "Charmander");
     await page.goto(`${ORIGIN}/decks`);
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
-    await order(page, "Pikachu");
+    await order(page, "Charmander");
   });
 });
 test.describe("new Library line", () => {

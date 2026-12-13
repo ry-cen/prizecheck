@@ -5,16 +5,25 @@ import {
   type DeckList,
   type DeckListChange,
   type DeckListCommandResult,
+  type DeckListMove,
 } from "../decks_generated";
 import { useToast, type ToastInput } from "../../../ui/Toast";
+import {
+  effectiveMoves,
+  orderAfterChanges,
+  restoringMoves,
+} from "../../../deckListOrder";
 
 /**
  * One collector action on the Deck List (#177): copies to add (positive) or take off (negative) per Card Edition,
- * from a library drag, the card popup's ±1, the copy sheet's ±1 or Swap, a copy dragged onto the library, or Delete.
+ * from a library drag, the card popup's ±1, the copy sheet's ±1 or Swap, a copy dragged onto the library, or Delete;
+ * or a line moved before or after another (#880, `moveLine`).
  */
 export type DeckListEdit = {
   /** Per Edition id, the change in copies. */
   deltas: ReadonlyMap<string, bigint>;
+  /** Lines to move, in turn, after every change in copies (#880). */
+  moves?: readonly DeckListMove[];
   /** Each Edition's card name, so a merged batch that changes one Edition can name it. */
   names: ReadonlyMap<string, string>;
   /** The toast's words when this edit is sent on its own, for example "Added 1 Charizard ex." */
@@ -48,6 +57,10 @@ type Batch = {
   /** Each changed Edition's quantity in the confirmed Deck List the batch was built on. */
   before: Map<string, bigint>;
   changes: DeckListChange[];
+  /** The edits' moves the server can take after the changes, in turn. */
+  moves: DeckListMove[];
+  /** The confirmed Deck List's order the batch was built on, so its Undo can restore it. */
+  order: string[];
   revision: number;
   key: string;
 };
@@ -58,6 +71,8 @@ type UndoJob = {
   batch: number;
   message: string;
   changes: DeckListChange[];
+  /** The moves that put every line back where it was before the batch. */
+  moves: DeckListMove[];
   /** The revision the batch answered: the inverse is refused (STALE_DECK_LIST) if the list moved since. */
   revision: number;
   key: string;
@@ -84,6 +99,26 @@ export function copiesText(count: bigint): string {
   return `${count} ${count === 1n ? "copy" : "copies"}`;
 }
 
+/** A move of one line just before or just after another (#880), as an edit: "Moved Iono." */
+export function moveLine(
+  line: { edition_id: string; name: string },
+  side: DeckListMove["side"],
+  anchorEditionId: string
+): DeckListEdit {
+  return {
+    deltas: new Map(),
+    names: new Map([[line.edition_id, line.name]]),
+    moves: [
+      {
+        edition_id: line.edition_id,
+        side,
+        anchor_edition_id: anchorEditionId,
+      },
+    ],
+    message: `Moved ${line.name}.`,
+  };
+}
+
 /** The toast's words for a batch: the edit's own words when it was sent alone, else what changed. */
 export function batchMessage(batch: {
   edits: readonly DeckListEdit[];
@@ -92,6 +127,7 @@ export function batchMessage(batch: {
   changes: readonly DeckListChange[];
 }): string {
   if (batch.edits.length === 1) return batch.edits[0].message;
+  if (!batch.changes.length) return "Deck List reordered.";
   let added = 0n;
   let removed = 0n;
   for (const change of batch.changes) {
@@ -117,7 +153,8 @@ export function batchMessage(batch: {
 }
 
 /** Merges queued edits into one batch on the confirmed Deck List: each Edition's new total is its confirmed quantity
- * plus every queued change, never below 0. An Edition whose total doesn't move is left out. */
+ * plus every queued change, never below 0. An Edition whose total doesn't move is left out. The edits' moves follow, in
+ * turn, each kept only if the server can take it after the changes and the moves before it, and it moves a line. */
 export function buildBatch(
   edits: DeckListEdit[],
   confirmed: DeckList,
@@ -139,7 +176,42 @@ export function buildBatch(
     before.set(edition, was);
     changes.push({ edition_id: edition, quantity: total.toString() });
   }
-  return { edits, deltas, before, changes, revision: confirmed.revision, key };
+  const order = confirmed.lines.map((line) => line.edition_id);
+  const { moves } = effectiveMoves(
+    orderAfterChanges(
+      order,
+      changes.map((change) => [change.edition_id, change.quantity !== "0"])
+    ),
+    edits.flatMap((edit) => edit.moves ?? [])
+  );
+  return {
+    edits,
+    deltas,
+    before,
+    changes,
+    moves,
+    order,
+    revision: confirmed.revision,
+    key,
+  };
+}
+
+/** The inverse of a saved batch: every changed line back to its total before, then the moves that put every line back
+ * in the order before (none when that would take more moves than one batch takes). `after` is the order it answered. */
+export function inverseOf(
+  batch: Pick<Batch, "changes" | "before" | "order">,
+  after: readonly string[]
+): { changes: DeckListChange[]; moves: DeckListMove[] } {
+  const changes = batch.changes.map((change) => ({
+    edition_id: change.edition_id,
+    quantity: (batch.before.get(change.edition_id) ?? 0n).toString(),
+  }));
+  const moves = restoringMoves(
+    after,
+    changes.map((change) => [change.edition_id, change.quantity !== "0"]),
+    batch.order
+  );
+  return { changes, moves };
 }
 
 /**
@@ -149,7 +221,7 @@ export function buildBatch(
  * is sent, from the last confirmed Deck List plus the changes since.
  *
  * Each batch that lands shows a toast with Undo, which sends the inverse batch (every changed line back to its
- * total before) at the revision the batch answered; if the list moved since, the server refuses it and the toast
+ * total before, and every line back in its place) at the revision the batch answered; if the list moved since, the server refuses it and the toast
  * says "Can't undo: this deck changed." Deck List Undo never touches the inventory's Undo, nor the other way round.
  *
  * - A batch answered STALE_DECK_LIST (the list moved somewhere else) is rebuilt once on a fresh read; a second
@@ -285,6 +357,7 @@ export function useDeckListEdits({
         revision: batch.revision,
         idempotency_key: batch.key,
         changes: batch.changes,
+        ...(batch.moves.length ? { moves: batch.moves } : {}),
       });
       inFlight.current = null;
       confirmed.current = result.deck_list;
@@ -294,10 +367,10 @@ export function useDeckListEdits({
       say(message, {
         batch: ++batchSeq.current,
         message,
-        changes: batch.changes.map((change) => ({
-          edition_id: change.edition_id,
-          quantity: (batch.before.get(change.edition_id) ?? 0n).toString(),
-        })),
+        ...inverseOf(
+          batch,
+          result.deck_list.lines.map((line) => line.edition_id)
+        ),
         revision: result.deck_list.revision,
         key: crypto.randomUUID(),
       });
@@ -349,6 +422,7 @@ export function useDeckListEdits({
         revision: job.revision,
         idempotency_key: job.key,
         changes: job.changes,
+        ...(job.moves.length ? { moves: job.moves } : {}),
       });
       confirmed.current = result.deck_list;
       dirty.current = true;
@@ -395,7 +469,7 @@ export function useDeckListEdits({
             confirmed.current,
             crypto.randomUUID()
           );
-          if (batch.changes.length) await send(batch);
+          if (batch.changes.length || batch.moves.length) await send(batch);
           redraw();
           continue;
         }

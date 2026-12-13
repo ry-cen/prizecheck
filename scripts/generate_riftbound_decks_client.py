@@ -18,7 +18,7 @@ ANSWERS = ("DeckIndexRow", "DeckIndexPage", "DeckListLineView", "DeckListView", 
            "DecklistEdition", "DecklistLine", "DecklistIgnoredLine", "DecklistEntry", "DecklistTotals", "DecklistReplace",
            "DecklistReview", "DecklistImportResult", "DecklistExport")
 # Fields with a default may be left out of a request.
-REQUESTS = ("CreateDeck", "EditDeck", "DeckListChange", "ChangeDeckList", "DeleteDeck", "PickItem", "ConfirmPicks",
+REQUESTS = ("CreateDeck", "EditDeck", "DeckListChange", "DeckListMove", "ChangeDeckList", "DeleteDeck", "PickItem", "ConfirmPicks",
             "DecklistFix", "ReviewDecklist", "ImportDecklist")
 SOCIAL = {"LineOwnership": {"lent"}, "WantListLine": {"lent", "borrowed"}}
 ROUTES = {"/api/decks": {"get", "post"}, "/api/decks/{deck_id}": {"get", "patch", "delete"},

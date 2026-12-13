@@ -7,9 +7,9 @@ the reviewed Live identity ``{category, name, set_code, number}``; display data 
 only to describe blockers. Nothing is guessed, dropped or substituted.
 
 Layout: ``Pokémon: N`` / ``Trainer: N`` / ``Energy: N`` headings in that order (empty
-categories omitted), rows ``{quantity} {name} {set_code} {number}`` sorted by casefolded
-name then set code then number, one blank line between groups, no trailing newline and no
-footer.
+categories omitted), rows ``{quantity} {name} {set_code} {number}`` in the order the caller
+gives them (the Deck List's, #880), a row naming the same Live card as an earlier one adding
+to that row, one blank line between groups, no trailing newline and no footer.
 """
 import unicodedata
 from dataclasses import dataclass
@@ -100,8 +100,7 @@ def format_live(rows: Iterable[LiveInputRow]) -> LiveExport:
         return LiveExport("blocked", (), tuple(blockers), total)
     groups = []
     for category, _ in CATEGORY_HEADINGS:
-        entries = sorted(((key, quantity) for key, quantity in totals.items() if key[0] == category),
-                         key=lambda entry: (entry[0][1].casefold(), entry[0][1], entry[0][2], entry[0][3]))
+        entries = [(key, quantity) for key, quantity in totals.items() if key[0] == category]
         if entries:
             groups.append(LiveGroup(category, sum(quantity for _, quantity in entries),
                                     tuple((quantity, {"category": key[0], "name": key[1], "set_code": key[2], "number": key[3]})

@@ -54,7 +54,8 @@ def snapshot(conn, owner, deck_id, title, version, target_format):
     """Freeze the Deck's Deck List lines (ADR 0009), never its Holdings: a line may name a card the owner does not own,
     and nothing about ownership or Locations is read. Rows group by Card Identity, which drives copy counts and checks;
     each row keeps its own Card Printing name and the display facts the Published Deck page groups it by (#183), read
-    as the deck builder's display query reads them (``deck_list_display.DISPLAY_QUERY``)."""
+    as the deck builder's display query reads them (``deck_list_display.DISPLAY_QUERY``), and its place in the Deck List
+    (#880)."""
     # The inventory-owner lock serializes this snapshot with Deck List commands (owner_and_rows) and with Holding
     # writes into the Deck, which may extend its Deck List.
     conn.execute('SELECT revision FROM inventory_owner WHERE user_id=%s FOR UPDATE', (owner,))
@@ -66,7 +67,8 @@ def snapshot(conn, owner, deck_id, title, version, target_format):
       coalesce(pd.set_id,'') AS set_id,coalesce(pd.set_name,'') AS set_name,
       coalesce(pd.collector_number,'') AS collector_number,art.low_image_url AS image_url,
       CASE a.basic_energy WHEN true THEN 'supported' WHEN false THEN 'not_basic' ELSE 'unresolved' END AS basic_energy,
-      a.card_kind,a.trainer_type,a.evolves_from,er.root_name AS evolution_root,er.stage AS evolution_stage
+      a.card_kind,a.trainer_type,a.evolves_from,er.root_name AS evolution_root,er.stage AS evolution_stage,
+      row_number() OVER (ORDER BY l.position) - 1 AS position
       FROM deck_list_line l JOIN catalog_edition e ON e.id=l.edition_id
       JOIN catalog_printing p ON p.id=e.printing_id JOIN catalog_identity ci ON ci.id=p.identity_id
       LEFT JOIN catalog_printing_display pd ON pd.printing_id=p.id
@@ -85,7 +87,7 @@ def snapshot(conn, owner, deck_id, title, version, target_format):
             variant=row['descriptor'], image_url=row['image_url'], quantity=str(row['quantity']),
             edition_ref=row['edition_ref'], printing_ref=row['printing_ref'], printing_name=row['printing_name'],
             card_kind=row['card_kind'], trainer_type=row['trainer_type'], evolves_from=row['evolves_from'],
-            evolution_root=row['evolution_root'], evolution_stage=row['evolution_stage']))
+            evolution_root=row['evolution_root'], evolution_stage=row['evolution_stage'], position=row['position']))
     evaluated = evaluate_checks([IdentityCount(g['amount'],all(value=='supported' for value in g['classes']),
                                              'unresolved' in g['classes']) for g in groups.values()])
     identities, checks = [], []

@@ -22,6 +22,7 @@ from .deck_mass_entry import MassEntryLineView, formatted, input_rows, text_down
 from app.core.inventory.location_tree import error
 from app.identity import verified_user
 from app.core.inventory.settings import WantListCounting
+from app.core.decks.mass_entry import name_order
 from app.core.decks.want_list import WantListCapture, combined
 from app.games.pokemon.decks.want_list_capture import capture_want_list
 
@@ -52,7 +53,8 @@ def needed_rows(user_id: str, deck_id: UUID | None):
     """One Want List capture, then the current mappings of what it still needs; no lock is held across the two."""
     capture = capture_want_list(user_id, deck_id)
     needs = {deck.id: capture.needs(deck.id) for deck in capture.shown()}
-    return capture, input_rows({edition: need for edition, need, _ in combined(capture, needs)})
+    rows = input_rows({edition: need for edition, need, _ in combined(capture, needs)})
+    return capture, sorted(rows, key=name_order)
 
 
 def _named(capture: WantListCapture) -> dict:

@@ -1,13 +1,15 @@
 import type { TreeNode } from "../../location_generated";
 import type { WriteOptions } from "./collection";
 import type { Quantity } from "./quantity";
+import { movesAfterChanges, type LineMove } from "../../deckListOrder";
 
 /**
  * Decklist Import and the Deck List's text export, as Pokémon's (web/src/games/pokemon/decks/import) without a Target
  * Format, owned copies, prices or a marketplace format. The API reads the paste (api/app/core/decks/decklist_import.py with
  * Riftbound's grammar and matcher); nothing here parses text. A review is stateless: the dialog posts the text again
  * with the collector's fixes after every fix. Creating sends the reviewed Editions; Replace sends the review's batch
- * through the Deck List changes route at the reviewed revision, and its Undo is the inverse batch.
+ * through the Deck List changes route at the reviewed revision, with the moves that put the Deck List in the pasted
+ * list's order (#880), and its Undo is the inverse batch.
  */
 
 export type DecklistCard = {
@@ -203,6 +205,16 @@ export const fixRefused = (code: string) =>
   code === "INVALID_FIX" ||
   code === "EDITION_UNAVAILABLE" ||
   code === "PRINTING_UNAVAILABLE";
+
+/** The moves a Replace sends after its changes, so the Deck List reads in the pasted list's order. */
+export const replaceMoves = (replace: DecklistReplace): LineMove[] =>
+  movesAfterChanges(
+    replace.current.map((row) => row.editionId),
+    replace.changes.map((row) => [row.editionId, row.quantity > 0]),
+    replace.changes
+      .filter((row) => row.quantity > 0)
+      .map((row) => row.editionId)
+  );
 
 /** Why saving a Replace is unavailable: the batch is over the cap. */
 export const tooManyText = (replace: DecklistReplace) =>

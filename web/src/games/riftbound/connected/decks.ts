@@ -181,7 +181,7 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
         );
         return { ownerRevision: deleted.owner_revision };
       }),
-    changeDeckList: ({ deckId, listRevision, changes }, options) =>
+    changeDeckList: ({ deckId, listRevision, changes, moves }, options) =>
       call(async () => {
         const changed = await changeRiftboundDeckList(
           deckId,
@@ -192,6 +192,7 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
               edition_id: change.editionId,
               quantity: quantity(change.quantity),
             })),
+            ...(moves?.length ? { moves } : {}),
           },
           options.signal
         );

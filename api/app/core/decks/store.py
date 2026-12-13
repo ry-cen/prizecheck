@@ -1,5 +1,6 @@
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from typing import Literal
 from uuid import UUID, uuid4
 from pydantic import BaseModel, Field
 from app.core.game_runtime import RootUnsorted
@@ -59,10 +60,19 @@ class DeckListChange(BaseModel):
     quantity: str
 
 
+class DeckListMove(BaseModel):
+    """Put one line just before or just after another line of the same Deck List (#880)."""
+    edition_id: UUID
+    side: Literal['before', 'after']
+    anchor_edition_id: UUID
+
+
 class ChangeDeckList(BaseModel):
     revision: int = Field(ge=1)
     idempotency_key: UUID
     changes: list[DeckListChange] = Field(max_length=MAX_DECK_LIST_CHANGES)
+    # Applied in order, after every change, so a move may name a line the same batch adds.
+    moves: list[DeckListMove] = Field(default_factory=list, max_length=MAX_DECK_LIST_CHANGES)
 
 
 class DeckListLineBase(BaseModel):
@@ -97,21 +107,69 @@ def line_exists(conn, user_id: str, deck_id: UUID, edition_id: UUID) -> bool:
                              (user_id, deck_id, edition_id)).fetchone())
 
 
+def new_positions(conn, count: int) -> list[int]:
+    """``count`` Deck List positions, ascending, each after every position already given (migration core/004)."""
+    if not count:
+        return []
+    return sorted(row['position'] for row in conn.execute(
+        "SELECT nextval('deck_list_line_position_seq') AS position FROM generate_series(1, %s)", (count,)))
+
+
 def write_deck_list(conn, user_id: str, deck_id: UUID, totals: Mapping[UUID, int]) -> None:
-    """The Deck List changes batch's write part (Trading #279): each Edition's new line total, 0 removing the line. It
-    runs no lock, replay, revision or availability check; the caller holds the owner lock and has done the checks it
-    needs. It touches no Holding, the inventory revision or the inventory Undo records, and advances no revision
-    (``advance_deck_list`` does)."""
+    """The Deck List changes batch's write part (Trading #279): each Edition's new line total, 0 removing the line. A
+    new line goes to the end of the Deck List, new lines in the order of ``totals``; a line already there keeps its place
+    (#880). It runs no lock, replay, revision or availability check; the caller holds the owner lock and has done the
+    checks it needs. It touches no Holding, the inventory revision or the inventory Undo records, and advances no
+    revision (``advance_deck_list`` does)."""
     removed = [edition for edition, quantity in totals.items() if quantity == 0]
     if removed:
         conn.execute('DELETE FROM deck_list_line WHERE owner_id=%s AND deck_id=%s AND edition_id=ANY(%s)',
                      (user_id, deck_id, removed))
     kept = [(edition, quantity) for edition, quantity in totals.items() if quantity > 0]
     if kept:
-        conn.execute("""INSERT INTO deck_list_line(owner_id,deck_id,edition_id,quantity)
-          SELECT %s,%s,edition_id,quantity FROM unnest(%s::uuid[],%s::bigint[]) AS change(edition_id,quantity)
+        # Every kept line is offered a new position, which only an inserted line takes.
+        conn.execute("""INSERT INTO deck_list_line(owner_id,deck_id,edition_id,quantity,position)
+          SELECT %s,%s,edition_id,quantity,position
+          FROM unnest(%s::uuid[],%s::bigint[],%s::bigint[]) AS change(edition_id,quantity,position)
           ON CONFLICT (owner_id,deck_id,edition_id) DO UPDATE SET quantity=EXCLUDED.quantity""",
-                     (user_id, deck_id, [edition for edition, _ in kept], [quantity for _, quantity in kept]))
+                     (user_id, deck_id, [edition for edition, _ in kept], [quantity for _, quantity in kept],
+                      new_positions(conn, len(kept))))
+
+
+def read_line_order(conn, user_id: str, deck_id: UUID) -> list[UUID]:
+    """The Deck List's Editions in its order."""
+    return [row['edition_id'] for row in conn.execute(
+        'SELECT edition_id FROM deck_list_line WHERE owner_id=%s AND deck_id=%s ORDER BY position', (user_id, deck_id))]
+
+
+def moved_order(order: Sequence[UUID], moves: Sequence[DeckListMove]) -> list[UUID]:
+    """``order`` after each move in turn. 422 MOVE_ONTO_ITSELF for a line moved next to itself, and 422
+    LINE_NOT_ON_DECK_LIST for a move whose line or anchor the list doesn't have when the move applies."""
+    result = list(order)
+    for move in moves:
+        if move.edition_id == move.anchor_edition_id:
+            error(422, 'MOVE_ONTO_ITSELF')
+        if move.edition_id not in result or move.anchor_edition_id not in result:
+            error(422, 'LINE_NOT_ON_DECK_LIST')
+        result.remove(move.edition_id)
+        result.insert(result.index(move.anchor_edition_id) + (move.side == 'after'), move.edition_id)
+    return result
+
+
+def move_lines(conn, user_id: str, deck_id: UUID, moves: Sequence[DeckListMove]) -> None:
+    """Apply ``moves`` (``moved_order``) to the Deck List. The lines from the first one whose place changed to the end
+    get new positions in their new order; the lines before it keep theirs."""
+    if not moves:
+        return
+    before = read_line_order(conn, user_id, deck_id)
+    after = moved_order(before, moves)
+    first = next((index for index, (was, now) in enumerate(zip(before, after)) if was != now), len(after))
+    renumbered = after[first:]
+    if renumbered:
+        conn.execute("""UPDATE deck_list_line l SET position=placed.position
+          FROM unnest(%s::uuid[],%s::bigint[]) AS placed(edition_id,position)
+          WHERE l.owner_id=%s AND l.deck_id=%s AND l.edition_id=placed.edition_id""",
+                     (renumbered, new_positions(conn, len(renumbered)), user_id, deck_id))
 
 
 def keep_response(conn, user_id: str, key: UUID, digest: str, result: BaseModel) -> dict:
@@ -135,7 +193,7 @@ def read_deck_list(conn, user_id: str, deck_id: UUID, *, display, line) -> tuple
     revision = read_deck_list_revision(conn, user_id, deck_id)
     # Two primary-key range reads paired here, never a join (see deck_ownership.read_ownership).
     lines = conn.execute('SELECT edition_id,quantity FROM deck_list_line WHERE owner_id=%s AND deck_id=%s '
-                         'ORDER BY edition_id', (user_id, deck_id)).fetchall()
+                         'ORDER BY position', (user_id, deck_id)).fetchall()
     # The Deck's physical copies: its Holdings and its Borrowed Copies (#254).
     held = physical(held_in(conn, user_id, deck_id), borrowed_at(conn, user_id, deck_id))
     display = display(conn, [row['edition_id'] for row in lines])
@@ -177,20 +235,23 @@ def change_quantity(raw: str) -> int:
 
 def apply_deck_list_changes(deck_id: UUID, command: ChangeDeckList, user_id: str, *, connect,
                             root_unsorted: RootUnsorted, replayed: Callable[..., dict], answer: Callable[..., dict]) -> dict:
-    """``POST /api/decks/{id}/deck-list/changes`` for every game: set several lines in one transaction, all or none, with
-    one Deck List revision. Only a new line needs an available Edition. The game shapes the answer: ``answer(conn,
-    user_id, deck_id, key, digest)`` advances the revision and keeps the response for replay, and ``replayed(conn,
-    stored)`` returns a kept response. No Holding, inventory revision or inventory Undo record changes."""
-    if not command.changes:
+    """``POST /api/decks/{id}/deck-list/changes`` for every game: set several lines and then move lines (#880), in one
+    transaction, all or none, with one Deck List revision. Only a new line needs an available Edition. The game shapes the
+    answer: ``answer(conn, user_id, deck_id, key, digest)`` advances the revision and keeps the response for replay, and
+    ``replayed(conn, stored)`` returns a kept response. No Holding, inventory revision or inventory Undo record changes."""
+    if not command.changes and not command.moves:
         error(422, 'NO_CHANGES')
     totals: dict[UUID, int] = {}
     for change in command.changes:
         if change.edition_id in totals:
             error(422, 'DUPLICATE_EDITION')
         totals[change.edition_id] = change_quantity(change.quantity)
-    # The order of the changes doesn't matter, so the stored request is sorted: the same batch in another order replays.
+    # The stored request sorts the changes, so the same batch in another order replays: their order only orders the new
+    # lines among themselves. The moves' order matters. A batch without moves stores what it stored before them.
     payload = {'action': 'change_deck_list', 'deck_id': str(deck_id), 'revision': command.revision,
                'changes': sorted([str(edition), str(quantity)] for edition, quantity in totals.items())}
+    if command.moves:
+        payload['moves'] = [[str(move.edition_id), move.side, str(move.anchor_edition_id)] for move in command.moves]
     with connect() as conn, conn.transaction():
         _, rows = owner_and_rows(conn, user_id, root_unsorted)
         digest, previous = replay(conn, user_id, command.idempotency_key, payload)
@@ -211,4 +272,5 @@ def apply_deck_list_changes(deck_id: UUID, command: ChangeDeckList, user_id: str
             if available != len(new):
                 error(422, 'EDITION_UNAVAILABLE')
         write_deck_list(conn, user_id, deck_id, totals)
+        move_lines(conn, user_id, deck_id, command.moves)
         return answer(conn, user_id, deck_id, command.idempotency_key, digest)

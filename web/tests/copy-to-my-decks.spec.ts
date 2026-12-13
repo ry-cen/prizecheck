@@ -93,10 +93,11 @@ async function expectCopyScreen(page: Page, world: World) {
     page.getByRole("heading", { name: "Copy to my Decks", level: 1 })
   ).toBeVisible();
   await expect(snapshotList(page)).toContainText(`${world.prefix} Lost Box`);
+  // In the Deck List's order when it was published (#880): copy_world lists Nest Ball first.
   await expect(snapshotList(page).getByRole("listitem")).toHaveText([
+    "2 Nest Ball SVI 181",
     "3 Iono PAL 185",
     "1 Iono PAL 254",
-    "2 Nest Ball SVI 181",
   ]);
   await expect(snapshotList(page)).toContainText("3 card lines · 6 cards");
   await expect(page.getByLabel("Decklist")).toBeHidden();

@@ -43,7 +43,7 @@ from app.core.prices.cost import summarize
 from app.core.decks.decklist_text import MAX_CARD_LINES, CardLine, TooLong, TooManyLines, read
 from .decklist_grammar import POKEMON_DECKLIST
 from ..formats.deck_format_checks import TargetFormat
-from app.core.decks.store import MAX_DECK_LIST_CHANGES, keep_response
+from app.core.decks.store import MAX_DECK_LIST_CHANGES, keep_response, write_deck_list
 from app.games.pokemon.decks.models import DeckListCommandResult
 from app.games.pokemon.decks.commands import advance_deck_list, replayed
 from ..formats.format_evaluator import FORMATS
@@ -512,7 +512,7 @@ def import_deck(command: ImportDeck, user_id: str = Depends(verified_user)):
         if line.edition_id in totals:
             error(422, 'DUPLICATE_EDITION')
         totals[line.edition_id] = parse_quantity(line.quantity)
-    # The order of the lines doesn't matter, so the stored request is sorted: the same list in another order replays.
+    # The stored request is sorted, so the same list in another order replays; the first answer's order stands.
     payload = {'action': 'import_deck', 'name': name, 'target_format': command.target_format,
                'lines': sorted([str(edition), str(quantity)] for edition, quantity in totals.items())}
     with connect() as conn, conn.transaction():
@@ -536,10 +536,8 @@ def import_deck(command: ImportDeck, user_id: str = Depends(verified_user)):
         rows[row['id']] = row
         conn.execute('UPDATE deck_list SET target_format=%s WHERE owner_id=%s AND deck_id=%s',
                      (command.target_format, user_id, row['id']))
-        if totals:
-            conn.execute("""INSERT INTO deck_list_line(owner_id,deck_id,edition_id,quantity)
-              SELECT %s,%s,edition_id,quantity FROM unnest(%s::uuid[],%s::bigint[]) AS line(edition_id,quantity)""",
-                         (user_id, row['id'], list(totals), list(totals.values())))
+        # In the order the lines came: the list's or the Published Deck's (#880).
+        write_deck_list(conn, user_id, row['id'], totals)
         revision = conn.execute('UPDATE inventory_owner SET revision=revision+1 WHERE user_id=%s RETURNING revision',
                                 (user_id,)).fetchone()['revision']
         return keep_response(conn, user_id, command.idempotency_key, digest, ImportDeckResult(

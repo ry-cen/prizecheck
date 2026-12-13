@@ -677,6 +677,7 @@ POLICY: dict[str, Table] = {
         'deck_id': Col('uuid'),
         'edition_id': Col('uuid'),
         'quantity': Col('bigint'),
+        'position': Col('bigint'),
     }),
     'deck_publication': Table('empty', {
         'token': Col('text'),

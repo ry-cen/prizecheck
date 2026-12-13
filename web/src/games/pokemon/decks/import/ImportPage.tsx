@@ -25,6 +25,7 @@ import { useOwnedCards } from "./ownedCards";
 import { PasteStep } from "./PasteStep";
 import {
   offerReplaceUndo,
+  replaceMoves,
   STALE_REPLACE_TEXT,
   tooManyChanges,
   tooManyText,
@@ -407,11 +408,13 @@ export function ImportPage({
       answer.changes,
     ]);
     const attempt = pendingSave.current;
+    const moves = replaceMoves(answer);
     try {
       const result = await changeDeckList(answer.deck_id, {
         revision: answer.deck_list_revision,
         idempotency_key: attempt.key,
         changes: answer.changes,
+        ...(moves.length ? { moves } : {}),
       });
       pendingSave.current = null;
       offerReplaceUndo(toast, answer, result);

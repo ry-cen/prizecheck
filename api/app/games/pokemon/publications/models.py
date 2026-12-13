@@ -30,6 +30,10 @@ class PublicEdition(PublicModel):
     evolves_from: str | None = None
     evolution_root: str | None = None
     evolution_stage: int | None = None
+    # The row's place in the Deck List when it was published, counted from 0 (#880): the Published Deck page, its exports
+    # and Copy to my Decks list the rows in this order. Snapshots published before it have none, and their rows read most
+    # copies first, then by name, as the page showed them.
+    position: int | None = Field(default=None, ge=0)
     # The large picture's direct address, added when the page is read (never stored with the snapshot): the Published
     # Deck page is anonymous, so its card popup cannot use the signed-in art route (ADR 0020).
     large_image_url: str | None = None

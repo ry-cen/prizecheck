@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   fixesFor,
   noteText,
+  replaceMoves,
   sectionsOf,
   statusText,
   type DecklistLine,
@@ -225,6 +226,61 @@ describe("a saved Replace on the Deck screen", () => {
     );
     await vi.waitFor(() => expect(said.at(-1)).toBe("Deck List restored."));
     expect(edits.quantity("a")).toBe(2);
+    edits.dispose();
+  });
+
+  it("saves a pasted list in its order, and its Undo puts the Deck List back in its order before (#880)", async () => {
+    const replace = {
+      deckId: "deck",
+      name: "Burn",
+      listRevision: 2,
+      current: [
+        { editionId: "a", quantity: 3 },
+        { editionId: "b", quantity: 1 },
+      ],
+      changes: [
+        { editionId: "b", quantity: 1 },
+        { editionId: "a", quantity: 3 },
+      ],
+    };
+    const moves = replaceMoves(replace);
+    expect(moves).toEqual([
+      { edition_id: "a", side: "after", anchor_edition_id: "b" },
+    ]);
+    const change = vi.fn<DeckWriter["changeDeckList"]>(async () =>
+      detail(4, [
+        ["a", 3],
+        ["b", 1],
+      ])
+    );
+    const edits = new DeckEdits(
+      detail(2, [
+        ["a", 3],
+        ["b", 1],
+      ]),
+      { changeDeckList: change },
+      () => {}
+    );
+    edits.replaced(
+      { deckId: "deck", listRevision: 2, changes: replace.changes, moves },
+      replace.current,
+      detail(3, [
+        ["b", 1],
+        ["a", 3],
+      ]),
+      "Burn"
+    );
+    edits.undo();
+    await vi.waitFor(() => expect(edits.busy).toBe(false));
+    expect(change).toHaveBeenCalledWith(
+      {
+        deckId: "deck",
+        listRevision: 3,
+        changes: [],
+        moves: [{ edition_id: "b", side: "after", anchor_edition_id: "a" }],
+      },
+      expect.anything()
+    );
     edits.dispose();
   });
 });

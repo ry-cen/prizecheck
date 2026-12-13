@@ -92,7 +92,8 @@ def test_the_decks_own_copies_come_first_and_the_answer_carries_the_revision_the
     assert replace["deck_id"] == at["gardevoir"] and replace["name"].startswith("Gardevoir ex")
     assert replace["deck_list_revision"] == before["revision"]
     assert lines(replace["current"]) == {row["edition_id"]: row["quantity"] for row in before["lines"]}
-    assert [row["edition_id"] for row in replace["current"]] == sorted(row["edition_id"] for row in before["lines"])
+    # In the Deck List's own order (#880), which Undo restores.
+    assert [row["edition_id"] for row in replace["current"]] == [row["edition_id"] for row in before["lines"]]
     # Every Edition of the new list at its total, in the new list's order, then 0 for the current line it drops.
     assert [(row["edition_id"], row["quantity"]) for row in replace["changes"]] == [
         *((row["edition_id"], row["quantity"]) for row in body["deck_list"]), (e["D15"], "0")]

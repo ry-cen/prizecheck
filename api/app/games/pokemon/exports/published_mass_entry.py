@@ -53,7 +53,9 @@ def _editions(active, deadline) -> dict:
 
 def _rows(active, editions) -> list[MassEntryInputRow]:
     rows = []
-    for index, row in enumerate(active.rows):
+    # In the page's order (#880); a row keeps its snapshot index as its key.
+    for index in active.display_order():
+        row = active.rows[index]
         state = editions.get(row.edition_ref) if row.edition_ref is not None else None
         proven = state is not None and public_deck.same_printing(row, state.printing_ref)
         product = state.product_id if proven and state.product_eligible and not is_unspecified(row.variant) else None

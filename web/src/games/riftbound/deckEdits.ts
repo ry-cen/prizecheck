@@ -5,6 +5,12 @@ import {
   type DeckListState,
   type DeckWriter,
 } from "./decks";
+import {
+  effectiveMoves,
+  orderAfterChanges,
+  restoringMoves,
+  type LineMove,
+} from "../../deckListOrder";
 const deleted = (e: unknown) =>
   e instanceof DeckError && e.code === "DECK_NOT_FOUND";
 export type DeckListUndo = {
@@ -25,8 +31,10 @@ const copies = (n: number) => `${n} ${n === 1 ? "copy" : "copies"}`;
 type Listed = { editionId: string; quantity: number };
 const listedOf = (detail: Pick<DeckDetail, "lines">): Listed[] =>
   detail.lines.map((l) => ({ editionId: l.edition.id, quantity: l.quantity }));
-/** The inverse batch of a saved change over the lines it changed, at the revision the change answered, with words that
- * say what it did; null when it changed nothing. */
+const listedChanges = (changes: DeckChange["changes"]) =>
+  changes.map((c): [string, boolean] => [c.editionId, c.quantity > 0]);
+/** The inverse batch of a saved change over the lines it changed, at the revision the change answered, with the moves
+ * that put every line back in its place (#880) and words that say what it did; null when it changed nothing. */
 function undoFor(
   input: DeckChange,
   before: readonly Listed[],
@@ -44,20 +52,40 @@ function undoFor(
     if (change.quantity > was) added += change.quantity - was;
     else removed += was - change.quantity;
   }
-  if (!changes.length) return null;
-  const one = changes.length === 1 && changes[0].editionId;
+  const moves = restoringMoves(
+    after.lines.map((l) => l.edition.id),
+    listedChanges(changes),
+    before.map((l) => l.editionId)
+  );
+  if (!changes.length && !moves.length) return null;
+  const moved = new Set(input.moves?.map((m) => m.edition_id));
+  const one =
+    changes.length === 1
+      ? changes[0].editionId
+      : !changes.length && moved.size === 1 && [...moved][0];
   const name =
     one &&
     [...after.lines, ...names].find((l) => l.edition.id === one)?.edition.name;
   return {
-    input: { deckId: input.deckId, listRevision: after.listRevision, changes },
+    input: {
+      deckId: input.deckId,
+      listRevision: after.listRevision,
+      changes,
+      ...(moves.length ? { moves } : {}),
+    },
     idempotencyKey: crypto.randomUUID(),
-    message: one
-      ? `${added ? `Added ${added}` : `Removed ${removed}`} ${name || "this card"}.`
-      : `Deck List changed: ${[added && `added ${copies(added)}`, removed && `removed ${copies(removed)}`].filter(Boolean).join(", ")}.`,
+    message: !changes.length
+      ? one
+        ? `Moved ${name || "this card"}.`
+        : "Deck List reordered."
+      : one
+        ? `${added ? `Added ${added}` : `Removed ${removed}`} ${name || "this card"}.`
+        : `Deck List changed: ${[added && `added ${copies(added)}`, removed && `removed ${copies(removed)}`].filter(Boolean).join(", ")}.`,
   };
 }
-/** A single Deck's write queue. Pending totals are absolute; clicks during a request accumulate against the visible total. */
+/** A single Deck's write queue. Pending totals are absolute; clicks during a request accumulate against the visible total.
+ * Moves (#880) queue in turn and go with the next batch, after its changes; a move the list can't take by then (its
+ * line or anchor gone) is dropped. */
 export class DeckEdits {
   private phase: "open" | "gone" | "disposed" = "open";
   private get alive() {
@@ -68,10 +96,13 @@ export class DeckEdits {
   }
   private controller = new AbortController();
   private totals = new Map<string, number>();
+  private moves: LineMove[] = [];
   private attempt?: {
     input: DeckChange;
     key: string;
     before: DeckDetail;
+    /** How many queued moves the batch took, sent or dropped. */
+    consumed: number;
   };
   private running = false;
   private undoing = false;
@@ -118,6 +149,7 @@ export class DeckEdits {
     this.feedback = null;
     this.onSay?.(null);
     this.totals.clear();
+    this.moves = [];
     this.isolate.clear();
     this.attempt = undefined;
     this.error =
@@ -163,17 +195,20 @@ export class DeckEdits {
       this.totals.get(id) ?? this.undoBase?.target.get(id) ?? this.listed(id)
     );
   }
+  private get queued() {
+    return this.totals.size > 0 || this.moves.length > 0;
+  }
   get busy() {
-    return this.running || this.totals.size > 0;
+    return this.running || this.queued;
   }
   get savingEdits() {
-    return this.totals.size > 0 || (this.running && !this.undoing);
+    return this.queued || (this.running && !this.undoing);
   }
   get undoBusy() {
     return this.undoing;
   }
   get canRetry() {
-    return this.paused && this.totals.size > 0;
+    return this.paused && this.queued;
   }
   adjust(id: string, delta: number) {
     if (!this.alive) return;
@@ -183,6 +218,18 @@ export class DeckEdits {
     }
     this.feedback = null;
     this.totals.set(id, Math.max(0, this.quantity(id) + delta));
+    this.changed();
+    if (!this.paused) void this.flush();
+  }
+  /** Moves the line `id` just before or just after the line `anchorId` (#880). */
+  move(id: string, side: LineMove["side"], anchorId: string) {
+    if (!this.alive) return;
+    if (!this.paused) {
+      this.error = "";
+      this.refused = false;
+    }
+    this.feedback = null;
+    this.moves.push({ edition_id: id, side, anchor_edition_id: anchorId });
     this.changed();
     if (!this.paused) void this.flush();
   }
@@ -206,6 +253,7 @@ export class DeckEdits {
   ) {
     if (!this.alive) return;
     this.totals.clear();
+    this.moves = [];
     this.isolate.clear();
     this.attempt = undefined;
     this.paused = this.needsReload = this.refused = false;
@@ -300,7 +348,7 @@ export class DeckEdits {
     this.controller.abort();
   }
   private async flush() {
-    if (this.running || !this.alive || !this.totals.size) return;
+    if (this.running || !this.alive || !this.queued) return;
     this.running = true;
     let baseline = this.detail;
     try {
@@ -310,25 +358,11 @@ export class DeckEdits {
         if (!fresh) throw new DeckError("DECK_NOT_FOUND");
         const dropped = this.reconcile(fresh, true);
         this.needsReload = false;
-        if (dropped || !this.totals.size) return;
+        if (dropped || !this.queued) return;
       }
       baseline = this.detail;
-      this.attempt ??= {
-        input: {
-          deckId: this.detail.location.id,
-          listRevision: this.detail.listRevision,
-          changes: (() => {
-            const all = [...this.totals];
-            const normal = all.filter(([id]) => !this.isolate.has(id));
-            return normal.length ? normal : all.slice(0, 1);
-          })().map(([editionId, quantity]) => ({
-            editionId,
-            quantity,
-          })),
-        },
-        key: crypto.randomUUID(),
-        before: this.detail,
-      };
+      this.attempt ??= this.nextAttempt();
+      if (!this.attempt) return;
       const sent = this.attempt;
       const result = await this.writer.changeDeckList(sent.input, {
         signal: this.controller.signal,
@@ -354,6 +388,7 @@ export class DeckEdits {
           this.totals.delete(c.editionId);
         this.isolate.delete(c.editionId);
       }
+      this.moves.splice(0, sent.consumed);
       this.attempt = undefined;
       if (this.refused && !this.totals.size)
         this.error =
@@ -377,6 +412,7 @@ export class DeckEdits {
           this.installDetail(fresh);
           if (!unchanged) {
             this.totals.clear();
+            this.moves = [];
             this.isolate.clear();
           }
           this.attempt = undefined;
@@ -447,6 +483,41 @@ export class DeckEdits {
         if (!this.paused) void this.flush();
       }
     }
+  }
+  /** The next batch on the Deck List as it reads: the queued totals (one at a time while some are isolated after a
+   * refusal, with no moves then), then the queued moves it can take that move a line. Undefined, with the moves
+   * dropped, when the moves were all that was queued and none would move a line. */
+  private nextAttempt(): DeckEdits["attempt"] {
+    const all = [...this.totals];
+    const normal = all.filter(([id]) => !this.isolate.has(id));
+    const isolated = !normal.length && all.length > 0;
+    const changes = (normal.length ? normal : all.slice(0, 1)).map(
+      ([editionId, quantity]) => ({ editionId, quantity })
+    );
+    const { moves, taken: consumed } = isolated
+      ? { moves: [], taken: 0 }
+      : effectiveMoves(
+          orderAfterChanges(
+            this.detail.lines.map((l) => l.edition.id),
+            listedChanges(changes)
+          ),
+          this.moves
+        );
+    if (!changes.length && !moves.length) {
+      this.moves.splice(0, consumed);
+      return undefined;
+    }
+    return {
+      input: {
+        deckId: this.detail.location.id,
+        listRevision: this.detail.listRevision,
+        changes,
+        ...(moves.length ? { moves } : {}),
+      },
+      key: crypto.randomUUID(),
+      before: this.detail,
+      consumed,
+    };
   }
   // Reader is attached explicitly; no generated client or network access.
   reload?: (signal: AbortSignal) => Promise<DeckDetail | null>;

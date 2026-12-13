@@ -12,7 +12,7 @@ def row(key, identity, quantity, state="eligible", reason=None, name=None, set_l
                         quantity=quantity, state=state, reason=reason, identity=identity)
 
 
-def test_exact_text_orders_categories_and_rows_and_omits_footer_and_trailing_newline():
+def test_exact_text_orders_categories_keeps_rows_in_the_order_given_and_omits_footer_and_trailing_newline():
     export = format_live([
         row("a", ident("Energy", "Metal Energy", "SVE", "8"), 3),
         row("b", ident("Trainer", "Ultra Ball", "SVI", "196"), 1),
@@ -24,17 +24,18 @@ def test_exact_text_orders_categories_and_rows_and_omits_footer_and_trailing_new
     assert export.status == "ok" and export.blockers == () and export.total_copies == 18
     assert live_text(export) == (
         "Pokémon: 8\n4 Gholdengo ex PAR 139\n4 Gimmighoul SSP 97\n\n"
-        "Trainer: 5\n4 arven OBF 186\n1 Ultra Ball SVI 196\n\n"
-        "Energy: 5\n2 Darkness Energy SVE 7\n3 Metal Energy SVE 8")
+        "Trainer: 5\n1 Ultra Ball SVI 196\n4 arven OBF 186\n\n"
+        "Energy: 5\n3 Metal Energy SVE 8\n2 Darkness Energy SVE 7")
     assert live_text(export) == "".join(iter_live_text(export))
     assert [(g.category, g.quantity) for g in export.groups] == [("Pokemon", 8), ("Trainer", 5), ("Energy", 5)]
 
 
-def test_empty_categories_are_omitted_and_ties_sort_by_set_then_number():
+def test_empty_categories_are_omitted_and_rows_of_one_name_keep_the_order_given():
+    # The Deck List's order (#880), never sorted by name, set or number.
     export = format_live([row("a", ident("Energy", "Fire Energy", "SVE", "2"), 1),
                           row("b", ident("Energy", "Fire Energy", "MEE", "12"), 2),
                           row("c", ident("Energy", "Fire Energy", "MEE", "10"), 3)])
-    assert live_text(export) == "Energy: 6\n3 Fire Energy MEE 10\n2 Fire Energy MEE 12\n1 Fire Energy SVE 2"
+    assert live_text(export) == "Energy: 6\n1 Fire Energy SVE 2\n2 Fire Energy MEE 12\n3 Fire Energy MEE 10"
 
 
 def test_only_identical_identities_merge_and_names_alone_never_do():
@@ -251,8 +252,9 @@ MIXED = [
     {"key": "retired", "name": "Old Pikachu", "number": "58", "category": "Pokemon", "tombstoned": True, "live": live("Old Pikachu", "BS", "58")},
 ]
 BIG = 9007199254740993
+# In the order make_deck adds the lines (#880): the deck's own order inside each category.
 EXPECTED_MIXED = (
-    "Pokémon: 7\n3 Gholdengo ex PAR 139\n1 Gholdengo ex SVP SV01\n1 Manual Pikachu FUT 1\n1 Mew CRZ-GG GG10\n1 Old Pikachu BS 58\n\n"
+    "Pokémon: 7\n3 Gholdengo ex PAR 139\n1 Gholdengo ex SVP SV01\n1 Mew CRZ-GG GG10\n1 Manual Pikachu FUT 1\n1 Old Pikachu BS 58\n\n"
     "Trainer: 4\n4 Ultra Ball SVI 196\n\n"
     f"Energy: {BIG + 2}\n2 Double Turbo Energy MEW 151\n{BIG} Metal Energy SVE 8")
 

@@ -122,14 +122,14 @@ def allocate(conn, user_id: str, editions: Iterable[UUID], counting: WantListCou
 
 
 def deck_lines(conn, user_id: str, deck_id: UUID, counting: WantListCounting) -> dict[UUID, LineCount]:
-    """Every Deck List line of one Deck, by Edition in Edition order. Only the lines the Deck is short of are allocated:
+    """Every Deck List line of one Deck, by Edition in the Deck List's order (#880). Only the lines the Deck is short of are allocated:
     a line the Deck's own copies and Borrowed Copies cover needs nothing whatever the setting. The caller holds the
     owner row lock."""
     held = {row['edition_id']: row['quantity'] for row in conn.execute(
         'SELECT edition_id,quantity FROM holding WHERE owner_id=%s AND location_id=%s', (user_id, deck_id))}
     borrowed = {edition: copies for (_, edition), copies in borrowed_in(conn, user_id, [deck_id]).items()}
     rows = conn.execute('SELECT edition_id,quantity FROM deck_list_line WHERE owner_id=%s AND deck_id=%s '
-                        'ORDER BY edition_id', (user_id, deck_id)).fetchall()
+                        'ORDER BY position', (user_id, deck_id)).fetchall()
     short = [row['edition_id'] for row in rows
              if row['quantity'] > held.get(row['edition_id'], 0) + borrowed.get(row['edition_id'], 0)]
     allocation = allocate(conn, user_id, short, counting)
