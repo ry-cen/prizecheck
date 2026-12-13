@@ -7,6 +7,7 @@ import { writeFileSync } from "node:fs";
 import { Pool } from "pg";
 import { expectTouchTarget } from "./support/touch-target";
 import { startAsNewOwner } from "./support/owner";
+import { headerAction } from "./support/deck-builder";
 
 // Ticket 112, moved by #181: an open Deck in Collection shows a banner with its Estimated Deck Cost, its Deck List cost
 // and cost to complete, and a link to the deck builder, whose page header now holds the exports (one Export dialog
@@ -251,7 +252,7 @@ async function openExport(
   page: Page,
   item: "Pokémon TCG Live" | "TCGplayer Mass Entry"
 ) {
-  await exportButton(page).click();
+  await headerAction(page, "Export");
   const dialog = page.getByRole("dialog", { name: "Export" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("radio", { name: item }).click();
@@ -570,7 +571,10 @@ test("a blocked Live export lists every blocker and offers no text, on a phone o
   ]);
   await page.setViewportSize({ width: 375, height: 812 });
   await openBuilder(page, deck);
-  await expectTouchTarget(exportButton(page), ["height"]);
+  // A phone's Export is in the ⋯ menu (#875).
+  await expectTouchTarget(
+    page.getByRole("button", { name: "More Deck actions" })
+  );
   const dialog = await openExport(page, "Pokémon TCG Live");
   // Full screen on a phone.
   const sheet = await dialog.boundingBox();

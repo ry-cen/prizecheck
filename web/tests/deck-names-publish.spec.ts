@@ -115,7 +115,8 @@ for (const viewport of VIEWPORTS) {
         origin: ORIGIN,
       });
 
-      await page.getByRole("button", { name: "Publish", exact: true }).click();
+      await page.getByRole("button", { name: "More Deck actions" }).click();
+      await page.getByRole("menuitem", { name: "Publish…" }).click();
       const dialog = page.getByRole("dialog", {
         name: /^(Publish|Published Deck)$/,
       });

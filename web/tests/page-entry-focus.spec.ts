@@ -41,13 +41,12 @@ for (const viewport of [
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scroll);
     await opener.click();
     await expect(main.getByRole("heading", { level: 1 })).toBeFocused();
-    const wantList = main.getByRole("button", {
-      name: "Want List",
-      exact: true,
-    });
-    await wantList.click();
+    // A ⋯ menu item gives focus back to its trigger before it runs, so Back returns to the trigger.
+    const more = main.getByRole("button", { name: "More Deck actions" });
+    await more.click();
+    await main.getByRole("menuitem", { name: "Open in Want List" }).click();
     await expect(main.getByRole("heading", { level: 1 })).toBeFocused();
     await page.goBack();
-    await expect(wantList).toBeFocused();
+    await expect(more).toBeFocused();
   });
 }

@@ -38,8 +38,9 @@ for (const viewport of [
     // This journey only opens the dialog; it sends no publish command to the server.
     await showAsLegal(page, deck);
     await page.goto(`${ORIGIN}/decks/${deck}`);
-    const publish = page.getByRole("button", { name: "Publish", exact: true });
-    await expect(publish).toBeEnabled();
+    await page.getByRole("button", { name: "More Deck actions" }).click();
+    const publish = page.getByRole("menuitem", { name: "Publish…" });
+    await expect(publish).not.toHaveAttribute("aria-disabled");
     await publish.click();
     const dialog = page.getByRole("dialog", { name: "Publish", exact: true });
     await expect(dialog).toBeVisible();

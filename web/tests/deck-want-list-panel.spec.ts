@@ -201,10 +201,12 @@ test.describe("on a desktop", () => {
     await expect(readiness(page)).toContainText("Owned elsewhere0");
     await expect(readiness(page)).toContainText("Lent out0");
     await expect(readiness(page)).toContainText("Not owned1");
-    // The Want List keeps its own page and row 1's actions keep their names.
+    // The Want List keeps its own page, in the header's ⋯ menu, and Buy missing keeps its name.
+    await page.getByRole("button", { name: "More Deck actions" }).click();
     await expect(
-      page.getByRole("button", { name: "Want List", exact: true })
+      page.getByRole("menuitem", { name: "Open in Want List" })
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(
       page.getByRole("button", { name: "Buy missing", exact: true })
     ).toBeVisible();

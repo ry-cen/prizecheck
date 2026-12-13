@@ -91,9 +91,16 @@ async function publishByApi(page: Page, deckId: string, title: string) {
 
 const header = (page: Page) => ({
   exportButton: page.getByRole("button", { name: "Export", exact: true }),
-  publish: page.getByRole("button", { name: /^(Publish|Published · v\d+)$/ }),
-  remove: page.getByRole("button", { name: "Delete Deck", exact: true }),
+  more: page.getByRole("button", { name: "More Deck actions" }),
 });
+/** Opens the header's ⋯ menu and gives its item named `name` (Publish…, Published · vN, Delete Deck…). */
+async function menuItem(page: Page, name: string | RegExp) {
+  await header(page).more.click();
+  return page
+    .getByRole("menu", { name: "More Deck actions" })
+    .getByRole("menuitem", { name });
+}
+const PUBLISH = /^(Publish…|Published · v\d+)$/;
 /** Chooses the Deck's Target Format ("Gym Leader Challenge") from the deck builder's Target Format menu. */
 async function chooseTarget(page: Page, format: string) {
   await page
@@ -179,11 +186,11 @@ test.describe("on a desktop", () => {
     await stubCost(page);
     const built = await buildLegalDeck(page);
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
-    const { publish } = header(page);
 
-    // Gym Leader Challenge allows one copy of a card: not legal, so Publish says why and stays disabled.
+    // Gym Leader Challenge allows one copy of a card: not legal, so Publish… says why in the ⋯ menu and does nothing.
     await chooseTarget(page, "Gym Leader Challenge");
-    await expect(publish).toBeDisabled();
+    let publish = await menuItem(page, PUBLISH);
+    await expect(publish).toHaveAttribute("aria-disabled", "true");
     // The Publish dialog's own copy of the reason stays in its closed dialog, hidden.
     const reason = page
       .getByText(
@@ -194,8 +201,16 @@ test.describe("on a desktop", () => {
     await expect(publish).toHaveAccessibleDescription(
       (await reason.textContent())!
     );
+    await expectPageChecks(page, "deck builder's ⋯ menu, Publish disabled");
+    // Playwright won't click an aria-disabled control on its own; a collector still can, and nothing opens.
+    await publish.click({ force: true });
+    await expect(page.getByRole("dialog", { name: "Publish" })).toHaveCount(0);
+    await expect(publish).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(header(page).more).toBeFocused();
     await chooseTarget(page, "Standard");
-    await expect(publish).toBeEnabled();
+    publish = await menuItem(page, PUBLISH);
+    await expect(publish).not.toHaveAttribute("aria-disabled");
     await expect(reason).toHaveCount(0);
 
     await publish.click();
@@ -229,14 +244,12 @@ test.describe("on a desktop", () => {
     await expectPageChecks(page, "Published Deck dialog");
     await page.keyboard.press("Escape");
     await expect(managing).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Published · v2" })
-    ).toBeFocused();
+    await expect(header(page).more).toBeFocused();
 
     // A published Deck that stops being legal can still be managed: only Republish waits for a legal result.
     await chooseTarget(page, "Gym Leader Challenge");
-    const again = page.getByRole("button", { name: "Published · v2" });
-    await expect(again).toBeEnabled();
+    const again = await menuItem(page, "Published · v2");
+    await expect(again).not.toHaveAttribute("aria-disabled");
     await again.click();
     await expect(
       managing.getByRole("button", { name: "Republish snapshot" })
@@ -364,7 +377,7 @@ test.describe("on a desktop", () => {
     const token = await publishByApi(page, built.deckId, "Kept live");
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
 
-    await header(page).remove.click();
+    await (await menuItem(page, "Delete Deck…")).click();
     const dialog = page.getByRole("dialog", { name: "Delete Deck" });
     await expect(dialog).toContainText(
       `Deleting ${built.deckName} moves its 3 cards to Unsorted and discards its Deck List.`
@@ -473,7 +486,7 @@ test.describe("on a phone", () => {
     const built = await stockedDeck(page);
     // An unpublished, legal Deck: Publish opens its dialog.
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
-    await header(page).publish.tap();
+    await (await menuItem(page, PUBLISH)).tap();
     await expect(page.getByRole("dialog", { name: "Publish" })).toBeVisible();
     await expectPageChecks(page, "phone Publish dialog");
     await page.getByRole("button", { name: "Close Publish" }).tap();
@@ -489,16 +502,19 @@ test.describe("on a phone", () => {
     await deckIndex(page)
       .getByRole("link", { name: built.deckName, exact: true })
       .tap();
-    await expect(header(page).publish).toHaveText("Published · v1");
+    await expect(await menuItem(page, PUBLISH)).toHaveText("Published · v1");
+    await expectPageChecks(page, "phone deck builder's ⋯ menu");
+    await page.keyboard.press("Escape");
     await expectPageChecks(page, "phone deck builder header");
     // Narrower than the reference phone: wrapping must not depend on the host's font metrics.
     await page.setViewportSize({ width: 320, height: 812 });
     await expectPageChecks(page, "320 px published deck builder header");
+    // Import and Export are in the ⋯ menu on a phone: the header keeps Gather, Buy missing and ⋯.
+    await expect(header(page).exportButton).toBeHidden();
     const actions = [
-      page.getByRole("button", { name: "Replace list…", exact: true }),
-      header(page).exportButton,
-      header(page).publish,
-      header(page).remove,
+      page.getByRole("button", { name: /^Gather / }),
+      page.getByRole("button", { name: "Buy missing", exact: true }),
+      header(page).more,
     ];
     for (const fontSize of [18, 26]) {
       for (const action of actions) {
@@ -535,14 +551,14 @@ test.describe("on a phone", () => {
       });
     await page.setViewportSize({ width: 375, height: 812 });
 
-    await header(page).exportButton.tap();
+    await (await menuItem(page, "Export")).tap();
     await expect(exportDialog(page)).toBeVisible();
     await expectPageChecks(page, "phone export dialog");
     await exportDialog(page)
       .getByRole("button", { name: "Close export" })
       .tap();
 
-    await header(page).publish.tap();
+    await (await menuItem(page, PUBLISH)).tap();
     const managing = page.getByRole("dialog", { name: "Published Deck" });
     await expect(managing).toContainText("Phone deck · Unlisted · version 1");
     await expectPageChecks(page, "phone Published Deck dialog");
@@ -564,7 +580,7 @@ test.describe("on a phone", () => {
       .getByRole("button", { name: "Close export" })
       .tap();
 
-    await header(page).remove.tap();
+    await (await menuItem(page, "Delete Deck…")).tap();
     await expect(
       page.getByRole("dialog", { name: "Delete Deck" })
     ).toBeVisible();

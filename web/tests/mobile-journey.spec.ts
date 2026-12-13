@@ -97,7 +97,8 @@ test("mobile collector can search, Add, Move, Undo, check and publish a physical
       .getByRole("link", { name: "Open in the deck builder" })
       .tap();
     await expect(page).toHaveURL(`${origin}/decks/${deckId}`);
-    await page.getByRole("button", { name: "Publish", exact: true }).tap();
+    await page.getByRole("button", { name: "More Deck actions" }).tap();
+    await page.getByRole("menuitem", { name: "Publish…" }).tap();
     const publishing = page.getByRole("dialog", {
       name: /^(Publish|Published Deck)$/,
     });

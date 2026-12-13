@@ -214,12 +214,8 @@ test.describe("on a desktop", () => {
     await indexRow(page, names.miraidon)
       .getByRole("link", { name: names.miraidon, exact: true })
       .click();
-    const wantList = page.getByRole("button", {
-      name: "Want List",
-      exact: true,
-    });
-    await expect(wantList).toBeEnabled();
-    await wantList.click();
+    await page.getByRole("button", { name: "More Deck actions" }).click();
+    await page.getByRole("menuitem", { name: "Open in Want List" }).click();
     await expect(page).toHaveURL(
       `${ORIGIN}/decks/want-list?deck=${ids.miraidon}`
     );
@@ -323,7 +319,8 @@ test.describe("on a desktop", () => {
     await indexRow(page, names.gardevoir)
       .getByRole("link", { name: names.gardevoir, exact: true })
       .click();
-    await page.getByRole("button", { name: "Want List", exact: true }).click();
+    await page.getByRole("button", { name: "More Deck actions" }).click();
+    await page.getByRole("menuitem", { name: "Open in Want List" }).click();
     await expect(page).toHaveURL(
       `${ORIGIN}/decks/want-list?deck=${ids.gardevoir}`
     );

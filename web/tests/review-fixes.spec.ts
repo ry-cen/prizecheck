@@ -245,7 +245,9 @@ test("Revoke sends revocation after an uncertain republish rather than replaying
     .getByRole("navigation", { name: "Deck index" })
     .getByRole("link", { name: "Shared Deck" })
     .click();
-  await page.getByRole("button", { name: "Published · v1" }).click();
+  // Publish is in the deck builder's ⋯ menu (#875).
+  await page.getByRole("button", { name: "More Deck actions" }).click();
+  await page.getByRole("menuitem", { name: "Published · v1" }).click();
   const panel = page.getByRole("dialog", { name: "Published Deck" });
   await panel
     .getByRole("button", { name: "Republish snapshot", exact: true })

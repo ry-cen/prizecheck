@@ -90,7 +90,8 @@ promote({'card-1': 'Pikachu'})`,
     // Publish waits for a legal result; the exempt Deck is shown to the page as legal (support/publish-gate.ts).
     await showAsLegal(page, deckId);
     await page.reload();
-    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await page.getByRole("button", { name: "More Deck actions" }).click();
+    await page.getByRole("menuitem", { name: "Publish…" }).click();
     const publishing = publishDialog(page);
     await publishing.getByLabel("Public title").fill("Friends & rivals");
     await publishing

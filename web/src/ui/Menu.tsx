@@ -19,7 +19,18 @@ export type MenuItem = {
   /** Set on every item of a single-choice menu (the Target Format): the item is a menuitemradio, checked when true,
    * and a check mark shows the chosen one. */
   checked?: boolean;
+  /** Shown but not chosen: the item stays in the list (focusable, aria-disabled) and does nothing. */
+  disabled?: boolean;
+  /** A line under the label, such as why the item is disabled: the item's accessible description, while its name stays the label. */
+  description?: string;
+  /** "danger" for an item that deletes something. */
+  tone?: "danger";
 };
+
+/** A ⋯ trigger drawn as a secondary icon button (the deck builder's More Deck actions); its open state takes the
+ * selected look. */
+export const MORE_BUTTON =
+  "box-border m-0 inline-flex size-control shrink-0 cursor-pointer items-center justify-center rounded-control border border-border-strong bg-surface-raised p-0 text-text hover:border-control-outline aria-expanded:border-accent-border aria-expanded:bg-surface-selected aria-expanded:text-accent-strong phone:size-control-phone";
 
 type Props = {
   /** The trigger button's accessible name, for example "Account". */
@@ -43,7 +54,7 @@ type Props = {
  * it, aligned to its right edge. Enter, Space, ArrowDown and ArrowUp on the trigger open it; ArrowUp
  * starts at the last item. Inside, ArrowDown, ArrowUp, Home and End move between items, Escape closes
  * and returns focus to the trigger, Tab closes, and a press outside closes. Choosing an item closes the
- * menu, returns focus to the trigger and then runs the item. In a single-choice menu (items with `checked`) the
+ * menu, returns focus to the trigger and then runs the item; a disabled item can be reached but does nothing. In a single-choice menu (items with `checked`) the
  * items are menuitemradio, and opening it by click, Enter, Space or ArrowDown starts on the checked item.
  * The in-DOM fixed panel flips and shifts within the visual viewport and follows scrolling triggers.
  * Escape prevents default so document handlers leave it alone. Translation containing blocks are corrected;
@@ -289,7 +300,7 @@ export function Menu({
               className="m-0 list-none p-0"
               onKeyDown={onMenuKeyDown}
             >
-              {items.map((item) => (
+              {items.map((item, index) => (
                 <li key={item.label} role="none">
                   <button
                     type="button"
@@ -297,9 +308,15 @@ export function Menu({
                       item.checked === undefined ? "menuitem" : "menuitemradio"
                     }
                     aria-checked={item.checked}
+                    aria-label={item.description ? item.label : undefined}
+                    aria-disabled={item.disabled || undefined}
+                    aria-describedby={
+                      item.description ? `${menuId}-note-${index}` : undefined
+                    }
                     tabIndex={-1}
-                    className="box-border flex h-control w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 text-left font-sans text-control text-text hover:bg-surface-selected focus-visible:bg-surface-selected phone:h-control-phone"
+                    className={`box-border flex w-full items-center gap-2 border-0 bg-transparent px-3 text-left font-sans text-control focus-visible:bg-surface-selected ${item.description ? "min-h-control py-1.5 phone:min-h-control-phone" : "h-control phone:h-control-phone"} ${item.disabled ? "cursor-default text-text-muted" : `cursor-pointer hover:bg-surface-selected ${item.tone === "danger" ? "text-danger" : "text-text"}`}`}
                     onClick={() => {
+                      if (item.disabled) return;
                       setOpen(false);
                       button.current?.focus();
                       item.onSelect();
@@ -311,7 +328,19 @@ export function Menu({
                       </span>
                     )}
                     {item.icon && <Icon icon={item.icon} />}
-                    {item.label}
+                    {item.description ? (
+                      <span className="flex min-w-0 flex-col gap-0.5">
+                        {item.label}
+                        <span
+                          id={`${menuId}-note-${index}`}
+                          className="max-w-64 text-meta text-text-muted"
+                        >
+                          {item.description}
+                        </span>
+                      </span>
+                    ) : (
+                      item.label
+                    )}
                   </button>
                 </li>
               ))}

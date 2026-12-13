@@ -72,9 +72,8 @@ for (const viewport of VIEWPORTS) {
       expect(await page.evaluate(() => history.length)).toBe(entries);
 
       // Deck, Want List, Back: the Deck comes back in List.
-      await page
-        .getByRole("button", { name: "Want List", exact: true })
-        .click();
+      await page.getByRole("button", { name: "More Deck actions" }).click();
+      await page.getByRole("menuitem", { name: "Open in Want List" }).click();
       await expect(page).toHaveURL(/\/decks\/want-list\?deck=/);
       await expect(
         page.getByRole("heading", { name: /^Want List · Garden practice$/ })
@@ -95,9 +94,8 @@ for (const viewport of VIEWPORTS) {
       // A layout picked on its own is kept too, including the default's own name.
       await layoutChoice(page, standard).click();
       await expectLayout(page, standard);
-      await page
-        .getByRole("button", { name: "Want List", exact: true })
-        .click();
+      await page.getByRole("button", { name: "More Deck actions" }).click();
+      await page.getByRole("menuitem", { name: "Open in Want List" }).click();
       await expect(page).toHaveURL(/\/decks\/want-list\?deck=/);
       await page.goBack();
       await expectLayout(page, standard);

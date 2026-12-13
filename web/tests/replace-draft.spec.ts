@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { expectPageChecks } from "./support/page-check";
+import { headerAction } from "./support/deck-builder";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 import { test, artUpstream } from "./support/art-upstream";
@@ -62,7 +63,7 @@ async function deckBuilder(page: Page): Promise<string> {
 }
 
 const replaceList = async (page: Page, id: string) => {
-  await page.getByRole("button", { name: "Replace list…" }).click();
+  await headerAction(page, "Import");
   await expect(page).toHaveURL(new RegExp(`/decks/${id}/replace$`));
   await expect(
     page.getByRole("heading", { name: `Replace ${DECK}'s list`, level: 1 })

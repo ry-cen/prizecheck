@@ -1,7 +1,29 @@
 import { expect, type Page } from "@playwright/test";
 
+/** The width at and under which the app lays out for a phone (MOBILE_QUERY and Tailwind's `phone:`). */
+const PHONE_WIDTH = 760;
+
 /**
- * The deck builder's exports (#181): Export in the page header opens one "Export" dialog on Pokémon TCG Live; its
+ * Chooses Import or Export in the deck builder's header (#875): a button beside the ⋯ menu on a wider screen, an item in
+ * the ⋯ menu on a phone. Returns the control that opened it, where focus goes back when its dialog closes.
+ */
+export async function headerAction(page: Page, name: "Import" | "Export") {
+  if ((page.viewportSize()?.width ?? Infinity) > PHONE_WIDTH) {
+    const button = page.getByRole("button", { name, exact: true });
+    await button.click();
+    return button;
+  }
+  const more = page.getByRole("button", { name: "More Deck actions" });
+  await more.click();
+  await page
+    .getByRole("menu", { name: "More Deck actions" })
+    .getByRole("menuitem", { name, exact: true })
+    .click();
+  return more;
+}
+
+/**
+ * The deck builder's exports (#181): Export in the page header (a phone's ⋯ menu) opens one "Export" dialog on Pokémon TCG Live; its
  * "Export to" choice switches to TCGplayer Mass Entry, whose "Send to TCGplayer" choice picks the cards you don't own
  * or the whole Deck List. Buy missing (header row 1) opens it on Mass Entry with the cards you don't own.
  *
@@ -15,7 +37,7 @@ export async function openExport(
   scope: "deck_list" | "not_owned" = "deck_list"
 ) {
   await expect(page).toHaveURL(/\/decks\/[^/?#]+$/);
-  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await headerAction(page, "Export");
   const dialog = page.getByRole("dialog", { name: "Export" });
   await expect(dialog).toBeVisible();
   if (kind === "live")

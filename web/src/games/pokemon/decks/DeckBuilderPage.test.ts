@@ -71,7 +71,18 @@ vi.mock("./useDeckCover", () => ({
 vi.mock("./DeckRename", () => ({
   useDeckRename: (options: Parameters<typeof useDeckRename>[0]) => {
     state.rename = options;
-    return {};
+    return {
+      field: {
+        value: options.deck?.name ?? "",
+        error: "",
+        invalid: false,
+        busy: false,
+        focusKey: 0,
+        onCommit: () => {},
+        onRevert: () => {},
+      },
+      save: { kind: "saved" },
+    };
   },
 }));
 vi.mock("./useDeckActions", () => ({
@@ -852,4 +863,60 @@ test("a copy sheet whose card is no longer in the Deck closes as its close butto
   );
   expect(close).toHaveBeenCalledWith("/decks/deck?layout=list");
   expect(navigate).not.toHaveBeenCalled();
+});
+
+test("the save label says Saving… while Deck List edits are on their way, Saved once they land, and Not saved while one waits for the banner's Try again", async () => {
+  await mount();
+  const label = () => host.querySelector("[data-save-status]")!;
+  expect(label().textContent).toBe("Saved");
+  state.busy = true;
+  await renderPage();
+  expect(label().textContent).toBe("Saving…");
+  state.editNotice = {
+    id: 1,
+    text: "Your last Deck List change may not have been saved. Try again to check safely.",
+    retry: () => {},
+  };
+  await renderPage();
+  // The banner explains it and has the one Try again.
+  expect(label().textContent).toBe("Not saved");
+  state.busy = false;
+  state.editNotice = null;
+  await renderPage();
+  expect(label().textContent).toBe("Saved");
+});
+
+test("a Target Format change with no answer shows Not saved with Try again, which sends it again with the same key", async () => {
+  await mount();
+  vi.mocked(setTargetFormat).mockRejectedValueOnce(new TypeError("offline"));
+  await act(async () => state.target!("expanded"));
+  const label = () => host.querySelector("[data-save-status]")!;
+  expect(label().textContent).toBe("Not savedTry again");
+  vi.mocked(setTargetFormat).mockResolvedValueOnce({
+    deck_list: fresh(2).deck_list,
+    target_format: "expanded",
+  } as DeckListCommandResult);
+  const again = [...label().querySelectorAll("button")].find(
+    (button) => button.textContent === "Try again"
+  )!;
+  await act(async () => again.click());
+  const [first, second] = vi.mocked(setTargetFormat).mock.calls;
+  expect(second).toEqual(first);
+  expect(label().textContent).toBe("Saved");
+});
+
+test("a Target Format change with no answer that a later read shows landed goes back to Saved", async () => {
+  await mount();
+  vi.mocked(setTargetFormat).mockRejectedValueOnce(new TypeError("offline"));
+  await act(async () => state.target!("expanded"));
+  const label = () => host.querySelector("[data-save-status]")!;
+  expect(label().textContent).toBe("Not savedTry again");
+  const landed = fresh(2);
+  landed.target_format = "expanded";
+  vi.mocked(getDeck).mockResolvedValueOnce(landed);
+  await act(async () => {
+    await state.coverReread!();
+  });
+  expect(label().textContent).toBe("Saved");
+  expect(setTargetFormat).toHaveBeenCalledTimes(1);
 });

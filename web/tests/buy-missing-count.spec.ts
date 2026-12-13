@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { test, expect } from "./support/collectors";
 import { createDeck, ORIGIN, setLine } from "./support/loans";
+import { headerAction } from "./support/deck-builder";
 
 for (const viewport of [
   { width: 1280, height: 800 },
@@ -165,9 +166,7 @@ print("EDITION" + edition)
           if (conflicts)
             await expect(page.getByText(/up to date/)).toHaveCount(0);
           // Export remains usable, but cannot offer a stale not-owned count or prepare that export.
-          await page
-            .getByRole("button", { name: "Export", exact: true })
-            .click();
+          await headerAction(page, "Export");
           await dialog
             .getByRole("radio", { name: "TCGplayer Mass Entry", exact: true })
             .click();
