@@ -491,7 +491,8 @@ test.describe("on a desktop", () => {
     await expect(page).toHaveURL(`${ORIGIN}/decks`);
   });
 
-  test("Pokémon share one group sorted by copies then name", async ({
+  // #880: the Deck List keeps each line where it was added; it no longer sorts by copies, then name.
+  test("Pokémon share one group in the order their lines were added", async ({
     page,
   }) => {
     promoteCatalog();
@@ -530,16 +531,15 @@ test.describe("on a desktop", () => {
     // the group title only, as the heading check above covers the count.
     const line = page.getByRole("region", { name: /^Pokémon\b/ });
     // The line's hover − / + pairs are buttons too, so find the card tiles by the data-edition-id only they carry
-    // (not by their names, which the order below checks) and check the whole order: Charmander's two copies first,
-    // then the single copies by name.
+    // (not by their names, which the order below checks) and check the whole order: the lines as they were added.
     const tiles = line.locator("button[data-edition-id]");
     await expect(tiles).toHaveCount(5);
     const order = [
       /^Charmander, Alpha Set · 4 · Normal, copy 1 of 2: /,
       /^Charmander, Alpha Set · 4 · Normal, copy 2 of 2: /,
       /^Charizard ex, Alpha Set · 6 · Normal, copy 1 of 1: /,
-      /^Hisuian Arcanine, Alpha Set · 71 · Normal, copy 1 of 1: /,
       /^Hisuian Growlithe, Alpha Set · 70 · Normal, copy 1 of 1: /,
+      /^Hisuian Arcanine, Alpha Set · 71 · Normal, copy 1 of 1: /,
     ];
     for (const [index, name] of order.entries()) {
       await expect(tiles.nth(index)).toHaveAccessibleName(name);

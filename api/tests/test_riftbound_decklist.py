@@ -195,8 +195,9 @@ def test_the_text_export_is_exact_and_reads_back_as_the_same_cards(game):
     deck_id = deck['location']['id']
 
     text = ok(export(game, user, deck_id))
-    assert text == {'text': '5 Fiery Blade OGN 027/298\n1 Jinx, Loose Cannon OGN 251/298\n'
-                            '1 Jinx, Loose Cannon (Alternate Art) OGN 299/298\n4 Synthetic Knight',
+    # In the Deck List's order, the order the import named them (#880): Fiery Blade where its first Edition is.
+    assert text == {'text': '4 Synthetic Knight\n5 Fiery Blade OGN 027/298\n'
+                            '1 Jinx, Loose Cannon (Alternate Art) OGN 299/298\n1 Jinx, Loose Cannon OGN 251/298',
                     'total_copies': '11', 'deck_list_revision': 2}
     back = ok(review(game, user, text['text']))
     assert {line['card']['printing_id']: line['quantity'] for line in back['lines']} == {
@@ -206,7 +207,7 @@ def test_the_text_export_is_exact_and_reads_back_as_the_same_cards(game):
     # Counts beyond a double stay exact, summed over a card's Editions.
     ok(change(game, user, deck_id, 2, [(normal, BEYOND_DOUBLE), (foil, LARGEST)]))
     exact = ok(export(game, user, deck_id))
-    assert exact['text'].split('\n')[0] == f'{BEYOND_DOUBLE + LARGEST} Fiery Blade OGN 027/298'
+    assert exact['text'].split('\n')[1] == f'{BEYOND_DOUBLE + LARGEST} Fiery Blade OGN 027/298'
     assert exact['total_copies'] == str(BEYOND_DOUBLE + LARGEST + 6)
 
     assert ok(export(game, user, ok(create(game, user, 'Empty'), 201)['location']['id']))['text'] == ''

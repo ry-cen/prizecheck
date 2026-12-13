@@ -126,7 +126,7 @@ def read_ownership(conn, user_id: str, deck_id: UUID) -> DeckOwnership:
     borrowed = borrowed_at(conn, user_id, deck_id)
     lines = [{**row, 'held': holdings.get(row['edition_id'], 0), 'borrowed': borrowed.get(row['edition_id'], 0)}
              for row in conn.execute(
-        'SELECT edition_id,quantity FROM deck_list_line WHERE owner_id=%s AND deck_id=%s ORDER BY edition_id',
+        'SELECT edition_id,quantity FROM deck_list_line WHERE owner_id=%s AND deck_id=%s ORDER BY position',
         (user_id, deck_id))]
     listed = {row['edition_id']: row['quantity'] for row in lines}
     surplus = beyond_list(holdings, listed)

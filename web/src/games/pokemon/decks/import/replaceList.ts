@@ -3,9 +3,11 @@ import {
   DeckError,
   type DeckListChange,
   type DeckListCommandResult,
+  type DeckListMove,
   type ImportReplace,
 } from "../../decks_generated";
 import type { useToast } from "../../../../ui/Toast";
+import { movesAfterChanges, restoringMoves } from "../../../../deckListOrder";
 import { announceDeckListChanged } from "../deckListChanged";
 import { WANT_LIST_SEGMENT } from "../wantListModel";
 import { plural } from "./importModel";
@@ -14,8 +16,8 @@ import { plural } from "./importModel";
  * Replace list… (#215): the deck builder's way into the import, which pastes a new list over the Deck's Deck List.
  * The review (POST /api/decks/import/review with the Deck's id) answers `replace`: the Deck List revision, the current
  * lines, the changes batch and the Surplus preview. Saving sends that batch through the Deck List changes route at
- * that revision; Undo is the inverse batch. Nothing moves: the copies the new list doesn't cover stay in the Deck as
- * Surplus.
+ * that revision, with the moves that put the Deck List in the pasted list's order (#880); Undo is the inverse batch.
+ * No copies move: the copies the new list doesn't cover stay in the Deck as Surplus.
  */
 
 /** The Deck whose Deck List the paste replaces. */
@@ -60,6 +62,31 @@ export function undoChanges(replace: ImportReplace): DeckListChange[] {
   }));
 }
 
+const listed = (changes: readonly DeckListChange[]) =>
+  changes.map((change): [string, boolean] => [
+    change.edition_id,
+    change.quantity !== "0",
+  ]);
+const currentOrder = (replace: ImportReplace) =>
+  replace.current.map((line) => line.edition_id);
+
+/** The moves saving sends after the changes, so the Deck List reads in the pasted list's order. */
+export const replaceMoves = (replace: ImportReplace): DeckListMove[] =>
+  movesAfterChanges(
+    currentOrder(replace),
+    listed(replace.changes),
+    replace.changes
+      .filter((change) => change.quantity !== "0")
+      .map((change) => change.edition_id)
+  );
+
+/** Undo's moves: once `undoChanges` is applied to the order the save answered, every line back in its order before. */
+export const undoMoves = (
+  replace: ImportReplace,
+  after: readonly string[]
+): DeckListMove[] =>
+  restoringMoves(after, listed(undoChanges(replace)), currentOrder(replace));
+
 /** Copies the preview says become Surplus. */
 export const surplusCopies = (replace: ImportReplace) =>
   replace.surplus.reduce((sum, row) => sum + BigInt(row.quantity), 0n);
@@ -84,6 +111,10 @@ export function offerReplaceUndo(
 ) {
   const key = crypto.randomUUID();
   const changes = undoChanges(replace);
+  const moves = undoMoves(
+    replace,
+    result.deck_list.lines.map((line) => line.edition_id)
+  );
   const message = replacedText(replace);
   const offer = (text: string) => ({
     message: text,
@@ -105,6 +136,7 @@ export function offerReplaceUndo(
         revision: result.deck_list.revision,
         idempotency_key: key,
         changes,
+        ...(moves.length ? { moves } : {}),
       });
     } catch (cause) {
       if (cause instanceof DeckError && cause.status < 500)

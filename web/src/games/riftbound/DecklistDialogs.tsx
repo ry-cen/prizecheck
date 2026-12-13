@@ -23,6 +23,7 @@ import {
   needsYou,
   noteText,
   plural,
+  replaceMoves,
   reviewErrorText,
   sectionsOf,
   STALE_REPLACE_TEXT,
@@ -226,10 +227,12 @@ export function DecklistImportDialog({
     setSaveError("");
     try {
       if (target && review.replace && replace) {
+        const moves = replaceMoves(review.replace);
         const input: DeckChange = {
           deckId: review.replace.deckId,
           listRevision: review.replace.listRevision,
           changes: review.replace.changes,
+          ...(moves.length ? { moves } : {}),
         };
         const result = await replace(input, {
           signal,

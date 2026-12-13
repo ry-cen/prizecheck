@@ -1,4 +1,5 @@
 import { deckListHeaders } from "./deckListFixtures";
+import { applyMoves, movable, orderAfterChanges } from "../../../deckListOrder";
 import { CollectionError, type WriteOptions } from "../collection";
 import {
   DeckError,
@@ -326,7 +327,7 @@ export function deckFixture(
       });
     },
     async changeDeckList(input, options) {
-      if (!input.changes.length) fail("NO_CHANGES");
+      if (!input.changes.length && !input.moves?.length) fail("NO_CHANGES");
       const seen = new Set<string>();
       for (const change of input.changes) {
         if (seen.has(change.editionId)) fail("DUPLICATE_EDITION");
@@ -352,7 +353,19 @@ export function deckFixture(
             !editions.some((e) => e.id === c.editionId)
           )
             fail("EDITION_UNAVAILABLE");
-        for (const c of changes) {
+        // New lines go to the end in the order sent (the replay key above sorts them, as the API's does), then each
+        // move in turn; a refused move refuses the whole batch before anything changes.
+        let order = orderAfterChanges(
+          header.lines.map((l) => l.edition.id),
+          input.changes.map((c) => [c.editionId, c.quantity > 0])
+        );
+        for (const move of input.moves ?? []) {
+          if (move.edition_id === move.anchor_edition_id)
+            fail("MOVE_ONTO_ITSELF");
+          if (!movable(order, move)) fail("LINE_NOT_ON_DECK_LIST");
+          order = applyMoves(order, [move]);
+        }
+        for (const c of input.changes) {
           const line = header.lines.find((l) => l.edition.id === c.editionId);
           if (!c.quantity)
             header.lines = header.lines.filter((l) => l !== line);
@@ -363,6 +376,9 @@ export function deckFixture(
               quantity: c.quantity,
             });
         }
+        header.lines = order.map((id) =>
+          header.lines.find((l) => l.edition.id === id)!
+        );
         header.revision++;
         return detail(input.deckId)!;
       });

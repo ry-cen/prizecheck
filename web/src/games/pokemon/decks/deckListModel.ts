@@ -226,24 +226,14 @@ export function loanNotes(loans: DeckLoanLine | undefined): {
   };
 }
 
-const byName = (a: DeckLine, b: DeckLine) =>
-  a.line.name.localeCompare(b.line.name, "en") ||
-  a.line.set_name.localeCompare(b.line.set_name, "en") ||
-  a.line.collector_number.localeCompare(b.line.collector_number, "en", {
-    numeric: true,
-  }) ||
-  a.line.edition_id.localeCompare(b.line.edition_id);
-/** More copies first, then by name, set, number and Edition. */
-const byCopies = (a: DeckLine, b: DeckLine) =>
-  a.quantity === b.quantity ? byName(a, b) : a.quantity > b.quantity ? -1 : 1;
 const sum = (lines: readonly DeckLine[]) =>
   lines.reduce((total, line) => total + line.quantity, 0n);
 
-/** The grouping's groups in its order, with most copies first, then by name, in each. Empty groups are omitted. */
+/** The grouping's groups in its order, each with its lines in the order given: the Deck List's own order (#880), which
+ * the server stores and the collector sets. Empty groups are omitted. */
 export function groupLines(
   lines: readonly DeckLine[],
-  grouping: DeckGrouping,
-  order?: ReadonlyMap<string, number>
+  grouping: DeckGrouping
 ): LineGroup[] {
   const groups: LineGroup[] = [];
   const members = new Map<string, DeckLine[]>();
@@ -254,28 +244,14 @@ export function groupLines(
   for (const { kind, title } of grouping.groups) {
     const group = members.get(kind);
     if (!group?.length) continue;
-    groups.push({
-      key: kind,
-      kind,
-      title,
-      lines: [...group].sort((a, b) => {
-        const ar = order?.get(a.line.edition_id);
-        const br = order?.get(b.line.edition_id);
-        if (ar !== undefined && br !== undefined) return ar - br;
-        if (ar !== undefined) return -1;
-        if (br !== undefined) return 1;
-        return byCopies(a, b);
-      }),
-      copies: sum(group),
-    });
+    groups.push({ key: kind, kind, title, lines: group, copies: sum(group) });
   }
   return groups;
 }
 
 export function deckListModel(
   detail: DeckDetail,
-  grouping: DeckGrouping,
-  order?: ReadonlyMap<string, number>
+  grouping: DeckGrouping
 ): DeckListModel {
   const ownership = new Map(
     detail.ownership.map((entry) => [entry.edition_id, entry])
@@ -288,25 +264,11 @@ export function deckListModel(
   );
   return {
     lines,
-    groups: groupLines(lines, grouping, order),
+    groups: groupLines(lines, grouping),
     // The basic checks' total is the sum of the lines; summing them keeps N/60 current after an edit (#177), whose
     // answer carries the lines but no checks.
     total: lines.reduce((sum, line) => sum + line.quantity, 0n).toString(),
   };
-}
-
-/** Remember displayed lines, retaining ranks even when a line is removed and later restored. */
-export function extendOrder(
-  order: ReadonlyMap<string, number> | null,
-  model: DeckListModel
-): Map<string, number> {
-  const next = new Map(order);
-  for (const group of model.groups) {
-    for (const { line } of group.lines) {
-      if (!next.has(line.edition_id)) next.set(line.edition_id, next.size);
-    }
-  }
-  return next;
 }
 
 /** "Paldea Evolved · 185 · Reverse Holo": the Names line's second line. */

@@ -2,7 +2,8 @@
 from functools import partial
 
 from app.core.decks import mass_entry
-from app.core.decks.mass_entry import MAX_LINK_QUANTITY, MAX_URL_BYTES, MassEntryInputRow, iter_mass_entry_text, mass_entry_text
+from app.core.decks.mass_entry import (MAX_LINK_QUANTITY, MAX_URL_BYTES, MassEntryInputRow, iter_mass_entry_text,
+                                       mass_entry_text, name_order)
 
 format_mass_entry = partial(mass_entry.format_mass_entry, productline="Pokemon")
 
@@ -57,10 +58,18 @@ def test_verified_specificity_is_used_and_not_labelled_less_specific_when_presen
     assert by_text["1 Ralts"].less_specific is True
 
 
-def test_same_name_on_different_printings_stays_as_separate_lines_in_stable_order():
-    export = format_mass_entry([row("b", None, 1, printing="p2"), row("a", None, 3, printing="p1")])
-    assert [line.text for line in export.lines] == ["3 Furret", "1 Furret"]
-    assert [line.keys for line in export.lines] == [("a",), ("b",)]
+def test_same_name_on_different_printings_stays_as_separate_lines_in_the_order_given():
+    # A Deck's rows come in its Deck List's order (#880); the formatter keeps it, a Printing where its first row is.
+    export = format_mass_entry([row("b", None, 1, printing="p2"), row("a", None, 3, printing="p1"),
+                                row("c", None, 4, printing="p2")])
+    assert [line.text for line in export.lines] == ["5 Furret", "3 Furret"]
+    assert [line.keys for line in export.lines] == [("b", "c"), ("a",)]
+
+
+def test_name_order_lists_rows_by_card_name_then_printing():
+    rows = [row("z", None, 1, name="zapdos", printing="p3"), row("b", None, 1, name="Furret", printing="p2"),
+            row("a", None, 1, name="Furret", printing="p1")]
+    assert [item.key for item in sorted(rows, key=name_order)] == ["a", "b", "z"]
 
 
 def test_names_cannot_inject_extra_lines():

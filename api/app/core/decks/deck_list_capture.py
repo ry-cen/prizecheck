@@ -33,7 +33,7 @@ class CapturedLine:
 @dataclass(frozen=True)
 class DeckListCapture:
     holdings: dict[UUID, int]        # The Deck's physical copies by Edition (Holdings and Borrowed Copies), in order.
-    lines: tuple[CapturedLine, ...]  # Every Deck List line, in Edition order.
+    lines: tuple[CapturedLine, ...]  # Every Deck List line, in the Deck List's order.
     owner_revision: int
     deck_list_revision: int
     catalog_revision: int

@@ -4,10 +4,9 @@ import pytest
 
 import schema_snapshot
 import core_baseline_ownership as owners
-from test_core_baseline import admin, databases, baseline, snapshot  # noqa: F401
+from test_core_baseline import ENTRY, admin, databases, baseline, snapshot  # noqa: F401
 from test_riftbound_migrate import fresh, migrate, ledger, ROOT  # noqa: F401
 import migration_tracks
-from migration_tracks import Track
 
 TABLES = set('catalog_state catalog_run catalog_identity catalog_printing catalog_edition catalog_generation catalog_generation_printing catalog_generation_edition catalog_review catalog_printing_display catalog_attribute_state catalog_public_outbox catalog_set_code'.split())
 VIEWS = set('catalog_printing_set_code catalog_printing_art catalog_edition_art'.split())
@@ -30,7 +29,8 @@ KINDS = 'identity_text_conflict card_scope_pending finish_policy_pending marker_
 def history(databases):
     url = databases()
     with psycopg.connect(url) as conn:
-        migration_tracks.apply(conn, ROOT / 'migrations', (Track(),), lambda _: None)
+        # Pokémon's whole entry: a root file may need a core one (170 needs core/004).
+        migration_tracks.apply(conn, ROOT / 'migrations', ENTRY.TRACKS, lambda _: None)
     return url
 
 
@@ -52,7 +52,7 @@ def shared(snap):
 def test_entry_applies_core_then_the_riftbound_catalog_track(fresh):
     url, lines = fresh
     names = ['core/000_baseline.sql', 'core/001_zip_centroids.sql', 'core/002_collector_preferences.sql',
-             'core/003_sort_undo.sql'] + [f'riftbound/{name}' for name in
+             'core/003_sort_undo.sql', 'core/004_deck_list_line_position.sql'] + [f'riftbound/{name}' for name in
         ('001_catalog.sql', '002_core_references.sql', '003_set_codes.sql', '004_writer_state.sql', '005_group_pull_review.sql')]
     assert lines == [f'Applied {name}' for name in names]
     assert [row[0] for row in ledger(url)] == sorted(names)

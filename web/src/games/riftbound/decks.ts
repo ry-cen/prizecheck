@@ -1,4 +1,5 @@
 import type { TreeNode } from "../../location_generated";
+import type { LineMove } from "../../deckListOrder";
 import type { Edition } from "./catalog";
 import type { SelectionResult, WriteOptions } from "./collection";
 import type { Quantity } from "./quantity";
@@ -38,6 +39,8 @@ export type DeckChange = {
   deckId: string;
   listRevision: number;
   changes: { editionId: string; quantity: number }[];
+  /** Lines to move, in turn, after the changes (#880), in the wire's shape. */
+  moves?: LineMove[];
 };
 export interface DeckWriter {
   readonly owner: string;
@@ -72,6 +75,8 @@ const DECK_ERROR_CODES = [
   "NO_CHANGES",
   "DUPLICATE_EDITION",
   "INVALID_QUANTITY",
+  "MOVE_ONTO_ITSELF",
+  "LINE_NOT_ON_DECK_LIST",
 ] as const;
 export type DeckErrorCode = (typeof DECK_ERROR_CODES)[number];
 export const isDeckErrorCode = (code: string): code is DeckErrorCode =>

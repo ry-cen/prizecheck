@@ -59,7 +59,9 @@ def _printings(active, deadline) -> dict:
 
 def _rows(active, printings) -> list[LiveInputRow]:
     rows = []
-    for index, row in enumerate(active.rows):
+    # In the page's order (#880); a row keeps its snapshot index as its key.
+    for index in active.display_order():
+        row = active.rows[index]
         live = printings.get(row.printing_ref) if row.printing_ref is not None else None
         if live is None or live.state == 'unknown':
             state, reason, identity = 'unproven', UNPROVEN, None

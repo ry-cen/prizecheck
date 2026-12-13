@@ -1198,6 +1198,135 @@ describe("Deck List Undo", () => {
   });
 });
 
+describe("Deck List order (#880)", () => {
+  const idle = (edits: DeckEdits) =>
+    vi.waitFor(() => expect(edits.busy).toBe(false));
+  const order = (detail: Pick<DeckDetail, "lines">) =>
+    detail.lines.map((l) => l.edition.id).filter((id) => id !== "retained");
+  async function opened() {
+    const api = deckFixture("a");
+    const initial = (await api.deck("deck-1", signal))!;
+    const change = vi.fn(api.changeDeckList);
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+    edits.reload = (s) => api.deck("deck-1", s);
+    return { api, initial, change, edits };
+  }
+  it("fixture: new lines go to the end in the order sent, then the moves apply in turn; a refused move changes nothing", async () => {
+    const api = deckFixture("a");
+    const initial = (await api.deck("deck-1", signal))!;
+    expect(order(initial)).toEqual(["1", "2", "3"]);
+    const added = await api.changeDeckList(
+      {
+        deckId: "deck-1",
+        listRevision: initial.listRevision,
+        changes: [
+          { editionId: "5", quantity: 1 },
+          { editionId: "4", quantity: 1 },
+          { editionId: "1", quantity: 3 },
+        ],
+      },
+      options()
+    );
+    expect(order(added)).toEqual(["1", "2", "3", "5", "4"]);
+    await expect(
+      api.changeDeckList(
+        {
+          deckId: "deck-1",
+          listRevision: added.listRevision,
+          changes: [{ editionId: "2", quantity: 0 }],
+          moves: [{ edition_id: "3", side: "before", anchor_edition_id: "2" }],
+        },
+        options()
+      )
+    ).rejects.toMatchObject({ code: "LINE_NOT_ON_DECK_LIST" });
+    await expect(
+      api.changeDeckList(
+        {
+          deckId: "deck-1",
+          listRevision: added.listRevision,
+          changes: [],
+          moves: [{ edition_id: "3", side: "after", anchor_edition_id: "3" }],
+        },
+        options()
+      )
+    ).rejects.toMatchObject({ code: "MOVE_ONTO_ITSELF" });
+    const unchanged = (await api.deck("deck-1", signal))!;
+    expect(unchanged.listRevision).toBe(added.listRevision);
+    expect(order(unchanged)).toEqual(["1", "2", "3", "5", "4"]);
+    const moved = await api.changeDeckList(
+      {
+        deckId: "deck-1",
+        listRevision: added.listRevision,
+        changes: [],
+        moves: [
+          { edition_id: "4", side: "before", anchor_edition_id: "1" },
+          { edition_id: "1", side: "after", anchor_edition_id: "5" },
+        ],
+      },
+      options()
+    );
+    expect(order(moved)).toEqual(["4", "2", "3", "5", "1"]);
+  });
+  it("a move saves on its own, says so, and its Undo puts the line back", async () => {
+    const { initial, change, edits } = await opened();
+    const third = initial.lines[2].edition;
+    edits.move(third.id, "before", "1");
+    expect(edits.busy).toBe(true);
+    await idle(edits);
+    expect(change.mock.calls[0][0]).toEqual({
+      deckId: "deck-1",
+      listRevision: initial.listRevision,
+      changes: [],
+      moves: [{ edition_id: "3", side: "before", anchor_edition_id: "1" }],
+    });
+    expect(order(edits.detail)).toEqual(["3", "1", "2"]);
+    expect(edits.feedback?.message).toBe(`Moved ${third.name}.`);
+    edits.undo();
+    await idle(edits);
+    expect(change.mock.calls[1][0]).toMatchObject({
+      changes: [],
+      moves: [{ edition_id: "3", side: "after", anchor_edition_id: "2" }],
+    });
+    expect(order(edits.detail)).toEqual(["1", "2", "3"]);
+    expect(edits.feedback?.message).toBe(`Undone: Moved ${third.name}.`);
+    edits.dispose();
+  });
+  it("drops a move whose line left before it was sent, and sends nothing for moves alone that can't apply", async () => {
+    const { change, edits } = await opened();
+    edits.adjust("2", -4);
+    // Queued behind the removal on its way: the first move's anchor is gone by the next batch.
+    edits.move("3", "after", "2");
+    edits.move("1", "after", "3");
+    await idle(edits);
+    expect(change.mock.calls.map(([input]) => input)).toMatchObject([
+      { changes: [{ editionId: "2", quantity: 0 }] },
+      {
+        changes: [],
+        moves: [{ edition_id: "1", side: "after", anchor_edition_id: "3" }],
+      },
+    ]);
+    expect(order(edits.detail)).toEqual(["3", "1"]);
+    const calls = change.mock.calls.length;
+    edits.move("2", "before", "3");
+    await idle(edits);
+    expect(change).toHaveBeenCalledTimes(calls);
+    edits.dispose();
+  });
+  it("undoing a removal puts the line back in its place", async () => {
+    const { change, edits } = await opened();
+    edits.adjust("2", -4);
+    await idle(edits);
+    expect(order(edits.detail)).toEqual(["1", "3"]);
+    edits.undo();
+    await idle(edits);
+    expect(change.mock.calls.at(-1)![0]).toMatchObject({
+      changes: [{ editionId: "2", quantity: 4 }],
+      moves: [{ edition_id: "2", side: "after", anchor_edition_id: "1" }],
+    });
+    expect(order(edits.detail)).toEqual(["1", "2", "3"]);
+    edits.dispose();
+  });
+});
 describe("Want List addresses", () => {
   it("round trips All Decks and one Deck, and drops the Want List where the entry offers none", () => {
     for (const want of ["", "deck-1"]) {

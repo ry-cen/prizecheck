@@ -82,12 +82,18 @@ def test_all_decks_exports_the_combined_total_and_a_deck_exports_its_needs(store
 
 
 def test_a_scoped_export_is_the_decks_own_buy_missing(store):
+    """The same lines, link and counts; the Want List lists its lines by card name, where the Deck's own export follows
+    its Deck List's order (#880)."""
     owner, older, newer = mixed_world(store)
+    ordered = ("text", "lines")
     for setting in ("all_at_once", "one_at_a_time"):
         counting(owner, setting)
         for deck_id in (older, newer):
             view, own = export(owner, deck_id), buy_missing(owner, deck_id)
-            assert {key: view[key] for key in VIEW} == {key: own[key] for key in VIEW}, (setting, deck_id)
+            assert {key: view[key] for key in VIEW if key not in ordered} == \
+                {key: own[key] for key in VIEW if key not in ordered}, (setting, deck_id)
+            assert sorted(view["lines"], key=str) == sorted(own["lines"], key=str), (setting, deck_id)
+            assert sorted((view["text"] or "").split("\n")) == sorted((own["text"] or "").split("\n")), (setting, deck_id)
 
 
 def test_coverage_and_less_specific_wording_follow_the_mass_entry_formatter(store):

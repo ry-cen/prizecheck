@@ -37,9 +37,10 @@ class ImportReplace(BaseModel):
     deck_id: UUID
     name: str                        # the Deck's name
     deck_list_revision: int          # the Deck List revision saving sends; STALE_DECK_LIST if it moved since
-    current: list[ReplaceLine]       # the Deck List at that revision, in Edition order; Undo restores it
+    current: list[ReplaceLine]       # the Deck List at that revision, in its order; Undo restores it
     # The changes batch saving sends: every Edition of ``deck_list`` at its total, in that order, then "0" for every
-    # current line the new list doesn't name, in Edition order. Its length counts against MAX_DECK_LIST_CHANGES.
+    # current line the new list doesn't name, in Edition order. Its length counts against MAX_DECK_LIST_CHANGES. Saving
+    # also sends the moves that put the lines in ``deck_list``'s order (#880); the web works them out.
     changes: list[ReplaceLine]
     # The Surplus preview: the Deck's copies beyond the new list, exactly as the Deck detail's ``surplus`` reads them
     # once the batch is saved (no Holding moves).
@@ -51,7 +52,7 @@ class ReplacedDeck:
     deck_id: UUID
     name: str
     revision: int
-    lines: dict[UUID, int]          # the current Deck List, by Edition
+    lines: dict[UUID, int]          # the current Deck List, by Edition, in its order
     holdings: dict[UUID, int]       # every copy the Deck holds, by Edition
     versions: dict[UUID, int]       # each Holding's version
     display: dict[UUID, dict]       # each held Edition's display data (``read_line_display``)
@@ -68,7 +69,8 @@ def read_replaced(conn, user_id: str, deck_id: UUID) -> ReplacedDeck:
     revision = conn.execute('SELECT revision FROM deck_list WHERE owner_id=%s AND deck_id=%s',
                             (user_id, deck_id)).fetchone()['revision']
     lines = {row['edition_id']: row['quantity'] for row in conn.execute(
-        'SELECT edition_id,quantity FROM deck_list_line WHERE owner_id=%s AND deck_id=%s', (user_id, deck_id))}
+        'SELECT edition_id,quantity FROM deck_list_line WHERE owner_id=%s AND deck_id=%s ORDER BY position',
+        (user_id, deck_id))}
     held = conn.execute('SELECT edition_id,quantity,version FROM holding WHERE owner_id=%s AND location_id=%s',
                         (user_id, deck_id)).fetchall()
     return ReplacedDeck(deck_id=deck_id, name=deck['name'], revision=revision, lines=lines,
@@ -85,8 +87,7 @@ def replacement(replaced: ReplacedDeck, deck_list: list[tuple[UUID, int]]) -> Im
     beyond = beyond_list(replaced.holdings, new)
     return ImportReplace(
         deck_id=replaced.deck_id, name=replaced.name, deck_list_revision=replaced.revision,
-        current=[ReplaceLine(edition_id=edition, quantity=str(quantity))
-                 for edition, quantity in sorted(replaced.lines.items())],
+        current=[ReplaceLine(edition_id=edition, quantity=str(quantity)) for edition, quantity in replaced.lines.items()],
         changes=[*(ReplaceLine(edition_id=edition, quantity=str(quantity)) for edition, quantity in deck_list),
                  *(ReplaceLine(edition_id=edition, quantity='0') for edition in removed)],
         surplus=surplus_holdings(beyond, replaced.versions, display=replaced.display, holding=SurplusHolding))

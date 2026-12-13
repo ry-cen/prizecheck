@@ -28,13 +28,32 @@ export function rowKey(editionRef: string | null | undefined, index: number) {
   return editionRef ?? `row:${index}`;
 }
 
-/** The snapshot's rows as plain Deck List lines, rows of one Edition merged, in snapshot order. */
+/** More copies first, then by name, set, number and key: the order the page showed every snapshot in before rows froze
+ * their place in the Deck List (#880), kept for the snapshots published then. */
+const byCopies = (a: DeckLine, b: DeckLine) =>
+  a.quantity !== b.quantity
+    ? a.quantity > b.quantity
+      ? -1
+      : 1
+    : a.line.name.localeCompare(b.line.name, "en") ||
+      a.line.set_name.localeCompare(b.line.set_name, "en") ||
+      a.line.collector_number.localeCompare(b.line.collector_number, "en", {
+        numeric: true,
+      }) ||
+      a.line.edition_id.localeCompare(b.line.edition_id);
+
+/** The snapshot's rows as plain Deck List lines, rows of one Edition merged, in the Deck List's order when it was
+ * published (each row's `position`, #880), or most copies first, then by name, for a snapshot published before rows
+ * kept their place. */
 export function publishedLines(snapshot: PublicSnapshot): DeckLine[] {
   const lines = new Map<string, DeckListLine>();
+  const positions = new Map<string, number>();
   let index = 0;
   for (const identity of snapshot.identities)
     for (const edition of identity.editions) {
       const key = rowKey(edition.edition_ref, index++);
+      if (edition.position != null && !positions.has(key))
+        positions.set(key, edition.position);
       const previous = lines.get(key);
       if (previous) {
         const quantity = (
@@ -62,7 +81,13 @@ export function publishedLines(snapshot: PublicSnapshot): DeckLine[] {
         evolution_stage: edition.evolution_stage ?? null,
       });
     }
-  return [...lines.values()].map((line) => deckLine(line, undefined));
+  const result = [...lines.values()].map((line) => deckLine(line, undefined));
+  return positions.size === result.length
+    ? result.sort(
+        (a, b) =>
+          positions.get(a.line.edition_id)! - positions.get(b.line.edition_id)!
+      )
+    : result.sort(byCopies);
 }
 
 /** Each line's large picture address, by line key: the snapshot's own direct address (the page is anonymous, so it has

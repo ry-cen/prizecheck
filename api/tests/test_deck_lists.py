@@ -88,7 +88,8 @@ def test_add_change_and_remove_lines_return_the_deck_list_with_in_deck_counts():
     assert second['revision'] == 3
     assert {line['edition_id']: (line['quantity'], line['in_deck']) for line in second['lines']} == {
         edition: ('4', '3'), not_owned: ('2', '0')}
-    assert [line['edition_id'] for line in second['lines']] == sorted([edition, not_owned])
+    # In the order they were added (#880).
+    assert [line['edition_id'] for line in second['lines']] == [edition, not_owned]
     # Cutting below the held copies caps the in-this-Deck count at the line quantity.
     changed = change_line(owner, deck, edition, '2', 3)
     assert changed.status_code == 200, changed.text

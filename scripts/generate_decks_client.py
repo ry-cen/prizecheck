@@ -8,7 +8,7 @@ NAMES = ("TreeNode", "LocationCommandResult", "CreateDeck", "EditDeck", "DeckInd
          "ElsewhereLocation", "LineOwnership", "SurplusHolding", "CompetingDeck", "CompetitionWarning",
          "AddDeckListPrinting", "DeckListPrintingResult",
          "PickWarning", "PickSource", "PickRow", "PutAwayHolding", "PickList", "PickItem", "ConfirmPicks",
-         "PickConfirmResult", "DeleteDeck", "DeleteDeckResult", "DeckListChange", "ChangeDeckList",
+         "PickConfirmResult", "DeleteDeck", "DeleteDeckResult", "DeckListChange", "DeckListMove", "ChangeDeckList",
          "ImportSource", "ImportFix", "ReviewImport", "ImportPrinting", "ImportEdition", "ImportPlace", "ImportPart",
          "ImportKept", "MissingCardPrefill", "ReviewLine",
          "IgnoredImportLine", "ImportDeckListEntry", "ImportTotals", "ImportPublication", "ImportReview", "ImportDeckLine", "ImportDeck",

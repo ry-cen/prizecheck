@@ -8,7 +8,14 @@ import {
   type DeckList,
   type DeckListCommandResult,
 } from "../decks_generated";
-import { useDeckListEdits, type DeckListEdit } from "./useDeckListEdits";
+import {
+  batchMessage,
+  buildBatch,
+  inverseOf,
+  moveLine,
+  useDeckListEdits,
+  type DeckListEdit,
+} from "./useDeckListEdits";
 
 vi.mock("../decks_generated", async (original) => ({
   ...(await original<typeof import("../decks_generated")>()),
@@ -350,4 +357,134 @@ test("an Undo refused after a newer batch was saved leaves the newer batch's fee
     busy: false,
   });
   expect(shown).toHaveBeenCalledTimes(showsBefore);
+});
+
+function ordered(revision: number, ids: string[]): DeckList {
+  return {
+    revision,
+    lines: ids.map((edition_id) => ({ edition_id, quantity: "1" })),
+  } as unknown as DeckList;
+}
+const named = (id: string) => ({ edition_id: id, name: id.toUpperCase() });
+
+test("a move is its own edit, and its batch carries the move after the changes", () => {
+  const edit = moveLine(named("c"), "before", "a");
+  expect(edit.message).toBe("Moved C.");
+  const batch = buildBatch([add, edit], ordered(4, ["a", "b", "c"]), "k");
+  expect(batch.changes).toEqual([{ edition_id: "energy", quantity: "1" }]);
+  expect(batch.moves).toEqual([
+    { edition_id: "c", side: "before", anchor_edition_id: "a" },
+  ]);
+  expect(batch.order).toEqual(["a", "b", "c"]);
+});
+
+test("moves only, merged, read as a reordered Deck List", () => {
+  const batch = buildBatch(
+    [moveLine(named("c"), "before", "a"), moveLine(named("b"), "after", "c")],
+    ordered(4, ["a", "b", "c"]),
+    "k"
+  );
+  expect(batch.changes).toEqual([]);
+  expect(batchMessage(batch)).toBe("Deck List reordered.");
+});
+
+test("a move the server couldn't take after the changes is left out", () => {
+  const remove: DeckListEdit = {
+    deltas: new Map([["b", -1n]]),
+    names: new Map([["b", "B"]]),
+    message: "Removed 1 B.",
+  };
+  const batch = buildBatch(
+    [
+      remove,
+      moveLine(named("c"), "before", "b"),
+      moveLine(named("a"), "after", "a"),
+      moveLine(named("a"), "after", "c"),
+    ],
+    ordered(4, ["a", "b", "c"]),
+    "k"
+  );
+  expect(batch.moves).toEqual([
+    { edition_id: "a", side: "after", anchor_edition_id: "c" },
+  ]);
+});
+
+test("the inverse puts back each total and each place, a removed line included", () => {
+  const remove: DeckListEdit = {
+    deltas: new Map([["b", -1n]]),
+    names: new Map([["b", "B"]]),
+    message: "Removed 1 B.",
+  };
+  const batch = buildBatch(
+    [remove, moveLine(named("a"), "after", "c")],
+    ordered(4, ["a", "b", "c"]),
+    "k"
+  );
+  const inverse = inverseOf(batch, ["c", "a"]);
+  expect(inverse.changes).toEqual([{ edition_id: "b", quantity: "1" }]);
+  // Re-added, "b" lands at the end ("c", "a", "b"); one move brings back "a", "b", "c".
+  expect(inverse.moves).toEqual([
+    { edition_id: "c", side: "after", anchor_edition_id: "b" },
+  ]);
+});
+
+test("a saved move sends its move, and its Undo sends the move back", async () => {
+  vi.mocked(changeDeckList)
+    .mockResolvedValueOnce({
+      deck_list: ordered(2, ["energy", "b"]),
+      target_format: "standard",
+    } as unknown as DeckListCommandResult)
+    .mockResolvedValueOnce({
+      deck_list: ordered(3, ["b", "energy"]),
+      target_format: "standard",
+    } as unknown as DeckListCommandResult);
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  function Harness() {
+    edits = useDeckListEdits({
+      deckId: "deck",
+      deckList: ordered(1, ["b", "energy"]),
+      onResult: () => {},
+      onSettled: () => {},
+      reread: vi.fn(),
+      onMissing: () => {},
+    });
+    return null;
+  }
+  await act(async () => root!.render(createElement(Harness)));
+  await act(async () =>
+    edits.edit(
+      moveLine({ edition_id: "energy", name: "Energy" }, "before", "b")
+    )
+  );
+  expect(vi.mocked(changeDeckList).mock.calls[0][1]).toEqual({
+    revision: 1,
+    idempotency_key: expect.any(String),
+    changes: [],
+    moves: [{ edition_id: "energy", side: "before", anchor_edition_id: "b" }],
+  });
+  expect(edits.feedback!.message).toBe("Moved Energy.");
+  await act(async () => edits.feedback!.undo!());
+  expect(vi.mocked(changeDeckList).mock.calls[1][1]).toEqual({
+    revision: 2,
+    idempotency_key: expect.any(String),
+    changes: [],
+    moves: [{ edition_id: "energy", side: "after", anchor_edition_id: "b" }],
+  });
+  expect(edits.feedback!.message).toBe("Undone: Moved Energy.");
+});
+
+test("a change in copies alone sends no moves field", async () => {
+  vi.mocked(changeDeckList).mockResolvedValueOnce(SAVED);
+  await mount(vi.fn());
+  await act(async () => edits.edit(add));
+  expect(vi.mocked(changeDeckList).mock.calls[0][1]).not.toHaveProperty(
+    "moves"
+  );
+  await act(async () => edits.feedback!.undo!());
+  expect(vi.mocked(changeDeckList).mock.calls[1][1]).not.toHaveProperty(
+    "moves"
+  );
 });

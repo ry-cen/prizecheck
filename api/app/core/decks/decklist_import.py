@@ -22,13 +22,12 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from app.core.catalog.card_facts import number_order
 from app.core.decks.decklist_rules import DecklistRules
 from app.core.decks.decklist_text import MAX_CARD_LINES, CardLine, DecklistGrammar, TooLong, TooManyLines, read, read_line
 from app.core.decks.ownership import LineOwnership
 from app.core.decks.routes import DeckListView, deck_list_parts
 from app.core.decks.store import (MAX_DECK_LIST_CHANGES, advance_deck_list_revision, keep_response,
-                                  read_deck_list_revision, require_deck)
+                                  read_deck_list_revision, require_deck, write_deck_list)
 from app.core.game_runtime import GameRuntime, game_runtime, verified_user
 from app.core.imports.collection_draft import editions_of
 from app.core.inventory.collection import edition_display
@@ -117,9 +116,10 @@ class DecklistReplace(BaseModel):
     deck_id: UUID
     name: str                        # the Deck's name
     deck_list_revision: int          # the Deck List revision saving sends; STALE_DECK_LIST if it moved since
-    current: list[DecklistEntry]     # the Deck List at that revision, in Edition order; Undo restores it
+    current: list[DecklistEntry]     # the Deck List at that revision, in its order; Undo restores it
     # The batch saving sends: every Edition of ``deck_list`` at its total, in that order, then "0" for every current
-    # line the new list doesn't name, in Edition order. Its length counts against MAX_DECK_LIST_CHANGES.
+    # line the new list doesn't name, in Edition order. Its length counts against MAX_DECK_LIST_CHANGES. Saving also
+    # sends the moves that put the lines in ``deck_list``'s order (#880); the web works them out.
     changes: list[DecklistEntry]
 
 
@@ -213,7 +213,7 @@ def _replaced(conn, user_id: str, deck_id: UUID) -> tuple[str, int, dict[UUID, i
     if deck is None:
         error(404, 'DECK_NOT_FOUND')
     lines = {row['edition_id']: row['quantity'] for row in conn.execute(
-        'SELECT edition_id,quantity FROM deck_list_line WHERE owner_id=%s AND deck_id=%s ORDER BY edition_id',
+        'SELECT edition_id,quantity FROM deck_list_line WHERE owner_id=%s AND deck_id=%s ORDER BY position',
         (user_id, deck_id))}
     return deck['name'], read_deck_list_revision(conn, user_id, deck_id), lines
 
@@ -302,7 +302,7 @@ def import_decklist(command: ImportDecklist, user_id: str = Depends(verified_use
         if line.edition_id in totals:
             error(422, 'DUPLICATE_EDITION')
         totals[line.edition_id] = parse_quantity(line.quantity)
-    # The order of the lines doesn't matter, so the stored request is sorted: the same list in another order replays.
+    # The stored request is sorted, so the same list in another order replays; the first answer's order stands.
     payload = {'action': 'import_deck', 'name': name,
                'lines': sorted([str(edition), str(quantity)] for edition, quantity in totals.items())}
     with game.connect() as conn, conn.transaction():
@@ -323,9 +323,8 @@ def import_decklist(command: ImportDecklist, user_id: str = Depends(verified_use
           VALUES (%s,%s,%s,'deck') RETURNING id,name,kind,parent_id,version""", (uuid4(), user_id, name)).fetchone()
         rows[row['id']] = row
         if totals:
-            conn.execute("""INSERT INTO deck_list_line(owner_id,deck_id,edition_id,quantity)
-              SELECT %s,%s,edition_id,quantity FROM unnest(%s::uuid[],%s::bigint[]) AS line(edition_id,quantity)""",
-                         (user_id, row['id'], list(totals), list(totals.values())))
+            # In the order the lines came, as the list read.
+            write_deck_list(conn, user_id, row['id'], totals)
             advance_deck_list_revision(conn, user_id, row['id'])
         revision = conn.execute('UPDATE inventory_owner SET revision=revision+1 WHERE user_id=%s RETURNING revision',
                                 (user_id,)).fetchone()['revision']
@@ -349,24 +348,22 @@ def export_line(quantity: int, name: str, set_code: str, number: str, grammar: D
 
 @router.get('/{deck_id}/text-export', response_model=DecklistExport)
 def export_decklist(deck_id: UUID, user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
-    """The whole Deck List as text, one line per card summing its Editions, by name, set and number. Holdings and
-    ownership play no part."""
+    """The whole Deck List as text, one line per card summing its Editions, in the Deck List's order (a card where its
+    first Edition is, #880). Holdings and ownership play no part."""
     rules = rules_of(game)
     with game.connect() as conn, conn.transaction():
         _, rows = owner_and_rows(conn, user_id, game.root_unsorted)
         require_deck(rows, deck_id)
         revision = read_deck_list_revision(conn, user_id, deck_id)
-        lines = conn.execute('SELECT edition_id,quantity FROM deck_list_line WHERE owner_id=%s AND deck_id=%s',
-                             (user_id, deck_id)).fetchall()
+        lines = conn.execute('SELECT edition_id,quantity FROM deck_list_line WHERE owner_id=%s AND deck_id=%s '
+                             'ORDER BY position', (user_id, deck_id)).fetchall()
         display = edition_display(conn, [line['edition_id'] for line in lines])
     cards: dict[UUID, tuple[dict, int]] = {}
     for line in lines:
         shown = display[line['edition_id']]
         _, copies = cards.get(shown['printing_id'], (shown, 0))
         cards[shown['printing_id']] = (shown, copies + line['quantity'])
-    ordered = sorted(cards.values(), key=lambda card: (card[0]['printing_name'].casefold(), card[0]['set_code'] or '',
-                                                       number_order(card[0]['collector_number']),
-                                                       str(card[0]['printing_id'])))
+    ordered = list(cards.values())
     return DecklistExport(
         text='\n'.join(export_line(copies, shown['printing_name'], shown['set_code'] or '', shown['collector_number'],
                                    rules.grammar) for shown, copies in ordered),

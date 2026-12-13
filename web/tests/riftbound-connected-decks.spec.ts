@@ -987,7 +987,8 @@ for (const width of [1280, 390]) {
         page.getByRole("tab", { name: "Deck 8", exact: true })
       ).toBeVisible();
 
-      // Export: the Deck List as text, one line per card.
+      // Export: the Deck List as text, one line per card, in its order (#880): the pasted order, with Synthetic Dragon
+      // back in its place after the Replace's Undo.
       await decklistAction(page, "Export");
       const exported = page.getByRole("dialog", {
         name: "Export Deck List",
@@ -995,7 +996,7 @@ for (const width of [1280, 390]) {
       });
       await expect(
         exported.getByRole("textbox", { name: "Deck List text" })
-      ).toHaveValue("3 Alpha Sprite\n2 Synthetic Dragon\n3 Synthetic Knight");
+      ).toHaveValue("2 Synthetic Dragon\n3 Synthetic Knight\n3 Alpha Sprite");
       await expect(exported).toContainText("8 cards, one line per card.");
     });
   });

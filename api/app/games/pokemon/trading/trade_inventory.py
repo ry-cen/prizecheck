@@ -577,7 +577,8 @@ def _switch_decks(conn, user_id: str, chosen: list[DeckSwitch],
                 lowered[item.from_edition_id] = lowered.get(item.from_edition_id, 0) + item.count
                 raised[item.to_edition_id] = raised.get(item.to_edition_id, 0) + item.count
         targets: dict[UUID, int] = {}
-        for edition in lowered.keys() | raised.keys():
+        # In the order the switches were chosen, which orders the new lines among themselves (#880).
+        for edition in dict.fromkeys([*lowered, *raised]):
             now = current.get((deck, edition), 0)
             if raised.get(edition):
                 now = max(now, before.get((deck, edition), 0) + raised[edition])

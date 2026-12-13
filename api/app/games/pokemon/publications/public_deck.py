@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from fastapi import HTTPException, Request
 from pydantic import ValidationError
 
+from app.core.catalog.card_facts import number_order
 from app.core.inventory.bounded_work import Lane, Late
 from app.core.publications.public_projection import ProjectionUnavailable, public_projection_store
 from app.core.publications.publish import PUBLIC_HEADERS, TOKEN
@@ -50,6 +51,7 @@ class FrozenRow:
     quantity: int
     edition_ref: str | None
     printing_ref: str | None
+    position: int | None = None
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,16 @@ class ActiveSnapshot:
     @property
     def total_copies(self) -> int:
         return sum(row.quantity for row in self.rows)
+
+    def display_order(self) -> list[int]:
+        """The rows' indexes in the order the Published Deck page lists them (#880): by their frozen Deck List position,
+        or, in a snapshot published before positions, most copies first, then name, set name and collector number."""
+        rows = self.rows
+        if all(row.position is not None for row in rows):
+            return sorted(range(len(rows)), key=lambda index: rows[index].position)
+        return sorted(range(len(rows)), key=lambda index: (
+            -rows[index].quantity, rows[index].name.casefold(), rows[index].set_name.casefold(),
+            number_order(rows[index].collector_number), index))
 
 
 def error(status: int, code: str) -> HTTPException:
@@ -111,7 +123,7 @@ def parse_record(token: str, record) -> ActiveSnapshot:
         # Card Identity name.
         rows = tuple(FrozenRow(edition.printing_name or identity.name, edition.set_id, edition.set_name,
                                edition.collector_number, edition.variant, edition.image_url, _quantity(edition.quantity),
-                               edition.edition_ref, edition.printing_ref)
+                               edition.edition_ref, edition.printing_ref, edition.position)
                      for identity in snapshot.identities for edition in identity.editions)
     except (KeyError, TypeError, ValueError, ValidationError):
         raise ProjectionUnavailable() from None

@@ -228,6 +228,14 @@
       "title": "Idempotency Key",
       "type": "string"
      },
+     "moves": {
+      "items": {
+       "$ref": "#/components/schemas/DeckListMove"
+      },
+      "maxItems": 200,
+      "title": "Moves",
+      "type": "array"
+     },
      "revision": {
       "minimum": 1.0,
       "title": "Revision",
@@ -1602,6 +1610,36 @@
      "image_url"
     ],
     "title": "DeckListLineView",
+    "type": "object"
+   },
+   "DeckListMove": {
+    "description": "Put one line just before or just after another line of the same Deck List (#880).",
+    "properties": {
+     "anchor_edition_id": {
+      "format": "uuid",
+      "title": "Anchor Edition Id",
+      "type": "string"
+     },
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "side": {
+      "enum": [
+       "before",
+       "after"
+      ],
+      "title": "Side",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "side",
+     "anchor_edition_id"
+    ],
+    "title": "DeckListMove",
     "type": "object"
    },
    "DeckListView": {
@@ -5940,7 +5978,7 @@
   },
   "/api/decks/{deck_id}/text-export": {
    "get": {
-    "description": "The whole Deck List as text, one line per card summing its Editions, by name, set and number. Holdings and\nownership play no part.",
+    "description": "The whole Deck List as text, one line per card summing its Editions, in the Deck List's order (a card where its\nfirst Edition is, #880). Holdings and ownership play no part.",
     "operationId": "export_decklist_api_decks__deck_id__text_export_get",
     "parameters": [
      {

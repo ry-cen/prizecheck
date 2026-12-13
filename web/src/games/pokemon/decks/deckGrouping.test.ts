@@ -69,7 +69,7 @@ test("every card type has its own group, in the fixed order, with its heading an
   ]);
 });
 
-test("a group sorts its lines by copies, then name; empty groups are left out", () => {
+test("a group keeps the Deck List's order, whatever the copies or names (#880); empty groups are left out", () => {
   const groups = groupLines(
     [
       listLine("Rare Candy", "1", "trainer", "item"),
@@ -80,9 +80,9 @@ test("a group sorts its lines by copies, then name; empty groups are left out", 
   );
   expect(groups.map(({ title }) => title)).toEqual(["Items"]);
   expect(groups[0].lines.map(({ line }) => line.name)).toEqual([
-    "Nest Ball",
-    "Ultra Ball",
     "Rare Candy",
+    "Ultra Ball",
+    "Nest Ball",
   ]);
 });
 
@@ -176,12 +176,12 @@ test("the generic grouping takes its groups, order and headings from the groupin
       key: "b",
       title: "Second letter",
       names: [
-        "Charmander",
+        "Unknown Card",
+        "Odd Trainer",
+        "Choice Belt",
         "Ultra Ball",
         "Iono",
-        "Choice Belt",
-        "Odd Trainer",
-        "Unknown Card",
+        "Charmander",
       ],
     },
     {

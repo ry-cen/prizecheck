@@ -412,6 +412,42 @@ describe("connected Deck commands", () => {
     ]);
   });
 
+  it("sends a Deck List change's moves as they are, after its changes (#880)", async () => {
+    const decks = connectedDecks("owner-a");
+    route = () => ({
+      status: 200,
+      body: {
+        deck_id: DECK,
+        deck_list: {
+          revision: 6,
+          lines: [line(KNIGHT, "Knight", "1"), line(DRAGON, "Dragon", "3")],
+        },
+        ownership: [
+          owned(KNIGHT, "1", "1", "0", "0"),
+          owned(DRAGON, "3", "3", "0", "0"),
+        ],
+      },
+    });
+    const key = crypto.randomUUID();
+    const moves = [
+      {
+        edition_id: KNIGHT,
+        side: "before" as const,
+        anchor_edition_id: DRAGON,
+      },
+    ];
+    const answer = await decks.changeDeckList(
+      { deckId: DECK, listRevision: 5, changes: [], moves },
+      options(key)
+    );
+    expect(answer.lines.map((l) => l.edition.id)).toEqual([KNIGHT, DRAGON]);
+    expect(calls.at(-1)).toEqual({
+      method: "POST",
+      path: `/api/riftbound/decks/${DECK}/deck-list/changes`,
+      body: { revision: 5, idempotency_key: key, changes: [], moves },
+    });
+  });
+
   it("sends a retry under the attempt's key exactly as the first try, so the API replays it", async () => {
     const decks = connectedDecks("owner-a");
     let lost = true;
