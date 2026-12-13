@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type Page } from "@playwright/test";
 import { signInAsOwner } from "./support/sign-in";
+import { createDeckThroughPage } from "./support/deck-builder";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
@@ -75,14 +76,8 @@ promote({'card-1': 'Pikachu'})`,
     await signInAsOwner(page, "/collection");
     await page.getByRole("link", { name: "Decks", exact: true }).click();
     const privateName = `Private ${randomUUID().slice(0, 8)}`;
-    await page.getByRole("button", { name: "New Deck", exact: true }).click();
-    await page.getByLabel("Deck name").fill(privateName);
-    await page
-      .getByRole("button", { name: "Create Deck", exact: true })
-      .click();
     // The deck builder has no Holdings panel (#181): cards reach the Deck through the gateway, as Collection adds them.
-    await expect(page).toHaveURL(/\/decks\/[^/?#]+$/);
-    const deckId = page.url().split("/").at(-1)!;
+    const deckId = await createDeckThroughPage(page, privateName);
     await addToDeck(page, deckId, 59);
     // Publishing freezes the Deck List; list the cards just added.
     await listHoldings(pool, privateName, 59);

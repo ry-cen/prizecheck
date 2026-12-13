@@ -3,6 +3,7 @@ import { DeckError, editDeck, type TreeNode } from "../decks_generated";
 import {
   useRename,
   type HeadingFieldState,
+  type RenameAttempt,
   type RenameOutcome,
 } from "../../../ui/HeadingField";
 import type { SaveState } from "../../../ui/SaveStatus";
@@ -10,24 +11,32 @@ import type { SaveState } from "../../../ui/SaveStatus";
 /**
  * The deck builder's Deck name (#291, #875): the title is a HeadingField, and leaving it or Enter renames the Deck.
  * The rename is an ordinary edit of the Deck, checked against its version; Try again after a request with no answer
- * sends the same name, version and key. The new name shows at once and is announced.
+ * sends the same name, version and key. The new name shows at once and is announced. A new Deck that doesn't exist yet
+ * (#874) is created with the name instead (`create`, useNewDeck's `named`).
  */
 export function useDeckRename(options: {
   deckId: string;
-  /** detail.deck */
+  /** detail.deck, or a new Deck's as created; null before it exists. */
   deck: TreeNode | null;
+  create: (attempt: RenameAttempt) => Promise<RenameOutcome>;
   beginCommand: () => () => void;
   onRenamed: (deck: TreeNode) => void;
   reread: () => Promise<unknown>;
   onMissing: () => void;
 }): { field: HeadingFieldState; save: SaveState; status: ReactNode } {
-  const { deckId, deck, beginCommand, onRenamed, reread, onMissing } = options;
+  const { deckId, deck, create, beginCommand, onRenamed, reread, onMissing } =
+    options;
   const [announcement, setAnnouncement] = useState("");
   const rename = useRename({
     name: deck?.name ?? "",
     version: deck?.version ?? 0,
     send: async ({ name, version, key }): Promise<RenameOutcome> => {
       setAnnouncement("");
+      if (!deck) {
+        const outcome = await create({ name, version, key });
+        if (outcome.kind === "saved") setAnnouncement(`Saved ${name}.`);
+        return outcome;
+      }
       const settle = beginCommand();
       try {
         const result = await editDeck(deckId, {

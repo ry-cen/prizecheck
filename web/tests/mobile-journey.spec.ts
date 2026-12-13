@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { signInAsOwner } from "./support/sign-in";
+import { nameNewDeck } from "./support/deck-builder";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
@@ -41,12 +42,9 @@ test("mobile collector can search, Add, Move, Undo, check and publish a physical
       .tap();
     const name = "Mobile private " + randomUUID().slice(0, 8);
     await page.getByRole("button", { name: "New Deck", exact: true }).tap();
-    await page.getByLabel("Deck name").fill(name);
-    await page.getByRole("button", { name: "Create Deck", exact: true }).tap();
+    const deckId = await nameNewDeck(page, name);
     // The deck builder plans the Deck List; its Holdings, with Move and Undo, live in Collection under the Deck's
     // banner (#181). Cards reach the Deck through the gateway, as Collection's Add cards does.
-    await expect(page).toHaveURL(/\/decks\/[^/?#]+$/);
-    const deckId = page.url().split("/").at(-1)!;
     const origin = process.env.TEST_ORIGIN || "http://localhost:5173";
     const pikachu = (
       await pool.query(

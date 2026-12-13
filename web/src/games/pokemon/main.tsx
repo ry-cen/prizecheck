@@ -12,6 +12,7 @@ import { createRoot } from "react-dom/client";
 import { getOwnerCatalogStatus, type OwnerCatalogStatus } from "./generated";
 import { replacedDeckAt, replacePath } from "./decks/import/replaceList";
 import { wantListPath, WANT_LIST_SEGMENT } from "./decks/wantListModel";
+import { NEW_DECK_SEGMENT } from "./decks/newDeck";
 import { ownerSection, ownerSectionPath } from "./owner/sections";
 import { SettingsPage } from "./settings/SettingsPage";
 import {
@@ -181,6 +182,10 @@ function App() {
   const def = pageAt(path);
   const page: PageId = def ? def.id : "collection";
   const ownerShown = useRef(false);
+  // New Deck (#874): /decks/new is a deck builder whose Deck doesn't exist yet. Once it is created, its address
+  // replaces /decks/new and the same builder goes on under it: both share one key. No control leads from one deck
+  // builder straight to /decks/new, so a new Deck's builder never takes over the last one's.
+  const newDeckId = useRef<string | null>(null);
   ownerShown.current = signedIn && page === "owner";
   // Signed in, the bare origin and the sign-in address open Collection. Any other address that is no page shows
   // the not-found page inside the shell, and stays in the address bar.
@@ -376,7 +381,7 @@ function App() {
       case "decks": {
         // /decks is the index (My Decks) and /decks/want-list the Want List (#209), one page with a switch between
         // them; /decks/import imports a list (#212); /decks/<id> opens that Deck in the deck builder (#176), and
-        // /decks/<id>/replace its Replace list… (#215).
+        // /decks/<id>/replace its Replace list… (#215); /decks/new opens the deck builder on a new Deck (#874).
         const deckId = sectionAt(pagePath);
         if (deckId === "import")
           return (
@@ -399,10 +404,20 @@ function App() {
               onAllDecks={() => navigate(pageDef("decks").path)}
             />
           );
+        const isNew = deckId === NEW_DECK_SEGMENT;
         return deckId && deckId !== WANT_LIST_SEGMENT ? (
           <DeckBuilderPage
-            key={deckId}
-            deckId={deckId}
+            key={
+              isNew || deckId === newDeckId.current ? NEW_DECK_SEGMENT : deckId
+            }
+            deckId={isNew ? null : deckId}
+            onCreated={(id) => {
+              newDeckId.current = id;
+              navigate(`${pageDef("decks").path}/${encodeURIComponent(id)}`, {
+                replace: true,
+                preserveScroll: true,
+              });
+            }}
             address={address}
             onNavigate={navigate}
             onCloseCard={closeOverlay}

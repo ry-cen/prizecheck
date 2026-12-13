@@ -1428,20 +1428,8 @@ test("a header tab preserves desktop root scroll before navigating away from foc
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAsOwner(page, "/decks");
   const newDeck = page.getByRole("button", { name: "New Deck", exact: true });
-  const draft = page.getByRole("textbox", { name: "Deck name" });
-  await newDeck.click();
-  await draft.fill("Unsubmitted focus clearance draft");
-  await page
-    .getByRole("dialog", { name: "New Deck" })
-    .getByRole("button", { name: "Cancel", exact: true })
-    .click();
+  await newDeck.focus();
   await expect(newDeck).toBeFocused();
-  // The dialog's history entry comes down after it closes and restores the page's scroll; scroll after that.
-  await expect
-    .poll(() =>
-      page.evaluate(() => history.state?.prizecheckLayers?.length ?? 0)
-    )
-    .toBe(0);
   await page.evaluate(() => {
     document.body.style.minHeight = "4000px";
     window.scrollTo(0, 350);
@@ -1464,8 +1452,6 @@ test("a header tab preserves desktop root scroll before navigating away from foc
     );
     await tab(page, "Decks").click();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(350);
-    await newDeck.click();
-    await expect(draft).toHaveValue("Unsubmitted focus clearance draft");
   } finally {
     await page.evaluate(() => {
       document.body.style.removeProperty("min-height");

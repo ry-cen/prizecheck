@@ -11,7 +11,8 @@ import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { HeadingField, useRename } from "../../ui/HeadingField";
 import { MORE_BUTTON, Menu, type MenuItem } from "../../ui/Menu";
-import { SAVED, SaveStatus, combineSaves } from "../../ui/SaveStatus";
+import { DRAFT, SAVED, SaveStatus, combineSaves } from "../../ui/SaveStatus";
+import { useNewDeck, type CreateOutcome } from "../../ui/useNewDeck";
 import { PageHeader } from "../../shell/PageHeader";
 import { MOBILE_QUERY, useMediaQuery } from "../../workspace/media";
 import { TextField } from "../../ui/TextField";
@@ -38,6 +39,23 @@ import { copiesText, locationsText } from "./gather";
 import { useRead } from "./read";
 import { WantListView } from "./WantListView";
 import { StaleNotice } from "./StaleNotice";
+/** The `deck` a new Deck opens at (#874): the editor on a Deck that doesn't exist until it gets a name or a card. Deck
+ * ids are UUIDs, so no Deck has this id. */
+export const NEW_DECK = "new";
+/** A new Deck before it exists: no Location yet, and the empty Deck List a new Deck gets, at revision 1. */
+const NEW_DECK_DETAIL: DeckDetail = {
+  location: {
+    id: "",
+    name: "",
+    kind: "deck",
+    parent_id: null,
+    version: 0,
+    depth: 1,
+  },
+  listRevision: 1,
+  lines: [],
+  ownerRevision: 0,
+};
 function Art({ edition }: { edition: Edition }) {
   return (
     <span className={`${ART} relative block`}>
@@ -83,7 +101,7 @@ export function DecksView({
   inventoryRevision: number;
   id: string;
   tab: string;
-  navigate: (id: string, tab?: string) => void;
+  navigate: (id: string, tab?: string, replace?: boolean) => void;
   confirmed: (revision: number) => void;
   /** The Want List, Pick Lists and Gather, when the entry offers them. */
   wants?: DeckWants;
@@ -102,11 +120,21 @@ export function DecksView({
   // A refused Gather reads the Deck again, keeping the Deck on screen while it does.
   const [stamp, restamp] = useState(0);
   const onWantPage = !id && !!wants && want !== undefined;
-  const [create, setCreate] = useState(false);
   const [importing, setImporting] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const newDeck = useRef<HTMLButtonElement>(null);
   const importList = useRef<HTMLButtonElement>(null);
+  // New Deck (#874): each one gets an editor of its own, which goes on under the created Deck's id until its first
+  // read, so the Library keeps its search and the steps on their way.
+  const [drafts, setDrafts] = useState(0);
+  const [made, setMade] = useState<{
+    id: string;
+    draft: number;
+    detail: DeckDetail;
+  } | null>(null);
+  const isNew = id === NEW_DECK;
+  // It covers only the created Deck's first read on this editor: opening anything else ends it.
+  if (made && id !== made.id && !isNew) setMade(null);
+  const adopted = made && made.id === id ? made : null;
   const listing = useRead(
     deckKey(reader.owner) + epoch,
     useCallback((s) => reader.decks(s), [reader, epoch, inventoryRevision]),
@@ -118,8 +146,13 @@ export function DecksView({
       (s) => reader.deck(id, s),
       [reader, id, epoch, inventoryRevision, stamp]
     ),
-    !!id
+    !!id && !isNew
   );
+  const shownDetail = isNew
+    ? NEW_DECK_DETAIL
+    : detail.value === undefined && adopted
+      ? adopted.detail
+      : detail.value;
   // The Want List reads its own answer and says which revision it was read at, null while it reads.
   const [wantRevision, setWantRevision] = useState<number | null>(null);
   const read = id ? detail : listing;
@@ -128,9 +161,11 @@ export function DecksView({
     : read.value && !read.refreshing
       ? read.value.ownerRevision
       : null;
+  // A new Deck's name field has focus instead, and its editor going on under the Deck's id is no new page.
+  const page = isNew || adopted ? `new-${adopted?.draft ?? drafts}` : id;
   useEffect(() => {
-    heading.current?.focus();
-  }, [id, tab, detail.value !== undefined]);
+    if (!isNew) heading.current?.focus();
+  }, [page, tab, shownDetail !== undefined]);
   return (
     <main
       data-decks-content
@@ -151,9 +186,9 @@ export function DecksView({
           <Button variant="quiet" onClick={() => navigate("")}>
             ‹ All Decks
           </Button>
-          {detail.failed ? (
+          {detail.failed && !shownDetail ? (
             <Failure retry={detail.retry} />
-          ) : detail.value === null ? (
+          ) : shownDetail === null ? (
             <>
               <h1 ref={heading} tabIndex={-1}>
                 This Deck isn't available
@@ -168,18 +203,19 @@ export function DecksView({
                 All Decks
               </a>
             </>
-          ) : !detail.value ? (
+          ) : !shownDetail ? (
             <p role="status">Loading Deck…</p>
           ) : (
             <Editor
-              key={id}
-              initial={detail.value}
+              key={page}
+              initial={shownDetail}
               reader={reader}
               writer={writer}
               catalog={catalog}
               collection={collection}
               tab={tab}
-              onTab={(t) => navigate(id, t)}
+              // A new Deck's tabs replace its entry: once created, no entry is left at NEW_DECK for Back to find.
+              onTab={(t) => navigate(id, t, isNew)}
               heading={heading}
               wants={wants}
               onWantList={() => onWantList(id)}
@@ -188,6 +224,19 @@ export function DecksView({
               onStale={() => restamp((n) => n + 1)}
               onChanged={(revision) => {
                 confirmed(revision);
+              }}
+              onCreated={(location, revision) => {
+                setMade({
+                  id: location.id,
+                  draft: drafts,
+                  detail: {
+                    ...NEW_DECK_DETAIL,
+                    location,
+                    ownerRevision: revision,
+                  },
+                });
+                confirmed(revision);
+                navigate(location.id, tab, true);
               }}
               onDeleted={(revision) => {
                 confirmed(revision);
@@ -258,10 +307,12 @@ export function DecksView({
                     </Button>
                   )}
                   <Button
-                    ref={newDeck}
                     variant="primary"
                     icon={Plus}
-                    onClick={() => setCreate(true)}
+                    onClick={() => {
+                      setDrafts((n) => n + 1);
+                      navigate(NEW_DECK, "library");
+                    }}
                   >
                     New Deck
                   </Button>
@@ -300,31 +351,6 @@ export function DecksView({
                   ))}
                 </ul>
               )}
-              {/* Mounted while closed, so a cancelled name and an uncertain attempt's key are there on reopening; a
-              created Deck bumps the epoch, which starts the next one empty. */}
-              <DeckCommand
-                key={epoch}
-                open={create}
-                returnFocus={newDeck}
-                title="New Deck"
-                action="Create Deck"
-                initialName=""
-                send={(value, options) =>
-                  writer.createDeck(
-                    { name: value },
-                    {
-                      signal: options.signal,
-                      idempotencyKey: options.idempotencyKey,
-                    }
-                  )
-                }
-                close={() => setCreate(false)}
-                done={(result) => {
-                  setCreate(false);
-                  confirmed(result.ownerRevision);
-                  bump((n) => n + 1);
-                }}
-              />
               {decklists && (
                 <DecklistImportDialog
                   key={`import-${epoch}`}
@@ -370,8 +396,10 @@ function Editor({
   decklists,
   onStale,
   onChanged,
+  onCreated,
   onDeleted,
 }: {
+  /** The Deck as read; for a new Deck (#874), NEW_DECK_DETAIL until it is created. */
   initial: DeckDetail;
   reader: DeckReader;
   writer: DeckWriter;
@@ -386,20 +414,53 @@ function Editor({
   decklists?: DeckLists;
   onStale: () => void;
   onChanged: (revision: number) => void;
+  /** A new Deck was created: its id replaces NEW_DECK in the address, and this editor goes on. */
+  onCreated: (location: DeckDetail["location"], revision: number) => void;
   onDeleted: (revision: number) => void;
 }) {
   const [, render] = useState(0);
+  // Opened as New Deck: nothing exists until a name is committed or a first card added (useNewDeck).
+  const [startedNew] = useState(!initial.location.id);
   const [edits] = useState(
-    () => new DeckEdits(initial, writer, () => render((n) => n + 1))
+    () => new DeckEdits(initial, writer, () => render((n) => n + 1), startedNew)
   );
   useEffect(() => {
     edits.acceptRead(initial);
   }, [edits, initial]);
   useEffect(() => {
-    edits.reload = (s) => reader.deck(initial.location.id, s);
+    // The Deck's id as it is now: a new Deck gets one when it is created.
+    edits.reload = (s) => reader.deck(edits.detail.location.id, s);
     return () => edits.dispose();
-  }, [edits, reader, initial.location.id]);
+  }, [edits, reader]);
   const detail = edits.detail;
+  const created = !!detail.location.id;
+  const creation = useNewDeck({
+    create: async (name, key): Promise<CreateOutcome<CreatedDeck>> => {
+      try {
+        const deck = await writer.createDeck(
+          { name },
+          { signal: new AbortController().signal, idempotencyKey: key }
+        );
+        return { kind: "created", deck };
+      } catch (e) {
+        const code = e instanceof DeckError ? e.code : null;
+        return code === "LOCATION_NAME_CONFLICT"
+          ? { kind: "conflict" }
+          : code === "INVALID_LOCATION_NAME"
+            ? { kind: "invalid" }
+            : { kind: "unknown" };
+      }
+    },
+    onCreated: (deck) => {
+      edits.adopt(deck.location);
+      onCreated(deck.location, deck.ownerRevision);
+    },
+  });
+  /** A step on the Deck List; a new Deck's first one creates it. */
+  const adjust = (id: string, delta: number) => {
+    if (!created) creation.unnamed();
+    edits.adjust(id, delta);
+  };
   // Delete Deck…, with the tab it was asked from: switching tabs closes it.
   const [deleting, setDeleting] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -465,6 +526,7 @@ function Editor({
     name: detail.location.name,
     version: detail.location.version,
     send: async ({ name, version, key }) => {
+      if (!created) return creation.named({ name, version, key });
       const signal = new AbortController().signal;
       try {
         const r = await writer.renameDeck(
@@ -556,57 +618,70 @@ function Editor({
               editLabel="Rename Deck"
               maxLength={120}
               headingRef={heading}
+              placeholder="Name this deck"
+              autoFocus={startedNew}
               {...rename.field}
+              busy={rename.field.busy || creation.pending}
+              // A new Deck's create still on its way, or waiting for Try again, keeps its name: Esc can't drop it.
+              onRevert={creation.pending ? () => {} : rename.field.onRevert}
             >
               <SaveStatus
-                state={combineSaves([
-                  // A Deck List change waiting for Retry is explained, with its Retry, by the banner below.
-                  edits.gone || edits.canRetry
-                    ? { kind: "failed", retry: null }
-                    : edits.busy
-                      ? { kind: "saving" }
-                      : SAVED,
-                  rename.save,
-                ])}
+                state={
+                  // Until anything is sent, a new Deck says when it saves.
+                  !created && !creation.pending
+                    ? DRAFT
+                    : combineSaves([
+                        // A Deck List change waiting for Retry is explained, with its Retry, by the banner below.
+                        edits.gone || edits.canRetry
+                          ? { kind: "failed", retry: null }
+                          : edits.busy
+                            ? { kind: "saving" }
+                            : SAVED,
+                        rename.save,
+                        creation.save,
+                      ])
+                }
               />
             </HeadingField>
           }
           actions={
-            <>
-              {/* Where the Complete deck button goes (#877). */}
-              {wants && (
-                <Button
-                  ref={gatherOpener}
-                  disabled={elsewhere === 0 || edits.gone}
-                  onClick={() => setGathering(true)}
-                >
-                  Gather {elsewhere}
-                </Button>
-              )}
-              {decklists && (
-                <>
+            created && (
+              <>
+                {/* Where the Complete deck button goes (#877). */}
+                {wants && (
                   <Button
-                    className="phone:hidden"
-                    disabled={importBlocked}
-                    onClick={(event) => openImport(event.currentTarget)}
+                    ref={gatherOpener}
+                    disabled={elsewhere === 0 || edits.gone}
+                    onClick={() => setGathering(true)}
                   >
-                    Import
+                    Gather {elsewhere}
                   </Button>
-                  <Button
-                    className="phone:hidden"
-                    onClick={(event) => openExport(event.currentTarget)}
-                  >
-                    Export
-                  </Button>
-                </>
-              )}
-              <Menu
-                label="More Deck actions"
-                trigger={<Icon icon={Ellipsis} />}
-                triggerClassName={MORE_BUTTON}
-                items={menuItems}
-              />
-            </>
+                )}
+                {decklists && (
+                  <>
+                    <Button
+                      className="phone:hidden"
+                      disabled={importBlocked}
+                      onClick={(event) => openImport(event.currentTarget)}
+                    >
+                      Import
+                    </Button>
+                    <Button
+                      className="phone:hidden"
+                      onClick={(event) => openExport(event.currentTarget)}
+                    >
+                      Export
+                    </Button>
+                  </>
+                )}
+                <Menu
+                  label="More Deck actions"
+                  trigger={<Icon icon={Ellipsis} />}
+                  triggerClassName={MORE_BUTTON}
+                  items={menuItems}
+                />
+              </>
+            )
           }
         />
       </div>
@@ -623,6 +698,12 @@ function Editor({
           ]}
         />
       </div>
+      {creation.notice && (
+        <div role="alert" className="mb-4">
+          <p>{creation.notice}</p>
+          <Button onClick={creation.retry}>Retry</Button>
+        </div>
+      )}
       {edits.error && !line && (
         <div role="alert" className="mb-4">
           <p>{edits.error}</p>
@@ -666,7 +747,7 @@ function Editor({
                     <Button
                       aria-label={`Add ${e.name} ${e.finish}`}
                       disabled={edits.gone}
-                      onClick={() => edits.adjust(e.id, 1)}
+                      onClick={() => adjust(e.id, 1)}
                     >
                       + Add
                     </Button>
@@ -1039,6 +1120,7 @@ function definitive(e: unknown) {
     ].includes(e.code)
   );
 }
+type CreatedDeck = { location: DeckDetail["location"]; ownerRevision: number };
 export function DeckCommand({
   open = true,
   returnFocus,

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAsOwner } from "./support/sign-in";
+import { createDeckThroughPage } from "./support/deck-builder";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
@@ -32,13 +33,7 @@ async function deckOfPikachu(page: Page) {
     await signInAsOwner(page, "/collection");
     await page.getByRole("link", { name: "Decks", exact: true }).click();
     const name = `Names ${randomUUID().slice(0, 8)}`;
-    await page.getByRole("button", { name: "New Deck", exact: true }).click();
-    await page.getByLabel("Deck name").fill(name);
-    await page
-      .getByRole("button", { name: "Create Deck", exact: true })
-      .click();
-    await expect(page).toHaveURL(/\/decks\/[^/?#]+$/);
-    const deckId = page.url().split("/").at(-1)!;
+    const deckId = await createDeckThroughPage(page, name);
     const edition = (
       await pool.query(
         `SELECT e.id FROM catalog_edition e JOIN catalog_printing p ON p.id=e.printing_id

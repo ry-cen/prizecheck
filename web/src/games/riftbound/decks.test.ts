@@ -215,6 +215,40 @@ describe("serialized Deck edits", () => {
     lines: [],
     ownerRevision: 1,
   };
+  it("holds a new Deck's steps until it is created, then sends them as one change at revision 1, first card first (#874)", async () => {
+    const change = vi.fn<DeckWriter["changeDeckList"]>(async () => ({
+      ...detail,
+      listRevision: 2,
+      lines: [],
+    }));
+    const draft: DeckDetail = {
+      ...detail,
+      location: { ...detail.location, id: "", name: "", version: 0 },
+    };
+    const edits = new DeckEdits(
+      draft,
+      { changeDeckList: change },
+      () => {},
+      true
+    );
+    edits.adjust("1", 1);
+    edits.adjust("2", 1);
+    edits.adjust("1", 1);
+    expect(change).not.toHaveBeenCalled();
+    expect(edits.quantity("1")).toBe(2);
+    expect(edits.busy).toBe(true);
+    edits.adopt(detail.location);
+    await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(1));
+    expect(change.mock.calls[0][0]).toEqual({
+      deckId: "deck",
+      listRevision: 1,
+      // In the order they were added: the server places the first card first (#880).
+      changes: [
+        { editionId: "1", quantity: 2 },
+        { editionId: "2", quantity: 1 },
+      ],
+    });
+  });
   it("coalesces a burst into one next write and uses the returned revision", async () => {
     const resolves: ((d: DeckDetail) => void)[] = [];
     const change = vi.fn(

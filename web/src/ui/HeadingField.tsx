@@ -141,6 +141,10 @@ type Props = HeadingFieldState & {
   editLabel: string;
   headingRef?: Ref<HTMLHeadingElement>;
   maxLength?: number;
+  /** Shown while the field is empty: a new Deck's "Name this deck" (#874). */
+  placeholder?: string;
+  /** Takes focus when the page opens: a new Deck's name. */
+  autoFocus?: boolean;
   /** Beside the name, before its error: the save label. */
   children?: ReactNode;
 };
@@ -164,6 +168,8 @@ export function HeadingField({
   onRevert,
   headingRef,
   maxLength,
+  placeholder,
+  autoFocus,
   children,
 }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -192,9 +198,11 @@ export function HeadingField({
         tabIndex={-1}
         className="m-0 inline-grid min-w-0 max-w-full grid-cols-[minmax(0,max-content)] text-display font-semibold outline-none"
       >
+        {/* An empty field sizes to its placeholder through CSS, so the page's title (the h1's text) doesn't read it. */}
         <span
           aria-hidden="true"
-          className={`${box} invisible min-w-0 overflow-hidden whitespace-pre border-transparent`}
+          data-placeholder={placeholder}
+          className={`${box} invisible min-w-0 overflow-hidden whitespace-pre border-transparent ${text ? "" : "before:content-[attr(data-placeholder)]"}`}
         >
           {text}{" "}
         </span>
@@ -208,10 +216,12 @@ export function HeadingField({
           value={text}
           size={1}
           maxLength={maxLength}
+          placeholder={placeholder}
+          autoFocus={autoFocus}
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="done"
-          className={`${box} w-[calc(100%+1.125rem)] min-w-0 cursor-text border-transparent bg-transparent text-ellipsis text-text hover:border-border hover:bg-surface focus:bg-surface focus-visible:outline-offset-0 aria-invalid:border-danger aria-invalid:outline-danger`}
+          className={`${box} w-[calc(100%+1.125rem)] min-w-0 cursor-text border-transparent bg-transparent text-ellipsis text-text placeholder:text-text-subtle hover:border-border hover:bg-surface focus:bg-surface focus-visible:outline-offset-0 aria-invalid:border-danger aria-invalid:outline-danger`}
           onFocus={() => setDraft(value)}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {

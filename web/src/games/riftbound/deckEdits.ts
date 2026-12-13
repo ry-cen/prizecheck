@@ -155,11 +155,21 @@ export class DeckEdits {
     this.error =
       "This Deck isn't available any more, so your last changes weren't saved.";
   }
+  /** `held`: a new Deck that doesn't exist yet (#874). Steps wait, against its empty Deck List, until `adopt`. */
   constructor(
     public detail: DeckDetail,
     private writer: Pick<DeckWriter, "changeDeckList">,
-    private changed: () => void
+    private changed: () => void,
+    private held = false
   ) {}
+  /** The new Deck was created: the steps made meanwhile go out as one change to its Deck List. */
+  adopt(location: DeckDetail["location"]) {
+    if (!this.alive || !this.held) return;
+    this.held = false;
+    this.detail = { ...this.detail, location };
+    this.changed();
+    void this.flush();
+  }
   acceptLocation(location: DeckDetail["location"]) {
     if (
       !this.alive ||
@@ -348,7 +358,7 @@ export class DeckEdits {
     this.controller.abort();
   }
   private async flush() {
-    if (this.running || !this.alive || !this.queued) return;
+    if (this.running || !this.alive || this.held || !this.queued) return;
     this.running = true;
     let baseline = this.detail;
     try {

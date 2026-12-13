@@ -488,3 +488,56 @@ test("a change in copies alone sends no moves field", async () => {
     "moves"
   );
 });
+
+test("a new Deck's edits wait for its Deck List, then go as one batch at revision 1, first card first (#874)", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.mocked(changeDeckList).mockResolvedValue(SAVED);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  function Harness({ deckList }: { deckList: DeckList | null }) {
+    edits = useDeckListEdits({
+      deckId: deckList ? "deck" : "",
+      deckList,
+      onResult: () => {},
+      onSettled: () => {},
+      reread: async () => null,
+      onMissing: () => {},
+    });
+    return null;
+  }
+  await act(async () =>
+    root!.render(createElement(Harness, { deckList: null }))
+  );
+  await act(async () => edits.edit(add));
+  await act(async () =>
+    edits.edit({
+      deltas: new Map([["pikachu", 1n]]),
+      names: new Map([["pikachu", "Pikachu"]]),
+      message: "Added 1 Pikachu.",
+    })
+  );
+  await act(async () => edits.edit(add));
+  expect(changeDeckList).not.toHaveBeenCalled();
+  expect(edits.quantityOf("energy")).toBe(2n);
+  await act(async () =>
+    root!.render(
+      createElement(Harness, { deckList: { revision: 1, lines: [] } })
+    )
+  );
+  expect(changeDeckList).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(changeDeckList).mock.calls[0]).toMatchObject([
+    "deck",
+    // In the order they were added: the server places the first card first (#880).
+    {
+      revision: 1,
+      changes: [
+        { edition_id: "energy", quantity: "2" },
+        { edition_id: "pikachu", quantity: "1" },
+      ],
+    },
+  ]);
+  expect(vi.mocked(changeDeckList).mock.calls[0][1]).not.toHaveProperty(
+    "moves"
+  );
+});

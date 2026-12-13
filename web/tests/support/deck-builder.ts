@@ -3,6 +3,31 @@ import { expect, type Page } from "@playwright/test";
 /** The width at and under which the app lays out for a phone (MOBILE_QUERY and Tailwind's `phone:`). */
 const PHONE_WIDTH = 760;
 
+/** The deck builder's Deck name: a field inside the page's h1. */
+export const deckNameField = (page: Page) =>
+  page.locator("h1").getByRole("textbox", { name: "Deck name", exact: true });
+
+/**
+ * Names the new Deck open at /decks/new (#874) and presses Enter, which creates it; its address then replaces
+ * /decks/new. Returns the Deck's id.
+ */
+export async function nameNewDeck(page: Page, name: string) {
+  await expect(page).toHaveURL(/\/decks\/new$/);
+  const field = deckNameField(page);
+  await expect(field).toBeFocused();
+  await field.fill(name);
+  await field.press("Enter");
+  await expect(page).toHaveURL(/\/decks\/[0-9a-f-]{36}$/);
+  await expect(page.locator("[data-save-status]")).toHaveText("Saved");
+  return page.url().split("/").at(-1)!;
+}
+
+/** Creates a Deck as a collector does from the Decks index: New Deck, then a name and Enter. Returns the Deck's id. */
+export async function createDeckThroughPage(page: Page, name: string) {
+  await page.getByRole("button", { name: "New Deck", exact: true }).click();
+  return nameNewDeck(page, name);
+}
+
 /**
  * Chooses Import or Export in the deck builder's header (#875): a button beside the ⋯ menu on a wider screen, an item in
  * the ⋯ menu on a phone. Returns the control that opened it, where focus goes back when its dialog closes.

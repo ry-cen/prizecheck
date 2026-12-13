@@ -43,6 +43,8 @@ export function usePublication(deckId: string) {
   const [read, setRead] = useState<PublicationRead>({ kind: "loading" });
   const ticket = useRef(0);
   const reload = useCallback(async () => {
+    // A new Deck that doesn't exist yet (#874) has no publication to read.
+    if (!deckId) return;
     const mine = ++ticket.current;
     try {
       const status = await getPublication(deckId);

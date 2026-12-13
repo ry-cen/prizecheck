@@ -80,7 +80,8 @@ type UndoJob = {
 
 type Options = {
   deckId: string;
-  /** The Deck List the page shows (the last confirmed one: a command's answer or a Deck read). */
+  /** The Deck List the page shows (the last confirmed one: a command's answer or a Deck read); null while there is none
+   * yet, and edits wait for it. */
   deckList: DeckList | null;
   /** A command answered: show its Deck List, Target Format and result at once. */
   onResult: (result: DeckListCommandResult) => void;
@@ -505,6 +506,12 @@ export function useDeckListEdits({
       void pump();
     })();
   }
+
+  // A new Deck's edits wait for its create (#874): they go once there is a Deck List to build on.
+  const listed = deckList !== null;
+  useEffect(() => {
+    if (listed) void pump();
+  }, [listed]);
 
   const edit = useCallback((next: DeckListEdit) => {
     queued.current = [...queued.current, next];
