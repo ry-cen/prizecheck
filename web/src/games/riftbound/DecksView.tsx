@@ -1053,9 +1053,11 @@ function Editor({
                           {l.edition.finish}
                         </span>
                       </span>
-                      <span className="text-meta text-text-muted wrap-anywhere">
-                        {sourcesOf(l.edition.id)}
-                      </span>
+                      {sourcesOf(l.edition.id) && (
+                        <span className="text-meta text-text-muted wrap-anywhere">
+                          {sourcesOf(l.edition.id)}
+                        </span>
+                      )}
                     </li>
                   ))}
               </ul>

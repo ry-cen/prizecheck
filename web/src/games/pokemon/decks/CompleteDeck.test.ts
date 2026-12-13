@@ -388,3 +388,31 @@ test("Buy the rest's cards carry their Will accept select", async () => {
     ],
   ]);
 });
+
+test("a Borrow Request For this Deck still shows once Friends have nothing left to lend", async () => {
+  vi.mocked(useBorrowMatches).mockReturnValue({
+    friends: {
+      kind: "ready",
+      hasFriends: true,
+      pending: false,
+      byCard: new Map(),
+    },
+    pending: pendingApi({ kind: "idle" }, vi.fn()),
+  });
+  vi.mocked(getWantList).mockResolvedValue(wantList([iono, candy]));
+  drafts.drafts = [
+    {
+      friend: { collector_id: "misty", display_name: "Misty", handle: null },
+      lines: [{ edition_id: "B", quantity: 1, deck }],
+      deckId: deck,
+      deckChosen: false,
+      returnBy: "",
+      replaces: null,
+    },
+  ];
+  await render(props());
+  expect(ways()).not.toContain("Borrow from friends · 0");
+  expect(
+    host.querySelector('[aria-label="Borrow Requests to send"]')?.textContent
+  ).toBe("Borrow Request to Misty1 cardReview");
+});

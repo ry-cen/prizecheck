@@ -223,7 +223,11 @@ export function DeckBuilderPage({
   const opener = useRef<HTMLElement | null>(null);
   const gatherOpener = useRef<HTMLElement | null>(null);
   const [completing, setCompleting] = useState(false);
-  const [reviewingCheaper, setReviewingCheaper] = useState(false);
+  // The cheaper versions under review, as they were when the review opened: a Deck read that drops the cost for a
+  // moment neither closes the review nor reopens it.
+  const [reviewingCheaper, setReviewingCheaper] = useState<
+    CheaperLine[] | null
+  >(null);
   const completeButton = useRef<HTMLButtonElement>(null);
   const [resultsOpen, setResultsOpen] = useState(false);
   // The Target Format a change in flight asks for, and the last failed attempt, whose key a retry reuses.
@@ -1043,7 +1047,7 @@ export function DeckBuilderPage({
               onReview={() => {
                 // The panel closes first, so the review takes the page's history entry and Back closes it.
                 setCompleting(false);
-                setReviewingCheaper(true);
+                setReviewingCheaper(cheaper?.lines ?? null);
               }}
               onApply={applyCheaper}
             />
@@ -1052,12 +1056,12 @@ export function DeckBuilderPage({
         />
       )}
       <CheaperVersionsDialog
-        open={reviewingCheaper && !!cheaper?.lines.length}
-        lines={cheaper?.lines ?? []}
+        open={reviewingCheaper !== null}
+        lines={reviewingCheaper ?? []}
         returnFocus={completeButton}
-        onClose={() => setReviewingCheaper(false)}
+        onClose={() => setReviewingCheaper(null)}
         onApply={(lines) => {
-          setReviewingCheaper(false);
+          setReviewingCheaper(null);
           applyCheaper(lines);
         }}
       />

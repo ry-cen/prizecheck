@@ -272,6 +272,37 @@ function WantListWays({
       draft.deckId === deckId ||
       draft.lines.some((line) => line.deck === deckId)
   );
+  // The Borrow Requests waiting to be sent for this Deck, each with Review. They show in Borrow from friends, or on their
+  // own once nothing is left there to borrow.
+  const toSend = drafts && forDeck.length > 0 && (
+    <ul aria-label="Borrow Requests to send" className={WAY_LIST}>
+      {forDeck.map((draft) => (
+        <li key={draft.friend.collector_id} className={WAY_ITEM}>
+          <span className="min-w-0 text-meta wrap-anywhere">
+            <span className="block font-semibold text-text">
+              Borrow Request to {draft.friend.display_name}
+            </span>
+            <span className="block text-text-muted">
+              {cardCount(
+                draft.lines.reduce((total, line) => total + line.quantity, 0)
+              )}
+            </span>
+          </span>
+          <Button
+            variant="primary"
+            aria-label={`Review Borrow Request to ${draft.friend.display_name}`}
+            onClick={() => {
+              // The panel closes first: the composer takes the page's entry, and its toast can be reached.
+              onClose();
+              drafts.review(draft.friend.collector_id, returnFocus.current);
+            }}
+          >
+            Review
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
   const counting = list
     ? COUNTING_OPTIONS.find(
         (option) => option.value === list.want_list_counting
@@ -282,7 +313,7 @@ function WantListWays({
       {status}
       <div
         aria-busy={load.kind === "ready" && !load.fresh}
-        className="contents"
+        className="flex flex-col gap-3 empty:hidden"
       >
         {section && swaps.length > 0 && (
           <CompleteDeckWay
@@ -316,49 +347,17 @@ function WantListWays({
             </ul>
           </CompleteDeckWay>
         )}
+        {borrows.length === 0 && toSend && (
+          <div className="rounded-panel border border-border bg-bg px-3 py-2">
+            {toSend}
+          </div>
+        )}
         {borrows.length > 0 && (
           <CompleteDeckWay
             title="Borrow from friends"
             count={lendable}
             summary="Friends with copies to spare"
-            offer={
-              drafts &&
-              forDeck.length > 0 && (
-                <ul aria-label="Borrow Requests to send" className={WAY_LIST}>
-                  {forDeck.map((draft) => (
-                    <li key={draft.friend.collector_id} className={WAY_ITEM}>
-                      <span className="min-w-0 text-meta wrap-anywhere">
-                        <span className="block font-semibold text-text">
-                          Borrow Request to {draft.friend.display_name}
-                        </span>
-                        <span className="block text-text-muted">
-                          {cardCount(
-                            draft.lines.reduce(
-                              (total, line) => total + line.quantity,
-                              0
-                            )
-                          )}
-                        </span>
-                      </span>
-                      <Button
-                        variant="primary"
-                        aria-label={`Review Borrow Request to ${draft.friend.display_name}`}
-                        onClick={() => {
-                          // The panel closes first: the composer takes the page's entry, and its toast can be reached.
-                          onClose();
-                          drafts.review(
-                            draft.friend.collector_id,
-                            returnFocus.current
-                          );
-                        }}
-                      >
-                        Review
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )
-            }
+            offer={toSend}
           >
             {pending.notice && (
               <PendingReadNotice

@@ -498,31 +498,8 @@ for (const width of [375, 320]) {
       await page.screenshot({
         path: test.info().outputPath(`panel-${width}-text-200.png`),
       });
-      // The elements wider than the screen are recorded first, to tell the panel's parts from the rest of the builder;
-      // then the readiness strip under the panel and the panel's own parts must fit, and then the whole page must pass
-      // the page checks as at normal size.
-      const wide = await page.evaluate(() =>
-        [...document.querySelectorAll("body *")]
-          .filter((element) => {
-            const box = element.getBoundingClientRect();
-            return box.width > 0 && box.right > window.innerWidth + 1;
-          })
-          .filter(
-            (element) =>
-              ![...element.children].some(
-                (child) =>
-                  child.getBoundingClientRect().right > window.innerWidth + 1
-              )
-          )
-          .map(
-            (element) =>
-              `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 40)}" ${Math.round(element.getBoundingClientRect().right)} px`
-          )
-      );
-      test.info().annotations.push({
-        type: "wider than the screen at 200% text",
-        description: wide.join(" | ") || "none",
-      });
+      // The readiness strip under the panel and the panel's own parts must fit, and then the whole page must pass the
+      // page checks as at normal size.
       for (const part of [readiness(page), panel, swapButton(page)]) {
         const box = (await part.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);

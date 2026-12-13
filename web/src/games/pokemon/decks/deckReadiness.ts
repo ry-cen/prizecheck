@@ -54,6 +54,6 @@ export function missingCountNote(
   const extra = BigInt(toGet) - notOwned;
   if (extra <= 0n) return null;
   return extra === 1n
-    ? "Buy the rest counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
-    : `Buy the rest counts ${extra} more copies: some copies you own are promised in a Trade or Loan, or counted for another Deck.`;
+    ? "Your Want List counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
+    : `Your Want List counts ${extra} more copies: some copies you own are promised in a Trade or Loan, or counted for another Deck.`;
 }

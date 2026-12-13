@@ -26,6 +26,8 @@ const state = vi.hoisted(() => ({
   costChanged: null as (() => void) | null,
   gatherChanged: null as (() => void) | null,
   busy: false,
+  cost: null as unknown,
+  complete: null as Record<string, unknown> | null,
   editNotice: null as {
     id: number;
     text: string;
@@ -113,7 +115,7 @@ vi.mock("./useDeckCost", () => ({
     changed: () => void
   ) => {
     state.costChanged = changed;
-    return null;
+    return state.cost;
   },
   useCardsRevision: () => null,
 }));
@@ -133,7 +135,12 @@ vi.mock("./DeckLibrary", () => ({ DeckLibrary: () => null }));
 vi.mock("./CopySheet", () => ({ CopySheet: () => null }));
 vi.mock("./GatherDialog", () => ({ GatherDialog: () => null }));
 vi.mock("./FormatResultsDialog", () => ({ FormatResultsDialog: () => null }));
-vi.mock("./CompleteDeck", () => ({ CompleteDeck: () => null }));
+vi.mock("./CompleteDeck", () => ({
+  CompleteDeck: (props: Record<string, unknown>) => {
+    state.complete = props;
+    return null;
+  },
+}));
 vi.mock("./Surplus", () => ({
   CompetitionNotice: () => null,
   SurplusGroup: () => null,
@@ -929,4 +936,76 @@ test("a Target Format change with no answer that a later read shows landed goes 
   });
   expect(label().textContent).toBe("Saved");
   expect(setTargetFormat).toHaveBeenCalledTimes(1);
+});
+
+test("the cheaper-versions review keeps the lines it opened with while a Deck read drops the cost, and doesn't reopen by itself", async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+  };
+  const edition = (id: string, name: string, price: string) => ({
+    edition_id: id,
+    name,
+    set_name: "Set",
+    collector_number: "1",
+    descriptor: {},
+    price_each: price,
+    listed: "0",
+  });
+  const cost = {
+    kind: "cost",
+    cost: {
+      cheaper_versions: {
+        status: "priced",
+        reason: null,
+        total_copies: "2",
+        priced_copies: "2",
+        amount: "9.50",
+        display_amount: "$9.50",
+        lines: [
+          {
+            named: edition("rh", "Furret", "$5.00"),
+            cheaper: edition("normal", "Furret", "$0.25"),
+            copies: "2",
+            saving: "9.50",
+            display_saving: "$9.50",
+          },
+        ],
+      },
+    },
+  };
+  state.cost = cost;
+  try {
+    await mount();
+    const review = () =>
+      [...host.querySelectorAll("dialog")].find((dialog) =>
+        dialog.textContent?.includes("These play the same")
+      )!;
+    const offer = state.complete!.cheaper as {
+      props: { onReview: () => void };
+    };
+    await act(async () => offer.props.onReview());
+    expect(review().hasAttribute("open")).toBe(true);
+    expect(review().textContent).toContain("Furret");
+
+    // A Deck read drops the cost for a moment: the review stays open on the lines it opened with.
+    state.cost = null;
+    await renderPage();
+    expect(review().hasAttribute("open")).toBe(true);
+    expect(review().textContent).toContain("Furret");
+
+    const cancel = [...review().querySelectorAll("button")].find(
+      (button) => button.textContent === "Cancel"
+    )!;
+    await act(async () => cancel.click());
+    expect(review().hasAttribute("open")).toBe(false);
+    // The cost coming back doesn't reopen it.
+    state.cost = cost;
+    await renderPage();
+    expect(review().hasAttribute("open")).toBe(false);
+  } finally {
+    state.cost = null;
+  }
 });
