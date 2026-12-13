@@ -9,6 +9,7 @@ import {
 } from "../../ui/lineSteps";
 import {
   GRIP_CLASS,
+  GRIP_ROW_CLASS,
   REORDER_KEYS,
   lineAttributes,
   reorderLook,
@@ -68,6 +69,18 @@ export function copyStates(
 /** Rows draw a line's copies as marks up to this many; a longer line gives its counts in figures. */
 const MARKER_LIMIT = 12;
 
+/** The Deck List as the one group its lines move in (#880), named with the finish, as every line's controls are: two
+ * finishes of one card are two lines. */
+export function deckGroup(lines: readonly DeckLine[]): ReorderGroup {
+  return {
+    key: "deck",
+    lines: lines.map((l) => ({
+      id: l.edition.id,
+      name: `${l.edition.name} ${l.edition.finish}`,
+    })),
+  };
+}
+
 /**
  * The Deck List in one of its three views (#878), in the order the lines are given; nothing here sorts them.
  *
@@ -98,14 +111,7 @@ export function DeckListBody({
   reorder?: LineReorder;
 }) {
   const idBase = useId();
-  const group: ReorderGroup = {
-    key: "deck",
-    // With the finish, as every line's controls are named: two finishes of one card are two lines.
-    lines: lines.map((l) => ({
-      id: l.edition.id,
-      name: `${l.edition.name} ${l.edition.finish}`,
-    })),
-  };
+  const group = deckGroup(lines);
   const placeOf = (index: number): Place | undefined =>
     reorder && { reorder, group, index };
   if (view === "rows")
@@ -123,7 +129,10 @@ export function DeckListBody({
               key={l.edition.id}
               {...(at && lineAttributes(group, l.edition.id, "y"))}
               className={`group/line relative grid grid-cols-[0.875rem_minmax(0,1fr)_auto] items-center border border-t-0 border-border bg-surface first:rounded-t-panel first:border-t last:rounded-b-panel hover:bg-surface-raised${
-                at ? reorderLook(at.reorder.drag, l.edition.id, "y") : ""
+                at
+                  ? GRIP_ROW_CLASS +
+                    reorderLook(at.reorder.drag, l.edition.id, "y")
+                  : ""
               }`}
             >
               {/* The first column is the row's leading edge, which holds the grip that reorders lines (#880). */}

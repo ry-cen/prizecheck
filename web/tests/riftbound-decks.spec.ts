@@ -1416,7 +1416,10 @@ for (const width of [1280, 375]) {
     ).toBeVisible();
     await sheet.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(sheet.getByRole("alert")).toHaveCount(0);
-    await expect(sheet.getByRole("status")).toHaveCount(0);
+    // Nothing is said: the live region of Move earlier and Move later (#880) stays mounted, empty.
+    await expect(
+      sheet.getByRole("status").filter({ hasText: /\S/ })
+    ).toHaveCount(0);
     await page.goto(
       `${entry}?decks=decks-slow#riftbound:section=decks&deck=deck-1&deckTab=library`
     );

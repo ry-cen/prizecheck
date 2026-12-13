@@ -34,8 +34,8 @@ import { Dialog } from "../../ui/Dialog";
 import { useToast, type ToastInput } from "../../ui/Toast";
 import { ROOT } from "../../ui/CopyTile";
 import { type CatalogReader, type CatalogSet, emptyQuery } from "./catalog";
-import { Art, DeckListBody } from "./DeckListViews";
-import { useLineReorder } from "../../ui/useLineReorder";
+import { Art, DeckListBody, deckGroup } from "./DeckListViews";
+import { MoveButtons, useLineReorder } from "../../ui/useLineReorder";
 import type { DeckLayout } from "./navigation";
 import type { CollectionReader } from "./collection";
 import {
@@ -1018,6 +1018,12 @@ function Editor({
             )}
             <FeedbackLine edits={edits} />
           </div>
+          <MoveButtons
+            reorder={reorder}
+            group={deckGroup(edits.lines)}
+            id={line.edition.id}
+            disabled={edits.gone}
+          />
         </Dialog>
       )}
       {wants && (
@@ -1226,7 +1232,13 @@ function FeedbackLine({ edits }: { edits: DeckEdits }) {
   );
   return (
     <>
-      {/* React leaves identical text untouched, so a screen reader would not repeat it: the keyed span remounts. */}
+      {/* React leaves identical text untouched, so a screen reader would not repeat it: the keyed span remounts. A reorder's
+          words, already said where it was made, show outside the live region. */}
+      {shown?.quiet && (
+        <p key={shown.id} className="m-0">
+          {shown.message}
+        </p>
+      )}
       <p
         ref={words}
         tabIndex={-1}
@@ -1234,7 +1246,7 @@ function FeedbackLine({ edits }: { edits: DeckEdits }) {
         data-edit-feedback
         className="m-0"
       >
-        {shown && <span key={shown.id}>{shown.message}</span>}
+        {shown && !shown.quiet && <span key={shown.id}>{shown.message}</span>}
       </p>
       {shown?.undo && (
         <Button

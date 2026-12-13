@@ -551,6 +551,40 @@ const notifications = (page: Page) =>
   page.getByRole("region", { name: "Notifications" });
 const saveLabel = (page: Page) => page.locator("[data-save-status]");
 
+/** A finger on the page's touch screen, through the DevTools protocol (Playwright's own touch API only taps). */
+async function finger(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  let at = { x: 0, y: 0 };
+  const send = (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    points: { x: number; y: number }[]
+  ) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  return {
+    down: async (x: number, y: number) => {
+      at = { x, y };
+      await send("touchStart", [at]);
+    },
+    /** Slides to (x, y) in `steps` steps. */
+    move: async (x: number, y: number, steps = 10) => {
+      const from = at;
+      for (let step = 1; step <= steps; step++)
+        await send("touchMove", [
+          {
+            x: from.x + ((x - from.x) * step) / steps,
+            y: from.y + ((y - from.y) * step) / steps,
+          },
+        ]);
+      at = { x, y };
+    },
+    up: () => send("touchEnd", []),
+  };
+}
+
+const centre = async (locator: Locator) => {
+  const box = (await locator.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
 test.describe("reorder on a desktop", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -709,6 +743,105 @@ test.describe("reorder on a desktop", () => {
       .toEqual([ALPHA, GAMMA, PIKACHU]);
   });
 
+  test("Escape during a drag puts the line back where it was and saves nothing", async ({
+    page,
+  }) => {
+    const built = await openReorder(page);
+    const sent = changesSent(page);
+    const row = (name: string) =>
+      group(page, "Pokémon").getByRole("button", {
+        name: new RegExp(`^${name}`),
+      });
+    const start = await centre(row(ALPHA));
+    const end = (await row(PIKACHU).boundingBox())!;
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 8, start.y + 8, { steps: 2 });
+    await page.mouse.move(start.x, end.y + end.height * 0.75, { steps: 8 });
+    await expect.poll(() => bar(lineOf(row(PIKACHU)))).toBe("bottom");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => bar(lineOf(row(PIKACHU)))).toBe(null);
+    await expect(lineOf(row(ALPHA))).not.toHaveCSS("opacity", "0.4");
+    await page.mouse.up();
+    // The drag's click is swallowed: no copy sheet opens, and nothing moved or was sent.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(sent).toHaveLength(0);
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([ALPHA, PIKACHU, GAMMA]);
+    expect(await stored(built)).toEqual([
+      "edit-1",
+      "edit-3",
+      "edit-2",
+      "edit-4",
+      "edit-5",
+    ]);
+  });
+
+  test("the copy sheet's Move earlier and Move later move the line one place, show their keys and say where it went", async ({
+    page,
+  }) => {
+    const built = await openReorder(page);
+    await group(page, "Pokémon")
+      .getByRole("button", { name: new RegExp(`^${PIKACHU}`) })
+      .click();
+    const sheet = page.getByRole("dialog", { name: "Pikachu", exact: true });
+    const earlier = sheet.getByRole("button", {
+      name: "Move earlier",
+      exact: true,
+    });
+    const later = sheet.getByRole("button", {
+      name: "Move later",
+      exact: true,
+    });
+    const said = sheet.getByRole("status").filter({ hasText: /Moved|already/ });
+    // Each shows the key that does the same on a focused row, card or pile.
+    await expect(earlier).toContainText("Alt ↑");
+    await expect(earlier).toHaveAttribute("aria-keyshortcuts", "Alt+ArrowUp");
+    await expect(later).toContainText("Alt ↓");
+    await earlier.click();
+    await expect(said).toHaveText(/^Moved Pikachu before Charmander\.\s?$/);
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([PIKACHU, ALPHA, GAMMA]);
+    // First in its group: Move earlier is off, and focus went to Move later.
+    await expect(earlier).toBeDisabled();
+    await expect(later).toBeFocused();
+    await expect
+      .poll(() => stored(built))
+      .toEqual(["edit-3", "edit-1", "edit-2", "edit-4", "edit-5"]);
+    // The sheet shows the saved move with its Undo, without saying it again.
+    await expect(
+      sheet.getByText("Moved Pikachu.", { exact: true })
+    ).toBeVisible();
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect(said).toHaveText(/^Moved Pikachu after Charmander\.\s?$/);
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([ALPHA, PIKACHU, GAMMA]);
+    await expect(earlier).toBeEnabled();
+    await expect
+      .poll(() => stored(built))
+      .toEqual(["edit-1", "edit-3", "edit-2", "edit-4", "edit-5"]);
+    await sheet.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(sheet).toContainText("Undone: Moved Pikachu.");
+    await expect
+      .poll(() => stored(built))
+      .toEqual(["edit-3", "edit-1", "edit-2", "edit-4", "edit-5"]);
+    await page.keyboard.press("Escape");
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([PIKACHU, ALPHA, GAMMA]);
+    // A line alone in its group has nothing to move past.
+    await group(page, "Supporters")
+      .getByRole("button", { name: /^Professor's Research/ })
+      .click();
+    await expect(
+      page.getByRole("dialog").getByRole("button", { name: /^Move / })
+    ).toHaveCount(0);
+  });
+
   test("a swap from the copy sheet keeps the line's place", async ({
     page,
   }) => {
@@ -804,5 +937,83 @@ test.describe("reorder on a phone", () => {
     await expect
       .poll(() => shown(page, "Pokémon"))
       .toEqual([GAMMA, ALPHA, PIKACHU]);
+  });
+
+  test("a tap on the copy sheet's Move later moves the line one place", async ({
+    page,
+  }) => {
+    const built = await openReorder(page);
+    await group(page, "Pokémon")
+      .getByRole("button", { name: new RegExp(`^${ALPHA}`) })
+      .tap();
+    const sheet = page.getByRole("dialog", {
+      name: "Charmander",
+      exact: true,
+    });
+    const later = sheet.getByRole("button", {
+      name: "Move later",
+      exact: true,
+    });
+    await expectTouchTarget(later);
+    await later.tap();
+    await expect(
+      sheet.getByRole("status").filter({ hasText: /Moved/ })
+    ).toHaveText(/^Moved Charmander after Pikachu\.\s?$/);
+    await expect
+      .poll(() => stored(built))
+      .toEqual(["edit-3", "edit-1", "edit-2", "edit-4", "edit-5"]);
+    await page.keyboard.press("Escape");
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([PIKACHU, ALPHA, GAMMA]);
+  });
+
+  test("a drag held over the tab bar scrolls the page and still drops where it last showed", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 480 });
+    const built = await openReorder(page);
+    const row = (name: string) =>
+      group(page, "Pokémon").getByRole("button", {
+        name: new RegExp(`^${name}`),
+      });
+    const grip = lineOf(row(ALPHA)).locator('[aria-hidden="true"]', {
+      hasText: "⋮⋮",
+    });
+    await row(PIKACHU).evaluate((element) =>
+      element.scrollIntoView({ block: "center" })
+    );
+    // The page goes on below the visible part, so there is room to scroll.
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollHeight -
+          window.innerHeight -
+          window.scrollY
+      )
+    ).toBeGreaterThan(50);
+    const tabBar = page.getByRole("navigation", { name: "Main views" });
+    await expect(tabBar).toBeVisible();
+    const touch = await finger(page);
+    const start = await centre(grip);
+    const target = (await row(PIKACHU).boundingBox())!;
+    await touch.down(start.x, start.y);
+    await touch.move(start.x, target.y + target.height * 0.75);
+    await expect.poll(() => bar(lineOf(row(PIKACHU)))).toBe("bottom");
+    // Straight onto the tab bar, in the bottom band of the visible page: the page scrolls and the drop place stays.
+    const before = await page.evaluate(() => window.scrollY);
+    const bottom = (await tabBar.boundingBox())!;
+    await touch.move(start.x, bottom.y + bottom.height / 2, 1);
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY))
+      .toBeGreaterThan(before);
+    expect(await bar(lineOf(row(PIKACHU)))).toBe("bottom");
+    await touch.up();
+    await expect
+      .poll(() => stored(built))
+      .toEqual(["edit-3", "edit-1", "edit-2", "edit-4", "edit-5"]);
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([PIKACHU, ALPHA, GAMMA]);
   });
 });

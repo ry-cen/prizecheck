@@ -17,6 +17,7 @@ import {
 } from "../../../ui/lineSteps";
 import {
   GRIP_CLASS,
+  GRIP_ROW_CLASS,
   REORDER_KEYS,
   lineAttributes,
   reorderLook,
@@ -91,7 +92,7 @@ function editProps(
 }
 
 /** A group's lines as a reorder names them. */
-function reorderGroup(group: LineGroup): ReorderGroup {
+export function reorderGroup(group: LineGroup): ReorderGroup {
   return {
     key: group.key,
     lines: group.lines.map((line) => ({
@@ -491,7 +492,7 @@ function Row({
       {...(place && lineAttributes(place.group, id, "y"))}
       className={`group/line relative grid grid-cols-[0.875rem_minmax(0,1fr)_auto] items-center border border-t-0 border-border bg-surface first:rounded-t-panel first:border-t last:rounded-b-panel hover:bg-surface-raised${
         issueId ? " outline -outline-offset-1 outline-danger-border" : ""
-      }${place ? reorderLook(place.reorder.drag, id, "y") : ""}`}
+      }${place ? GRIP_ROW_CLASS + reorderLook(place.reorder.drag, id, "y") : ""}`}
     >
       {place && (
         <span

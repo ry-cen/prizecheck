@@ -188,6 +188,33 @@ def test_a_move_anchored_on_a_line_the_batch_removes_takes_its_place():
     assert listed(owner, deck) == [d, b, e, c]
 
 
+def test_a_line_already_listed_may_take_the_place_of_a_line_the_batch_removes_and_a_moved_removed_line_is_refused():
+    owner, _, (a, b, c, d) = editions(4)
+    deck = create(owner).json()['location']['id']
+    assert change(owner, deck, [(a, '1'), (b, '1'), (c, '1'), (d, '1')], 1).status_code == 200
+    # d was listed before the batch: it still goes where b, which the batch removes, was.
+    took = moved(owner, deck, [(d, 'after', b)], 2, changes=[(b, '0')])
+    assert took.status_code == 200, took.text
+    assert order(took.json()['deck_list']) == listed(owner, deck) == [a, d, c]
+    # A line the batch removes can anchor a move but not be moved: nothing in the batch applies.
+    gone = moved(owner, deck, [(a, 'after', c)], 3, changes=[(a, '0')])
+    assert (gone.status_code, code(gone)) == (422, 'LINE_NOT_ON_DECK_LIST')
+    assert listed(owner, deck) == [a, d, c]
+
+
+def test_a_keep_place_swap_retried_with_its_key_replays_the_same_order():
+    owner, _, (a, b, c, d) = editions(4)
+    deck = create(owner).json()['location']['id']
+    assert change(owner, deck, [(a, '1'), (b, '2'), (c, '1')], 1).status_code == 200
+    key = uuid4()
+    first = moved(owner, deck, [(d, 'after', b)], 2, changes=[(b, '0'), (d, '2')], key=key)
+    assert first.status_code == 200, first.text
+    again = moved(owner, deck, [(d, 'after', b)], 2, changes=[(b, '0'), (d, '2')], key=key)
+    assert again.status_code == 200 and again.json() == first.json()
+    assert listed(owner, deck) == [a, d, c]
+    assert detail(owner, deck)['deck_list']['revision'] == 3
+
+
 def test_import_keeps_the_order_of_its_lines():
     owner, _, (a, b, c) = editions(3)
     response = call('POST', '/api/decks/import', owner, {

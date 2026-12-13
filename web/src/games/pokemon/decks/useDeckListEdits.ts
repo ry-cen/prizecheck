@@ -36,6 +36,8 @@ export type EditFeedback = {
   undo: (() => void) | null;
   /** An Undo is on its way. */
   busy: boolean;
+  /** Not to be announced: a reorder, which the Deck List said as it was made (#880). */
+  quiet?: boolean;
 };
 
 export type EditNotice = {
@@ -323,6 +325,7 @@ export function useDeckListEdits({
       message,
       undo: job ? () => requestUndo(job) : null,
       busy: false,
+      ...(announce ? {} : { quiet: true }),
     });
   }
 

@@ -53,7 +53,7 @@ import { CopySheet } from "./CopySheet";
 import { DeckCostLine } from "./DeckCostLine";
 import { useDeckCover } from "./useDeckCover";
 import { useDeckRename } from "./DeckRename";
-import { DeckListBody, type OpenSheet } from "./DeckListViews";
+import { DeckListBody, reorderGroup, type OpenSheet } from "./DeckListViews";
 import { deckListModel, type DeckView } from "./deckListModel";
 import { GatherDialog } from "./GatherDialog";
 import { FormatResultsDialog } from "./FormatResultsDialog";
@@ -721,6 +721,14 @@ export function DeckBuilderPage({
       selectedLine !== undefined &&
       BigInt(copy) <= selectedLine.quantity);
   const sheetLine = editionId && validCopy ? (selectedLine ?? null) : null;
+  // The sheet line's card-type group, for its Move earlier and Move later.
+  const sheetGroup = sheetLine
+    ? model?.groups.find((group) =>
+        group.lines.some(
+          (line) => line.line.edition_id === sheetLine.line.edition_id
+        )
+      )
+    : undefined;
   // Wait for the Deck read before rejecting a direct link. Later edits also invalidate removed copies. The sheet
   // closes as its close button does: a sheet this page pushed goes back to the Deck's own entry, so the next Back
   // leaves the Deck, and a direct link is replaced in place.
@@ -1159,6 +1167,9 @@ export function DeckBuilderPage({
                 feedback: edits.feedback,
                 notice: edits.notice,
                 since: sheetSince,
+                order: sheetGroup
+                  ? { reorder, group: reorderGroup(sheetGroup) }
+                  : undefined,
               }
             : undefined
         }

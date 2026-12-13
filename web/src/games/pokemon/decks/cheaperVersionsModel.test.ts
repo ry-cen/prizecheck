@@ -105,6 +105,20 @@ describe("switchChanges", () => {
     expect([listed.moves, listed.inverseMoves]).toEqual([[], []]);
   });
 
+  it("moves a cheaper version two lines switch to once, and its Undo puts both lines back in order in its place", () => {
+    const batch = switchChanges([
+      line("R1", "N", "4", "1"),
+      line("R2", "N", "4", "1"),
+    ]);
+    expect(batch.moves).toEqual([
+      { edition_id: "N", side: "after", anchor_edition_id: "R1" },
+    ]);
+    expect(batch.inverseMoves).toEqual([
+      { edition_id: "R1", side: "after", anchor_edition_id: "N" },
+      { edition_id: "R2", side: "after", anchor_edition_id: "R1" },
+    ]);
+  });
+
   it("adds to a line that already names the cheaper version, once for every switch into it", () => {
     const lines = [
       line("R1", "N", "2", "1", ["2", "1"]),

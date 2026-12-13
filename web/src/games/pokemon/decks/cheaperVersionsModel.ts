@@ -41,16 +41,29 @@ export function switchDeltas(
   return deltas;
 }
 
-/** The moves that keep each switched line's place (#880): a cheaper version not listed yet goes where its line was. */
+/** The moves that keep each switched line's place (#880): a cheaper version not listed yet goes where its line was,
+ * the first line's when several switch to it. */
 export function switchMoves(lines: readonly CheaperLine[]): DeckListMove[] {
-  return lines
-    .filter((line) => line.cheaper.listed === "0")
-    .map((line) => keepPlace(line.named.edition_id, line.cheaper.edition_id));
+  return [...newCheaper(lines)].map(([cheaper, [first]]) =>
+    keepPlace(first, cheaper)
+  );
+}
+
+/** Per cheaper version not listed yet, the lines that switch to it, in order. */
+function newCheaper(lines: readonly CheaperLine[]): Map<string, string[]> {
+  const named = new Map<string, string[]>();
+  for (const line of lines)
+    if (line.cheaper.listed === "0")
+      named.set(line.cheaper.edition_id, [
+        ...(named.get(line.cheaper.edition_id) ?? []),
+        line.named.edition_id,
+      ]);
+  return named;
 }
 
 /** The chosen switches as one Deck List batch of totals, from the copies each Edition is listed for now, with the moves
- * that keep each line's place, and the inverse batch Undo sends, which puts a line the switch removed back in the place
- * of the cheaper version it added. */
+ * that keep each line's place, and the inverse batch Undo sends, which puts the lines the switch removed back in the
+ * place of the cheaper version it added: the first there, and each other after the one before. */
 export function switchChanges(lines: readonly CheaperLine[]): SwapBatch {
   const listed = new Map<string, bigint>();
   for (const line of lines)
@@ -72,12 +85,13 @@ export function switchChanges(lines: readonly CheaperLine[]): SwapBatch {
     });
     batch.inverse.push({ edition_id: edition, quantity: was.toString() });
   }
-  batch.inverseMoves = lines
-    .filter(
-      (line) =>
-        line.cheaper.listed === "0" && totals.get(line.named.edition_id) === 0n
-    )
-    .map((line) => keepPlace(line.cheaper.edition_id, line.named.edition_id));
+  for (const [cheaper, named] of newCheaper(lines)) {
+    let anchor = cheaper;
+    for (const edition of named.filter((each) => totals.get(each) === 0n)) {
+      batch.inverseMoves.push(keepPlace(anchor, edition));
+      anchor = edition;
+    }
+  }
   return batch;
 }
 
