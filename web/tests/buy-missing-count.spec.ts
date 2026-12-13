@@ -119,9 +119,10 @@ print("EDITION" + edition)
             .click();
           await requested;
         } else {
-          // Delete on the line's row (Rows, the default) takes one copy off at every width.
-          await page.locator("button[data-edition-id]").first().focus();
-          await page.keyboard.press("Delete");
+          // A row's −1 shows on hover, and always on a phone (#878).
+          if (viewport.width > 760)
+            await page.locator("button[data-edition-id]").first().hover();
+          await page.getByRole("button", { name: /^Remove one / }).click();
           await requested;
           await expect(summary).toContainText("Not owned59");
         }

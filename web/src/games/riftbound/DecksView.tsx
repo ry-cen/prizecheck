@@ -893,7 +893,8 @@ function Editor({
             />
           </div>
           <p className="text-meta text-text-muted">
-            ✓ In this Deck · ↻ Owned elsewhere · ○ Not owned
+            Solid ✓: in this Deck · Dashed ↻: owned elsewhere · Faded ○: not
+            owned
           </p>
           {!detail.lines.length ? (
             <p>This Deck is empty. Add cards from the Library.</p>

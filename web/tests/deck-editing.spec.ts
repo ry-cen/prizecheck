@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { expectPageChecks } from "./support/page-check";
+import { expectTouchTarget } from "./support/touch-target";
 import { listCards, raiseLine } from "./support/deck-list";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
@@ -1085,15 +1086,21 @@ test.describe("on a phone", () => {
     await page.getByRole("tab", { name: "Library" }).tap();
     await expect(charmander).toBeVisible();
 
-    // A phone has no hover, so Rows show no −1 and +1 of their own (#878): the row's sheet has them.
+    // A phone has no hover, so a row keeps its −1 and +1 shown, at tap size (#878), and a tap saves the copy.
     await page.getByRole("tab", { name: "Deck 2/60" }).tap();
     await expect(page.getByRole("radio", { name: "Rows" })).toBeChecked();
     await expect(
       page.getByRole("button", { name: /^Charmander, Alpha Set · 4/ })
     ).toHaveCount(1);
-    await expect(
-      page.getByRole("button", { name: "Add one Charmander" })
-    ).toHaveCount(0);
+    const addOne = page.getByRole("button", { name: "Add one Charmander" });
+    await expect(addOne).toBeVisible();
+    await expectTouchTarget(addOne);
+    await expectTouchTarget(
+      page.getByRole("button", { name: "Remove one Charmander" })
+    );
     await expectPageChecks(page, "phone Rows with editing");
+    await addOne.tap();
+    await expect.poll(() => listed(built)).toEqual({ "edit-1": 3 });
+    await expect(page.getByRole("tab", { name: "Deck 3/60" })).toBeVisible();
   });
 });

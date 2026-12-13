@@ -1,12 +1,25 @@
+import { useId, type KeyboardEvent } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Icon } from "../../ui/Icon";
 import { ART, CopyMarkers, ROOT, type CopyState } from "../../ui/CopyTile";
+import {
+  lineStepClass,
+  lineStepsClass,
+  type LineStepsPlace,
+} from "../../ui/lineSteps";
 import { place, type Edition } from "./catalog";
 import type { DeckLine } from "./decks";
 import type { DeckLayout } from "./navigation";
 
-/** An Edition's artwork, or words saying it is unavailable. */
-export function Art({ edition }: { edition: Edition }) {
+/** An Edition's artwork, or words saying it is unavailable. A `thumb` (a row's small image, beside the Edition's
+ * name) leaves the words out and shows the plain artwork gradient. */
+export function Art({
+  edition,
+  thumb = false,
+}: {
+  edition: Edition;
+  thumb?: boolean;
+}) {
   return (
     <span className={`${ART} relative block`}>
       {edition.art ? (
@@ -15,7 +28,7 @@ export function Art({ edition }: { edition: Edition }) {
           alt=""
           className="h-full w-full object-contain"
         />
-      ) : (
+      ) : thumb ? null : (
         <span
           aria-label={`Artwork unavailable for ${edition.name}`}
           className="flex h-full items-center justify-center p-2 text-caption text-text-muted"
@@ -54,7 +67,8 @@ const MARKER_LIMIT = 12;
  * - Spread: one tile per line with its art, the Edition, the quantity and its counts;
  * - Piles: one pile per line with a summary such as "×4 1↻ 1○".
  *
- * Every row, tile and pile opens the line's copy sheet; hovering or focusing it shows the line's −1 and +1.
+ * Every row, tile and pile opens the line's copy sheet, and Delete or Backspace on it takes one copy off; hovering or
+ * focusing it shows the line's −1 and +1, which a row also shows on a phone or touch screen.
  */
 export function DeckListBody({
   view,
@@ -69,13 +83,15 @@ export function DeckListBody({
   quantity: (editionId: string) => number;
   /** Opens the copy sheet; `opener` is the control pressed, for focus return. */
   onOpen: (line: DeckLine, opener: HTMLElement) => void;
-  onStep: (line: DeckLine, delta: number, control: HTMLElement) => void;
+  onStep: Step;
 }) {
+  const idBase = useId();
   if (view === "rows")
     return (
       <ul className="m-0 list-none p-0">
         {lines.map((l) => {
           const q = quantity(l.edition.id);
+          const tallyId = `${idBase}-${l.edition.id}`;
           return (
             <li
               key={l.edition.id}
@@ -85,11 +101,13 @@ export function DeckListBody({
               <button
                 type="button"
                 aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
+                aria-describedby={tallyId}
+                {...removeOne(l, onStep)}
                 onClick={(e) => onOpen(l, e.currentTarget)}
                 className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text phone:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]"
               >
                 <span className="w-8.5 phone:row-span-2">
-                  <Art edition={l.edition} />
+                  <Art edition={l.edition} thumb />
                 </span>
                 <span className="whitespace-nowrap text-control font-semibold tabular-nums phone:row-span-2">
                   ×{q}
@@ -111,10 +129,14 @@ export function DeckListBody({
                     counts(l, q)
                   )}
                 </span>
+                <span id={tallyId} className="sr-only">
+                  {tallyText(l, q)}
+                </span>
               </button>
               <LineSteps
                 line={l}
                 onStep={onStep}
+                place="row"
                 className="col-start-3 pr-2"
               />
             </li>
@@ -134,7 +156,9 @@ export function DeckListBody({
         <li key={l.edition.id} className="group/line relative">
           {view === "spread" ? (
             <button
+              type="button"
               aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
+              {...removeOne(l, onStep)}
               className={`${ROOT} w-full cursor-pointer text-left text-text`}
               onClick={(e) => onOpen(l, e.currentTarget)}
             >
@@ -156,12 +180,15 @@ export function DeckListBody({
             <Pile
               line={l}
               quantity={quantity(l.edition.id)}
+              tallyId={`${idBase}-${l.edition.id}`}
               onOpen={(opener) => onOpen(l, opener)}
+              onStep={onStep}
             />
           )}
           <LineSteps
             line={l}
             onStep={onStep}
+            place="over"
             className="absolute left-1 top-1 z-1 rounded-control bg-surface-raised p-1"
           />
         </li>
@@ -188,6 +215,31 @@ function tally(line: DeckLine, quantity: number): [number, number, number] {
   return [count("here"), count("elsewhere"), count("missing")];
 }
 
+/** "5 copies, 1 in this Deck, 2 owned elsewhere, 2 not owned": what a row's or pile's marks say, for a screen reader. */
+export function tallyText(line: DeckLine, quantity: number): string {
+  const [here, away, missing] = tally(line, quantity);
+  return [
+    `${quantity} ${quantity === 1 ? "copy" : "copies"}`,
+    ...(here ? [`${here} in this Deck`] : []),
+    ...(away ? [`${away} owned elsewhere`] : []),
+    ...(missing ? [`${missing} not owned`] : []),
+  ].join(", ");
+}
+
+/** Delete or Backspace on a line's row, tile or pile takes one copy off, as its −1 does. */
+function removeOne(line: DeckLine, onStep: Step) {
+  return {
+    "aria-keyshortcuts": "Delete Backspace",
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (event.key !== "Delete" && event.key !== "Backspace") return;
+      event.preventDefault();
+      onStep(line, -1, event.currentTarget);
+    },
+  };
+}
+
+type Step = (line: DeckLine, delta: number, control: HTMLElement) => void;
+
 /** "8✓ 4↻ 2○": a long line's copies in figures. */
 function counts(line: DeckLine, quantity: number): string {
   const [here, away, missing] = tally(line, quantity);
@@ -201,16 +253,22 @@ function counts(line: DeckLine, quantity: number): string {
 function Pile({
   line,
   quantity,
+  tallyId,
   onOpen,
+  onStep,
 }: {
   line: DeckLine;
   quantity: number;
+  tallyId: string;
   onOpen: (opener: HTMLElement) => void;
+  onStep: Step;
 }) {
   return (
     <button
       type="button"
       aria-label={`Edit ${line.edition.name} ${line.edition.finish}`}
+      aria-describedby={tallyId}
+      {...removeOne(line, onStep)}
       onClick={(e) => onOpen(e.currentTarget)}
       className="m-0 box-border flex w-full cursor-pointer flex-col gap-1 rounded-card border-0 bg-transparent p-0 text-left font-sans text-text"
     >
@@ -230,33 +288,34 @@ function Pile({
           </span>
         ))}
       </span>
+      <span id={tallyId} className="sr-only">
+        {tallyText(line, quantity)}
+      </span>
     </button>
   );
 }
 
-/** A line's −1 and +1, shown while its row, tile or pile (the `group/line` around it) is hovered or holds focus.
- * Opacity keeps the pair in keyboard order after the line's control; focus-within reveals it before a Tab reaches it. A
- * phone has no hover: the copy sheet's −1 and +1 serve it. */
+/** A line's −1 and +1, shown as `lineStepsClass` says: in a row's last column, or over a tile's or pile's art. */
 function LineSteps({
   line,
   onStep,
+  place,
   className,
 }: {
   line: DeckLine;
-  onStep: (line: DeckLine, delta: number, control: HTMLElement) => void;
-  /** Where the pair sits. */
+  onStep: Step;
+  place: LineStepsPlace;
+  /** Where the pair is placed. */
   className: string;
 }) {
   return (
-    <span
-      className={`pointer-events-none flex gap-1 opacity-0 group-hover/line:pointer-events-auto group-hover/line:opacity-100 group-focus-within/line:pointer-events-auto group-focus-within/line:opacity-100 phone:hidden [@media(hover:none)]:hidden ${className}`}
-    >
+    <span className={`${lineStepsClass(place)} ${className}`}>
       {([-1, 1] as const).map((delta) => (
         <button
           key={delta}
           type="button"
           aria-label={`${delta < 0 ? "Remove" : "Add"} one ${line.edition.name} ${line.edition.finish}`}
-          className="m-0 inline-flex size-quick cursor-pointer items-center justify-center rounded-control border border-border-strong bg-surface-raised p-0 text-text hover:border-control-outline hover:bg-surface-selected"
+          className={lineStepClass(place)}
           onClick={(event) => onStep(line, delta, event.currentTarget)}
         >
           <Icon icon={delta < 0 ? Minus : Plus} />

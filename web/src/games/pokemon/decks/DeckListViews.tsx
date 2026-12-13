@@ -10,6 +10,11 @@ import {
 import { Minus, Plus } from "lucide-react";
 import { Icon } from "../../../ui/Icon";
 import { CopyArt, CopyMarkers, CopyTile } from "../../../ui/CopyTile";
+import {
+  lineStepClass,
+  lineStepsClass,
+  type LineStepsPlace,
+} from "../../../ui/lineSteps";
 import { useEditionPriceRow } from "../EditionPrice";
 import {
   copyLabel,
@@ -204,6 +209,7 @@ export function DeckListBody({
                       <LineSteps
                         line={line}
                         editing={editing}
+                        place="over"
                         className="absolute left-1 top-1 z-1 rounded-control bg-surface-raised p-1"
                       />
                     )}
@@ -298,30 +304,29 @@ function SpreadCopies({
   ));
 }
 
-/** A line's −1 and +1, one pair per line, shown while its row, tile or pile (the `group/line` around it) is hovered or
- * holds focus. Spread and Piles anchor the pair over the first card, in a top strip that leaves the card centre for
- * opening and dragging; Rows give it the row's last column. Opacity keeps the pair in keyboard order after the line's
- * controls; focus-within reveals it before a Tab reaches it. A phone has no hover: the copy sheet's ±1 serve it. */
+/** A line's −1 and +1, one pair per line, shown as `lineStepsClass` says. Spread and Piles anchor the pair over the
+ * first card, in a top strip that leaves the card centre for opening and dragging; Rows give it the row's last
+ * column. */
 function LineSteps({
   line,
   editing,
+  place,
   className,
 }: {
   line: DeckLine;
   editing: LineEditing;
-  /** Where the pair sits. */
+  place: LineStepsPlace;
+  /** Where the pair is placed. */
   className: string;
 }) {
   return (
-    <span
-      className={`pointer-events-none flex gap-1 opacity-0 group-hover/line:pointer-events-auto group-hover/line:opacity-100 group-focus-within/line:pointer-events-auto group-focus-within/line:opacity-100 phone:hidden [@media(hover:none)]:hidden ${className}`}
-    >
+    <span className={`${lineStepsClass(place)} ${className}`}>
       {([-1n, 1n] as const).map((delta) => (
         <button
           key={delta.toString()}
           type="button"
           aria-label={`${delta < 0n ? "Remove" : "Add"} one ${line.line.name}`}
-          className="m-0 inline-flex size-quick cursor-pointer items-center justify-center rounded-control border border-border-strong bg-surface-raised p-0 text-text hover:border-control-outline hover:bg-surface-selected"
+          className={lineStepClass(place)}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();
@@ -431,7 +436,7 @@ function Row({
         aria-describedby={issueId ? `${priceId} ${issueId}` : priceId}
         {...editProps(line, editing)}
         onClick={(event) => onOpen(line, null, event.currentTarget)}
-        className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto_3.5rem] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text phone:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_3.5rem]"
+        className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto_3.5rem] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text phone:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]"
       >
         <CopyArt
           name={line.line.name}
@@ -453,21 +458,26 @@ function Row({
             </span>
           )}
         </span>
-        <span className="min-w-0 phone:col-start-3 phone:row-start-2">
-          {line.copies && line.copies.length <= MARKER_LIMIT ? (
-            <CopyMarkers states={line.copies.map((copy) => copy.state)} />
-          ) : (
-            <CopyCounts line={line} />
-          )}
+        {/* On a desktop the marks and the price are the row's last two columns; on a phone they share the line under
+            the Edition, which leaves the name room beside the −1 and +1. */}
+        <span className="contents phone:col-start-3 phone:row-start-2 phone:flex phone:items-center phone:justify-between phone:gap-2">
+          <span className="min-w-0">
+            {line.copies && line.copies.length <= MARKER_LIMIT ? (
+              <CopyMarkers states={line.copies.map((copy) => copy.state)} />
+            ) : (
+              <CopyCounts line={line} />
+            )}
+          </span>
+          <LinePrice line={line} id={priceId} className="phone:shrink-0" />
         </span>
-        <LinePrice
-          line={line}
-          id={priceId}
-          className="phone:col-start-4 phone:row-span-2 phone:row-start-1"
-        />
       </button>
       {editing && (
-        <LineSteps line={line} editing={editing} className="col-start-3 pr-2" />
+        <LineSteps
+          line={line}
+          editing={editing}
+          place="row"
+          className="col-start-3 pr-2"
+        />
       )}
     </li>
   );

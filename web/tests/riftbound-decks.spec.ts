@@ -1511,7 +1511,15 @@ for (const width of [1280, 375]) {
       expect((await control.boundingBox())!.y).toBe(box.y);
     }
     if (width === 375) {
-      await expect(addOne).toBeHidden();
+      // A phone has no hover, so a row keeps its −1 and +1 shown, at tap size (#878).
+      await expect(addOne).toBeVisible();
+      await expectTouchTarget(addOne);
+      await expectTouchTarget(
+        page.getByRole("button", {
+          name: "Remove one Ember Scout Standard",
+          exact: true,
+        })
+      );
       await line.click();
       const sheet = page.getByRole("dialog", {
         name: "Ember Scout",

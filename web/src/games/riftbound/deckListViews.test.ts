@@ -105,3 +105,41 @@ it("every view's −1 and +1 step the line", () => {
     expect(onStep).toHaveBeenCalledWith(line, 1, expect.anything());
   }
 });
+
+it("a row and a pile keep their names and describe the line's copies, as the marks show them", () => {
+  for (const view of ["rows", "piles"] as const) {
+    const { edit } = render(view);
+    const described = document.getElementById(
+      edit.getAttribute("aria-describedby")!
+    );
+    expect(described?.textContent).toBe(
+      "5 copies, 1 in this Deck, 2 owned elsewhere, 2 not owned"
+    );
+  }
+  render("rows", 1);
+  expect(
+    document.getElementById(
+      host.querySelector("button")!.getAttribute("aria-describedby")!
+    )?.textContent
+  ).toBe("1 copy, 1 in this Deck");
+});
+
+it("Delete or Backspace on a row, tile or pile takes one copy off", () => {
+  for (const view of ["rows", "spread", "piles"] as const) {
+    for (const key of ["Delete", "Backspace"]) {
+      const { edit, onStep, onOpen } = render(view);
+      act(() => {
+        edit.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true })
+        );
+      });
+      expect(onStep).toHaveBeenCalledWith(line, -1, edit);
+      expect(onOpen).not.toHaveBeenCalled();
+    }
+  }
+});
+
+it("a row's small image without artwork is the plain gradient, while a tile still says the artwork is unavailable", () => {
+  expect(render("rows").edit.textContent).not.toContain("Artwork unavailable");
+  expect(render("spread").edit.textContent).toContain("Artwork unavailable");
+});
