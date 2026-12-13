@@ -1436,6 +1436,45 @@ for (const width of [1280, 375]) {
     await expect(page.getByText("Saving changes…")).toHaveCount(0);
     await expect(page.getByText(/Deck List changed:|Saved/)).toHaveCount(0);
   });
+  test(`the Deck List opens in Rows and switches to Spread and Piles, kept in the address, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${entry}#riftbound:section=decks&deck=deck-1`);
+    const views = page.getByRole("radiogroup", { name: "Deck List view" });
+    const line = page.getByRole("button", {
+      name: "Edit Ember Scout Standard",
+      exact: true,
+    });
+    // Rows, the default at every width (#878): the quantity, the Edition and one mark per copy.
+    await expect(views.getByRole("radio", { name: "Rows" })).toBeChecked();
+    await expect(line).toContainText("×2");
+    await expect(line.locator("[data-copy-state]")).toHaveCount(2);
+    expect(page.url()).not.toContain("layout=");
+    // Spread is the tile with the line's quantity and counts; Piles sum each line up.
+    await views.getByRole("radio", { name: "Spread" }).click();
+    await expect(page).toHaveURL(/[#&]layout=spread(&|$)/);
+    await expect(line).toContainText("2 on Deck List");
+    await views.getByRole("radio", { name: "Piles" }).click();
+    await expect(page).toHaveURL(/[#&]layout=piles(&|$)/);
+    await expect(line).toContainText("×2");
+    await expect(line).not.toContainText("on Deck List");
+    // A reload keeps the view the collector picked.
+    await page.reload();
+    await expect(views.getByRole("radio", { name: "Piles" })).toBeChecked();
+    for (const view of ["Rows", "Spread", "Piles"]) {
+      await views.getByRole("radio", { name: view, exact: true }).click();
+      await expect(line).toBeVisible();
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth
+        )
+      ).toBe(true);
+      if (width === 375) await expectTouchTarget(line);
+    }
+  });
   test(`hover −/+ on a Deck List line and Deck List Undo at ${width}`, async ({
     page,
   }) => {
@@ -1448,7 +1487,7 @@ for (const width of [1280, 375]) {
       name: "Edit Ember Scout Standard",
       exact: true,
     });
-    await expect(line).toContainText("2 on Deck List");
+    await expect(line).toContainText("×2");
     const addOne = page.getByRole("button", {
       name: "Add one Ember Scout Standard",
       exact: true,
@@ -1502,7 +1541,7 @@ for (const width of [1280, 375]) {
     } else {
       await line.hover();
       await pressThriceAt(addOne);
-      await expect(line).toContainText("5 on Deck List");
+      await expect(line).toContainText("×5");
       await expect(toast).toContainText("Added 1 Ember Scout.");
       // The Deck List's words and Undo are on the toast only, not beside the Deck List.
       await expect(
@@ -1511,7 +1550,7 @@ for (const width of [1280, 375]) {
       // Each saved batch has its own Undo, which takes back only that batch.
       await toast.getByRole("button", { name: "Undo", exact: true }).click();
       await expect(toast).toContainText("Undone: Added 1 Ember Scout.");
-      await expect(line).toContainText("4 on Deck List");
+      await expect(line).toContainText("×4");
       await expect(
         toast.getByRole("button", { name: "Dismiss", exact: true })
       ).toBeFocused();

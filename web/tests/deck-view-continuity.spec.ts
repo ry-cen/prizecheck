@@ -34,7 +34,7 @@ const layoutChoice = (page: Page, name: string) =>
     .getByRole("radio", { name, exact: true });
 
 async function expectLayout(page: Page, name: string) {
-  for (const other of ["Spread", "Stacked", "List"])
+  for (const other of ["Rows", "Spread", "Piles"])
     await expect(layoutChoice(page, other)).toHaveAttribute(
       "aria-checked",
       other === name ? "true" : "false"
@@ -57,21 +57,22 @@ for (const viewport of VIEWPORTS) {
         created: [deck],
       } = await seed(page, ["Garden practice"]);
       const base = `${ORIGIN}/decks/${deck}`;
-      const standard = viewport.phone ? "Stacked" : "Spread";
+      // Rows is the default at every width (#878).
+      const standard = "Rows";
 
-      // Nothing chosen: the default for this width, and the address stays clean.
+      // Nothing chosen: the default, and the address stays clean.
       await page.goto(base);
       await expectLayout(page, standard);
       expect(new URL(page.url()).search).toBe("");
 
       // Choosing a layout rewrites the entry; it adds none.
       const entries = await page.evaluate(() => history.length);
-      await layoutChoice(page, "List").click();
-      await expectLayout(page, "List");
-      await expect(page).toHaveURL(/[?&]layout=list(&|$)/);
+      await layoutChoice(page, "Spread").click();
+      await expectLayout(page, "Spread");
+      await expect(page).toHaveURL(/[?&]layout=spread(&|$)/);
       expect(await page.evaluate(() => history.length)).toBe(entries);
 
-      // Deck, Want List, Back: the Deck comes back in List.
+      // Deck, Want List, Back: the Deck comes back in Spread.
       await page.getByRole("button", { name: "More Deck actions" }).click();
       await page.getByRole("menuitem", { name: "Open in Want List" }).click();
       await expect(page).toHaveURL(/\/decks\/want-list\?deck=/);
@@ -79,17 +80,21 @@ for (const viewport of VIEWPORTS) {
         page.getByRole("heading", { name: /^Want List · Garden practice$/ })
       ).toBeVisible();
       await page.goBack();
-      await expect(page).toHaveURL(new RegExp(`/decks/${deck}\\?layout=list$`));
-      await expectLayout(page, "List");
+      await expect(page).toHaveURL(
+        new RegExp(`/decks/${deck}\\?layout=spread$`)
+      );
+      await expectLayout(page, "Spread");
 
       // Forward to the Want List and Back again, then a reload.
       await page.goForward();
       await expect(page).toHaveURL(/\/decks\/want-list/);
       await page.goBack();
-      await expectLayout(page, "List");
+      await expectLayout(page, "Spread");
       await page.reload();
-      await expectLayout(page, "List");
-      await expect(page).toHaveURL(new RegExp(`/decks/${deck}\\?layout=list$`));
+      await expectLayout(page, "Spread");
+      await expect(page).toHaveURL(
+        new RegExp(`/decks/${deck}\\?layout=spread$`)
+      );
 
       // A layout picked on its own is kept too, including the default's own name.
       await layoutChoice(page, standard).click();
@@ -100,11 +105,16 @@ for (const viewport of VIEWPORTS) {
       await page.goBack();
       await expectLayout(page, standard);
 
-      // Deep links open in that layout; an unknown value reads as the default.
-      await page.goto(`${base}?layout=stacked`);
-      await expectLayout(page, "Stacked");
+      // Deep links open in that layout, links from before #878 in the view that replaced theirs (List became Rows and
+      // Stacked became Piles), and an unknown value reads as the default.
+      await page.goto(`${base}?layout=piles`);
+      await expectLayout(page, "Piles");
       await page.goto(`${base}?layout=spread`);
       await expectLayout(page, "Spread");
+      await page.goto(`${base}?layout=stacked`);
+      await expectLayout(page, "Piles");
+      await page.goto(`${base}?layout=list`);
+      await expectLayout(page, "Rows");
       await page.goto(`${base}?layout=nonsense`);
       await expectLayout(page, standard);
     });
@@ -123,22 +133,24 @@ for (const viewport of VIEWPORTS) {
         created: [deck],
       } = await seed(page, ["Sheet practice"]);
       await page.goto(`${ORIGIN}/decks/${deck}`);
-      await layoutChoice(page, "List").click();
-      await expectLayout(page, "List");
+      await layoutChoice(page, "Piles").click();
+      await expectLayout(page, "Piles");
       await page.locator("[data-edition-id]").first().click();
       const sheet = page.getByRole("dialog").first();
       await expect(sheet).toBeVisible();
       await expect(page).toHaveURL(
-        /layout=list.*edition=|edition=.*layout=list/
+        /layout=piles.*edition=|edition=.*layout=piles/
       );
       await page.goBack();
       await expect(sheet).toBeHidden();
-      await expectLayout(page, "List");
-      await expect(page).toHaveURL(new RegExp(`/decks/${deck}\\?layout=list$`));
+      await expectLayout(page, "Piles");
+      await expect(page).toHaveURL(
+        new RegExp(`/decks/${deck}\\?layout=piles$`)
+      );
       await page.goForward();
       await expect(sheet).toBeVisible();
       await page.goBack();
-      await expectLayout(page, "List");
+      await expectLayout(page, "Piles");
     });
 
     test("the Want List returns to the same place after leaving for another page", async ({

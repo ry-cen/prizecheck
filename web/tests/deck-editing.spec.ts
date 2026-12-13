@@ -580,9 +580,10 @@ test.describe("on a desktop", () => {
     await drag(page, charmander, deckList(page));
     await expect(toast(page)).toContainText("Added 1 Charmander.");
     await expect.poll(() => listed(built)).toEqual({ "edit-1": 1 });
+    // Rows, the default: the line's row.
     await expect(
       deckList(page).getByRole("button", {
-        name: "Charmander, Alpha Set · 4 · Normal, copy 1 of 1: in this Deck",
+        name: "Charmander, Alpha Set · 4 · Normal: 1 copy, 1 in this Deck",
         exact: true,
       })
     ).toBeVisible();
@@ -599,13 +600,13 @@ test.describe("on a desktop", () => {
       { edition_id: built.editions["edit-1"], quantity: "0" },
     ]);
 
-    // A copy dragged off the Deck List onto the library takes one copy off.
+    // A row dragged off the Deck List onto the library takes one copy off.
     await drag(page, charmander, deckList(page));
     await expect.poll(() => listed(built)).toEqual({ "edit-1": 1 });
-    const copy = deckList(page).getByRole("button", {
-      name: /^Charmander, Alpha Set · 4 · Normal, copy 1 of 1/,
+    const row = deckList(page).getByRole("button", {
+      name: /^Charmander, Alpha Set · 4 · Normal: 1 copy/,
     });
-    await drag(page, copy, library(page));
+    await drag(page, row, library(page));
     await expect(toast(page)).toContainText("Removed 1 Charmander.");
     await expect.poll(() => listed(built)).toEqual({});
     await expect(deckList(page)).toContainText(
@@ -717,7 +718,7 @@ test.describe("on a desktop", () => {
     promoteCatalog();
     await signIn(page);
     const built = await buildDeck(page, { "edit-1": 2 });
-    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    await page.goto(`${ORIGIN}/decks/${built.deckId}?layout=spread`);
 
     await deckList(page)
       .getByRole("button", {
@@ -770,7 +771,7 @@ test.describe("on a desktop", () => {
     await expect.poll(() => listed(built)).toEqual({ "edit-1": 2 });
   });
 
-  for (const view of ["Spread", "Stacked"] as const) {
+  for (const view of ["Rows", "Spread", "Piles"] as const) {
     test(`${view} hover controls edit copies without opening the sheet and work by keyboard`, async ({
       page,
     }) => {
@@ -790,7 +791,7 @@ test.describe("on a desktop", () => {
       });
       await expect(add).toHaveCount(1);
       await expect(remove).toHaveCount(1);
-      // Any copy reveals the one pair anchored on the line's first card.
+      // Any copy (or the row) reveals the line's one pair.
       await cards.last().hover();
       await expect(add.locator("..")).toHaveCSS("opacity", "1");
       // Starting on either control must never initiate the card-to-library drag.
@@ -843,20 +844,23 @@ test.describe("on a desktop", () => {
     });
   }
 
-  test("a List row adds and removes one copy with its buttons", async ({
+  test("a row adds and removes one copy with its −1 and +1", async ({
     page,
   }) => {
     promoteCatalog();
     await signIn(page);
     const built = await buildDeck(page, { "edit-1": 2 });
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
-    await page.getByRole("radio", { name: "List" }).click();
     const add = deckList(page).getByRole("button", {
       name: "Add one Charmander",
     });
+    // The −1 and +1 show while the row is hovered.
+    await deckList(page)
+      .getByRole("button", { name: /^Charmander, Alpha Set/ })
+      .hover();
     await add.click();
     await expect.poll(() => listed(built)).toEqual({ "edit-1": 3 });
-    await expectPageChecks(page, "deck builder, List view with editing");
+    await expectPageChecks(page, "deck builder, Rows with editing");
     const remove = deckList(page).getByRole("button", {
       name: "Remove one Charmander",
     });
@@ -882,7 +886,9 @@ test.describe("on a desktop", () => {
       await held;
       await route.continue();
     });
-    await page.getByRole("radio", { name: "List" }).click();
+    await deckList(page)
+      .getByRole("button", { name: /^Charmander, Alpha Set/ })
+      .hover();
     await deckList(page)
       .getByRole("button", { name: "Add one Charmander" })
       .click();
@@ -900,19 +906,20 @@ test.describe("on a desktop", () => {
     const built = await buildDeck(page, { "edit-5": 2, "edit-6": 3 });
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
 
-    const ball = (copy: string) =>
+    // Rows, the default: a row stands for its line.
+    const ball = (copies: string) =>
       deckList(page).getByRole("button", {
-        name: `Ultra Ball, Beta Set · 2 · Normal, copy ${copy}: not owned`,
+        name: `Ultra Ball, Beta Set · 2 · Normal: ${copies}`,
         exact: true,
       });
-    await ball("2 of 2").focus();
+    await ball("2 copies, 2 not owned").focus();
     await page.keyboard.press("Delete");
     await expect(toast(page)).toContainText("Removed 1 Ultra Ball.");
     await expect
       .poll(() => listed(built))
       .toEqual({ "edit-5": 1, "edit-6": 3 });
-    // The pressed copy left; focus stays on the line.
-    await expect(ball("1 of 1")).toBeFocused();
+    // A copy left; focus stays on the line.
+    await expect(ball("1 copy, 1 not owned")).toBeFocused();
     await page.keyboard.press("Backspace");
     await expect.poll(() => listed(built)).toEqual({ "edit-6": 3 });
     // The line left with its last copy, so focus moves to the toast's Undo.
@@ -1054,10 +1061,10 @@ test.describe("on a phone", () => {
     await popup.getByRole("button", { name: "Close card details" }).tap();
     await expect(page.getByRole("tab", { name: "Deck 2/60" })).toBeVisible();
 
-    // The Deck tab keeps the library mounted behind it; its pile's sheet has the editing controls.
+    // The Deck tab keeps the library mounted behind it; its row's sheet has the editing controls.
     await page.getByRole("tab", { name: "Deck 2/60" }).tap();
     // The Deck read after the edit settles takes the copy out of the surplus group; until it lands, the surplus tile
-    // shares the pile's name, and while the Deck pane is still hidden neither shows.
+    // shares the row's name, and while the Deck pane is still hidden neither shows.
     await expect(
       page.getByRole("button", { name: /^Charmander, Alpha Set · 4/ })
     ).toHaveCount(1);
@@ -1078,17 +1085,15 @@ test.describe("on a phone", () => {
     await page.getByRole("tab", { name: "Library" }).tap();
     await expect(charmander).toBeVisible();
 
-    // The List view's rows have their own 44 px −1 and +1.
+    // A phone has no hover, so Rows show no −1 and +1 of their own (#878): the row's sheet has them.
     await page.getByRole("tab", { name: "Deck 2/60" }).tap();
-    await page.getByRole("radio", { name: "List" }).click();
-    await expectPageChecks(page, "phone List view with editing");
-    // The +1 edit's toast sits over the bottom of a phone screen, where the row lands below the header: dismiss it
-    // first.
-    await page
-      .getByRole("region", { name: "Notifications" })
-      .getByRole("button", { name: "Dismiss", exact: true })
-      .tap();
-    await page.getByRole("button", { name: "Add one Charmander" }).tap();
-    await expect.poll(() => listed(built)).toEqual({ "edit-1": 3 });
+    await expect(page.getByRole("radio", { name: "Rows" })).toBeChecked();
+    await expect(
+      page.getByRole("button", { name: /^Charmander, Alpha Set · 4/ })
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole("button", { name: "Add one Charmander" })
+    ).toHaveCount(0);
+    await expectPageChecks(page, "phone Rows with editing");
   });
 });

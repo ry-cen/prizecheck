@@ -1,6 +1,9 @@
 import { emptyCollectionQuery, type CollectionQuery } from "./collection";
 import { emptyQuery, type Query } from "./catalog";
 import { SORT_OPTIONS } from "../../workspace/galleryModel";
+/** The Deck List's views, as Pokémon's deck builder has them (#878): Rows (the default), Spread and Piles. */
+export const DECK_LAYOUTS = ["rows", "spread", "piles"] as const;
+export type DeckLayout = (typeof DECK_LAYOUTS)[number];
 export type View = {
   query: Query;
   edition: string;
@@ -9,9 +12,15 @@ export type View = {
   section?: "catalog" | "collection" | "import" | "decks";
   deck?: string;
   deckTab?: string;
+  /** The Deck List view the collector picked, kept in the address so Back and a reload keep it; Rows until one is. */
+  deckLayout?: DeckLayout;
   /** The Want List, inside Decks: "" for All Decks, or the id of the one Deck it is scoped to. */
   want?: string;
   collection?: CollectionQuery;
+};
+const layoutOf = (value: string | null): { deckLayout?: DeckLayout } => {
+  const layout = DECK_LAYOUTS.find((name) => name === value);
+  return layout ? { deckLayout: layout } : {};
 };
 export function parseView(hash: string): View {
   const p = new URLSearchParams(
@@ -58,6 +67,7 @@ export function parseView(hash: string): View {
       ? {
           deck: p.get("deck") ?? "",
           deckTab: p.get("deckTab") === "library" ? "library" : "deck",
+          ...layoutOf(p.get("layout")),
           ...(p.has("want") ? { want: p.get("want") ?? "" } : {}),
         }
       : {}),
@@ -77,6 +87,7 @@ export function viewHash(view: View): string {
               ? {
                   deck: view.deck ?? "",
                   deckTab: view.deckTab ?? "deck",
+                  ...(view.deckLayout ? { layout: view.deckLayout } : {}),
                   ...(view.want !== undefined ? { want: view.want } : {}),
                 }
               : {}),
@@ -125,6 +136,7 @@ export function supportedView(view: View, supports: Supports): View {
       collection: _c,
       deck: _d,
       deckTab: _t,
+      deckLayout: _l,
       want: _w,
       ...rest
     } = next;

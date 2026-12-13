@@ -610,6 +610,8 @@ function RiftboundComposition({
           collection={decksAdapter.collection}
           id={view.deck ?? ""}
           tab={view.deckTab ?? "deck"}
+          layout={view.deckLayout ?? "rows"}
+          onLayout={(deckLayout) => navigate({ ...view, deckLayout }, true)}
           navigate={(deck, deckTab = "deck", replace = false) =>
             navigate({ ...view, deck, deckTab, want: undefined }, replace)
           }

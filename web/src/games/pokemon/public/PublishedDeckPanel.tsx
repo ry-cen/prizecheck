@@ -2,7 +2,6 @@ import { useId, type MouseEvent } from "react";
 import {
   editionText,
   type DeckLine,
-  type DeckView,
   type LineGroup,
 } from "../decks/deckListModel";
 import { CopyArt, CopyTile } from "../../../ui/CopyTile";
@@ -14,11 +13,15 @@ import {
   type Prices,
 } from "./publishedDeckModel";
 
+/** The Published Deck's views: one tile per copy, one pile per line, or one list row per line. The deck builder's
+ * Deck List has its own (deckListModel's DeckView). */
+export type PublishedView = "spread" | "stacked" | "list";
+
 /** Opens the read-only card popup on a line; `opener` is the control pressed, for focus return. */
 export type OpenCard = (line: DeckLine, opener: HTMLElement) => void;
 
 type Props = {
-  view: DeckView;
+  view: PublishedView;
   groups: readonly LineGroup[];
   /** Per-copy prices by line key, or null while the cost is pending. */
   prices: Prices;

@@ -229,7 +229,7 @@ test.describe("on a desktop", () => {
     await signIn(page);
     const built = await buildDeck(page);
     await stubPrices(page, built.deckId);
-    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    await page.goto(`${ORIGIN}/decks/${built.deckId}?layout=spread`);
 
     // A new Deck targets Standard, where this list is legal.
     await expect(formatButton(page)).toHaveAccessibleName(
@@ -315,8 +315,8 @@ test.describe("on a desktop", () => {
     await expect(
       page.getByRole("button", { name: /^Bulbasaur, .*copy 1 of 1/ })
     ).not.toHaveAccessibleDescription(/format issue/);
-    // Stacked and List mark the same lines.
-    for (const view of ["Stacked", "List"]) {
+    // Piles and Rows mark the same lines.
+    for (const view of ["Piles", "Rows"]) {
       await page.getByRole("radio", { name: view }).click();
       for (const name of ["Rare Candy", "Switch"])
         await expect(

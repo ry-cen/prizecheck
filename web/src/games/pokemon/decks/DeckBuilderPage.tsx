@@ -109,24 +109,35 @@ async function createPokemonDeck(
 }
 
 const VIEWS = [
+  { value: "rows", label: "Rows" },
   { value: "spread", label: "Spread" },
-  { value: "stacked", label: "Stacked" },
-  { value: "list", label: "List" },
-] as const;
+  { value: "piles", label: "Piles" },
+] as const satisfies readonly { value: DeckView; label: string }[];
 
 /** The search parameter that holds the Deck List layout the collector picked, so Back, Forward and a reload keep it. */
 const LAYOUT_PARAM = "layout";
 
-/** The layout an address names; null when it names none or one that doesn't exist (the default for the width applies). */
+/** Layouts an address from before #878 names, as the views that replaced them: List became Rows and Stacked Piles. */
+const OLD_LAYOUTS: Readonly<Record<string, DeckView>> = {
+  list: "rows",
+  stacked: "piles",
+};
+
+/** The layout an address names, reading an old name as its view; null when it names none or one that doesn't exist
+ * (Rows, the default, applies). */
 export function layoutInAddress(search: string): DeckView | null {
   const value = new URLSearchParams(search).get(LAYOUT_PARAM);
-  return VIEWS.find((view) => view.value === value)?.value ?? null;
+  if (value === null) return null;
+  return (
+    VIEWS.find((view) => view.value === value)?.value ??
+    (Object.hasOwn(OLD_LAYOUTS, value) ? OLD_LAYOUTS[value] : null)
+  );
 }
 
 /**
  * The deck builder (#176): opening a Deck on the Decks page shows its Deck List as the main area, with every
- * copy's ownership state and the cost, in Spread, Stacked and List, and the card library in a column on the right
- * that scrolls on its own (#177). On a phone, Deck and Library tabs switch between the two, with the live count on the
+ * copy's ownership state and the cost, in Rows (the default), Spread and Piles (#878), and the card library in a
+ * column on the right that scrolls on its own (#177). On a phone, Deck and Library tabs switch between the two, with the live count on the
  * Deck tab: a Deck that lists cards opens on Deck and an empty one on Library. Both stay mounted, so the library keeps
  * its search and results.
  *
@@ -179,17 +190,14 @@ export function DeckBuilderPage({
   const [notice, setNotice] = useState("");
   const [readFailed, setReadFailed] = useState(false);
   const [readNotice, setReadNotice] = useState("");
-  // The layout is the address's (`?layout=`); until one is picked, Stacked on a phone and Spread elsewhere.
-  const [defaultView] = useState<DeckView>(() =>
-    window.matchMedia(MOBILE_QUERY).matches ? "stacked" : "spread"
-  );
   // The phone's tab: null until the first read picks it, then whatever the collector chooses. A new Deck starts on
   // Library.
   const [chosenPane, setPane] = useState<Pane | null>(
     deckId === null ? "library" : null
   );
   const url = new URL(address, window.location.origin);
-  const view = layoutInAddress(url.search) ?? defaultView;
+  // The layout is the address's (`?layout=`); until one is picked, Rows, at every width (#878).
+  const view = layoutInAddress(url.search) ?? "rows";
   // Picking a layout rewrites the current entry, so Back from the Want List (or a reload) finds the same layout.
   const chooseView = (next: DeckView) => {
     const to = new URL(url);
@@ -853,7 +861,7 @@ export function DeckBuilderPage({
             ),
         }}
       />
-      {view !== "list" && model.groups.length > 0 && (
+      {model.groups.length > 0 && (
         <p className="m-0 border-t border-border pt-2 text-caption text-text-subtle">
           Solid: in this Deck · Dashed ↻: owned elsewhere · Faded $: not owned
         </p>

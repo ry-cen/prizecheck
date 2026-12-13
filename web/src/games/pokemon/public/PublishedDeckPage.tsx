@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, CopyPlus, Link2, ShoppingCart } from "lucide-react";
 import { publishedDate } from "../discover/discoverText";
-import type { DeckView } from "../decks/deckListModel";
 import { copyPath } from "../decks/import/copyModel";
 import { FormatResultsDialog } from "../decks/FormatResultsDialog";
 import {
@@ -31,7 +30,7 @@ import { Segmented } from "../../../ui/Segmented";
 import { MOBILE_QUERY } from "../../../workspace/media";
 import { OwnerBar } from "./OwnerBar";
 import { PublishedCardPopup } from "./PublishedCardPopup";
-import { PublishedDeckPanel } from "./PublishedDeckPanel";
+import { PublishedDeckPanel, type PublishedView } from "./PublishedDeckPanel";
 import {
   PublishedExportDialog,
   type PublishedExport,
@@ -109,7 +108,7 @@ export function PublishedDeckPage({
     null
   );
   const [checks, setChecks] = useState<Checks>({ kind: "loading" });
-  const [view, setView] = useState<DeckView>(() =>
+  const [view, setView] = useState<PublishedView>(() =>
     window.matchMedia(MOBILE_QUERY).matches ? "stacked" : "spread"
   );
   const [card, setCard] = useState<number | null>(null);

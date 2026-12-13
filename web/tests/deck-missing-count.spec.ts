@@ -66,7 +66,6 @@ for (const viewport of [
         // cost can otherwise observe the edit and trigger a competing full Deck read.
         const costLine = summary.locator("..").locator(":scope > p");
         await expect(costLine).toContainText(/deck|Deck/);
-        await active.getByRole("radio", { name: "List", exact: true }).click();
         let release!: () => void;
         let arrived!: () => void;
         const gate = new Promise<void>((resolve) => {
@@ -106,7 +105,9 @@ for (const viewport of [
               response.url() === `${deckUrl}/deck-list/changes` &&
               response.request().method() === "POST"
           );
-          await active.getByRole("button", { name: /^Remove one / }).click();
+          // Delete on the line's row (Rows, the default) takes one copy off at every width.
+          await active.locator("button[data-edition-id]").first().focus();
+          await active.keyboard.press("Delete");
           const edit = await editResponse;
           expect(edit.ok()).toBe(true);
           editedRevision = (await edit.json()).deck_list.revision;

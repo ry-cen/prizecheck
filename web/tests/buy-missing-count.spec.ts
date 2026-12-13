@@ -61,7 +61,6 @@ print("EDITION" + edition)
         })
       ).toBeChecked();
       await dialog.getByRole("button", { name: "Close export" }).click();
-      await page.getByRole("radio", { name: "List", exact: true }).click();
       let release!: () => void;
       let arrived!: () => void;
       const gate = new Promise<void>((resolve) => {
@@ -120,7 +119,9 @@ print("EDITION" + edition)
             .click();
           await requested;
         } else {
-          await page.getByRole("button", { name: /^Remove one / }).click();
+          // Delete on the line's row (Rows, the default) takes one copy off at every width.
+          await page.locator("button[data-edition-id]").first().focus();
+          await page.keyboard.press("Delete");
           await requested;
           await expect(summary).toContainText("Not owned59");
         }

@@ -11,7 +11,7 @@ import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
 
 // The deck builder's Deck List (#176): opening a Deck on the Decks page shows every copy, its ownership state and the
-// cost, in Spread, Stacked and List, grouped by card type.
+// cost, in Rows, Spread and Piles (#878), grouped by card type.
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 
@@ -350,7 +350,7 @@ async function expectCardStatusKey(page: Page) {
 test.describe("on a desktop", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("opening a Deck shows every copy's state, its groups and its cost in Spread, Stacked and List", async ({
+  test("opening a Deck shows every copy's state, its groups and its cost in Rows, Spread and Piles", async ({
     page,
   }) => {
     promoteCatalog();
@@ -384,9 +384,29 @@ test.describe("on a desktop", () => {
       "Energy, 10 cards",
     ]);
 
-    // Spread: one tile per copy, each with its own state.
-    await expect(page.getByRole("radio", { name: "Spread" })).toBeChecked();
+    // Rows (#878), the default: one row per line with its quantity, Edition, a mark per copy and the price of the
+    // line's copies.
+    await expect(page.getByRole("radio", { name: "Rows" })).toBeChecked();
     const alpha = (number: string) => `Alpha Set · ${number} · Normal`;
+    const charmanderRow = deckList.getByRole("button", {
+      name: `Charmander, ${alpha("4")}: 3 copies, 2 in this Deck, 1 owned elsewhere (${built.binderName})`,
+      exact: true,
+    });
+    await expect(charmanderRow).toContainText("×3");
+    await expect(charmanderRow.locator("[data-copy-state]")).toHaveCount(3);
+    const professor = deckList
+      .getByRole("listitem")
+      .filter({ hasText: "Professor's Research" });
+    await expect(professor).toContainText("×4");
+    await expect(professor).toContainText("$1.00");
+    await expect(
+      deckList.getByRole("listitem").filter({ hasText: "Pikachu" })
+    ).toContainText("No price");
+    await expectCardStatusKey(page);
+    await expectPageChecks(page, "deck builder, Rows");
+
+    // Spread: one tile per copy, each with its own state.
+    await page.getByRole("radio", { name: "Spread" }).click();
     await expect(
       tile(page, "Charmander", alpha("4"), "copy 1 of 3: in this Deck")
     ).toBeVisible();
@@ -436,8 +456,8 @@ test.describe("on a desktop", () => {
     await expect(sheet).toBeHidden();
     await expect(elsewhere).toBeFocused();
 
-    // Stacked: one pile per Edition with its summary.
-    await page.getByRole("radio", { name: "Stacked" }).click();
+    // Piles: one pile per line with its summary.
+    await page.getByRole("radio", { name: "Piles" }).click();
     const charmander = deckList.getByRole("button", {
       name: `Charmander, ${alpha("4")}: 3 copies, 2 in this Deck, 1 owned elsewhere (${built.binderName})`,
       exact: true,
@@ -450,22 +470,12 @@ test.describe("on a desktop", () => {
       deckList.getByRole("button", { name: /^Charizard ex, / })
     ).toContainText("×2 2$");
     await expectCardStatusKey(page);
-    await expectPageChecks(page, "deck builder, Stacked");
+    await expectPageChecks(page, "deck builder, Piles");
 
-    // List: quantity, Edition, ownership counts and the price of the line's copies. The arrow keys move the view.
-    await page.getByRole("radio", { name: "Stacked" }).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByRole("radio", { name: "List" })).toBeChecked();
-    const professor = deckList
-      .getByRole("listitem")
-      .filter({ hasText: "Professor's Research" });
-    await expect(professor).toContainText("4 in this Deck");
-    await expect(professor).toContainText("$1.00");
-    await expect(
-      deckList.getByRole("listitem").filter({ hasText: "Pikachu" })
-    ).toContainText("No price");
-    await expectCardStatusKey(page);
-    await expectPageChecks(page, "deck builder, List");
+    // The arrow keys move the view.
+    await page.getByRole("radio", { name: "Piles" }).focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByRole("radio", { name: "Spread" })).toBeChecked();
 
     // The header's Export dialog (#181) replaces the old panels; it passes the page check open.
     await page.getByRole("button", { name: "Export", exact: true }).click();
@@ -522,7 +532,7 @@ test.describe("on a desktop", () => {
       await pool.end();
     }
     await stubPrices(page, { ...built, deckId });
-    await page.goto(`${ORIGIN}/decks/${deckId}`);
+    await page.goto(`${ORIGIN}/decks/${deckId}?layout=spread`);
     const deckList = page.getByRole("region", { name: "Deck List" });
     await expect(deckList.getByRole("heading", { level: 3 })).toHaveText([
       "Pokémon, 5 cards",
@@ -579,7 +589,7 @@ test.describe("on a desktop", () => {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
-  test("a Deck with cards opens on its Deck tab, which carries the live count, and the Deck List opens Stacked", async ({
+  test("a Deck with cards opens on its Deck tab, which carries the live count, and the Deck List opens in Rows", async ({
     page,
   }) => {
     promoteCatalog();
@@ -591,13 +601,13 @@ test.describe("on a phone", () => {
     const library = page.getByRole("tab", { name: "Library" });
     const deck = page.getByRole("tab", { name: "Deck 23/60" });
     await expect(deck).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("radio", { name: "Stacked" })).toBeChecked();
-    const pile = page.getByRole("button", { name: /^Charmander, / });
-    await expect(pile).toContainText("×3 1↻");
+    await expect(page.getByRole("radio", { name: "Rows" })).toBeChecked();
+    const row = page.getByRole("button", { name: /^Charmander, / });
+    await expect(row).toContainText("×3");
     await expectCardStatusKey(page);
-    await expectPageChecks(page, "phone deck builder, Stacked");
+    await expectPageChecks(page, "phone deck builder, Rows");
 
-    await pile.tap();
+    await row.tap();
     const sheet = page.getByRole("dialog", { name: "Charmander" });
     await expect(sheet).toContainText("1 owned elsewhere");
     await expectPageChecks(page, "phone deck builder, copy sheet");
@@ -623,16 +633,16 @@ test.describe("on a phone", () => {
     await expectCardStatusKey(page);
     await expectPageChecks(page, "phone deck builder, Spread");
 
-    await page.getByRole("radio", { name: "List" }).tap();
+    await page.getByRole("radio", { name: "Piles" }).tap();
     await expect(
-      page.getByRole("listitem").filter({ hasText: "Professor's Research" })
-    ).toContainText("$1.00");
+      page.getByRole("button", { name: /^Charmander, / })
+    ).toContainText("×3 1↻");
     await expectCardStatusKey(page);
-    await expectPageChecks(page, "phone deck builder, List");
+    await expectPageChecks(page, "phone deck builder, Piles");
 
     for (const width of [320, 375, 390]) {
       await page.setViewportSize({ width, height: 812 });
-      for (const view of ["Spread", "Stacked", "List"]) {
+      for (const view of ["Rows", "Spread", "Piles"]) {
         await page.getByRole("radio", { name: view, exact: true }).tap();
         await expectCardStatusKey(page);
         await expect

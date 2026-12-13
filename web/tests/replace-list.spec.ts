@@ -371,7 +371,6 @@ test.describe("on a desktop", () => {
       [editions.pm5]: "2",
     });
     expect(await holdings(page, gardevoir.id)).toEqual(held);
-    await page.getByRole("radio", { name: "List" }).click();
     await expect(
       page.getByRole("button", { name: "Remove one Iono" })
     ).toHaveCount(2);
@@ -403,7 +402,11 @@ test.describe("on a desktop", () => {
 
     const other = await page.context().newPage();
     await other.goto(`${ORIGIN}/decks/${gardevoir.id}`);
-    await other.getByRole("radio", { name: "List" }).click();
+    // The row's −1 and +1 show while it is hovered.
+    await other
+      .getByRole("button", { name: /^Nest Ball, / })
+      .first()
+      .hover();
     await other.getByRole("button", { name: "Add one Nest Ball" }).click();
     await expect(
       other.getByRole("region", { name: "Notifications" })

@@ -16,7 +16,9 @@ import { variantLabel } from "../variantLabel";
  * Quantities are base-10 strings on the wire and may exceed 2^53, so counts are BigInts.
  */
 
-export type DeckView = "spread" | "stacked" | "list";
+/** The deck builder's Deck List views (#878): Rows, one row per line (the default); Spread, one tile per copy; and Piles,
+ * one pile per line. */
+export type DeckView = "rows" | "spread" | "piles";
 
 /** A line with more copies than this is drawn as one pile even in Spread, never as that many tiles. */
 export const SPREAD_LIMIT = 60n;
@@ -288,7 +290,7 @@ export function stateWords(line: DeckLine): string {
     .join(", ");
 }
 
-/** A Stacked pile's summary in parts, such as ["×4", "1↻", "1 lent", "1$"]: the copies, then those owned elsewhere, lent
+/** A pile's summary in parts, such as ["×4", "1↻", "1 lent", "1$"]: the copies, then those owned elsewhere, lent
  * out and not owned. Each part is drawn whole, so a narrow tile wraps between them. */
 export function pileParts(line: DeckLine): string[] {
   return [
@@ -299,8 +301,8 @@ export function pileParts(line: DeckLine): string[] {
   ].filter((part): part is string => Boolean(part));
 }
 
-/** A Stacked pile's accessible name and hover title. */
-export function pileLabel(line: DeckLine): string {
+/** A line's accessible name and hover title, for its pile (Piles) and its row (Rows). */
+export function lineLabel(line: DeckLine): string {
   const where = line.places.length
     ? ` (${line.places.map((place) => place.label).join(", ")})`
     : "";
