@@ -6,6 +6,7 @@ import { Pool } from "pg";
 import { expectPageChecks } from "./support/page-check";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
+import { completeDeckButton } from "./support/deck-builder";
 
 // New Deck (#874): the deck builder opens on an unnamed Deck that is created when it gets a name or its first card.
 
@@ -115,11 +116,14 @@ test.describe("on a desktop", () => {
     await expect(
       library(page).getByRole("searchbox", { name: "Search the library" })
     ).toBeVisible();
-    // Nothing to act on yet: the Deck's actions come once it exists.
+    // Nothing to act on yet: the Deck's actions come once it exists. Complete deck (#877) lists nothing to get, so it
+    // reads Complete, disabled.
     await expect(page.getByRole("button", { name: "Import" })).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "More Deck actions" })
     ).toHaveCount(0);
+    await expect(completeDeckButton(page)).toHaveText("Complete");
+    await expect(completeDeckButton(page)).toBeDisabled();
     await expectPageChecks(page, "new Deck");
 
     // A name typed and cleared, then leaving: nothing is created and nothing asks.
