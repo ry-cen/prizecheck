@@ -139,7 +139,7 @@ export function RadioChips({
     if (next < 0) return;
     event.preventDefault();
     radios[next].focus();
-    onChange(options[next].value);
+    if (options[next].value !== value) onChange(options[next].value);
   }
   return (
     <div

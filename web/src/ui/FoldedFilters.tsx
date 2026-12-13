@@ -22,7 +22,7 @@ type Shared = {
 export type ChoiceFilter = Shared & { options: readonly ChoiceOption[] };
 /** A long list (Riftbound's sets): one chip naming the choice, which opens the caller's picker dialog. */
 export type PickerFilter = Shared & {
-  /** The chosen value's name ("Any" while off); kept by the caller, so it shows even when the list can't be read. */
+  /** The chosen value's name, or "Any set" while off; kept by the caller, so it shows when the list can't be read. */
   chosen: string;
   pick: () => void;
   /** The picker chip, for the dialog to give focus back to. */

@@ -10,6 +10,8 @@ const TYPES = [
   { value: "spell", label: "Spell" },
 ];
 const pick = vi.fn();
+/** Every Card type change the filter asked for. */
+const typeChanges: string[] = [];
 
 /** Show (starting on Owned), a Card type with Any, and a Set picker whose chosen name the caller keeps, each held in
  * state as a Library holds them. */
@@ -27,7 +29,10 @@ function Library() {
       options: TYPES,
       value: type,
       off: "",
-      onChange: setType,
+      onChange: (next) => {
+        typeChanges.push(next);
+        setType(next);
+      },
     },
     {
       label: "Set",
@@ -58,6 +63,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   pick.mockReset();
+  typeChanges.length = 0;
   vi.unstubAllGlobals();
 });
 
@@ -131,6 +137,24 @@ it("makes each short list a radio group with exactly one chosen, which the arrow
   expect(checked("Card type")).toEqual(["Spell"]);
   press("ArrowRight");
   expect(checked("Card type")).toEqual(["Any"]);
+});
+
+it("asks for no change when a key lands on the option already chosen", () => {
+  click(filtersButton());
+  const radios =
+    group("Card type").querySelectorAll<HTMLElement>('[role="radio"]');
+  act(() => radios[0].focus());
+  // Home on the chosen first option keeps it: a caller that resets its page on a change (Riftbound's) stays put.
+  press("Home");
+  expect(typeChanges).toEqual([]);
+  expect(document.activeElement).toBe(radios[0]);
+  press("End");
+  expect(typeChanges).toEqual(["spell"]);
+  press("End");
+  expect(typeChanges).toEqual(["spell"]);
+  // Clicking the chosen option asks for nothing either.
+  click(radios[2]);
+  expect(typeChanges).toEqual(["spell"]);
 });
 
 it("shows a long list as one chip naming the choice, which opens the caller's picker", () => {
