@@ -7,9 +7,16 @@ import { expectPageChecks } from "./support/page-check";
 import { listCards } from "./support/deck-list";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
+import {
+  completeDeckButton,
+  completeDeckPanel,
+  completeDeckWay,
+  openCompleteDeck,
+} from "./support/deck-builder";
 
-// Gather (#179): Gather N in the deck header opens the Pick List as a dialog arranged by card, with a source picker per
-// row and a warning when a source is another Deck that would be left short. Confirm picked and Confirm all are each one
+// Gather (#179): Gather all, in the Complete deck panel's Gather from your collection (#877), opens the Pick List as a
+// dialog arranged by card, with a source picker per row and a warning when a source is another Deck that would be left
+// short. Confirm picked and Confirm all are each one
 // multi-source Move with one Undo record, so one Undo puts back copies from more than five Locations.
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
@@ -152,10 +159,29 @@ type UndoEntry = {
 
 const edition = (number: string) => `Fixture Set · ${number} · Normal`;
 
+/** Opens the Pick List from Complete deck's Gather all, once Gather from your collection counts `count` copies. */
+async function gatherAll(page: Page, count: number, tap = false) {
+  await openCompleteDeck(page);
+  await expect(completeDeckWay(page, "Gather from your collection")).toHaveText(
+    `Gather from your collection · ${count}`
+  );
+  const button = completeDeckPanel(page).getByRole("button", {
+    name: "Gather all",
+  });
+  await (tap ? button.tap() : button.click());
+  await expect(completeDeckPanel(page)).toBeHidden();
+}
+
+/** Every copy owned elsewhere is in the Deck and none are left to buy: Complete deck is disabled, so it offers no Gather. */
+async function expectNothingToGather(page: Page) {
+  await expect(completeDeckButton(page)).toHaveText("Complete");
+  await expect(completeDeckButton(page)).toBeDisabled();
+}
+
 test.describe("on a desktop", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("Gather N confirms the picked rows, then every row from more than five Locations, each with one Undo", async ({
+  test("Gather all confirms the picked rows, then every row from more than five Locations, each with one Undo", async ({
     page,
   }) => {
     promoteCatalog();
@@ -163,8 +189,7 @@ test.describe("on a desktop", () => {
     const built = await buildDeck(page);
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
 
-    const gatherNine = page.getByRole("button", { name: "Gather 9" });
-    await gatherNine.click();
+    await gatherAll(page, 9);
     const dialog = page.getByRole("dialog", { name: "Gather cards you own" });
     await expect(dialog).toContainText("9 copies from 7 Locations.");
     const rows = dialog.getByRole("list", { name: "Cards to gather" });
@@ -202,17 +227,15 @@ test.describe("on a desktop", () => {
       `Moved 2 copies from 1 Location into ${built.deckName}.`
     );
     await expect(toast.getByRole("button", { name: "Undo" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Gather 7" })).toBeVisible();
 
     // Confirm all: seven Locations in one Move.
-    await page.getByRole("button", { name: "Gather 7" }).click();
+    await gatherAll(page, 7);
     await expect(dialog).toContainText("7 copies from 7 Locations.");
     await dialog.getByRole("button", { name: "Confirm all" }).click();
     await expect(dialog).toBeHidden();
     await expect(toast).toContainText(
       `Moved 7 copies from 7 Locations into ${built.deckName}.`
     );
-    await expect(page.getByRole("button", { name: "Gather 0" })).toBeDisabled();
     await expectPageChecks(page, "after Gather, with its Undo toast");
     // One Undo record per confirmation: Confirm all is the newest, naming all seven sources.
     const entries = (await get(page, "/api/moves/undo")) as UndoEntry[];
@@ -227,10 +250,16 @@ test.describe("on a desktop", () => {
       [built.boxes[0].id, built.deckId, 1],
     ]);
 
+    await expectNothingToGather(page);
+
     // One Undo puts every copy back in all seven Locations; the earlier Gather's record stays.
     await toast.getByRole("button", { name: "Undo" }).click();
     await expect(toast).toContainText("Undo put 7 copies back in 7 Locations.");
-    await expect(page.getByRole("button", { name: "Gather 7" })).toBeVisible();
+    await openCompleteDeck(page);
+    await expect(
+      completeDeckWay(page, "Gather from your collection")
+    ).toHaveText("Gather from your collection · 7");
+    await page.keyboard.press("Escape");
     for (const box of built.boxes)
       expect(
         (await get(page, `/api/holdings/${box.id}`)).holdings.map(
@@ -309,13 +338,12 @@ test.describe("on a desktop", () => {
       (await get(page, `/api/holdings/${built.boxes[1].id}`)).holdings
     ).toHaveLength(1);
 
-    // Escape closes the Pick List and returns focus to Gather N.
-    const gather = page.getByRole("button", { name: "Gather 6" });
-    await gather.click();
+    // Escape closes the Pick List and returns focus to Complete deck.
+    await gatherAll(page, 6);
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
-    await expect(gather).toBeFocused();
+    await expect(completeDeckButton(page)).toBeFocused();
   });
 });
 
@@ -331,7 +359,7 @@ test.describe("on a phone", () => {
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
 
     await page.getByRole("tab", { name: "Deck 9/60" }).tap();
-    await page.getByRole("button", { name: "Gather 9" }).tap();
+    await gatherAll(page, 9, true);
     const dialog = page.getByRole("dialog", { name: "Gather cards you own" });
     await expect(dialog.getByRole("listitem")).toHaveCount(3);
     await expectPageChecks(page, "phone Gather dialog");
@@ -345,7 +373,10 @@ test.describe("on a phone", () => {
     await expectPageChecks(page, "phone, after Gather, with its Undo toast");
     await toast.getByRole("button", { name: "Undo" }).tap();
     await expect(toast).toContainText("Undo put 9 copies back in 7 Locations.");
-    await expect(page.getByRole("button", { name: "Gather 9" })).toBeVisible();
+    await openCompleteDeck(page);
+    await expect(
+      completeDeckWay(page, "Gather from your collection")
+    ).toHaveText("Gather from your collection · 9");
   });
 });
 
@@ -438,7 +469,7 @@ for (const width of [320, 375])
       await page.goto(`${ORIGIN}/decks/${deckId}`);
 
       await page.getByRole("tab", { name: /^Deck / }).tap();
-      await page.getByRole("button", { name: "Gather 3" }).tap();
+      await gatherAll(page, 3, true);
       const dialog = page.getByRole("dialog", {
         name: "Gather cards you own",
       });

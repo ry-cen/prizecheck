@@ -120,6 +120,14 @@ type NavigateOptions = {
 /** Everything the router does to history goes through one queue, in the order it was asked for. */
 type Op =
   | { k: "closeLayers"; token: string }
+  | {
+      /** A dialog that opened while the layer before it was coming down: its entry follows once that lands. */
+      k: "openLayer";
+      token: string;
+      onGone: (owner: string | null, jumped?: boolean) => void;
+      onDemoted: () => void;
+      opener: SavedFocus | null;
+    }
   | { k: "demote"; token: string }
   | { k: "closeRouted"; to: string }
   | {
@@ -162,7 +170,9 @@ const landsOnParent =
  * it is only made when it is the only modal, the current entry is not a routed overlay, nothing is moving and no
  * leave guard is blocking; otherwise the dialog works as it always did, without an entry. The entry lists its token
  * (`prizecheckLayers`) and names the entry under it (`prizecheckBase`). Back that drops the token tells its dialog
- * (`onGone`). Another modal opening over it takes its entry away again (`demote`) and both go on as plain dialogs.
+ * (`onGone`). Another modal opening over it takes its entry away again (`demote`) and both go on as plain dialogs. A
+ * dialog that opens while the layer before it is only coming down (a panel that closes as it opens a dialog) is queued
+ * behind that close and gets its entry once it lands.
  *
  * Everything the router does to history (closing a layer, closing a routed sheet, pushing a page) goes through one
  * queue, in the order it was asked for, with at most one traversal in flight. Each traversal says where it must land;
@@ -346,13 +356,13 @@ export function useRoute(): Route {
   const pushLayer = (
     token: string,
     onGone: (owner: string | null, jumped?: boolean) => void,
-    onDemoted: () => void
+    onDemoted: () => void,
+    // Captured before the dialog takes focus: Back gives it back to the opener, which may be a persistent control
+    // outside the page (a header button), so it is found by itself and not only inside the page.
+    opener: SavedFocus | null = saveFocus()
   ) => {
     const here = currentEntry.current;
     remember();
-    // Captured before the dialog takes focus: Back gives it back to the opener, which may be a persistent control
-    // outside the page (a header button), so it is found by itself and not only inside the page.
-    const opener = saveFocus();
     save(focuses, here, opener && { ...opener, outsidePage: true });
     const nextEntry = crypto.randomUUID();
     window.history.pushState(
@@ -370,11 +380,22 @@ export function useRoute(): Route {
     update();
   };
 
-  /** Empties the queue. */
+  /** Empties the queue. A dialog still waiting for its entry goes on without one. */
   const clearQueue = () => {
     if (queue.timer) clearTimeout(queue.timer);
     queue.timer = null;
-    queue.ops.splice(0);
+    queue.ops.splice(0).forEach((op) => {
+      if (op.k === "openLayer") op.onDemoted();
+    });
+  };
+  /** Drops the queued entry of a dialog that closed, or gave it up, before it was made. */
+  const dropQueuedLayer = (token: string): boolean => {
+    const at = queue.ops.findIndex(
+      (op) => op.k === "openLayer" && op.token === token
+    );
+    if (at < 0) return false;
+    queue.ops.splice(at, 1);
+    return true;
   };
   /** A traversal that is not the one this router asked for: forget everything it had planned. */
   const interrupt = () => {
@@ -450,6 +471,17 @@ export function useRoute(): Route {
       case "closeRouted":
         queue.ops.shift();
         return closeRoutedNow(op.to);
+      case "openLayer":
+        queue.ops.shift();
+        // Only on the plain entry the closed layer covered, with nothing holding the page.
+        if (
+          stack.length ||
+          typeof state?.prizecheckOverlayParent === "string" ||
+          blocking()
+        )
+          op.onDemoted();
+        else pushLayer(op.token, op.onGone, op.onDemoted, op.opener);
+        return true;
       case "push":
         // The layer comes down first, so the new page lands on the one it covered and no dead entry stays behind.
         if (stack.length && base) {
@@ -663,19 +695,40 @@ export function useRoute(): Route {
           // did, without an entry.
           if (
             layers.size ||
-            layersOf(window.history.state).length ||
-            inFlight.current ||
-            queue.ops.length ||
-            queue.timer ||
+            queue.ops.some((op) => op.k === "openLayer") ||
             typeof window.history.state?.prizecheckOverlayParent === "string" ||
             blocking()
           )
             return null;
           const token = crypto.randomUUID();
-          pushLayer(token, onGone, onDemoted);
+          const busy =
+            layersOf(window.history.state).length ||
+            inFlight.current ||
+            queue.ops.length ||
+            queue.timer;
+          if (!busy) {
+            pushLayer(token, onGone, onDemoted);
+            return token;
+          }
+          // The one exception: the layer before it is only coming down (its close is queued or on its way). The new
+          // dialog's entry follows that close; any other traversal or page change refuses it.
+          const closing =
+            queue.ops.every((op) => op.k === "closeLayers") &&
+            (!inFlight.current ||
+              (inFlight.current.kind === "pop" && !inFlight.current.closing));
+          if (!closing) return null;
+          queue.ops.push({
+            k: "openLayer",
+            token,
+            onGone,
+            onDemoted,
+            opener: saveFocus(),
+          });
+          schedule();
           return token;
         },
         close: (token) => {
+          if (dropQueuedLayer(token)) return;
           const layer = layers.get(token);
           if (!layer) return;
           // A demotion already on its way takes the entry away.
@@ -684,6 +737,12 @@ export function useRoute(): Route {
           request({ k: "closeLayers", token });
         },
         demote: () => {
+          queue.ops
+            .filter((op) => op.k === "openLayer")
+            .forEach((op) => {
+              dropQueuedLayer(op.token);
+              op.onDemoted();
+            });
           layers.forEach((layer, token) => {
             if (layer.demoting) return;
             layer.demoting = true;

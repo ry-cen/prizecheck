@@ -23,6 +23,8 @@ import {
 } from "../decks_generated";
 import { PageHeader } from "../../../shell/PageHeader";
 import { Button } from "../../../ui/Button";
+import { useToast } from "../../../ui/Toast";
+import { CompleteDeckButton } from "../../../ui/CompleteDeck";
 import { Icon } from "../../../ui/Icon";
 import { HeadingField } from "../../../ui/HeadingField";
 import {
@@ -37,8 +39,10 @@ import { Segmented, segmentId } from "../../../ui/Segmented";
 import { MOBILE_QUERY, useMediaQuery } from "../../../workspace/media";
 import { CompetitionNotice, SurplusGroup } from "./Surplus";
 import { usePutAway } from "./usePutAway";
-import { CheaperVersionsOffer } from "./CheaperVersions";
+import { CheaperVersionsDialog, CheaperVersionsOffer } from "./CheaperVersions";
+import { CompleteDeck } from "./CompleteDeck";
 import { switchDeltas, switchedMessage } from "./cheaperVersionsModel";
+import type { CheaperLine } from "../prices_generated";
 import { CopySheet } from "./CopySheet";
 import { DeckCostLine } from "./DeckCostLine";
 import { useDeckCover } from "./useDeckCover";
@@ -59,8 +63,10 @@ import { DeckDragBadge, dropLook, useDeckDrag } from "./useDeckDrag";
 import { useDeckListEdits } from "./useDeckListEdits";
 import { useDeckListChanged } from "./deckListChanged";
 import { DeckReadinessSummary } from "./DeckReadinessSummary";
-import { DeckWantListPanel } from "./DeckWantListPanel";
 import type { DeckListEdit } from "./useDeckListEdits";
+import { copiesToGo } from "./deckReadiness";
+
+const NO_CHEAPER: CheaperLine[] = [];
 
 type Props = {
   /** The Deck's id, from the address /decks/<id>; null for New Deck (/decks/new), a Deck that doesn't exist yet. */
@@ -147,14 +153,14 @@ export function layoutInAddress(search: string): DeckView | null {
  *
  * The header (#875) is one row: the Deck name, edited in place (#291, DeckRename), with the save label for every change
  * the page saves by itself (Deck List edits, the rename and the Target Format), and the Deck's actions on the right:
- * Gather N, which opens the Pick List dialog (#179) as the copy sheet's Gather does on its card, and Buy missing (#181),
- * where the Complete deck button goes (#877); then Import (#215), Export and the ⋯ menu (useDeckActions). An Import's
- * Undo runs from a toast outside the builder and announces the change; the builder reads again (deckListChanged).
+ * Complete deck N (#877), which opens the Complete deck panel (CompleteDeck): Gather opens the Pick List dialog (#179)
+ * as the copy sheet's Gather does on its card, Swap, Ask, the cheaper versions and Buy missing (#181); then Import
+ * (#215), Export and the ⋯ menu (useDeckActions). An Import's Undo runs from a toast outside the builder and announces
+ * the change; the builder reads again (deckListChanged).
  *
  * Under the header, the summary strip: the count out of 60 with its bar, the Target Format control (#178), whose menu
  * changes the Target Format through its Deck List command and whose result opens the results dialog (a card-level issue
- * highlights its lines), where the Deck List's copies are (DeckReadinessSummary), and the cost. While copies are missing
- * from this Deck, Ways to get missing cards opens its Want List lines in place (DeckWantListPanel). A copy's sheet has
+ * highlights its lines), where the Deck List's copies are (DeckReadinessSummary), and the cost. A copy's sheet has
  * Set as cover (#291): the Deck's cover on My Decks, which stays automatic until one is picked.
  *
  * New Deck (#874) opens this page on a Deck that doesn't exist yet: an empty name field with focus, the Library, and
@@ -215,10 +221,13 @@ export function DeckBuilderPage({
   const sheetClosedAddress = cleanUrl.pathname + cleanUrl.search;
   const closeSheet = () => onCloseCard(sheetClosedAddress);
   const pendingGather = useRef<string | null>(null);
-  // The Pick List dialog: open with the copy sheet's card (edition), or with none from Gather N.
+  // The Pick List dialog: open with the copy sheet's card (edition), or with none from Complete deck's Gather all.
   const [gather, setGather] = useState<{ edition: string | null } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const gatherOpener = useRef<HTMLElement | null>(null);
+  const [completing, setCompleting] = useState(false);
+  const [reviewingCheaper, setReviewingCheaper] = useState(false);
+  const completeButton = useRef<HTMLButtonElement>(null);
   const [resultsOpen, setResultsOpen] = useState(false);
   // The Target Format a change in flight asks for, and the last failed attempt, whose key a retry reuses.
   const [changing, setChanging] = useState<TargetFormat | null>(null);
@@ -578,6 +587,28 @@ export function DeckBuilderPage({
     [detail]
   );
   const gathered = useGatherToast(detail?.deck.name ?? "", refreshCount);
+  // The cheaper-versions review shows and applies the lines of a priced answer, whose switches are relative to the Deck
+  // as read. Without one it keeps the last lines with Switch off and says why: the cost is being read again, or its
+  // prices couldn't be checked. A priced answer with no lines closes it and says so.
+  const pricedCheaper =
+    cost?.kind === "cost" && cost.cost.cheaper_versions?.status === "priced"
+      ? cost.cost.cheaper_versions.lines
+      : null;
+  const [lastCheaper, setLastCheaper] = useState(NO_CHEAPER);
+  if (pricedCheaper && pricedCheaper !== lastCheaper)
+    setLastCheaper(pricedCheaper);
+  const cheaperNotice = pricedCheaper
+    ? ""
+    : cost === null
+      ? "Checking prices again…"
+      : "Prices couldn't be checked, so nothing can be switched now.";
+  const kit = useToast();
+  useEffect(() => {
+    if (!reviewingCheaper || pricedCheaper === null || pricedCheaper.length)
+      return;
+    setReviewingCheaper(false);
+    kit.show({ message: "No cheaper versions are left to switch to." });
+  }, [reviewingCheaper, pricedCheaper, kit]);
   const targetResult = detail
     ? resultFor(detail.format_checks, detail.target_format)
     : null;
@@ -594,6 +625,10 @@ export function DeckBuilderPage({
     onReplaceList,
     onWantList,
     phone,
+    onBuy: () => {
+      setCompleting(false);
+      return completeButton.current;
+    },
   });
   // The save label: a Deck List edit waiting for Try again is explained, with its Try again, by the banner under the
   // header; a Target Format change that got no answer is sent again from the label, until a read shows it landed.
@@ -745,10 +780,22 @@ export function DeckBuilderPage({
     );
 
   const deckTab = segmentId(idBase, "deck");
-  const toGather = (model?.lines ?? []).reduce(
-    (total, line) => total + line.elsewhere,
-    0n
-  );
+  // A new Deck that isn't saved yet has no read: it lists nothing, so Complete deck reads "Complete", disabled.
+  const toGet = detail ? BigInt(detail.to_get) : 0n;
+  const toGo = copiesToGo(model?.lines ?? []);
+  const cheaper =
+    cost?.kind === "cost" ? cost.cost.cheaper_versions : undefined;
+  const applyCheaper = (lines: CheaperLine[]) =>
+    edits.edit({
+      deltas: switchDeltas(lines),
+      names: new Map(
+        lines.flatMap((line) => [
+          [line.named.edition_id, line.named.name],
+          [line.cheaper.edition_id, line.cheaper.name],
+        ])
+      ),
+      message: switchedMessage(lines),
+    });
   const deckList = detail && model && (
     <section
       ref={deckListRef}
@@ -792,32 +839,7 @@ export function DeckBuilderPage({
           toGet={load.kind === "ready" ? load.readinessToGet : undefined}
         />
         <DeckCostLine settled={cost} />
-        <div className="basis-full empty:hidden">
-          <CheaperVersionsOffer
-            cheaper={
-              cost?.kind === "cost" ? cost.cost.cheaper_versions : undefined
-            }
-            busy={edits.busy}
-            onApply={(lines) =>
-              edits.edit({
-                deltas: switchDeltas(lines),
-                names: new Map(
-                  lines.flatMap((line) => [
-                    [line.named.edition_id, line.named.name],
-                    [line.cheaper.edition_id, line.cheaper.name],
-                  ])
-                ),
-                message: switchedMessage(lines),
-              })
-            }
-          />
-        </div>
       </div>
-      <DeckWantListPanel
-        deckId={id!}
-        pins={`${detail.deck_list.revision}:${detail.owner_revision}:${detail.settings_revision}`}
-        missing={model.lines.some((line) => line.here < line.quantity)}
-      />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id={`${idBase}-deck-list`}
@@ -936,21 +958,14 @@ export function DeckBuilderPage({
             </HeadingField>
           }
           actions={
-            detail && (
-              <>
-                <Button
-                  disabled={toGather === 0n}
-                  onClick={(event) => {
-                    gatherOpener.current = event.currentTarget;
-                    setGather({ edition: null });
-                  }}
-                >
-                  Gather {toGather.toString()}
-                </Button>
-                {deckActions.buyMissing}
-                {deckActions.actions}
-              </>
-            )
+            <>
+              <CompleteDeckButton
+                ref={completeButton}
+                toGo={toGo}
+                onOpen={() => setCompleting(true)}
+              />
+              {detail && deckActions.actions}
+            </>
           }
         />
       </div>
@@ -1029,6 +1044,49 @@ export function DeckBuilderPage({
         </div>
       </div>
       {deckActions.dialogs}
+      {id && detail && model && (
+        <CompleteDeck
+          open={completing}
+          onClose={() => setCompleting(false)}
+          returnFocus={completeButton}
+          deckId={id}
+          pins={`${detail.deck_list.revision}:${detail.owner_revision}:${detail.settings_revision}`}
+          lines={model.lines}
+          toGet={toGet}
+          onGather={() => {
+            // The panel closes first, so the Pick List's toast and Undo can be reached; the Pick List returns focus to
+            // Complete deck.
+            setCompleting(false);
+            gatherOpener.current = completeButton.current;
+            setGather({ edition: null });
+          }}
+          buy={deckActions.buyMissing}
+          cheaper={
+            <CheaperVersionsOffer
+              cheaper={cheaper}
+              busy={edits.busy}
+              onReview={() => {
+                // The panel closes first, so the review takes the page's history entry and Back closes it.
+                setCompleting(false);
+                setReviewingCheaper(true);
+              }}
+              onApply={applyCheaper}
+            />
+          }
+          onWantList={onWantList}
+        />
+      )}
+      <CheaperVersionsDialog
+        open={reviewingCheaper}
+        lines={pricedCheaper ?? lastCheaper}
+        notice={cheaperNotice}
+        returnFocus={completeButton}
+        onClose={() => setReviewingCheaper(false)}
+        onApply={(lines) => {
+          setReviewingCheaper(false);
+          applyCheaper(lines);
+        }}
+      />
       <CopySheet
         line={sheetLine}
         ordinal={ordinal}

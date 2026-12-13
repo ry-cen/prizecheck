@@ -12,6 +12,7 @@ import {
 } from "../decks_generated";
 import type { useDeckActions } from "./useDeckActions";
 import type { TargetFormat } from "./targetFormat";
+import type { CheaperLine } from "../prices_generated";
 import type { useDeckListEdits } from "./useDeckListEdits";
 import type { useDeckRename } from "./DeckRename";
 
@@ -26,6 +27,9 @@ const state = vi.hoisted(() => ({
   costChanged: null as (() => void) | null,
   gatherChanged: null as (() => void) | null,
   busy: false,
+  cost: null as unknown,
+  edit: vi.fn(),
+  toast: { show: vi.fn() },
   editNotice: null as {
     id: number;
     text: string;
@@ -43,6 +47,7 @@ vi.mock("./useDeckListEdits", () => ({
     return {
       busy: state.busy,
       notice: state.editNotice,
+      edit: state.edit,
       busyNow: () => state.busy,
       quantityOf: () => 0n,
       uncertainOf: () => 0n,
@@ -113,7 +118,7 @@ vi.mock("./useDeckCost", () => ({
     changed: () => void
   ) => {
     state.costChanged = changed;
-    return null;
+    return state.cost;
   },
   useCardsRevision: () => null,
 }));
@@ -133,7 +138,14 @@ vi.mock("./DeckLibrary", () => ({ DeckLibrary: () => null }));
 vi.mock("./CopySheet", () => ({ CopySheet: () => null }));
 vi.mock("./GatherDialog", () => ({ GatherDialog: () => null }));
 vi.mock("./FormatResultsDialog", () => ({ FormatResultsDialog: () => null }));
-vi.mock("./DeckWantListPanel", () => ({ DeckWantListPanel: () => null }));
+// The panel draws only its cheaper-versions offer, so the review opens from the offer's own button.
+vi.mock("./CompleteDeck", () => ({
+  CompleteDeck: ({ cheaper }: { cheaper: React.ReactNode }) => cheaper,
+}));
+vi.mock("../../../ui/Toast", async (original) => ({
+  ...(await original<typeof import("../../../ui/Toast")>()),
+  useToast: () => state.toast,
+}));
 vi.mock("./Surplus", () => ({
   CompetitionNotice: () => null,
   SurplusGroup: () => null,
@@ -929,4 +941,154 @@ test("a Target Format change with no answer that a later read shows landed goes 
   });
   expect(label().textContent).toBe("Saved");
   expect(setTargetFormat).toHaveBeenCalledTimes(1);
+});
+
+test("the cheaper-versions review switches only a priced answer's lines, keeps the last ones with Switch off and says why while the cost is read again or couldn't be priced, keeps unticked lines unticked, and closes when none are left", async () => {
+  const { showModal, close } = HTMLDialogElement.prototype;
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+  };
+  const edition = (id: string, name: string, price: string) => ({
+    edition_id: id,
+    name,
+    set_name: "Set",
+    collector_number: "1",
+    descriptor: {},
+    price_each: price,
+    listed: "0",
+  });
+  const cheaperOf = (status: string, lines: CheaperLine[]) => ({
+    kind: "cost",
+    cost: {
+      cheaper_versions: {
+        status,
+        reason: status === "priced" ? null : "deadline",
+        total_copies: "4",
+        priced_copies: "4",
+        amount: "15.50",
+        display_amount: "$15.50",
+        lines,
+      },
+      cheapest_versions: [],
+    },
+  });
+  const furret = (copies: string, saving: string): CheaperLine => ({
+    named: edition("furret-rh", "Furret", "$5.00"),
+    cheaper: edition("furret-normal", "Furret", "$0.25"),
+    copies,
+    saving,
+    display_saving: `$${saving}`,
+  });
+  const sentret: CheaperLine = {
+    named: edition("sentret-rh", "Sentret", "$3.25"),
+    cheaper: edition("sentret-normal", "Sentret", "$0.25"),
+    copies: "2",
+    saving: "6.00",
+    display_saving: "$6.00",
+  };
+  const button = (name: string | RegExp) =>
+    [...document.querySelectorAll("button")].find((each) =>
+      typeof name === "string"
+        ? each.textContent === name
+        : name.test(each.textContent ?? "")
+    );
+  const review = () =>
+    [...host.querySelectorAll("dialog")].find((dialog) =>
+      dialog.textContent?.includes("These play the same")
+    )!;
+  const status = () => review().querySelector('[role="status"]')!;
+  const switchButton = () => button(/^Switch \d/)!;
+  const sentretTick = () =>
+    review().querySelector<HTMLInputElement>(
+      'input[aria-label^="Switch 2 copies of Sentret"]'
+    )!;
+  // Switch is off without being disabled, so a click reaches it and must send nothing.
+  const expectSwitchOff = async (notice: string) => {
+    expect(review().hasAttribute("open")).toBe(true);
+    expect(status().textContent).toBe(notice);
+    expect(switchButton().getAttribute("aria-disabled")).toBe("true");
+    await act(async () => switchButton().click());
+    expect(state.edit).not.toHaveBeenCalled();
+    expect(review().hasAttribute("open")).toBe(true);
+    expect(state.toast.show).not.toHaveBeenCalled();
+  };
+  state.edit.mockClear();
+  state.toast.show.mockClear();
+  state.cost = cheaperOf("priced", [furret("2", "9.50"), sentret]);
+  try {
+    await mount();
+    await act(async () => button("Use cheaper versions")!.click());
+    expect(review().hasAttribute("open")).toBe(true);
+    expect(status().textContent).toBe("");
+    expect(switchButton().textContent).toBe("Switch 4 copies · Save $15.50");
+    expect(switchButton().hasAttribute("aria-disabled")).toBe(false);
+
+    // The collector keeps their Sentret.
+    await act(async () => sentretTick().click());
+    expect(sentretTick().checked).toBe(false);
+    expect(switchButton().textContent).toBe("Switch 2 copies · Save $9.50");
+
+    // The cost is read again: the review keeps its lines, and Switch waits for the new ones.
+    state.cost = null;
+    await renderPage();
+    await expectSwitchOff("Checking prices again…");
+
+    // The read timed out or answered for an older revision: it says prices couldn't be checked, not checking forever.
+    state.cost = { kind: "unavailable" };
+    await renderPage();
+    await expectSwitchOff(
+      "Prices couldn't be checked, so nothing can be switched now."
+    );
+
+    // The server ran out of time pricing them: an incomplete answer is not "no cheaper versions are left".
+    state.cost = cheaperOf("incomplete", []);
+    await renderPage();
+    await expectSwitchOff(
+      "Prices couldn't be checked, so nothing can be switched now."
+    );
+    expect(sentretTick().checked).toBe(false);
+
+    // Another device switched one Furret already: the review shows what is left, Sentret stays unticked, and Switch
+    // sends only the Furret left.
+    state.cost = cheaperOf("priced", [furret("1", "4.75"), sentret]);
+    await renderPage();
+    expect(status().textContent).toBe("");
+    expect(sentretTick().checked).toBe(false);
+    expect(switchButton().textContent).toBe("Switch 1 copy · Save $4.75");
+    await act(async () => switchButton().click());
+    expect(review().hasAttribute("open")).toBe(false);
+    expect(state.edit).toHaveBeenCalledTimes(1);
+    expect(state.edit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deltas: new Map([
+          ["furret-rh", -1n],
+          ["furret-normal", 1n],
+        ]),
+      })
+    );
+
+    // Nothing left to switch while the review is open: it closes and says so, and doesn't reopen.
+    state.edit.mockClear();
+    await act(async () => button("Use cheaper versions")!.click());
+    expect(review().hasAttribute("open")).toBe(true);
+    state.cost = cheaperOf("priced", []);
+    await renderPage();
+    expect(review().hasAttribute("open")).toBe(false);
+    expect(state.toast.show).toHaveBeenCalledWith({
+      message: "No cheaper versions are left to switch to.",
+    });
+    state.cost = cheaperOf("priced", [sentret]);
+    await renderPage();
+    expect(review().hasAttribute("open")).toBe(false);
+    expect(state.edit).not.toHaveBeenCalled();
+  } finally {
+    state.cost = null;
+    state.edit.mockClear();
+    state.toast.show.mockClear();
+    HTMLDialogElement.prototype.showModal = showModal;
+    HTMLDialogElement.prototype.close = close;
+  }
 });

@@ -5,10 +5,12 @@ import { writeFileSync } from "node:fs";
 import { Pool } from "pg";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
+import { completeDeckPanel, openCompleteDeck } from "./support/deck-builder";
+import { layerEntryGone, layerEntryHeld } from "./support/layers";
 
 // Cheaper versions (#794) on the real stack. Furret's Reverse Holo costs $5.00 and its Normal $0.25; a Deck lists 3
 // Reverse Holo and holds 1, so 2 copies are still needed and the cheapest playable version saves 2 x $4.75 = $9.50.
-// The deck builder's cost line and the Want List offer the switch, review it, apply it in one batch and Undo it in one
+// The deck builder's Complete deck panel (in Buy the rest, #877) and the Want List offer the switch, review it, apply it in one batch and Undo it in one
 // step; the copy sheet's swap list marks the Normal as the cheapest. A second world adds Sentret, whose Reverse Holo has a
 // cheaper Normal too, so a review of two lines can keep one. Desktop and phone width run the same flows.
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
@@ -186,8 +188,11 @@ for (const [label, viewport] of [
       await page.goto(`${ORIGIN}/decks/${deck}`);
       // A phone shows the Library or the Deck List, one tab at a time.
       if (phone) await page.getByRole("tab", { name: /^Deck \d/ }).click();
-      const offer = page.getByText("Save $9.50 with cheaper versions");
+      const panel = completeDeckPanel(page);
+      const offer = panel.getByText("Save $9.50 with cheaper versions");
+      await openCompleteDeck(page);
       await expect(offer).toBeVisible();
+      await page.keyboard.press("Escape");
 
       await page
         .getByRole("button", { name: /^Furret, .* · Reverse Holo/ })
@@ -204,8 +209,25 @@ for (const [label, viewport] of [
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
 
-      await page.getByRole("button", { name: "Use cheaper versions" }).click();
+      // Use cheaper versions closes the panel and opens the review, which takes the page's entry: Back closes it and
+      // stays on the deck builder.
+      const review = page.getByRole("dialog", { name: "Use cheaper versions" });
+      await openCompleteDeck(page);
+      await panel.getByRole("button", { name: "Use cheaper versions" }).click();
+      await expect(review).toBeVisible();
+      await expect(panel).toBeHidden();
+      await layerEntryHeld(page);
+      const builder = page.url();
+      await page.goBack();
+      await expect(review).toBeHidden();
+      await layerEntryGone(page);
+      expect(page.url()).toBe(builder);
+
+      // Switching sends one batch, and its toast's Undo can be reached.
+      await openCompleteDeck(page);
+      await panel.getByRole("button", { name: "Use cheaper versions" }).click();
       await reviewAndApply(page);
+      await expect(panel).toBeHidden();
       await expect(
         notifications(page).getByText("Switched 2 copies to cheaper versions.")
       ).toBeVisible();
@@ -213,13 +235,16 @@ for (const [label, viewport] of [
       await expect
         .poll(() => deckList(page, deck))
         .toEqual({ [ids["reverse-holofoil"]]: "1", [ids.normal]: "2" });
-      await expect(offer).toBeHidden();
       await expectNoSidewaysScroll(page);
+      await openCompleteDeck(page, "Buy the rest");
+      await expect(offer).toBeHidden();
+      await page.keyboard.press("Escape");
 
       await notifications(page).getByRole("button", { name: "Undo" }).click();
       await expect
         .poll(() => deckList(page, deck))
         .toEqual({ [ids["reverse-holofoil"]]: "3" });
+      await openCompleteDeck(page);
       await expect(offer).toBeVisible();
     });
 
@@ -238,12 +263,12 @@ for (const [label, viewport] of [
         [ids["sentret-reverse"]]: "2",
       };
       await page.goto(`${ORIGIN}/decks/${deck}`);
-      if (phone) await page.getByRole("tab", { name: /^Deck \d/ }).click();
+      const panel = await openCompleteDeck(page);
       await expect(
-        page.getByText("Save $15.50 with cheaper versions")
+        panel.getByText("Save $15.50 with cheaper versions")
       ).toBeVisible();
 
-      await page.getByRole("button", { name: "Use cheaper versions" }).click();
+      await panel.getByRole("button", { name: "Use cheaper versions" }).click();
       const review = page.getByRole("dialog", { name: "Use cheaper versions" });
       const furret = review.getByRole("checkbox", {
         name: /^Switch 2 copies of Furret, .* · Reverse Holo, to .* · Normal$/,
@@ -261,6 +286,7 @@ for (const [label, viewport] of [
         .getByRole("button", { name: "Switch 2 copies · Save $9.50" })
         .click();
       await expect(review).toBeHidden();
+      await expect(panel).toBeHidden();
       await expect(
         notifications(page).getByText("Switched 2 copies to cheaper versions.")
       ).toBeVisible();
@@ -272,15 +298,18 @@ for (const [label, viewport] of [
           [ids["furret-normal"]]: "2",
           [ids["sentret-reverse"]]: "2",
         });
-      await expect(
-        page.getByText("Save $6.00 with cheaper versions")
-      ).toBeVisible();
       await expectNoSidewaysScroll(page);
+      await openCompleteDeck(page);
+      await expect(
+        panel.getByText("Save $6.00 with cheaper versions")
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
 
       await notifications(page).getByRole("button", { name: "Undo" }).click();
       await expect.poll(() => deckList(page, deck)).toEqual(before);
+      await openCompleteDeck(page);
       await expect(
-        page.getByText("Save $15.50 with cheaper versions")
+        panel.getByText("Save $15.50 with cheaper versions")
       ).toBeVisible();
     });
 

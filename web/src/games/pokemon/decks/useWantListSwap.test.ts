@@ -225,3 +225,34 @@ it("S6-R2: changing Deck scope cancels a queued Undo before the new Deck answers
   expect(changeDeckList).toHaveBeenCalledTimes(1);
   expect(host.textContent).not.toContain("Undo");
 });
+
+it.each([
+  {
+    cause: new DeckError(500, "INTERNAL"),
+    said: "Your swap may not have been saved. The Deck is up to date now: check it and try again.",
+  },
+  {
+    cause: new DeckError(409, "STALE_DECK_LIST"),
+    said: "Deck changed somewhere else, so nothing was swapped. The Deck is up to date now.",
+  },
+])(
+  "from the Complete deck panel a refused Swap names the Deck: $said",
+  async ({ cause, said }) => {
+    const notify = vi.fn();
+    function Panel() {
+      const swap = useWantListSwap({
+        list: initial,
+        failed: false,
+        reload,
+        notify,
+        scope: initial.deck_id,
+        where: "deck",
+      });
+      return h("button", { onClick: () => swap.swap(section, line) }, "Swap");
+    }
+    vi.mocked(changeDeckList).mockRejectedValue(cause);
+    await act(async () => root.render(h(ToastProvider, null, h(Panel))));
+    await click("Swap");
+    expect(notify).toHaveBeenLastCalledWith(said);
+  }
+);

@@ -50,7 +50,8 @@ export async function headerAction(page: Page, name: "Import" | "Export") {
 /**
  * The deck builder's exports (#181): Export in the page header (a phone's ⋯ menu) opens one "Export" dialog on Pokémon TCG Live; its
  * "Export to" choice switches to TCGplayer Mass Entry, whose "Send to TCGplayer" choice picks the cards you don't own
- * or the whole Deck List. Buy missing (header row 1) opens it on Mass Entry with the cards you don't own.
+ * or the whole Deck List. Buy missing (in the Complete deck panel's Buy the rest) opens it on Mass Entry with the cards
+ * you don't own.
  *
  * Opens the export of `kind` from the builder at /decks/<id> and returns its panel region: "Pokémon TCG Live export"
  * or "TCGplayer export". For Mass Entry, `scope` picks the copies (default: the whole Deck List, which the specs written
@@ -80,3 +81,45 @@ export async function openExport(
 /** The export dialog's own page region, for closing it or checking what surrounds the panel. */
 export const exportDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Export" });
+
+/** The ways the Complete deck panel can show, by the start of their names. */
+export type CompleteDeckWay =
+  | "Gather from your collection"
+  | "Switch to a version you own"
+  | "Borrow from friends"
+  | "Buy the rest";
+
+/** The deck builder's Complete deck button (#877): "Complete deck N", or "Complete", disabled, when nothing is missing. */
+export const completeDeckButton = (page: Page) =>
+  page.getByRole("button", { name: /^Complete( deck \d+)?$/ });
+
+/** The Complete deck panel (#877). */
+export const completeDeckPanel = (page: Page) =>
+  page.getByRole("dialog", { name: "Complete deck" });
+
+/** A way in the Complete deck panel: the button that names it and shows its cards. */
+export const completeDeckWay = (page: Page, way: CompleteDeckWay) =>
+  completeDeckPanel(page).getByRole("button", {
+    name: new RegExp(`^${way} · \\d+$`),
+  });
+
+/** Opens the Complete deck panel and, with `way`, shows that way's cards; gives the panel. */
+export async function openCompleteDeck(page: Page, way?: CompleteDeckWay) {
+  const panel = completeDeckPanel(page);
+  if (!(await panel.isVisible())) await completeDeckButton(page).click();
+  await expect(panel).toBeVisible();
+  if (way) {
+    const toggle = completeDeckWay(page, way);
+    await expect(toggle).toBeVisible();
+    if ((await toggle.getAttribute("aria-expanded")) !== "true")
+      await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  }
+  return panel;
+}
+
+/** Buy missing, in the Complete deck panel's Buy the rest. */
+export async function buyMissingButton(page: Page) {
+  const panel = await openCompleteDeck(page);
+  return panel.getByRole("button", { name: "Buy missing", exact: true });
+}

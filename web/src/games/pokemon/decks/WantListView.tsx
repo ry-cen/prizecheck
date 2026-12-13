@@ -56,11 +56,15 @@ import { CopyArt } from "../../../ui/CopyTile";
 import {
   TradeWantsPanel,
   TradeWantsShortcut,
-  WillAcceptSelect,
   WillAcceptRadios,
 } from "./TradeWantsPanel";
 import { useTradeWants, type TradeWantsApi } from "./useTradeWants";
-import { borrowOffer, pendingText, rowCoverage } from "./pendingLoans";
+import {
+  borrowOffer,
+  pendingText,
+  rowCoverage,
+  type PendingState,
+} from "./pendingLoans";
 import type { PendingApi } from "./useBorrowMatches";
 
 type Props = {
@@ -610,7 +614,6 @@ function DeckSection({
             </p>
           )}
           <NeededLines
-            layout="tiles"
             acceptCaption={scopedView}
             section={section}
             deckName={deckName}
@@ -636,11 +639,10 @@ function DeckSection({
 
 /**
  * A section's lines that still need copies (#209), each with its Will accept select (#275), Swap hint (#211) and Friend
- * chips with Ask (#251). The Want List's Deck sections and the deck builder's Ways to get missing cards panel draw them.
+ * chips with Ask (#251). The Want List's Deck sections draw them.
  * A chip counts `borrowFor`, the section's Deck, as its card's one Deck toward the draft's For Deck, on All Decks too.
  */
 export function NeededLines({
-  layout = "rows",
   acceptCaption = false,
   section,
   deckName,
@@ -652,7 +654,6 @@ export function NeededLines({
   pendingNotice = true,
   borrowReady = true,
 }: {
-  layout?: "rows" | "tiles";
   acceptCaption?: boolean;
   section: WantListSection;
   deckName: (id: string) => string;
@@ -678,31 +679,22 @@ export function NeededLines({
       )}
       <ul
         aria-label={`What ${section.name} needs`}
-        className={
-          layout === "tiles"
-            ? "m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4 border-t border-border p-4 phone:grid-cols-1 phone:gap-3 phone:p-3"
-            : "m-0 list-none border-t border-border p-0"
-        }
+        className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4 border-t border-border p-4 phone:grid-cols-1 phone:gap-3 phone:p-3"
       >
         {section.lines.map((line) => (
           <NeededLine
-            layout={layout}
             key={line.edition_id}
             deckId={section.deck_id}
             line={line}
             deckName={deckName}
             accept={
-              layout === "tiles" ? (
-                <WillAcceptRadios
-                  line={line}
-                  api={trade}
-                  caption={
-                    acceptCaption ? "Will accept in a Swap or Trade" : undefined
-                  }
-                />
-              ) : (
-                <WillAcceptSelect line={line} api={trade} />
-              )
+              <WillAcceptRadios
+                line={line}
+                api={trade}
+                caption={
+                  acceptCaption ? "Will accept in a Swap or Trade" : undefined
+                }
+              />
             }
             pendingNote={
               waiting?.kind === "ready"
@@ -711,7 +703,6 @@ export function NeededLines({
             }
           >
             <SwapHint
-              compact={layout === "tiles"}
               section={section}
               line={line}
               swap={swap}
@@ -721,47 +712,12 @@ export function NeededLines({
                   : undefined
               }
             />
-            <FriendChips
-              name={line.name}
-              edition={editionText(line)}
-              wanted={line.edition_id}
+            <BorrowChips
+              line={line}
               copies={byCard.get(line.edition_id)}
-              chip={(copy, text) => {
-                const pendingLine =
-                  waiting?.kind === "ready"
-                    ? waiting.lines.get(line.edition_id)
-                    : undefined;
-                const offer = borrowOffer(
-                  Number(line.need),
-                  copy,
-                  pendingLine,
-                  waiting?.kind === "ready"
-                    ? waiting.lines.get(copy.edition_id)
-                    : undefined
-                );
-                const known =
-                  borrowReady &&
-                  (!borrowFor || (waiting?.kind === "ready" && !waiting.stale));
-                return (
-                  <AskChip
-                    friend={copy}
-                    card={copyCard(
-                      copy,
-                      copy.edition_id === line.edition_id
-                        ? line.image_url
-                        : null
-                    )}
-                    cap={offer.cap}
-                    current={known}
-                    initialQuantity={offer.quantity}
-                    more={!!pendingLine}
-                    limit={offer.limit}
-                    lendable={lendableText(copy)}
-                    text={text}
-                    deckId={borrowFor}
-                  />
-                );
-              }}
+              waiting={waiting}
+              borrowFor={borrowFor}
+              borrowReady={borrowReady}
             />
           </NeededLine>
         ))}
@@ -770,8 +726,71 @@ export function NeededLines({
   );
 }
 
+/**
+ * A Want List line's Friend chips with Ask (#251): each Friend's copies of the card, capped by what the line still needs
+ * less what this Deck already asked them for. A new Borrow Request draft is For `borrowFor`.
+ */
+export function BorrowChips({
+  line,
+  copies,
+  waiting,
+  borrowFor,
+  borrowReady,
+}: {
+  line: WantListLine;
+  copies: FriendCopy[] | undefined;
+  /** What the line's Deck is waiting on from Friends, or null when no read covers it. */
+  waiting: Exclude<PendingState, { kind: "idle" }> | null;
+  /** The Deck a new Borrow Request draft is For, or null for none. */
+  borrowFor: string | null;
+  borrowReady: boolean;
+}) {
+  return (
+    <FriendChips
+      name={line.name}
+      edition={editionText(line)}
+      wanted={line.edition_id}
+      copies={copies}
+      chip={(copy, text) => {
+        const pendingLine =
+          waiting?.kind === "ready"
+            ? waiting.lines.get(line.edition_id)
+            : undefined;
+        const offer = borrowOffer(
+          Number(line.need),
+          copy,
+          pendingLine,
+          waiting?.kind === "ready"
+            ? waiting.lines.get(copy.edition_id)
+            : undefined
+        );
+        const known =
+          borrowReady &&
+          (!borrowFor || (waiting?.kind === "ready" && !waiting.stale));
+        return (
+          <AskChip
+            friend={copy}
+            card={copyCard(
+              copy,
+              copy.edition_id === line.edition_id ? line.image_url : null
+            )}
+            cap={offer.cap}
+            current={known}
+            initialQuantity={offer.quantity}
+            more={!!pendingLine}
+            limit={offer.limit}
+            lendable={lendableText(copy)}
+            text={text}
+            deckId={borrowFor}
+          />
+        );
+      }}
+    />
+  );
+}
+
 /** The one notice for a failed or stale requests read, with Retry. */
-function PendingReadNotice({
+export function PendingReadNotice({
   notice,
   retry,
   panel = false,
@@ -794,7 +813,6 @@ function PendingReadNotice({
 }
 
 function NeededLine({
-  layout = "rows",
   deckId,
   line,
   deckName,
@@ -802,7 +820,6 @@ function NeededLine({
   pendingNote = "",
   children,
 }: {
-  layout?: "rows" | "tiles";
   deckId: string;
   line: WantListLine;
   deckName: (id: string) => string;
@@ -813,61 +830,29 @@ function NeededLine({
   /** The line's Swap hint (#211) and Friend chips (#251), under its card and counts. */
   children?: ReactNode;
 }) {
-  if (layout === "tiles")
-    return (
-      <li className="min-w-0 rounded-card border border-border p-2 phone:grid phone:grid-cols-[64px_minmax(0,1fr)] phone:items-start phone:gap-x-3 phone:gap-y-2">
-        <CopyArt
-          name={line.name}
-          imageUrl={line.image_url}
-          className="mx-auto w-(--tile-medium) max-w-full phone:w-full"
-        />
-        <div className="min-w-0">
-          <p className="m-0 mt-2 text-body font-semibold wrap-anywhere phone:mt-0">
-            {line.name}
-          </p>
-          <p className="m-0 text-meta text-text-muted wrap-anywhere">
-            {editionText(line)}
-          </p>
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <p className="m-0 text-heading font-semibold tabular-nums text-accent-strong">
-              Need {line.need}{" "}
-              <span className="text-meta font-normal text-text-muted">
-                of {line.quantity}
-              </span>
-            </p>
-            <LineCost deckId={deckId} editionId={line.edition_id} compact />
-          </div>
-          <p className="m-0 text-meta text-text-muted wrap-anywhere">
-            {countedText(line, deckName)}
-          </p>
-          {pendingNote && (
-            <p className="m-0 text-meta text-text-muted wrap-anywhere">
-              {pendingNote}
-            </p>
-          )}
-        </div>
-        <div className="min-w-0 phone:col-span-2">{accept}</div>
-        <div className="mt-2 flex min-w-0 flex-col gap-2 phone:col-span-2 phone:mt-0">
-          {children}
-        </div>
-      </li>
-    );
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 border-b border-border px-4 py-3 last:border-b-0 phone:grid-cols-1">
+    <li className="min-w-0 rounded-card border border-border p-2 phone:grid phone:grid-cols-[64px_minmax(0,1fr)] phone:items-start phone:gap-x-3 phone:gap-y-2">
+      <CopyArt
+        name={line.name}
+        imageUrl={line.image_url}
+        className="mx-auto w-(--tile-medium) max-w-full phone:w-full"
+      />
       <div className="min-w-0">
-        <p className="m-0 text-body font-medium wrap-anywhere">{line.name}</p>
+        <p className="m-0 mt-2 text-body font-semibold wrap-anywhere phone:mt-0">
+          {line.name}
+        </p>
         <p className="m-0 text-meta text-text-muted wrap-anywhere">
           {editionText(line)}
         </p>
-        {accept}
-      </div>
-      <div className="min-w-0 text-right phone:text-left">
-        <p className="m-0 text-heading font-semibold tabular-nums text-accent-strong">
-          Need {line.need}{" "}
-          <span className="text-meta font-normal text-text-muted">
-            of {line.quantity}
-          </span>
-        </p>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <p className="m-0 text-heading font-semibold tabular-nums text-accent-strong">
+            Need {line.need}{" "}
+            <span className="text-meta font-normal text-text-muted">
+              of {line.quantity}
+            </span>
+          </p>
+          <LineCost deckId={deckId} editionId={line.edition_id} />
+        </div>
         <p className="m-0 text-meta text-text-muted wrap-anywhere">
           {countedText(line, deckName)}
         </p>
@@ -877,8 +862,10 @@ function NeededLine({
           </p>
         )}
       </div>
-      <LineCost deckId={deckId} editionId={line.edition_id} />
-      {children}
+      <div className="min-w-0 phone:col-span-2">{accept}</div>
+      <div className="mt-2 flex min-w-0 flex-col gap-2 phone:col-span-2 phone:mt-0">
+        {children}
+      </div>
     </li>
   );
 }

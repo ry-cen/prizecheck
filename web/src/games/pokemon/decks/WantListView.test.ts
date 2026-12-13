@@ -46,7 +46,6 @@ vi.mock("./SwapHint", () => ({ SwapHint: () => null }));
 vi.mock("./TradeWantsPanel", () => ({
   TradeWantsPanel: () => null,
   TradeWantsShortcut: () => null,
-  WillAcceptSelect: () => null,
   WillAcceptRadios: () => null,
 }));
 const costRead = vi.hoisted(() => ({
@@ -550,41 +549,37 @@ it("a scoped view labels the need Needs and puts Open Deck in the summary", asyn
   }
 });
 
-it.each(["rows", "tiles"] as const)(
-  "%s labels missing copies as needed and keeps ownership explicit",
-  async (layout) => {
-    const host = document.createElement("div");
-    const root = createRoot(host);
-    try {
-      for (const [need, held, owned, ownership] of [
-        ["4", "0", "0", "None owned"],
-        ["2", "2", "2", "Have 2 in this Deck"],
-        ["1", "3", "3", "Have 3 in this Deck"],
-      ]) {
-        await act(async () =>
-          root.render(
-            h(NeededLines, {
-              layout,
-              section: {
-                ...section,
-                lines: [{ ...line, quantity: "4", need, held, owned }],
-              },
-              deckName: () => "Charizard",
-              swap,
-              trade,
-              borrowFor: null,
-              byCard: new Map(),
-            })
-          )
-        );
-        expect(host.textContent).toContain(`Need ${need} of 4`);
-        expect(host.textContent).toContain(ownership);
-      }
-    } finally {
-      await act(async () => root.unmount());
+it("a tile labels missing copies as needed and keeps ownership explicit", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    for (const [need, held, owned, ownership] of [
+      ["4", "0", "0", "None owned"],
+      ["2", "2", "2", "Have 2 in this Deck"],
+      ["1", "3", "3", "Have 3 in this Deck"],
+    ]) {
+      await act(async () =>
+        root.render(
+          h(NeededLines, {
+            section: {
+              ...section,
+              lines: [{ ...line, quantity: "4", need, held, owned }],
+            },
+            deckName: () => "Charizard",
+            swap,
+            trade,
+            borrowFor: null,
+            byCard: new Map(),
+          })
+        )
+      );
+      expect(host.textContent).toContain(`Need ${need} of 4`);
+      expect(host.textContent).toContain(ownership);
     }
+  } finally {
+    await act(async () => root.unmount());
   }
-);
+});
 
 // The restore of a history position (restorePageScroll) keeps its wait open while the page says it is still loading.
 it.each([

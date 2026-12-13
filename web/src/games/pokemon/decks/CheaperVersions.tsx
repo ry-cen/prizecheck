@@ -13,13 +13,16 @@ const copiesWords = (count: bigint) =>
  * "Save $9.50 with cheaper versions" and its "Use cheaper versions" button (#794), for one Deck: the deck builder's
  * cost line and a Want List Deck section. The button opens a short review of each switch, with every line ticked;
  * applying sends the ticked ones as one Deck List batch through `onApply`, whose toast carries the one Undo. Nothing
- * shows while there is nothing to save.
+ * shows while there is nothing to save. With `onReview` the button calls it instead, and the owner draws the review
+ * (CheaperVersionsDialog) itself: the deck builder's Complete deck panel closes first, so the review takes the page's
+ * history entry and Back closes it.
  */
 export function CheaperVersionsOffer({
   cheaper,
   coverage = "priced",
   deckName,
   busy = false,
+  onReview,
   onApply,
 }: {
   cheaper: CheaperVersions | null | undefined;
@@ -29,6 +32,8 @@ export function CheaperVersionsOffer({
   deckName?: string;
   /** A Deck List command is on its way: the button ignores presses. */
   busy?: boolean;
+  /** Opens the owner's review in place of this offer's own. */
+  onReview?: () => void;
   onApply: (lines: CheaperLine[]) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -47,34 +52,43 @@ export function CheaperVersionsOffer({
         }
         aria-disabled={busy || undefined}
         onClick={() => {
-          if (!busy) setOpen(true);
+          if (busy) return;
+          if (onReview) onReview();
+          else setOpen(true);
         }}
       >
         Use cheaper versions
       </Button>
-      <CheaperVersionsDialog
-        open={open}
-        lines={cheaper.lines}
-        returnFocus={opener}
-        onClose={() => setOpen(false)}
-        onApply={(lines) => {
-          setOpen(false);
-          onApply(lines);
-        }}
-      />
+      {!onReview && (
+        <CheaperVersionsDialog
+          open={open}
+          lines={cheaper.lines}
+          returnFocus={opener}
+          onClose={() => setOpen(false)}
+          onApply={(lines) => {
+            setOpen(false);
+            onApply(lines);
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function CheaperVersionsDialog({
+/** The review of each switch, every line ticked; `onApply` gets the ticked ones. While `checking` (the prices are read
+ * again) the lines stay and Switch is off. */
+export function CheaperVersionsDialog({
   open,
   lines,
+  notice = "",
   returnFocus,
   onClose,
   onApply,
 }: {
   open: boolean;
   lines: CheaperLine[];
+  /** Why the lines shown can't be switched now, for example while prices are checked again; Switch is off while set. */
+  notice?: string;
   returnFocus: React.RefObject<HTMLElement | null>;
   onClose: () => void;
   onApply: (lines: CheaperLine[]) => void;
@@ -85,6 +99,7 @@ function CheaperVersionsDialog({
     if (open) setKept(new Set());
   }, [open]);
   const chosen = lines.filter((line) => !kept.has(line.named.edition_id));
+  const off = notice !== "" || chosen.length === 0;
   const copies = chosen.reduce(
     (total, line) => total + BigInt(line.copies),
     0n
@@ -122,13 +137,18 @@ function CheaperVersionsDialog({
         ))}
       </ul>
       <div className="flex flex-wrap items-center justify-end gap-2">
+        <p role="status" className="m-0 mr-auto text-meta text-text-muted">
+          {notice}
+        </p>
         <Button variant="quiet" onClick={onClose}>
           Cancel
         </Button>
         <Button
           variant="primary"
-          disabled={chosen.length === 0}
-          onClick={() => onApply(chosen)}
+          aria-disabled={off || undefined}
+          onClick={() => {
+            if (!off) onApply(chosen);
+          }}
         >
           {chosen.length === 0
             ? "Switch copies"

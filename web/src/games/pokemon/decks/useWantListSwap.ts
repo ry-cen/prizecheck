@@ -93,6 +93,9 @@ type Options = {
   reload: () => void;
   /** Say something on the page's status line (a Swap that wasn't made). */
   notify: (text: string) => void;
+  /** Where the Swap was pressed: the Want List page (the default) or the deck builder's Complete deck panel, whose
+   * refusals name the Deck it reads again. */
+  where?: "want-list" | "deck";
 };
 
 /**
@@ -116,10 +119,12 @@ export function useWantListSwap({
   failed,
   reload,
   notify,
+  where = "want-list",
 }: Options): WantListSwap {
   const kit = useToast();
   const live = useRef({ reload, notify });
   live.current = { reload, notify };
+  const page = where === "deck" ? "The Deck" : "The Want List";
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
   // A command landed and the page is reading the Want List again: the buttons stay off until the new answer draws.
@@ -237,9 +242,11 @@ export function useWantListSwap({
       if (current(epoch))
         live.current.notify(
           !(cause instanceof DeckError) || cause.status >= 500
-            ? `Your ${kind} may not have been saved. The Want List is up to date now: check the ${kind === "swap" ? "line" : "Deck"} and try again.`
+            ? where === "deck"
+              ? `Your ${kind} may not have been saved. ${page} is up to date now: check it and try again.`
+              : `Your ${kind} may not have been saved. ${page} is up to date now: check the ${kind === "swap" ? "line" : "Deck"} and try again.`
             : cause.code === "STALE_DECK_LIST"
-              ? `${section.name} changed somewhere else, so nothing was ${kind === "swap" ? "swapped" : "switched"}. The Want List is up to date now.`
+              ? `${section.name} changed somewhere else, so nothing was ${kind === "swap" ? "swapped" : "switched"}. ${page} is up to date now.`
               : cause.code === "EDITION_UNAVAILABLE"
                 ? "That card can't be added any more, so the Deck List wasn't changed."
                 : "The Deck List couldn't be changed. Please try again."

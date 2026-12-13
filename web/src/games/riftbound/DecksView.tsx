@@ -8,6 +8,13 @@ import {
 } from "react";
 import { Ellipsis, Plus } from "lucide-react";
 import { Button } from "../../ui/Button";
+import {
+  CompleteDeckButton,
+  CompleteDeckPanel,
+  CompleteDeckWay,
+  WAY_ITEM,
+  WAY_LIST,
+} from "../../ui/CompleteDeck";
 import { Icon } from "../../ui/Icon";
 import { HeadingField, useRename } from "../../ui/HeadingField";
 import { MORE_BUTTON, Menu, type MenuItem } from "../../ui/Menu";
@@ -476,7 +483,9 @@ function Editor({
   }, [tab]);
   const opener = useRef<HTMLElement | null>(null);
   const [gathering, setGathering] = useState(false);
-  const gatherOpener = useRef<HTMLButtonElement>(null);
+  // Complete deck (#877): its panel, and its button, which the panel and the Pick List give focus back to.
+  const [completing, setCompleting] = useState(false);
+  const completeButton = useRef<HTMLButtonElement>(null);
   const [decklist, setDecklist] = useState<"replace" | "export" | null>(null);
   // A saved Replace starts the next one empty.
   const [replaces, replaced] = useState(0);
@@ -568,6 +577,28 @@ function Editor({
     0
   );
   const elsewhere = detail.lines.reduce((n, l) => n + l.elsewhere, 0);
+  const notOwned = detail.lines.reduce((n, l) => n + l.notOwned, 0);
+  // Where Complete deck's Gather finds each card: the Pick List's Locations, read while the panel is open.
+  const sources = useRead(
+    JSON.stringify([
+      "riftbound",
+      reader.owner,
+      "complete-deck-sources",
+      detail.location.id,
+      detail.listRevision,
+      detail.ownerRevision,
+    ]),
+    useCallback(
+      (s) => wants!.pickList(detail.location.id, s),
+      [wants, detail.location.id]
+    ),
+    completing && !!wants && elsewhere > 0
+  );
+  const sourcesOf = (editionId: string) =>
+    sources.value?.rows
+      .find((row) => row.editionId === editionId)
+      ?.sources.map((source) => source.path)
+      .join(", ") ?? "";
   const focusUndo = useDeckListToast(edits);
   // A step that takes its line off the list moves focus to the toast's Undo, which brings it back.
   const stepped = useFocusWhenPressedLeaves(() => {
@@ -696,43 +727,43 @@ function Editor({
             </HeadingField>
           }
           actions={
-            created && (
-              <>
-                {/* Where the Complete deck button goes (#877). */}
-                {wants && (
-                  <Button
-                    ref={gatherOpener}
-                    disabled={elsewhere === 0 || edits.gone}
-                    onClick={() => setGathering(true)}
-                  >
-                    Gather {elsewhere}
-                  </Button>
-                )}
-                {decklists && (
-                  <>
-                    <Button
-                      className="phone:hidden"
-                      disabled={importBlocked}
-                      onClick={(event) => openImport(event.currentTarget)}
-                    >
-                      Import
-                    </Button>
-                    <Button
-                      className="phone:hidden"
-                      onClick={(event) => openExport(event.currentTarget)}
-                    >
-                      Export
-                    </Button>
-                  </>
-                )}
-                <Menu
-                  label="More Deck actions"
-                  trigger={<Icon icon={Ellipsis} />}
-                  triggerClassName={MORE_BUTTON}
-                  items={menuItems}
+            <>
+              {/* A new Deck that isn't saved yet lists nothing: its Complete deck reads "Complete", disabled. */}
+              {wants && (
+                <CompleteDeckButton
+                  ref={completeButton}
+                  toGo={BigInt(elsewhere + notOwned)}
+                  onOpen={() => setCompleting(true)}
                 />
-              </>
-            )
+              )}
+              {created && (
+                <>
+                  {decklists && (
+                    <>
+                      <Button
+                        className="phone:hidden"
+                        disabled={importBlocked}
+                        onClick={(event) => openImport(event.currentTarget)}
+                      >
+                        Import
+                      </Button>
+                      <Button
+                        className="phone:hidden"
+                        onClick={(event) => openExport(event.currentTarget)}
+                      >
+                        Export
+                      </Button>
+                    </>
+                  )}
+                  <Menu
+                    label="More Deck actions"
+                    trigger={<Icon icon={Ellipsis} />}
+                    triggerClassName={MORE_BUTTON}
+                    items={menuItems}
+                  />
+                </>
+              )}
+            </>
           }
         />
       </div>
@@ -878,8 +909,7 @@ function Editor({
             <p className="m-0 text-heading tabular-nums">{count} cards</p>
             <p className="m-0 text-meta tabular-nums text-text-muted">
               In this Deck {detail.lines.reduce((n, l) => n + l.inDeck, 0)} ·
-              Owned elsewhere {elsewhere} · Not owned{" "}
-              {detail.lines.reduce((n, l) => n + l.notOwned, 0)}
+              Owned elsewhere {elsewhere} · Not owned {notOwned}
             </p>
           </div>
           <div className="mb-3 mt-6 flex flex-wrap items-center justify-between gap-2">
@@ -984,12 +1014,64 @@ function Editor({
         </Dialog>
       )}
       {wants && (
+        <CompleteDeckPanel
+          open={completing}
+          onClose={() => setCompleting(false)}
+          returnFocus={completeButton}
+          toGo={BigInt(elsewhere + notOwned)}
+          onWantList={onWantList}
+        >
+          {elsewhere > 0 && (
+            <CompleteDeckWay
+              title="Gather from your collection"
+              count={BigInt(elsewhere)}
+              summary="Already yours, in another Location"
+              action={
+                <Button
+                  variant="primary"
+                  disabled={edits.gone}
+                  onClick={() => {
+                    // The panel closes first, so the Pick List's toast and Undo can be reached.
+                    setCompleting(false);
+                    setGathering(true);
+                  }}
+                >
+                  Gather all
+                </Button>
+              }
+            >
+              <ul aria-label="Cards to gather" className={WAY_LIST}>
+                {detail.lines
+                  .filter((l) => l.elsewhere > 0)
+                  .map((l) => (
+                    <li key={l.edition.id} className={WAY_ITEM}>
+                      <span className="min-w-0 wrap-anywhere">
+                        <span className="tabular-nums">{l.elsewhere}×</span>{" "}
+                        {l.edition.name}
+                        <span className="block text-meta text-text-muted">
+                          {l.edition.set.code} {l.edition.number} ·{" "}
+                          {l.edition.finish}
+                        </span>
+                      </span>
+                      {sourcesOf(l.edition.id) && (
+                        <span className="text-meta text-text-muted wrap-anywhere">
+                          {sourcesOf(l.edition.id)}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+              </ul>
+            </CompleteDeckWay>
+          )}
+        </CompleteDeckPanel>
+      )}
+      {wants && (
         <GatherDialog
           open={gathering}
           wants={wants}
           deckId={detail.location.id}
           lines={detail.lines}
-          returnFocus={gatherOpener}
+          returnFocus={completeButton}
           onClose={() => setGathering(false)}
           onConfirmed={(result) => {
             setGathering(false);

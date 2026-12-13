@@ -35,6 +35,16 @@ export function deckReadiness(lines: readonly DeckLine[]): DeckReadiness {
   return parts;
 }
 
+/**
+ * The copies missing from this Deck (#877), Σ(quantity − in this Deck): owned elsewhere, lent out and not owned. The
+ * Complete deck button counts them. `to_get` is not added in: under Every Deck built at once it already counts the
+ * copies other Decks keep, which `elsewhere` counts again.
+ */
+export function copiesToGo(lines: readonly DeckLine[]): bigint {
+  const parts = deckReadiness(lines);
+  return parts.total - parts.inDeck;
+}
+
 /** Explain only the extra copies to acquire; the Deck read already applies promises and counting rules. */
 export function missingCountNote(
   notOwned: bigint,
@@ -44,6 +54,6 @@ export function missingCountNote(
   const extra = BigInt(toGet) - notOwned;
   if (extra <= 0n) return null;
   return extra === 1n
-    ? "Ways to get missing cards counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
-    : `Ways to get missing cards counts ${extra} more copies: some copies you own are promised in a Trade or Loan, or counted for another Deck.`;
+    ? "Your Want List counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
+    : `Your Want List counts ${extra} more copies: some copies you own are promised in a Trade or Loan, or counted for another Deck.`;
 }

@@ -37,7 +37,7 @@ test.each([0, 15])(
       })
     );
     expect(html).toContain(
-      "Ways to get missing cards counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
+      "Your Want List counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
     );
   }
 );
@@ -51,7 +51,7 @@ test.each([undefined, "0", "31"])(
 
 test("plural counts stay exact beyond JavaScript's safe integer range", () => {
   expect(missingCountNote(31n, "34")).toBe(
-    "Ways to get missing cards counts 3 more copies: some copies you own are promised in a Trade or Loan, or counted for another Deck."
+    "Your Want List counts 3 more copies: some copies you own are promised in a Trade or Loan, or counted for another Deck."
   );
   expect(missingCountNote(9007199254740993n, "9007199254740994")).toContain(
     "1 more copy:"

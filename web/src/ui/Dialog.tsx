@@ -30,13 +30,14 @@ type Props = {
   closeLabel?: string;
   /** "left": a full-height drawer along the left edge at every width (a page's side content); "right": the
    * same along the right edge (a page's header panel, such as Collection's Filters & display). Without it
-   * the dialog is centred on desktop and a bottom sheet on a phone (760 px or narrower). */
+   * the dialog is centred on desktop and a bottom sheet on a phone (760 px or narrower). With "right", `size="wide"`
+   * makes the drawer 480 px wide and fill the screen on a phone (the deck builder's Complete deck). */
   side?: "left" | "right";
   /** "wide": a centred panel up to 760 px wide on desktop that fills the screen on a phone, for a dialog
    * that holds a long list (Manage locations). "card": the same centred panel on desktop, but a bottom sheet
    * on a phone, as a plain Dialog is (CardPopup, #174). "card-steps": "card", but the phone sheet keeps its full
    * height whatever it holds, so header controls pressed again and again (CardPopup's ‹ ›) never move while the
-   * content beneath them loads or changes length. Ignored with `side`. */
+   * content beneath them loads or changes length. Ignored with `side`, except "wide" with "right". */
   size?: "wide" | "card" | "card-steps";
   /** Controls drawn in the header just before the close button, such as CardPopup's "‹ N / M ›" (#174). */
   headerActions?: ReactNode;
@@ -68,6 +69,8 @@ const LEFT =
   "inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-drawer max-w-none rounded-none border-y-0 border-l-0 border-r border-border-strong";
 const RIGHT =
   "inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-drawer max-w-none rounded-none border-y-0 border-r-0 border-l border-border-strong";
+const RIGHT_WIDE =
+  "inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-dialog max-w-[100vw] rounded-none border-y-0 border-r-0 border-l border-border-strong phone:w-full phone:border-l-0";
 const WIDE =
   "inset-0 m-auto h-fit max-h-[min(860px,calc(100dvh-var(--space-8)-var(--space-8)))] w-[min(760px,calc(100vw-var(--space-6)-var(--space-6)))] max-w-none rounded-dialog border border-border-strong phone:h-dvh phone:max-h-none phone:w-full phone:rounded-none phone:border-0";
 // WIDE on desktop, CENTRED's bottom sheet on a phone, a little taller so a card's details fit.
@@ -264,7 +267,7 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className={`${FRAME} ${side === "left" ? LEFT : side === "right" ? RIGHT : size === "wide" ? WIDE : size === "card" ? CARD : size === "card-steps" ? CARD_STEPS : CENTRED}`}
+      className={`${FRAME} ${side === "left" ? LEFT : side === "right" ? (size === "wide" ? RIGHT_WIDE : RIGHT) : size === "wide" ? WIDE : size === "card" ? CARD : size === "card-steps" ? CARD_STEPS : CENTRED}`}
       style={detached ? { display: "none" } : undefined}
       onKeyDown={onKeyDown}
       onCancel={(event) => {

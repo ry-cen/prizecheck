@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { useLeaveGuard, useRoute, type Route } from "./useRoute";
 import {
   closeLayer,
+  demoteLayer,
   openLayer,
   pendingPathname,
 } from "../../../ui/historyLayers";
@@ -488,6 +489,95 @@ test("N2-R2 a layer asked for while a traversal is in flight is refused, and Bac
   expect(refused).toBeNull();
   expect(lengthNow()).toBe(length);
   await until(() => expect(entryNow()).toBe(parent));
+  expect(layersNow()).toEqual([]);
+});
+
+test("N2-R5 a layer asked for as the layer before it closes gets its entry once the close lands, and Back closes it", async () => {
+  await startAt("/n2r5");
+  const base = entryNow();
+  const first = layer();
+  const gone = vi.fn();
+  let second: string | null = null;
+  // A panel closes as it opens a dialog, in one render.
+  await act(async () => {
+    closeLayer(first);
+    second = openLayer(gone);
+  });
+  expect(second).not.toBeNull();
+  await until(() => expect(layersNow()).toEqual([second]));
+  expect(window.history.state.prizecheckBase).toEqual({ entry: base });
+  await act(async () => window.history.back());
+  await until(() => expect(gone).toHaveBeenCalledTimes(1));
+  expect(entryNow()).toBe(base);
+  expect(here()).toBe("/n2r5");
+});
+
+test("N2-R6 a queued layer whose dialog closes first is never made", async () => {
+  await startAt("/n2r6");
+  const base = entryNow();
+  const first = layer();
+  await act(async () => {
+    closeLayer(first);
+    const second = openLayer(() => {});
+    expect(second).not.toBeNull();
+    closeLayer(second!);
+  });
+  await until(() => expect(entryNow()).toBe(base));
+  await idle();
+  expect(layersNow()).toEqual([]);
+  expect(entryNow()).toBe(base);
+});
+
+test("N2-R7 a layer asked for while a page change waits behind a closing layer is refused", async () => {
+  await startAt("/n2r7");
+  const first = layer();
+  let refused: string | null = "x";
+  await act(async () => {
+    closeLayer(first);
+    route.navigate("/n2r7-next");
+    refused = openLayer(() => {});
+  });
+  expect(refused).toBeNull();
+  await until(() => expect(here()).toBe("/n2r7-next"));
+  await idle();
+  expect(layersNow()).toEqual([]);
+});
+
+test("N2-R8 another modal opening drops a queued layer, and its dialog goes on without one", async () => {
+  await startAt("/n2r8");
+  const base = entryNow();
+  const first = layer();
+  const demoted = vi.fn();
+  await act(async () => {
+    closeLayer(first);
+    expect(openLayer(() => {}, demoted)).not.toBeNull();
+    demoteLayer();
+  });
+  expect(demoted).toHaveBeenCalledTimes(1);
+  await until(() => expect(entryNow()).toBe(base));
+  await idle();
+  expect(layersNow()).toEqual([]);
+});
+
+test("N2-R9 the collector's own traversal drops a queued layer, and its dialog goes on without one", async () => {
+  await startAt("/n2r9-before");
+  await act(async () => route.navigate("/n2r9"));
+  const first = layer();
+  const traversals = stubTraversals();
+  traversals.hold();
+  const demoted = vi.fn();
+  await act(async () => {
+    closeLayer(first);
+    expect(openLayer(() => {}, demoted)).not.toBeNull();
+  });
+  // The layer's close is on its way (held), with the new dialog's entry queued behind it.
+  await idle();
+  expect(demoted).not.toHaveBeenCalled();
+  traversals.hold(false);
+  await act(async () => traversals.real(-2));
+  await until(() => expect(demoted).toHaveBeenCalledTimes(1));
+  await idle();
+  expect(here()).toBe("/n2r9-before");
   expect(layersNow()).toEqual([]);
 });
 

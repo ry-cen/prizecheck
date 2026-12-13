@@ -5,6 +5,7 @@ import { Pool } from "pg";
 import { expectPageChecks } from "./support/page-check";
 import { expectTouchTarget } from "./support/touch-target";
 import { startAsNewOwner } from "./support/owner";
+import { completeDeckButton } from "./support/deck-builder";
 
 // Rename on the deck builder (#291). No catalog is needed: the Decks are created through the gateway.
 
@@ -262,18 +263,16 @@ test.describe("on a phone", () => {
           input.value
       )
     ).toBe(true);
-    // Import and Export are in the ⋯ menu here: Gather, Buy missing and ⋯ share one row.
+    // Import and Export are in the ⋯ menu here: Complete deck and ⋯ share one row.
     await expect(
       page.getByRole("button", { name: "Import", exact: true })
     ).toBeHidden();
     const more = page.getByRole("button", { name: "More Deck actions" });
     await expectTouchTarget(more);
     const tops = await Promise.all(
-      [
-        page.getByRole("button", { name: /^Gather/ }),
-        page.getByRole("button", { name: "Buy missing" }),
-        more,
-      ].map(async (control) => (await control.boundingBox())!.y)
+      [completeDeckButton(page), more].map(
+        async (control) => (await control.boundingBox())!.y
+      )
     );
     expect(new Set(tops).size).toBe(1);
     await more.tap();

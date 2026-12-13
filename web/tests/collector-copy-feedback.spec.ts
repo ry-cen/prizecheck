@@ -23,6 +23,7 @@ import {
 import { signInAsOwner } from "./support/sign-in";
 import { Pool } from "pg";
 import { listCards } from "./support/deck-list";
+import { openCompleteDeck } from "./support/deck-builder";
 
 async function expectClosedQuiet(page: Page) {
   await expect
@@ -116,7 +117,11 @@ for (const [label, size] of [
         await gate;
         await route.continue();
       });
-      await page.getByRole("button", { name: "Gather 1", exact: true }).click();
+      await (
+        await openCompleteDeck(page)
+      )
+        .getByRole("button", { name: "Gather all" })
+        .click();
       await expect(
         page
           .getByRole("status")
@@ -128,7 +133,11 @@ for (const [label, size] of [
       finish();
       await pickRead;
       await page.unroute(`**/api/decks/${deck}/pick-list`);
-      await page.getByRole("button", { name: "Gather 1", exact: true }).click();
+      await (
+        await openCompleteDeck(page)
+      )
+        .getByRole("button", { name: "Gather all" })
+        .click();
       await expect(
         page.getByRole("dialog", { name: "Gather cards you own" })
       ).toContainText(

@@ -6,6 +6,7 @@ import {
   seedCatalog,
   setLine,
 } from "./support/loans";
+import { openCompleteDeck } from "./support/deck-builder";
 
 for (const viewport of [
   { width: 1280, height: 800 },
@@ -61,18 +62,16 @@ for (const viewport of [
       await expect(details).not.toHaveAttribute("open");
     }
 
-    // An entirely unowned card exercises both the Deck's rows and the Want List's tiles.
+    // An entirely unowned card exercises both Complete deck's Buy the rest and the Want List's tiles.
     await setLine(page, deck, ids["SVI 166"], 4);
     await page.reload();
-    await page
-      .getByRole("button", { name: "Ways to get missing cards" })
-      .click();
-    const panel = page.getByRole("region", {
-      name: "Ways to get missing cards",
-    });
-    const row = panel.getByRole("listitem").filter({ hasText: "Arven" });
-    await expect(row).toContainText("Need 4 of 4");
-    await expect(row).toContainText("None owned");
+    const panel = await openCompleteDeck(page, "Buy the rest");
+    await expect(
+      panel
+        .getByRole("list", { name: "Cards to buy" })
+        .getByRole("listitem")
+        .filter({ hasText: "Arven" })
+    ).toContainText("4× Arven");
     await page.goto(`${ORIGIN}/decks/want-list?deck=${deck}`);
     const tile = page
       .getByRole("list", { name: "What Weekend needs" })

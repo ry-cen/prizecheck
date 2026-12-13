@@ -4,12 +4,18 @@
 //
 // Each test signs a new collector in, so it starts with no Decks and an empty Collection. What this proves: Deck create,
 // rename and delete, Deck List changes, ownership read from Holdings, a stale Deck List revision, and the Want List, Pick
-// List and Gather with its Undo, for collectors whose user ids the gateway signs; another collector sees none of them.
+// List and Complete deck's Gather with its Undo, for collectors whose user ids the gateway signs; another collector sees
+// none of them.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   startRiftboundStack,
   type RiftboundStack,
 } from "./support/riftbound-stack";
+import {
+  completeDeckButton,
+  completeDeckWay,
+  openCompleteDeck,
+} from "./support/deck-builder";
 
 /** A Rows line's copy marks, each copy's state in order. */
 const copyMarks = (line: Locator) =>
@@ -750,12 +756,23 @@ for (const width of [1280, 390]) {
         .click();
       await expect(deckName(page)).toHaveValue("Morning deck");
 
-      // The Pick List: where each card's owned copies sit, with the suggestion taking them from both Locations.
-      const gather = page.getByRole("button", {
-        name: "Gather 4",
-        exact: true,
-      });
-      await gather.click();
+      // Complete deck (#877) counts the 4 copies owned elsewhere and the 2 not owned; Gather all opens the Pick List:
+      // where each card's owned copies sit, with the suggestion taking them from both Locations.
+      await expect(completeDeckButton(page)).toHaveText("Complete deck 6");
+      const panel = await openCompleteDeck(page, "Gather from your collection");
+      await expect(
+        completeDeckWay(page, "Gather from your collection")
+      ).toHaveText("Gather from your collection · 4");
+      const gatherRow = panel
+        .getByRole("list", { name: "Cards to gather" })
+        .getByRole("listitem")
+        .filter({ hasText: "Alpha Sprite" });
+      await expect(gatherRow).toContainText("4× Alpha Sprite");
+      // Each card says which Locations hold it, as Pokémon's does.
+      await expect(gatherRow).toContainText("Unsorted");
+      await expect(gatherRow).toContainText("Shelf");
+      await panel.getByRole("button", { name: "Gather all" }).click();
+      await expect(panel).toBeHidden();
       const dialog = page.getByRole("dialog", {
         name: "Gather cards you own",
         exact: true,
@@ -785,9 +802,6 @@ for (const width of [1280, 390]) {
       await expect(
         dialog.getByText("5 copies: 3 from Unsorted · 2 from Shelf")
       ).toBeVisible();
-      await expect(
-        page.getByRole("button", { name: "Gather 5", exact: true })
-      ).toBeAttached();
 
       // Confirmed: one Move, and the toast's one Undo puts every copy back where it was.
       await dialog
@@ -799,15 +813,15 @@ for (const width of [1280, 390]) {
         "Moved 5 copies from 2 Locations into Morning deck."
       );
       expect(await held()).toEqual(["Morning deck: 5"]);
-      await expect(
-        page.getByRole("button", { name: "Gather 0", exact: true })
-      ).toBeDisabled();
+      await expect(completeDeckButton(page)).toHaveText("Complete deck 1");
       await toast.getByRole("button", { name: "Undo", exact: true }).click();
       await expect(toast).toContainText("Undone");
       expect(await held()).toEqual(["Shelf: 2", "Unsorted: 3"]);
+      await openCompleteDeck(page);
       await expect(
-        page.getByRole("button", { name: "Gather 5", exact: true })
-      ).toBeEnabled();
+        completeDeckWay(page, "Gather from your collection")
+      ).toHaveText("Gather from your collection · 5");
+      await page.keyboard.press("Escape");
 
       // Another collector sees none of these Decks, even at a Want List address that names one.
       const context = await browser.newContext({

@@ -8,6 +8,7 @@ import {
   ORIGIN,
 } from "./support/loans";
 import { expectTouchTarget } from "./support/touch-target";
+import { openCompleteDeck } from "./support/deck-builder";
 
 const labels = ["This exact card", "Any finish", "Any card with the same name"];
 
@@ -137,7 +138,7 @@ for (const width of [320, 375, 390, 960, 1280]) {
   });
 }
 
-test("Swap Undo survives desktop and phone resizing; Deck panel keeps its select", async ({
+test("Swap Undo survives desktop and phone resizing; Complete deck offers the same Swap and keeps its select", async ({
   collectors,
 }) => {
   const ids = seedCatalog();
@@ -167,14 +168,20 @@ test("Swap Undo survives desktop and phone resizing; Deck panel keeps its select
   await page.setViewportSize({ width: 1280, height: 900 });
   await undo.click();
   await expect(list).toContainText("Need 4 of 4");
+  // The deck builder's Complete deck panel offers the same Swap, and its Buy the rest keeps the Will accept select.
   await page.goto(`${ORIGIN}/decks/${deck}`);
-  await page
-    .getByRole("button", { name: "Ways to get missing cards", exact: true })
-    .click();
+  const panel = await openCompleteDeck(page, "Switch to a version you own");
   await expect(
-    page.getByRole("combobox", { name: /^Will accept for Iono / })
+    panel.getByRole("button", {
+      name: "Swap 1 Iono Paldea Evolved 185 for PAL 254",
+      exact: true,
+    })
+  ).toBeVisible();
+  await openCompleteDeck(page, "Buy the rest");
+  await expect(
+    panel.getByRole("combobox", { name: /^Will accept for Iono / })
   ).toBeVisible();
   await expect(
-    page.getByRole("radiogroup", { name: /^Will accept for / })
+    panel.getByRole("radiogroup", { name: /^Will accept for / })
   ).toHaveCount(0);
 });
