@@ -771,6 +771,32 @@ test.describe("on a desktop", () => {
     await expect(toast(page)).toContainText("Removed 1 Charmander.");
   });
 
+  test("the save label beside the Deck name says Saving… while an edit is on its way and Saved once it lands", async ({
+    page,
+  }) => {
+    promoteCatalog();
+    await signIn(page);
+    const built = await buildDeck(page, { "edit-1": 2 });
+    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    const label = page.locator("[data-save-status]");
+    await expect(label).toHaveText("Saved");
+    // Hold the edit until the label has been read.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/decks/*/deck-list/changes", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.getByRole("radio", { name: "List" }).click();
+    await deckList(page)
+      .getByRole("button", { name: "Add one Charmander" })
+      .click();
+    await expect(label).toHaveText("Saving…");
+    release();
+    await expect(label).toHaveText("Saved");
+    await expect.poll(() => listed(built)).toEqual({ "edit-1": 3 });
+  });
+
   test("Delete and Backspace take a copy off, and an Undo after another change says this deck changed", async ({
     page,
   }) => {
@@ -937,8 +963,8 @@ test.describe("on a phone", () => {
     await page.getByRole("tab", { name: "Deck 2/60" }).tap();
     await page.getByRole("radio", { name: "List" }).click();
     await expectPageChecks(page, "phone List view with editing");
-    // The +1 edit's toast sits over the bottom of a phone screen, where the row lands below the header's four actions
-    // (Replace list…, #215): dismiss it first.
+    // The +1 edit's toast sits over the bottom of a phone screen, where the row lands below the header: dismiss it
+    // first.
     await page
       .getByRole("region", { name: "Notifications" })
       .getByRole("button", { name: "Dismiss", exact: true })

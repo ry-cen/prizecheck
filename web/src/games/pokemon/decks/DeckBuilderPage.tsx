@@ -21,6 +21,13 @@ import {
 import { PageHeader } from "../../../shell/PageHeader";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
+import { HeadingField } from "../../../ui/HeadingField";
+import {
+  SAVED,
+  SaveStatus,
+  combineSaves,
+  type SaveState,
+} from "../../../ui/SaveStatus";
 import { Segmented, segmentId } from "../../../ui/Segmented";
 import { MOBILE_QUERY, useMediaQuery } from "../../../workspace/media";
 import { CompetitionNotice, SurplusGroup } from "./Surplus";
@@ -57,7 +64,7 @@ type Props = {
   onCloseCard: Route["closeOverlay"];
   /** Back to the Decks index (/decks). */
   onAllDecks: () => void;
-  /** Replace list… (/decks/<id>/replace, #215). */
+  /** Import, which replaces the Deck List (/decks/<id>/replace, #215). */
   onReplaceList: () => void;
   /** Opens the Want List scoped to this Deck. */
   onWantList: () => void;
@@ -100,19 +107,17 @@ export function layoutInAddress(search: string): DeckView | null {
  * sheet has ±1 and Swap this copy for; dragging a copy onto the library, or Delete or Backspace on it, takes it off.
  * Every edit goes through the batch Deck List command, one at a time (useDeckListEdits), with an Undo toast.
  *
- * Row 1's Gather N opens the Pick List dialog (#179), as does the copy sheet's Gather on that card.
- * Under row 1's cost, DeckReadinessSummary counts the Deck List's copies in this Deck, owned elsewhere, lent out and not owned.
- * While copies are missing from this Deck, Ways to get missing cards opens its Want List lines in place (DeckWantListPanel).
+ * The header (#875) is one row: the Deck name, edited in place (#291, DeckRename), with the save label for every change
+ * the page saves by itself (Deck List edits, the rename and the Target Format), and the Deck's actions on the right:
+ * Gather N, which opens the Pick List dialog (#179) as the copy sheet's Gather does on its card, and Buy missing (#181),
+ * where the Complete deck button goes (#877); then Import (#215), Export and the ⋯ menu (useDeckActions). An Import's
+ * Undo runs from a toast outside the builder and announces the change; the builder reads again (deckListChanged).
  *
- * Header row 2 holds the Target Format control (#178): its menu changes the Deck's Target Format through its Deck List
- * command, and the result opens the results dialog. A card-level issue in that result highlights its lines.
- *
- * The title has Rename (#291), which swaps it for a field. A copy's sheet has Set as cover (#291): the Deck's cover
- * on My Decks, which stays automatic until one is picked.
- *
- * The page header holds Replace list… (#215), Export, Publish and Delete, and row 1 Buy missing after Gather N (#181,
- * useDeckActions). A Replace's Undo runs from a toast outside the builder and announces the change; the builder reads
- * again (deckListChanged).
+ * Under the header, the summary strip: the count out of 60 with its bar, the Target Format control (#178), whose menu
+ * changes the Target Format through its Deck List command and whose result opens the results dialog (a card-level issue
+ * highlights its lines), where the Deck List's copies are (DeckReadinessSummary), and the cost. While copies are missing
+ * from this Deck, Ways to get missing cards opens its Want List lines in place (DeckWantListPanel). A copy's sheet has
+ * Set as cover (#291): the Deck's cover on My Decks, which stays automatic until one is picked.
  */
 export function DeckBuilderPage({
   deckId,
@@ -533,7 +538,32 @@ export function DeckBuilderPage({
     read: refreshCount,
     onAllDecks,
     onReplaceList,
+    onWantList,
+    phone,
   });
+  // The save label: a Deck List edit waiting for Try again is explained, with its Try again, by the banner under the
+  // header; a Target Format change that got no answer is sent again from the label, until a read shows it landed.
+  const failedTarget =
+    load.kind === "ready" &&
+    failedChange.current?.target !== load.detail.target_format
+      ? failedChange.current
+      : null;
+  const saves: SaveState[] = [
+    edits.notice?.retry
+      ? { kind: "failed", retry: null }
+      : edits.busy
+        ? { kind: "saving" }
+        : SAVED,
+    failedTarget
+      ? {
+          kind: "failed",
+          retry: () => void changeTarget(failedTarget.target),
+        }
+      : changing
+        ? { kind: "saving" }
+        : SAVED,
+    rename.save,
+  ];
   const open: OpenSheet = (line, ordinal, element) => {
     opener.current = element;
     cover.reset();
@@ -667,37 +697,42 @@ export function DeckBuilderPage({
       className={`flex min-w-0 flex-col gap-4 rounded-panel${dropLook(drag.dragging, "deck")}`}
     >
       <CompetitionNotice warnings={detail.competition} lines={model.lines} />
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-y border-border bg-surface px-3 py-2 phone:flex phone:flex-col phone:items-stretch phone:gap-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="m-0 shrink-0 tabular-nums">
+      {/* The cost line, the strip's only paragraph of its own, sits at its end. */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-panel border border-border bg-surface px-3 py-2 [&>p]:ml-auto">
+        <div className="flex shrink-0 items-center gap-3">
+          <p className="m-0 tabular-nums">
             <strong className="text-display font-semibold">
               {model.total}
             </strong>
             <span className="text-body text-text-muted">/60</span>
             <span className="sr-only"> cards</span>
           </p>
-          <TargetFormatControl
-            value={changing ?? detail.target_format}
-            result={changing ? null : targetResult}
-            busy={changing !== null || edits.busy}
-            onChange={(target) => void changeTarget(target)}
-            onOpenResult={() => setResultsOpen(true)}
-            resultRef={resultButton}
-          />
-        </div>
-        <div
-          aria-hidden="true"
-          className="col-span-full row-start-3 h-1 overflow-hidden rounded-round bg-border"
-        >
           <div
-            className="h-full bg-accent"
-            style={{
-              width: `${Math.min(100, (Number(model.total) / 60) * 100)}%`,
-            }}
-          />
+            aria-hidden="true"
+            className="h-1 w-30 overflow-hidden rounded-round bg-border"
+          >
+            <div
+              className="h-full bg-accent"
+              style={{
+                width: `${Math.min(100, (Number(model.total) / 60) * 100)}%`,
+              }}
+            />
+          </div>
         </div>
-        <div className="col-start-1 row-start-2 flex min-w-0 flex-col gap-1">
-          <DeckCostLine settled={cost} />
+        <TargetFormatControl
+          value={changing ?? detail.target_format}
+          result={changing ? null : targetResult}
+          busy={changing !== null || edits.busy}
+          onChange={(target) => void changeTarget(target)}
+          onOpenResult={() => setResultsOpen(true)}
+          resultRef={resultButton}
+        />
+        <DeckReadinessSummary
+          lines={model.lines}
+          toGet={load.kind === "ready" ? load.readinessToGet : undefined}
+        />
+        <DeckCostLine settled={cost} />
+        <div className="basis-full empty:hidden">
           <CheaperVersionsOffer
             cheaper={
               cost?.kind === "cost" ? cost.cost.cheaper_versions : undefined
@@ -716,23 +751,6 @@ export function DeckBuilderPage({
               })
             }
           />
-          <DeckReadinessSummary
-            lines={model.lines}
-            toGet={load.kind === "ready" ? load.readinessToGet : undefined}
-          />
-        </div>
-        <div className="col-start-2 row-span-2 row-start-1 flex flex-wrap items-center gap-2 phone:[&>button]:flex-1 phone:[&>button]:px-2">
-          <Button
-            disabled={toGather === 0n}
-            onClick={(event) => {
-              gatherOpener.current = event.currentTarget;
-              setGather({ edition: null });
-            }}
-          >
-            Gather {toGather.toString()}
-          </Button>
-          {deckActions.buyMissing}
-          <Button onClick={onWantList}>Want List</Button>
         </div>
       </div>
       <DeckWantListPanel
@@ -816,10 +834,31 @@ export function DeckBuilderPage({
       {back}
       <div className="[&>div]:mb-0 phone:[&>div]:gap-2">
         <PageHeader
-          title={detail.deck.name}
-          actions={deckActions.actions}
-          titleAction={rename.action}
-          titleEditor={rename.editor}
+          titleField={
+            <HeadingField
+              label="Deck name"
+              editLabel="Rename Deck"
+              maxLength={120}
+              {...rename.field}
+            >
+              <SaveStatus state={combineSaves(saves)} />
+            </HeadingField>
+          }
+          actions={
+            <>
+              <Button
+                disabled={toGather === 0n}
+                onClick={(event) => {
+                  gatherOpener.current = event.currentTarget;
+                  setGather({ edition: null });
+                }}
+              >
+                Gather {toGather.toString()}
+              </Button>
+              {deckActions.buyMissing}
+              {deckActions.actions}
+            </>
+          }
         />
       </div>
       {rename.status}

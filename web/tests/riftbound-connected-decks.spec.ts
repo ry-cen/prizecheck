@@ -76,11 +76,43 @@ const toSection = (page: Page, name: "Collection" | "Decks") =>
   navigation(page).getByRole("button", { name, exact: true }).click();
 const deckTile = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
-/** Status lines with something to say, such as "Saving changes…"; the stale banner's empty status line stays mounted. */
+/** Status lines with something to say, such as a copy sheet's "Saving changes…"; the stale banner's empty status line
+ * stays mounted. */
 const saying = (page: Page) =>
   page.getByRole("status").filter({ hasText: /\S/ });
+/** The save label beside the Deck name: "Saving…", "Saved" or "Not saved". */
+const saveLabel = (page: Page) => page.locator("[data-save-status]");
+/** Waits until every change to the open Deck is saved. */
+async function settled(page: Page) {
+  await expect(saveLabel(page)).toHaveText("Saved");
+  await expect(saying(page)).toHaveCount(0);
+}
 const deckPanel = (page: Page) =>
   page.getByRole("tabpanel", { name: /^Deck / });
+/** The open Deck's name: a field inside the page's h1. */
+const deckName = (page: Page) =>
+  page.locator("h1").getByRole("textbox", { name: "Deck name", exact: true });
+/** Opens one of the ⋯ menu's actions. */
+async function deckAction(page: Page, action: string) {
+  await page
+    .getByRole("button", { name: "More Deck actions", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+/** Opens Import or Export: header buttons on a computer, the ⋯ menu's first items on a phone. Returns the control focus
+ * goes back to when its dialog closes. */
+async function decklistAction(page: Page, action: "Import" | "Export") {
+  if (page.viewportSize()!.width <= 760) {
+    await expect(
+      page.getByRole("button", { name: action, exact: true })
+    ).toBeHidden();
+    await deckAction(page, action);
+    return page.getByRole("button", { name: "More Deck actions", exact: true });
+  }
+  const button = page.getByRole("button", { name: action, exact: true });
+  await button.click();
+  return button;
+}
 
 /** Adds copies of a Catalog card to Unsorted from its details, and waits for the confirmation. */
 async function add(page: Page, card: string, copies: number) {
@@ -115,7 +147,7 @@ async function addFromLibrary(page: Page, search: string, card: string) {
   await library
     .getByRole("button", { name: `Add ${card}`, exact: true })
     .click();
-  await expect(saying(page)).toHaveCount(0);
+  await settled(page);
 }
 
 /** The Deck List as another device changes it: at the revision it reads first, as the Deck screen would. */
@@ -219,9 +251,7 @@ for (const width of [1280, 390]) {
       await page.keyboard.press("Escape");
       await expect(create).toBeHidden();
       await deckTile(page, "Morning deck 0 cards in this Deck").click();
-      await expect(
-        page.getByRole("heading", { name: "Morning deck", exact: true })
-      ).toBeVisible();
+      await expect(deckName(page)).toHaveValue("Morning deck");
       await expect(
         page.getByText("This Deck is empty. Add cards from the Library.")
       ).toBeVisible();
@@ -251,7 +281,7 @@ for (const width of [1280, 390]) {
       await expect(
         sheet.getByText("5 on Deck List", { exact: true })
       ).toBeVisible();
-      await expect(saying(page)).toHaveCount(0);
+      await settled(page);
       await expect(
         sheet.getByText("0 in this Deck", { exact: true })
       ).toBeVisible();
@@ -335,27 +365,18 @@ for (const width of [1280, 390]) {
       await expect(knightLine).toContainText("1 on Deck List");
       await expect(knightLine).toContainText("✓ 0 · ↻ 0 · ○ 1");
 
-      await page.getByRole("button", { name: "Rename", exact: true }).click();
-      const rename = page.getByRole("dialog", {
-        name: "Rename Deck",
-        exact: true,
-      });
-      await rename
-        .getByRole("textbox", { name: "Deck name" })
-        .fill("Evening deck");
-      await rename
-        .getByRole("button", { name: "Rename Deck", exact: true })
-        .click();
-      await expect(
-        page.getByRole("heading", { name: "Evening deck", exact: true })
-      ).toBeVisible();
+      // The Deck name is a field in the heading: Enter saves it.
+      await deckName(page).fill("Evening deck");
+      await deckName(page).press("Enter");
+      await expect(saveLabel(page)).toHaveText("Saved");
+      await expect(deckName(page)).toHaveValue("Evening deck");
       const [deck] = await stack.query(
         `SELECT id::text AS id, name FROM location WHERE owner_id = $1 AND kind = 'deck'`,
         [owner]
       );
       expect(deck.name).toBe("Evening deck");
 
-      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await deckAction(page, "Delete Deck…");
       const deletion = page.getByRole("dialog", {
         name: "Delete Deck",
         exact: true,
@@ -459,9 +480,7 @@ for (const width of [1280, 390]) {
         { edition_id: sprite(), quantity: "2" },
       ]);
       await open(page, `#riftbound:section=decks&deck=${deckId}`);
-      await expect(
-        page.getByRole("heading", { name: "Shared deck", exact: true })
-      ).toBeVisible();
+      await expect(deckName(page)).toHaveValue("Shared deck");
       const edit = page.getByRole("button", {
         name: "Edit Alpha Sprite Normal",
         exact: true,
@@ -489,7 +508,7 @@ for (const width of [1280, 390]) {
       expect(await listed()).toEqual({ [sprite()]: "2", [knight()]: "1" });
       await sheet.getByRole("button", { name: "Retry", exact: true }).click();
       await expect(sheet.getByRole("alert")).toHaveCount(0);
-      await expect(saying(page)).toHaveCount(0);
+      await settled(page);
       expect(await listed()).toEqual({ [sprite()]: "3", [knight()]: "1" });
       await page.keyboard.press("Escape");
       await expect(
@@ -722,9 +741,7 @@ for (const width of [1280, 390]) {
       await page
         .getByRole("link", { name: "Open Deck Morning deck", exact: true })
         .click();
-      await expect(
-        page.getByRole("heading", { name: "Morning deck", exact: true })
-      ).toBeVisible();
+      await expect(deckName(page)).toHaveValue("Morning deck");
 
       // The Pick List: where each card's owned copies sit, with the suggestion taking them from both Locations.
       const gather = page.getByRole("button", {
@@ -900,9 +917,7 @@ for (const width of [1280, 390]) {
       await expect(dialog.getByText("1 other line ignored")).toBeVisible();
       await create.click();
       await expect(dialog).toBeHidden();
-      await expect(
-        page.getByRole("heading", { name: "Imported deck", exact: true })
-      ).toBeVisible();
+      await expect(deckName(page)).toHaveValue("Imported deck");
       await expect(
         page.getByRole("tab", { name: "Deck 6", exact: true })
       ).toBeVisible();
@@ -913,12 +928,8 @@ for (const width of [1280, 390]) {
       };
       expect(await listed()).toEqual(imported);
 
-      // Replace list…: the review's batch at the reviewed revision, with the Deck List's own Undo on the toast.
-      const replaceList = page.getByRole("button", {
-        name: "Replace list…",
-        exact: true,
-      });
-      await replaceList.click();
+      // Import: the review's batch at the reviewed revision, with the Deck List's own Undo on the toast.
+      const importFocus = await decklistAction(page, "Import");
       const replace = page.getByRole("dialog", {
         name: "Replace list",
         exact: true,
@@ -936,7 +947,7 @@ for (const width of [1280, 390]) {
         .getByRole("button", { name: "Replace Deck List", exact: true })
         .click();
       await expect(replace).toBeHidden();
-      await expect(replaceList).toBeFocused();
+      await expect(importFocus).toBeFocused();
       const toast = notifications(page);
       await expect(toast).toContainText("Replaced Imported deck's Deck List.");
       await expect(
@@ -951,7 +962,7 @@ for (const width of [1280, 390]) {
       expect(await listed()).toEqual(imported);
 
       // A list changed after the review is never overwritten: the review is read again.
-      await replaceList.click();
+      await decklistAction(page, "Import");
       await replace
         .getByRole("textbox", { name: "Decklist", exact: true })
         .fill("2 Synthetic Knight");
@@ -977,7 +988,7 @@ for (const width of [1280, 390]) {
       ).toBeVisible();
 
       // Export: the Deck List as text, one line per card.
-      await page.getByRole("button", { name: "Export", exact: true }).click();
+      await decklistAction(page, "Export");
       const exported = page.getByRole("dialog", {
         name: "Export Deck List",
         exact: true,

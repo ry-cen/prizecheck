@@ -155,8 +155,9 @@ test.describe("on a desktop", () => {
     // A click on the cover opens the Deck.
     await tileA.click({ position: { x: 24, y: 24 } });
     await expect(page).toHaveURL(`${ORIGIN}/decks/${a.deckId}`);
-    // The Deck page opens its scoped Want List.
-    await page.getByRole("button", { name: "Want List", exact: true }).click();
+    // The Deck page opens its scoped Want List from its ⋯ menu.
+    await page.getByRole("button", { name: "More Deck actions" }).click();
+    await page.getByRole("menuitem", { name: "Open in Want List" }).click();
     await expect(page).toHaveURL(`${ORIGIN}/decks/want-list?deck=${a.deckId}`);
   });
 
@@ -354,12 +355,11 @@ test.describe("on a phone", () => {
     );
     await expectPageChecks(page, "Decks index tiles, phone");
     await mine.getByRole("link", { name: built.deckName, exact: true }).tap();
-    // A phone opens a Deck that lists cards on its Deck tab, where the Want List button is.
-    await page.getByRole("tab", { name: /^Deck / }).tap();
-    const wantList = page.getByRole("button", {
-      name: "Want List",
-      exact: true,
-    });
+    // The header's ⋯ menu opens the Want List, on either tab.
+    const more = page.getByRole("button", { name: "More Deck actions" });
+    await expectTouchTarget(more);
+    await more.tap();
+    const wantList = page.getByRole("menuitem", { name: "Open in Want List" });
     await expectTouchTarget(wantList);
     await wantList.tap();
     await expect(page).toHaveURL(

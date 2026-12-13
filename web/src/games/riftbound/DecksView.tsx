@@ -6,9 +6,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { Minus, Plus } from "lucide-react";
+import { Ellipsis, Minus, Plus } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
+import { HeadingField, useRename } from "../../ui/HeadingField";
+import { MORE_BUTTON, Menu, type MenuItem } from "../../ui/Menu";
+import { SAVED, SaveStatus, combineSaves } from "../../ui/SaveStatus";
+import { PageHeader } from "../../shell/PageHeader";
+import { MOBILE_QUERY, useMediaQuery } from "../../workspace/media";
 import { TextField } from "../../ui/TextField";
 import { Dialog } from "../../ui/Dialog";
 import { useToast, type ToastInput } from "../../ui/Toast";
@@ -395,14 +400,12 @@ function Editor({
     return () => edits.dispose();
   }, [edits, reader, initial.location.id]);
   const detail = edits.detail;
-  const [command, setCommand] = useState<{
-    kind: "rename" | "delete";
-    tab: string;
-  } | null>(null);
+  // Delete Deck…, with the tab it was asked from: switching tabs closes it.
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   useEffect(() => {
     setSelected(null);
-    setCommand(null);
+    setDeleting(null);
   }, [tab]);
   const opener = useRef<HTMLElement | null>(null);
   const [gathering, setGathering] = useState(false);
@@ -410,8 +413,9 @@ function Editor({
   const [decklist, setDecklist] = useState<"replace" | "export" | null>(null);
   // A saved Replace starts the next one empty.
   const [replaces, replaced] = useState(0);
-  const replaceOpener = useRef<HTMLButtonElement>(null);
-  const exportOpener = useRef<HTMLButtonElement>(null);
+  const replaceOpener = useRef<HTMLElement | null>(null);
+  const exportOpener = useRef<HTMLElement | null>(null);
+  const phone = useMediaQuery(MOBILE_QUERY);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const library = useRead(
@@ -457,42 +461,154 @@ function Editor({
   const stepped = useFocusWhenPressedLeaves(() => {
     if (!focusUndo()) heading.current?.focus();
   }, !edits.busy);
+  const rename = useRename({
+    name: detail.location.name,
+    version: detail.location.version,
+    send: async ({ name, version, key }) => {
+      const signal = new AbortController().signal;
+      try {
+        const r = await writer.renameDeck(
+          { id: detail.location.id, name, version },
+          { signal, idempotencyKey: key }
+        );
+        edits.acceptLocation(r.location);
+        onChanged(r.ownerRevision);
+        return { kind: "saved" };
+      } catch (e) {
+        if (!definitive(e))
+          return {
+            kind: "unknown",
+            message:
+              "The Deck couldn't be renamed. Check your connection and try again.",
+          };
+        const code = (e as DeckError).code;
+        if (code === "STALE_LOCATION") {
+          let fresh = false;
+          try {
+            const read = await reader.deck(detail.location.id, signal);
+            if (read) edits.acceptLocation(read.location);
+            fresh = !!read;
+          } catch {
+            // Said below: the Deck isn't called up to date.
+          }
+          return {
+            kind: "refused",
+            final: false,
+            message: fresh
+              ? "This Deck changed somewhere else, so it wasn't renamed. It's up to date now: try again."
+              : "This Deck changed somewhere else, so it wasn't renamed.",
+          };
+        }
+        return {
+          kind: "refused",
+          final: true,
+          message:
+            code === "LOCATION_NAME_CONFLICT"
+              ? "Choose a different Deck name."
+              : code === "INVALID_LOCATION_NAME"
+                ? "Choose a name between 1 and 120 characters."
+                : code === "DECK_NOT_FOUND"
+                  ? "This Deck isn't available any more."
+                  : "This Deck couldn't be renamed.",
+        };
+      }
+    },
+  });
+  // A save on its way would land over an Import; one waiting for Retry is replaced by it.
+  const importBlocked = edits.gone || (edits.busy && !edits.canRetry);
+  const openImport = (opener: HTMLElement | null) => {
+    replaceOpener.current = opener;
+    setDecklist("replace");
+  };
+  const openExport = (opener: HTMLElement | null) => {
+    exportOpener.current = opener;
+    setDecklist("export");
+  };
+  // Menu items run with focus back on the ⋯ trigger, which their dialogs return to.
+  const menuItems: MenuItem[] = [
+    ...(phone && decklists
+      ? [
+          {
+            label: "Import",
+            disabled: importBlocked,
+            onSelect: () => openImport(document.activeElement as HTMLElement),
+          },
+          {
+            label: "Export",
+            onSelect: () => openExport(document.activeElement as HTMLElement),
+          },
+        ]
+      : []),
+    ...(wants ? [{ label: "Open in Want List", onSelect: onWantList }] : []),
+    {
+      label: "Delete Deck…",
+      tone: "danger" as const,
+      onSelect: () => setDeleting(tab),
+    },
+  ];
   return (
     <>
-      <div className="my-4 flex flex-wrap items-center justify-between gap-3">
-        <h1
-          ref={heading}
-          tabIndex={-1}
-          className="m-0 text-display font-semibold"
-        >
-          {detail.location.name}
-        </h1>
-        <div className="flex flex-wrap gap-2">
-          {decklists && (
+      <div className="mt-4">
+        <PageHeader
+          titleField={
+            <HeadingField
+              label="Deck name"
+              editLabel="Rename Deck"
+              maxLength={120}
+              headingRef={heading}
+              {...rename.field}
+            >
+              <SaveStatus
+                state={combineSaves([
+                  // A Deck List change waiting for Retry is explained, with its Retry, by the banner below.
+                  edits.gone || edits.canRetry
+                    ? { kind: "failed", retry: null }
+                    : edits.busy
+                      ? { kind: "saving" }
+                      : SAVED,
+                  rename.save,
+                ])}
+              />
+            </HeadingField>
+          }
+          actions={
             <>
-              {/* A save on its way would land over the Replace; one waiting for Retry is replaced by it. */}
-              <Button
-                ref={replaceOpener}
-                disabled={edits.gone || (edits.busy && !edits.canRetry)}
-                onClick={() => setDecklist("replace")}
-              >
-                Replace list…
-              </Button>
-              <Button ref={exportOpener} onClick={() => setDecklist("export")}>
-                Export
-              </Button>
+              {/* Where the Complete deck button goes (#877). */}
+              {wants && (
+                <Button
+                  ref={gatherOpener}
+                  disabled={elsewhere === 0 || edits.gone}
+                  onClick={() => setGathering(true)}
+                >
+                  Gather {elsewhere}
+                </Button>
+              )}
+              {decklists && (
+                <>
+                  <Button
+                    className="phone:hidden"
+                    disabled={importBlocked}
+                    onClick={(event) => openImport(event.currentTarget)}
+                  >
+                    Import
+                  </Button>
+                  <Button
+                    className="phone:hidden"
+                    onClick={(event) => openExport(event.currentTarget)}
+                  >
+                    Export
+                  </Button>
+                </>
+              )}
+              <Menu
+                label="More Deck actions"
+                trigger={<Icon icon={Ellipsis} />}
+                triggerClassName={MORE_BUTTON}
+                items={menuItems}
+              />
             </>
-          )}
-          <Button onClick={() => setCommand({ kind: "rename", tab })}>
-            Rename
-          </Button>
-          <Button
-            variant="danger"
-            onClick={() => setCommand({ kind: "delete", tab })}
-          >
-            Delete
-          </Button>
-        </div>
+          }
+        />
       </div>
       <div className="mb-5 border-b border-border pb-3">
         <Segmented
@@ -515,14 +631,6 @@ function Editor({
           )}
         </div>
       )}
-      {/* Its height is kept while empty, so the lines below stay under the pointer for the next click. */}
-      <div className="mb-2 flex min-h-control items-center">
-        {edits.savingEdits && !edits.error && !line && (
-          <p role="status" className="m-0">
-            Saving changes…
-          </p>
-        )}
-      </div>
       {tab === "library" ? (
         <section
           role="tabpanel"
@@ -591,24 +699,14 @@ function Editor({
           id="riftbound-editor-panel"
           aria-labelledby={segmentId("riftbound-editor", "deck")}
         >
-          <p className="text-heading">{count} cards</p>
-          <p className="text-meta">
-            In this Deck {detail.lines.reduce((n, l) => n + l.inDeck, 0)} ·
-            Owned elsewhere {elsewhere} · Not owned{" "}
-            {detail.lines.reduce((n, l) => n + l.notOwned, 0)}
-          </p>
-          {wants && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                ref={gatherOpener}
-                disabled={elsewhere === 0 || edits.gone}
-                onClick={() => setGathering(true)}
-              >
-                Gather {elsewhere}
-              </Button>
-              <Button onClick={onWantList}>Want List</Button>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-panel border border-border bg-surface px-3 py-2">
+            <p className="m-0 text-heading tabular-nums">{count} cards</p>
+            <p className="m-0 text-meta tabular-nums text-text-muted">
+              In this Deck {detail.lines.reduce((n, l) => n + l.inDeck, 0)} ·
+              Owned elsewhere {elsewhere} · Not owned{" "}
+              {detail.lines.reduce((n, l) => n + l.notOwned, 0)}
+            </p>
+          </div>
           <h2 className="mb-3 mt-6 text-heading font-semibold">Deck List</h2>
           <p className="text-meta text-text-muted">
             ✓ In this Deck · ↻ Owned elsewhere · ○ Not owned
@@ -768,9 +866,8 @@ function Editor({
           />
         </>
       )}
-      {command && command.tab === tab && (
+      {deleting === tab && (
         <DeckCommand
-          key={command.kind}
           version={detail.location.version}
           currentName={detail.location.name}
           reload={async () => {
@@ -780,37 +877,23 @@ function Editor({
             );
             if (fresh) edits.acceptLocation(fresh.location);
           }}
-          title={command.kind === "rename" ? "Rename Deck" : "Delete Deck"}
-          initialName={command.kind === "rename" ? detail.location.name : ""}
-          confirmName={
-            command.kind === "delete" ? detail.location.name : undefined
-          }
-          close={() => setCommand(null)}
+          title="Delete Deck"
+          initialName=""
+          confirmName={detail.location.name}
+          close={() => setDeleting(null)}
           send={(name, { version, ...options }) =>
-            command.kind === "rename"
-              ? writer.renameDeck(
-                  {
-                    id: detail.location.id,
-                    name,
-                    version: version ?? detail.location.version,
-                  },
-                  options
-                )
-              : writer.deleteDeck(
-                  {
-                    id: detail.location.id,
-                    confirmName: name,
-                    version: version ?? detail.location.version,
-                  },
-                  options
-                )
+            writer.deleteDeck(
+              {
+                id: detail.location.id,
+                confirmName: name,
+                version: version ?? detail.location.version,
+              },
+              options
+            )
           }
           done={(r) => {
-            if (r.location) edits.acceptLocation(r.location);
-            setCommand(null);
-            (command.kind === "delete" ? onDeleted : onChanged)(
-              r.ownerRevision
-            );
+            setDeleting(null);
+            onDeleted(r.ownerRevision);
           }}
         />
       )}

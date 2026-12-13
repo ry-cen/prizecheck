@@ -647,14 +647,18 @@ test.describe("on a phone", () => {
       }
     }
 
-    // The old panels are gone (#181): the page header holds Export, Publish and Delete, and the page still passes.
-    for (const name of ["Export", "Delete Deck"])
-      await expect(
-        page.getByRole("button", { name, exact: true })
-      ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: /^Publish/ }).first()
-    ).toBeVisible();
+    // The old panels are gone (#181): the page header's ⋯ menu holds Export (a phone's), Publish and Delete, and the
+    // page still passes.
+    await page.getByRole("button", { name: "More Deck actions" }).tap();
+    await expect(page.getByRole("menuitem")).toHaveText([
+      "Import",
+      "Export",
+      // A blocked Publish shows why under its label.
+      /^(Publish…|Published · v\d+)/,
+      "Open in Want List",
+      "Delete Deck…",
+    ]);
+    await page.keyboard.press("Escape");
     await expect(
       page.getByText("Holdings, publishing and exports", { exact: true })
     ).toHaveCount(0);

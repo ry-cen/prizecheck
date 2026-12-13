@@ -10,6 +10,7 @@ import {
   type OtherCollectorOptions,
 } from "./support/collectors";
 import { listCards } from "./support/deck-list";
+import { headerAction } from "./support/deck-builder";
 import {
   befriend,
   createDeck,
@@ -128,11 +129,11 @@ for (const viewport of [
         .first()
         .click();
       await expect(page).toHaveURL(`${ORIGIN}/decks/${id}`);
-      const exportButton = page.getByRole("button", {
-        name: "Export",
-        exact: true,
-      });
-      await exportButton.click();
+      // A phone's Export is in the ⋯ menu, so focus goes back to ⋯ there.
+      const exportButton = phone
+        ? page.getByRole("button", { name: "More Deck actions" })
+        : page.getByRole("button", { name: "Export", exact: true });
+      await headerAction(page, "Export");
       await expect(dialogs(page)).toHaveCount(1);
       await expect(page).toHaveURL(`${ORIGIN}/decks/${id}`);
 
@@ -144,7 +145,7 @@ for (const viewport of [
       await expect(page).toHaveURL(`${ORIGIN}/decks/${id}`);
       await expect(dialogs(page)).toHaveCount(0);
 
-      await exportButton.click();
+      await headerAction(page, "Export");
       await expect(dialogs(page)).toHaveCount(1);
       await page.keyboard.press("Escape");
       await expect(dialogs(page)).toHaveCount(0);
@@ -154,7 +155,7 @@ for (const viewport of [
       await expect(page).toHaveURL(`${ORIGIN}/decks`);
 
       await page.goForward();
-      await exportButton.click();
+      await headerAction(page, "Export");
       await page.getByRole("button", { name: "Close export" }).click();
       await expect(dialogs(page)).toHaveCount(0);
       await entryGone(page);
@@ -174,7 +175,7 @@ for (const viewport of [
         .first()
         .click();
       await expect(page).toHaveURL(`${ORIGIN}/decks/${id}`);
-      await page.getByRole("button", { name: "Export", exact: true }).click();
+      await headerAction(page, "Export");
       await expect(dialogs(page)).toHaveCount(1);
       // ✕ asks the router to pop its entry; the collector's Back lands first, from the same task.
       await page.evaluate(() => {
@@ -225,7 +226,7 @@ for (const viewport of [
         .first()
         .click();
       await expect(page).toHaveURL(`${ORIGIN}/decks/${id}`);
-      await page.getByRole("button", { name: "Export", exact: true }).click();
+      await headerAction(page, "Export");
       await expect(dialogs(page)).toHaveCount(1);
       await page.evaluate(() => {
         (window as unknown as { __mismatch: boolean }).__mismatch = true;
@@ -255,7 +256,7 @@ for (const viewport of [
         .first()
         .click();
       await expect(page).toHaveURL(`${ORIGIN}/decks/${id}`);
-      await page.getByRole("button", { name: "Export", exact: true }).click();
+      await headerAction(page, "Export");
       await expect(dialogs(page)).toHaveCount(1);
       await page.evaluate(() => {
         document.querySelector("dialog[open]")!.dispatchEvent(
@@ -299,7 +300,7 @@ for (const viewport of [
       await signInAsOwner(page, "/decks");
       const id = await createDeck(page, "Guard Deck");
       await page.goto(`${ORIGIN}/decks/${id}`);
-      await page.getByRole("button", { name: "Replace list…" }).click();
+      await headerAction(page, "Import");
       await expect(page).toHaveURL(`${ORIGIN}/decks/${id}/replace`);
       const text = page.getByLabel("Decklist");
       await text.fill("4 Bulbasaur MEG1\n4 Ivysaur MEG2\n");
@@ -372,21 +373,26 @@ for (const viewport of [
         .first()
         .click();
       await expect(page).toHaveURL(`${ORIGIN}/decks/${id}`);
+      const more = page.getByRole("button", { name: "More Deck actions" });
       const cases = [
         {
-          opener: page.getByRole("button", {
-            name: "Delete Deck",
-            exact: true,
-          }),
+          // Delete Deck… is in the ⋯ menu; its dialog gives focus back to the ⋯ trigger.
+          opener: more,
+          open: async () => {
+            await more.click();
+            await page.getByRole("menuitem", { name: "Delete Deck…" }).click();
+          },
           dialog: page.getByRole("dialog", { name: "Delete Deck" }),
         },
         {
           opener: page.getByRole("button", { name: "Inbox", exact: true }),
+          open: () =>
+            page.getByRole("button", { name: "Inbox", exact: true }).click(),
           dialog: page.getByRole("dialog", { name: "Inbox", exact: true }),
         },
       ];
-      for (const { opener, dialog } of cases) {
-        await opener.click();
+      for (const { opener, open, dialog } of cases) {
+        await open();
         await expect(dialog).toBeVisible();
         await page.goBack();
         await expect(dialog).toHaveCount(0);

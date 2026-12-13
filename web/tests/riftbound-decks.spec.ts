@@ -11,6 +11,28 @@ async function state(page: Page) {
     storePath
   );
 }
+/** The open Deck's name: a field inside the page's h1. */
+const deckName = (page: Page) =>
+  page.locator("h1").getByRole("textbox", { name: "Deck name", exact: true });
+/** The save label beside the Deck name: "Saving…", "Saved" or "Not saved". */
+const saveLabel = (page: Page) => page.locator("[data-save-status]");
+/** Renames the open Deck from its name field, and waits until the rename is saved. */
+async function renameDeck(page: Page, name: string) {
+  await deckName(page).fill(name);
+  await deckName(page).press("Enter");
+  await expect(saveLabel(page)).toHaveText("Saved", { timeout: 10000 });
+  await expect(deckName(page)).toHaveValue(name);
+}
+/** Opens Delete Deck… from the More Deck actions menu. */
+async function openDelete(page: Page) {
+  await page
+    .getByRole("button", { name: "More Deck actions", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Delete Deck…", exact: true })
+    .click();
+  return page.getByRole("dialog", { name: "Delete Deck", exact: true });
+}
 for (const width of [1280, 375]) {
   const height = width === 375 ? 812 : 800;
   test(`Deck fixture journeys, history, copy edits and isolation at ${width}`, async ({
@@ -59,9 +81,7 @@ for (const width of [1280, 375]) {
     await page
       .getByRole("button", { name: "First Light 9 cards in this Deck" })
       .click();
-    await expect(
-      page.getByRole("heading", { name: "First Light", exact: true })
-    ).toBeVisible();
+    await expect(deckName(page)).toHaveValue("First Light");
     // The Catalog stays mounted, hidden, ahead of the Decks view; a page-wide match can land on its tiles once they load.
     await expect(
       page
@@ -86,7 +106,7 @@ for (const width of [1280, 375]) {
     await page
       .getByRole("button", { name: "Add Ember Scout Standard", exact: true })
       .click();
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(saveLabel(page)).toHaveText("Saved");
     await page.getByRole("tab", { name: "Deck 10", exact: true }).click();
     const edit = page.getByRole("button", {
       name: "Edit Ember Scout Standard",
@@ -120,12 +140,12 @@ for (const width of [1280, 375]) {
     await expect(
       sheet.getByText("6 on Deck List", { exact: true })
     ).toBeVisible();
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(saveLabel(page)).toHaveText("Saved");
     await sheet.getByRole("button", { name: "Decrease quantity" }).click();
     await expect(
       sheet.getByText("5 on Deck List", { exact: true })
     ).toBeVisible();
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(saveLabel(page)).toHaveText("Saved");
     await page.goBack();
     await expect(
       page.getByRole("tabpanel", { name: "Library", exact: true })
@@ -168,23 +188,8 @@ for (const width of [1280, 375]) {
     await expect(
       page.getByRole("tab", { name: "Deck 12", exact: true })
     ).toBeVisible();
-    await page.getByRole("button", { name: "Rename", exact: true }).click();
-    const rename = page.getByRole("dialog", {
-      name: "Rename Deck",
-      exact: true,
-    });
-    await rename.getByLabel("Deck name").fill("Dawn patrol");
-    await rename
-      .getByRole("button", { name: "Rename Deck", exact: true })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "Dawn patrol", exact: true })
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
-    const deletion = page.getByRole("dialog", {
-      name: "Delete Deck",
-      exact: true,
-    });
+    await renameDeck(page, "Dawn patrol");
+    const deletion = await openDelete(page);
     await expect(
       deletion.getByText(/Its cards return to Unsorted/)
     ).toBeVisible();
@@ -379,37 +384,26 @@ for (const width of [1280, 375]) {
     await page
       .getByRole("button", { name: "First Light 9 cards in this Deck" })
       .click();
-    await page.getByRole("button", { name: "Rename", exact: true }).click();
-    const rename = page.getByRole("dialog", {
-      name: "Rename Deck",
-      exact: true,
-    });
-    await rename.getByLabel("Deck name").fill("New ideas");
-    await rename
-      .getByRole("button", { name: "Rename Deck", exact: true })
-      .click();
-    await expect(rename.getByRole("alert")).toContainText("already exists");
-    await expect(rename.getByLabel("Deck name")).toBeEnabled();
-    await expect(rename.getByLabel("Deck name")).toBeFocused();
-    expect(
-      await rename
-        .getByLabel("Deck name")
-        .evaluate((input: HTMLInputElement) => [
-          input.selectionStart,
-          input.selectionEnd,
-        ])
-    ).toEqual([0, "New ideas".length]);
+    // A name another Deck has: the field stays focused with the typed text, marked invalid, with the reason under it.
+    await deckName(page).fill("New ideas");
+    await deckName(page).press("Enter");
+    await expect(page.getByRole("alert")).toHaveText(
+      "Choose a different Deck name."
+    );
+    await expect(deckName(page)).toBeFocused();
+    await expect(deckName(page)).toHaveValue("New ideas");
+    await expect(deckName(page)).toHaveAttribute("aria-invalid", "true");
+    await expect(saveLabel(page)).toHaveText("Not saved");
     await page.screenshot({
       path: info.outputPath(`rename-refusal-${width}.png`),
       fullPage: true,
     });
-    await rename.getByLabel("Deck name").fill("Corrected rename");
-    await rename
-      .getByRole("button", { name: "Rename Deck", exact: true })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "Corrected rename", exact: true })
-    ).toBeVisible();
+    // Leaving it with the same text puts the saved name back without asking again.
+    await deckName(page).press("Tab");
+    await expect(deckName(page)).toHaveValue("First Light");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await renameDeck(page, "Corrected rename");
   });
   test(`slow rename preserves queued edits and retained refusal recovers at ${width}`, async ({
     page,
@@ -426,19 +420,8 @@ for (const width of [1280, 375]) {
       button.click();
       button.click();
     });
-    await page.getByRole("button", { name: "Rename", exact: true }).click();
-    const rename = page.getByRole("dialog", {
-      name: "Rename Deck",
-      exact: true,
-    });
-    await rename.getByLabel("Deck name").fill("Slow renamed");
-    await rename
-      .getByRole("button", { name: "Rename Deck", exact: true })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "Slow renamed", exact: true })
-    ).toBeVisible();
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(saveLabel(page)).toHaveText("Saving…");
+    await renameDeck(page, "Slow renamed");
     await page.getByRole("tab", { name: "Deck 11", exact: true }).click();
     await page
       .getByRole("button", { name: "Edit Ember Scout Standard", exact: true })
@@ -469,7 +452,7 @@ for (const width of [1280, 375]) {
     await expect(
       page.getByRole("button", { name: "Retry", exact: true })
     ).toHaveCount(0);
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(saveLabel(page)).toHaveText("Saved");
     await page
       .getByRole("button", { name: "Edit Ember Scout Standard", exact: true })
       .click();
@@ -479,7 +462,7 @@ for (const width of [1280, 375]) {
     await expect(
       page.getByRole("dialog").getByText("5 on Deck List", { exact: true })
     ).toBeVisible();
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(saveLabel(page)).toHaveText("Saved");
   });
   test(`says a card was refused before the Deck is read again at ${width}`, async ({
     page,
@@ -541,7 +524,7 @@ for (const width of [1280, 375]) {
       (window as unknown as { __answerRead: () => void }).__answerRead()
     );
     await expect(body).toHaveAttribute("data-read-held", "false");
-    await expect(page.getByRole("button", { name: "Rename" })).toBeEnabled();
+    await expect(deckName(page)).toBeEditable();
     await expect(page.getByRole("alert")).toHaveText(
       "That card can't be added any more. Review the Deck List."
     );
@@ -554,9 +537,7 @@ for (const width of [1280, 375]) {
       await page.goto(
         `${entry}?decks=decks-slow#riftbound:section=decks&deck=deck-1`
       );
-      await expect(
-        page.getByRole("heading", { name: "First Light", exact: true })
-      ).toBeVisible();
+      await expect(deckName(page)).toHaveValue("First Light");
       const calls: {
         listRevision: number;
         changes: { editionId: string; quantity: number }[];
@@ -695,25 +676,9 @@ for (const width of [1280, 375]) {
     await page.goto(
       `${entry}?decks=decks-slow#riftbound:section=decks&deck=deck-1`
     );
-    for (const name of ["First rename", "Second rename"]) {
-      await page.getByRole("button", { name: "Rename", exact: true }).click();
-      const dialog = page.getByRole("dialog", {
-        name: "Rename Deck",
-        exact: true,
-      });
-      await dialog.getByLabel("Deck name").fill(name);
-      await dialog
-        .getByRole("button", { name: "Rename Deck", exact: true })
-        .click();
-      await expect(
-        page.getByRole("heading", { name, exact: true })
-      ).toBeVisible();
-    }
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
-    const dialog = page.getByRole("dialog", {
-      name: "Delete Deck",
-      exact: true,
-    });
+    for (const name of ["First rename", "Second rename"])
+      await renameDeck(page, name);
+    const dialog = await openDelete(page);
     await expect(dialog).toContainText("Type Second rename exactly");
     await dialog.getByLabel("Deck name").fill("Second rename");
     await dialog
@@ -731,9 +696,7 @@ for (const width of [1280, 375]) {
     await page.goto(
       `${entry}?decks=decks-slow#riftbound:section=decks&deck=deck-1`
     );
-    await expect(
-      page.getByRole("heading", { name: "First Light", exact: true })
-    ).toBeVisible();
+    await expect(deckName(page)).toHaveValue("First Light");
     await page.evaluate(async () => {
       const path = "/src/games/riftbound/local/deckFixtures.ts";
       const api = (await import(path)).deckFixture("a", "decks-slow");
@@ -759,17 +722,8 @@ for (const width of [1280, 375]) {
         return remove(input, options);
       };
     });
-    await page.getByRole("button", { name: "Rename", exact: true }).click();
-    let dialog = page.getByRole("dialog", { name: "Rename Deck", exact: true });
-    await dialog.getByLabel("Deck name").fill("Foreground rename");
-    await dialog
-      .getByRole("button", { name: "Rename Deck", exact: true })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "Foreground rename", exact: true })
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
-    dialog = page.getByRole("dialog", { name: "Delete Deck", exact: true });
+    await renameDeck(page, "Foreground rename");
+    const dialog = await openDelete(page);
     await dialog.getByLabel("Deck name").fill("Foreground rename");
     await dialog
       .getByRole("button", { name: "Delete Deck", exact: true })
@@ -805,70 +759,62 @@ for (const width of [1280, 375]) {
       page.getByRole("heading", { name: "Decks", exact: true })
     ).toBeVisible();
   });
-  test(`background Location refresh preserves a Rename draft at ${width}`, async ({
+  test(`a background Location refresh keeps the Deck name being typed, and Enter saves it at the new version at ${width}`, async ({
     page,
-  }, info) => {
+  }) => {
     await page.setViewportSize({ width, height });
     await page.goto(
       `${entry}?decks=decks-slow#riftbound:section=decks&deck=deck-1`
     );
-    await expect(
-      page.getByRole("heading", { name: "First Light", exact: true })
-    ).toBeVisible();
+    await expect(deckName(page)).toHaveValue("First Light");
+    // The first read of the Deck after this, the one the collector's own rename starts, finds it renamed elsewhere.
     await page.evaluate(async () => {
       const path = "/src/games/riftbound/local/deckFixtures.ts";
       const api = (await import(path)).deckFixture("a", "decks-slow");
-      const read = api.deck,
-        remove = api.deleteDeck;
-      let refreshed = false,
-        failed = false;
+      const read = api.deck;
+      let refreshed = false;
       api.deck = async (id: string, signal: AbortSignal) => {
-        if (!refreshed) {
+        const first = !refreshed;
+        if (first) {
           refreshed = true;
           await api.renameDeck(
             { id, name: "Background rename", version: 2 },
             { signal, idempotencyKey: crypto.randomUUID() }
           );
         }
-        return read(id, signal);
-      };
-      api.deleteDeck = async (input: unknown, options: unknown) => {
-        if (!failed) {
-          failed = true;
-          throw new Error("Uncertain response");
-        }
-        return remove(input, options);
+        const detail = await read(id, signal);
+        // Two frames after the answer, so the page has taken it in.
+        if (first)
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              document.body.dataset.refreshed = "true";
+            })
+          );
+        return detail;
       };
     });
-    await page.getByRole("button", { name: "Rename", exact: true }).click();
-    let dialog = page.getByRole("dialog", { name: "Rename Deck", exact: true });
-    await dialog.getByLabel("Deck name").fill("Foreground rename");
-    await dialog
-      .getByRole("button", { name: "Rename Deck", exact: true })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "Foreground rename", exact: true })
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Rename", exact: true }).click();
-    dialog = page.getByRole("dialog", { name: "Rename Deck", exact: true });
-    await dialog.getByLabel("Deck name").fill("My retained draft");
-    await expect(dialog.getByText("This Deck was renamed.")).toBeVisible({
-      timeout: 10000,
-    });
-    await expect(dialog.getByLabel("Deck name")).toHaveValue(
-      "My retained draft"
+    await renameDeck(page, "Foreground rename");
+    await deckName(page).fill("My retained draft");
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-refreshed",
+      "true",
+      { timeout: 10000 }
     );
-    await expect(dialog.getByLabel("Deck name")).toBeFocused();
-    await page.screenshot({
-      path: info.outputPath(`rename-note-${width}.png`),
-      fullPage: true,
-    });
-    await dialog
-      .getByRole("button", { name: "Rename Deck", exact: true })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "My retained draft", exact: true })
-    ).toBeVisible();
+    await expect(deckName(page)).toHaveValue("My retained draft");
+    await expect(deckName(page)).toBeFocused();
+    // Sent at the version the refresh brought, so it isn't refused as stale.
+    await deckName(page).press("Enter");
+    await expect(saveLabel(page)).toHaveText("Saved", { timeout: 10000 });
+    await expect(deckName(page)).toHaveValue("My retained draft");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect
+      .poll(
+        async () =>
+          (await state(page)).locations.find(
+            (location: { id: string }) => location.id === "deck-1"
+          )?.name
+      )
+      .toBe("My retained draft");
   });
   // The Deck's sheet closes as soon as a removed line leaves the list, so a
   // collector cannot click the refused line again from the page. This spec
@@ -1009,7 +955,7 @@ for (const width of [1280, 375]) {
       { timeout: 15000 }
     );
   });
-  test(`keeps focus in the rename field through version changes at ${width}`, async ({
+  test(`the Deck name field through version changes at ${width}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -1060,18 +1006,12 @@ for (const width of [1280, 375]) {
     });
     const call = (name: "__arm" | "__listRelease" | "__renameRelease") =>
       page.evaluate((n) => (window as unknown as Hooks)[n](), name);
+    // On its way, the field can't be changed until the answer comes.
     const start = async (name: string) => {
-      await page.getByRole("button", { name: "Rename", exact: true }).click();
-      const dialog = page.getByRole("dialog", {
-        name: "Rename Deck",
-        exact: true,
-      });
-      await dialog.getByLabel("Deck name").fill(name);
-      await dialog
-        .getByRole("button", { name: "Rename Deck", exact: true })
-        .click();
-      await expect(dialog.getByLabel("Deck name")).toBeDisabled();
-      return dialog;
+      await deckName(page).fill(name);
+      await deckName(page).press("Enter");
+      await expect(deckName(page)).not.toBeEditable();
+      await expect(saveLabel(page)).toHaveText("Saving…");
     };
     const addInLibrary = async () => {
       await page.getByRole("tab", { name: "Library", exact: true }).click();
@@ -1095,27 +1035,25 @@ for (const width of [1280, 375]) {
     //    for a change elsewhere.
     await call("__arm");
     await addInLibrary();
-    let dialog = await start("Own rename");
+    await start("Own rename");
     await page.waitForFunction(
       () => (window as unknown as Hooks).__renameApplied
     );
     await call("__listRelease");
     await page.waitForFunction(() => (window as unknown as Hooks).__listDone);
-    await expect(dialog.getByLabel("Deck name")).toBeDisabled();
-    await expect(dialog.getByText("This Deck was renamed.")).toHaveCount(0);
-    await expect(
-      dialog.getByText("This Deck changed.", { exact: true })
-    ).toHaveCount(0);
+    await expect(deckName(page)).not.toBeEditable();
+    await expect(page.getByRole("alert")).toHaveCount(0);
     await call("__renameRelease");
-    await expect(
-      page.getByRole("heading", { name: "Own rename", exact: true })
-    ).toBeVisible();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    // 2. Another rename lands while the collector's is still returning, so the
-    //    change cannot be attributed to it: the draft stays and focus returns.
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await expect(deckName(page)).toHaveValue("Own rename");
+    await expect(deckName(page)).toBeEditable();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    // 2. Another rename lands while the collector's is still returning: the
+    //    field shows the newest name, the one from elsewhere, and nothing is
+    //    refused.
     await call("__arm");
     await addInLibrary();
-    dialog = await start("Mid-flight draft");
+    await start("Mid-flight draft");
     await page.waitForFunction(
       () => (window as unknown as Hooks).__renameApplied
     );
@@ -1123,26 +1061,28 @@ for (const width of [1280, 375]) {
     await call("__listRelease");
     await page.waitForFunction(() => (window as unknown as Hooks).__listDone);
     await call("__renameRelease");
-    await expect(dialog.getByText("This Deck was renamed.")).toBeVisible();
-    await expect(dialog.getByLabel("Deck name")).toHaveValue(
-      "Mid-flight draft"
-    );
-    await expect(dialog.getByLabel("Deck name")).toBeEnabled();
-    await expect(dialog.getByLabel("Deck name")).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    // 3. A stale rename: someone else renamed first. The draft stays, the Deck
-    //    reloads and focus returns to the field.
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await expect(deckName(page)).toHaveValue("Elsewhere 3");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    // 3. A stale rename: someone else renamed first. The Deck is read again,
+    //    the typed name stays in the focused field with the reason, and Enter
+    //    sends it again at the new version.
     await page.evaluate(() => {
       (window as unknown as Hooks).__holdRename = false;
     });
     void elsewhere(4);
-    dialog = await start("Stale draft");
-    await expect(dialog.getByText("This Deck was renamed.")).toBeVisible({
-      timeout: 15000,
-    });
-    await expect(dialog.getByLabel("Deck name")).toHaveValue("Stale draft");
-    await expect(dialog.getByLabel("Deck name")).toBeFocused();
+    await start("Stale draft");
+    await expect(page.getByRole("alert")).toHaveText(
+      "This Deck changed somewhere else, so it wasn't renamed. It's up to date now: try again.",
+      { timeout: 15000 }
+    );
+    await expect(deckName(page)).toHaveValue("Stale draft");
+    await expect(deckName(page)).toBeFocused();
+    await expect(deckName(page)).not.toHaveAttribute("aria-invalid", "true");
+    await deckName(page).press("Enter");
+    await expect(saveLabel(page)).toHaveText("Saved", { timeout: 10000 });
+    await expect(deckName(page)).toHaveValue("Stale draft");
+    await expect(page.getByRole("alert")).toHaveCount(0);
   });
   test(`retries a rename whose response was lost with the same key and applies it once at ${width}`, async ({
     page,
@@ -1187,15 +1127,8 @@ for (const width of [1280, 375]) {
       .getByRole("button", { name: "Add Ember Scout Standard", exact: true })
       .click();
     await page.getByRole("tab", { name: /^Deck/ }).click();
-    await page.getByRole("button", { name: "Rename", exact: true }).click();
-    const dialog = page.getByRole("dialog", {
-      name: "Rename Deck",
-      exact: true,
-    });
-    await dialog.getByLabel("Deck name").fill("Lost response rename");
-    await dialog
-      .getByRole("button", { name: "Rename Deck", exact: true })
-      .click();
+    await deckName(page).fill("Lost response rename");
+    await deckName(page).press("Enter");
     await page.waitForFunction(
       () => (window as unknown as Record<string, unknown>).__lostApplied
     );
@@ -1204,20 +1137,21 @@ for (const width of [1280, 375]) {
       () => (window as unknown as Record<string, unknown>).__listDone
     );
     await page.evaluate(() => (window as unknown as Lost).__lostRelease());
-    await expect(dialog).toContainText("may not have been saved");
-    // The version moved because of the collector's own rename, so the note names no source for it.
-    await expect(dialog).toContainText(
-      "This Deck changed. Retry checks your last change first."
+    // No answer: the reason shows under the field, and the save label offers Try again.
+    await expect(page.getByRole("alert")).toHaveText(
+      "The Deck couldn't be renamed. Check your connection and try again."
     );
+    await expect(saveLabel(page)).toContainText("Not saved");
+    // The version moved because of the collector's own rename, so nothing says it changed elsewhere.
     await expect(
-      dialog.getByText(/renamed elsewhere|changed elsewhere/)
+      page.getByText(/renamed elsewhere|changed elsewhere|somewhere else/)
     ).toHaveCount(0);
-    await expect(dialog.getByText("somewhere else")).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Retry", exact: true }).click();
-    await expect(
-      page.getByRole("heading", { name: "Lost response rename", exact: true })
-    ).toBeVisible();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await saveLabel(page)
+      .getByRole("button", { name: "Try again", exact: true })
+      .click();
+    await expect(saveLabel(page)).toHaveText("Saved", { timeout: 10000 });
+    await expect(deckName(page)).toHaveValue("Lost response rename");
+    await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(
       page.getByText(/renamed elsewhere|changed elsewhere|somewhere else/)
     ).toHaveCount(0);
@@ -1233,9 +1167,6 @@ for (const width of [1280, 375]) {
       name: "Lost response rename",
       version: 2,
     });
-    expect(
-      await page.evaluate(() => document.activeElement !== document.body)
-    ).toBe(true);
   });
   test(`shows a refused Delete as final and moves focus to Retry after an uncertain one at ${width}`, async ({
     page,
@@ -1257,11 +1188,7 @@ for (const width of [1280, 375]) {
         return remove(input, options);
       };
     });
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
-    const dialog = page.getByRole("dialog", {
-      name: "Delete Deck",
-      exact: true,
-    });
+    const dialog = await openDelete(page);
     await dialog.getByLabel("Deck name").fill("First Light");
     const submit = dialog.getByRole("button", {
       name: "Delete Deck",
@@ -1279,9 +1206,8 @@ for (const width of [1280, 375]) {
     await expect(dialog.getByLabel("Deck name")).toBeEnabled();
     await expect(dialog.getByLabel("Deck name")).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(
-      page.getByRole("heading", { name: "First Light", exact: true })
-    ).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(deckName(page)).toHaveValue("First Light");
   });
   test(`keyboard Deck creation and tab navigation at ${width}`, async ({
     page,
@@ -1350,10 +1276,13 @@ for (const width of [1280, 375]) {
     await expect(page.getByRole("alert")).toContainText(
       "Your last Deck List change may not have been saved"
     );
+    // The banner's Retry sends it again, so the save label offers no Try again of its own.
+    await expect(saveLabel(page)).toHaveText("Not saved");
+    await expect(saveLabel(page).getByRole("button")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(saveLabel(page)).toHaveText("Saved");
     await page.goto(
       `${entry}?decks=deck-stale#riftbound:section=decks&deck=deck-1`
     );
@@ -1377,7 +1306,7 @@ for (const width of [1280, 375]) {
     await page
       .getByRole("button", { name: "Add Ember Scout Standard", exact: true })
       .click();
-    await expect(page.getByRole("status")).toContainText("Saving");
+    await expect(saveLabel(page)).toHaveText("Saving…");
     await page
       .getByRole("navigation", {
         name: width === 375 ? "Mobile navigation" : "Main navigation",
@@ -1419,11 +1348,11 @@ for (const width of [1280, 375]) {
       const x = box.x + box.width / 2;
       const y = box.y + box.height / 2;
       await page.mouse.click(x, y);
-      await expect(page.getByRole("status")).toContainText("Saving");
+      await expect(saveLabel(page)).toHaveText("Saving…");
       await page.mouse.click(x, y);
       await expect(toast).toContainText("Added 1 Ember Scout.");
       await page.mouse.click(x, y);
-      await expect(page.getByRole("status")).toHaveCount(0);
+      await expect(saveLabel(page)).toHaveText("Saved");
       expect((await control.boundingBox())!.y).toBe(box.y);
     }
     if (width === 375) {

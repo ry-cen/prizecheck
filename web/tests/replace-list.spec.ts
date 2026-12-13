@@ -217,7 +217,7 @@ test.describe("on a desktop", () => {
     const held = await holdings(page, gardevoir.id);
 
     await page.goto(`${ORIGIN}/decks/${gardevoir.id}`);
-    await page.getByRole("button", { name: "Replace list…" }).click();
+    await page.getByRole("button", { name: "Import", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/decks/${gardevoir.id}/replace$`));
     await expect(
       page.getByRole("heading", {
