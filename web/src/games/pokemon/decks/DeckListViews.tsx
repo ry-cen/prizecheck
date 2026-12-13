@@ -15,6 +15,14 @@ import {
   lineStepsClass,
   type LineStepsPlace,
 } from "../../../ui/lineSteps";
+import {
+  GRIP_CLASS,
+  REORDER_KEYS,
+  lineAttributes,
+  reorderLook,
+  type LineReorder,
+  type ReorderGroup,
+} from "../../../ui/useLineReorder";
 import { useEditionPriceRow } from "../EditionPrice";
 import {
   copyLabel,
@@ -52,20 +60,44 @@ export type LineEditing = {
   onStep: (line: DeckLine, delta: bigint, control: HTMLElement) => void;
 };
 
-/** The props every copy, pile and row control gets for editing: the keys, the drag and the line's Edition id (the
- * page finds a line's controls by it to keep focus on the line after a copy leaves). */
-function editProps(line: DeckLine, editing: LineEditing | undefined) {
+/** A line's place in its group, for reordering it (#880). */
+type Place = { reorder: LineReorder; group: ReorderGroup; index: number };
+
+/** The props every copy, pile and row control gets for editing: the keys, the drags and the line's Edition id (the
+ * page finds a line's controls by it to keep focus on the line after a copy leaves). A press may become a drag onto the
+ * library or, at `place`, to another place in the line's group; Alt+↑ and Alt+↓ move the line there one place. */
+function editProps(
+  line: DeckLine,
+  editing: LineEditing | undefined,
+  place?: Place
+) {
   if (!editing) return {};
   return {
     "data-edition-id": line.line.edition_id,
-    "aria-keyshortcuts": "Delete Backspace",
+    "aria-keyshortcuts": place
+      ? `Delete Backspace ${REORDER_KEYS}`
+      : "Delete Backspace",
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (place?.reorder.keyDown(event, place.group, place.index)) return;
       if (event.key !== "Delete" && event.key !== "Backspace") return;
       event.preventDefault();
       editing.onRemove(line, event.currentTarget);
     },
-    onPointerDown: (event: PointerEvent<HTMLElement>) =>
-      editing.onDragStart(line, event),
+    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      editing.onDragStart(line, event);
+      place?.reorder.pointerDown(event, place.group, place.index, "line");
+    },
+  };
+}
+
+/** A group's lines as a reorder names them. */
+function reorderGroup(group: LineGroup): ReorderGroup {
+  return {
+    key: group.key,
+    lines: group.lines.map((line) => ({
+      id: line.line.edition_id,
+      name: line.line.name,
+    })),
   };
 }
 
@@ -78,6 +110,8 @@ type Props = {
   flagged?: ReadonlySet<string>;
   /** Editing (#177): without it the controls only open the copy sheet. */
   editing?: LineEditing;
+  /** Reordering lines within their group (#880), with editing. */
+  reorder?: LineReorder;
 };
 
 const NO_LINES: ReadonlySet<string> = new Set();
@@ -104,6 +138,8 @@ function IssueMark() {
  *
  * Every row, tile and pile opens the copy sheet. With `editing` (#177), Delete or Backspace on one takes a copy of its
  * line off the Deck List, dragging one onto the library does too, and hovering or focusing it shows its −1 and +1.
+ * With `reorder` (#880), dragging one within its group (a row by its grip too, with a finger) or Alt+↑ and Alt+↓ on it
+ * moves its line there.
  */
 export function DeckListBody({
   view,
@@ -111,12 +147,19 @@ export function DeckListBody({
   onOpen,
   flagged = NO_LINES,
   editing,
+  reorder,
 }: Props) {
   // Heading ids come from useId and the group's position: a group key holds a card name (spaces, apostrophes),
   // which is no valid id. The key stays React's key only.
   const base = useId();
   // One description every flagged control points at, so their accessible names stay as they are.
   const issueId = `${base}-issue`;
+  // Each line's place in its group, for reordering it; none without editing.
+  const named = groups.map(reorderGroup);
+  const placeOf = (index: number, at: number): Place | undefined =>
+    reorder && editing
+      ? { reorder, group: named[index], index: at }
+      : undefined;
   if (!groups.length)
     return (
       <p className="m-0 py-6 text-body text-text-muted">
@@ -163,13 +206,17 @@ export function DeckListBody({
             </span>
           </h3>
           {view === "rows" ? (
-            <ul className="@container/deck-rows m-0 list-none p-0">
-              {group.lines.map((line) => (
+            <ul
+              data-reorder-list={group.key}
+              className="@container/deck-rows m-0 list-none p-0"
+            >
+              {group.lines.map((line, at) => (
                 <Row
                   key={line.line.edition_id}
                   line={line}
                   onOpen={onOpen}
                   editing={editing}
+                  place={placeOf(index, at)}
                   issueId={
                     flagged.has(line.line.edition_id) ? issueId : undefined
                   }
@@ -177,17 +224,23 @@ export function DeckListBody({
               ))}
             </ul>
           ) : (
-            <ul className="m-0 flex list-none flex-wrap items-start gap-x-4 gap-y-3 p-0">
-              {group.lines.map((line) => {
+            <ul
+              data-reorder-list={group.key}
+              className="m-0 flex list-none flex-wrap items-start gap-x-4 gap-y-3 p-0"
+            >
+              {group.lines.map((line, at) => {
                 const issue = flagged.has(line.line.edition_id)
                   ? issueId
                   : undefined;
+                const place = placeOf(index, at);
                 return (
                   <li
                     key={line.line.edition_id}
+                    {...(place &&
+                      lineAttributes(place.group, line.line.edition_id, "x"))}
                     className={`group/line relative flex flex-wrap gap-1 rounded-card border${
                       issue ? " border-danger-border" : " border-transparent"
-                    }`}
+                    }${place ? reorderLook(place.reorder.drag, line.line.edition_id, "x") : ""}`}
                   >
                     {issue && <IssueMark />}
                     {view === "spread" && line.copies ? (
@@ -195,6 +248,7 @@ export function DeckListBody({
                         line={line}
                         issue={issue}
                         editing={editing}
+                        place={place}
                         onOpen={onOpen}
                       />
                     ) : (
@@ -203,6 +257,7 @@ export function DeckListBody({
                         onOpen={onOpen}
                         issueId={issue}
                         editing={editing}
+                        place={place}
                       />
                     )}
                     {editing && (
@@ -220,6 +275,7 @@ export function DeckListBody({
           )}
         </section>
       ))}
+      {reorder?.announcer}
     </div>
   );
 }
@@ -229,11 +285,13 @@ function SpreadCopies({
   line,
   issue,
   editing,
+  place,
   onOpen,
 }: {
   line: DeckLine;
   issue?: string;
   editing?: LineEditing;
+  place?: Place;
   onOpen: OpenSheet;
 }) {
   const copies = line.copies ?? [];
@@ -241,10 +299,10 @@ function SpreadCopies({
   const current = copies.some((copy) => copy.ordinal === active)
     ? active
     : copies[0]?.ordinal;
-  const edit = editProps(line, editing);
+  const edit = editProps(line, editing, place);
   const shortcuts =
     [
-      editing ? "Delete Backspace" : "",
+      edit["aria-keyshortcuts"] ?? "",
       copies.length > 1
         ? "ArrowLeft ArrowRight ArrowUp ArrowDown Home End"
         : "",
@@ -271,6 +329,7 @@ function SpreadCopies({
       onFocus={() => setActive(copy.ordinal)}
       aria-keyshortcuts={shortcuts}
       onKeyDown={(event) => {
+        if (place?.reorder.keyDown(event, place.group, place.index)) return;
         let target: number;
         switch (event.key) {
           case "ArrowRight":
@@ -347,11 +406,13 @@ function Pile({
   onOpen,
   issueId,
   editing,
+  place,
 }: {
   line: DeckLine;
   onOpen: OpenSheet;
   issueId?: string;
   editing?: LineEditing;
+  place?: Place;
 }) {
   const label = lineLabel(line);
   // Lent copies (#253) are owned, out of the Deck: drawn as owned elsewhere, never as not owned.
@@ -367,7 +428,7 @@ function Pile({
       aria-label={label}
       aria-describedby={issueId}
       title={label}
-      {...editProps(line, editing)}
+      {...editProps(line, editing, place)}
       onClick={(event) => onOpen(line, null, event.currentTarget)}
       className="m-0 box-border flex w-24 cursor-pointer flex-col gap-1 rounded-card border-0 bg-transparent p-0 text-left font-sans text-text phone:w-20"
     >
@@ -407,34 +468,49 @@ const MARKER_LIMIT = 12;
 /**
  * One Rows row (#878): a small card image, the quantity, the Edition (with any Loan notes), one mark per copy and the
  * line's price, all one button that opens the copy sheet; the line's −1 and +1 come after it. The row's first column
- * is its leading edge, left empty for the drag grip that reorders lines (#880). On a phone the marks go under the
- * Edition.
+ * is its leading edge, which holds the grip that reorders lines (#880). On a phone the marks go under the Edition.
  */
 function Row({
   line,
   onOpen,
   issueId,
   editing,
+  place,
 }: {
   line: DeckLine;
   onOpen: OpenSheet;
   issueId?: string;
   editing?: LineEditing;
+  place?: Place;
 }) {
   const priceId = useId();
   const label = lineLabel(line);
+  const id = line.line.edition_id;
   return (
     <li
-      className={`group/line grid grid-cols-[0.875rem_minmax(0,1fr)_auto] items-center border border-t-0 border-border bg-surface first:rounded-t-panel first:border-t last:rounded-b-panel hover:bg-surface-raised${
+      {...(place && lineAttributes(place.group, id, "y"))}
+      className={`group/line relative grid grid-cols-[0.875rem_minmax(0,1fr)_auto] items-center border border-t-0 border-border bg-surface first:rounded-t-panel first:border-t last:rounded-b-panel hover:bg-surface-raised${
         issueId ? " outline -outline-offset-1 outline-danger-border" : ""
-      }`}
+      }${place ? reorderLook(place.reorder.drag, id, "y") : ""}`}
     >
+      {place && (
+        <span
+          aria-hidden="true"
+          title="Drag to move. Or press Alt+↑ or Alt+↓ on the row."
+          className={GRIP_CLASS}
+          onPointerDown={(event) =>
+            place.reorder.pointerDown(event, place.group, place.index, "grip")
+          }
+        >
+          ⋮⋮
+        </span>
+      )}
       <button
         type="button"
         aria-label={label}
         title={label}
         aria-describedby={issueId ? `${priceId} ${issueId}` : priceId}
-        {...editProps(line, editing)}
+        {...editProps(line, editing, place)}
         onClick={(event) => onOpen(line, null, event.currentTarget)}
         className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto_3.5rem] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text rows-narrow:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]"
       >

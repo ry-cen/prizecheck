@@ -1306,6 +1306,9 @@ describe("Deck List order (#880)", () => {
     const third = initial.lines[2].edition;
     edits.move(third.id, "before", "1");
     expect(edits.busy).toBe(true);
+    // Shown in its new place at once, before the answer.
+    expect(order({ lines: edits.lines })).toEqual(["3", "1", "2"]);
+    expect(order(edits.detail)).toEqual(["1", "2", "3"]);
     await idle(edits);
     expect(change.mock.calls[0][0]).toEqual({
       deckId: "deck-1",
@@ -1315,6 +1318,8 @@ describe("Deck List order (#880)", () => {
     });
     expect(order(edits.detail)).toEqual(["3", "1", "2"]);
     expect(edits.feedback?.message).toBe(`Moved ${third.name}.`);
+    // The Deck List said the move as it was made, so the toast doesn't say it again.
+    expect(edits.feedback?.quiet).toBe(true);
     edits.undo();
     await idle(edits);
     expect(change.mock.calls[1][0]).toMatchObject({

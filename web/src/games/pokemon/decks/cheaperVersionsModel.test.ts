@@ -81,11 +81,28 @@ describe("switchChanges", () => {
         { edition_id: "R", quantity: "2" },
         { edition_id: "N", quantity: "2" },
       ],
+      // N, new to the list, goes just after R, which keeps 2 copies (#880).
+      moves: [{ edition_id: "N", side: "after", anchor_edition_id: "R" }],
       inverse: [
         { edition_id: "R", quantity: "4" },
         { edition_id: "N", quantity: "0" },
       ],
+      inverseMoves: [],
     });
+  });
+
+  it("keeps a switched line's place, and its Undo puts the line back in the cheaper version's place", () => {
+    // Every copy switches: N takes R's place, and Undo puts R back where N is.
+    const batch = switchChanges([line("R", "N", "4", "9.5")]);
+    expect(batch.moves).toEqual([
+      { edition_id: "N", side: "after", anchor_edition_id: "R" },
+    ]);
+    expect(batch.inverseMoves).toEqual([
+      { edition_id: "R", side: "after", anchor_edition_id: "N" },
+    ]);
+    // A cheaper version already listed keeps its own place, and so does the line on Undo.
+    const listed = switchChanges([line("R", "N", "4", "9.5", ["4", "1"])]);
+    expect([listed.moves, listed.inverseMoves]).toEqual([[], []]);
   });
 
   it("adds to a line that already names the cheaper version, once for every switch into it", () => {

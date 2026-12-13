@@ -51,6 +51,7 @@ vi.mock("./useDeckListEdits", () => ({
       busyNow: () => state.busy,
       quantityOf: () => 0n,
       uncertainOf: () => 0n,
+      pendingMoves: [],
     };
   },
 }));

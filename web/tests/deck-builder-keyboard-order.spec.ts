@@ -1,10 +1,11 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { signInAsOwner } from "./support/sign-in";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 
 import { listCards } from "./support/deck-list";
+import { expectTouchTarget } from "./support/touch-target";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
 
@@ -421,5 +422,387 @@ test.describe("phone", () => {
     }
     await page.keyboard.press("Escape");
     await order(page, "Charmander");
+  });
+});
+
+// #880 part 2: reordering lines by hand within their card-type group, by drag (a row by its grip, or any row, card or
+// pile) and by Alt+↑ and Alt+↓, with the Undo toast; a swap keeps the line's place.
+
+/** The Deck List's lines as source ids, in their stored order. */
+async function stored(built: Built): Promise<string[]> {
+  const rows = await query<{ source_id: string }>(
+    `SELECT p.source_id FROM deck_list_line l JOIN catalog_edition e ON e.id=l.edition_id
+     JOIN catalog_printing p ON p.id=e.printing_id WHERE l.deck_id=$1 ORDER BY l.position`,
+    [built.deckId]
+  );
+  return rows.map((row) => row.source_id);
+}
+
+/** A card-type group of the Deck List, by its heading ("Pokémon, 6 cards"). */
+const group = (page: Page, title: string) =>
+  deckList(page).getByRole("region", { name: new RegExp(`^${title}, `) });
+
+/** A group's lines as they read, each by its first control's name up to the first colon or comma after the Edition:
+ * "Charmander, Alpha Set · 4 · Normal". */
+async function shown(page: Page, title: string): Promise<string[]> {
+  return group(page, title)
+    .locator("li")
+    .evaluateAll((items) =>
+      items.map((item) =>
+        (item.querySelector("button")?.getAttribute("aria-label") ?? "")
+          .split(/[:,]/)
+          .slice(0, 2)
+          .join(",")
+      )
+    );
+}
+
+const ALPHA = "Charmander, Alpha Set · 4 · Normal";
+const GAMMA = "Charmander, Gamma Set · 9 · Normal";
+const PIKACHU = "Pikachu, Alpha Set · 25 · Normal";
+
+/** The line element (`li`) a control is in. */
+const lineOf = (control: Locator) =>
+  control.locator("xpath=ancestor::li[@data-reorder-line][1]");
+
+/** The drop bar a line draws: which edge of the line it is on, or null when it draws none. */
+async function bar(line: Locator): Promise<string | null> {
+  return line.evaluate((element) => {
+    const style = getComputedStyle(element, "::before");
+    if (
+      style.content === "none" ||
+      style.backgroundColor === "rgba(0, 0, 0, 0)"
+    )
+      return null;
+    // The bar sits just outside the edge it is drawn on, so that edge's offset is the negative one.
+    return (
+      (["top", "bottom", "left", "right"] as const).find(
+        (edge) => parseFloat(style[edge]) < 0
+      ) ?? null
+    );
+  });
+}
+
+/** Presses `from` with the mouse, moves past the drag threshold to the `edge` quarter of `to`, checks the bar `to` draws
+ * there, and lets go. */
+async function dragTo(
+  page: Page,
+  from: Locator,
+  to: Locator,
+  edge: "top" | "bottom" | "left" | "right",
+  expected: string | null = edge
+) {
+  for (const each of [from, to])
+    await each.evaluate((element) =>
+      element.scrollIntoView({ block: "center" })
+    );
+  const start = (await from.boundingBox())!;
+  const end = (await to.boundingBox())!;
+  const x =
+    end.x + end.width * (edge === "left" ? 0.2 : edge === "right" ? 0.8 : 0.5);
+  const y =
+    end.y +
+    end.height * (edge === "top" ? 0.25 : edge === "bottom" ? 0.75 : 0.5);
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    start.x + start.width / 2 + 8,
+    start.y + start.height / 2 + 8,
+    { steps: 2 }
+  );
+  await page.mouse.move(x, y, { steps: 8 });
+  await expect.poll(() => bar(lineOf(to))).toBe(expected);
+  await page.mouse.up();
+}
+
+/** Counts the batch Deck List commands the page sends. */
+function changesSent(page: Page) {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith("/deck-list/changes")
+    )
+      sent.push(request.postData() ?? "");
+  });
+  return sent;
+}
+
+async function openReorder(page: Page, layout = "rows") {
+  promoteCatalog();
+  await signIn(page);
+  const built = await buildDeck(page, {
+    "edit-1": 3,
+    "edit-3": 2,
+    "edit-2": 1,
+    "edit-4": 1,
+    "edit-5": 1,
+  });
+  await page.goto(`${ORIGIN}/decks/${built.deckId}?layout=${layout}`);
+  const tab = page.getByRole("tab", { name: /^Deck / });
+  if (await tab.isVisible()) await tab.click();
+  await expect
+    .poll(() => shown(page, "Pokémon"))
+    .toEqual([ALPHA, PIKACHU, GAMMA]);
+  return built;
+}
+
+const notifications = (page: Page) =>
+  page.getByRole("region", { name: "Notifications" });
+const saveLabel = (page: Page) => page.locator("[data-save-status]");
+
+test.describe("reorder on a desktop", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("Rows: dragging a row or its grip moves its line within its group, shows where it lands, survives a reload, and Undo puts it back", async ({
+    page,
+  }) => {
+    const built = await openReorder(page);
+    const sent = changesSent(page);
+    const row = (name: string) =>
+      group(page, "Pokémon").getByRole("button", {
+        name: new RegExp(`^${name}`),
+      });
+
+    // Gamma's row, dropped on Alpha's top half, goes before it.
+    await dragTo(page, row(GAMMA), row(ALPHA), "top");
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([GAMMA, ALPHA, PIKACHU]);
+    await expect(notifications(page)).toContainText("Moved Charmander.");
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await expect
+      .poll(() => stored(built))
+      .toEqual(["edit-2", "edit-1", "edit-3", "edit-4", "edit-5"]);
+    expect(JSON.parse(sent[0])).toMatchObject({
+      changes: [],
+      moves: [{ side: "before", anchor_edition_id: built.editions["edit-1"] }],
+    });
+    // The click that ends a drag opens no copy sheet.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Undo puts it back.
+    await notifications(page)
+      .getByRole("button", { name: "Undo", exact: true })
+      .click();
+    await expect(notifications(page)).toContainText(
+      "Undone: Moved Charmander."
+    );
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([ALPHA, PIKACHU, GAMMA]);
+    await expect
+      .poll(() => stored(built))
+      .toEqual(["edit-1", "edit-3", "edit-2", "edit-4", "edit-5"]);
+
+    // By the grip, shown on hover: Alpha below Pikachu's bottom half.
+    await row(ALPHA).hover();
+    const grip = lineOf(row(ALPHA)).locator('[aria-hidden="true"]', {
+      hasText: "⋮⋮",
+    });
+    await expect(grip).toHaveCSS("opacity", "1");
+    await dragTo(page, grip, row(PIKACHU), "bottom");
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([PIKACHU, ALPHA, GAMMA]);
+    await expect
+      .poll(() => stored(built))
+      .toEqual(["edit-3", "edit-1", "edit-2", "edit-4", "edit-5"]);
+
+    // A drop beside itself, or on another group, moves nothing and draws no bar.
+    const before = sent.length;
+    await dragTo(page, row(ALPHA), row(GAMMA), "top", null);
+    await dragTo(
+      page,
+      group(page, "Items").getByRole("button", { name: /^Ultra Ball/ }),
+      row(PIKACHU),
+      "top",
+      null
+    );
+    await expect(saveLabel(page)).toHaveText("Saved");
+    expect(sent.length).toBe(before);
+
+    await page.reload();
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([PIKACHU, ALPHA, GAMMA]);
+  });
+
+  test("Spread and Piles: dragging any copy or the pile moves its line", async ({
+    page,
+  }) => {
+    const built = await openReorder(page, "spread");
+    // Pikachu's second copy, dropped on the left of Alpha's first copy, puts Pikachu first.
+    const pikachu = group(page, "Pokémon").getByRole("button", {
+      name: new RegExp(`^${PIKACHU}, copy 2 of 2`),
+    });
+    const alpha = group(page, "Pokémon").getByRole("button", {
+      name: new RegExp(`^${ALPHA}, copy 1 of 3`),
+    });
+    await dragTo(page, pikachu, alpha, "left");
+    await expect
+      .poll(() => stored(built))
+      .toEqual(["edit-3", "edit-1", "edit-2", "edit-4", "edit-5"]);
+    await expect(notifications(page)).toContainText("Moved Pikachu.");
+
+    await page.getByRole("radio", { name: "Piles", exact: true }).click();
+    const pile = (name: string) =>
+      group(page, "Pokémon").getByRole("button", {
+        name: new RegExp(`^${name}`),
+      });
+    await dragTo(page, pile(PIKACHU), pile(GAMMA), "right");
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([ALPHA, GAMMA, PIKACHU]);
+    await expect
+      .poll(() => stored(built))
+      .toEqual(["edit-1", "edit-2", "edit-3", "edit-4", "edit-5"]);
+  });
+
+  test("Alt+↑ and Alt+↓ move the focused line one place, keep focus on it and say where it went", async ({
+    page,
+  }) => {
+    const built = await openReorder(page);
+    const said = deckList(page)
+      .getByRole("status")
+      .filter({ hasText: /Moved|already/ });
+    const pikachu = group(page, "Pokémon").getByRole("button", {
+      name: new RegExp(`^${PIKACHU}`),
+    });
+    await expect(pikachu).toHaveAttribute(
+      "aria-keyshortcuts",
+      /Alt\+ArrowUp Alt\+ArrowDown/
+    );
+    await pikachu.focus();
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect(said).toHaveText(/^Moved Pikachu before Charmander\.\s?$/);
+    await expect(pikachu).toBeFocused();
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([PIKACHU, ALPHA, GAMMA]);
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect(said).toHaveText(/^Pikachu is already first\.\s?$/);
+    // Twice down, fast: both moves count, in order.
+    await page.keyboard.press("Alt+ArrowDown");
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect(said).toHaveText(/^Moved Pikachu after Charmander\.\s?$/);
+    await expect(pikachu).toBeFocused();
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([ALPHA, GAMMA, PIKACHU]);
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await expect
+      .poll(() => stored(built))
+      .toEqual(["edit-1", "edit-2", "edit-3", "edit-4", "edit-5"]);
+    // A line moves only within its group: the Supporter is alone in its group.
+    const research = group(page, "Supporters").getByRole("button", {
+      name: /^Professor's Research/,
+    });
+    await research.focus();
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect(said).toHaveText(
+      /^Professor's Research is already first\.\s?$/
+    );
+    await page.reload();
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([ALPHA, GAMMA, PIKACHU]);
+  });
+
+  test("a swap from the copy sheet keeps the line's place", async ({
+    page,
+  }) => {
+    promoteCatalog();
+    await signIn(page);
+    const built = await buildDeck(page, { "edit-1": 1, "edit-3": 1 });
+    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    await expect.poll(() => shown(page, "Pokémon")).toEqual([ALPHA, PIKACHU]);
+    await group(page, "Pokémon")
+      .getByRole("button", { name: new RegExp(`^${ALPHA}`) })
+      .click();
+    const sheet = page.getByRole("dialog", { name: "Charmander" });
+    await sheet
+      .getByRole("region", { name: "Swap this copy for" })
+      .getByRole("button", {
+        name: "Charmander, Gamma Set · 9 · Normal, Not owned",
+        exact: true,
+      })
+      .click();
+    await expect(sheet).toBeHidden();
+    // Gamma takes Alpha's place instead of going to the end.
+    await expect.poll(() => stored(built)).toEqual(["edit-2", "edit-3"]);
+    await expect.poll(() => shown(page, "Pokémon")).toEqual([GAMMA, PIKACHU]);
+    await notifications(page)
+      .getByRole("button", { name: "Undo", exact: true })
+      .click();
+    await expect(notifications(page)).toContainText(
+      "Undone: Swapped a copy of Charmander"
+    );
+    await expect.poll(() => stored(built)).toEqual(["edit-1", "edit-3"]);
+  });
+});
+
+test.describe("reorder on a phone", () => {
+  test.use({
+    viewport: { width: 375, height: 812 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test("a finger drags a row by its grip, and a finger on the row itself scrolls instead", async ({
+    page,
+  }) => {
+    const built = await openReorder(page);
+    const sent = changesSent(page);
+    const row = (name: string) =>
+      group(page, "Pokémon").getByRole("button", {
+        name: new RegExp(`^${name}`),
+      });
+    const grip = lineOf(row(GAMMA)).locator('[aria-hidden="true"]', {
+      hasText: "⋮⋮",
+    });
+    // Always shown without hover, at touch size.
+    await expect(grip).toHaveCSS("opacity", "1");
+    await expectTouchTarget(grip);
+    await row(ALPHA).evaluate((element) =>
+      element.scrollIntoView({ block: "center" })
+    );
+    const cdp = await page.context().newCDPSession(page);
+    const touch = async (from: Locator, to: Locator, ratio: number) => {
+      const start = (await from.boundingBox())!;
+      const end = (await to.boundingBox())!;
+      const x0 = start.x + start.width / 2;
+      const y0 = start.y + start.height / 2;
+      const y1 = end.y + end.height * ratio;
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: x0, y: y0 }],
+      });
+      for (let step = 1; step <= 10; step++)
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x: x0, y: y0 + ((y1 - y0) * step) / 10 }],
+        });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    };
+    await touch(grip, row(ALPHA), 0.25);
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([GAMMA, ALPHA, PIKACHU]);
+    await expect
+      .poll(() => stored(built))
+      .toEqual(["edit-2", "edit-1", "edit-3", "edit-4", "edit-5"]);
+    await expect(notifications(page)).toContainText("Moved Charmander.");
+    const moves = sent.length;
+    // The row itself: the finger pans the page, nothing moves.
+    await touch(row(PIKACHU), row(GAMMA), 0.25);
+    await expect(saveLabel(page)).toHaveText("Saved");
+    expect(sent.length).toBe(moves);
+    await expect
+      .poll(() => shown(page, "Pokémon"))
+      .toEqual([GAMMA, ALPHA, PIKACHU]);
   });
 });

@@ -35,6 +35,7 @@ import { useToast, type ToastInput } from "../../ui/Toast";
 import { ROOT } from "../../ui/CopyTile";
 import { type CatalogReader, type CatalogSet, emptyQuery } from "./catalog";
 import { Art, DeckListBody } from "./DeckListViews";
+import { useLineReorder } from "../../ui/useLineReorder";
 import type { DeckLayout } from "./navigation";
 import type { CollectionReader } from "./collection";
 import {
@@ -600,6 +601,10 @@ function Editor({
       ?.sources.map((source) => source.path)
       .join(", ") ?? "";
   const focusUndo = useDeckListToast(edits);
+  // Reordering a line by hand (#880), saved with the next batch, with the Undo toast.
+  const reorder = useLineReorder((line, move) =>
+    edits.move(line.id, move.side, move.anchor)
+  );
   // A step that takes its line off the list moves focus to the toast's Undo, which brings it back.
   const stepped = useFocusWhenPressedLeaves(() => {
     if (!focusUndo()) heading.current?.focus();
@@ -931,7 +936,8 @@ function Editor({
           ) : (
             <DeckListBody
               view={layout}
-              lines={detail.lines}
+              lines={edits.lines}
+              reorder={reorder}
               quantity={(editionId) => edits.quantity(editionId)}
               onOpen={(l, control) => {
                 opener.current = control;
@@ -943,6 +949,7 @@ function Editor({
               }}
             />
           )}
+          {reorder.announcer}
         </section>
       )}
       {line && (
@@ -1175,8 +1182,10 @@ function useDeckListToast(edits: DeckEdits) {
       const input: ToastInput = {
         message: feedback.message,
         // An open copy sheet says it beside its −1/+1, and the toast host is inert behind the modal: the toast stays up
-        // without announcing.
-        announce: !document.querySelector("dialog[open] [data-edit-feedback]"),
+        // without announcing. So does a reorder, which the Deck List said as it was made.
+        announce:
+          !feedback.quiet &&
+          !document.querySelector("dialog[open] [data-edit-feedback]"),
         sticky: feedback.sticky,
         action: feedback.undo
           ? { label: "Undo", keepOpen: true, onAction: () => edits.undo() }

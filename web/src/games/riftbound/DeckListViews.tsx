@@ -1,4 +1,4 @@
-import { useId, type KeyboardEvent } from "react";
+import { useId, type KeyboardEvent, type PointerEvent } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Icon } from "../../ui/Icon";
 import { ART, CopyMarkers, ROOT, type CopyState } from "../../ui/CopyTile";
@@ -7,6 +7,14 @@ import {
   lineStepsClass,
   type LineStepsPlace,
 } from "../../ui/lineSteps";
+import {
+  GRIP_CLASS,
+  REORDER_KEYS,
+  lineAttributes,
+  reorderLook,
+  type LineReorder,
+  type ReorderGroup,
+} from "../../ui/useLineReorder";
 import { place, type Edition } from "./catalog";
 import type { DeckLine } from "./decks";
 import type { DeckLayout } from "./navigation";
@@ -68,7 +76,9 @@ const MARKER_LIMIT = 12;
  * - Piles: one pile per line with a summary such as "×4 1↻ 1○".
  *
  * Every row, tile and pile opens the line's copy sheet, and Delete or Backspace on it takes one copy off; hovering or
- * focusing it shows the line's −1 and +1, which a row also shows on a phone or touch screen.
+ * focusing it shows the line's −1 and +1, which a row also shows on a phone or touch screen. With `reorder` (#880),
+ * dragging one (a row by its grip too, with a finger) or Alt+↑ and Alt+↓ on it moves its line; the Deck List is one
+ * group.
  */
 export function DeckListBody({
   view,
@@ -76,6 +86,7 @@ export function DeckListBody({
   quantity,
   onOpen,
   onStep,
+  reorder,
 }: {
   view: DeckLayout;
   lines: readonly DeckLine[];
@@ -84,25 +95,55 @@ export function DeckListBody({
   /** Opens the copy sheet; `opener` is the control pressed, for focus return. */
   onOpen: (line: DeckLine, opener: HTMLElement) => void;
   onStep: Step;
+  reorder?: LineReorder;
 }) {
   const idBase = useId();
+  const group: ReorderGroup = {
+    key: "deck",
+    // With the finish, as every line's controls are named: two finishes of one card are two lines.
+    lines: lines.map((l) => ({
+      id: l.edition.id,
+      name: `${l.edition.name} ${l.edition.finish}`,
+    })),
+  };
+  const placeOf = (index: number): Place | undefined =>
+    reorder && { reorder, group, index };
   if (view === "rows")
     return (
-      <ul className="@container/deck-rows m-0 list-none p-0">
-        {lines.map((l) => {
+      <ul
+        data-reorder-list={group.key}
+        className="@container/deck-rows m-0 list-none p-0"
+      >
+        {lines.map((l, index) => {
           const q = quantity(l.edition.id);
           const tallyId = `${idBase}-${l.edition.id}`;
+          const at = placeOf(index);
           return (
             <li
               key={l.edition.id}
-              className="group/line grid grid-cols-[0.875rem_minmax(0,1fr)_auto] items-center border border-t-0 border-border bg-surface first:rounded-t-panel first:border-t last:rounded-b-panel hover:bg-surface-raised"
+              {...(at && lineAttributes(group, l.edition.id, "y"))}
+              className={`group/line relative grid grid-cols-[0.875rem_minmax(0,1fr)_auto] items-center border border-t-0 border-border bg-surface first:rounded-t-panel first:border-t last:rounded-b-panel hover:bg-surface-raised${
+                at ? reorderLook(at.reorder.drag, l.edition.id, "y") : ""
+              }`}
             >
-              {/* The first column is the row's leading edge, left empty for the drag grip that reorders lines (#880). */}
+              {/* The first column is the row's leading edge, which holds the grip that reorders lines (#880). */}
+              {at && (
+                <span
+                  aria-hidden="true"
+                  title="Drag to move. Or press Alt+↑ or Alt+↓ on the row."
+                  className={GRIP_CLASS}
+                  onPointerDown={(event) =>
+                    at.reorder.pointerDown(event, group, index, "grip")
+                  }
+                >
+                  ⋮⋮
+                </span>
+              )}
               <button
                 type="button"
                 aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
                 aria-describedby={tallyId}
-                {...removeOne(l, onStep)}
+                {...lineProps(l, onStep, at)}
                 onClick={(e) => onOpen(l, e.currentTarget)}
                 className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text rows-narrow:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]"
               >
@@ -146,20 +187,27 @@ export function DeckListBody({
     );
   return (
     <ul
+      data-reorder-list={group.key}
       className={`m-0 grid list-none gap-3 p-0 ${
         view === "spread"
           ? "grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))]"
           : "grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] phone:grid-cols-[repeat(auto-fill,minmax(5rem,1fr))]"
       }`}
     >
-      {lines.map((l) => (
-        <li key={l.edition.id} className="group/line relative">
+      {lines.map((l, index) => (
+        <li
+          key={l.edition.id}
+          {...(reorder && lineAttributes(group, l.edition.id, "x"))}
+          className={`group/line relative${
+            reorder ? reorderLook(reorder.drag, l.edition.id, "x") : ""
+          }`}
+        >
           {view === "spread" ? (
             <button
               type="button"
               aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
               aria-describedby={`${idBase}-${l.edition.id}`}
-              {...removeOne(l, onStep)}
+              {...lineProps(l, onStep, placeOf(index))}
               className={`${ROOT} w-full cursor-pointer text-left text-text`}
               onClick={(e) => onOpen(l, e.currentTarget)}
             >
@@ -187,6 +235,7 @@ export function DeckListBody({
               tallyId={`${idBase}-${l.edition.id}`}
               onOpen={(opener) => onOpen(l, opener)}
               onStep={onStep}
+              place={placeOf(index)}
             />
           )}
           <LineSteps
@@ -230,15 +279,24 @@ export function tallyText(line: DeckLine, quantity: number): string {
   ].join(", ");
 }
 
-/** Delete or Backspace on a line's row, tile or pile takes one copy off, as its −1 does. */
-function removeOne(line: DeckLine, onStep: Step) {
+/** A line's place in the Deck List, for reordering it (#880). */
+type Place = { reorder: LineReorder; group: ReorderGroup; index: number };
+
+/** Delete or Backspace on a line's row, tile or pile takes one copy off, as its −1 does. At `place`, a press on it may
+ * become a drag to another place, and Alt+↑ and Alt+↓ move its line one place. */
+function lineProps(line: DeckLine, onStep: Step, place?: Place) {
   return {
-    "aria-keyshortcuts": "Delete Backspace",
+    "aria-keyshortcuts": place
+      ? `Delete Backspace ${REORDER_KEYS}`
+      : "Delete Backspace",
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (place?.reorder.keyDown(event, place.group, place.index)) return;
       if (event.key !== "Delete" && event.key !== "Backspace") return;
       event.preventDefault();
       onStep(line, -1, event.currentTarget);
     },
+    onPointerDown: (event: PointerEvent<HTMLElement>) =>
+      place?.reorder.pointerDown(event, place.group, place.index, "line"),
   };
 }
 
@@ -260,19 +318,21 @@ function Pile({
   tallyId,
   onOpen,
   onStep,
+  place,
 }: {
   line: DeckLine;
   quantity: number;
   tallyId: string;
   onOpen: (opener: HTMLElement) => void;
   onStep: Step;
+  place?: Place;
 }) {
   return (
     <button
       type="button"
       aria-label={`Edit ${line.edition.name} ${line.edition.finish}`}
       aria-describedby={tallyId}
-      {...removeOne(line, onStep)}
+      {...lineProps(line, onStep, place)}
       onClick={(e) => onOpen(e.currentTarget)}
       className="m-0 box-border flex w-full cursor-pointer flex-col gap-1 rounded-card border-0 bg-transparent p-0 text-left font-sans text-text"
     >

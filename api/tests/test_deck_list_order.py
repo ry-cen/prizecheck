@@ -168,6 +168,26 @@ def test_a_bad_move_rejects_the_whole_batch():
     assert detail(owner, deck)['deck_list'] == before
 
 
+def test_a_move_anchored_on_a_line_the_batch_removes_takes_its_place():
+    owner, _, (a, b, c, d, e) = editions(5)
+    deck = create(owner).json()['location']['id']
+    assert change(owner, deck, [(a, '1'), (b, '2'), (c, '1')], 1).status_code == 200
+    # A swap of every copy: b leaves, d is added, and d takes b's place instead of going to the end.
+    swap = moved(owner, deck, [(d, 'after', b)], 2, changes=[(b, '0'), (d, '2')])
+    assert swap.status_code == 200, swap.text
+    assert order(swap.json()['deck_list']) == listed(owner, deck) == [a, d, c]
+    # Its Undo is the same the other way round: b comes back in d's place, which was b's.
+    undo = moved(owner, deck, [(b, 'before', d)], 3, changes=[(b, '2'), (d, '0')])
+    assert undo.status_code == 200, undo.text
+    assert listed(owner, deck) == [a, b, c]
+    # A swap of one copy keeps the line, and the new line goes just after it.
+    assert moved(owner, deck, [(e, 'after', b)], 4, changes=[(b, '1'), (e, '1')]).status_code == 200
+    assert listed(owner, deck) == [a, b, e, c]
+    # The first line's place, by an anchor on either side.
+    assert moved(owner, deck, [(d, 'before', a)], 5, changes=[(a, '0'), (d, '1')]).status_code == 200
+    assert listed(owner, deck) == [d, b, e, c]
+
+
 def test_import_keeps_the_order_of_its_lines():
     owner, _, (a, b, c) = editions(3)
     response = call('POST', '/api/decks/import', owner, {
