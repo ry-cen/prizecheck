@@ -40,21 +40,22 @@ export const REORDER_KEYS = "Alt+ArrowUp Alt+ArrowDown";
 const EDGE = 48;
 
 /** The window's part the shell's bars leave visible, around `list`: below the sticky desktop header
- * (`--layout-sticky-top`, which a page may set for its own part) and above the phone tab bar (the root's
- * `scroll-padding-bottom`, the tab bar's height and a gap, set only while the tab bar shows). */
+ * (`--layout-sticky-top`, which a page may set for its own part) and above the phone tab bar, a fixed `nav` along the
+ * window's bottom edge, while it shows. */
 function visibleArea(list: Element | null) {
   const top = parseFloat(
     getComputedStyle(list ?? document.documentElement).getPropertyValue(
       "--layout-sticky-top"
     )
   );
-  const below = parseFloat(
-    getComputedStyle(document.documentElement).scrollPaddingBottom
-  );
-  return {
-    top: Number.isFinite(top) ? top : 0,
-    bottom: window.innerHeight - (Number.isFinite(below) ? below : 0),
-  };
+  let bottom = window.innerHeight;
+  for (const bar of document.querySelectorAll("nav")) {
+    if (getComputedStyle(bar).position !== "fixed") continue;
+    const box = bar.getBoundingClientRect();
+    if (box.height > 0 && box.bottom >= window.innerHeight - 1)
+      bottom = Math.min(bottom, box.top);
+  }
+  return { top: Number.isFinite(top) ? top : 0, bottom };
 }
 
 /**
@@ -288,8 +289,9 @@ function reorderStep(event: KeyboardEvent<HTMLElement>): -1 | 0 | 1 {
 /**
  * Move earlier and Move later for the line `id` in its group, in the copy sheet: the drag's one-tap equivalent (#880),
  * each showing its key. Each moves the line one place as Alt+↑ and Alt+↓ do, said in the sheet's own live region (the
- * page behind it is inert). A button is off at its edge of the group, and focus then goes to the other one. Nothing
- * shows for a line alone in its group.
+ * page behind it is inert). A button is off at its edge of the group, and focus then goes to the other one; both are
+ * off while `disabled` (a line on its way off the Deck List, whose move the save would drop). The key shows only where
+ * there is a keyboard to press it on, not on a phone or touch screen. Nothing shows for a line alone in its group.
  */
 export function MoveButtons({
   reorder,
@@ -342,7 +344,7 @@ export function MoveButtons({
             {label}
             <kbd
               aria-hidden="true"
-              className="font-sans text-meta text-text-muted"
+              className="font-sans text-meta text-text-muted phone:hidden [@media(hover:none)]:hidden"
             >
               Alt {arrow}
             </kbd>

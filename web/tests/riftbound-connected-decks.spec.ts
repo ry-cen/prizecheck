@@ -601,7 +601,10 @@ for (const width of [1280, 390]) {
         exact: true,
       });
       await expect(earlier).toBeDisabled();
-      await expect(later).toContainText("Alt ↓");
+      // The key shows where there is a keyboard to press it on, not on a phone.
+      await expect(later).toHaveAttribute("aria-keyshortcuts", "Alt+ArrowDown");
+      if (phone(page)) await expect(later.locator("kbd")).toBeHidden();
+      else await expect(later.locator("kbd")).toHaveText("Alt ↓");
       await later.click();
       await expect(
         sheet.getByRole("status").filter({ hasText: /Moved/ })

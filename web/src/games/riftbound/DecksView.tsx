@@ -1022,7 +1022,7 @@ function Editor({
             reorder={reorder}
             group={deckGroup(edits.lines)}
             id={line.edition.id}
-            disabled={edits.gone}
+            disabled={edits.gone || !edits.quantity(line.edition.id)}
           />
         </Dialog>
       )}

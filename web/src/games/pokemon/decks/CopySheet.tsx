@@ -198,6 +198,7 @@ export function CopySheet({
                   reorder={editing.order.reorder}
                   group={editing.order.group}
                   id={line.line.edition_id}
+                  disabled={editing.quantity === 0n}
                 />
               )}
             </div>

@@ -833,6 +833,34 @@ test.describe("reorder on a desktop", () => {
     await expect
       .poll(() => shown(page, "Pokémon"))
       .toEqual([PIKACHU, ALPHA, GAMMA]);
+    // A line on its way off the Deck List can't be moved: the save would drop the move.
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/deck-list/changes", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await group(page, "Pokémon")
+      .getByRole("button", { name: new RegExp(`^${GAMMA}`) })
+      .click();
+    const gamma = page.getByRole("dialog", {
+      name: "Charmander",
+      exact: true,
+    });
+    await expect(
+      gamma.getByRole("button", { name: "Move earlier", exact: true })
+    ).toBeEnabled();
+    await gamma
+      .getByRole("button", { name: "−1, Remove one Charmander", exact: true })
+      .click();
+    for (const name of ["Move earlier", "Move later"])
+      await expect(
+        gamma.getByRole("button", { name, exact: true })
+      ).toBeDisabled();
+    release();
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await page.keyboard.press("Escape");
+
     // A line alone in its group has nothing to move past.
     await group(page, "Supporters")
       .getByRole("button", { name: /^Professor's Research/ })
@@ -955,6 +983,9 @@ test.describe("reorder on a phone", () => {
       exact: true,
     });
     await expectTouchTarget(later);
+    // No key to show on a phone; the shortcut stays declared for a keyboard that is attached.
+    await expect(later.locator("kbd")).toBeHidden();
+    await expect(later).toHaveAttribute("aria-keyshortcuts", "Alt+ArrowDown");
     await later.tap();
     await expect(
       sheet.getByRole("status").filter({ hasText: /Moved/ })
