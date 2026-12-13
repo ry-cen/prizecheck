@@ -163,7 +163,7 @@ export function DeckListBody({
             </span>
           </h3>
           {view === "rows" ? (
-            <ul className="m-0 list-none p-0">
+            <ul className="@container/deck-rows m-0 list-none p-0">
               {group.lines.map((line) => (
                 <Row
                   key={line.line.edition_id}
@@ -436,14 +436,14 @@ function Row({
         aria-describedby={issueId ? `${priceId} ${issueId}` : priceId}
         {...editProps(line, editing)}
         onClick={(event) => onOpen(line, null, event.currentTarget)}
-        className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto_3.5rem] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text phone:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]"
+        className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto_3.5rem] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text rows-narrow:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]"
       >
         <CopyArt
           name={line.line.name}
           imageUrl={line.line.image_url}
-          className="w-8.5 phone:row-span-2"
+          className="w-8.5 rows-narrow:row-span-2"
         />
-        <span className="whitespace-nowrap text-control font-semibold tabular-nums phone:row-span-2">
+        <span className="whitespace-nowrap text-control font-semibold tabular-nums rows-narrow:row-span-2">
           {issueId && <span className="mr-1 font-bold text-text-muted">!</span>}
           ×{line.quantity.toString()}
         </span>
@@ -458,9 +458,9 @@ function Row({
             </span>
           )}
         </span>
-        {/* On a desktop the marks and the price are the row's last two columns; on a phone they share the line under
-            the Edition, which leaves the name room beside the −1 and +1. */}
-        <span className="contents phone:col-start-3 phone:row-start-2 phone:flex phone:items-center phone:justify-between phone:gap-2">
+        {/* In a wide Deck List the marks and the price are the row's last two columns; in a narrow one (a phone, a
+            tablet's two-column pane) they share the line under the Edition, which leaves the name room. */}
+        <span className="contents rows-narrow:col-start-3 rows-narrow:row-start-2 rows-narrow:flex rows-narrow:items-center rows-narrow:justify-between rows-narrow:gap-2">
           <span className="min-w-0">
             {line.copies && line.copies.length <= MARKER_LIMIT ? (
               <CopyMarkers states={line.copies.map((copy) => copy.state)} />
@@ -468,7 +468,11 @@ function Row({
               <CopyCounts line={line} />
             )}
           </span>
-          <LinePrice line={line} id={priceId} className="phone:shrink-0" />
+          <LinePrice
+            line={line}
+            id={priceId}
+            className="rows-narrow:shrink-0"
+          />
         </span>
       </button>
       {editing && (

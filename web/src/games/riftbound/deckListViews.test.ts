@@ -106,8 +106,8 @@ it("every view's −1 and +1 step the line", () => {
   }
 });
 
-it("a row and a pile keep their names and describe the line's copies, as the marks show them", () => {
-  for (const view of ["rows", "piles"] as const) {
+it("a row, a tile and a pile keep their names and describe the line's copies", () => {
+  for (const view of ["rows", "spread", "piles"] as const) {
     const { edit } = render(view);
     const described = document.getElementById(
       edit.getAttribute("aria-describedby")!

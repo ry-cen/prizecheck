@@ -88,7 +88,7 @@ export function DeckListBody({
   const idBase = useId();
   if (view === "rows")
     return (
-      <ul className="m-0 list-none p-0">
+      <ul className="@container/deck-rows m-0 list-none p-0">
         {lines.map((l) => {
           const q = quantity(l.edition.id);
           const tallyId = `${idBase}-${l.edition.id}`;
@@ -104,12 +104,12 @@ export function DeckListBody({
                 aria-describedby={tallyId}
                 {...removeOne(l, onStep)}
                 onClick={(e) => onOpen(l, e.currentTarget)}
-                className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text phone:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]"
+                className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text rows-narrow:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]"
               >
-                <span className="w-8.5 phone:row-span-2">
+                <span className="w-8.5 rows-narrow:row-span-2">
                   <Art edition={l.edition} thumb />
                 </span>
-                <span className="whitespace-nowrap text-control font-semibold tabular-nums phone:row-span-2">
+                <span className="whitespace-nowrap text-control font-semibold tabular-nums rows-narrow:row-span-2">
                   ×{q}
                 </span>
                 <span className="min-w-0">
@@ -120,7 +120,7 @@ export function DeckListBody({
                     {place(l.edition)} · {l.edition.finish}
                   </span>
                 </span>
-                <span className="min-w-0 text-meta tabular-nums phone:col-start-3 phone:row-start-2">
+                <span className="min-w-0 text-meta tabular-nums rows-narrow:col-start-3 rows-narrow:row-start-2">
                   {q <= MARKER_LIMIT ? (
                     <CopyMarkers
                       states={copyStates(q, l.inDeck, l.elsewhere)}
@@ -158,6 +158,7 @@ export function DeckListBody({
             <button
               type="button"
               aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
+              aria-describedby={`${idBase}-${l.edition.id}`}
               {...removeOne(l, onStep)}
               className={`${ROOT} w-full cursor-pointer text-left text-text`}
               onClick={(e) => onOpen(l, e.currentTarget)}
@@ -174,6 +175,9 @@ export function DeckListBody({
                 <span className="block">
                   ✓ {l.inDeck} · ↻ {l.elsewhere} · ○ {l.notOwned}
                 </span>
+              </span>
+              <span id={`${idBase}-${l.edition.id}`} className="sr-only">
+                {tallyText(l, quantity(l.edition.id))}
               </span>
             </button>
           ) : (

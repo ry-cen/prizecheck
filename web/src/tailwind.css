@@ -122,6 +122,9 @@
 /* Too short for that at any width (a phone on its side, a short or split-screen desktop window): the Catalogs' search,
    filters and add bar scroll away too. */
 @custom-variant short (@media (max-height: 480px));
+/* A Deck List in Rows narrower than 28rem (a phone, or a tablet's two-column Deck List pane): a row puts its marks and
+   price under the Edition, which leaves the name room beside the −1 and +1. The Rows list is the `@container/deck-rows`. */
+@custom-variant rows-narrow (@container deck-rows (max-width: 28rem));
 
 @layer base {
   /* Keep desktop keyboard focus below the shell header, including its focus ring. */

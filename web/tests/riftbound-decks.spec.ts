@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./support/art-upstream";
 import { expectTouchTarget } from "./support/touch-target";
+import { expectTouchRow } from "./support/deck-rows";
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
 const entry = `${origin}/src/games/riftbound/local/index.html`;
 const storePath = "/src/games/riftbound/local/collectionFixtures.ts";
@@ -1699,3 +1700,36 @@ for (const width of [1280, 375]) {
     });
   });
 }
+
+test.describe("on a touch tablet, 768 wide", () => {
+  test.use({
+    viewport: { width: 768, height: 1024 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  test("a row in the full-width Deck List keeps its marks on the name's line, with tap-size −1 and +1", async ({
+    page,
+  }) => {
+    await page.goto(`${entry}#riftbound:section=decks&deck=deck-1`);
+    const row = page.getByRole("button", {
+      name: "Edit Ember Scout Standard",
+      exact: true,
+    });
+    await expect(row).toContainText("×2");
+    await expectTouchRow(
+      row,
+      "Ember Scout",
+      {
+        add: page.getByRole("button", {
+          name: "Add one Ember Scout Standard",
+          exact: true,
+        }),
+        remove: page.getByRole("button", {
+          name: "Remove one Ember Scout Standard",
+          exact: true,
+        }),
+      },
+      "wide"
+    );
+  });
+});

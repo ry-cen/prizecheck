@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./support/collectors";
 import { api, createDeck, ORIGIN, seedCatalog, setLine } from "./support/loans";
+import { expectTouchRow } from "./support/deck-rows";
 
 // Hill-climb m13 s2 (Sol m12 B-02, B-03): a Deck keeps the Deck List layout the collector chose, and the Want List
 // keeps its place, when a collector comes back with Back, Forward or a reload.
@@ -205,3 +206,45 @@ for (const viewport of VIEWPORTS) {
     });
   });
 }
+
+test.describe("touch tablet 768×1024", () => {
+  test("a row in the two-column Deck List puts its marks and price under the Edition, beside tap-size −1 and +1", async ({
+    collectors,
+  }) => {
+    const { page } = await collectors.signIn({
+      contextOptions: {
+        viewport: { width: 768, height: 1024 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    });
+    const {
+      created: [deck],
+    } = await seed(page, ["Garden practice"]);
+    await page.goto(`${ORIGIN}/decks/${deck}`);
+    await expectLayout(page, "Rows");
+    const row = page.getByRole("button", { name: /^Iono, / }).first();
+    await expect(row).toContainText("×4");
+    await expectTouchRow(
+      row,
+      "Iono",
+      {
+        add: page.getByRole("button", { name: "Add one Iono" }).first(),
+        remove: page.getByRole("button", { name: "Remove one Iono" }).first(),
+      },
+      "narrow"
+    );
+    // The price shares the line under the Edition with the marks.
+    const price = row.locator(
+      `[id="${await row.evaluate((b) => b.getAttribute("aria-describedby")!.split(" ")[0])}"]`
+    );
+    const marks = (await row
+      .locator("[data-copy-state]")
+      .first()
+      .boundingBox())!;
+    const priceBox = (await price.boundingBox())!;
+    expect(
+      Math.abs(priceBox.y + priceBox.height / 2 - (marks.y + marks.height / 2))
+    ).toBeLessThan(12);
+  });
+});

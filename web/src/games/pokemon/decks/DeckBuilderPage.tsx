@@ -863,7 +863,7 @@ export function DeckBuilderPage({
       />
       {model.groups.length > 0 && (
         <p className="m-0 border-t border-border pt-2 text-caption text-text-subtle">
-          Solid: in this Deck · Dashed ↻: owned elsewhere · Faded $: not owned
+          Solid ✓: in this Deck · Dashed ↻: owned elsewhere · Faded $: not owned
         </p>
       )}
       <SurplusGroup
