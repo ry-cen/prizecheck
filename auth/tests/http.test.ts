@@ -317,7 +317,8 @@ describe("live Better Auth boundary", () => {
         "total",
         "version",
       ]);
-      // A snapshot written before #183 reads the display facts the Published Deck page groups rows by as null.
+      // A snapshot written before #183 reads the display facts the Published Deck page groups rows by as null, and one
+      // written before #880 reads its rows' Deck List position as null.
       expect(Object.keys(shown.identities[0].editions[0]).sort()).toEqual(
         [
           ...Object.keys(edition),
@@ -327,12 +328,14 @@ describe("live Better Auth boundary", () => {
           "evolves_from",
           "evolution_root",
           "evolution_stage",
+          "position",
         ].sort()
       );
       expect(shown.identities[0].editions[0]).toMatchObject({
         edition_ref: edition.edition_ref,
         printing_ref: edition.printing_ref,
         printing_name: edition.printing_name,
+        position: null,
       });
       expect(bodies[0]).not.toMatch(/owner|location_id|holding|session|email/i);
       for (const cookie of [
