@@ -483,8 +483,8 @@ for (const viewport of [
             });
             await library.getByRole("button", { name: /^Filters\b/ }).click();
             await library
-              .getByRole("group", { name: "Format", exact: true })
-              .getByRole("button", { name: "Any", exact: true })
+              .getByRole("radiogroup", { name: "Format", exact: true })
+              .getByRole("radio", { name: "Any", exact: true })
               .click();
             await page
               .getByRole("searchbox", { name: "Search the library" })

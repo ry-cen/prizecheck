@@ -5,14 +5,21 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FoldedFilters, showFilter, type FoldedFilter } from "./FoldedFilters";
 
 const TYPES = [
+  { value: "", label: "Any" },
   { value: "unit", label: "Unit" },
   { value: "spell", label: "Spell" },
 ];
+const pick = vi.fn();
 
-/** Show (starting on Owned) and a Card type with no Any chip, each held in state as a Library holds them. */
+/** Show (starting on Owned), a Card type with Any, and a Set picker whose chosen name the caller keeps, each held in
+ * state as a Library holds them. */
 function Library() {
   const [owned, setOwned] = useState(true);
   const [type, setType] = useState("");
+  const [set, setSet] = useState<{ id: string; name: string } | null>({
+    id: "2",
+    name: "Distant Shores",
+  });
   const filters: FoldedFilter[] = [
     showFilter(owned, setOwned),
     {
@@ -21,6 +28,15 @@ function Library() {
       value: type,
       off: "",
       onChange: setType,
+    },
+    {
+      label: "Set",
+      value: set?.id ?? "",
+      off: "",
+      chosen: set?.name ?? "Any set",
+      onChange: () => setSet(null),
+      pick,
+      pickerRef: null,
     },
   ];
   return createElement(FoldedFilters, {
@@ -41,6 +57,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  pick.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -58,48 +75,86 @@ const chipsOn = () =>
   );
 const panel = () =>
   document.getElementById(filtersButton().getAttribute("aria-controls")!)!;
-const click = (button: HTMLElement | undefined) =>
+/** A row's radio group, by the label above it. */
+const group = (label: string) =>
+  Array.from(host.querySelectorAll('[role="radiogroup"]')).find(
+    (g) =>
+      document.getElementById(g.getAttribute("aria-labelledby")!)
+        ?.textContent === label
+  )!;
+const checked = (label: string) =>
+  Array.from(group(label).querySelectorAll('[role="radio"]'))
+    .filter((r) => r.getAttribute("aria-checked") === "true")
+    .map((r) => r.textContent);
+const click = (button: Element | undefined) =>
   act(() => button!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+const press = (key: string) =>
+  act(() =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true })
+    )
+  );
 
 it("counts the filters on and shows each as a chip under the search while the panel is closed", () => {
-  expect(filtersButton().getAttribute("aria-label")).toBe("Filters, 1 active");
+  expect(filtersButton().getAttribute("aria-label")).toBe("Filters, 2 active");
   expect(filtersButton().getAttribute("aria-expanded")).toBe("false");
   expect(panel().hidden).toBe(true);
-  expect(chipsOn()).toEqual(["Remove filter: Owned"]);
+  expect(chipsOn()).toEqual([
+    "Remove filter: Owned",
+    "Remove filter: Distant Shores",
+  ]);
 });
 
-it("opens a panel of every filter's chips in place of the chips, and pressing a chosen chip again turns it off", () => {
+it("makes each short list a radio group with exactly one chosen, which the arrow keys move", () => {
   click(filtersButton());
   expect(filtersButton().getAttribute("aria-expanded")).toBe("true");
   expect(panel().hidden).toBe(false);
   expect(chipsOn()).toEqual([]);
+  expect(checked("Show")).toEqual(["Owned"]);
+  expect(checked("Card type")).toEqual(["Any"]);
 
-  click(named("Spell"));
-  expect(named("Spell")!.getAttribute("aria-pressed")).toBe("true");
-  expect(filtersButton().getAttribute("aria-label")).toBe("Filters, 2 active");
-  click(named("Spell"));
-  expect(named("Spell")!.getAttribute("aria-pressed")).toBe("false");
-  // Owned pressed again comes back to All, which is off.
-  click(named("Owned"));
-  expect(named("All")!.getAttribute("aria-pressed")).toBe("true");
-  expect(filtersButton().getAttribute("aria-label")).toBeNull();
-  expect(filtersButton().textContent).toBe("Filters");
+  click(named("All"));
+  expect(checked("Show")).toEqual(["All"]);
+  expect(filtersButton().getAttribute("aria-label")).toBe("Filters, 1 active");
+  // Pressing the chosen option again keeps it: a radio is no toggle.
+  click(named("All"));
+  expect(checked("Show")).toEqual(["All"]);
+  // Only the chosen option is in the Tab order; an arrow key moves focus and the choice together.
+  const radios =
+    group("Card type").querySelectorAll<HTMLElement>('[role="radio"]');
+  expect(Array.from(radios).map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+  act(() => radios[0].focus());
+  press("ArrowRight");
+  expect(checked("Card type")).toEqual(["Unit"]);
+  expect(document.activeElement).toBe(radios[1]);
+  press("End");
+  expect(checked("Card type")).toEqual(["Spell"]);
+  press("ArrowRight");
+  expect(checked("Card type")).toEqual(["Any"]);
 });
 
-it("turns a filter off with its chip's ×", () => {
+it("shows a long list as one chip naming the choice, which opens the caller's picker", () => {
   click(filtersButton());
-  click(named("Unit"));
-  click(filtersButton());
-  expect(chipsOn()).toEqual(["Remove filter: Owned", "Remove filter: Unit"]);
-  // Focus goes from a removed chip to the one before it, then to Filters once none is left.
-  click(named("Remove filter: Unit"));
-  expect(chipsOn()).toEqual(["Remove filter: Owned"]);
-  expect(document.activeElement).toBe(named("Remove filter: Owned"));
+  const picker = named("Distant Shores")!;
+  expect(picker.getAttribute("aria-haspopup")).toBe("dialog");
+  click(picker);
+  expect(pick).toHaveBeenCalledTimes(1);
+});
+
+it("turns a filter off with its chip's ×, and moves focus to the chip in its place", () => {
+  expect(chipsOn()).toEqual([
+    "Remove filter: Owned",
+    "Remove filter: Distant Shores",
+  ]);
+  // Focus goes from a removed chip to the one now in its place, then to Filters once none is left.
   click(named("Remove filter: Owned"));
+  expect(chipsOn()).toEqual(["Remove filter: Distant Shores"]);
+  expect(document.activeElement).toBe(named("Remove filter: Distant Shores"));
+  click(named("Remove filter: Distant Shores"));
   expect(chipsOn()).toEqual([]);
   expect(document.activeElement).toBe(filtersButton());
   expect(filtersButton().getAttribute("aria-label")).toBeNull();
   click(filtersButton());
-  expect(named("All")!.getAttribute("aria-pressed")).toBe("true");
-  expect(named("Unit")!.getAttribute("aria-pressed")).toBe("false");
+  expect(checked("Show")).toEqual(["All"]);
+  expect(named("Any set")).toBeDefined();
 });

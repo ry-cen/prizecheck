@@ -4,21 +4,39 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type Ref,
 } from "react";
 import { Button } from "./Button";
-import { Chip, RemoveChip } from "./Chip";
+import { PickerChip, RadioChips, RemoveChip, type ChoiceOption } from "./Chip";
+import { ScrollArea } from "./ScrollArea";
 
-/** One filter in the Filters panel: a labelled row of chips with at most one chosen. */
-export type FoldedFilter = {
+type Shared = {
   /** The row's label in the panel ("Show", "Format"); also its key, so unique among the filters. */
   label: string;
-  options: readonly { value: string; label: string }[];
   value: string;
-  /** The value the filter is off at (All, Any, or no option at all). Off shows no chip under the search, and
-   * pressing the chosen chip again comes back to it. */
+  /** The value the filter is off at (All, Any). Off shows no chip under the search; a chip's × comes back to it. */
   off: string;
   onChange: (value: string) => void;
 };
+/** A short list: a row of chips with exactly one chosen, `off` among them. */
+export type ChoiceFilter = Shared & { options: readonly ChoiceOption[] };
+/** A long list (Riftbound's sets): one chip naming the choice, which opens the caller's picker dialog. */
+export type PickerFilter = Shared & {
+  /** The chosen value's name ("Any" while off); kept by the caller, so it shows even when the list can't be read. */
+  chosen: string;
+  pick: () => void;
+  /** The picker chip, for the dialog to give focus back to. */
+  pickerRef: Ref<HTMLButtonElement>;
+};
+/** One filter in the Filters panel. */
+export type FoldedFilter = ChoiceFilter | PickerFilter;
+
+/** The name a filter that is on shows under the search, or null while it is off. */
+function onName(filter: FoldedFilter): string | null {
+  if (filter.value === filter.off) return null;
+  if ("chosen" in filter) return filter.chosen;
+  return filter.options.find((o) => o.value === filter.value)?.label ?? null;
+}
 
 const SHOW = [
   { value: "owned", label: "Owned" },
@@ -80,11 +98,8 @@ export function FoldedFilters({
     (left[Math.min(place, left.length - 1)] ?? toggle.current)?.focus();
   });
   const on = filters.flatMap((filter) => {
-    const option =
-      filter.value === filter.off
-        ? undefined
-        : filter.options.find((o) => o.value === filter.value);
-    return option ? [{ filter, label: option.label }] : [];
+    const label = onName(filter);
+    return label === null ? [] : [{ filter, label }];
   });
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -102,14 +117,17 @@ export function FoldedFilters({
           <ActiveCount count={on.length} />
         </Button>
       </div>
-      <div
-        id={panelId}
-        hidden={!open}
-        className="flex min-w-0 flex-col gap-3 rounded-control border border-border bg-bg p-3 phone:gap-2"
-      >
-        {filters.map((filter) => (
-          <FilterRow key={filter.label} filter={filter} />
-        ))}
+      {/* Pinned with the search, the panel scrolls on its own past half the screen, so it never pushes the cards (or
+        its own last row) off a short screen. */}
+      <div id={panelId} hidden={!open}>
+        <ScrollArea
+          className="max-h-[50dvh] rounded-control border border-border bg-bg"
+          viewportClassName="flex flex-col gap-3 p-3 overscroll-contain phone:gap-2"
+        >
+          {filters.map((filter) => (
+            <FilterRow key={filter.label} filter={filter} />
+          ))}
+        </ScrollArea>
       </div>
       {!open && on.length > 0 && (
         <ul
@@ -138,30 +156,31 @@ export function FoldedFilters({
 function FilterRow({ filter }: { filter: FoldedFilter }) {
   const labelId = useId();
   return (
-    <div
-      role="group"
-      aria-labelledby={labelId}
-      className="flex min-w-0 flex-col gap-1 phone:gap-0"
-    >
+    <div className="flex min-w-0 flex-col gap-1 phone:gap-0">
       <p
         id={labelId}
         className="m-0 text-micro font-semibold tracking-[1.7px] text-text-subtle uppercase"
       >
         {filter.label}
       </p>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 phone:gap-y-0">
-        {filter.options.map((option) => (
-          <Chip
-            key={option.value}
-            selected={filter.value === option.value}
-            onChange={(selected) =>
-              filter.onChange(selected ? option.value : filter.off)
-            }
+      {"chosen" in filter ? (
+        <div role="group" aria-labelledby={labelId}>
+          <PickerChip
+            active={filter.value !== filter.off}
+            buttonRef={filter.pickerRef}
+            onClick={filter.pick}
           >
-            {option.label}
-          </Chip>
-        ))}
-      </div>
+            {filter.chosen}
+          </PickerChip>
+        </div>
+      ) : (
+        <RadioChips
+          labelledBy={labelId}
+          options={filter.options}
+          value={filter.value}
+          onChange={filter.onChange}
+        />
+      )}
     </div>
   );
 }

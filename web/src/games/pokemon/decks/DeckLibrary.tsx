@@ -44,7 +44,9 @@ const SEARCH_DELAY_MS = 250;
 // The next page loads while the end of the library is still this far below its scroll box.
 const SCROLL_AHEAD = "0px 0px 600px 0px";
 
-const ANY_FORMAT = [{ value: "", label: "Any" }, ...FORMATS];
+const ANY = { value: "", label: "Any" };
+const ANY_FORMAT = [ANY, ...FORMATS];
+const ANY_KIND = [ANY, ...KINDS];
 
 type Props = {
   /** The Deck the tiles count free copies against; null for a new Deck, which holds none. */
@@ -74,8 +76,8 @@ type Props = {
  * Deck's id, each tile showing copies free (owned, not in this Deck) of copies owned, and its price. A search box
  * narrows it, and Filters (#876) holds Show (Owned / All, starting on Owned; an unowned Edition is darkened), Format
  * (Any, Standard, Expanded, GLC, starting on the Deck's Target Format; a format hides only cards that aren't legal,
- * and an unknown one shows "?") and Card type. The heading, search and Filters stay put while the list scrolls on,
- * page after page, under them.
+ * and an unknown one shows "?") and Card type (Any, Pokémon, Supporter, Item, Tool, Stadium, Energy). The heading,
+ * search and Filters stay put while the list scrolls on, page after page, under them.
  *
  * Dragging a tile onto the Deck List adds one copy; tapping it opens the card popup with −1 / N on Deck List / +1.
  * The column is also where a copy dragged off the Deck List is dropped. Deck List edits never change a tile: free
@@ -168,7 +170,7 @@ export function DeckLibrary({
     },
     {
       label: "Card type",
-      options: KINDS,
+      options: ANY_KIND,
       value: kind ?? "",
       off: "",
       onChange: (value) =>

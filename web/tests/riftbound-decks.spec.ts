@@ -337,7 +337,7 @@ for (const width of [1280, 375]) {
     // Only the search and Filters show at first (#876); no filter is on, so the button counts none.
     const filters = library.getByRole("button", { name: /^Filters\b/ });
     const on = library.getByRole("list", { name: "Filters on" });
-    const show = library.getByRole("group", { name: "Show", exact: true });
+    const show = library.getByRole("radiogroup", { name: "Show", exact: true });
     const set = library.getByRole("group", { name: "Set", exact: true });
     await expect(filters).toHaveAccessibleName("Filters");
     await expect(on).toHaveCount(0);
@@ -346,9 +346,9 @@ for (const width of [1280, 375]) {
     // Show and Set are what the Catalog's browse API filters by today; card type waits for it (#883).
     await filters.click();
     await expect(
-      show.getByRole("button", { name: "All", exact: true })
-    ).toHaveAttribute("aria-pressed", "true");
-    await show.getByRole("button", { name: "Owned", exact: true }).click();
+      show.getByRole("radio", { name: "All", exact: true })
+    ).toBeChecked();
+    await show.getByRole("radio", { name: "Owned", exact: true }).click();
     await expect(filters).toHaveAccessibleName("Filters, 1 active");
     await expect
       .poll(listed)
@@ -358,15 +358,21 @@ for (const width of [1280, 375]) {
         "Moonlit Crossing Standard",
         ...guardians(1, 5),
       ]);
-    await set
+    // Set is one chip naming the choice, which opens the Catalog's set picker, so a long set list never grows the
+    // pinned panel.
+    const picker = set.getByRole("button", { name: "Any set", exact: true });
+    if (width === 375) await expectTouchTarget(picker);
+    await picker.click();
+    const choose = page.getByRole("dialog", { name: "Choose a set" });
+    await choose
       .getByRole("button", { name: "Distant Shores", exact: true })
       .click();
+    await expect(choose).toBeHidden();
+    await expect(
+      set.getByRole("button", { name: "Distant Shores", exact: true })
+    ).toBeFocused();
     await expect(filters).toHaveAccessibleName("Filters, 2 active");
     await expect.poll(listed).toEqual(guardians(1, 8));
-    if (width === 375)
-      await expectTouchTarget(
-        set.getByRole("button", { name: "Distant Shores", exact: true })
-      );
 
     // Closed, each filter on is a chip under the search, and its × turns it off.
     await filters.click();

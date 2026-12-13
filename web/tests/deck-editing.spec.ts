@@ -453,7 +453,7 @@ test.describe("on a desktop", () => {
     await expect(filters).toHaveAttribute("aria-expanded", "false");
     const on = shelf.getByRole("list", { name: "Filters on" });
     await expect(on.getByRole("button")).toHaveText(["Owned", "Expanded"]);
-    await expect(shelf.getByRole("group", { name: "Show" })).toBeHidden();
+    await expect(shelf.getByRole("radiogroup", { name: "Show" })).toBeHidden();
     const results = shelf.getByRole("list", { name: "Library results" });
     await expect(results.getByRole("button")).toHaveCount(2);
     await expect(
@@ -470,25 +470,38 @@ test.describe("on a desktop", () => {
     await filters.click();
     await expect(filters).toHaveAttribute("aria-expanded", "true");
     await expect(on).toBeHidden();
-    const show = shelf.getByRole("group", { name: "Show", exact: true });
-    const format = shelf.getByRole("group", { name: "Format", exact: true });
-    const type = shelf.getByRole("group", { name: "Card type", exact: true });
+    const show = shelf.getByRole("radiogroup", { name: "Show", exact: true });
+    const format = shelf.getByRole("radiogroup", {
+      name: "Format",
+      exact: true,
+    });
+    const type = shelf.getByRole("radiogroup", {
+      name: "Card type",
+      exact: true,
+    });
     await expect(
-      show.getByRole("button", { name: "Owned", exact: true })
-    ).toHaveAttribute("aria-pressed", "true");
+      show.getByRole("radio", { name: "Owned", exact: true })
+    ).toBeChecked();
     await expect(
-      format.getByRole("button", { name: "Expanded", exact: true })
-    ).toHaveAttribute("aria-pressed", "true");
-    await expect(type.getByRole("button", { pressed: true })).toHaveCount(0);
+      format.getByRole("radio", { name: "Expanded", exact: true })
+    ).toBeChecked();
+    await expect(
+      type.getByRole("radio", { name: "Any", exact: true })
+    ).toBeChecked();
 
     // All adds the cards not owned, darkened and with no free count.
-    await show.getByRole("button", { name: "All", exact: true }).click();
+    await show.getByRole("radio", { name: "All", exact: true }).click();
     await expect(filters).toHaveAccessibleName("Filters, 1 active");
+    // The chosen option stays chosen when pressed again: Show is one choice, not a toggle.
+    await show.getByRole("radio", { name: "All", exact: true }).click();
+    await expect(
+      show.getByRole("radio", { name: "All", exact: true })
+    ).toBeChecked();
     await expect(results.getByRole("button")).toHaveCount(6);
     await expect(
       results.getByRole("button", { name: /^Pikachu, / })
     ).toHaveAccessibleName(/, not owned, /);
-    // Search, a type chip and Any format narrow and widen the list.
+    // Search, a card type and the Any format narrow and widen the list.
     await shelf
       .getByRole("searchbox", { name: "Search the library" })
       .fill("pika");
@@ -507,12 +520,12 @@ test.describe("on a desktop", () => {
       results.getByRole("button", { name: /^Charmander, / })
     ).toHaveCount(2);
     await shelf.getByRole("searchbox", { name: "Search the library" }).fill("");
-    await type.getByRole("button", { name: "Supporter", exact: true }).click();
+    await type.getByRole("radio", { name: "Supporter", exact: true }).click();
     await expect(results.getByRole("button")).toHaveCount(1);
     await expect(results.getByRole("button")).toHaveAccessibleName(
       /^Professor's Research, /
     );
-    await format.getByRole("button", { name: "Any", exact: true }).click();
+    await format.getByRole("radio", { name: "Any", exact: true }).click();
     await expect(results.getByRole("button")).toHaveAccessibleName(
       "Professor's Research, set-b 1, Beta Set, Normal, 1 free of 1 owned"
     );
@@ -976,7 +989,7 @@ test.describe("on a phone", () => {
       .getByRole("button", { name: /^Filters\b/ })
       .tap();
     await expect(
-      library(page).getByRole("group", { name: "Show", exact: true })
+      library(page).getByRole("radiogroup", { name: "Show", exact: true })
     ).toBeInViewport();
     await expectPageChecks(page, "phone library, Filters open");
   });

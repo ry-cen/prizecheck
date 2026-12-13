@@ -26,7 +26,12 @@ import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { Dialog } from "../../ui/Dialog";
 import { useToast, type ToastInput } from "../../ui/Toast";
 import { ROOT, ART } from "../../ui/CopyTile";
-import { type CatalogReader, type Edition, emptyQuery } from "./catalog";
+import {
+  type CatalogReader,
+  type CatalogSet,
+  type Edition,
+  emptyQuery,
+} from "./catalog";
 import type { CollectionReader } from "./collection";
 import {
   DeckError,
@@ -474,6 +479,7 @@ function Editor({
   useEffect(() => {
     setSelected(null);
     setDeleting(null);
+    setPicking(false);
   }, [tab]);
   const opener = useRef<HTMLElement | null>(null);
   const [gathering, setGathering] = useState(false);
@@ -486,7 +492,10 @@ function Editor({
   const phone = useMediaQuery(MOBILE_QUERY);
   const [search, setSearch] = useState("");
   const [owned, setOwned] = useState(false);
-  const [set, setSet] = useState("");
+  // The chosen set with its name, so its chip reads right even when the set list can't be read.
+  const [set, setSet] = useState<CatalogSet | null>(null);
+  const [picking, setPicking] = useState(false);
+  const picker = useRef<HTMLButtonElement>(null);
   const [page, setPage] = useState(1);
   const library = useRead(
     JSON.stringify([
@@ -495,43 +504,46 @@ function Editor({
       "library",
       search,
       owned,
-      set,
+      set?.id ?? "",
       page,
     ]),
     useCallback(
-      (s) => catalog.list({ ...emptyQuery, search, owned, set, page }, s),
+      (s) =>
+        catalog.list(
+          { ...emptyQuery, search, owned, set: set?.id ?? "", page },
+          s
+        ),
       [catalog, search, owned, set, page]
     ),
     tab === "library"
   );
+  // Read only while the set picker is open: the chip names the chosen set from state, not from this list.
   const sets = useRead(
     "riftbound:library-sets",
     useCallback((s) => catalog.sets(s), [catalog]),
-    tab === "library"
+    picking && tab === "library"
   );
+  const chooseSet = (next: CatalogSet | null) => {
+    setSet(next);
+    setPage(1);
+    setPicking(false);
+  };
   // The filters the Catalog's browse API serves today (#876); card type and domain wait for it to serve them (#883).
   const filters: FoldedFilter[] = [
     showFilter(owned, (next) => {
       setOwned(next);
       setPage(1);
     }),
-    ...(sets.value?.length
-      ? [
-          {
-            label: "Set",
-            options: [
-              { value: "", label: "Any" },
-              ...sets.value.map((s) => ({ value: s.id, label: s.name })),
-            ],
-            value: set,
-            off: "",
-            onChange: (next: string) => {
-              setSet(next);
-              setPage(1);
-            },
-          },
-        ]
-      : []),
+    {
+      label: "Set",
+      value: set?.id ?? "",
+      off: "",
+      chosen: set?.name ?? "Any set",
+      // A chip's × is the only change made here; the picker chooses a set.
+      onChange: () => chooseSet(null),
+      pick: () => setPicking(true),
+      pickerRef: picker,
+    },
   ];
   const holdings = useRead(
     JSON.stringify(["riftbound", reader.owner, "deck-copies", selected]),
@@ -783,6 +795,36 @@ function Editor({
               }
             />
           </PinnedControls>
+          <Dialog
+            open={picking}
+            title="Choose a set"
+            onClose={() => setPicking(false)}
+            returnFocus={picker}
+          >
+            {sets.failed ? (
+              <div role="alert" className="flex flex-col items-start gap-3">
+                <p className="m-0">Sets couldn't be loaded.</p>
+                <Button onClick={sets.retry}>Retry</Button>
+              </div>
+            ) : !sets.value ? (
+              <p role="status">Loading sets…</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <Button aria-pressed={!set} onClick={() => chooseSet(null)}>
+                  Any set
+                </Button>
+                {sets.value.map((s) => (
+                  <Button
+                    key={s.id}
+                    aria-pressed={set?.id === s.id}
+                    onClick={() => chooseSet(s)}
+                  >
+                    {s.name}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </Dialog>
           {library.failed ? (
             <Failure retry={library.retry} />
           ) : !library.value ? (
