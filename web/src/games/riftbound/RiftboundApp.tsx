@@ -610,8 +610,8 @@ function RiftboundComposition({
           collection={decksAdapter.collection}
           id={view.deck ?? ""}
           tab={view.deckTab ?? "deck"}
-          navigate={(deck, deckTab = "deck") =>
-            navigate({ ...view, deck, deckTab, want: undefined })
+          navigate={(deck, deckTab = "deck", replace = false) =>
+            navigate({ ...view, deck, deckTab, want: undefined }, replace)
           }
           confirmed={(next) => setRevision((n) => Math.max(n, next))}
           wants={wantsAdapter}

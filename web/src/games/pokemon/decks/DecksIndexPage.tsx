@@ -1,14 +1,9 @@
 import { timedRead } from "./timedRead";
 import { getSettings } from "../settings_generated";
 import { useFirstReadSettled, useReadOnShow } from "../../../shell/keptRead";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import {
-  createDeck,
-  DeckError,
-  getDecks,
-  type DeckIndexEntry,
-} from "../decks_generated";
+import { DeckError, getDecks, type DeckIndexEntry } from "../decks_generated";
 import { getDeckFormatChecks } from "../format_checks_generated";
 import type { FormatCheck } from "../format_checks_generated";
 import { getDeckCost } from "../prices_generated";
@@ -23,10 +18,9 @@ import {
 import { Plus } from "lucide-react";
 import { Button } from "../../../ui/Button";
 import { CopyArt } from "../../../ui/CopyTile";
-import { Dialog } from "../../../ui/Dialog";
 import { Pill } from "../../../ui/Pill";
-import { TextField } from "../../../ui/TextField";
 import { figureText } from "./DeckCostLine";
+import { NEW_DECK_PATH } from "./newDeck";
 import { visibilityText } from "./publication";
 import { RevokeControl } from "./RevokeControl";
 import { formatShortLabel, statusOf } from "./targetFormat";
@@ -37,7 +31,7 @@ type Props = {
   actions: HTMLElement | null;
   /** Opens a Deck in the deck builder (/decks/<id>). */
   onOpenDeck: (id: string) => void;
-  /** Goes to another address in the app (Import a list). */
+  /** Goes to another address in the app (Import a list, New Deck). */
   onNavigate: (to: string) => void;
 };
 
@@ -61,9 +55,9 @@ const LINK =
  * copies) with how many of its Deck List's copies it holds ("41 of 60 cards in this Deck"), its cost to complete and
  * one Target Format Pill; an empty Deck says only "Empty: plan a list" beside its Pill. Each tile reads its result and
  * its cost on its own (the Deck's format-checks and cost routes), two tiles at a time. Below, **Published Decks** lists every publication, those whose Deck was
- * deleted included, with Make Listed or Unlisted and Revoke. New Deck names a Deck in a dialog; Import a list, beside
- * it, opens /decks/import (#212). Both buttons render into the Decks page's switch row (`actions`); the dialog and its
- * draft stay here. Opening a Deck shows the deck builder at /decks/<id> (#176).
+ * deleted included, with Make Listed or Unlisted and Revoke. New Deck opens the deck builder on a new Deck at
+ * /decks/new (#874); Import a list, beside it, opens /decks/import (#212). Both buttons render into the Decks page's
+ * switch row (`actions`). Opening a Deck shows the deck builder at /decks/<id> (#176).
  */
 export function DecksIndexPage({
   active,
@@ -103,12 +97,6 @@ export function DecksIndexPage({
     []
   );
   const factGenerations = useRef(new Map<string, number>());
-  const [creating, setCreating] = useState(false);
-  const newDeck = useRef<HTMLButtonElement>(null);
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [formMessage, setFormMessage] = useState("");
-  const pending = useRef<{ name: string; key: string } | null>(null);
 
   const generation = useRef(0);
   const paged = useRef(false);
@@ -350,43 +338,6 @@ export function DecksIndexPage({
     };
   }, [decks]);
 
-  async function create(event: FormEvent) {
-    event.preventDefault();
-    generation.current++;
-    setBusy(true);
-    setFormMessage("");
-    const attempt = pending.current ?? { name, key: crypto.randomUUID() };
-    pending.current = attempt;
-    try {
-      const result = await createDeck({
-        name: attempt.name,
-        idempotency_key: attempt.key,
-      });
-      pending.current = null;
-      setName("");
-      setCreating(false);
-      onOpenDeck(result.location.id);
-    } catch (cause) {
-      if (cause instanceof DeckError && cause.status < 500) {
-        pending.current = null;
-        setFormMessage(
-          cause.code === "LOCATION_NAME_CONFLICT"
-            ? "Choose a different Deck name."
-            : "Enter a valid Deck name."
-        );
-      } else
-        setFormMessage("Creation may have completed. Retry to check safely.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // The typed name and its idempotency key outlive a close, so reopening offers the same draft and retries it safely.
-  function closeNewDeck() {
-    setCreating(false);
-    setFormMessage("");
-  }
-
   const names = new Map(decks.map((deck) => [deck.id, deck.name]));
   return (
     <>
@@ -411,10 +362,9 @@ export function DecksIndexPage({
                 Import a list
               </Button>
               <Button
-                ref={newDeck}
                 variant="primary"
                 icon={Plus}
-                onClick={() => setCreating(true)}
+                onClick={() => onNavigate(NEW_DECK_PATH)}
               >
                 New Deck
               </Button>
@@ -458,45 +408,6 @@ export function DecksIndexPage({
           </div>
         )}
       </section>
-      <Dialog
-        open={creating}
-        onClose={closeNewDeck}
-        title="New Deck"
-        closeLabel="Close New Deck"
-        returnFocus={newDeck}
-        history
-      >
-        <form onSubmit={create} className="flex flex-col gap-3">
-          <TextField
-            label="Deck name"
-            required
-            maxLength={120}
-            data-autofocus
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value);
-              pending.current = null;
-            }}
-          />
-          {formMessage && (
-            <p role="status" className="m-0 text-body text-warning">
-              {formMessage}
-            </p>
-          )}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="quiet" onClick={closeNewDeck}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              aria-disabled={busy || undefined}
-            >
-              Create Deck
-            </Button>
-          </div>
-        </form>
-      </Dialog>
       <PublishedDecks
         active={active}
         deckNames={names}

@@ -44,7 +44,8 @@ const SHOWN = [
 ] as const;
 
 type Props = {
-  deckId: string;
+  /** The Deck the tiles count free copies against; null for a new Deck, which holds none. */
+  deckId: string | null;
   /** The id of the column's heading ("Library"). */
   headingId: string;
   /** The Deck's Target Format: the format chip starts on it (#178's seam). */

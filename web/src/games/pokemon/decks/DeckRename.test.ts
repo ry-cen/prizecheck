@@ -32,6 +32,7 @@ async function mount(reread: () => Promise<unknown> = async () => null) {
     const rename = useDeckRename({
       deckId: "deck",
       deck,
+      create: async () => ({ kind: "saved" }),
       beginCommand: () => () => {},
       onRenamed: () => {},
       reread,

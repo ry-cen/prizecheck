@@ -202,6 +202,7 @@ for (const outcome of ["delayed", "failed", "reconnect"] as const) {
       root!.render(
         createElement(DeckBuilderPage, {
           deckId: "deck",
+          onCreated: () => {},
           address: "/decks/deck",
           onNavigate: () => {},
           onCloseCard: () => {},
@@ -302,6 +303,7 @@ async function renderPage(
     root!.render(
       createElement(DeckBuilderPage, {
         deckId: "deck",
+        onCreated() {},
         address,
         onNavigate,
         onCloseCard,

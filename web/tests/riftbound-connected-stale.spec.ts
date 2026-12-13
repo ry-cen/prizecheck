@@ -116,17 +116,15 @@ async function add(page: Page, card: string, copies: number) {
   );
 }
 
-/** Creates a Deck from the Decks page's New Deck dialog. */
+/** Creates a Deck from the Decks page: New Deck, then a name in the heading and Enter. */
 async function createDeck(page: Page, name: string) {
   await page.getByRole("button", { name: "New Deck", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "New Deck", exact: true });
-  await dialog
-    .getByRole("textbox", { name: "Deck name", exact: true })
-    .fill(name);
-  await dialog
-    .getByRole("button", { name: "Create Deck", exact: true })
-    .click();
-  await expect(dialog).toBeHidden();
+  const field = page
+    .locator("h1")
+    .getByRole("textbox", { name: "Deck name", exact: true });
+  await field.fill(name);
+  await field.press("Enter");
+  await expect(page.locator("[data-save-status]")).toHaveText("Saved");
 }
 
 /** Adds copies to Unsorted through the Riftbound API from the page, as another device would. */

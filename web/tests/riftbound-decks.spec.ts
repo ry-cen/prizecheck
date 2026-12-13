@@ -226,13 +226,13 @@ for (const width of [1280, 375]) {
     ).toHaveCount(5);
     await decksNav.click();
     await page.getByRole("button", { name: "New Deck", exact: true }).click();
-    const create = page.getByRole("dialog", {
-      name: "New Deck",
-      exact: true,
-    });
-    await create.getByLabel("Deck name").fill("Fresh deck");
-    await create
-      .getByRole("button", { name: "Create Deck", exact: true })
+    await expect(deckName(page)).toBeFocused();
+    await deckName(page).fill("Fresh deck");
+    await deckName(page).press("Enter");
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await expect(page).toHaveURL(/[#&]deck=(?!new(&|$))[^&]+/);
+    await page
+      .getByRole("button", { name: "‹ All Decks", exact: true })
       .click();
     await expect(
       page.getByRole("button", { name: "Fresh deck 0 cards in this Deck" })
@@ -350,31 +350,27 @@ for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height });
     await page.goto(`${entry}#riftbound:section=decks`);
     await page.getByRole("button", { name: "New Deck", exact: true }).click();
-    const create = page.getByRole("dialog", {
-      name: "New Deck",
-      exact: true,
-    });
-    await create.getByLabel("Deck name").fill("First Light");
-    await create
-      .getByRole("button", { name: "Create Deck", exact: true })
-      .click();
-    await expect(create.getByRole("alert")).toContainText("already exists");
-    await expect(create.getByLabel("Deck name")).toBeEnabled();
-    await expect(create.getByLabel("Deck name")).toBeFocused();
-    expect(
-      await create
-        .getByLabel("Deck name")
-        .evaluate((input: HTMLInputElement) => [
-          input.selectionStart,
-          input.selectionEnd,
-        ])
-    ).toEqual([0, "First Light".length]);
+    // A name another Deck has, in another case: the new Deck stays unmade, its field focused with the typed text and
+    // the reason under it, and no Try again.
+    await deckName(page).fill("first light");
+    await deckName(page).press("Enter");
+    await expect(page.getByRole("alert")).toHaveText(
+      "Choose a different Deck name."
+    );
+    await expect(deckName(page)).toBeFocused();
+    await expect(deckName(page)).toHaveValue("first light");
+    await expect(deckName(page)).toBeEditable();
+    await expect(page).toHaveURL(/[#&]deck=new&/);
     await expect(
-      create.getByRole("button", { name: "Retry", exact: true })
+      page.getByRole("button", { name: "Try again", exact: true })
     ).toHaveCount(0);
-    await create.getByLabel("Deck name").fill("Corrected create");
-    await create
-      .getByRole("button", { name: "Create Deck", exact: true })
+    await deckName(page).fill("Corrected create");
+    await deckName(page).press("Enter");
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page).toHaveURL(/[#&]deck=(?!new(&|$))[^&]+/);
+    await page
+      .getByRole("button", { name: "‹ All Decks", exact: true })
       .click();
     await expect(
       page.getByRole("button", {
@@ -1216,19 +1212,20 @@ for (const width of [1280, 375]) {
     await page.goto(`${entry}#riftbound:section=decks`);
     await page.getByRole("button", { name: "New Deck", exact: true }).focus();
     await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog", {
-      name: "New Deck",
-      exact: true,
-    });
-    await expect(dialog.getByLabel("Deck name")).toBeFocused();
+    await expect(deckName(page)).toBeFocused();
     await page.keyboard.type("Keyboard deck");
     await page.keyboard.press("Enter");
-    const card = page.getByRole("button", {
-      name: "Keyboard deck 0 cards in this Deck",
-    });
-    await expect(card).toBeVisible();
-    await card.focus();
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await expect(deckName(page)).toHaveValue("Keyboard deck");
+    await page.getByRole("tab", { name: "Library", exact: true }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      page.getByRole("tab", { name: "Deck 0", exact: true })
+    ).toBeFocused();
     await page.keyboard.press("Enter");
+    await expect(
+      page.getByText("This Deck is empty. Add cards from the Library.")
+    ).toBeVisible();
     await page.getByRole("tab", { name: "Deck 0", exact: true }).focus();
     await page.keyboard.press("ArrowLeft");
     await expect(
@@ -1403,5 +1400,136 @@ for (const width of [1280, 375]) {
         toast.getByRole("button", { name: "Undo", exact: true })
       ).toHaveCount(0);
     }
+  });
+  test(`New Deck opens an unnamed Deck: leaving creates nothing, a name or a first card creates it, and a taken name says so at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${entry}#riftbound:section=decks`);
+    type Held = {
+      __hold: () => void;
+      __gate: Promise<void>;
+      __release: () => void;
+      __changes: unknown[];
+    };
+    // Creates wait while held, until released; every Deck List change is recorded.
+    await page.evaluate(async () => {
+      const api = (
+        await import("/src/games/riftbound/local/deckFixtures.ts")
+      ).deckFixture("a");
+      const w = window as unknown as Held;
+      w.__hold = () => {
+        w.__gate = new Promise<void>((resolve) => {
+          w.__release = resolve;
+        });
+      };
+      w.__gate = Promise.resolve();
+      w.__changes = [];
+      const create = api.createDeck.bind(api);
+      api.createDeck = async (...args: Parameters<typeof create>) => {
+        await w.__gate;
+        return create(...args);
+      };
+      const change = api.changeDeckList.bind(api);
+      api.changeDeckList = async (...args: Parameters<typeof change>) => {
+        w.__changes.push(args[0]);
+        return change(...args);
+      };
+    });
+    const tiles = () =>
+      page.getByRole("button", { name: / cards in this Deck$/ }).count();
+    const before = await tiles();
+    const newDeck = async () => {
+      await page.getByRole("button", { name: "New Deck", exact: true }).click();
+      await expect(page).toHaveURL(/deck=new&/);
+      await expect(deckName(page)).toBeFocused();
+      await expect(deckName(page)).toHaveValue("");
+    };
+
+    await newDeck();
+    await expect(deckName(page)).toHaveAttribute(
+      "placeholder",
+      "Name this deck"
+    );
+    await expect(saveLabel(page)).toHaveText(
+      "Saves when you name it or add a card"
+    );
+    await expect(
+      page.getByRole("tab", { name: "Library", exact: true })
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      page.getByRole("button", { name: "More Deck actions" })
+    ).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "‹ All Decks" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Decks", exact: true })
+    ).toBeVisible();
+    expect(await tiles()).toBe(before);
+
+    // Name first.
+    await page.evaluate(() => (window as unknown as Held).__hold());
+    await newDeck();
+    await deckName(page).fill("Named first");
+    await deckName(page).press("Enter");
+    await expect(saveLabel(page)).toHaveText("Saving…");
+    await page.evaluate(() => (window as unknown as Held).__release());
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await expect(page).not.toHaveURL(/deck=new&/);
+    await expect(deckName(page)).toHaveValue("Named first");
+    await expect(
+      page.getByRole("button", { name: "More Deck actions" })
+    ).toBeVisible();
+    await page.getByRole("button", { name: "‹ All Decks" }).click();
+    await expect(
+      page.getByRole("button", { name: "Named first 0 cards in this Deck" })
+    ).toBeVisible();
+
+    // A taken name, whatever its case, then a first card while New Deck is taken: New Deck 2.
+    await page.evaluate(async () => {
+      const api = (
+        await import("/src/games/riftbound/local/deckFixtures.ts")
+      ).deckFixture("a");
+      await api.createDeck(
+        { name: "New Deck" },
+        {
+          signal: new AbortController().signal,
+          idempotencyKey: crypto.randomUUID(),
+        }
+      );
+    });
+    await newDeck();
+    await deckName(page).fill("NAMED FIRST");
+    await deckName(page).press("Enter");
+    await expect(page.getByRole("alert")).toHaveText(
+      "Choose a different Deck name."
+    );
+    await expect(deckName(page)).toBeFocused();
+    await expect(page).toHaveURL(/deck=new&/);
+    await deckName(page).press("Escape");
+    await expect(deckName(page)).toHaveValue("");
+    await page.evaluate(() => (window as unknown as Held).__hold());
+    const add = page.getByRole("button", {
+      name: "Add Ember Scout Standard",
+      exact: true,
+    });
+    await add.click();
+    await add.click();
+    await expect(saveLabel(page)).toHaveText("Saving…");
+    await page.evaluate(() => (window as unknown as Held).__release());
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await expect(page).not.toHaveURL(/deck=new&/);
+    await expect(deckName(page)).toHaveValue("New Deck 2");
+    await expect(
+      page.getByRole("tab", { name: "Deck 2", exact: true })
+    ).toBeVisible();
+    const changes = await page.evaluate(
+      () => (window as unknown as Held).__changes
+    );
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({
+      listRevision: 1,
+      changes: [{ quantity: 2 }],
+    });
   });
 }

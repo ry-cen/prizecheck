@@ -12,22 +12,27 @@ import { ChevronLeft } from "lucide-react";
 import type { BrowseEdition } from "../catalog_browse_generated";
 import { POKEMON_DECK_GROUPING } from "../deckGroups";
 import {
+  createDeck,
   DeckError,
   getDeck,
   setTargetFormat,
   type DeckDetail,
+  type DeckList,
   type DeckListCommandResult,
+  type TreeNode,
 } from "../decks_generated";
 import { PageHeader } from "../../../shell/PageHeader";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { HeadingField } from "../../../ui/HeadingField";
 import {
+  DRAFT,
   SAVED,
   SaveStatus,
   combineSaves,
   type SaveState,
 } from "../../../ui/SaveStatus";
+import { useNewDeck, type CreateOutcome } from "../../../ui/useNewDeck";
 import { Segmented, segmentId } from "../../../ui/Segmented";
 import { MOBILE_QUERY, useMediaQuery } from "../../../workspace/media";
 import { CompetitionNotice, SurplusGroup } from "./Surplus";
@@ -55,10 +60,13 @@ import { useDeckListEdits } from "./useDeckListEdits";
 import { useDeckListChanged } from "./deckListChanged";
 import { DeckReadinessSummary } from "./DeckReadinessSummary";
 import { DeckWantListPanel } from "./DeckWantListPanel";
+import type { DeckListEdit } from "./useDeckListEdits";
 
 type Props = {
-  /** The Deck's id, from the address /decks/<id>. */
-  deckId: string;
+  /** The Deck's id, from the address /decks/<id>; null for New Deck (/decks/new), a Deck that doesn't exist yet. */
+  deckId: string | null;
+  /** A New Deck was created: its address replaces /decks/new, and this page stays on it. */
+  onCreated: (deckId: string) => void;
   address: string;
   onNavigate: Route["navigate"];
   onCloseCard: Route["closeOverlay"];
@@ -80,6 +88,25 @@ type Pane = "library" | "deck";
 
 const READ_NOTICE =
   "This Deck couldn't be loaded. Check your connection and try again.";
+
+/** A new Deck's Deck List: empty, at the revision the database gives it (migration 029). */
+const NEW_DECK_LIST: DeckList = { revision: 1, lines: [] };
+
+async function createPokemonDeck(
+  name: string,
+  key: string
+): Promise<CreateOutcome<TreeNode>> {
+  try {
+    const result = await createDeck({ name, idempotency_key: key });
+    return { kind: "created", deck: result.location };
+  } catch (cause) {
+    if (cause instanceof DeckError && cause.code === "LOCATION_NAME_CONFLICT")
+      return { kind: "conflict" };
+    if (cause instanceof DeckError && cause.status === 422)
+      return { kind: "invalid" };
+    return { kind: "unknown" };
+  }
+}
 
 const VIEWS = [
   { value: "spread", label: "Spread" },
@@ -118,9 +145,15 @@ export function layoutInAddress(search: string): DeckView | null {
  * highlights its lines), where the Deck List's copies are (DeckReadinessSummary), and the cost. While copies are missing
  * from this Deck, Ways to get missing cards opens its Want List lines in place (DeckWantListPanel). A copy's sheet has
  * Set as cover (#291): the Deck's cover on My Decks, which stays automatic until one is picked.
+ *
+ * New Deck (#874) opens this page on a Deck that doesn't exist yet: an empty name field with focus, the Library, and
+ * no actions. Committing a name creates the Deck with it; a first card creates it as "New Deck" (useNewDeck) and goes
+ * out once it exists, with every edit made meanwhile. Then the address becomes /decks/<id> and the same page goes on,
+ * so the Library keeps its search and the edits on their way. Leaving before either creates nothing.
  */
 export function DeckBuilderPage({
   deckId,
+  onCreated,
   address,
   onNavigate,
   onCloseCard,
@@ -130,6 +163,18 @@ export function DeckBuilderPage({
 }: Props) {
   const phone = useMediaQuery(MOBILE_QUERY);
   const idBase = useId();
+  const creation = useNewDeck({
+    create: createPokemonDeck,
+    onCreated: (deck) => onCreated(deck.id),
+  });
+  const id = deckId ?? creation.deck?.id ?? null;
+  // Opened as New Deck: the empty builder shows until the Deck's first read.
+  const [startedNew] = useState(deckId === null);
+  // The Library asks for the Deck it was opened on: a new Deck holds no copies, and a new query would reload the tiles
+  // under the collector's first card.
+  const [libraryDeck] = useState(deckId);
+  // A new Deck renamed before its first read.
+  const [renamed, setRenamed] = useState<TreeNode | null>(null);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [notice, setNotice] = useState("");
   const [readFailed, setReadFailed] = useState(false);
@@ -138,8 +183,11 @@ export function DeckBuilderPage({
   const [defaultView] = useState<DeckView>(() =>
     window.matchMedia(MOBILE_QUERY).matches ? "stacked" : "spread"
   );
-  // The phone's tab: null until the first read picks it, then whatever the collector chooses.
-  const [chosenPane, setPane] = useState<Pane | null>(null);
+  // The phone's tab: null until the first read picks it, then whatever the collector chooses. A new Deck starts on
+  // Library.
+  const [chosenPane, setPane] = useState<Pane | null>(
+    deckId === null ? "library" : null
+  );
   const url = new URL(address, window.location.origin);
   const view = layoutInAddress(url.search) ?? defaultView;
   // Picking a layout rewrites the current entry, so Back from the Want List (or a reload) finds the same layout.
@@ -193,10 +241,11 @@ export function DeckBuilderPage({
 
   /** Reads the Deck and shows it, unless a newer read or a newer edit's answer came first; gives what it showed. */
   async function readDeck(): Promise<DeckDetail | null> {
+    if (!id) return null;
     const ticket = ++reads.current;
     readsInFlight.current++;
     try {
-      const detail = await getDeck(deckId);
+      const detail = await getDeck(id);
       if (ticket !== reads.current) return null;
       if (detail.deck_list.revision < shownRevision.current) {
         if (!edits.busyNow() && !countKnown.current) {
@@ -323,7 +372,7 @@ export function DeckBuilderPage({
     setNotice("");
     const settle = beginCommand();
     try {
-      const result = await setTargetFormat(deckId, {
+      const result = await setTargetFormat(id!, {
         target_format: target,
         revision,
         idempotency_key: key,
@@ -370,16 +419,17 @@ export function DeckBuilderPage({
 
   // The shell starts each new entry at the top and restores a history entry's position (waiting out the read below),
   // so the page doesn't scroll itself.
+  // A new Deck is read once it is created.
   useLayoutEffect(() => {
-    void read();
-  }, []);
-  useDeckListChanged(deckId, refreshCount);
+    if (id) void read();
+  }, [id]);
+  useDeckListChanged(id ?? "", refreshCount);
   useEffect(() => {
     if (!readFailed) return;
     const retry = () => void read();
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
-  }, [readFailed, deckId]);
+  }, [readFailed, id]);
 
   const detail = load.kind === "ready" ? load.detail : null;
   // A Deck that already lists cards opens on its Deck tab and an empty one on Library, picked once from the first read,
@@ -388,8 +438,8 @@ export function DeckBuilderPage({
     setPane(detail.deck_list.lines.length > 0 ? "deck" : "library");
   const pane = chosenPane ?? "library";
   const edits = useDeckListEdits({
-    deckId,
-    deckList: detail?.deck_list ?? null,
+    deckId: id ?? "",
+    deckList: detail?.deck_list ?? (creation.deck ? NEW_DECK_LIST : null),
     onResult: applyResult,
     onSettled: () => {
       // The hook emits this only for dirty commands, including a refused Undo after an external change.
@@ -401,7 +451,7 @@ export function DeckBuilderPage({
   });
   const coverId = detail?.cover_edition_id ?? null;
   const cover = useDeckCover({
-    deckId,
+    deckId: id ?? "",
     coverId,
     beginCommand,
     onCover: (id) =>
@@ -418,21 +468,29 @@ export function DeckBuilderPage({
     onMissing: () => setLoad({ kind: "missing" }),
   });
   const rename = useDeckRename({
-    deckId,
-    deck: detail?.deck ?? null,
+    deckId: id ?? "",
+    deck: detail?.deck ?? renamed ?? creation.deck,
+    create: creation.named,
     beginCommand,
-    onRenamed: (deck) =>
+    onRenamed: (deck) => {
+      setRenamed(deck);
       setLoad((previous) =>
         previous.kind === "ready"
           ? { ...previous, detail: { ...previous.detail, deck } }
           : previous
-      ),
+      );
+    },
     reread: rereadFresh,
     onMissing: () => setLoad({ kind: "missing" }),
   });
+  /** A Deck List edit; a new Deck's first one creates it. */
+  const edit = (next: DeckListEdit) => {
+    if (!id) creation.unnamed();
+    edits.edit(next);
+  };
   /** One Edition, `delta` copies on or off the Deck List, as one edit. */
   const step = (editionId: string, name: string, delta: bigint) =>
-    edits.edit({
+    edit({
       deltas: new Map([[editionId, delta]]),
       names: new Map([[editionId, name]]),
       message:
@@ -443,7 +501,7 @@ export function DeckBuilderPage({
     const from = line.line.edition_id;
     refocus.current = [row.edition_id, from];
     closeSheet();
-    edits.edit({
+    edit({
       deltas: new Map([
         [from, -1n],
         [row.edition_id, 1n],
@@ -492,7 +550,7 @@ export function DeckBuilderPage({
     formatOnlyRevision.current
   );
   const cost = useDeckCost(
-    deckId,
+    id ?? "",
     detail?.deck_list.revision ?? null,
     detail?.owner_revision ?? null,
     refreshCount,
@@ -502,7 +560,7 @@ export function DeckBuilderPage({
   );
   // Put away for the surplus group (#180): its dialog and Undo toast outlive the phone's Deck and Library tabs.
   const putAway = usePutAway({
-    deckId,
+    deckId: id ?? "",
     deckName: detail?.deck.name ?? "",
     surplus: detail?.surplus,
     onChanged: refreshCount,
@@ -517,7 +575,7 @@ export function DeckBuilderPage({
     : null;
   const flagged = useMemo(() => flaggedLines(targetResult), [targetResult]);
   const deckActions = useDeckActions({
-    deckId,
+    deckId: id ?? "",
     detail,
     countReady:
       !edits.busy && load.kind === "ready" && load.readinessToGet !== undefined,
@@ -551,7 +609,10 @@ export function DeckBuilderPage({
         ? { kind: "saving" }
         : SAVED,
     rename.save,
+    creation.save,
   ];
+  // Until anything is sent, a new Deck says when it saves.
+  const saveState = !id && !creation.pending ? DRAFT : combineSaves(saves);
   const open: OpenSheet = (line, ordinal, element) => {
     opener.current = element;
     cover.reset();
@@ -639,7 +700,10 @@ export function DeckBuilderPage({
     </a>
   );
 
-  if (!detail || !model)
+  // A new Deck shows the empty builder until its first read: before it exists, and while its create and first edits
+  // land.
+  const draft = startedNew && !detail && load.kind !== "missing";
+  if (!draft && (!detail || !model))
     return (
       <main className="mx-auto box-border flex w-full min-w-0 max-w-7xl flex-col gap-4 px-7 py-6 phone:gap-2 phone:px-4 phone:py-2">
         {back}
@@ -673,11 +737,11 @@ export function DeckBuilderPage({
     );
 
   const deckTab = segmentId(idBase, "deck");
-  const toGather = model.lines.reduce(
+  const toGather = (model?.lines ?? []).reduce(
     (total, line) => total + line.elsewhere,
     0n
   );
-  const deckList = (
+  const deckList = detail && model && (
     <section
       ref={deckListRef}
       aria-labelledby={phone ? deckTab : `${idBase}-deck-list`}
@@ -742,7 +806,7 @@ export function DeckBuilderPage({
         </div>
       </div>
       <DeckWantListPanel
-        deckId={deckId}
+        deckId={id!}
         pins={`${detail.deck_list.revision}:${detail.owner_revision}:${detail.settings_revision}`}
         missing={model.lines.some((line) => line.here < line.quantity)}
       />
@@ -802,12 +866,38 @@ export function DeckBuilderPage({
       {putAway.dialog}
     </section>
   );
+  // A new Deck's Deck List before its first read.
+  const draftList = (
+    <section
+      ref={deckListRef}
+      aria-labelledby={phone ? deckTab : `${idBase}-deck-list`}
+      data-deck-drop="deck"
+      className={`flex min-w-0 flex-col gap-4 rounded-panel${dropLook(drag.dragging, "deck")}`}
+    >
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-panel border border-border bg-surface px-3 py-2">
+        <p className="m-0 tabular-nums">
+          <strong className="text-display font-semibold">0</strong>
+          <span className="text-body text-text-muted">/60</span>
+          <span className="sr-only"> cards</span>
+        </p>
+        <p className="m-0 text-meta text-text-muted">
+          Add cards from the Library to start
+        </p>
+      </div>
+      <h2 id={`${idBase}-deck-list`} className="m-0 text-heading font-semibold">
+        Deck List
+      </h2>
+      <p className="m-0 py-6 text-body text-text-muted">
+        No cards on this Deck List yet.
+      </p>
+    </section>
+  );
   // The library's format chip starts on the Deck's Target Format (#178).
   const library = (
     <DeckLibrary
-      deckId={deckId}
+      deckId={libraryDeck}
       headingId={`${idBase}-library`}
-      targetFormat={detail.target_format}
+      targetFormat={detail?.target_format ?? "standard"}
       ownScroll={!phone}
       quantityOf={edits.quantityOf}
       onChange={(row, delta) => step(row.edition_id, row.name, delta)}
@@ -827,25 +917,32 @@ export function DeckBuilderPage({
               label="Deck name"
               editLabel="Rename Deck"
               maxLength={120}
+              placeholder="Name this deck"
+              autoFocus={startedNew}
               {...rename.field}
+              busy={rename.field.busy || creation.pending}
+              // A new Deck's create still on its way, or waiting for Try again, keeps its name: Esc can't drop it.
+              onRevert={creation.pending ? () => {} : rename.field.onRevert}
             >
-              <SaveStatus state={combineSaves(saves)} />
+              <SaveStatus state={saveState} />
             </HeadingField>
           }
           actions={
-            <>
-              <Button
-                disabled={toGather === 0n}
-                onClick={(event) => {
-                  gatherOpener.current = event.currentTarget;
-                  setGather({ edition: null });
-                }}
-              >
-                Gather {toGather.toString()}
-              </Button>
-              {deckActions.buyMissing}
-              {deckActions.actions}
-            </>
+            detail && (
+              <>
+                <Button
+                  disabled={toGather === 0n}
+                  onClick={(event) => {
+                    gatherOpener.current = event.currentTarget;
+                    setGather({ edition: null });
+                  }}
+                >
+                  Gather {toGather.toString()}
+                </Button>
+                {deckActions.buyMissing}
+                {deckActions.actions}
+              </>
+            )
           }
         />
       </div>
@@ -855,13 +952,22 @@ export function DeckBuilderPage({
           {notice}
         </p>
       )}
-      {readFailed && load.kind === "ready" && (
+      {readFailed && (load.kind === "ready" || draft) && (
         <div
           role="status"
           className="flex flex-wrap items-center gap-3 text-body text-warning"
         >
           <p className="m-0">{readNotice}</p>
           <Button onClick={() => void read()}>Retry</Button>
+        </div>
+      )}
+      {creation.notice && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 text-body text-warning"
+        >
+          <p className="m-0">{creation.notice}</p>
+          <Button onClick={creation.retry}>Try again</Button>
         </div>
       )}
       {edits.notice && (
@@ -888,7 +994,11 @@ export function DeckBuilderPage({
           onChange={setPane}
           options={[
             { value: "library", label: "Library" },
-            { value: "deck", label: "Deck", count: `${model.total}/60` },
+            {
+              value: "deck",
+              label: "Deck",
+              count: `${model?.total ?? 0}/60`,
+            },
           ]}
         />
       </div>
@@ -902,7 +1012,7 @@ export function DeckBuilderPage({
         <div
           className={`contents ${pane === "deck" ? "phone:block" : "phone:hidden"}`}
         >
-          {deckList}
+          {deckList || draftList}
         </div>
         <div
           className={`contents ${pane === "library" ? "phone:block" : "phone:hidden"}`}
@@ -919,7 +1029,7 @@ export function DeckBuilderPage({
         editing={
           sheetLine
             ? {
-                deckId,
+                deckId: id!,
                 quantity: edits.quantityOf(sheetLine.line.edition_id),
                 unconfirmed: edits.uncertainOf(sheetLine.line.edition_id),
                 onChange: (delta) => {
@@ -959,8 +1069,8 @@ export function DeckBuilderPage({
       />
       <GatherDialog
         open={gather !== null}
-        deckId={deckId}
-        lines={model.lines}
+        deckId={id ?? ""}
+        lines={model?.lines ?? []}
         focusEdition={gather?.edition ?? null}
         returnFocus={gatherOpener}
         onClose={() => setGather(null)}
@@ -971,12 +1081,12 @@ export function DeckBuilderPage({
         }}
         onChanged={refreshCount}
       />
-      {targetResult && (
+      {targetResult && detail && model && (
         <FormatResultsDialog
           open={resultsOpen}
           onClose={() => setResultsOpen(false)}
           returnFocus={resultButton}
-          deckId={deckId}
+          deckId={id!}
           targetFormat={detail.target_format}
           today={targetResult}
           disclaimer={detail.format_checks.disclaimer}

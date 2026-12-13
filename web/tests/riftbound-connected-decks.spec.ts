@@ -220,36 +220,28 @@ for (const width of [1280, 390]) {
       await expect(
         page.getByText("No Decks yet. Create your first Deck.")
       ).toBeVisible();
-      // New Deck opens on its name field, and a name typed then cancelled is still there when it reopens.
+      // New Deck opens on its name field; Enter creates the Deck with the name.
       const newDeck = page.getByRole("button", {
         name: "New Deck",
         exact: true,
       });
-      await newDeck.click();
-      const create = page.getByRole("dialog", {
-        name: "New Deck",
+      const allDecks = page.getByRole("button", {
+        name: "‹ All Decks",
         exact: true,
       });
-      const name = create.getByRole("textbox", {
-        name: "Deck name",
-        exact: true,
-      });
-      await expect(name).toBeFocused();
-      await name.fill("Morning deck");
-      await create.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(create).toBeHidden();
-      await expect(newDeck).toBeFocused();
       await newDeck.click();
-      await expect(name).toHaveValue("Morning deck");
-      await create
-        .getByRole("button", { name: "Create Deck", exact: true })
-        .click();
-      await expect(create).toBeHidden();
+      await expect(deckName(page)).toBeFocused();
+      await deckName(page).fill("Morning deck");
+      await deckName(page).press("Enter");
+      await settled(page);
+      await allDecks.click();
+      await expect(
+        deckTile(page, "Morning deck 0 cards in this Deck")
+      ).toBeVisible();
       // The next New Deck starts empty.
       await newDeck.click();
-      await expect(name).toHaveValue("");
-      await page.keyboard.press("Escape");
-      await expect(create).toBeHidden();
+      await expect(deckName(page)).toHaveValue("");
+      await allDecks.click();
       await deckTile(page, "Morning deck 0 cards in this Deck").click();
       await expect(deckName(page)).toHaveValue("Morning deck");
       await expect(
@@ -404,7 +396,7 @@ for (const width of [1280, 390]) {
       ).toBeVisible();
     });
 
-    test(`a New Deck whose answer was lost keeps its attempt through a close, and Retry creates one Deck at ${width}`, async ({
+    test(`a New Deck whose answer was lost keeps its name until Try again, which creates one Deck at ${width}`, async ({
       page,
     }) => {
       await signIn(page);
@@ -418,36 +410,38 @@ for (const width of [1280, 390]) {
         await route.fetch();
         await route.abort();
       });
-      const newDeck = page.getByRole("button", {
-        name: "New Deck",
-        exact: true,
-      });
-      await newDeck.click();
-      const create = page.getByRole("dialog", {
-        name: "New Deck",
-        exact: true,
-      });
-      const name = create.getByRole("textbox", {
-        name: "Deck name",
-        exact: true,
-      });
-      await name.fill("Lost answer deck");
-      await create
-        .getByRole("button", { name: "Create Deck", exact: true })
-        .click();
-      const warning = create.getByRole("alert");
-      await expect(warning).toContainText("may not have been saved");
-      await create.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(create).toBeHidden();
+      await page.getByRole("button", { name: "New Deck", exact: true }).click();
+      await deckName(page).fill("Lost answer deck");
+      await deckName(page).press("Enter");
+      await expect(
+        page
+          .getByRole("alert")
+          .filter({ hasText: "The Deck couldn't be created." })
+      ).toHaveText(
+        "The Deck couldn't be created. Check your connection and try again."
+      );
+      await expect(saveLabel(page)).toContainText("Not saved");
+      // The name can't change until the create settles, and the Deck isn't open under an id yet.
+      await expect(deckName(page)).toHaveValue("Lost answer deck");
+      await expect(deckName(page)).not.toBeEditable();
+      await expect(page).toHaveURL(/[#&]deck=new&/);
+      // Esc doesn't drop the attempt: the name and its Try again stay.
+      await deckName(page).focus();
+      await deckName(page).press("Escape");
+      await expect(deckName(page)).toHaveValue("Lost answer deck");
+      await expect(saveLabel(page)).toContainText("Not saved");
 
-      // Reopened, it still holds the attempt and opens on Retry, since the name can't change until it settles.
-      await newDeck.click();
-      await expect(warning).toContainText("may not have been saved");
-      await expect(name).toHaveValue("Lost answer deck");
-      const retry = create.getByRole("button", { name: "Retry", exact: true });
-      await expect(retry).toBeFocused();
-      await retry.click();
-      await expect(create).toBeHidden();
+      // Try again sends the same attempt: the server answers with the Deck it made the first time.
+      await saveLabel(page)
+        .getByRole("button", { name: "Try again", exact: true })
+        .click();
+      await settled(page);
+      await expect(deckName(page)).toHaveValue("Lost answer deck");
+      await expect(deckName(page)).toBeEditable();
+      await expect(page).toHaveURL(/[#&]deck=(?!new(&|$))[^&]+/);
+      await page
+        .getByRole("button", { name: "‹ All Decks", exact: true })
+        .click();
       await expect(
         deckTile(page, "Lost answer deck 0 cards in this Deck")
       ).toHaveCount(1);
