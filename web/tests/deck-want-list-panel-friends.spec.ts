@@ -66,18 +66,21 @@ test("a Friend chip in the deck builder's panel asks the Friend through the Borr
       url.searchParams.get("deck") === deck
     );
   });
-  await openCompleteDeck(page, "Buy the rest");
+  const panel = await openCompleteDeck(page, "Buy the rest");
   // Wait for the exact-Edition read so absence cannot pass just because chips are still loading.
   const firstAnswer = await (await firstMatches).json();
   expect(firstAnswer.cards).toEqual([]);
-  await expect(completeDeckWay(page, "Borrow from friends")).toHaveCount(0);
-
-  // Widening Will accept (the Want List's, #275) brings Brock's PAL 254 into Borrow from friends.
-  await api(page, "PUT", `/api/trade-wants/will-accept/${ids["PAL 185"]}`, {
-    rule: "identity",
+  const willAccept = panel.getByRole("combobox", {
+    name: /^Will accept for Iono/,
   });
-  await page.reload();
-  const panel = await openCompleteDeck(page, "Borrow from friends");
+  await expect(willAccept).toHaveValue("edition");
+  await expect(completeDeckWay(page, "Borrow from friends")).toHaveCount(0);
+  // Widening Will accept refetches Friends in the panel without a page reload: Brock's PAL 254 can be borrowed.
+  await willAccept.selectOption("identity");
+  await expect(completeDeckWay(page, "Borrow from friends")).toHaveText(
+    "Borrow from friends · 1"
+  );
+  await openCompleteDeck(page, "Borrow from friends");
   const chip = panel
     .getByRole("list", { name: "Friends who can lend Iono" })
     .getByRole("button", { name: "Borrow from Brock S · 1 spare · PAL 254" });
@@ -93,35 +96,31 @@ test("a Friend chip in the deck builder's panel asks the Friend through the Borr
     "the Complete deck panel's borrowing chip on a phone"
   );
 
-  // The draft waits in the tray under the panel.
-  const drafts = page.getByRole("region", { name: "Borrow Request drafts" });
+  // The draft waits at the top of Borrow from friends, since the drafts tray is under the panel.
+  const waiting = panel.getByRole("list", { name: "Borrow Requests to send" });
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Escape");
-  await expect(drafts).toContainText("1 card");
+  await expect(waiting).toContainText("Borrow Request to Brock S");
+  await expect(waiting).toContainText("1 card");
   // A second activation deselects, and reselecting starts exactly one unsent line again.
-  await openCompleteDeck(page, "Borrow from friends");
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "false");
-  await page.keyboard.press("Escape");
-  await expect(drafts).toHaveCount(0);
-  await openCompleteDeck(page, "Borrow from friends");
+  await expect(waiting).toHaveCount(0);
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await expect(waiting).toContainText("1 card");
+  const loans = await loanItems(page);
+  expect(loans).toEqual([]);
   // The ask changes no count: the Deck still needs both copies.
   await expect(completeDeckWay(page, "Buy the rest")).toHaveText(
     "Buy the rest · 2"
   );
-  await page.keyboard.press("Escape");
-  await expect(drafts).toContainText("1 card");
-  const loans = await loanItems(page);
-  expect(loans).toEqual([]);
 
-  // The new draft is For this Deck, and For Deck still changes it.
-  await page
-    .getByRole("region", { name: "Borrow Request drafts" })
+  // The new draft is For this Deck, and For Deck still changes it. Review closes the panel and opens the composer.
+  await waiting
     .getByRole("button", { name: "Review Borrow Request to Brock S" })
     .click();
+  await expect(panel).toBeHidden();
   const composer = page.getByRole("dialog", {
     name: "Borrow Request to Brock S",
   });
@@ -143,9 +142,7 @@ test("a Friend chip in the deck builder's panel asks the Friend through the Borr
     .getByRole("list", { name: "Friends who can lend Boss's Orders" })
     .getByRole("button", { name: /^Borrow from Brock S/ })
     .click();
-  await page.keyboard.press("Escape");
-  await page
-    .getByRole("region", { name: "Borrow Request drafts" })
+  await waiting
     .getByRole("button", { name: "Review Borrow Request to Brock S" })
     .click();
   await expect(composer.getByLabel("For Deck")).toHaveValue("");

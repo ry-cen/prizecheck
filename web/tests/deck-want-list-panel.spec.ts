@@ -407,13 +407,13 @@ test.describe("on a desktop", () => {
     await expect(
       completeDeckWay(page, "Switch to a version you own")
     ).toHaveCount(0);
-    await page.keyboard.press("Escape");
 
-    // Will accept is the Want List's (#275); the panel follows it on its next read.
-    await api(page, "PUT", `/api/trade-wants/will-accept/${ids["SVE 13"]}`, {
-      rule: "identity",
+    // Will accept (#275), on Buy the rest's cards, reads the panel again without a reload.
+    const willAccept = panel.getByRole("combobox", {
+      name: /^Will accept for Basic Psychic Energy/,
     });
-    await page.reload();
+    await expect(willAccept).toHaveValue("edition");
+    await willAccept.selectOption("identity");
     await openCompleteDeck(page, "Switch to a version you own");
     await expect(panel).toContainText(
       "↻ You own a card with the same name (sve 005) × 2"
@@ -498,7 +498,32 @@ for (const width of [375, 320]) {
       await page.screenshot({
         path: test.info().outputPath(`panel-${width}-text-200.png`),
       });
-      for (const part of [panel, swapButton(page)]) {
+      // The elements wider than the screen are recorded first, to tell the panel's parts from the rest of the builder;
+      // then the readiness strip under the panel and the panel's own parts must fit, and then the whole page must pass
+      // the page checks as at normal size.
+      const wide = await page.evaluate(() =>
+        [...document.querySelectorAll("body *")]
+          .filter((element) => {
+            const box = element.getBoundingClientRect();
+            return box.width > 0 && box.right > window.innerWidth + 1;
+          })
+          .filter(
+            (element) =>
+              ![...element.children].some(
+                (child) =>
+                  child.getBoundingClientRect().right > window.innerWidth + 1
+              )
+          )
+          .map(
+            (element) =>
+              `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 40)}" ${Math.round(element.getBoundingClientRect().right)} px`
+          )
+      );
+      test.info().annotations.push({
+        type: "wider than the screen at 200% text",
+        description: wide.join(" | ") || "none",
+      });
+      for (const part of [readiness(page), panel, swapButton(page)]) {
         const box = (await part.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(width + 1);

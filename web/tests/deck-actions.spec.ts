@@ -18,6 +18,7 @@ import {
 } from "./support/legal-deck";
 import { expectTouchTarget } from "./support/touch-target";
 import { expectPageChecks } from "./support/page-check";
+import { layerEntryGone, layerEntryHeld } from "./support/layers";
 import { startAsNewOwner } from "./support/owner";
 
 // The Decks index, the deck builder's Export, Publish and Delete, Buy missing, and Collection's Deck banner (#181).
@@ -579,9 +580,16 @@ test.describe("on a phone", () => {
       exportDialog(page).getByRole("radio", { name: /^Cards you don't own/ })
     ).toBeChecked();
     await expectPageChecks(page, "phone Buy missing export");
-    await exportDialog(page)
-      .getByRole("button", { name: "Close export" })
-      .tap();
+    // Buy missing closed Complete deck as it opened Export, and Export still takes the page's entry: Back closes it
+    // and stays on the deck builder.
+    await expect(completeDeckPanel(page)).toBeHidden();
+    await layerEntryHeld(page);
+    const builder = page.url();
+    await page.goBack();
+    await expect(exportDialog(page)).toBeHidden();
+    await layerEntryGone(page);
+    expect(page.url()).toBe(builder);
+    await expect(completeDeckButton(page)).toBeVisible();
 
     await (await menuItem(page, "Delete Deck…")).tap();
     await expect(

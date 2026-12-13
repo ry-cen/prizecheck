@@ -578,6 +578,27 @@ function Editor({
   );
   const elsewhere = detail.lines.reduce((n, l) => n + l.elsewhere, 0);
   const notOwned = detail.lines.reduce((n, l) => n + l.notOwned, 0);
+  // Where Complete deck's Gather finds each card: the Pick List's Locations, read while the panel is open.
+  const sources = useRead(
+    JSON.stringify([
+      "riftbound",
+      reader.owner,
+      "complete-deck-sources",
+      detail.location.id,
+      detail.listRevision,
+      detail.ownerRevision,
+    ]),
+    useCallback(
+      (s) => wants!.pickList(detail.location.id, s),
+      [wants, detail.location.id]
+    ),
+    completing && !!wants && elsewhere > 0
+  );
+  const sourcesOf = (editionId: string) =>
+    sources.value?.rows
+      .find((row) => row.editionId === editionId)
+      ?.sources.map((source) => source.path)
+      .join(", ") ?? "";
   const focusUndo = useDeckListToast(edits);
   // A step that takes its line off the list moves focus to the toast's Undo, which brings it back.
   const stepped = useFocusWhenPressedLeaves(() => {
@@ -1031,6 +1052,9 @@ function Editor({
                           {l.edition.set.code} {l.edition.number} ·{" "}
                           {l.edition.finish}
                         </span>
+                      </span>
+                      <span className="text-meta text-text-muted wrap-anywhere">
+                        {sourcesOf(l.edition.id)}
                       </span>
                     </li>
                   ))}

@@ -6,6 +6,7 @@ import { Pool } from "pg";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 import { completeDeckPanel, openCompleteDeck } from "./support/deck-builder";
+import { layerEntryGone, layerEntryHeld } from "./support/layers";
 
 // Cheaper versions (#794) on the real stack. Furret's Reverse Holo costs $5.00 and its Normal $0.25; a Deck lists 3
 // Reverse Holo and holds 1, so 2 copies are still needed and the cheapest playable version saves 2 x $4.75 = $9.50.
@@ -208,7 +209,21 @@ for (const [label, viewport] of [
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
 
-      // Switching closes the panel, so the toast's Undo can be reached.
+      // Use cheaper versions closes the panel and opens the review, which takes the page's entry: Back closes it and
+      // stays on the deck builder.
+      const review = page.getByRole("dialog", { name: "Use cheaper versions" });
+      await openCompleteDeck(page);
+      await panel.getByRole("button", { name: "Use cheaper versions" }).click();
+      await expect(review).toBeVisible();
+      await expect(panel).toBeHidden();
+      await layerEntryHeld(page);
+      const builder = page.url();
+      await page.goBack();
+      await expect(review).toBeHidden();
+      await layerEntryGone(page);
+      expect(page.url()).toBe(builder);
+
+      // Switching sends one batch, and its toast's Undo can be reached.
       await openCompleteDeck(page);
       await panel.getByRole("button", { name: "Use cheaper versions" }).click();
       await reviewAndApply(page);

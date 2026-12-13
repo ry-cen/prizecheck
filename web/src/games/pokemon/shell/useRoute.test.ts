@@ -491,6 +491,57 @@ test("N2-R2 a layer asked for while a traversal is in flight is refused, and Bac
   expect(layersNow()).toEqual([]);
 });
 
+test("N2-R5 a layer asked for as the layer before it closes gets its entry once the close lands, and Back closes it", async () => {
+  await startAt("/n2r5");
+  const base = entryNow();
+  const first = layer();
+  const gone = vi.fn();
+  let second: string | null = null;
+  // A panel closes as it opens a dialog, in one render.
+  await act(async () => {
+    closeLayer(first);
+    second = openLayer(gone);
+  });
+  expect(second).not.toBeNull();
+  await until(() => expect(layersNow()).toEqual([second]));
+  expect(window.history.state.prizecheckBase).toEqual({ entry: base });
+  await act(async () => window.history.back());
+  await until(() => expect(gone).toHaveBeenCalledTimes(1));
+  expect(entryNow()).toBe(base);
+  expect(here()).toBe("/n2r5");
+});
+
+test("N2-R6 a queued layer whose dialog closes first is never made", async () => {
+  await startAt("/n2r6");
+  const base = entryNow();
+  const first = layer();
+  await act(async () => {
+    closeLayer(first);
+    const second = openLayer(() => {});
+    expect(second).not.toBeNull();
+    closeLayer(second!);
+  });
+  await until(() => expect(entryNow()).toBe(base));
+  await idle();
+  expect(layersNow()).toEqual([]);
+  expect(entryNow()).toBe(base);
+});
+
+test("N2-R7 a layer asked for while a page change waits behind a closing layer is refused", async () => {
+  await startAt("/n2r7");
+  const first = layer();
+  let refused: string | null = "x";
+  await act(async () => {
+    closeLayer(first);
+    route.navigate("/n2r7-next");
+    refused = openLayer(() => {});
+  });
+  expect(refused).toBeNull();
+  await until(() => expect(here()).toBe("/n2r7-next"));
+  await idle();
+  expect(layersNow()).toEqual([]);
+});
+
 test("N2-R3 a layer asked for on a routed overlay is refused", async () => {
   await startAt("/n2r3");
   await act(async () =>

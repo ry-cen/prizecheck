@@ -176,7 +176,8 @@ test("a newer Deck's to complete and Buy missing follow the counting setting, an
   await expect(costLine(page)).toHaveText(
     "$0.50 deck (2/2 priced) · $0.50 to complete (2/2 priced)"
   );
-  await expect(completeDeckButton(page)).toHaveText("Complete deck 4");
+  // Complete deck counts the 2 copies missing from this Deck once, though to complete also counts them to buy.
+  await expect(completeDeckButton(page)).toHaveText("Complete deck 2");
   await openCompleteDeck(page);
   await expect(buyMissing(page)).toBeEnabled();
   // Gather offers the older Deck's copy and the loose one whatever the setting.

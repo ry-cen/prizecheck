@@ -38,9 +38,10 @@ import { Segmented, segmentId } from "../../../ui/Segmented";
 import { MOBILE_QUERY, useMediaQuery } from "../../../workspace/media";
 import { CompetitionNotice, SurplusGroup } from "./Surplus";
 import { usePutAway } from "./usePutAway";
-import { CheaperVersionsOffer } from "./CheaperVersions";
+import { CheaperVersionsDialog, CheaperVersionsOffer } from "./CheaperVersions";
 import { CompleteDeck } from "./CompleteDeck";
 import { switchDeltas, switchedMessage } from "./cheaperVersionsModel";
+import type { CheaperLine } from "../prices_generated";
 import { CopySheet } from "./CopySheet";
 import { DeckCostLine } from "./DeckCostLine";
 import { useDeckCover } from "./useDeckCover";
@@ -62,6 +63,7 @@ import { useDeckListEdits } from "./useDeckListEdits";
 import { useDeckListChanged } from "./deckListChanged";
 import { DeckReadinessSummary } from "./DeckReadinessSummary";
 import type { DeckListEdit } from "./useDeckListEdits";
+import { copiesToGo } from "./deckReadiness";
 
 type Props = {
   /** The Deck's id, from the address /decks/<id>; null for New Deck (/decks/new), a Deck that doesn't exist yet. */
@@ -221,6 +223,7 @@ export function DeckBuilderPage({
   const opener = useRef<HTMLElement | null>(null);
   const gatherOpener = useRef<HTMLElement | null>(null);
   const [completing, setCompleting] = useState(false);
+  const [reviewingCheaper, setReviewingCheaper] = useState(false);
   const completeButton = useRef<HTMLButtonElement>(null);
   const [resultsOpen, setResultsOpen] = useState(false);
   // The Target Format a change in flight asks for, and the last failed attempt, whose key a retry reuses.
@@ -754,10 +757,20 @@ export function DeckBuilderPage({
   const deckTab = segmentId(idBase, "deck");
   // A new Deck that isn't saved yet has no read: it lists nothing, so Complete deck reads "Complete", disabled.
   const toGet = detail ? BigInt(detail.to_get) : 0n;
-  const toGo = (model?.lines ?? []).reduce(
-    (total, line) => total + line.elsewhere,
-    toGet
-  );
+  const toGo = copiesToGo(model?.lines ?? []);
+  const cheaper =
+    cost?.kind === "cost" ? cost.cost.cheaper_versions : undefined;
+  const applyCheaper = (lines: CheaperLine[]) =>
+    edits.edit({
+      deltas: switchDeltas(lines),
+      names: new Map(
+        lines.flatMap((line) => [
+          [line.named.edition_id, line.named.name],
+          [line.cheaper.edition_id, line.cheaper.name],
+        ])
+      ),
+      message: switchedMessage(lines),
+    });
   const deckList = detail && model && (
     <section
       ref={deckListRef}
@@ -1015,7 +1028,6 @@ export function DeckBuilderPage({
           pins={`${detail.deck_list.revision}:${detail.owner_revision}:${detail.settings_revision}`}
           lines={model.lines}
           toGet={toGet}
-          toGo={toGo}
           onGather={() => {
             // The panel closes first, so the Pick List's toast and Undo can be reached; the Pick List returns focus to
             // Complete deck.
@@ -1026,28 +1038,29 @@ export function DeckBuilderPage({
           buy={deckActions.buyMissing}
           cheaper={
             <CheaperVersionsOffer
-              cheaper={
-                cost?.kind === "cost" ? cost.cost.cheaper_versions : undefined
-              }
+              cheaper={cheaper}
               busy={edits.busy}
-              onApply={(lines) => {
+              onReview={() => {
+                // The panel closes first, so the review takes the page's history entry and Back closes it.
                 setCompleting(false);
-                edits.edit({
-                  deltas: switchDeltas(lines),
-                  names: new Map(
-                    lines.flatMap((line) => [
-                      [line.named.edition_id, line.named.name],
-                      [line.cheaper.edition_id, line.cheaper.name],
-                    ])
-                  ),
-                  message: switchedMessage(lines),
-                });
+                setReviewingCheaper(true);
               }}
+              onApply={applyCheaper}
             />
           }
           onWantList={onWantList}
         />
       )}
+      <CheaperVersionsDialog
+        open={reviewingCheaper && !!cheaper?.lines.length}
+        lines={cheaper?.lines ?? []}
+        returnFocus={completeButton}
+        onClose={() => setReviewingCheaper(false)}
+        onApply={(lines) => {
+          setReviewingCheaper(false);
+          applyCheaper(lines);
+        }}
+      />
       <CopySheet
         line={sheetLine}
         ordinal={ordinal}

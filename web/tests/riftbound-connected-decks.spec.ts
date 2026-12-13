@@ -763,9 +763,14 @@ for (const width of [1280, 390]) {
       await expect(
         completeDeckWay(page, "Gather from your collection")
       ).toHaveText("Gather from your collection · 4");
-      await expect(
-        panel.getByRole("list", { name: "Cards to gather" })
-      ).toContainText("4× Alpha Sprite");
+      const gatherRow = panel
+        .getByRole("list", { name: "Cards to gather" })
+        .getByRole("listitem")
+        .filter({ hasText: "Alpha Sprite" });
+      await expect(gatherRow).toContainText("4× Alpha Sprite");
+      // Each card says which Locations hold it, as Pokémon's does.
+      await expect(gatherRow).toContainText("Unsorted");
+      await expect(gatherRow).toContainText("Shelf");
       await panel.getByRole("button", { name: "Gather all" }).click();
       await expect(panel).toBeHidden();
       const dialog = page.getByRole("dialog", {

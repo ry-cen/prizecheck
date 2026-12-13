@@ -189,7 +189,7 @@ for (const viewport of [
         });
         await expect(summary).toContainText(`Not owned${31 - borrowed}`);
         await expect(summary).toContainText(
-          "Complete deck counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
+          "Buy the rest counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
         );
         await openCompleteDeck(page);
         await expect(completeDeckWay(page, "Buy the rest")).toHaveText(

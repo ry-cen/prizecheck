@@ -13,13 +13,16 @@ const copiesWords = (count: bigint) =>
  * "Save $9.50 with cheaper versions" and its "Use cheaper versions" button (#794), for one Deck: the deck builder's
  * cost line and a Want List Deck section. The button opens a short review of each switch, with every line ticked;
  * applying sends the ticked ones as one Deck List batch through `onApply`, whose toast carries the one Undo. Nothing
- * shows while there is nothing to save.
+ * shows while there is nothing to save. With `onReview` the button calls it instead, and the owner draws the review
+ * (CheaperVersionsDialog) itself: the deck builder's Complete deck panel closes first, so the review takes the page's
+ * history entry and Back closes it.
  */
 export function CheaperVersionsOffer({
   cheaper,
   coverage = "priced",
   deckName,
   busy = false,
+  onReview,
   onApply,
 }: {
   cheaper: CheaperVersions | null | undefined;
@@ -29,6 +32,8 @@ export function CheaperVersionsOffer({
   deckName?: string;
   /** A Deck List command is on its way: the button ignores presses. */
   busy?: boolean;
+  /** Opens the owner's review in place of this offer's own. */
+  onReview?: () => void;
   onApply: (lines: CheaperLine[]) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -47,26 +52,31 @@ export function CheaperVersionsOffer({
         }
         aria-disabled={busy || undefined}
         onClick={() => {
-          if (!busy) setOpen(true);
+          if (busy) return;
+          if (onReview) onReview();
+          else setOpen(true);
         }}
       >
         Use cheaper versions
       </Button>
-      <CheaperVersionsDialog
-        open={open}
-        lines={cheaper.lines}
-        returnFocus={opener}
-        onClose={() => setOpen(false)}
-        onApply={(lines) => {
-          setOpen(false);
-          onApply(lines);
-        }}
-      />
+      {!onReview && (
+        <CheaperVersionsDialog
+          open={open}
+          lines={cheaper.lines}
+          returnFocus={opener}
+          onClose={() => setOpen(false)}
+          onApply={(lines) => {
+            setOpen(false);
+            onApply(lines);
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function CheaperVersionsDialog({
+/** The review of each switch, every line ticked; `onApply` gets the ticked ones. */
+export function CheaperVersionsDialog({
   open,
   lines,
   returnFocus,

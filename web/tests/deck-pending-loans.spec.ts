@@ -454,12 +454,12 @@ test("the missing-cards panel offers only the remainder after asking and no dupl
   await panel
     .getByRole("button", { name: /^Ask for 1 more from Misty W/ })
     .click();
-  // The draft waits in the tray under the panel.
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeHidden();
-  await page
+  // The draft waits at the top of Borrow from friends; Review closes the panel and opens the composer.
+  await panel
+    .getByRole("list", { name: "Borrow Requests to send" })
     .getByRole("button", { name: "Review Borrow Request to Misty W" })
     .click();
+  await expect(panel).toBeHidden();
   const composer = page.getByRole("dialog", {
     name: "Borrow Request to Misty W",
   });

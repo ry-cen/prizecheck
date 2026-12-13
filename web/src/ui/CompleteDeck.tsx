@@ -99,8 +99,9 @@ export function CompleteDeckPanel({
 }
 
 /**
- * One way to get cards in the Complete deck panel: its name and count, a one-line summary and its one action, and an
- * offer under them (the cheaper versions); its cards (`children`, a WAY_LIST) show once the name is pressed.
+ * One way to get cards in the Complete deck panel: its name and count, a one-line summary and its one action, and
+ * what to act on under them without opening its cards (`offer`: the cheaper versions, Borrow Requests to send); its
+ * cards (`children`, a WAY_LIST) show once the name is pressed.
  */
 export function CompleteDeckWay({
   title,

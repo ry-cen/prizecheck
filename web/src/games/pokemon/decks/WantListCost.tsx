@@ -185,16 +185,11 @@ export function TotalCheaper() {
   );
 }
 
-/**
- * A line's cost and its price each, under its "N of M" ("$0.50 · $0.25 each"), or "No price". It sits in the line's
- * right-hand column on a desktop and below the line on a phone.
- */
+/** A line's cost and its price each ("$0.50 · $0.25 each"), or "No price". */
 export function LineCost({
-  compact = false,
   deckId,
   editionId,
 }: {
-  compact?: boolean;
   deckId: string;
   editionId: string;
 }) {
@@ -206,13 +201,7 @@ export function LineCost({
   const parts = [costText(line.cost)];
   if (line.price_each) parts.push(`${line.price_each} each`);
   return (
-    <p
-      className={
-        compact
-          ? "m-0 text-meta tabular-nums text-text-muted wrap-anywhere"
-          : "col-start-2 m-0 text-right text-meta tabular-nums text-text-muted wrap-anywhere phone:col-start-1 phone:text-left"
-      }
-    >
+    <p className="m-0 text-meta tabular-nums text-text-muted wrap-anywhere">
       {parts.join(" · ")}
     </p>
   );

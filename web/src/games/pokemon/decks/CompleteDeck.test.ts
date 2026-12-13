@@ -25,9 +25,14 @@ vi.mock("../want_list_generated", async (original) => ({
   ...(await original<typeof import("../want_list_generated")>()),
   getWantList: vi.fn(),
 }));
+const drafts = vi.hoisted(() => ({
+  drafts: [] as unknown[],
+  review: vi.fn(),
+}));
 vi.mock("../loans/BorrowDrafts", () => ({
   copyCard: (copy: FriendCopy) => copy,
   AskChip: () => h("button", null, "Ask chip"),
+  useBorrowDrafts: () => drafts,
 }));
 const swap = vi.hoisted(() => ({
   busy: false,
@@ -38,9 +43,12 @@ vi.mock("./useWantListSwap", async (original) => ({
   ...(await original<typeof import("./useWantListSwap")>()),
   useWantListSwap: () => swap,
 }));
-vi.mock("./useTradeWants", () => ({
-  useTradeWants: () => ({ state: { kind: "loading" } }),
+const trade = vi.hoisted(() => ({
+  state: { kind: "loading" } as { kind: string; rules?: Map<string, string> },
+  busy: false,
+  setRule: vi.fn(),
 }));
+vi.mock("./useTradeWants", () => ({ useTradeWants: () => trade }));
 vi.mock("./WantListCost", async () => {
   const { createContext } = await import("react");
   return {
@@ -118,8 +126,8 @@ function wantList(lines: WantListLine[]): WantList {
   };
 }
 
-/** A Deck List line with `elsewhere` copies owned in a Box. */
-function deckLine(name: string, elsewhere: bigint): DeckLine {
+/** A Deck List line none of whose copies are in the Deck: `elsewhere` owned in a Box, `missing` not owned. */
+function deckLine(name: string, elsewhere: bigint, missing = 0n): DeckLine {
   return {
     line: {
       edition_id: name,
@@ -128,13 +136,21 @@ function deckLine(name: string, elsewhere: bigint): DeckLine {
       collector_number: "001",
     },
     variant: "Normal",
-    quantity: elsewhere,
+    quantity: elsewhere + missing,
     here: 0n,
     elsewhere,
-    missing: 0n,
-    places: [
-      { name: "Box", kind: "storage_leaf", quantity: elsewhere, label: "Box" },
-    ],
+    missing,
+    lent: 0n,
+    places: elsewhere
+      ? [
+          {
+            name: "Box",
+            kind: "storage_leaf",
+            quantity: elsewhere,
+            label: "Box",
+          },
+        ]
+      : [],
   } as unknown as DeckLine;
 }
 
@@ -164,6 +180,8 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.clearAllMocks();
+  drafts.drafts = [];
+  trade.state = { kind: "loading" };
 });
 
 type Props = Parameters<typeof CompleteDeck>[0];
@@ -174,9 +192,13 @@ function props(overrides: Partial<Props> = {}): Props {
     returnFocus: { current: null },
     deckId: deck,
     pins: "1:1:1",
-    lines: [deckLine("Ultra Ball", 2n)],
+    // 2 Ultra Ball owned elsewhere, and the Want List's 2 Iono and 1 Rare Candy not owned.
+    lines: [
+      deckLine("Ultra Ball", 2n),
+      deckLine("Iono", 0n, 2n),
+      deckLine("Rare Candy", 0n, 1n),
+    ],
     toGet: 3n,
-    toGo: 5n,
     onGather: vi.fn(),
     buy: h("button", null, "Buy missing"),
     cheaper: null,
@@ -235,6 +257,17 @@ test("the ways come best first, each counting its copies", async () => {
   }
 });
 
+test("the panel counts the copies missing from the Deck, not to_get plus the copies owned elsewhere", async () => {
+  vi.mocked(getWantList).mockResolvedValue(wantList([iono]));
+  // Every Deck built at once: to_get already counts the 2 Iono another Deck keeps, which are owned elsewhere.
+  await render(props({ lines: [deckLine("Iono", 2n)], toGet: 2n }));
+  expect(host.textContent).toContain("2 cards to go.");
+  expect(ways()).toEqual([
+    "Gather from your collection · 2",
+    "Buy the rest · 2",
+  ]);
+});
+
 test("a way with nothing in it is left out", async () => {
   vi.mocked(useBorrowMatches).mockReturnValue({
     friends: {
@@ -246,13 +279,13 @@ test("a way with nothing in it is left out", async () => {
     pending: pendingApi({ kind: "idle" }, vi.fn()),
   });
   vi.mocked(getWantList).mockResolvedValue(wantList([iono]));
-  await render(props({ lines: [deckLine("Iono", 0n)], toGet: 2n, toGo: 2n }));
+  await render(props({ lines: [deckLine("Iono", 0n, 2n)], toGet: 2n }));
   expect(ways()).toEqual(["Buy the rest · 2"]);
 });
 
 test("a complete Deck says so and shows no way", async () => {
   vi.mocked(getWantList).mockResolvedValue(wantList([]));
-  await render(props({ lines: [deckLine("Iono", 0n)], toGet: 0n, toGo: 0n }));
+  await render(props({ lines: [deckLine("Iono", 0n)], toGet: 0n }));
   expect(host.textContent).toContain("This Deck is complete.");
   expect(ways()).toEqual([]);
 });
@@ -304,4 +337,54 @@ test("Gather all and Open in Want List hand over to the builder", async () => {
   await act(async () => button("Open in Want List")!.click());
   expect(p.onClose).toHaveBeenCalled();
   expect(p.onWantList).toHaveBeenCalledTimes(1);
+});
+
+test("a Borrow Request For this Deck waits in Borrow from friends, and Review closes the panel and opens it", async () => {
+  vi.mocked(getWantList).mockResolvedValue(wantList([iono, candy]));
+  drafts.drafts = [
+    {
+      friend: { collector_id: "misty", display_name: "Misty", handle: null },
+      lines: [{ edition_id: "B", quantity: 1, deck }],
+      deckId: deck,
+      deckChosen: false,
+      returnBy: "",
+      replaces: null,
+    },
+    {
+      friend: { collector_id: "brock", display_name: "Brock", handle: null },
+      lines: [{ edition_id: "Z", quantity: 2, deck: "another" }],
+      deckId: "another",
+      deckChosen: false,
+      returnBy: "",
+      replaces: null,
+    },
+  ];
+  const opener = document.createElement("button");
+  const p = props({ returnFocus: { current: opener } });
+  await render(p);
+  const waiting = host.querySelector('[aria-label="Borrow Requests to send"]')!;
+  expect(waiting.textContent).toBe("Borrow Request to Misty1 cardReview");
+  await act(async () => button("Review Borrow Request to Misty")!.click());
+  expect(p.onClose).toHaveBeenCalledTimes(1);
+  expect(drafts.review).toHaveBeenCalledWith("misty", opener);
+});
+
+test("Buy the rest's cards carry their Will accept select", async () => {
+  vi.mocked(getWantList).mockResolvedValue(wantList([iono, candy]));
+  trade.state = { kind: "ready", rules: new Map([["A", "identity"]]) };
+  await render(props());
+  const selects = [...host.querySelectorAll("select")].map((select) => [
+    select.getAttribute("aria-label"),
+    select.value,
+  ]);
+  expect(selects).toEqual([
+    [
+      "Will accept for Iono (Paldea Evolved · 185 · Unspecified Variant)",
+      "identity",
+    ],
+    [
+      "Will accept for Rare Candy (Paldea Evolved · 191 · Unspecified Variant)",
+      "edition",
+    ],
+  ]);
 });

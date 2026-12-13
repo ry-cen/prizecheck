@@ -8,6 +8,8 @@ import {
   WAY_LIST,
 } from "../../../ui/CompleteDeck";
 import { useToast } from "../../../ui/Toast";
+import { useBorrowDrafts } from "../loans/BorrowDrafts";
+import { cardCount } from "../loans/loanText";
 import type { FriendCopy } from "../social_generated";
 import {
   getWantList,
@@ -15,9 +17,11 @@ import {
   type WantListLine,
 } from "../want_list_generated";
 import { announceDeckListChanged } from "./deckListChanged";
+import { copiesToGo } from "./deckReadiness";
 import { editionText as deckEditionText, type DeckLine } from "./deckListModel";
 import { pendingText } from "./pendingLoans";
 import { SwapHint } from "./SwapHint";
+import { WillAcceptSelect } from "./TradeWantsPanel";
 import { useBorrowMatches } from "./useBorrowMatches";
 import { useTradeWants } from "./useTradeWants";
 import { useWantListSwap, type WantListSwap } from "./useWantListSwap";
@@ -32,8 +36,10 @@ import { editionText } from "./wantListModel";
  *    Pick List (GatherDialog).
  * 2. **Switch to a version you own**: the Want List lines with a Swap hint, each with its Swap and Undo.
  * 3. **Borrow from friends**: the lines Friends can lend, with their Ask chips (a new Borrow Request draft is For this
- *    Deck) and what was already asked for.
- * 4. **Buy the rest**: the Deck's `to_get`, with the cheaper-versions offer and Buy missing (Mass Entry).
+ *    Deck) and what was already asked for. A draft For this Deck shows at the top with Review, which closes the panel
+ *    and opens its composer: the drafts tray sits under the panel, out of reach.
+ * 4. **Buy the rest**: the Deck's `to_get`, with the cheaper-versions offer and Buy missing (Mass Entry). Its cards
+ *    carry their Will accept select (#275).
  *
  * A way with nothing in it is left out. Ways 2 and 3 and the list under 4 come from this Deck's section of the Want
  * List (GET /api/want-list?deck=<id>), read once the panel first opens and again whenever the builder's Deck read
@@ -49,7 +55,6 @@ export function CompleteDeck({
   pins,
   lines,
   toGet,
-  toGo,
   onGather,
   buy,
   cheaper,
@@ -64,8 +69,6 @@ export function CompleteDeck({
   lines: DeckLine[];
   /** The copies to get, under the Want List counting setting: what Buy missing sends. */
   toGet: bigint;
-  /** What the Complete deck button counts: `toGet` plus the copies owned elsewhere. */
-  toGo: bigint;
   /** Closes the panel and opens the Pick List. */
   onGather: () => void;
   /** The Buy missing button. */
@@ -86,7 +89,7 @@ export function CompleteDeck({
       open={open}
       onClose={onClose}
       returnFocus={returnFocus}
-      toGo={toGo}
+      toGo={copiesToGo(lines)}
       onWantList={onWantList}
     >
       {toGather > 0n && (
@@ -122,6 +125,7 @@ export function CompleteDeck({
           pins={pins}
           toGet={toGet}
           onClose={onClose}
+          returnFocus={returnFocus}
           buy={buy}
           cheaper={cheaper}
         />
@@ -161,6 +165,7 @@ function WantListWays({
   pins,
   toGet,
   onClose,
+  returnFocus,
   buy,
   cheaper,
 }: {
@@ -168,6 +173,7 @@ function WantListWays({
   pins: string;
   toGet: bigint;
   onClose: () => void;
+  returnFocus: RefObject<HTMLElement | null>;
   buy: ReactNode;
   cheaper: ReactNode;
 }) {
@@ -187,6 +193,7 @@ function WantListWays({
       reload();
       announceDeckListChanged(deckId);
     },
+    where: "deck",
     // The panel is closed by then (a Swap closes it), so a Swap that wasn't made is said in a toast.
     notify: (text) => {
       if (text) kit.show({ message: text, sticky: true });
@@ -203,6 +210,7 @@ function WantListWays({
   };
   const { friends, pending } = useBorrowMatches(list, attempt, pins);
   const trade = useTradeWants(reload);
+  const drafts = useBorrowDrafts();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -259,6 +267,11 @@ function WantListWays({
     const need = BigInt(line.need);
     return total + (spare < need ? spare : need);
   }, 0n);
+  const forDeck = (drafts?.drafts ?? []).filter(
+    (draft) =>
+      draft.deckId === deckId ||
+      draft.lines.some((line) => line.deck === deckId)
+  );
   const counting = list
     ? COUNTING_OPTIONS.find(
         (option) => option.value === list.want_list_counting
@@ -267,111 +280,165 @@ function WantListWays({
   return (
     <WantListCostContext.Provider value={cost}>
       {status}
-      {section && swaps.length > 0 && (
-        <CompleteDeckWay
-          title="Switch to a version you own"
-          count={swaps.reduce(
-            (total, line) => total + BigInt(line.swap!.count),
-            0n
-          )}
-          summary="The same card, in a version you already have"
-        >
-          <ul aria-label="Cards to switch" className={WAY_LIST}>
-            {swaps.map((line) => (
-              <li key={line.edition_id} className={WAY_ITEM}>
-                <CardName
-                  count={line.need}
-                  name={line.name}
-                  edition={editionText(line)}
-                />
-                <SwapHint
-                  compact
-                  section={section}
-                  line={line}
-                  swap={swapAndClose}
-                  rule={
-                    trade.state.kind === "ready"
-                      ? trade.state.rules.get(line.edition_id)
-                      : undefined
-                  }
-                />
-              </li>
-            ))}
-          </ul>
-        </CompleteDeckWay>
-      )}
-      {borrows.length > 0 && (
-        <CompleteDeckWay
-          title="Borrow from friends"
-          count={lendable}
-          summary="Friends with copies to spare"
-        >
-          {pending.notice && (
-            <PendingReadNotice notice={pending.notice} retry={pending.retry} />
-          )}
-          <ul aria-label="Cards to borrow" className={WAY_LIST}>
-            {borrows.map((line) => (
-              <li key={line.edition_id} className={WAY_ITEM}>
-                <CardName
-                  count={line.need}
-                  name={line.name}
-                  edition={editionText(line)}
-                />
-                {note(line) && (
-                  <span className="text-meta text-text-muted wrap-anywhere">
-                    {note(line)}
-                  </span>
-                )}
-                <div className="basis-full">
-                  <BorrowChips
+      <div
+        aria-busy={load.kind === "ready" && !load.fresh}
+        className="contents"
+      >
+        {section && swaps.length > 0 && (
+          <CompleteDeckWay
+            title="Switch to a version you own"
+            count={swaps.reduce(
+              (total, line) => total + BigInt(line.swap!.count),
+              0n
+            )}
+            summary="The same card, in a version you already have"
+          >
+            <ul aria-label="Cards to switch" className={WAY_LIST}>
+              {swaps.map((line) => (
+                <li key={line.edition_id} className={WAY_ITEM}>
+                  <CardName
+                    count={line.swap!.count}
+                    name={line.name}
+                    edition={editionText(line)}
+                  />
+                  <SwapHint
+                    section={section}
                     line={line}
-                    copies={friendCopies(line)}
-                    waiting={waiting}
-                    borrowFor={deckId}
-                    borrowReady={
-                      load.kind === "ready" &&
-                      load.fresh &&
-                      friends.kind === "ready" &&
-                      !friends.pending
+                    swap={swapAndClose}
+                    rule={
+                      trade.state.kind === "ready"
+                        ? trade.state.rules.get(line.edition_id)
+                        : undefined
                     }
                   />
-                </div>
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          </CompleteDeckWay>
+        )}
+        {borrows.length > 0 && (
+          <CompleteDeckWay
+            title="Borrow from friends"
+            count={lendable}
+            summary="Friends with copies to spare"
+            offer={
+              drafts &&
+              forDeck.length > 0 && (
+                <ul aria-label="Borrow Requests to send" className={WAY_LIST}>
+                  {forDeck.map((draft) => (
+                    <li key={draft.friend.collector_id} className={WAY_ITEM}>
+                      <span className="min-w-0 text-meta wrap-anywhere">
+                        <span className="block font-semibold text-text">
+                          Borrow Request to {draft.friend.display_name}
+                        </span>
+                        <span className="block text-text-muted">
+                          {cardCount(
+                            draft.lines.reduce(
+                              (total, line) => total + line.quantity,
+                              0
+                            )
+                          )}
+                        </span>
+                      </span>
+                      <Button
+                        variant="primary"
+                        aria-label={`Review Borrow Request to ${draft.friend.display_name}`}
+                        onClick={() => {
+                          // The panel closes first: the composer takes the page's entry, and its toast can be reached.
+                          onClose();
+                          drafts.review(
+                            draft.friend.collector_id,
+                            returnFocus.current
+                          );
+                        }}
+                      >
+                        Review
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )
+            }
+          >
+            {pending.notice && (
+              <PendingReadNotice
+                notice={pending.notice}
+                retry={pending.retry}
+              />
+            )}
+            <ul aria-label="Cards to borrow" className={WAY_LIST}>
+              {borrows.map((line) => (
+                <li key={line.edition_id} className={WAY_ITEM}>
+                  <CardName
+                    count={line.need}
+                    name={line.name}
+                    edition={editionText(line)}
+                  />
+                  {note(line) && (
+                    <span className="text-meta text-text-muted wrap-anywhere">
+                      {note(line)}
+                    </span>
+                  )}
+                  <div className="basis-full">
+                    <BorrowChips
+                      line={line}
+                      copies={friendCopies(line)}
+                      waiting={waiting}
+                      borrowFor={deckId}
+                      borrowReady={
+                        load.kind === "ready" &&
+                        load.fresh &&
+                        friends.kind === "ready" &&
+                        !friends.pending
+                      }
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </CompleteDeckWay>
+        )}
+        <CompleteDeckWay
+          title="Buy the rest"
+          count={toGet}
+          summary="Cards you don't own yet"
+          action={buy}
+          offer={cheaper}
+        >
+          {counting && (
+            <p className="m-0 py-2 text-meta text-text-muted">
+              Counted as{" "}
+              <strong className="font-semibold text-text">
+                {counting.label}
+              </strong>
+              . {counting.explainer}
+            </p>
+          )}
+          {list && (
+            <ul aria-label="Cards to buy" className={WAY_LIST}>
+              {needed.map((line) => (
+                <li key={line.edition_id} className={WAY_ITEM}>
+                  <CardName
+                    count={line.need}
+                    name={line.name}
+                    edition={editionText(line)}
+                  />
+                  <LineCost deckId={deckId} editionId={line.edition_id} />
+                  <div className="basis-full">
+                    <WillAcceptSelect line={line} api={trade} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {list && trade.state.kind === "ready" && (
+            <p className="m-0 py-2 text-meta text-text-muted">
+              Will accept sets the versions a Swap or Trade can use. It doesn't
+              change how many cards your Deck needs.
+            </p>
+          )}
         </CompleteDeckWay>
-      )}
-      <CompleteDeckWay
-        title="Buy the rest"
-        count={toGet}
-        summary="Cards you don't own yet"
-        action={buy}
-        offer={cheaper}
-      >
-        {counting && (
-          <p className="m-0 py-2 text-meta text-text-muted">
-            Counted as{" "}
-            <strong className="font-semibold text-text">
-              {counting.label}
-            </strong>
-            . {counting.explainer}
-          </p>
-        )}
-        {list && (
-          <ul aria-label="Cards to buy" className={WAY_LIST}>
-            {needed.map((line) => (
-              <li key={line.edition_id} className={WAY_ITEM}>
-                <CardName
-                  count={line.need}
-                  name={line.name}
-                  edition={editionText(line)}
-                />
-                <LineCost compact deckId={deckId} editionId={line.edition_id} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </CompleteDeckWay>
+      </div>
     </WantListCostContext.Provider>
   );
 }

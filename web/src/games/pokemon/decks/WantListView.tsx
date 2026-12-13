@@ -56,7 +56,6 @@ import { CopyArt } from "../../../ui/CopyTile";
 import {
   TradeWantsPanel,
   TradeWantsShortcut,
-  WillAcceptSelect,
   WillAcceptRadios,
 } from "./TradeWantsPanel";
 import { useTradeWants, type TradeWantsApi } from "./useTradeWants";
@@ -615,7 +614,6 @@ function DeckSection({
             </p>
           )}
           <NeededLines
-            layout="tiles"
             acceptCaption={scopedView}
             section={section}
             deckName={deckName}
@@ -645,7 +643,6 @@ function DeckSection({
  * A chip counts `borrowFor`, the section's Deck, as its card's one Deck toward the draft's For Deck, on All Decks too.
  */
 export function NeededLines({
-  layout = "rows",
   acceptCaption = false,
   section,
   deckName,
@@ -657,7 +654,6 @@ export function NeededLines({
   pendingNotice = true,
   borrowReady = true,
 }: {
-  layout?: "rows" | "tiles";
   acceptCaption?: boolean;
   section: WantListSection;
   deckName: (id: string) => string;
@@ -683,31 +679,22 @@ export function NeededLines({
       )}
       <ul
         aria-label={`What ${section.name} needs`}
-        className={
-          layout === "tiles"
-            ? "m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4 border-t border-border p-4 phone:grid-cols-1 phone:gap-3 phone:p-3"
-            : "m-0 list-none border-t border-border p-0"
-        }
+        className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4 border-t border-border p-4 phone:grid-cols-1 phone:gap-3 phone:p-3"
       >
         {section.lines.map((line) => (
           <NeededLine
-            layout={layout}
             key={line.edition_id}
             deckId={section.deck_id}
             line={line}
             deckName={deckName}
             accept={
-              layout === "tiles" ? (
-                <WillAcceptRadios
-                  line={line}
-                  api={trade}
-                  caption={
-                    acceptCaption ? "Will accept in a Swap or Trade" : undefined
-                  }
-                />
-              ) : (
-                <WillAcceptSelect line={line} api={trade} />
-              )
+              <WillAcceptRadios
+                line={line}
+                api={trade}
+                caption={
+                  acceptCaption ? "Will accept in a Swap or Trade" : undefined
+                }
+              />
             }
             pendingNote={
               waiting?.kind === "ready"
@@ -716,7 +703,6 @@ export function NeededLines({
             }
           >
             <SwapHint
-              compact={layout === "tiles"}
               section={section}
               line={line}
               swap={swap}
@@ -827,7 +813,6 @@ export function PendingReadNotice({
 }
 
 function NeededLine({
-  layout = "rows",
   deckId,
   line,
   deckName,
@@ -835,7 +820,6 @@ function NeededLine({
   pendingNote = "",
   children,
 }: {
-  layout?: "rows" | "tiles";
   deckId: string;
   line: WantListLine;
   deckName: (id: string) => string;
@@ -846,61 +830,29 @@ function NeededLine({
   /** The line's Swap hint (#211) and Friend chips (#251), under its card and counts. */
   children?: ReactNode;
 }) {
-  if (layout === "tiles")
-    return (
-      <li className="min-w-0 rounded-card border border-border p-2 phone:grid phone:grid-cols-[64px_minmax(0,1fr)] phone:items-start phone:gap-x-3 phone:gap-y-2">
-        <CopyArt
-          name={line.name}
-          imageUrl={line.image_url}
-          className="mx-auto w-(--tile-medium) max-w-full phone:w-full"
-        />
-        <div className="min-w-0">
-          <p className="m-0 mt-2 text-body font-semibold wrap-anywhere phone:mt-0">
-            {line.name}
-          </p>
-          <p className="m-0 text-meta text-text-muted wrap-anywhere">
-            {editionText(line)}
-          </p>
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <p className="m-0 text-heading font-semibold tabular-nums text-accent-strong">
-              Need {line.need}{" "}
-              <span className="text-meta font-normal text-text-muted">
-                of {line.quantity}
-              </span>
-            </p>
-            <LineCost deckId={deckId} editionId={line.edition_id} compact />
-          </div>
-          <p className="m-0 text-meta text-text-muted wrap-anywhere">
-            {countedText(line, deckName)}
-          </p>
-          {pendingNote && (
-            <p className="m-0 text-meta text-text-muted wrap-anywhere">
-              {pendingNote}
-            </p>
-          )}
-        </div>
-        <div className="min-w-0 phone:col-span-2">{accept}</div>
-        <div className="mt-2 flex min-w-0 flex-col gap-2 phone:col-span-2 phone:mt-0">
-          {children}
-        </div>
-      </li>
-    );
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 border-b border-border px-4 py-3 last:border-b-0 phone:grid-cols-1">
+    <li className="min-w-0 rounded-card border border-border p-2 phone:grid phone:grid-cols-[64px_minmax(0,1fr)] phone:items-start phone:gap-x-3 phone:gap-y-2">
+      <CopyArt
+        name={line.name}
+        imageUrl={line.image_url}
+        className="mx-auto w-(--tile-medium) max-w-full phone:w-full"
+      />
       <div className="min-w-0">
-        <p className="m-0 text-body font-medium wrap-anywhere">{line.name}</p>
+        <p className="m-0 mt-2 text-body font-semibold wrap-anywhere phone:mt-0">
+          {line.name}
+        </p>
         <p className="m-0 text-meta text-text-muted wrap-anywhere">
           {editionText(line)}
         </p>
-        {accept}
-      </div>
-      <div className="min-w-0 text-right phone:text-left">
-        <p className="m-0 text-heading font-semibold tabular-nums text-accent-strong">
-          Need {line.need}{" "}
-          <span className="text-meta font-normal text-text-muted">
-            of {line.quantity}
-          </span>
-        </p>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <p className="m-0 text-heading font-semibold tabular-nums text-accent-strong">
+            Need {line.need}{" "}
+            <span className="text-meta font-normal text-text-muted">
+              of {line.quantity}
+            </span>
+          </p>
+          <LineCost deckId={deckId} editionId={line.edition_id} />
+        </div>
         <p className="m-0 text-meta text-text-muted wrap-anywhere">
           {countedText(line, deckName)}
         </p>
@@ -910,8 +862,10 @@ function NeededLine({
           </p>
         )}
       </div>
-      <LineCost deckId={deckId} editionId={line.edition_id} />
-      {children}
+      <div className="min-w-0 phone:col-span-2">{accept}</div>
+      <div className="mt-2 flex min-w-0 flex-col gap-2 phone:col-span-2 phone:mt-0">
+        {children}
+      </div>
     </li>
   );
 }

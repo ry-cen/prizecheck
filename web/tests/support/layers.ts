@@ -11,3 +11,12 @@ export async function layerEntryGone(page: Page) {
     )
     .toBe(0);
 }
+
+/** Waits for an open dialog's history entry, so Back closes the dialog and stays on the page. */
+export async function layerEntryHeld(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => history.state?.prizecheckLayers?.length ?? 0)
+    )
+    .toBe(1);
+}
