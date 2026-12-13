@@ -298,6 +298,12 @@ for (const [label, viewport] of [
           [ids["furret-normal"]]: "2",
           [ids["sentret-reverse"]]: "2",
         });
+      // The Normal Furret goes just after the Furret line it came from, not to the end (#880).
+      expect(Object.keys(await deckList(page, deck))).toEqual([
+        ids["furret-reverse"],
+        ids["furret-normal"],
+        ids["sentret-reverse"],
+      ]);
       await expectNoSidewaysScroll(page);
       await openCompleteDeck(page);
       await expect(
