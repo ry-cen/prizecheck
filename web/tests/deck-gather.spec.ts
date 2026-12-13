@@ -253,7 +253,7 @@ test.describe("on a desktop", () => {
     promoteCatalog();
     await signIn(page);
     const built = await buildDeck(page);
-    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    await page.goto(`${ORIGIN}/decks/${built.deckId}?layout=spread`);
 
     const copy = page.getByRole("button", {
       name: `Pikachu, ${edition("3")}, copy 1 of 2: owned elsewhere, in ${built.boxes[0].name}`,

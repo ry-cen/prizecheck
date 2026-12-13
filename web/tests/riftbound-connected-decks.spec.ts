@@ -5,11 +5,19 @@
 // Each test signs a new collector in, so it starts with no Decks and an empty Collection. What this proves: Deck create,
 // rename and delete, Deck List changes, ownership read from Holdings, a stale Deck List revision, and the Want List, Pick
 // List and Gather with its Undo, for collectors whose user ids the gateway signs; another collector sees none of them.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   startRiftboundStack,
   type RiftboundStack,
 } from "./support/riftbound-stack";
+
+/** A Rows line's copy marks, each copy's state in order. */
+const copyMarks = (line: Locator) =>
+  line
+    .locator("[data-copy-state]")
+    .evaluateAll((marks) =>
+      marks.map((mark) => mark.getAttribute("data-copy-state"))
+    );
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 // A trace, screenshot or video would keep cookie headers and the OAuth callback URL (code and state) of the sign-in walk.
@@ -350,14 +358,17 @@ for (const width of [1280, 390]) {
         name: "Edit Alpha Sprite Normal",
         exact: true,
       });
-      await expect(spriteLine).toContainText("5 on Deck List");
-      await expect(spriteLine).toContainText("✓ 1 · ↻ 2 · ○ 2");
+      // Rows, the default (#878): the quantity, and one mark per copy in its state.
+      await expect(spriteLine).toContainText("×5");
+      await expect
+        .poll(() => copyMarks(spriteLine))
+        .toEqual(["here", "elsewhere", "elsewhere", "missing", "missing"]);
       const knightLine = page.getByRole("button", {
         name: "Edit Synthetic Knight Unspecified Variant",
         exact: true,
       });
-      await expect(knightLine).toContainText("1 on Deck List");
-      await expect(knightLine).toContainText("✓ 0 · ↻ 0 · ○ 1");
+      await expect(knightLine).toContainText("×1");
+      await expect.poll(() => copyMarks(knightLine)).toEqual(["missing"]);
 
       // The Deck name is a field in the heading: Enter saves it.
       await deckName(page).fill("Evening deck");
@@ -481,7 +492,7 @@ for (const width of [1280, 390]) {
         name: "Edit Alpha Sprite Normal",
         exact: true,
       });
-      await expect(edit).toContainText("2 on Deck List");
+      await expect(edit).toContainText("×2");
 
       // Another line changes elsewhere: this change is refused, the Deck List refreshes, and Retry saves it.
       await changeElsewhere(page, deckId, [
@@ -602,7 +613,7 @@ for (const width of [1280, 390]) {
         await expect(pair).toHaveCSS("opacity", "1");
         await addOne("Alpha Sprite Normal").click();
         await expect(toast).toContainText("Added 1 Alpha Sprite.");
-        await expect(spriteLine).toContainText("2 on Deck List");
+        await expect(spriteLine).toContainText("×2");
         expect(await listed()).toEqual({ [sprite()]: "2", [knight()]: "1" });
         await expect(
           page.getByRole("main").getByRole("button", { name: "Undo" })
@@ -621,8 +632,8 @@ for (const width of [1280, 390]) {
         await expect(toast).toContainText(
           "Undone: Removed 1 Synthetic Knight."
         );
-        await expect(knightLine).toContainText("1 on Deck List");
-        await expect(spriteLine).toContainText("2 on Deck List");
+        await expect(knightLine).toContainText("×1");
+        await expect(spriteLine).toContainText("×2");
         expect(await listed()).toEqual({ [sprite()]: "2", [knight()]: "1" });
         // Only the latest change's Undo is offered: the Alpha Sprite change before it has none.
         await expect(undo).toHaveCount(0);
@@ -636,7 +647,7 @@ for (const width of [1280, 390]) {
         await expect(toast).toContainText("Removed 1 Alpha Sprite.");
         await undo.click();
         await expect(toast).toContainText("Undone: Removed 1 Alpha Sprite.");
-        await expect(spriteLine).toContainText("2 on Deck List");
+        await expect(spriteLine).toContainText("×2");
       }
 
       // A change elsewhere after the collector's change: its Undo is refused and the Deck List shows the other count.
@@ -655,7 +666,7 @@ for (const width of [1280, 390]) {
       await undo.click();
       await expect(toast).toContainText("Can't undo: this deck changed.");
       await expect(undo).toHaveCount(0);
-      await expect(knightLine).toContainText("4 on Deck List");
+      await expect(knightLine).toContainText("×4");
       const list = await listed();
       expect(list[knight()]).toBe("4");
 

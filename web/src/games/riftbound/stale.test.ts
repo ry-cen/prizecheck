@@ -228,6 +228,8 @@ function decks() {
             inventoryRevision,
             id,
             tab: "deck",
+            layout: "rows",
+            onLayout: () => {},
             navigate: () => {},
             confirmed: () => {},
             onWantList: () => {},

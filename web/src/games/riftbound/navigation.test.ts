@@ -1,7 +1,7 @@
 // A Riftbound link from before #775 may carry the Catalog's old Browse / Add to a Location `mode`; it opens the same
 // view without it, and any other hash is left alone.
 import { expect, it } from "vitest";
-import { parseView, withoutMode } from "./navigation";
+import { parseView, viewHash, withoutMode } from "./navigation";
 
 it.each(["add", "browse"])(
   "drops mode=%s and keeps the rest of the view",
@@ -20,4 +20,18 @@ it.each([
   ["no hash", ""],
 ])("leaves %s alone", (_, hash) => {
   expect(withoutMode(hash)).toBeNull();
+});
+
+it("keeps a Deck List view in a Decks address, leaving it out until one is picked (#878)", () => {
+  const view = parseView("#riftbound:section=decks&deck=d-1&deckTab=deck");
+  expect(view.deckLayout).toBeUndefined();
+  expect(viewHash(view)).not.toContain("layout=");
+  for (const deckLayout of ["rows", "spread", "piles"] as const) {
+    const hash = viewHash({ ...view, deckLayout });
+    expect(hash).toContain(`layout=${deckLayout}`);
+    expect(parseView(hash).deckLayout).toBe(deckLayout);
+  }
+  expect(
+    parseView("#riftbound:section=decks&deck=d-1&layout=list").deckLayout
+  ).toBeUndefined();
 });

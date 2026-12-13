@@ -52,7 +52,7 @@ test("borrowed copies fill the borrower's Deck, labelled with their lender, and 
   await lendHandedOver(lender, page, [[ids["PAL 185"], 2]], charizard);
 
   // The Deck: both copies are in it, the line rose to two as for owned copies, and it says whose they are.
-  await page.goto(`${ORIGIN}/decks/${charizard}`);
+  await page.goto(`${ORIGIN}/decks/${charizard}?layout=spread`);
   await expect(
     page
       .getByRole("button", {
@@ -161,7 +161,7 @@ test("borrowed copies fill the borrower's Deck, labelled with their lender, and 
   await page.setViewportSize(DESKTOP);
 
   // The Deck keeps the one still in it.
-  await page.goto(`${ORIGIN}/decks/${charizard}`);
+  await page.goto(`${ORIGIN}/decks/${charizard}?layout=spread`);
   await expect(
     page
       .getByRole("button", {

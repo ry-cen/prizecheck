@@ -203,7 +203,7 @@ test.describe("on a desktop", () => {
     promoteCatalog();
     await signIn(page);
     const built = await buildDeck(page);
-    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    await page.goto(`${ORIGIN}/decks/${built.deckId}?layout=spread`);
 
     const deckList = page.getByRole("region", { name: "Deck List" });
     // Surplus never counts toward the Deck List.
@@ -234,24 +234,24 @@ test.describe("on a desktop", () => {
     ).toHaveCount(2);
     await expectPageChecks(page, "deck surplus, Spread");
 
-    // Stacked: one pile per Edition.
-    await page.getByRole("radio", { name: "Stacked" }).click();
+    // Piles: one pile per Edition.
+    await page.getByRole("radio", { name: "Piles" }).click();
     await expect(
       surplus.getByRole("button", {
         name: surplusPile("Charmander", "1", "3 copies"),
         exact: true,
       })
     ).toContainText("×3");
-    await expectPageChecks(page, "deck surplus, Stacked");
+    await expectPageChecks(page, "deck surplus, Piles");
 
-    // List: one row per Edition. Pressing a card opens Put away for that card alone; Escape returns focus to it.
-    await page.getByRole("radio", { name: "List" }).click();
+    // Rows: one row per Edition. Pressing a card opens Put away for that card alone; Escape returns focus to it.
+    await page.getByRole("radio", { name: "Rows" }).click();
     const pikachu = surplus.getByRole("button", {
       name: surplusPile("Pikachu", "2", "2 copies"),
       exact: true,
     });
     await expect(pikachu).toBeVisible();
-    await expectPageChecks(page, "deck surplus, List");
+    await expectPageChecks(page, "deck surplus, Rows");
     await pikachu.click();
     const one = page.getByRole("dialog", { name: "Put away 2 copies" });
     await expect(one).toBeVisible();
@@ -325,11 +325,11 @@ test.describe("on a phone", () => {
     promoteCatalog();
     await signIn(page);
     const built = await buildDeck(page);
-    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    await page.goto(`${ORIGIN}/decks/${built.deckId}?layout=piles`);
 
     const deck = page.getByRole("tab", { name: "Deck 3/60" });
     await deck.tap();
-    await expect(page.getByRole("radio", { name: "Stacked" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "Piles" })).toBeChecked();
     await page
       .getByRole("group", {
         name: "Other Decks count the same spare copies",
@@ -354,13 +354,13 @@ test.describe("on a phone", () => {
         exact: true,
       })
     ).toContainText("×2");
-    await expectPageChecks(page, "phone deck surplus, Stacked");
+    await expectPageChecks(page, "phone deck surplus, Piles");
 
     await page.getByRole("radio", { name: "Spread" }).tap();
     await expectPageChecks(page, "phone deck surplus, Spread");
-    await page.getByRole("radio", { name: "List" }).tap();
-    await expectPageChecks(page, "phone deck surplus, List");
-    await page.getByRole("radio", { name: "Stacked" }).tap();
+    await page.getByRole("radio", { name: "Rows" }).tap();
+    await expectPageChecks(page, "phone deck surplus, Rows");
+    await page.getByRole("radio", { name: "Piles" }).tap();
 
     await surplus.getByRole("button", { name: "Put away all" }).tap();
     const dialog = page.getByRole("dialog", { name: "Put away 5 copies" });

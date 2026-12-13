@@ -211,6 +211,32 @@ export function CopyArt({
   );
 }
 
+/** A copy's mark in a row: solid, dashed or faded, as its tile is drawn solid, dashed or ghosted. */
+const MARKER: Record<CopyState, string> = {
+  here: "bg-accent",
+  elsewhere: "border border-dashed border-accent",
+  missing: "bg-border-strong",
+};
+
+/**
+ * One small mark per copy of a line, each in its copy's state (solid: in this Deck, dashed: owned elsewhere, faded: not
+ * owned), for a row that has no room for the copies' tiles: the deck builder's Rows (#878), in both games. Decorative
+ * (aria-hidden); the row says the states in words.
+ */
+export function CopyMarkers({ states }: { states: readonly CopyState[] }) {
+  return (
+    <span aria-hidden="true" className="flex flex-wrap gap-0.5">
+      {states.map((state, index) => (
+        <span
+          key={index}
+          data-copy-state={state}
+          className={`box-border block h-3 w-2 rounded-[2px] ${MARKER[state]}`}
+        />
+      ))}
+    </span>
+  );
+}
+
 /** Card artwork, or the card's name on the artwork's gradient when there is no image or it fails. */
 function TileArt({
   name,

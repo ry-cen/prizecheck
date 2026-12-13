@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Ellipsis, Minus, Plus } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { HeadingField, useRename } from "../../ui/HeadingField";
@@ -25,19 +25,15 @@ import {
 import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { Dialog } from "../../ui/Dialog";
 import { useToast, type ToastInput } from "../../ui/Toast";
-import { ROOT, ART } from "../../ui/CopyTile";
-import {
-  type CatalogReader,
-  type CatalogSet,
-  type Edition,
-  emptyQuery,
-} from "./catalog";
+import { ROOT } from "../../ui/CopyTile";
+import { type CatalogReader, type CatalogSet, emptyQuery } from "./catalog";
+import { Art, DeckListBody } from "./DeckListViews";
+import type { DeckLayout } from "./navigation";
 import type { CollectionReader } from "./collection";
 import {
   DeckError,
   deckKey,
   type DeckDetail,
-  type DeckLine,
   type DeckReader,
   type DeckWants,
   type DeckWriter,
@@ -68,26 +64,11 @@ const NEW_DECK_DETAIL: DeckDetail = {
   lines: [],
   ownerRevision: 0,
 };
-function Art({ edition }: { edition: Edition }) {
-  return (
-    <span className={`${ART} relative block`}>
-      {edition.art ? (
-        <img
-          src={edition.art}
-          alt=""
-          className="h-full w-full object-contain"
-        />
-      ) : (
-        <span
-          aria-label={`Artwork unavailable for ${edition.name}`}
-          className="flex h-full items-center justify-center p-2 text-caption text-text-muted"
-        >
-          Artwork unavailable
-        </span>
-      )}
-    </span>
-  );
-}
+const LAYOUTS = [
+  { value: "rows", label: "Rows" },
+  { value: "spread", label: "Spread" },
+  { value: "piles", label: "Piles" },
+] as const satisfies readonly { value: DeckLayout; label: string }[];
 export function DecksView({
   reader,
   writer,
@@ -96,6 +77,8 @@ export function DecksView({
   inventoryRevision,
   id,
   tab,
+  layout,
+  onLayout,
   navigate,
   confirmed,
   wants,
@@ -113,6 +96,10 @@ export function DecksView({
   inventoryRevision: number;
   id: string;
   tab: string;
+  /** The Deck List view: Rows, Spread or Piles (#878). */
+  layout: DeckLayout;
+  /** Picks a Deck List view, replacing the address's. */
+  onLayout: (layout: DeckLayout) => void;
   navigate: (id: string, tab?: string, replace?: boolean) => void;
   confirmed: (revision: number) => void;
   /** The Want List, Pick Lists and Gather, when the entry offers them. */
@@ -228,6 +215,8 @@ export function DecksView({
               tab={tab}
               // A new Deck's tabs replace its entry: once created, no entry is left at NEW_DECK for Back to find.
               onTab={(t) => navigate(id, t, isNew)}
+              layout={layout}
+              onLayout={onLayout}
               heading={heading}
               wants={wants}
               onWantList={() => onWantList(id)}
@@ -401,6 +390,8 @@ function Editor({
   collection,
   tab,
   onTab,
+  layout,
+  onLayout,
   heading,
   wants,
   onWantList,
@@ -419,6 +410,8 @@ function Editor({
   collection: CollectionReader;
   tab: string;
   onTab: (tab: string) => void;
+  layout: DeckLayout;
+  onLayout: (layout: DeckLayout) => void;
   heading: React.RefObject<HTMLHeadingElement | null>;
   wants?: DeckWants;
   onWantList: () => void;
@@ -889,49 +882,36 @@ function Editor({
               {detail.lines.reduce((n, l) => n + l.notOwned, 0)}
             </p>
           </div>
-          <h2 className="mb-3 mt-6 text-heading font-semibold">Deck List</h2>
+          <div className="mb-3 mt-6 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="m-0 text-heading font-semibold">Deck List</h2>
+            <Segmented
+              mode="choice"
+              label="Deck List view"
+              options={LAYOUTS}
+              value={layout}
+              onChange={onLayout}
+            />
+          </div>
           <p className="text-meta text-text-muted">
-            ✓ In this Deck · ↻ Owned elsewhere · ○ Not owned
+            Solid ✓: in this Deck · Dashed ↻: owned elsewhere · Faded ○: not
+            owned
           </p>
           {!detail.lines.length ? (
             <p>This Deck is empty. Add cards from the Library.</p>
           ) : (
-            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))] gap-3 p-0">
-              {detail.lines.map((l) => (
-                <li key={l.edition.id} className="group/line relative">
-                  <button
-                    aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
-                    className={`${ROOT} w-full cursor-pointer text-left text-text`}
-                    onClick={(e) => {
-                      opener.current = e.currentTarget;
-                      setSelected(l.edition.id);
-                    }}
-                  >
-                    <Art edition={l.edition} />
-                    <span className="block p-2 text-caption">
-                      <strong>{l.edition.name}</strong>
-                      <span className="block">
-                        {l.edition.set.code} {l.edition.number} ·{" "}
-                        {l.edition.finish}
-                      </span>
-                      <span className="block">
-                        {edits.quantity(l.edition.id)} on Deck List
-                      </span>
-                      <span className="block">
-                        ✓ {l.inDeck} · ↻ {l.elsewhere} · ○ {l.notOwned}
-                      </span>
-                    </span>
-                  </button>
-                  <LineSteps
-                    line={l}
-                    onStep={(delta, control) => {
-                      stepped.current = control;
-                      edits.adjust(l.edition.id, delta);
-                    }}
-                  />
-                </li>
-              ))}
-            </ul>
+            <DeckListBody
+              view={layout}
+              lines={detail.lines}
+              quantity={(editionId) => edits.quantity(editionId)}
+              onOpen={(l, control) => {
+                opener.current = control;
+                setSelected(l.edition.id);
+              }}
+              onStep={(l, delta, control) => {
+                stepped.current = control;
+                edits.adjust(l.edition.id, delta);
+              }}
+            />
           )}
         </section>
       )}
@@ -1138,29 +1118,6 @@ function useDeckListToast(edits: DeckEdits) {
       });
   }, [busy, kit]);
   return () => (shown.current ? kit.focus(shown.current.id) : false);
-}
-function LineSteps({
-  line,
-  onStep,
-}: {
-  line: DeckLine;
-  onStep: (delta: number, control: HTMLElement) => void;
-}) {
-  return (
-    <span className="pointer-events-none absolute left-1 top-1 z-1 flex gap-1 rounded-control bg-surface-raised p-1 opacity-0 group-hover/line:pointer-events-auto group-hover/line:opacity-100 group-focus-within/line:pointer-events-auto group-focus-within/line:opacity-100 phone:hidden [@media(hover:none)]:hidden">
-      {([-1, 1] as const).map((delta) => (
-        <button
-          key={delta}
-          type="button"
-          aria-label={`${delta < 0 ? "Remove" : "Add"} one ${line.edition.name} ${line.edition.finish}`}
-          className="m-0 inline-flex size-quick cursor-pointer items-center justify-center rounded-control border border-border-strong bg-surface-raised p-0 text-text hover:border-control-outline hover:bg-surface-selected"
-          onClick={(event) => onStep(delta, event.currentTarget)}
-        >
-          <Icon icon={delta < 0 ? Minus : Plus} />
-        </button>
-      ))}
-    </span>
-  );
 }
 /** The last outcome's words and its Undo inside the open copy sheet, where the toast host is inert behind the modal:
  * the sheet repeats the toast, as Pokémon's EditFeedbackLine does. Only outcomes since the sheet opened show. */

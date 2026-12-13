@@ -12,7 +12,7 @@ import type { EditFeedback, EditNotice } from "./useDeckListEdits";
 type Props = {
   /** The line shown, or null while closed. */
   line: DeckLine | null;
-  /** The copy that was tapped (1-based), or null for the whole line (a Stacked pile or a List row). */
+  /** The copy that was tapped (1-based), or null for the whole line (a pile in Piles or a row in Rows). */
   ordinal: number | null;
   onClose: () => void;
   returnFocus: RefObject<HTMLElement | null>;

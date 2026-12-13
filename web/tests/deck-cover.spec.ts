@@ -117,7 +117,7 @@ test.describe("on a desktop", () => {
     const { deckId, editions } = await buildLegalDeck(page, "Cover");
     const revision = await deckListRevision(page, deckId);
 
-    await page.goto(`${ORIGIN}/decks/${deckId}`);
+    await page.goto(`${ORIGIN}/decks/${deckId}?layout=spread`);
     await copyButton(page, "Switch", 4).click();
     const sheet = page.getByRole("dialog", { name: "Switch" });
     await sheet.getByRole("button", { name: "Set as cover" }).click();
@@ -166,7 +166,7 @@ test.describe("on a desktop", () => {
     await stubCost(page);
     const { deckId, editions } = await buildLegalDeck(page, "Cover");
 
-    await page.goto(`${ORIGIN}/decks/${deckId}`);
+    await page.goto(`${ORIGIN}/decks/${deckId}?layout=spread`);
     await copyButton(page, "Switch", 4).click();
     const sheet = page.getByRole("dialog", { name: "Switch" });
     await expect(

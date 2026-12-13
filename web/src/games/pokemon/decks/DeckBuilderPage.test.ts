@@ -801,30 +801,38 @@ test("the next notice is announced afresh: by the banner when the sheet is close
   expect(banner()!.getAttribute("role")).toBe("alert");
 });
 
-test("layoutInAddress reads only the three layouts", () => {
+test("layoutInAddress reads the three layouts, and the two old names as the views that replaced them", () => {
   expect(layoutInAddress("")).toBeNull();
-  expect(layoutInAddress("?layout=list")).toBe("list");
-  expect(layoutInAddress("?edition=e&layout=stacked")).toBe("stacked");
+  expect(layoutInAddress("?layout=rows")).toBe("rows");
+  expect(layoutInAddress("?edition=e&layout=piles")).toBe("piles");
   expect(layoutInAddress("?layout=spread")).toBe("spread");
+  // Links from before #878: List became Rows and Stacked became Piles.
+  expect(layoutInAddress("?layout=list")).toBe("rows");
+  expect(layoutInAddress("?edition=e&layout=stacked")).toBe("piles");
   expect(layoutInAddress("?layout=")).toBeNull();
   expect(layoutInAddress("?layout=LIST")).toBeNull();
   expect(layoutInAddress("?layout=grid")).toBeNull();
+  expect(layoutInAddress("?layout=toString")).toBeNull();
 });
 
 const checkedLayout = () =>
   host.querySelector('[role="radiogroup"] [role="radio"][aria-checked="true"]')
     ?.textContent;
 
-test("the Deck List layout comes from the address, and a bad one reads as the default", async () => {
+test("the Deck List layout comes from the address, an old one reads as its new view, and a bad one as Rows", async () => {
   await mount();
+  await renderPage("/decks/deck?layout=spread");
+  expect(checkedLayout()).toBe("Spread");
+  await renderPage("/decks/deck?layout=piles");
+  expect(checkedLayout()).toBe("Piles");
   await renderPage("/decks/deck?layout=list");
-  expect(checkedLayout()).toBe("List");
+  expect(checkedLayout()).toBe("Rows");
   await renderPage("/decks/deck?layout=stacked");
-  expect(checkedLayout()).toBe("Stacked");
+  expect(checkedLayout()).toBe("Piles");
   await renderPage("/decks/deck?layout=nonsense");
-  expect(checkedLayout()).toBe("Spread");
+  expect(checkedLayout()).toBe("Rows");
   await renderPage("/decks/deck");
-  expect(checkedLayout()).toBe("Spread");
+  expect(checkedLayout()).toBe("Rows");
 });
 
 test("picking a layout replaces the address, keeping the rest of it, and adds no history entry", async () => {
@@ -835,21 +843,21 @@ test("picking a layout replaces the address, keeping the rest of it, and adds no
     Array.from(host.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find(
       (radio) => radio.textContent === name
     )!;
-  await act(async () => choose("List").click());
-  expect(navigate).toHaveBeenLastCalledWith("/decks/deck?layout=list", {
+  await act(async () => choose("Spread").click());
+  expect(navigate).toHaveBeenLastCalledWith("/decks/deck?layout=spread", {
     replace: true,
     preserveScroll: true,
   });
-  await renderPage("/decks/deck?layout=list&edition=e&copy=2", navigate);
-  await act(async () => choose("Stacked").click());
+  await renderPage("/decks/deck?layout=spread&edition=e&copy=2", navigate);
+  await act(async () => choose("Piles").click());
   expect(navigate).toHaveBeenLastCalledWith(
-    "/decks/deck?layout=stacked&edition=e&copy=2",
+    "/decks/deck?layout=piles&edition=e&copy=2",
     { replace: true, preserveScroll: true }
   );
   // The layout already shown is not written again.
   navigate.mockClear();
-  await renderPage("/decks/deck?layout=list", navigate);
-  await act(async () => choose("List").click());
+  await renderPage("/decks/deck?layout=rows", navigate);
+  await act(async () => choose("Rows").click());
   expect(navigate).not.toHaveBeenCalled();
 });
 

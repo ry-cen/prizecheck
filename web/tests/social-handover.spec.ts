@@ -346,7 +346,7 @@ test("both sides confirm a handover for their own inventory, after the lender fi
     await expect(
       lender.getByRole("button", { name: /^(Iono|Boss's Orders),.*not owned/ })
     ).toHaveCount(0);
-    await lender.getByRole("radio", { name: "Stacked" }).click();
+    await lender.getByRole("radio", { name: "Piles" }).click();
     // The Deck List's pile, not the card panel's tile: lent copies are still owned there (#254), "0 free of 1 owned".
     const bossPile = lender.getByRole("button", {
       name: /^Boss's Orders, Paldea Evolved/,

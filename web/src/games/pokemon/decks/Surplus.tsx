@@ -65,7 +65,7 @@ export function SurplusGroup({
         In this Deck but cut from its Deck List. Put them all away, or press a
         card to put away just that card.
       </p>
-      {view === "list" ? (
+      {view === "rows" ? (
         <ul className="m-0 list-none p-0">
           {cards.map((card) => (
             <li
@@ -124,7 +124,7 @@ export function SurplusGroup({
   );
 }
 
-/** One pile per surplus Edition, as the Deck List's Stacked view draws a line: one button, so a phone's 44 px tap
+/** One pile per surplus Edition, as the Deck List's Piles view draws a line: one button, so a phone's 44 px tap
  * area is the whole pile. */
 function SurplusPile({
   card,

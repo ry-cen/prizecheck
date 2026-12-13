@@ -61,7 +61,6 @@ print("EDITION" + edition)
         })
       ).toBeChecked();
       await dialog.getByRole("button", { name: "Close export" }).click();
-      await page.getByRole("radio", { name: "List", exact: true }).click();
       let release!: () => void;
       let arrived!: () => void;
       const gate = new Promise<void>((resolve) => {
@@ -120,6 +119,9 @@ print("EDITION" + edition)
             .click();
           await requested;
         } else {
+          // A row's −1 shows on hover, and always on a phone (#878).
+          if (viewport.width > 760)
+            await page.locator("button[data-edition-id]").first().hover();
           await page.getByRole("button", { name: /^Remove one / }).click();
           await requested;
           await expect(summary).toContainText("Not owned59");

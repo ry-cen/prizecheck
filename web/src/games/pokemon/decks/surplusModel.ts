@@ -100,7 +100,7 @@ export function surplusCopyLabel(card: SurplusCard, ordinal: number): string {
   return `${card.name}, ${card.edition}, surplus copy ${ordinal} of ${card.quantity}: in this Deck, not on the Deck List`;
 }
 
-/** A Stacked pile's or List row's accessible name and hover title. */
+/** A pile's (Piles) or row's (Rows) accessible name and hover title. */
 export function surplusPileLabel(card: SurplusCard): string {
   return `${card.name}, ${card.edition}: ${copiesText(card.quantity)} surplus, in this Deck, not on the Deck List`;
 }

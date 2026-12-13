@@ -9,16 +9,19 @@ import {
 } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Icon } from "../../../ui/Icon";
-import { Button } from "../../../ui/Button";
-import { CopyArt, CopyTile } from "../../../ui/CopyTile";
+import { CopyArt, CopyMarkers, CopyTile } from "../../../ui/CopyTile";
+import {
+  lineStepClass,
+  lineStepsClass,
+  type LineStepsPlace,
+} from "../../../ui/lineSteps";
 import { useEditionPriceRow } from "../EditionPrice";
 import {
   copyLabel,
   editionText,
+  lineLabel,
   lineTotal,
-  pileLabel,
   pileParts,
-  stateWords,
   type DeckLine,
   type DeckView,
   type LineGroup,
@@ -32,7 +35,7 @@ const CARD_STATUS_KEY = [
   { mark: "lent", meaning: "Lent out" },
 ] as const;
 
-/** Opens the copy sheet for a line, on one copy (Spread) or the whole line (Stacked, List). `opener` is the
+/** Opens the copy sheet for a line, on one copy (Spread) or the whole line (Rows, Piles). `opener` is the
  * control that was pressed, for focus return. */
 export type OpenSheet = (
   line: DeckLine,
@@ -92,14 +95,15 @@ function IssueMark() {
 }
 
 /**
- * The Deck List in one of its three views (#176), group by group, each under a heading with its copy count:
+ * The Deck List in one of its three views (#176, #878), group by group, each under a heading with its copy count. Lines
+ * are drawn in the order given; nothing here sorts them.
  *
+ * - Rows: one row per line with a small card image, the quantity, the Edition, one mark per copy and the line's price;
  * - Spread: one CopyTile per copy, each drawn in its own state (solid, dashed ↻, ghost $);
- * - Stacked: one pile per Edition with a summary such as "×4 1↻ 1$";
- * - List: one row per Edition with its quantity, the Edition, its ownership counts and the line's price.
+ * - Piles: one pile per line with a summary such as "×4 1↻ 1$".
  *
- * Every tile, pile and row opens the copy sheet. With `editing` (#177), Delete or Backspace on one takes a copy of its
- * line off the Deck List, and dragging one onto the library does too.
+ * Every row, tile and pile opens the copy sheet. With `editing` (#177), Delete or Backspace on one takes a copy of its
+ * line off the Deck List, dragging one onto the library does too, and hovering or focusing it shows its −1 and +1.
  */
 export function DeckListBody({
   view,
@@ -158,10 +162,10 @@ export function DeckListBody({
               </span>
             </span>
           </h3>
-          {view === "list" ? (
-            <ul className="m-0 list-none p-0">
+          {view === "rows" ? (
+            <ul className="@container/deck-rows m-0 list-none p-0">
               {group.lines.map((line) => (
-                <ListRow
+                <Row
                   key={line.line.edition_id}
                   line={line}
                   onOpen={onOpen}
@@ -201,7 +205,14 @@ export function DeckListBody({
                         editing={editing}
                       />
                     )}
-                    {editing && <CardLineSteps line={line} editing={editing} />}
+                    {editing && (
+                      <LineSteps
+                        line={line}
+                        editing={editing}
+                        place="over"
+                        className="absolute left-1 top-1 z-1 rounded-control bg-surface-raised p-1"
+                      />
+                    )}
                   </li>
                 );
               })}
@@ -293,24 +304,29 @@ function SpreadCopies({
   ));
 }
 
-/** One pair per line, anchored over its first card even when another Spread copy is hovered.
- * The top edge strip leaves the card centre available for opening and dragging.
- * Opacity keeps the pair in keyboard order after the cards; focus-within reveals it before a Tab reaches it. */
-function CardLineSteps({
+/** A line's −1 and +1, one pair per line, shown as `lineStepsClass` says. Spread and Piles anchor the pair over the
+ * first card, in a top strip that leaves the card centre for opening and dragging; Rows give it the row's last
+ * column. */
+function LineSteps({
   line,
   editing,
+  place,
+  className,
 }: {
   line: DeckLine;
   editing: LineEditing;
+  place: LineStepsPlace;
+  /** Where the pair is placed. */
+  className: string;
 }) {
   return (
-    <span className="pointer-events-none absolute left-1 top-1 z-1 flex gap-1 rounded-control bg-surface-raised p-1 opacity-0 group-hover/line:pointer-events-auto group-hover/line:opacity-100 group-focus-within/line:pointer-events-auto group-focus-within/line:opacity-100 phone:hidden [@media(hover:none)]:hidden">
+    <span className={`${lineStepsClass(place)} ${className}`}>
       {([-1n, 1n] as const).map((delta) => (
         <button
           key={delta.toString()}
           type="button"
           aria-label={`${delta < 0n ? "Remove" : "Add"} one ${line.line.name}`}
-          className="m-0 inline-flex size-quick cursor-pointer items-center justify-center rounded-control border border-border-strong bg-surface-raised p-0 text-text hover:border-control-outline hover:bg-surface-selected"
+          className={lineStepClass(place)}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();
@@ -324,7 +340,7 @@ function CardLineSteps({
   );
 }
 
-/** One pile per Edition: the top copy's art over the edges of the copies under it, and the summary. One
+/** One pile per line: the top copy's art over the edges of the copies under it, and the summary. One
  * button, so a phone's 44 px tap area is the whole pile. */
 function Pile({
   line,
@@ -337,7 +353,7 @@ function Pile({
   issueId?: string;
   editing?: LineEditing;
 }) {
-  const label = pileLabel(line);
+  const label = lineLabel(line);
   // Lent copies (#253) are owned, out of the Deck: drawn as owned elsewhere, never as not owned.
   const top =
     line.missing > line.lent
@@ -385,8 +401,16 @@ function Pile({
   );
 }
 
-/** One List row: quantity, the Edition (which opens the copy sheet), ownership counts and the line's price. */
-function ListRow({
+/** Rows draw a line's copies as marks up to this many; a longer line gives its counts in figures. */
+const MARKER_LIMIT = 12;
+
+/**
+ * One Rows row (#878): a small card image, the quantity, the Edition (with any Loan notes), one mark per copy and the
+ * line's price, all one button that opens the copy sheet; the line's −1 and +1 come after it. The row's first column
+ * is its leading edge, left empty for the drag grip that reorders lines (#880). On a phone the marks go under the
+ * Edition.
+ */
+function Row({
   line,
   onOpen,
   issueId,
@@ -397,84 +421,103 @@ function ListRow({
   issueId?: string;
   editing?: LineEditing;
 }) {
+  const priceId = useId();
+  const label = lineLabel(line);
   return (
     <li
-      className={`grid ${
-        editing
-          ? "grid-cols-[2rem_minmax(0,1fr)_auto_4.5rem_auto] phone:grid-cols-[2rem_minmax(0,1fr)_auto_4.5rem]"
-          : "grid-cols-[2rem_minmax(0,1fr)_auto_4.5rem]"
-      } items-center gap-2 border-b py-0.5 ${
-        issueId ? "border-danger-border" : "border-border"
+      className={`group/line grid grid-cols-[0.875rem_minmax(0,1fr)_auto] items-center border border-t-0 border-border bg-surface first:rounded-t-panel first:border-t last:rounded-b-panel hover:bg-surface-raised${
+        issueId ? " outline -outline-offset-1 outline-danger-border" : ""
       }`}
     >
-      <span className="text-right text-control font-semibold tabular-nums">
-        {issueId && (
-          <span aria-hidden="true" className="mr-1 font-bold text-text-muted">
-            !
-          </span>
-        )}
-        <span className="sr-only">Quantity </span>
-        {line.quantity.toString()}
-      </span>
       <button
         type="button"
-        aria-describedby={issueId}
+        aria-label={label}
+        title={label}
+        aria-describedby={issueId ? `${priceId} ${issueId}` : priceId}
         {...editProps(line, editing)}
         onClick={(event) => onOpen(line, null, event.currentTarget)}
-        className="m-0 box-border flex min-h-control min-w-0 cursor-pointer flex-col justify-center rounded-control border-0 bg-transparent px-1 text-left font-sans text-text hover:bg-surface-raised phone:min-h-tap"
+        className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto_3.5rem] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text rows-narrow:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]"
       >
-        <span className="block truncate text-control font-medium">
-          {line.line.name}
+        <CopyArt
+          name={line.line.name}
+          imageUrl={line.line.image_url}
+          className="w-8.5 rows-narrow:row-span-2"
+        />
+        <span className="whitespace-nowrap text-control font-semibold tabular-nums rows-narrow:row-span-2">
+          {issueId && <span className="mr-1 font-bold text-text-muted">!</span>}
+          ×{line.quantity.toString()}
         </span>
-        <span className="block truncate text-caption text-text-subtle">
-          {editionText(line)}
-        </span>
-        {line.loans.length > 0 && (
-          <span className="block truncate text-caption text-text-muted">
-            {line.loans.join(" · ")}
+        <span className="min-w-0">
+          <span className="block truncate text-body">{line.line.name}</span>
+          <span className="block truncate text-meta text-text-subtle">
+            {editionText(line)}
           </span>
-        )}
+          {line.loans.length > 0 && (
+            <span className="block truncate text-meta text-text-muted">
+              {line.loans.join(" · ")}
+            </span>
+          )}
+        </span>
+        {/* In a wide Deck List the marks and the price are the row's last two columns; in a narrow one (a phone, a
+            tablet's two-column pane) they share the line under the Edition, which leaves the name room. */}
+        <span className="contents rows-narrow:col-start-3 rows-narrow:row-start-2 rows-narrow:flex rows-narrow:items-center rows-narrow:justify-between rows-narrow:gap-2">
+          <span className="min-w-0">
+            {line.copies && line.copies.length <= MARKER_LIMIT ? (
+              <CopyMarkers states={line.copies.map((copy) => copy.state)} />
+            ) : (
+              <CopyCounts line={line} />
+            )}
+          </span>
+          <LinePrice
+            line={line}
+            id={priceId}
+            className="rows-narrow:shrink-0"
+          />
+        </span>
       </button>
-      <span className="whitespace-nowrap text-meta tabular-nums">
-        <span aria-hidden="true" className="flex gap-1.5">
-          {line.here > 0n && <span>{line.here.toString()}✓</span>}
-          {line.elsewhere > 0n && (
-            <span className="text-accent-strong">
-              {line.elsewhere.toString()}↻
-            </span>
-          )}
-          {line.lent > 0n && (
-            <span className="text-text-muted">{line.lent.toString()} lent</span>
-          )}
-          {line.missing > line.lent && (
-            <span className="text-text-muted">
-              {(line.missing - line.lent).toString()}$
-            </span>
-          )}
-        </span>
-        <span className="sr-only">{stateWords(line)}</span>
-      </span>
-      <LinePrice line={line} />
       {editing && (
-        <span className="flex gap-1 phone:col-span-full phone:justify-end">
-          <Button
-            icon={Minus}
-            label={`Remove one ${line.line.name}`}
-            onClick={(event) => editing.onStep(line, -1n, event.currentTarget)}
-          />
-          <Button
-            icon={Plus}
-            label={`Add one ${line.line.name}`}
-            onClick={(event) => editing.onStep(line, 1n, event.currentTarget)}
-          />
-        </span>
+        <LineSteps
+          line={line}
+          editing={editing}
+          place="row"
+          className="col-start-3 pr-2"
+        />
       )}
     </li>
   );
 }
 
+/** A long line's copies in figures, such as "8✓ 4↻ 2$": in this Deck, owned elsewhere, lent out and not owned. */
+function CopyCounts({ line }: { line: DeckLine }) {
+  return (
+    <span className="flex flex-wrap gap-x-1.5 whitespace-nowrap text-meta tabular-nums">
+      {line.here > 0n && <span>{line.here.toString()}✓</span>}
+      {line.elsewhere > 0n && (
+        <span className="text-accent-strong">{line.elsewhere.toString()}↻</span>
+      )}
+      {line.lent > 0n && (
+        <span className="text-text-muted">{line.lent.toString()} lent</span>
+      )}
+      {line.missing > line.lent && (
+        <span className="text-text-muted">
+          {(line.missing - line.lent).toString()}$
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** The price of the line's copies at the Edition's cached price, or a dash when it has none. */
-function LinePrice({ line }: { line: DeckLine }) {
+function LinePrice({
+  line,
+  id,
+  className,
+}: {
+  line: DeckLine;
+  id: string;
+  /** Placement in the row. */
+  className: string;
+}) {
   const slot = useRef<HTMLSpanElement>(null);
   const settled = useEditionPriceRow(line.line.edition_id, slot);
   const row = settled?.kind === "row" ? settled.row : null;
@@ -482,7 +525,8 @@ function LinePrice({ line }: { line: DeckLine }) {
   return (
     <span
       ref={slot}
-      className="text-right text-meta tabular-nums text-text-muted"
+      id={id}
+      className={`text-right text-meta tabular-nums text-text-muted ${className}`}
       title={quoted ? `${line.quantity} × ${quoted.display_amount}` : undefined}
     >
       {!settled ? (
