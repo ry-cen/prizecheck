@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { Icon } from "./Icon";
 
 type Props = {
@@ -67,6 +67,32 @@ export function PickerChip({
       <span className={`${INNER} ${active ? ON : OFF}`}>
         {children}
         <Icon icon={ChevronDown} size={14} />
+      </span>
+    </button>
+  );
+}
+
+/**
+ * A filter that is on, shown as a selected chip with an ×: pressing it turns the filter off. Its name says so
+ * ("Remove filter: Owned"), since the × alone says nothing to a screen reader.
+ */
+export function RemoveChip({
+  onRemove,
+  children,
+}: {
+  onRemove: () => void;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={`Remove filter: ${children}`}
+      onClick={onRemove}
+      className={OUTER}
+    >
+      <span className={`${INNER} ${ON} pr-1.5`}>
+        {children}
+        <Icon icon={X} size={14} />
       </span>
     </button>
   );

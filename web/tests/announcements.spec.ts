@@ -381,7 +381,9 @@ for (const surface of ["copy sheet on a phone", "library popup on a desktop"]) {
       dialog = page.getByRole("dialog", { name: "Iono", exact: true });
     } else {
       const library = page.getByRole("complementary", { name: "Library" });
-      await library.getByRole("radio", { name: "All" }).click();
+      await library
+        .getByRole("button", { name: "Remove filter: Owned", exact: true })
+        .click();
       await library.getByRole("button", { name: /^Iono, PAL 185, / }).click();
       dialog = page.getByRole("dialog", { name: "Iono", exact: true });
     }

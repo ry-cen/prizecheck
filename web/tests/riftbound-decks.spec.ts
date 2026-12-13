@@ -304,6 +304,119 @@ for (const width of [1280, 375]) {
     ).toBe("decks-sentinel");
     expect(calls).toEqual([]);
   });
+  test(`the Library folds Show and Set behind Filters, and keeps its search and Filters pinned while its cards scroll at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(
+      `${entry}#riftbound:section=decks&deck=deck-1&deckTab=library`
+    );
+    const library = page.getByRole("tabpanel", { name: "Library" });
+    // The cards listed, by their Add buttons, in order: 8 to a page.
+    const listed = () =>
+      library
+        .getByRole("button", { name: /^Add / })
+        .evaluateAll((buttons) =>
+          buttons.map((b) => b.getAttribute("aria-label")!.slice(4))
+        );
+    const guardians = (from: number, to: number) =>
+      Array.from(
+        { length: to - from + 1 },
+        (_, i) => `Shore Guardian ${from + i} Standard`
+      );
+    await expect
+      .poll(listed)
+      .toEqual([
+        "Ember Scout Standard",
+        "Ember Scout Foil",
+        "Quiet Resolve Standard",
+        "Moonlit Crossing Standard",
+        "Ember Scout Showcase",
+        ...guardians(1, 3),
+      ]);
+    // Only the search and Filters show at first (#876); no filter is on, so the button counts none.
+    const filters = library.getByRole("button", { name: /^Filters\b/ });
+    const on = library.getByRole("list", { name: "Filters on" });
+    const show = library.getByRole("group", { name: "Show", exact: true });
+    const set = library.getByRole("group", { name: "Set", exact: true });
+    await expect(filters).toHaveAccessibleName("Filters");
+    await expect(on).toHaveCount(0);
+    await expect(show).toBeHidden();
+
+    // Show and Set are what the Catalog's browse API filters by today; card type waits for it (#883).
+    await filters.click();
+    await expect(
+      show.getByRole("button", { name: "All", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await show.getByRole("button", { name: "Owned", exact: true }).click();
+    await expect(filters).toHaveAccessibleName("Filters, 1 active");
+    await expect
+      .poll(listed)
+      .toEqual([
+        "Ember Scout Standard",
+        "Ember Scout Foil",
+        "Moonlit Crossing Standard",
+        ...guardians(1, 5),
+      ]);
+    await set
+      .getByRole("button", { name: "Distant Shores", exact: true })
+      .click();
+    await expect(filters).toHaveAccessibleName("Filters, 2 active");
+    await expect.poll(listed).toEqual(guardians(1, 8));
+    if (width === 375)
+      await expectTouchTarget(
+        set.getByRole("button", { name: "Distant Shores", exact: true })
+      );
+
+    // Closed, each filter on is a chip under the search, and its × turns it off.
+    await filters.click();
+    await expect(show).toBeHidden();
+    await expect(on.getByRole("button")).toHaveText([
+      "Owned",
+      "Distant Shores",
+    ]);
+    await on
+      .getByRole("button", { name: "Remove filter: Owned", exact: true })
+      .click();
+    await expect(filters).toHaveAccessibleName("Filters, 1 active");
+    await expect
+      .poll(listed)
+      .toEqual(["Ember Scout Showcase", ...guardians(1, 7)]);
+    await expect(
+      on.getByRole("button", { name: "Remove filter: Distant Shores" })
+    ).toBeFocused();
+
+    // Scrolled further than the heading is from the top, the cards go and the heading, search and Filters stay,
+    // under the app's header rather than behind it.
+    await library.evaluate((section) => {
+      const filler = document.createElement("div");
+      filler.style.height = "4000px";
+      section.append(filler);
+    });
+    await page.evaluate(() => window.scrollBy(0, 800));
+    await expect(
+      library.getByRole("button", { name: "Add Ember Scout Showcase" })
+    ).not.toBeInViewport();
+    const heading = library.getByRole("heading", { name: "Library" });
+    for (const pinned of [
+      heading,
+      library.getByRole("searchbox", { name: "Search the library" }),
+      filters,
+    ])
+      await expect(pinned).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() =>
+        heading.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            box.left + 2,
+            box.top + box.height / 2
+          );
+          return !!hit && element.contains(hit);
+        })
+      )
+      .toBe(true);
+  });
   test(`removing a retained line preserves its copies and returns focus at ${width}`, async ({
     page,
   }) => {

@@ -281,6 +281,39 @@ const toast = (page: Page) =>
   page.getByRole("region", { name: "Notifications" });
 
 /**
+ * Makes the library's cards much taller than the screen, scrolls them with `scroll` further than the heading is from
+ * the top, and checks that the cards moved while the heading, search and Filters stayed on the screen (#876).
+ */
+async function expectPinnedWhileScrolling(
+  page: Page,
+  scroll: (results: Locator) => Promise<unknown>
+) {
+  const shelf = library(page);
+  const results = shelf.getByRole("list", { name: "Library results" });
+  const charmander = results.getByRole("button", {
+    name: /^Charmander, set-a 4, /,
+  });
+  await expect(charmander).toBeVisible();
+  await results.evaluate((list) => {
+    // A flex item, so it holds its height rather than shrinking to fit the column.
+    const filler = document.createElement("div");
+    filler.style.minHeight = "4000px";
+    list.after(filler);
+  });
+  const top = (locator: Locator) => locator.boundingBox().then((box) => box!.y);
+  const card = await top(charmander);
+  await scroll(results);
+  await expect.poll(() => top(charmander)).toBeLessThan(card - 300);
+  // Scrolled with the cards, the heading would be off the screen by now: pinned, the top block is whole on it.
+  for (const pinned of [
+    shelf.getByRole("heading", { name: "Library" }),
+    shelf.getByRole("searchbox", { name: "Search the library" }),
+    shelf.getByRole("button", { name: /^Filters\b/ }),
+  ])
+    await expect(pinned).toBeInViewport({ ratio: 1 });
+}
+
+/**
  * A Charmander with 120 Editions (#365): the swap list reads 60 at a time, and its own Edition (`current`) falls on
  * the second page, so the copy sheet is taller than any screen and the Current row is not in the first page.
  */
@@ -413,11 +446,14 @@ test.describe("on a desktop", () => {
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
 
     const shelf = library(page);
-    await expect(shelf.getByRole("radio", { name: "Owned" })).toBeChecked();
-    // The format chip starts on the Deck's Target Format (Expanded here, not the Standard default).
-    await expect(
-      shelf.getByRole("button", { name: "Expanded", exact: true })
-    ).toHaveAttribute("aria-pressed", "true");
+    // Filters starts closed (#876). Its button counts the filters on, Owned and the Deck's Target Format (Expanded
+    // here, not the Standard default), and each shows as a chip under the search.
+    const filters = shelf.getByRole("button", { name: /^Filters\b/ });
+    await expect(filters).toHaveAccessibleName("Filters, 2 active");
+    await expect(filters).toHaveAttribute("aria-expanded", "false");
+    const on = shelf.getByRole("list", { name: "Filters on" });
+    await expect(on.getByRole("button")).toHaveText(["Owned", "Expanded"]);
+    await expect(shelf.getByRole("group", { name: "Show" })).toBeHidden();
     const results = shelf.getByRole("list", { name: "Library results" });
     await expect(results.getByRole("button")).toHaveCount(2);
     await expect(
@@ -430,8 +466,24 @@ test.describe("on a desktop", () => {
     ).toHaveAccessibleName(/1 free of 1 owned/);
     await expectPageChecks(page, "deck builder library, Owned");
 
+    // Opened, Filters shows every filter's chips in place of the chips under the search.
+    await filters.click();
+    await expect(filters).toHaveAttribute("aria-expanded", "true");
+    await expect(on).toBeHidden();
+    const show = shelf.getByRole("group", { name: "Show", exact: true });
+    const format = shelf.getByRole("group", { name: "Format", exact: true });
+    const type = shelf.getByRole("group", { name: "Card type", exact: true });
+    await expect(
+      show.getByRole("button", { name: "Owned", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      format.getByRole("button", { name: "Expanded", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(type.getByRole("button", { pressed: true })).toHaveCount(0);
+
     // All adds the cards not owned, darkened and with no free count.
-    await shelf.getByRole("radio", { name: "All" }).click();
+    await show.getByRole("button", { name: "All", exact: true }).click();
+    await expect(filters).toHaveAccessibleName("Filters, 1 active");
     await expect(results.getByRole("button")).toHaveCount(6);
     await expect(
       results.getByRole("button", { name: /^Pikachu, / })
@@ -455,18 +507,46 @@ test.describe("on a desktop", () => {
       results.getByRole("button", { name: /^Charmander, / })
     ).toHaveCount(2);
     await shelf.getByRole("searchbox", { name: "Search the library" }).fill("");
-    await shelf.getByRole("button", { name: "Supporter", exact: true }).click();
+    await type.getByRole("button", { name: "Supporter", exact: true }).click();
     await expect(results.getByRole("button")).toHaveCount(1);
     await expect(results.getByRole("button")).toHaveAccessibleName(
       /^Professor's Research, /
     );
-    await shelf
-      .getByRole("button", { name: "Any format", exact: true })
-      .click();
+    await format.getByRole("button", { name: "Any", exact: true }).click();
     await expect(results.getByRole("button")).toHaveAccessibleName(
       "Professor's Research, set-b 1, Beta Set, Normal, 1 free of 1 owned"
     );
+    await expect(filters).toHaveAccessibleName("Filters, 1 active");
     await expectPageChecks(page, "deck builder library, All, Supporter");
+
+    // Closed again, the one filter on is a chip under the search, and its × turns it off.
+    await filters.click();
+    await expect(show).toBeHidden();
+    await expect(on.getByRole("button")).toHaveText(["Supporter"]);
+    await on
+      .getByRole("button", { name: "Remove filter: Supporter", exact: true })
+      .click();
+    await expect(filters).toHaveAccessibleName("Filters");
+    await expect(on).toHaveCount(0);
+    await expect(
+      results.getByRole("button", { name: /^Pikachu, / })
+    ).toBeVisible();
+  });
+
+  test("the library's heading, search and Filters stay at the top of the column while its cards scroll", async ({
+    page,
+  }) => {
+    promoteCatalog();
+    await signIn(page);
+    const built = await buildDeck(page);
+    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    // A wheel over the cards scrolls the column, not the page.
+    await expectPinnedWhileScrolling(page, async (results) => {
+      const box = (await results.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + 40);
+      await page.mouse.wheel(0, 400);
+    });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
   test("dragging a library tile in adds one copy, Escape cancels a drag, Undo takes the copy off, and a copy dragged onto the library leaves", async ({
@@ -545,7 +625,9 @@ test.describe("on a desktop", () => {
       await route.continue();
     });
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
-    await library(page).getByRole("radio", { name: "All" }).click();
+    await library(page)
+      .getByRole("button", { name: "Remove filter: Owned", exact: true })
+      .click();
     const pikachu = library(page).getByRole("button", { name: /^Pikachu, / });
     await pikachu.click();
 
@@ -873,6 +955,30 @@ test.describe("on a phone", () => {
     await expect
       .poll(() => page.evaluate(() => window.scrollY))
       .toBeGreaterThan(100);
+  });
+
+  test("the Library tab keeps its heading, search and Filters at the top of the screen while its cards scroll", async ({
+    page,
+  }) => {
+    promoteCatalog();
+    await signIn(page);
+    const built = await buildDeck(page);
+    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    await expect(page.getByRole("tab", { name: "Library" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    await expectPinnedWhileScrolling(page, () =>
+      page.evaluate(() => window.scrollBy(0, 800))
+    );
+    // Filters opens in place under the pinned search.
+    await library(page)
+      .getByRole("button", { name: /^Filters\b/ })
+      .tap();
+    await expect(
+      library(page).getByRole("group", { name: "Show", exact: true })
+    ).toBeInViewport();
+    await expectPageChecks(page, "phone library, Filters open");
   });
 
   test("an empty Deck opens on Library, and adding its first card keeps Library open", async ({

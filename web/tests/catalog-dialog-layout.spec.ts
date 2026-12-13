@@ -478,9 +478,13 @@ for (const viewport of [
               await page
                 .getByRole("tab", { name: "Library", exact: true })
                 .click();
-            await page
-              .getByRole("complementary", { name: "Library" })
-              .getByRole("button", { name: "Any format", exact: true })
+            const library = page.getByRole("complementary", {
+              name: "Library",
+            });
+            await library.getByRole("button", { name: /^Filters\b/ }).click();
+            await library
+              .getByRole("group", { name: "Format", exact: true })
+              .getByRole("button", { name: "Any", exact: true })
               .click();
             await page
               .getByRole("searchbox", { name: "Search the library" })
