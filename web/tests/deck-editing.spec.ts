@@ -604,8 +604,9 @@ test.describe("on a desktop", () => {
     // A row dragged off the Deck List onto the library takes one copy off.
     await drag(page, charmander, deckList(page));
     await expect.poll(() => listed(built)).toEqual({ "edit-1": 1 });
+    // The line's row, not the surplus row under the Deck List ("1 copy surplus, …").
     const row = deckList(page).getByRole("button", {
-      name: /^Charmander, Alpha Set · 4 · Normal: 1 copy/,
+      name: /^Charmander, Alpha Set · 4 · Normal: 1 copy, /,
     });
     await drag(page, row, library(page));
     await expect(toast(page)).toContainText("Removed 1 Charmander.");

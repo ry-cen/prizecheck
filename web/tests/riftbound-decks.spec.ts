@@ -86,7 +86,7 @@ for (const width of [1280, 375]) {
     await expect(
       page
         .getByRole("tabpanel", { name: /^Deck / })
-        .getByText("Artwork unavailable")
+        .getByRole("button", { name: /^Edit / })
         .first()
     ).toBeVisible();
     await shot(`deck-editor-${width}.png`);
