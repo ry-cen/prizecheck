@@ -12,6 +12,8 @@ import {
 } from "../decks_generated";
 import type { useDeckActions } from "./useDeckActions";
 import type { TargetFormat } from "./targetFormat";
+import type { CheaperLine } from "../prices_generated";
+import { switchDeltas } from "./cheaperVersionsModel";
 import type { useDeckListEdits } from "./useDeckListEdits";
 import type { useDeckRename } from "./DeckRename";
 
@@ -27,7 +29,8 @@ const state = vi.hoisted(() => ({
   gatherChanged: null as (() => void) | null,
   busy: false,
   cost: null as unknown,
-  complete: null as Record<string, unknown> | null,
+  edit: vi.fn(),
+  toast: { show: vi.fn() },
   editNotice: null as {
     id: number;
     text: string;
@@ -45,6 +48,7 @@ vi.mock("./useDeckListEdits", () => ({
     return {
       busy: state.busy,
       notice: state.editNotice,
+      edit: state.edit,
       busyNow: () => state.busy,
       quantityOf: () => 0n,
       uncertainOf: () => 0n,
@@ -135,11 +139,13 @@ vi.mock("./DeckLibrary", () => ({ DeckLibrary: () => null }));
 vi.mock("./CopySheet", () => ({ CopySheet: () => null }));
 vi.mock("./GatherDialog", () => ({ GatherDialog: () => null }));
 vi.mock("./FormatResultsDialog", () => ({ FormatResultsDialog: () => null }));
+// The panel draws only its cheaper-versions offer, so the review opens from the offer's own button.
 vi.mock("./CompleteDeck", () => ({
-  CompleteDeck: (props: Record<string, unknown>) => {
-    state.complete = props;
-    return null;
-  },
+  CompleteDeck: ({ cheaper }: { cheaper: React.ReactNode }) => cheaper,
+}));
+vi.mock("../../../ui/Toast", async (original) => ({
+  ...(await original<typeof import("../../../ui/Toast")>()),
+  useToast: () => state.toast,
 }));
 vi.mock("./Surplus", () => ({
   CompetitionNotice: () => null,
@@ -938,23 +944,23 @@ test("a Target Format change with no answer that a later read shows landed goes 
   expect(setTargetFormat).toHaveBeenCalledTimes(1);
 });
 
-test("the cheaper-versions review keeps the lines it opened with while a Deck read drops the cost, and doesn't reopen by itself", async () => {
+test("the cheaper-versions review shows and applies the live lines, keeps the last ones with Switch off while the cost is read again, and closes when none are left", async () => {
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute("open", "");
   };
   HTMLDialogElement.prototype.close = function () {
     this.removeAttribute("open");
   };
-  const edition = (id: string, name: string, price: string) => ({
+  const edition = (id: string, price: string) => ({
     edition_id: id,
-    name,
+    name: "Furret",
     set_name: "Set",
     collector_number: "1",
     descriptor: {},
     price_each: price,
     listed: "0",
   });
-  const cost = {
+  const costOf = (lines: CheaperLine[]) => ({
     kind: "cost",
     cost: {
       cheaper_versions: {
@@ -964,45 +970,63 @@ test("the cheaper-versions review keeps the lines it opened with while a Deck re
         priced_copies: "2",
         amount: "9.50",
         display_amount: "$9.50",
-        lines: [
-          {
-            named: edition("rh", "Furret", "$5.00"),
-            cheaper: edition("normal", "Furret", "$0.25"),
-            copies: "2",
-            saving: "9.50",
-            display_saving: "$9.50",
-          },
-        ],
+        lines,
       },
+      cheapest_versions: [],
     },
-  };
-  state.cost = cost;
+  });
+  const switching = (copies: string, saving: string): CheaperLine => ({
+    named: edition("rh", "$5.00"),
+    cheaper: edition("normal", "$0.25"),
+    copies,
+    saving,
+    display_saving: `$${saving}`,
+  });
+  const button = (name: string | RegExp) =>
+    [...document.querySelectorAll("button")].find((each) =>
+      typeof name === "string"
+        ? each.textContent === name
+        : name.test(each.textContent ?? "")
+    );
+  const review = () =>
+    [...host.querySelectorAll("dialog")].find((dialog) =>
+      dialog.textContent?.includes("These play the same")
+    )!;
+  state.cost = costOf([switching("2", "9.50")]);
   try {
     await mount();
-    const review = () =>
-      [...host.querySelectorAll("dialog")].find((dialog) =>
-        dialog.textContent?.includes("These play the same")
-      )!;
-    const offer = state.complete!.cheaper as {
-      props: { onReview: () => void };
-    };
-    await act(async () => offer.props.onReview());
+    await act(async () => button("Use cheaper versions")!.click());
     expect(review().hasAttribute("open")).toBe(true);
-    expect(review().textContent).toContain("Furret");
+    expect(button(/^Switch 2 copies/)!.disabled).toBe(false);
 
-    // A Deck read drops the cost for a moment: the review stays open on the lines it opened with.
+    // The cost is read again: the review keeps its lines, and Switch waits for the new ones.
     state.cost = null;
     await renderPage();
     expect(review().hasAttribute("open")).toBe(true);
-    expect(review().textContent).toContain("Furret");
+    expect(review().textContent).toContain("Checking prices again…");
+    expect(button(/^Switch 2 copies/)!.disabled).toBe(true);
 
-    const cancel = [...review().querySelectorAll("button")].find(
-      (button) => button.textContent === "Cancel"
-    )!;
-    await act(async () => cancel.click());
+    // Another device switched one copy already: the review shows, and Switch sends, what is left.
+    const left = [switching("1", "4.75")];
+    state.cost = costOf(left);
+    await renderPage();
+    expect(review().textContent).not.toContain("Checking prices again…");
+    await act(async () => button("Switch 1 copy · Save $4.75")!.click());
     expect(review().hasAttribute("open")).toBe(false);
-    // The cost coming back doesn't reopen it.
-    state.cost = cost;
+    expect(state.edit).toHaveBeenCalledWith(
+      expect.objectContaining({ deltas: switchDeltas(left) })
+    );
+
+    // Nothing left to switch while the review is open: it closes and says so, and doesn't reopen.
+    await act(async () => button("Use cheaper versions")!.click());
+    expect(review().hasAttribute("open")).toBe(true);
+    state.cost = costOf([]);
+    await renderPage();
+    expect(review().hasAttribute("open")).toBe(false);
+    expect(state.toast.show).toHaveBeenCalledWith({
+      message: "No cheaper versions are left to switch to.",
+    });
+    state.cost = costOf(left);
     await renderPage();
     expect(review().hasAttribute("open")).toBe(false);
   } finally {

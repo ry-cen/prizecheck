@@ -75,16 +75,19 @@ export function CheaperVersionsOffer({
   );
 }
 
-/** The review of each switch, every line ticked; `onApply` gets the ticked ones. */
+/** The review of each switch, every line ticked; `onApply` gets the ticked ones. While `checking` (the prices are read
+ * again) the lines stay and Switch is off. */
 export function CheaperVersionsDialog({
   open,
   lines,
+  checking = false,
   returnFocus,
   onClose,
   onApply,
 }: {
   open: boolean;
   lines: CheaperLine[];
+  checking?: boolean;
   returnFocus: React.RefObject<HTMLElement | null>;
   onClose: () => void;
   onApply: (lines: CheaperLine[]) => void;
@@ -132,12 +135,17 @@ export function CheaperVersionsDialog({
         ))}
       </ul>
       <div className="flex flex-wrap items-center justify-end gap-2">
+        {checking && (
+          <p role="status" className="m-0 mr-auto text-meta text-text-muted">
+            Checking prices again…
+          </p>
+        )}
         <Button variant="quiet" onClick={onClose}>
           Cancel
         </Button>
         <Button
           variant="primary"
-          disabled={chosen.length === 0}
+          disabled={checking || chosen.length === 0}
           onClick={() => onApply(chosen)}
         >
           {chosen.length === 0

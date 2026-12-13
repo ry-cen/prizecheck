@@ -23,6 +23,7 @@ import {
 } from "../decks_generated";
 import { PageHeader } from "../../../shell/PageHeader";
 import { Button } from "../../../ui/Button";
+import { useToast } from "../../../ui/Toast";
 import { CompleteDeckButton } from "../../../ui/CompleteDeck";
 import { Icon } from "../../../ui/Icon";
 import { HeadingField } from "../../../ui/HeadingField";
@@ -64,6 +65,8 @@ import { useDeckListChanged } from "./deckListChanged";
 import { DeckReadinessSummary } from "./DeckReadinessSummary";
 import type { DeckListEdit } from "./useDeckListEdits";
 import { copiesToGo } from "./deckReadiness";
+
+const NO_CHEAPER: CheaperLine[] = [];
 
 type Props = {
   /** The Deck's id, from the address /decks/<id>; null for New Deck (/decks/new), a Deck that doesn't exist yet. */
@@ -223,11 +226,7 @@ export function DeckBuilderPage({
   const opener = useRef<HTMLElement | null>(null);
   const gatherOpener = useRef<HTMLElement | null>(null);
   const [completing, setCompleting] = useState(false);
-  // The cheaper versions under review, as they were when the review opened: a Deck read that drops the cost for a
-  // moment neither closes the review nor reopens it.
-  const [reviewingCheaper, setReviewingCheaper] = useState<
-    CheaperLine[] | null
-  >(null);
+  const [reviewingCheaper, setReviewingCheaper] = useState(false);
   const completeButton = useRef<HTMLButtonElement>(null);
   const [resultsOpen, setResultsOpen] = useState(false);
   // The Target Format a change in flight asks for, and the last failed attempt, whose key a retry reuses.
@@ -588,6 +587,20 @@ export function DeckBuilderPage({
     [detail]
   );
   const gathered = useGatherToast(detail?.deck.name ?? "", refreshCount);
+  // The cheaper-versions review shows and applies the cost's live lines, whose switches are relative to the Deck as
+  // read. While the cost is read again it keeps the last lines with Switch off; when none are left it closes and says so.
+  const liveCheaper =
+    cost?.kind === "cost"
+      ? (cost.cost.cheaper_versions?.lines ?? NO_CHEAPER)
+      : null;
+  const [lastCheaper, setLastCheaper] = useState(NO_CHEAPER);
+  if (liveCheaper && liveCheaper !== lastCheaper) setLastCheaper(liveCheaper);
+  const kit = useToast();
+  useEffect(() => {
+    if (!reviewingCheaper || liveCheaper === null || liveCheaper.length) return;
+    setReviewingCheaper(false);
+    kit.show({ message: "No cheaper versions are left to switch to." });
+  }, [reviewingCheaper, liveCheaper, kit]);
   const targetResult = detail
     ? resultFor(detail.format_checks, detail.target_format)
     : null;
@@ -1047,7 +1060,7 @@ export function DeckBuilderPage({
               onReview={() => {
                 // The panel closes first, so the review takes the page's history entry and Back closes it.
                 setCompleting(false);
-                setReviewingCheaper(cheaper?.lines ?? null);
+                setReviewingCheaper(true);
               }}
               onApply={applyCheaper}
             />
@@ -1056,12 +1069,13 @@ export function DeckBuilderPage({
         />
       )}
       <CheaperVersionsDialog
-        open={reviewingCheaper !== null}
-        lines={reviewingCheaper ?? []}
+        open={reviewingCheaper}
+        lines={liveCheaper ?? lastCheaper}
+        checking={liveCheaper === null}
         returnFocus={completeButton}
-        onClose={() => setReviewingCheaper(null)}
+        onClose={() => setReviewingCheaper(false)}
         onApply={(lines) => {
-          setReviewingCheaper(null);
+          setReviewingCheaper(false);
           applyCheaper(lines);
         }}
       />
