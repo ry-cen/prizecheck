@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./support/art-upstream";
 import { expectTouchTarget } from "./support/touch-target";
 import { expectTouchRow } from "./support/deck-rows";
+import { expectFlushPinned } from "./support/pinned";
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
 const entry = `${origin}/src/games/riftbound/local/index.html`;
 const storePath = "/src/games/riftbound/local/collectionFixtures.ts";
@@ -423,6 +424,8 @@ for (const width of [1280, 375]) {
         })
       )
       .toBe(true);
+    // Flush under the app header, so no scrolled card shows between them (#890).
+    await expectFlushPinned(heading, page.getByRole("banner"));
   });
   test(`removing a retained line preserves its copies and returns focus at ${width}`, async ({
     page,

@@ -23,11 +23,17 @@ export const PINNED_CLEARANCE: Record<Stick, string> = {
     "**:scroll-mt-[calc(var(--catalog-pinned-height,0px)+var(--focus-width)+var(--focus-offset))]",
 };
 
-/** Where the box pins, and the background the tiles scroll under. */
+/**
+ * Where the box pins, its margins, and the background the tiles scroll under. "page" and "panel" take -mt-3, so their
+ * top padding stands in for the gap above and the search box sits where it did before it was pinned. A sticky box stops
+ * inside its scroller's padding, and both "dialog" scrollers (the dialog's body, the builder's Library column) pad p-4:
+ * -top-4 lets the box pin flush with their top, so no scrolled tile shows above it (#890). Unscrolled it starts at that
+ * padding, 16 px down, and -mb-3 keeps the tiles flush under its border. A short screen pins nothing and keeps -mt-3.
+ */
 const BOX: Record<Stick, string> = {
-  page: "top-(--layout-sticky-top) bg-bg",
-  panel: "top-(--layout-sticky-top) bg-surface",
-  dialog: "top-0 bg-surface",
+  page: "top-(--layout-sticky-top) -mt-3 bg-bg",
+  panel: "top-(--layout-sticky-top) -mt-3 bg-surface",
+  dialog: "-top-4 mt-0 -mb-3 bg-surface short:-mt-3 short:mb-0",
 };
 
 type Held = { element: Element; top: number };
@@ -115,10 +121,9 @@ export function PinnedControls({
     };
   }, []);
   return (
-    // Its top padding takes the place of the gap above it, so the search box sits where it did before it was pinned.
     <div
       ref={box}
-      className={`sticky ${BOX[stick]} z-(--layer-sticky) box-border flex min-w-0 flex-col gap-3 -mt-3 border-b border-border py-3 short:static`}
+      className={`sticky ${BOX[stick]} z-(--layer-sticky) box-border flex min-w-0 flex-col gap-3 border-b border-border py-3 short:static`}
     >
       {bar}
       {children}

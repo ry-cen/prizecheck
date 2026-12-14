@@ -10,6 +10,7 @@ import { Pool } from "pg";
 import { signInAsOwner } from "./support/sign-in";
 import { startAsNewOwner } from "./support/owner";
 import { openQueue } from "./support/add-bar";
+import { expectFlushPinned, gapAbovePinned } from "./support/pinned";
 import { test, artUpstream } from "./support/art-upstream";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
@@ -215,9 +216,13 @@ for (const size of WIDTHS) {
     const search = dialog.getByRole("searchbox", {
       name: "Search the catalog",
     });
+    // Before scrolling, the pinned box starts at the dialog body's 16 px padding.
+    expect(await gapAbovePinned(search)).toBeCloseTo(16, 0);
     await scrollPast(search, tiles.last());
     await expect(tiles).toHaveCount(70);
     await expectPinned([addBar(dialog), search, filters(dialog)]);
+    // Flush with the top of the dialog's body, so no scrolled tile shows above them (#890).
+    await expectFlushPinned(search);
   });
 }
 
