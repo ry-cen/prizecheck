@@ -323,7 +323,8 @@ export function Dialog({
             </button>
           </div>
         </div>
-        {/* The overlay scroll bar's rail sits inside the <dialog> (it is in the top layer), beside the body that scrolls. */}
+        {/* The overlay scroll bar's rail sits inside the <dialog> (it is in the top layer), beside the body that scrolls.
+            PinnedControls' "dialog" -top-4 takes back the body's p-4: change them together. */}
         <ScrollArea
           className="flex-1"
           bothAxes

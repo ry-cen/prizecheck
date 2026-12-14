@@ -198,6 +198,7 @@ export function DeckLibrary({
         className="flex-1"
         scroll={ownScroll}
         viewportRef={scroller}
+        // PinnedControls' "dialog" -top-4 takes back this p-4 when the column scrolls: change them together.
         viewportClassName={`flex flex-col gap-3 p-4 phone:gap-2 phone:p-3${ownScroll ? " overscroll-contain" : ""}`}
       >
         <PinnedControls stick={stick}>

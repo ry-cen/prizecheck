@@ -8,7 +8,7 @@ import { expectTouchTarget } from "./support/touch-target";
 import { listCards, raiseLine } from "./support/deck-list";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
-import { gapAbovePinned } from "./support/pinned";
+import { expectFlushPinned, gapAbovePinned } from "./support/pinned";
 
 // Editing the Deck List (#177): the deck builder's library (the browse route with the Deck's id), adding by drag and
 // by tap, the copy sheet's ±1 and Swap, Delete and Backspace, one batch per edit with an Undo toast, and fast taps
@@ -556,8 +556,8 @@ test.describe("on a desktop", () => {
     const built = await buildDeck(page);
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
     const heading = library(page).getByRole("heading", { name: "Library" });
-    // Before scrolling, the pinned box sits its usual 4 px inside the column's scroll box.
-    expect(await gapAbovePinned(heading)).toBeCloseTo(4, 0);
+    // Before scrolling, the pinned box starts at the column's 16 px padding.
+    expect(await gapAbovePinned(heading)).toBeCloseTo(16, 0);
     // A wheel over the cards scrolls the column, not the page.
     await expectPinnedWhileScrolling(page, async (results) => {
       const box = (await results.boundingBox())!;
@@ -566,7 +566,7 @@ test.describe("on a desktop", () => {
     });
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     // No scrolled tile shows above the pinned controls: they are flush with the top of the column's scroll box (#890).
-    expect(await gapAbovePinned(heading)).toBeLessThanOrEqual(0.5);
+    await expectFlushPinned(heading);
   });
 
   test("dragging a library tile in adds one copy, Escape cancels a drag, Undo takes the copy off, and a copy dragged onto the library leaves", async ({
