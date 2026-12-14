@@ -8,11 +8,7 @@ import {
   type DeckListMove,
 } from "../decks_generated";
 import { useToast, type ToastInput } from "../../../ui/Toast";
-import {
-  effectiveMoves,
-  orderAfterChanges,
-  restoringMoves,
-} from "../../../deckListOrder";
+import { batchMoves, restoringMoves } from "../../../deckListOrder";
 
 /**
  * One collector action on the Deck List (#177): copies to add (positive) or take off (negative) per Card Edition,
@@ -40,6 +36,8 @@ export type EditFeedback = {
   undo: (() => void) | null;
   /** An Undo is on its way. */
   busy: boolean;
+  /** Not to be announced: a reorder, which the Deck List said as it was made (#880). */
+  quiet?: boolean;
 };
 
 export type EditNotice = {
@@ -178,11 +176,9 @@ export function buildBatch(
     changes.push({ edition_id: edition, quantity: total.toString() });
   }
   const order = confirmed.lines.map((line) => line.edition_id);
-  const { moves } = effectiveMoves(
-    orderAfterChanges(
-      order,
-      changes.map((change) => [change.edition_id, change.quantity !== "0"])
-    ),
+  const { moves } = batchMoves(
+    order,
+    changes.map((change) => [change.edition_id, change.quantity !== "0"]),
     edits.flatMap((edit) => edit.moves ?? [])
   );
   return {
@@ -296,7 +292,12 @@ export function useDeckListEdits({
 
   /** Says a completed outcome (a saved edit, an Undo done, uncertain or refused): always a new announcement, so the
    * same words twice are heard twice. A pending state never comes through here, see `markUndoBusy`. */
-  function say(message: string, job: UndoJob | null, sticky = false) {
+  function say(
+    message: string,
+    job: UndoJob | null,
+    sticky = false,
+    announce = true
+  ) {
     if (!mounted.current) return;
     const id = ++feedbackIds.current;
     // An open dialog with its own feedback line (the card popup, the copy sheet) says this in the place the collector
@@ -306,7 +307,7 @@ export function useDeckListEdits({
     );
     const input: ToastInput = {
       message,
-      announce: !inline,
+      announce: announce && !inline,
       action: job
         ? {
             label: "Undo",
@@ -324,6 +325,7 @@ export function useDeckListEdits({
       message,
       undo: job ? () => requestUndo(job) : null,
       busy: false,
+      ...(announce ? {} : { quiet: true }),
     });
   }
 
@@ -365,16 +367,22 @@ export function useDeckListEdits({
       dirty.current = true;
       if (mounted.current) live.current.onResult(result);
       const message = batchMessage(batch);
-      say(message, {
-        batch: ++batchSeq.current,
+      // A reorder alone was said by the Deck List as it was made (useLineReorder): the toast keeps its Undo quietly.
+      say(
         message,
-        ...inverseOf(
-          batch,
-          result.deck_list.lines.map((line) => line.edition_id)
-        ),
-        revision: result.deck_list.revision,
-        key: crypto.randomUUID(),
-      });
+        {
+          batch: ++batchSeq.current,
+          message,
+          ...inverseOf(
+            batch,
+            result.deck_list.lines.map((line) => line.edition_id)
+          ),
+          revision: result.deck_list.revision,
+          key: crypto.randomUUID(),
+        },
+        false,
+        batch.changes.length > 0
+      );
     } catch (cause) {
       inFlight.current = null;
       if (!(cause instanceof DeckError) || cause.status >= 500) {
@@ -534,6 +542,13 @@ export function useDeckListEdits({
     return total < 0n ? 0n : total;
   };
 
+  /** The moves on their way or queued, in turn (#880): the page shows the Deck List in the order they make, as
+   * `quantityOf` counts the copies on their way. */
+  const pendingMoves = (): DeckListMove[] => [
+    ...(inFlight.current?.moves ?? []),
+    ...queued.current.flatMap((queuedEdit) => queuedEdit.moves ?? []),
+  ];
+
   /** The change to an Edition's copies that was sent without an answer and waits for Try again (0 when none). */
   const uncertainOf = (editionId: string): bigint =>
     failed.current?.deltas.get(editionId) ?? 0n;
@@ -552,6 +567,7 @@ export function useDeckListEdits({
     edit,
     quantityOf,
     uncertainOf,
+    pendingMoves: pendingMoves(),
     /** A command or an Undo is on its way, waiting to be sent again, or queued, as of this render. */
     busy: working(),
     /** The same, read now: for an effect that may run late, after an event handler queued an edit. */

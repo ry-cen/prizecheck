@@ -51,6 +51,7 @@ vi.mock("./useDeckListEdits", () => ({
       busyNow: () => state.busy,
       quantityOf: () => 0n,
       uncertainOf: () => 0n,
+      pendingMoves: [],
     };
   },
 }));
@@ -133,7 +134,10 @@ vi.mock("./deckListChanged", () => ({
     state.listChanged = changed;
   },
 }));
-vi.mock("./DeckListViews", () => ({ DeckListBody: () => null }));
+vi.mock("./DeckListViews", () => ({
+  DeckListBody: () => null,
+  reorderGroup: () => ({ key: "", lines: [] }),
+}));
 vi.mock("./DeckLibrary", () => ({ DeckLibrary: () => null }));
 vi.mock("./CopySheet", () => ({ CopySheet: () => null }));
 vi.mock("./GatherDialog", () => ({ GatherDialog: () => null }));

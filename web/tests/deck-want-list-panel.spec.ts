@@ -92,6 +92,14 @@ async function deckList(page: Page, deckId: string) {
   );
 }
 
+/** The Deck List's Edition ids, in its order. */
+async function deckOrder(page: Page, deckId: string) {
+  const detail = await api(page, "GET", `/api/decks/${deckId}`);
+  return (detail.deck_list.lines as { edition_id: string }[]).map(
+    (line) => line.edition_id
+  );
+}
+
 /**
  * A Deck whose one missing card a Swap completes: it holds one PAL 254 beyond its Deck List (a Spare Copy) and lists
  * one Iono PAL 185, which it doesn't hold.
@@ -256,6 +264,30 @@ test.describe("on a desktop", () => {
     expect(await deckList(page, deck)).toEqual({ [ids["PAL 185"]]: "1" });
     await openCompleteDeck(page, "Switch to a version you own");
     await expect(swapButton(page)).toBeVisible();
+  });
+
+  test("the panel's Swap keeps the line's place on the Deck List, and its Undo puts the line back there", async ({
+    page,
+  }) => {
+    const ids = seedCatalog();
+    await signIn(page);
+    const { deck } = await lastGap(page, ids);
+    await setLine(page, deck, ids["SVE 13"], 1);
+    expect(await deckOrder(page, deck)).toEqual([
+      ids["PAL 185"],
+      ids["SVE 13"],
+    ]);
+    await page.goto(`${ORIGIN}/decks/${deck}`);
+    await openCompleteDeck(page, "Switch to a version you own");
+    await swapButton(page).click();
+    // PAL 254 takes the Iono line's place instead of going to the end (#880).
+    await expect
+      .poll(() => deckOrder(page, deck))
+      .toEqual([ids["PAL 254"], ids["SVE 13"]]);
+    await notifications(page).getByRole("button", { name: "Undo" }).click();
+    await expect
+      .poll(() => deckOrder(page, deck))
+      .toEqual([ids["PAL 185"], ids["SVE 13"]]);
   });
 
   for (const inFlight of [false, true]) {

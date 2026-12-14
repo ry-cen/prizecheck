@@ -1,5 +1,5 @@
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence, Set
 from typing import Literal
 from uuid import UUID, uuid4
 from pydantic import BaseModel, Field
@@ -71,7 +71,8 @@ class ChangeDeckList(BaseModel):
     revision: int = Field(ge=1)
     idempotency_key: UUID
     changes: list[DeckListChange] = Field(max_length=MAX_DECK_LIST_CHANGES)
-    # Applied in order, after every change, so a move may name a line the same batch adds.
+    # Applied in order, after every change, so a move may name a line the same batch adds. A line the batch removes may
+    # still be a move's anchor: the moved line takes its place, so a swap keeps the line's place (#880).
     moves: list[DeckListMove] = Field(default_factory=list, max_length=MAX_DECK_LIST_CHANGES)
 
 
@@ -142,27 +143,32 @@ def read_line_order(conn, user_id: str, deck_id: UUID) -> list[UUID]:
         'SELECT edition_id FROM deck_list_line WHERE owner_id=%s AND deck_id=%s ORDER BY position', (user_id, deck_id))]
 
 
-def moved_order(order: Sequence[UUID], moves: Sequence[DeckListMove]) -> list[UUID]:
-    """``order`` after each move in turn. 422 MOVE_ONTO_ITSELF for a line moved next to itself, and 422
-    LINE_NOT_ON_DECK_LIST for a move whose line or anchor the list doesn't have when the move applies."""
+def moved_order(order: Sequence[UUID], moves: Sequence[DeckListMove], gone: Set[UUID] = frozenset()) -> list[UUID]:
+    """``order`` after each move in turn, then without ``gone``: lines that stay in ``order`` only to anchor a move, which
+    then takes their place. 422 MOVE_ONTO_ITSELF for a line moved next to itself, and 422 LINE_NOT_ON_DECK_LIST for a
+    move whose line or anchor the list doesn't have when the move applies, or whose line is gone."""
     result = list(order)
     for move in moves:
         if move.edition_id == move.anchor_edition_id:
             error(422, 'MOVE_ONTO_ITSELF')
-        if move.edition_id not in result or move.anchor_edition_id not in result:
+        if move.edition_id not in result or move.edition_id in gone or move.anchor_edition_id not in result:
             error(422, 'LINE_NOT_ON_DECK_LIST')
         result.remove(move.edition_id)
         result.insert(result.index(move.anchor_edition_id) + (move.side == 'after'), move.edition_id)
-    return result
+    return [edition for edition in result if edition not in gone]
 
 
-def move_lines(conn, user_id: str, deck_id: UUID, moves: Sequence[DeckListMove]) -> None:
-    """Apply ``moves`` (``moved_order``) to the Deck List. The lines from the first one whose place changed to the end
+def move_lines(conn, user_id: str, deck_id: UUID, moves: Sequence[DeckListMove], earlier: Sequence[UUID]) -> None:
+    """Apply ``moves`` (``moved_order``) to the Deck List as the batch's changes left it. ``earlier`` is its order before
+    those changes: a line they removed keeps its old place while the moves apply, so a move anchored on it puts the
+    moved line where it was (a swap keeps its place, #880). The lines from the first one whose place changed to the end
     get new positions in their new order; the lines before it keep theirs."""
     if not moves:
         return
     before = read_line_order(conn, user_id, deck_id)
-    after = moved_order(before, moves)
+    listed, known = set(before), set(earlier)
+    after = moved_order([*earlier, *(edition for edition in before if edition not in known)], moves,
+                        {edition for edition in earlier if edition not in listed})
     first = next((index for index, (was, now) in enumerate(zip(before, after)) if was != now), len(after))
     renumbered = after[first:]
     if renumbered:
@@ -271,6 +277,7 @@ def apply_deck_list_changes(deck_id: UUID, command: ChangeDeckList, user_id: str
                                      (state['active_generation'], new)).fetchone()['n']
             if available != len(new):
                 error(422, 'EDITION_UNAVAILABLE')
+        earlier = read_line_order(conn, user_id, deck_id) if command.moves else []
         write_deck_list(conn, user_id, deck_id, totals)
-        move_lines(conn, user_id, deck_id, command.moves)
+        move_lines(conn, user_id, deck_id, command.moves, earlier)
         return answer(conn, user_id, deck_id, command.idempotency_key, digest)

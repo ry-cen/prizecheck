@@ -122,6 +122,11 @@ afterEach(async () => {
 it("control: Undo after the refresh sends the inverse at the Swap revision", async () => {
   await render();
   await click("Swap");
+  // B, new to the Deck List, takes the place of A, which the Swap removes (#880).
+  expect(vi.mocked(changeDeckList).mock.calls[0][1]).toMatchObject({
+    revision: 1,
+    moves: [{ edition_id: "B", side: "after", anchor_edition_id: "A" }],
+  });
   await render(refreshed);
   await click("Undo");
   expect(changeDeckList).toHaveBeenCalledTimes(2);
@@ -131,6 +136,8 @@ it("control: Undo after the refresh sends the inverse at the Swap revision", asy
       { edition_id: "A", quantity: "1" },
       { edition_id: "B", quantity: "0" },
     ],
+    // A comes back in B's place, which was its own.
+    moves: [{ edition_id: "A", side: "after", anchor_edition_id: "B" }],
   });
 });
 it.each([false, true])(

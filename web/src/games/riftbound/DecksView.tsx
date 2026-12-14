@@ -34,7 +34,8 @@ import { Dialog } from "../../ui/Dialog";
 import { useToast, type ToastInput } from "../../ui/Toast";
 import { ROOT } from "../../ui/CopyTile";
 import { type CatalogReader, type CatalogSet, emptyQuery } from "./catalog";
-import { Art, DeckListBody } from "./DeckListViews";
+import { Art, DeckListBody, deckGroup } from "./DeckListViews";
+import { MoveButtons, useLineReorder } from "../../ui/useLineReorder";
 import type { DeckLayout } from "./navigation";
 import type { CollectionReader } from "./collection";
 import {
@@ -600,6 +601,10 @@ function Editor({
       ?.sources.map((source) => source.path)
       .join(", ") ?? "";
   const focusUndo = useDeckListToast(edits);
+  // Reordering a line by hand (#880), saved with the next batch, with the Undo toast.
+  const reorder = useLineReorder((line, move) =>
+    edits.move(line.id, move.side, move.anchor)
+  );
   // A step that takes its line off the list moves focus to the toast's Undo, which brings it back.
   const stepped = useFocusWhenPressedLeaves(() => {
     if (!focusUndo()) heading.current?.focus();
@@ -931,7 +936,8 @@ function Editor({
           ) : (
             <DeckListBody
               view={layout}
-              lines={detail.lines}
+              lines={edits.lines}
+              reorder={reorder}
               quantity={(editionId) => edits.quantity(editionId)}
               onOpen={(l, control) => {
                 opener.current = control;
@@ -943,6 +949,7 @@ function Editor({
               }}
             />
           )}
+          {reorder.announcer}
         </section>
       )}
       {line && (
@@ -1011,6 +1018,12 @@ function Editor({
             )}
             <FeedbackLine edits={edits} />
           </div>
+          <MoveButtons
+            reorder={reorder}
+            group={deckGroup(edits.lines)}
+            id={line.edition.id}
+            disabled={edits.gone || !edits.quantity(line.edition.id)}
+          />
         </Dialog>
       )}
       {wants && (
@@ -1175,8 +1188,10 @@ function useDeckListToast(edits: DeckEdits) {
       const input: ToastInput = {
         message: feedback.message,
         // An open copy sheet says it beside its −1/+1, and the toast host is inert behind the modal: the toast stays up
-        // without announcing.
-        announce: !document.querySelector("dialog[open] [data-edit-feedback]"),
+        // without announcing. So does a reorder, which the Deck List said as it was made.
+        announce:
+          !feedback.quiet &&
+          !document.querySelector("dialog[open] [data-edit-feedback]"),
         sticky: feedback.sticky,
         action: feedback.undo
           ? { label: "Undo", keepOpen: true, onAction: () => edits.undo() }
@@ -1217,7 +1232,13 @@ function FeedbackLine({ edits }: { edits: DeckEdits }) {
   );
   return (
     <>
-      {/* React leaves identical text untouched, so a screen reader would not repeat it: the keyed span remounts. */}
+      {/* React leaves identical text untouched, so a screen reader would not repeat it: the keyed span remounts. A reorder's
+          words, already said where it was made, show outside the live region. */}
+      {shown?.quiet && (
+        <p key={shown.id} className="m-0">
+          {shown.message}
+        </p>
+      )}
       <p
         ref={words}
         tabIndex={-1}
@@ -1225,7 +1246,7 @@ function FeedbackLine({ edits }: { edits: DeckEdits }) {
         data-edit-feedback
         className="m-0"
       >
-        {shown && <span key={shown.id}>{shown.message}</span>}
+        {shown && !shown.quiet && <span key={shown.id}>{shown.message}</span>}
       </p>
       {shown?.undo && (
         <Button

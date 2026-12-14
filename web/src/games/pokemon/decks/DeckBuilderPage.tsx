@@ -19,6 +19,7 @@ import {
   type DeckDetail,
   type DeckList,
   type DeckListCommandResult,
+  type DeckListMove,
   type TreeNode,
 } from "../decks_generated";
 import { PageHeader } from "../../../shell/PageHeader";
@@ -41,13 +42,18 @@ import { CompetitionNotice, SurplusGroup } from "./Surplus";
 import { usePutAway } from "./usePutAway";
 import { CheaperVersionsDialog, CheaperVersionsOffer } from "./CheaperVersions";
 import { CompleteDeck } from "./CompleteDeck";
-import { switchDeltas, switchedMessage } from "./cheaperVersionsModel";
+import {
+  switchDeltas,
+  switchedMessage,
+  switchMoves,
+} from "./cheaperVersionsModel";
 import type { CheaperLine } from "../prices_generated";
+import { applyMoves, keepPlace } from "../../../deckListOrder";
 import { CopySheet } from "./CopySheet";
 import { DeckCostLine } from "./DeckCostLine";
 import { useDeckCover } from "./useDeckCover";
 import { useDeckRename } from "./DeckRename";
-import { DeckListBody, type OpenSheet } from "./DeckListViews";
+import { DeckListBody, reorderGroup, type OpenSheet } from "./DeckListViews";
 import { deckListModel, type DeckView } from "./deckListModel";
 import { GatherDialog } from "./GatherDialog";
 import { FormatResultsDialog } from "./FormatResultsDialog";
@@ -60,7 +66,8 @@ import { variantLabel } from "../variantLabel";
 import { DeckLibrary } from "./DeckLibrary";
 import { editionText, type DeckLine } from "./deckListModel";
 import { DeckDragBadge, dropLook, useDeckDrag } from "./useDeckDrag";
-import { useDeckListEdits } from "./useDeckListEdits";
+import { moveLine, useDeckListEdits } from "./useDeckListEdits";
+import { useLineReorder } from "../../../ui/useLineReorder";
 import { useDeckListChanged } from "./deckListChanged";
 import { DeckReadinessSummary } from "./DeckReadinessSummary";
 import type { DeckListEdit } from "./useDeckListEdits";
@@ -138,6 +145,24 @@ export function layoutInAddress(search: string): DeckView | null {
     VIEWS.find((view) => view.value === value)?.value ??
     (Object.hasOwn(OLD_LAYOUTS, value) ? OLD_LAYOUTS[value] : null)
   );
+}
+
+/** `detail` with its Deck List in the order the moves on their way make (#880), so a reorder shows at once. */
+function withMoves(
+  detail: DeckDetail,
+  moves: readonly DeckListMove[]
+): DeckDetail {
+  if (!moves.length) return detail;
+  const lines = new Map(
+    detail.deck_list.lines.map((line) => [line.edition_id, line])
+  );
+  return {
+    ...detail,
+    deck_list: {
+      ...detail.deck_list,
+      lines: applyMoves([...lines.keys()], moves).map((id) => lines.get(id)!),
+    },
+  };
 }
 
 /**
@@ -513,7 +538,8 @@ export function DeckBuilderPage({
       message:
         delta > 0n ? `Added ${delta} ${name}.` : `Removed ${-delta} ${name}.`,
     });
-  /** Swap one copy of a line for another Edition of its Card Identity: one batch, so one Undo puts it back. */
+  /** Swap one copy of a line for another Edition of its Card Identity: one batch, so one Undo puts it back. An Edition
+   * not listed yet keeps the line's place (#880). */
   const swap = (line: DeckLine, row: BrowseEdition) => {
     const from = line.line.edition_id;
     refocus.current = [row.edition_id, from];
@@ -523,6 +549,10 @@ export function DeckBuilderPage({
         [from, -1n],
         [row.edition_id, 1n],
       ]),
+      moves:
+        edits.quantityOf(row.edition_id) === 0n
+          ? [keepPlace(from, row.edition_id)]
+          : [],
       names: new Map([
         [from, line.line.name],
         [row.edition_id, row.name],
@@ -530,6 +560,12 @@ export function DeckBuilderPage({
       message: `Swapped a copy of ${line.line.name} (${editionText(line)}) for ${row.name} (${row.set_name} · ${row.collector_number} · ${variantLabel(row.descriptor)}).`,
     });
   };
+  // Reordering a line within its card-type group (#880): one move per edit, with the Undo toast.
+  const reorder = useLineReorder((line, move) =>
+    edit(
+      moveLine({ edition_id: line.id, name: line.name }, move.side, move.anchor)
+    )
+  );
   const drag = useDeckDrag({
     enabled: !phone,
     onDrop: (payload) =>
@@ -582,9 +618,17 @@ export function DeckBuilderPage({
     surplus: detail?.surplus,
     onChanged: refreshCount,
   });
+  // A reorder on its way shows at once (#880); the key keeps the model while the moves stay the same.
+  const moving = JSON.stringify(edits.pendingMoves);
   const model = useMemo(
-    () => (detail ? deckListModel(detail, POKEMON_DECK_GROUPING) : null),
-    [detail]
+    () =>
+      detail
+        ? deckListModel(
+            withMoves(detail, edits.pendingMoves),
+            POKEMON_DECK_GROUPING
+          )
+        : null,
+    [detail, moving]
   );
   const gathered = useGatherToast(detail?.deck.name ?? "", refreshCount);
   // The cheaper-versions review shows and applies the lines of a priced answer, whose switches are relative to the Deck
@@ -677,6 +721,14 @@ export function DeckBuilderPage({
       selectedLine !== undefined &&
       BigInt(copy) <= selectedLine.quantity);
   const sheetLine = editionId && validCopy ? (selectedLine ?? null) : null;
+  // The sheet line's card-type group, for its Move earlier and Move later.
+  const sheetGroup = sheetLine
+    ? model?.groups.find((group) =>
+        group.lines.some(
+          (line) => line.line.edition_id === sheetLine.line.edition_id
+        )
+      )
+    : undefined;
   // Wait for the Deck read before rejecting a direct link. Later edits also invalidate removed copies. The sheet
   // closes as its close button does: a sheet this page pushed goes back to the Deck's own entry, so the next Back
   // leaves the Deck, and a direct link is replaced in place.
@@ -788,6 +840,7 @@ export function DeckBuilderPage({
   const applyCheaper = (lines: CheaperLine[]) =>
     edits.edit({
       deltas: switchDeltas(lines),
+      moves: switchMoves(lines),
       names: new Map(
         lines.flatMap((line) => [
           [line.named.edition_id, line.named.name],
@@ -863,6 +916,7 @@ export function DeckBuilderPage({
           open(line, ordinal, element);
         }}
         flagged={flagged}
+        reorder={reorder}
         editing={{
           onRemove: (line) => {
             refocus.current = [line.line.edition_id];
@@ -1113,6 +1167,9 @@ export function DeckBuilderPage({
                 feedback: edits.feedback,
                 notice: edits.notice,
                 since: sheetSince,
+                order: sheetGroup
+                  ? { reorder, group: reorderGroup(sheetGroup) }
+                  : undefined,
               }
             : undefined
         }
@@ -1159,7 +1216,10 @@ export function DeckBuilderPage({
           lines={model.lines}
         />
       )}
-      <DeckDragBadge dragging={drag.dragging} />
+      {/* A row dragged within the Deck List is a reorder, which its rows show; "−1" shows once it is over the Library. */}
+      <DeckDragBadge
+        dragging={reorder.drag && !drag.dragging?.over ? null : drag.dragging}
+      />
     </main>
   );
 }

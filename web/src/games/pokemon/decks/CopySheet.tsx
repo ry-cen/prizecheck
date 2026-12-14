@@ -2,6 +2,11 @@ import { useRef, type RefObject } from "react";
 import type { BrowseEdition } from "../catalog_browse_generated";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
+import {
+  MoveButtons,
+  type LineReorder,
+  type ReorderGroup,
+} from "../../../ui/useLineReorder";
 import { CopyArt } from "../../../ui/CopyTile";
 import { kindText } from "../deckGroups";
 import { copyStateText, editionText, type DeckLine } from "./deckListModel";
@@ -37,6 +42,8 @@ type Props = {
     notice: EditNotice | null;
     /** Feedback with this id or lower came before the sheet opened. */
     since: number;
+    /** Move earlier and Move later within the line's group (#880). */
+    order?: { reorder: LineReorder; group: ReorderGroup };
   };
   /** Set as cover (#291), offered while editing. */
   cover?: {
@@ -50,8 +57,8 @@ type Props = {
 /**
  * What a copy is and where it is (#176): the card, its Edition and kind, and how its line's copies split
  * between this Deck, other Locations and not owned, with Gather (#179) while copies are owned elsewhere. Editing
- * (#177) adds −1 / N on Deck List / +1, the last edit's words with its Undo, and Swap this copy for a functionally
- * identical Edition, and Set as cover (#291) makes the line the Deck's cover on My Decks.
+ * (#177) adds −1 / N on Deck List / +1, the last edit's words with its Undo, Move earlier and Move later in its group
+ * (#880), and Swap this copy for a functionally identical Edition, and Set as cover (#291) makes the line the Deck's cover on My Decks.
  */
 export function CopySheet({
   line,
@@ -185,6 +192,14 @@ export function CopySheet({
                 >
                   Try again
                 </Button>
+              )}
+              {editing.order && (
+                <MoveButtons
+                  reorder={editing.order.reorder}
+                  group={editing.order.group}
+                  id={line.line.edition_id}
+                  disabled={editing.quantity === 0n}
+                />
               )}
             </div>
           )}

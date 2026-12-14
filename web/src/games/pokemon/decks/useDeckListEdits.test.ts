@@ -9,6 +9,11 @@ import {
   type DeckListCommandResult,
 } from "../decks_generated";
 import {
+  applyMoves,
+  keepPlace,
+  orderAfterChanges,
+} from "../../../deckListOrder";
+import {
   batchMessage,
   buildBatch,
   inverseOf,
@@ -466,6 +471,10 @@ test("a saved move sends its move, and its Undo sends the move back", async () =
     moves: [{ edition_id: "energy", side: "before", anchor_edition_id: "b" }],
   });
   expect(edits.feedback!.message).toBe("Moved Energy.");
+  // The Deck List said the move as it was made: its toast keeps the Undo without saying it again.
+  expect(shown).toHaveBeenLastCalledWith(
+    expect.objectContaining({ message: "Moved Energy.", announce: false })
+  );
   await act(async () => edits.feedback!.undo!());
   expect(vi.mocked(changeDeckList).mock.calls[1][1]).toEqual({
     revision: 2,
@@ -474,6 +483,83 @@ test("a saved move sends its move, and its Undo sends the move back", async () =
     moves: [{ edition_id: "energy", side: "after", anchor_edition_id: "b" }],
   });
   expect(edits.feedback!.message).toBe("Undone: Moved Energy.");
+  expect(shown).toHaveBeenLastCalledWith(
+    expect.objectContaining({ announce: true })
+  );
+});
+
+test("a move on its way or queued is in the pending moves, so the page shows it at once", async () => {
+  let answer!: (result: DeckListCommandResult) => void;
+  vi.mocked(changeDeckList).mockImplementationOnce(
+    () => new Promise((resolve) => (answer = resolve))
+  );
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  function Harness() {
+    edits = useDeckListEdits({
+      deckId: "deck",
+      deckList: ordered(1, ["a", "b", "c"]),
+      onResult: () => {},
+      onSettled: () => {},
+      reread: vi.fn(),
+      onMissing: () => {},
+    });
+    return null;
+  }
+  await act(async () => root!.render(createElement(Harness)));
+  const first = moveLine(named("c"), "before", "a");
+  const second = moveLine(named("b"), "before", "c");
+  await act(async () => edits.edit(first));
+  await act(async () => edits.edit(second));
+  expect(edits.pendingMoves).toEqual([...first.moves!, ...second.moves!]);
+  vi.mocked(changeDeckList).mockResolvedValueOnce({
+    deck_list: ordered(3, ["b", "c", "a"]),
+    target_format: "standard",
+  } as unknown as DeckListCommandResult);
+  await act(async () =>
+    answer({
+      deck_list: ordered(2, ["c", "a", "b"]),
+      target_format: "standard",
+    } as unknown as DeckListCommandResult)
+  );
+  expect(edits.pendingMoves).toEqual([]);
+});
+
+test("a swap keeps the line's place: the new Edition takes it, and Undo puts the old one back", () => {
+  const swap: DeckListEdit = {
+    deltas: new Map([
+      ["b", -1n],
+      ["n", 1n],
+    ]),
+    names: new Map([
+      ["b", "B"],
+      ["n", "N"],
+    ]),
+    moves: [keepPlace("b", "n")],
+    message: "Swapped a copy of B for N.",
+  };
+  const before = ["a", "b", "c"];
+  const batch = buildBatch([swap], ordered(4, before), "k");
+  expect(batch.moves).toEqual([
+    { edition_id: "n", side: "after", anchor_edition_id: "b" },
+  ]);
+  // As the server answers it: n in b's place (test_deck_list_order.py).
+  const after = ["a", "n", "c"];
+  const inverse = inverseOf(batch, after);
+  expect(
+    applyMoves(
+      orderAfterChanges(
+        after,
+        inverse.changes.map((change) => [
+          change.edition_id,
+          change.quantity !== "0",
+        ])
+      ),
+      inverse.moves
+    )
+  ).toEqual(before);
 });
 
 test("a change in copies alone sends no moves field", async () => {

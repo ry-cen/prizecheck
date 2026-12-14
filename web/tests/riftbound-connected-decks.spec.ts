@@ -552,6 +552,79 @@ for (const width of [1280, 390]) {
       expect(await listed()).toEqual({ [sprite()]: "7", [knight()]: "1" });
     });
 
+    // #880: the copy sheet's Move earlier and Move later reorder the Deck List, and the order is the Deck's own.
+    test(`the copy sheet's Move later and Move earlier reorder the Deck List, with Undo, and a reload keeps the order at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page);
+      const deckId = await createDeck(page, "Ordered deck");
+      await changeElsewhere(page, deckId, [
+        { edition_id: sprite(), quantity: "2" },
+        { edition_id: knight(), quantity: "1" },
+      ]);
+      await open(page, `#riftbound:section=decks&deck=${deckId}`);
+      const SPRITE_LINE = "Alpha Sprite Normal";
+      const KNIGHT_LINE = "Synthetic Knight Unspecified Variant";
+      const shown = () =>
+        page
+          .getByRole("button", {
+            name: /^Edit (Alpha Sprite|Synthetic Knight) /,
+          })
+          .evaluateAll((buttons) =>
+            buttons.map((button) =>
+              button.getAttribute("aria-label")!.replace("Edit ", "")
+            )
+          );
+      const stored = async () =>
+        (
+          await stack.query(
+            `SELECT edition_id::text AS edition FROM deck_list_line
+             WHERE owner_id = $1 ORDER BY position`,
+            [owner]
+          )
+        ).map((row) => row.edition);
+      await expect.poll(shown).toEqual([SPRITE_LINE, KNIGHT_LINE]);
+      await page
+        .getByRole("button", { name: `Edit ${SPRITE_LINE}`, exact: true })
+        .click();
+      const sheet = page.getByRole("dialog", {
+        name: "Alpha Sprite",
+        exact: true,
+      });
+      const earlier = sheet.getByRole("button", {
+        name: "Move earlier",
+        exact: true,
+      });
+      const later = sheet.getByRole("button", {
+        name: "Move later",
+        exact: true,
+      });
+      await expect(earlier).toBeDisabled();
+      // The key shows where there is a keyboard to press it on, not on a phone.
+      await expect(later).toHaveAttribute("aria-keyshortcuts", "Alt+ArrowDown");
+      if (phone(page)) await expect(later.locator("kbd")).toBeHidden();
+      else await expect(later.locator("kbd")).toHaveText("Alt ↓");
+      await later.click();
+      await expect(
+        sheet.getByRole("status").filter({ hasText: /Moved/ })
+      ).toHaveText(`Moved ${SPRITE_LINE} after ${KNIGHT_LINE}.`);
+      await expect(later).toBeDisabled();
+      await expect(earlier).toBeFocused();
+      await expect(saveLabel(page)).toHaveText("Saved");
+      await expect.poll(stored).toEqual([knight(), sprite()]);
+      // Undo in the sheet puts it back; Move later again keeps it.
+      await sheet.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect.poll(stored).toEqual([sprite(), knight()]);
+      await expect(earlier).toBeDisabled();
+      await later.click();
+      await expect.poll(stored).toEqual([knight(), sprite()]);
+      await page.keyboard.press("Escape");
+      await expect.poll(shown).toEqual([KNIGHT_LINE, SPRITE_LINE]);
+      await page.reload();
+      await expect.poll(shown).toEqual([KNIGHT_LINE, SPRITE_LINE]);
+    });
+
     test(`hover −/+ and Deck List Undo restore counts, refuse a stale Undo, and leave Holdings to inventory Undo at ${width}`, async ({
       page,
     }) => {

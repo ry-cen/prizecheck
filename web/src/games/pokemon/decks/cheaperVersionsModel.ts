@@ -1,4 +1,6 @@
-import type { DeckListChange } from "../decks_generated";
+import { keepPlace } from "../../../deckListOrder";
+import type { DeckListMove } from "../decks_generated";
+import type { SwapBatch } from "./useWantListSwap";
 import type { CheaperLine, CheaperSaving } from "../prices_generated";
 
 /**
@@ -39,24 +41,58 @@ export function switchDeltas(
   return deltas;
 }
 
-/** The chosen switches as one Deck List batch of totals, from the copies each Edition is listed for now, and the
- * inverse batch Undo sends. */
-export function switchChanges(lines: readonly CheaperLine[]): {
-  changes: DeckListChange[];
-  inverse: DeckListChange[];
-} {
+/** The moves that keep each switched line's place (#880): a cheaper version not listed yet goes where its line was,
+ * the first line's when several switch to it. */
+export function switchMoves(lines: readonly CheaperLine[]): DeckListMove[] {
+  return [...newCheaper(lines)].map(([cheaper, [first]]) =>
+    keepPlace(first, cheaper)
+  );
+}
+
+/** Per cheaper version not listed yet, the lines that switch to it, in order. */
+function newCheaper(lines: readonly CheaperLine[]): Map<string, string[]> {
+  const named = new Map<string, string[]>();
+  for (const line of lines)
+    if (line.cheaper.listed === "0")
+      named.set(line.cheaper.edition_id, [
+        ...(named.get(line.cheaper.edition_id) ?? []),
+        line.named.edition_id,
+      ]);
+  return named;
+}
+
+/** The chosen switches as one Deck List batch of totals, from the copies each Edition is listed for now, with the moves
+ * that keep each line's place, and the inverse batch Undo sends, which puts the lines the switch removed back in the
+ * place of the cheaper version it added: the first there, and each other after the one before. */
+export function switchChanges(lines: readonly CheaperLine[]): SwapBatch {
   const listed = new Map<string, bigint>();
   for (const line of lines)
     for (const side of [line.named, line.cheaper])
       listed.set(side.edition_id, BigInt(side.listed));
-  const changes: DeckListChange[] = [];
-  const inverse: DeckListChange[] = [];
+  const totals = new Map<string, bigint>();
+  const batch: SwapBatch = {
+    changes: [],
+    moves: switchMoves(lines),
+    inverse: [],
+    inverseMoves: [],
+  };
   for (const [edition, delta] of switchDeltas(lines)) {
     const was = listed.get(edition)!;
-    changes.push({ edition_id: edition, quantity: (was + delta).toString() });
-    inverse.push({ edition_id: edition, quantity: was.toString() });
+    totals.set(edition, was + delta);
+    batch.changes.push({
+      edition_id: edition,
+      quantity: (was + delta).toString(),
+    });
+    batch.inverse.push({ edition_id: edition, quantity: was.toString() });
   }
-  return { changes, inverse };
+  for (const [cheaper, named] of newCheaper(lines)) {
+    let anchor = cheaper;
+    for (const edition of named.filter((each) => totals.get(each) === 0n)) {
+      batch.inverseMoves.push(keepPlace(anchor, edition));
+      anchor = edition;
+    }
+  }
+  return batch;
 }
 
 const MICRO = 1_000_000n;

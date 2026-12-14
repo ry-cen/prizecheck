@@ -69,9 +69,19 @@ export function EditFeedbackLine({
   return (
     <div className="flex min-h-control flex-wrap items-center gap-2 text-meta">
       {/* The polite region stays mounted. Each completed edit draws its words in a new span keyed by the feedback id, so
-          the same words twice in a row (+1, then +1) are still new content in the region and are announced again. */}
-      <p role="status" data-edit-feedback className="m-0 min-w-0 grow">
-        {shown && <span key={shown.id}>{shown.message}</span>}
+          the same words twice in a row (+1, then +1) are still new content in the region and are announced again. Quiet
+          words (a reorder, already said where it was made) show beside it instead. */}
+      {shown?.quiet && (
+        <p key={shown.id} className="m-0 min-w-0 grow">
+          {shown.message}
+        </p>
+      )}
+      <p
+        role="status"
+        data-edit-feedback
+        className={`m-0 min-w-0${shown?.quiet ? "" : " grow"}`}
+      >
+        {shown && !shown.quiet && <span key={shown.id}>{shown.message}</span>}
       </p>
       {shown && (shown.undo || shown.busy) && (
         <Button

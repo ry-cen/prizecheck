@@ -3,7 +3,9 @@ import {
   changeDeckList,
   DeckError,
   type DeckListChange,
+  type DeckListMove,
 } from "../decks_generated";
+import { keepPlace } from "../../../deckListOrder";
 import { useToast } from "../../../ui/Toast";
 import { variantLabel } from "../variantLabel";
 import type {
@@ -38,24 +40,37 @@ export function swapLabel(line: WantListLine, hint: SwapHint): string {
   return `Swap ${hint.count} ${line.name} ${own} for ${swapVersion(hint)}`;
 }
 
+/** A Swap's or a switch's batch and the inverse batch that Undo sends: totals, as the batch route takes them, and the
+ * moves that keep a switched line's place (#880). */
+export type SwapBatch = {
+  changes: DeckListChange[];
+  moves: DeckListMove[];
+  inverse: DeckListChange[];
+  inverseMoves: DeckListMove[];
+};
+
 /** Swap's batch: the line lowered by the hint's count (0 removes it) and the owned Edition's line raised by as many
- * (from 0 adds it); and the inverse batch that Undo sends. Totals, as the batch route takes them. */
-export function swapChanges(
-  line: WantListLine,
-  hint: SwapHint
-): { changes: DeckListChange[]; inverse: DeckListChange[] } {
+ * (from 0 adds it, in the line's place, or just after it while it keeps copies). Its Undo puts a removed line back in
+ * the place of a line the Swap added. */
+export function swapChanges(line: WantListLine, hint: SwapHint): SwapBatch {
   const count = BigInt(hint.count);
   const quantity = BigInt(line.quantity);
   const listed = BigInt(hint.listed);
+  const added = listed === 0n;
   return {
     changes: [
       { edition_id: line.edition_id, quantity: (quantity - count).toString() },
       { edition_id: hint.edition_id, quantity: (listed + count).toString() },
     ],
+    moves: added ? [keepPlace(line.edition_id, hint.edition_id)] : [],
     inverse: [
       { edition_id: line.edition_id, quantity: line.quantity },
       { edition_id: hint.edition_id, quantity: hint.listed },
     ],
+    inverseMoves:
+      added && quantity === count
+        ? [keepPlace(hint.edition_id, line.edition_id)]
+        : [],
   };
 }
 
@@ -64,6 +79,7 @@ type UndoJob = {
   deckId: string;
   message: string;
   changes: DeckListChange[];
+  moves: DeckListMove[];
   /** The revision the Swap answered: the inverse is refused (STALE_DECK_LIST) if the list moved since. */
   revision: number;
   key: string;
@@ -75,11 +91,7 @@ export type WantListSwap = {
   swap: (section: WantListSection, line: WantListLine) => void;
   /** Switch copies to cheaper versions (#794): a batch of totals sent to the section's Deck as Swap sends one, with
    * `inverse` as its Undo. */
-  apply: (
-    section: WantListSection,
-    batch: { changes: DeckListChange[]; inverse: DeckListChange[] },
-    message: string
-  ) => void;
+  apply: (section: WantListSection, batch: SwapBatch, message: string) => void;
 };
 
 type Options = {
@@ -213,10 +225,7 @@ export function useWantListSwap({
 
   async function send(
     section: WantListSection,
-    {
-      changes,
-      inverse,
-    }: { changes: DeckListChange[]; inverse: DeckListChange[] },
+    { changes, moves, inverse, inverseMoves }: SwapBatch,
     message: string,
     kind: "swap" | "switch"
   ) {
@@ -228,6 +237,7 @@ export function useWantListSwap({
         revision: section.deck_list_revision,
         idempotency_key: crypto.randomUUID(),
         changes,
+        ...(moves.length ? { moves } : {}),
       });
       if (current(epoch) && queuedUndo.current === null)
         say(message, {
@@ -235,6 +245,7 @@ export function useWantListSwap({
           deckId: section.deck_id,
           message,
           changes: inverse,
+          moves: inverseMoves,
           revision: result.deck_list.revision,
           key: crypto.randomUUID(),
         });
@@ -273,6 +284,7 @@ export function useWantListSwap({
         revision: job.revision,
         idempotency_key: job.key,
         changes: job.changes,
+        ...(job.moves.length ? { moves: job.moves } : {}),
       });
       if (current(job.generation)) say(`Undone: ${job.message}`, null);
     } catch (cause) {

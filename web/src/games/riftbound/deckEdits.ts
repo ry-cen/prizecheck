@@ -6,8 +6,8 @@ import {
   type DeckWriter,
 } from "./decks";
 import {
-  effectiveMoves,
-  orderAfterChanges,
+  applyMoves,
+  batchMoves,
   restoringMoves,
   type LineMove,
 } from "../../deckListOrder";
@@ -26,6 +26,8 @@ export type DeckListFeedback = {
   undo: DeckListUndo | null;
   /** A refused Undo: it stays up until replaced or dismissed, since nothing else says it. */
   sticky: boolean;
+  /** A reorder alone, which the Deck List said as it was made (useLineReorder): shown without being said again. */
+  quiet?: boolean;
 };
 const copies = (n: number) => `${n} ${n === 1 ? "copy" : "copies"}`;
 type Listed = { editionId: string; quantity: number };
@@ -114,8 +116,13 @@ export class DeckEdits {
   /** Set by the view: shows each outcome on the toast host, or takes it down (null). */
   onSay?: (feedback: DeckListFeedback | null) => void;
   private said = 0;
-  private say(message: string, undo: DeckListUndo | null, sticky = false) {
-    this.feedback = { id: ++this.said, message, undo, sticky };
+  private say(
+    message: string,
+    undo: DeckListUndo | null,
+    sticky = false,
+    quiet = false
+  ) {
+    this.feedback = { id: ++this.said, message, undo, sticky, quiet };
     this.onSay?.(this.feedback);
   }
   private paused = false;
@@ -196,6 +203,18 @@ export class DeckEdits {
     if (this.busy) return;
     this.installDetail(detail);
     this.changed();
+  }
+  /** The Deck List's lines in the order the collector expects (#880): as read, then the moves on their way and queued,
+   * as `quantity` counts the totals on their way. */
+  get lines(): DeckDetail["lines"] {
+    const sent = this.attempt;
+    const moves = [
+      ...(sent?.input.moves ?? []),
+      ...this.moves.slice(sent?.consumed ?? 0),
+    ];
+    if (!moves.length) return this.detail.lines;
+    const lines = new Map(this.detail.lines.map((l) => [l.edition.id, l]));
+    return applyMoves([...lines.keys()], moves).map((id) => lines.get(id)!);
   }
   private listed(id: string, detail = this.detail) {
     return detail.lines.find((l) => l.edition.id === id)?.quantity ?? 0;
@@ -392,7 +411,7 @@ export class DeckEdits {
         sent.before.lines
       );
       this.feedback = null;
-      if (undo) this.say(undo.message, undo);
+      if (undo) this.say(undo.message, undo, false, !sent.input.changes.length);
       for (const c of sent.input.changes) {
         if (this.totals.get(c.editionId) === c.quantity)
           this.totals.delete(c.editionId);
@@ -506,11 +525,9 @@ export class DeckEdits {
     );
     const { moves, taken: consumed } = isolated
       ? { moves: [], taken: 0 }
-      : effectiveMoves(
-          orderAfterChanges(
-            this.detail.lines.map((l) => l.edition.id),
-            listedChanges(changes)
-          ),
+      : batchMoves(
+          this.detail.lines.map((l) => l.edition.id),
+          listedChanges(changes),
           this.moves
         );
     if (!changes.length && !moves.length) {

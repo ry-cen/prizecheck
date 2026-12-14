@@ -1416,7 +1416,10 @@ for (const width of [1280, 375]) {
     ).toBeVisible();
     await sheet.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(sheet.getByRole("alert")).toHaveCount(0);
-    await expect(sheet.getByRole("status")).toHaveCount(0);
+    // Nothing is said: the live region of Move earlier and Move later (#880) stays mounted, empty.
+    await expect(
+      sheet.getByRole("status").filter({ hasText: /\S/ })
+    ).toHaveCount(0);
     await page.goto(
       `${entry}?decks=decks-slow#riftbound:section=decks&deck=deck-1&deckTab=library`
     );
@@ -1566,6 +1569,127 @@ for (const width of [1280, 375]) {
       await expect(
         toast.getByRole("button", { name: "Undo", exact: true })
       ).toHaveCount(0);
+    }
+  });
+  // #880: a line moves within the Deck List by drag (a row by its grip, with a finger on a phone) and by Alt+↑ and
+  // Alt+↓, with the Undo toast.
+  test(`a line moves by drag and by Alt+↑ and Alt+↓, says where it went, and Undo puts it back at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${entry}#riftbound:section=decks&deck=deck-1`);
+    const panel = page.getByRole("tabpanel");
+    const row = (name: string) =>
+      panel.getByRole("button", { name: `Edit ${name}`, exact: true });
+    const shown = () =>
+      panel
+        .getByRole("button", { name: /^Edit (Ember Scout|Quiet Resolve) / })
+        .evaluateAll((buttons) =>
+          buttons.map((button) =>
+            button.getAttribute("aria-label")!.replace("Edit ", "")
+          )
+        );
+    const toast = page.getByRole("region", {
+      name: "Notifications",
+      exact: true,
+    });
+    const STANDARD = "Ember Scout Standard";
+    const FOIL = "Ember Scout Foil";
+    const QUIET = "Quiet Resolve Standard";
+    await expect.poll(shown).toEqual([STANDARD, FOIL, QUIET]);
+    const grip = (name: string) =>
+      row(name).locator("xpath=..").getByText("⋮⋮");
+    for (const name of [QUIET, STANDARD])
+      await row(name).evaluate((element) =>
+        element.scrollIntoView({ block: "center" })
+      );
+    const from = (await (
+      width === 375 ? grip(QUIET) : row(QUIET)
+    ).boundingBox())!;
+    const to = (await row(STANDARD).boundingBox())!;
+    const x0 = from.x + from.width / 2;
+    const y0 = from.y + from.height / 2;
+    const y1 = to.y + to.height / 4;
+    if (width === 375) {
+      // A finger, on the grip: the grip is always shown without hover.
+      await expect(grip(QUIET)).toHaveCSS("opacity", "1");
+      await expectTouchTarget(grip(QUIET));
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: x0, y: y0 }],
+      });
+      for (let step = 1; step <= 10; step++)
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x: x0, y: y0 + ((y1 - y0) * step) / 10 }],
+        });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    } else {
+      await page.mouse.move(x0, y0);
+      await page.mouse.down();
+      await page.mouse.move(x0 + 8, y0 - 8, { steps: 2 });
+      await page.mouse.move(x0, y1, { steps: 8 });
+      await page.mouse.up();
+    }
+    await expect.poll(shown).toEqual([QUIET, STANDARD, FOIL]);
+    await expect(toast).toContainText("Moved Quiet Resolve.");
+    await expect(saveLabel(page)).toHaveText("Saved");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await toast.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(toast).toContainText("Undone: Moved Quiet Resolve.");
+    await expect.poll(shown).toEqual([STANDARD, FOIL, QUIET]);
+
+    // The keyboard: the focused row moves one place, keeps focus, and the move is said.
+    const said = panel.getByRole("status").filter({ hasText: /Moved|already/ });
+    await row(FOIL).focus();
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect(said).toHaveText(
+      /^Moved Ember Scout Foil before Ember Scout Standard\.\s?$/
+    );
+    await expect(row(FOIL)).toBeFocused();
+    await expect.poll(shown).toEqual([FOIL, STANDARD, QUIET]);
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect(said).toHaveText(/^Ember Scout Foil is already first\.\s?$/);
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect(said).toHaveText(
+      /^Moved Ember Scout Foil after Ember Scout Standard\.\s?$/
+    );
+    await expect(row(FOIL)).toBeFocused();
+    await expect.poll(shown).toEqual([STANDARD, FOIL, QUIET]);
+    await expect(saveLabel(page)).toHaveText("Saved");
+
+    if (width === 1280) {
+      // Spread: dragging a line's card moves it.
+      await page
+        .getByRole("radiogroup", { name: "Deck List view" })
+        .getByRole("radio", { name: "Spread" })
+        .click();
+      const quiet = (await row(QUIET).boundingBox())!;
+      const standard = (await row(STANDARD).boundingBox())!;
+      await page.mouse.move(
+        quiet.x + quiet.width / 2,
+        quiet.y + quiet.height / 2
+      );
+      await page.mouse.down();
+      await page.mouse.move(
+        quiet.x + quiet.width / 2 - 8,
+        quiet.y + quiet.height / 2,
+        {
+          steps: 2,
+        }
+      );
+      await page.mouse.move(
+        standard.x + standard.width * 0.2,
+        standard.y + standard.height / 2,
+        { steps: 8 }
+      );
+      await page.mouse.up();
+      await expect.poll(shown).toEqual([QUIET, STANDARD, FOIL]);
+      await expect(toast).toContainText("Moved Quiet Resolve.");
     }
   });
   test(`New Deck opens an unnamed Deck: leaving creates nothing, a name or a first card creates it, and a taken name says so at ${width}`, async ({

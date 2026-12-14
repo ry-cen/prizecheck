@@ -1,8 +1,11 @@
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  DRAG_THRESHOLD,
+  setDraggingLook,
+  swallowNextClick,
+} from "../../../ui/pointerDrag";
 
-/** Pointer travel, in px, that turns a press into a drag. Less is a tap. */
-const DRAG_THRESHOLD = 6;
 const BADGE_OFFSET_X = 14;
 const BADGE_OFFSET_Y = 10;
 
@@ -25,26 +28,6 @@ export type DeckDragging = {
   y: number;
   text: string;
 };
-
-/** While a card is dragged the pointer shows a closed hand and nothing on the page selects as text. */
-function setDraggingLook(on: boolean) {
-  document.body.style.cursor = on ? "grabbing" : "";
-  document.body.style.userSelect = on ? "none" : "";
-  document.body.style.setProperty("-webkit-user-select", on ? "none" : "");
-}
-
-/** Swallows the click that follows a drag's pointerup, so the drag doesn't also open the popup or the sheet. */
-function swallowNextClick() {
-  const swallow = (event: MouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  window.addEventListener("click", swallow, { capture: true, once: true });
-  window.setTimeout(
-    () => window.removeEventListener("click", swallow, { capture: true }),
-    0
-  );
-}
 
 /**
  * The deck builder's card drag (#177, spec "Deck builder": dragging), with pointer events as Collection's tile drag
