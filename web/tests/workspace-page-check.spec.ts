@@ -6,6 +6,7 @@ import { Pool } from "pg";
 import { expectPageChecks } from "./support/page-check";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
+import { withView } from "./support/collection-controls";
 
 // #166: Collection's sidebar and Location tree, toolbar, filters and display settings, the stale banner, the
 // Reviewed Edition corrections, the Deck heading, Add cards, Manage locations and a Location's settings are on the kit. Each state
@@ -293,11 +294,13 @@ test.describe("at 1280×800", () => {
     await expectPageChecks(page, "All owned with the tree open (1280)");
 
     // Names, Prices and the filter panel.
-    await page.getByRole("button", { name: "Names", exact: true }).click();
-    await page.getByRole("button", { name: "Prices", exact: true }).click();
+    await withView(page, async () => {
+      await page.getByRole("button", { name: "Names", exact: true }).click();
+      await page.getByRole("button", { name: "Prices", exact: true }).click();
+    });
     await page.getByRole("button", { name: /^Filters/ }).click();
     await expect(
-      page.getByRole("region", { name: "Card filters" })
+      page.getByRole("radiogroup", { name: "Category" })
     ).toBeVisible();
     await expectPageChecks(page, "filter panel, Names and Prices (1280)");
 

@@ -1,54 +1,34 @@
-import React from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../ui/Button";
-import { Select, SelectBox } from "../ui/Select";
+import { Select } from "../ui/Select";
 import {
   SORT_OPTIONS,
   type DisplayPrefs,
   type GallerySort,
 } from "./galleryModel";
 
-/** A select with its label beside it, for the one-line desktop toolbar: the kit's control box (ui/control.ts)
- * at its own width. Every select here also carries aria-label: a name taken from a wrapping label would end
- * with the selected option ("Sort Name A–Z"), and the specs find each select by its exact name. */
-const INLINE_FIELD =
-  "inline-flex items-center gap-2 text-meta font-medium text-text-muted";
-const INLINE_SELECT =
-  "box-border m-0 h-control min-w-0 cursor-pointer appearance-none rounded-control border border-control-outline bg-bg pl-2 pr-7 font-sans text-control text-text phone:h-control-phone";
-
+/** Every select here also carries aria-label: a name taken from a wrapping label would end with the selected option
+ * ("Sort Name A–Z"), and the specs find each select by its exact name. */
 export function SortControl({
   sort,
   onChange,
-  stacked = false,
 }: {
   sort: GallerySort;
   onChange: (next: GallerySort) => void;
-  stacked?: boolean;
 }) {
-  const options = SORT_OPTIONS.map((option) => (
-    <option key={option.value} value={option.value}>
-      {option.label}
-    </option>
-  ));
-  const change = (event: React.ChangeEvent<HTMLSelectElement>) =>
-    onChange(event.target.value as GallerySort);
-  if (stacked)
-    return (
-      <Select label="Sort" aria-label="Sort" value={sort} onChange={change}>
-        {options}
-      </Select>
-    );
   return (
-    <label className={INLINE_FIELD}>
-      <span>Sort</span>
-      <SelectBox
-        className={INLINE_SELECT}
-        aria-label="Sort"
-        value={sort}
-        onChange={change}
-      >
-        {options}
-      </SelectBox>
-    </label>
+    <Select
+      label="Sort"
+      aria-label="Sort"
+      value={sort}
+      onChange={(event) => onChange(event.target.value as GallerySort)}
+    >
+      {SORT_OPTIONS.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </Select>
   );
 }
 
@@ -57,51 +37,30 @@ export function SortControl({
 export function DisplayControls({
   display,
   onChange,
-  stacked = false,
   prices = true,
 }: {
   display: DisplayPrefs;
   onChange: (next: DisplayPrefs) => void;
-  stacked?: boolean;
   prices?: boolean;
 }) {
-  const sizes = (
-    <>
-      <option value="small">Small</option>
-      <option value="medium">Medium</option>
-    </>
-  );
-  const changeSize = (event: React.ChangeEvent<HTMLSelectElement>) =>
-    onChange({
-      ...display,
-      size: event.target.value === "medium" ? "medium" : "small",
-    });
   return (
     <>
-      {stacked ? (
-        <Select
-          label="Card Size"
-          aria-label="Card Size"
-          value={display.size}
-          onChange={changeSize}
-        >
-          {sizes}
-        </Select>
-      ) : (
-        <label className={INLINE_FIELD}>
-          <span>Card Size</span>
-          <SelectBox
-            className={INLINE_SELECT}
-            aria-label="Card Size"
-            value={display.size}
-            onChange={changeSize}
-          >
-            {sizes}
-          </SelectBox>
-        </label>
-      )}
+      <Select
+        label="Card Size"
+        aria-label="Card Size"
+        value={display.size}
+        onChange={(event) =>
+          onChange({
+            ...display,
+            size: event.target.value === "medium" ? "medium" : "small",
+          })
+        }
+      >
+        <option value="small">Small</option>
+        <option value="medium">Medium</option>
+      </Select>
       <Button
-        className={stacked ? "w-full" : undefined}
+        className="w-full"
         aria-pressed={display.names}
         onClick={() => onChange({ ...display, names: !display.names })}
       >
@@ -109,7 +68,7 @@ export function DisplayControls({
       </Button>
       {prices && (
         <Button
-          className={stacked ? "w-full" : undefined}
+          className="w-full"
           aria-pressed={display.prices}
           onClick={() => onChange({ ...display, prices: !display.prices })}
         >
@@ -117,5 +76,85 @@ export function DisplayControls({
         </Button>
       )}
     </>
+  );
+}
+
+/** The toolbar's View button (#896): Sort and the display choices stay folded until asked for. The panel opens over
+ * the page from the button's right edge, so place the button at the right of its row. Escape closes it and gives
+ * focus back to the button; a press or focus outside closes it too. */
+export function ViewButton({
+  sort,
+  onSortChange,
+  display,
+  onDisplayChange,
+  prices = true,
+}: {
+  sort: GallerySort;
+  onSortChange: (next: GallerySort) => void;
+  display: DisplayPrefs;
+  onDisplayChange: (next: DisplayPrefs) => void;
+  prices?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const wrapper = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrapper.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+  return (
+    <div
+      ref={wrapper}
+      className="relative"
+      onKeyDown={(event) => {
+        if (!open || event.key !== "Escape") return;
+        // Taken here, so document-level Escape handlers (Collection's selection) leave it alone.
+        event.preventDefault();
+        setOpen(false);
+        toggle.current?.focus();
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next && !event.currentTarget.contains(next)) setOpen(false);
+      }}
+    >
+      <Button
+        ref={toggle}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={(event) => {
+          // WebKit doesn't focus a clicked button, and Escape must reach the panel.
+          event.currentTarget.focus();
+          setOpen((shown) => !shown);
+        }}
+      >
+        View
+      </Button>
+      <div
+        id={panelId}
+        hidden={!open}
+        className="absolute top-full right-0 z-(--layer-panel) mt-1"
+      >
+        {open && (
+          <div
+            role="group"
+            aria-label="View"
+            className="box-border flex w-56 flex-col gap-3 rounded-panel border border-border-strong bg-surface-raised p-3"
+          >
+            <SortControl sort={sort} onChange={onSortChange} />
+            <DisplayControls
+              display={display}
+              onChange={onDisplayChange}
+              prices={prices}
+            />
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

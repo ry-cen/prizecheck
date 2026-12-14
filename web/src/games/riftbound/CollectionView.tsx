@@ -1,4 +1,4 @@
-import { Plus, Settings } from "lucide-react";
+import { Ellipsis, Plus, Settings } from "lucide-react";
 import { LocationWriteDialog, type LocationAction } from "./LocationWrites";
 import {
   useCallback,
@@ -32,7 +32,8 @@ import { isTileSelected } from "../../workspace/selectionModel";
 import type { SelectionSummary } from "../../workspace/selectionModel";
 import { useSelection, type TileGesture } from "../../workspace/useSelection";
 import { useTileMarquee } from "./tileMarquee";
-import { Menu } from "../../ui/Menu";
+import { Menu, MORE_BUTTON } from "../../ui/Menu";
+import { Icon } from "../../ui/Icon";
 import { useLift, useToast } from "../../ui/Toast";
 import { CollectionWriteDialog } from "./CollectionWrites";
 import { StaleNotice } from "./StaleNotice";
@@ -40,7 +41,7 @@ import type { CollectionWriter, WriteResult, UndoRecord } from "./collection";
 import { useRead } from "./read";
 import { place } from "./catalog";
 import { scopedPrefix } from "../../gameScope";
-import { DisplayControls, SortControl } from "../../workspace/GalleryControls";
+import { ViewButton } from "../../workspace/GalleryControls";
 import {
   DEFAULT_DISPLAY,
   type DisplayPrefs,
@@ -489,21 +490,26 @@ export function CollectionView({
                 }}
               />
             </div>
-            <div className="ml-auto flex flex-wrap items-center gap-2 phone:ml-0">
-              <SortControl
+            <div className="ml-auto flex items-center gap-2">
+              <ViewButton
                 sort={query.sort}
-                onChange={(sort) => {
+                onSortChange={(sort) => {
                   // Focus stays on the control, so the collector can try the next order.
                   skipHeadingFocus.current = true;
                   onQuery({ ...query, sort, page: 1 });
                 }}
-              />
-              <DisplayControls
                 display={display}
-                onChange={setDisplay}
+                onDisplayChange={setDisplay}
                 prices={false}
               />
-              {onImport && <Button onClick={onImport}>Import…</Button>}
+              {onImport && (
+                <Menu
+                  label="More Collection Actions"
+                  trigger={<Icon icon={Ellipsis} />}
+                  triggerClassName={MORE_BUTTON}
+                  items={[{ label: "Import…", onSelect: onImport }]}
+                />
+              )}
             </div>
           </div>
           {reader.revision && (

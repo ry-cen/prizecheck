@@ -1,5 +1,5 @@
 // Ticket #226: Collection Import (spec "Collection import from other trackers"). An empty Collection's Import from
-// another tracker, or Import… in Collection's header, opens the upload: choose a file and where its cards go (Put
+// another tracker, or Import… in Collection's More menu, opens the upload: choose a file and where its cards go (Put
 // cards in, Unsorted by default), then Review import. The review is one list with Needs you and All, opening on Needs
 // you when a row doesn't match; nothing can be added while a row needs the collector. Add N cards to <Location> adds
 // every copy in one step and lands on that Location with a toast and no Undo. Checked at 1280×800 and 375×812 (no
@@ -17,6 +17,7 @@ import { startAsNewOwner } from "./support/owner";
 import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
+import { moreAction } from "./support/collection-controls";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 const HEADER_12 =
@@ -293,12 +294,12 @@ test.describe("desktop", () => {
       .toEqual(["1 Wigglytuff", "3 Starmie", "5 Water Energy"]);
   });
 
-  test("Import… in Collection's header opens the upload, and Cancel goes back", async ({
+  test("Import… in Collection's More menu opens the upload, and Cancel goes back", async ({
     page,
   }) => {
     seedImportCatalog();
     await signIn(page);
-    await page.getByRole("button", { name: "Import…" }).click();
+    await moreAction(page, "Import…");
     await expect(heading(page)).toHaveText("Import Your Collection");
     await expect(
       page
@@ -316,7 +317,7 @@ test.describe("desktop", () => {
     seedImportCatalog();
     await signIn(page);
     const unsorted = await unsortedId(page);
-    await page.getByRole("button", { name: "Import…" }).click();
+    await moreAction(page, "Import…");
     await expect(heading(page)).toHaveText("Import Your Collection");
     const main = page.locator("#main-content");
 
@@ -379,7 +380,7 @@ test.describe("large files", () => {
   }) => {
     seedImportCatalog();
     await signIn(page);
-    await page.getByRole("button", { name: "Import…" }).click();
+    await moreAction(page, "Import…");
     await expect(heading(page)).toHaveText("Import Your Collection");
     const main = page.locator("#main-content");
     const review = page.getByRole("button", { name: "Review Import" });

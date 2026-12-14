@@ -9,6 +9,7 @@ import {
 import { Button } from "./Button";
 import { PickerChip, RadioChips, RemoveChip, type ChoiceOption } from "./Chip";
 import { ScrollArea } from "./ScrollArea";
+import { SelectBox } from "./Select";
 
 type Shared = {
   /** The row's label in the panel ("Show", "Format"); also its key, so unique among the filters. */
@@ -28,8 +29,13 @@ export type PickerFilter = Shared & {
   /** The picker chip, for the dialog to give focus back to. */
   pickerRef: Ref<HTMLButtonElement>;
 };
+/** A long list the platform's own picker handles (Collection's sets): a select, `off` among its options. */
+export type SelectFilter = Shared & {
+  options: readonly ChoiceOption[];
+  select: true;
+};
 /** One filter in the Filters panel. */
-export type FoldedFilter = ChoiceFilter | PickerFilter;
+export type FoldedFilter = ChoiceFilter | PickerFilter | SelectFilter;
 
 /** The name a filter that is on shows under the search, or null while it is off. */
 function onName(filter: FoldedFilter): string | null {
@@ -80,9 +86,12 @@ export function ActiveCount({ count }: { count: number }) {
 export function FoldedFilters({
   search,
   filters,
+  onClear,
 }: {
   search: ReactNode;
   filters: readonly FoldedFilter[];
+  /** Adds Clear Filters to the panel, which turns every filter off at once. */
+  onClear?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -127,6 +136,19 @@ export function FoldedFilters({
           {filters.map((filter) => (
             <FilterRow key={filter.label} filter={filter} />
           ))}
+          {onClear && (
+            <Button
+              className="self-start phone:self-stretch"
+              disabled={!on.length}
+              onClick={() => {
+                onClear();
+                // The button is disabled once nothing is on, which would drop focus to the page.
+                toggle.current?.focus();
+              }}
+            >
+              Clear Filters
+            </Button>
+          )}
         </ScrollArea>
       </div>
       {!open && on.length > 0 && (
@@ -172,6 +194,20 @@ function FilterRow({ filter }: { filter: FoldedFilter }) {
           >
             {filter.chosen}
           </PickerChip>
+        </div>
+      ) : "select" in filter ? (
+        <div className="max-w-80">
+          <SelectBox
+            aria-label={filter.label}
+            value={filter.value}
+            onChange={(event) => filter.onChange(event.target.value)}
+          >
+            {filter.options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </SelectBox>
         </div>
       ) : (
         <RadioChips

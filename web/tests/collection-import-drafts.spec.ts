@@ -11,6 +11,7 @@ import { startAsNewOwner } from "./support/owner";
 import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
+import { moreAction } from "./support/collection-controls";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 const HEADER_12 =
@@ -136,7 +137,7 @@ async function choose(page: Page, name: string, content: string, tap = false) {
 /** From Collection, opens the upload with Import…, chooses `content` as `name` and opens its review. */
 async function review(page: Page, name: string, content: string, tap = false) {
   const press = (locator: Locator) => (tap ? locator.tap() : locator.click());
-  await press(page.getByRole("button", { name: "Import…" }));
+  await moreAction(page, "Import…", tap);
   await expect(heading(page)).toHaveText("Import Your Collection");
   await choose(page, name, content, tap);
   await press(reviewImport(page));
@@ -187,7 +188,7 @@ test.describe("desktop", () => {
     await expect.poll(() => held(page, unsorted)).toEqual(["2 Wartortle"]);
 
     // Saved, nothing is left to continue.
-    await page.getByRole("button", { name: "Import…" }).click();
+    await moreAction(page, "Import…");
     await expect(heading(page)).toHaveText("Import Your Collection");
     await expect(reviewImport(page)).toBeDisabled();
     await expect(unfinished(page)).toHaveCount(0);
@@ -294,10 +295,10 @@ test.describe("desktop", () => {
 test.describe("phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
-  test("on a phone, Import… stays where it is when Collection's totals arrive", async ({
+  test("on a phone, More stays where it is when Collection's totals arrive", async ({
     page,
   }) => {
-    // The first listing waits until Import… has been measured, so the header is drawn without its totals first.
+    // The first listing waits until More (Import…) has been measured, so the header is drawn without its totals first.
     let release!: () => void;
     const listing = new Promise<void>((resolve) => (release = resolve));
     await page.route("**/api/collection/holdings?**", async (route) => {
@@ -307,13 +308,15 @@ test.describe("phone", () => {
     await signIn(page);
     const totals = page.getByText("0 copies · 0 editions", { exact: true });
     await expect(totals).toHaveCount(0);
-    const importButton = page.getByRole("button", { name: "Import…" });
-    await expect(importButton).toBeVisible();
-    const before = await importButton.boundingBox();
+    const more = page.getByRole("button", {
+      name: "More Collection Actions",
+    });
+    await expect(more).toBeVisible();
+    const before = await more.boundingBox();
     release();
     await expect(totals).toBeVisible();
-    // flake-exempt one-shot-read (invariant): once the totals are drawn, Import… must be where it was before them.
-    expect(await importButton.boundingBox()).toEqual(before);
+    // flake-exempt one-shot-read (invariant): once the totals are drawn, More must be where it was before them.
+    expect(await more.boundingBox()).toEqual(before);
   });
 
   test("on a phone, Unfinished import and the replace question fit the screen with 44 px controls", async ({

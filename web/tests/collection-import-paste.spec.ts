@@ -13,6 +13,7 @@ import { startAsNewOwner } from "./support/owner";
 import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
+import { moreAction } from "./support/collection-controls";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 /** Two of the TCGplayer app's rows as a spreadsheet copies them: tab-separated, header first. 3 cards. */
@@ -103,7 +104,7 @@ test.describe("desktop", () => {
     seedImportCatalog();
     await signIn(page);
     const unsorted = await unsortedId(page);
-    await page.getByRole("button", { name: "Import…" }).click();
+    await moreAction(page, "Import…");
     await expect(heading(page)).toHaveText("Import Your Collection");
     // Upload a file is chosen first; Paste swaps the file picker for the text box.
     await expect(fileTab(page)).toHaveAttribute("aria-selected", "true");
@@ -192,7 +193,7 @@ test.describe("desktop", () => {
   }) => {
     seedImportCatalog();
     await signIn(page);
-    await page.getByRole("button", { name: "Import…" }).click();
+    await moreAction(page, "Import…");
     await expect(heading(page)).toHaveText("Import Your Collection");
     await pasteTab(page).click();
     await list(page).fill("Pokémon: 4\nTrainer: 0\n");
@@ -216,7 +217,7 @@ test.describe("phone", () => {
   }) => {
     seedImportCatalog();
     await signIn(page);
-    await page.getByRole("button", { name: "Import…" }).tap();
+    await moreAction(page, "Import…", true);
     await expect(heading(page)).toHaveText("Import Your Collection");
     await expectTouchTarget(pasteTab(page));
     await expectTouchTarget(fileTab(page));

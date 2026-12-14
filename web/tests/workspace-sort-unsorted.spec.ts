@@ -7,6 +7,7 @@ import { startAsNewOwner } from "./support/owner";
 import { test as artTest, artUpstream } from "./support/art-upstream";
 import { test as collectorsTest } from "./support/collectors";
 import { listCards } from "./support/deck-list";
+import { moreAction } from "./support/collection-controls";
 
 const test = mergeTests(artTest, collectorsTest);
 
@@ -147,9 +148,7 @@ const piles = (dialog: Locator) =>
 
 /** Opens Sort Unsorted with "Decks, Spares, Then Sets" and waits for its Piles. */
 async function openSort(page: Page) {
-  await page
-    .getByRole("button", { name: "Sort Unsorted", exact: true })
-    .click();
+  await moreAction(page, "Sort Unsorted");
   const dialog = sortDialog(page);
   await expect(dialog).toBeVisible();
   await dialog
@@ -237,9 +236,7 @@ for (const phone of [false, true]) {
         "Unsorted: 2",
       ]);
 
-      await page
-        .getByRole("button", { name: "Sort Unsorted", exact: true })
-        .click();
+      await moreAction(page, "Sort Unsorted");
       dialog = sortDialog(page);
       await expect(
         dialog.getByRole("combobox", { name: "Sorting Setup" })

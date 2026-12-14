@@ -14,6 +14,7 @@ import { startAsNewOwner } from "./support/owner";
 import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
+import { moreAction } from "./support/collection-controls";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 const HEADER =
@@ -155,7 +156,7 @@ const HELD_NOTE = /of these cards (is|are) already in your Collection/;
 /** From Collection, opens the upload with Import…, chooses `content` as rows.csv and opens the review. */
 async function review(page: Page, content: string, tap = false) {
   const press = (locator: Locator) => (tap ? locator.tap() : locator.click());
-  await press(page.getByRole("button", { name: "Import…" }));
+  await moreAction(page, "Import…", tap);
   await expect(heading(page)).toHaveText("Import Your Collection");
   const chooser = page.waitForEvent("filechooser");
   await press(page.getByRole("button", { name: /^Choose (Another )?File$/ }));

@@ -182,3 +182,45 @@ it("turns a filter off with its chip's ×, and moves focus to the chip in its pl
   expect(checked("Show")).toEqual(["All"]);
   expect(named("Any Set")).toBeDefined();
 });
+
+it("shows a select filter as a chip with its option's name, and Clear Filters turns every filter off", () => {
+  function Collection() {
+    const [set, setSet] = useState("b");
+    return createElement(FoldedFilters, {
+      search: createElement("input", { type: "search" }),
+      onClear: () => setSet(""),
+      filters: [
+        {
+          label: "Set",
+          select: true,
+          options: [
+            { value: "", label: "All" },
+            { value: "a", label: "Alpha" },
+            { value: "b", label: "Beta" },
+          ],
+          value: set,
+          off: "",
+          onChange: setSet,
+        },
+      ],
+    });
+  }
+  act(() => root.render(createElement(Collection, { key: "select" })));
+  expect(chipsOn()).toEqual(["Remove filter: Beta"]);
+  click(filtersButton());
+  const select = host.querySelector<HTMLSelectElement>(
+    'select[aria-label="Set"]'
+  )!;
+  expect(select.value).toBe("b");
+  act(() => {
+    select.value = "a";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  click(filtersButton());
+  expect(chipsOn()).toEqual(["Remove filter: Alpha"]);
+  click(filtersButton());
+  click(named("Clear Filters"));
+  expect(select.value).toBe("");
+  expect(named("Clear Filters")!.disabled).toBe(true);
+  expect(document.activeElement).toBe(filtersButton());
+});

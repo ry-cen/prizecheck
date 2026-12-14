@@ -12,6 +12,7 @@ import {
   startRiftboundStack,
   type RiftboundStack,
 } from "./support/riftbound-stack";
+import { openView } from "./support/collection-controls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 // A trace, screenshot or video would keep cookie headers and the OAuth callback URL (code and state) of the sign-in walk.
@@ -612,6 +613,7 @@ for (const width of [1280, 390]) {
         expect(copyTiles(page).first()).toHaveAccessibleName(
           new RegExp(`^${card}, `)
         );
+      await openView(page);
       await expect(sort).toHaveValue("name-asc");
       await first("Alpha Sprite");
       const orders = [
@@ -630,17 +632,22 @@ for (const width of [1280, 390]) {
       await expect(page.getByText("Page 1 of 750599937895083")).toBeVisible();
 
       await page.goBack();
+      await openView(page);
       await expect(sort).toHaveValue("quantity-asc");
       await first("Synthetic Dragon");
       await page.goBack();
+      await openView(page);
       await expect(sort).toHaveValue("set-desc");
       await first("Synthetic Knight");
       await page.goForward();
+      await openView(page);
       await expect(sort).toHaveValue("quantity-asc");
       await first("Synthetic Dragon");
       await page.goForward();
+      await openView(page);
       await expect(sort).toHaveValue("quantity-desc");
       await page.reload();
+      await openView(page);
       await expect(sort).toHaveValue("quantity-desc");
       await first("Synthetic Knight");
 
@@ -654,6 +661,7 @@ for (const width of [1280, 390]) {
       await copyTiles(page).first().click();
       const bar = page.locator('[aria-label="Selected copies"]');
       await expect(bar).toContainText("1 copy selected");
+      await openView(page);
       await sort.selectOption("name-asc");
       await expect(page.getByText("Page 1 of 750599937895083")).toBeVisible();
       await first("Alpha Sprite");
@@ -676,6 +684,15 @@ for (const width of [1280, 390]) {
         exact: true,
       });
       const names = page.getByRole("button", { name: "Names", exact: true });
+      await openView(page);
+      // The panel stays on the screen at every width.
+      const panel = (await page
+        .getByRole("group", { name: "View", exact: true })
+        .boundingBox())!;
+      expect(panel.x).toBeGreaterThanOrEqual(0);
+      expect(panel.x + panel.width).toBeLessThanOrEqual(
+        page.viewportSize()!.width
+      );
       await expect(size).toHaveValue("small");
       await expect(names).toHaveAttribute("aria-pressed", "false");
       await expect(page.getByRole("button", { name: "Prices" })).toHaveCount(0);
@@ -691,6 +708,7 @@ for (const width of [1280, 390]) {
       await accountSettled(page);
 
       await page.reload();
+      await openView(page);
       await expect(size).toHaveValue("medium");
       await expect(names).toHaveAttribute("aria-pressed", "true");
       await expect(tile).toContainText("OGN · P-7 · Normal");
@@ -1166,6 +1184,7 @@ test("Card size and Names chosen on one device are where a second signed-in devi
     on.getByRole("combobox", { name: "Card Size", exact: true });
   const names = (on: Page) =>
     on.getByRole("button", { name: "Names", exact: true });
+  await openView(page);
   await size(page).selectOption("medium");
   await accountSettled(page);
 
@@ -1178,17 +1197,20 @@ test("Card size and Names chosen on one device are where a second signed-in devi
     const other = await context.newPage();
     await open(other, COLLECTION);
     await expect(copyTiles(other)).toHaveCount(1);
+    await openView(other);
     await expect(size(other)).toHaveValue("medium");
     await expect(names(other)).toHaveAttribute("aria-pressed", "false");
 
     // Each device changes a different preference from the same revision: both changes stay.
     await names(other).click();
+    await openView(page);
     await size(page).selectOption("small");
     await accountSettled(other);
     await accountSettled(page);
     for (const device of [page, other]) {
       await device.reload();
       await expect(copyTiles(device)).toHaveCount(1);
+      await openView(device);
       await expect(size(device)).toHaveValue("small");
       await expect(names(device)).toHaveAttribute("aria-pressed", "true");
       await expect(copyTiles(device).first()).toContainText(
