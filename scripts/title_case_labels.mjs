@@ -1,12 +1,12 @@
-// Finds UI label strings in web/src and reports which ones are not in Title Case (issue #891). Report only: it
-// changes no source. Parses with the installed TypeScript compiler API.
+// Reports UI labels in web/src that are not in Title Case (DESIGN.md, Label casing). It never fails: it prints.
+// Parses with the installed TypeScript compiler API.
 //
-//   node scripts/title_case_labels.mjs                     summary counts
-//   node scripts/title_case_labels.mjs --report out.md     the full Markdown report
-//   node scripts/title_case_labels.mjs --json out.json     every row, for tooling
+//   node scripts/title_case_labels.mjs                   the guardrail: labels left in sentence case
+//   node scripts/title_case_labels.mjs --json out.json   every candidate, for tooling
 //
-// Each candidate is classed `convert` (clearly a label and it changes), `ok` (already right) or `ambiguous` (it
-// would change, but a person must say whether it is a label or a sentence), with a reason.
+// A candidate is `convert` (clearly a label, and it would change), `ok` (already right) or `ambiguous` (it would
+// change, but it may be a sentence or an accessible name), with a reason. The guardrail prints the `convert` rows
+// that are not in scripts/title_case_allowlist.txt.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,11 +16,15 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 // ---------------------------------------------------------------------------------------------------- title case
 
+// The owner's list (issue #891): articles, short conjunctions and short prepositions.
 const MINOR = new Set(
-  "a an the and but or nor for so yet at by in of on to up as per via vs".split(
+  "a an the and but or nor at by for from in into of on per to via vs with as".split(
     " "
   )
 );
+// "in" and "on" are capitalised when they are the particle of a verb: "Sign In", "Turn On", "Log In".
+const PARTICLE_VERB =
+  /^(sign|log|turn|check|opt|fill|zoom|switch|come)(s|ed|ing)?$/i;
 // Words whose spelling is fixed whatever their position.
 const FIXED = new Map([
   ["prizecheck", "PrizeCheck"],
@@ -64,7 +68,11 @@ export function titleCase(text) {
           // Numbers ("1st", "30px") and words with their own capitals ("TCG", "CSVs", "iPhone") stay.
           if (/^\p{N}/u.test(core) || /^.+\p{Lu}/u.test(core)) return part;
           const lower = core.toLowerCase();
+          const particle =
+            /^(in|on)$/.test(lower) &&
+            PARTICLE_VERB.test(before.split(/\s+/).pop() ?? "");
           if (
+            !particle &&
             MINOR.has(lower) &&
             parts.length === 1 &&
             !starts &&
@@ -95,15 +103,15 @@ const LABEL_PROPS =
 const NOT_LABEL_PROPS = /^(aria-labelledby|ariaLabelledby)$/;
 // Accessible names with no visible text of their own.
 const NAME_PROPS = /^(aria-label|closeLabel|editLabel|tableLabel)$/;
+// Components whose `label` is only an accessible name: nothing visible repeats it.
+const NAME_ONLY_OWNERS =
+  /^(SearchField|Segmented|Menu|ScrollTable|Stepper|HeadingField|ItemThreadLayout)$/;
 const SENTENCE_PROPS =
   /^(placeholder|note|message|detail|description|intro|hint|help|error|emptyText|emptyMessage|explainer|alt)$/;
 const SENTENCE_CALLS =
   /^(showToast|toast|announce|show|setError|setMessage|setNotice|setStatus|Error)$/;
 // Constants that hold label text: const STATE_LABELS = { … }, const TABS = [ … ].
 const LABEL_HOLDER = /(label|title|heading|tab|name|column|segment|option)s?$/i;
-// A verb that opens an accessible name which describes an action ("Remove Pikachu from Deck").
-const ACTION =
-  /^(add|apply|block|cancel|change|choose|clear|close|confirm|copy|decrease|delete|dismiss|download|edit|end|enter|export|filter|find|hide|import|increase|jump|keep|leave|make|mark|move|open|pick|publish|remove|rename|reorder|report|reset|restore|retry|return|revoke|save|search|select|send|set|show|sort|step|switch|take|turn|undo|unpublish|upload|use|view|zoom|back|go|next|previous|more|drag)\b/i;
 // A verb, contraction or opening word that makes a heading or option a statement ("This page doesn't exist").
 const STATEMENT =
   /\b(is|are|was|were|has|have|will|can|\w+n[’']t)\b|^(this|there|these|we|i)\b/i;
@@ -217,7 +225,6 @@ export function scan(root = ROOT) {
   const rows = [];
   const sentences = new Set();
   const codeValues = new Set();
-  const upperCased = [];
   for (const file of sourceFiles(path.join(root, "web/src"))) {
     const source = parse(file);
     const rel = path.relative(root, file);
@@ -265,9 +272,6 @@ export function scan(root = ROOT) {
     const visit = (node) => {
       if (ts.isJsxElement(node)) {
         const tag = tagName(node);
-        const classes = node.openingElement.attributes.getText();
-        if (/\b(uppercase|capitalize)\b/.test(classes))
-          upperCased.push({ file: rel, line: line(node), tag });
         const direct = node.children.some(
           (c) => ts.isJsxText(c) && !c.containsOnlyTriviaWhiteSpaces
         );
@@ -322,7 +326,12 @@ export function scan(root = ROOT) {
               accessibleName:
                 NAME_PROPS.test(name) ||
                 // Icon-only Buttons use `label` as their accessible name.
-                (owner === "Button" && name === "label"),
+                (owner === "Button" && name === "label") ||
+                (name === "label" &&
+                  (NAME_ONLY_OWNERS.test(owner) ||
+                    node.parent.properties.some(
+                      (p) => p.name?.getText() === "labelHidden"
+                    ))),
               tooltip: name === "title" && /^[a-z]/.test(owner),
               template: !s.literal,
               fragment: s.fragment,
@@ -445,7 +454,7 @@ export function scan(root = ROOT) {
     };
     loose(source);
   }
-  return { rows: classify(rows, sentences, codeValues), upperCased };
+  return { rows: classify(rows, sentences, codeValues) };
 }
 
 // Short text: capitalised, two to eight words, unpunctuated, and not an argument of an error or a query.
@@ -509,6 +518,8 @@ function classify(rows, sentences, codeValues) {
     let reason = "";
     if (row.unplaced)
       reason = "string in code (copy table or helper): role not visible here";
+    else if (row.accessibleName)
+      reason = "accessible name: change only if it repeats a visible label";
     else if (punctuated) reason = "ends with or contains sentence punctuation";
     else if (STATEMENT.test(raw)) reason = "reads as a statement";
     else if (row.inSentence) reason = "link inside a sentence";
@@ -519,8 +530,6 @@ function classify(rows, sentences, codeValues) {
     else if (row.fragment) reason = "one branch or part of a composed label";
     else if (words > 6 || /[,;]/.test(raw))
       reason = "long or has a comma: may read as a sentence";
-    else if (row.accessibleName && words > 1 && ACTION.test(raw))
-      reason = "accessible name that describes an action";
     else if (row.tooltip) reason = "hover tooltip on a native element";
     else if (PHRASAL.test(raw))
       reason = "phrasal verb (is up/in/on a preposition?)";
@@ -546,345 +555,42 @@ function area(file) {
   return "shared";
 }
 
-// ---------------------------------------------------------------------------------------------------- test impact
+// ------------------------------------------------------------------------------------------------------ guardrail
 
-// Calls whose string is compared case-sensitively.
-const EQUALITY = new Set(
-  "toBe toEqual toStrictEqual toHaveText toHaveAccessibleName toHaveTitle toHaveAttribute toHaveValue".split(
-    " "
-  )
-);
-const CONTAINS = new Set(["toContainText", "toContain", "toMatch"]);
-const LOCATORS =
-  /^(getByRole|getByText|getByLabel|getByTitle|getByAltText|filter|locator|getByPlaceholder)$/;
+const ALLOWLIST = path.join(ROOT, "scripts/title_case_allowlist.txt");
 
-export function testImpact(rows, root = ROOT) {
-  const targets = rows
-    .filter((r) => r.class === "convert")
-    .map((r) => ({ current: r.current, proposed: r.proposed }));
-  const byCurrent = new Map(targets.map((t) => [t.current, t.proposed]));
-  const files = [
-    ...walkFiles(path.join(root, "web/tests")),
-    ...walkFiles(path.join(root, "web/src")).filter((f) =>
-      /\.test\.tsx?$/.test(f)
-    ),
-  ];
-  const sites = [];
-  for (const file of files) {
-    const source = parse(file);
-    const rel = path.relative(root, file);
-    const hit = (node, kind, breaks, value) =>
-      sites.push({
-        file: rel,
-        line:
-          source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
-        kind,
-        breaks,
-        value,
-      });
-    const changedPart = (value) =>
-      byCurrent.has(value) ||
-      (value.includes(" ") &&
-        targets.some(
-          (t) => t.current.includes(value) && !t.proposed.includes(value)
-        ));
-    const longerThanLabel = (value) =>
-      targets.some(
-        (t) =>
-          t.current.includes(" ") &&
-          value.includes(t.current) &&
-          !value.includes(t.proposed)
-      );
-    const visit = (node) => {
-      if (
-        ts.isStringLiteral(node) ||
-        ts.isNoSubstitutionTemplateLiteral(node) ||
-        ts.isRegularExpressionLiteral(node)
-      )
-        inspect(node);
-      ts.forEachChild(node, visit);
-    };
-    function inspect(node) {
-      let p = node.parent;
-      const isArray = ts.isArrayLiteralExpression(p);
-      if (isArray) p = p.parent;
-      let matcher = null;
-      let exact = false;
-      let locator = null;
-      if (ts.isCallExpression(p)) {
-        const callee = p.expression.getText().split(".").pop();
-        if (EQUALITY.has(callee) || CONTAINS.has(callee)) matcher = callee;
-        else if (LOCATORS.test(callee)) locator = callee;
-      } else if (
-        ts.isPropertyAssignment(p) &&
-        /^(name|hasText|hasNotText)$/.test(p.name.getText())
-      ) {
-        const object = p.parent;
-        const call = object.parent;
-        if (ts.isCallExpression(call)) {
-          locator = call.expression.getText().split(".").pop();
-          exact = object.properties.some(
-            (x) => x.getText().replace(/\s/g, "") === "exact:true"
-          );
-          if (p.name.getText() !== "name") exact = false;
-        }
-      } else if (
-        ts.isBinaryExpression(p) &&
-        /^[!=]==?$/.test(p.operatorToken.getText())
-      )
-        matcher = "===";
-      if (ts.isCallExpression(p) && locator)
-        exact = p.arguments.some((a) =>
-          a.getText().replace(/\s/g, "").includes("exact:true")
-        );
-
-      if (ts.isRegularExpressionLiteral(node)) {
-        if (!matcher && !locator) return;
-        const [, body, flags] = /^\/(.*)\/([a-z]*)$/s.exec(node.text);
-        let re;
-        try {
-          re = new RegExp(body, flags.replace("g", ""));
-        } catch {
-          return;
-        }
-        const broken = targets.some(
-          (t) =>
-            t.current.includes(" ") &&
-            re.test(t.current) &&
-            !re.test(t.proposed)
-        );
-        const survives =
-          flags.includes("i") && targets.some((t) => re.test(t.current));
-        if (broken) hit(node, "regex without i", true, node.text);
-        else if (survives) hit(node, "regex with i", false, node.text);
-        return;
-      }
-      const value = node.text;
-      if (!/\p{L}/u.test(value)) return;
-      // Selector strings: [aria-label="X"] and :text-is("X") are case-sensitive, :has-text("X") is not.
-      for (const m of value.matchAll(
-        /\[(?:aria-label|title)=["']([^"']+)["']\]|:text-is\(["']([^"']+)["']\)/g
-      ))
-        if (changedPart(m[1] ?? m[2])) hit(node, "CSS selector", true, value);
-      if (matcher) {
-        const contains = CONTAINS.has(matcher);
-        const breaks = contains
-          ? changedPart(value) || longerThanLabel(value)
-          : byCurrent.has(value) || longerThanLabel(value);
-        if (breaks) hit(node, matcher, true, value);
-      } else if (locator) {
-        const equal = byCurrent.has(value);
-        if (exact) {
-          if (equal) hit(node, "exact: true", true, value);
-        } else if (equal || changedPart(value))
-          hit(node, "case-insensitive locator", false, value);
-      } else if (byCurrent.has(value) && value.includes(" ")) {
-        // A label held in a variable, table or helper argument: how it is matched is decided elsewhere.
-        hit(node, "literal passed on (helper or table)", null, value);
-      }
-    }
-    visit(source);
-  }
-  return sites;
-}
-
-function walkFiles(dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) return walkFiles(full);
-    return /\.tsx?$/.test(e.name) ? [full] : [];
-  });
-}
-
-// ------------------------------------------------------------------------------------------------------ report
-
-function tally(list, key) {
-  const counts = new Map();
-  for (const item of list)
-    counts.set(key(item), (counts.get(key(item)) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1]);
-}
-const cell = (text) => String(text).replaceAll("|", "\\|");
-const table = (head, body) =>
-  [head, head.map(() => "---"), ...body]
-    .map((r) => `| ${r.map(cell).join(" | ")} |`)
-    .join("\n");
-
-/** What the proposed guardrail would check: literal text in label elements and kit label props. */
+/** Literal text in label elements and label props: what the guardrail checks. */
 export const guarded = (row) =>
   row.class === "convert" &&
   !row.accessibleName &&
   !row.generic &&
   !row.fromConstant;
 
-function report(rows, upperCased, sites) {
-  const classes = ["convert", "ok", "ambiguous"];
-  const areas = ["Pokémon", "Riftbound", "shared", "owner/admin"];
-  const count = (f) => rows.filter(f).length;
-  const ambiguous = rows.filter((r) => r.class === "ambiguous");
-  const convert = rows.filter((r) => r.class === "convert");
-  const breaking = sites.filter((s) => s.breaks === true);
-  const known = new Set(breaking.map((s) => `${s.file}:${s.line}`));
-  const also = new Set(
-    testImpact(
-      ambiguous
-        .filter((r) => !r.current.includes(SHOWN_HOLE))
-        .map((r) => ({ ...r, class: "convert" }))
-    )
-      .filter((s) => s.breaks === true)
-      .map((s) => `${s.file}:${s.line}`)
-      .filter((site) => !known.has(site))
+/** `path<TAB>string` lines; `#` starts a comment line. */
+function allowed() {
+  return new Set(
+    fs
+      .readFileSync(ALLOWLIST, "utf8")
+      .split("\n")
+      .filter((line) => line && !line.startsWith("#"))
   );
-  const extra = new Map();
-  for (const r of rows.filter((r) => r.class !== "ok"))
-    for (const word of r.proposed.split(/[\s-]+/))
-      if (/^(With|From|Into|Over|Than|Off|Out|Via|If|Per)$/.test(word))
-        extra.set(word, (extra.get(word) ?? 0) + 1);
-  const out = [
-    "# Title Case label candidates (issue #891, phase 1)",
-    "",
-    "Generated by `scripts/title_case_labels.mjs`. No UI string or test was changed.",
-    "`{…}` stands for a value filled in at run time.",
-    "",
-    "## Totals",
-    "",
-    table(
-      ["Area", ...classes, "total"],
-      [
-        ...areas.map((a) => [
-          a,
-          ...classes.map((c) => count((r) => r.area === a && r.class === c)),
-          count((r) => r.area === a),
-        ]),
-        [
-          "all",
-          ...classes.map((c) => count((r) => r.class === c)),
-          rows.length,
-        ],
-      ]
-    ),
-    "",
-    "## Ambiguous reasons",
-    "",
-    table(
-      ["Reason", "Rows"],
-      tally(ambiguous, (r) => r.reason)
-    ),
-    "",
-    "## The 40 most common `convert` changes",
-    "",
-    table(
-      ["Uses", "Current", "Proposed"],
-      tally(convert, (r) => `${r.current}\u0000${r.proposed}`)
-        .slice(0, 40)
-        .map(([key, n]) => [n, ...key.split("\u0000")])
-    ),
-    "",
-    "Words the rule capitalises that a reader might expect in lower case (they are not on the list): " +
-      ([...extra].map(([w, n]) => `${w} ×${n}`).join(", ") || "none") +
-      ".",
-    "",
-    "## CSS that hides source casing",
-    "",
-    "`uppercase` draws these in capitals, so their source casing is only heard by screen readers and seen by",
-    "tests (Playwright's `toHaveText` reads the DOM text unless `useInnerText` is set).",
-    "",
-    table(
-      ["Where", "Element"],
-      upperCased.map((u) => [`${u.file}:${u.line}`, u.tag])
-    ),
-    "",
-    "Class constants carry it too: `games/pokemon/owner/ReviewQueue.tsx` (a shared heading class) and",
-    "`games/pokemon/workspace/DeckHeading.tsx` (`[&_h2]:uppercase`). No `capitalize` or CSS `text-transform` is used.",
-    "",
-    "## Test impact",
-    "",
-    "Assertion and locator sites in `web/tests` and `web/src/**/*.test.*` that match a `convert` string.",
-    "The counts below cover `convert` strings only.",
-    `If every value-free \`ambiguous\` string were converted too, **${also.size}** more sites would break.`,
-    "Strings with a value are not matched at all, so all these are lower bounds.",
-    "",
-    `- Break on conversion (case-sensitive): **${breaking.length}** sites in ${new Set(breaking.map((s) => s.file)).size} files.`,
-    `- Survive (case-insensitive default locator, \`hasText\` or \`/i\` regex): **${sites.filter((s) => s.breaks === false).length}**.`,
-    `- Undecided (label literal in a variable, table or helper argument): **${sites.filter((s) => s.breaks === null).length}**.`,
-    "",
-    table(
-      ["Kind", "Breaks", "Sites"],
-      tally(sites, (s) => `${s.kind}\u0000${s.breaks ?? "?"}`).map(([k, n]) => [
-        ...k.split("\u0000").map((v) => ({ true: "yes", false: "no" })[v] ?? v),
-        n,
-      ])
-    ),
-    "",
-    table(
-      ["Test file", "Breaking sites"],
-      tally(breaking, (s) => s.file).slice(0, 20)
-    ),
-    "",
-    "## Proposed guardrail",
-    "",
-    "Narrow and report-only first:",
-    "",
-    "- Checks only literal text in label elements (`button`, headings, `label`, `legend`, `th`, `option`,",
-    "  `summary`, `dt`, `a`, `Button`, chips) and literal `label`/`title`/`heading` props, where the string has",
-    "  no value, sentence punctuation or other ambiguity above (exactly this script's `convert` class, minus",
-    "  accessible-name attributes, generic elements and constants).",
-    "- Allowlist `scripts/title_case_allowlist.txt`, one `path<TAB>string` per line with a comment saying why.",
-    "- Prints findings and exits 0; the owner decides later whether it gates commits.",
-    "",
-    `On the current tree it would report **${count(guarded)}** strings.`,
-    "",
-    "## Ambiguous, by reason",
-    "",
-    ...tally(ambiguous, (r) => r.reason).flatMap(([reason, n]) => [
-      `### ${reason} (${n})`,
-      "",
-      table(
-        ["Where", "In", "Current", "Proposed"],
-        ambiguous
-          .filter((r) => r.reason === reason)
-          .map((r) => [
-            `${r.file.replace("web/src/", "")}:${r.line}`,
-            r.source,
-            r.current,
-            r.proposed,
-          ])
-      ),
-      "",
-    ]),
-    "## All `convert` rows",
-    "",
-    table(
-      ["Where", "In", "Current", "Proposed"],
-      convert.map((r) => [
-        `${r.file.replace("web/src/", "")}:${r.line}`,
-        r.source,
-        r.current,
-        r.proposed,
-      ])
-    ),
-    "",
-  ];
-  return out.join("\n");
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const option = (name) => {
-    const at = process.argv.indexOf(name);
-    return at < 0 ? null : process.argv[at + 1];
-  };
-  const { rows, upperCased } = scan();
-  const sites = testImpact(rows);
-  const write = (file, text) => {
+  const { rows } = scan();
+  const at = process.argv.indexOf("--json");
+  if (at >= 0) {
+    const file = process.argv[at + 1];
     fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
-    fs.writeFileSync(file, text);
-  };
-  if (option("--report"))
-    write(option("--report"), report(rows, upperCased, sites));
-  if (option("--json"))
-    write(option("--json"), JSON.stringify({ rows, sites }, null, 1));
-  for (const [kind, n] of tally(rows, (r) => r.class))
-    console.log(`${kind}: ${n}`);
-  console.log(`guardrail scope: ${rows.filter(guarded).length}`);
-  console.log(`test sites that break: ${sites.filter((s) => s.breaks).length}`);
+    fs.writeFileSync(file, JSON.stringify({ rows }, null, 1));
+  }
+  const accepted = allowed();
+  const found = rows.filter(
+    (r) => guarded(r) && !accepted.has(`${r.file}\t${r.current}`)
+  );
+  for (const r of found)
+    console.log(`${r.file}:${r.line}  "${r.current}" -> "${r.proposed}"`);
+  console.log(
+    `Title Case (report only): ${found.length} label(s) in sentence case outside the allowlist.`
+  );
 }
