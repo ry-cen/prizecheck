@@ -152,8 +152,8 @@ for (const size of SIZES) {
       );
       const bulbasaur = tray.getByRole("listitem", { name: /^Bulbasaur/ });
       const switchRow = tray.getByRole("listitem", { name: /^Switch/ });
-      await expect(bulbasaur).toContainText("Pick a Finish");
-      await expect(switchRow).not.toContainText("Pick a Finish");
+      await expect(bulbasaur).toContainText("Pick a finish");
+      await expect(switchRow).not.toContainText("Pick a finish");
       await expect(tray).toContainText("1 row needs a finish.");
       await expect(tray).toContainText(
         "1 row needs a finish before you can add it."

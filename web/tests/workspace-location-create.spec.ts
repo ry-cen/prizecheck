@@ -120,7 +120,7 @@ const row = (scope: Locator, name: string) =>
   scope.getByRole("button", { name, exact: true });
 const addChild = (scope: Locator, path: string) =>
   scope.getByRole("button", {
-    name: `Add child location to ${path}`,
+    name: `Add Child Location to ${path}`,
     exact: true,
   });
 
@@ -541,7 +541,7 @@ test.describe("desktop", () => {
     await expect(dest).toHaveCSS("outline-style", "solid");
     await expect(other).toHaveCSS("outline-style", "dashed");
     for (const name of [`0 Dest ${s}`, `0 Other ${s}`]) {
-      await expect(tool(`Add child location to ${name}`)).toHaveCSS(
+      await expect(tool(`Add Child Location to ${name}`)).toHaveCSS(
         "visibility",
         "hidden"
       );

@@ -373,7 +373,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
               </span>
             ) : (
               <Button
-                aria-label={`Add child location to ${path}`}
+                aria-label={`Add Child Location to ${path}`}
                 title={
                   model.canAddChild(node)
                     ? undefined

@@ -774,10 +774,10 @@ function EditionPicker({
             </span>
             <span className="text-text-muted tabular-nums">
               {edition.owned === null
-                ? "Copies Owned Unknown"
+                ? "Copies owned unknown"
                 : edition.owned > 0
-                  ? `${edition.owned.toLocaleString()} Owned`
-                  : "Not Owned"}
+                  ? `${edition.owned.toLocaleString()} owned`
+                  : "Not owned"}
             </span>
             {edition.active && (
               <span className={`${TILE_PRICE} min-w-0 tabular-nums`}>

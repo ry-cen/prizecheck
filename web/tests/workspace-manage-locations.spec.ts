@@ -328,7 +328,7 @@ test.describe("desktop", () => {
     const binder1 = `${f.shelf} / Binder 1`;
     await expect(handle(panel, binder1)).toBeEnabled();
     await expect(
-      button(panel, `Add child location to ${binder1}`)
+      button(panel, `Add Child Location to ${binder1}`)
     ).toBeEnabled();
     expect(
       await row(panel, binder1)
@@ -336,7 +336,7 @@ test.describe("desktop", () => {
         .evaluateAll((elements) =>
           elements.map((element) => element.getAttribute("aria-label"))
         )
-    ).toEqual([`Move ${binder1}`, `Add child location to ${binder1}`]);
+    ).toEqual([`Move ${binder1}`, `Add Child Location to ${binder1}`]);
     // A Deck can be moved but has no Add child.
     expect(
       await row(panel, f.deck)
@@ -652,7 +652,7 @@ test.describe("desktop", () => {
     await page.reload();
     const panel = await openFromSidebar(page, f.shelf);
     const binder10 = `${f.shelf} / Binder 10`;
-    const add = button(panel, `Add child location to ${binder10}`);
+    const add = button(panel, `Add Child Location to ${binder10}`);
     await add.click();
     const create = page.getByRole("dialog", { name: "Add Location" });
     await expect(create).toBeVisible();
@@ -740,7 +740,7 @@ test.describe("mobile", () => {
 
     const binder1 = `${f.shelf} / Binder 1`;
     await expectTouchTarget(handle(panel, binder1));
-    for (const name of [`Add child location to ${binder1}`])
+    for (const name of [`Add Child Location to ${binder1}`])
       await expectTouchTarget(button(panel, name), ["height"]);
     await expect(
       row(panel, binder1).getByRole("button", { name: /^(Rename|Delete) / })

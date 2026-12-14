@@ -453,7 +453,7 @@ export function tradeStepMessage(cause: unknown, trade: TradeView): string {
     case "PICKS_UP_TO_DATE":
       return "Your picks are already up to date.";
     case "DECK_SWITCH_CHANGED":
-      return "Your Decks changed since you opened this, so nothing was swapped. Check the Deck switches and confirm again.";
+      return "Your Decks changed since you opened this, so nothing was swapped. Check the Deck Switches and confirm again.";
     case "UNSORTED_UNAVAILABLE":
       return "Your top-level Unsorted can't hold cards. Choose another place for the cards you get, or make Unsorted a Storage Leaf in Collection.";
     case "LOCATION_NOT_FOUND":

@@ -29,9 +29,9 @@ export type Hiding =
   { kind: "visible" } | { kind: "own" } | { kind: "parent"; by: TreeNode };
 
 /** Whether a Location's cards are offered for trade (Trading #267): not, marked For Trade by the collector ("own"),
- * or For trade because a Location above it is ("parent", naming the nearest marked one). A marked parent wins over the
- * Location's own mark, since the Location can't be un-marked on its own. A Deck is never For trade. Read from the
- * tree read's `for_trade` and `for_trade_by`; nodes from any other read are not For trade. */
+ * or For Trade because a Location above it is ("parent", naming the nearest marked one). A marked parent wins over the
+ * Location's own mark, since the Location can't be un-marked on its own. A Deck is never For Trade. Read from the
+ * tree read's `for_trade` and `for_trade_by`; nodes from any other read are not For Trade. */
 export type ForTrade =
   { kind: "none" } | { kind: "own" } | { kind: "parent"; by: TreeNode };
 
@@ -139,7 +139,7 @@ export function hidingLabel(hiding: Hiding): string {
   return "";
 }
 
-/** The words for a For trade Location, on the collector's own screens: "For trade", or "For trade because <parent> is.". Empty when its cards are not offered. */
+/** The words for a For Trade Location, on the collector's own screens: "For Trade", or "For Trade because <parent> is.". Empty when its cards are not offered. */
 export function forTradeLabel(forTrade: ForTrade): string {
   if (forTrade.kind === "own") return "For Trade";
   if (forTrade.kind === "parent")

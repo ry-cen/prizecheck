@@ -259,7 +259,7 @@ test.describe("desktop", () => {
     await expect(gear(nav, deckName)).toHaveCSS("opacity", "1");
     await expect(
       nav.getByRole("button", {
-        name: `Add child location to ${deckName}`,
+        name: `Add Child Location to ${deckName}`,
         exact: true,
       })
     ).toHaveCount(0);
@@ -660,7 +660,7 @@ test.describe("mobile", () => {
     const path = `${shelf} / Binder 1`;
     const g = gear(drawer, path);
     await expectTouchTarget(g);
-    await expectTouchTarget(button(drawer, `Add child location to ${path}`));
+    await expectTouchTarget(button(drawer, `Add Child Location to ${path}`));
     await expect(g).toHaveCSS("opacity", "1");
 
     await g.click();

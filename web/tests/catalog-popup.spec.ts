@@ -182,9 +182,9 @@ test.describe("desktop", () => {
     // The Editions: each with its Variant, copies owned and price; the retired Holo comes last, Unavailable, with no
     // price (and no tile).
     await expect(editions(page)).toHaveText([
-      /^Normal\s*Not Owned/,
-      /^Reverse Holo\s*2 Owned/,
-      /^Holo\s*Not Owned.*Unavailable$/,
+      /^Normal\s*Not owned/,
+      /^Reverse Holo\s*2 owned/,
+      /^Holo\s*Not owned.*Unavailable$/,
     ]);
     await expect(editions(page).first()).toHaveAttribute(
       "aria-pressed",
@@ -302,7 +302,7 @@ test.describe("desktop", () => {
     await addRow(page).getByRole("button", { name: "Add 3" }).click();
     await expect(card.getByText("Added 3 copies to Unsorted.")).toBeVisible();
     await expect(card).toContainText("3 copies owned");
-    await expect(editions(page).first()).toContainText("3 Owned");
+    await expect(editions(page).first()).toContainText("3 owned");
     await expect(
       addRow(page).getByRole("button", { name: "Add 1" })
     ).toBeVisible();
@@ -461,7 +461,7 @@ test.describe("desktop", () => {
     await expect(popup(page)).not.toContainText("Regulation Mark");
     await expect(popup(page)).toContainText("Legality unavailable");
     await expect(popup(page)).not.toContainText("Card details are unavailable");
-    await expect(editions(page).first()).toContainText("Copies Owned Unknown");
+    await expect(editions(page).first()).toContainText("Copies owned unknown");
     await expect(
       popup(page).getByRole("button", { name: "Report a missing Edition" })
     ).toBeVisible();

@@ -128,13 +128,13 @@ for (const width of [1280, 375]) {
     await nav().getByRole("button", { name: "Binders", exact: true }).click();
     await nav()
       .getByRole("button", {
-        name: "Add child location to Binders / Blue binder",
+        name: "Add Child Location to Binders / Blue binder",
         exact: true,
       })
       .click();
     await page.keyboard.press("Escape");
     const childOpener = nav().getByRole("button", {
-      name: "Add child location to Binders / Blue binder",
+      name: "Add Child Location to Binders / Blue binder",
       exact: true,
     });
     await childOpener.evaluate((button) => {
@@ -160,7 +160,7 @@ for (const width of [1280, 375]) {
     await expect(dialog).toHaveCount(0);
     await expect(
       nav().getByRole("button", {
-        name: "Add child location to Binders / Blue binder",
+        name: "Add Child Location to Binders / Blue binder",
         exact: true,
       })
     ).toBeFocused();
@@ -261,7 +261,7 @@ for (const width of [1280, 375]) {
     await page.keyboard.press("Escape");
     await nav()
       .getByRole("button", {
-        name: "Add child location to Unsorted",
+        name: "Add Child Location to Unsorted",
         exact: true,
       })
       .click();
@@ -627,7 +627,7 @@ for (const width of [1280, 375])
     await open();
     await nav()
       .getByRole("button", {
-        name: "Add child location to Binders / Blue binder",
+        name: "Add Child Location to Binders / Blue binder",
         exact: true,
       })
       .click();

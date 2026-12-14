@@ -165,7 +165,7 @@ export function LocationNav({
     // A hidden Location keeps its name as the button's name; the eye-off mark says why, read as its description.
     const hidden = hidingLabel(index.hiding(node.id));
     const hiddenId = hidden ? `${idPrefix}-hidden-${node.id}` : undefined;
-    // A For trade Location (Trading #282) is marked the same way; both marks can show on one row.
+    // A For Trade Location (Trading #282) is marked the same way; both marks can show on one row.
     const forTrade = forTradeLabel(index.forTrade(node.id));
     const forTradeId = forTrade
       ? `${idPrefix}-for-trade-${node.id}`
@@ -181,7 +181,7 @@ export function LocationNav({
         <button
           type="button"
           className={className}
-          aria-label={`Add child location to ${path}`}
+          aria-label={`Add Child Location to ${path}`}
           title="Add Child Location"
           onClick={() => onAddChild?.(node.id)}
         >

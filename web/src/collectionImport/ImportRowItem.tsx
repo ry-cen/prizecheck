@@ -43,7 +43,7 @@ function pillOf(
   switch (row.status) {
     case "ambiguous":
       return row.card
-        ? { text: "Pick a Finish", tone: "warn" }
+        ? { text: "Pick a finish", tone: "warn" }
         : { text: "Pick one", tone: "warn" };
     case "not_found":
       return { text: "Not found", tone: "bad" };

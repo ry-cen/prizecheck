@@ -46,7 +46,7 @@ export const REVIEW_TRAY = "Review Tray";
 export const EMPTY_PEEK = "Cards you scan wait here until you add them.";
 export const EMPTY_TRAY =
   "The tray is empty. Cards you scan wait here until you add them.";
-export const PICK_A_FINISH = "Pick a Finish";
+export const PICK_A_FINISH = "Pick a finish";
 export const GONE_FROM_CATALOG =
   "This card isn't in the catalog anymore. Search for it or remove it.";
 export const finishGone = (finish: string) =>
