@@ -6,7 +6,7 @@ import type { SegmentedOption } from "../../../ui/Segmented";
 /** Approved by the owner (#300): the Friends section's heading, and the card search Friends list's. */
 export const FRIENDS_HEADING = "Friends";
 /** Approved: the Near you section's heading. */
-export const NEAR_HEADING = "Near you";
+export const NEAR_HEADING = "Near You";
 /** Approved by the owner (#300). */
 export const NEAR_INTRO =
   "Collectors near you who have cards you want, or want cards you have.";
@@ -18,9 +18,9 @@ export const NEAR_LOADING = "Loading collectors near you…";
 /** Approved by the owner (#300). */
 export const NEAR_FAILED = "Collectors near you couldn't be loaded.";
 /** Approved by the owner (#300): the list's accessible name. */
-export const NEAR_LIST_LABEL = "Matches near you";
+export const NEAR_LIST_LABEL = "Matches Near You";
 /** Approved by the owner (#300). */
-export const RADIUS_LABEL = "Show collectors within";
+export const RADIUS_LABEL = "Show Collectors Within";
 /** Approved by the owner (#300): the collector's own search setting, not anyone's distance. */
 export const RADIUS_OPTIONS: readonly SegmentedOption<
   "5" | "10" | "25" | "50"
@@ -34,7 +34,7 @@ export const RADIUS_OPTIONS: readonly SegmentedOption<
 export const NEAR_OFF =
   "Turn on open discovery to find collectors near you who want your cards or have cards you want.";
 /** Approved: the button beside NEAR_OFF. */
-export const TURN_ON = "Turn on";
+export const TURN_ON = "Turn On";
 /** Approved by the owner (#300): the link after "Enter your zip code to turn on open discovery." */
 export const OPEN_SETTINGS = "Open Settings";
 /** Approved by the owner (#300): the accessible name; the visible text is "Message". */
@@ -48,7 +48,7 @@ export const CARD_SEARCH_HEADING = "Search for a card";
 export const CARD_SEARCH_HELP =
   "Find Friends and collectors near you who have a card for trade.";
 /** Approved by the owner (#300). */
-export const CARD_SEARCH_LABEL = "Card name";
+export const CARD_SEARCH_LABEL = "Card Name";
 /** Approved by the owner (#300). */
 export const CARD_SEARCH_LOADING = "Searching…";
 /** Approved by the owner (#300). */
@@ -56,16 +56,16 @@ export const CARDS_FAILED = "Cards couldn't be loaded.";
 /** Approved by the owner (#300). */
 export const CARD_OPTIONS_LABEL = "Cards";
 /** Approved by the owner (#300). */
-export const CHANGE_CARD = "Change card";
+export const CHANGE_CARD = "Change Card";
 /** Approved by the owner (#300). */
-export const SCOPE_LABEL = "Search in";
+export const SCOPE_LABEL = "Search In";
 /** Approved by the owner (#300). */
 export const SCOPE_OPTIONS: readonly SegmentedOption<
   "name" | "set" | "printing"
 >[] = [
-  { value: "name", label: "Every printing" },
-  { value: "set", label: "This set" },
-  { value: "printing", label: "This printing" },
+  { value: "name", label: "Every Printing" },
+  { value: "set", label: "This Set" },
+  { value: "printing", label: "This Printing" },
 ];
 /** Approved by the owner (#300). */
 export const HOLDERS_LOADING = "Looking for this card…";
@@ -79,9 +79,9 @@ export const NEAR_NONE = "Nobody near you has this card for trade.";
 export const NEAR_SEARCH_OFF =
   "Turn on open discovery to search collectors near you.";
 /** Approved by the owner (#300). */
-export const FRIEND_HOLDERS_LABEL = "Friends with this card";
+export const FRIEND_HOLDERS_LABEL = "Friends with This Card";
 /** Approved by the owner (#300). */
-export const NEAR_HOLDERS_LABEL = "Collectors near you with this card";
+export const NEAR_HOLDERS_LABEL = "Collectors Near You with This Card";
 /** Approved by the owner (#300): "1 more card" / "N more cards". */
 export const moreCards = (n: number) =>
   n === 1 ? "1 more card" : `${n} more cards`;

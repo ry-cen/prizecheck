@@ -77,7 +77,7 @@ async function own(page: Page, sourceId: string) {
 }
 
 const search = (page: Page) =>
-  page.getByRole("searchbox", { name: "Search the catalog" });
+  page.getByRole("searchbox", { name: "Search the Catalog" });
 const results = (page: Page) =>
   page.getByRole("region", { name: "Catalog results" });
 const tiles = (page: Page) => results(page).getByRole("listitem");
@@ -226,7 +226,7 @@ test.describe("desktop", () => {
       "aria-pressed",
       "true"
     );
-    await expect(chip(page, "Any format")).toHaveAttribute(
+    await expect(chip(page, "Any Format")).toHaveAttribute(
       "aria-pressed",
       "false"
     );
@@ -237,7 +237,7 @@ test.describe("desktop", () => {
     await expectPageChecks(page, "Catalog, Standard, an unknown card");
     await search(page).fill("giratina");
     await expect(results(page)).toContainText("No cards match this search.");
-    await chip(page, "Any format").click();
+    await chip(page, "Any Format").click();
     await expect(tiles(page)).toHaveCount(1);
     await expect(tiles(page).getByText("?", { exact: true })).toHaveCount(0);
 
@@ -258,8 +258,8 @@ test.describe("desktop", () => {
     await expect(results(page)).toContainText("Showing 60 of 70 cards");
 
     // The set picker, styled as a chip, lists the catalog's sets.
-    await chip(page, "Any set").click();
-    const picker = page.getByRole("dialog", { name: "Choose a set" });
+    await chip(page, "Any Set").click();
+    const picker = page.getByRole("dialog", { name: "Choose a Set" });
     await expect(picker).toBeVisible();
     await expect(
       picker.getByRole("searchbox", { name: "Filter sets" })
@@ -276,11 +276,11 @@ test.describe("desktop", () => {
     await expect(tileButton(page, 2)).toHaveAccessibleName(/^Switch,/);
 
     // Owned only, and the owned badge.
-    await chip(page, "Owned only").click();
+    await chip(page, "Owned Only").click();
     await expect(results(page)).toContainText("No cards match this search.");
     await own(page, "me01-130");
-    await chip(page, "Owned only").click();
-    await chip(page, "Owned only").click();
+    await chip(page, "Owned Only").click();
+    await chip(page, "Owned Only").click();
     await expect(tiles(page)).toHaveCount(1);
     await expect(tile(page, "Switch, MEG 130")).toHaveAccessibleName(
       "Switch, MEG 130, Mega Evolution, Normal, 1 owned"
@@ -295,12 +295,12 @@ test.describe("desktop", () => {
     await signIn(page);
     const folder = (era: string) =>
       page
-        .getByRole("dialog", { name: "Choose a set" })
+        .getByRole("dialog", { name: "Choose a Set" })
         .getByRole("button", { name: new RegExp(`^${era} \\d+ sets?$`) });
-    const picker = page.getByRole("dialog", { name: "Choose a set" });
+    const picker = page.getByRole("dialog", { name: "Choose a Set" });
     const folderSets = (era: string) =>
       picker.getByRole("list", { name: era, exact: true }).getByRole("button");
-    await chip(page, "Any set").click();
+    await chip(page, "Any Set").click();
     await expect(picker).toBeVisible();
 
     // Any set leads, outside the folders; the folders run newest era first, the sets with no era last, all closed.
@@ -309,13 +309,13 @@ test.describe("desktop", () => {
         .getByRole("list", { name: "Sets", exact: true })
         .getByRole("button")
         .first()
-    ).toHaveAccessibleName("Any set");
+    ).toHaveAccessibleName("Any Set");
     await expect(picker.getByRole("button", { expanded: false })).toHaveText([
       /^Mega Evolution\s*2 sets$/,
       /^Scarlet & Violet\s*2 sets$/,
       /^Sword & Shield\s*1 set$/,
       /^Black & White\s*1 set$/,
-      /^Other sets\s*1 set$/,
+      /^Other Sets\s*1 set$/,
     ]);
     await expect(picker.getByRole("button", { expanded: true })).toHaveCount(0);
     await expect(
@@ -395,7 +395,7 @@ test.describe("desktop", () => {
     // The CardPopup (#174) replaced the interim details dialog.
     const details = page.getByRole("dialog", { name: "Bulbasaur" });
     await expect(details).toContainText("Mega Evolution (MEG) · #001");
-    await expect(details).toContainText("Regulation mark I");
+    await expect(details).toContainText("Regulation Mark I");
     // The Card Identity shows only when it differs from the name.
     await expect(details).not.toContainText("Card Identity");
     await expect(details).not.toContainText("Artwork belongs to the Printing");
@@ -540,9 +540,9 @@ test.describe("desktop", () => {
     await signIn(page);
     // Counted in both URL forms, so a read of the retained /api/catalog/sets is seen too.
     const setReads = watchGameApi(page, "catalog/sets").paths;
-    const picker = page.getByRole("dialog", { name: "Choose a set" });
+    const picker = page.getByRole("dialog", { name: "Choose a Set" });
     const open = async () => {
-      await chip(page, "Any set").click();
+      await chip(page, "Any Set").click();
       await expect(picker).toBeVisible();
       await expect(picker.getByRole("searchbox")).toBeFocused();
       await expect(picker.getByRole("button").first()).toBeVisible();
@@ -556,7 +556,7 @@ test.describe("desktop", () => {
     expect(setReads.length).toBe(1);
     // Long after, opening shows the list it has and reads it again.
     await page.clock.fastForward("10:00");
-    await chip(page, "Any set").click();
+    await chip(page, "Any Set").click();
     await expect(picker.getByRole("button").first()).toBeVisible();
     await expect.poll(() => setReads.length).toBe(2);
   });
@@ -592,10 +592,10 @@ test.describe("phone", () => {
         row.evaluate((element) => element.scrollWidth > element.clientWidth)
       )
       .toBe(true);
-    await chip(page, "Owned only").scrollIntoViewIfNeeded();
-    await expectTouchTarget(chip(page, "Owned only"));
-    await chip(page, "Any set").tap();
-    const picker = page.getByRole("dialog", { name: "Choose a set" });
+    await chip(page, "Owned Only").scrollIntoViewIfNeeded();
+    await expectTouchTarget(chip(page, "Owned Only"));
+    await chip(page, "Any Set").tap();
+    const picker = page.getByRole("dialog", { name: "Choose a Set" });
     await expect(picker).toBeVisible();
     await expectTouchTarget(
       picker.getByRole("button", { name: /^Mega Evolution \d+ sets?$/ }),
@@ -606,7 +606,7 @@ test.describe("phone", () => {
     await expect(picker).toBeHidden();
     await tile(page, "Bulbasaur, MEG 001").tap();
     const details = page.getByRole("dialog", { name: "Bulbasaur" });
-    await expect(details).toContainText("Regulation mark I");
+    await expect(details).toContainText("Regulation Mark I");
     await expectPageChecks(page, "Catalog on a phone, card popup open");
     await details.getByRole("button", { name: "Close card details" }).tap();
     await expect(details).toBeHidden();

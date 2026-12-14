@@ -23,7 +23,7 @@ export const MAX_PASTE_CHARACTERS = 20_000;
 export type Filter = "all" | "needs" | "changed" | "dropped";
 export const FILTERS: readonly { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "needs", label: "Needs you" },
+  { value: "needs", label: "Needs You" },
   { value: "changed", label: "Changed" },
   { value: "dropped", label: "Dropped" },
 ];
@@ -65,7 +65,7 @@ const SECTION_LABELS: Record<SectionKey, string> = {
   pokemon: "Pokémon",
   trainer: "Trainer",
   energy: "Energy",
-  none: "No section",
+  none: "No Section",
 };
 
 /** The sections in a fixed order, each with its lines in paste order and its card total (lines not dropped, worked

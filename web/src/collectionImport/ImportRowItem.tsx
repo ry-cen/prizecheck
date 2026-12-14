@@ -43,7 +43,7 @@ function pillOf(
   switch (row.status) {
     case "ambiguous":
       return row.card
-        ? { text: "Pick a finish", tone: "warn" }
+        ? { text: "Pick a Finish", tone: "warn" }
         : { text: "Pick one", tone: "warn" };
     case "not_found":
       return { text: "Not found", tone: "bad" };
@@ -106,7 +106,7 @@ export function ImportRowItem({
         .filter(Boolean)
         .join(" · ")
     : null;
-  const shown = finish ?? "Pick a finish";
+  const shown = finish ?? "Pick a Finish";
   // The row's group in the file, and the copies of its Card Edition already in the Collection (#232).
   const about = [
     row.group,

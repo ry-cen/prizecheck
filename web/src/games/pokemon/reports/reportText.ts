@@ -15,7 +15,7 @@ export function reportKind(report: ReportView): string {
 
 /** What a card-detail report asks to fix, in the words of the card popup's report form. */
 export function detailWhat(report: MetadataReportView): string {
-  return report.target === "live" ? "Name, set or number" : "Price match";
+  return report.target === "live" ? "Name, Set or Number" : "Price Match";
 }
 
 export function detailIssue(report: MetadataReportView): string {
@@ -23,12 +23,12 @@ export function detailIssue(report: MetadataReportView): string {
 }
 
 const PROPOSED: Record<string, string> = {
-  category: "Card type",
+  category: "Card Type",
   name: "Name",
-  set_code: "Set code",
-  collector_number: "Collector number",
-  product_id: "Product number",
-  quote_variant: "Price variant",
+  set_code: "Set Code",
+  collector_number: "Collector Number",
+  product_id: "Product Number",
+  quote_variant: "Price Variant",
 };
 
 /** The values a card-detail report proposes, labelled as the report form labels them ("Name: Furret, Collector number: 12"). */

@@ -290,7 +290,7 @@ export function DecklistImportDialog({
     }
   }
 
-  const title = target ? "Replace list" : "Import a list";
+  const title = target ? "Replace List" : "Import a List";
   const action = target ? "Replace Deck List" : "Create Deck";
   const overCap =
     !!review?.replace && review.replace.changes.length > MAX_DECK_LIST_CHANGES;
@@ -377,7 +377,7 @@ export function DecklistImportDialog({
                 })
               }
             >
-              Pick another
+              Pick Another
             </Button>
           )}
           {line.status === "dropped" ? (
@@ -405,7 +405,7 @@ export function DecklistImportDialog({
                 })
               }
             >
-              Drop line
+              Drop Line
             </Button>
           )}
         </div>
@@ -439,7 +439,7 @@ export function DecklistImportDialog({
               </p>
               <TextField
                 ref={nameField}
-                label="Deck name"
+                label="Deck Name"
                 required
                 maxLength={120}
                 value={name}
@@ -485,7 +485,7 @@ export function DecklistImportDialog({
               aria-disabled={checking || undefined}
               onClick={() => !checking && void check({ picks, drops })}
             >
-              {checking ? "Checking…" : "Check list"}
+              {checking ? "Checking…" : "Check List"}
             </Button>
           </div>
         </>
@@ -521,8 +521,8 @@ export function DecklistImportDialog({
               </div>
             )}
             {waiting.length > 0 && (
-              <section aria-label="Needs you">
-                <h4 className="m-0 text-body font-semibold">Needs you</h4>
+              <section aria-label="Needs You">
+                <h4 className="m-0 text-body font-semibold">Needs You</h4>
                 <ul className="m-0 list-none p-0">{waiting.map(row)}</ul>
               </section>
             )}
@@ -570,7 +570,7 @@ export function DecklistImportDialog({
                   setSaveError("");
                 }}
               >
-                Edit list
+                Edit List
               </Button>
               <Button
                 variant="primary"
@@ -654,7 +654,7 @@ export function DecklistExportDialog({
               per card.
             </p>
             <TextArea
-              label="Deck List text"
+              label="Deck List Text"
               rows={12}
               readOnly
               spellCheck={false}
@@ -676,7 +676,7 @@ export function DecklistExportDialog({
                   )
                 }
               >
-                Copy text
+                Copy Text
               </Button>
               <p role="status" className="m-0 text-meta">
                 {copied}

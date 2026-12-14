@@ -8,19 +8,19 @@ export function itemTabName(
     : undefined;
 }
 export const WAITING_LABELS: Record<string, string> = {
-  answer: "Accept or counter",
-  fix_picks: "Update picks",
-  confirm_swap: "Confirm swap",
-  choose_written_off: "Keep or remove",
-  confirm_return: "Confirm return",
-  hand_over: "Hand over",
-  confirm_handover: "Confirm you have them",
-  answer_more_time: "Answer more time request",
+  answer: "Accept or Counter",
+  fix_picks: "Update Picks",
+  confirm_swap: "Confirm Swap",
+  choose_written_off: "Keep or Remove",
+  confirm_return: "Confirm Return",
+  hand_over: "Hand Over",
+  confirm_handover: "Confirm You Have Them",
+  answer_more_time: "Answer More Time Request",
 };
 
 /** Loan requests are answered without offering the Trade counter action. */
 export function waitingAction(kind: "trade" | "loan", step: string): string {
   return kind === "loan" && step === "answer"
     ? "Answer Loan"
-    : (WAITING_LABELS[step] ?? "Review agreement");
+    : (WAITING_LABELS[step] ?? "Review Agreement");
 }

@@ -165,7 +165,7 @@ test("an anonymous visitor opens an all-mapped Published Deck in TCGplayer only 
       exact: true,
     });
   await region
-    .getByRole("button", { name: "Prepare TCGplayer export" })
+    .getByRole("button", { name: "Prepare TCGplayer Export" })
     .click();
   await expect(region).toContainText(
     "Ready to open in TCGplayer: 1 Printing, 5 copies."
@@ -186,7 +186,7 @@ test("an anonymous visitor opens an all-mapped Published Deck in TCGplayer only 
 
   quarantineMapping(ids.normal);
   await region
-    .getByRole("button", { name: "Prepare TCGplayer export" })
+    .getByRole("button", { name: "Prepare TCGplayer Export" })
     .click();
   await expect(region).toContainText(
     "Some cards can't be opened in TCGplayer from here, so there's no link."
@@ -200,7 +200,7 @@ test("an anonymous visitor opens an all-mapped Published Deck in TCGplayer only 
   await expect(region.getByLabel("TCGplayer Mass Entry text")).toHaveText(
     "5 Furret"
   );
-  await region.getByRole("button", { name: "Copy text" }).click();
+  await region.getByRole("button", { name: "Copy Text" }).click();
   await expect(region).toContainText("Copy failed");
   await expect(
     region.getByRole("textbox", { name: "TCGplayer Mass Entry text" })
@@ -227,7 +227,7 @@ test("an anonymous visitor opens an all-mapped Published Deck in TCGplayer only 
     })
   );
   await region
-    .getByRole("button", { name: "Prepare TCGplayer export" })
+    .getByRole("button", { name: "Prepare TCGplayer Export" })
     .click();
   await expect(region).toContainText("Published Deck changed; export again");
   await expect(
@@ -256,10 +256,10 @@ test("an anonymous visitor opens an all-mapped Published Deck in TCGplayer only 
     })
   );
   await region
-    .getByRole("button", { name: "Prepare TCGplayer export" })
+    .getByRole("button", { name: "Prepare TCGplayer Export" })
     .click();
   await expect(region).toContainText("This export is too large to show here.");
-  const download = region.getByRole("link", { name: "Download text" });
+  const download = region.getByRole("link", { name: "Download Text" });
   const href = `/api/public/decks/${token}/versions/1/exports/tcgplayer.txt`;
   await expect(download).toHaveAttribute("href", href);
   const response = await visitor.request.get(ORIGIN + href);

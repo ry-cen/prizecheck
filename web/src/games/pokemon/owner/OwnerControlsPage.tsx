@@ -55,7 +55,7 @@ type Props = {
 export function OwnerControlsPage(props: Props) {
   return (
     <main className="mx-auto box-border flex max-w-7xl flex-col gap-4 px-7 py-7 phone:px-4 phone:py-5">
-      <PageHeader title="Owner controls" />
+      <PageHeader title="Owner Controls" />
       <p role="alert" className="m-0 text-body text-danger">
         {props.message}
       </p>
@@ -212,21 +212,21 @@ function OwnerControls({
               aria-pressed={metadataView === "review"}
               onClick={() => setMetadataView("review")}
             >
-              Needs review
+              Needs Review
             </Button>
             <Button
               variant={metadataView === "card_number" ? "primary" : "quiet"}
               aria-pressed={metadataView === "card_number"}
               onClick={() => setMetadataView("card_number")}
             >
-              Matched by number or name
+              Matched by Number or Name
             </Button>
             <Button
               variant={metadataView === "finishes" ? "primary" : "quiet"}
               aria-pressed={metadataView === "finishes"}
               onClick={() => setMetadataView("finishes")}
             >
-              TCGplayer finishes
+              TCGplayer Finishes
             </Button>
           </div>
           {metadataView === "review" ? (

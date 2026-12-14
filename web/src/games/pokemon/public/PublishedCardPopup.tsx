@@ -97,7 +97,7 @@ export function PublishedCardPopup({
               {line.variant}
             </span>
           </Row>
-          <Row label="In this deck">
+          <Row label="In This Deck">
             {line.quantity.toString()}{" "}
             {line.quantity === 1n ? "copy" : "copies"}
           </Row>

@@ -141,7 +141,7 @@ export function hidingLabel(hiding: Hiding): string {
 
 /** The words for a For trade Location, on the collector's own screens: "For trade", or "For trade because <parent> is.". Empty when its cards are not offered. */
 export function forTradeLabel(forTrade: ForTrade): string {
-  if (forTrade.kind === "own") return "For trade";
+  if (forTrade.kind === "own") return "For Trade";
   if (forTrade.kind === "parent")
     return `For trade because ${forTrade.by.name} is.`;
   return "";

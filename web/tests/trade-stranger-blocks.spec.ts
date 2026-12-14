@@ -180,7 +180,7 @@ async function blockStory(
   // 5. Ash follows the link to Settings, where the Block is listed by name alone, and lifts it there.
   await page.getByRole("link", { name: "You blocked Misty W." }).click();
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
-  const blocked = page.getByRole("region", { name: "Blocked collectors" });
+  const blocked = page.getByRole("region", { name: "Blocked Collectors" });
   const row = blocked.getByRole("listitem").filter({ hasText: "Misty W" });
   await expect(row).toHaveCount(1);
   await expect(row).not.toContainText("@");

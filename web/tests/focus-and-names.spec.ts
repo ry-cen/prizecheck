@@ -82,11 +82,11 @@ for (const [label, options] of [
     }) => {
       seedCatalog();
       await signInAsOwner(page, "/catalog?q=Iono");
-      for (const surface of ["Catalog", "Add cards"]) {
-        if (surface === "Add cards") {
+      for (const surface of ["Catalog", "Add Cards"]) {
+        if (surface === "Add Cards") {
           await page.goto(`${ORIGIN}/collection`);
           await page
-            .getByRole("button", { name: "Add cards", exact: true })
+            .getByRole("button", { name: "Add Cards", exact: true })
             .click();
         }
         let release!: () => void;
@@ -206,7 +206,7 @@ test.describe("phone action lifecycle", () => {
     await dialog.getByRole("button", { name: "Unsorted", exact: true }).focus();
     await page.keyboard.press("Enter");
     await dialog
-      .getByRole("button", { name: "Move 1 copy", exact: true })
+      .getByRole("button", { name: "Move 1 Copy", exact: true })
       .focus();
     await page.keyboard.press("Enter");
     await expect(page.locator("#ws-heading")).toBeFocused();
@@ -230,7 +230,7 @@ test.describe("desktop action", () => {
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Unsorted", exact: true }).click();
     await dialog
-      .getByRole("button", { name: "Move 1 copy", exact: true })
+      .getByRole("button", { name: "Move 1 Copy", exact: true })
       .click();
     await expect(page.locator("#ws-heading")).toBeFocused();
   });
@@ -269,7 +269,7 @@ for (const [label, options] of [
       await befriend(page, friend);
       await page.goto(`${ORIGIN}/friends/${handle}`);
       await page
-        .getByRole("button", { name: "All cards", exact: true })
+        .getByRole("button", { name: "All Cards", exact: true })
         .click();
       for (const suffix of ["", ", Reverse Holo"]) {
         await expect(
@@ -285,7 +285,7 @@ for (const [label, options] of [
         .getByRole("button", { name: /Boss's Orders, PAL 172/ })
         .first()
         .click();
-      const friends = page.getByRole("list", { name: "Friends who have this" });
+      const friends = page.getByRole("list", { name: "Friends Who Have This" });
       for (const suffix of ["", ", Reverse Holo"]) {
         await expect(
           friends.getByRole("button", {
@@ -316,7 +316,7 @@ for (const [label, options] of [
         quantity: "1",
       });
       await page.goto(`${ORIGIN}/trades`);
-      await page.getByRole("tab", { name: "Find trades", exact: true }).click();
+      await page.getByRole("tab", { name: "Find Trades", exact: true }).click();
       await expect(
         page.getByRole("heading", { level: 3, name: "Misty W", exact: true })
       ).toBeVisible();
@@ -358,7 +358,7 @@ test.describe("completion ordering", () => {
       await route.fulfill({ response });
     });
     await dialog
-      .getByRole("button", { name: "Move 1 copy", exact: true })
+      .getByRole("button", { name: "Move 1 Copy", exact: true })
       .tap();
     await request;
     await page.evaluate(() => {
@@ -371,7 +371,7 @@ test.describe("completion ordering", () => {
       exact: true,
     });
     await expect(heading).toBeVisible();
-    const search = page.getByRole("searchbox", { name: "Search the catalog" });
+    const search = page.getByRole("searchbox", { name: "Search the Catalog" });
     await search.focus();
     const settled = page.waitForResponse("**/api/moves/manifests/*/commit");
     release();

@@ -3,11 +3,11 @@ import { SocialError } from "../social_generated";
 // Open discovery's collector-facing copy (Trading #297, Stage 2 spec "Approved copy"). Every string is the owner's
 // approved wording, kept here so a change touches this file and the spec alone.
 
-export const DISCOVERY_HEADING = "Open discovery";
+export const DISCOVERY_HEADING = "Open Discovery";
 export const DISCOVERY_HELP =
   "Let collectors near you who also use open discovery find you, see your Trade List and message you. Nobody else sees your zip code.";
-export const ZIP_LABEL = "Zip code";
-export const ZIP_SAVE = "Save zip code";
+export const ZIP_LABEL = "Zip Code";
+export const ZIP_SAVE = "Save Zip Code";
 export const DISCOVERY_ON = "Open discovery is on.";
 export const DISCOVERY_OFF = "Open discovery is off.";
 export const ZIP_SAVED = "Zip code saved.";

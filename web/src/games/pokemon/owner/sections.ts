@@ -21,8 +21,8 @@ export const OWNER_SECTIONS: readonly {
   { id: "metadata", label: "Metadata", queue: true },
   { id: "attributes", label: "Attributes", queue: true },
   { id: "reprints", label: "Reprints", queue: true },
-  { id: "missing", label: "Missing cards", queue: true },
-  { id: "trade-reports", label: "Trade reports", queue: true },
+  { id: "missing", label: "Missing Cards", queue: true },
+  { id: "trade-reports", label: "Trade Reports", queue: true },
   { id: "rules", label: "Rules", queue: false },
 ];
 

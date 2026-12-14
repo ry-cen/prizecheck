@@ -116,19 +116,19 @@ for (const viewport of VIEWPORTS) {
         name: /^(Publish|Published Deck)$/,
       });
       await expect(
-        dialog.getByRole("button", { name: "Copy link" })
+        dialog.getByRole("button", { name: "Copy Link" })
       ).toHaveCount(0);
-      await dialog.getByLabel("Public title").fill("Copy my link");
+      await dialog.getByLabel("Public Title").fill("Copy my link");
       await dialog
-        .getByRole("button", { name: "Publish Unlisted snapshot", exact: true })
+        .getByRole("button", { name: "Publish Unlisted Snapshot", exact: true })
         .click();
-      const view = dialog.getByRole("link", { name: "View public snapshot" });
+      const view = dialog.getByRole("link", { name: "View Public Snapshot" });
       await expect(view).toBeVisible();
       const url = `${ORIGIN}${await view.getAttribute("href")}`;
       expect(url).toMatch(/\/published\/[A-Za-z0-9_-]{32}$/);
 
       // The status line is a polite live region, and the confirmation says nothing about where the link comes from.
-      const copy = dialog.getByRole("button", { name: "Copy link" });
+      const copy = dialog.getByRole("button", { name: "Copy Link" });
       await expect(copy).toBeVisible();
       await copy.click();
       const status = dialog.getByRole("status").last();
@@ -151,15 +151,15 @@ for (const viewport of VIEWPORTS) {
       await dialog
         .getByRole("button", { name: "Revoke: Copy my link" })
         .click();
-      await dialog.getByRole("button", { name: "Revoke for good" }).click();
+      await dialog.getByRole("button", { name: "Revoke for Good" }).click();
       await expect(dialog.getByRole("status").last()).toHaveText(
         "Public link revoked permanently."
       );
       await expect(
-        dialog.getByRole("button", { name: "Copy link" })
+        dialog.getByRole("button", { name: "Copy Link" })
       ).toHaveCount(0);
       await expect(
-        dialog.getByRole("link", { name: "View public snapshot" })
+        dialog.getByRole("link", { name: "View Public Snapshot" })
       ).toHaveCount(0);
       await page.unrouteAll({ behavior: "wait" });
     });

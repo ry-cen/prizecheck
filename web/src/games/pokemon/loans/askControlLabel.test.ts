@@ -19,7 +19,7 @@ it.each([
     descriptor: { finish },
     image_url: null,
   };
-  for (const text of ["Ask", "Ask to borrow"] as const) {
+  for (const text of ["Ask", "Ask to Borrow"] as const) {
     expect(askControlLabel(text, friend, card)).toEqual({
       button:
         text === "Ask"

@@ -235,7 +235,7 @@ for (const phone of [false, true]) {
         );
         await show(page, "Proposal");
         const nativeDialogs = recordNativeDialogs(page);
-        await page.getByRole("radio", { name: "You pay", exact: true }).click();
+        await page.getByRole("radio", { name: "You Pay", exact: true }).click();
         // Prove the mounted guard was armed before reverting the edit.
         await page
           .getByRole("navigation", { name: "Main views" })
@@ -247,10 +247,10 @@ for (const phone of [false, true]) {
             : "Discard this proposal to Misty W?",
         });
         await expect(dialog).toBeVisible();
-        await dialog.getByRole("button", { name: "Keep editing" }).click();
-        await page.getByRole("radio", { name: "No cash", exact: true }).click();
+        await dialog.getByRole("button", { name: "Keep Editing" }).click();
+        await page.getByRole("radio", { name: "No Cash", exact: true }).click();
         await expect(
-          page.getByRole("radio", { name: "No cash", exact: true })
+          page.getByRole("radio", { name: "No Cash", exact: true })
         ).toBeChecked();
         // No reload or remount between reverting and this departure.
         await leaveForCollection(page);
@@ -379,13 +379,13 @@ for (const phone of [false, true]) {
           const edit = async () => {
             await show(page, "Proposal");
             await page
-              .getByRole("radio", { name: "You pay", exact: true })
+              .getByRole("radio", { name: "You Pay", exact: true })
               .click();
           };
           if (action !== "unchanged") await edit();
           if (action === "reverted")
             await page
-              .getByRole("radio", { name: "No cash", exact: true })
+              .getByRole("radio", { name: "No Cash", exact: true })
               .click();
           if (action === "reload" || action === "document") {
             for (const stay of [true, false]) {
@@ -406,19 +406,19 @@ for (const phone of [false, true]) {
                 await expect(page).toHaveURL(url);
                 if (counter)
                   await expect(
-                    page.getByRole("region", { name: "Proposed changes" })
+                    page.getByRole("region", { name: "Proposed Changes" })
                   ).toContainText("Complete the cash amount before sending.");
                 await expect(
-                  page.getByRole("radio", { name: "You pay", exact: true })
+                  page.getByRole("radio", { name: "You Pay", exact: true })
                 ).toBeChecked();
               } else if (action === "reload") {
                 await show(page, "Proposal");
                 await expect(
-                  page.getByRole("radio", { name: "No cash", exact: true })
+                  page.getByRole("radio", { name: "No Cash", exact: true })
                 ).toBeChecked();
                 if (counter)
                   await expect(
-                    page.getByRole("region", { name: "Proposed changes" })
+                    page.getByRole("region", { name: "Proposed Changes" })
                   ).toContainText("No changes yet.");
               } else await expect(page).toHaveURL(`${ORIGIN}/collection`);
             }
@@ -468,11 +468,11 @@ for (const phone of [false, true]) {
                   : "Your unsent changes will be discarded."
               );
               await dialog
-                .getByRole("button", { name: "Keep editing" })
+                .getByRole("button", { name: "Keep Editing" })
                 .click();
               await expect(page).toHaveURL(url);
               await expect(
-                page.getByRole("radio", { name: "You pay", exact: true })
+                page.getByRole("radio", { name: "You Pay", exact: true })
               ).toBeChecked();
               await leave();
               await dialog

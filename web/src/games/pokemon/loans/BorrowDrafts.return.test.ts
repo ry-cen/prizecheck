@@ -192,7 +192,7 @@ it("a composer opened without onSent sends as it always did", async () => {
 it("a composer closed unsent forgets onSent, so a later send from elsewhere does not call it", async () => {
   const onSent = vi.fn(() => true);
   await act(async () => drafts.review("misty", null, { onSent }));
-  await act(async () => button("Keep draft").click());
+  await act(async () => button("Keep Draft").click());
   expect(composerOpen()).toBe(false);
   await act(async () => drafts.review("misty"));
   await sendBorrowRequest();

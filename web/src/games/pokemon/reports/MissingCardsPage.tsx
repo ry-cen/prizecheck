@@ -29,8 +29,8 @@ const READS: { [Kind in ReportKind]: () => Promise<ReportRows[Kind]> } = {
 const KINDS: ReportKind[] = ["missing", "details"];
 
 const SECTIONS = [
-  { value: "mine", label: "My reports" },
-  { value: "report", label: "Report a card" },
+  { value: "mine", label: "My Reports" },
+  { value: "report", label: "Report a Card" },
 ] as const;
 
 type Props = {
@@ -226,7 +226,7 @@ export function MissingCardsPage({ active, message }: Props) {
   const panelId = `${idBase}-panel-${section}`;
   return (
     <main className="mx-auto box-border flex max-w-7xl flex-col gap-4 px-7 py-7 phone:px-4 phone:py-5">
-      <PageHeader title="Card reports" />
+      <PageHeader title="Card Reports" />
       <Segmented
         label="Card reports sections"
         idBase={idBase}

@@ -139,9 +139,9 @@ export function LikelyReprints({ onChanged }: { onChanged: () => void }) {
     }
   }
   return (
-    <section aria-label="Likely reprints">
+    <section aria-label="Likely Reprints">
       <h2 ref={heading} tabIndex={-1}>
-        Likely reprints
+        Likely Reprints
       </h2>
       <p>
         These groups have matching Pokémon stats, attacks and regulation marks.
@@ -150,14 +150,14 @@ export function LikelyReprints({ onChanged }: { onChanged: () => void }) {
       {status && <p role="status">{status}</p>}
       {failed && (
         <Button disabled={pending} onClick={() => void load()}>
-          Try again
+          Try Again
         </Button>
       )}
       {undo && (
         <p>
           Dismissed.{" "}
           <Button disabled={busy} onClick={() => void restore()}>
-            Undo dismissal
+            Undo Dismissal
           </Button>
         </p>
       )}
@@ -180,7 +180,7 @@ export function LikelyReprints({ onChanged }: { onChanged: () => void }) {
             Review
           </Button>
           <Button disabled={busy} onClick={() => void dismiss(pair)}>
-            Not reprints
+            Not Reprints
           </Button>
           {open === pair.key && (
             <ReprintReviewCard
@@ -203,7 +203,7 @@ export function LikelyReprints({ onChanged }: { onChanged: () => void }) {
       ))}
       {next && (
         <Button disabled={pending} onClick={() => void load(next)}>
-          Load more likely reprints
+          Load More Likely Reprints
         </Button>
       )}
     </section>

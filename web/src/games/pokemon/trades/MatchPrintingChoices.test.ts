@@ -44,13 +44,15 @@ describe("printing choice button names", () => {
       expect(names).toHaveLength(2);
       expect(new Set(names).size).toBe(2);
       for (const name of names) {
-        expect(name).toMatch(/^Choose this printing: /);
+        expect(name).toMatch(/^Choose This Printing: /);
         expect(name).toContain("Iono");
-        expect(name).toMatch(new RegExp(`for You ${side}$`));
+        expect(name).toMatch(
+          new RegExp(`for You ${side === "get" ? "Get" : "Give"}$`)
+        );
       }
       expect(names[0]).toContain("PAL 185");
       expect(names[1]).toContain("PAF 080");
-      expect(markup.match(/>Choose this printing<\/button>/g)).toHaveLength(2);
+      expect(markup.match(/>Choose This Printing<\/button>/g)).toHaveLength(2);
     });
   }
 });

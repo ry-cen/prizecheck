@@ -47,7 +47,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API and returns its id. */
@@ -120,7 +120,7 @@ test.use({ viewport: { width: 1280, height: 800 } });
 const tiles = (page: Page) =>
   page.getByRole("region", { name: "Cards" }).getByRole("button");
 const aside = (page: Page) =>
-  page.getByRole("complementary", { name: "Card details" });
+  page.getByRole("complementary", { name: "Card Details" });
 const bar = (page: Page) => page.getByRole("region", { name: "Selection" });
 const toasts = (page: Page) =>
   page.getByRole("region", { name: "Notifications" });
@@ -150,10 +150,10 @@ async function sixCopiesOneRemoved(page: Page) {
   await bar(page).getByRole("button", { name: "Remove…", exact: true }).click();
   await page
     .getByRole("dialog", {
-      name: "Remove 1 copy from your Collection",
+      name: "Remove 1 Copy from Your Collection",
       exact: true,
     })
-    .getByRole("button", { name: "Remove 1 copy", exact: true })
+    .getByRole("button", { name: "Remove 1 Copy", exact: true })
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(tiles(page)).toHaveCount(5);
@@ -211,14 +211,14 @@ test("with several copies selected the panel offers no Move… or Remove…, and
   await remove.click();
   await expect(
     page.getByRole("dialog", {
-      name: "Remove 5 copies from your Collection",
+      name: "Remove 5 Copies from Your Collection",
       exact: true,
     })
   ).toBeVisible();
   await page.keyboard.press("Escape");
   // Back to one copy selected, the panel offers its actions again.
   await bar(page).getByRole("button", { name: "Actions" }).click();
-  await bar(page).getByRole("button", { name: "Clear selection" }).click();
+  await bar(page).getByRole("button", { name: "Clear Selection" }).click();
   await tiles(page).first().click();
   await expect(
     aside(page).getByRole("button", { name: "Remove…", exact: true })
@@ -235,7 +235,7 @@ test("the open Actions menu and the Undo toast do not cover each other", async (
   await expect(actions).toHaveAttribute("aria-expanded", "true");
   const undo = toasts(page).getByRole("button", { name: "Undo", exact: true });
   const message = toasts(page).getByText("Removed 1 copy");
-  const items = ["Move…", "Remove…", "Lend to a Friend…", "Clear selection"];
+  const items = ["Move…", "Remove…", "Lend to a Friend…", "Clear Selection"];
   for (const name of items)
     await expect
       .poll(

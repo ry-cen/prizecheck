@@ -30,7 +30,7 @@ for (const deletion of [false, true])
           confirmName: deletion
             ? version === 1
               ? "My draft"
-              : "New name"
+              : "New Name"
             : undefined,
           version,
           send,

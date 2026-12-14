@@ -45,7 +45,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API and returns its id. */
@@ -119,7 +119,7 @@ const pressed = (page: Page) =>
   cards(page).getByRole("button", { pressed: true });
 const bar = (page: Page) => page.getByRole("region", { name: "Selection" });
 const inspector = (page: Page) =>
-  page.getByRole("complementary", { name: "Card details" });
+  page.getByRole("complementary", { name: "Card Details" });
 /** The tile whose accessible name holds ", copy <n>, " (one Holding per test where this is used). */
 const copy = (page: Page, n: number) =>
   cards(page).getByRole("button", { name: new RegExp(`, copy ${n}, `) });
@@ -556,7 +556,7 @@ test.describe("desktop", () => {
 
     // Actions → Clear selection empties the selection.
     await bar(page).getByRole("button", { name: "Actions" }).click();
-    await bar(page).getByRole("button", { name: "Clear selection" }).click();
+    await bar(page).getByRole("button", { name: "Clear Selection" }).click();
     expect(await pressedIndexes()).toEqual([]);
     await expect(bar(page)).toHaveCount(0);
   });
@@ -602,10 +602,10 @@ test.describe("desktop", () => {
     await tiles(page).nth(1).click();
     await page
       .getByRole("complementary", { name: "Sidebar" })
-      .getByRole("button", { name: "Add location" })
+      .getByRole("button", { name: "Add Location" })
       .click();
     await expect(
-      page.getByRole("dialog", { name: "Add location" })
+      page.getByRole("dialog", { name: "Add Location" })
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -625,7 +625,7 @@ test.describe("desktop", () => {
     await expect(bar(page)).toHaveCount(0);
     await tiles(page).nth(0).click();
     await expect(bar(page)).toContainText("1 copy selected");
-    await nav.getByRole("link", { name: "All owned", exact: true }).click();
+    await nav.getByRole("link", { name: "All Owned", exact: true }).click();
     await expect(tiles(page)).toHaveCount(3);
     await expect(pressed(page)).toHaveCount(0);
     await expect(bar(page)).toHaveCount(0);
@@ -926,7 +926,7 @@ test.describe("desktop", () => {
     await expect(copy(page, 1)).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Tab");
     await expect(
-      page.getByRole("link", { name: "Go to selection actions", exact: true })
+      page.getByRole("link", { name: "Go to Selection Actions", exact: true })
     ).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(copy(page, 2)).toBeFocused();
@@ -1028,7 +1028,7 @@ test.describe("mobile", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Close details" }).tap();
     await strip.getByRole("button", { name: "Actions" }).tap();
-    await strip.getByRole("button", { name: "Clear selection" }).tap();
+    await strip.getByRole("button", { name: "Clear Selection" }).tap();
     await expect(pressed(page)).toHaveCount(0);
     await expect(strip).toHaveCount(0);
   });

@@ -10,7 +10,7 @@ import {
 import { expectTouchTarget } from "./support/touch-target";
 import { openCompleteDeck } from "./support/deck-builder";
 
-const labels = ["This exact card", "Any finish", "Any card with the same name"];
+const labels = ["This Exact Card", "Any Finish", "Any Card with the Same Name"];
 
 for (const width of [320, 375, 390, 960, 1280]) {
   test(`Want List art and visible choices fit ${width}px and persist`, async ({
@@ -124,7 +124,7 @@ for (const width of [320, 375, 390, 960, 1280]) {
     }
     await iono
       .getByRole("radiogroup")
-      .getByRole("radio", { name: "Any finish", exact: true })
+      .getByRole("radio", { name: "Any Finish", exact: true })
       .check();
     await expect(
       page.getByRole("region", { name: "Notifications" })
@@ -133,7 +133,7 @@ for (const width of [320, 375, 390, 960, 1280]) {
     await expect(
       iono
         .getByRole("radiogroup")
-        .getByRole("radio", { name: "Any finish", exact: true })
+        .getByRole("radio", { name: "Any Finish", exact: true })
     ).toBeChecked();
   });
 }
@@ -170,14 +170,14 @@ test("Swap Undo survives desktop and phone resizing; Complete deck offers the sa
   await expect(list).toContainText("Need 4 of 4");
   // The deck builder's Complete deck panel offers the same Swap, and its Buy the rest keeps the Will accept select.
   await page.goto(`${ORIGIN}/decks/${deck}`);
-  const panel = await openCompleteDeck(page, "Switch to a version you own");
+  const panel = await openCompleteDeck(page, "Switch to a Version You Own");
   await expect(
     panel.getByRole("button", {
       name: "Swap 1 Iono Paldea Evolved 185 for PAL 254",
       exact: true,
     })
   ).toBeVisible();
-  await openCompleteDeck(page, "Buy the rest");
+  await openCompleteDeck(page, "Buy the Rest");
   await expect(
     panel.getByRole("combobox", { name: /^Will accept for Iono / })
   ).toBeVisible();

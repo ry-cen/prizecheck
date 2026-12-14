@@ -75,8 +75,8 @@ const card = (
 
 const setup = (name: string): ReadyMadeSetup =>
   READY_MADE_SETUPS.find((entry) => entry.name === name)!;
-const DECKS_SPARES_SETS = setup("Decks, spares, then sets");
-const PULL_OUT_VALUE = setup("Pull out value");
+const DECKS_SPARES_SETS = setup("Decks, Spares, Then Sets");
+const PULL_OUT_VALUE = setup("Pull Out Value");
 
 function plan(
   chosen: ReadyMadeSetup,
@@ -330,7 +330,7 @@ describe("planSort", () => {
         setName: `Set ${at}`,
       })
     );
-    const result = plan(setup("By set"), cards);
+    const result = plan(setup("By Set"), cards);
     expect(result.items).toHaveLength(SORT_ITEM_LIMIT);
     expect(result.items.at(-1)!.editionId).toBe("e299");
     expect(result.moving).toBe(2 * SORT_ITEM_LIMIT);
@@ -344,7 +344,7 @@ describe("planSort", () => {
 describe("parseRemembered", () => {
   it("reads back a remembered setup and refuses one that no longer fits", () => {
     const remembered = {
-      setup: "Pull out value",
+      setup: "Pull Out Value",
       choices: [
         { picked: true, target: { id: "valuable" } },
         { picked: false, target: { name: "Bulk box" } },
@@ -357,6 +357,6 @@ describe("parseRemembered", () => {
       parseRemembered({ ...remembered, choices: remembered.choices.slice(1) })
     ).toBeNull();
     expect(parseRemembered({ ...remembered, setup: "Mine" })).toBeNull();
-    expect(parseRemembered("Pull out value")).toBeNull();
+    expect(parseRemembered("Pull Out Value")).toBeNull();
   });
 });

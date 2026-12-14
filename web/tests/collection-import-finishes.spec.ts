@@ -52,7 +52,7 @@ async function signIn(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 async function unsortedId(page: Page): Promise<string> {
@@ -102,11 +102,11 @@ const notice = (page: Page) =>
 async function review(page: Page, content: string, tap = false) {
   const press = (locator: Locator) => (tap ? locator.tap() : locator.click());
   await press(
-    page.getByRole("button", { name: "Import from another tracker" })
+    page.getByRole("button", { name: "Import from Another Tracker" })
   );
-  await expect(heading(page)).toHaveText("Import your collection");
+  await expect(heading(page)).toHaveText("Import Your Collection");
   const chooser = page.waitForEvent("filechooser");
-  await press(page.getByRole("button", { name: /^Choose (another )?file$/ }));
+  await press(page.getByRole("button", { name: /^Choose (Another )?File$/ }));
   await (
     await chooser
   ).setFiles({
@@ -114,8 +114,8 @@ async function review(page: Page, content: string, tap = false) {
     mimeType: "text/csv",
     buffer: Buffer.from(content),
   });
-  await press(page.getByRole("button", { name: "Review import" }));
-  await expect(heading(page)).toHaveText("Review import");
+  await press(page.getByRole("button", { name: "Review Import" }));
+  await expect(heading(page)).toHaveText("Review Import");
 }
 
 test.describe("desktop", () => {
@@ -128,27 +128,27 @@ test.describe("desktop", () => {
     await signIn(page);
     const unsorted = await unsortedId(page);
     await review(page, FINISHES);
-    await expect(chip(page, /^Needs you 4$/)).toHaveAttribute(
+    await expect(chip(page, /^Needs You 4$/)).toHaveAttribute(
       "aria-pressed",
       "true"
     );
-    await expect(chip(page, /^Finish unknown 1$/)).toBeVisible();
+    await expect(chip(page, /^Finish Unknown 1$/)).toBeVisible();
     await expect(chip(page, /^All 6$/)).toBeVisible();
     await expect(chip(page, /^Skipped 0$/)).toBeVisible();
     await expect(rowsList(page).getByRole("listitem")).toHaveCount(4);
     await expect(rowsList(page).getByRole("listitem").first()).toContainText(
-      "Pick a finish"
+      "Pick a Finish"
     );
     await expect(save(page).getByRole("status")).toHaveText(
       "4 rows need you. Fix or skip them to continue. 1 row with finish unknown can be fixed later."
     );
     await expect(
-      save(page).getByRole("button", { name: "Add 3 cards to Unsorted" })
+      save(page).getByRole("button", { name: "Add 3 Cards to Unsorted" })
     ).toBeDisabled();
 
     // The finish picker lists the card's own Editions; focus moves into it and back out.
     const picker = finishPicker(page, 1);
-    await expect(picker).toHaveAccessibleName("Finish of row 1: Pick a finish");
+    await expect(picker).toHaveAccessibleName("Finish of row 1: Pick a Finish");
     await picker.focus();
     await page.keyboard.press("Enter");
     const menu = page.getByRole("menu", {
@@ -173,27 +173,27 @@ test.describe("desktop", () => {
       .getByRole("menuitemradio", { name: "Reverse Holo, Pokeball" })
       .click();
     // The row leaves Needs you, and focus moves to the row that took its place.
-    await expect(chip(page, /^Needs you 3$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 3$/)).toBeVisible();
     await expect(notice(page)).toHaveText(
       "Set Reverse Holo, Pokeball on 1 row."
     );
     await expect(checkbox(page, 2)).toBeFocused();
 
     // Select all in Needs you, then Set finish…: it applies only where the card has that finish.
-    await page.getByRole("button", { name: "Select all 3" }).click();
+    await page.getByRole("button", { name: "Select All 3" }).click();
     await expect(bulkBar(page)).toContainText("3 selected");
     for (const row of [2, 3, 6])
       await expect(checkbox(page, row)).toBeChecked();
     await expectPageChecks(page, "Collection Import review, rows selected");
-    await bulkBar(page).getByRole("button", { name: "Set finish…" }).click();
+    await bulkBar(page).getByRole("button", { name: "Set Finish…" }).click();
     await page
-      .getByRole("menu", { name: "Set finish…" })
+      .getByRole("menu", { name: "Set Finish…" })
       .getByRole("menuitem", { name: "Reverse Holo" })
       .click();
     await expect(notice(page)).toHaveText(
       "Set Reverse Holo on 1 row. Rows 3 and 6 can't be Reverse Holo, so they weren't changed."
     );
-    await expect(chip(page, /^Needs you 2$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 2$/)).toBeVisible();
     await expect(bulkBar(page)).toHaveCount(0);
     await expect(rowsHeading(page)).toBeFocused();
 
@@ -203,7 +203,7 @@ test.describe("desktop", () => {
     await expect(bulkBar(page)).toContainText("2 selected");
     await bulkBar(page).getByRole("button", { name: "Skip" }).click();
     await expect(notice(page)).toHaveText("Skipped 2 rows.");
-    await expect(chip(page, /^Needs you 0$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 0$/)).toBeVisible();
     await expect(chip(page, /^Skipped 2$/)).toBeVisible();
     await expect(
       page.getByText("Nothing needs you. Every row is ready or skipped.")
@@ -212,7 +212,7 @@ test.describe("desktop", () => {
       "Ready: 5 cards from 4 rows. 1 row with finish unknown can be fixed later."
     );
     await expect(
-      save(page).getByRole("button", { name: "Add 5 cards to Unsorted" })
+      save(page).getByRole("button", { name: "Add 5 Cards to Unsorted" })
     ).toBeEnabled();
 
     // Skipped rows are listed under Skipped and can be restored.
@@ -223,16 +223,16 @@ test.describe("desktop", () => {
     );
     await page.getByRole("button", { name: "Restore row 6" }).click();
     await expect(chip(page, /^Skipped 1$/)).toBeVisible();
-    await expect(chip(page, /^Needs you 1$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 1$/)).toBeVisible();
     await expect(
-      save(page).getByRole("button", { name: "Add 5 cards to Unsorted" })
+      save(page).getByRole("button", { name: "Add 5 Cards to Unsorted" })
     ).toBeDisabled();
-    await chip(page, /^Needs you 1$/).click();
+    await chip(page, /^Needs You 1$/).click();
     await page.getByRole("button", { name: "Skip row 6" }).click();
-    await expect(chip(page, /^Needs you 0$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 0$/)).toBeVisible();
 
     // A Finish unknown row's finish is picked the same way.
-    await chip(page, /^Finish unknown 1$/).click();
+    await chip(page, /^Finish Unknown 1$/).click();
     await finishPicker(page, 4).click();
     const weepinbell = page.getByRole("menu", {
       name: "Finish of row 4: Unspecified Variant",
@@ -241,7 +241,7 @@ test.describe("desktop", () => {
       weepinbell.getByRole("menuitemradio", { name: "Unspecified Variant" })
     ).toHaveAttribute("aria-checked", "true");
     await weepinbell.getByRole("menuitemradio", { name: "Normal" }).click();
-    await expect(chip(page, /^Finish unknown 0$/)).toBeVisible();
+    await expect(chip(page, /^Finish Unknown 0$/)).toBeVisible();
     await expect(
       page.getByText("No rows have an unknown finish.")
     ).toBeVisible();
@@ -249,7 +249,7 @@ test.describe("desktop", () => {
       "Ready: 5 cards from 4 rows."
     );
     await save(page)
-      .getByRole("button", { name: "Add 5 cards to Unsorted" })
+      .getByRole("button", { name: "Add 5 Cards to Unsorted" })
       .click();
     await expect(heading(page)).toHaveText("Unsorted");
     await expect
@@ -271,8 +271,8 @@ test.describe("phone", () => {
     await expectTouchTarget(checkboxTarget(page, 1));
     await expectTouchTarget(finishPicker(page, 1));
     await expectTouchTarget(page.getByRole("button", { name: "Skip row 1" }));
-    await expectTouchTarget(page.getByRole("button", { name: "Select all 4" }));
-    await expectTouchTarget(chip(page, /^Finish unknown 1$/));
+    await expectTouchTarget(page.getByRole("button", { name: "Select All 4" }));
+    await expectTouchTarget(chip(page, /^Finish Unknown 1$/));
     await expectPageChecks(page, "phone Collection Import review, finishes");
 
     await checkboxTarget(page, 1).tap();
@@ -280,7 +280,7 @@ test.describe("phone", () => {
     await expect(checkbox(page, 1)).toBeChecked();
     await expect(bulkBar(page)).toContainText("2 selected");
     const setFinish = bulkBar(page).getByRole("button", {
-      name: "Set finish…",
+      name: "Set Finish…",
     });
     await expectTouchTarget(setFinish);
     await expectTouchTarget(
@@ -303,7 +303,7 @@ test.describe("phone", () => {
     );
 
     await setFinish.tap();
-    const menu = page.getByRole("menu", { name: "Set finish…" });
+    const menu = page.getByRole("menu", { name: "Set Finish…" });
     await expect(menu.getByRole("menuitem")).toHaveCount(7);
     await expectTouchTarget(
       menu.getByRole("menuitem", { name: "Reverse Holo" })
@@ -314,12 +314,12 @@ test.describe("phone", () => {
     );
     await menu.getByRole("menuitem", { name: "Reverse Holo" }).tap();
     await expect(notice(page)).toHaveText("Set Reverse Holo on 2 rows.");
-    await expect(chip(page, /^Needs you 2$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 2$/)).toBeVisible();
 
-    await page.getByRole("button", { name: "Select all 2" }).tap();
+    await page.getByRole("button", { name: "Select All 2" }).tap();
     await bulkBar(page).getByRole("button", { name: "Skip" }).tap();
-    await expect(chip(page, /^Needs you 0$/)).toBeVisible();
-    const add = page.getByRole("button", { name: "Add 5 cards to Unsorted" });
+    await expect(chip(page, /^Needs You 0$/)).toBeVisible();
+    const add = page.getByRole("button", { name: "Add 5 Cards to Unsorted" });
     await expect(add).toBeEnabled();
     await expect(add).toBeInViewport();
     await expectPageChecks(
@@ -335,13 +335,13 @@ test.describe("phone", () => {
     seedImportCatalog();
     await signIn(page);
     await review(page, FINISHES, true);
-    await page.getByRole("button", { name: "Select all 4" }).tap();
+    await page.getByRole("button", { name: "Select All 4" }).tap();
     const trigger = bulkBar(page).getByRole("button", {
-      name: "Set finish…",
+      name: "Set Finish…",
       exact: true,
     });
     await trigger.press("ArrowUp");
-    const menu = page.getByRole("menu", { name: "Set finish…" });
+    const menu = page.getByRole("menu", { name: "Set Finish…" });
     const items = menu.getByRole("menuitem");
     await expect(items).toHaveCount(7);
     const expectPanelBounds = async () => {

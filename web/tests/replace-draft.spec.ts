@@ -152,9 +152,9 @@ const landedResponse = (page: Page) =>
 async function startSave(page: Page, id: string) {
   await replaceList(page, id);
   await decklist(page).fill(PASTE);
-  await page.getByRole("button", { name: "Review 1 line" }).click();
+  await page.getByRole("button", { name: "Review 1 Line" }).click();
   await expect(
-    page.getByRole("heading", { name: "Check the list", level: 1 })
+    page.getByRole("heading", { name: "Check the List", level: 1 })
   ).toBeVisible();
   const sent = page.waitForRequest((request) => SAVE.test(request.url()));
   await page.getByRole("button", { name: "Replace Deck List" }).click();
@@ -205,10 +205,10 @@ for (const [label, viewport] of [
       await expectPageChecks(page, "the discard question");
       await expect(page).toHaveURL(new RegExp(`/decks/${id}/replace$`));
       await expect(
-        asking(page).getByRole("button", { name: "Keep editing" })
+        asking(page).getByRole("button", { name: "Keep Editing" })
       ).toBeFocused();
 
-      await asking(page).getByRole("button", { name: "Keep editing" }).click();
+      await asking(page).getByRole("button", { name: "Keep Editing" }).click();
       await expect(asking(page)).toBeHidden();
       await expect(page).toHaveURL(new RegExp(`/decks/${id}/replace$`));
       await expect(decklist(page)).toHaveValue(TWO_LINES);
@@ -245,7 +245,7 @@ for (const [label, viewport] of [
       await page.goBack();
       await expect(asking(page)).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`/decks/${id}/replace$`));
-      await asking(page).getByRole("button", { name: "Keep editing" }).click();
+      await asking(page).getByRole("button", { name: "Keep Editing" }).click();
       await expect(page).toHaveURL(new RegExp(`/decks/${id}/replace$`));
       await expect(decklist(page)).toHaveValue(TWO_LINES);
 
@@ -280,7 +280,7 @@ for (const [label, viewport] of [
         .getByRole("link", { name: "Collection", exact: true })
         .click();
       await expect(asking(page)).toBeVisible();
-      await asking(page).getByRole("button", { name: "Keep editing" }).click();
+      await asking(page).getByRole("button", { name: "Keep Editing" }).click();
       await expect(page).toHaveURL(new RegExp(`/decks/${id}/replace$`));
       await expect(decklist(page)).toHaveValue(TWO_LINES);
 
@@ -347,27 +347,27 @@ for (const [label, viewport] of [
       const id = await deckBuilder(page);
       await replaceList(page, id);
       await decklist(page).fill(PASTE);
-      await page.getByRole("button", { name: "Review 1 line" }).click();
+      await page.getByRole("button", { name: "Review 1 Line" }).click();
       await expect(
-        page.getByRole("heading", { name: "Check the list", level: 1 })
+        page.getByRole("heading", { name: "Check the List", level: 1 })
       ).toBeVisible();
 
       await tabs(page)
         .getByRole("link", { name: "Catalog", exact: true })
         .click();
       await expect(asking(page)).toBeVisible();
-      await asking(page).getByRole("button", { name: "Keep editing" }).click();
+      await asking(page).getByRole("button", { name: "Keep Editing" }).click();
       await expect(
-        page.getByRole("heading", { name: "Check the list", level: 1 })
+        page.getByRole("heading", { name: "Check the List", level: 1 })
       ).toBeVisible();
       expect(await warns(page)).toBe(true);
 
       // Back to the list is a step within the page: no question, and the paste is as it was.
-      await page.getByRole("button", { name: "Back to paste" }).click();
+      await page.getByRole("button", { name: "Back to Paste" }).click();
       await expect(asking(page)).toHaveCount(0);
       await expect(decklist(page)).toHaveValue(PASTE);
 
-      await page.getByRole("button", { name: "Review 1 line" }).click();
+      await page.getByRole("button", { name: "Review 1 Line" }).click();
       await page.getByRole("button", { name: "Replace Deck List" }).click();
       await expect(page).toHaveURL(new RegExp(`/decks/${id}$`));
       await expect(asking(page)).toHaveCount(0);
@@ -467,13 +467,13 @@ for (const [label, viewport] of [
       );
       await expectPageChecks(page, "the didn't-save question");
       await expect(
-        failed(page).getByRole("button", { name: "Keep editing" })
+        failed(page).getByRole("button", { name: "Keep Editing" })
       ).toBeFocused();
-      await failed(page).getByRole("button", { name: "Keep editing" }).click();
+      await failed(page).getByRole("button", { name: "Keep Editing" }).click();
       await expect(failed(page)).toBeHidden();
       await expect(page).toHaveURL(new RegExp(`/decks/${id}/replace$`));
       await expect(
-        page.getByRole("heading", { name: "Check the list", level: 1 })
+        page.getByRole("heading", { name: "Check the List", level: 1 })
       ).toBeVisible();
 
       await page.unroute(SAVE);
@@ -622,9 +622,9 @@ for (const [label, viewport] of [
       const hold = await holdSave(page, { status: 500 });
       await replaceList(page, id);
       await decklist(page).fill(`${PASTE}1 Zzyzx ZZZ 1\n`);
-      await page.getByRole("button", { name: "Review 2 lines" }).click();
+      await page.getByRole("button", { name: "Review 2 Lines" }).click();
       await expect(
-        page.getByRole("heading", { name: "Check the list", level: 1 })
+        page.getByRole("heading", { name: "Check the List", level: 1 })
       ).toBeVisible();
       // The line the catalog doesn't know is dropped, so the review can be saved.
       await page
@@ -632,17 +632,17 @@ for (const [label, viewport] of [
         .filter({ hasText: "Zzyzx" })
         .getByRole("button", { name: "Fix" })
         .click();
-      await page.getByRole("button", { name: "Drop line" }).click();
+      await page.getByRole("button", { name: "Drop Line" }).click();
       await page.getByRole("button", { name: /^All \d+$/ }).click();
       const iono = page.getByRole("listitem").filter({ hasText: "Iono" });
       const stray = page.getByRole("listitem").filter({ hasText: "Zzyzx" });
-      const back = page.getByRole("button", { name: "Back to paste" });
+      const back = page.getByRole("button", { name: "Back to Paste" });
       const everything = [
         back,
         iono.getByRole("button", { name: "Edition" }),
         stray.getByRole("button", { name: "Restore" }),
-        page.getByRole("radio", { name: "Exact printings" }),
-        page.getByRole("radio", { name: "Use cards I own" }),
+        page.getByRole("radio", { name: "Exact Printings" }),
+        page.getByRole("radio", { name: "Use Cards I Own" }),
       ];
       for (const control of everything) await expect(control).toBeEnabled();
 
@@ -677,9 +677,9 @@ for (const [label, viewport] of [
       const hold = await holdSave(page, { status: 500 });
       await replaceList(page, id);
       await decklist(page).fill(PASTE);
-      await page.getByRole("button", { name: "Review 1 line" }).click();
+      await page.getByRole("button", { name: "Review 1 Line" }).click();
       await expect(
-        page.getByRole("heading", { name: "Check the list", level: 1 })
+        page.getByRole("heading", { name: "Check the List", level: 1 })
       ).toBeVisible();
       await page
         .getByRole("listitem")
@@ -725,7 +725,7 @@ for (const [label, viewport] of [
       // The panel's choices are disabled, and the words around them are not dimmed.
       await expect(panel.getByRole("button").first()).toBeDisabled();
       await expect(
-        page.getByRole("radio", { name: "Exact printings" })
+        page.getByRole("radio", { name: "Exact Printings" })
       ).toBeDisabled();
       expect(await drawn(instruction)).toBe(1);
       expect(await drawn(explainer)).toBe(1);
@@ -764,7 +764,7 @@ for (const [label, viewport] of [
       hold.release();
       await expect(failed(page)).toBeVisible();
       await expect(
-        failed(page).getByRole("button", { name: "Keep editing" })
+        failed(page).getByRole("button", { name: "Keep Editing" })
       ).toBeFocused();
       await expect(failed(page).getByRole("status")).toContainText(
         "Replacing may have completed. Press Replace Deck List again to check safely."
@@ -788,9 +788,9 @@ for (const [label, viewport] of [
         .getByRole("link", { name: "Catalog", exact: true })
         .click();
       await expect(asking(page)).toBeVisible();
-      await asking(page).getByRole("button", { name: "Keep editing" }).click();
+      await asking(page).getByRole("button", { name: "Keep Editing" }).click();
       await expect(
-        page.getByRole("heading", { name: "Check the list", level: 1 })
+        page.getByRole("heading", { name: "Check the List", level: 1 })
       ).toBeVisible();
     });
 
@@ -801,17 +801,17 @@ for (const [label, viewport] of [
       await signIn(page);
       await page.goto(`${ORIGIN}/decks/import?publication=${world.copy}`);
       await expect(
-        page.getByRole("heading", { name: "Copy to my Decks", level: 1 })
+        page.getByRole("heading", { name: "Copy to My Decks", level: 1 })
       ).toBeVisible();
-      await page.getByRole("button", { name: "Review 3 lines" }).click();
+      await page.getByRole("button", { name: "Review 3 Lines" }).click();
       await expect(
-        page.getByRole("heading", { name: "Check the list", level: 1 })
+        page.getByRole("heading", { name: "Check the List", level: 1 })
       ).toBeVisible();
       expect(await warns(page)).toBe(false);
 
       // The withdrawn card is the one line that needs the collector: dropping it is a change made in the review.
       await page.getByRole("button", { name: "Fix" }).click();
-      await page.getByRole("button", { name: "Drop line" }).click();
+      await page.getByRole("button", { name: "Drop Line" }).click();
       const copyAsking = page.getByRole("dialog", {
         name: "Discard your review changes?",
       });
@@ -825,9 +825,9 @@ for (const [label, viewport] of [
       await expect(copyAsking).not.toContainText(/paste/i);
       await expect(asking(page)).toHaveCount(0);
       await expectPageChecks(page, "the copy's discard question");
-      await copyAsking.getByRole("button", { name: "Keep editing" }).click();
+      await copyAsking.getByRole("button", { name: "Keep Editing" }).click();
       await expect(
-        page.getByRole("heading", { name: "Check the list", level: 1 })
+        page.getByRole("heading", { name: "Check the List", level: 1 })
       ).toBeVisible();
       await tabs(page)
         .getByRole("link", { name: "Catalog", exact: true })
@@ -854,9 +854,9 @@ for (const [label, viewport] of [
         const world = copyWorld();
         await signIn(page);
         await page.goto(`${ORIGIN}/decks/import?publication=${world.copy}`);
-        await page.getByRole("button", { name: "Review 3 lines" }).click();
+        await page.getByRole("button", { name: "Review 3 Lines" }).click();
         await page.getByRole("button", { name: "Fix" }).click();
-        await page.getByRole("button", { name: "Drop line" }).click();
+        await page.getByRole("button", { name: "Drop Line" }).click();
         const create = /\/api\/decks\/import$/;
         const hold = await holdSave(page, { status, code, url: create });
         const sent = page.waitForRequest(
@@ -886,15 +886,15 @@ for (const [label, viewport] of [
       await signIn(page);
       await page.goto(`${ORIGIN}/decks/import`);
       await expect(
-        page.getByRole("heading", { name: "Import a decklist", level: 1 })
+        page.getByRole("heading", { name: "Import a Decklist", level: 1 })
       ).toBeVisible();
-      await page.getByLabel("Deck name").fill("Garden new");
+      await page.getByLabel("Deck Name").fill("Garden new");
       await page.getByRole("link", { name: "‹ Decks", exact: true }).click();
       await expect(page).toHaveURL(/\/decks$/);
       await expect(asking(page)).toHaveCount(0);
 
       await page.goto(`${ORIGIN}/decks/import`);
-      await page.getByLabel("Deck name").fill("Garden new");
+      await page.getByLabel("Deck Name").fill("Garden new");
       await decklist(page).fill(PASTE);
       await page.getByRole("link", { name: "‹ Decks", exact: true }).click();
       await expect(asking(page)).toBeVisible();
@@ -902,9 +902,9 @@ for (const [label, viewport] of [
         "Your pasted list will be discarded."
       );
       await expect(asking(page)).not.toContainText("Deck List stays");
-      await asking(page).getByRole("button", { name: "Keep editing" }).click();
+      await asking(page).getByRole("button", { name: "Keep Editing" }).click();
       await expect(decklist(page)).toHaveValue(PASTE);
-      await expect(page.getByLabel("Deck name")).toHaveValue("Garden new");
+      await expect(page.getByLabel("Deck Name")).toHaveValue("Garden new");
       await page.getByRole("link", { name: "‹ Decks", exact: true }).click();
       await asking(page).getByRole("button", { name: "Discard" }).click();
       await expect(page).toHaveURL(/\/decks$/);

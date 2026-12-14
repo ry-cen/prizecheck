@@ -105,8 +105,8 @@ export function LentOutDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Lent out"
-      closeLabel="Close Lent out"
+      title="Lent Out"
+      closeLabel="Close Lent Out"
       returnFocus={returnFocus}
     >
       {body}

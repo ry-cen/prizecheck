@@ -122,7 +122,7 @@ export function AttributeSearch({ queued, onOpenQueued, onDone }: Props) {
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <h3 className={CARD_HEADING}>Review any card</h3>
+      <h3 className={CARD_HEADING}>Review Any Card</h3>
       <div className="flex flex-wrap items-end gap-2">
         <div ref={searchField} className="min-w-0 grow basis-60">
           <SearchField
@@ -146,7 +146,7 @@ export function AttributeSearch({ queued, onOpenQueued, onDone }: Props) {
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-0 grow basis-60">
             <Select
-              label="Printing to review"
+              label="Printing to Review"
               value={chosen}
               onChange={(event) => setChosen(event.target.value)}
             >
@@ -159,14 +159,14 @@ export function AttributeSearch({ queued, onOpenQueued, onDone }: Props) {
             </Select>
           </div>
           <Button disabled={!chosen} onClick={() => void review()}>
-            Review card
+            Review Card
           </Button>
           {next && (
             <Button
               disabled={loadingMore || finding}
               onClick={() => void showMore()}
             >
-              Show more
+              Show More
             </Button>
           )}
         </div>

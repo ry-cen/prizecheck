@@ -260,8 +260,8 @@ export function switchUndoneText(sent: readonly DeckSwitchOffer[]): string {
 /** The toast action's label. */
 export function switchUndoLabel(
   sent: readonly DeckSwitchOffer[]
-): "Undo switch" | "Undo switches" {
-  return sent.length > 1 ? "Undo switches" : "Undo switch";
+): "Undo Switch" | "Undo Switches" {
+  return sent.length > 1 ? "Undo Switches" : "Undo Switch";
 }
 
 /**
@@ -276,9 +276,9 @@ export function tradeWaitingLabel(
     case "answer":
       return trade.countered_from ? "Answer Counter" : "Answer";
     case "fix_picks":
-      return "Fix picks";
+      return "Fix Picks";
     case "confirm_swap":
-      return "Confirm swap";
+      return "Confirm Swap";
     default:
       return null;
   }

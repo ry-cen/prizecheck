@@ -90,7 +90,7 @@ test("an unconfirmed change is explained inside the sheet, beside the stepper, w
   // The same block as the stepper, so the notice sits near the count it explains.
   expect(status!.parentElement!.contains(stepper())).toBe(true);
   const again = [...host.querySelectorAll("button")].filter(
-    (button) => button.textContent === "Try again"
+    (button) => button.textContent === "Try Again"
   );
   expect(again).toHaveLength(1);
   expect(again[0].parentElement!.contains(stepper())).toBe(true);
@@ -113,14 +113,14 @@ test("a refusal with no Try again still shows its words inside the sheet", () =>
   expect(host.textContent).toContain("can't be added any more");
   expect(
     [...host.querySelectorAll("button")].some(
-      (button) => button.textContent === "Try again"
+      (button) => button.textContent === "Try Again"
     )
   ).toBe(false);
 });
 
 test("no notice, no error line or Try again", () => {
   render(null);
-  expect(host.textContent).not.toContain("Try again");
+  expect(host.textContent).not.toContain("Try Again");
   expect(host.textContent).not.toContain("not confirmed");
 });
 

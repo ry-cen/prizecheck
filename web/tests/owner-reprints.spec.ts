@@ -155,7 +155,7 @@ async function openCard(page: Page, name: string) {
   await review.click();
   await expect(review).toHaveAttribute("aria-expanded", "true");
   const card = page.getByRole("article", { name });
-  await expect(card.getByLabel("Review reason")).toBeFocused();
+  await expect(card.getByLabel("Review Reason")).toBeFocused();
   await expect(
     card.getByRole("region", { name: "Printings and their groups" })
   ).toBeVisible();
@@ -230,7 +230,7 @@ test.describe("desktop", () => {
     await expect(reprintsTab(page)).toHaveAccessibleName("Reprints 1");
     await expect(queue(page).getByRole("columnheader")).toHaveText([
       "Card",
-      "Set · number",
+      "Set · Number",
       "Kind",
       "Reports",
       "Opened",
@@ -252,10 +252,10 @@ test.describe("desktop", () => {
         .getByRole("columnheader")
     ).toHaveText([
       "Printing",
-      "Regulation mark",
+      "Regulation Mark",
       "Reprint Group",
-      "Group legality",
-      "Move to",
+      "Group Legality",
+      "Move To",
     ]);
     // Printings sort by set: the manual one ("future"), then me01-125 (Group 1), sm1-129 (Group 2), …
     await expect(
@@ -279,26 +279,26 @@ test.describe("desktop", () => {
       "Standard: Not legal",
     ]);
 
-    const confirm = card.getByRole("button", { name: "Confirm decision" });
+    const confirm = card.getByRole("button", { name: "Confirm Decision" });
     await card
       .getByRole("combobox", { name: /^Decision/ })
       .selectOption("merge_groups");
     // Merging a whole group is its own decision, so the Move to pickers stand down.
     await expect(moveTo(card, "Rare Candy · sm1 · 129")).toBeDisabled();
     await card
-      .getByRole("combobox", { name: /^Group to merge/ })
+      .getByRole("combobox", { name: /^Group to Merge/ })
       .selectOption({ label: "Group 2 · 2 Printings" });
     await card
-      .getByRole("combobox", { name: /^Into group/ })
+      .getByRole("combobox", { name: /^Into Group/ })
       .selectOption({ label: "Group 1 · 2 Printings" });
     await expect(
       card.getByText(
         "Merges Group 2 into Group 1; later reprints with either wording join it too."
       )
     ).toBeVisible();
-    await card.getByLabel("Review reason").fill("Same effect, reworded");
+    await card.getByLabel("Review Reason").fill("Same effect, reworded");
     await card
-      .getByLabel("Review evidence URL")
+      .getByLabel("Review Evidence URL")
       .fill("https://example.org/compendium");
     await expect(confirm).toBeEnabled();
     await expectPageChecks(
@@ -370,8 +370,8 @@ test.describe("desktop", () => {
     // No group exists to merge, so the only moves are to stay or to a group of its own.
     await expect(
       moveTo(card, "Future Card · future · 7").locator("option")
-    ).toHaveText(["Stay", "A group of its own"]);
-    const confirm = card.getByRole("button", { name: "Confirm decision" });
+    ).toHaveText(["Stay", "A Group of Its Own"]);
+    const confirm = card.getByRole("button", { name: "Confirm Decision" });
     await expect(confirm).toBeDisabled();
     await moveTo(card, "Future Card · future · 7").selectOption("own");
     await expect(
@@ -379,9 +379,9 @@ test.describe("desktop", () => {
         "Confirms 1 Printing as a card of its own, in a new group."
       )
     ).toBeVisible();
-    await card.getByLabel("Review reason").fill("A real card, no reprints");
+    await card.getByLabel("Review Reason").fill("A real card, no reprints");
     await card
-      .getByLabel("Review evidence URL")
+      .getByLabel("Review Evidence URL")
       .fill("https://example.org/compendium");
     await expect(confirm).toBeEnabled();
     await expectPageChecks(
@@ -443,8 +443,8 @@ test.describe("desktop", () => {
     await expect(
       card.getByRole("combobox", { name: /^Decision/ }).locator("option")
     ).toHaveText([
-      "Move the chosen Printings",
-      "Merge this Card Identity into another",
+      "Move the Chosen Printings",
+      "Merge This Card Identity into Another",
     ]);
     await card
       .getByRole("combobox", { name: /^Decision/ })
@@ -467,17 +467,17 @@ test.describe("desktop", () => {
       )
     ).toBeVisible();
     await card
-      .getByLabel("Review reason")
+      .getByLabel("Review Reason")
       .fill("One card name printed two ways");
     await card
-      .getByLabel("Review evidence URL")
+      .getByLabel("Review Evidence URL")
       .fill("https://example.org/compendium");
     await expectPageChecks(
       page,
       "Owner controls, Reprints identity merge open (desktop)"
     );
 
-    await card.getByRole("button", { name: "Confirm decision" }).click();
+    await card.getByRole("button", { name: "Confirm Decision" }).click();
     await expect(notifications(page)).toContainText(
       `Merged ${sada} into Professor's Research.`
     );
@@ -555,7 +555,7 @@ test.describe("phone", () => {
     const decision = card.getByRole("combobox", { name: /^Decision/ });
     await decision.selectOption("merge_groups");
     await expect(
-      card.getByRole("combobox", { name: /^Into group/ })
+      card.getByRole("combobox", { name: /^Into Group/ })
     ).toBeVisible();
     await expectPageChecks(
       page,
@@ -581,7 +581,7 @@ test("likely reprints can be reviewed and dismissed", async ({ page }) => {
   seedLikelyReprints();
   await signInAsOwner(page);
   await openReprints(page);
-  const likely = page.getByRole("region", { name: "Likely reprints" });
+  const likely = page.getByRole("region", { name: "Likely Reprints" });
   await expect(likely.getByRole("heading", { name: "Psyduck" })).toBeVisible();
   const review = likely.getByRole("button", { name: /^Review Psyduck,/ });
   await expect(review).toHaveAttribute("aria-expanded", "false");
@@ -590,13 +590,13 @@ test("likely reprints can be reviewed and dismissed", async ({ page }) => {
   await likely.getByRole("button", { name: "Close", exact: true }).click();
   await expect(review).toBeFocused();
   await review.click();
-  await expect(likely.getByLabel("Review reason")).toBeVisible();
-  await likely.getByRole("button", { name: "Not reprints" }).click();
+  await expect(likely.getByLabel("Review Reason")).toBeVisible();
+  await likely.getByRole("button", { name: "Not Reprints" }).click();
   await expect(likely.getByRole("heading", { name: "Psyduck" })).toHaveCount(0);
   await expect(
-    likely.getByRole("heading", { name: "Likely reprints", exact: true })
+    likely.getByRole("heading", { name: "Likely Reprints", exact: true })
   ).toBeFocused();
-  await likely.getByRole("button", { name: "Undo dismissal" }).click();
+  await likely.getByRole("button", { name: "Undo Dismissal" }).click();
   await expect(likely.getByRole("heading", { name: "Psyduck" })).toBeVisible();
   await expect(review).toBeFocused();
   await review.click();
@@ -604,19 +604,19 @@ test("likely reprints can be reviewed and dismissed", async ({ page }) => {
     .getByRole("combobox", { name: /^Decision/ })
     .selectOption("merge_groups");
   await likely
-    .getByRole("combobox", { name: /^Group to merge/ })
+    .getByRole("combobox", { name: /^Group to Merge/ })
     .selectOption({ index: 1 });
   await likely
-    .getByRole("combobox", { name: /^Into group/ })
+    .getByRole("combobox", { name: /^Into Group/ })
     .selectOption({ index: 2 });
-  await likely.getByLabel("Review reason").fill("Same card with reworded text");
+  await likely.getByLabel("Review Reason").fill("Same card with reworded text");
   await likely
-    .getByLabel("Review evidence URL")
+    .getByLabel("Review Evidence URL")
     .fill("https://example.org/reprints");
-  await likely.getByRole("button", { name: "Confirm decision" }).click();
+  await likely.getByRole("button", { name: "Confirm Decision" }).click();
   await expect(likely.getByRole("heading", { name: "Psyduck" })).toHaveCount(0);
   await expect(
-    likely.getByRole("heading", { name: "Likely reprints", exact: true })
+    likely.getByRole("heading", { name: "Likely Reprints", exact: true })
   ).toBeFocused();
 });
 
@@ -667,13 +667,13 @@ test("a dismissal refresh wins over an in-flight next page", async ({
     await route.fulfill({ json: { items: [], next_cursor: null } });
   });
   await openReprints(page);
-  const likely = page.getByRole("region", { name: "Likely reprints" });
+  const likely = page.getByRole("region", { name: "Likely Reprints" });
   await likely
-    .getByRole("button", { name: "Load more likely reprints" })
+    .getByRole("button", { name: "Load More Likely Reprints" })
     .click();
   await requested;
   try {
-    await likely.getByRole("button", { name: "Not reprints" }).click();
+    await likely.getByRole("button", { name: "Not Reprints" }).click();
     await expect(likely.getByRole("heading", { name: "Psyduck" })).toHaveCount(
       0
     );
@@ -681,7 +681,7 @@ test("a dismissal refresh wins over an in-flight next page", async ({
     release();
   }
   await expect(
-    likely.getByRole("button", { name: "Load more likely reprints" })
+    likely.getByRole("button", { name: "Load More Likely Reprints" })
   ).toHaveCount(0);
   await expect(likely.getByRole("heading", { name: "Psyduck" })).toHaveCount(0);
   await page.unrouteAll({ behavior: "wait" });
@@ -694,7 +694,7 @@ for (const action of ["dismiss", "undo"] as const) {
     seedLikelyReprints();
     await signInAsOwner(page);
     await openReprints(page);
-    const likely = page.getByRole("region", { name: "Likely reprints" });
+    const likely = page.getByRole("region", { name: "Likely Reprints" });
     await expect(
       likely.getByRole("heading", { name: "Psyduck" })
     ).toBeVisible();
@@ -723,9 +723,9 @@ for (const action of ["dismiss", "undo"] as const) {
         "**/api/pokemon/admin/card-identities/likely-reprints/dismiss",
         (route) => route.fulfill({ json: { id: "superseded" } })
       );
-      await likely.getByRole("button", { name: "Not reprints" }).click();
+      await likely.getByRole("button", { name: "Not Reprints" }).click();
       await expect(
-        likely.getByRole("button", { name: "Undo dismissal" })
+        likely.getByRole("button", { name: "Undo Dismissal" })
       ).toBeVisible();
     }
     await page.route(
@@ -737,7 +737,7 @@ for (const action of ["dismiss", "undo"] as const) {
     );
     await likely
       .getByRole("button", {
-        name: action === "dismiss" ? "Not reprints" : "Undo dismissal",
+        name: action === "dismiss" ? "Not Reprints" : "Undo Dismissal",
       })
       .click();
     await expect(likely.getByRole("status")).toHaveText(
@@ -747,7 +747,7 @@ for (const action of ["dismiss", "undo"] as const) {
       likely.getByRole("heading", { name: "Changed Psyduck" })
     ).toBeVisible();
     await expect(
-      likely.getByRole("button", { name: "Undo dismissal" })
+      likely.getByRole("button", { name: "Undo Dismissal" })
     ).toHaveCount(0);
     await expect(likely.getByRole("article")).toHaveCount(0);
     await page.unrouteAll({ behavior: "wait" });
@@ -760,7 +760,7 @@ test("a conflict whose refresh fails hides the stale rows until Try again reads 
   seedLikelyReprints();
   await signInAsOwner(page);
   await openReprints(page);
-  const likely = page.getByRole("region", { name: "Likely reprints" });
+  const likely = page.getByRole("region", { name: "Likely Reprints" });
   await expect(likely.getByRole("heading", { name: "Psyduck" })).toBeVisible();
   let failList = true;
   await page.route(
@@ -775,19 +775,19 @@ test("a conflict whose refresh fails hides the stale rows until Try again reads 
     (route) =>
       route.fulfill({ status: 409, json: { detail: { code: "STALE" } } })
   );
-  await likely.getByRole("button", { name: "Not reprints" }).click();
+  await likely.getByRole("button", { name: "Not Reprints" }).click();
   await expect(likely.getByRole("status")).toHaveText(
     "Unable to load likely reprints."
   );
   await expect(likely.getByRole("heading", { name: "Psyduck" })).toHaveCount(0);
   await expect(
-    likely.getByRole("button", { name: "Not reprints" })
+    likely.getByRole("button", { name: "Not Reprints" })
   ).toHaveCount(0);
   await expect(likely.getByText("No likely reprints.")).toHaveCount(0);
   failList = false;
-  await likely.getByRole("button", { name: "Try again" }).click();
+  await likely.getByRole("button", { name: "Try Again" }).click();
   await expect(likely.getByRole("heading", { name: "Psyduck" })).toBeVisible();
-  await expect(likely.getByRole("button", { name: "Try again" })).toHaveCount(
+  await expect(likely.getByRole("button", { name: "Try Again" })).toHaveCount(
     0
   );
   await expect(likely.getByRole("status")).toHaveCount(0);

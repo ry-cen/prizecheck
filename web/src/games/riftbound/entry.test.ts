@@ -286,12 +286,12 @@ describe("Collection Import follows the adapters supplied", () => {
       await loaded(() => !!button("Import…"));
       await act(async () => button("Import…")!.click());
       await loaded(() => leaves().length > 0);
-      expect(heading()).toBe("Import your collection");
+      expect(heading()).toBe("Import Your Collection");
       expect(leaves()).toContain("Unsorted");
       // The source switch offers no Camera: Riftbound has no scanner.
       expect(
         [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent)
-      ).toEqual(["Upload a file", "Paste"]);
+      ).toEqual(["Upload a File", "Paste"]);
       expect(
         document.querySelector(
           'nav[aria-label="Main navigation"] [aria-current="page"]'

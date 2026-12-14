@@ -19,7 +19,7 @@ async function signIn(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 type Node = { id: string; version: number };
@@ -74,7 +74,7 @@ async function createDeck(page: Page, name: string, parentId: string) {
 }
 
 const panelOf = (page: Page) =>
-  page.getByRole("dialog", { name: "Manage locations", exact: true });
+  page.getByRole("dialog", { name: "Manage Locations", exact: true });
 const row = (panel: Locator, path: string) =>
   panel.getByRole("group", { name: path, exact: true });
 const button = (scope: Locator, name: string) =>
@@ -103,7 +103,7 @@ async function markAndCheck(page: Page, ui: Ui) {
   await createDeck(page, "Lugia Deck", storage);
   await create(page, "Shelf");
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 
   let tree = await ui.tree();
   await button(tree, "Storage").click();
@@ -116,7 +116,7 @@ async function markAndCheck(page: Page, ui: Ui) {
   await expect(storageSettings.getByRole("status")).toHaveText(
     "Storage and everything in it, apart from Decks, are For trade."
   );
-  await expect(storageSettings).toContainText("Folder · For trade");
+  await expect(storageSettings).toContainText("Folder · For Trade");
   // Focus stays on the control that was used.
   await expect(
     checkbox(storageSettings, "Mark Storage For trade")
@@ -136,7 +136,7 @@ async function markAndCheck(page: Page, ui: Ui) {
     "For trade because"
   );
   await expect(row(panel, "Shelf")).not.toContainText("For trade because");
-  await button(panel, "Close manage locations").click();
+  await button(panel, "Close Manage Locations").click();
   await expect(panel).toBeHidden();
 
   tree = await ui.tree();
@@ -195,7 +195,7 @@ async function markAndCheck(page: Page, ui: Ui) {
   await create(page, "Binder 2", storage);
   // Adding a page changes Storage, so the tree is read again before Storage's own settings change it.
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
   panel = await ui.manage();
   await expect(row(panel, "Storage / Binder 2")).toContainText(
     "For trade because Storage is."
@@ -203,7 +203,7 @@ async function markAndCheck(page: Page, ui: Ui) {
 
   // Hidden and For trade: the screen says its cards are still offered.
   await expect(panel).not.toContainText(STILL_OFFERED);
-  await button(panel, "Close manage locations").click();
+  await button(panel, "Close Manage Locations").click();
   await expect(panel).toBeHidden();
   tree = await ui.tree();
   await button(tree, "Storage").click();
@@ -213,7 +213,7 @@ async function markAndCheck(page: Page, ui: Ui) {
     "Storage and everything in it are hidden from Friends."
   );
   await expect(storageSettings).toContainText(
-    "Folder · Hidden from Friends · For trade"
+    "Folder · Hidden from Friends · For Trade"
   );
   await expect(storageSettings).toContainText(STILL_OFFERED);
   await page.keyboard.press("Escape");
@@ -225,7 +225,7 @@ async function markAndCheck(page: Page, ui: Ui) {
     STILL_OFFERED
   );
   await expect(row(panel, "Shelf")).not.toContainText(STILL_OFFERED);
-  await button(panel, "Close manage locations").click();
+  await button(panel, "Close Manage Locations").click();
   await expect(panel).toBeHidden();
 
   // Un-marking the box leaves it hidden, and the line goes.
@@ -255,7 +255,7 @@ const desktopUi = (page: Page): Ui => ({
   manage: async () => {
     await button(
       page.getByRole("complementary", { name: "Sidebar" }),
-      "Manage locations"
+      "Manage Locations"
     ).click();
     return panelOf(page);
   },
@@ -275,7 +275,7 @@ const mobileUi = (page: Page): Ui => {
     tree,
     manage: async () => {
       await tree();
-      await button(drawer, "Manage locations").click();
+      await button(drawer, "Manage Locations").click();
       await expect(drawer).toBeHidden();
       return panelOf(page);
     },
@@ -353,7 +353,7 @@ async function sidebarMarks(
   await create(page, "Shelf");
   await setFlag(page, storage, "hidden");
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 
   let tree = await openTree();
   const rowOf = (name: string) => button(tree, name);
@@ -372,13 +372,13 @@ async function sidebarMarks(
   // Storage, and Binder 1 inside it; not the Deck, not Shelf.
   await expect(marks).toHaveCount(2);
   await expect(rowOf("Storage").getByTestId("for-trade-mark")).toHaveText(
-    "For trade"
+    "For Trade"
   );
   await expect(
     tree
       .getByRole("link", { name: "Binder 1", exact: true })
       .getByTestId("for-trade-mark")
-  ).toHaveText("For trade");
+  ).toHaveText("For Trade");
   await expect(
     tree
       .getByRole("link", { name: "Lugia Deck", exact: true })
@@ -392,7 +392,7 @@ async function sidebarMarks(
   // Hidden and For trade shows both marks on the one row; names are unchanged and the marks are descriptions.
   await expect(rowOf("Storage").getByTestId("hidden-mark")).toBeVisible();
   await expect(rowOf("Storage")).toHaveAccessibleDescription(
-    "Hidden from Friends For trade"
+    "Hidden from Friends For Trade"
   );
   await expect(
     tree.getByRole("link", { name: "Binder 1", exact: true })

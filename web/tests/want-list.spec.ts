@@ -240,7 +240,7 @@ test.describe("on a desktop", () => {
     await expect(
       page.getByRole("heading", { level: 2, name: "Want List" })
     ).toBeVisible();
-    await expect(page.getByText("To get", { exact: true })).toBeVisible();
+    await expect(page.getByText("To Get", { exact: true })).toBeVisible();
     await expect(page.getByText("5 cards", { exact: true })).toBeVisible();
     await expect(needs(page, names.charizard)).toHaveCount(1);
     await expect(needs(page, names.charizard)).toContainText("2 of 4");
@@ -264,11 +264,11 @@ test.describe("on a desktop", () => {
     // The total stays in view beside the sections as the page scrolls.
     await expect(total(page)).toHaveCSS("position", "sticky");
     await expect(
-      page.getByText("Counting: Every Deck built at once.")
+      page.getByText("Counting: Every Deck Built at Once.")
     ).toBeVisible();
     const countingDetails = page
       .locator("details")
-      .filter({ has: page.locator("summary", { hasText: "How it counts" }) });
+      .filter({ has: page.locator("summary", { hasText: "How It Counts" }) });
     await countingDetails.locator("summary").click();
     await expect(countingDetails).toContainText(
       "Each spare copy counts toward one Deck only, oldest Deck first."
@@ -359,16 +359,16 @@ test.describe("on a desktop", () => {
     await page.getByRole("link", { name: "Change it in Settings" }).click();
     await expect(page).toHaveURL(`${ORIGIN}/settings`);
     await page
-      .getByRole("group", { name: "Want List counting" })
-      .getByRole("radio", { name: "One Deck at a time" })
+      .getByRole("group", { name: "Want List Counting" })
+      .getByRole("radio", { name: "One Deck at a Time" })
       .click();
     await expect(
       page.getByRole("region", { name: "Decks" }).getByRole("status")
-    ).toHaveText("Want List counting set to One Deck at a time.");
+    ).toHaveText("Want List counting set to One Deck at a Time.");
 
     await page.goto(`${ORIGIN}/decks/want-list`);
-    await expect(page.getByText("Counting: One Deck at a time.")).toBeVisible();
-    await page.locator("summary", { hasText: "How it counts" }).click();
+    await expect(page.getByText("Counting: One Deck at a Time.")).toBeVisible();
+    await page.locator("summary", { hasText: "How It Counts" }).click();
     await expect(
       page.getByText(
         "Every copy you own counts for every Deck, even copies sleeved in another Deck."
@@ -483,7 +483,7 @@ test.describe("on a phone", () => {
 
     await views(page).getByRole("tab", { name: "Want List" }).tap();
     await expect(page).toHaveURL(`${ORIGIN}/decks/want-list`);
-    const row = page.getByText("Combined total (Decks only) · 5 cards");
+    const row = page.getByText("Combined Total (Decks Only) · 5 cards");
     await expect(row).toBeVisible();
     // Collapsed: the cards it lists are hidden until it is opened.
     await expect(page.getByRole("list", { name: "Cards to get" })).toBeHidden();
@@ -494,7 +494,7 @@ test.describe("on a phone", () => {
       page.getByRole("link", { name: "Change it in Settings" })
     );
     await expectTouchTarget(
-      page.locator("summary", { hasText: "How it counts" })
+      page.locator("summary", { hasText: "How It Counts" })
     );
     await expectTouchTarget(
       page.getByRole("link", { name: `Open Deck ${names.charizard}` })

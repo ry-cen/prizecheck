@@ -361,7 +361,7 @@ test.describe("desktop", () => {
     await expect(draft.getByLabel("For Deck")).toHaveValue(a.id);
     // A manual choice of a Deck stays when a card that would otherwise make it No Deck joins, and after a reload.
     await draft.getByLabel("For Deck").selectOption(b.id);
-    await draft.getByRole("button", { name: "Keep draft" }).click();
+    await draft.getByRole("button", { name: "Keep Draft" }).click();
     await layerEntryGone(page);
     await askCard(page, "Iono");
     await page.reload();
@@ -369,7 +369,7 @@ test.describe("desktop", () => {
     await expect(draft.getByLabel("For Deck")).toHaveValue(b.id);
     // A manual No Deck stays when another card with the same one Deck joins.
     await draft.getByLabel("For Deck").selectOption("");
-    await draft.getByRole("button", { name: "Keep draft" }).click();
+    await draft.getByRole("button", { name: "Keep Draft" }).click();
     await friendsView(page);
     await askCard(page, "Arven");
     draft = await review(page);
@@ -484,7 +484,7 @@ test.describe("phone", () => {
         )
       )
       .toBeLessThanOrEqual(0);
-    await draft.getByRole("button", { name: "Keep draft" }).click();
+    await draft.getByRole("button", { name: "Keep Draft" }).click();
     await expect(needs(page, a.name)).toContainText("Asked Misty W for 2");
   });
 });

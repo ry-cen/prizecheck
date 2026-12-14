@@ -101,7 +101,7 @@ export function AttributesQueue({ onDecided }: { onDecided: () => void }) {
   return (
     <div ref={section}>
       <ReviewQueue
-        title="Card attributes"
+        title="Card Attributes"
         intro="Printings with an open collector report, and manual Printings with no attributes yet. A correction overrides the derived value of each attribute it sets until it is removed."
         tableLabel="Attribute review queue"
         rows={items.map((item) => ({
@@ -153,7 +153,7 @@ export function AttributesQueue({ onDecided }: { onDecided: () => void }) {
           next && (
             <div>
               <Button disabled={loadingMore} onClick={() => void loadMore()}>
-                Load more
+                Load More
               </Button>
             </div>
           )

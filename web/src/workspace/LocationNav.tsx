@@ -237,7 +237,7 @@ export function LocationNav({
             aria-hidden="true"
             data-testid="for-trade-mark"
           >
-            For trade
+            For Trade
           </span>
         )}
       </>
@@ -359,10 +359,10 @@ export function LocationNav({
             }}
           >
             <span className="inline-flex w-3 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 truncate">All owned</span>
+            <span className="min-w-0 truncate">All Owned</span>
           </a>
         </li>
-        {listEntry("Lent out", lent)}
+        {listEntry("Lent Out", lent)}
         {listEntry("Borrowed", borrowed)}
         {index.children(null).map((node) => branch(node, 0))}
       </ul>

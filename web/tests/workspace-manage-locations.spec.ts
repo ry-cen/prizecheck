@@ -33,7 +33,7 @@ async function signIn(page: Page) {
   ).toBeVisible();
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Seeding and assertions through the real API, same origin as the page. */
@@ -181,7 +181,7 @@ async function seed(page: Page, { deep = false } = {}): Promise<Fixture> {
 }
 
 const panelOf = (page: Page) =>
-  page.getByRole("dialog", { name: "Manage locations", exact: true });
+  page.getByRole("dialog", { name: "Manage Locations", exact: true });
 /** A panel row, by its full path. */
 const row = (panel: Locator, path: string) =>
   panel.getByRole("group", { name: path, exact: true });
@@ -194,7 +194,7 @@ const button = (scope: Locator, name: string) =>
 async function openFromSidebar(page: Page, shelf: string) {
   await button(
     page.getByRole("complementary", { name: "Sidebar" }),
-    "Manage locations"
+    "Manage Locations"
   ).click();
   const panel = panelOf(page);
   await expect(panel).toBeVisible();
@@ -276,15 +276,15 @@ test.describe("desktop", () => {
     const f = await seed(page);
     await page.reload();
     const sidebar = page.getByRole("complementary", { name: "Sidebar" });
-    const gear = button(sidebar, "Manage locations");
+    const gear = button(sidebar, "Manage Locations");
     // The gear sits after the root +. The shell reads the session before the page mounts, so wait for it.
     await expect(gear).toBeVisible();
     const tools = await sidebar
-      .getByRole("button", { name: /^(Add location|Manage locations)$/ })
+      .getByRole("button", { name: /^(Add Location|Manage Locations)$/ })
       .evaluateAll((elements) =>
         elements.map((element) => element.getAttribute("aria-label"))
       );
-    expect(tools).toEqual(["Add location", "Manage locations"]);
+    expect(tools).toEqual(["Add Location", "Manage Locations"]);
     // Sidebar rows take card drops only: no sidebar row is a Location drag source.
     await expect(sidebar.locator('[draggable="true"]')).toHaveCount(0);
 
@@ -387,7 +387,7 @@ test.describe("desktop", () => {
       `New path: ${f.spare} / Binder 1`
     );
     expect((await client.node(f.ids.binder1))!.parent_id).toBe(f.ids.shelf);
-    const moveHere = button(panel, "Move here");
+    const moveHere = button(panel, "Move Here");
     await expect(moveHere).toBeFocused();
     // "Move here" uses the accent design variables and lines up with "Choose another".
     const look = await moveHere.evaluate((element) => {
@@ -409,7 +409,7 @@ test.describe("desktop", () => {
     expect(look.background).toBe(look.expectedBackground);
     expect(look.color).toBe(look.expectedColor);
     const here = (await moveHere.boundingBox())!;
-    const another = (await button(panel, "Choose another").boundingBox())!;
+    const another = (await button(panel, "Choose Another").boundingBox())!;
     expect(here.height).toBe(another.height);
     expect(here.y).toBe(another.y);
 
@@ -423,12 +423,12 @@ test.describe("desktop", () => {
     // Dragging onto Top level moves a Location out of every folder.
     await reveal(panel, f.shelf);
     await lift(page, handle(panel, `${f.shelf} / ${f.loose}`));
-    await hover(page, panel.getByText("Top level", { exact: true }));
+    await hover(page, panel.getByText("Top Level", { exact: true }));
     await page.mouse.up();
     await expect(panel.getByText("New path:")).toHaveText(
       `New path: ${f.loose}`
     );
-    await button(panel, "Move here").click();
+    await button(panel, "Move Here").click();
     await expect(row(panel, f.loose)).toBeVisible();
     expect((await client.node(f.ids.loose))!.parent_id).toBeNull();
 
@@ -461,7 +461,7 @@ test.describe("desktop", () => {
       await expect(row(panel, path)).toHaveCSS("opacity", "0.4");
     for (const path of valid)
       await expect(row(panel, path)).toHaveCSS("outline-style", "dashed");
-    await expect(panel.getByText("Top level", { exact: true })).toHaveCSS(
+    await expect(panel.getByText("Top Level", { exact: true })).toHaveCSS(
       "outline-style",
       "dashed"
     );
@@ -487,7 +487,7 @@ test.describe("desktop", () => {
     await page.keyboard.press("Enter");
     const picker = panel.getByRole("list", { name: "New parent", exact: true });
     const options = await picker.getByRole("button").allTextContents();
-    expect(options[0]).toBe("Top level");
+    expect(options[0]).toBe("Top Level");
     for (const path of valid) expect(options).toContain(path);
     for (const path of invalid) expect(options).not.toContain(path);
   });
@@ -507,7 +507,7 @@ test.describe("desktop", () => {
     await handle(panel, binder1).focus();
     await page.keyboard.press("Enter");
     await expect(picker).toBeVisible();
-    await expect(picker.getByRole("button").first()).toHaveText("Top level");
+    await expect(picker.getByRole("button").first()).toHaveText("Top Level");
     await expect(picker.getByRole("button").first()).toBeFocused();
     await button(panel, "Cancel").click();
     await expect(picker).toHaveCount(0);
@@ -526,12 +526,12 @@ test.describe("desktop", () => {
       )
     ).toBeVisible();
     // Choose another goes back to the picker without changing anything.
-    await button(panel, "Choose another").click();
+    await button(panel, "Choose Another").click();
     await expect(picker).toBeVisible();
     expect((await client.node(f.ids.binder1))!.parent_id).toBe(f.ids.shelf);
 
     await button(picker, `${f.shelf} / Box`).click();
-    await button(panel, "Move here").click();
+    await button(panel, "Move Here").click();
     await expect(row(panel, `${f.shelf} / Box / Binder 1`)).toBeVisible();
     await expect(row(panel, `${f.shelf} / Box / Unsorted`)).toContainText(
       "3 copies"
@@ -555,7 +555,7 @@ test.describe("desktop", () => {
     const f = await seed(page);
     await page.reload();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "All owned"
+      "All Owned"
     );
     await expect(
       page.getByRole("button", {
@@ -569,7 +569,7 @@ test.describe("desktop", () => {
       panel.getByRole("list", { name: "New parent", exact: true }),
       `${f.shelf} / Box`
     ).click();
-    await button(panel, "Move here").click();
+    await button(panel, "Move Here").click();
     await expect(row(panel, `${f.shelf} / Box / Unsorted`)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
@@ -606,7 +606,7 @@ test.describe("desktop", () => {
       `New path: ${f.shelf} / Binder 1 / ${f.deck}`
     );
     expect((await client.node(f.ids.deck))!.parent_id).toBeNull();
-    await button(panel, "Move here").click();
+    await button(panel, "Move Here").click();
     const nested = `${f.shelf} / Binder 1 / ${f.deck}`;
     await expect(row(panel, nested)).toBeVisible();
     await expect(panel.getByRole("status")).toHaveText(
@@ -614,7 +614,7 @@ test.describe("desktop", () => {
     );
     await expect(row(panel, nested)).toContainText("Deck · 0 copies");
     await expect(
-      row(panel, nested).getByRole("button", { name: /^Add child/ })
+      row(panel, nested).getByRole("button", { name: /^Add Child/ })
     ).toHaveCount(0);
     expect(await client.node(f.ids.deck)).toMatchObject({
       kind: "deck",
@@ -627,15 +627,15 @@ test.describe("desktop", () => {
     await page.keyboard.press("Enter");
     const picker = panel.getByRole("list", { name: "New parent", exact: true });
     const options = await picker.getByRole("button").allTextContents();
-    expect(options[0]).toBe("Top level");
+    expect(options[0]).toBe("Top Level");
     expect(options).toContain(f.spare);
     expect(options).not.toContain(otherDeck);
     expect(options).not.toContain(`${f.shelf} / Binder 1`);
-    await button(picker, "Top level").click();
+    await button(picker, "Top Level").click();
     await expect(panel.getByText("New path:")).toHaveText(
       `New path: ${f.deck}`
     );
-    await button(panel, "Move here").click();
+    await button(panel, "Move Here").click();
     await expect(row(panel, f.deck)).toBeVisible();
     await expect(row(panel, nested)).toHaveCount(0);
     expect((await client.node(f.ids.deck))!.parent_id).toBeNull();
@@ -654,13 +654,13 @@ test.describe("desktop", () => {
     const binder10 = `${f.shelf} / Binder 10`;
     const add = button(panel, `Add child location to ${binder10}`);
     await add.click();
-    const create = page.getByRole("dialog", { name: "Add location" });
+    const create = page.getByRole("dialog", { name: "Add Location" });
     await expect(create).toBeVisible();
     await expect(
-      create.getByLabel("Parent location").locator("option:checked")
+      create.getByLabel("Parent Location").locator("option:checked")
     ).toHaveText(binder10);
     await create.getByLabel("Name", { exact: true }).fill("Page 2");
-    await button(create, "Create location").click();
+    await button(create, "Create Location").click();
     await expect(create).toBeHidden();
     await expect(panel).toBeVisible();
     await expect(row(panel, `${binder10} / Page 2`)).toBeVisible();
@@ -693,7 +693,7 @@ test.describe("desktop", () => {
       panel.getByRole("list", { name: "New parent", exact: true }),
       f.spare
     ).click();
-    await button(panel, "Move here").click();
+    await button(panel, "Move Here").click();
     await expect(panel.getByRole("alert")).toContainText("nothing was changed");
     await expect(row(panel, `${f.shelf} / Binder 1 elsewhere`)).toBeVisible();
     await expect(row(panel, binder1)).toHaveCount(0);
@@ -719,7 +719,7 @@ test.describe("mobile", () => {
     const opener = button(page.getByRole("banner"), "Open locations");
     await opener.click();
     const drawer = page.getByRole("dialog", { name: "Locations", exact: true });
-    const gear = button(drawer, "Manage locations");
+    const gear = button(drawer, "Manage Locations");
     await expectTouchTarget(gear);
     await gear.click();
     await expect(drawer).toBeHidden();
@@ -772,7 +772,7 @@ test.describe("mobile", () => {
     await expect(panel.getByText("New path:")).toHaveText(
       `New path: ${f.shelf} / binder 2 / Binder 1`
     );
-    await button(panel, "Move here").click();
+    await button(panel, "Move Here").click();
     await expect(row(panel, `${f.shelf} / binder 2 / Binder 1`)).toBeVisible();
     expect((await client.node(f.ids.binder1))!.parent_id).toBe(f.ids.binder2);
 
@@ -781,17 +781,17 @@ test.describe("mobile", () => {
     await touchDrag(
       page,
       handle(panel, `${f.shelf} / ${f.loose}`),
-      panel.getByText("Top level", { exact: true })
+      panel.getByText("Top Level", { exact: true })
     );
     await expect(panel.getByText("New path:")).toHaveText(
       `New path: ${f.loose}`
     );
-    await button(panel, "Move here").click();
+    await button(panel, "Move Here").click();
     await expect(row(panel, f.loose)).toBeVisible();
     expect((await client.node(f.ids.loose))!.parent_id).toBeNull();
 
     // Closing returns focus to the drawer's opener.
-    await button(panel, "Close manage locations").click();
+    await button(panel, "Close Manage Locations").click();
     await expect(panel).toBeHidden();
     await expect(opener).toBeFocused();
   });

@@ -53,7 +53,7 @@ vi.mock("./lazyPages", () => {
       return h(
         "main",
         null,
-        h("h1", null, location === "binder" ? "My binder" : "All owned"),
+        h("h1", null, location === "binder" ? "My binder" : "All Owned"),
         h("output", null, address),
         h(
           "button",
@@ -103,7 +103,7 @@ it("passes full addresses through App/Shell on Location selection and reload", a
   try {
     const app = bootstrap.render.mock.calls[0][0];
     await act(async () => root.render(app));
-    expect(host.querySelector("h1")?.textContent).toBe("All owned");
+    expect(host.querySelector("h1")?.textContent).toBe("All Owned");
     await act(async () => host.querySelector("button")!.click());
     expect(host.querySelector("h1")?.textContent).toBe("My binder");
     expect(host.querySelector("output")?.textContent).toBe(

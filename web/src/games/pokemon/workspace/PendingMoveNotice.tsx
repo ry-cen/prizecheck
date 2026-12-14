@@ -32,7 +32,7 @@ export function PendingMoveNotice({
       {otherTab ? (
         <>
           <Button disabled={busy} onClick={onRefresh}>
-            Check availability
+            Check Availability
           </Button>
         </>
       ) : blocked ? (
@@ -49,7 +49,7 @@ export function PendingMoveNotice({
             disabled={busy || !reviewed}
             onClick={() => onDismiss(reviewed)}
           >
-            Dismiss after review
+            Dismiss After Review
           </Button>
         </>
       ) : (

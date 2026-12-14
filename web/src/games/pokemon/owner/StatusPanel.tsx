@@ -51,7 +51,7 @@ export function StatusPanel({
     runLabel = "Failed";
   } else if (stale) {
     runTone = "bad";
-    runLabel = "Progress stale";
+    runLabel = "Progress Stale";
   } else if (run?.phase === "promoting") {
     // One long transaction writes the catalog; the run reports no progress until it commits.
     runLabel = "Saving the catalog…";
@@ -66,11 +66,11 @@ export function StatusPanel({
       <section aria-labelledby={pullId} className={PANEL}>
         <div className="flex flex-wrap items-center gap-2">
           <h2 id={pullId} className="m-0 mr-auto text-body font-semibold">
-            English catalog pull
+            English Catalog Pull
           </h2>
           <Button onClick={onRefresh}>Refresh</Button>
           <Button variant="primary" disabled={live && !stale} onClick={onStart}>
-            {stale ? "Restart pull" : "Start full pull"}
+            {stale ? "Restart Pull" : "Start Full Pull"}
           </Button>
         </div>
         <p className="m-0 text-meta text-text-muted">
@@ -139,7 +139,7 @@ export function StatusPanel({
 
       <section aria-labelledby={pricesId} className={PANEL}>
         <h2 id={pricesId} className="m-0 text-body font-semibold">
-          Price import
+          Price Import
         </h2>
         {prices.info.map((line) => (
           <p key={line} className="m-0 break-words text-meta">
@@ -152,7 +152,7 @@ export function StatusPanel({
             {status.matched_by_number === 1 ? "" : "s"} matched by number or
             name
             <Button variant="quiet" onClick={onReviewMatches}>
-              Review matches
+              Review Matches
             </Button>
           </p>
         )}
@@ -169,7 +169,7 @@ export function StatusPanel({
 
       <section aria-labelledby={healthId} className={PANEL}>
         <h2 id={healthId} className="m-0 text-body font-semibold">
-          Operational health
+          Operational Health
         </h2>
         {operations ? (
           <ScrollTable label="Health checks">

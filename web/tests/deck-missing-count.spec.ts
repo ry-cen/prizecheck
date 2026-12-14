@@ -60,9 +60,9 @@ for (const viewport of [
           initialDeck.settings_revision
         );
         const summary = active.getByRole("group", {
-          name: "Where this Deck's cards are",
+          name: "Where This Deck's Cards Are",
         });
-        await expect(summary).toContainText("Not owned2");
+        await expect(summary).toContainText("Not Owned2");
         // The matching cost response must also have reached React before editing: an older in-flight
         // cost can otherwise observe the edit and trigger a competing full Deck read.
         const costLine = summary.locator("..").locator(":scope > p");
@@ -117,7 +117,7 @@ for (const viewport of [
             initialDeck.deck_list.revision
           );
           await requested;
-          await expect(summary).toContainText("Not owned1");
+          await expect(summary).toContainText("Not Owned1");
           if (outcome === "failed")
             await expect(
               active
@@ -143,7 +143,7 @@ for (const viewport of [
           expect((await response.json()).deck_list.revision).toBe(
             editedRevision
           );
-          await expect(summary).toContainText("Not owned1");
+          await expect(summary).toContainText("Not Owned1");
           await expect(summary).not.toContainText("more copy:");
         }
       });
@@ -169,14 +169,14 @@ for (const viewport of [
       await setLine(page, deck, ids["SVE 5"], 51);
       await page.goto(`${ORIGIN}/decks/${deck}`);
       const initialSummary = page.getByRole("group", {
-        name: "Where this Deck's cards are",
+        name: "Where This Deck's Cards Are",
       });
-      await expect(initialSummary).toContainText("Not owned31");
+      await expect(initialSummary).toContainText("Not Owned31");
       await expect(initialSummary).not.toContainText("more copy:");
       await expect(initialSummary).not.toContainText("more copies:");
       await openCompleteDeck(page);
-      await expect(completeDeckWay(page, "Buy the rest")).toHaveText(
-        "Buy the rest · 31"
+      await expect(completeDeckWay(page, "Buy the Rest")).toHaveText(
+        "Buy the Rest · 31"
       );
       const trade = await propose(page, friend.userId, [[ids["SVE 5"], 1]], []);
       await tradeStep(friend.page, trade, "accept");
@@ -185,29 +185,29 @@ for (const viewport of [
           await lendHandedOver(friend.page, page, [[ids["SVE 5"], 15]], deck);
         await page.goto(`${ORIGIN}/decks/${deck}`);
         const summary = page.getByRole("group", {
-          name: "Where this Deck's cards are",
+          name: "Where This Deck's Cards Are",
         });
         await expect(summary).toContainText(`Not owned${31 - borrowed}`);
         await expect(summary).toContainText(
           "Your Want List counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
         );
         await openCompleteDeck(page);
-        await expect(completeDeckWay(page, "Buy the rest")).toHaveText(
-          `Buy the rest · ${32 - borrowed}`
+        await expect(completeDeckWay(page, "Buy the Rest")).toHaveText(
+          `Buy the Rest · ${32 - borrowed}`
         );
       }
       await tradeStep(page, trade, "confirm-swap");
       await tradeStep(friend.page, trade, "confirm-swap");
       await page.reload();
       const finalSummary = page.getByRole("group", {
-        name: "Where this Deck's cards are",
+        name: "Where This Deck's Cards Are",
       });
-      await expect(finalSummary).toContainText("Not owned17");
+      await expect(finalSummary).toContainText("Not Owned17");
       await expect(finalSummary).not.toContainText("more copy:");
       await expect(finalSummary).not.toContainText("more copies:");
       await openCompleteDeck(page);
-      await expect(completeDeckWay(page, "Buy the rest")).toHaveText(
-        "Buy the rest · 17"
+      await expect(completeDeckWay(page, "Buy the Rest")).toHaveText(
+        "Buy the Rest · 17"
       );
     });
   });

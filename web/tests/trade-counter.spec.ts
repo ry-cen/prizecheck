@@ -144,12 +144,14 @@ async function show(page: Page, pane: "Proposal" | "Cards") {
 /** The library tile that adds `card` (a regex fragment such as "Arven, SVI 166, .+?, Normal") to You get or You give. */
 const tile = (scope: Locator, side: "get" | "give", card: string) =>
   scope.getByRole("button", {
-    name: new RegExp(`^Add to You ${side}, ${card}, `),
+    name: new RegExp(
+      `^Add to You ${side === "get" ? "Get" : "Give"}, ${card}, `
+    ),
   });
 const noArtwork = (page: Page) =>
   page.route(/^https:\/\/assets\.tcgdex\.net\//, (route) => route.abort());
 
-const region = (page: Page, name: "You get" | "You give" | "Cash") =>
+const region = (page: Page, name: "You Get" | "You Give" | "Cash") =>
   page.getByRole("main").getByRole("region", { name, exact: true });
 
 /** Misty sends Ash a Trade Proposal through the API; returns its id. */
@@ -185,7 +187,7 @@ const tradeState = async (page: Page, id: string) => {
 const bell = (on: Page) => on.getByRole("button", { name: /^Inbox/ });
 const drawer = (on: Page) => on.getByRole("dialog", { name: "Inbox" });
 const waitingOn = (on: Page) =>
-  drawer(on).getByRole("region", { name: "Waiting on you" }).getByRole("link");
+  drawer(on).getByRole("region", { name: "Waiting on You" }).getByRole("link");
 
 /** The whole story, with every collector at `contextOptions`' size (the test's own page is set by its describe). */
 async function story(
@@ -265,9 +267,9 @@ async function story(
   await expect(ash.page).toHaveURL(`${originalAddress}/counter`);
   await expect(heading(ash.page)).toHaveText("Counter to Misty W");
   await show(ash.page, "Proposal");
-  await expect(region(ash.page, "You get")).toContainText("Iono");
-  await expect(region(ash.page, "You give")).toContainText("Arven");
-  await expect(ash.page.getByRole("radio", { name: "No cash" })).toBeChecked();
+  await expect(region(ash.page, "You Get")).toContainText("Iono");
+  await expect(region(ash.page, "You Give")).toContainText("Arven");
+  await expect(ash.page.getByRole("radio", { name: "No Cash" })).toBeChecked();
   const sendCounter = ash.page.getByRole("button", { name: "Send Counter" });
   const backToProposal = ash.page.getByRole("link", {
     name: "Misty W's Trade Proposal",
@@ -282,9 +284,9 @@ async function story(
   await expect(ash.page.getByRole("main")).toContainText(
     "Change a card, a quantity or the cash to send a Counter."
   );
-  await ash.page.getByRole("radio", { name: "You pay" }).click();
+  await ash.page.getByRole("radio", { name: "You Pay" }).click();
   await expect(sendCounter).toBeEnabled();
-  await ash.page.getByRole("radio", { name: "No cash" }).click();
+  await ash.page.getByRole("radio", { name: "No Cash" }).click();
   await expect(sendCounter).toBeDisabled();
 
   // 5: a Counter where Ash gives only cash is refused while Misty is not open to cash offers, and her proposal waits.
@@ -292,9 +294,9 @@ async function story(
   await ash.page
     .getByRole("button", { name: "Decrease Arven (SVI 166) you give" })
     .click();
-  await ash.page.getByRole("radio", { name: "You pay" }).click();
+  await ash.page.getByRole("radio", { name: "You Pay" }).click();
   const amount = ash.page.getByRole("textbox", {
-    name: "Amount in US dollars",
+    name: "Amount in US Dollars",
   });
   await amount.fill("15");
   const send = ash.page.getByRole("button", { name: "Send Counter" });
@@ -308,7 +310,7 @@ async function story(
     name: "Discard this Counter to Misty W?",
   });
   await expect(discard).toBeVisible();
-  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await discard.getByRole("button", { name: "Keep Editing" }).click();
   await expect(discard).toHaveCount(0);
   await expectPageChecks(ash.page, `a refused cash-only Counter at ${width}`);
 
@@ -322,7 +324,7 @@ async function story(
     });
   await show(ash.page, "Proposal");
   await holoLine("Decrease").click();
-  await expect(region(ash.page, "You get")).not.toContainText("Reverse Holo");
+  await expect(region(ash.page, "You Get")).not.toContainText("Reverse Holo");
   await show(ash.page, "Cards");
   await ash.page.getByRole("radio", { name: "Their Trade List" }).click();
   const holoTile = tile(
@@ -332,10 +334,10 @@ async function story(
   );
   await expect(holoTile).toHaveAccessibleName(/1 available/);
   await holoTile.click();
-  await expect(holoTile).toHaveAccessibleName(/1 of 1 in You get/);
+  await expect(holoTile).toHaveAccessibleName(/1 of 1 in You Get/);
   await show(ash.page, "Proposal");
   await holoLine("Decrease").click();
-  await expect(region(ash.page, "You get")).not.toContainText("Reverse Holo");
+  await expect(region(ash.page, "You Get")).not.toContainText("Reverse Holo");
   await show(ash.page, "Cards");
   await ash.page.getByRole("radio", { name: "My Trade List" }).click();
   await tile(
@@ -349,18 +351,18 @@ async function story(
     "get",
     "Iono, PAL 185, .+?, Normal"
   );
-  await expect(iono).toHaveAccessibleName(/1 of 3 in You get/);
+  await expect(iono).toHaveAccessibleName(/1 of 3 in You Get/);
   // The Iono line came in capped at the one copy proposed; the library lists 3, so its stepper goes up to 3.
   await show(ash.page, "Proposal");
-  await expect(region(ash.page, "You get")).toContainText("Up to 3");
+  await expect(region(ash.page, "You Get")).toContainText("Up to 3");
   await ash.page
     .getByRole("button", { name: "Increase Iono (PAL 185) you get" })
     .click();
   await show(ash.page, "Cards");
-  await expect(iono).toHaveAccessibleName(/2 of 3 in You get/);
+  await expect(iono).toHaveAccessibleName(/2 of 3 in You Get/);
   await show(ash.page, "Proposal");
   await amount.fill("5");
-  const diff = ash.page.getByRole("region", { name: "Proposed changes" });
+  const diff = ash.page.getByRole("region", { name: "Proposed Changes" });
   await expect(diff).toContainText("You get Iono (PAL 185): 1 → 2");
   await expect(diff).toContainText("Cash: No cash → You pay $5.00");
   await send.click();

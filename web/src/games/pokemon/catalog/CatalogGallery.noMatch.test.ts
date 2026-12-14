@@ -71,7 +71,7 @@ afterEach(async () => {
 });
 const clearButton = () =>
   [...host.querySelectorAll("button")].find(
-    (b) => b.textContent === "Clear search and filters"
+    (b) => b.textContent === "Clear Search and Filters"
   );
 
 function Page({ start }: { start: CatalogView }) {

@@ -79,7 +79,7 @@ export function MyReports(props: Props) {
         <>
           <ReportTable
             kind="missing"
-            title="Missing cards"
+            title="Missing Cards"
             headings={["Card", "Kind"]}
             rows={missing}
             onRetry={props.onRetry}
@@ -98,8 +98,8 @@ export function MyReports(props: Props) {
           </ReportTable>
           <ReportTable
             kind="details"
-            title="Card details"
-            headings={["What needs fixing", "Issue", "Proposed"]}
+            title="Card Details"
+            headings={["What Needs Fixing", "Issue", "Proposed"]}
             rows={details}
             onRetry={props.onRetry}
           >
@@ -170,7 +170,7 @@ function ReportTable({
               ))}
               <th scope="col">Status</th>
               <th scope="col">Sent</th>
-              <th scope="col">Owner response</th>
+              <th scope="col">Owner Response</th>
               <th scope="col">
                 <span className="sr-only">Reply</span>
               </th>
@@ -319,7 +319,7 @@ function ReplyCard({
       </ol>
       <TextArea
         ref={box}
-        label="Additional information"
+        label="Additional Information"
         value={text}
         onChange={(event) => onText(event.target.value)}
         maxLength={2000}
@@ -331,7 +331,7 @@ function ReplyCard({
           disabled={sending || !text.trim()}
           onClick={onSend}
         >
-          Send information
+          Send Information
         </Button>
       </div>
     </div>

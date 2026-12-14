@@ -883,7 +883,7 @@ test.describe("reorder on a desktop", () => {
       .click();
     const sheet = page.getByRole("dialog", { name: "Charmander" });
     await sheet
-      .getByRole("region", { name: "Swap this copy for" })
+      .getByRole("region", { name: "Swap This Copy For" })
       .getByRole("button", {
         name: "Charmander, Gamma Set · 9 · Normal, Not owned",
         exact: true,

@@ -46,7 +46,7 @@ describe("STARTER_SETS", () => {
       ])
     ).toEqual([
       [
-        "Binder and bulk",
+        "Binder and Bulk",
         [
           "Binder",
           "Bulk box",

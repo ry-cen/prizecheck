@@ -309,7 +309,7 @@ for (const viewport of [
       });
       await page.goBack();
       await expect(asking).toBeVisible();
-      await asking.getByRole("button", { name: "Keep editing" }).click();
+      await asking.getByRole("button", { name: "Keep Editing" }).click();
       await expect(page).toHaveURL(`${ORIGIN}/decks/${id}/replace`);
       await expect(text).toHaveValue("4 Bulbasaur MEG1\n4 Ivysaur MEG2\n");
       await page.goBack();
@@ -339,7 +339,7 @@ for (const viewport of [
         .getByRole("button");
       await expect(tiles).toHaveCount(3);
       await tiles.first().click();
-      const move = page.getByRole("dialog", { name: "Move 1 copy" });
+      const move = page.getByRole("dialog", { name: "Move 1 Copy" });
       if (phone) {
         const sheet = page.getByRole("dialog", {
           name: "Dialog Abra",
@@ -411,11 +411,11 @@ for (const viewport of [
     }) => {
       await ownerPage(page);
       await signInAsOwner(page, "/decks/want-list");
-      const add = page.getByRole("button", { name: "Add a card", exact: true });
+      const add = page.getByRole("button", { name: "Add a Card", exact: true });
       await add.scrollIntoViewIfNeeded();
       const before = await page.evaluate(() => window.scrollY);
       await add.click();
-      const dialog = page.getByRole("dialog", { name: "Add a card" });
+      const dialog = page.getByRole("dialog", { name: "Add a Card" });
       await expect(dialog).toBeVisible();
       await page.goBack();
       await expect(dialog).toHaveCount(0);

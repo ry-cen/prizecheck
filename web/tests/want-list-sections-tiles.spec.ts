@@ -226,7 +226,7 @@ for (const width of [320, 375, 390, 960, 1024, 1280, 1440, 1920]) {
     await fits(summary);
     await fits(wants);
     await expect(
-      page.getByRole("button", { name: "Add a card", exact: true })
+      page.getByRole("button", { name: "Add a Card", exact: true })
     ).toBeVisible();
     await expectPageChecks(
       page,

@@ -138,9 +138,9 @@ test("a rename with no answer offers Try again, which sends the same attempt", a
     } as never);
   await mount();
   await save();
-  expect(label().textContent).toBe("Not savedTry again");
+  expect(label().textContent).toBe("Not savedTry Again");
   const again = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Try again"
+    (button) => button.textContent === "Try Again"
   )!;
   await act(async () => again.click());
   const [first, second] = vi.mocked(editDeck).mock.calls;

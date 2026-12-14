@@ -300,7 +300,7 @@ for (const role of ["lender", "borrower"] as const) {
           )
         );
         const all = [...host.querySelectorAll("button")].find(
-          (b) => b.textContent === "All back"
+          (b) => b.textContent === "All Back"
         )!;
         expect(host.textContent).toContain(
           "Record only after the physical return."
@@ -310,7 +310,7 @@ for (const role of ["lender", "borrower"] as const) {
         if (lost) {
           expect(toast.show).not.toHaveBeenCalled();
           const retry = [...host.querySelectorAll("button")].find(
-            (b) => b.textContent === "Send it again"
+            (b) => b.textContent === "Send It Again"
           )!;
           await act(async () => retry.click());
           expect(JSON.stringify(vi.mocked(startReturn).mock.calls[1])).toBe(
@@ -344,8 +344,8 @@ for (const role of ["lender", "borrower"] as const) {
         expect(
           [...host.querySelectorAll("button")].some(
             (b) =>
-              b.textContent === "Yes, they're back" ||
-              b.textContent === "Yes, I gave them back"
+              b.textContent === "Yes, They're Back" ||
+              b.textContent === "Yes, I Gave Them Back"
           )
         ).toBe(false);
       } finally {
@@ -393,13 +393,13 @@ it("Some back opens quantities without posting a return", async () => {
     );
     await act(async () =>
       [...host.querySelectorAll("button")]
-        .find((b) => b.textContent === "Some back")!
+        .find((b) => b.textContent === "Some Back")!
         .click()
     );
     expect(startReturn).not.toHaveBeenCalled();
     expect(
       [...host.querySelectorAll("button")].some(
-        (b) => b.textContent === "Give these back"
+        (b) => b.textContent === "Give These Back"
       )
     ).toBe(true);
     expect(
@@ -450,7 +450,7 @@ it("previews a partial acceptance without presenting draft quantities as agreed 
     expect(host.querySelector("h1")?.textContent).toBe(
       "Misty wants to borrow 3 cards"
     );
-    const preview = host.querySelector('[aria-label="Acceptance preview"]')!;
+    const preview = host.querySelector('[aria-label="Acceptance Preview"]')!;
     expect(preview.textContent).toContain("2 to lend; 1 not lent.");
     expect(preview.textContent).toContain(
       "No return date. Accepting agrees to these quantities with no return date."
@@ -480,7 +480,7 @@ it("previews a partial acceptance without presenting draft quantities as agreed 
 });
 
 for (const role of ["lender", "borrower"] as const) {
-  for (const entry of ["All back", "Some back"] as const) {
+  for (const entry of ["All Back", "Some Back"] as const) {
     it(`S2-01: ${role} retains ${entry} through edits, Not now and Some back until exact replay settles`, async () => {
       vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
       packets = [];
@@ -522,7 +522,7 @@ for (const role of ["lender", "borrower"] as const) {
           return_id: "claim",
           started_by: "you",
           lines: [
-            { edition_id: "iono", copies: entry === "All back" ? "3" : "2" },
+            { edition_id: "iono", copies: entry === "All Back" ? "3" : "2" },
           ],
           you_confirmed: true,
           they_confirmed: false,
@@ -566,27 +566,27 @@ for (const role of ["lender", "borrower"] as const) {
           host.querySelector<HTMLButtonElement>(
             'button[aria-label^="Decrease Copies of Iono"]'
           )!;
-        if (entry === "Some back") {
+        if (entry === "Some Back") {
           await act(async () => decrease().click());
           await act(async () =>
             button(
-              role === "lender" ? "Record return" : "Give these back"
+              role === "lender" ? "Record Return" : "Give These Back"
             )!.click()
           );
         }
         const original = JSON.stringify(vi.mocked(startReturn).mock.calls[0]);
         expect(JSON.parse(original)[1].lines).toEqual([
-          { edition_id: "iono", quantity: entry === "All back" ? "3" : "2" },
+          { edition_id: "iono", quantity: entry === "All Back" ? "3" : "2" },
         ]);
         // Try the same edits while the POST is in flight, then after its response is lost.
         for (const lost of [false, true]) {
           if (lost) await act(async () => lose(new TypeError("lost response")));
           expect(decrease().matches(":disabled")).toBe(true);
           await act(async () => decrease().click());
-          expect(button("Not now")!.matches(":disabled")).toBe(true);
-          await act(async () => button("Not now")!.click());
-          expect(button("Some back")).toBeUndefined();
-          expect(button("All back")).toBeUndefined();
+          expect(button("Not Now")!.matches(":disabled")).toBe(true);
+          await act(async () => button("Not Now")!.click());
+          expect(button("Some Back")).toBeUndefined();
+          expect(button("All Back")).toBeUndefined();
           expect(
             host.querySelector('[aria-label="More for this Loan"]')
           ).toBeNull();
@@ -606,7 +606,7 @@ for (const role of ["lender", "borrower"] as const) {
             button("Chat moderation completed")!.matches(":disabled")
           ).toBe(false);
         }
-        const retry = button("Send it again")!;
+        const retry = button("Send It Again")!;
         expect(retry.matches(":disabled")).toBe(false);
         await act(async () => retry.click());
         expect(startReturn).toHaveBeenCalledTimes(2);
@@ -614,7 +614,7 @@ for (const role of ["lender", "borrower"] as const) {
           original
         );
         expect(packets[1]).toBe(packets[0]);
-        expect(button("Send it again")).toBeUndefined();
+        expect(button("Send It Again")).toBeUndefined();
         expect(
           window.dispatchEvent(new Event("beforeunload", { cancelable: true }))
         ).toBe(true);
@@ -694,26 +694,26 @@ it("S2-01: an unknown date save cannot become Clear date or a return command", a
       [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
         (b) => b.textContent
       )
-    ).toContain("Change return-by date");
+    ).toContain("Change Return-By Date");
     await act(async () =>
       [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-        .find((b) => b.textContent === "Change return-by date")!
+        .find((b) => b.textContent === "Change Return-By Date")!
         .click()
     );
     await act(async () => button("Save")!.click());
     const original = JSON.stringify(vi.mocked(changeReturnBy).mock.calls[0]);
-    expect(button("Clear date")!.matches(":disabled")).toBe(true);
-    await act(async () => button("Clear date")!.click());
+    expect(button("Clear Date")!.matches(":disabled")).toBe(true);
+    await act(async () => button("Clear Date")!.click());
     expect(button("Cancel")!.matches(":disabled")).toBe(true);
     await act(async () => button("Cancel")!.click());
-    expect(button("All back")).toBeUndefined();
+    expect(button("All Back")).toBeUndefined();
     expect(startReturn).not.toHaveBeenCalled();
-    await act(async () => button("Retry request")!.click());
+    await act(async () => button("Retry Request")!.click());
     expect(changeReturnBy).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(vi.mocked(changeReturnBy).mock.calls[1])).toBe(
       original
     );
-    expect(button("All back")).toBeDefined();
+    expect(button("All Back")).toBeDefined();
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -884,7 +884,7 @@ for (const lateStatus of ["none", "404", "200"] as const) {
         await act(async () => button("Chat moderation completed").click());
         expect(getLoan).toHaveBeenCalledTimes(4);
       }
-      await act(async () => button("All back").click());
+      await act(async () => button("All Back").click());
       const original = JSON.stringify(vi.mocked(startReturn).mock.calls[0]);
       if (lateRead) {
         await act(async () => {
@@ -900,8 +900,8 @@ for (const lateStatus of ["none", "404", "200"] as const) {
       await act(async () => button("Chat moderation completed").click());
       await act(async () => button("Chat moderation completed").click());
       expect(getLoan).toHaveBeenCalledTimes(lateRead ? 4 : 2);
-      expect(button("Send it again").matches(":disabled")).toBe(false);
-      await act(async () => button("Send it again").click());
+      expect(button("Send It Again").matches(":disabled")).toBe(false);
+      await act(async () => button("Send It Again").click());
       expect(startReturn).toHaveBeenCalledTimes(2);
       expect(JSON.stringify(vi.mocked(startReturn).mock.calls[1])).toBe(
         original
@@ -911,7 +911,7 @@ for (const lateStatus of ["none", "404", "200"] as const) {
         "Your Loan from Misty ended"
       );
       expect(host.textContent).toContain("3 returned");
-      expect(button("Send it again")).toBeUndefined();
+      expect(button("Send It Again")).toBeUndefined();
     } finally {
       await act(async () => root.unmount());
       host.remove();
@@ -1018,8 +1018,8 @@ for (const closePath of [
           )!
           .click()
       );
-      await act(async () => button("Change terms").click());
-      await act(async () => button("Save terms").click());
+      await act(async () => button("Change Terms").click());
+      await act(async () => button("Save Terms").click());
       const first = JSON.stringify(vi.mocked(editLoanTerms).mock.calls[0]);
       expect(JSON.parse(first)[1].account_id).toBe("A");
       expect(
@@ -1085,7 +1085,7 @@ for (const closePath of [
       expect(
         window.dispatchEvent(new Event("beforeunload", { cancelable: true }))
       ).toBe(false);
-      await act(async () => button("Retry request").click());
+      await act(async () => button("Retry Request").click());
       expect(editLoanTerms).toHaveBeenCalledTimes(2);
       expect(JSON.stringify(vi.mocked(editLoanTerms).mock.calls[1])).toBe(
         first
@@ -1167,7 +1167,7 @@ it("closing terms cancels a delayed preflight before a parent can commit the clo
         })
       )
     );
-    await act(async () => button("Save terms").click());
+    await act(async () => button("Save Terms").click());
     // The parent has received close intent, but its render has not committed yet.
     await act(async () => {
       button("Close").click();
@@ -1300,7 +1300,7 @@ it("a lost write-off owns its round, hides other commands, keeps chat and replay
         .querySelector<HTMLButtonElement>('[aria-label="More for this Loan"]')!
         .click()
     );
-    await act(async () => button("Write off…").click());
+    await act(async () => button("Write Off…").click());
     await act(async () =>
       host
         .querySelector<HTMLButtonElement>(
@@ -1308,7 +1308,7 @@ it("a lost write-off owns its round, hides other commands, keeps chat and replay
         )!
         .click()
     );
-    await act(async () => button("Write off").click());
+    await act(async () => button("Write Off").click());
     expect(writeOff).toHaveBeenCalledExactlyOnceWith(
       threadId,
       expect.objectContaining({
@@ -1319,18 +1319,18 @@ it("a lost write-off owns its round, hides other commands, keeps chat and replay
       })
     );
     expect(host.querySelector('[aria-label="More for this Loan"]')).toBeNull();
-    expect(button("Keep it").matches(":disabled")).toBe(true);
+    expect(button("Keep It").matches(":disabled")).toBe(true);
     expect(button("Chat moderation completed").matches(":disabled")).toBe(
       false
     );
     expect(
       window.dispatchEvent(new Event("beforeunload", { cancelable: true }))
     ).toBe(true);
-    await act(async () => button("Send it again").click());
+    await act(async () => button("Send It Again").click());
     expect(writeOff).toHaveBeenCalledTimes(2);
     expect(packets[1]).toBe(packets[0]);
     expect(host.textContent).toContain("1 written off");
-    expect(button("Send it again")).toBeUndefined();
+    expect(button("Send It Again")).toBeUndefined();
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -1424,7 +1424,7 @@ async function termsHarness(
           )!
           .click()
       );
-      await act(async () => button("Change terms").click());
+      await act(async () => button("Change Terms").click());
     }
     await run(host, button);
   } finally {
@@ -1443,20 +1443,20 @@ async function termsHarness(
 it("a Terms check that fails shows Retry check beside a seen change", async () => {
   await termsHarness(async (host, button) => {
     vi.mocked(getLoan).mockResolvedValueOnce({ ...loan, revision: 9 });
-    await act(async () => button("Save terms").click());
+    await act(async () => button("Save Terms").click());
     expect(host.textContent).toContain(
       "This Loan changed. Close this editor to view the current terms."
     );
     vi.mocked(getLoan).mockRejectedValueOnce(new TypeError("lost read"));
-    await act(async () => button("Retry check").click());
+    await act(async () => button("Retry Check").click());
     expect(host.textContent).toContain(
       "This Loan changed. Close this editor to view the current terms."
     );
     expect(host.textContent).toContain(
       "The Loan could not be checked. Your changes are kept. Retry the check."
     );
-    expect(button("Save terms").disabled).toBe(true);
-    expect(button("Retry check")).toBeDefined();
+    expect(button("Save Terms").disabled).toBe(true);
+    expect(button("Retry Check")).toBeDefined();
     expect(editLoanTerms).not.toHaveBeenCalled();
   });
 });
@@ -1465,7 +1465,7 @@ it("ACCOUNT_CHANGED on Terms says who to sign in as and the Terms body carries t
     .mockReset()
     .mockRejectedValueOnce(new SocialError(409, "ACCOUNT_CHANGED"));
   await termsHarness(async (host, button) => {
-    await act(async () => button("Save terms").click());
+    await act(async () => button("Save Terms").click());
     expect(editLoanTerms).toHaveBeenCalledExactlyOnceWith(
       "item",
       expect.objectContaining({
@@ -1585,20 +1585,20 @@ it.each(["older", "equal", "newer", "other_round"] as const)(
       );
       await act(async () =>
         [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-          .find((item) => item.textContent === "Take back my confirmation")!
+          .find((item) => item.textContent === "Take Back My Confirmation")!
           .click()
       );
       expect(takeBackHandover).toHaveBeenCalledOnce();
-      expect(button("Mark as handed over")).toBeDefined();
+      expect(button("Mark as Handed Over")).toBeDefined();
       // The refresh has already read the remote revision; only its side data is delayed.
       await act(async () => finishSide(side));
       if (ordering === "newer" || ordering === "other_round") {
         expect(host.querySelector("h1")?.textContent).toBe(
           "Misty cancelled this Loan"
         );
-        expect(button("Mark as handed over")).toBeUndefined();
+        expect(button("Mark as Handed Over")).toBeUndefined();
       } else {
-        expect(button("Mark as handed over")).toBeDefined();
+        expect(button("Mark as Handed Over")).toBeDefined();
         expect(host.textContent).not.toContain("Waiting for Misty to confirm");
       }
       // Same-round revision checks need no replacement. Unordered rounds need just one.
@@ -1756,7 +1756,7 @@ async function adoptionHarness(
         );
         await act(async () =>
           [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-            .find((b) => b.textContent === "Take back my confirmation")!
+            .find((b) => b.textContent === "Take Back My Confirmation")!
             .click()
         );
       },
@@ -1835,7 +1835,7 @@ it("planner 02: W1 deferred by W2 rereads exactly once after settle", async () =
     await t.refresh();
     const post = heldValue(revisionView(5));
     vi.mocked(confirmReturn).mockReturnValue(post.value);
-    await t.click("Yes, it's back");
+    await t.click("Yes, It's Back");
     await act(async () => read.resolve());
     t.readAs(revisionView(6));
     await act(async () => post.resolve());
@@ -1905,7 +1905,7 @@ it("planner 06: W3 then W2 advance past an overlapping obsolete W1", async () =>
     vi.mocked(confirmHandover)
       .mockRejectedValueOnce(new SocialError(409, "LOAN_CHANGED"))
       .mockResolvedValueOnce(receipt);
-    await t.click("Mark as handed over");
+    await t.click("Mark as Handed Over");
     await act(async () => read.resolve());
     t.check(receipt, 5, 4, 1);
     expect(confirmHandover).toHaveBeenCalledTimes(2);
@@ -1918,11 +1918,11 @@ it("planner 07: a lost W2 retries its first ticket and rereads once", async () =
     vi.mocked(confirmReturn)
       .mockRejectedValueOnce(new TypeError("lost response"))
       .mockResolvedValueOnce(revisionView(5));
-    await t.click("Yes, it's back");
+    await t.click("Yes, It's Back");
     expect(toast.show).not.toHaveBeenCalled();
     await act(async () => read.resolve());
     t.readAs(revisionView(6));
-    await t.click("Retry request");
+    await t.click("Retry Request");
     t.check(revisionView(6), 6, 4, 1);
     expect(vi.mocked(confirmReturn).mock.calls[1]).toEqual(
       vi.mocked(confirmReturn).mock.calls[0]
@@ -1936,7 +1936,7 @@ it("planner 08: a late W4 recovery cannot undo W2", async () => {
     vi.mocked(getLoanSide).mockReturnValueOnce(side.value);
     await t.recover();
     vi.mocked(confirmReturn).mockResolvedValue(revisionView(6));
-    await t.click("Yes, it's back");
+    await t.click("Yes, It's Back");
     await act(async () => side.resolve());
     t.check(revisionView(6), 3, 3, 2);
   });
@@ -1947,7 +1947,7 @@ it("planner 09: an overlapping round is replaced by one fresh W1", async () => {
     const read = t.effectSide(other);
     await t.refresh();
     vi.mocked(confirmReturn).mockResolvedValue(revisionView(5));
-    await t.click("Yes, it's back");
+    await t.click("Yes, It's Back");
     t.readAs(other);
     await act(async () => read.resolve());
     t.check(other, 6, 4, 1);
@@ -1969,7 +1969,7 @@ it("planner 10: independent W4 and W1 conflicts coalesce into one replacement", 
     vi.mocked(getLoanSide).mockReturnValueOnce(followAgain.value);
     await act(async () => t.recoveryCallback()(done));
     vi.mocked(confirmReturn).mockResolvedValue(revisionView(5));
-    await t.click("Yes, it's back");
+    await t.click("Yes, It's Back");
     const replacement = t.effectSide(revisionView(6));
     // Both independent candidates land before the wanted replacement is issued.
     await act(async () => {
@@ -1993,7 +1993,7 @@ it("planner 11: replacement reads adopt, drop, mismatch, or inherit an abort wit
       vi.mocked(getLoanSide).mockReturnValueOnce(follow.value);
       await t.recover();
       vi.mocked(confirmReturn).mockResolvedValue(revisionView(5));
-      await t.click("Yes, it's back");
+      await t.click("Yes, It's Back");
       const replacement = t.effectSide(
         other,
         mode === "mismatch" ? sideFor(revisionView(5)) : sideFor(other)
@@ -2001,7 +2001,7 @@ it("planner 11: replacement reads adopt, drop, mismatch, or inherit an abort wit
       await act(async () => follow.resolve());
       if (mode === "disturbed") {
         vi.mocked(confirmReturn).mockResolvedValue(revisionView(6));
-        await t.click("Yes, it's back");
+        await t.click("Yes, It's Back");
       }
       if (mode === "aborted") {
         const carried = t.effectSide(other);
@@ -2042,7 +2042,7 @@ it("planner 13: W2 never combines a new-round receipt with its old fallback side
     vi.mocked(getLoanSide).mockRejectedValueOnce(new TypeError("lost side"));
     const replacement = t.effectSide(other);
     vi.mocked(confirmReturn).mockResolvedValue(other);
-    await t.click("Yes, it's back");
+    await t.click("Yes, It's Back");
     t.check(revisionView(4), 4, 3, 1);
     await act(async () => replacement.resolve());
     t.check(other, 4, 3, 1);
@@ -2051,7 +2051,7 @@ it("planner 13: W2 never combines a new-round receipt with its old fallback side
 it("planner 14: unknown W2, pending durable, and voided durable outcomes never confirm", async () => {
   await adoptionHarness(async (t) => {
     vi.mocked(confirmReturn).mockRejectedValue(new TypeError("lost response"));
-    await t.click("Yes, it's back");
+    await t.click("Yes, It's Back");
     t.check(revisionView(4), 2, 1, 0);
   });
   const initial = revisionView(4, {
@@ -2064,7 +2064,7 @@ it("planner 14: unknown W2, pending durable, and voided durable outcomes never c
   ] satisfies FlowOutcome[]) {
     await adoptionHarness(async (t) => {
       adoptionTest.send.mockResolvedValue(outcome);
-      await t.click("All back");
+      await t.click("All Back");
       t.check(initial, 2, 1, 0);
     }, initial);
   }
@@ -2085,12 +2085,12 @@ it("planner 15: duplicate recovery/send completions confirm once, and a later op
     const callback = await t.armRecovery();
     const first = { ...initial, revision: 5 };
     t.readAs(first);
-    await t.click("All back");
+    await t.click("All Back");
     await act(async () => callback(done));
     t.check(first, 4, 3, 1);
     const second = { ...initial, revision: 6 };
     t.readAs(second);
-    await t.click("All back");
+    await t.click("All Back");
     t.check(second, 5, 4, 2);
     expect(adoptionTest.send).toHaveBeenCalledTimes(2);
   }, initial);
@@ -2109,19 +2109,19 @@ it("planner 15b: replayed receipts keep their first ticket after W4 adopts a new
       vi.mocked(confirmReturn)
         .mockRejectedValueOnce(new TypeError("lost committed receipt"))
         .mockResolvedValueOnce(revisionView(5));
-      await t.click("Yes, it's back");
+      await t.click("Yes, It's Back");
       await t.pulse();
       expect(toast.show).toHaveBeenCalledTimes(1); // W4 done only; the W2 answer remains unknown.
       await act(async () => follow.resolve());
       if (mode === "other_round") {
         vi.mocked(getLoanSide).mockResolvedValueOnce(sideFor(revisionView(5)));
         const replacement = t.effectSide({ ...newer, revision: 2 });
-        await t.click("Retry request");
+        await t.click("Retry Request");
         t.check(newer, 5, 4, 2);
         await act(async () => replacement.resolve());
         t.check({ ...newer, revision: 2 }, 5, 4, 2);
       } else {
-        await t.click("Retry request");
+        await t.click("Retry Request");
         t.check(newer, 3, 3, 2);
       }
       expect(vi.mocked(confirmReturn).mock.calls[1]).toEqual(

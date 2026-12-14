@@ -57,7 +57,7 @@ async function signIn(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 type TreeNode = {
@@ -133,7 +133,7 @@ const item = (page: Page, row: number) =>
 const chip = (page: Page, name: RegExp) =>
   page.getByRole("group", { name: "Show rows" }).getByRole("button", { name });
 const groupsPanel = (page: Page) =>
-  page.getByRole("region", { name: "In this file" });
+  page.getByRole("region", { name: "In This File" });
 const group = (page: Page, name: string) =>
   groupsPanel(page).getByRole("checkbox", { name });
 /** The 44 px label around a group's checkbox, which is its tap area. */
@@ -144,7 +144,7 @@ const groupTarget = (page: Page, name: string) =>
 const putCardsIn = (page: Page) =>
   page
     .getByRole("complementary", { name: "About this import" })
-    .getByRole("combobox", { name: "Put cards in" });
+    .getByRole("combobox", { name: "Put Cards In" });
 const save = (page: Page) => page.getByRole("region", { name: "Save" });
 const notice = (page: Page) =>
   page.getByRole("region", { name: "Rows" }).getByRole("status");
@@ -156,9 +156,9 @@ const HELD_NOTE = /of these cards (is|are) already in your Collection/;
 async function review(page: Page, content: string, tap = false) {
   const press = (locator: Locator) => (tap ? locator.tap() : locator.click());
   await press(page.getByRole("button", { name: "Import…" }));
-  await expect(heading(page)).toHaveText("Import your collection");
+  await expect(heading(page)).toHaveText("Import Your Collection");
   const chooser = page.waitForEvent("filechooser");
-  await press(page.getByRole("button", { name: /^Choose (another )?file$/ }));
+  await press(page.getByRole("button", { name: /^Choose (Another )?File$/ }));
   await (
     await chooser
   ).setFiles({
@@ -166,8 +166,8 @@ async function review(page: Page, content: string, tap = false) {
     mimeType: "text/csv",
     buffer: Buffer.from(content),
   });
-  await press(page.getByRole("button", { name: "Review import" }));
-  await expect(heading(page)).toHaveText("Review import");
+  await press(page.getByRole("button", { name: "Review Import" }));
+  await expect(heading(page)).toHaveText("Review Import");
 }
 
 test.describe("desktop", () => {
@@ -181,14 +181,14 @@ test.describe("desktop", () => {
     const unsorted = await unsortedId(page);
     const binder = await makeLeaf(page, "Binder");
     await review(page, GROUPS);
-    await expect(chip(page, /^Needs you 1$/)).toHaveAttribute(
+    await expect(chip(page, /^Needs You 1$/)).toHaveAttribute(
       "aria-pressed",
       "true"
     );
     for (const name of ["Main 2 rows", "For Trade 1 row", "Sold 2 rows"])
       await expect(group(page, name)).toBeChecked();
     await expect(
-      save(page).getByRole("button", { name: "Add 7 cards to Unsorted" })
+      save(page).getByRole("button", { name: "Add 7 Cards to Unsorted" })
     ).toBeDisabled();
     await expect(putCardsIn(page)).toHaveValue(unsorted);
     await expectPageChecks(page, "Collection Import review, groups");
@@ -199,7 +199,7 @@ test.describe("desktop", () => {
     await expect(notice(page)).toHaveText(
       "The rows in Sold are left out of this import."
     );
-    await expect(chip(page, /^Needs you 0$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 0$/)).toBeVisible();
     await expect(chip(page, /^All 3$/)).toBeVisible();
     await expect(save(page).getByRole("status")).toHaveText(
       "Ready: 6 cards from 3 rows."
@@ -210,7 +210,7 @@ test.describe("desktop", () => {
     await expect(notice(page)).toHaveText(
       "The rows in Sold are back in this import."
     );
-    await expect(chip(page, /^Needs you 1$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 1$/)).toBeVisible();
     await expect(save(page).getByRole("status")).toHaveText(
       "1 row needs you. Fix or skip it to continue."
     );
@@ -228,7 +228,7 @@ test.describe("desktop", () => {
     await expect(notice(page)).toHaveText("Cards will go to Binder.");
     await expect(putCardsIn(page)).toHaveValue(binder);
     const add = save(page).getByRole("button", {
-      name: "Add 6 cards to Binder",
+      name: "Add 6 Cards to Binder",
     });
     await expect(add).toBeEnabled();
     await expectPageChecks(page, "Collection Import review, group left out");
@@ -253,7 +253,7 @@ test.describe("desktop", () => {
     const unsorted = await unsortedId(page);
     await importedBefore(page, unsorted, EARLIER);
     await page.reload();
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
     await review(page, GROUPS);
     await group(page, "Sold 2 rows").click();
     await expect(notice(page)).toHaveText(
@@ -364,7 +364,7 @@ test.describe("phone", () => {
     await expect(notice(page)).toHaveText(
       "The rows in Sold are left out of this import."
     );
-    await expect(chip(page, /^Needs you 0$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 0$/)).toBeVisible();
     await expectPageChecks(
       page,
       "phone Collection Import review, group left out"

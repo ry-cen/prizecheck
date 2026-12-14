@@ -45,7 +45,7 @@ for (const viewport of [
     const dialog = page.getByRole("dialog", { name: "Publish", exact: true });
     await expect(dialog).toBeVisible();
     const title = dialog.getByRole("textbox", {
-      name: "Public title",
+      name: "Public Title",
       exact: true,
     });
     await expect(title).toBeFocused();
@@ -54,7 +54,7 @@ for (const viewport of [
       /The name shown on the Published Deck\. You need one to publish\./
     );
     await expect(
-      dialog.getByRole("button", { name: "Publish Unlisted snapshot" })
+      dialog.getByRole("button", { name: "Publish Unlisted Snapshot" })
     ).toBeDisabled();
     expect(
       (

@@ -71,7 +71,7 @@ test("Published Deck skip link and landmarks signed out and signed in at both si
           "Skip destination"
         );
         await reader
-          .getByRole("link", { name: "Skip to main content" })
+          .getByRole("link", { name: "Skip to Main Content" })
           .focus();
         await reader.keyboard.press("Enter");
         await expect(heading).toBeFocused();

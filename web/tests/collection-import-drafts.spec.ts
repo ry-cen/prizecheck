@@ -52,7 +52,7 @@ async function signIn(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Sets whether Wigglytuff's one Edition (Jungle 32, Holo) is active in the catalog's active generation. */
@@ -109,11 +109,11 @@ const chip = (page: Page, name: RegExp) =>
   page.getByRole("group", { name: "Show rows" }).getByRole("button", { name });
 const save = (page: Page) => page.getByRole("region", { name: "Save" });
 const unfinished = (page: Page) =>
-  page.getByRole("region", { name: "Unfinished import" });
+  page.getByRole("region", { name: "Unfinished Import" });
 const continueImport = (page: Page) =>
-  page.getByRole("button", { name: "Continue import" });
+  page.getByRole("button", { name: "Continue Import" });
 const reviewImport = (page: Page) =>
-  page.getByRole("button", { name: "Review import" });
+  page.getByRole("button", { name: "Review Import" });
 const replaceDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Replace your unfinished import?" });
 const notifications = (page: Page) =>
@@ -123,7 +123,7 @@ const notifications = (page: Page) =>
 async function choose(page: Page, name: string, content: string, tap = false) {
   const chooser = page.waitForEvent("filechooser");
   const button = page.getByRole("button", {
-    name: /^Choose (another )?file$/,
+    name: /^Choose (Another )?File$/,
   });
   if (tap) await button.tap();
   else await button.click();
@@ -137,10 +137,10 @@ async function choose(page: Page, name: string, content: string, tap = false) {
 async function review(page: Page, name: string, content: string, tap = false) {
   const press = (locator: Locator) => (tap ? locator.tap() : locator.click());
   await press(page.getByRole("button", { name: "Import…" }));
-  await expect(heading(page)).toHaveText("Import your collection");
+  await expect(heading(page)).toHaveText("Import Your Collection");
   await choose(page, name, content, tap);
   await press(reviewImport(page));
-  await expect(heading(page)).toHaveText("Review import");
+  await expect(heading(page)).toHaveText("Review Import");
 }
 
 test.describe("desktop", () => {
@@ -154,7 +154,7 @@ test.describe("desktop", () => {
     const unsorted = await unsortedId(page);
     await review(page, "mixed.csv", MIXED);
     await expect(page.getByText("mixed.csv · 2 rows")).toBeVisible();
-    await page.getByRole("button", { name: "Skip all 1" }).click();
+    await page.getByRole("button", { name: "Skip All 1" }).click();
     await expect(
       page.getByRole("region", { name: "Rows" }).getByRole("status")
     ).toHaveText("Skipped 1 row.");
@@ -162,13 +162,13 @@ test.describe("desktop", () => {
 
     // A reload starts at the upload, which offers the open import.
     await page.reload();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     await expect(unfinished(page)).toContainText(
       "You have an import you haven't added yet: 2 cards to add."
     );
     await expectPageChecks(page, "Collection Import, unfinished import");
     await continueImport(page).click();
-    await expect(heading(page)).toHaveText("Review import");
+    await expect(heading(page)).toHaveText("Review Import");
     // The server doesn't keep the file's name; the fix is still there.
     await expect(page.getByText("2 rows", { exact: true })).toBeVisible();
     await expect(chip(page, /^Skipped 1$/)).toBeVisible();
@@ -178,7 +178,7 @@ test.describe("desktop", () => {
     );
     expect(await openDraft(page)).toBe(draft);
     await save(page)
-      .getByRole("button", { name: "Add 2 cards to Unsorted" })
+      .getByRole("button", { name: "Add 2 Cards to Unsorted" })
       .click();
     await expect(heading(page)).toHaveText("Unsorted");
     await expect(notifications(page)).toContainText(
@@ -188,7 +188,7 @@ test.describe("desktop", () => {
 
     // Saved, nothing is left to continue.
     await page.getByRole("button", { name: "Import…" }).click();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     await expect(reviewImport(page)).toBeDisabled();
     await expect(unfinished(page)).toHaveCount(0);
   });
@@ -201,7 +201,7 @@ test.describe("desktop", () => {
     await review(page, "mixed.csv", MIXED);
     const first = await openDraft(page);
     await page.getByRole("button", { name: "Back" }).click();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     await expect(unfinished(page)).toContainText(
       "You have an import you haven't added yet: 2 cards to add, and 1 row needs you."
     );
@@ -212,20 +212,20 @@ test.describe("desktop", () => {
     await expect(replaceDialog(page)).toBeVisible();
     await expect(
       replaceDialog(page).getByRole("button", {
-        name: "Keep unfinished import",
+        name: "Keep Unfinished Import",
       })
     ).toBeFocused();
     await expectPageChecks(page, "Collection Import, replace question");
     await page.keyboard.press("Escape");
     await expect(replaceDialog(page)).toHaveCount(0);
     await expect(reviewImport(page)).toBeFocused();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     expect(await openDraft(page)).toBe(first);
 
     // So does Keep unfinished import.
     await reviewImport(page).click();
     await replaceDialog(page)
-      .getByRole("button", { name: "Keep unfinished import" })
+      .getByRole("button", { name: "Keep Unfinished Import" })
       .click();
     await expect(replaceDialog(page)).toHaveCount(0);
     await expect(reviewImport(page)).toBeFocused();
@@ -234,9 +234,9 @@ test.describe("desktop", () => {
     // Replace import starts the new one in its place.
     await reviewImport(page).click();
     await replaceDialog(page)
-      .getByRole("button", { name: "Replace import" })
+      .getByRole("button", { name: "Replace Import" })
       .click();
-    await expect(heading(page)).toHaveText("Review import");
+    await expect(heading(page)).toHaveText("Review Import");
     await expect(page.getByText("clean.csv · 3 rows")).toBeVisible();
     await expect(chip(page, /^All 3$/)).toHaveAttribute("aria-pressed", "true");
     const second = await openDraft(page);
@@ -255,12 +255,12 @@ test.describe("desktop", () => {
     await setWigglytuffActive(false);
     try {
       await save(page)
-        .getByRole("button", { name: "Add 8 cards to Unsorted" })
+        .getByRole("button", { name: "Add 8 Cards to Unsorted" })
         .click();
       await expect(save(page).getByRole("status")).toHaveText(
         "Some cards or your Locations changed, so nothing was added. Check the review and try again."
       );
-      await expect(chip(page, /^Needs you 1$/)).toHaveAttribute(
+      await expect(chip(page, /^Needs You 1$/)).toHaveAttribute(
         "aria-pressed",
         "true"
       );
@@ -272,14 +272,14 @@ test.describe("desktop", () => {
         "Wigglytuff"
       );
       await expect(
-        save(page).getByRole("button", { name: "Add 7 cards to Unsorted" })
+        save(page).getByRole("button", { name: "Add 7 Cards to Unsorted" })
       ).toBeDisabled();
       expect(await held(page, unsorted)).toEqual([]);
 
       // Skipped, the rest is added.
-      await page.getByRole("button", { name: "Skip all 1" }).click();
+      await page.getByRole("button", { name: "Skip All 1" }).click();
       await save(page)
-        .getByRole("button", { name: "Add 7 cards to Unsorted" })
+        .getByRole("button", { name: "Add 7 Cards to Unsorted" })
         .click();
       await expect(heading(page)).toHaveText("Unsorted");
       await expect
@@ -323,7 +323,7 @@ test.describe("phone", () => {
     await signIn(page);
     await review(page, "mixed.csv", MIXED, true);
     await page.getByRole("button", { name: "Back" }).tap();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     await expect(unfinished(page)).toBeVisible();
     await expectTouchTarget(continueImport(page));
     await expectPageChecks(page, "phone Collection Import, unfinished import");
@@ -332,20 +332,20 @@ test.describe("phone", () => {
     await expect(replaceDialog(page)).toBeVisible();
     await expectTouchTarget(
       replaceDialog(page).getByRole("button", {
-        name: "Keep unfinished import",
+        name: "Keep Unfinished Import",
       })
     );
     await expectTouchTarget(
-      replaceDialog(page).getByRole("button", { name: "Replace import" })
+      replaceDialog(page).getByRole("button", { name: "Replace Import" })
     );
     await expectPageChecks(page, "phone Collection Import, replace question");
     await replaceDialog(page)
-      .getByRole("button", { name: "Keep unfinished import" })
+      .getByRole("button", { name: "Keep Unfinished Import" })
       .tap();
     await expect(replaceDialog(page)).toHaveCount(0);
     await continueImport(page).tap();
-    await expect(heading(page)).toHaveText("Review import");
-    await expect(chip(page, /^Needs you 1$/)).toHaveAttribute(
+    await expect(heading(page)).toHaveText("Review Import");
+    await expect(chip(page, /^Needs You 1$/)).toHaveAttribute(
       "aria-pressed",
       "true"
     );

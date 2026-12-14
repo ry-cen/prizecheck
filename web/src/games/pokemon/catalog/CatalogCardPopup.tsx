@@ -265,7 +265,7 @@ export function CatalogCardPopup({
   }, [cardKey, shownId, ready !== null]);
   const where = useCopiesWhere(selected?.id ?? null, whereVersion);
   const row = ready?.rows[0] ?? request?.row ?? null;
-  const name = ready?.printing.name ?? request?.row?.name ?? "Card details";
+  const name = ready?.printing.name ?? request?.row?.name ?? "Card Details";
   const artUrl = ready
     ? (selected?.imageUrl ?? null)
     : (request?.row?.image_url ?? null);
@@ -423,7 +423,7 @@ export function CatalogCardPopup({
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Open reviewed evidence
+                      Open Reviewed Evidence
                     </a>
                   </>
                 )}
@@ -508,7 +508,7 @@ export function CatalogCardPopup({
                     )}
                     cap={copyCap(copy)}
                     lendable={lendableText(copy)}
-                    text="Ask to borrow"
+                    text="Ask to Borrow"
                   />
                   <ReviewDraft
                     friend={copy}
@@ -774,17 +774,17 @@ function EditionPicker({
             </span>
             <span className="text-text-muted tabular-nums">
               {edition.owned === null
-                ? "Copies owned unknown"
+                ? "Copies Owned Unknown"
                 : edition.owned > 0
-                  ? `${edition.owned.toLocaleString()} owned`
-                  : "Not owned"}
+                  ? `${edition.owned.toLocaleString()} Owned`
+                  : "Not Owned"}
             </span>
             {edition.active && (
               <span className={`${TILE_PRICE} min-w-0 tabular-nums`}>
                 <EditionPrice editionId={edition.id} />
               </span>
             )}
-            {edition.reviewed && <Pill>Owner reviewed</Pill>}
+            {edition.reviewed && <Pill>Owner Reviewed</Pill>}
             {!edition.active && <Pill tone="unverified">Unavailable</Pill>}
           </button>
         ))}
@@ -808,7 +808,7 @@ function SelectedEdition({ edition }: { edition: PopupEdition }) {
           <>
             {" · "}
             <a href={edition.evidenceUrl} target="_blank" rel="noreferrer">
-              Reviewed evidence
+              Reviewed Evidence
             </a>
           </>
         )}
@@ -849,7 +849,7 @@ function Where({
   return (
     <div className="flex flex-col gap-1">
       <h3 id={headingId} className={HEADING}>
-        Where your copies are
+        Where Your Copies Are
       </h3>
       <p className={`${META} tabular-nums`}>
         {where.state === "loading"

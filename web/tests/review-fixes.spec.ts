@@ -122,10 +122,10 @@ test("protected destination restores the rendered view after sign-in, reload, an
   await expect(page).toHaveURL(/\/collection(\?|$)/);
   await page.getByLabel("Email", { exact: true }).fill("owner@example.test");
   await page
-    .getByRole("button", { name: "Email me a code", exact: true })
+    .getByRole("button", { name: "Email Me a Code", exact: true })
     .click();
-  await page.getByLabel("Six-digit code").fill("123456");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Six-Digit Code").fill("123456");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await expect(page).toHaveURL(`${origin}/decks`);
   await expect(
     page.getByRole("heading", { name: "Decks", exact: true }).first()
@@ -250,18 +250,18 @@ test("Revoke sends revocation after an uncertain republish rather than replaying
   await page.getByRole("menuitem", { name: "Published · v1" }).click();
   const panel = page.getByRole("dialog", { name: "Published Deck" });
   await panel
-    .getByRole("button", { name: "Republish snapshot", exact: true })
+    .getByRole("button", { name: "Republish Snapshot", exact: true })
     .click();
   await expect(panel).toContainText("The publication hasn't been confirmed");
   await panel.getByRole("button", { name: "Revoke: Shared title" }).click();
   await panel
-    .getByRole("button", { name: "Revoke for good", exact: true })
+    .getByRole("button", { name: "Revoke for Good", exact: true })
     .click();
   const revoked = page.getByRole("dialog", { name: "Publish" });
   await expect(revoked).toContainText("Public link revoked permanently.");
   expect(commands).toEqual(["PUT", "DELETE"]);
   await expect(
-    revoked.getByRole("link", { name: "View public snapshot" })
+    revoked.getByRole("link", { name: "View Public Snapshot" })
   ).toHaveCount(0);
 });
 
@@ -272,10 +272,10 @@ test("direct Collection deep link is preserved when signing in without an explic
   await page.goto(`${origin}/collection`);
   await page.getByLabel("Email", { exact: true }).fill("owner@example.test");
   await page
-    .getByRole("button", { name: "Email me a code", exact: true })
+    .getByRole("button", { name: "Email Me a Code", exact: true })
     .click();
-  await page.getByLabel("Six-digit code").fill("123456");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Six-Digit Code").fill("123456");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await expect(page).toHaveURL(`${origin}/collection`);
   await expect(
     page

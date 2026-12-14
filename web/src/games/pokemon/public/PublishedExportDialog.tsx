@@ -51,7 +51,7 @@ export function PublishedExportDialog({
       onClose={onClose}
       title={shown === "mass" ? "Buy on TCGplayer" : "Copy for TCG Live"}
       closeLabel={
-        shown === "mass" ? "Close TCGplayer export" : "Close Live export"
+        shown === "mass" ? "Close TCGplayer Export" : "Close Live Export"
       }
       size="wide"
       returnFocus={returnFocus}

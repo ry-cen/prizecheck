@@ -118,8 +118,8 @@ for (const viewport of [
         .click();
       const popup = page.getByRole("dialog", { name: "Bulbasaur" });
       for (const label of [
-        "Friends who have this",
-        "Friends with this on their Trade List",
+        "Friends Who Have This",
+        "Friends with This on Their Trade List",
       ]) {
         const name = popup
           .getByRole("list", { name: label, exact: true })
@@ -154,15 +154,15 @@ for (const viewport of [
         .getByRole("link", { name: "Collection", exact: true })
         .click();
       await page
-        .getByRole("button", { name: "Add cards", exact: true })
+        .getByRole("button", { name: "Add Cards", exact: true })
         .click();
-      const add = page.getByRole("dialog", { name: "Add cards", exact: true });
+      const add = page.getByRole("dialog", { name: "Add Cards", exact: true });
       const bar = add.getByRole("region", {
         name: "Add to a Location",
         exact: true,
       });
       const disabled = bar.getByRole("button", {
-        name: "Add cards",
+        name: "Add Cards",
         exact: true,
         includeHidden: true,
       });
@@ -178,7 +178,7 @@ for (const viewport of [
         })
         .click();
       const enabled = bar.getByRole("button", {
-        name: "Add 1 card",
+        name: "Add 1 Card",
         exact: true,
       });
       await expect(enabled).toBeEnabled();

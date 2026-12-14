@@ -260,7 +260,7 @@ export function CostSummary({ compact = false }: { compact?: boolean }) {
     <p
       className={`m-0 flex min-w-0 max-w-full ${compact ? "flex-row flex-wrap items-baseline gap-x-2" : "flex-col"}`}
     >
-      <span className="text-meta text-text-muted">Estimated cost</span>
+      <span className="text-meta text-text-muted">Estimated Cost</span>
       <span
         className={`${compact ? "text-body" : "text-heading"} font-semibold tabular-nums wrap-anywhere`}
       >

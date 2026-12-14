@@ -100,7 +100,7 @@ export function DeckHeading({ deckId, inventoryRevision, onOpenDeck }: Props) {
           }}
           className="inline-flex h-control items-center gap-1 rounded-control px-2 text-control font-medium text-accent-strong no-underline hover:bg-surface-raised phone:h-control-phone"
         >
-          Open in the deck builder
+          Open in the Deck Builder
           <Icon icon={ArrowRight} />
         </a>
       </div>

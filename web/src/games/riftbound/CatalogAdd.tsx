@@ -238,7 +238,7 @@ export function useCatalogAdd({
       {stored.restoreFailed && (
         <div role="alert" className="flex flex-wrap items-center gap-2">
           <p className="m-0 text-meta">{stored.notice}</p>
-          <Button onClick={stored.clear}>Discard queue</Button>
+          <Button onClick={stored.clear}>Discard Queue</Button>
         </div>
       )}
       {stored.uncertain && (

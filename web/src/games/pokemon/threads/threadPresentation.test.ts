@@ -22,5 +22,5 @@ describe("item badge accessible names", () => {
 
 it("keeps Trade counter wording out of Loan actions", () => {
   expect(waitingAction("loan", "answer")).toBe("Answer Loan");
-  expect(waitingAction("trade", "answer")).toBe("Accept or counter");
+  expect(waitingAction("trade", "answer")).toBe("Accept or Counter");
 });

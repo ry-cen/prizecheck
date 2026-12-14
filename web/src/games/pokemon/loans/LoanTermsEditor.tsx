@@ -146,9 +146,9 @@ export function LoanTermsEditor({
     }
   }
   return (
-    <Dialog open title="Change Loan terms" onClose={close}>
+    <Dialog open title="Change Loan Terms" onClose={close}>
       <div ref={form} className="flex flex-col gap-3">
-        <h2>Change Loan terms</h2>
+        <h2>Change Loan Terms</h2>
         {loan.lines.map((line, i) => (
           <TextField
             key={line.edition_id}
@@ -166,7 +166,7 @@ export function LoanTermsEditor({
           />
         ))}
         <TextField
-          label="Return by (optional)"
+          label="Return By (optional)"
           type="date"
           value={date}
           disabled={busy || pending}
@@ -186,14 +186,14 @@ export function LoanTermsEditor({
         {commandMessage && <p role="status">{commandMessage}</p>}
         {pendingRequest}
         {gate !== "ok" && gate !== "checking" && !pending && (
-          <Button onClick={() => setAttempt((n) => n + 1)}>Retry check</Button>
+          <Button onClick={() => setAttempt((n) => n + 1)}>Retry Check</Button>
         )}
         <Button onClick={close}>Close</Button>
         <Button
           disabled={gate !== "ok" || busy || pending}
           onClick={() => void save()}
         >
-          Save terms
+          Save Terms
         </Button>
       </div>
     </Dialog>

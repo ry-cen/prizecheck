@@ -52,8 +52,8 @@ test("the lender writes off copies, and the borrower keeps them or says they're 
   await lender.goto(`${ORIGIN}/loans/${ionoLoan}`);
   await expect(title(lender)).toHaveText("Ash K has 3 cards of yours");
   await lender.getByRole("button", { name: "More for this Loan" }).click();
-  await lender.getByRole("menuitem", { name: "Write off…" }).click();
-  const write = lender.getByRole("button", { name: "Write off", exact: true });
+  await lender.getByRole("menuitem", { name: "Write Off…" }).click();
+  const write = lender.getByRole("button", { name: "Write Off", exact: true });
   await expect(write).toBeDisabled();
   const stepper = lender.getByRole("group", {
     name: /^Copies of Iono, .* to write off$/,
@@ -74,10 +74,10 @@ test("the lender writes off copies, and the borrower keeps them or says they're 
   // Ash: the Write-off needs him; I still have them makes them his.
   await page.goto(`${ORIGIN}/loans`);
   await expect(
-    page.getByRole("region", { name: "Needs you" }).getByRole("link")
-  ).toContainText("Keep or remove");
+    page.getByRole("region", { name: "Needs You" }).getByRole("link")
+  ).toContainText("Keep or Remove");
   await page
-    .getByRole("region", { name: "Needs you" })
+    .getByRole("region", { name: "Needs You" })
     .getByRole("link")
     .click();
   await expect(title(page)).toHaveText("Misty W wrote off 2 cards you have");
@@ -85,7 +85,7 @@ test("the lender writes off copies, and the borrower keeps them or says they're 
   await page.setViewportSize(PHONE);
   await expectPageChecks(page, "a Write-off to answer on a phone");
   await page.setViewportSize(DESKTOP);
-  await page.getByRole("button", { name: "I still have them" }).click();
+  await page.getByRole("button", { name: "I Still Have Them" }).click();
   await expect(title(page)).toHaveText("You have 1 card of Misty W's");
   await expect(firstLine(page)).toContainText("2 written off");
   // One Iono still borrowed, and both Boss's Orders on the other Loan.
@@ -95,7 +95,7 @@ test("the lender writes off copies, and the borrower keeps them or says they're 
   // Misty writes off both Boss's Orders; Ash says they're gone, which ends that Loan.
   await lender.goto(`${ORIGIN}/loans/${bossLoan}`);
   await lender.getByRole("button", { name: "More for this Loan" }).click();
-  await lender.getByRole("menuitem", { name: "Write off…" }).click();
+  await lender.getByRole("menuitem", { name: "Write Off…" }).click();
   const boss = lender.getByRole("group", {
     name: /^Copies of Boss's Orders, .* to write off$/,
   });
@@ -105,7 +105,7 @@ test("the lender writes off copies, and the borrower keeps them or says they're 
   await expect(title(lender)).toHaveText("Ash K has no cards of yours");
   await page.goto(`${ORIGIN}/loans/${bossLoan}`);
   await expect(title(page)).toHaveText("Misty W wrote off 2 cards you have");
-  await page.getByRole("button", { name: "They're gone" }).click();
+  await page.getByRole("button", { name: "They're Gone" }).click();
   await expect(title(page)).toHaveText("Your Loan from Misty W ended");
   await expect(firstLine(page)).toContainText("2 written off");
   await lender.reload();

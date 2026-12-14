@@ -63,7 +63,7 @@ function CollectionBody(props: {
           <p role="status" className="mb-2">
             Couldn't load your Collection. Try again.
           </p>
-          <Button onClick={onRetry}>Try again</Button>
+          <Button onClick={onRetry}>Try Again</Button>
         </div>
       )}
       {loaded && entries.length === 0 && !failed && busy === null && (
@@ -93,7 +93,7 @@ function CollectionBody(props: {
           disabled={busy !== null}
           onClick={() => onMore(next)}
         >
-          {busy === "more" ? "Loading…" : "Show more"}
+          {busy === "more" ? "Loading…" : "Show More"}
         </Button>
       )}
     </>
@@ -254,7 +254,7 @@ function FixtureDemo(props: {
               update();
             }}
           >
-            Sign out
+            Sign Out
           </Button>{" "}
           <Button
             variant="secondary"
@@ -284,10 +284,10 @@ function FixtureDemo(props: {
                 update();
               }}
             >
-              Cancel sign-in
+              Cancel Sign-In
             </Button>
           ) : (
-            <Button onClick={() => void signIn()}>Sign in with browser</Button>
+            <Button onClick={() => void signIn()}>Sign In with Browser</Button>
           )}
         </>
       )}
@@ -400,7 +400,7 @@ function NativeMode(props: {
       )}
       {signedIn ? (
         <>
-          <Button onClick={() => void signOut()}>Sign out</Button>{" "}
+          <Button onClick={() => void signOut()}>Sign Out</Button>{" "}
           <Button
             variant="secondary"
             disabled={busy !== null}
@@ -418,7 +418,7 @@ function NativeMode(props: {
         <>
           <p className="mb-4">Sign in to see your Collection.</p>
           <Button disabled={signingIn} onClick={() => void signIn()}>
-            Sign in
+            Sign In
           </Button>
         </>
       )}

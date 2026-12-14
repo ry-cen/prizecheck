@@ -95,44 +95,44 @@ function ReviewItem({
             rel="noreferrer"
             className="text-accent-strong underline"
           >
-            Open link
+            Open Link
           </a>
         </p>
       )}
-      <h4 className={CARD_HEADING}>Verified record</h4>
+      <h4 className={CARD_HEADING}>Verified Record</h4>
       <div className={FIELDS}>
         {report.kind === "printing" ? (
           <>
             <TextField
-              label="Verified set ID"
+              label="Verified Set ID"
               value={setId}
               onChange={(event) => setSetId(event.target.value)}
             />
             <TextField
-              label="Verified set name"
+              label="Verified Set Name"
               value={setName}
               onChange={(event) => setSetName(event.target.value)}
             />
             <TextField
-              label="Verified collector number"
+              label="Verified Collector Number"
               value={number}
               onChange={(event) => setNumber(event.target.value)}
             />
             <TextField
-              label="Exact English name"
+              label="Exact English Name"
               value={name}
               onChange={(event) => setEnglishName(event.target.value)}
             />
           </>
         ) : (
           <TextField
-            label="Distinct physical Variant Descriptor"
+            label="Distinct Physical Variant Descriptor"
             value={descriptor}
             onChange={(event) => setDescriptor(event.target.value)}
           />
         )}
         <TextField
-          label="Evidence link"
+          label="Evidence Link"
           type="url"
           value={evidence}
           onChange={(event) => setEvidence(event.target.value)}
@@ -140,7 +140,7 @@ function ReviewItem({
       </div>
       <TextArea
         ref={reasonField}
-        label="Review reason"
+        label="Review Reason"
         value={reason}
         onChange={(event) => setReason(event.target.value)}
       />
@@ -154,7 +154,7 @@ function ReviewItem({
           disabled={busy || !reason.trim()}
           onClick={() => void decision("needs_info")}
         >
-          Request information
+          Request Information
         </Button>
         <Button
           variant="danger"
@@ -168,7 +168,7 @@ function ReviewItem({
           disabled={busy || !reason.trim()}
           onClick={() => void decision("approve")}
         >
-          Approve shared record
+          Approve Shared Record
         </Button>
       </div>
       <p role="status" className="m-0 text-meta">
@@ -223,19 +223,19 @@ function BeginRecord({ onBegun }: { onBegun: (message: string) => void }) {
           aria-controls={shown ? formId : undefined}
           onClick={() => setShown((value) => !value)}
         >
-          Begin a record directly
+          Begin a Record Directly
         </Button>
       </div>
       {shown && (
         <form
           id={formId}
-          aria-label="Begin a record directly"
+          aria-label="Begin a Record Directly"
           onSubmit={(event) => void begin(event)}
           className="flex flex-col gap-3 rounded-control border border-border p-3"
         >
           <div className={FIELDS}>
             <Select
-              label="Record type"
+              label="Record Type"
               value={kind}
               onChange={(event) => setKind(event.target.value as Kind)}
             >
@@ -250,17 +250,17 @@ function BeginRecord({ onBegun }: { onBegun: (message: string) => void }) {
                   onChange={(event) => setSetId(event.target.value)}
                 />
                 <TextField
-                  label="Set name"
+                  label="Set Name"
                   value={setName}
                   onChange={(event) => setSetName(event.target.value)}
                 />
                 <TextField
-                  label="Collector number"
+                  label="Collector Number"
                   value={number}
                   onChange={(event) => setNumber(event.target.value)}
                 />
                 <TextField
-                  label="Exact English name"
+                  label="Exact English Name"
                   value={englishName}
                   onChange={(event) => setEnglishName(event.target.value)}
                 />
@@ -281,7 +281,7 @@ function BeginRecord({ onBegun }: { onBegun: (message: string) => void }) {
               </>
             )}
             <TextField
-              label="Evidence link"
+              label="Evidence Link"
               type="url"
               value={evidence}
               onChange={(event) => setEvidence(event.target.value)}
@@ -294,7 +294,7 @@ function BeginRecord({ onBegun }: { onBegun: (message: string) => void }) {
           />
           <div>
             <Button type="submit" variant="primary">
-              Begin record
+              Begin Record
             </Button>
           </div>
         </form>
@@ -358,9 +358,9 @@ export function MissingQueue({ onChanged }: { onChanged: () => void }) {
   }
   return (
     <ReviewQueue
-      title="Missing-card review queue"
+      title="Missing-Card Review Queue"
       intro="Collectors' private reports of Printings and Editions the catalog lacks. Approving one creates a shared record."
-      tableLabel="Open reports"
+      tableLabel="Open Reports"
       rows={reports.map((report) => ({
         key: report.id,
         label: label(report),

@@ -25,7 +25,7 @@ function Library() {
   const filters: FoldedFilter[] = [
     showFilter(owned, setOwned),
     {
-      label: "Card type",
+      label: "Card Type",
       options: TYPES,
       value: type,
       off: "",
@@ -38,7 +38,7 @@ function Library() {
       label: "Set",
       value: set?.id ?? "",
       off: "",
-      chosen: set?.name ?? "Any set",
+      chosen: set?.name ?? "Any Set",
       onChange: () => setSet(null),
       pick,
       pickerRef: null,
@@ -117,7 +117,7 @@ it("makes each short list a radio group with exactly one chosen, which the arrow
   expect(panel().hidden).toBe(false);
   expect(chipsOn()).toEqual([]);
   expect(checked("Show")).toEqual(["Owned"]);
-  expect(checked("Card type")).toEqual(["Any"]);
+  expect(checked("Card Type")).toEqual(["Any"]);
 
   click(named("All"));
   expect(checked("Show")).toEqual(["All"]);
@@ -127,22 +127,22 @@ it("makes each short list a radio group with exactly one chosen, which the arrow
   expect(checked("Show")).toEqual(["All"]);
   // Only the chosen option is in the Tab order; an arrow key moves focus and the choice together.
   const radios =
-    group("Card type").querySelectorAll<HTMLElement>('[role="radio"]');
+    group("Card Type").querySelectorAll<HTMLElement>('[role="radio"]');
   expect(Array.from(radios).map((r) => r.tabIndex)).toEqual([0, -1, -1]);
   act(() => radios[0].focus());
   press("ArrowRight");
-  expect(checked("Card type")).toEqual(["Unit"]);
+  expect(checked("Card Type")).toEqual(["Unit"]);
   expect(document.activeElement).toBe(radios[1]);
   press("End");
-  expect(checked("Card type")).toEqual(["Spell"]);
+  expect(checked("Card Type")).toEqual(["Spell"]);
   press("ArrowRight");
-  expect(checked("Card type")).toEqual(["Any"]);
+  expect(checked("Card Type")).toEqual(["Any"]);
 });
 
 it("asks for no change when a key lands on the option already chosen", () => {
   click(filtersButton());
   const radios =
-    group("Card type").querySelectorAll<HTMLElement>('[role="radio"]');
+    group("Card Type").querySelectorAll<HTMLElement>('[role="radio"]');
   act(() => radios[0].focus());
   // Home on the chosen first option keeps it: a caller that resets its page on a change (Riftbound's) stays put.
   press("Home");
@@ -180,5 +180,5 @@ it("turns a filter off with its chip's ×, and moves focus to the chip in its pl
   expect(filtersButton().getAttribute("aria-label")).toBeNull();
   click(filtersButton());
   expect(checked("Show")).toEqual(["All"]);
-  expect(named("Any set")).toBeDefined();
+  expect(named("Any Set")).toBeDefined();
 });

@@ -270,7 +270,7 @@ export function Workspace({
   // Only a Storage Leaf or Deck opens. A Location that disappeared from the tree, or became a folder (Add child,
   // a nesting move, another tab), falls back to All owned; the gallery can't list a folder.
   const current = chosen && !isFolder(chosen) ? chosen : undefined;
-  const heading = current?.name ?? "All owned";
+  const heading = current?.name ?? "All Owned";
   // A Location link the tree hasn't shown yet (the first read is out or failed, or a missing id waits on the second
   // read that confirms it): Add cards waits, so it opens set to that Location rather than with the picker. A Location
   // that is really gone falls back to All owned, where Add cards opens with the picker as usual.
@@ -625,7 +625,7 @@ export function Workspace({
       return;
     }
     if (!node || isFolder(node)) {
-      setLocationNotice("This Location is unavailable. Showing All owned.");
+      setLocationNotice("This Location is unavailable. Showing All Owned.");
       onNavigate(collectionHref("all", query), { replace: true });
       return;
     }
@@ -821,7 +821,7 @@ export function Workspace({
         variant="quiet"
         icon={Plus}
         label="Add location"
-        title="Add top-level location"
+        title="Add Top-Level Location"
         onClick={() => openCreate(null)}
       />
       <ManageLocationsButton onClick={openManage} />
@@ -838,7 +838,7 @@ export function Workspace({
       aria-haspopup="dialog"
       onClick={openStarter}
     >
-      Add starter Locations
+      Add Starter Locations
     </Button>
   );
 
@@ -961,7 +961,7 @@ export function Workspace({
             <Button
               variant="quiet"
               icon={CameraIcon}
-              label="Scan cards"
+              label="Scan Cards"
               onClick={openScanner}
             />
             <PhoneHeaderActions />
@@ -1039,9 +1039,9 @@ export function Workspace({
                 }}
                 onClick={() => setAdding({ fixed: current?.id ?? null })}
               >
-                Add cards
+                Add Cards
               </Button>
-              <Button onClick={openScanner}>Scan cards</Button>
+              <Button onClick={openScanner}>Scan Cards</Button>
               <Button onClick={onImport}>Import…</Button>
               {current &&
                 current.parent_id === null &&
@@ -1138,7 +1138,7 @@ export function Workspace({
                 focusDock();
               }}
             >
-              Skip to selection actions and Undo
+              Skip to Selection Actions and Undo
             </a>
           )}
           {/* The gallery and the inspector column, which keeps its width while idle. */}
@@ -1164,17 +1164,17 @@ export function Workspace({
                       setFilters(NO_FILTERS);
                     }}
                   >
-                    Clear search and filters
+                    Clear Search and Filters
                   </Button>
                 ) : galleryView === "all" ? (
                   <>
                     {starterReady && (
                       <Button aria-haspopup="dialog" onClick={openStarter}>
-                        Set up Locations
+                        Set Up Locations
                       </Button>
                     )}
                     <Button onClick={onImport}>
-                      Import from another tracker
+                      Import from Another Tracker
                     </Button>
                   </>
                 ) : undefined

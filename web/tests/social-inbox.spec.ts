@@ -105,7 +105,7 @@ test("the bell lists the Loans waiting on you, opens one, and Clear empties Earl
   );
   await bell(lender).click();
   const waiting = drawer(lender)
-    .getByRole("region", { name: "Waiting on you" })
+    .getByRole("region", { name: "Waiting on You" })
     .getByRole("link");
   await expect(waiting).toHaveCount(2);
   await expect(waiting.first()).toContainText("Ash K · Answer");
@@ -158,7 +158,7 @@ test("the bell lists the Loans waiting on you, opens one, and Clear empties Earl
   const marked = page.waitForResponse(/\/api\/social\/inbox\/read$/);
   await bell(page).click();
   await expect(
-    drawer(page).getByRole("region", { name: "Waiting on you" })
+    drawer(page).getByRole("region", { name: "Waiting on You" })
   ).toContainText("Nothing is waiting on you.");
   const earlier = drawer(page).getByRole("region", { name: "Earlier" });
   await expect(earlier.getByRole("link")).toHaveText([
@@ -214,7 +214,7 @@ test("the bell lists the Loans waiting on you, opens one, and Clear empties Earl
   await bell(lender).click();
   await expect(
     drawer(lender)
-      .getByRole("region", { name: "Waiting on you" })
+      .getByRole("region", { name: "Waiting on You" })
       .getByRole("link")
   ).toHaveText([/^Ash K · Answer.* 5 hours ago$/]);
 });
@@ -308,7 +308,7 @@ async function tradeStory(
   const tradeAddress = `${ORIGIN}/trades/${trade}`;
   const waitingOn = (on: Page) =>
     drawer(on)
-      .getByRole("region", { name: "Waiting on you" })
+      .getByRole("region", { name: "Waiting on You" })
       .getByRole("link");
   const earlierOn = (on: Page) =>
     drawer(on).getByRole("region", { name: "Earlier" });
@@ -357,16 +357,16 @@ async function tradeStory(
   );
   await tradesTab(page).click();
   await expect(page.locator(`a[data-thread="${trade}"]`)).toContainText(
-    "Update picks"
+    "Update Picks"
   );
   await bell(page).click();
-  await expect(waitingOn(page)).toHaveText([/^Ash K · Fix picks/]);
+  await expect(waitingOn(page)).toHaveText([/^Ash K · Fix Picks/]);
   await waitingOn(page).click();
   await expect(page).toHaveURL(tradeAddress);
   await expect(title(page)).toBeFocused();
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Use suggested picks" })
+    .getByRole("button", { name: "Use Suggested Picks" })
     .click();
   await expect(
     page.getByRole("region", { name: "Notifications" })
@@ -384,18 +384,18 @@ async function tradeStory(
   await page.goto(`${ORIGIN}/collection`);
   await expect(bell(page)).toHaveAccessibleName("Inbox, 1 waiting");
   await bell(page).click();
-  await expect(waitingOn(page)).toHaveText([/^Ash K · Confirm swap/]);
+  await expect(waitingOn(page)).toHaveText([/^Ash K · Confirm Swap/]);
   await expectPageChecks(page, `a swap to confirm in the inbox at ${width}`);
   await waitingOn(page).click();
   await expect(title(page)).toHaveText("Ash K confirmed the swap");
   await page
     .getByRole("region", { name: "Confirm swap with Ash K" })
-    .getByRole("button", { name: "Confirm swap" })
+    .getByRole("button", { name: "Confirm Swap" })
     .click();
   await page
     .getByRole("region", { name: "Confirm swap with Ash K" })
-    .getByRole("group", { name: "Confirm swap", exact: true })
-    .getByRole("button", { name: "Confirm swap", exact: true })
+    .getByRole("group", { name: "Confirm Swap", exact: true })
+    .getByRole("button", { name: "Confirm Swap", exact: true })
     .click();
   await expect(title(page)).toHaveText("Swapped with Ash K");
   await expect(bell(page)).toHaveAccessibleName("Inbox");
@@ -415,7 +415,7 @@ async function tradeStory(
     await bell(on).click();
     await expect(earlierOn(on)).toContainText("No updates.");
     await expect(
-      drawer(on).getByRole("region", { name: "Waiting on you" })
+      drawer(on).getByRole("region", { name: "Waiting on You" })
     ).toContainText("Nothing is waiting on you.");
   }
 }

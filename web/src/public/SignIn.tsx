@@ -44,7 +44,7 @@ export function SignInCard({ continuing, children, status }: CardProps) {
       <section aria-labelledby="sign-in-heading" className={CARD}>
         <div className="flex flex-col gap-1">
           <h1 id="sign-in-heading" className="m-0 text-display font-semibold">
-            Sign in to PrizeCheck
+            Sign In to PrizeCheck
           </h1>
           <p className="m-0 text-body text-text-muted">
             {continuing
@@ -298,7 +298,7 @@ export function SignInScreen({
                 onClick={followLink(onNavigate)}
                 className={`${SECONDARY} mt-1 self-start`}
               >
-                Browse public decks
+                Browse Public Decks
               </a>
             )
           }
@@ -376,7 +376,7 @@ export function EmailCodeForms({
     return (
       <form onSubmit={onVerifyCode} className="m-0 flex flex-col gap-3">
         <label className={FIELD_LABEL}>
-          Six-digit code
+          Six-Digit Code
           <input
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -389,7 +389,7 @@ export function EmailCodeForms({
           />
         </label>
         <button type="submit" className={PRIMARY}>
-          Sign in
+          Sign In
         </button>
         <div className="flex flex-col gap-2">
           <button
@@ -400,10 +400,10 @@ export function EmailCodeForms({
               onUseDifferentEmail();
             }}
           >
-            Use a different email
+            Use a Different Email
           </button>
           <button type="button" className={SECONDARY} onClick={onResend}>
-            Send a new code
+            Send a New Code
           </button>
         </div>
       </form>
@@ -423,7 +423,7 @@ export function EmailCodeForms({
         />
       </label>
       <button type="submit" className={PRIMARY}>
-        Email me a code
+        Email Me a Code
       </button>
     </form>
   );

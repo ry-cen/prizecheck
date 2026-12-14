@@ -120,14 +120,14 @@ test.describe("on a desktop", () => {
     await page.goto(`${ORIGIN}/decks/${deckId}?layout=spread`);
     await copyButton(page, "Switch", 4).click();
     const sheet = page.getByRole("dialog", { name: "Switch" });
-    await sheet.getByRole("button", { name: "Set as cover" }).click();
+    await sheet.getByRole("button", { name: "Set as Cover" }).click();
     await expect(
       sheet
         .getByRole("status")
         .filter({ hasText: "This card is now the Deck's cover." })
     ).toBeVisible();
     await expect(
-      sheet.getByRole("button", { name: "Remove as cover" })
+      sheet.getByRole("button", { name: "Remove as Cover" })
     ).toBeFocused();
     await expect(sheet).toContainText("This is the Deck's cover on My Decks.");
     await expect.poll(() => indexCover(page, deckId)).toBe(editions.switch);
@@ -139,21 +139,21 @@ test.describe("on a desktop", () => {
     await copyButton(page, "Bulbasaur", 1).click();
     const other = page.getByRole("dialog", { name: "Bulbasaur" });
     await expect(
-      other.getByRole("button", { name: "Set as cover" })
+      other.getByRole("button", { name: "Set as Cover" })
     ).toBeVisible();
     await expect(other).not.toContainText("This is the Deck's cover");
     await page.keyboard.press("Escape");
     await expect(other).toHaveCount(0);
 
     await copyButton(page, "Switch", 4).click();
-    await sheet.getByRole("button", { name: "Remove as cover" }).click();
+    await sheet.getByRole("button", { name: "Remove as Cover" }).click();
     await expect(
       sheet
         .getByRole("status")
         .filter({ hasText: "This card is no longer the Deck's cover." })
     ).toBeVisible();
     await expect(
-      sheet.getByRole("button", { name: "Set as cover" })
+      sheet.getByRole("button", { name: "Set as Cover" })
     ).toBeVisible();
     await expect.poll(() => indexCover(page, deckId)).toBe(editions.energy);
   });
@@ -170,11 +170,11 @@ test.describe("on a desktop", () => {
     await copyButton(page, "Switch", 4).click();
     const sheet = page.getByRole("dialog", { name: "Switch" });
     await expect(
-      sheet.getByRole("button", { name: "Set as cover" })
+      sheet.getByRole("button", { name: "Set as Cover" })
     ).toBeVisible();
     await setCoverByApi(page, deckId, editions.bulbasaur, null);
 
-    await sheet.getByRole("button", { name: "Set as cover" }).click();
+    await sheet.getByRole("button", { name: "Set as Cover" }).click();
     await expect(
       sheet
         .getByRole("status")
@@ -182,7 +182,7 @@ test.describe("on a desktop", () => {
     ).toHaveText(
       "This Deck's cover changed somewhere else, so nothing changed. It's up to date now: try again."
     );
-    await sheet.getByRole("button", { name: "Set as cover" }).click();
+    await sheet.getByRole("button", { name: "Set as Cover" }).click();
     await expect(
       sheet.getByRole("status").filter({ hasText: /^This card is now/ })
     ).toHaveText("This card is now the Deck's cover.");
@@ -214,7 +214,7 @@ test.describe("on a phone", () => {
       .tap();
     const sheet = page.getByRole("dialog", { name: "Switch" });
     await expectTouchTarget(
-      sheet.getByRole("button", { name: "Set as cover" })
+      sheet.getByRole("button", { name: "Set as Cover" })
     );
     await expectPageChecks(page, "deck builder, copy sheet, cover, phone");
   });

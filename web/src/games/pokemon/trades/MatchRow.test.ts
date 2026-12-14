@@ -79,7 +79,7 @@ it.each([false, true])(
       expect(description).toContain("@misty");
       expect(description).toContain("Misty has 1 card you want");
       const proposals = [...host.querySelectorAll("button")].filter(
-        (node) => node.textContent === "Propose trade"
+        (node) => node.textContent === "Propose Trade"
       );
       expect(proposals).toHaveLength(1);
       await act(async () => proposals[0].click());

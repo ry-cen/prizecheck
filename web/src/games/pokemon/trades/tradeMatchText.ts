@@ -13,11 +13,11 @@ type AnyMatchRow = TradeMatchRow | TraderMatchRow | NearbyMatchRow;
 export function matchTag(row: AnyMatchRow): string | null {
   switch (row.match) {
     case "two_way":
-      return "Two-way match";
+      return "Two-Way Match";
     case "has_what_you_want":
-      return row.open_to_cash_offers ? "You could buy" : null;
+      return row.open_to_cash_offers ? "You Could Buy" : null;
     case "wants_what_you_have":
-      return row.open_to_cash_offers ? "You could sell" : null;
+      return row.open_to_cash_offers ? "You Could Sell" : null;
     default:
       return null;
   }
@@ -72,9 +72,9 @@ export function acceptsText(card: TradeMatchCard): string | null {
     case "exact":
       return "Exact";
     case "any_finish":
-      return "Any finish";
+      return "Any Finish";
     case "same_name":
-      return "Same name";
+      return "Same Name";
     default:
       return null;
   }

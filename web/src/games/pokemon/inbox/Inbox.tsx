@@ -522,7 +522,7 @@ function InboxDialog({
                 id={`${base}-waiting`}
                 className="m-0 text-meta font-semibold text-text-muted"
               >
-                Waiting on you
+                Waiting on You
               </h3>
               {view.waiting.length + view.trade_waiting.length === 0 ? (
                 <p className="m-0 py-1 text-meta text-text-muted">

@@ -7,9 +7,9 @@ const proposing = (proposed: Record<string, unknown>) =>
 
 it("spells the Pokémon card type with its accent, and leaves other proposed values as sent", () => {
   expect(detailProposal(proposing({ category: "Pokemon" }))).toBe(
-    "Card type: Pokémon"
+    "Card Type: Pokémon"
   );
   expect(detailProposal(proposing({ name: "Pokemon", set_code: "MEW" }))).toBe(
-    "Name: Pokemon, Set code: MEW"
+    "Name: Pokemon, Set Code: MEW"
   );
 });

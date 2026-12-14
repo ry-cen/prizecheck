@@ -322,7 +322,10 @@ const parseTarget = (x: unknown): PileTarget | null => {
 export function parseRemembered(raw: unknown): RememberedSetup | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { setup, choices } = raw as Record<string, unknown>;
-  const known = READY_MADE_SETUPS.find((entry) => entry.name === setup);
+  // Ignores case, so a choice remembered under an earlier casing of the name still applies.
+  const known = READY_MADE_SETUPS.find(
+    (entry) => entry.name.toLowerCase() === String(setup).toLowerCase()
+  );
   if (!known || !Array.isArray(choices)) return null;
   const parsed = choices.flatMap((choice): PileChoice[] => {
     const target = parseTarget(choice?.target);

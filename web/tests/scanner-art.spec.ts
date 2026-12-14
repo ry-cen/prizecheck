@@ -77,7 +77,7 @@ test("card pictures load through our origin while the art host sends a doubled C
   await reviewTray(page);
   await expect.poll(() => loaded(trayOpen(page).locator("img"))).toBe(true);
   await expect(trayOpen(page).locator("img")).toHaveCount(1);
-  await trayOpen(page).getByRole("button", { name: "Keep scanning" }).click();
+  await trayOpen(page).getByRole("button", { name: "Keep Scanning" }).click();
 
   // The Scan Suggestion for Rare Candy.
   const card = suggestionCard(page);
@@ -85,10 +85,10 @@ test("card pictures load through our origin while the art host sends a doubled C
   await expect.poll(() => loaded(card.locator("img"))).toBe(true);
 
   // The scanner card search, reached through None of these.
-  await card.getByRole("button", { name: "None of these" }).click();
-  const search = page.getByRole("dialog", { name: "Find this card" });
+  await card.getByRole("button", { name: "None of These" }).click();
+  const search = page.getByRole("dialog", { name: "Find This Card" });
   await search
-    .getByRole("searchbox", { name: "Search the catalog" })
+    .getByRole("searchbox", { name: "Search the Catalog" })
     .fill("Rare Candy");
   await expect(
     search.getByRole("button", { name: /^Rare Candy/ }).first()

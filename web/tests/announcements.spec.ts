@@ -113,7 +113,7 @@ for (const viewport of [DESKTOP, PHONE]) {
         await expect(
           page
             .getByRole("region", { name: "Add to a Location" })
-            .getByRole("button", { name: "Add 3 cards" })
+            .getByRole("button", { name: "Add 3 Cards" })
         ).toBeVisible();
         await settle(page);
         const queued = await since(page, mark);
@@ -126,7 +126,7 @@ for (const viewport of [DESKTOP, PHONE]) {
         mark = (await heard(page)).length;
         await page
           .getByRole("region", { name: "Add to a Location" })
-          .getByRole("button", { name: "Add 3 cards" })
+          .getByRole("button", { name: "Add 3 Cards" })
           .click();
         await expect(
           page
@@ -242,9 +242,9 @@ plain.describe("Collection's Add cards", () => {
       }
       await signInAsOwner(page, "/collection");
       await page
-        .getByRole("button", { name: "Add cards", exact: true })
+        .getByRole("button", { name: "Add Cards", exact: true })
         .click();
-      const add = page.getByRole("dialog", { name: /^Add cards/ });
+      const add = page.getByRole("dialog", { name: /^Add Cards/ });
       await expect(add).toBeVisible();
       const results = add.getByRole("region", { name: "Catalog results" });
       await expect(
@@ -294,7 +294,7 @@ plain.describe("Collection's Add cards", () => {
         .click();
       await add
         .getByRole("region", { name: "Add to a Location" })
-        .getByRole("button", { name: "Add 2 cards" })
+        .getByRole("button", { name: "Add 2 Cards" })
         .click();
       await expect(add).toHaveCount(0);
       await expect(toast).toContainText(/^Added 2 cards to /);
@@ -332,7 +332,7 @@ plain(
     await page.goto(`${ORIGIN}/decks`);
     await watch(page);
     await page.goto(`${ORIGIN}/decks/want-list`);
-    await expect(page.getByText("Estimated cost").first()).toBeVisible();
+    await expect(page.getByText("Estimated Cost").first()).toBeVisible();
     await expect(
       page.getByText(/cards priced|Price unavailable/).first()
     ).toBeVisible();
@@ -341,13 +341,13 @@ plain(
     noBareNumbers(said);
     expect(
       said.filter((text) =>
-        /Estimated cost|Checking prices|cards priced|Price unavailable|\$\d/.test(
+        /Estimated Cost|Checking prices|cards priced|Price unavailable|\$\d/.test(
           text
         )
       )
     ).toEqual([]);
     expect(
-      (await snapshot(page)).filter((text) => /Estimated cost/.test(text))
+      (await snapshot(page)).filter((text) => /Estimated Cost/.test(text))
     ).toEqual([]);
   }
 );
@@ -520,7 +520,7 @@ for (const surface of ["phone copy sheet", "desktop Deck card"]) {
           })
         ),
       tryAgain: () =>
-        tap((phone ? scope : page).getByRole("button", { name: "Try again" })),
+        tap((phone ? scope : page).getByRole("button", { name: "Try Again" })),
     };
   }
 

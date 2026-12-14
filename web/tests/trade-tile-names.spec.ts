@@ -67,8 +67,8 @@ for (const [label, contextOptions] of [
       });
     });
     await page.goto(`${ORIGIN}/trades/${trade}`);
-    const give = page.getByRole("list", { name: "You give", exact: true });
-    const get = page.getByRole("list", { name: "You get", exact: true });
+    const give = page.getByRole("list", { name: "You Give", exact: true });
+    const get = page.getByRole("list", { name: "You Get", exact: true });
     const name = give
       .getByRole("button", { name: /^Centiskorch / })
       .getByText("Centiskorch", { exact: true });
@@ -94,7 +94,7 @@ for (const [label, contextOptions] of [
     await expect(
       page
         .getByRole("region", { name: "Confirm swap with Misty W", exact: true })
-        .getByRole("heading", { name: "Confirm swap", exact: true })
+        .getByRole("heading", { name: "Confirm Swap", exact: true })
     ).toBeInViewport({ ratio: 1 });
     if (label !== "desktop") {
       await expect(name).toHaveCSS("overflow-wrap", "normal");

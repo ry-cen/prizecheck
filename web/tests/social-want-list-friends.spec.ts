@@ -196,10 +196,10 @@ for (const width of [1280, 320, 375, 390]) {
       .getByRole("list", { name: `What ${deckName} needs` })
       .getByRole("radiogroup", { name: /^Will accept for Iono/ });
     await expect(
-      accept.getByRole("radio", { name: "This exact card", exact: true })
+      accept.getByRole("radio", { name: "This Exact Card", exact: true })
     ).toBeChecked();
     await accept
-      .getByRole("radio", { name: "Any card with the same name", exact: true })
+      .getByRole("radio", { name: "Any Card with the Same Name", exact: true })
       .check();
     // Widening from the tile updates its Friend chips without a reload.
     // Spare copies first: Brock's spare PAL 254 (another Printing, so it says which), then Misty's copy in a Deck.
@@ -251,10 +251,10 @@ for (const width of [1280, 320, 375, 390]) {
     const trade = rows
       .nth(0)
       .getByRole("button", { name: /^Trade for it: Iono/ });
-    await expect(borrow).toHaveText("Ask to borrow");
-    await expect(trade).toHaveText("Trade for it");
+    await expect(borrow).toHaveText("Ask to Borrow");
+    await expect(trade).toHaveText("Trade for It");
     await expect(
-      rows.nth(1).getByRole("button", { name: /^Trade for it/ })
+      rows.nth(1).getByRole("button", { name: /^Trade for It/ })
     ).toHaveCount(0);
     if (width < 760) {
       await expectTouchTarget(borrow);
@@ -281,7 +281,7 @@ for (const width of [1280, 320, 375, 390]) {
         .getByRole("tablist", { name: "Proposal builder" })
         .getByRole("tab", { name: /^Proposal/ })
         .click();
-    const get = page.getByRole("list", { name: "You get", exact: true });
+    const get = page.getByRole("list", { name: "You Get", exact: true });
     await expect(get).toContainText("Iono");
     await expect(get).toContainText("PAL 254");
     await expect(
@@ -291,13 +291,13 @@ for (const width of [1280, 320, 375, 390]) {
     ).toHaveText("1");
     await expect(get.getByRole("button", { name: /^Increase/ })).toBeDisabled();
     await expect(
-      page.getByRole("list", { name: "You give", exact: true })
+      page.getByRole("list", { name: "You Give", exact: true })
     ).toContainText("Nothing yet");
     await page.goto(`${ORIGIN}/decks/want-list`);
     // Narrowing from the tile refetches chips and the Friends view too, without changing the need.
     await views(page).getByRole("radio", { name: "Buy" }).click();
     await accept
-      .getByRole("radio", { name: "This exact card", exact: true })
+      .getByRole("radio", { name: "This Exact Card", exact: true })
       .check();
     await expect(chips(page, "Iono").getByRole("listitem")).toHaveText([
       "Borrow from Misty W · 1 in a Deck",
@@ -323,7 +323,7 @@ test("Friends who have this in the card popup fit desktop and phone widths", asy
   const results = page.getByRole("region", { name: "Catalog results" });
   await results.getByRole("button", { name: /^Iono, PAL 254/ }).click();
   const popup = page.getByRole("dialog");
-  const friends = popup.getByRole("list", { name: "Friends who have this" });
+  const friends = popup.getByRole("list", { name: "Friends Who Have This" });
   await expect(friends.getByRole("listitem")).toHaveCount(2);
   await expect(friends.getByRole("listitem").nth(0)).toContainText(
     `Brock S @${brockHandle}`

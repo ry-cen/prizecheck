@@ -204,7 +204,7 @@ test("a Friend's Collection opens from the Friends drawer on my Want List, with 
   // On my Want List (the default): both Iono Printings, the other one too under Use cards I own.
   const shows = page.getByRole("group", { name: "Show cards" });
   await expect(
-    shows.getByRole("button", { name: "On my Want List" })
+    shows.getByRole("button", { name: "On My Want List" })
   ).toHaveAttribute("aria-pressed", "true");
   const cards = page.getByRole("list", { name: "Misty W's cards" });
   await expect(cards.getByRole("listitem")).toHaveCount(2);
@@ -214,7 +214,7 @@ test("a Friend's Collection opens from the Friends drawer on my Want List, with 
   await expectPageChecks(page, "a Friend's Collection on my Want List");
 
   // All cards adds the Arven in her Deck, marks what Ash wants, and leaves out the hidden binder's card.
-  await shows.getByRole("button", { name: "All cards" }).click();
+  await shows.getByRole("button", { name: "All Cards" }).click();
   await expect(cards.getByRole("listitem")).toHaveCount(3);
   const arven = cards.getByRole("listitem").filter({ hasText: "Arven" });
   await expect(arven).toContainText("1 in a Deck");
@@ -325,11 +325,11 @@ test("a Show more answer that arrives after the filter changed is dropped", asyn
   await page.goto(`${ORIGIN}/friends/${handle}`);
   await page
     .getByRole("group", { name: "Show cards" })
-    .getByRole("button", { name: "All cards" })
+    .getByRole("button", { name: "All Cards" })
     .click();
   const cards = page.getByRole("list", { name: "Misty W's cards" });
   await expect(cards.getByRole("listitem")).toHaveCount(1);
-  const more = page.getByRole("button", { name: "Show more cards" });
+  const more = page.getByRole("button", { name: "Show More Cards" });
   await more.click();
   const searched = page.waitForResponse(
     (response) =>
@@ -369,12 +369,12 @@ test("Show more after the Friend is no longer a Friend says so instead of offeri
   await page.goto(`${ORIGIN}/friends/${handle}`);
   await page
     .getByRole("group", { name: "Show cards" })
-    .getByRole("button", { name: "All cards" })
+    .getByRole("button", { name: "All Cards" })
     .click();
   await expect(
     page.getByRole("list", { name: "Misty W's cards" }).getByRole("listitem")
   ).toHaveCount(1);
-  await page.getByRole("button", { name: "Show more cards" }).click();
+  await page.getByRole("button", { name: "Show More Cards" }).click();
   await expect(page.getByRole("main")).toContainText(
     "This collector isn't one of your Friends."
   );

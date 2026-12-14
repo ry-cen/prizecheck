@@ -97,7 +97,7 @@ const SECTIONS: readonly [string, string][] = [
   ["battlefield", "Battlefields"],
   ["rune", "Runes"],
   ["sideboard", "Sideboard"],
-  ["none", "No section"],
+  ["none", "No Section"],
 ];
 
 /** The sections in a fixed order, each with its lines in paste order and its cards (lines not dropped, from the

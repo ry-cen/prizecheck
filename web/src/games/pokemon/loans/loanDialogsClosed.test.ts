@@ -101,8 +101,8 @@ it.each([
       const recovery = () =>
         [...host.querySelectorAll("button")].filter(
           (button) =>
-            button.textContent === "Send it again" ||
-            button.textContent === "Don't send it"
+            button.textContent === "Send It Again" ||
+            button.textContent === "Don't Send It"
         );
       if (pendingMove) {
         expect(liveText().join(" ")).toContain(

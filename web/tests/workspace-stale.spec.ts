@@ -46,7 +46,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API and returns its id. */
@@ -151,7 +151,7 @@ async function secondTab(page: Page): Promise<Page> {
   await other.setViewportSize({ width: 1280, height: 860 });
   await other.goto(page.url());
   await expect(other.getByRole("heading", { level: 1 })).toHaveText(
-    "All owned"
+    "All Owned"
   );
   return other;
 }
@@ -185,8 +185,8 @@ test.describe("desktop", () => {
     await tiles(other).nth(1).click();
     await openActions(other, "Remove…");
     await other
-      .getByRole("dialog", { name: "Remove 1 copy from your Collection" })
-      .getByRole("button", { name: "Remove 1 copy" })
+      .getByRole("dialog", { name: "Remove 1 Copy from Your Collection" })
+      .getByRole("button", { name: "Remove 1 Copy" })
       .click();
     await expect(toast(other)).toHaveText(
       "Removed 1 copy from your Collection."
@@ -245,7 +245,7 @@ test.describe("desktop", () => {
     await expect(tiles(other)).toHaveCount(3);
     await tiles(other).nth(1).click();
     await openActions(other, "Remove…");
-    await other.getByRole("button", { name: "Remove 1 copy" }).click();
+    await other.getByRole("button", { name: "Remove 1 Copy" }).click();
     await expect(toast(other)).toHaveText(
       "Removed 1 copy from your Collection."
     );
@@ -256,14 +256,14 @@ test.describe("desktop", () => {
 
     // Moving the out-of-date selection anyway fails on the API's stale check and changes nothing.
     await openActions(page, "Move…");
-    const dialog = page.getByRole("dialog", { name: "Move 2 copies" });
+    const dialog = page.getByRole("dialog", { name: "Move 2 Copies" });
     await dialog
       .getByRole("searchbox", { name: "Search locations" })
       .fill(`Dest ${s}`);
     await dialog
       .getByRole("button", { name: `Dest ${s}`, exact: true })
       .click();
-    await dialog.getByRole("button", { name: "Move 2 copies" }).click();
+    await dialog.getByRole("button", { name: "Move 2 Copies" }).click();
     // The refreshed selection renames the dialog ("Move 1 copy"), so find it by role alone.
     const open = page.getByRole("dialog");
     const alert = open.getByRole("alert");
@@ -362,7 +362,7 @@ test.describe("desktop", () => {
     await expect(banner(page)).toHaveText(STALE);
     await reload(page).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "All owned"
+      "All Owned"
     );
     await expect(tiles(page)).toHaveCount(1);
     await expect(page.getByRole("main")).not.toContainText(
@@ -383,7 +383,7 @@ test.describe("desktop", () => {
       `Alpha ${s}`
     );
     // Add cards (#175) is Catalog's gallery in Add mode, set to the open Location.
-    await page.getByRole("button", { name: "Add cards", exact: true }).click();
+    await page.getByRole("button", { name: "Add Cards", exact: true }).click();
     const add = page.getByRole("dialog", { name: `Add cards to Alpha ${s}` });
     await expect(add).toBeVisible();
     // The bar, whatever the dialog is called: its name changes below.
@@ -402,13 +402,13 @@ test.describe("desktop", () => {
     ]);
     // Another session nests a Location under Alpha while the queue waits: Alpha becomes a folder.
     await createLocation(page, `Inner ${s}`, alpha);
-    await bar.getByRole("button", { name: "Add 1 card" }).click();
+    await bar.getByRole("button", { name: "Add 1 Card" }).click();
     await expect(bar.getByRole("alert")).toHaveText(
       "That Location is gone. Choose another."
     );
     // Add cards stays open with its queue, now asking where to add; the workspace has gone to All owned behind it.
     const picking = page.getByRole("dialog", {
-      name: "Add cards",
+      name: "Add Cards",
       exact: true,
     });
     await expect(picking).toBeVisible();
@@ -418,14 +418,14 @@ test.describe("desktop", () => {
     await bar
       .getByRole("combobox", { name: "Location to add to" })
       .selectOption({ label: `Alpha ${s} / Inner ${s}` });
-    await bar.getByRole("button", { name: "Add 1 card" }).click();
+    await bar.getByRole("button", { name: "Add 1 Card" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       `Inner ${s}`
     );
     await expect(tiles(page)).toHaveCount(1);
     await expect(
-      page.getByRole("button", { name: "Add cards", exact: true })
+      page.getByRole("button", { name: "Add Cards", exact: true })
     ).toBeFocused();
   });
 
@@ -461,9 +461,9 @@ test.describe("desktop", () => {
     await page.reload();
     await expect(tiles(page)).toHaveCount(3);
     const correction = page.getByRole("region", {
-      name: "Reviewed Edition corrections",
+      name: "Reviewed Edition Corrections",
     });
-    const amount = correction.getByLabel("Copies to reassign");
+    const amount = correction.getByLabel("Copies to Reassign");
     await amount.fill("2");
     // Another session changes the Collection; the banner's Reload refetches the gallery.
     await createLocation(page, `Elsewhere ${s}`, null);

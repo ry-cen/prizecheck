@@ -98,14 +98,14 @@ const setting = (page: Page) =>
 async function review(page: Page, text: string) {
   await page.goto(`${ORIGIN}/decks/import`);
   await page.getByLabel("Decklist").fill(text);
-  await page.getByLabel("Deck name").fill(`Iono ${randomUUID().slice(0, 8)}`);
+  await page.getByLabel("Deck Name").fill(`Iono ${randomUUID().slice(0, 8)}`);
   // The paste screen has no owned-cards setting; only the review's side column does.
   await expect(
     page.getByRole("radiogroup", { name: "Owned cards" })
   ).toHaveCount(0);
-  await page.getByRole("button", { name: /^Review \d+ lines?$/ }).click();
+  await page.getByRole("button", { name: /^Review \d+ Lines?$/ }).click();
   await expect(
-    page.getByRole("heading", { name: "Check the list", level: 1 })
+    page.getByRole("heading", { name: "Check the List", level: 1 })
   ).toBeVisible();
 }
 
@@ -126,16 +126,16 @@ test.describe("on a desktop", () => {
     await review(page, "4 Iono PAL 185\n1 Nest Ball SVI 181\n");
     // The review's side column holds the setting, its explainer and the counting it follows.
     const summary = page.getByRole("complementary", {
-      name: "Import summary",
+      name: "Import Summary",
     });
-    const owned = setting(page).getByRole("radio", { name: "Use cards I own" });
-    const exact = setting(page).getByRole("radio", { name: "Exact printings" });
+    const owned = setting(page).getByRole("radio", { name: "Use Cards I Own" });
+    const exact = setting(page).getByRole("radio", { name: "Exact Printings" });
     await expect(owned).toHaveAttribute("aria-checked", "true");
     await expect(summary).toContainText(
       "Also uses cards you own in other printings of the same card."
     );
     await expect(summary).toContainText(
-      "Copies are counted as your Want List counts them: Every Deck built at once."
+      "Copies are counted as your Want List counts them: Every Deck Built at Once."
     );
 
     const iono = lineItem(page, "4 Iono PAL 185");
@@ -147,7 +147,7 @@ test.describe("on a desktop", () => {
       `2 in ${charizard} stay there: they're that Deck's own.`
     );
     await expect(summary).toContainText(/You own\s*1 card/);
-    await expect(summary).toContainText(/To get\s*4 cards · 4 unpriced/);
+    await expect(summary).toContainText(/To Get\s*4 cards · 4 unpriced/);
     await expect(chip(page, "Changed")).toHaveText("Changed 1");
 
     await exact.click();
@@ -155,7 +155,7 @@ test.describe("on a desktop", () => {
     await expect(iono).toContainText("4 PAL 185 · no Edition priced");
     await expect(iono).not.toContainText("Used 1 Iono PAL 254");
     await expect(summary).toContainText(/You own\s*0 cards/);
-    await expect(summary).toContainText(/To get\s*5 cards · 5 unpriced/);
+    await expect(summary).toContainText(/To Get\s*5 cards · 5 unpriced/);
     await expect(summary).toContainText(
       "Uses cards you own only in the printing each line names, in any finish."
     );
@@ -202,10 +202,10 @@ test.describe("on a phone", () => {
     await signIn(page);
     await collection(page);
     await review(page, "4 Iono PAL 185\n");
-    const exact = setting(page).getByRole("radio", { name: "Exact printings" });
+    const exact = setting(page).getByRole("radio", { name: "Exact Printings" });
     await expectTouchTarget(exact);
     await expectTouchTarget(
-      setting(page).getByRole("radio", { name: "Use cards I own" })
+      setting(page).getByRole("radio", { name: "Use Cards I Own" })
     );
     await exact.tap();
     await expect(lineItem(page, "4 Iono PAL 185")).toContainText(

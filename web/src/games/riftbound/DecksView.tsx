@@ -312,7 +312,7 @@ export function DecksView({
                 <div className="flex flex-wrap gap-2">
                   {decklists && (
                     <Button ref={importList} onClick={() => setImporting(true)}>
-                      Import a list
+                      Import a List
                     </Button>
                   )}
                   <Button
@@ -541,7 +541,7 @@ function Editor({
       label: "Set",
       value: set?.id ?? "",
       off: "",
-      chosen: set?.name ?? "Any set",
+      chosen: set?.name ?? "Any Set",
       // A chip's × is the only change made here; the picker chooses a set.
       onChange: () => chooseSet(null),
       pick: () => setPicking(true),
@@ -826,7 +826,7 @@ function Editor({
           </PinnedControls>
           <Dialog
             open={picking}
-            title="Choose a set"
+            title="Choose a Set"
             onClose={() => setPicking(false)}
             returnFocus={picker}
           >
@@ -840,7 +840,7 @@ function Editor({
             ) : (
               <div className="flex flex-col gap-2">
                 <Button aria-pressed={!set} onClick={() => chooseSet(null)}>
-                  Any set
+                  Any Set
                 </Button>
                 {sets.value.map((s) => (
                   <Button
@@ -892,13 +892,13 @@ function Editor({
                   disabled={page <= 1}
                   onClick={() => setPage((n) => n - 1)}
                 >
-                  Previous page
+                  Previous Page
                 </Button>
                 <Button
                   disabled={page >= library.value.pages}
                   onClick={() => setPage((n) => n + 1)}
                 >
-                  Next page
+                  Next Page
                 </Button>
               </div>
             </>
@@ -1036,7 +1036,7 @@ function Editor({
         >
           {elsewhere > 0 && (
             <CompleteDeckWay
-              title="Gather from your collection"
+              title="Gather from Your Collection"
               count={BigInt(elsewhere)}
               summary="Already yours, in another Location"
               action={
@@ -1049,7 +1049,7 @@ function Editor({
                     setGathering(true);
                   }}
                 >
-                  Gather all
+                  Gather All
                 </Button>
               }
             >
@@ -1513,7 +1513,7 @@ export function DeckCommand({
           </p>
         )}
         <TextField
-          label="Deck name"
+          label="Deck Name"
           value={name}
           disabled={locked}
           ref={nameField}

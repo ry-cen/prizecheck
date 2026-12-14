@@ -50,7 +50,7 @@ test("opened through Scan cards, the page and the recognizer worker are cross-or
   );
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Scan cards", exact: true })
+    .getByRole("button", { name: "Scan Cards", exact: true })
     .click();
   await loading;
   await expect(page.getByTestId("scanner-page")).toBeVisible();

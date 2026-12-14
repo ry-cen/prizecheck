@@ -43,7 +43,7 @@ describe("the decklist review's words", () => {
     ).toEqual([
       ["Legend", 1, [3]],
       ["Main Deck", 3, [2, 4]],
-      ["No section", 4, [5]],
+      ["No Section", 4, [5]],
     ]);
   });
 

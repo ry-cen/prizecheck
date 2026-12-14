@@ -205,7 +205,7 @@ test.describe("on a desktop", () => {
     await expect(page.getByText("$1.25")).toHaveCount(0);
     release();
 
-    await expect(summary(page)).toContainText("Estimated cost$1.25");
+    await expect(summary(page)).toContainText("Estimated Cost$1.25");
     // The copies to get lead the hierarchy; the identical cost remains readable but secondary.
     await expect
       .poll(async () => {
@@ -257,15 +257,15 @@ test.describe("on a desktop", () => {
     await signIn(page);
     const { names } = await world(page);
     await page.goto(`${ORIGIN}/decks/want-list`);
-    await expect(summary(page)).toContainText("Estimated cost$1.25");
+    await expect(summary(page)).toContainText("Estimated Cost$1.25");
 
     // All Decks: the combined total, prepared as the dialog opens. One card has no verified product, so the complete
     // text is offered with the deck builder's coverage and less-specific wording.
     const buy = page.getByRole("button", { name: "Buy on TCGplayer" });
     await buy.click();
-    let dialog = page.getByRole("dialog", { name: "Buy the Want List total" });
+    let dialog = page.getByRole("dialog", { name: "Buy the Want List Total" });
     await expect(dialog).toContainText(
-      "6 cards, counted as Every Deck built at once."
+      "6 cards, counted as Every Deck Built at Once."
     );
     let mass = dialog.getByRole("region", {
       name: "TCGplayer export",
@@ -285,21 +285,21 @@ test.describe("on a desktop", () => {
     );
     await expectPageChecks(page, "Buy on TCGplayer, All Decks");
     await dialog
-      .getByRole("button", { name: "Close TCGplayer export" })
+      .getByRole("button", { name: "Close TCGplayer Export" })
       .click();
     await expect(buy).toBeFocused();
 
     // One Deck: that Deck's needs, every one a verified product, so TCGplayer opens from a link.
     await chip(page, names.charizard).click();
     await expect(summary(page, `Want List · ${names.charizard}`)).toContainText(
-      "Estimated cost$0.50"
+      "Estimated Cost$0.50"
     );
     await buy.click();
     dialog = page.getByRole("dialog", {
       name: `Buy what ${names.charizard} needs`,
     });
     await expect(dialog).toContainText(
-      "2 cards, counted as Every Deck built at once."
+      "2 cards, counted as Every Deck Built at Once."
     );
     mass = dialog.getByRole("region", {
       name: "TCGplayer export",
@@ -312,18 +312,18 @@ test.describe("on a desktop", () => {
       mass.getByRole("button", { name: "Open in TCGplayer" })
     ).toBeVisible();
     await dialog
-      .getByRole("button", { name: "Close TCGplayer export" })
+      .getByRole("button", { name: "Close TCGplayer Export" })
       .click();
 
     // One Deck at a time: Gardevoir ex counts the loose copy and Charizard ex's, and the total is the largest need.
     await oneDeckAtATime(page);
     await page.goto(`${ORIGIN}/decks/want-list`);
-    await expect(summary(page)).toContainText("Estimated cost$0.50");
+    await expect(summary(page)).toContainText("Estimated Cost$0.50");
     await expect(summary(page)).toContainText("2/3 cards priced");
     await buy.click();
-    dialog = page.getByRole("dialog", { name: "Buy the Want List total" });
+    dialog = page.getByRole("dialog", { name: "Buy the Want List Total" });
     await expect(dialog).toContainText(
-      "3 cards, counted as One Deck at a time."
+      "3 cards, counted as One Deck at a Time."
     );
     await expect(
       dialog
@@ -350,7 +350,7 @@ test.describe("on a phone", () => {
     await expectPageChecks(page, "the Want List with its cost on a phone");
     await buy.tap();
     const dialog = page.getByRole("dialog", {
-      name: "Buy the Want List total",
+      name: "Buy the Want List Total",
     });
     await expect(dialog.getByLabel("TCGplayer Mass Entry text")).toBeVisible();
     await expectPageChecks(page, "Buy on TCGplayer on a phone");

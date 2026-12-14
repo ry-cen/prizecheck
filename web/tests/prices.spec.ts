@@ -103,7 +103,7 @@ async function search(page: Page) {
   // Reloading its card/edition address deliberately reopens that dialog.
   await page.goto(`${ORIGIN}/catalog`);
   await page
-    .getByRole("searchbox", { name: "Search the catalog" })
+    .getByRole("searchbox", { name: "Search the Catalog" })
     .fill("Furret");
   await expect(
     page.getByRole("region", { name: "Catalog results" }).getByRole("listitem")
@@ -304,7 +304,7 @@ test("a Deck's Holdings and All owned price each tile's exact Edition, including
   // Edition's price, including the last tiles, which mount only once the gallery reaches them.
   await page
     .getByRole("navigation", { name: "Locations" })
-    .getByRole("link", { name: "All owned", exact: true })
+    .getByRole("link", { name: "All Owned", exact: true })
     .click();
   await expect(
     page.getByRole("main").getByText("55 copies · 55 editions", { exact: true })
@@ -448,7 +448,7 @@ test("no refresh outcome adds a label or changes the cached price shown", async 
       .first()
       .click();
     const slot = page
-      .getByRole("complementary", { name: "Card details" })
+      .getByRole("complementary", { name: "Card Details" })
       .locator(".edition-price");
     await expect(slot).toHaveText("$0.25");
     await expect(slot.getByRole("button")).toHaveCount(0);
@@ -530,9 +530,9 @@ test("following a link does not prefetch prices for unrendered cards", async ({
   // Both accessibility skip links are parked off screen until focused. Hover every other visible link.
   // The held card tile is a button; its Deck builder link is the navigation target here.
   const links = page.locator("a[href]:visible").filter({
-    hasNotText: /^Skip to (main content|selection actions and Undo)$/,
+    hasNotText: /^Skip to (Main Content|Selection Actions and Undo)$/,
   });
-  const builder = links.filter({ hasText: /^Open in the deck builder$/ });
+  const builder = links.filter({ hasText: /^Open in the Deck Builder$/ });
   await expect(builder).toHaveAttribute("href", `/decks/${held}`);
   await expect(builder).toBeVisible();
   for (const link of await links.all()) {

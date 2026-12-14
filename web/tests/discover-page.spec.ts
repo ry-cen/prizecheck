@@ -76,7 +76,7 @@ async function openDiscover(page: Page, world: World) {
     route.fulfill({ status: 200, contentType: "image/png", body: PIXEL })
   );
   await page.goto(`${ORIGIN}/discover`);
-  await expect(heading(page)).toHaveText("Discover decks");
+  await expect(heading(page)).toHaveText("Discover Decks");
   await search(page).fill(world.prefix);
   await expect(grid(page).getByRole("link")).toHaveCount(3);
 }
@@ -226,7 +226,7 @@ for (const viewport of [
         });
       });
       await openDiscover(page, world);
-      await page.getByRole("button", { name: "More decks" }).click();
+      await page.getByRole("button", { name: "More Decks" }).click();
       await expect(page.getByRole("status")).toContainText(
         "Published decks changed. Showing the first page."
       );

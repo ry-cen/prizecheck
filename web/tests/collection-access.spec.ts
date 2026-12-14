@@ -45,7 +45,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API and returns its id. */
@@ -132,13 +132,13 @@ for (const viewport of [
       if (viewport.width < 600)
         await page.getByRole("button", { name: "Select", exact: true }).click();
       await expect(
-        page.getByRole("link", { name: "Go to selection actions", exact: true })
+        page.getByRole("link", { name: "Go to Selection Actions", exact: true })
       ).toHaveCount(0);
       await tiles.first().focus();
       await page.keyboard.press("Space");
       await expect(tiles.first()).toBeFocused();
       const jump = page.getByRole("link", {
-        name: "Go to selection actions",
+        name: "Go to Selection Actions",
         exact: true,
       });
       await expect(jump).toHaveCount(1);
@@ -156,7 +156,7 @@ for (const viewport of [
         .getByRole("button", { name: "Move…", exact: true })
         .click();
       await expect(
-        page.getByRole("dialog", { name: "Move 1 copy", exact: true })
+        page.getByRole("dialog", { name: "Move 1 Copy", exact: true })
       ).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(
@@ -203,7 +203,7 @@ for (const viewport of [
         })
       ).toBeVisible();
       await page
-        .getByRole("button", { name: "Clear search and filters", exact: true })
+        .getByRole("button", { name: "Clear Search and Filters", exact: true })
         .click();
       await expect(page.locator("[data-gallery-tile]")).toHaveCount(1);
       // A filter-only empty result offers the same recovery, including in the phone drawer.
@@ -213,7 +213,7 @@ for (const viewport of [
         .selectOption("Trainer");
       if (viewport.width < 600)
         await page
-          .getByRole("button", { name: "Close filters & display", exact: true })
+          .getByRole("button", { name: "Close Filters & Display", exact: true })
           .click();
       await expect(
         page.getByText("No copies match your search or filters.", {
@@ -221,7 +221,7 @@ for (const viewport of [
         })
       ).toBeVisible();
       await page
-        .getByRole("button", { name: "Clear search and filters", exact: true })
+        .getByRole("button", { name: "Clear Search and Filters", exact: true })
         .click();
       await expect(page.locator("[data-gallery-tile]")).toHaveCount(1);
     });

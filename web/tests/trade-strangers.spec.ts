@@ -57,7 +57,9 @@ async function show(page: Page, pane: "Proposal" | "Cards") {
 /** The library tile that adds `card` (a regex fragment such as "Arven, SVI 166, .+?, Normal") to You get or You give. */
 const tile = (scope: Locator, side: "get" | "give", card: string) =>
   scope.getByRole("button", {
-    name: new RegExp(`^Add to You ${side}, ${card}, `),
+    name: new RegExp(
+      `^Add to You ${side === "get" ? "Get" : "Give"}, ${card}, `
+    ),
   });
 
 type Strangers = {
@@ -136,14 +138,14 @@ async function story(
   await expect(heading(page)).toHaveText("Misty W's Trade List");
   const main = page.getByRole("main");
   await expect(
-    main.getByText("5–10 mi · New to trading", { exact: true })
+    main.getByText("5–10 mi · New to Trading", { exact: true })
   ).toBeVisible();
   await expect(main).toContainText("Iono");
   await expect(
-    main.getByRole("heading", { name: "You give", level: 2 })
+    main.getByRole("heading", { name: "You Give", level: 2 })
   ).toBeVisible();
   await expect(
-    main.getByRole("list", { name: "You give Misty W" })
+    main.getByRole("list", { name: "You Give Misty W" })
   ).toContainText("Arven");
   await expectPageChecks(page, `a stranger's Trade List at ${width}`);
   await expectNoLeaks(page, s);
@@ -327,7 +329,7 @@ test.describe("desktop, stranger Trades", () => {
     await expect(
       page
         .getByRole("main")
-        .getByText("Under 5 mi · New to trading", { exact: true })
+        .getByText("Under 5 mi · New to Trading", { exact: true })
     ).toBeVisible();
     await expectNoLeaks(page, s);
   });

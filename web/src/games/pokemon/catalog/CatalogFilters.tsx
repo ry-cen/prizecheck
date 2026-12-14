@@ -78,7 +78,7 @@ export function CatalogFilters({
         viewportProps={{ role: "group", "aria-label": "Filters" }}
       >
         <Chip selected={format === null} onChange={() => onFormat(null)}>
-          Any format
+          Any Format
         </Chip>
         {FORMATS.map((option) => (
           <Chip
@@ -105,10 +105,10 @@ export function CatalogFilters({
           buttonRef={picker}
           onClick={() => setPicking(true)}
         >
-          {set ? `Set: ${set.set_name}` : "Any set"}
+          {set ? `Set: ${set.set_name}` : "Any Set"}
         </PickerChip>
         <Chip selected={owned} onChange={onOwned}>
-          Owned only
+          Owned Only
         </Chip>
       </ScrollArea>
       <SetPicker
@@ -222,7 +222,7 @@ function SetPicker({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Choose a set"
+      title="Choose a Set"
       closeLabel="Close set picker"
       returnFocus={returnFocus}
     >
@@ -261,7 +261,7 @@ function SetPicker({
                 className={SET_ROW}
                 onClick={() => onPick(null)}
               >
-                Any set
+                Any Set
               </button>
             </li>
             {eras

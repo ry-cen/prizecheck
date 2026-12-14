@@ -75,11 +75,11 @@ for (const size of SIZES) {
       // Desktop draws the filters inline; only a phone opens them in the drawer.
       test.skip(!size.touch, "the filters are inline on a desktop screen");
       await signIn(page, "/collection");
-      await page.getByRole("button", { name: /^Filters & display/ }).click();
+      await page.getByRole("button", { name: /^Filters & Display/ }).click();
       await expectBodyScrolls(
         page,
-        page.getByRole("dialog", { name: /Filters & display/ }),
-        "Close filters & display"
+        page.getByRole("dialog", { name: /Filters & Display/ }),
+        "Close Filters & Display"
       );
     });
 
@@ -103,12 +103,12 @@ for (const size of SIZES) {
       if (size.touch)
         await page.getByRole("button", { name: "Open locations" }).tap();
       await page
-        .getByRole("button", { name: "Manage locations", exact: true })
+        .getByRole("button", { name: "Manage Locations", exact: true })
         .click();
       await expectBodyScrolls(
         page,
-        page.getByRole("dialog", { name: "Manage locations", exact: true }),
-        "Close manage locations"
+        page.getByRole("dialog", { name: "Manage Locations", exact: true }),
+        "Close Manage Locations"
       );
     });
 
@@ -118,7 +118,7 @@ for (const size of SIZES) {
       await signIn(page, "/settings");
       await page
         .getByRole("region", { name: "Privacy" })
-        .getByRole("button", { name: "Make a new link" })
+        .getByRole("button", { name: "Make a New Link" })
         .click();
       await expectBodyScrolls(
         page,

@@ -114,7 +114,7 @@ for (const phone of [false, true]) {
       await observe(page);
       await page
         .getByRole("region", { name: "Add to a Location" })
-        .getByRole("button", { name: "Add 1 card", exact: true })
+        .getByRole("button", { name: "Add 1 Card", exact: true })
         .click();
       const toast = page.locator("#app-toasts");
       await expect(toast).toContainText("Added 1 card");
@@ -239,7 +239,7 @@ for (const phone of [false, true]) {
           await expect
             .poll(async () => {
               const input = await page
-                .getByRole("searchbox", { name: "Search the catalog" })
+                .getByRole("searchbox", { name: "Search the Catalog" })
                 .boundingBox();
               const content = await main.boundingBox();
               return input!.y - content!.y;
@@ -253,7 +253,7 @@ for (const phone of [false, true]) {
               ? "Professor's Research (Professor Juniper),"
               : "Bulbasaur,";
         await page
-          .getByRole("searchbox", { name: "Search the catalog" })
+          .getByRole("searchbox", { name: "Search the Catalog" })
           .fill(
             artwork === "missing"
               ? "Switch"
@@ -351,7 +351,7 @@ for (const phone of [false, true]) {
             .getByRole("button", { name: "Add 1", exact: true })
             .boundingBox(),
           searchFromMain: await page
-            .getByRole("searchbox", { name: "Search the catalog" })
+            .getByRole("searchbox", { name: "Search the Catalog" })
             .evaluate(
               (el) =>
                 el.getBoundingClientRect().top -
@@ -536,7 +536,7 @@ for (const viewport of [
             );
             await page.goto(new URL(`/trades/${id}`, page.url()).href);
             await page
-              .getByRole("list", { name: "You give", exact: true })
+              .getByRole("list", { name: "You Give", exact: true })
               .getByRole("button", { name: /^Iono PAL 185/ })
               .click();
           }

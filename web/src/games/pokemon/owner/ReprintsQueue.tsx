@@ -124,7 +124,7 @@ export function ReprintsQueue({ onChanged }: { onChanged: () => void }) {
           next && (
             <div>
               <Button disabled={loadingMore} onClick={() => void loadMore()}>
-                Load more
+                Load More
               </Button>
             </div>
           )

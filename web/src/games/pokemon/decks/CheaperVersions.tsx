@@ -57,7 +57,7 @@ export function CheaperVersionsOffer({
           else setOpen(true);
         }}
       >
-        Use cheaper versions
+        Use Cheaper Versions
       </Button>
       {!onReview && (
         <CheaperVersionsDialog
@@ -115,8 +115,8 @@ export function CheaperVersionsDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Use cheaper versions"
-      closeLabel="Close Use cheaper versions"
+      title="Use Cheaper Versions"
+      closeLabel="Close Use Cheaper Versions"
       returnFocus={returnFocus}
       bodyClassName="flex flex-col gap-3"
       history
@@ -151,7 +151,7 @@ export function CheaperVersionsDialog({
           }}
         >
           {chosen.length === 0
-            ? "Switch copies"
+            ? "Switch Copies"
             : `Switch ${copiesWords(copies)} · Save ${totalSaving(chosen)}`}
         </Button>
       </div>

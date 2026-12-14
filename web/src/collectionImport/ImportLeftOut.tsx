@@ -32,7 +32,7 @@ export function ImportLeftOut({ href, lines, leftOut }: Props) {
         id="import-left-out-heading"
         className="m-0 text-heading font-semibold"
       >
-        Left out
+        Left Out
       </h2>
       <p className="m-0 text-meta text-text-muted">
         PrizeCheck can&apos;t hold these rows, so they aren&apos;t imported.
@@ -66,7 +66,7 @@ export function ImportLeftOut({ href, lines, leftOut }: Props) {
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
-        title="Left out of this import"
+        title="Left Out of This Import"
         closeLabel="Close left-out rows"
         returnFocus={view}
       >
@@ -100,7 +100,7 @@ export function ImportLeftOut({ href, lines, leftOut }: Props) {
             href={href}
             download={lines ? "left-out-rows.txt" : "left-out-rows.csv"}
           >
-            Download these rows
+            Download These Rows
           </a>
         </div>
       </Dialog>

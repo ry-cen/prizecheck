@@ -139,7 +139,7 @@ export function SignInsSection({
         tabIndex={-1}
         className="m-0 text-heading font-semibold"
       >
-        Sign-ins
+        Sign-Ins
       </h2>
       <section
         aria-label="Your sign-ins"
@@ -159,7 +159,7 @@ export function SignInsSection({
                   onClick={() => void signInAgain()}
                   className={`${SECONDARY} mt-1 self-start`}
                 >
-                  Sign in again
+                  Sign In Again
                 </button>
               ) : failure.group === "other-account" ? (
                 <button
@@ -171,7 +171,7 @@ export function SignInsSection({
                   }}
                   className={`${SECONDARY} mt-1 self-start`}
                 >
-                  Back to Sign-ins
+                  Back to Sign-Ins
                 </button>
               ) : null
             }

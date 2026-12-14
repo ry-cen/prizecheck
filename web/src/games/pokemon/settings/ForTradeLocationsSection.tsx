@@ -65,7 +65,7 @@ export function ForTradeLocationsSection({ active }: { active: boolean }) {
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h3 id={headingId} className="m-0 text-body font-semibold">
-        For trade
+        For Trade
       </h3>
       {load.kind === "loading" && (
         <p className="m-0 text-meta text-text-muted">Loading…</p>

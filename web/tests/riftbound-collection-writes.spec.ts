@@ -73,7 +73,7 @@ for (const width of [1280, 375]) {
     });
     // Dispatch two native clicks in one turn, before React can commit disabled state.
     await add
-      .getByRole("button", { name: "Add 1 copy", exact: true })
+      .getByRole("button", { name: "Add 1 Copy", exact: true })
       .evaluate((button) => {
         (button as HTMLButtonElement).click();
         (button as HTMLButtonElement).click();
@@ -109,7 +109,7 @@ for (const width of [1280, 375]) {
         page.getByText("1 copy selected", { exact: true })
       ).toBeVisible();
       const lastRow = page
-        .getByRole("complementary", { name: "Card details" })
+        .getByRole("complementary", { name: "Card Details" })
         .getByText("Binders / Blue binder · 2", { exact: true });
       await expect(lastRow).toBeVisible();
       await lastRow.scrollIntoViewIfNeeded();
@@ -140,7 +140,7 @@ for (const width of [1280, 375]) {
         .focus();
       await page.keyboard.press("Enter");
     }
-    const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
+    const move = page.getByRole("dialog", { name: "Move 1 Copy", exact: true });
     await expect(page.getByRole("dialog")).toHaveCount(1);
     await move.getByRole("combobox", { name: "Location" }).selectOption("5");
     await expect(move).toContainText("To Empty binder");
@@ -150,12 +150,12 @@ for (const width of [1280, 375]) {
       await info.attach("Move dialog", { path, contentType: "image/png" });
     }
     await move
-      .getByRole("button", { name: "Move 1 copy", exact: true })
+      .getByRole("button", { name: "Move 1 Copy", exact: true })
       .focus();
     await page.keyboard.press("Enter");
     await expect(notifications).toContainText("Moved 1 copy to Empty binder");
     await expect(
-      page.getByRole("heading", { name: "All owned", exact: true })
+      page.getByRole("heading", { name: "All Owned", exact: true })
     ).toBeFocused();
     if (width === 375) {
       await expect(results.getByRole("listitem")).toHaveCount(24);
@@ -182,13 +182,13 @@ for (const width of [1280, 375]) {
         .getByRole("button", { name: "Remove…", exact: true })
         .click();
     const remove = page.getByRole("dialog", {
-      name: "Remove 1 copy from your Collection",
+      name: "Remove 1 Copy from Your Collection",
       exact: true,
     });
     await expect(remove).toBeVisible();
     expect((await inspect(page)).rows[0].quantity).toBe(after.rows[0].quantity);
     await remove
-      .getByRole("button", { name: "Remove 1 copy", exact: true })
+      .getByRole("button", { name: "Remove 1 Copy", exact: true })
       .click();
     await expect(notifications).toContainText(
       "Removed 1 copy from your Collection"
@@ -229,17 +229,17 @@ for (const width of [1280, 375]) {
         .getByRole("dialog")
         .getByRole("button", { name: "Move…", exact: true })
         .click();
-    const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
+    const move = page.getByRole("dialog", { name: "Move 1 Copy", exact: true });
     await move.getByRole("combobox", { name: "Location" }).selectOption("5");
     await move
-      .getByRole("button", { name: "Move 1 copy", exact: true })
+      .getByRole("button", { name: "Move 1 Copy", exact: true })
       .click();
     await expect(move.getByRole("alert")).toContainText("These cards changed");
     await expect(page.getByRole("dialog")).toHaveCount(1);
     await expect(
       page.getByRole("region", { name: "Notifications" })
     ).not.toContainText("Moved");
-    await move.getByRole("button", { name: "Reload and retry" }).click();
+    await move.getByRole("button", { name: "Reload and Retry" }).click();
     await expect(
       page.getByRole("region", { name: "Notifications" })
     ).toContainText("Moved 1 copy");
@@ -280,10 +280,10 @@ for (const width of [1280, 375]) {
       name: "Add to Collection",
       exact: true,
     });
-    await add.getByRole("button", { name: "Add 1 copy", exact: true }).click();
+    await add.getByRole("button", { name: "Add 1 Copy", exact: true }).click();
     await expect(add.getByRole("alert")).toContainText("couldn't be saved");
     expect((await inspect(page, "a", "write-failure")).revision).toBe(1);
-    await add.getByRole("button", { name: "Add 1 copy", exact: true }).click();
+    await add.getByRole("button", { name: "Add 1 Copy", exact: true }).click();
     await expect(
       page.getByRole("region", { name: "Notifications" })
     ).toContainText("Added 1 copy");
@@ -311,7 +311,7 @@ for (const width of [1280, 375]) {
       .click();
     await page
       .getByRole("dialog", { name: "Add to Collection", exact: true })
-      .getByRole("button", { name: "Add 1 copy", exact: true })
+      .getByRole("button", { name: "Add 1 Copy", exact: true })
       .click();
     await expect(
       page.getByRole("button", { name: "Saving…", exact: true })
@@ -394,7 +394,7 @@ for (const width of [1280, 375]) {
       );
       await page.keyboard.press("Enter");
     }
-    const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
+    const move = page.getByRole("dialog", { name: "Move 1 Copy", exact: true });
     await tabTo(page, move.getByRole("combobox", { name: "Location" }));
     // Typing a name picks its option on every platform. On macOS the arrow keys open the native popup instead.
     await page.keyboard.type("Empty");
@@ -403,13 +403,13 @@ for (const width of [1280, 375]) {
     );
     await tabTo(
       page,
-      move.getByRole("button", { name: "Move 1 copy", exact: true })
+      move.getByRole("button", { name: "Move 1 Copy", exact: true })
     );
     await page.keyboard.press("Enter");
     const notifications = page.getByRole("region", { name: "Notifications" });
     await expect(notifications).toContainText("Moved 1 copy to Empty binder");
     await expect(
-      page.getByRole("heading", { name: "All owned", exact: true })
+      page.getByRole("heading", { name: "All Owned", exact: true })
     ).toBeFocused();
     await tabTo(
       page,
@@ -438,7 +438,7 @@ for (const width of [1280, 375]) {
       await page.getByRole("menuitem", { name: "Move…", exact: true }).click();
     }
     await expect(
-      page.getByRole("dialog", { name: "Move 1 copy", exact: true })
+      page.getByRole("dialog", { name: "Move 1 Copy", exact: true })
     ).toBeVisible();
     await page.keyboard.press("Escape");
     const actions = page.getByRole("button", { name: "Actions", exact: true });
@@ -449,7 +449,7 @@ for (const width of [1280, 375]) {
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     const remove = page.getByRole("dialog", {
-      name: "Remove 1 copy from your Collection",
+      name: "Remove 1 Copy from Your Collection",
       exact: true,
     });
     await expect(remove).toBeVisible();
@@ -490,7 +490,7 @@ for (const width of [1280, 375]) {
     }
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Remove 1 copy", exact: true })
+      .getByRole("button", { name: "Remove 1 Copy", exact: true })
       .click();
     const toast = page.getByRole("region", { name: "Notifications" });
     await expect(toast).toContainText("Removed 1 copy");
@@ -522,7 +522,7 @@ test("desktop pagination clears the selection pill at the bottom", async ({
   await page.evaluate(() =>
     window.scrollTo(0, document.documentElement.scrollHeight)
   );
-  const next = results.getByRole("button", { name: "Next page", exact: true });
+  const next = results.getByRole("button", { name: "Next Page", exact: true });
   await expect(next).toBeInViewport();
   const nextBox = await next.boundingBox();
   const pillBox = await pill.boundingBox();
@@ -565,7 +565,7 @@ test("Shift and Space select many copies, and Escape or another page clears them
   await tiles.nth(2).focus();
   await page.keyboard.press(" ");
   await expect(pill).toContainText("2 copies selected");
-  await results.getByRole("button", { name: "Next page", exact: true }).click();
+  await results.getByRole("button", { name: "Next Page", exact: true }).click();
   await expect(results).toContainText("Page 2 of 2");
   await expect(pill).toHaveCount(0);
   await expect(results.locator('li button[aria-pressed="true"]')).toHaveCount(
@@ -600,12 +600,12 @@ test("Move keeps copies already in the destination where they are, and one Undo 
   );
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Move…", exact: true }).click();
-  const move = page.getByRole("dialog", { name: "Move 2 copies", exact: true });
+  const move = page.getByRole("dialog", { name: "Move 2 Copies", exact: true });
   await move
     .getByRole("combobox", { name: "Location" })
     .selectOption({ label: "Unsorted" });
   await expect(move).toContainText("1 copy already here will stay.");
-  await move.getByRole("button", { name: "Move 1 copy", exact: true }).click();
+  await move.getByRole("button", { name: "Move 1 Copy", exact: true }).click();
   const notifications = page.getByRole("region", { name: "Notifications" });
   await expect(notifications).toContainText(
     "Moved 1 copy to Unsorted. 1 copy already there stayed."

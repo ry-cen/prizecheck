@@ -7,9 +7,9 @@ export type WillAcceptRule = SetWillAccept["rule"];
 
 /** The choices, in the order the select lists them, in plain words. */
 export const WILL_ACCEPT_OPTIONS: { value: WillAcceptRule; label: string }[] = [
-  { value: "edition", label: "This exact card" },
-  { value: "printing", label: "Any finish" },
-  { value: "identity", label: "Any card with the same name" },
+  { value: "edition", label: "This Exact Card" },
+  { value: "printing", label: "Any Finish" },
+  { value: "identity", label: "Any Card with the Same Name" },
 ];
 
 /** Lines one collector's Trade Wants may hold (api/app/trade_wants.py MAX_TRADE_WANTS). */
@@ -44,7 +44,7 @@ export function willAcceptToast(rule: WillAcceptRule, card: Card): string {
   const label = WILL_ACCEPT_OPTIONS.find(
     (option) => option.value === rule
   )!.label;
-  return `Trades will match ${label.charAt(0).toLowerCase()}${label.slice(1)} for ${cardText(card)}.`;
+  return `Trades will match ${label.toLowerCase()} for ${cardText(card)}.`;
 }
 
 /** What a refused Trade Wants change says, by the API's code. */

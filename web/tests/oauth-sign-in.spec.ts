@@ -84,7 +84,7 @@ test("shows only the methods that are available", async ({ page }) => {
   ).toHaveCount(0);
   await expect(page.getByLabel("Email")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Email me a code" })
+    page.getByRole("button", { name: "Email Me a Code" })
   ).toHaveCount(0);
 });
 

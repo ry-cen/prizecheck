@@ -55,7 +55,7 @@ export function FriendsWhoHaveThis({
         id={headingId}
         className="m-0 text-meta font-semibold text-text-muted"
       >
-        Friends who have this
+        Friends Who Have This
       </h3>
       {copies.length === 0 ? (
         <p className="m-0 text-meta text-text-muted">

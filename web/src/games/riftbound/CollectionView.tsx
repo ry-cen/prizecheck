@@ -329,7 +329,7 @@ export function CollectionView({
       <Button
         variant="quiet"
         icon={Plus}
-        label="Create location"
+        label="Create Location"
         onClick={(e) =>
           openLocation("create", undefined, null, e.currentTarget)
         }
@@ -337,7 +337,7 @@ export function CollectionView({
       <Button
         variant="quiet"
         icon={Settings}
-        label="Manage locations"
+        label="Manage Locations"
         onClick={(e) =>
           openLocation("manage", undefined, undefined, e.currentTarget)
         }
@@ -467,7 +467,7 @@ export function CollectionView({
               headingRef={heading}
               title={
                 query.location === "all"
-                  ? "All owned"
+                  ? "All Owned"
                   : (index.byId.get(query.location)?.name ?? "Location")
               }
             />
@@ -560,7 +560,7 @@ export function CollectionView({
                     <Button onClick={onCatalog}>Browse Catalog</Button>
                     {onImport && (
                       <Button onClick={onImport}>
-                        Import from another tracker
+                        Import from Another Tracker
                       </Button>
                     )}
                   </div>
@@ -578,7 +578,7 @@ export function CollectionView({
                         onQuery({ ...query, search: "", page: 1 }, true)
                       }
                     >
-                      Clear search
+                      Clear Search
                     </Button>
                   )}
                 </div>
@@ -653,7 +653,7 @@ export function CollectionView({
                         onQuery({ ...query, page: query.page - 1 })
                       }
                     >
-                      Previous page
+                      Previous Page
                     </Button>
                     <span>
                       Page {query.page} of {listing.value.pages}
@@ -664,7 +664,7 @@ export function CollectionView({
                         onQuery({ ...query, page: query.page + 1 })
                       }
                     >
-                      Next page
+                      Next Page
                     </Button>
                   </div>
                 </>
@@ -680,7 +680,7 @@ export function CollectionView({
             </section>
             {!phone && (
               <aside
-                aria-label="Card details"
+                aria-label="Card Details"
                 className="sticky top-[calc(var(--layout-header-height)+var(--space-4))] w-72 shrink-0"
               >
                 <ScrollArea
@@ -733,7 +733,7 @@ export function CollectionView({
               pendingLocationFocus.current =
                 result.deletedId === query.location
                   ? null
-                  : { viewKey, label: "Manage locations" };
+                  : { viewKey, label: "Manage Locations" };
             if ("deletedId" in result && result.deletedId === query.location) {
               setDrawer(false);
               onQuery({ ...query, location: "all", page: 1 }, true);
@@ -745,7 +745,7 @@ export function CollectionView({
       )}
       <Dialog
         open={!!selected && phone && !action && detailsOpen}
-        title={selected?.edition.name ?? "Card details"}
+        title={selected?.edition.name ?? "Card Details"}
         onClose={() =>
           selection.selectMode ? setDetailsOpen(false) : selection.clear()
         }
@@ -896,7 +896,7 @@ function SelectionActions({
         items={[
           { label: "Move…", onSelect: onMove },
           { label: "Remove…", onSelect: onRemove },
-          { label: "Clear selection", onSelect: onClear },
+          { label: "Clear Selection", onSelect: onClear },
         ]}
       />
     </div>

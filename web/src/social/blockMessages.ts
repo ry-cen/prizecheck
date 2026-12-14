@@ -21,7 +21,7 @@ export const unblockLabel = (name: string) => `Unblock ${name}`;
 export const unblockedStatus = (name: string) =>
   `Unblocked ${endSentence(name)}`;
 
-export const BLOCKED_HEADING = "Blocked collectors";
+export const BLOCKED_HEADING = "Blocked Collectors";
 export const BLOCKED_LOADING = "Loading…";
 export const BLOCKED_FAILED =
   "Your Blocked collectors are temporarily unavailable. Please retry.";

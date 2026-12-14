@@ -122,7 +122,7 @@ const addBar = (scope: Page | Locator) =>
   scope.getByRole("region", { name: "Add to a Location" });
 /** Add N cards, which shows only while something is queued, at every width. */
 const addAll = (scope: Page | Locator) =>
-  addBar(scope).getByRole("button", { name: /^Add \d+ cards?$/ });
+  addBar(scope).getByRole("button", { name: /^Add \d+ Cards?$/ });
 const queued = (scope: Page | Locator) =>
   addBar(scope)
     .getByRole("list", { name: "Cards to add" })
@@ -219,11 +219,11 @@ test.describe("desktop", () => {
     // + queues a copy and becomes − N +, and the bar appears, set to Unsorted.
     expect(await warns(page)).toBe(false);
     await more(page, BULBASAUR).click();
-    await expect(bar).toContainText("Adding to");
+    await expect(bar).toContainText("Adding To");
     await expect(queued(page)).toHaveText([`1× ${BULBASAUR}`]);
     const picker = bar.getByRole("combobox", { name: "Location to add to" });
     await expect(picker.locator("option:checked")).toHaveText("Unsorted");
-    await expect(bar.getByRole("button", { name: "Add 1 card" })).toBeEnabled();
+    await expect(bar.getByRole("button", { name: "Add 1 Card" })).toBeEnabled();
     await picker.selectOption({ label: "Trade box" });
     // The queue lives only on this page: reload or close asks first while cards wait in it.
     expect(await warns(page)).toBe(true);
@@ -245,7 +245,7 @@ test.describe("desktop", () => {
     await more(page, CANDY).click();
 
     // A new search keeps the queue.
-    const search = page.getByRole("searchbox", { name: "Search the catalog" });
+    const search = page.getByRole("searchbox", { name: "Search the Catalog" });
     await search.fill("Switch");
     await expect(results(page).getByRole("listitem")).toHaveCount(1);
     await more(page, SWITCH).click();
@@ -273,7 +273,7 @@ test.describe("desktop", () => {
 
     // Add N cards is one batch add: one owner revision, one Undo toast that takes focus, and the queue and its bar go.
     const revision = await ownerRevision(page);
-    await bar.getByRole("button", { name: "Add 4 cards" }).click();
+    await bar.getByRole("button", { name: "Add 4 Cards" }).click();
     await expect(toast(page)).toHaveText("Added 4 cards to Trade box.");
     await expect(undo(page)).toBeFocused();
     await expect(bar).toHaveCount(0);
@@ -328,15 +328,15 @@ test.describe("desktop", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Trade box"
     );
-    const opener = page.getByRole("button", { name: "Add cards", exact: true });
+    const opener = page.getByRole("button", { name: "Add Cards", exact: true });
     await opener.click();
-    const add = page.getByRole("dialog", { name: "Add cards to Trade box" });
+    const add = page.getByRole("dialog", { name: "Add Cards to Trade box" });
     await expect(add).toBeVisible();
     await expect(
-      add.getByRole("searchbox", { name: "Search the catalog" })
+      add.getByRole("searchbox", { name: "Search the Catalog" })
     ).toBeFocused();
     // The dialog's bar shows before anything is queued, set to the open Location: no picker.
-    await expect(addBar(add)).toContainText("Adding to Trade box");
+    await expect(addBar(add)).toContainText("Adding To Trade box");
     await expect(addBar(add)).toContainText(
       "Use + on cards, then add them together."
     );
@@ -359,7 +359,7 @@ test.describe("desktop", () => {
     await expect(page.getByRole("dialog", { name: "Switch" })).toHaveCount(0);
     await expect(add).toBeVisible();
 
-    await addBar(add).getByRole("button", { name: "Add 3 cards" }).click();
+    await addBar(add).getByRole("button", { name: "Add 3 Cards" }).click();
     await expect(add).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Trade box"
@@ -386,8 +386,8 @@ test.describe("desktop", () => {
     await createLocation(page, "Trade box");
     await page.goto(`${ORIGIN}/collection`);
     await sidebarButton(page, "Trade box").click();
-    await page.getByRole("button", { name: "Add cards", exact: true }).click();
-    const add = page.getByRole("dialog", { name: "Add cards to Trade box" });
+    await page.getByRole("button", { name: "Add Cards", exact: true }).click();
+    const add = page.getByRole("dialog", { name: "Add Cards to Trade box" });
     await tile(add, "Switch, MEG 130").click();
     const popup = page.getByRole("dialog", { name: "Switch", exact: true });
     await addRow(page)
@@ -432,7 +432,7 @@ test.describe("desktop", () => {
       .nth(0)
       .getByRole("button", { name: /^One more / })
       .click();
-    await addBar(page).getByRole("button", { name: "Add 1 card" }).click();
+    await addBar(page).getByRole("button", { name: "Add 1 Card" }).click();
     await expect(toast(page)).toHaveText("Added 1 card to Unsorted.");
     await expect(items.nth(0).getByRole("button").first()).toHaveAccessibleName(
       /, 1 owned$/
@@ -455,8 +455,8 @@ test.describe("desktop", () => {
 
     // Inside Collection's Add cards the gallery scrolls in the dialog, and the next page loads as its end nears.
     await page.goto(`${ORIGIN}/collection`);
-    await page.getByRole("button", { name: "Add cards", exact: true }).click();
-    const add = page.getByRole("dialog", { name: "Add cards", exact: true });
+    await page.getByRole("button", { name: "Add Cards", exact: true }).click();
+    const add = page.getByRole("dialog", { name: "Add Cards", exact: true });
     const inDialog = results(add).getByRole("listitem");
     await expect(inDialog).toHaveCount(60);
     await inDialog.last().scrollIntoViewIfNeeded();
@@ -486,7 +486,7 @@ test.describe("desktop", () => {
     });
     const bar = addBar(page);
     await more(page, BULBASAUR).click();
-    await bar.getByRole("button", { name: "Add 1 card" }).click();
+    await bar.getByRole("button", { name: "Add 1 Card" }).click();
     await expect(bar).toContainText(
       "Adding may have completed. Press Add again to check safely."
     );
@@ -494,7 +494,7 @@ test.describe("desktop", () => {
     // The collector edits the queue, then presses Add: the first batch is replayed under its own key, and the
     // edited one is not sent.
     await more(page, CANDY).click();
-    await bar.getByRole("button", { name: "Add 2 cards" }).click();
+    await bar.getByRole("button", { name: "Add 2 Cards" }).click();
     await expect(toast(page)).toHaveText("Added 1 card to Unsorted.");
     await expect(bar).toContainText(
       "Your earlier add finished: added 1 card to Unsorted. Press Add for the cards still queued."
@@ -510,7 +510,7 @@ test.describe("desktop", () => {
     expect(await held(page, unsorted)).toEqual(["1 Bulbasaur"]);
 
     // What is still queued goes on its own key when the collector presses Add again.
-    await bar.getByRole("button", { name: "Add 1 card" }).click();
+    await bar.getByRole("button", { name: "Add 1 Card" }).click();
     // The earlier toast has identical text: wait for this request before checking its key.
     await expect.poll(() => keys.length).toBe(3);
     await expect(toast(page)).toHaveText("Added 1 card to Unsorted.");
@@ -530,11 +530,11 @@ test.describe("desktop", () => {
     const keys = await scriptBatch(page, ["lost", "dropped"]);
     const bar = addBar(page);
     await more(page, BULBASAUR).click();
-    await bar.getByRole("button", { name: "Add 1 card" }).click();
+    await bar.getByRole("button", { name: "Add 1 Card" }).click();
     await expect(bar).toContainText(MAY_HAVE_COMPLETED);
 
     await more(page, CANDY).click();
-    await bar.getByRole("button", { name: "Add 2 cards" }).click();
+    await bar.getByRole("button", { name: "Add 2 Cards" }).click();
     await expect(bar).toContainText(MAY_HAVE_COMPLETED);
     // Only the first batch was sent again, under its own key; the edited queue waits.
     expect(keys).toHaveLength(2);
@@ -543,7 +543,7 @@ test.describe("desktop", () => {
     expect(await held(page, await unsortedId(page))).toEqual(["1 Bulbasaur"]);
 
     // Once the resend gets through, the first batch settles and only it leaves the queue.
-    await bar.getByRole("button", { name: "Add 2 cards" }).click();
+    await bar.getByRole("button", { name: "Add 2 Cards" }).click();
     await expect(bar).toContainText("Your earlier add finished");
     await expect(queued(page)).toHaveText([`1× ${CANDY}`]);
     expect(keys[2]).toBe(keys[0]);
@@ -570,11 +570,11 @@ test.describe("desktop", () => {
     });
     const bar = addBar(page);
     await more(page, BULBASAUR).click();
-    await bar.getByRole("button", { name: "Add 1 card" }).click();
+    await bar.getByRole("button", { name: "Add 1 Card" }).click();
     await expect(bar).toContainText(MAY_HAVE_COMPLETED);
 
     await more(page, CANDY).click();
-    await bar.getByRole("button", { name: "Add 2 cards" }).click();
+    await bar.getByRole("button", { name: "Add 2 Cards" }).click();
     await expect.poll(() => calls).toBe(2);
     await bar.getByRole("button", { name: "Clear" }).click();
     await expect(addAll(page)).toHaveCount(0);
@@ -595,11 +595,11 @@ test.describe("desktop", () => {
     ]);
     const bar = addBar(page);
     await more(page, BULBASAUR).click();
-    await bar.getByRole("button", { name: "Add 1 card" }).click();
+    await bar.getByRole("button", { name: "Add 1 Card" }).click();
     await expect(bar).toContainText(MAY_HAVE_COMPLETED);
 
     await more(page, CANDY).click();
-    await bar.getByRole("button", { name: "Add 2 cards" }).click();
+    await bar.getByRole("button", { name: "Add 2 Cards" }).click();
     await expect(toast(page)).toHaveText("Added 2 cards to Unsorted.");
     await expect(addAll(page)).toHaveCount(0);
     expect(keys).toHaveLength(3);
@@ -618,16 +618,16 @@ test.describe("desktop", () => {
     const keys = await scriptBatch(page, ["lost", { status: 401, body: {} }]);
     const bar = addBar(page);
     await more(page, BULBASAUR).click();
-    await bar.getByRole("button", { name: "Add 1 card" }).click();
+    await bar.getByRole("button", { name: "Add 1 Card" }).click();
     await expect(bar).toContainText(MAY_HAVE_COMPLETED);
 
     await more(page, CANDY).click();
-    await bar.getByRole("button", { name: "Add 2 cards" }).click();
+    await bar.getByRole("button", { name: "Add 2 Cards" }).click();
     await expect(bar).toContainText(MAY_HAVE_COMPLETED);
     expect(keys).toHaveLength(2);
     expect(keys[1]).toBe(keys[0]);
 
-    await bar.getByRole("button", { name: "Add 2 cards" }).click();
+    await bar.getByRole("button", { name: "Add 2 Cards" }).click();
     await expect(bar).toContainText("Your earlier add finished");
     expect(keys).toHaveLength(3);
     expect(keys[2]).toBe(keys[0]);
@@ -695,7 +695,7 @@ test.describe("desktop", () => {
     }) => {
       await signIn(page);
       await more(page, BULBASAUR).click();
-      await addBar(page).getByRole("button", { name: "Add 1 card" }).click();
+      await addBar(page).getByRole("button", { name: "Add 1 Card" }).click();
       await expect(toast(page)).toHaveText("Added 1 card to Unsorted.");
 
       // The Undo is applied, but its answer waits until another add has shown its own toast.
@@ -723,7 +723,7 @@ test.describe("desktop", () => {
       await undo(page).click();
       await undoApplied;
       await more(page, CANDY).click();
-      await addBar(page).getByRole("button", { name: "Add 1 card" }).click();
+      await addBar(page).getByRole("button", { name: "Add 1 Card" }).click();
       await addCommitted;
       await expect(toast(page)).toHaveText("Added 1 card to Unsorted.");
       await expect(undo(page)).toBeVisible();
@@ -766,17 +766,17 @@ test.describe("desktop", () => {
     await createLocation(page, "Binder", shelf);
     await page.goto(`${ORIGIN}/collection`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "All owned"
+      "All Owned"
     );
-    await page.getByRole("button", { name: "Add cards", exact: true }).click();
-    const add = page.getByRole("dialog", { name: "Add cards", exact: true });
+    await page.getByRole("button", { name: "Add Cards", exact: true }).click();
+    const add = page.getByRole("dialog", { name: "Add Cards", exact: true });
     const picker = addBar(add).getByRole("combobox", {
       name: "Location to add to",
     });
     await expect(picker.locator("option:checked")).toHaveText("Unsorted");
     await picker.selectOption({ label: "Shelf / Binder" });
     await more(add, CANDY).click();
-    await addBar(add).getByRole("button", { name: "Add 1 card" }).click();
+    await addBar(add).getByRole("button", { name: "Add 1 Card" }).click();
     await expect(add).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Binder");
     await expect(sidebarButton(page, "Binder")).toBeVisible();
@@ -803,7 +803,7 @@ test.describe("phone", () => {
     await expect(summary).toHaveAttribute("aria-expanded", "false");
     await expect(bar.getByRole("button", { name: "Clear" })).toBeHidden();
     await expectTouchTarget(summary);
-    await expectTouchTarget(bar.getByRole("button", { name: "Add 1 card" }));
+    await expectTouchTarget(bar.getByRole("button", { name: "Add 1 Card" }));
     await expectPageChecks(page, "phone Catalog, a card queued");
     // The popup is a bottom sheet while the bar shows too.
     await tile(page, "Rare Candy, MEG 125").tap();
@@ -825,18 +825,18 @@ test.describe("phone", () => {
 
     await page.goto(`${ORIGIN}/collection`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "All owned"
+      "All Owned"
     );
-    await page.getByRole("button", { name: "Add cards", exact: true }).tap();
-    const add = page.getByRole("dialog", { name: "Add cards", exact: true });
+    await page.getByRole("button", { name: "Add Cards", exact: true }).tap();
+    const add = page.getByRole("dialog", { name: "Add Cards", exact: true });
     await expect(results(add).getByRole("listitem")).toHaveCount(5);
     // Its bar shows with nothing queued; Add and the queue wait for a queued card.
-    await expect(addBar(add)).toContainText("Adding to");
+    await expect(addBar(add)).toContainText("Adding To");
     await expect(
       addBar(add).getByRole("button", { name: "Clear" })
     ).toBeHidden();
     await expect(
-      addBar(add).getByRole("button", { name: "Add cards" })
+      addBar(add).getByRole("button", { name: "Add Cards" })
     ).toBeHidden();
     // It fills the screen.
     await expect
@@ -850,7 +850,7 @@ test.describe("phone", () => {
     await expectPageChecks(page, "phone Collection, Add cards");
     await more(add, SWITCH).tap();
     await expect(
-      addBar(add).getByRole("button", { name: "Add 1 card" })
+      addBar(add).getByRole("button", { name: "Add 1 Card" })
     ).toBeVisible();
     await more(add, SWITCH).tap();
     await expectPageChecks(page, "phone Collection, Add cards, a card queued");
@@ -865,7 +865,7 @@ test.describe("phone", () => {
     await card.getByRole("button", { name: "Close card details" }).tap();
     await expect(card).toHaveCount(0);
     await expect(add).toBeVisible();
-    await addBar(add).getByRole("button", { name: "Add 2 cards" }).tap();
+    await addBar(add).getByRole("button", { name: "Add 2 Cards" }).tap();
     await expect(add).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Unsorted"
@@ -888,7 +888,7 @@ for (const viewport of [
       seedPopup();
       await signIn(page);
       await more(page, BULBASAUR).click();
-      await addBar(page).getByRole("button", { name: "Add 1 card" }).click();
+      await addBar(page).getByRole("button", { name: "Add 1 Card" }).click();
       await expect(toast(page)).toHaveText("Added 1 card to Unsorted.");
 
       async function checkBadge(scope: Page | Locator, count: number) {
@@ -926,9 +926,9 @@ for (const viewport of [
       await checkBadge(page, 1);
       await page.goto(`${ORIGIN}/collection`);
       await page
-        .getByRole("button", { name: "Add cards", exact: true })
+        .getByRole("button", { name: "Add Cards", exact: true })
         .click();
-      const add = page.getByRole("dialog", { name: "Add cards", exact: true });
+      const add = page.getByRole("dialog", { name: "Add Cards", exact: true });
       await checkBadge(add, 0);
       await more(add, BULBASAUR).click();
       await checkBadge(add, 1);
@@ -1018,7 +1018,7 @@ for (const viewport of [
         `${ORIGIN}/catalog?${new URLSearchParams({ printing: edition.printing_id, edition: edition.edition_id })}`
       );
       await expect(
-        page.getByRole("region", { name: "Report card details" })
+        page.getByRole("region", { name: "Report Card Details" })
       ).toBeVisible();
       // The report link becomes the card's address (`card` and `edition`); `printing` is gone.
       await expect(page).toHaveURL(
@@ -1036,7 +1036,7 @@ for (const viewport of [
       seedPopup();
       await signIn(page);
       await page
-        .getByRole("searchbox", { name: "Search the catalog" })
+        .getByRole("searchbox", { name: "Search the Catalog" })
         .fill("Bulbasaur");
       const filtered = page.waitForResponse((response) => {
         const url = new URL(response.url());
@@ -1070,12 +1070,12 @@ for (const viewport of [
         .click();
       await expect(page).toHaveURL(url);
       await expect(
-        page.getByRole("searchbox", { name: "Search the catalog" })
+        page.getByRole("searchbox", { name: "Search the Catalog" })
       ).toHaveValue("Bulbasaur");
 
       await page.reload();
       await expect(
-        page.getByRole("searchbox", { name: "Search the catalog" })
+        page.getByRole("searchbox", { name: "Search the Catalog" })
       ).toHaveValue("Bulbasaur");
       await expect(
         page.getByRole("button", { name: "Standard", exact: true })
@@ -1084,7 +1084,7 @@ for (const viewport of [
       const shared = await context.newPage();
       await shared.goto(url);
       await expect(
-        shared.getByRole("searchbox", { name: "Search the catalog" })
+        shared.getByRole("searchbox", { name: "Search the Catalog" })
       ).toHaveValue("Bulbasaur");
       await expect(
         shared.getByRole("button", { name: "Standard", exact: true })
@@ -1123,7 +1123,7 @@ for (const viewport of [
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(
-        page.getByRole("searchbox", { name: "Search the catalog" })
+        page.getByRole("searchbox", { name: "Search the Catalog" })
       ).toHaveValue("Bulbasaur");
       await expect(addBar(page)).toHaveCount(0);
 
@@ -1153,7 +1153,7 @@ for (const viewport of [
         results(page).getByRole("group", { name: `${BULBASAUR}: 2 to add` })
       ).toBeVisible();
       await addBar(page)
-        .getByRole("button", { name: "Clear queue", exact: true })
+        .getByRole("button", { name: "Clear Queue", exact: true })
         .click();
       await expect(addBar(page)).toHaveCount(0);
       await page.reload();
@@ -1164,7 +1164,7 @@ for (const viewport of [
       await openQueue(addBar(page));
       await expect(queued(page)).toHaveText([`1× ${BULBASAUR}`]);
       await addBar(page)
-        .getByRole("button", { name: "Add 1 card", exact: true })
+        .getByRole("button", { name: "Add 1 Card", exact: true })
         .click();
       await expect(addBar(page)).toHaveCount(0);
       expect(await held(page, await unsortedId(page))).toEqual(["1 Bulbasaur"]);
@@ -1187,7 +1187,7 @@ for (const viewport of [
       );
       await more(page, BULBASAUR).click();
       await addBar(page)
-        .getByRole("button", { name: "Add 1 card", exact: true })
+        .getByRole("button", { name: "Add 1 Card", exact: true })
         .click();
       await expect(addBar(page).getByRole("alert")).toContainText("can't hold");
       await page.reload();
@@ -1232,7 +1232,7 @@ for (const viewport of [
         });
         await more(page, BULBASAUR).click();
         await addBar(page)
-          .getByRole("button", { name: "Add 1 card", exact: true })
+          .getByRole("button", { name: "Add 1 Card", exact: true })
           .click();
         await started;
         try {
@@ -1256,7 +1256,7 @@ for (const viewport of [
 
         // The restored command must replay the original key, Location and exact items.
         await addBar(page)
-          .getByRole("button", { name: "Add 1 card", exact: true })
+          .getByRole("button", { name: "Add 1 Card", exact: true })
           .click();
         await expect(addAll(page)).toHaveCount(0);
         expect(requests).toHaveLength(2);
@@ -1273,7 +1273,7 @@ for (const viewport of [
         await expect(queued(page)).toHaveText([`1× ${CANDY}`]);
         expect(await held(page, unsorted)).toEqual(["1 Bulbasaur"]);
         await addBar(page)
-          .getByRole("button", { name: "Add 1 card", exact: true })
+          .getByRole("button", { name: "Add 1 Card", exact: true })
           .click();
         await expect(addAll(page)).toHaveCount(0);
         expect(keys).toHaveLength(3);
@@ -1292,14 +1292,14 @@ for (const viewport of [
         const keys = await scriptBatch(page, [committed ? "lost" : "dropped"]);
         await more(page, BULBASAUR).click();
         await addBar(page)
-          .getByRole("button", { name: "Add 1 card", exact: true })
+          .getByRole("button", { name: "Add 1 Card", exact: true })
           .click();
         await expect(addBar(page)).toContainText(MAY_HAVE_COMPLETED);
         await page.reload();
         await openQueue(addBar(page));
         await expect(queued(page)).toHaveText([`1× ${BULBASAUR}`]);
         await addBar(page)
-          .getByRole("button", { name: "Clear queue", exact: true })
+          .getByRole("button", { name: "Clear Queue", exact: true })
           .click();
         const warning = page.getByText(
           "Your earlier add may have finished. Check your collection before adding again.",
@@ -1326,7 +1326,7 @@ for (const viewport of [
           committed ? ["1 Bulbasaur"] : []
         );
         await addBar(page)
-          .getByRole("button", { name: "Add 1 card", exact: true })
+          .getByRole("button", { name: "Add 1 Card", exact: true })
           .click();
         await expect(addAll(page)).toHaveCount(0);
         expect(keys).toHaveLength(2);
@@ -1386,7 +1386,7 @@ for (const viewport of [
       });
       await openQueue(bar);
       await bar
-        .getByRole("button", { name: "Clear queue", exact: true })
+        .getByRole("button", { name: "Clear Queue", exact: true })
         .click();
       await expect(toast(page)).toHaveText("Queue cleared.");
       await expect(undo(page)).toBeFocused();
@@ -1396,7 +1396,7 @@ for (const viewport of [
       ).toBeVisible();
       await undo(page).click();
       await expect(
-        bar.getByRole("button", { name: "Add 3 cards", exact: true })
+        bar.getByRole("button", { name: "Add 3 Cards", exact: true })
       ).toBeFocused();
       await openQueue(addBar(page));
       await expect(queued(page)).toHaveText(before);
@@ -1406,7 +1406,7 @@ for (const viewport of [
       await expect(queued(page)).toHaveCount(2);
       await expect(queued(page)).toHaveText(before);
       await bar
-        .getByRole("button", { name: "Clear queue", exact: true })
+        .getByRole("button", { name: "Clear Queue", exact: true })
         .click();
       await expect(undo(page)).toBeFocused();
       await page.reload();
@@ -1429,7 +1429,7 @@ for (const viewport of [
       await signIn(page);
       await page.goto(`${ORIGIN}/collection`);
       await page
-        .getByRole("button", { name: "Add cards", exact: true })
+        .getByRole("button", { name: "Add Cards", exact: true })
         .click();
       const dialog = page.getByRole("dialog").last();
       await more(dialog, BULBASAUR).click();
@@ -1437,7 +1437,7 @@ for (const viewport of [
       const bar = addBar(dialog);
       await openQueue(bar);
       await bar
-        .getByRole("button", { name: "Clear queue", exact: true })
+        .getByRole("button", { name: "Clear Queue", exact: true })
         .click();
       const recovery = bar.getByRole("button", {
         name: "Undo",
@@ -1448,7 +1448,7 @@ for (const viewport of [
       if (viewport.width === 375) await expectTouchTarget(recovery);
       await recovery.click();
       await expect(
-        bar.getByRole("button", { name: "Add 2 cards", exact: true })
+        bar.getByRole("button", { name: "Add 2 Cards", exact: true })
       ).toBeFocused();
       await openQueue(addBar(dialog));
       await expect(queued(dialog)).toHaveText([`2× ${BULBASAUR}`]);
@@ -1472,7 +1472,7 @@ for (const viewport of [
         if (context === "dialog") {
           await page.goto(`${ORIGIN}/collection`);
           await page
-            .getByRole("button", { name: "Add cards", exact: true })
+            .getByRole("button", { name: "Add Cards", exact: true })
             .click();
           scope = page.getByRole("dialog").last();
         }
@@ -1524,7 +1524,7 @@ for (const viewport of [
         await more(scope, BULBASAUR).click();
         await openQueue(bar);
         await bar
-          .getByRole("button", { name: "Clear queue", exact: true })
+          .getByRole("button", { name: "Clear Queue", exact: true })
           .click();
         await expect(recovery).toHaveCount(1);
         await expect(recovery).toBeFocused();
@@ -1556,7 +1556,7 @@ for (const viewport of [
         await page.keyboard.press("Escape");
         await openQueue(bar);
         await bar
-          .getByRole("button", { name: "Clear queue", exact: true })
+          .getByRole("button", { name: "Clear Queue", exact: true })
           .click();
         release();
         await completed;
@@ -1567,7 +1567,7 @@ for (const viewport of [
         await expect(queued(scope)).toHaveText([`1× ${BULBASAUR}`]);
         await page.unroute("**/api/moves/undo");
         await bar
-          .getByRole("button", { name: "Clear queue", exact: true })
+          .getByRole("button", { name: "Clear Queue", exact: true })
           .click();
         await popupAdd();
         await page.keyboard.press("Escape");
@@ -1600,10 +1600,10 @@ for (const viewport of [
             `${ORIGIN}/collection?location=${encodeURIComponent(location)}`
           );
           await page
-            .getByRole("button", { name: "Add cards", exact: true })
+            .getByRole("button", { name: "Add Cards", exact: true })
             .click();
           return page.getByRole("dialog", {
-            name: "Add cards to Recovery box",
+            name: "Add Cards to Recovery box",
           });
         }
         return page.locator("main:visible");
@@ -1616,7 +1616,7 @@ for (const viewport of [
       async function reopen(page: Page) {
         if (context === "dialog")
           await page
-            .getByRole("button", { name: "Add cards", exact: true })
+            .getByRole("button", { name: "Add Cards", exact: true })
             .click();
       }
       test("PW1/PW5 two rows restore with focus and survive reload", async ({
@@ -1670,10 +1670,10 @@ for (const viewport of [
               .toBeLessThanOrEqual(2);
           }
           await expectTouchTarget(
-            bar.getByRole("button", { name: "Clear queue", exact: true })
+            bar.getByRole("button", { name: "Clear Queue", exact: true })
           );
           await expectTouchTarget(
-            bar.getByRole("button", { name: "Add 2 cards", exact: true })
+            bar.getByRole("button", { name: "Add 2 Cards", exact: true })
           );
           await expect
             .poll(() =>
@@ -1685,7 +1685,7 @@ for (const viewport of [
         }
         await expect(bar.locator("[data-queue-add]")).toBeEnabled();
         await bar
-          .getByRole("button", { name: "Clear queue", exact: true })
+          .getByRole("button", { name: "Clear Queue", exact: true })
           .click();
         await expect(clearUndo(page, scope)).toBeFocused();
         if (viewport.width === 375)
@@ -1712,7 +1712,7 @@ for (const viewport of [
         await more(scope, BULBASAUR).click();
         await openQueue(addBar(scope));
         await addBar(scope)
-          .getByRole("button", { name: "Clear queue", exact: true })
+          .getByRole("button", { name: "Clear Queue", exact: true })
           .click();
         await page.reload();
         await reopen(page);
@@ -1725,7 +1725,7 @@ for (const viewport of [
         await more(scope, BULBASAUR).click();
         await openQueue(addBar(scope));
         await addBar(scope)
-          .getByRole("button", { name: "Clear queue", exact: true })
+          .getByRole("button", { name: "Clear Queue", exact: true })
           .click();
         await more(scope, CANDY).click();
         await expect(clearUndo(page, scope)).toHaveCount(0);
@@ -1758,14 +1758,14 @@ for (const viewport of [
         await more(scope, CANDY).click();
         await openQueue(addBar(scope));
         await addBar(scope)
-          .getByRole("button", { name: "Clear queue", exact: true })
+          .getByRole("button", { name: "Clear Queue", exact: true })
           .click();
         await expect(clearUndo(page, scope)).toBeFocused();
         release();
         await expect(toast(page)).toHaveText(/Added 1 card/);
         if (context === "dialog")
           await expect(
-            scope.getByRole("searchbox", { name: "Search the catalog" })
+            scope.getByRole("searchbox", { name: "Search the Catalog" })
           ).toBeFocused();
         else
           await expect
@@ -1797,7 +1797,7 @@ for (const viewport of [
   test.describe(`Add cards before the tree loads ${viewport.width}`, () => {
     test.use({ viewport, hasTouch: viewport.width === 375 });
     const addCards = (page: Page) =>
-      page.getByRole("button", { name: "Add cards", exact: true });
+      page.getByRole("button", { name: "Add Cards", exact: true });
     /** Holds every Location tree read until `release`; `fail` answers them with an error instead. */
     async function holdTree(page: Page) {
       let release!: () => void;
@@ -1834,7 +1834,7 @@ for (const viewport of [
       // Tabbing back from the next button skips it, and it can't take focus to be pressed.
       await page
         .getByRole("main")
-        .getByRole("button", { name: "Scan cards", exact: true })
+        .getByRole("button", { name: "Scan Cards", exact: true })
         .focus();
       await page.keyboard.press("Shift+Tab");
       await expect(addCards(page)).not.toBeFocused();
@@ -1863,7 +1863,7 @@ for (const viewport of [
       await expect(addCards(page)).toBeEnabled();
       await addCards(page).click();
       await expect(
-        page.getByRole("dialog", { name: "Add cards to Early box" })
+        page.getByRole("dialog", { name: "Add Cards to Early box" })
       ).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -1904,7 +1904,7 @@ for (const viewport of [
       await expect(addCards(page)).toBeEnabled();
       await addCards(page).click();
       await expect(
-        page.getByRole("dialog", { name: "Add cards to Retry box" })
+        page.getByRole("dialog", { name: "Add Cards to Retry box" })
       ).toBeVisible();
     });
 
@@ -1921,13 +1921,13 @@ for (const viewport of [
       await page.goto(`${ORIGIN}/collection`);
       await loaded;
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        "All owned"
+        "All Owned"
       );
       // Made in another tab: Collection's tree doesn't have it, Add cards' own picker reads it.
       await createLocation(page, "Other tab box");
       await addCards(page).focus();
       await page.keyboard.press("Enter");
-      const add = page.getByRole("dialog", { name: "Add cards", exact: true });
+      const add = page.getByRole("dialog", { name: "Add Cards", exact: true });
       await more(add, CANDY).click();
       await openQueue(addBar(add));
       await addBar(add)
@@ -1935,7 +1935,7 @@ for (const viewport of [
         .selectOption({ label: "Other tab box" });
       // Collection's own tree read after the add is held, so Add cards is still disabled as the dialog closes.
       const tree = await holdTree(page);
-      await addBar(add).getByRole("button", { name: "Add 1 card" }).focus();
+      await addBar(add).getByRole("button", { name: "Add 1 Card" }).focus();
       await page.keyboard.press("Enter");
       await expect(add).toHaveCount(0);
       await tree.waiting;

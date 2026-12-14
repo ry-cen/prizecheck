@@ -59,7 +59,7 @@ export function SurplusGroup({
             <span className="sr-only">{total === 1n ? " card" : " cards"}</span>
           </span>
         </h3>
-        <Button onClick={() => onPutAway("all")}>Put away all</Button>
+        <Button onClick={() => onPutAway("all")}>Put Away All</Button>
       </div>
       <p className="m-0 text-caption text-text-subtle">
         In this Deck but cut from its Deck List. Put them all away, or press a

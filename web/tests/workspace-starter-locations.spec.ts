@@ -28,7 +28,7 @@ async function signIn(page: Page) {
   );
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** The top level of the collector's tree through the real API: name and For trade, A to Z. */
@@ -72,7 +72,7 @@ const BINDER_AND_BULK = [
 const starterDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Starter Locations" });
 const names = (dialog: Locator) =>
-  dialog.getByRole("textbox", { name: "Location name" });
+  dialog.getByRole("textbox", { name: "Location Name" });
 const notes = (dialog: Locator) => dialog.getByRole("listitem");
 
 /** The Location rows the tree shows, top level, with the For trade mark where there is one. */
@@ -109,12 +109,12 @@ test.describe("desktop", () => {
     const nav = sidebar.getByRole("navigation", { name: "Locations" });
 
     await page
-      .getByRole("button", { name: "Set up Locations", exact: true })
+      .getByRole("button", { name: "Set Up Locations", exact: true })
       .click();
     const dialog = starterDialog(page);
     await expect(dialog).toBeVisible();
     await expect(
-      dialog.getByRole("radio", { name: "Binder and bulk" })
+      dialog.getByRole("radio", { name: "Binder and Bulk" })
     ).toBeChecked();
     await expectNames(dialog, [
       "Binder",
@@ -135,13 +135,13 @@ test.describe("desktop", () => {
     // The empty Collection stays on screen, so focus returns to its button. Its own change never reads as a change
     // from elsewhere.
     await expect(
-      page.getByRole("button", { name: "Set up Locations" })
+      page.getByRole("button", { name: "Set Up Locations" })
     ).toBeFocused();
     await expect(page.getByText("Your collection has changed")).toHaveCount(0);
 
     // The same set again, from below the tree: every row already exists and nothing changes.
     await sidebar
-      .getByRole("button", { name: "Add starter Locations", exact: true })
+      .getByRole("button", { name: "Add Starter Locations", exact: true })
       .click();
     await expect(dialog).toBeVisible();
     for (let row = 0; row < 5; row++)
@@ -169,7 +169,7 @@ test.describe("desktop", () => {
     ).toBeVisible();
 
     await sidebar
-      .getByRole("button", { name: "Add starter Locations", exact: true })
+      .getByRole("button", { name: "Add Starter Locations", exact: true })
       .click();
     const dialog = starterDialog(page);
     await dialog.getByRole("radio", { name: "Simple" }).click();
@@ -223,7 +223,7 @@ test.describe("desktop", () => {
     });
 
     await page
-      .getByRole("button", { name: "Set up Locations", exact: true })
+      .getByRole("button", { name: "Set Up Locations", exact: true })
       .click();
     const dialog = starterDialog(page);
     await dialog.getByRole("radio", { name: "Simple" }).click();
@@ -253,7 +253,7 @@ test.describe("desktop", () => {
   }) => {
     await signIn(page);
     await page
-      .getByRole("button", { name: "Set up Locations", exact: true })
+      .getByRole("button", { name: "Set Up Locations", exact: true })
       .click();
     const dialog = starterDialog(page);
     await dialog.getByRole("radio", { name: "Simple" }).click();
@@ -302,7 +302,7 @@ test.describe("phone", () => {
   }) => {
     await signIn(page);
     await page
-      .getByRole("button", { name: "Set up Locations", exact: true })
+      .getByRole("button", { name: "Set Up Locations", exact: true })
       .tap();
     const dialog = starterDialog(page);
     await expect(dialog).toBeVisible();
@@ -329,7 +329,7 @@ test.describe("phone", () => {
       await shownTree(drawer.getByRole("navigation", { name: "Locations" }))
     ).toEqual(BINDER_AND_BULK);
     const more = drawer.getByRole("button", {
-      name: "Add starter Locations",
+      name: "Add Starter Locations",
       exact: true,
     });
     await expectTouchTarget(more, ["height"]);

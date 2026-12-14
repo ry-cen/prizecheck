@@ -261,7 +261,7 @@ test.describe("on a desktop", () => {
     const later = new Date(Date.parse(TODAY) + 30 * 86_400_000)
       .toISOString()
       .slice(0, 10);
-    await standard.getByLabel("As of").fill(later);
+    await standard.getByLabel("As Of").fill(later);
     await expect(standard).toContainText(`${later} is in the future`);
     await page.keyboard.press("Escape");
     await expect(standard).toBeHidden();
@@ -333,7 +333,7 @@ test.describe("on a desktop", () => {
     const glc = page.getByRole("dialog", {
       name: "Gym Leader Challenge result",
     });
-    const cards = glc.getByRole("region", { name: "Card issues" });
+    const cards = glc.getByRole("region", { name: "Card Issues" });
     await expect(cards.getByRole("listitem")).toHaveCount(2);
     await expect(cards).toContainText("more than 1 copy of Rare Candy (4)");
     await expect(cards).toContainText("Rare Candy (Mega Evolution · 125 ·");
@@ -387,7 +387,7 @@ test.describe("on a desktop", () => {
     await expect(
       page
         .getByRole("dialog", { name: "Standard result" })
-        .getByRole("region", { name: "Deck issues" })
+        .getByRole("region", { name: "Deck Issues" })
     ).toContainText("deck has exactly 60 cards; this one has 65");
   });
 

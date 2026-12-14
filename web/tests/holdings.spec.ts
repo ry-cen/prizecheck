@@ -22,11 +22,11 @@ promote({'card-1': 'Pikachu'})`,
   try {
     await signInAsOwner(page, "/collection");
     await expect(
-      page.getByRole("heading", { name: "All owned" })
+      page.getByRole("heading", { name: "All Owned" })
     ).toBeVisible();
     const leaf = `Keys ${randomUUID().slice(0, 8)}`;
     await page
-      .getByRole("button", { name: "Add location", exact: true })
+      .getByRole("button", { name: "Add Location", exact: true })
       .focus();
     await page.keyboard.press("Enter");
     await page.keyboard.type(leaf);
@@ -36,13 +36,13 @@ promote({'card-1': 'Pikachu'})`,
     ).toBeVisible();
     // Add cards (#175) is Catalog's gallery in Add mode, set to the open Storage Leaf: queue with the keyboard, then
     // Add N cards, which closes it and returns focus to Add cards.
-    const opener = page.getByRole("button", { name: "Add cards", exact: true });
+    const opener = page.getByRole("button", { name: "Add Cards", exact: true });
     await opener.focus();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: `Add cards to ${leaf}` });
     await expect(dialog).toBeVisible();
     await expect(
-      dialog.getByRole("searchbox", { name: "Search the catalog" })
+      dialog.getByRole("searchbox", { name: "Search the Catalog" })
     ).toBeFocused();
     await page.keyboard.type("Pika");
     const results = dialog.getByRole("region", { name: "Catalog results" });
@@ -59,7 +59,7 @@ promote({'card-1': 'Pikachu'})`,
     await expect(bar.getByRole("listitem")).toHaveText([
       "3× Pikachu fixture 1 Normal",
     ]);
-    await bar.getByRole("button", { name: "Add 3 cards" }).focus();
+    await bar.getByRole("button", { name: "Add 3 Cards" }).focus();
     await page.keyboard.press("Enter");
     await expect(dialog).toHaveCount(0);
     await expect(opener).toBeFocused();
@@ -72,7 +72,7 @@ promote({'card-1': 'Pikachu'})`,
     await more.focus();
     await page.keyboard.press("Enter");
     await page.keyboard.press("Enter");
-    await bar.getByRole("button", { name: "Add 2 cards" }).focus();
+    await bar.getByRole("button", { name: "Add 2 Cards" }).focus();
     await page.keyboard.press("Enter");
     await expect(dialog).toHaveCount(0);
     await expect(

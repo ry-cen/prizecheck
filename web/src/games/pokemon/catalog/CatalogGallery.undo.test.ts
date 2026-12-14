@@ -43,7 +43,7 @@ vi.mock("../../../catalog/AddBar", () => ({
           "Undo"
         ),
       h("output", { "data-queue": true }, props.queue.size),
-      h("button", { onClick: props.onClear }, "Clear queue"),
+      h("button", { onClick: props.onClear }, "Clear Queue"),
       h(
         "button",
         { onClick: props.onAdd, "data-queue-add": true },
@@ -352,7 +352,7 @@ test("failed restoration exposes a discard action even with no rendered queue", 
         )
       )
     );
-    const discard = button("Discard queue");
+    const discard = button("Discard Queue");
     expect(discard).toBeDefined();
     expect(discard!.disabled).toBe(false);
     await act(async () => discard!.click());
@@ -694,7 +694,7 @@ test("Clear recovery is focused inside the Add cards gallery", async () => {
       .querySelector<HTMLButtonElement>('button[aria-label^="One more"]')!
       .click()
   );
-  await act(async () => button("Clear queue")!.click());
+  await act(async () => button("Clear Queue")!.click());
   const gallery =
     host.querySelector("[data-queue]")!.parentElement!.parentElement!;
   const undo = button("Undo", gallery);
@@ -728,7 +728,7 @@ test("on the Catalog page Clear hides the bar, and its Undo brings the queue and
       .click()
   );
   expect(host.querySelector("[data-queue]")!.textContent).toBe("1");
-  await act(async () => button("Clear queue")!.click());
+  await act(async () => button("Clear Queue")!.click());
   expect(host.querySelector("[data-queue]")).toBeNull();
   await act(async () => button("Undo")!.click());
   expect(host.querySelector("[data-queue]")!.textContent).toBe("1");
@@ -756,7 +756,7 @@ for (const stick of ["page", "dialog"] as const) {
         .querySelector<HTMLButtonElement>('button[aria-label^="One more"]')!
         .click()
     );
-    await act(async () => button("Clear queue")!.click());
+    await act(async () => button("Clear Queue")!.click());
   }
   function recoveryButtons() {
     return [...host.querySelectorAll<HTMLButtonElement>("button")].filter(
@@ -880,7 +880,7 @@ for (const stick of ["page", "dialog"] as const) {
     );
   }
   async function clear() {
-    await act(async () => button("Clear queue")!.click());
+    await act(async () => button("Clear Queue")!.click());
   }
   async function heldClear() {
     const shown = vi.spyOn(api, "show");

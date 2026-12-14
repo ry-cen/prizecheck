@@ -145,7 +145,7 @@ test("an anonymous visitor copies complete Live text of the frozen snapshot, kee
   await live
     .getByRole("button", { name: "Export to Live", exact: true })
     .click();
-  const output = live.getByRole("region", { name: "Live export", exact: true });
+  const output = live.getByRole("region", { name: "Live Export", exact: true });
   await expect(output.getByLabel("Live export text")).toHaveText(
     "Pokémon: 6\n5 Furret DAA 136\n1 Furret DAA 2"
   );
@@ -179,7 +179,7 @@ test("an anonymous visitor copies complete Live text of the frozen snapshot, kee
     .click();
   await expect(
     live
-      .getByRole("region", { name: "Live export", exact: true })
+      .getByRole("region", { name: "Live Export", exact: true })
       .getByLabel("Live export text")
   ).toHaveText("Pokémon: 11\n10 Furret DAA 136\n1 Furret DAA 2");
 
@@ -203,7 +203,7 @@ test("an anonymous visitor copies complete Live text of the frozen snapshot, kee
     .getByRole("button", { name: "Export to Live", exact: true })
     .click();
   await expect(live).toContainText("This export is too large to show here.");
-  const link = live.getByRole("link", { name: "Download Live export" });
+  const link = live.getByRole("link", { name: "Download Live Export" });
   const href = `/api/public/decks/${token}/versions/2/exports/live.txt`;
   await expect(link).toHaveAttribute("href", href);
   const download = await visitor.request.get(ORIGIN + href);

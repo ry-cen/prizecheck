@@ -54,30 +54,30 @@ async function signIn(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const rowsList = (page: Page) => page.getByRole("list", { name: "Rows" });
 const chip = (page: Page, name: RegExp) =>
   page.getByRole("group", { name: "Show rows" }).getByRole("button", { name });
-const leftOut = (page: Page) => page.getByRole("region", { name: "Left out" });
+const leftOut = (page: Page) => page.getByRole("region", { name: "Left Out" });
 const viewButton = (page: Page) =>
   page.getByRole("button", { name: "View left-out rows" });
 const downloadLink = (page: Page) =>
   page.getByRole("link", { name: "Download left-out rows" });
 const dialog = (page: Page) =>
-  page.getByRole("dialog", { name: "Left out of this import" });
+  page.getByRole("dialog", { name: "Left Out of This Import" });
 
 /** Opens the upload from the empty Collection, chooses `content` as rows.csv and opens the review. */
 async function review(page: Page, content: string, tap = false) {
   const press = (locator: Locator) => (tap ? locator.tap() : locator.click());
   await press(
-    page.getByRole("button", { name: "Import from another tracker" })
+    page.getByRole("button", { name: "Import from Another Tracker" })
   );
-  await expect(heading(page)).toHaveText("Import your collection");
+  await expect(heading(page)).toHaveText("Import Your Collection");
   const chooser = page.waitForEvent("filechooser");
-  await press(page.getByRole("button", { name: /^Choose (another )?file$/ }));
+  await press(page.getByRole("button", { name: /^Choose (Another )?File$/ }));
   await (
     await chooser
   ).setFiles({
@@ -85,8 +85,8 @@ async function review(page: Page, content: string, tap = false) {
     mimeType: "text/csv",
     buffer: Buffer.from(content),
   });
-  await press(page.getByRole("button", { name: "Review import" }));
-  await expect(heading(page)).toHaveText("Review import");
+  await press(page.getByRole("button", { name: "Review Import" }));
+  await expect(heading(page)).toHaveText("Review Import");
 }
 
 test.describe("desktop", () => {
@@ -105,14 +105,14 @@ test.describe("desktop", () => {
       /1 × Wigglytuff/,
     ]);
     await expect(
-      page.getByRole("button", { name: "Add 4 cards to Unsorted" })
+      page.getByRole("button", { name: "Add 4 Cards to Unsorted" })
     ).toBeEnabled();
     // Counts by reason, in plain words.
     await expect(leftOut(page).getByRole("term")).toHaveText([
-      "On a watchlist",
-      "From other games",
+      "On a Watchlist",
+      "From Other Games",
       "Not in English",
-      "Sealed products",
+      "Sealed Products",
     ]);
     await expect(leftOut(page).getByRole("definition")).toHaveText([
       "1",
@@ -138,10 +138,10 @@ test.describe("desktop", () => {
       dialog(page).getByRole("button", { name: "Close left-out rows" })
     ).toBeFocused();
     await expect(dialog(page).getByRole("heading", { level: 3 })).toHaveText([
-      "On a watchlist · 1 row",
-      "From other games · 1 row",
+      "On a Watchlist · 1 row",
+      "From Other Games · 1 row",
       "Not in English · 4 rows",
-      "Sealed products · 1 row",
+      "Sealed Products · 1 row",
     ]);
     await expect(
       dialog(page)
@@ -155,7 +155,7 @@ test.describe("desktop", () => {
     ]);
     await expect(
       dialog(page)
-        .getByRole("region", { name: "Sealed products · 1 row" })
+        .getByRole("region", { name: "Sealed Products · 1 row" })
         .getByRole("listitem")
     ).toHaveText(["Jungle Booster Pack · Jungle"]);
     await expectPageChecks(page, "Collection Import review, left out dialog");
@@ -176,7 +176,7 @@ test.describe("desktop", () => {
     await viewButton(page).click();
     const again = page.waitForEvent("download");
     await dialog(page)
-      .getByRole("link", { name: "Download these rows" })
+      .getByRole("link", { name: "Download These Rows" })
       .click();
     expect(readFileSync(await (await again).path(), "utf8")).toBe(
       `﻿${[HEADER, ...LEFT_OUT].join("\r\n")}\r\n`
@@ -195,7 +195,7 @@ test.describe("desktop", () => {
     await review(page, CLEAN);
     await expect(chip(page, /^All 1$/)).toHaveAttribute("aria-pressed", "true");
     await expect(
-      page.getByRole("region", { name: "Import summary" })
+      page.getByRole("region", { name: "Import Summary" })
     ).toBeVisible();
     await expect(leftOut(page)).toHaveCount(0);
   });
@@ -222,7 +222,7 @@ test.describe("phone", () => {
     await viewButton(page).tap();
     await expect(dialog(page)).toBeVisible();
     await expectTouchTarget(
-      dialog(page).getByRole("link", { name: "Download these rows" })
+      dialog(page).getByRole("link", { name: "Download These Rows" })
     );
     await expectPageChecks(
       page,

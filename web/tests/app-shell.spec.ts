@@ -48,7 +48,7 @@ async function signIn(page: Page, path = "/collection") {
     await expect(page).toHaveURL(`${ORIGIN}/`);
     await page
       .getByRole("main")
-      .getByRole("link", { name: "Sign in", exact: true })
+      .getByRole("link", { name: "Sign In", exact: true })
       .click();
     await expect(page).toHaveURL(`${ORIGIN}/sign-in`);
   } else {
@@ -56,7 +56,7 @@ async function signIn(page: Page, path = "/collection") {
   }
   await signInWithButton(page);
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Binds the owner role to OWNER_EMAIL's user (after a first sign-in), or removes the binding. */
@@ -266,7 +266,7 @@ test.describe("desktop", () => {
     for (const path of ["/", "/workspace", "/locations", "/old-collection"]) {
       await page.goto(`${ORIGIN}${path}`);
       await expect(page).toHaveURL(/\/collection$/);
-      await expect(heading(page)).toHaveText("All owned");
+      await expect(heading(page)).toHaveText("All Owned");
     }
     // An old Location link keeps its query through the redirect and opens that Location.
     const s = randomUUID().slice(0, 8);
@@ -276,7 +276,7 @@ test.describe("desktop", () => {
     await expect(page).toHaveURL(`${ORIGIN}/collection?location=${leaf}`);
     // So does the bare origin, which signed out is the landing page.
     await page.goto(`${ORIGIN}/`);
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
     await page.goto(`${ORIGIN}/?location=${leaf}`);
     await expect(heading(page)).toHaveText(`Linked ${s}`);
     await expect(page).toHaveURL(`${ORIGIN}/collection?location=${leaf}`);
@@ -296,7 +296,7 @@ test.describe("desktop", () => {
       "Catalog",
       "Loans",
       "Trades",
-      "Card reports",
+      "Card Reports",
     ]);
     // A marker on the window survives only if no page load happens.
     await page.evaluate(() => {
@@ -307,8 +307,8 @@ test.describe("desktop", () => {
       ["Catalog", "/catalog", "Catalog"],
       ["Loans", "/loans", "Loans"],
       ["Trades", "/trades", "Trades"],
-      ["Card reports", "/reports", "Card reports"],
-      ["Collection", "/collection", "All owned"],
+      ["Card Reports", "/reports", "Card Reports"],
+      ["Collection", "/collection", "All Owned"],
     ]) {
       await tab(page, name).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
@@ -326,12 +326,12 @@ test.describe("desktop", () => {
     // History moves between pages in the app too.
     await page.goBack();
     await expect(page).toHaveURL(/\/reports$/);
-    await expect(tab(page, "Card reports")).toHaveAttribute(
+    await expect(tab(page, "Card Reports")).toHaveAttribute(
       "aria-current",
       "page"
     );
     await page.goForward();
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
   });
 
   test("the avatar menu holds the email, Settings, Owner controls for the owner and Sign out", async ({
@@ -341,19 +341,19 @@ test.describe("desktop", () => {
     await setOwner(false);
     try {
       await page.reload();
-      await expect(heading(page)).toHaveText("All owned");
+      await expect(heading(page)).toHaveText("All Owned");
       await account(page).click();
       await expect(page.getByText(OWNER_EMAIL, { exact: true })).toBeVisible();
       await expect(page.getByRole("menuitem")).toHaveText([
         "Settings",
-        "Sign out",
+        "Sign Out",
       ]);
       await expect(
         page.getByRole("menuitem", { name: "Settings" })
       ).toBeFocused();
       await page.keyboard.press("ArrowUp");
       await expect(
-        page.getByRole("menuitem", { name: "Sign out" })
+        page.getByRole("menuitem", { name: "Sign Out" })
       ).toBeFocused();
       await expectPageChecks(page, "avatar menu open");
       await page.keyboard.press("Escape");
@@ -361,9 +361,9 @@ test.describe("desktop", () => {
       await expect(account(page)).toBeFocused();
       // Opened by address, Owner controls shows someone else nothing but its heading, as before.
       await page.goto(`${ORIGIN}/owner`);
-      await expect(heading(page)).toHaveText("Owner controls");
+      await expect(heading(page)).toHaveText("Owner Controls");
       await expect(
-        page.getByRole("heading", { name: "English catalog pull" })
+        page.getByRole("heading", { name: "English Catalog Pull" })
       ).toHaveCount(0);
       await page.goto(`${ORIGIN}/collection`);
 
@@ -387,13 +387,13 @@ test.describe("desktop", () => {
       await account(page).click();
       await expect(page.getByRole("menuitem")).toHaveText([
         "Settings",
-        "Owner controls",
-        "Sign out",
+        "Owner Controls",
+        "Sign Out",
       ]);
-      await page.getByRole("menuitem", { name: "Owner controls" }).click();
+      await page.getByRole("menuitem", { name: "Owner Controls" }).click();
       await expect(page).toHaveURL(/\/owner$/);
       await expect(
-        page.getByRole("heading", { name: "English catalog pull" })
+        page.getByRole("heading", { name: "English Catalog Pull" })
       ).toBeVisible();
     } finally {
       await setOwner(false);
@@ -432,7 +432,7 @@ test.describe("desktop", () => {
     await expect(
       counts(page, "123 matching copies · 2 matching editions")
     ).toBeVisible();
-    await page.getByLabel("Card size").selectOption("medium");
+    await page.getByLabel("Card Size").selectOption("medium");
     const names = page.getByRole("button", { name: "Names", exact: true });
     const namesPressed = await names.getAttribute("aria-pressed");
     await names.click();
@@ -472,7 +472,7 @@ test.describe("desktop", () => {
       page.getByRole("searchbox", { name: "Search cards" })
     ).toHaveValue("Keep");
     await expect(filters.getByLabel("Set")).toHaveValue(setValue);
-    await expect(page.getByLabel("Card size")).toHaveValue("medium");
+    await expect(page.getByLabel("Card Size")).toHaveValue("medium");
     await expect(names).not.toHaveAttribute("aria-pressed", namesPressed!);
     await expect(
       page
@@ -506,13 +506,13 @@ test.describe("desktop", () => {
     await tab(page, "Decks").click();
     await expect(page).toHaveURL(/\/decks$/);
     await tab(page, "Collection").click();
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
     await page
       .getByRole("complementary")
-      .getByRole("button", { name: "Add location" })
+      .getByRole("button", { name: "Add Location" })
       .click();
     await expect(
-      page.getByRole("dialog", { name: "Add location" })
+      page.getByRole("dialog", { name: "Add Location" })
     ).toBeVisible();
     await expect(page.locator("dialog:modal")).toHaveCount(1);
 
@@ -521,7 +521,7 @@ test.describe("desktop", () => {
     await expect(page.locator("dialog:modal")).toHaveCount(0);
     await page.goForward();
     await expect(page).toHaveURL(/\/collection$/);
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
     await expect(page.locator("dialog:modal")).toHaveCount(0);
     await page.goBack();
     await expect(page).toHaveURL(/\/decks$/);
@@ -532,7 +532,7 @@ test.describe("desktop", () => {
     await page.goForward();
     await expect(page).toHaveURL(/\/catalog$/);
     await tab(page, "Collection").click();
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
     await expect(page.locator("dialog:modal")).toHaveCount(0);
   });
 
@@ -541,7 +541,7 @@ test.describe("desktop", () => {
   }) => {
     await signIn(page);
     await page.keyboard.press("Tab");
-    const skip = page.getByRole("link", { name: "Skip to main content" });
+    const skip = page.getByRole("link", { name: "Skip to Main Content" });
     await expect(skip).toBeFocused();
     await expect(skip).toBeInViewport();
     await page.keyboard.press("Enter");
@@ -587,7 +587,7 @@ test.describe("desktop", () => {
     );
     for (let attempt = 0; attempt < 2; attempt++) {
       await account(page).click();
-      await page.getByRole("menuitem", { name: "Sign out" }).click();
+      await page.getByRole("menuitem", { name: "Sign Out" }).click();
       await expect(failure).toHaveCount(1);
     }
     await expect(mainViews(page)).toBeVisible();
@@ -595,7 +595,7 @@ test.describe("desktop", () => {
     await expect(failure).toHaveCount(0);
     await page.unroute("**/auth/sign-out");
     await account(page).click();
-    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.getByRole("menuitem", { name: "Sign Out" }).click();
     await expect(
       page.getByRole("link", { name: "Continue with Google" })
     ).toBeVisible();
@@ -617,7 +617,7 @@ test.describe("phone", () => {
     await setOwner(true);
     try {
       await page.reload();
-      await expect(heading(page)).toHaveText("All owned");
+      await expect(heading(page)).toHaveText("All Owned");
       await expect(mainViews(page).getByRole("link")).toHaveText([
         "Collection",
         "Decks",
@@ -665,14 +665,14 @@ test.describe("phone", () => {
       expect(Math.abs(box.y + box.height - 812)).toBeLessThanOrEqual(0.5);
       await expect(sheet.getByRole("list").getByRole("button")).toHaveText([
         "Settings",
-        "Sign-ins",
-        "Card reports",
-        "Owner controls",
-        "Sign out",
+        "Sign-Ins",
+        "Card Reports",
+        "Owner Controls",
+        "Sign Out",
       ]);
       await expectPageChecks(page, "Account sheet");
       // Focus stays in the sheet, and the close button returns it to the avatar.
-      const signOut = sheet.getByRole("button", { name: "Sign out" });
+      const signOut = sheet.getByRole("button", { name: "Sign Out" });
       const close = sheet.getByRole("button", { name: "Close account menu" });
       await signOut.focus();
       await page.keyboard.press("Tab");
@@ -684,17 +684,17 @@ test.describe("phone", () => {
       await expect(avatar).toBeFocused();
 
       await avatar.tap();
-      await sheet.getByRole("button", { name: "Card reports" }).tap();
+      await sheet.getByRole("button", { name: "Card Reports" }).tap();
       await expect(page).toHaveURL(/\/reports$/);
       await expect(sheet).toBeHidden();
-      await expect(heading(page)).toHaveText("Card reports");
+      await expect(heading(page)).toHaveText("Card Reports");
       // No tab is current on Card reports; the sheet marks it.
       await expect(
         mainViews(page).locator('[aria-current="page"]')
       ).toHaveCount(0);
       await avatar.tap();
       await expect(
-        sheet.getByRole("button", { name: "Card reports" })
+        sheet.getByRole("button", { name: "Card Reports" })
       ).toHaveAttribute("aria-current", "page");
 
       // The scrim closes it.
@@ -702,7 +702,7 @@ test.describe("phone", () => {
       await expect(sheet).toBeHidden();
 
       await avatar.tap();
-      await sheet.getByRole("button", { name: "Owner controls" }).tap();
+      await sheet.getByRole("button", { name: "Owner Controls" }).tap();
       await expect(page).toHaveURL(/\/owner$/);
 
       await setOwner(false);
@@ -711,11 +711,11 @@ test.describe("phone", () => {
       await avatar.tap();
       await expect(sheet.getByRole("list").getByRole("button")).toHaveText([
         "Settings",
-        "Sign-ins",
-        "Card reports",
-        "Sign out",
+        "Sign-Ins",
+        "Card Reports",
+        "Sign Out",
       ]);
-      await sheet.getByRole("button", { name: "Sign out" }).tap();
+      await sheet.getByRole("button", { name: "Sign Out" }).tap();
       await expect(
         page.getByRole("link", { name: "Continue with Google" })
       ).toBeVisible();
@@ -774,7 +774,7 @@ test.describe("phone", () => {
     await tab(page, "Decks").tap();
     await expect(page).toHaveURL(/\/decks$/);
     await tab(page, "Collection").tap();
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
     const bodyLocked = () =>
       page.evaluate(
         () => getComputedStyle(document.body).overflow === "hidden"
@@ -802,10 +802,10 @@ test.describe("phone", () => {
 
     // Filters & display: Tab moves on, and the page scrolls.
     await tab(page, "Collection").tap();
-    await expect(heading(page)).toHaveText("All owned");
-    await page.getByRole("button", { name: /^Filters & display/ }).tap();
+    await expect(heading(page)).toHaveText("All Owned");
+    await page.getByRole("button", { name: /^Filters & Display/ }).tap();
     await expect(
-      page.getByRole("dialog", { name: /Filters & display/ })
+      page.getByRole("dialog", { name: /Filters & Display/ })
     ).toBeVisible();
     expect(await bodyLocked()).toBe(true);
     await page.goBack();
@@ -829,7 +829,7 @@ test.describe("phone", () => {
     // Going forward lands on Collection with nothing open.
     await page.goForward();
     await expect(page).toHaveURL(/\/collection$/);
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
     await expect(page.locator("dialog:modal")).toHaveCount(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
@@ -899,7 +899,7 @@ test.describe("phone", () => {
         ["/catalog", null],
         ["/loans", "Loans"],
         ["/trades", null],
-        ["/reports", "Card reports"],
+        ["/reports", "Card Reports"],
         ["/settings", "Settings"],
       ] as const) {
         await page.goto(`${ORIGIN}${path}`);
@@ -1313,7 +1313,7 @@ test("desktop focus clearance is limited to the app shell", async ({
   await page.goto(`${ORIGIN}/catalog`);
   const filters = page.getByRole("group", { name: "Filters", exact: true });
   const format = filters.getByRole("button", {
-    name: "Any format",
+    name: "Any Format",
     exact: true,
   });
   await page.keyboard.press("Tab");
@@ -1328,8 +1328,8 @@ test("desktop focus clearance is limited to the app shell", async ({
   expect(["auto", "0px"]).toContain(horizontalCSS.top);
   expect(["auto", "0px"]).toContain(horizontalCSS.bottom);
 
-  await filters.getByRole("button", { name: "Any set", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose a set" });
+  await filters.getByRole("button", { name: "Any Set", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a Set" });
   const setFilter = dialog.getByRole("searchbox", { name: "Filter sets" });
   await expect(setFilter).toBeFocused();
   expect((await clearance(page)).visible).toBe(true);
@@ -1389,7 +1389,7 @@ test("desktop focus clearance is limited to the app shell", async ({
     await expect(
       publicPage
         .getByRole("navigation", { name: "Public pages" })
-        .getByRole("link", { name: "Sign in", exact: true })
+        .getByRole("link", { name: "Sign In", exact: true })
     ).toBeVisible();
     expect((await clearance(publicPage)).shell).toBe(false);
     const publicCSS = await clearance(publicPage);

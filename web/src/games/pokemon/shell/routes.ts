@@ -82,7 +82,7 @@ export const PAGES: readonly PageDef[] = [
   {
     id: "reports",
     path: "/reports",
-    label: "Card reports",
+    label: "Card Reports",
   },
   {
     id: "settings",
@@ -92,7 +92,7 @@ export const PAGES: readonly PageDef[] = [
   {
     id: "owner",
     path: "/owner",
-    label: "Owner controls",
+    label: "Owner Controls",
     sections: OWNER_SUBPATHS,
     views: OWNER_SUBPATHS,
   },

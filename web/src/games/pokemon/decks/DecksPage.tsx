@@ -55,7 +55,7 @@ export function DecksPage({
               }}
               className={LINK}
             >
-              Discover decks
+              Discover Decks
               <Icon icon={ArrowRight} />
             </a>
           }

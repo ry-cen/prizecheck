@@ -63,12 +63,12 @@ async function ownerId(pool: Pool): Promise<string> {
 }
 
 const section = (page: Page) =>
-  page.getByRole("region", { name: "Open discovery" });
+  page.getByRole("region", { name: "Open Discovery" });
 const toggle = (page: Page) =>
-  section(page).getByRole("switch", { name: "Open discovery" });
-const zipField = (page: Page) => section(page).getByLabel("Zip code");
+  section(page).getByRole("switch", { name: "Open Discovery" });
+const zipField = (page: Page) => section(page).getByLabel("Zip Code");
 const saveZip = (page: Page) =>
-  section(page).getByRole("button", { name: "Save zip code" });
+  section(page).getByRole("button", { name: "Save Zip Code" });
 
 /** Seeds the zips, signs in on Settings and switches open discovery on with zip 00010. */
 async function switchOn(page: Page) {

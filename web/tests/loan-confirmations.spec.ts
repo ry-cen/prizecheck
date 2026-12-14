@@ -67,18 +67,18 @@ for (const viewport of [
       const notifications = page.getByRole("region", { name: "Notifications" });
       if (lost) {
         await expect(
-          page.getByRole("button", { name: "Retry request", exact: true })
+          page.getByRole("button", { name: "Retry Request", exact: true })
         ).toBeVisible();
         await expect(notifications).not.toContainText(
           "Borrow Request accepted."
         );
         await page
-          .getByRole("button", { name: "Retry request", exact: true })
+          .getByRole("button", { name: "Retry Request", exact: true })
           .click();
       }
       await expect(notifications).toContainText("Borrow Request accepted.");
       await page
-        .getByRole("button", { name: "Mark as handed over", exact: true })
+        .getByRole("button", { name: "Mark as Handed Over", exact: true })
         .click();
       await expect(notifications).toContainText("Marked as handed over.");
       await expect
@@ -89,10 +89,10 @@ for (const viewport of [
       await loanStep(borrower.page, sent.id, "handover");
       await page.reload();
       await expect(
-        page.getByRole("button", { name: "All back", exact: true })
+        page.getByRole("button", { name: "All Back", exact: true })
       ).toBeVisible();
       await page.evaluate(watchConfirmations);
-      await page.getByRole("button", { name: "All back", exact: true }).click();
+      await page.getByRole("button", { name: "All Back", exact: true }).click();
       await expect(notifications).toContainText("Return recorded.");
       await expect
         .poll(() =>

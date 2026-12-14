@@ -101,10 +101,10 @@ export function DeckSwitchOffers({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-1">
       <h3 id={headingId} className="m-0 text-meta text-text-muted">
-        Deck switches
+        Deck Switches
       </h3>
       <ul
-        aria-label="Deck switches"
+        aria-label="Deck Switches"
         className="m-0 flex list-none flex-col gap-2 p-0"
       >
         {offers.map((offer) => (

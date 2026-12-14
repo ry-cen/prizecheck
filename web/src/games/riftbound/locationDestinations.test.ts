@@ -83,12 +83,12 @@ it("totals a branch's copies and Locations inside, decks included", () => {
     parent: "Box",
   });
   expect(facts.find((f) => f.key === "copies")!.label).toBe(
-    "Copies, including Locations inside"
+    "Copies, Including Locations Inside"
   );
   expect(locationFacts("delete", tree, "d", "").map((f) => f.label)).toEqual([
     "Location",
     "Copies",
-    "Locations inside",
+    "Locations Inside",
   ]);
 });
 it("totals copies above 2^53 exactly", () => {
@@ -108,7 +108,7 @@ it("states each step's facts and the destination as Top level or Not chosen", ()
   expect(values(locationFacts("rename", tree, "b", ""))).toEqual({
     path: "Binders / Blue",
   });
-  expect(values(locationFacts("move", tree, "b", "")).parent).toBe("Top level");
+  expect(values(locationFacts("move", tree, "b", "")).parent).toBe("Top Level");
   expect(values(locationFacts("move", tree, "b", "__choose__")).parent).toBe(
     "Not chosen"
   );
@@ -138,19 +138,19 @@ it("reports changed, appearing and disappearing facts, using the after label", (
   const before = locationFacts("create", tree, undefined, "a");
   const after = locationFacts("create", tree, undefined, "d");
   expect(changedLocationFacts(before, after)).toEqual([
-    { key: "parent", label: "Adding to", before: "Binders", after: "Box" },
+    { key: "parent", label: "Adding To", before: "Binders", after: "Box" },
     {
       key: "stock",
-      label: "Copies to move",
+      label: "Copies to Move",
       before: "none",
       after: "3 copies",
     },
   ]);
   expect(changedLocationFacts(after, before)).toEqual([
-    { key: "parent", label: "Adding to", before: "Box", after: "Binders" },
+    { key: "parent", label: "Adding To", before: "Box", after: "Binders" },
     {
       key: "stock",
-      label: "Copies to move",
+      label: "Copies to Move",
       before: "3 copies",
       after: "none",
     },
@@ -166,8 +166,8 @@ it("reports changed, appearing and disappearing facts, using the after label", (
   expect(
     changedLocationFacts(small, bigger).map((c) => [c.key, c.label])
   ).toEqual([
-    ["copies", "Copies, including Locations inside"],
-    ["inside", "Locations inside"],
+    ["copies", "Copies, Including Locations Inside"],
+    ["inside", "Locations Inside"],
   ]);
 });
 
@@ -212,7 +212,7 @@ it("tells two trees with the same displayed path apart, without ids in the words
   ).toBeUndefined();
 });
 it("keeps a Location named Not chosen, Top level or none apart from a missing choice or fact", () => {
-  const named = [node("n", "Not chosen", null), node("t", "Top level", null)];
+  const named = [node("n", "Not chosen", null), node("t", "Top Level", null)];
   const chosen = locationFacts("create", named, undefined, "n");
   const unchosen = locationFacts("create", named, undefined, "__choose__");
   expect(chosen[0].value).toBe(unchosen[0].value);
@@ -225,7 +225,7 @@ it("keeps a Location named Not chosen, Top level or none apart from a missing ch
   const top = locationFacts("create", named, undefined, "");
   const alsoTop = locationFacts("create", named, undefined, "t");
   expect(changedLocationFacts(top, alsoTop)[0].note).toBe(
-    "The parent changed from Top level to the Location “Top level”."
+    "The parent changed from Top Level to the Location “Top Level”."
   );
   const none = fact("parent", "none", '["chosen","x"]', "chosen");
   expect(changedLocationFacts([], [none])).toHaveLength(1);

@@ -105,7 +105,7 @@ export function ExportDialog({
               checked={scope === "not_owned"}
               onChange={() => setScope("not_owned")}
             />
-            Cards you don't own{countReady ? ` (${toGet})` : ""}
+            Cards You Don't Own{countReady ? ` (${toGet})` : ""}
           </label>
           <label className={RADIO_ROW}>
             <input
@@ -115,7 +115,7 @@ export function ExportDialog({
               checked={scope === "deck_list"}
               onChange={() => setScope("deck_list")}
             />
-            The whole Deck List ({listChecks.total})
+            The Whole Deck List ({listChecks.total})
           </label>
         </fieldset>
       )}

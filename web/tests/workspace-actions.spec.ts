@@ -52,7 +52,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API and returns its id. */
@@ -186,7 +186,7 @@ const onTop = (locator: Locator) =>
 async function expectActionsOverToast(page: Page) {
   const actions = bar(page).getByRole("button", { name: "Actions" });
   await actions.click();
-  for (const name of ["Move…", "Remove…", "Clear selection"])
+  for (const name of ["Move…", "Remove…", "Clear Selection"])
     await expect
       .poll(
         () => onTop(bar(page).getByRole("button", { name, exact: true })),
@@ -222,7 +222,7 @@ for (const viewport of [
         .click();
       await page
         .getByRole("dialog")
-        .getByRole("button", { name: "Remove 1 copy", exact: true })
+        .getByRole("button", { name: "Remove 1 Copy", exact: true })
         .click();
       await expect(
         page.getByRole("button", { name: "Undo", exact: true })
@@ -234,7 +234,7 @@ for (const viewport of [
     await expect(undo).toBeVisible();
     await expectPageChecks(page, "restored Undo");
     await page
-      .getByRole("link", { name: "Skip to selection actions and Undo" })
+      .getByRole("link", { name: "Skip to Selection Actions and Undo" })
       .focus();
     await page.keyboard.press("Enter");
     await expect(undo).toBeFocused();
@@ -291,7 +291,7 @@ for (const entryPoint of ["Catalog", "Collection popup"] as const) {
     await openActions(page, "Remove…");
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Remove 1 copy", exact: true })
+      .getByRole("button", { name: "Remove 1 Copy", exact: true })
       .click();
     const undo = page.getByRole("button", { name: "Undo", exact: true });
     await expect(undo).toBeVisible();
@@ -307,7 +307,7 @@ for (const entryPoint of ["Catalog", "Collection popup"] as const) {
         .getByRole("link", { name: "Dismiss binder", exact: true })
         .click();
       await page
-        .getByRole("button", { name: "Add cards", exact: true })
+        .getByRole("button", { name: "Add Cards", exact: true })
         .click();
     }
     await page
@@ -414,7 +414,7 @@ test("a delayed Dismiss failure never replaces a newer sign-out notice", async (
   await openActions(page, "Remove…");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Remove 1 copy", exact: true })
+    .getByRole("button", { name: "Remove 1 Copy", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Undo", exact: true })
@@ -444,7 +444,7 @@ test("a delayed Dismiss failure never replaces a newer sign-out notice", async (
     route.fulfill({ status: 500, json: {} })
   );
   await page.getByRole("button", { name: "Account", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign Out", exact: true }).click();
   const failure = page.getByText(
     "Couldn't sign out. Check your connection and try again."
   );
@@ -473,7 +473,7 @@ test("Undo feedback still shows after a newer sign-out notice", async ({
   await openActions(page, "Remove…");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Remove 1 copy", exact: true })
+    .getByRole("button", { name: "Remove 1 Copy", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Undo", exact: true })
@@ -498,7 +498,7 @@ test("Undo feedback still shows after a newer sign-out notice", async ({
     route.fulfill({ status: 500, json: {} })
   );
   await page.getByRole("button", { name: "Account", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign Out", exact: true }).click();
   const failure = page.getByText(
     "Couldn't sign out. Check your connection and try again."
   );
@@ -527,8 +527,8 @@ test("a bar Add whose Undo list failed is still dismissed for good", async ({
       ? route.fulfill({ status: 503, json: {} })
       : route.continue()
   );
-  await page.getByRole("button", { name: "Add cards", exact: true }).click();
-  const add = page.getByRole("dialog", { name: "Add cards to Add binder" });
+  await page.getByRole("button", { name: "Add Cards", exact: true }).click();
+  const add = page.getByRole("dialog", { name: "Add Cards to Add binder" });
   await add
     .getByRole("region", { name: "Catalog results" })
     .getByRole("listitem")
@@ -537,7 +537,7 @@ test("a bar Add whose Undo list failed is still dismissed for good", async ({
     .click();
   await add
     .getByRole("region", { name: "Add to a Location" })
-    .getByRole("button", { name: "Add 1 card", exact: true })
+    .getByRole("button", { name: "Add 1 Card", exact: true })
     .click();
   await expect(toastText(page)).toHaveText("Added 1 card to Add binder.");
   await page.unroute("**/api/moves/undo");
@@ -615,7 +615,7 @@ test.describe("desktop", () => {
     // Every selected copy already at the destination: confirmation is disabled.
     await tiles(page).nth(4).click();
     await openActions(page, "Move…");
-    let dialog = page.getByRole("dialog", { name: "Move 1 copy" });
+    let dialog = page.getByRole("dialog", { name: "Move 1 Copy" });
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByRole("searchbox", { name: "Search locations" })
@@ -651,7 +651,7 @@ test.describe("desktop", () => {
     await expect(bar(page)).toContainText("5 copies selected");
     await expect(bar(page)).toContainText("3 editions · 3 locations");
     await openActions(page, "Move…");
-    dialog = page.getByRole("dialog", { name: "Move 5 copies" });
+    dialog = page.getByRole("dialog", { name: "Move 5 Copies" });
     // Search finds a Storage Leaf by any part of its path; folders can't be chosen.
     await dialog
       .getByRole("searchbox", { name: "Search locations" })
@@ -669,7 +669,7 @@ test.describe("desktop", () => {
     await expect(dialog).toContainText(
       "4 copies will move. 1 copy already here will stay."
     );
-    await dialog.getByRole("button", { name: "Move 4 copies" }).click();
+    await dialog.getByRole("button", { name: "Move 4 Copies" }).click();
 
     // Success: the dialog closes, the selection clears and the toast offers Undo.
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -737,7 +737,7 @@ test.describe("desktop", () => {
     await expect(row(`0 Dest ${s}`)).toHaveCSS("outline-style", "solid");
     await expect(row(`0 Beta ${s}`)).toHaveCSS("outline-style", "dashed");
     await expect(row(`0 Alpha ${s}`)).toHaveCSS("outline-style", "none");
-    await expect(row("All owned")).toHaveCSS("outline-style", "none");
+    await expect(row("All Owned")).toHaveCSS("outline-style", "none");
     await page.mouse.up();
     await expect(
       page.getByText("2 copies · 1 edition", { exact: true })
@@ -795,10 +795,10 @@ test.describe("desktop", () => {
     await expect(bar(page)).toContainText("3 copies selected");
     await openActions(page, "Remove…");
     const dialog = page.getByRole("dialog", {
-      name: "Remove 3 copies from your Collection",
+      name: "Remove 3 Copies from Your Collection",
     });
     await expect(dialog).toBeVisible();
-    const list = dialog.getByRole("group", { name: "Copies to remove" });
+    const list = dialog.getByRole("group", { name: "Copies to Remove" });
     await expect(list).toContainText(`Alpha ${s}`);
     await expect(list).toContainText("2 × Gone Abra (Fixture Set 1)");
     await expect(list).toContainText(`Beta ${s}`);
@@ -809,7 +809,7 @@ test.describe("desktop", () => {
     await expect(tiles(page)).toHaveCount(3);
 
     await openActions(page, "Remove…");
-    await dialog.getByRole("button", { name: "Remove 3 copies" }).click();
+    await dialog.getByRole("button", { name: "Remove 3 Copies" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(toast(page)).toHaveText(
       "Removed 3 copies from your Collection."
@@ -844,12 +844,12 @@ test.describe("desktop", () => {
     async function moveFirstTileTo(name: string, count: string) {
       await tiles(page).nth(0).click();
       await openActions(page, "Move…");
-      const dialog = page.getByRole("dialog", { name: "Move 1 copy" });
+      const dialog = page.getByRole("dialog", { name: "Move 1 Copy" });
       await dialog
         .getByRole("searchbox", { name: "Search locations" })
         .fill(name);
       await dialog.getByRole("button", { name, exact: true }).click();
-      await dialog.getByRole("button", { name: "Move 1 copy" }).click();
+      await dialog.getByRole("button", { name: "Move 1 Copy" }).click();
       await expect(toast(page)).toHaveText(`Moved 1 copy to ${name}.`);
       await expectCounts(page, name, count);
       await sidebar(page)
@@ -916,14 +916,14 @@ test.describe("desktop", () => {
       [beta, pikachu]
     );
     await openActions(page, "Move…");
-    const dialog = page.getByRole("dialog", { name: "Move 3 copies" });
+    const dialog = page.getByRole("dialog", { name: "Move 3 Copies" });
     await dialog
       .getByRole("searchbox", { name: "Search locations" })
       .fill(`Dest ${s}`);
     await dialog
       .getByRole("button", { name: `Dest ${s}`, exact: true })
       .click();
-    await dialog.getByRole("button", { name: "Move 3 copies" }).click();
+    await dialog.getByRole("button", { name: "Move 3 Copies" }).click();
     const alert = dialog.getByRole("alert");
     await expect(alert).toContainText(`Beta ${s}`);
     await expect(alert).toContainText("Stale Pikachu");
@@ -943,7 +943,7 @@ test.describe("desktop", () => {
     await dialog
       .getByRole("button", { name: `Dest ${s}`, exact: true })
       .click();
-    await dialog.getByRole("button", { name: "Move 3 copies" }).click();
+    await dialog.getByRole("button", { name: "Move 3 Copies" }).click();
     await expect(toast(page)).toHaveText(`Moved 3 copies to Dest ${s}.`);
     await expectCounts(page, `Beta ${s}`, "1 copy · 1 edition");
     await expectCounts(page, `Dest ${s}`, "3 copies · 2 editions");
@@ -967,14 +967,14 @@ test.describe("desktop", () => {
   async function moveFirstTileToDest(page: Page, s: string) {
     await tiles(page).nth(0).click();
     await openActions(page, "Move…");
-    const dialog = page.getByRole("dialog", { name: "Move 1 copy" });
+    const dialog = page.getByRole("dialog", { name: "Move 1 Copy" });
     await dialog
       .getByRole("searchbox", { name: "Search locations" })
       .fill(`0 Dest ${s}`);
     await dialog
       .getByRole("button", { name: `0 Dest ${s}`, exact: true })
       .click();
-    await dialog.getByRole("button", { name: "Move 1 copy" }).click();
+    await dialog.getByRole("button", { name: "Move 1 Copy" }).click();
     return dialog;
   }
 
@@ -1034,7 +1034,7 @@ test.describe("desktop", () => {
     await expect(dialog.getByRole("alert")).toContainText(
       "may not have finished"
     );
-    await dialog.getByRole("button", { name: "Move 1 copy" }).click();
+    await dialog.getByRole("button", { name: "Move 1 Copy" }).click();
     await expect(toast(page)).toHaveText(`Moved 1 copy to 0 Dest ${s}.`);
     expect(commits).toHaveLength(2);
     expect(commits[1]).toEqual(commits[0]);
@@ -1091,7 +1091,7 @@ test.describe("desktop", () => {
       await expect(dialog.getByRole("alert")).toContainText(refusal.text);
       await expect(dialog.getByRole("alert")).toContainText("Nothing moved.");
       // The same selection to the same destination, straight from the dialog.
-      await dialog.getByRole("button", { name: "Move 1 copy" }).click();
+      await dialog.getByRole("button", { name: "Move 1 Copy" }).click();
       await expect(toast(page)).toHaveText(`Moved 1 copy to 0 Dest ${s}.`);
       expect(manifests).toHaveLength(2);
       expect(commits).toHaveLength(2);
@@ -1117,14 +1117,14 @@ test.describe("desktop", () => {
       [alpha, edition]
     );
     await openActions(page, "Move…");
-    const dialog = page.getByRole("dialog", { name: "Move 1 copy" });
+    const dialog = page.getByRole("dialog", { name: "Move 1 Copy" });
     await dialog
       .getByRole("searchbox", { name: "Search locations" })
       .fill(`0 Dest ${s}`);
     await dialog
       .getByRole("button", { name: `0 Dest ${s}`, exact: true })
       .click();
-    await dialog.getByRole("button", { name: "Move 1 copy" }).click();
+    await dialog.getByRole("button", { name: "Move 1 Copy" }).click();
     // The refresh finds nothing left to select: the dialog and bar go, the failure stays on screen.
     await expect(
       page.getByText("Your Collection has no cards yet.")
@@ -1294,7 +1294,7 @@ test.describe("desktop", () => {
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await expect(
-      bar(page).getByRole("button", { name: "Clear selection" })
+      bar(page).getByRole("button", { name: "Clear Selection" })
     ).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(bar(page)).toHaveCount(0);
@@ -1305,7 +1305,7 @@ test.describe("desktop", () => {
     await page.keyboard.press("Space");
     await page.keyboard.press("Tab");
     await expect(
-      page.getByRole("link", { name: "Go to selection actions", exact: true })
+      page.getByRole("link", { name: "Go to Selection Actions", exact: true })
     ).toBeFocused();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Space");
@@ -1324,7 +1324,7 @@ test.describe("desktop", () => {
       bar(page).getByRole("button", { name: "Move…", exact: true })
     ).toBeFocused();
     await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog", { name: "Move 2 copies" });
+    const dialog = page.getByRole("dialog", { name: "Move 2 Copies" });
     const search = dialog.getByRole("searchbox", { name: "Search locations" });
     await expect(search).toBeFocused();
     await page.keyboard.type(`Binder ${s}`);
@@ -1339,7 +1339,7 @@ test.describe("desktop", () => {
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await expect(
-      dialog.getByRole("button", { name: "Move 2 copies" })
+      dialog.getByRole("button", { name: "Move 2 Copies" })
     ).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(toast(page)).toHaveText(
@@ -1355,7 +1355,7 @@ test.describe("desktop", () => {
     const { s, dest } = await seedAlphaAndDest(page, "Gone Abra");
     await tiles(page).nth(0).click();
     await openActions(page, "Move…");
-    const dialog = page.getByRole("dialog", { name: "Move 1 copy" });
+    const dialog = page.getByRole("dialog", { name: "Move 1 Copy" });
     await dialog
       .getByRole("searchbox", { name: "Search locations" })
       .fill(`0 Dest ${s}`);
@@ -1376,7 +1376,7 @@ test.describe("desktop", () => {
       }
     );
     expect(deleted.status(), await deleted.text()).toBe(200);
-    await dialog.getByRole("button", { name: "Move 1 copy" }).click();
+    await dialog.getByRole("button", { name: "Move 1 Copy" }).click();
     await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
       `0 Dest ${s} can no longer hold cards. Nothing moved.`
     );
@@ -1493,7 +1493,7 @@ test.describe("desktop", () => {
       await bar(page)
         .getByRole("button", { name: "Move…", exact: true })
         .click();
-      const move = page.getByRole("dialog", { name: "Move 1 copy" });
+      const move = page.getByRole("dialog", { name: "Move 1 Copy" });
       await expect(
         move.getByRole("searchbox", { name: "Search locations" })
       ).toBeFocused();
@@ -1509,7 +1509,7 @@ test.describe("desktop", () => {
       // Removal: a press on the scrim closes it and keeps the selection.
       await openActions(page, "Remove…");
       const removal = page.getByRole("dialog", {
-        name: "Remove 1 copy from your Collection",
+        name: "Remove 1 Copy from Your Collection",
       });
       await expect(
         removal.getByRole("button", { name: "Cancel" })
@@ -1525,7 +1525,7 @@ test.describe("desktop", () => {
         .getByRole("complementary", { name: "Sidebar" })
         .getByRole("button", { name: "Add location", exact: true });
       await plus.click();
-      const create = page.getByRole("dialog", { name: "Add location" });
+      const create = page.getByRole("dialog", { name: "Add Location" });
       await expect(create.getByLabel("Name", { exact: true })).toBeFocused();
       await expectPageChecks(page, "Add location dialog");
       await page.keyboard.press("Escape");
@@ -1621,7 +1621,7 @@ test.describe("mobile", () => {
     await move.tap();
 
     // A sheet along the bottom edge, full width.
-    const sheet = page.getByRole("dialog", { name: "Move 1 copy" });
+    const sheet = page.getByRole("dialog", { name: "Move 1 Copy" });
     await expect(sheet).toBeVisible();
     const sheetBox = await box(sheet);
     expect(Math.round(sheetBox.y + sheetBox.height)).toBe(812);
@@ -1630,7 +1630,7 @@ test.describe("mobile", () => {
       .getByRole("searchbox", { name: "Search locations" })
       .fill(`Dest ${s}`);
     await sheet.getByRole("button", { name: `Dest ${s}`, exact: true }).tap();
-    await sheet.getByRole("button", { name: "Move 1 copy" }).tap();
+    await sheet.getByRole("button", { name: "Move 1 Copy" }).tap();
     await expect(toast(page)).toHaveText(`Moved 1 copy to Dest ${s}.`);
     await expect(strip).toHaveCount(0);
 
@@ -1647,7 +1647,7 @@ test.describe("mobile", () => {
     await strip.getByRole("button", { name: "Actions" }).tap();
     await strip.getByRole("button", { name: "Remove…" }).tap();
     const removal = page.getByRole("dialog", {
-      name: "Remove 1 copy from your Collection",
+      name: "Remove 1 Copy from Your Collection",
     });
     await expect(removal).toBeVisible();
     const removalBox = await box(removal);
@@ -1683,7 +1683,7 @@ test.describe("mobile", () => {
     await expectPageChecks(page, "phone Actions open");
 
     await strip.getByRole("button", { name: "Move…", exact: true }).tap();
-    const move = page.getByRole("dialog", { name: "Move 1 copy" });
+    const move = page.getByRole("dialog", { name: "Move 1 Copy" });
     await expect(move).toBeVisible();
     await expectPageChecks(page, "phone Move sheet");
     await page.keyboard.press("Escape");
@@ -1693,7 +1693,7 @@ test.describe("mobile", () => {
     await actions.tap();
     await strip.getByRole("button", { name: "Remove…" }).tap();
     await expect(
-      page.getByRole("dialog", { name: "Remove 1 copy from your Collection" })
+      page.getByRole("dialog", { name: "Remove 1 Copy from Your Collection" })
     ).toBeVisible();
     await expectPageChecks(page, "phone Removal sheet");
     await page.keyboard.press("Escape");
@@ -1710,17 +1710,17 @@ test.describe("mobile", () => {
       .getByRole("dialog", { name: "Locations", exact: true })
       .getByRole("button", { name: "Add location", exact: true })
       .tap();
-    const create = page.getByRole("dialog", { name: "Add location" });
+    const create = page.getByRole("dialog", { name: "Add Location" });
     await expect(create.getByLabel("Name", { exact: true })).toBeFocused();
     const sheet = await box(create);
     expect(Math.round(sheet.y + sheet.height)).toBe(812);
     expect(Math.round(sheet.width)).toBe(375);
     await expectPageChecks(page, "phone Add location sheet");
     await create
-      .getByLabel("Parent location")
+      .getByLabel("Parent Location")
       .selectOption({ label: `0 Alpha ${s}` });
     await create.getByLabel("Name", { exact: true }).fill(`Page ${s}`);
-    await create.getByRole("button", { name: "Create location" }).tap();
+    await create.getByRole("button", { name: "Create Location" }).tap();
     await expect(
       create.getByRole("group", {
         name: `0 Alpha ${s} contains cards. Where should they go?`,
@@ -1738,7 +1738,7 @@ test.describe("mobile", () => {
       .getByRole("searchbox", { name: "Search locations" })
       .fill(`0 Dest ${s}`);
     await move.getByRole("button", { name: `0 Dest ${s}`, exact: true }).tap();
-    await move.getByRole("button", { name: "Move 1 copy" }).tap();
+    await move.getByRole("button", { name: "Move 1 Copy" }).tap();
     await expect(toast(page)).toHaveText(`Moved 1 copy to 0 Dest ${s}.`);
     const undo = page.getByRole("button", { name: "Undo", exact: true });
     await expect(undo).toBeVisible();
@@ -1785,9 +1785,9 @@ test("Collection Location addresses survive reload, deep links and Back", async 
   );
   await page.goto(new URL("/collection?location=missing", page.url()).href);
   await expect(
-    page.getByText("This Location is unavailable. Showing All owned.")
+    page.getByText("This Location is unavailable. Showing All Owned.")
   ).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
   await expect(page).toHaveTitle("Collection · PrizeCheck");
   await page.goto(new URL("/catalog", page.url()).href);
   await expect(page).toHaveTitle("Catalog · PrizeCheck");
@@ -2004,10 +2004,10 @@ test.describe("restored Undo on a phone", () => {
       .click();
     await page
       .getByRole("dialog", {
-        name: "Remove 1 copy from your Collection",
+        name: "Remove 1 Copy from Your Collection",
         exact: true,
       })
-      .getByRole("button", { name: "Remove 1 copy", exact: true })
+      .getByRole("button", { name: "Remove 1 Copy", exact: true })
       .click();
     await expect(
       page.getByRole("button", { name: "Undo", exact: true })

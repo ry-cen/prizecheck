@@ -478,9 +478,9 @@ test("a Near you row's ⋯ menu stays wholly on screen on a phone", async ({
       if (big) await doubleText(page);
       const near = page
         .getByRole("main")
-        .getByRole("region", { name: "Near you", exact: true });
+        .getByRole("region", { name: "Near You", exact: true });
       const row = near
-        .getByRole("list", { name: "Matches near you" })
+        .getByRole("list", { name: "Matches Near You" })
         .locator("> li")
         .first();
       await row.getByRole("button", { name: /^Misty W/ }).click();

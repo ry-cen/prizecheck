@@ -80,8 +80,8 @@ export function DisplayControls({
     <>
       {stacked ? (
         <Select
-          label="Card size"
-          aria-label="Card size"
+          label="Card Size"
+          aria-label="Card Size"
           value={display.size}
           onChange={changeSize}
         >
@@ -89,10 +89,10 @@ export function DisplayControls({
         </Select>
       ) : (
         <label className={INLINE_FIELD}>
-          <span>Card size</span>
+          <span>Card Size</span>
           <SelectBox
             className={INLINE_SELECT}
-            aria-label="Card size"
+            aria-label="Card Size"
             value={display.size}
             onChange={changeSize}
           >

@@ -212,10 +212,10 @@ export const LEFT_OUT_LABELS: Record<
   CollectionImportLeftOut["reason"],
   string
 > = {
-  watchlist: "On a watchlist",
-  other_game: "From other games",
+  watchlist: "On a Watchlist",
+  other_game: "From Other Games",
   not_english: "Not in English",
-  sealed: "Sealed products",
+  sealed: "Sealed Products",
 };
 
 /** A left-out row as View lists it, from the file's own words: "Wartortle · Base Set 042/102". */

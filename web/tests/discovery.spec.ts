@@ -80,17 +80,17 @@ promote({'card-1': ${JSON.stringify(hostileName)}})`,
     await page.getByRole("menuitem", { name: "Publish…" }).click();
     const publishing = publishDialog(page);
     await publishing
-      .getByLabel("Public title")
+      .getByLabel("Public Title")
       .fill("<script>window.publicInjected=1</script>");
     await publishing
-      .getByRole("button", { name: "Publish Unlisted snapshot", exact: true })
+      .getByRole("button", { name: "Publish Unlisted Snapshot", exact: true })
       .click();
     await expect(publishing).toContainText("plain-text public title");
-    await publishing.getByLabel("Public title").fill(title);
+    await publishing.getByLabel("Public Title").fill(title);
     await publishing
-      .getByRole("button", { name: "Publish Unlisted snapshot", exact: true })
+      .getByRole("button", { name: "Publish Unlisted Snapshot", exact: true })
       .click();
-    const link = publishing.getByRole("link", { name: "View public snapshot" });
+    const link = publishing.getByRole("link", { name: "View Public Snapshot" });
     await expect(link).toBeVisible();
     const publicUrl = (await link.getAttribute("href"))!;
     // Discover lists only legal decks (#182); this 59-card list isn't one.
@@ -218,7 +218,7 @@ visibility(owner, deck, 'listed')`,
       `${process.env.TEST_ORIGIN || "http://localhost:5173"}/discover`
     );
     await searchPrefix();
-    await page.getByRole("button", { name: "More decks", exact: true }).click();
+    await page.getByRole("button", { name: "More Decks", exact: true }).click();
     await expect(decks).toHaveCount(32);
     await page.reload();
     await searchPrefix();
@@ -237,7 +237,7 @@ visibility(owner, deck, 'listed')`,
       ],
       { env: { ...process.env, PYTHONPATH: "api:api/tests" } }
     );
-    await page.getByRole("button", { name: "More decks", exact: true }).click();
+    await page.getByRole("button", { name: "More Decks", exact: true }).click();
     await expect(page.getByRole("status")).toContainText(
       "Published decks changed. Showing the first page."
     );

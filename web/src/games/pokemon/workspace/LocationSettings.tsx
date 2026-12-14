@@ -220,7 +220,7 @@ export function LocationSettings({
                 disabled={busy}
                 onClick={() => onSort(node.id)}
               >
-                Sort this Location
+                Sort This Location
               </Button>
             </SettingRow>
           )}
@@ -241,7 +241,7 @@ export function LocationSettings({
           </SettingRow>
           <SettingRow
             name="Move"
-            note="Put it inside another Location, or at Top level."
+            note="Put it inside another Location, or at Top Level."
             noteId={`${reasonId}-move`}
           >
             <Button
@@ -291,7 +291,7 @@ export function LocationSettings({
           </SettingRow>
           {!deck && (
             <SettingRow
-              name="For trade"
+              name="For Trade"
               note={tradeReason ?? TRADE_NOTE}
               noteId={`${reasonId}-trade`}
             >

@@ -58,7 +58,7 @@ async function held(page: Page, locationId: string): Promise<string[]> {
 }
 
 const search = (page: Page) =>
-  page.getByRole("searchbox", { name: "Search the catalog" });
+  page.getByRole("searchbox", { name: "Search the Catalog" });
 const results = (page: Page | Locator) =>
   page.getByRole("region", { name: "Catalog results" });
 const tile = (page: Page, start: string): Locator =>
@@ -168,14 +168,14 @@ for (const viewport of [
       seedPopup();
       await signIn(page);
       await expect(results(page).getByRole("listitem")).toHaveCount(5);
-      await chip(page, "Owned only").click();
+      await chip(page, "Owned Only").click();
       await expect(results(page)).toContainText("No cards match this search.");
       await search(page).fill("zzzzqq");
       await expect(results(page)).toContainText("No cards match this search.");
       await expect(page).toHaveURL(/q=zzzzqq/);
       await expect(page).toHaveURL(/owned=1/);
       const clear = results(page).getByRole("button", {
-        name: "Clear search and filters",
+        name: "Clear Search and Filters",
         exact: true,
       });
       if (viewport.touch) await expectTouchTarget(clear, ["height"]);
@@ -184,13 +184,13 @@ for (const viewport of [
       await expect(search(page)).toHaveValue("");
       await expect(search(page)).toBeFocused();
       await expect(page).toHaveURL(/\/catalog$/);
-      await expect(chip(page, "Owned only")).toHaveAttribute(
+      await expect(chip(page, "Owned Only")).toHaveAttribute(
         "aria-pressed",
         "false"
       );
       await expect(results(page).getByRole("listitem")).toHaveCount(5);
       await expect(
-        results(page).getByRole("button", { name: "Clear search and filters" })
+        results(page).getByRole("button", { name: "Clear Search and Filters" })
       ).toHaveCount(0);
     });
   });
@@ -208,7 +208,7 @@ test.describe("owned count beside a queued card at 375×812 touch", () => {
     seedPopup();
     await signIn(page);
     await more(page, BULBASAUR).tap();
-    await addBar(page).getByRole("button", { name: "Add 1 card" }).tap();
+    await addBar(page).getByRole("button", { name: "Add 1 Card" }).tap();
     const owned = tile(page, "Bulbasaur, MEG 001, Mega Evolution, Normal");
     await expect(owned).toHaveAccessibleName(
       "Bulbasaur, MEG 001, Mega Evolution, Normal, 1 owned"

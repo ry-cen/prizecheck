@@ -224,7 +224,7 @@ for (const width of [320, 375])
       // The handover button's label wraps inside the screen at 200% text, and the button stays touch-sized.
       const handover = page
         .getByRole("main")
-        .getByRole("button", { name: "Mark as handed over" });
+        .getByRole("button", { name: "Mark as Handed Over" });
       const button = await expectTouchTarget(handover);
       expect(button.x >= 0 && button.x + button.width <= width).toBe(true);
 

@@ -398,7 +398,7 @@ async function expectSwapListScrolls(page: Page, built: Built) {
     .first()
     .click();
   const sheet = page.getByRole("dialog", { name: "Charmander" });
-  const swaps = sheet.getByRole("region", { name: "Swap this copy for" });
+  const swaps = sheet.getByRole("region", { name: "Swap This Copy For" });
   const current = swaps.locator('li[aria-current="true"]');
   // The Current row leads the list although its Edition is on the second page, and it has no button.
   await expect(current).toHaveCount(1);
@@ -411,7 +411,7 @@ async function expectSwapListScrolls(page: Page, built: Built) {
   const frame = (await sheet.boundingBox())!;
   expect(frame.y).toBeGreaterThanOrEqual(0);
   expect(frame.y + frame.height).toBeLessThanOrEqual(viewport.height);
-  const more = swaps.getByRole("button", { name: "Show more Editions" });
+  const more = swaps.getByRole("button", { name: "Show More Editions" });
   await sheet.locator("div.overflow-auto").hover();
   await page.mouse.wheel(0, 100_000);
   await expect(more).toBeInViewport({ ratio: 1 });
@@ -478,7 +478,7 @@ test.describe("on a desktop", () => {
       exact: true,
     });
     const type = shelf.getByRole("radiogroup", {
-      name: "Card type",
+      name: "Card Type",
       exact: true,
     });
     await expect(
@@ -751,7 +751,7 @@ test.describe("on a desktop", () => {
     await expect.poll(() => listed(built)).toEqual({ "edit-1": 2 });
 
     // Swap this copy for: functionally identical Editions.
-    const swaps = sheet.getByRole("region", { name: "Swap this copy for" });
+    const swaps = sheet.getByRole("region", { name: "Swap This Copy For" });
     const gamma = swaps.getByRole("button", {
       name: "Charmander, Gamma Set · 9 · Normal, Not owned",
       exact: true,
@@ -1085,7 +1085,7 @@ test.describe("on a phone", () => {
     ).toContainText("2 on Deck List");
     await expect(
       sheet
-        .getByRole("region", { name: "Swap this copy for" })
+        .getByRole("region", { name: "Swap This Copy For" })
         .getByRole("button")
     ).toHaveCount(1);
     await expectPageChecks(page, "phone copy sheet with editing");

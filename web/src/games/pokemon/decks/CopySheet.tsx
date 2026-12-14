@@ -93,7 +93,7 @@ export function CopySheet({
             <dl className="m-0 flex min-w-0 flex-col gap-1">
               <dt className="sr-only">Edition</dt>
               <dd className="m-0 wrap-anywhere">{editionText(line)}</dd>
-              <dt className="sr-only">Card type</dt>
+              <dt className="sr-only">Card Type</dt>
               <dd className="m-0 text-meta text-text-muted">
                 {kindText(line.line)}
               </dd>
@@ -190,7 +190,7 @@ export function CopySheet({
                     editing.notice?.retry?.();
                   }}
                 >
-                  Try again
+                  Try Again
                 </Button>
               )}
               {editing.order && (
@@ -224,7 +224,7 @@ export function CopySheet({
                 aria-disabled={cover.busy || undefined}
                 onClick={cover.onToggle}
               >
-                {cover.isCover ? "Remove as cover" : "Set as cover"}
+                {cover.isCover ? "Remove as Cover" : "Set as Cover"}
               </Button>
               <p role="status" className="m-0 text-meta text-text-muted">
                 {cover.message}

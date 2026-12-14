@@ -188,7 +188,7 @@ async function open(path: string) {
 
 const addCards = () =>
   [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Add cards"
+    (button) => button.textContent === "Add Cards"
   )!;
 const dialog = () => host.querySelector('[data-testid="adding"]');
 async function answer(read: number, ids: string[] | "error") {

@@ -207,7 +207,7 @@ export function FriendTradeListPage({
             aria-disabled={more === "loading" || undefined}
             onClick={() => void showMore()}
           >
-            Show more cards
+            Show More Cards
           </Button>
           {more === "failed" && (
             <p role="alert" className="m-0 text-meta text-danger">
@@ -239,7 +239,7 @@ export function FriendTradeListPage({
           onNavigate(proposalPath(page.trader_id));
         }}
       >
-        Propose trade
+        Propose Trade
       </Button>
     </>
   );

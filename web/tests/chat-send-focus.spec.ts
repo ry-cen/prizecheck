@@ -77,7 +77,7 @@ for (const width of [1280, 375])
           await expect(box).toBeEnabled();
           if (path === "away")
             await page
-              .getByRole("heading", { name: "Chat and changes", exact: true })
+              .getByRole("heading", { name: "Chat and Changes", exact: true })
               .focus();
           else {
             await expect(
@@ -94,7 +94,7 @@ for (const width of [1280, 375])
           if (path === "away")
             await expect(
               page.getByRole("heading", {
-                name: "Chat and changes",
+                name: "Chat and Changes",
                 exact: true,
               })
             ).toBeFocused();

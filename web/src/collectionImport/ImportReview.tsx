@@ -51,9 +51,9 @@ const NOTHING: Selection = { all: false, rows: new Set() };
 const MAX_CHANGE_ROWS = 1000;
 
 const FILTERS: { value: CollectionImportRowFilter; label: string }[] = [
-  { value: "needs", label: "Needs you" },
-  { value: "finish", label: "Finish unknown" },
-  { value: "name", label: "Matched by name" },
+  { value: "needs", label: "Needs You" },
+  { value: "finish", label: "Finish Unknown" },
+  { value: "name", label: "Matched by Name" },
   { value: "all", label: "All" },
   { value: "skipped", label: "Skipped" },
 ];
@@ -71,7 +71,7 @@ const EMPTY: Record<CollectionImportRowFilter, string> = {
   skipped: "No rows are skipped.",
 };
 
-// The Set finish… trigger, drawn as the kit's secondary Button (30 px, 44 px on a phone).
+// The Set Finish… trigger, drawn as the kit's secondary Button (30 px, 44 px on a phone).
 const BULK_TRIGGER =
   "box-border m-0 inline-flex h-control cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-control border border-border-strong bg-surface-raised px-3 font-sans text-control font-medium leading-none text-text hover:border-control-outline aria-expanded:border-accent-border aria-expanded:bg-surface-selected aria-expanded:text-accent-strong phone:h-control-phone phone:px-4";
 
@@ -389,7 +389,7 @@ export function ImportReview({
     <main className="mx-auto box-border flex w-full max-w-5xl flex-col gap-6 px-7 pt-6 phone:px-4 phone:pt-4">
       <div className="flex flex-col gap-1">
         <PageHeader
-          title="Review import"
+          title="Review Import"
           headingRef={heading}
           actions={
             <Button variant="quiet" onClick={() => onBack(current)}>
@@ -440,7 +440,7 @@ export function ImportReview({
                   )
                 }
               >
-                Select all {shown[filter]}
+                Select All {shown[filter]}
               </Button>
             )}
             {filter === "needs" && counts.needs_you > 0 && (
@@ -452,7 +452,7 @@ export function ImportReview({
                   });
                 }}
               >
-                Skip all {counts.needs_you}
+                Skip All {counts.needs_you}
               </Button>
             )}
           </div>
@@ -467,7 +467,7 @@ export function ImportReview({
               <p className="m-0 text-body text-warning">
                 The rows didn&apos;t load.
               </p>
-              <Button onClick={list.retry}>Try again</Button>
+              <Button onClick={list.retry}>Try Again</Button>
             </div>
           )}
           {list.status === "ready" && list.rows.length === 0 && (
@@ -539,7 +539,7 @@ export function ImportReview({
               disabled={list.loadingMore}
               onClick={list.loadMore}
             >
-              Show more rows
+              Show More Rows
             </Button>
           )}
         </section>
@@ -552,28 +552,28 @@ export function ImportReview({
               id="import-summary-heading"
               className="m-0 text-heading font-semibold"
             >
-              Import summary
+              Import Summary
             </h2>
             <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-body">
               <dt className="text-text-muted">
-                {current.lines ? "Rows in list" : "Rows in file"}
+                {current.lines ? "Rows in List" : "Rows in File"}
               </dt>
               <dd className="m-0 text-right tabular-nums">{counts.rows}</dd>
-              <dt className="text-text-muted">Need you</dt>
+              <dt className="text-text-muted">Need You</dt>
               <dd className="m-0 text-right tabular-nums">
                 {counts.needs_you}
               </dd>
               <dt className="text-text-muted">Ready</dt>
               <dd className="m-0 text-right tabular-nums">{counts.ready}</dd>
-              <dt className="text-text-muted">Finish unknown</dt>
+              <dt className="text-text-muted">Finish Unknown</dt>
               <dd className="m-0 text-right tabular-nums">
                 {counts.finish_unknown}
               </dd>
-              <dt className="text-text-muted">Matched by name</dt>
+              <dt className="text-text-muted">Matched by Name</dt>
               <dd className="m-0 text-right tabular-nums">{counts.by_name}</dd>
               <dt className="text-text-muted">Skipped</dt>
               <dd className="m-0 text-right tabular-nums">{counts.skipped}</dd>
-              <dt className="text-text-muted">Cards to add</dt>
+              <dt className="text-text-muted">Cards to Add</dt>
               <dd className="m-0 text-right tabular-nums">
                 {current.cards_to_add}
               </dd>
@@ -581,7 +581,7 @@ export function ImportReview({
           </section>
           <div className={PANEL}>
             <Select
-              label="Put cards in"
+              label="Put Cards In"
               value={pending.location ?? current.location_id}
               disabled={places.state !== "ready" || saving}
               aria-describedby="import-review-place-help"
@@ -637,13 +637,13 @@ export function ImportReview({
             </p>
             {filter !== "skipped" && (
               <Menu
-                label="Set finish…"
+                label="Set Finish…"
                 align="start"
                 side="above"
                 triggerClassName={BULK_TRIGGER}
                 trigger={
                   <>
-                    Set finish…
+                    Set Finish…
                     <Icon
                       icon={ChevronDown}
                       size={14}
@@ -715,7 +715,7 @@ export function ImportReview({
               href={port.skippedHref(current.id)}
               download={current.lines ? "skipped-rows.txt" : "skipped-rows.csv"}
             >
-              Download skipped rows
+              Download Skipped Rows
             </a>
           )}
           <Button
@@ -726,7 +726,8 @@ export function ImportReview({
             onClick={() => void save()}
           >
             <span className="min-w-0 truncate">
-              Add {cardsText(current.cards_to_add)} to {where}
+              Add {current.cards_to_add}{" "}
+              {current.cards_to_add === "1" ? "Card" : "Cards"} to {where}
             </span>
           </Button>
         </section>

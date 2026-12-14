@@ -105,7 +105,7 @@ const ASK: Record<
   },
   withdraw: {
     question: (other) => `Withdraw your request to ${other}?`,
-    yes: "Withdraw request",
+    yes: "Withdraw Request",
   },
   cancel: {
     question: () => "Cancel this Loan? Nothing stays kept for it.",
@@ -121,7 +121,7 @@ const OFFER_ASK: typeof ASK = {
   },
   withdraw: {
     question: (other) => `Withdraw your offer to ${other}?`,
-    yes: "Withdraw offer",
+    yes: "Withdraw Offer",
   },
 };
 
@@ -865,7 +865,7 @@ export function LoanScreen({
     ...(loan.actions.includes("withdraw")
       ? [
           {
-            label: offer ? "Withdraw offer" : "Withdraw request",
+            label: offer ? "Withdraw Offer" : "Withdraw Request",
             onSelect: () => ask("withdraw"),
           },
         ]
@@ -873,7 +873,7 @@ export function LoanScreen({
     ...(loan.actions.includes("take_back")
       ? [
           {
-            label: "Take back my confirmation",
+            label: "Take Back My Confirmation",
             onSelect: () =>
               void step("take_back", (key) =>
                 takeBackHandover(loan.thread_id, body(key))
@@ -887,7 +887,7 @@ export function LoanScreen({
     ...(loan.actions.includes("write_off")
       ? [
           {
-            label: "Write off…",
+            label: "Write Off…",
             onSelect: () => {
               closeModes();
               setWriting(
@@ -900,7 +900,7 @@ export function LoanScreen({
     ...(loan.actions.includes("change_return_by")
       ? [
           {
-            label: "Change return-by date",
+            label: "Change Return-By Date",
             onSelect: () => {
               keys.current.delete("change_return_by");
               closeModes();
@@ -913,7 +913,7 @@ export function LoanScreen({
     ...(loan.actions.includes("ask_for_more_time")
       ? [
           {
-            label: "Ask for more time",
+            label: "Ask for More Time",
             onSelect: () => {
               keys.current.delete("ask_for_more_time");
               closeModes();
@@ -926,7 +926,7 @@ export function LoanScreen({
     ...(loan.actions.includes("edit_and_resend") && drafts
       ? [
           {
-            label: "Change terms",
+            label: "Change Terms",
             onSelect: () => setEditingTerms(true),
           },
         ]
@@ -984,7 +984,7 @@ export function LoanScreen({
       <div className="flex flex-wrap items-end gap-2">
         <Select
           ref={deckSelect}
-          label="Put them in"
+          label="Put Them In"
           value={deckId}
           onChange={(event) => setDeckId(event.target.value)}
         >
@@ -1042,7 +1042,7 @@ export function LoanScreen({
       <div className="flex flex-wrap items-end gap-2">
         <TextField
           type="date"
-          label="Return by (optional)"
+          label="Return By (optional)"
           min={today()}
           value={answerDate}
           onChange={(event) => setAnswerDate(event.target.value)}
@@ -1080,15 +1080,15 @@ export function LoanScreen({
         role="group"
         aria-label={
           dating.kind === "change"
-            ? "Change return-by date"
-            : "Ask for more time"
+            ? "Change Return-By Date"
+            : "Ask for More Time"
         }
         className="flex flex-wrap items-end gap-2 rounded-panel border border-border bg-surface p-3"
       >
         <TextField
           type="date"
           ref={dateField}
-          label={dating.kind === "change" ? "Return by" : "New return-by date"}
+          label={dating.kind === "change" ? "Return By" : "New Return-By Date"}
           min={dateMin}
           value={dating.value}
           onChange={(event) =>
@@ -1131,7 +1131,7 @@ export function LoanScreen({
               )
             }
           >
-            Clear date
+            Clear Date
           </Button>
         )}
         <Button
@@ -1146,7 +1146,7 @@ export function LoanScreen({
     ) : writing ? (
       <div
         role="group"
-        aria-label="Write off"
+        aria-label="Write Off"
         className="flex flex-wrap items-center gap-2 rounded-panel border border-border bg-surface p-3"
       >
         <p className="m-0 min-w-0 flex-1 text-body">
@@ -1169,7 +1169,7 @@ export function LoanScreen({
             )
           }
         >
-          Write off
+          Write Off
         </Button>
         <Button
           onClick={() => {
@@ -1177,7 +1177,7 @@ export function LoanScreen({
             setWriting(null);
           }}
         >
-          Keep it
+          Keep It
         </Button>
       </div>
     ) : returning ? (
@@ -1189,7 +1189,7 @@ export function LoanScreen({
           aria-disabled={busy || undefined}
           onClick={() => recordReturn(returning)}
         >
-          {lender ? "Record return" : "Give these back"}
+          {lender ? "Record Return" : "Give These Back"}
         </Button>
         <Button
           onClick={() => {
@@ -1197,7 +1197,7 @@ export function LoanScreen({
             setReturning(null);
           }}
         >
-          Not now
+          Not Now
         </Button>
       </div>
     ) : stale ? (
@@ -1211,7 +1211,7 @@ export function LoanScreen({
             )
           }
         >
-          Use suggested picks
+          Use Suggested Picks
         </Button>
         <p className="m-0 text-meta text-text-muted">A pick is out of date.</p>
       </div>
@@ -1243,11 +1243,11 @@ export function LoanScreen({
             >
               {loan.awaiting_choice === "1"
                 ? choice === "keep"
-                  ? "I still have it"
-                  : "It's gone"
+                  ? "I Still Have It"
+                  : "It's Gone"
                 : choice === "keep"
-                  ? "I still have them"
-                  : "They're gone"}
+                  ? "I Still Have Them"
+                  : "They're Gone"}
             </Button>
           ))}
         </div>
@@ -1270,7 +1270,7 @@ export function LoanScreen({
           }
         >
           {finishing
-            ? "Finish return"
+            ? "Finish Return"
             : returnConfirmText(
                 lender,
                 loan.pending_return!.lines.reduce(
@@ -1326,7 +1326,7 @@ export function LoanScreen({
             recordReturn(counts);
           }}
         >
-          All back
+          All Back
         </Button>
         <Button
           aria-disabled={busy || undefined}
@@ -1340,7 +1340,7 @@ export function LoanScreen({
             );
           }}
         >
-          Some back
+          Some Back
         </Button>
       </div>
     ) : (
@@ -1354,10 +1354,10 @@ export function LoanScreen({
     <>
       {answering && (
         <section
-          aria-label="Acceptance preview"
+          aria-label="Acceptance Preview"
           className="flex flex-col gap-2 rounded-panel border border-border p-3"
         >
-          <h2 className="m-0 text-heading font-semibold">Acceptance preview</h2>
+          <h2 className="m-0 text-heading font-semibold">Acceptance Preview</h2>
           <p className="m-0 text-body">
             {total} {lender ? "to lend" : "to borrow"};{" "}
             {Math.max(
@@ -1410,7 +1410,7 @@ export function LoanScreen({
                 setAsking(null);
               }}
             >
-              Keep it
+              Keep It
             </Button>
           </div>
         ) : (
@@ -1749,7 +1749,7 @@ function LoanLine({
           {edition}
         </span>
         <span className="text-meta text-accent-strong underline">
-          Card details
+          Card Details
         </span>
       </button>
       <div className="min-w-0">

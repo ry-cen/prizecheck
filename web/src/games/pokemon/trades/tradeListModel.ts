@@ -14,7 +14,7 @@ export type TradesTabView = "trades" | "find" | "list";
 
 export const TRADES_VIEWS: readonly SegmentedOption<TradesTabView>[] = [
   { value: "trades", label: "Trades" },
-  { value: "find", label: "Find trades" },
+  { value: "find", label: "Find Trades" },
   { value: "list", label: "My Trade List" },
 ];
 

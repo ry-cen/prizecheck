@@ -25,15 +25,15 @@ export function DeckReadinessSummary({
     );
   const note = missingCountNote(parts.notOwned, toGet);
   const counts = [
-    { label: "In this Deck", value: parts.inDeck },
-    { label: "Owned elsewhere", value: parts.elsewhere },
-    { label: "Lent out", value: parts.lent },
-    { label: "Not owned", value: parts.notOwned },
+    { label: "In This Deck", value: parts.inDeck },
+    { label: "Owned Elsewhere", value: parts.elsewhere },
+    { label: "Lent Out", value: parts.lent },
+    { label: "Not Owned", value: parts.notOwned },
   ];
   return (
     <div
       role="group"
-      aria-label="Where this Deck's cards are"
+      aria-label="Where This Deck's Cards Are"
       className="min-w-0"
     >
       <dl className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-meta">

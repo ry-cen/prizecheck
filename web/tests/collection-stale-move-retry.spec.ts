@@ -47,7 +47,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API and returns its id. */
@@ -164,7 +164,7 @@ for (const phone of [true, false]) {
         await bar.getByRole("button", { name: "Move…", exact: true }).click();
       }
       const move = page.getByRole("dialog", {
-        name: "Move 1 copy",
+        name: "Move 1 Copy",
         exact: true,
       });
       await move
@@ -180,14 +180,14 @@ for (const phone of [true, false]) {
       await bar.getByRole("button", { name: "Actions", exact: true }).click();
       await bar.getByRole("button", { name: "Move…", exact: true }).click();
       const otherMove = other.getByRole("dialog", {
-        name: "Move 1 copy",
+        name: "Move 1 Copy",
         exact: true,
       });
       await otherMove
         .getByRole("button", { name: "Destination binder", exact: true })
         .click();
       await otherMove
-        .getByRole("button", { name: "Move 1 copy", exact: true })
+        .getByRole("button", { name: "Move 1 Copy", exact: true })
         .click();
       await other.getByRole("button", { name: "Undo", exact: true }).click();
       await expect(
@@ -195,7 +195,7 @@ for (const phone of [true, false]) {
       ).toContainText("Undo restored 1 copy");
       await other.close();
       const confirm = move.getByRole("button", {
-        name: "Move 1 copy",
+        name: "Move 1 Copy",
         exact: true,
       });
       const refreshed = page.waitForResponse(

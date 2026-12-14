@@ -33,7 +33,7 @@ async function signIn(page: Page) {
   ).toBeVisible();
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Seeding and assertions through the real API, same origin as the page. */
@@ -136,27 +136,27 @@ test.describe("desktop", () => {
     const nav = sidebar.getByRole("navigation", { name: "Locations" });
     const heading = page.getByRole("heading", { level: 1 });
     const plus = sidebar.getByRole("button", {
-      name: "Add location",
+      name: "Add Location",
       exact: true,
     });
-    const dialog = page.getByRole("dialog", { name: "Add location" });
+    const dialog = page.getByRole("dialog", { name: "Add Location" });
     const nameField = dialog.getByLabel("Name", { exact: true });
-    const parentField = dialog.getByLabel("Parent location");
+    const parentField = dialog.getByLabel("Parent Location");
     const alert = dialog.getByRole("alert");
 
     await plus.click();
     await expect(dialog).toBeVisible();
     await expect(nameField).toBeFocused();
-    await expect(parentField.locator("option:checked")).toHaveText("Top level");
+    await expect(parentField.locator("option:checked")).toHaveText("Top Level");
 
     // An empty name is rejected inline.
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     await expect(alert).toHaveText("Enter a name of 1 to 120 characters.");
     await expect(dialog).toBeVisible();
 
     const name = `Root ${suffix()}`;
     await nameField.fill(name);
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     await expect(dialog).toBeHidden();
     await expect(heading).toHaveText(name);
     await expect(
@@ -170,7 +170,7 @@ test.describe("desktop", () => {
     // A sibling name that differs only in case is rejected inline; Escape closes without creating.
     await plus.click();
     await nameField.fill(name.toUpperCase());
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     await expect(alert).toHaveText(
       "A Location with that name already exists under this parent."
     );
@@ -214,8 +214,8 @@ test.describe("desktop", () => {
       .getByRole("complementary", { name: "Sidebar" })
       .getByRole("navigation", { name: "Locations" });
     const heading = page.getByRole("heading", { level: 1 });
-    const dialog = page.getByRole("dialog", { name: "Add location" });
-    const parentField = dialog.getByLabel("Parent location");
+    const dialog = page.getByRole("dialog", { name: "Add Location" });
+    const parentField = dialog.getByLabel("Parent Location");
     const shelfRow = row(nav, shelf);
     const shelfList = nav.getByRole("list", { name: shelf, exact: true });
     const addShelf = addChild(nav, shelf);
@@ -269,7 +269,7 @@ test.describe("desktop", () => {
     await expect(parentField.locator("option:checked")).toHaveText(shelf);
     const binder = `Binder ${suffix()} with a long name to truncate in the sidebar`;
     await dialog.getByLabel("Name", { exact: true }).fill(binder);
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     await expect(dialog).toBeHidden();
     await expect(heading).toHaveText(binder);
     await expect(shelfRow).toHaveAttribute("aria-expanded", "true");
@@ -288,7 +288,7 @@ test.describe("desktop", () => {
       exact: true,
     });
     await page.mouse.move(0, 0);
-    await nav.getByRole("link", { name: "All owned", exact: true }).focus();
+    await nav.getByRole("link", { name: "All Owned", exact: true }).focus();
     await expect(binderAdd).toHaveCSS("opacity", "1");
     await expect(binderGear).toHaveCSS("opacity", "1");
     await expect(binderRow).toHaveCSS("padding-right", "68px");
@@ -325,12 +325,12 @@ test.describe("desktop", () => {
     await expect(shelfRow).toHaveAttribute("aria-expanded", "false");
     await page
       .getByRole("complementary", { name: "Sidebar" })
-      .getByRole("button", { name: "Add location", exact: true })
+      .getByRole("button", { name: "Add Location", exact: true })
       .click();
     await parentField.selectOption({ label: `${shelf} / Box` });
     const sleeve = `Sleeve ${suffix()}`;
     await dialog.getByLabel("Name", { exact: true }).fill(sleeve);
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     await expect(dialog).toBeHidden();
     await expect(heading).toHaveText(sleeve);
     await expect(shelfRow).toHaveAttribute("aria-expanded", "true");
@@ -344,7 +344,7 @@ test.describe("desktop", () => {
     // Decks are never offered as a parent.
     await page
       .getByRole("complementary", { name: "Sidebar" })
-      .getByRole("button", { name: "Add location", exact: true })
+      .getByRole("button", { name: "Add Location", exact: true })
       .click();
     await expect(parentField.locator("option", { hasText: deck })).toHaveCount(
       0
@@ -364,15 +364,15 @@ test.describe("desktop", () => {
     const nav = page
       .getByRole("complementary", { name: "Sidebar" })
       .getByRole("navigation", { name: "Locations" });
-    const dialog = page.getByRole("dialog", { name: "Add location" });
+    const dialog = page.getByRole("dialog", { name: "Add Location" });
     const page1 = `Page ${suffix()}`;
 
     await addChild(nav, box).click();
     await expect(
-      dialog.getByLabel("Parent location").locator("option:checked")
+      dialog.getByLabel("Parent Location").locator("option:checked")
     ).toHaveText(box);
     await dialog.getByLabel("Name", { exact: true }).fill(page1);
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     const choices = dialog.getByRole("group", {
       name: `${box} contains cards. Where should they go?`,
     });
@@ -380,13 +380,13 @@ test.describe("desktop", () => {
     await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(page1);
 
     // A choice is required.
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     await expect(dialog.getByRole("alert")).toHaveText(
       "Choose where to keep the existing cards."
     );
 
     await choices.getByLabel(`Move existing cards into ${page1}`).check();
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(page1);
     await expect(row(nav, box)).toHaveAttribute("aria-expanded", "true");
@@ -418,16 +418,16 @@ test.describe("desktop", () => {
     const nav = page
       .getByRole("complementary", { name: "Sidebar" })
       .getByRole("navigation", { name: "Locations" });
-    const dialog = page.getByRole("dialog", { name: "Add location" });
+    const dialog = page.getByRole("dialog", { name: "Add Location" });
     const nameField = dialog.getByLabel("Name", { exact: true });
 
     await addChild(nav, box).click();
     await nameField.fill("unsorted");
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     await dialog
-      .getByLabel("Create a separate Unsorted child for existing cards")
+      .getByLabel("Create a Separate Unsorted Child for Existing Cards")
       .check();
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     // The new child can't take the name the Unsorted child needs.
     await expect(dialog.getByRole("alert")).toHaveText(
       "The separate Unsorted child needs a unique name. Use another name for the new Location, or move the cards into it."
@@ -438,7 +438,7 @@ test.describe("desktop", () => {
 
     const sleeve = `Sleeve ${suffix()}`;
     await nameField.fill(sleeve);
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(sleeve);
     const boxList = nav.getByRole("list", { name: box, exact: true });
@@ -472,17 +472,17 @@ test.describe("desktop", () => {
     const nav = page
       .getByRole("complementary", { name: "Sidebar" })
       .getByRole("navigation", { name: "Locations" });
-    const dialog = page.getByRole("dialog", { name: "Add location" });
+    const dialog = page.getByRole("dialog", { name: "Add Location" });
 
     await addChild(nav, box).click();
     await dialog.getByLabel("Name", { exact: true }).fill(`Page ${suffix()}`);
-    await dialog.getByRole("button", { name: "Create location" }).click();
-    await dialog.getByLabel(/^Move existing cards into /).check();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
+    await dialog.getByLabel(/^Move Existing Cards into /).check();
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "All owned"
+      "All Owned"
     );
     await expect(
       nav.getByRole("link", { name: box, exact: true })
@@ -561,14 +561,14 @@ test.describe("desktop", () => {
     for (let level = 1; level <= 12; level++)
       parentId = await client.create(`Deep ${level} ${suffix()}`, parentId);
     await page.reload();
-    const dialog = page.getByRole("dialog", { name: "Add location" });
+    const dialog = page.getByRole("dialog", { name: "Add Location" });
     await page
       .getByRole("complementary", { name: "Sidebar" })
-      .getByRole("button", { name: "Add location", exact: true })
+      .getByRole("button", { name: "Add Location", exact: true })
       .click();
-    await dialog.getByLabel("Parent location").selectOption(parentId!);
+    await dialog.getByLabel("Parent Location").selectOption(parentId!);
     await dialog.getByLabel("Name", { exact: true }).fill("Too deep");
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     await expect(dialog.getByRole("alert")).toHaveText(
       "Locations can be nested at most 12 levels deep."
     );
@@ -609,7 +609,7 @@ test.describe("mobile", () => {
       drawer.getByRole("button", { name: "Close locations" })
     ).toBeFocused();
     await expectTouchTarget(
-      drawer.getByRole("button", { name: "Add location", exact: true })
+      drawer.getByRole("button", { name: "Add Location", exact: true })
     );
 
     // Add child is always visible and 44 px tall; Decks have none.
@@ -636,16 +636,16 @@ test.describe("mobile", () => {
     await expect(addChild(nav, deck)).toHaveCount(0);
 
     await addShelf.tap();
-    const dialog = page.getByRole("dialog", { name: "Add location" });
+    const dialog = page.getByRole("dialog", { name: "Add Location" });
     await expect(drawer).toBeHidden();
     await expect(dialog).toBeVisible();
     await expect(
-      dialog.getByLabel("Parent location").locator("option:checked")
+      dialog.getByLabel("Parent Location").locator("option:checked")
     ).toHaveText(shelf);
     await expect(dialog.getByLabel("Name", { exact: true })).toBeFocused();
     const binder = `Binder ${suffix()}`;
     await dialog.getByLabel("Name", { exact: true }).fill(binder);
-    await dialog.getByRole("button", { name: "Create location" }).click();
+    await dialog.getByRole("button", { name: "Create Location" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(binder);
     await expect(opener).toBeFocused();

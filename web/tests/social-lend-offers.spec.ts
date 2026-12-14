@@ -74,7 +74,7 @@ test("the lender offers selected copies from the Collection, and the borrower ac
   await expect(
     dialog.getByRole("list", { name: "Cards to lend" })
   ).toContainText("1 × Iono");
-  const send = dialog.getByRole("button", { name: "Send offer of 1 card" });
+  const send = dialog.getByRole("button", { name: "Send Offer of 1 Card" });
   await expect(send).toBeDisabled();
   await dialog
     .getByRole("combobox", { name: "Friend" })
@@ -101,13 +101,13 @@ test("the lender offers selected copies from the Collection, and the borrower ac
   // Ash: the offer needs him; his Decks can't be read at first, and Retry reads them; he takes it into Charizard.
   await page.goto(`${ORIGIN}/loans`);
   await expect(
-    page.getByRole("region", { name: "Needs you" }).getByRole("link")
+    page.getByRole("region", { name: "Needs You" }).getByRole("link")
   ).toContainText("Misty W");
   await expect(
-    page.getByRole("region", { name: "Needs you" }).getByRole("link")
-  ).toContainText("Lend offer");
+    page.getByRole("region", { name: "Needs You" }).getByRole("link")
+  ).toContainText("Lend Offer");
   await expect(
-    page.getByRole("region", { name: "Needs you" }).getByRole("link")
+    page.getByRole("region", { name: "Needs You" }).getByRole("link")
   ).toContainText("Borrowing 1 Iono from Misty W");
   // The kept /loans page may warm Decks while this navigation starts. Keep the failure active until
   // the Loan screen shows its own error, so an earlier warm read cannot consume the injection.
@@ -123,7 +123,7 @@ test("the lender offers selected copies from the Collection, and the borrower ac
     .getByRole("button", { name: "Retry", exact: true })
     .click();
   await expect(
-    page.getByRole("combobox", { name: "Put them in" })
+    page.getByRole("combobox", { name: "Put Them In" })
   ).toBeFocused();
   await expect(page.getByRole("main")).not.toContainText(
     "Your Decks couldn't be loaded."
@@ -132,7 +132,7 @@ test("the lender offers selected copies from the Collection, and the borrower ac
     page.getByRole("group", { name: /^Copies of Iono, .* to borrow$/ })
   ).toContainText("1");
   await page
-    .getByRole("combobox", { name: "Put them in" })
+    .getByRole("combobox", { name: "Put Them In" })
     .selectOption({ label: "Charizard" });
   // An offer names no Deck in its facts and links none until it's accepted.
   const offerFacts = page
@@ -202,10 +202,10 @@ test("the lender offers selected copies from the Collection, and the borrower ac
   await expect(title(lender)).toHaveText("You offered Ash K 1 card");
   const second = new URL(lender.url()).pathname;
   await lender.getByRole("button", { name: "More for this Loan" }).click();
-  await lender.getByRole("menuitem", { name: "Withdraw offer" }).click();
+  await lender.getByRole("menuitem", { name: "Withdraw Offer" }).click();
   await lender
-    .getByRole("group", { name: "Withdraw offer" })
-    .getByRole("button", { name: "Withdraw offer" })
+    .getByRole("group", { name: "Withdraw Offer" })
+    .getByRole("button", { name: "Withdraw Offer" })
     .click();
   await expect(title(lender)).toHaveText("You withdrew your offer to Ash K");
   await page.goto(`${ORIGIN}${second}`);

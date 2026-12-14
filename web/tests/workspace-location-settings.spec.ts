@@ -36,7 +36,7 @@ async function signIn(page: Page) {
   ).toBeVisible();
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Seeding and assertions through the real API, same origin as the page. Copied from
@@ -242,7 +242,7 @@ test.describe("desktop", () => {
     // Open the leaf, then move focus and the pointer away: its gear stays available.
     await row.click();
     await page.mouse.move(0, 0);
-    await nav.getByRole("link", { name: "All owned", exact: true }).focus();
+    await nav.getByRole("link", { name: "All Owned", exact: true }).focus();
     await expect(row).toHaveAttribute("aria-current", "page");
     await expect(g).toHaveCSS("opacity", "1");
     await expect(row).toHaveCSS("padding-right", "68px");
@@ -253,7 +253,7 @@ test.describe("desktop", () => {
     const deckRow = nav.getByRole("link", { name: deckName, exact: true });
     await deckRow.click();
     await page.mouse.move(0, 0);
-    await nav.getByRole("link", { name: "All owned", exact: true }).focus();
+    await nav.getByRole("link", { name: "All Owned", exact: true }).focus();
     await expect(deckRow).toHaveAttribute("aria-current", "page");
     await expect(deckRow).toHaveCSS("padding-right", "36px");
     await expect(gear(nav, deckName)).toHaveCSS("opacity", "1");
@@ -315,18 +315,18 @@ test.describe("desktop", () => {
     let dialog = settingsOf(page, path);
     await button(dialog, `Rename ${path}`).click();
     const form = dialog.getByRole("form", { name: `Rename ${path}` });
-    const field = form.getByLabel("New name");
+    const field = form.getByLabel("New Name");
     await expect(field).toBeFocused();
     await expect(field).toHaveValue("Binder 1");
     await field.fill("BINDER 2");
-    await button(form, "Save name").click();
+    await button(form, "Save Name").click();
     await expect(dialog.getByRole("alert")).toHaveText(
       "A sibling already has that name."
     );
     expect((await client.node(binder1))!.name).toBe("Binder 1");
 
     await field.fill("Binder 1a");
-    await button(form, "Save name").click();
+    await button(form, "Save Name").click();
     const renamed = `${shelf} / Binder 1a`;
     dialog = settingsOf(page, renamed);
     await expect(dialog).toBeVisible();
@@ -347,7 +347,7 @@ test.describe("desktop", () => {
       dialog.getByRole("list", { name: "New parent" }),
       spare
     ).click();
-    await button(dialog, "Move here").click();
+    await button(dialog, "Move Here").click();
     const moved = `${spare} / Binder 1a`;
     dialog = settingsOf(page, moved);
     await expect(dialog).toBeVisible();
@@ -393,13 +393,13 @@ test.describe("desktop", () => {
     await expect(tradeStorage).toBeChecked();
     await expect(tradeStorage).toBeFocused();
     await expect(storage).toContainText(
-      "Folder · Hidden from Friends · For trade"
+      "Folder · Hidden from Friends · For Trade"
     );
     await expect(storage).toContainText("Still on your Trade List");
     await page.keyboard.press("Escape");
     await expect(storage).toBeHidden();
     await expect(button(nav, "Storage")).toHaveAccessibleDescription(
-      "Hidden from Friends For trade"
+      "Hidden from Friends For Trade"
     );
 
     await gear(nav, "Storage / Binder 1").click();
@@ -523,9 +523,9 @@ test.describe("desktop", () => {
     const form = dialog.getByRole("form", { name: `Delete ${pagePath}` });
     const field = form.getByLabel("Type Page 1 to confirm");
     await field.fill("page 1");
-    await expect(button(form, "Delete location")).toBeDisabled();
+    await expect(button(form, "Delete Location")).toBeDisabled();
     await field.fill("Page 1");
-    await button(form, "Delete location").click();
+    await button(form, "Delete Location").click();
     await expect(dialog).toBeHidden();
     await expect(page.getByTestId("location-announcement")).toHaveText(
       `Deleted ${pagePath}.`
@@ -545,13 +545,13 @@ test.describe("desktop", () => {
     const spareDialog = settingsOf(page, spare);
     await button(spareDialog, `Delete ${spare}`).click();
     await spareDialog.getByLabel(`Type ${spare} to confirm`).fill(spare);
-    await button(spareDialog, "Delete location").click();
+    await button(spareDialog, "Delete Location").click();
     await expect(spareDialog).toBeHidden();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "All owned"
+      "All Owned"
     );
     await expect(
-      nav.getByRole("link", { name: "All owned", exact: true })
+      nav.getByRole("link", { name: "All Owned", exact: true })
     ).toBeFocused();
     expect(await client.node(spareId)).toBeUndefined();
   });
@@ -577,15 +577,15 @@ test.describe("desktop", () => {
     await form.getByLabel("Type Binder 1 to confirm").fill("Binder 1");
     // Cards arrive after the dialog read the Location, so the server refuses the Delete.
     await client.stock(binder1, "1");
-    await button(form, "Delete location").click();
+    await button(form, "Delete Location").click();
     await expect(dialog.getByRole("alert")).toHaveText(DELETE_REASON);
     expect(await client.node(binder1)).toBeDefined();
 
     await button(form, "Cancel").click();
     await client.rename(binder1, "Binder 1 elsewhere");
     await button(dialog, `Rename ${path}`).click();
-    await dialog.getByLabel("New name").fill("Binder 1 mine");
-    await button(dialog, "Save name").click();
+    await dialog.getByLabel("New Name").fill("Binder 1 mine");
+    await button(dialog, "Save Name").click();
     // The tree is read again, so the dialog is now titled with the other tab's name.
     dialog = settingsOf(page, `${shelf} / Binder 1 elsewhere`);
     await expect(dialog).toBeVisible();
@@ -680,8 +680,8 @@ test.describe("mobile", () => {
       );
 
     await button(sheet, `Rename ${path}`).click();
-    await sheet.getByLabel("New name").fill("Binder 1a");
-    await button(sheet, "Save name").click();
+    await sheet.getByLabel("New Name").fill("Binder 1a");
+    await button(sheet, "Save Name").click();
     const renamed = `${shelf} / Binder 1a`;
     const after = settingsOf(page, renamed);
     await expect(after).toBeVisible();
@@ -745,7 +745,7 @@ test.describe("mobile", () => {
     const sheet = settingsOf(page, path);
     await button(sheet, `Delete ${path}`).click();
     await sheet.getByLabel("Type Empty box to confirm").fill("Empty box");
-    await button(sheet, "Delete location").click();
+    await button(sheet, "Delete Location").click();
     await expect(sheet).toBeHidden();
     await expect(drawer).toBeVisible();
     await expect(drawer.getByTestId("drawer-location-announcement")).toHaveText(

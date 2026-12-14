@@ -156,7 +156,7 @@ for (const state of ["active", "closed", "blocked"] as const) {
         'Misty: Hi Ash! <img src=x onerror="secret()">'
       );
       expect(link.querySelector("img")).toBeNull();
-      expect(link.textContent).toContain("New messages");
+      expect(link.textContent).toContain("New Messages");
       for (const secret of [
         "private-cursor",
         "private-message",

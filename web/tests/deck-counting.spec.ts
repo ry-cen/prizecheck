@@ -132,7 +132,7 @@ async function setLine(
 const costLine = (page: Page) => page.getByText(/ to complete/);
 const buyMissing = (page: Page) =>
   completeDeckPanel(page).getByRole("button", {
-    name: "Buy missing",
+    name: "Buy Missing",
     exact: true,
   });
 const indexRow = (page: Page, name: string) =>
@@ -177,17 +177,17 @@ test("a newer Deck's to complete and Buy missing follow the counting setting, an
     "$0.50 deck (2/2 priced) · $0.50 to complete (2/2 priced)"
   );
   // Complete deck counts the 2 copies missing from this Deck once, though to complete also counts them to buy.
-  await expect(completeDeckButton(page)).toHaveText("Complete deck 2");
+  await expect(completeDeckButton(page)).toHaveText("Complete Deck 2");
   await openCompleteDeck(page);
   await expect(buyMissing(page)).toBeEnabled();
   // Gather offers the older Deck's copy and the loose one whatever the setting.
-  await expect(completeDeckWay(page, "Gather from your collection")).toHaveText(
-    "Gather from your collection · 2"
+  await expect(completeDeckWay(page, "Gather from Your Collection")).toHaveText(
+    "Gather from Your Collection · 2"
   );
   await buyMissing(page).click();
   const dialog = page.getByRole("dialog", { name: "Export" });
   await expect(
-    dialog.getByRole("radio", { name: "Cards you don't own (2)" })
+    dialog.getByRole("radio", { name: "Cards You Don't Own (2)" })
   ).toBeChecked();
   await dialog.getByRole("button", { name: "Close export" }).click();
   await layerEntryGone(page);
@@ -203,12 +203,12 @@ test("a newer Deck's to complete and Buy missing follow the counting setting, an
   // One Deck at a time, chosen on Settings.
   await page.goto(`${ORIGIN}/settings`);
   await page
-    .getByRole("group", { name: "Want List counting" })
-    .getByRole("radio", { name: "One Deck at a time" })
+    .getByRole("group", { name: "Want List Counting" })
+    .getByRole("radio", { name: "One Deck at a Time" })
     .click();
   await expect(
     page.getByRole("region", { name: "Decks" }).getByRole("status")
-  ).toHaveText("Want List counting set to One Deck at a time.");
+  ).toHaveText("Want List counting set to One Deck at a Time.");
 
   await page.goto(`${ORIGIN}/decks`);
   await expect(indexRow(page, newer)).toContainText("$0.00 to complete");
@@ -221,10 +221,10 @@ test("a newer Deck's to complete and Buy missing follow the counting setting, an
     "$0.50 deck (2/2 priced) · $0.00 to complete"
   );
   // Nothing to buy: Buy the rest is left out, and Gather stays.
-  await expect(completeDeckButton(page)).toHaveText("Complete deck 2");
+  await expect(completeDeckButton(page)).toHaveText("Complete Deck 2");
   await openCompleteDeck(page);
-  await expect(completeDeckWay(page, "Buy the rest")).toHaveCount(0);
-  await expect(completeDeckWay(page, "Gather from your collection")).toHaveText(
-    "Gather from your collection · 2"
+  await expect(completeDeckWay(page, "Buy the Rest")).toHaveCount(0);
+  await expect(completeDeckWay(page, "Gather from Your Collection")).toHaveText(
+    "Gather from Your Collection · 2"
   );
 });

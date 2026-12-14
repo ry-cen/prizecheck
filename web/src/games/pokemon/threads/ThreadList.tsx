@@ -20,9 +20,9 @@ import { useFirstReadSettled, useReadOnShow } from "../../../shell/keptRead";
 import { Button } from "../../../ui/Button";
 const GROUPS = ["needs_you", "open", "out_now", "pending", "done"] as const;
 const TITLES = {
-  needs_you: "Needs you",
+  needs_you: "Needs You",
   open: "Open",
-  out_now: "Out now",
+  out_now: "Out Now",
   pending: "Pending",
   done: "Done",
 };
@@ -207,7 +207,7 @@ export function ThreadList({
                 {row.waiting && (
                   <span>↗ {waitingAction(kind, row.waiting)} </span>
                 )}
-                {(row.unread ?? 0) > 0 && <span>● New messages</span>}
+                {(row.unread ?? 0) > 0 && <span>● New Messages</span>}
               </span>
             </a>
           </li>
@@ -258,7 +258,7 @@ export function ThreadList({
               href="/collection"
               className="inline-flex min-h-tap items-center text-accent-strong"
             >
-              Lend from your Collection
+              Lend from Your Collection
             </a>
           </div>
         )}

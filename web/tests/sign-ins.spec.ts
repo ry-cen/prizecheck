@@ -48,7 +48,7 @@ test("lists, connects and removes sign-ins, never offering to remove the last", 
   await page.getByRole("button", { name: "Account" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
-  await expect(page.getByRole("heading", { name: "Sign-ins" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign-Ins" })).toBeVisible();
   await expect(signIns(page)).toContainText(
     `Your account email: ${OWNER_EMAIL}`
   );
@@ -110,14 +110,14 @@ test("refuses a sign-in another collector holds, without naming them", async ({
       row(page, "Discord").getByRole("link", { name: "Connect Discord" })
     ).toBeVisible();
     // Back to Sign-ins dismisses the message and moves focus to the Sign-ins section's heading, not the page body.
-    await alert.getByRole("button", { name: "Back to Sign-ins" }).click();
+    await alert.getByRole("button", { name: "Back to Sign-Ins" }).click();
     await expect(alert).toHaveCount(0);
     await expect(
-      page.getByRole("heading", { level: 2, name: "Sign-ins" })
+      page.getByRole("heading", { level: 2, name: "Sign-Ins" })
     ).toBeFocused();
     // Signing out afterwards shows the sign-in page without replaying the link failure.
     await page.getByRole("button", { name: "Account" }).click();
-    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.getByRole("menuitem", { name: "Sign Out" }).click();
     await expect(
       page.getByRole("link", { name: "Continue with Google" })
     ).toBeVisible();
@@ -145,7 +145,7 @@ test("asks a stale session to sign in again, then returns to Settings", async ({
   );
   await expect(alert).toBeFocused();
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
-  await alert.getByRole("button", { name: "Sign in again" }).click();
+  await alert.getByRole("button", { name: "Sign In Again" }).click();
   await expect(page).toHaveURL(`${ORIGIN}/sign-in?next=%2Fsettings`);
   await chooseIdentity(page, "owner");
   await page.getByRole("link", { name: "Continue with Google" }).click();

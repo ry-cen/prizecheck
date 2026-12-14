@@ -60,7 +60,7 @@ export function locationError(
     DECK_CANNOT_HAVE_CHILDREN: "A Deck cannot contain Locations.",
     UNSORTED_FIXED: "Unsorted can't be changed or hold other Locations.",
     IDEMPOTENCY_KEY_REUSED:
-      "This change couldn't be confirmed. Use Reload and retry to check the list, then try again.",
+      "This change couldn't be confirmed. Use Reload and Retry to check the list, then try again.",
   };
   return messages[code] ?? "Unable to save this change. Please retry.";
 }
@@ -373,8 +373,8 @@ export function LocationWriteDialog({
         unsorted
           ? "Unsorted"
           : create
-            ? "Create location"
-            : (node?.name ?? "Manage locations")
+            ? "Create Location"
+            : (node?.name ?? "Manage Locations")
       }
       onClose={onClose}
       returnFocus={returnFocus}
@@ -430,7 +430,7 @@ export function LocationWriteDialog({
             </SettingRow>
             <SettingRow
               name="Move"
-              note="Put it inside another Location, or at Top level."
+              note="Put it inside another Location, or at Top Level."
             >
               <Button onClick={() => begin("move")}>Move</Button>
             </SettingRow>
@@ -468,7 +468,7 @@ export function LocationWriteDialog({
           )}
           {(create || step === "rename") && (
             <TextField
-              label={create ? "Name" : "New name"}
+              label={create ? "Name" : "New Name"}
               data-autofocus
               value={name}
               disabled={frozen}
@@ -494,10 +494,10 @@ export function LocationWriteDialog({
               }}
             >
               <option value="__choose__" disabled>
-                Choose a parent
+                Choose a Parent
               </option>
               {(create || node?.parent_id !== null) && (
-                <option value="">Top level</option>
+                <option value="">Top Level</option>
               )}
               {parents.map((n) => (
                 <option key={n.id} value={n.id}>
@@ -516,7 +516,7 @@ export function LocationWriteDialog({
                   disabled={frozen}
                   onChange={() => setConversion(true)}
                 />
-                Move existing cards into the new child
+                Move Existing Cards into the New Child
               </label>
             </fieldset>
           )}
@@ -534,7 +534,7 @@ export function LocationWriteDialog({
                   : "Only an empty Location with no children can be deleted."}
               </p>
               <TextField
-                label="Location name"
+                label="Location Name"
                 value={confirmName}
                 disabled={frozen || !empty}
                 onChange={(e) => {
@@ -565,7 +565,7 @@ export function LocationWriteDialog({
                       node?.name ?? name,
                       create,
                       step === "move",
-                      parent ? index.path(parent.id) : "Top level"
+                      parent ? index.path(parent.id) : "Top Level"
                     )}
               </p>
               {stale && changes.length > 0 && (
@@ -583,7 +583,7 @@ export function LocationWriteDialog({
             <Button onClick={onClose}>Cancel</Button>
             {readDue && !attempt.current ? (
               <Button type="submit" disabled={busy || !validInput(nodes)}>
-                Reload and retry
+                Reload and Retry
               </Button>
             ) : (
               <Button
@@ -594,12 +594,12 @@ export function LocationWriteDialog({
                 {busy
                   ? "Saving…"
                   : create
-                    ? "Create location"
+                    ? "Create Location"
                     : step === "rename"
-                      ? "Save name"
+                      ? "Save Name"
                       : step === "move"
-                        ? "Move location"
-                        : "Delete location"}
+                        ? "Move Location"
+                        : "Delete Location"}
               </Button>
             )}
           </div>

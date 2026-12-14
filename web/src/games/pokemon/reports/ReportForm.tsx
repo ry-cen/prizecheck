@@ -51,7 +51,7 @@ export function ReportForm({ draft, onDraft, busy, onSubmit }: Props) {
       className="box-border flex min-w-0 flex-col gap-3 rounded-panel border border-border bg-surface p-4"
     >
       <h2 className="m-0 text-body font-semibold">
-        Report a missing English card
+        Report a Missing English Card
       </h2>
       <p className="m-0 text-meta text-text-muted">
         Reports are private to you and the owner. They do not add a catalog
@@ -59,7 +59,7 @@ export function ReportForm({ draft, onDraft, busy, onSubmit }: Props) {
       </p>
       <div className="grid grid-cols-2 gap-3 phone:grid-cols-1">
         <Select
-          label="Report type"
+          label="Report Type"
           value={draft.kind}
           onChange={(event) =>
             onDraft({ kind: event.target.value as ReportDraft["kind"] })
@@ -78,19 +78,19 @@ export function ReportForm({ draft, onDraft, busy, onSubmit }: Props) {
             maxLength={80}
           />
           <TextField
-            label="Set name"
+            label="Set Name"
             value={draft.setName}
             onChange={(event) => onDraft({ setName: event.target.value })}
             maxLength={160}
           />
           <TextField
-            label="Collector number"
+            label="Collector Number"
             value={draft.number}
             onChange={(event) => onDraft({ number: event.target.value })}
             maxLength={80}
           />
           <TextField
-            label="English name"
+            label="English Name"
             value={draft.englishName}
             onChange={(event) => onDraft({ englishName: event.target.value })}
             maxLength={160}
@@ -105,7 +105,7 @@ export function ReportForm({ draft, onDraft, busy, onSubmit }: Props) {
             required
           />
           <TextField
-            label="Physical variant details"
+            label="Physical Variant Details"
             value={draft.descriptor}
             onChange={(event) => onDraft({ descriptor: event.target.value })}
             placeholder="Finish, foil pattern, stamp, size…"
@@ -114,7 +114,7 @@ export function ReportForm({ draft, onDraft, busy, onSubmit }: Props) {
       )}
       <div className="grid grid-cols-2 gap-3 phone:grid-cols-1">
         <TextField
-          label="Evidence link"
+          label="Evidence Link"
           type="url"
           value={draft.evidence}
           onChange={(event) => onDraft({ evidence: event.target.value })}
@@ -129,7 +129,7 @@ export function ReportForm({ draft, onDraft, busy, onSubmit }: Props) {
       />
       <div>
         <Button type="submit" variant="primary" disabled={busy}>
-          Send private report
+          Send Private Report
         </Button>
       </div>
     </form>

@@ -140,7 +140,7 @@ test("Collection's phone header while the gallery scrolls", async ({
       const search = header.getByRole("searchbox");
       // Readiness, as app-shell.spec.ts's signIn waits: Collection's own page (not the shell's stand-in) has mounted.
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        "All owned"
+        "All Owned"
       );
       await expect(search).toBeVisible();
       // Make sure the page really scrolls before judging stickiness: it must be at least a screen and a half tall.
@@ -231,7 +231,7 @@ test("Collection's phone header while the gallery scrolls", async ({
       if (size.height > 480) {
         for (const [open, close] of [
           ["Open locations", "Close locations"],
-          ["Filters & display", "Close filters & display"],
+          ["Filters & Display", "Close Filters & Display"],
         ]) {
           const opener = header.getByRole("button", {
             name: open,
@@ -276,7 +276,7 @@ test("Collection's phone header while the gallery scrolls", async ({
   // Control: the desktop shell header is sticky by design.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${ORIGIN}/collection`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
   await expect
     .poll(() =>
       page.evaluate(
@@ -370,7 +370,7 @@ async function openCollectionWithCards(page: Page) {
   const edition = Object.values(ids)[0];
   await hold(page, location, edition, 120);
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
   const tiles = page.locator('section[aria-label="Cards"] button');
   await expect(tiles.first()).toBeVisible();
   return { location, edition, tiles };
@@ -564,7 +564,7 @@ test("an idle return to a stale Collection refreshes it, and the banner and its 
   await expect.poll(clearance).toBe("");
   await tabs.getByRole("link", { name: "Collection", exact: true }).click();
   // Nothing selected, running or open: the return reads Collection again and the banner never comes back.
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
   await expect(page.getByRole("main")).toContainText("121 copies");
   await expect(reload).toHaveCount(0);
   await expect(tiles.first()).toBeVisible();

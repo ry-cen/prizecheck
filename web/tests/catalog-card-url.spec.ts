@@ -278,7 +278,7 @@ for (const viewport of [
       const card = page.getByRole("dialog");
       await card.getByRole("button", { name: "Report this Edition" }).click();
       const note = card
-        .getByRole("region", { name: "Report card details" })
+        .getByRole("region", { name: "Report Card Details" })
         .getByLabel("Note");
       await note.fill("The price match looks wrong");
       const length = await historyLength(page);
@@ -433,7 +433,7 @@ for (const viewport of [
       );
       const card = popup(page);
       await expect(
-        card.getByRole("region", { name: "Report card details" })
+        card.getByRole("region", { name: "Report Card Details" })
       ).toBeVisible();
       await expect(editions(page).nth(1)).toHaveAttribute(
         "aria-pressed",
@@ -455,7 +455,7 @@ for (const viewport of [
       );
       const card = page.getByRole("dialog", { name: "Bulbasaur" });
       await expect(
-        card.getByRole("region", { name: "Report card details" })
+        card.getByRole("region", { name: "Report Card Details" })
       ).toBeVisible();
       await expect
         .poll(() => here(page))
@@ -463,7 +463,7 @@ for (const viewport of [
       await page.reload();
       await expect(card).toBeVisible();
       await expect(
-        card.getByRole("region", { name: "Report card details" })
+        card.getByRole("region", { name: "Report Card Details" })
       ).toHaveCount(0);
     });
   });
@@ -490,9 +490,9 @@ test.describe("desktop", () => {
       location: { id: string };
     };
     await page.goto(`${ORIGIN}/collection?location=${location.id}`);
-    await page.getByRole("button", { name: "Add cards", exact: true }).click();
+    await page.getByRole("button", { name: "Add Cards", exact: true }).click();
     const dialog = page.getByRole("dialog", {
-      name: "Add cards to Card URL box",
+      name: "Add Cards to Card URL box",
     });
     await expect(dialog).toBeVisible();
     const address = here(page);

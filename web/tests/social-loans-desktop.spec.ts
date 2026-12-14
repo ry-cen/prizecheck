@@ -66,7 +66,7 @@ test("Loans keep a stable queue, canonical selection and open forms across width
     if (new URL(request.url()).pathname === "/api/loans") listReads++;
   });
   await page.goto(`${ORIGIN}/loans`);
-  await expect(page.getByRole("region", { name: "Needs you" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Needs You" })).toBeVisible();
   const initialReads = listReads;
   const phase = "after";
   const dir = testInfo.outputPath("screenshots");
@@ -247,8 +247,8 @@ test("Loans keep a stable queue, canonical selection and open forms across width
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`${ORIGIN}/loans/${pending.thread_id}`);
   await page.getByRole("button", { name: "More for this Loan" }).click();
-  await page.getByRole("menuitem", { name: "Change return-by date" }).click();
-  const date = page.getByLabel("Return by", { exact: true });
+  await page.getByRole("menuitem", { name: "Change Return-By Date" }).click();
+  const date = page.getByLabel("Return By", { exact: true });
   await date.fill("2099-02-28");
   for (const width of [1440, 1280, 1600]) {
     await page.setViewportSize({ width, height: 1000 });
@@ -307,7 +307,7 @@ test("Loans keep a stable queue, canonical selection and open forms across width
   await expect(page).toHaveURL(`${ORIGIN}/loans`);
   await expect(
     page
-      .getByRole("region", { name: "Needs you" })
+      .getByRole("region", { name: "Needs You" })
       .locator(`a[href="/loans/${selected.thread_id}"]`)
   ).toBeVisible();
   releaseList();

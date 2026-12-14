@@ -45,12 +45,12 @@ for (const viewport of [
     await expect(handle).toHaveValue(/^collector_[a-z0-9]{8}$/);
 
     await name.fill("Misty W");
-    await section.getByRole("button", { name: "Save name" }).click();
+    await section.getByRole("button", { name: "Save Name" }).click();
     await expect(
       page.getByRole("status").filter({ hasText: "Display Name saved." })
     ).toBeVisible();
     await name.fill("Admin");
-    await section.getByRole("button", { name: "Save name" }).click();
+    await section.getByRole("button", { name: "Save Name" }).click();
     await expect(section.getByRole("alert")).toHaveText(
       "That name isn't allowed. Try another."
     );
@@ -103,7 +103,7 @@ test("the Invite Link page shows only the Display Name signed out, and a new lin
   await section
     .getByRole("textbox", { name: "Display Name" })
     .fill("Brock Stone");
-  await section.getByRole("button", { name: "Save name" }).click();
+  await section.getByRole("button", { name: "Save Name" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Display Name saved." })
   ).toBeVisible();
@@ -132,18 +132,18 @@ test("the Invite Link page shows only the Display Name signed out, and a new lin
     await expect(guest.locator("body")).not.toContainText(OWNER_EMAIL);
     await guest
       .getByRole("main")
-      .getByRole("link", { name: "Sign in" })
+      .getByRole("link", { name: "Sign In" })
       .click();
     await expect(guest).toHaveURL(
       `${ORIGIN}/sign-in?next=${encodeURIComponent(`/invite/${token}`)}`
     );
 
     // Make a new link: the old one stops working, the new one shows the name.
-    await section.getByRole("button", { name: "Make a new link" }).click();
+    await section.getByRole("button", { name: "Make a New Link" }).click();
     const confirm = page.getByRole("dialog", {
       name: "Make a new Invite Link?",
     });
-    await confirm.getByRole("button", { name: "Make a new link" }).click();
+    await confirm.getByRole("button", { name: "Make a New Link" }).click();
     await expect(
       page.getByRole("status").filter({
         hasText: "New Invite Link made. The old one no longer works.",
@@ -170,7 +170,7 @@ test("the Invite Link page shows only the Display Name signed out, and a new lin
       "Brock Stone invited you to PrizeCheck"
     );
     await expect(
-      guest.getByRole("main").getByRole("link", { name: "Sign in" })
+      guest.getByRole("main").getByRole("link", { name: "Sign In" })
     ).toHaveCount(0);
   } finally {
     await visitor.close();
@@ -188,13 +188,13 @@ async function openSignInsFromAccountSheet(page: Page) {
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Account" })
-    .getByRole("button", { name: "Sign-ins" })
+    .getByRole("button", { name: "Sign-Ins" })
     .click();
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
 }
 
 const signInsHeading = (page: Page) =>
-  page.getByRole("heading", { name: "Sign-ins", level: 2 });
+  page.getByRole("heading", { name: "Sign-Ins", level: 2 });
 
 test("on a phone Sign-ins still lands on its heading when Settings and the profile load slowly", async ({
   page,
@@ -280,11 +280,11 @@ test("on a phone the header avatar opens Settings, Sign-ins, Card reports, Owner
   const sheet = page.getByRole("dialog", { name: "Account" });
   await expect(sheet.getByRole("list").getByRole("button")).toHaveText([
     "Settings",
-    "Sign-ins",
-    "Card reports",
-    "Sign out",
+    "Sign-Ins",
+    "Card Reports",
+    "Sign Out",
   ]);
-  await sheet.getByRole("button", { name: "Sign-ins" }).click();
+  await sheet.getByRole("button", { name: "Sign-Ins" }).click();
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
   const heading = signInsHeading(page);
   await expect(heading).toBeInViewport();
@@ -304,10 +304,10 @@ test("on a phone the header avatar opens Settings, Sign-ins, Card reports, Owner
   await avatar.click();
   await expect(sheet.getByRole("list").getByRole("button")).toHaveText([
     "Settings",
-    "Sign-ins",
-    "Card reports",
-    "Owner controls",
-    "Sign out",
+    "Sign-Ins",
+    "Card Reports",
+    "Owner Controls",
+    "Sign Out",
   ]);
   await sheet.getByRole("button", { name: "Settings" }).click();
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
@@ -315,7 +315,7 @@ test("on a phone the header avatar opens Settings, Sign-ins, Card reports, Owner
     page.getByRole("heading", { name: "Settings", level: 1 })
   ).toBeVisible();
   await avatar.click();
-  await sheet.getByRole("button", { name: "Sign out" }).click();
+  await sheet.getByRole("button", { name: "Sign Out" }).click();
   await expect(
     page.getByRole("link", { name: "Continue with Google" })
   ).toBeVisible();
@@ -333,7 +333,7 @@ for (const viewport of [
     const section = privacy(page);
     const name = section.getByRole("textbox", { name: "Display Name" });
     await name.fill("");
-    await section.getByRole("button", { name: "Save name" }).click();
+    await section.getByRole("button", { name: "Save Name" }).click();
     await expect(name).toBeFocused();
     await expect(name).toHaveAttribute("aria-invalid", "true");
     await expect(name).toHaveAccessibleDescription(

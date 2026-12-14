@@ -15,13 +15,13 @@ export const OWNED_OPTIONS: readonly {
 }[] = [
   {
     value: "exact",
-    label: "Exact printings",
+    label: "Exact Printings",
     explainer:
       "Uses cards you own only in the printing each line names, in any finish. The rest get the cheapest priced Edition.",
   },
   {
     value: "owned",
-    label: "Use cards I own",
+    label: "Use Cards I Own",
     explainer:
       "Also uses cards you own in other printings of the same card. The rest get the cheapest priced Edition.",
   },

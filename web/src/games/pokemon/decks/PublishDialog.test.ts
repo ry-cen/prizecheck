@@ -61,8 +61,8 @@ const names = (host: HTMLElement) =>
 
 it("offers Copy link beside View public snapshot once published, and not before", () => {
   expect(names(markup("tok"))).toEqual(
-    expect.arrayContaining(["View public snapshot", "Copy link"])
+    expect.arrayContaining(["View Public Snapshot", "Copy Link"])
   );
-  expect(names(markup(null))).not.toContain("Copy link");
-  expect(names(markup(null))).not.toContain("View public snapshot");
+  expect(names(markup(null))).not.toContain("Copy Link");
+  expect(names(markup(null))).not.toContain("View Public Snapshot");
 });

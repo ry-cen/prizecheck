@@ -221,10 +221,10 @@ export function ReprintReviewCard({ row, onClose, onDone }: Props) {
           <thead>
             <tr>
               <th scope="col">Printing</th>
-              <th scope="col">Regulation mark</th>
+              <th scope="col">Regulation Mark</th>
               <th scope="col">Reprint Group</th>
-              <th scope="col">Group legality</th>
-              <th scope="col">Move to</th>
+              <th scope="col">Group Legality</th>
+              <th scope="col">Move To</th>
             </tr>
           </thead>
           <tbody>
@@ -283,14 +283,14 @@ export function ReprintReviewCard({ row, onClose, onDone }: Props) {
       <h4 className={CARD_HEADING}>Decide</h4>
       <TextArea
         ref={reasonField}
-        label="Review reason"
+        label="Review Reason"
         maxLength={2000}
         value={reason}
         onChange={(event) => setReason(event.target.value)}
       />
       <div className={FIELDS}>
         <TextField
-          label="Review evidence URL"
+          label="Review Evidence URL"
           type="url"
           value={evidenceUrl}
           onChange={(event) => setEvidenceUrl(event.target.value)}
@@ -301,33 +301,33 @@ export function ReprintReviewCard({ row, onClose, onDone }: Props) {
           disabled={!evidence || busy}
           onChange={(event) => choose(event.target.value as Decision)}
         >
-          <option value="move">Move the chosen Printings</option>
+          <option value="move">Move the Chosen Printings</option>
           {evidence && evidence.groups.length > 1 && (
-            <option value="merge_groups">Merge one group into another</option>
+            <option value="merge_groups">Merge One Group into Another</option>
           )}
           <option value="merge_identity">
-            Merge this Card Identity into another
+            Merge This Card Identity into Another
           </option>
         </Select>
       </div>
       {decision === "merge_groups" && (
         <div className={FIELDS}>
           <Select
-            label="Group to merge"
+            label="Group to Merge"
             value={mergeFrom}
             disabled={busy}
             onChange={(event) => setMergeFrom(event.target.value)}
           >
-            <option value="">Choose a group</option>
+            <option value="">Choose a Group</option>
             {groupChoices}
           </Select>
           <Select
-            label="Into group"
+            label="Into Group"
             value={mergeInto}
             disabled={busy}
             onChange={(event) => setMergeInto(event.target.value)}
           >
-            <option value="">Choose a group</option>
+            <option value="">Choose a Group</option>
             {groupChoices}
           </Select>
         </div>
@@ -401,7 +401,7 @@ export function ReprintReviewCard({ row, onClose, onDone }: Props) {
           disabled={busy || !evidence || !ready}
           onClick={() => void confirm()}
         >
-          Confirm decision
+          Confirm Decision
         </Button>
       </div>
       <p role="status" className="m-0 text-meta">

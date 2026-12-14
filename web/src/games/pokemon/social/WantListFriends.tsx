@@ -296,7 +296,7 @@ function TradeForIt({
       aria-label={`Trade for it: ${tradeCardName(card)} from ${copy.display_name}`}
       onClick={() => open(copy.handle, card)}
     >
-      Trade for it
+      Trade for It
     </Button>
   );
 }

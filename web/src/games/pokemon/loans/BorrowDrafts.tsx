@@ -993,7 +993,7 @@ function BorrowComposer({
                 </option>
               ))}
             {decks.kind !== "ready" && draft.deckId && (
-              <option value={draft.deckId}>The Deck you chose</option>
+              <option value={draft.deckId}>The Deck You Chose</option>
             )}
           </Select>
           {earlier.state === "failed" && !draft.replaces && (
@@ -1023,7 +1023,7 @@ function BorrowComposer({
           )}
           <TextField
             type="date"
-            label="Return by (optional)"
+            label="Return By (optional)"
             min={today()}
             value={draft.returnBy}
             onChange={(event) =>
@@ -1089,7 +1089,7 @@ function BorrowComposer({
           >
             Discard
           </Button>
-          <Button onClick={close}>Keep draft</Button>
+          <Button onClick={close}>Keep Draft</Button>
           {draft.replaces && (
             <>
               <p>
@@ -1170,7 +1170,7 @@ function cardRef(card: DraftCard): string {
 }
 
 export function askControlLabel(
-  text: "Ask" | "Ask to borrow",
+  text: "Ask" | "Ask to Borrow",
   friend: DraftFriend,
   card: DraftCard
 ): { button: string; stepper: string } {
@@ -1209,7 +1209,7 @@ export function AskControl({
   /** What the Friend could really lend; `cap` less your own pending requests. Defaults to `cap`. */
   limit?: number;
   lendable: string;
-  text?: "Ask" | "Ask to borrow";
+  text?: "Ask" | "Ask to Borrow";
   /** The Deck this starts the Friend's draft For (a page about one Deck, or a section's Deck on All Decks); null for none. */
   deckId?: string | null;
 }) {
@@ -1255,7 +1255,7 @@ export function AskControl({
           );
         }}
       >
-        {more ? `Ask for ${initialQuantity} more` : text}
+        {more ? `Ask for ${initialQuantity} More` : text}
       </Button>
     );
   return (
@@ -1347,7 +1347,7 @@ export function AskChip({
       <span className="box-border inline-flex min-h-chip max-w-full items-center gap-1 rounded-round border border-border-strong px-2.5 text-meta text-text-muted wrap-anywhere group-hover:border-control-outline group-aria-pressed:border-accent-border group-aria-pressed:bg-accent-wash group-aria-pressed:text-accent-strong phone:min-h-control">
         {asked && <span aria-hidden="true">✓</span>}
         {more
-          ? `Ask for ${asked ? quantity : initialQuantity} more from `
+          ? `Ask for ${asked ? quantity : initialQuantity} More from `
           : "Borrow from "}
         {text}
         {asked && !more && ` · ${cardCount(quantity)} in draft`}

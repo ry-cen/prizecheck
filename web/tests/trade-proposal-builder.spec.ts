@@ -223,15 +223,17 @@ async function checkPanes(page: Page, state: string) {
 /** The library tile that adds `card` (a regex fragment such as "Arven, SVI 166, .+?, Normal") to You get or You give. */
 const tile = (scope: Locator, side: "get" | "give", card: string) =>
   scope.getByRole("button", {
-    name: new RegExp(`^Add to You ${side}, ${card}, `),
+    name: new RegExp(
+      `^Add to You ${side === "get" ? "Get" : "Give"}, ${card}, `
+    ),
   });
 const library = (page: Page) =>
   page.getByRole("complementary", { name: "Cards" });
 const group = (page: Page, name: string | RegExp) =>
   page.getByRole("group", { name, exact: true });
 const lists = (page: Page) => ({
-  get: page.getByRole("list", { name: "You get", exact: true }),
-  give: page.getByRole("list", { name: "You give", exact: true }),
+  get: page.getByRole("list", { name: "You Get", exact: true }),
+  give: page.getByRole("list", { name: "You Give", exact: true }),
 });
 
 const ARVEN = "Arven, SVI 166, .+?, Normal";
@@ -272,7 +274,7 @@ async function story(
 
   const builder = `${ORIGIN}/trades/new/${await traderIdOf(ash.page)}`;
   const main = page.getByRole("main");
-  const findLink = main.getByRole("link", { name: "Find trades", exact: true });
+  const findLink = main.getByRole("link", { name: "Find Trades", exact: true });
   const listLink = main.getByRole("link", {
     name: "Ash K's Trade List",
     exact: true,
@@ -303,14 +305,14 @@ async function story(
   await expect(heading(page)).toHaveText("Trade Proposal to Ash K");
   await show(page, "Cards");
   await expect(theirs).toBeChecked();
-  const adds = theirList.getByRole("button", { name: /^Add to You get/ });
+  const adds = theirList.getByRole("button", { name: /^Add to You Get/ });
   await expect(adds).toHaveCount(3);
   await expect(adds.nth(0)).toHaveAccessibleName(
-    /^Add to You get, Iono, PAL 185, .*1 wanted/
+    /^Add to You Get, Iono, PAL 185, .*1 wanted/
   );
   await expect(adds.nth(0)).toContainText("You want");
   await expect(adds.nth(1)).toHaveAccessibleName(
-    /^Add to You get, Arven, SVI 166,/
+    /^Add to You Get, Arven, SVI 166,/
   );
   await show(page, "Proposal");
   await expect(
@@ -336,33 +338,33 @@ async function story(
   await expect(main).toContainText("Add at least one card to either side.");
   await checkPanes(
     page,
-    `the empty proposal builder from Find trades at ${width}`
+    `the empty proposal builder from Find Trades at ${width}`
   );
 
   // 2: My Trade List and the two searches.
   await show(page, "Cards");
   await mine.click();
   await expect(
-    myList.getByRole("button", { name: /^Add to You give/ })
+    myList.getByRole("button", { name: /^Add to You Give/ })
   ).toHaveCount(3);
   await expect(
-    myList.getByRole("button", { name: /^Add to You give/ }).nth(0)
-  ).toHaveAccessibleName(/^Add to You give, Iono, PAL 254, .*1 wanted/);
+    myList.getByRole("button", { name: /^Add to You Give/ }).nth(0)
+  ).toHaveAccessibleName(/^Add to You Give, Iono, PAL 254, .*1 wanted/);
   await expect(
-    myList.getByRole("button", { name: /^Add to You give/ }).nth(0)
+    myList.getByRole("button", { name: /^Add to You Give/ }).nth(0)
   ).toContainText("Ash K wants");
   const mineSearch = page.getByRole("searchbox", {
     name: "Search your Trade List",
   });
   await mineSearch.fill("iono");
   await expect(
-    myList.getByRole("button", { name: /^Add to You give/ })
+    myList.getByRole("button", { name: /^Add to You Give/ })
   ).toHaveCount(2);
   await mineSearch.fill("zzz");
   await expect(library(page)).toContainText("No cards match that name.");
   await mineSearch.fill("");
   await expect(
-    myList.getByRole("button", { name: /^Add to You give/ })
+    myList.getByRole("button", { name: /^Add to You Give/ })
   ).toHaveCount(3);
   await theirs.click();
   const theirSearch = page.getByRole("searchbox", {
@@ -382,7 +384,7 @@ async function story(
     await expect(page.getByRole("tab", { name: /^Proposal 1/ })).toBeVisible();
   await show(page, "Cards");
   await expect(tile(theirList, "get", ARVEN)).toHaveAccessibleName(
-    /1 of 2 in You get/
+    /1 of 2 in You Get/
   );
   const details = page.getByRole("button", {
     name: "Details for Arven (SVI 166)",
@@ -409,7 +411,7 @@ async function story(
   await expect(arvenTile).toHaveAttribute("aria-disabled", "true");
   await arvenTile.click({ force: true });
   await expect(library(page).getByRole("status")).toHaveText(
-    "All 2 Arven (SVI 166) are in You get."
+    "All 2 Arven (SVI 166) are in You Get."
   );
   await show(page, "Proposal");
   await expect(arvenGet).toContainText("2");
@@ -419,11 +421,11 @@ async function story(
   await tile(theirList, "get", BOSS).click();
   await mine.click();
   const bossTile = tile(myList, "give", BOSS);
-  await expect(bossTile).toHaveAccessibleName(/in You get/);
+  await expect(bossTile).toHaveAccessibleName(/in You Get/);
   await expect(bossTile).toHaveAttribute("aria-disabled", "true");
   await bossTile.click({ force: true });
   await expect(library(page).getByRole("status")).toHaveText(
-    "Boss's Orders (PAL 172) is in You get. A card can't be on both sides."
+    "Boss's Orders (PAL 172) is in You Get. A card can't be on both sides."
   );
   await show(page, "Proposal");
   await expect(group(page, "Boss's Orders (PAL 172) you give")).toHaveCount(0);
@@ -438,7 +440,7 @@ async function story(
     .click();
   await expect(group(page, "Boss's Orders (PAL 172) you get")).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: "You get", level: 2 })
+    page.getByRole("heading", { name: "You Get", level: 2 })
   ).toBeFocused();
 
   // 6: leaving with Arven ×2 held asks first.
@@ -446,7 +448,7 @@ async function story(
   await expect(dialog).toBeVisible();
   await expectPageChecks(page, `the discard question at ${width}`);
   await dialog
-    .getByRole("button", { name: "Keep editing", exact: true })
+    .getByRole("button", { name: "Keep Editing", exact: true })
     .click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(builder);
@@ -456,7 +458,7 @@ async function story(
   await page.goBack();
   await expect(dialog).toBeVisible();
   await dialog
-    .getByRole("button", { name: "Keep editing", exact: true })
+    .getByRole("button", { name: "Keep Editing", exact: true })
     .click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(builder);
@@ -609,7 +611,7 @@ async function story(
     ).toHaveCount(0);
   }
   await expect(findLink).toHaveAttribute("href", "/trades/find");
-  await checkPanes(page, `the proposal builder from Ask to trade at ${width}`);
+  await checkPanes(page, `the proposal builder from Ask to Trade at ${width}`);
   await page.goBack();
   await backOnArven();
   await askArven();
@@ -735,13 +737,13 @@ for (const outcome of ["current", "unavailable"] as const) {
       });
       await expect.poll(() => keys.length).toBe(1);
       await page
-        .getByRole("radio", { name: "You pay", exact: true })
+        .getByRole("radio", { name: "You Pay", exact: true })
         .click({ force: true });
       await expect(
-        page.getByRole("radio", { name: "No cash", exact: true })
+        page.getByRole("radio", { name: "No Cash", exact: true })
       ).toBeChecked();
       await expect(
-        page.getByRole("textbox", { name: "Amount in US dollars" })
+        page.getByRole("textbox", { name: "Amount in US Dollars" })
       ).toHaveCount(0);
     } finally {
       release();
@@ -752,27 +754,27 @@ for (const outcome of ["current", "unavailable"] as const) {
         "Your proposal was already sent. These are the current terms."
       );
       await expect(
-        page.getByRole("link", { name: "View current Trade" })
+        page.getByRole("link", { name: "View Current Trade" })
       ).toHaveAttribute("href", `/trades/${current.thread_id}`);
       await expect(
-        page.getByRole("region", { name: "You get", exact: true })
+        page.getByRole("region", { name: "You Get", exact: true })
       ).toContainText("2 copies");
     } else {
       await expect(page.getByRole("main").getByRole("status")).toContainText(
         "Your proposal was already sent. This Trade isn't available to view. Return to Trades to check your items."
       );
       await expect(
-        page.getByRole("link", { name: "View current Trade" })
+        page.getByRole("link", { name: "View Current Trade" })
       ).toHaveCount(0);
       await expect(
-        page.getByRole("region", { name: "You get", exact: true })
+        page.getByRole("region", { name: "You Get", exact: true })
       ).toHaveCount(0);
     }
     await expect(
       page.getByRole("button", { name: "Send Trade Proposal" })
     ).toHaveCount(0);
     await expect(
-      page.getByRole("textbox", { name: "Amount in US dollars" })
+      page.getByRole("textbox", { name: "Amount in US Dollars" })
     ).toHaveCount(0);
     await expect(toast(page)).not.toContainText("Trade Proposal sent to Ash K");
     expect(
@@ -1105,7 +1107,7 @@ for (const viewport of [
           await collection.press("Enter");
           await expect(dialog).toBeVisible();
           await dialog
-            .getByRole("button", { name: "Keep editing", exact: true })
+            .getByRole("button", { name: "Keep Editing", exact: true })
             .click();
           await expect(collection).toBeFocused();
           await expect(page).toHaveURL(address);
@@ -1151,9 +1153,9 @@ for (const viewport of [
           counter
         );
         await show(page, "Proposal");
-        await page.getByRole("radio", { name: "You pay", exact: true }).click();
+        await page.getByRole("radio", { name: "You Pay", exact: true }).click();
         const amount = page.getByRole("textbox", {
-          name: "Amount in US dollars",
+          name: "Amount in US Dollars",
         });
         await amount.fill("5.00");
         const warning = page.waitForEvent("dialog");
@@ -1164,11 +1166,11 @@ for (const viewport of [
         await expect(amount).toHaveValue("5.00");
         await page.locator("main:visible").getByRole("link").first().click();
         await expect(
-          dialog.getByRole("button", { name: "Keep editing", exact: true })
+          dialog.getByRole("button", { name: "Keep Editing", exact: true })
         ).toBeFocused();
         await page.keyboard.press("Escape");
         await expect(page).toHaveURL(address);
-        await page.getByRole("radio", { name: "No cash", exact: true }).click();
+        await page.getByRole("radio", { name: "No Cash", exact: true }).click();
         await editDiscardCards(page, counter);
         await page
           .getByRole("button", { name: "Decrease Arven (SVI 166) you get" })
@@ -1186,7 +1188,7 @@ for (const viewport of [
             .click();
           await expect(dialog).toBeVisible();
           await dialog
-            .getByRole("button", { name: "Keep editing", exact: true })
+            .getByRole("button", { name: "Keep Editing", exact: true })
             .click();
           const removedWarning = page.waitForEvent("dialog");
           void page.reload().catch(() => {});
@@ -1205,7 +1207,7 @@ for (const viewport of [
       });
 
       for (const direction of ["link", "Back", "Forward"] as const) {
-        for (const answer of ["Escape", "Keep editing", "Discard"] as const) {
+        for (const answer of ["Escape", "Keep Editing", "Discard"] as const) {
           test(`${builder}: ${direction} with ${answer} keeps focus or reaches its target`, async ({
             page,
             collectors,
@@ -1244,7 +1246,7 @@ for (const viewport of [
             else void page.goForward().catch(() => {});
             await expect(dialog).toBeVisible();
             await expect(
-              dialog.getByRole("button", { name: "Keep editing", exact: true })
+              dialog.getByRole("button", { name: "Keep Editing", exact: true })
             ).toBeFocused();
             if (answer === "Escape") await page.keyboard.press("Escape");
             else
@@ -1369,10 +1371,10 @@ for (const viewport of [
           await editDiscardCards(page, counter);
           if (control === "cash") {
             await page
-              .getByRole("radio", { name: "You pay", exact: true })
+              .getByRole("radio", { name: "You Pay", exact: true })
               .click();
             await page
-              .getByRole("textbox", { name: "Amount in US dollars" })
+              .getByRole("textbox", { name: "Amount in US Dollars" })
               .fill("1.00");
           }
           const settle = await holdSend(page, counter, address, outcome, other);
@@ -1398,7 +1400,7 @@ for (const viewport of [
               );
             } else if (control === "cash")
               target = page.getByRole("textbox", {
-                name: "Amount in US dollars",
+                name: "Amount in US Dollars",
               });
             else if (control === "Decrease") target = decrease;
             else
@@ -1441,7 +1443,7 @@ for (const viewport of [
           else if (control === "blank-area blur") {
             await expect(
               page.getByRole("button", {
-                name: "I reviewed the current offer",
+                name: "I Reviewed the Current Offer",
                 exact: true,
               })
             ).toBeVisible();
@@ -1451,7 +1453,7 @@ for (const viewport of [
           } else if (control === "outside focus") {
             await expect(
               page.getByRole("button", {
-                name: "I reviewed the current offer",
+                name: "I Reviewed the Current Offer",
                 exact: true,
               })
             ).toBeVisible();
@@ -1464,7 +1466,7 @@ for (const viewport of [
               });
               await expect(
                 region.getByRole("button", {
-                  name: "I reviewed the current offer",
+                  name: "I Reviewed the Current Offer",
                   exact: true,
                 })
               ).toBeVisible();
@@ -1528,7 +1530,7 @@ for (const viewport of [
             await expect(send).not.toHaveAttribute("aria-disabled", "true");
           if (outcome === "changed") {
             const review = page.getByRole("button", {
-              name: "I reviewed the current offer",
+              name: "I Reviewed the Current Offer",
               exact: true,
             });
             await expect(review).toBeFocused();
@@ -1540,7 +1542,7 @@ for (const viewport of [
           } else if (outcome === "review-failed")
             await expect(
               page.getByRole("button", {
-                name: "Retry current offer",
+                name: "Retry Current Offer",
                 exact: true,
               })
             ).toBeFocused();
@@ -1578,10 +1580,10 @@ for (const viewport of [
           );
           await editDiscardCards(page, counter);
           await page
-            .getByRole("radio", { name: "You pay", exact: true })
+            .getByRole("radio", { name: "You Pay", exact: true })
             .click();
           const amount = page.getByRole("textbox", {
-            name: "Amount in US dollars",
+            name: "Amount in US Dollars",
           });
           await amount.fill("2.00");
           let release!: () => void;
@@ -1644,7 +1646,7 @@ for (const viewport of [
           await page.locator("main:visible").getByRole("link").first().click();
           await expect(dialog).toBeVisible();
           await dialog
-            .getByRole("button", { name: "Keep editing", exact: true })
+            .getByRole("button", { name: "Keep Editing", exact: true })
             .click();
           await expect(page).toHaveURL(address);
         });
@@ -1692,7 +1694,7 @@ for (const viewport of [
           await stepper.hover();
           await expect(stepper).toHaveCSS("background-color", frozenBackground);
           const payer = page.getByRole("radio", {
-            name: "You pay",
+            name: "You Pay",
             exact: true,
           });
           await expect(payer).toBeDisabled();
@@ -1711,10 +1713,10 @@ for (const viewport of [
           // Forced activation also checks the handler boundary, beyond the accessible disabled state.
           await payer.click({ force: true });
           await expect(
-            page.getByRole("radio", { name: "No cash", exact: true })
+            page.getByRole("radio", { name: "No Cash", exact: true })
           ).toBeChecked();
           await expect(
-            page.getByRole("textbox", { name: "Amount in US dollars" })
+            page.getByRole("textbox", { name: "Amount in US Dollars" })
           ).toHaveCount(0);
           await page
             .getByRole("button", { name: "Decrease Arven (SVI 166) you get" })

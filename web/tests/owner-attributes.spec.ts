@@ -124,7 +124,7 @@ test.describe("desktop", () => {
 
     await expect(queue(page).getByRole("columnheader")).toHaveText([
       "Card",
-      "Set · number",
+      "Set · Number",
       "Kind",
       "Reports",
       "Opened",
@@ -148,26 +148,26 @@ test.describe("desktop", () => {
     await expect(card.getByLabel("Reason")).toBeFocused();
 
     // Derived, correction and effective values per attribute, Trainer Type and Evolves from included.
-    await expect(valueCells(card, "Card kind")).toHaveText([
+    await expect(valueCells(card, "Card Kind")).toHaveText([
       "Trainer",
-      "Not corrected",
+      "Not Corrected",
       "Trainer",
     ]);
     await expect(valueCells(card, "Trainer Type")).toHaveText([
       "Unknown",
-      "Not corrected",
+      "Not Corrected",
       "Unknown",
     ]);
-    await expect(valueCells(card, "Evolves from")).toHaveText([
+    await expect(valueCells(card, "Evolves From")).toHaveText([
       "None",
       "Not reviewed",
       "None",
     ]);
-    const reports = card.getByRole("region", { name: "Collector reports" });
+    const reports = card.getByRole("region", { name: "Collector Reports" });
     await expect(reports).toContainText("Proposed: Trainer Type: Item");
     await expect(reports).toContainText("The card says Item above its name.");
 
-    const confirm = card.getByRole("button", { name: "Confirm decision" });
+    const confirm = card.getByRole("button", { name: "Confirm Decision" });
     await expect(confirm).toBeDisabled();
     await expect(card.getByLabel("Decision").locator("option")).toHaveText([
       "Correct",
@@ -178,7 +178,7 @@ test.describe("desktop", () => {
       .selectOption("item");
     await card.getByLabel("Reason").fill("Printed as an Item");
     await card
-      .getByLabel("Review evidence URL")
+      .getByLabel("Review Evidence URL")
       .fill("https://example.org/switch-scan");
     await expect(confirm).toBeEnabled();
     await expectPageChecks(
@@ -196,7 +196,7 @@ test.describe("desktop", () => {
     await expect(page.getByText("Nothing waits for review.")).toBeVisible();
     await expectPageChecks(page, "Owner controls, Attributes queue (empty)");
     await expect(
-      page.getByRole("heading", { name: "Card attributes" })
+      page.getByRole("heading", { name: "Card Attributes" })
     ).toBeFocused();
     await expect(
       page
@@ -233,7 +233,7 @@ test.describe("desktop", () => {
     await openAttributes(page);
     await expect(page.getByText("Nothing waits for review.")).toBeVisible();
     await reportSwitch(page, { trainer_type: "item" });
-    await page.getByRole("button", { name: "Refresh queue" }).click();
+    await page.getByRole("button", { name: "Refresh Queue" }).click();
     await expect(queueRow(page, "Switch")).toHaveCount(1);
   });
 
@@ -250,23 +250,23 @@ test.describe("desktop", () => {
     await search.fill("Bulbasaur");
     await page.getByRole("button", { name: "Find", exact: true }).click();
     await page
-      .getByRole("combobox", { name: "Printing to review" })
+      .getByRole("combobox", { name: "Printing to Review" })
       .selectOption({ label: "Bulbasaur · me01 · 001" });
-    await page.getByRole("button", { name: "Review card" }).click();
+    await page.getByRole("button", { name: "Review Card" }).click();
 
     const card = reviewCard(page, "Bulbasaur");
     await expect(card.getByLabel("Reason")).toBeFocused();
     await expect(
-      card.getByRole("region", { name: "Collector reports" })
+      card.getByRole("region", { name: "Collector Reports" })
     ).toHaveCount(0);
-    const confirm = card.getByRole("button", { name: "Confirm decision" });
+    const confirm = card.getByRole("button", { name: "Confirm Decision" });
     await card
-      .getByRole("combobox", { name: "Regulation mark", exact: true })
+      .getByRole("combobox", { name: "Regulation Mark", exact: true })
       .selectOption("H");
     await expect(confirm).toBeDisabled();
     await card.getByLabel("Reason").fill("Printed as H");
     await card
-      .getByLabel("Review evidence URL")
+      .getByLabel("Review Evidence URL")
       .fill("https://example.org/bulbasaur-scan");
     await expect(confirm).toBeEnabled();
     await expectPageChecks(
@@ -304,16 +304,16 @@ test.describe("desktop", () => {
       .fill("Switch");
     await page.getByRole("button", { name: "Find", exact: true }).click();
     await page
-      .getByRole("combobox", { name: "Printing to review" })
+      .getByRole("combobox", { name: "Printing to Review" })
       .selectOption({ label: "Switch · me01 · 130" });
-    await page.getByRole("button", { name: "Review card" }).click();
+    await page.getByRole("button", { name: "Review Card" }).click();
     await expect(
       queueRow(page, "Switch").getByRole("button", { name: "Review Switch" })
     ).toHaveAttribute("aria-expanded", "true");
     await expect(reviewCard(page, "Switch")).toHaveCount(1);
     // Asking again for a card whose row is already open puts focus in its reason field.
     await page.getByRole("button", { name: "Find", exact: true }).focus();
-    await page.getByRole("button", { name: "Review card" }).click();
+    await page.getByRole("button", { name: "Review Card" }).click();
     await expect(reviewCard(page, "Switch").getByLabel("Reason")).toBeFocused();
     await expect(reviewCard(page, "Switch")).toHaveCount(1);
   });
@@ -332,20 +332,20 @@ promote({f'card-{i}': f'Pikachu {i:02d}' for i in range(1, 66)})`,
     );
     await signInAsOwner(page);
     await openAttributes(page);
-    const finder = page.getByRole("region", { name: "Card attributes" });
+    const finder = page.getByRole("region", { name: "Card Attributes" });
     await expect(page.getByText("Loading the queue…")).toHaveCount(0);
     await page
       .getByRole("searchbox", { name: "Find a card to review" })
       .fill("Pikachu");
     await page.getByRole("button", { name: "Find", exact: true }).click();
     const options = page
-      .getByRole("combobox", { name: "Printing to review" })
+      .getByRole("combobox", { name: "Printing to Review" })
       .locator("option");
     await expect(options).toHaveCount(31); // the placeholder and 30 Printings
     await expect(
       finder.getByRole("status").filter({ hasText: "cards found" })
     ).toHaveText("30 cards found. More cards match.");
-    const more = page.getByRole("button", { name: "Show more" });
+    const more = page.getByRole("button", { name: "Show More" });
     await more.click();
     await expect(options).toHaveCount(61);
     await expect(more).toBeVisible();
@@ -359,9 +359,9 @@ promote({f'card-{i}': f'Pikachu {i:02d}' for i in range(1, 66)})`,
       .filter({ hasText: "Pikachu 65" })
       .getAttribute("value");
     await page
-      .getByRole("combobox", { name: "Printing to review" })
+      .getByRole("combobox", { name: "Printing to Review" })
       .selectOption(last!);
-    await page.getByRole("button", { name: "Review card" }).click();
+    await page.getByRole("button", { name: "Review Card" }).click();
     await expect(
       reviewCard(page, "Pikachu 65").getByLabel("Reason")
     ).toBeFocused();
@@ -385,10 +385,10 @@ promote({f'card-{i}': f'Pikachu {i:02d}' for i in range(1, 66)})`,
     await expect(review).toHaveAttribute("aria-expanded", "false");
 
     await review.click();
-    const reject = card.getByRole("button", { name: "Reject report" });
+    const reject = card.getByRole("button", { name: "Reject Report" });
     await expect(reject).toBeDisabled();
     await expect(
-      card.getByRole("button", { name: "Ask for information" })
+      card.getByRole("button", { name: "Ask for Information" })
     ).toBeDisabled();
     await card.getByLabel("Reason").fill("Switch is an Item, not a Supporter");
     await expect(reject).toBeEnabled();

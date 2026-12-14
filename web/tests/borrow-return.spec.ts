@@ -244,14 +244,14 @@ for (const viewport of [
       await setUp(page, collectors);
       await askFromCard(page);
 
-      for (const leave of ["Keep draft", "Discard"]) {
+      for (const leave of ["Keep Draft", "Discard"]) {
         await popup(page).getByRole("button", { name: REVIEW }).click();
         await expect(composer(page)).toBeVisible();
         await composer(page).getByRole("button", { name: leave }).click();
         await expect(composer(page)).toHaveCount(0);
         await expect(page.getByRole("dialog")).toHaveCount(0);
         expect(search(page)).not.toContain("card=");
-        if (leave === "Keep draft") {
+        if (leave === "Keep Draft") {
           // The unsent Review left nothing behind: the tray's Review, sent, does not reopen the card.
           await tray(page).getByRole("button", { name: REVIEW }).click();
           await composer(page)

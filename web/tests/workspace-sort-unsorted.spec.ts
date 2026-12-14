@@ -113,7 +113,7 @@ async function start(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
   const unsorted = (await tree(page)).find((node) => node.name === "Unsorted")!;
   const pikachu = await editionOf("card-1");
   const eevee = await editionOf("card-2");
@@ -145,7 +145,7 @@ const sortDialog = (page: Page) =>
 const piles = (dialog: Locator) =>
   dialog.getByRole("list", { name: "Piles" }).getByRole("listitem");
 
-/** Opens Sort Unsorted with "Decks, spares, then sets" and waits for its Piles. */
+/** Opens Sort Unsorted with "Decks, Spares, Then Sets" and waits for its Piles. */
 async function openSort(page: Page) {
   await page
     .getByRole("button", { name: "Sort Unsorted", exact: true })
@@ -154,7 +154,7 @@ async function openSort(page: Page) {
   await expect(dialog).toBeVisible();
   await dialog
     .getByRole("combobox", { name: "Sorting Setup" })
-    .selectOption("Decks, spares, then sets");
+    .selectOption("Decks, Spares, Then Sets");
   await expect(piles(dialog)).toHaveCount(3);
   return dialog;
 }
@@ -186,16 +186,16 @@ for (const phone of [false, true]) {
         /A · Needed by a Deck\s*1 card(?!s)/
       );
       await expect(piles(dialog).nth(1)).toContainText(
-        /B · Copies beyond 4\s*2 cards/
+        /B · Copies Beyond 4\s*2 cards/
       );
       await expect(piles(dialog).nth(2)).toContainText(
-        /C · One Location per set\s*5 cards/
+        /C · One Location per Set\s*5 cards/
       );
       await expect(piles(dialog).nth(2)).toContainText(
         "One Location for each of 1 set, in a new Location."
       );
       const sort = dialog.getByRole("button", {
-        name: "Sort 8 cards",
+        name: "Sort 8 Cards",
         exact: true,
       });
       await sort.click();
@@ -228,7 +228,7 @@ for (const phone of [false, true]) {
         "Not sorted. Stays in Unsorted."
       );
       await dialog
-        .getByRole("button", { name: "Sort 6 cards", exact: true })
+        .getByRole("button", { name: "Sort 6 Cards", exact: true })
         .click();
       await expect(dialog).toBeHidden();
       expect(await holdings(page)).toEqual([
@@ -243,7 +243,7 @@ for (const phone of [false, true]) {
       dialog = sortDialog(page);
       await expect(
         dialog.getByRole("combobox", { name: "Sorting Setup" })
-      ).toHaveValue("Decks, spares, then sets");
+      ).toHaveValue("Decks, Spares, Then Sets");
       await expect(
         piles(dialog).nth(1).getByRole("checkbox", { name: "Sort Pile B" })
       ).not.toBeChecked();
@@ -263,7 +263,7 @@ for (const phone of [false, true]) {
       // Another tab adds an Eevee, so the Eevee Holding the Piles were drawn from is out of date.
       await addCopies(page, unsorted.id, eevee, 1);
       await dialog
-        .getByRole("button", { name: "Sort 8 cards", exact: true })
+        .getByRole("button", { name: "Sort 8 Cards", exact: true })
         .click();
       await expect(dialog.getByRole("alert")).toContainText(
         "Some cards here changed since the Piles were drawn. Nothing moved."
@@ -271,7 +271,7 @@ for (const phone of [false, true]) {
       await expect(piles(dialog).nth(2)).toContainText("6 cards");
       expect(await holdings(page)).toEqual(["Unsorted: 9"]);
       await dialog
-        .getByRole("button", { name: "Sort 9 cards", exact: true })
+        .getByRole("button", { name: "Sort 9 Cards", exact: true })
         .click();
       await expect(dialog).toBeHidden();
       expect(await holdings(page)).toEqual([

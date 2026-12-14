@@ -60,7 +60,7 @@ export function ProposalRedirect({
     <main className={FRAME}>
       <a href={TRADE_FIND_PATH} onClick={go} className={BACK}>
         <Icon icon={ChevronLeft} />
-        Find trades
+        Find Trades
       </a>
       <PageHeader title="Trade Proposal" loading={load === "loading"} />
       {load === "missing" ? (

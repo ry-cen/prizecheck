@@ -65,7 +65,7 @@ promote({'collection-1':'Collection Pikachu'})`,
       .getByRole("button");
     await expect(tiles).toHaveCount(7);
     await tiles.first().click();
-    const details = page.getByRole("complementary", { name: "Card details" });
+    const details = page.getByRole("complementary", { name: "Card Details" });
     await expect(details).toContainText("7 copies owned");
     await expect(
       details

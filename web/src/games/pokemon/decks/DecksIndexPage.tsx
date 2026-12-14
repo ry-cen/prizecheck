@@ -359,7 +359,7 @@ export function DecksIndexPage({
           createPortal(
             <>
               <Button onClick={() => onNavigate("/decks/import")}>
-                Import a list
+                Import a List
               </Button>
               <Button
                 variant="primary"
@@ -373,7 +373,7 @@ export function DecksIndexPage({
           )}
         {loaded && decks.length === 0 ? (
           <p className="m-0 text-body text-text-muted">
-            No Decks yet. Start one with New Deck, or Import a list you already
+            No Decks yet. Start one with New Deck, or Import a List you already
             have.
           </p>
         ) : (
@@ -697,7 +697,7 @@ function PublishedDecks({
                       }}
                       className="inline-flex min-h-control items-center self-start text-meta text-text-muted underline wrap-anywhere phone:min-h-tap"
                     >
-                      {deckName ? `From ${deckName}` : "Open its Deck"}
+                      {deckName ? `From ${deckName}` : "Open Its Deck"}
                     </a>
                   ) : (
                     <p className="m-0 text-meta text-text-muted">

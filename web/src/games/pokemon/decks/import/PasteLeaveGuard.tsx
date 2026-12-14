@@ -61,7 +61,7 @@ function wordsFor(mode: Mode, flow: Flow, message: string): Words {
               kept.
             </p>
           ),
-          keep: "Keep editing",
+          keep: "Keep Editing",
           go: "Discard",
         }
       : {
@@ -74,7 +74,7 @@ function wordsFor(mode: Mode, flow: Flow, message: string): Words {
                 : "Your pasted list will be discarded."}
             </p>
           ),
-          keep: "Keep editing",
+          keep: "Keep Editing",
           go: "Discard",
         };
   if (mode === "failed")
@@ -94,7 +94,7 @@ function wordsFor(mode: Mode, flow: Flow, message: string): Words {
           </p>
         </>
       ),
-      keep: "Keep editing",
+      keep: "Keep Editing",
       go: "Discard",
     };
   // Saving, and a save that has landed while the question is open: the same words, so nothing moves under the pointer.

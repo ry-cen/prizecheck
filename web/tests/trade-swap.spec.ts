@@ -193,7 +193,7 @@ async function story(
     await expect(ashMain).toContainText(
       "Swap the cards in person, then confirm."
     );
-    await expect(ashMain.getByRole("list", { name: "You give" })).toContainText(
+    await expect(ashMain.getByRole("list", { name: "You Give" })).toContainText(
       `From ${secret} Binder`
     );
     await expect(more(ash.page)).toHaveCount(1);
@@ -212,16 +212,16 @@ async function story(
     const ashDialog = confirmDialog(ash.page, "Misty W");
     await expect(ashDialog).toBeVisible();
     await expect(
-      ashDialog.getByRole("combobox", { name: "Put the cards you get in" })
+      ashDialog.getByRole("combobox", { name: "Put the Cards You Get In" })
     ).toHaveValue("");
     const opener = ashDialog.getByRole("button", {
-      name: "Confirm swap",
+      name: "Confirm Swap",
       exact: true,
     });
     await opener.focus();
     await ash.page.keyboard.press("Enter");
     const ask = ashDialog.getByRole("group", {
-      name: "Confirm swap",
+      name: "Confirm Swap",
       exact: true,
     });
     await expect(ask).toContainText(
@@ -232,16 +232,16 @@ async function story(
     await expect(ask).toBeVisible();
     await ash.page.keyboard.press("Tab");
     await expect(
-      ask.getByRole("button", { name: "Confirm swap", exact: true })
+      ask.getByRole("button", { name: "Confirm Swap", exact: true })
     ).toBeFocused();
-    await ask.getByRole("button", { name: "Not yet" }).click();
+    await ask.getByRole("button", { name: "Not Yet" }).click();
     await expect(opener).toBeFocused();
     await expect(ask).toBeHidden();
     await opener.click();
     await ask.press("Escape");
     await expect(opener).toBeFocused();
     await expect(ask).toBeHidden();
-    await ashDialog.getByRole("button", { name: "Confirm swap" }).click();
+    await ashDialog.getByRole("button", { name: "Confirm Swap" }).click();
     await expect(ask.locator("p")).toBeFocused();
     await ash.page.keyboard.press("Tab");
     await ash.page.keyboard.press("Enter");
@@ -251,16 +251,16 @@ async function story(
       "A pick is out of date. Use the suggested picks first."
     );
     await expect(ashMain).toContainText("A pick is out of date.");
-    await expect(ashMain.getByRole("list", { name: "You give" })).toContainText(
+    await expect(ashMain.getByRole("list", { name: "You Give" })).toContainText(
       `${secret} Binder has none now · take it from ${secret} Box`
     );
     await expect(
-      ashMain.getByRole("button", { name: "Confirm swap" })
+      ashMain.getByRole("button", { name: "Confirm Swap" })
     ).toHaveCount(0);
     // The detail control names the visible card and Edition, including Normal. Its separate description announces
     // both the quantity and the stale-pick instruction before the collector opens the card popup.
     const staleCard = ashMain
-      .getByRole("list", { name: "You give", exact: true })
+      .getByRole("list", { name: "You Give", exact: true })
       .getByRole("button", { name: "Arven SVI 166 · Normal", exact: true });
     await expect(staleCard.getByText("Arven", { exact: true })).toBeVisible();
     await expect(
@@ -273,10 +273,10 @@ async function story(
     await staleCard.focus();
     await expect(staleCard).toBeFocused();
     await expectPageChecks(ash.page, `an out-of-date pick at ${width}`);
-    await ashMain.getByRole("button", { name: "Use suggested picks" }).click();
+    await ashMain.getByRole("button", { name: "Use Suggested Picks" }).click();
     await expect(toast(ash.page)).toContainText("Picks updated");
     await expect(heading(ash.page)).toBeFocused();
-    await expect(ashMain.getByRole("list", { name: "You give" })).toContainText(
+    await expect(ashMain.getByRole("list", { name: "You Give" })).toContainText(
       `From ${secret} Box`
     );
 
@@ -301,7 +301,7 @@ async function story(
 
     // C: Ash confirms, putting Misty's Iono in his Box.
     await expect(
-      ashMain.getByRole("list", { name: "You give", exact: true })
+      ashMain.getByRole("list", { name: "You Give", exact: true })
     ).toContainText(`From ${secret} Box`);
     await expect(ashDialog).toContainText(
       "Leaves your Collection: 1 Arven (SVI 166)"
@@ -310,12 +310,12 @@ async function story(
     await expect(ashDialog).toContainText("The swap can't be undone.");
     await expectPageChecks(ash.page, `the confirm dialog at ${width}`);
     await ashDialog
-      .getByRole("combobox", { name: "Put the cards you get in" })
+      .getByRole("combobox", { name: "Put the Cards You Get In" })
       .selectOption({ label: `${secret} Box` });
-    await ashDialog.getByRole("button", { name: "Confirm swap" }).click();
+    await ashDialog.getByRole("button", { name: "Confirm Swap" }).click();
     await ashDialog
-      .getByRole("group", { name: "Confirm swap", exact: true })
-      .getByRole("button", { name: "Confirm swap", exact: true })
+      .getByRole("group", { name: "Confirm Swap", exact: true })
+      .getByRole("button", { name: "Confirm Swap", exact: true })
       .click();
     await expect(toast(ash.page)).toContainText(
       `You confirmed the swap. 1 card is in ${secret} Box.`
@@ -325,7 +325,7 @@ async function story(
     );
     await expect(heading(ash.page)).toBeFocused();
     await expect(
-      ashMain.getByRole("button", { name: "Confirm swap" })
+      ashMain.getByRole("button", { name: "Confirm Swap" })
     ).toHaveCount(0);
     await expectOnlyReport(ash.page);
     expect(await held(ash.page, ashBox)).toEqual({ [arven]: "1", [iono]: "1" });
@@ -336,12 +336,12 @@ async function story(
 
     // E: Misty confirms into her Deck: the Trade is swapped, and the Deck lists the Arven it now holds.
     await dialog
-      .getByRole("combobox", { name: "Put the cards you get in" })
+      .getByRole("combobox", { name: "Put the Cards You Get In" })
       .selectOption({ label: `${secret} Deck (Deck)` });
-    await dialog.getByRole("button", { name: "Confirm swap" }).click();
+    await dialog.getByRole("button", { name: "Confirm Swap" }).click();
     await dialog
-      .getByRole("group", { name: "Confirm swap", exact: true })
-      .getByRole("button", { name: "Confirm swap", exact: true })
+      .getByRole("group", { name: "Confirm Swap", exact: true })
+      .getByRole("button", { name: "Confirm Swap", exact: true })
       .click();
     await expect(toast(page)).toContainText(
       `Swapped. 1 card is in ${secret} Deck.`
@@ -358,7 +358,7 @@ async function story(
       confirmations[0].idempotency_key
     );
     await expect(
-      main.getByRole("button", { name: "Confirm swap" })
+      main.getByRole("button", { name: "Confirm Swap" })
     ).toHaveCount(0);
     expect(await held(page, shelf)).toEqual({ [iono]: "2" });
     expect(await held(page, deck)).toEqual({ [arven]: "1" });
@@ -414,10 +414,10 @@ async function story(
       )
         reviewConfirmations++;
     });
-    await dialog.getByRole("button", { name: "Confirm swap" }).click();
+    await dialog.getByRole("button", { name: "Confirm Swap" }).click();
     await dialog
-      .getByRole("group", { name: "Confirm swap", exact: true })
-      .getByRole("button", { name: "Confirm swap", exact: true })
+      .getByRole("group", { name: "Confirm Swap", exact: true })
+      .getByRole("button", { name: "Confirm Swap", exact: true })
       .click();
     await expect(main.getByRole("alert")).toHaveText(
       "This Trade has changed. Check it and try again."
@@ -437,10 +437,10 @@ async function story(
     );
     await expect(dialog).toContainText("The swap can't be undone.");
     await expect(
-      dialog.getByRole("combobox", { name: "Put the cards you get in" })
+      dialog.getByRole("combobox", { name: "Put the Cards You Get In" })
     ).toHaveValue("");
     await expect(
-      dialog.getByRole("button", { name: "Confirm swap", exact: true })
+      dialog.getByRole("button", { name: "Confirm Swap", exact: true })
     ).toHaveCount(1);
     expect(reviewConfirmations).toBe(1);
     await page.unroute(changedPath);
@@ -457,10 +457,10 @@ async function story(
     await expect(dialog).toContainText("1 Iono (PAL 185)");
     await expect(dialog.getByRole("combobox")).toHaveCount(0);
     await expectPageChecks(page, `the confirm dialog of a gift at ${width}`);
-    await dialog.getByRole("button", { name: "Confirm swap" }).click();
+    await dialog.getByRole("button", { name: "Confirm Swap" }).click();
     await dialog
-      .getByRole("group", { name: "Confirm swap", exact: true })
-      .getByRole("button", { name: "Confirm swap", exact: true })
+      .getByRole("group", { name: "Confirm Swap", exact: true })
+      .getByRole("button", { name: "Confirm Swap", exact: true })
       .click();
     await expect(toast(page)).toContainText(
       "You confirmed the swap. The cards you gave left your Collection."

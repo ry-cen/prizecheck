@@ -86,7 +86,7 @@ for (const size of SIZES) {
       await reviewTray(page);
       // The tray is a sheet over a paused camera: scanning stops while it is open.
       await expect(
-        trayOpen(page).getByRole("button", { name: "Keep scanning" })
+        trayOpen(page).getByRole("button", { name: "Keep Scanning" })
       ).toBeFocused();
       const finishes = trayOpen(page).getByRole("group", {
         name: "Finish of Bulbasaur",
@@ -121,7 +121,7 @@ for (const size of SIZES) {
 
       // Back to the camera: focus returns to Review.
       await trayOpen(page)
-        .getByRole("button", { name: "Keep scanning" })
+        .getByRole("button", { name: "Keep Scanning" })
         .click();
       await expect(trayOpen(page)).toBeHidden();
       await expect(peek.getByRole("button", { name: "Review" })).toBeFocused();
@@ -143,11 +143,11 @@ for (const size of SIZES) {
       if (size.phone) await expectTouchTarget(shutter(page));
       await shutter(page).click();
 
-      const search = page.getByRole("dialog", { name: "Find this card" });
+      const search = page.getByRole("dialog", { name: "Find This Card" });
       await expect(search).toBeVisible();
       await expect(search).toContainText("This card wasn't recognized.");
       const field = search.getByRole("searchbox", {
-        name: "Search the catalog",
+        name: "Search the Catalog",
       });
       await expect(field).toBeFocused();
       if (size.phone)
@@ -274,7 +274,7 @@ for (const size of SIZES) {
         tray.getByRole("button", { name: "Normal", exact: true })
       ).toBeDisabled();
       await expect(
-        tray.getByRole("button", { name: /^Add 1 card/ })
+        tray.getByRole("button", { name: /^Add 1 Card/ })
       ).toBeDisabled();
       await expectPageChecks(page, `${size.name} scanner, tray offline`);
 
@@ -282,7 +282,7 @@ for (const size of SIZES) {
       await page.evaluate(() => window.dispatchEvent(new Event("online")));
       await expect(tray).not.toContainText("You're offline");
       await expect(
-        tray.getByRole("button", { name: /^Add 1 card/ })
+        tray.getByRole("button", { name: /^Add 1 Card/ })
       ).toBeEnabled();
       await expect(
         tray.getByRole("button", { name: "Normal", exact: true })
@@ -323,7 +323,7 @@ for (const size of SIZES) {
       );
       await expect(tray).toContainText("2 rows need a finish.");
       await expect(
-        tray.getByRole("button", { name: /^Add 2 cards/ })
+        tray.getByRole("button", { name: /^Add 2 Cards/ })
       ).toBeDisabled();
       // The row stays in its place, newest first, with no chip selected.
       const rows = tray.getByRole("listitem");
@@ -339,11 +339,11 @@ for (const size of SIZES) {
       const gone = rows.filter({ hasText: "isn't in the catalog anymore" });
       await expect(gone).toHaveCount(1);
       await expect(gone.getByRole("group")).toHaveCount(1); // the stepper only
-      await gone.getByRole("button", { name: "Change card" }).click();
-      const search = page.getByRole("dialog", { name: "Change card" });
+      await gone.getByRole("button", { name: "Change Card" }).click();
+      const search = page.getByRole("dialog", { name: "Change Card" });
       await expect(search).toBeVisible();
       await expect(
-        search.getByRole("searchbox", { name: "Search the catalog" })
+        search.getByRole("searchbox", { name: "Search the Catalog" })
       ).toBeFocused();
       await search.getByRole("searchbox").fill("Rare Candy");
       await search
@@ -386,19 +386,19 @@ for (const size of SIZES) {
       ).toHaveCount(0);
       await expect(tray).toContainText("1 card");
 
-      await tray.getByRole("button", { name: "Clear tray" }).click();
+      await tray.getByRole("button", { name: "Clear Tray" }).click();
       const confirm = page.getByRole("dialog", { name: "Clear the tray?" });
       await expect(confirm).toContainText(
         "This removes 1 card from the tray. Nothing in your Collection changes."
       );
-      await confirm.getByRole("button", { name: "Keep cards" }).click();
+      await confirm.getByRole("button", { name: "Keep Cards" }).click();
       await expect(
         tray.getByRole("listitem", { name: /^Switch/ })
       ).toBeVisible();
-      await tray.getByRole("button", { name: "Clear tray" }).click();
+      await tray.getByRole("button", { name: "Clear Tray" }).click();
       await page
         .getByRole("dialog", { name: "Clear the tray?" })
-        .getByRole("button", { name: "Clear tray", exact: true })
+        .getByRole("button", { name: "Clear Tray", exact: true })
         .click();
       await expect(tray).toContainText("The tray is empty.");
     });
@@ -456,7 +456,7 @@ for (const size of SIZES) {
       });
       await expect(prompt).toBeVisible();
       await expectPageChecks(page, `${size.name} scanner, tray full`);
-      await prompt.getByRole("button", { name: "Review tray" }).click();
+      await prompt.getByRole("button", { name: "Review Tray" }).click();
       await expect(trayOpen(page)).toBeVisible();
       await expect(trayOpen(page)).not.toContainText("Switch");
     });

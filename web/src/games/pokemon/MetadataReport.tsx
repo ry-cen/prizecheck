@@ -84,7 +84,7 @@ export function MetadataReport({
     try {
       await submitMetadataReport(body);
       setMessage(
-        "Submitted for owner review; nothing changes until approved. Follow it under Card reports."
+        "Submitted for owner review; nothing changes until approved. Follow it under Card Reports."
       );
       setProductId("");
       setVariant("");
@@ -102,22 +102,22 @@ export function MetadataReport({
   }
 
   return (
-    <section aria-label="Report card details" className="metadata-report">
-      <h4 className="mb-1">Report card details for {printingName}</h4>
+    <section aria-label="Report Card Details" className="metadata-report">
+      <h4 className="mb-1">Report Card Details for {printingName}</h4>
       <p className="mb-3 text-text-muted">
         Reports go to the owner. They never change a card by themselves.
       </p>
       <form onSubmit={submit}>
         <label>
-          What needs fixing{" "}
+          What Needs Fixing{" "}
           <SelectBox
             value={target}
             onChange={(event) =>
               setTarget(event.target.value as "live" | "marketplace")
             }
           >
-            <option value="live">Name, set or number</option>
-            <option value="marketplace">Price match</option>
+            <option value="live">Name, Set or Number</option>
+            <option value="marketplace">Price Match</option>
           </SelectBox>
         </label>
         <label>
@@ -149,7 +149,7 @@ export function MetadataReport({
               </SelectBox>
             </label>
             <label>
-              Correct product number{" "}
+              Correct Product Number{" "}
               <input
                 inputMode="numeric"
                 pattern="[0-9]{1,10}"
@@ -158,7 +158,7 @@ export function MetadataReport({
               />
             </label>
             <label>
-              Correct price variant{" "}
+              Correct Price Variant{" "}
               <input
                 value={variant}
                 pattern="[a-z0-9\-]{1,40}"
@@ -170,19 +170,19 @@ export function MetadataReport({
         ) : (
           <>
             <label>
-              Correct card type{" "}
+              Correct Card Type{" "}
               <SelectBox
                 value={category}
                 onChange={(event) => setCategory(event.target.value)}
               >
-                <option value="">No change</option>
+                <option value="">No Change</option>
                 <option value="Pokemon">Pokémon</option>
                 <option>Trainer</option>
                 <option>Energy</option>
               </SelectBox>
             </label>
             <label>
-              Correct name{" "}
+              Correct Name{" "}
               <input
                 value={name}
                 maxLength={160}
@@ -190,7 +190,7 @@ export function MetadataReport({
               />
             </label>
             <label>
-              Correct set code{" "}
+              Correct Set Code{" "}
               <input
                 value={setCode}
                 pattern="[A-Za-z0-9\-]{1,10}"
@@ -199,7 +199,7 @@ export function MetadataReport({
               />
             </label>
             <label>
-              Correct collector number{" "}
+              Correct Collector Number{" "}
               <input
                 value={number}
                 maxLength={20}
@@ -209,7 +209,7 @@ export function MetadataReport({
           </>
         )}
         <label>
-          Evidence link{" "}
+          Evidence Link{" "}
           <input
             type="url"
             value={evidence}
@@ -223,7 +223,7 @@ export function MetadataReport({
           onChange={(event) => setNote(event.target.value)}
         />
         <button type="submit" disabled={busy}>
-          Send report
+          Send Report
         </button>
       </form>
       <p role="status">{message}</p>

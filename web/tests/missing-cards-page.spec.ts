@@ -35,7 +35,7 @@ async function signIn(page: Page) {
   await signInAsOwner(page, "/reports");
   await expect(page).toHaveURL(/\/reports$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Card reports"
+    "Card Reports"
   );
 }
 
@@ -79,7 +79,7 @@ const sectionTab = (page: Page, name: string) =>
   sections(page).getByRole("tab", { name, exact: true });
 const statusLine = (page: Page) => page.getByRole("main").getByRole("status");
 const reportsTable = (page: Page) =>
-  page.getByRole("region", { name: "Missing cards", exact: true });
+  page.getByRole("region", { name: "Missing Cards", exact: true });
 const reportRow = (page: Page, card: string) =>
   reportsTable(page)
     .getByRole("row")
@@ -99,29 +99,29 @@ test.describe("desktop", () => {
     const card = `Pikachu · Redesign ${s} #169`;
     try {
       await expect(sections(page).getByRole("tab")).toHaveText([
-        "My reports",
-        "Report a card",
+        "My Reports",
+        "Report a Card",
       ]);
-      await expect(sectionTab(page, "My reports")).toHaveAttribute(
+      await expect(sectionTab(page, "My Reports")).toHaveAttribute(
         "aria-selected",
         "true"
       );
-      const mine = page.getByRole("tabpanel", { name: "My reports" });
+      const mine = page.getByRole("tabpanel", { name: "My Reports" });
       await expect(mine).toContainText("No reports yet.");
       // Card-detail reports are filed from a card in Catalog and listed here (#774).
       await expect(mine).toContainText("open the card in Catalog");
       await expectPageChecks(page, "Card reports, no reports (desktop)");
 
-      await sectionTab(page, "Report a card").click();
+      await sectionTab(page, "Report a Card").click();
       await expect(page).toHaveURL(/\/reports$/);
-      const form = page.getByRole("tabpanel", { name: "Report a card" });
-      await expect(form.getByLabel("Report type")).toHaveValue("printing");
+      const form = page.getByRole("tabpanel", { name: "Report a Card" });
+      await expect(form.getByLabel("Report Type")).toHaveValue("printing");
       for (const field of [
         "Set ID",
-        "Set name",
-        "Collector number",
-        "English name",
-        "Evidence link",
+        "Set Name",
+        "Collector Number",
+        "English Name",
+        "Evidence Link",
         "What is missing?",
       ])
         await expect(form.getByLabel(field)).toBeVisible();
@@ -136,39 +136,39 @@ test.describe("desktop", () => {
         page,
         "Card reports, Report a card, Missing Printing (desktop)"
       );
-      await form.getByLabel("Report type").selectOption("edition");
+      await form.getByLabel("Report Type").selectOption("edition");
       await expect(form.getByLabel("Printing ID")).toBeVisible();
-      await expect(form.getByLabel("Physical variant details")).toBeVisible();
+      await expect(form.getByLabel("Physical Variant Details")).toBeVisible();
       await expect(form.getByLabel("Set ID")).toHaveCount(0);
       await expectPageChecks(
         page,
         "Card reports, Report a card, Missing Edition (desktop)"
       );
-      await form.getByLabel("Report type").selectOption("printing");
+      await form.getByLabel("Report Type").selectOption("printing");
       await form.getByLabel("Set ID").fill(setId);
 
       // The page stays mounted: leaving it and coming back keeps the sub-tab and the draft.
       await mainTab(page, "Decks").click();
       await expect(page).toHaveURL(/\/decks$/);
-      await mainTab(page, "Card reports").click();
+      await mainTab(page, "Card Reports").click();
       await expect(page).toHaveURL(/\/reports$/);
-      await expect(sectionTab(page, "Report a card")).toHaveAttribute(
+      await expect(sectionTab(page, "Report a Card")).toHaveAttribute(
         "aria-selected",
         "true"
       );
       await expect(form.getByLabel("Set ID")).toHaveValue(setId);
 
-      await form.getByLabel("Set name").fill(`Redesign ${s}`);
-      await form.getByLabel("Collector number").fill("169");
-      await form.getByLabel("English name").fill("Pikachu");
-      await form.getByLabel("Evidence link").fill("https://example.org/169");
+      await form.getByLabel("Set Name").fill(`Redesign ${s}`);
+      await form.getByLabel("Collector Number").fill("169");
+      await form.getByLabel("English Name").fill("Pikachu");
+      await form.getByLabel("Evidence Link").fill("https://example.org/169");
       await form.getByLabel("What is missing?").fill("Not in the catalog");
-      await form.getByRole("button", { name: "Send private report" }).click();
+      await form.getByRole("button", { name: "Send Private Report" }).click();
       await expect(statusLine(page)).toHaveText(
         "Report sent privately to the owner."
       );
       await expect(statusLine(page)).toBeFocused();
-      await expect(sectionTab(page, "My reports")).toHaveAttribute(
+      await expect(sectionTab(page, "My Reports")).toHaveAttribute(
         "aria-selected",
         "true"
       );
@@ -178,7 +178,7 @@ test.describe("desktop", () => {
         "Kind",
         "Status",
         "Sent",
-        "Owner response",
+        "Owner Response",
         "Reply",
       ]);
       const row = reportRow(page, card);
@@ -194,9 +194,9 @@ test.describe("desktop", () => {
       await expectPageChecks(page, "Card reports, My reports (desktop)");
 
       // As before, the card stays filled in for a next report, and the evidence and note are cleared.
-      await sectionTab(page, "Report a card").click();
+      await sectionTab(page, "Report a Card").click();
       await expect(form.getByLabel("Set ID")).toHaveValue(setId);
-      await expect(form.getByLabel("Evidence link")).toHaveValue("");
+      await expect(form.getByLabel("Evidence Link")).toHaveValue("");
       await expect(form.getByLabel("What is missing?")).toHaveValue("");
       const [stored] = await query<{ status: string; evidence_url: string }>(
         "SELECT status,evidence_url FROM missing_card_report WHERE set_id=$1",
@@ -231,7 +231,7 @@ test.describe("desktop", () => {
       await mainTab(page, "Decks").click();
       await expect(page).toHaveURL(/\/decks$/);
       await askForInformation(id, reason);
-      await mainTab(page, "Card reports").click();
+      await mainTab(page, "Card Reports").click();
       const row = reportRow(page, card);
       await expect(row.getByRole("cell").nth(2)).toHaveText(
         "Needs information"
@@ -250,9 +250,9 @@ test.describe("desktop", () => {
         "Holo from a 2026 tin"
       );
       await expect(thread.getByRole("listitem").nth(1)).toContainText(reason);
-      const box = thread.getByLabel("Additional information");
+      const box = thread.getByLabel("Additional Information");
       await expect(box).toBeFocused();
-      const send = thread.getByRole("button", { name: "Send information" });
+      const send = thread.getByRole("button", { name: "Send Information" });
       await expect(send).toBeDisabled();
       await expectPageChecks(page, "Card reports, Reply open (desktop)");
 
@@ -270,10 +270,10 @@ test.describe("desktop", () => {
         name: "Card reports sections",
       });
       await sections
-        .getByRole("tab", { name: "Report a card", exact: true })
+        .getByRole("tab", { name: "Report a Card", exact: true })
         .click();
       const mineTab = sections.getByRole("tab", {
-        name: "My reports",
+        name: "My Reports",
         exact: true,
       });
       await mineTab.click();
@@ -331,12 +331,12 @@ test.describe("phone", () => {
       // Loans took the More slot (#252): Card reports is in the account sheet.
       await page.getByRole("button", { name: "Account", exact: true }).tap();
       const sheet = page.getByRole("dialog", { name: "Account" });
-      await sheet.getByRole("button", { name: "Card reports" }).tap();
+      await sheet.getByRole("button", { name: "Card Reports" }).tap();
       await expect(page).toHaveURL(/\/reports$/);
       await expect(sheet).toBeHidden();
 
-      await expectTouchTarget(sectionTab(page, "My reports"));
-      await expectTouchTarget(sectionTab(page, "Report a card"));
+      await expectTouchTarget(sectionTab(page, "My Reports"));
+      await expectTouchTarget(sectionTab(page, "Report a Card"));
       const table = reportsTable(page);
       await expect(reportRow(page, card)).toBeVisible();
       await expect
@@ -376,16 +376,16 @@ test.describe("phone", () => {
       });
       await expectPageChecks(page, "Card reports, Reply open (phone)");
 
-      await sectionTab(page, "Report a card").tap();
+      await sectionTab(page, "Report a Card").tap();
       await expect(
-        page.getByRole("tabpanel", { name: "Report a card" })
+        page.getByRole("tabpanel", { name: "Report a Card" })
       ).toBeVisible();
       await expectPageChecks(page, "Card reports, Report a card (phone)");
 
       await page.getByRole("button", { name: "Account", exact: true }).tap();
       await expect(sheet).toBeVisible();
       await expect(
-        sheet.getByRole("button", { name: "Card reports" })
+        sheet.getByRole("button", { name: "Card Reports" })
       ).toHaveAttribute("aria-current", "page");
       await expectPageChecks(page, "Account sheet over Card reports (phone)");
       await page.keyboard.press("Escape");

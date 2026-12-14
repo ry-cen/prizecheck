@@ -180,7 +180,7 @@ export function WantListView({
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <dl className="m-0 flex min-w-0 max-w-full flex-col">
             <dt className="text-meta text-text-muted">
-              {scoped ? "Needs" : "To get"}
+              {scoped ? "Needs" : "To Get"}
             </dt>
             <dd className="m-0 text-display font-semibold tabular-nums wrap-anywhere">
               {cards(list.toGet)}
@@ -200,7 +200,7 @@ export function WantListView({
           </span>
           <details className="min-w-0 max-w-full">
             <summary className="min-h-control cursor-pointer rounded-control px-2 py-1 text-accent-strong phone:min-h-tap phone:py-3">
-              How it counts
+              How It Counts
             </summary>
             <p className="m-0 max-w-2xl pb-2 text-meta wrap-anywhere">
               {counting.explainer}
@@ -389,7 +389,7 @@ function CombinedTotal({
         ))}
       </ul>
     );
-  const title = `Combined total (Decks only) · ${cards(toGet)}`;
+  const title = `Combined Total (Decks Only) · ${cards(toGet)}`;
   if (phone)
     return (
       <details className="col-start-1 row-start-1 rounded-panel border border-border bg-surface">

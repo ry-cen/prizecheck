@@ -34,9 +34,9 @@ async function expectNoPlumbing(page: Page) {
 
 async function expectActions(page: Page, phone: boolean) {
   for (const name of [
-    "Search for cards",
-    "Import from another tracker",
-    "Try again",
+    "Search for Cards",
+    "Import from Another Tracker",
+    "Try Again",
   ]) {
     if (phone) await expectTouchTarget(action(page, name));
     else await expect(action(page, name)).toBeVisible();
@@ -56,14 +56,14 @@ for (const size of SIZES) {
       await expect(
         page.getByText("The camera is blocked for PrizeCheck.")
       ).toBeVisible();
-      const how = page.getByText("How to allow the camera");
+      const how = page.getByText("How to Allow the Camera");
       await how.click();
       await expect(
         page.getByText(/Settings, then Apps, then Safari/)
       ).toBeVisible();
       await expectActions(page, size.phone);
       // The tray is empty, so there is nothing to review.
-      await expect(action(page, "Review tray")).toHaveCount(0);
+      await expect(action(page, "Review Tray")).toHaveCount(0);
       await expectPageChecks(page, `${size.name} cannot start, camera denied`);
     });
 
@@ -75,7 +75,7 @@ for (const size of SIZES) {
       await expect(
         page.getByText("This device has no camera the scanner can use.")
       ).toBeVisible();
-      await expect(page.getByText("How to allow the camera")).toHaveCount(0);
+      await expect(page.getByText("How to Allow the Camera")).toHaveCount(0);
       await expectPageChecks(page, `${size.name} cannot start, no camera`);
     });
 
@@ -142,7 +142,7 @@ for (const size of SIZES) {
       await expect(
         page.getByText(/Your tray still has 1 card\./)
       ).toBeVisible();
-      await action(page, "Review tray").click();
+      await action(page, "Review Tray").click();
       await expect(page.getByRole("dialog", { name: "Tray" })).toBeVisible();
       await expect(page.getByRole("dialog", { name: "Tray" })).toContainText(
         "Switch"
@@ -155,17 +155,17 @@ for (const size of SIZES) {
       await signInFresh(page);
       await installScript(page, { frames: [{}], camera: "denied" });
       await openScanner(page);
-      await action(page, "Search for cards").click();
-      const search = page.getByRole("dialog", { name: "Find this card" });
+      await action(page, "Search for Cards").click();
+      const search = page.getByRole("dialog", { name: "Find This Card" });
       await expect(search).toBeVisible();
-      await search.getByRole("button", { name: "Back to scanning" }).click();
+      await search.getByRole("button", { name: "Back to Scanning" }).click();
       await expect(search).toBeHidden();
-      await expect(action(page, "Search for cards")).toBeFocused();
+      await expect(action(page, "Search for Cards")).toBeFocused();
 
-      await action(page, "Try again").click();
+      await action(page, "Try Again").click();
       await expect(heading(page)).toBeVisible();
 
-      await action(page, "Import from another tracker").click();
+      await action(page, "Import from Another Tracker").click();
       await expect(page).toHaveURL(/\/collection\/import$/);
     });
 

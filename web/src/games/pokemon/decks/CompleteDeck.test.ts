@@ -200,7 +200,7 @@ function props(overrides: Partial<Props> = {}): Props {
     ],
     toGet: 3n,
     onGather: vi.fn(),
-    buy: h("button", null, "Buy missing"),
+    buy: h("button", null, "Buy Missing"),
     cheaper: null,
     onWantList: vi.fn(),
     ...overrides,
@@ -247,10 +247,10 @@ test("the ways come best first, each counting its copies", async () => {
     await render(props());
     expect(host.textContent).toContain("5 cards to go.");
     expect(ways()).toEqual([
-      "Gather from your collection · 2",
-      "Switch to a version you own · 2",
-      "Borrow from friends · 1",
-      "Buy the rest · 3",
+      "Gather from Your Collection · 2",
+      "Switch to a Version You Own · 2",
+      "Borrow from Friends · 1",
+      "Buy the Rest · 3",
     ]);
   } finally {
     delete iono.swap;
@@ -263,8 +263,8 @@ test("the panel counts the copies missing from the Deck, not to_get plus the cop
   await render(props({ lines: [deckLine("Iono", 2n)], toGet: 2n }));
   expect(host.textContent).toContain("2 cards to go.");
   expect(ways()).toEqual([
-    "Gather from your collection · 2",
-    "Buy the rest · 2",
+    "Gather from Your Collection · 2",
+    "Buy the Rest · 2",
   ]);
 });
 
@@ -280,7 +280,7 @@ test("a way with nothing in it is left out", async () => {
   });
   vi.mocked(getWantList).mockResolvedValue(wantList([iono]));
   await render(props({ lines: [deckLine("Iono", 0n, 2n)], toGet: 2n }));
-  expect(ways()).toEqual(["Buy the rest · 2"]);
+  expect(ways()).toEqual(["Buy the Rest · 2"]);
 });
 
 test("a complete Deck says so and shows no way", async () => {
@@ -332,7 +332,7 @@ test("Gather all and Open in Want List hand over to the builder", async () => {
   vi.mocked(getWantList).mockResolvedValue(wantList([iono]));
   const p = props();
   await render(p);
-  await act(async () => button("Gather all")!.click());
+  await act(async () => button("Gather All")!.click());
   expect(p.onGather).toHaveBeenCalledTimes(1);
   await act(async () => button("Open in Want List")!.click());
   expect(p.onClose).toHaveBeenCalled();
@@ -411,7 +411,7 @@ test("a Borrow Request For this Deck still shows once Friends have nothing left 
     },
   ];
   await render(props());
-  expect(ways()).not.toContain("Borrow from friends · 0");
+  expect(ways()).not.toContain("Borrow from Friends · 0");
   expect(
     host.querySelector('[aria-label="Borrow Requests to send"]')?.textContent
   ).toBe("Borrow Request to Misty1 cardReview");

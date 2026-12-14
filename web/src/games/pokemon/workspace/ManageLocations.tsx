@@ -49,8 +49,8 @@ export function ManageLocationsButton({ onClick }: { onClick: () => void }) {
     <Button
       variant="quiet"
       icon={Settings}
-      label="Manage locations"
-      title="Manage locations"
+      label="Manage Locations"
+      title="Manage Locations"
       aria-haspopup="dialog"
       onClick={onClick}
     />
@@ -369,7 +369,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
                 className="invisible box-border inline-flex h-control items-center border border-solid border-transparent px-3 font-sans text-control font-medium whitespace-nowrap phone:h-control-phone phone:px-4"
                 aria-hidden="true"
               >
-                Add child
+                Add Child
               </span>
             ) : (
               <Button
@@ -385,7 +385,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
                   setAddingTo(node.id);
                 }}
               >
-                Add child
+                Add Child
               </Button>
             )}
           </div>
@@ -440,7 +440,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
       <>
         <p className="m-0 text-meta text-text-muted">
           Drag a location by its ☰ handle onto another location to nest it, or
-          onto Top level. Tap the handle, or press Enter on it, to choose from a
+          onto Top Level. Tap the handle, or press Enter on it, to choose from a
           list instead. Every move asks you to confirm. To rename, hide, mark
           For trade or delete a location, use the gear beside it in Locations.
         </p>
@@ -449,7 +449,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
           data-manage-target="top"
           data-drop={dropState(null)}
         >
-          Top level
+          Top Level
         </div>
         <ul className={LIST} aria-label="All locations">
           {rows(null, 0)}
@@ -462,7 +462,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
             setAddingTo(null);
           }}
         >
-          Add top-level location
+          Add Top-Level Location
         </Button>
       </>
     );
@@ -481,8 +481,8 @@ export function ManageLocations({ onClose, onChanged }: Props) {
       <Dialog
         open
         onClose={onClose}
-        title="Manage locations"
-        closeLabel="Close manage locations"
+        title="Manage Locations"
+        closeLabel="Close Manage Locations"
         size="wide"
         bodyRef={listRef}
         // Focused rows scroll clear of the pinned Top level zone.

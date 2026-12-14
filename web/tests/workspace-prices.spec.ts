@@ -86,7 +86,7 @@ async function signIn(page: Page) {
   await startAsNewOwner(pool);
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 const owner = async () =>
@@ -141,7 +141,7 @@ async function editionNames(): Promise<Map<string, string>> {
 const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
 const tiles = (page: Page) => cards(page).getByRole("button");
 const inspector = (page: Page) =>
-  page.getByRole("complementary", { name: "Card details" });
+  page.getByRole("complementary", { name: "Card Details" });
 const pricesToggle = (page: Page) =>
   page.getByRole("button", { name: "Prices", exact: true });
 const counts = (page: Page, text: string) =>
@@ -151,7 +151,7 @@ const tile = (page: Page, prefix: string) =>
   cards(page).getByRole("button", {
     name: new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
   });
-const REPORT = "Report card details";
+const REPORT = "Report Card Details";
 
 /** Records every price request's Edition ids and the peak number in flight, in both URL forms. */
 async function recordPrices(page: Page) {
@@ -369,13 +369,13 @@ test.describe("desktop", () => {
         url.searchParams.get("edition") === ids.normal &&
         !url.searchParams.has("printing")
     );
-    const report = page.getByRole("region", { name: "Report card details" });
+    const report = page.getByRole("region", { name: "Report Card Details" });
     await expect(report).toBeVisible();
     await expect(
-      report.getByRole("heading", { name: "Report card details for Furret" })
+      report.getByRole("heading", { name: "Report Card Details for Furret" })
     ).toBeVisible();
     const target = report
-      .locator("label", { hasText: "What needs fixing" })
+      .locator("label", { hasText: "What Needs Fixing" })
       .locator("select");
     await expect(target).toHaveValue("marketplace");
     await expect(target).toBeFocused();
@@ -385,7 +385,7 @@ test.describe("desktop", () => {
     // Reload keeps the card open without reopening its one-use report form.
     await page.reload();
     await expect(
-      page.getByRole("region", { name: "Report card details" })
+      page.getByRole("region", { name: "Report Card Details" })
     ).toHaveCount(0);
   });
 });
@@ -514,9 +514,9 @@ test.describe("mobile", () => {
     await page.reload();
     await expect(tiles(page)).toHaveCount(1);
 
-    const opener = page.getByRole("button", { name: /^Filters & display/ });
+    const opener = page.getByRole("button", { name: /^Filters & Display/ });
     await opener.click();
-    const drawer = page.getByRole("dialog", { name: "Filters & display" });
+    const drawer = page.getByRole("dialog", { name: "Filters & Display" });
     const toggle = drawer.getByRole("button", { name: "Prices", exact: true });
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expectTouchTarget(toggle, ["height"]);

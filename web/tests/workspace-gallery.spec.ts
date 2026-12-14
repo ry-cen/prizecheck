@@ -44,7 +44,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API and returns its id. */
@@ -167,7 +167,7 @@ test("All owned shows one tile per copy with source captions; a Storage Leaf dro
   await page.reload();
 
   const heading = page.getByRole("heading", { level: 1 });
-  await expect(heading).toHaveText("All owned");
+  await expect(heading).toHaveText("All Owned");
   await expect(counts(page, "5 copies · 3 editions")).toBeVisible();
   await expect(tiles(page)).toHaveCount(5);
   // Card Edition order, then source Location path; one tile per copy, copies of an Edition together.
@@ -247,7 +247,7 @@ test("All owned shows one tile per copy with source captions; a Storage Leaf dro
     const check = () => {
       if (
         document.querySelector(
-          '[aria-label="Card details"] .edition-price[data-price-status="checking"]'
+          '[aria-label="Card Details"] .edition-price[data-price-status="checking"]'
         )
       )
         seen.sawChecking = true;
@@ -261,7 +261,7 @@ test("All owned shows one tile per copy with source captions; a Storage Leaf dro
   });
   // The selected card's inspector shows the same code and number, with no set name.
   await copy.click();
-  const details = page.getByRole("complementary", { name: "Card details" });
+  const details = page.getByRole("complementary", { name: "Card Details" });
   await expect(details.locator(".edition-price")).toHaveText("$1.23");
   expect(
     await page.evaluate(
@@ -306,7 +306,7 @@ test("All owned shows one tile per copy with source captions; a Storage Leaf dro
   ).toBeVisible();
   await expect(tiles(page)).toHaveCount(0);
 
-  await nav.getByRole("link", { name: "All owned", exact: true }).click();
+  await nav.getByRole("link", { name: "All Owned", exact: true }).click();
   await expect(counts(page, "5 copies · 3 editions")).toBeVisible();
   await expect(tiles(page)).toHaveCount(5);
 });
@@ -337,12 +337,12 @@ test("tile sizes, cards per row and side padding follow the width", async ({
   expect(await noHorizontalOverflow(page)).toBe(true);
 
   // Medium tiles are at least 145 px wide, so fewer fit in a row.
-  await page.getByLabel("Card size").selectOption("medium");
+  await page.getByLabel("Card Size").selectOption("medium");
   await expect
     .poll(async () => (await boxes(page))[0].width)
     .toBeGreaterThanOrEqual(145);
   await expect.poll(() => tilesPerRow(page)).toBeLessThan(small1280);
-  await page.getByLabel("Card size").selectOption("small");
+  await page.getByLabel("Card Size").selectOption("small");
   await expect.poll(() => tilesPerRow(page)).toBe(small1280);
 
   // Wider screens: more cards per row, and side padding shrinks to 20 px, then 16 px.

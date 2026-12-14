@@ -66,11 +66,11 @@ export function DeadEnd({ kind, signedIn, onNavigate }: Props) {
             onClick={follow}
             className={signedIn && kind === "not-found" ? SECONDARY : PRIMARY}
           >
-            Discover decks
+            Discover Decks
           </a>
           {!signedIn && (
             <a href={SIGN_IN_PATH} onClick={follow} className={SECONDARY}>
-              Sign in
+              Sign In
             </a>
           )}
         </div>

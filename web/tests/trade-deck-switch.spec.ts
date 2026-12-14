@@ -97,7 +97,7 @@ async function story(
   await page.goto(`${ORIGIN}/trades/${first}`);
   await expect(dialog).toBeVisible();
   await expect(
-    dialog.getByRole("heading", { name: "Deck switches" })
+    dialog.getByRole("heading", { name: "Deck Switches" })
   ).toBeVisible();
   await expect(offer).toBeChecked();
   await expect(dialog).toContainText(
@@ -109,17 +109,17 @@ async function story(
   );
   await offer.uncheck();
   await expect(offer).not.toBeChecked();
-  await dialog.getByRole("button", { name: "Confirm swap" }).click();
+  await dialog.getByRole("button", { name: "Confirm Swap" }).click();
   await dialog
-    .getByRole("group", { name: "Confirm swap", exact: true })
-    .getByRole("button", { name: "Confirm swap", exact: true })
+    .getByRole("group", { name: "Confirm Swap", exact: true })
+    .getByRole("button", { name: "Confirm Swap", exact: true })
     .click();
   await expect(toast(page)).toContainText(
     "You confirmed the swap. 1 card is in Unsorted."
   );
   await expect(toast(page)).not.toContainText("Deck now uses");
   await expect(
-    toast(page).getByRole("button", { name: /^Undo switch/ })
+    toast(page).getByRole("button", { name: /^Undo Switch/ })
   ).toHaveCount(0);
   await expect(heading(page)).toHaveText(
     "Waiting for Ash K to confirm the swap"
@@ -130,10 +130,10 @@ async function story(
   await page.goto(`${ORIGIN}/trades/${second}`);
   await expect(dialog).toBeVisible();
   await expect(offer).toBeChecked();
-  await dialog.getByRole("button", { name: "Confirm swap" }).click();
+  await dialog.getByRole("button", { name: "Confirm Swap" }).click();
   await dialog
-    .getByRole("group", { name: "Confirm swap", exact: true })
-    .getByRole("button", { name: "Confirm swap", exact: true })
+    .getByRole("group", { name: "Confirm Swap", exact: true })
+    .getByRole("button", { name: "Confirm Swap", exact: true })
     .click();
   await expect(toast(page)).toContainText(
     `You confirmed the swap. 1 card is in Unsorted. ${secret} Deck now uses Arven (SVI 166).`
@@ -148,14 +148,14 @@ async function story(
       : { width: 1280, height: 800 }
   );
   await expect(
-    toast(page).getByRole("button", { name: "Undo switch" })
+    toast(page).getByRole("button", { name: "Undo Switch" })
   ).toBeVisible();
-  await toast(page).getByRole("button", { name: "Undo switch" }).click();
+  await toast(page).getByRole("button", { name: "Undo Switch" }).click();
   await expect(toast(page)).toContainText(
     `${secret} Deck uses Arven (SVI 166, Reverse Holo) again.`
   );
   await expect(
-    toast(page).getByRole("button", { name: /^Undo switch/ })
+    toast(page).getByRole("button", { name: /^Undo Switch/ })
   ).toHaveCount(0);
   await expect.poll(lines).toEqual({ [reverse]: "1" });
 }

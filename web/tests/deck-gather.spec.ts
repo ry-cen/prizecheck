@@ -162,11 +162,11 @@ const edition = (number: string) => `Fixture Set · ${number} · Normal`;
 /** Opens the Pick List from Complete deck's Gather all, once Gather from your collection counts `count` copies. */
 async function gatherAll(page: Page, count: number, tap = false) {
   await openCompleteDeck(page);
-  await expect(completeDeckWay(page, "Gather from your collection")).toHaveText(
-    `Gather from your collection · ${count}`
+  await expect(completeDeckWay(page, "Gather from Your Collection")).toHaveText(
+    `Gather from Your Collection · ${count}`
   );
   const button = completeDeckPanel(page).getByRole("button", {
-    name: "Gather all",
+    name: "Gather All",
   });
   await (tap ? button.tap() : button.click());
   await expect(completeDeckPanel(page)).toBeHidden();
@@ -190,7 +190,7 @@ test.describe("on a desktop", () => {
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
 
     await gatherAll(page, 9);
-    const dialog = page.getByRole("dialog", { name: "Gather cards you own" });
+    const dialog = page.getByRole("dialog", { name: "Gather Cards You Own" });
     await expect(dialog).toContainText("9 copies from 7 Locations.");
     const rows = dialog.getByRole("list", { name: "Cards to gather" });
     await expect(rows.getByRole("listitem")).toHaveCount(3);
@@ -212,7 +212,7 @@ test.describe("on a desktop", () => {
       rows.getByRole("listitem").filter({ hasText: "Ultra Ball" })
     ).toContainText(`Leaves ${built.otherName} (Deck) 1 short`);
     await expect(
-      dialog.getByRole("button", { name: "Confirm picked" })
+      dialog.getByRole("button", { name: "Confirm Picked" })
     ).toBeDisabled();
     await expectPageChecks(page, "Gather dialog");
 
@@ -220,7 +220,7 @@ test.describe("on a desktop", () => {
     await dialog
       .getByRole("checkbox", { name: `Pick Pikachu, ${edition("3")}` })
       .check();
-    await dialog.getByRole("button", { name: "Confirm 1 picked" }).click();
+    await dialog.getByRole("button", { name: "Confirm 1 Picked" }).click();
     await expect(dialog).toBeHidden();
     const toast = page.getByRole("region", { name: "Notifications" });
     await expect(toast).toContainText(
@@ -231,7 +231,7 @@ test.describe("on a desktop", () => {
     // Confirm all: seven Locations in one Move.
     await gatherAll(page, 7);
     await expect(dialog).toContainText("7 copies from 7 Locations.");
-    await dialog.getByRole("button", { name: "Confirm all" }).click();
+    await dialog.getByRole("button", { name: "Confirm All" }).click();
     await expect(dialog).toBeHidden();
     await expect(toast).toContainText(
       `Moved 7 copies from 7 Locations into ${built.deckName}.`
@@ -257,8 +257,8 @@ test.describe("on a desktop", () => {
     await expect(toast).toContainText("Undo put 7 copies back in 7 Locations.");
     await openCompleteDeck(page);
     await expect(
-      completeDeckWay(page, "Gather from your collection")
-    ).toHaveText("Gather from your collection · 7");
+      completeDeckWay(page, "Gather from Your Collection")
+    ).toHaveText("Gather from Your Collection · 7");
     await page.keyboard.press("Escape");
     for (const box of built.boxes)
       expect(
@@ -289,7 +289,7 @@ test.describe("on a desktop", () => {
       exact: true,
     });
     const sheet = page.getByRole("dialog", { name: "Pikachu" });
-    const dialog = page.getByRole("dialog", { name: "Gather cards you own" });
+    const dialog = page.getByRole("dialog", { name: "Gather Cards You Own" });
 
     // Closing the Pick List returns focus to the copy that opened it.
     await copy.click();
@@ -308,7 +308,7 @@ test.describe("on a desktop", () => {
     await expect(pikachu).toBeChecked();
     await expect(pikachu).toBeFocused();
     await expect(
-      dialog.getByRole("button", { name: "Confirm 1 picked" })
+      dialog.getByRole("button", { name: "Confirm 1 Picked" })
     ).toBeVisible();
 
     // Charmander from Box 3 only: one copy, from there.
@@ -324,7 +324,7 @@ test.describe("on a desktop", () => {
     await dialog
       .getByRole("checkbox", { name: `Pick Charmander, ${edition("1")}` })
       .check();
-    await dialog.getByRole("button", { name: "Confirm 2 picked" }).click();
+    await dialog.getByRole("button", { name: "Confirm 2 Picked" }).click();
     await expect(dialog).toBeHidden();
     const toast = page.getByRole("region", { name: "Notifications" });
     await expect(toast).toContainText(
@@ -360,11 +360,11 @@ test.describe("on a phone", () => {
 
     await page.getByRole("tab", { name: "Deck 9/60" }).tap();
     await gatherAll(page, 9, true);
-    const dialog = page.getByRole("dialog", { name: "Gather cards you own" });
+    const dialog = page.getByRole("dialog", { name: "Gather Cards You Own" });
     await expect(dialog.getByRole("listitem")).toHaveCount(3);
     await expectPageChecks(page, "phone Gather dialog");
 
-    await dialog.getByRole("button", { name: "Confirm all" }).tap();
+    await dialog.getByRole("button", { name: "Confirm All" }).tap();
     await expect(dialog).toBeHidden();
     const toast = page.getByRole("region", { name: "Notifications" });
     await expect(toast).toContainText(
@@ -375,8 +375,8 @@ test.describe("on a phone", () => {
     await expect(toast).toContainText("Undo put 9 copies back in 7 Locations.");
     await openCompleteDeck(page);
     await expect(
-      completeDeckWay(page, "Gather from your collection")
-    ).toHaveText("Gather from your collection · 9");
+      completeDeckWay(page, "Gather from Your Collection")
+    ).toHaveText("Gather from Your Collection · 9");
   });
 });
 
@@ -471,7 +471,7 @@ for (const width of [320, 375])
       await page.getByRole("tab", { name: /^Deck / }).tap();
       await gatherAll(page, 3, true);
       const dialog = page.getByRole("dialog", {
-        name: "Gather cards you own",
+        name: "Gather Cards You Own",
       });
       const row = dialog.getByRole("listitem").filter({ hasText: "Pikachu" });
       const source = row.getByLabel("Source for Pikachu");

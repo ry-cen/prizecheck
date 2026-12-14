@@ -55,8 +55,8 @@ type Choice = "theirs" | "mine";
 const SEARCH_DELAY_MS = 300;
 
 const SIDE_LABEL: Record<ProposalSide, string> = {
-  get: "You get",
-  give: "You give",
+  get: "You Get",
+  give: "You Give",
 };
 
 /**
@@ -194,7 +194,7 @@ export function ProposalLibrary({
             <p role="alert" className="m-0 text-meta text-danger">
               Matches with {friendName} couldn't be loaded.
             </p>
-            <Button onClick={() => onRetry("match")}>Retry matches</Button>
+            <Button onClick={() => onRetry("match")}>Retry Matches</Button>
           </div>
         )}
         {read.kind === "failed" && (
@@ -297,7 +297,7 @@ export function ProposalLibrary({
                 aria-disabled={theirs.more === "loading" || undefined}
                 onClick={onShowMore}
               >
-                Show more cards
+                Show More Cards
               </Button>
               {theirs.more === "failed" && (
                 <p role="alert" className="m-0 text-meta text-danger">

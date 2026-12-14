@@ -261,14 +261,14 @@ export function CollectionWriteDialog(props: Props) {
     mode === "add"
       ? "Add to Collection"
       : mode === "move"
-        ? `Move ${plural(total, "copy", "copies")}`
-        : `Remove ${plural(total, "copy", "copies")} from your Collection`;
+        ? `Move ${plural(total, "Copy", "Copies")}`
+        : `Remove ${plural(total, "Copy", "Copies")} from Your Collection`;
   const confirm =
     mode === "add"
-      ? `Add ${plural(amount, "copy", "copies")}`
+      ? `Add ${plural(amount, "Copy", "Copies")}`
       : mode === "move"
-        ? `Move ${plural(validDestination ? movingTotal : total, "copy", "copies")}`
-        : `Remove ${plural(total, "copy", "copies")}`;
+        ? `Move ${plural(validDestination ? movingTotal : total, "Copy", "Copies")}`
+        : `Remove ${plural(total, "Copy", "Copies")}`;
   async function submit(reload = false) {
     if (submitting.current || (mode !== "remove" && !validDestination)) return;
     submitting.current = true;
@@ -422,7 +422,7 @@ export function CollectionWriteDialog(props: Props) {
           <Button onClick={onClose}>Cancel</Button>
           {stale ? (
             <Button disabled={busy} onClick={() => void submit(true)}>
-              Reload and retry
+              Reload and Retry
             </Button>
           ) : (
             <Button

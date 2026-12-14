@@ -120,7 +120,7 @@ export function ImportRowResolver({
         <>
           <TextField
             ref={field}
-            label="Search the catalog"
+            label="Search the Catalog"
             type="search"
             placeholder={text.searchPlaceholder}
             value={query}
@@ -163,7 +163,7 @@ export function ImportRowResolver({
           className="self-start phone:self-stretch"
           onClick={onSkip}
         >
-          Skip row
+          Skip Row
         </Button>
       )}
     </div>

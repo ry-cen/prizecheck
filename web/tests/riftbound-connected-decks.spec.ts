@@ -146,7 +146,7 @@ async function add(page: Page, card: string, copies: number) {
       .getByRole("button", { name: "Increase Quantity", exact: true })
       .click();
   await dialog
-    .getByRole("button", { name: `Add ${copies} copies`, exact: true })
+    .getByRole("button", { name: `Add ${copies} Copies`, exact: true })
     .click();
   await expect(notifications(page)).toContainText(
     `Added ${copies} copies to Unsorted`
@@ -346,19 +346,19 @@ for (const width of [1280, 390]) {
           .getByRole("menuitem", { name: "Move…", exact: true })
           .click();
       }
-      const move = page.getByRole("dialog", { name: "Move 1 copy" });
+      const move = page.getByRole("dialog", { name: "Move 1 Copy" });
       await move
         .getByRole("combobox", { name: "Location" })
         .selectOption({ label: "Morning deck" });
-      await move.getByRole("button", { name: "Move 1 copy" }).click();
+      await move.getByRole("button", { name: "Move 1 Copy" }).click();
       await expect(notifications(page)).toContainText(
         "Moved 1 copy to Morning deck"
       );
       expect(await held()).toEqual(["Morning deck: 1", "Unsorted: 2"]);
       await toSection(page, "Decks");
       await deckTile(page, "Morning deck 6 cards in this Deck").click();
-      await expect(deckPanel(page).getByText(/^In this Deck/)).toHaveText(
-        "In this Deck 1 · Owned elsewhere 2 · Not owned 3"
+      await expect(deckPanel(page).getByText(/^In This Deck/)).toHaveText(
+        "In This Deck 1 · Owned Elsewhere 2 · Not Owned 3"
       );
       const spriteLine = page.getByRole("button", {
         name: "Edit Alpha Sprite Normal",
@@ -394,7 +394,7 @@ for (const width of [1280, 390]) {
       });
       await expect(deletion).toContainText("Its cards return to Unsorted.");
       await deletion
-        .getByRole("textbox", { name: "Deck name" })
+        .getByRole("textbox", { name: "Deck Name" })
         .fill("Evening deck");
       await deletion
         .getByRole("button", { name: "Delete Deck", exact: true })
@@ -452,7 +452,7 @@ for (const width of [1280, 390]) {
 
       // Try again sends the same attempt: the server answers with the Deck it made the first time.
       await saveLabel(page)
-        .getByRole("button", { name: "Try again", exact: true })
+        .getByRole("button", { name: "Try Again", exact: true })
         .click();
       await settled(page);
       await expect(deckName(page)).toHaveValue("Lost answer deck");
@@ -798,7 +798,7 @@ for (const width of [1280, 390]) {
       await expect(needs("Evening deck").getByRole("listitem")).toHaveText([
         /Alpha Sprite.*Need 2 of 2.*Your 4 are counted for other Decks/,
       ]);
-      const total = page.getByText("Combined total (Decks only) · 4 cards", {
+      const total = page.getByText("Combined Total (Decks Only) · 4 cards", {
         exact: true,
       });
       if (phone(page)) await total.click();
@@ -831,11 +831,11 @@ for (const width of [1280, 390]) {
 
       // Complete deck (#877) counts the 4 copies owned elsewhere and the 2 not owned; Gather all opens the Pick List:
       // where each card's owned copies sit, with the suggestion taking them from both Locations.
-      await expect(completeDeckButton(page)).toHaveText("Complete deck 6");
-      const panel = await openCompleteDeck(page, "Gather from your collection");
+      await expect(completeDeckButton(page)).toHaveText("Complete Deck 6");
+      const panel = await openCompleteDeck(page, "Gather from Your Collection");
       await expect(
-        completeDeckWay(page, "Gather from your collection")
-      ).toHaveText("Gather from your collection · 4");
+        completeDeckWay(page, "Gather from Your Collection")
+      ).toHaveText("Gather from Your Collection · 4");
       const gatherRow = panel
         .getByRole("list", { name: "Cards to gather" })
         .getByRole("listitem")
@@ -844,10 +844,10 @@ for (const width of [1280, 390]) {
       // Each card says which Locations hold it, as Pokémon's does.
       await expect(gatherRow).toContainText("Unsorted");
       await expect(gatherRow).toContainText("Shelf");
-      await panel.getByRole("button", { name: "Gather all" }).click();
+      await panel.getByRole("button", { name: "Gather All" }).click();
       await expect(panel).toBeHidden();
       const dialog = page.getByRole("dialog", {
-        name: "Gather cards you own",
+        name: "Gather Cards You Own",
         exact: true,
       });
       const source = dialog.getByRole("combobox", {
@@ -866,7 +866,7 @@ for (const width of [1280, 390]) {
       // Another device adds a copy to the Shelf: the Gather is refused, nothing moves, and the list reads again.
       await addTo(page, shelf, sprite(), 1);
       await dialog
-        .getByRole("button", { name: "Confirm all", exact: true })
+        .getByRole("button", { name: "Confirm All", exact: true })
         .click();
       await expect(dialog.getByRole("alert")).toHaveText(
         "Your cards or this Deck List changed since this list was read, so nothing was moved. The list is up to date again: check it and confirm once more."
@@ -878,7 +878,7 @@ for (const width of [1280, 390]) {
 
       // Confirmed: one Move, and the toast's one Undo puts every copy back where it was.
       await dialog
-        .getByRole("button", { name: "Confirm all", exact: true })
+        .getByRole("button", { name: "Confirm All", exact: true })
         .click();
       await expect(dialog).toBeHidden();
       const toast = notifications(page);
@@ -886,14 +886,14 @@ for (const width of [1280, 390]) {
         "Moved 5 copies from 2 Locations into Morning deck."
       );
       expect(await held()).toEqual(["Morning deck: 5"]);
-      await expect(completeDeckButton(page)).toHaveText("Complete deck 1");
+      await expect(completeDeckButton(page)).toHaveText("Complete Deck 1");
       await toast.getByRole("button", { name: "Undo", exact: true }).click();
       await expect(toast).toContainText("Undone");
       expect(await held()).toEqual(["Shelf: 2", "Unsorted: 3"]);
       await openCompleteDeck(page);
       await expect(
-        completeDeckWay(page, "Gather from your collection")
-      ).toHaveText("Gather from your collection · 5");
+        completeDeckWay(page, "Gather from Your Collection")
+      ).toHaveText("Gather from Your Collection · 5");
       await page.keyboard.press("Escape");
 
       // Another collector sees none of these Decks, even at a Want List address that names one.
@@ -944,16 +944,16 @@ for (const width of [1280, 390]) {
 
       // Import a list: every line is checked before anything is saved, and a line that needs the collector blocks Save.
       const importList = page.getByRole("button", {
-        name: "Import a list",
+        name: "Import a List",
         exact: true,
       });
       await importList.click();
       const dialog = page.getByRole("dialog", {
-        name: "Import a list",
+        name: "Import a List",
         exact: true,
       });
       await dialog
-        .getByRole("textbox", { name: "Deck name", exact: true })
+        .getByRole("textbox", { name: "Deck Name", exact: true })
         .fill("Imported deck");
       await dialog
         .getByRole("textbox", { name: "Decklist", exact: true })
@@ -968,7 +968,7 @@ for (const width of [1280, 390]) {
           ].join("\n")
         );
       await dialog
-        .getByRole("button", { name: "Check list", exact: true })
+        .getByRole("button", { name: "Check List", exact: true })
         .click();
       await expect(
         dialog.getByRole("heading", { name: "10 cards · 4 card lines" })
@@ -981,7 +981,7 @@ for (const width of [1280, 390]) {
         exact: true,
       });
       await expect(create).toBeDisabled();
-      const needs = dialog.getByRole("region", { name: "Needs you" });
+      const needs = dialog.getByRole("region", { name: "Needs You" });
       await expect(needs).toContainText(
         "Nobody Here isn't in the Catalog. Drop the line to save the rest."
       );
@@ -1025,14 +1025,14 @@ for (const width of [1280, 390]) {
       // Import: the review's batch at the reviewed revision, with the Deck List's own Undo on the toast.
       const importFocus = await decklistAction(page, "Import");
       const replace = page.getByRole("dialog", {
-        name: "Replace list",
+        name: "Replace List",
         exact: true,
       });
       await replace
         .getByRole("textbox", { name: "Decklist", exact: true })
         .fill("4 Synthetic Knight\n1 Alpha Sprite");
       await replace
-        .getByRole("button", { name: "Check list", exact: true })
+        .getByRole("button", { name: "Check List", exact: true })
         .click();
       await expect(
         replace.getByText("2 lines change, 1 line is removed")
@@ -1061,7 +1061,7 @@ for (const width of [1280, 390]) {
         .getByRole("textbox", { name: "Decklist", exact: true })
         .fill("2 Synthetic Knight");
       await replace
-        .getByRole("button", { name: "Check list", exact: true })
+        .getByRole("button", { name: "Check List", exact: true })
         .click();
       const deckId = (await listedDeck()) as string;
       await changeElsewhere(page, deckId, [
@@ -1089,7 +1089,7 @@ for (const width of [1280, 390]) {
         exact: true,
       });
       await expect(
-        exported.getByRole("textbox", { name: "Deck List text" })
+        exported.getByRole("textbox", { name: "Deck List Text" })
       ).toHaveValue("2 Synthetic Dragon\n3 Synthetic Knight\n3 Alpha Sprite");
       await expect(exported).toContainText("8 cards, one line per card.");
     });

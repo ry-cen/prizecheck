@@ -333,7 +333,7 @@ for (const height of [800, 600])
               expect
                 .soft(observation.clear, JSON.stringify(observation))
                 .toBe(true);
-            else if (observation.text !== "Skip to main content")
+            else if (observation.text !== "Skip to Main Content")
               expect(observation.tag, "browser boundary").toBe("BODY");
           }
         const reverse = observations.filter((o) => o.key === "Shift+Tab");

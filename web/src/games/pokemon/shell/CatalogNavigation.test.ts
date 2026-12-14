@@ -42,7 +42,7 @@ vi.mock("./Shell", () => ({
         { onClick: () => onNavigate("collection") },
         "Collection tab"
       ),
-      h("button", { onClick: () => void onSignOut() }, "Sign out"),
+      h("button", { onClick: () => void onSignOut() }, "Sign Out"),
       renderPage(page, true)
     ),
 }));
@@ -110,7 +110,7 @@ vi.mock("./lazyPages", () => {
       return h(
         "main",
         null,
-        h("h1", null, location === "binder" ? "My binder" : "All owned"),
+        h("h1", null, location === "binder" ? "My binder" : "All Owned"),
         h("output", null, address),
         h(
           "button",
@@ -179,7 +179,7 @@ it.each([false, true])(
         "/catalog?q=Ivysaur&format=standard&owned=1"
       );
       if (signOut) {
-        await click("Sign out");
+        await click("Sign Out");
         userId = "B";
         await click("Sign in B");
         await click("Catalog tab");

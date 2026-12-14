@@ -89,7 +89,7 @@ async function signIn(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 async function unsortedId(page: Page): Promise<string> {
@@ -153,7 +153,7 @@ async function longPathLeaf(page: Page): Promise<string> {
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const chooseFile = (page: Page) =>
-  page.getByRole("button", { name: /^Choose (another )?file$/ });
+  page.getByRole("button", { name: /^Choose (Another )?File$/ });
 const rowsList = (page: Page) => page.getByRole("list", { name: "Rows" });
 const chip = (page: Page, name: RegExp) =>
   page.getByRole("group", { name: "Show rows" }).getByRole("button", { name });
@@ -167,7 +167,7 @@ const exportSteps = (page: Page) =>
 const replaceImport = (page: Page) =>
   page
     .getByRole("dialog", { name: "Replace your unfinished import?" })
-    .getByRole("button", { name: "Replace import" });
+    .getByRole("button", { name: "Replace Import" });
 
 /** Chooses `content` as the file `name` through the file picker that Choose file opens. */
 async function choose(
@@ -214,23 +214,23 @@ test.describe("desktop", () => {
       page.getByText("Your Collection has no cards yet.")
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "Import from another tracker" })
+      .getByRole("button", { name: "Import from Another Tracker" })
       .click();
     await expect(page).toHaveURL(/\/collection\/import$/);
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     await expect(
-      page.getByRole("combobox", { name: "Put cards in" })
+      page.getByRole("combobox", { name: "Put Cards In" })
     ).toHaveValue(unsorted);
-    const review = page.getByRole("button", { name: "Review import" });
+    const review = page.getByRole("button", { name: "Review Import" });
     await expect(review).toBeDisabled();
     await expectPageChecks(page, "Collection Import, upload");
 
     // A row that doesn't match waits under Needs you, and nothing can be added.
     await choose(page, "mixed.csv", MIXED);
     await review.click();
-    await expect(heading(page)).toHaveText("Review import");
+    await expect(heading(page)).toHaveText("Review Import");
     await expect(page.getByText("mixed.csv · 2 rows")).toBeVisible();
-    await expect(chip(page, /^Needs you 1$/)).toHaveAttribute(
+    await expect(chip(page, /^Needs You 1$/)).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -246,7 +246,7 @@ test.describe("desktop", () => {
       "1 row needs you. Fix or skip it to continue."
     );
     await expect(
-      save.getByRole("button", { name: "Add 2 cards to Unsorted" })
+      save.getByRole("button", { name: "Add 2 Cards to Unsorted" })
     ).toBeDisabled();
     await expectPageChecks(
       page,
@@ -263,21 +263,21 @@ test.describe("desktop", () => {
 
     // Back keeps the Location; a clean file is ready to add, once it replaces the open import (#233).
     await page.getByRole("button", { name: "Back" }).click();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     await choose(page, "clean.csv", CLEAN);
     await review.click();
     await replaceImport(page).click();
-    await expect(heading(page)).toHaveText("Review import");
+    await expect(heading(page)).toHaveText("Review Import");
     await expect(chip(page, /^All 4$/)).toHaveAttribute("aria-pressed", "true");
     await expect(rowsList(page).getByRole("listitem")).toHaveCount(4);
     await expect(save.getByRole("status")).toHaveText(
       "Ready: 9 cards from 4 rows."
     );
-    await chip(page, /^Needs you 0$/).click();
+    await chip(page, /^Needs You 0$/).click();
     await expect(
       page.getByText("Nothing needs you. Every row is ready or skipped.")
     ).toBeVisible();
-    await save.getByRole("button", { name: "Add 9 cards to Unsorted" }).click();
+    await save.getByRole("button", { name: "Add 9 Cards to Unsorted" }).click();
 
     // It lands on Unsorted, with a toast and no Undo.
     await expect(page).toHaveURL(`${ORIGIN}/collection?location=${unsorted}`);
@@ -299,7 +299,7 @@ test.describe("desktop", () => {
     seedImportCatalog();
     await signIn(page);
     await page.getByRole("button", { name: "Import…" }).click();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     await expect(
       page
         .getByRole("navigation", { name: "Main views" })
@@ -307,7 +307,7 @@ test.describe("desktop", () => {
     ).toHaveAttribute("aria-current", "page");
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(page).toHaveURL(/\/collection$/);
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
   });
 
   test("How do I export from my tracker? lists each tracker's steps, a file PrizeCheck can't read opens it, and a Collectr file is read without naming it", async ({
@@ -317,7 +317,7 @@ test.describe("desktop", () => {
     await signIn(page);
     const unsorted = await unsortedId(page);
     await page.getByRole("button", { name: "Import…" }).click();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     const main = page.locator("#main-content");
 
     // Collapsed, nothing on the screen names a tracker.
@@ -339,7 +339,7 @@ test.describe("desktop", () => {
 
     // A file with no card columns is refused, and the export steps open.
     await choose(page, "notes.csv", "Item,Cost\nStarmie,1\n");
-    await page.getByRole("button", { name: "Review import" }).click();
+    await page.getByRole("button", { name: "Review Import" }).click();
     await expect(main.getByRole("status")).toHaveText(
       "PrizeCheck can't read this file. Export it again with the steps under How do I export from my tracker?"
     );
@@ -348,8 +348,8 @@ test.describe("desktop", () => {
 
     // A Collectr export is read as it is, and the review never names it.
     await choose(page, "collectr.csv", COLLECTR);
-    await page.getByRole("button", { name: "Review import" }).click();
-    await expect(heading(page)).toHaveText("Review import");
+    await page.getByRole("button", { name: "Review Import" }).click();
+    await expect(heading(page)).toHaveText("Review Import");
     await expect(chip(page, /^All 2$/)).toHaveAttribute("aria-pressed", "true");
     const save = page.getByRole("region", { name: "Save" });
     await expect(save.getByRole("status")).toHaveText(
@@ -360,7 +360,7 @@ test.describe("desktop", () => {
     );
     for (const hidden of [...TRACKERS, "Portfolio", "PSA", "1,055.48"])
       await expect(main).not.toContainText(hidden);
-    await save.getByRole("button", { name: "Add 3 cards to Unsorted" }).click();
+    await save.getByRole("button", { name: "Add 3 Cards to Unsorted" }).click();
     await expect(heading(page)).toHaveText("Unsorted");
     await expect(notifications(page)).toContainText(
       "Added 3 cards to Unsorted."
@@ -380,9 +380,9 @@ test.describe("large files", () => {
     seedImportCatalog();
     await signIn(page);
     await page.getByRole("button", { name: "Import…" }).click();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     const main = page.locator("#main-content");
-    const review = page.getByRole("button", { name: "Review import" });
+    const review = page.getByRole("button", { name: "Review Import" });
     const uploads: string[] = [];
     page.on("request", (request) => {
       if (
@@ -398,7 +398,7 @@ test.describe("large files", () => {
     expect(WINDOWS_1252.length).toBeGreaterThan(16_384);
     await choose(page, "windows.csv", WINDOWS_1252);
     await review.click();
-    await expect(heading(page)).toHaveText("Review import");
+    await expect(heading(page)).toHaveText("Review Import");
     await expect(chip(page, /^All 1$/)).toHaveAttribute("aria-pressed", "true");
     await expect(rowsList(page).getByRole("listitem")).toContainText(
       "From your file: 2 · Poké Ball · Jungle · 64/64 · Normal"
@@ -407,7 +407,7 @@ test.describe("large files", () => {
       page.getByRole("region", { name: "Save" }).getByRole("status")
     ).toHaveText("Ready: 2 cards from 1 row.");
     await page.getByRole("button", { name: "Back" }).click();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
 
     // Exactly 5 MB goes through to the API, which reads it and finds too many rows (after the collector agrees to
     // replace the open import, #233), so the open import stays.
@@ -439,12 +439,12 @@ test.describe("phone", () => {
     await signIn(page);
     const unsorted = await unsortedId(page);
     await page
-      .getByRole("button", { name: "Import from another tracker" })
+      .getByRole("button", { name: "Import from Another Tracker" })
       .tap();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     await expectTouchTarget(chooseFile(page));
     await expectTouchTarget(
-      page.getByRole("combobox", { name: "Put cards in" })
+      page.getByRole("combobox", { name: "Put Cards In" })
     );
     await expectPageChecks(page, "phone Collection Import, upload");
     await expectTouchTarget(exportHelp(page));
@@ -452,12 +452,12 @@ test.describe("phone", () => {
     await expect(exportSteps(page).getByRole("listitem")).toHaveCount(7);
     await expectPageChecks(page, "phone Collection Import, export steps");
     await choose(page, "clean.csv", CLEAN, true);
-    await page.getByRole("button", { name: "Review import" }).tap();
-    await expect(heading(page)).toHaveText("Review import");
+    await page.getByRole("button", { name: "Review Import" }).tap();
+    await expect(heading(page)).toHaveText("Review Import");
     await expect(rowsList(page).getByRole("listitem")).toHaveCount(4);
     await expectTouchTarget(chip(page, /^All 4$/));
-    await expectTouchTarget(chip(page, /^Needs you 0$/));
-    const add = page.getByRole("button", { name: "Add 9 cards to Unsorted" });
+    await expectTouchTarget(chip(page, /^Needs You 0$/));
+    const add = page.getByRole("button", { name: "Add 9 Cards to Unsorted" });
     await expectTouchTarget(add);
     await expect(add).toBeInViewport();
     await expectPageChecks(page, "phone Collection Import, review");
@@ -477,20 +477,20 @@ test.describe("phone", () => {
     seedImportCatalog();
     await signIn(page);
     await expect(
-      page.getByRole("button", { name: "Import from another tracker" })
+      page.getByRole("button", { name: "Import from Another Tracker" })
     ).toBeVisible();
     const leaf = await longPathLeaf(page);
     await page
-      .getByRole("button", { name: "Import from another tracker" })
+      .getByRole("button", { name: "Import from Another Tracker" })
       .tap();
     await page
-      .getByRole("combobox", { name: "Put cards in" })
+      .getByRole("combobox", { name: "Put Cards In" })
       .selectOption(leaf);
     await choose(page, "clean.csv", CLEAN, true);
-    await page.getByRole("button", { name: "Review import" }).tap();
-    await expect(heading(page)).toHaveText("Review import");
+    await page.getByRole("button", { name: "Review Import" }).tap();
+    await expect(heading(page)).toHaveText("Review Import");
     const add = page.getByRole("button", {
-      name: /^Add 9 cards to .*cupboard/,
+      name: /^Add 9 Cards to .*cupboard/,
     });
     await expect(add).toContainText("Water and fire cards sorted by set");
     await expect(add).toBeInViewport();

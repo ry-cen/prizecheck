@@ -79,7 +79,7 @@ test("phone: a failed +1 in the copy sheet keeps one count and shows its Try aga
   const notice = sheet.locator("[data-edit-notice]");
   await expect(notice).toHaveAttribute("role", "status");
   await expect(notice).toHaveText(NOTICE);
-  const again = sheet.getByRole("button", { name: "Try again" });
+  const again = sheet.getByRole("button", { name: "Try Again" });
   await expect(again).toBeVisible();
   await expect(
     page.locator("[role='alert']").filter({ hasText: NOTICE })
@@ -136,7 +136,7 @@ test("phone: after the sheet closes, the failed change's banner is on screen wit
   await expect(banner).toBeVisible();
   // The sheet's own line announced it; the banner stays visible but says nothing more, now or after reopening.
   await expect(banner).not.toHaveAttribute("role", /.+/);
-  const again = banner.getByRole("button", { name: "Try again" });
+  const again = banner.getByRole("button", { name: "Try Again" });
   // Not above the viewport, and not under the shell's bar: focus brought it into view.
   await expect(again).toBeFocused();
   const inView = await again.evaluate((node) => {
@@ -185,7 +185,7 @@ test("phone: a tap after a failed +1 moves the heading and the stepper together,
   const marker = sheet.getByText("+1 not confirmed");
   const notice = sheet.locator("[data-edit-notice]");
   const add = sheet.getByRole("button", { name: /^\+1, Add one Iono/ });
-  const again = sheet.getByRole("button", { name: "Try again" });
+  const again = sheet.getByRole("button", { name: "Try Again" });
   const same = async (n: string) => {
     await expect(count).toHaveText(n);
     await expect(heading).toHaveText(`${n} on the Deck List`);
@@ -267,7 +267,7 @@ test("phone: Undo after an unconfirmed change waits for it, and the numbers neve
 
   // Try again settles the unconfirmed change; the numbers agree and match what is saved.
   await page.unroute("**/api/decks/**");
-  await sheet.getByRole("button", { name: "Try again" }).tap();
+  await sheet.getByRole("button", { name: "Try Again" }).tap();
   await expect(notice).toHaveText("");
   await expect(sheet.getByText("not confirmed")).toHaveCount(0);
   await expect

@@ -157,7 +157,9 @@ async function show(page: Page, pane: "Proposal" | "Cards") {
 /** The library tile that adds `card` (a regex fragment such as "Arven, SVI 166, .+?, Normal") to You get or You give. */
 const tile = (scope: Locator, side: "get" | "give", card: string) =>
   scope.getByRole("button", {
-    name: new RegExp(`^Add to You ${side}, ${card}, `),
+    name: new RegExp(
+      `^Add to You ${side === "get" ? "Get" : "Give"}, ${card}, `
+    ),
   });
 const group = (page: Page, name: string | RegExp) =>
   page.getByRole("group", { name });
@@ -247,12 +249,12 @@ async function story(
     await tile(myList, "give", "Iono, PAL 185, .+?, Normal").click();
     await show(page, "Proposal");
     await expect(
-      proposal.getByRole("list", { name: "You give" })
+      proposal.getByRole("list", { name: "You Give" })
     ).toContainText("Iono");
     await expect(
-      proposal.getByRole("list", { name: "You give" })
+      proposal.getByRole("list", { name: "You Give" })
     ).toContainText("Up to 3");
-    await expect(proposal.getByRole("list", { name: "You get" })).toContainText(
+    await expect(proposal.getByRole("list", { name: "You Get" })).toContainText(
       "Arven"
     );
     await expectPageChecks(page, `the proposal builder at ${width}`);
@@ -305,7 +307,7 @@ async function story(
     const swap = page.url();
     await expect(heading(page)).toHaveText("Waiting for Ash K to answer");
     await expect(toast(page)).toContainText("Trade Proposal sent to Ash K");
-    await expect(page.getByRole("list", { name: "You give" })).toContainText(
+    await expect(page.getByRole("list", { name: "You Give" })).toContainText(
       "×1"
     );
     await expectPageChecks(page, `the Trade screen at ${width}`);
@@ -375,9 +377,9 @@ async function story(
       .getByRole("button", { name: "Remove…" })
       .click();
     const removal = page.getByRole("dialog", {
-      name: "Remove 1 copy from your Collection",
+      name: "Remove 1 Copy from Your Collection",
     });
-    await removal.getByRole("button", { name: "Remove 1 copy" }).click();
+    await removal.getByRole("button", { name: "Remove 1 Copy" }).click();
     await expect(removal).toContainText(
       "to a Trade, so they can't all be removed. Nothing was removed."
     );
@@ -442,10 +444,10 @@ async function story(
     const ashMain = ash.page.getByRole("main");
     await expect(ashMain).toContainText(`@${mistyHandle}`);
     await expect(heading(ash.page)).toContainText("Misty W");
-    await expect(ashMain.getByRole("list", { name: "You give" })).toContainText(
+    await expect(ashMain.getByRole("list", { name: "You Give" })).toContainText(
       "Arven"
     );
-    await expect(ashMain.getByRole("list", { name: "You get" })).toContainText(
+    await expect(ashMain.getByRole("list", { name: "You Get" })).toContainText(
       "Iono"
     );
     // The recipient's ⋯ holds only Report (#303); Withdraw is the proposer's.

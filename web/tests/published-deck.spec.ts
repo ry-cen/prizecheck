@@ -219,7 +219,7 @@ for (const viewport of [
       const asOf = page.waitForRequest((request) =>
         request.url().includes("/format-checks?as_of=2026-04-09")
       );
-      await results.getByLabel("As of").fill("2026-04-09");
+      await results.getByLabel("As Of").fill("2026-04-09");
       await asOf;
       await expect(results).toContainText("as of Apr 9, 2026");
       await page.keyboard.press("Escape");
@@ -236,21 +236,21 @@ for (const viewport of [
         livePanel.getByRole("button", { name: "Export to Live" })
       ).toBeEnabled();
       await expect(
-        livePanel.getByRole("region", { name: /^Live export( blockers)?$/ })
+        livePanel.getByRole("region", { name: /^Live Export( blockers)?$/ })
       ).toBeVisible();
       await expectPageChecks(page, "Published Deck Live export");
-      await live.getByRole("button", { name: "Close Live export" }).click();
+      await live.getByRole("button", { name: "Close Live Export" }).click();
 
       // Buy on TCGplayer prepares Mass Entry for the whole list as it opens.
       await page.getByRole("button", { name: "Buy on TCGplayer" }).click();
       const buy = page.getByRole("dialog", { name: "Buy on TCGplayer" });
       const massPanel = buy.getByRole("region", { name: "TCGplayer export" });
       await expect(
-        massPanel.getByRole("button", { name: "Prepare TCGplayer export" })
+        massPanel.getByRole("button", { name: "Prepare TCGplayer Export" })
       ).toBeEnabled();
       await expect(massPanel).toContainText("60 copies");
       await expectPageChecks(page, "Published Deck TCGplayer export");
-      await buy.getByRole("button", { name: "Close TCGplayer export" }).click();
+      await buy.getByRole("button", { name: "Close TCGplayer Export" }).click();
 
       // Share copies the page's link.
       await page.getByRole("button", { name: "Share" }).click();
@@ -297,7 +297,7 @@ for (const viewport of [
       await resultPill(page).click();
       const results = page.getByRole("dialog", { name: "Standard result" });
       await expect(
-        results.getByRole("region", { name: "Card issues" })
+        results.getByRole("region", { name: "Card Issues" })
       ).toContainText("Professor's Research (Professor Juniper)");
       await expectPageChecks(page, "Published Deck result dialog with issues");
     });
@@ -370,7 +370,7 @@ for (const viewport of [
         .getByRole("button", { name: `Revoke: ${world.prefix} Orphan` })
         .click();
       await expectPageChecks(page, "owner bar confirming Revoke");
-      await bar.getByRole("button", { name: "Revoke for good" }).click();
+      await bar.getByRole("button", { name: "Revoke for Good" }).click();
       await expect(heading(page)).toHaveText(
         "This deck isn't published anymore"
       );

@@ -136,8 +136,8 @@ function SetCard({
               <th scope="col">Number</th>
               <th scope="col">Card</th>
               <th scope="col">Change</th>
-              <th scope="col">TCGplayer product</th>
-              <th scope="col">Subtypes and market prices</th>
+              <th scope="col">TCGplayer Product</th>
+              <th scope="col">Subtypes and Market Prices</th>
             </tr>
           </thead>
           <tbody>
@@ -153,11 +153,11 @@ function SetCard({
           </tbody>
         </ScrollTable>
       )}
-      <h4 className={CARD_HEADING}>Decide the whole set</h4>
+      <h4 className={CARD_HEADING}>Decide the Whole Set</h4>
       <div className={FIELDS}>
         <TextArea
           ref={reasonField}
-          label="Review reason"
+          label="Review Reason"
           value={reason}
           maxLength={2000}
           onChange={(event) => setReason(event.target.value)}
@@ -169,14 +169,14 @@ function SetCard({
           disabled={busy || !view || !reason.trim()}
           onClick={() => void decide("approve")}
         >
-          Approve all {count}
+          Approve All {count}
         </Button>
         <Button
           variant="danger"
           disabled={busy || !view || !reason.trim()}
           onClick={() => void decide("reject")}
         >
-          Reject all {count}
+          Reject All {count}
         </Button>
       </div>
       {error && (
@@ -214,7 +214,7 @@ export function EditionProposals({ onChanged }: { onChanged: () => void }) {
 
   return (
     <ReviewQueue
-      title="TCGplayer finishes"
+      title="TCGplayer Finishes"
       intro="Sets where a verified product's TCGplayer subtypes name a finish no Edition takes. Nothing changes until you decide."
       tableLabel="Sets with finish proposals"
       columns={COLUMNS}

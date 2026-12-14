@@ -99,7 +99,7 @@ export function InvitePage({ token, signedIn, onNavigate }: Props) {
             </h1>
             {!signedIn && (
               <a href={signIn} onClick={follow} className={PRIMARY}>
-                Sign in
+                Sign In
               </a>
             )}
             {load.collector && (

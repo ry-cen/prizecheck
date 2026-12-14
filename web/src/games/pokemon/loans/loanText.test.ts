@@ -209,20 +209,20 @@ describe("Loan confirmation labels", () => {
   it("counts promised copies across lines for handover", () => {
     const loan = returning("borrower", false, "1");
     loan.lines = [{ ...loan.lines[0], promised: "1" }];
-    expect(handoverConfirmText(loan)).toBe("Yes, I have it");
+    expect(handoverConfirmText(loan)).toBe("Yes, I Have It");
     loan.lines.push({ ...loan.lines[0], edition_id: "other" });
-    expect(handoverConfirmText(loan)).toBe("Yes, I have them");
+    expect(handoverConfirmText(loan)).toBe("Yes, I Have Them");
     loan.lines = [{ ...loan.lines[0], promised: "2" }];
-    expect(handoverConfirmText(loan)).toBe("Yes, I have them");
+    expect(handoverConfirmText(loan)).toBe("Yes, I Have Them");
     expect(handoverConfirmText({ ...loan, role: "lender" })).toBe(
-      "Mark as handed over"
+      "Mark as Handed Over"
     );
   });
   it.each([
-    [true, 1, "Yes, it's back"],
-    [true, 2, "Yes, they're back"],
-    [false, 1, "Yes, I gave it back"],
-    [false, 2, "Yes, I gave them back"],
+    [true, 1, "Yes, It's Back"],
+    [true, 2, "Yes, They're Back"],
+    [false, 1, "Yes, I Gave It Back"],
+    [false, 2, "Yes, I Gave Them Back"],
   ] as const)(
     "labels lender=%s returning %s copies",
     (lender, copies, label) => {

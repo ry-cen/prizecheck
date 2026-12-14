@@ -13,7 +13,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
 });
 
-test("Complete deck counts what the Deck needs, and reads Complete, disabled, when it needs nothing", async () => {
+test("Complete Deck counts what the Deck needs, and reads Complete, disabled, when it needs nothing", async () => {
   const host = document.createElement("div");
   root = createRoot(host);
   const onOpen = vi.fn();
@@ -21,7 +21,7 @@ test("Complete deck counts what the Deck needs, and reads Complete, disabled, wh
     root!.render(h(CompleteDeckButton, { toGo: 7n, onOpen }))
   );
   const button = host.querySelector("button")!;
-  expect(button.textContent).toBe("Complete deck 7");
+  expect(button.textContent).toBe("Complete Deck 7");
   expect(button.disabled).toBe(false);
   await act(async () => button.click());
   expect(onOpen).toHaveBeenCalledTimes(1);

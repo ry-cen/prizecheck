@@ -81,14 +81,14 @@ export function MissingCardReports({ printingId }: { printingId?: string }) {
   }
   return (
     <section aria-label="Missing-card reports">
-      <h2>Report a missing English card</h2>
+      <h2>Report a Missing English Card</h2>
       <p>
         Reports are private to you and the owner. They do not add a catalog
         record.
       </p>
       <form onSubmit={submit}>
         <label>
-          Report type{" "}
+          Report Type{" "}
           <SelectBox
             value={kind}
             onChange={(event) => setKind(event.target.value as Kind)}
@@ -108,7 +108,7 @@ export function MissingCardReports({ printingId }: { printingId?: string }) {
               />
             </label>
             <label>
-              Set name{" "}
+              Set Name{" "}
               <input
                 value={setName}
                 onChange={(event) => setSetName(event.target.value)}
@@ -116,7 +116,7 @@ export function MissingCardReports({ printingId }: { printingId?: string }) {
               />
             </label>
             <label>
-              Collector number{" "}
+              Collector Number{" "}
               <input
                 value={number}
                 onChange={(event) => setNumber(event.target.value)}
@@ -124,7 +124,7 @@ export function MissingCardReports({ printingId }: { printingId?: string }) {
               />
             </label>
             <label>
-              English name{" "}
+              English Name{" "}
               <input
                 value={name}
                 onChange={(event) => setEnglishName(event.target.value)}
@@ -143,7 +143,7 @@ export function MissingCardReports({ printingId }: { printingId?: string }) {
               />
             </label>
             <label>
-              Physical variant details{" "}
+              Physical Variant Details{" "}
               <input
                 value={descriptor}
                 onChange={(event) => setDescriptor(event.target.value)}
@@ -153,7 +153,7 @@ export function MissingCardReports({ printingId }: { printingId?: string }) {
           </>
         )}
         <label>
-          Evidence link{" "}
+          Evidence Link{" "}
           <input
             type="url"
             value={evidence}
@@ -166,10 +166,10 @@ export function MissingCardReports({ printingId }: { printingId?: string }) {
           onChange={(event) => setNote(event.target.value)}
           maxLength={2000}
         />
-        <button type="submit">Send private report</button>
+        <button type="submit">Send Private Report</button>
       </form>
       <p role="status">{message}</p>
-      <h3>Your reports</h3>
+      <h3>Your Reports</h3>
       {reports.length ? (
         <ul>
           {reports.map((report) => (
@@ -182,7 +182,7 @@ export function MissingCardReports({ printingId }: { printingId?: string }) {
               {report.status === "needs_info" && (
                 <div>
                   <TextArea
-                    label="Additional information"
+                    label="Additional Information"
                     value={responses[report.id] || ""}
                     onChange={(event) =>
                       setResponses((previous) => ({
@@ -196,7 +196,7 @@ export function MissingCardReports({ printingId }: { printingId?: string }) {
                     disabled={!responses[report.id]?.trim()}
                     onClick={() => void respond(report.id)}
                   >
-                    Send information
+                    Send Information
                   </button>
                 </div>
               )}

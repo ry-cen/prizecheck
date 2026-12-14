@@ -179,7 +179,9 @@ async function show(page: Page, pane: "Proposal" | "Cards") {
 /** The library tile that adds `card` (a regex fragment such as "Arven, SVI 166, .+?, Normal") to You get or You give. */
 const tile = (scope: Locator, side: "get" | "give", card: string) =>
   scope.getByRole("button", {
-    name: new RegExp(`^Add to You ${side}, ${card}, `),
+    name: new RegExp(
+      `^Add to You ${side === "get" ? "Get" : "Give"}, ${card}, `
+    ),
   });
 const group = (page: Page, name: string | RegExp) =>
   page.getByRole("group", { name, exact: true });
@@ -240,20 +242,20 @@ async function story(
     // Everything about Trades that reaches Misty's browser, to check it never names a Location or a Deck.
     // A: Find trades, from the Trades tab's switch. Ash's two-way row comes first; Brock's one-way row has no tag.
     await page.goto(`${ORIGIN}/trades`);
-    await page.getByRole("tab", { name: "Find trades", exact: true }).click();
+    await page.getByRole("tab", { name: "Find Trades", exact: true }).click();
     await expect(page).toHaveURL(`${ORIGIN}/trades/find`);
     const matches = page.getByRole("list", { name: "Matches" });
     const rows = matches.getByRole("button", { expanded: false });
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText("Ash K");
-    await expect(rows.nth(0)).toContainText("Two-way match");
+    await expect(rows.nth(0)).toContainText("Two-Way Match");
     await expect(rows.nth(0)).toContainText(
       "Ash K has 3 cards you want and wants 1 of yours"
     );
     await expect(rows.nth(1)).toContainText("Brock T has 1 card you want");
-    await expect(rows.nth(1)).not.toContainText("You could buy");
+    await expect(rows.nth(1)).not.toContainText("You Could Buy");
     await expect(page.getByRole("main")).not.toContainText(
-      "Open to cash offers"
+      "Open to Cash Offers"
     );
     await expectPageChecks(page, `Find trades at ${width}`);
 
@@ -262,8 +264,8 @@ async function story(
     await expect(
       matches.getByRole("button", { name: /^Ash K/, expanded: true })
     ).toBeVisible();
-    const youGet = page.getByRole("list", { name: "You get from Ash K" });
-    const youGive = page.getByRole("list", { name: "You give Ash K" });
+    const youGet = page.getByRole("list", { name: "You Get from Ash K" });
+    const youGive = page.getByRole("list", { name: "You Give Ash K" });
     await expect(youGet.getByRole("listitem")).toHaveCount(3);
     const arven = youGet.getByRole("listitem").filter({ hasText: "Arven" });
     await expect(arven).toContainText("3 wanted (1 for Decks)");
@@ -274,7 +276,7 @@ async function story(
       .getByRole("listitem")
       .filter({ hasText: "Boss's Orders" })
       .filter({ hasText: "Reverse Holo" });
-    await expect(boss).toContainText("Any finish");
+    await expect(boss).toContainText("Any Finish");
     await expect(boss).toContainText("1 wanted (1 for Decks)");
     await expect(youGive.getByRole("listitem")).toHaveCount(1);
     await expect(youGive).toContainText("Iono");
@@ -284,7 +286,7 @@ async function story(
     await expect(page.getByRole("main")).not.toContainText("$");
     await expect(page.getByRole("main")).not.toContainText(secret);
     await expect(
-      page.getByRole("link", { name: "See all of Ash K's Trade List" })
+      page.getByRole("link", { name: "See All of Ash K's Trade List" })
     ).toBeVisible();
     await expectPageChecks(page, `an open match at ${width}`);
 
@@ -313,22 +315,22 @@ async function story(
     await page.reload();
     await matches.getByRole("button", { name: /^Ash K/ }).click();
     const ashHeader = matches.getByRole("button", { name: /^Ash K/ });
-    await expect(ashHeader).not.toContainText("Two-way match");
+    await expect(ashHeader).not.toContainText("Two-Way Match");
     await expect(
       page
-        .getByRole("list", { name: "You get from Ash K" })
+        .getByRole("list", { name: "You Get from Ash K" })
         .getByRole("listitem")
     ).toHaveCount(1);
-    await page.getByRole("button", { name: "Show 2 more" }).click();
+    await page.getByRole("button", { name: "Show 2 More" }).click();
     await expect(
-      page.getByRole("heading", { name: "You get", level: 4 })
+      page.getByRole("heading", { name: "You Get", level: 4 })
     ).toBeFocused();
     await expect(
       page
-        .getByRole("list", { name: "You get from Ash K" })
+        .getByRole("list", { name: "You Get from Ash K" })
         .getByRole("listitem")
     ).toHaveCount(3);
-    await expect(ashHeader).toContainText("Two-way match");
+    await expect(ashHeader).toContainText("Two-Way Match");
     await page.unroute(listRead);
 
     // B: Propose trade prefills the visible match, including the cards loaded by Show more.
@@ -338,17 +340,17 @@ async function story(
     await expect(
       page
         .getByRole("main")
-        .getByRole("link", { name: "Find trades", exact: true })
+        .getByRole("link", { name: "Find Trades", exact: true })
     ).toHaveAttribute("href", "/trades/find");
     await show(page, "Proposal");
     await expect(
       page
-        .getByRole("list", { name: "You get", exact: true })
+        .getByRole("list", { name: "You Get", exact: true })
         .getByRole("listitem")
     ).toHaveCount(1);
     await expect(
       page
-        .getByRole("list", { name: "You give", exact: true })
+        .getByRole("list", { name: "You Give", exact: true })
         .getByRole("listitem")
     ).toHaveCount(1);
     await expect(
@@ -357,7 +359,7 @@ async function story(
     // Both finishes share one remaining need: neither is picked, including the exact Edition.
     await expect(group(page, "Boss's Orders (PAL 172) you get")).toHaveCount(0);
     const printingChoices = page.getByRole("region", {
-      name: "Choose printings for You get",
+      name: "Choose Printings for You Get",
     });
     await expect(printingChoices).toContainText(
       "1 wanted across these printings"
@@ -366,7 +368,7 @@ async function story(
     await expectPageChecks(page, `an explicit printing choice at ${width}`);
     await printingChoices
       .getByRole("button", {
-        name: "Choose this printing: Boss's Orders (PAL 172, Reverse Holo) · PAL 172 · Reverse Holo for You get",
+        name: "Choose This Printing: Boss's Orders (PAL 172, Reverse Holo) · PAL 172 · Reverse Holo for You Get",
         exact: true,
       })
       .click();
@@ -379,7 +381,7 @@ async function story(
     await expect(printingChoices).toContainText("0 left to choose");
     await expect(
       printingChoices.getByRole("button", {
-        name: /^Choose this printing: Boss's Orders \(PAL 172\).*Normal for You get$/,
+        name: /^Choose This Printing: Boss's Orders \(PAL 172\).*Normal for You Get$/,
       })
     ).toBeDisabled();
     await expect(
@@ -387,13 +389,13 @@ async function story(
     ).toHaveText("2");
     await show(page, "Cards");
     const theirList = page.getByRole("list", { name: "Ash K's Trade List" });
-    const adds = theirList.getByRole("button", { name: /^Add to You get/ });
+    const adds = theirList.getByRole("button", { name: /^Add to You Get/ });
     await expect(adds.nth(0)).toHaveAccessibleName(
-      /^Add to You get, Arven, SVI 166,.*3 wanted \(1 for Decks\)/
+      /^Add to You Get, Arven, SVI 166,.*3 wanted \(1 for Decks\)/
     );
     await expect(adds).toHaveCount(3);
     const reverseBoss = theirList.getByRole("button", {
-      name: /^Add to You get, Boss's Orders, PAL 172,.*Reverse Holo.*1 wanted \(1 for Decks\)/,
+      name: /^Add to You Get, Boss's Orders, PAL 172,.*Reverse Holo.*1 wanted \(1 for Decks\)/,
     });
     await expect(reverseBoss).toHaveCount(1);
     await expect(adds.nth(0)).toContainText("You want");
@@ -436,7 +438,7 @@ async function story(
       .click();
     const popup = page.getByRole("dialog", { name: "Iono" });
     const offering = popup.getByRole("list", {
-      name: "Friends with this on their Trade List",
+      name: "Friends with This on Their Trade List",
     });
     await expect(offering.getByRole("listitem")).toHaveCount(1);
     await expect(offering).toContainText("Brock T");
@@ -476,7 +478,7 @@ async function story(
     await expect(
       page
         .getByRole("main")
-        .getByRole("link", { name: "Find trades", exact: true })
+        .getByRole("link", { name: "Find Trades", exact: true })
     ).toHaveAttribute("href", "/trades/find");
     // Leaving without touching it asks nothing.
     const discard = page.getByRole("dialog", {
@@ -516,7 +518,7 @@ async function story(
       .click();
     await expect(popup).toBeVisible();
     await expect(popup).not.toContainText(
-      "Friends with this on their Trade List"
+      "Friends with This on Their Trade List"
     );
     await popup.getByRole("button", { name: /^Close/ }).click();
 

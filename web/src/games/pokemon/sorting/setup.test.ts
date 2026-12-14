@@ -155,7 +155,7 @@ describe("routeCopies", () => {
     },
     {
       name: "one Edition splits across Piles copy by copy",
-      setup: readyMade("Decks, spares, then sets"),
+      setup: readyMade("Decks, Spares, Then Sets"),
       card: fireMon,
       standing: { deck_need: 2 },
       copies: 6,
@@ -201,7 +201,7 @@ describe("routeCopies", () => {
     },
     {
       name: "a missing price never meets price_at_least",
-      setup: readyMade("Pull out value"),
+      setup: readyMade("Pull Out Value"),
       card: fireMon,
       standing: { price_cents: null },
       copies: 2,
@@ -225,7 +225,7 @@ describe("routeCopies", () => {
     },
     {
       name: "a price at the threshold meets price_at_least",
-      setup: readyMade("Pull out value"),
+      setup: readyMade("Pull Out Value"),
       card: fireMon,
       standing: { price_cents: 500 },
       copies: 1,
@@ -233,7 +233,7 @@ describe("routeCopies", () => {
     },
     {
       name: "a price a cent under the threshold does not",
-      setup: readyMade("Pull out value"),
+      setup: readyMade("Pull Out Value"),
       card: fireMon,
       standing: { price_cents: 499 },
       copies: 1,
@@ -241,7 +241,7 @@ describe("routeCopies", () => {
     },
     {
       name: "each_set as the only Pile takes every copy",
-      setup: readyMade("By set"),
+      setup: readyMade("By Set"),
       card: energyCard,
       copies: 4,
       piles: { A: 4 },
@@ -271,7 +271,7 @@ describe("routeCopies", () => {
     },
     {
       name: "from: the sixth copy onward routes past keep",
-      setup: readyMade("Decks, spares, then sets"),
+      setup: readyMade("Decks, Spares, Then Sets"),
       card: fireMon,
       standing: { deck_need: 2 },
       from: 3,
@@ -314,22 +314,22 @@ describe("routeCopies", () => {
       piles: { B: 1 },
     },
     {
-      name: "By card type: Trainers",
-      setup: readyMade("By card type"),
+      name: "By Card Type: Trainers",
+      setup: readyMade("By Card Type"),
       card: itemCard,
       copies: 1,
       piles: { B: 1 },
     },
     {
-      name: "By card type: Energy falls to the last Pile",
-      setup: readyMade("By card type"),
+      name: "By Card Type: Energy falls to the last Pile",
+      setup: readyMade("By Card Type"),
       card: energyCard,
       copies: 1,
       piles: { C: 1 },
     },
     {
       name: "a card of unknown category meets no category Pile",
-      setup: readyMade("By card type"),
+      setup: readyMade("By Card Type"),
       card: unknownCard,
       copies: 1,
       piles: { C: 1 },
@@ -351,7 +351,7 @@ describe("routeCopies", () => {
   it("answers Pile indexes in Pile order", () => {
     expect(
       routeCopies(
-        readyMade("Decks, spares, then sets"),
+        readyMade("Decks, Spares, Then Sets"),
         fireMon,
         { ...none, deck_need: 1 },
         0,
@@ -373,10 +373,10 @@ describe("READY_MADE_SETUPS", () => {
         s.piles.map((p) => p.location_name),
       ])
     ).toEqual([
-      ["By set", ["Binder"]],
-      ["Decks, spares, then sets", ["Deck staging", "Trade binder", "Binder"]],
-      ["Pull out value", ["Valuable", "Bulk box"]],
-      ["By card type", ["Pokémon", "Trainers", "Energy"]],
+      ["By Set", ["Binder"]],
+      ["Decks, Spares, Then Sets", ["Deck staging", "Trade binder", "Binder"]],
+      ["Pull Out Value", ["Valuable", "Bulk box"]],
+      ["By Card Type", ["Pokémon", "Trainers", "Energy"]],
     ]);
   });
 

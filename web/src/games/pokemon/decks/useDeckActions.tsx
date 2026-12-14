@@ -153,7 +153,7 @@ export function useDeckActions({
           setExporting({ kind: "mass", scope: "not_owned" });
         }}
       >
-        Buy missing
+        Buy Missing
       </Button>
       {!countReady && (
         <span

@@ -109,7 +109,7 @@ async function add(page: Page, card: string, copies: number) {
       .getByRole("button", { name: "Increase Quantity", exact: true })
       .click();
   await dialog
-    .getByRole("button", { name: `Add ${copies} copies`, exact: true })
+    .getByRole("button", { name: `Add ${copies} Copies`, exact: true })
     .click();
   await expect(notifications(page)).toContainText(
     `Added ${copies} copies to Unsorted`

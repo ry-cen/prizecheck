@@ -232,7 +232,7 @@ const exportButton = (page: Page) =>
 /** Opens the workspace at All owned, then the named Location from the desktop sidebar. */
 async function openInWorkspace(page: Page, name: string) {
   await page.goto(`${ORIGIN}/collection`);
-  await expect(heading(page)).toHaveText("All owned");
+  await expect(heading(page)).toHaveText("All Owned");
   await page
     .getByRole("navigation", { name: "Locations" })
     .getByRole("link", { name, exact: true })
@@ -298,7 +298,7 @@ test("Mass Entry from the deck builder's Export falls back to complete labelled 
     exact: true,
   });
   await region
-    .getByRole("button", { name: "Prepare TCGplayer export" })
+    .getByRole("button", { name: "Prepare TCGplayer Export" })
     .click();
   await expect(region).toContainText("so there's no link");
   await expect(region).toContainText("Less specific: 3 of 3 rows");
@@ -331,7 +331,7 @@ test("an all-mapped Deck offers the TCGplayer link only after the explanation, a
     exact: true,
   });
   await region
-    .getByRole("button", { name: "Prepare TCGplayer export" })
+    .getByRole("button", { name: "Prepare TCGplayer Export" })
     .click();
   await expect(region).toContainText("Ready to open in TCGplayer:");
   await region.getByRole("button", { name: "Open in TCGplayer" }).click();
@@ -408,7 +408,7 @@ test("an open Deck's banner shows its cost and coverage and links to the deck bu
     "$1.61 deck (5/6 priced) · $0.00 to complete"
   );
   await expect(
-    banner(page).getByRole("link", { name: "Open in the deck builder" })
+    banner(page).getByRole("link", { name: "Open in the Deck Builder" })
   ).toHaveAttribute("href", `/decks/${deck.id}`);
   // Exports live on Decks (#181).
   await expect(exportButton(page)).toHaveCount(0);
@@ -417,9 +417,9 @@ test("an open Deck's banner shows its cost and coverage and links to the deck bu
 
   await page
     .getByRole("navigation", { name: "Locations" })
-    .getByRole("link", { name: "All owned", exact: true })
+    .getByRole("link", { name: "All Owned", exact: true })
     .click();
-  await expect(heading(page)).toHaveText("All owned");
+  await expect(heading(page)).toHaveText("All Owned");
   await expect(costOf(page)).toHaveCount(0);
   await expect(banner(page)).toHaveCount(0);
 });
@@ -534,7 +534,7 @@ test("the Export dialog works from the keyboard and the Live export shows the co
     .getByRole("button", { name: "Export to Live", exact: true })
     .focus();
   await page.keyboard.press("Enter");
-  const output = live.getByRole("region", { name: "Live export", exact: true });
+  const output = live.getByRole("region", { name: "Live Export", exact: true });
   await expect(output.getByLabel("Live export text")).toHaveText(MIXED_TEXT);
   await expect(output).toContainText("This Deck has 18 cards, not 60.");
   await expect(output).toContainText("Basic deck checks only.");
@@ -593,7 +593,7 @@ test("a blocked Live export lists every blocker and offers no text, on a phone o
     "Alt Art Card · Trainer Gallery #TG01 · ×2"
   );
   await expect(blockers).toContainText(
-    "Furret · Seed Set #136 · ×3 · This Card Printing's details have changed and need to be confirmed before Live export."
+    "Furret · Seed Set #136 · ×3 · This Card Printing's details have changed and need to be confirmed before Live Export."
   );
   await expect(live.getByRole("button", { name: "Copy for Live" })).toHaveCount(
     0
@@ -632,7 +632,7 @@ test("a failed Deck read offers Retry, and an empty Deck is $0.00, with an Expor
   await openBuilder(page, deck);
   const dialog = await openExport(page, "Pokémon TCG Live");
   await expect(
-    dialog.getByRole("region", { name: "Live export", exact: true })
+    dialog.getByRole("region", { name: "Live Export", exact: true })
   ).toContainText("No cards");
 });
 
@@ -652,7 +652,7 @@ test("a Collection link opens that Deck once, under a banner that links to the d
   ).toHaveAttribute("aria-current", "page");
   await expect(costOf(page)).toContainText("$0.00 · No cards");
   const link = banner(page).getByRole("link", {
-    name: "Open in the deck builder",
+    name: "Open in the Deck Builder",
   });
   await expect(link).toHaveAttribute("href", `/decks/${second.id}`);
 
@@ -662,13 +662,13 @@ test("a Collection link opens that Deck once, under a banner that links to the d
   await expect(heading(page)).toHaveText(second.name);
   await page.goto(`${ORIGIN}/collection?location=${randomUUID()}`);
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(heading(page)).toHaveText("All owned");
+  await expect(heading(page)).toHaveText("All Owned");
   await expect(costOf(page)).toHaveCount(0);
 
   // The banner's link opens the Deck in the deck builder, inside the app.
   await openInWorkspace(page, first.name);
   await banner(page)
-    .getByRole("link", { name: "Open in the deck builder" })
+    .getByRole("link", { name: "Open in the Deck Builder" })
     .click();
   await expect(page).toHaveURL(`${ORIGIN}/decks/${first.id}`);
   await expect(heading(page)).toHaveText(first.name);
@@ -721,7 +721,7 @@ test("a link to a folder opens All owned, and a link to its child Deck opens the
   ]);
 
   await page.goto(`${ORIGIN}/collection?location=${folderId}`);
-  await expect(heading(page)).toHaveText("All owned");
+  await expect(heading(page)).toHaveText("All Owned");
   await expect(page).toHaveURL(/\/collection$/);
 
   await page.goto(`${ORIGIN}/collection?location=${deck.id}`);

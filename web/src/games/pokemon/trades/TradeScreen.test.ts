@@ -171,7 +171,7 @@ it("asks before declining a proposal, and Keep it leaves it open", async () => {
   expect(sure.textContent).toContain("You can't undo it");
   expect(document.activeElement).toBe(sure.querySelector("p"));
   const keep = [...sure.querySelectorAll("button")].find(
-    (button) => button.textContent === "Keep it"
+    (button) => button.textContent === "Keep It"
   )!;
   await act(async () =>
     keep.dispatchEvent(
@@ -271,7 +271,7 @@ it("shows the physical swap disclosure before its single confirmation control", 
   expect(disclosure.textContent).toContain("can't be undone");
   expect(disclosure.textContent).toContain("are private");
   const buttons = [...host.querySelectorAll("button")].filter(
-    (button) => button.textContent === "Confirm swap"
+    (button) => button.textContent === "Confirm Swap"
   );
   expect(buttons).toHaveLength(1);
   await act(async () => buttons[0].click());
@@ -284,7 +284,7 @@ it("shows the physical swap disclosure before its single confirmation control", 
   );
   await act(async () =>
     [...disclosure.querySelectorAll("button")]
-      .find((b) => b.textContent === "Not yet")!
+      .find((b) => b.textContent === "Not Yet")!
       .click()
   );
   expect(document.activeElement).toBe(buttons[0]);
@@ -341,7 +341,7 @@ it.each([false, true])(
   }
 );
 it.each([
-  [true, 0, "New to trading"],
+  [true, 0, "New to Trading"],
   [true, 1, "1 completed trade"],
   [false, 1, null],
 ] as const)(
@@ -404,8 +404,8 @@ it("S2-08: keeps compact phone terms together and every consent fact before the 
       })
     )
   );
-  const give = host.querySelector('ul[aria-label="You give"]')!,
-    get = host.querySelector('ul[aria-label="You get"]')!;
+  const give = host.querySelector('ul[aria-label="You Give"]')!,
+    get = host.querySelector('ul[aria-label="You Get"]')!;
   const terms = give.parentElement!.parentElement!;
   expect(terms.contains(get)).toBe(true);
   expect(terms.classList.contains("phone:grid-cols-2")).toBe(true);
@@ -415,11 +415,11 @@ it("S2-08: keeps compact phone terms together and every consent fact before the 
       '[aria-label="Confirm swap with Misty"]'
     )!,
     confirm = [...disclosure.querySelectorAll("button")].find(
-      (b) => b.textContent === "Confirm swap"
+      (b) => b.textContent === "Confirm Swap"
     )!;
   expect(
     [...host.querySelectorAll("button")].filter(
-      (b) => b.textContent === "Confirm swap"
+      (b) => b.textContent === "Confirm Swap"
     )
   ).toHaveLength(1);
   for (const text of [
@@ -509,7 +509,7 @@ it("asks before withdrawing, Keep it restores focus, and double confirmation sen
   expect(document.activeElement).toBe(question.querySelector("p"));
   await act(async () =>
     [...question.querySelectorAll("button")]
-      .find((b) => b.textContent === "Keep it")!
+      .find((b) => b.textContent === "Keep It")!
       .click()
   );
   expect(withdrawTrade).not.toHaveBeenCalled();
@@ -654,7 +654,7 @@ it.each(["decline", "withdraw", "cancel"] as const)(
     )!;
     const yes = question.querySelector("button")!;
     const keep = [...question.querySelectorAll("button")].find(
-      (b) => b.textContent === "Keep it"
+      (b) => b.textContent === "Keep It"
     )!;
     await act(async () => yes.click());
     expect(request).toHaveBeenCalledTimes(1);
@@ -755,8 +755,8 @@ it("names ticked Deck switches only when they are shown", async () => {
       })
     )
   );
-  const give = host.querySelector('ul[aria-label="You give"]')!,
-    get = host.querySelector('ul[aria-label="You get"]')!;
+  const give = host.querySelector('ul[aria-label="You Give"]')!,
+    get = host.querySelector('ul[aria-label="You Get"]')!;
   const terms = give.parentElement!.parentElement!;
   expect(terms.contains(get)).toBe(true);
   expect(terms.classList.contains("phone:grid-cols-2")).toBe(true);
@@ -766,11 +766,11 @@ it("names ticked Deck switches only when they are shown", async () => {
       '[aria-label="Confirm swap with Misty"]'
     )!,
     confirm = [...disclosure.querySelectorAll("button")].find(
-      (b) => b.textContent === "Confirm swap"
+      (b) => b.textContent === "Confirm Swap"
     )!;
   expect(
     [...host.querySelectorAll("button")].filter(
-      (b) => b.textContent === "Confirm swap"
+      (b) => b.textContent === "Confirm Swap"
     )
   ).toHaveLength(1);
   expect(disclosure.textContent).toContain(
@@ -837,7 +837,7 @@ it("on a phone, puts one action group with a copy count and Review cards before 
   expect(follows(groups[0], cards)).toBe(true);
   expect(host.textContent).toContain("You give 3 cards · You get 1 card");
   const review = [...host.querySelectorAll("a")].find(
-    (link) => link.textContent === "Review cards"
+    (link) => link.textContent === "Review Cards"
   )!;
   expect(follows(review, groups[0])).toBe(true);
   cards.scrollIntoView = vi.fn();

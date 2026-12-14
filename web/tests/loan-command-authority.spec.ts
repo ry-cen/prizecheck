@@ -40,11 +40,11 @@ for (const transport of ["lost", "delayed"] as const) {
         await expect(page).toHaveURL(`${ORIGIN}/loans/${loan.thread_id}`);
       }
       await page.getByRole("button", { name: "More for this Loan" }).click();
-      await page.getByRole("menuitem", { name: "Change terms" }).click();
-      const dialog = page.getByRole("dialog", { name: "Change Loan terms" });
+      await page.getByRole("menuitem", { name: "Change Terms" }).click();
+      const dialog = page.getByRole("dialog", { name: "Change Loan Terms" });
       await dialog.getByRole("spinbutton", { name: "Iono" }).fill("2");
       await expect(
-        dialog.getByRole("button", { name: "Save terms" })
+        dialog.getByRole("button", { name: "Save Terms" })
       ).toBeEnabled();
       const packets: string[] = [];
       let release!: () => void;
@@ -69,9 +69,9 @@ for (const transport of ["lost", "delayed"] as const) {
         }
       );
       try {
-        await dialog.getByRole("button", { name: "Save terms" }).click();
+        await dialog.getByRole("button", { name: "Save Terms" }).click();
         await received;
-        const retry = dialog.getByRole("button", { name: "Retry request" });
+        const retry = dialog.getByRole("button", { name: "Retry Request" });
         if (transport === "lost") await expect(retry).toBeEnabled();
         else await expect(retry).toBeDisabled();
         for (const dismiss of ["Close", "Escape", "scrim", "header"] as const) {

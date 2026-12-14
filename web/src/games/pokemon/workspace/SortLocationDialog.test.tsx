@@ -182,7 +182,7 @@ it("names each Pile's Location picker after its Pile", async () => {
   api.holdings.mockResolvedValue(holdingsPage(5, [holding("pikachu", 1)]));
   api.standing.mockResolvedValue(standingPage(5));
   await show([UNSORTED]);
-  await pick(select("Sorting Setup"), "Pull out value");
+  await pick(select("Sorting Setup"), "Pull Out Value");
   expect(select("Pile A Location").getAttribute("aria-label")).toBe(
     "Pile A Location"
   );
@@ -204,7 +204,7 @@ it("opens an empty name box for New Location… when the Pile's Location already
   }));
   api.sort.mockResolvedValue({} as MoveResult);
   await show([UNSORTED, leaf("staging", "Deck staging")]);
-  await pick(select("Sorting Setup"), "Decks, spares, then sets");
+  await pick(select("Sorting Setup"), "Decks, Spares, Then Sets");
   const pileA = select("Pile A Location");
   expect(pileA.value).toBe("staging");
 
@@ -252,7 +252,7 @@ it("reads the cards again when the listing and the standing name different revis
   api.standing.mockResolvedValue(standingPage(6));
   await show([UNSORTED]);
   await settle();
-  expect(sortButton().textContent).toBe("Sort 3 cards");
+  expect(sortButton().textContent).toBe("Sort 3 Cards");
 });
 
 it("draws the Piles again from a fresh read when the Collection's revision moves", async () => {
@@ -266,11 +266,11 @@ it("draws the Piles again from a fresh read when the Collection's revision moves
     .mockResolvedValue(standingPage(7));
   await show([UNSORTED], 5);
   await settle();
-  expect(sortButton().textContent).toBe("Sort 1 card");
+  expect(sortButton().textContent).toBe("Sort 1 Card");
 
   await show([UNSORTED], 7);
   await settle();
-  expect(sortButton().textContent).toBe("Sort 3 cards");
+  expect(sortButton().textContent).toBe("Sort 3 Cards");
 });
 
 it("sends a sort whose answer never came again unchanged, without reading the moved cards, and hands on its Undo", async () => {

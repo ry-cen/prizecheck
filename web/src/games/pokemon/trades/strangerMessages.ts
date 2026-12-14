@@ -2,11 +2,11 @@
 import type { TradeView } from "../../../social_generated";
 
 /** The per-card button on a stranger's Trade List. */
-export const CARD_MESSAGE = "Ask about this card";
+export const CARD_MESSAGE = "Ask About This Card";
 
 /** That button's accessible name: "Message Misty W. about Iono (PAL 185)". */
 export function cardMessageLabel(name: string, cardName: string): string {
-  return `Message ${name} about ${cardName}`;
+  return `Message ${name} About ${cardName}`;
 }
 
 /** The question the composer starts with; the finish suffix comes from the card name ("Arven (SVI 166, Reverse Holo)"). */

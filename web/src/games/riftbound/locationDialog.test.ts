@@ -234,7 +234,7 @@ it("reloads a genuinely stale destination and retries its new parentVersion with
     expect(f.store.locations.find((n) => n.id === "2")!.version).toBe(2);
     await act(async () => {
       [...document.querySelectorAll("button")]
-        .find((b) => b.textContent === "Reload and retry")!
+        .find((b) => b.textContent === "Reload and Retry")!
         .click();
       await vi.runAllTimersAsync();
     });
@@ -341,7 +341,7 @@ it.each([
         LOCATION_REVIEW_MESSAGE
       );
       const retry = [...document.querySelectorAll("button")].find(
-        (b) => b.textContent === "Reload and retry"
+        (b) => b.textContent === "Reload and Retry"
       )!;
       expect(retry.disabled).toBe(true);
       await act(async () => {
@@ -382,7 +382,7 @@ it("offers only the gone alert and picker when the edited Location disappears", 
     expect(document.querySelector("form")).toBe(null);
     expect(
       [...document.querySelectorAll("button")].some(
-        (b) => b.textContent === "Reload and retry"
+        (b) => b.textContent === "Reload and Retry"
       )
     ).toBe(false);
     expect(
@@ -442,7 +442,7 @@ it("never claims a refresh that did not happen, and Retry reads the tree before 
   const alert = () => document.querySelector('[role="alert"]')!.textContent;
   const retry = () =>
     [...document.querySelectorAll("button")].find(
-      (b) => b.textContent === "Reload and retry"
+      (b) => b.textContent === "Reload and Retry"
     )!;
   try {
     await act(async () => {
@@ -531,14 +531,14 @@ const shownChanges: [string, (store: Store, round?: number) => void, string][] =
       (store, round = 1) => {
         store.locations.find((n) => n.id === "6")!.name = `Archive ${round}`;
       },
-      "Moving to: Archive 1 / Shelf (was Archive / Shelf)",
+      "Moving To: Archive 1 / Shelf (was Archive / Shelf)",
     ],
     [
       "the destination's parent is moved",
       (store) => {
         store.locations.find((n) => n.id === "6")!.parent_id = "2";
       },
-      "Moving to: Binders / Archive / Shelf (was Archive / Shelf)",
+      "Moving To: Binders / Archive / Shelf (was Archive / Shelf)",
     ],
     [
       "the Location itself is renamed",
@@ -598,7 +598,7 @@ async function openMove(destination: string) {
 }
 const retryButton = () =>
   [...document.querySelectorAll("button")].find(
-    (b) => b.textContent === "Reload and retry"
+    (b) => b.textContent === "Reload and Retry"
   )!;
 const press = (how: "retry" | "enter", f: { submit: () => void }) =>
   act(async () => {
@@ -763,9 +763,9 @@ async function open(step: LocationStep) {
   await clickButton(
     step === "rename" ? "Rename" : step === "move" ? "Move" : "Delete"
   );
-  if (step === "rename") await typeInto("New name", "Renamed binder");
+  if (step === "rename") await typeInto("New Name", "Renamed binder");
   if (step === "move") await choose("7");
-  if (step === "delete") await typeInto("Location name", "Empty binder");
+  if (step === "delete") await typeInto("Location Name", "Empty binder");
   return f;
 }
 const methodOf = {
@@ -799,12 +799,12 @@ const cells: Cell[] = [
     true,
   ],
   ["move", "copies", (s) => addCopy(s), "Copies: 1 copy (was 0 copies)", true],
-  ["move", "inside", addChild, "Locations inside: 1 (was 0)", true],
+  ["move", "inside", addChild, "Locations Inside: 1 (was 0)", true],
   [
     "move",
     "parent",
     renameArchive,
-    "Moving to: Archive 1 / Shelf (was Archive / Shelf)",
+    "Moving To: Archive 1 / Shelf (was Archive / Shelf)",
     true,
   ],
   [
@@ -821,12 +821,12 @@ const cells: Cell[] = [
     "Copies: 1 copy (was 0 copies)",
     false,
   ],
-  ["delete", "inside", addChild, "Locations inside: 1 (was 0)", false],
+  ["delete", "inside", addChild, "Locations Inside: 1 (was 0)", false],
   [
     "create",
     "parent",
     renameArchive,
-    "Adding to: Archive 1 (was Archive)",
+    "Adding To: Archive 1 (was Archive)",
     true,
   ],
 ];
@@ -884,10 +884,10 @@ it("pauses a create whose parent gains cards to move, and a conversion must then
     await press("retry", f);
     expect(create).toHaveBeenCalledTimes(1);
     expect(alertEl().textContent).toContain(
-      "Copies to move: 1 copy (was none)"
+      "Copies to Move: 1 copy (was none)"
     );
     expect(retryButton().disabled).toBe(true);
-    expect(factsText()).toContain("Copies to move");
+    expect(factsText()).toContain("Copies to Move");
   } finally {
     await f.cleanup();
   }
@@ -973,7 +973,7 @@ describe("moving a Location", () => {
       await press("retry", f);
       expect(send).toHaveBeenCalledTimes(1);
       expect(alertEl().textContent).toContain("Copies: 1 copy (was 0 copies)");
-      expect(alertEl().textContent).toContain("Moving to: Archive 1 / Shelf");
+      expect(alertEl().textContent).toContain("Moving To: Archive 1 / Shelf");
     } finally {
       await f.cleanup();
     }
@@ -1140,7 +1140,7 @@ describe("moving a Location", () => {
       await press("retry", f);
       expect(send).toHaveBeenCalledTimes(1);
       expect(alertEl().textContent).toContain(
-        "Moving to: Not chosen (was Archive / Shelf)"
+        "Moving To: Not chosen (was Archive / Shelf)"
       );
       expect(retryButton().disabled).toBe(true);
       await choose("2");
@@ -1148,7 +1148,7 @@ describe("moving a Location", () => {
       expect(retryButton().disabled).toBe(false);
       expect(
         [...document.querySelectorAll("button")].some(
-          (b) => b.textContent === "Move location"
+          (b) => b.textContent === "Move Location"
         )
       ).toBe(false);
     } finally {
@@ -1224,7 +1224,7 @@ describe("moving a Location", () => {
           await vi.runAllTimersAsync();
         });
         expect(send).toHaveBeenCalledTimes(1);
-        await typeInto("New name", "Another name");
+        await typeInto("New Name", "Another name");
         renameSource(f.store);
         await press("enter", f);
         expect(send).toHaveBeenCalledTimes(1);
@@ -1249,7 +1249,7 @@ describe("moving a Location", () => {
         expect(document.querySelector("form")).toBe(null);
         await clickButton("Binders");
         await clickButton("Rename");
-        await typeInto("New name", "Folders");
+        await typeInto("New Name", "Folders");
         // The Location is renamed elsewhere before the collector confirms.
         f.store.locations.find((n) => n.id === "2")!.name = "Albums";
         const read = vi.spyOn(f.reader, "locations");
@@ -1432,7 +1432,7 @@ describe("what the alert says in each state", () => {
         f.submit();
         await vi.runAllTimersAsync();
       });
-      expect(alertEl().textContent).toContain("Reload and retry");
+      expect(alertEl().textContent).toContain("Reload and Retry");
       expect(alertEl().textContent).not.toMatch(/close|another tab/i);
       vi.spyOn(f.reader, "locations").mockRejectedValue(new Error("down"));
       await press("retry", f);

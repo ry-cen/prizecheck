@@ -292,7 +292,7 @@ export function PublishedDeckPage({
                 icon={CopyPlus}
                 onClick={() => onNavigate(copyPath(token))}
               >
-                Copy to my Decks
+                Copy to My Decks
               </Button>
               <Button
                 icon={ShoppingCart}

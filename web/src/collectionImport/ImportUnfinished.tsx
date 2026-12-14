@@ -24,12 +24,12 @@ export function UnfinishedImport({
         id="import-unfinished-heading"
         className="m-0 text-heading font-semibold"
       >
-        Unfinished import
+        Unfinished Import
       </h2>
       <p className="m-0 text-body">{unfinishedText(summary)}</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button disabled={busy} onClick={onContinue}>
-          Continue import
+          Continue Import
         </Button>
         <p className="m-0 min-w-0 text-meta text-text-muted">
           Or start a new import below. It replaces this one.
@@ -67,10 +67,10 @@ export function ReplaceImportDialog({
       </p>
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="quiet" data-autofocus="" onClick={onKeep}>
-          Keep unfinished import
+          Keep Unfinished Import
         </Button>
         <Button variant="danger" onClick={onReplace}>
-          Replace import
+          Replace Import
         </Button>
       </div>
     </Dialog>

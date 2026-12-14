@@ -126,7 +126,7 @@ test("Add N cards sends every queued Edition in one batch to Unsorted, with deci
   expect(bar()).not.toBeNull();
   await click("One more Card 1 OGN 1 Normal");
   await click("One more Card 2 OGN 2 Normal");
-  await click("Add 3 cards");
+  await click("Add 3 Cards");
   await settle();
   expect(add).toHaveBeenCalledTimes(1);
   const [input, options] = add.mock.calls[0];
@@ -151,12 +151,12 @@ test("Add N cards sends every queued Edition in one batch to Unsorted, with deci
 test("a batch whose answer was lost is sent again under the same key, so it adds once", async () => {
   add.mockRejectedValueOnce(new TypeError("Failed to fetch"));
   await click("One more Card 1 OGN 1 Normal");
-  await click("Add 1 card");
+  await click("Add 1 Card");
   await settle();
   expect(host.textContent).toContain(
     "Adding may have completed. Press Add again to check safely."
   );
-  await click("Add 1 card");
+  await click("Add 1 Card");
   await settle();
   expect(add).toHaveBeenCalledTimes(2);
   expect(add.mock.calls[1][1].idempotencyKey).toBe(
@@ -173,7 +173,7 @@ test("a reload keeps a batch whose answer was lost on its Location, even one gon
     picker().value = "binder";
     picker().dispatchEvent(new Event("change", { bubbles: true }));
   });
-  await click("Add 1 card");
+  await click("Add 1 Card");
   await settle();
   leaves = [node("unsorted", "Unsorted")];
   await mount();
@@ -181,7 +181,7 @@ test("a reload keeps a batch whose answer was lost on its Location, even one gon
   expect(host.textContent).toContain(
     "Adding may have completed. Press Add again to check safely."
   );
-  await click("Add 1 card");
+  await click("Add 1 Card");
   await settle();
   expect(add).toHaveBeenCalledTimes(2);
   expect(add.mock.calls[1]).toEqual([
@@ -205,21 +205,21 @@ test("a queue holds 200 different Editions; the next one is refused, and the bar
   expect(button("One more Card 201 OGN 201 Normal").disabled).toBe(true);
   expect(button("One more Card 200 OGN 200 Normal").disabled).toBe(false);
   expect(host.textContent).toContain(QUEUE_FULL);
-  expect(button("Add 200 cards").disabled).toBe(false);
+  expect(button("Add 200 Cards").disabled).toBe(false);
 });
 
 test("Clear queue empties the queue and hides the bar, and the toast's Undo brings both back", async () => {
   await click("One more Card 1 OGN 1 Normal");
   await click("One more Card 3 OGN 3 Normal");
   await settle();
-  await click("Clear queue");
+  await click("Clear Queue");
   expect(bar()).toBeNull();
   expect(document.body.textContent).toContain("Queue cleared.");
   expect(sessionStorage.length).toBe(0);
   expect(document.activeElement?.textContent).toBe("Undo");
   await click("Undo");
-  expect(button("Add 2 cards").disabled).toBe(false);
-  expect(document.activeElement).toBe(button("Add 2 cards"));
+  expect(button("Add 2 Cards").disabled).toBe(false);
+  expect(document.activeElement).toBe(button("Add 2 Cards"));
   expect(document.body.textContent).not.toContain("Queue cleared.");
   expect(
     JSON.parse(sessionStorage.getItem("prizecheck:riftbound:add-queue:a:page")!)

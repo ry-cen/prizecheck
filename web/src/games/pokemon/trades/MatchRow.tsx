@@ -141,7 +141,7 @@ export function MatchRow({
                   </span>
                 )}
                 {tag && <Pill tone="ok">{tag}</Pill>}
-                {shown.open_to_cash_offers && <Pill>Open to cash offers</Pill>}
+                {shown.open_to_cash_offers && <Pill>Open to Cash Offers</Pill>}
                 {traderMeta(band, shown.completed_trades) !== null && (
                   <span className="text-meta text-text-muted">
                     {traderMeta(band, shown.completed_trades)}
@@ -169,7 +169,7 @@ export function MatchRow({
             onNavigate(proposalPath(row.trader_id));
           }}
         >
-          Propose trade
+          Propose Trade
         </Button>
       </div>
 
@@ -183,8 +183,8 @@ export function MatchRow({
           <div className="grid grid-cols-2 items-start gap-4 phone:grid-cols-1">
             <MatchSide
               level={4}
-              title="You get"
-              label={`You get from ${name}`}
+              title="You Get"
+              label={`You Get from ${name}`}
               cards={shown.you_get}
               more={shown.more_you_get}
               busy={full.kind === "loading"}
@@ -196,8 +196,8 @@ export function MatchRow({
             />
             <MatchSide
               level={4}
-              title="You give"
-              label={`You give ${name}`}
+              title="You Give"
+              label={`You Give ${name}`}
               cards={shown.you_give}
               more={shown.more_you_give}
               busy={full.kind === "loading"}
@@ -215,7 +215,7 @@ export function MatchRow({
           )}
           <div className="flex flex-wrap items-center gap-3">
             <a href={list} onClick={go} className={LINK}>
-              See all of {name}'s Trade List
+              See All of {name}'s Trade List
             </a>
             {menu}
           </div>
@@ -280,7 +280,7 @@ export function MatchSide({
             aria-disabled={busy || undefined}
             onClick={onShowMore}
           >
-            Show {more} more
+            Show {more} More
           </Button>
         </div>
       )}

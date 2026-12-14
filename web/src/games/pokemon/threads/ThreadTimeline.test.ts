@@ -238,7 +238,7 @@ it("S2-03: removed Editions and same-name variants keep public identities across
 
     await act(async () =>
       [...host.querySelectorAll("button")]
-        .find((b) => b.textContent === "Show earlier")!
+        .find((b) => b.textContent === "Show Earlier")!
         .click()
     );
     expect(getThreadTimeline).toHaveBeenLastCalledWith(

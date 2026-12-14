@@ -77,13 +77,13 @@ for (const viewport of [
       await expect(trades).toContainText("2");
       await expect(loans).toContainText("1");
       const waitingTrade = page
-        .getByRole("list", { name: "Needs you Trades" })
+        .getByRole("list", { name: "Needs You Trades" })
         .locator(`a[data-thread="${trade}"]`);
       const unreadTrade = page
-        .getByRole("list", { name: "Needs you Trades" })
+        .getByRole("list", { name: "Needs You Trades" })
         .locator(`a[data-thread="${unread}"]`);
-      await expect(waitingTrade).toContainText("↗ Accept or counter");
-      await expect(unreadTrade).toContainText("● New messages");
+      await expect(waitingTrade).toContainText("↗ Accept or Counter");
+      await expect(unreadTrade).toContainText("● New Messages");
       await expect(unreadTrade).not.toContainText("↗");
       const evidence: Record<string, unknown> = {
         viewport,
@@ -97,7 +97,7 @@ for (const viewport of [
       evidence.bell = await bell.getAttribute("aria-label");
       await bell.click();
       const drawer = page.getByRole("dialog", { name: "Inbox", exact: true });
-      const waiting = drawer.getByRole("region", { name: "Waiting on you" });
+      const waiting = drawer.getByRole("region", { name: "Waiting on You" });
       await expect(waiting.getByRole("link")).toHaveCount(2);
       await expect(waiting).toContainText("Misty W · Answer");
       evidence.drawer = await drawer.innerText();
@@ -110,7 +110,7 @@ for (const viewport of [
       evidence.tradeAction = await tradeAction.boundingBox();
       await loans.click();
       const waitingLoan = page
-        .getByRole("list", { name: "Needs you Loans" })
+        .getByRole("list", { name: "Needs You Loans" })
         .locator(`a[data-thread="${loan}"]`);
       await expect(waitingLoan).toContainText("↗ Answer Loan");
       evidence.waitingLoan = await waitingLoan.innerText();

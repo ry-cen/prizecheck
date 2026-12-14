@@ -119,7 +119,7 @@ export function WantListCountingSection() {
           className="m-0 flex min-w-0 flex-col gap-2 rounded-panel border border-border bg-surface px-4 pb-3 pt-2"
         >
           <legend className="px-1 text-body font-semibold">
-            Want List counting
+            Want List Counting
           </legend>
           {COUNTING_OPTIONS.map((option) => {
             const explainerId = `${idBase}-${option.value}`;

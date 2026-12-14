@@ -72,7 +72,7 @@ export function SaveStatus({ state }: { state: SaveState }) {
                 state.retry?.();
               }}
             >
-              Try again
+              Try Again
             </Button>
           )}
         </>

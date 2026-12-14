@@ -108,7 +108,7 @@ for (const viewport of [
         ["Decks", "/decks"],
         ["Loans", "/loans"],
         ["Trades", "/trades"],
-        ...(!phone ? [["Card reports", "/reports"]] : []),
+        ...(!phone ? [["Card Reports", "/reports"]] : []),
       ]) {
         await expect(
           tabs(page).getByRole("link", { name: new RegExp(`^${name}(,|$)`) })
@@ -129,7 +129,7 @@ for (const viewport of [
         .getByRole("link", { name: "Catalog", exact: true })
         .click();
       await page
-        .getByRole("searchbox", { name: "Search the catalog", exact: true })
+        .getByRole("searchbox", { name: "Search the Catalog", exact: true })
         .fill("Pikachu");
       await expect(page).toHaveURL(/q=Pikachu/);
       const catalogAddress =
@@ -152,7 +152,7 @@ for (const viewport of [
       const deck = (await deckResponse.json()).location;
       await page.goto(`${ORIGIN}/collection?q=Arven`);
       const nav = await locations(page, phone);
-      const all = nav.getByRole("link", { name: "All owned", exact: true });
+      const all = nav.getByRole("link", { name: "All Owned", exact: true });
       await expect(all).toHaveAttribute("href", "/collection?q=Arven");
       await expect(all).toHaveAttribute("aria-current", "page");
       const disclosure = nav.getByRole("button", {
@@ -218,7 +218,7 @@ for (const viewport of [
         .getByRole("link", { name: "Collection", exact: true })
         .click();
       const all = (await locations(page, phone)).getByRole("link", {
-        name: "All owned",
+        name: "All Owned",
         exact: true,
       });
       await all.click();

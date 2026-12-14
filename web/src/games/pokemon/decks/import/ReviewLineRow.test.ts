@@ -90,7 +90,7 @@ it.each([
 
 it("an open resolver is inside a disabled fieldset while a save is in flight, so Drop line can't be pressed", async () => {
   await show(line("not_found"), false, "fix");
-  const dropLine = () => action("Drop line");
+  const dropLine = () => action("Drop Line");
   expect(dropLine()?.closest("fieldset")?.disabled ?? false).toBe(false);
   expect(dropLine()?.matches(":disabled")).toBe(false);
   await show(line("not_found"), true, "fix");

@@ -136,7 +136,7 @@ test("an all-mapped Deck opens TCGplayer only after the explanation, in a new ta
   });
   const region = await openDeck(page, deck.name);
   await region
-    .getByRole("button", { name: "Prepare TCGplayer export" })
+    .getByRole("button", { name: "Prepare TCGplayer Export" })
     .click();
   await expect(region).toContainText("Ready to open in TCGplayer:");
   expect(requested).toEqual([]); // preparing never navigates
@@ -195,7 +195,7 @@ test("a missing or quarantined mapping gives complete labelled text, copy report
   await put(page, deck.id, 3, 1); // never verified
   const region = await openDeck(page, deck.name);
   await region
-    .getByRole("button", { name: "Prepare TCGplayer export" })
+    .getByRole("button", { name: "Prepare TCGplayer Export" })
     .click();
   await expect(region).toContainText("so there's no link");
   await expect(region).toContainText("Less specific: 3 of 3 rows");
@@ -214,14 +214,14 @@ test("a missing or quarantined mapping gives complete labelled text, copy report
     "3 Furret",
   ]);
 
-  await region.getByRole("button", { name: "Copy text" }).click();
+  await region.getByRole("button", { name: "Copy Text" }).click();
   await expect(region).toContainText("Copied to clipboard.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shown);
 
   await page.evaluate(() => {
     navigator.clipboard.writeText = () => Promise.reject(new Error("denied"));
   });
-  await region.getByRole("button", { name: "Copy text" }).click();
+  await region.getByRole("button", { name: "Copy Text" }).click();
   await expect(region).toContainText("Copy failed");
   await expect(region).not.toContainText("Copied to clipboard.");
   await expect(region.getByLabel("TCGplayer Mass Entry text")).toHaveValue(
@@ -236,7 +236,7 @@ test("an empty Deck is disabled with No cards", async ({ page }) => {
   const region = await openDeck(page, deck.name);
   await expect(region).toContainText("No cards");
   await expect(
-    region.getByRole("button", { name: "Prepare TCGplayer export" })
+    region.getByRole("button", { name: "Prepare TCGplayer Export" })
   ).toBeDisabled();
 });
 
@@ -254,7 +254,7 @@ test(
     );
     const region = await openDeck(page, deck.name);
     await region
-      .getByRole("button", { name: "Prepare TCGplayer export" })
+      .getByRole("button", { name: "Prepare TCGplayer Export" })
       .click();
     const text = region.getByLabel("TCGplayer Mass Entry text");
     await expect(text).toContainText("1 Furret");
@@ -264,12 +264,12 @@ test(
     // Deck again; the old export never stays.
     await put(page, deck.id, 1, 1);
     await region
-      .getByRole("button", { name: "Prepare TCGplayer export" })
+      .getByRole("button", { name: "Prepare TCGplayer Export" })
       .click();
     await expect(region).toContainText("Deck changed; export again");
     await expect(region.getByLabel("TCGplayer Mass Entry text")).toHaveCount(0);
     await region
-      .getByRole("button", { name: "Prepare TCGplayer export" })
+      .getByRole("button", { name: "Prepare TCGplayer Export" })
       .click();
     await expect(region.getByLabel("TCGplayer Mass Entry text")).toContainText(
       "2 Furret"
@@ -299,7 +299,7 @@ test(
     );
     const region = await openDeck(page, deck.name);
     await region
-      .getByRole("button", { name: "Prepare TCGplayer export" })
+      .getByRole("button", { name: "Prepare TCGplayer Export" })
       .click();
     await expect(region).toContainText("too long to open as a TCGplayer link");
     await expect(

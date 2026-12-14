@@ -24,7 +24,7 @@ for (const width of [1280, 390]) {
     ).toBeVisible();
     const results = page.getByRole("region", { name: "Catalog results" });
     await expect(results.getByRole("listitem")).toHaveCount(8);
-    await page.getByRole("button", { name: "Next page", exact: true }).click();
+    await page.getByRole("button", { name: "Next Page", exact: true }).click();
     await expect(results.getByRole("listitem")).toHaveCount(6);
     await page.goBack();
     await expect(results.getByRole("listitem")).toHaveCount(8);
@@ -32,7 +32,7 @@ for (const width of [1280, 390]) {
     await search.fill("001");
     await expect(results.getByRole("listitem")).toHaveCount(2);
     const populatedHash = new URL(page.url()).hash;
-    await page.getByRole("link", { name: "Skip to content" }).focus();
+    await page.getByRole("link", { name: "Skip to Content" }).focus();
     await page.keyboard.press("Enter");
     await expect(
       page.getByRole("heading", { name: "Catalog", exact: true })
@@ -108,7 +108,7 @@ for (const width of [1280, 390]) {
     await page.getByRole("button", { name: "Close card details" }).click();
     await expect(dialog).not.toBeVisible();
     await page.getByRole("button", { name: "PrizeCheck", exact: true }).click();
-    await page.getByRole("link", { name: "Skip to content" }).focus();
+    await page.getByRole("link", { name: "Skip to Content" }).focus();
     await page.keyboard.press("Enter");
     await expect(
       page.getByRole("heading", { name: "Riftbound", exact: true })
@@ -133,7 +133,7 @@ for (const width of [1280, 390]) {
     await page
       .getByRole("button", { name: "Battlefield", exact: true })
       .click();
-    await page.getByRole("button", { name: "Any set", exact: true }).click();
+    await page.getByRole("button", { name: "Any Set", exact: true }).click();
     await page
       .getByRole("button", { name: "Distant Shores", exact: true })
       .click();
@@ -214,7 +214,7 @@ for (const width of [1600, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await signInAsOwner(page, "/catalog");
     const pokemonSearch = page.getByRole("searchbox", {
-      name: "Search the catalog",
+      name: "Search the Catalog",
     });
     await expect(pokemonSearch).toBeVisible();
     const headingSize = await page
@@ -237,7 +237,7 @@ for (const width of [1600, 390]) {
       info,
       "pokemon",
       width,
-      "Search the catalog",
+      "Search the Catalog",
       "Bulbasaur"
     );
     await page.goto(entry);
@@ -311,7 +311,7 @@ async function pairedInteraction(
   await expect(search).toHaveValue(query);
   await page
     .getByRole("link", {
-      name: game === "pokemon" ? "Skip to main content" : "Skip to content",
+      name: game === "pokemon" ? "Skip to Main Content" : "Skip to Content",
     })
     .focus();
   await page.keyboard.press("Enter");

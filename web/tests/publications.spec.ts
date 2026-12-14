@@ -88,11 +88,11 @@ promote({'card-1': 'Pikachu'})`,
     await page.getByRole("button", { name: "More Deck actions" }).click();
     await page.getByRole("menuitem", { name: "Publish…" }).click();
     const publishing = publishDialog(page);
-    await publishing.getByLabel("Public title").fill("Friends & rivals");
+    await publishing.getByLabel("Public Title").fill("Friends & rivals");
     await publishing
-      .getByRole("button", { name: "Publish Unlisted snapshot", exact: true })
+      .getByRole("button", { name: "Publish Unlisted Snapshot", exact: true })
       .click();
-    const link = publishing.getByRole("link", { name: "View public snapshot" });
+    const link = publishing.getByRole("link", { name: "View Public Snapshot" });
     await expect(link).toBeVisible();
     const firstUrl = (await link.getAttribute("href"))!;
     await publicPage.goto(
@@ -114,7 +114,7 @@ promote({'card-1': 'Pikachu'})`,
       await expect(heading).toBeVisible();
       await publicPage.keyboard.press("Tab");
       await expect(
-        publicPage.getByRole("link", { name: "Skip to main content" })
+        publicPage.getByRole("link", { name: "Skip to Main Content" })
       ).toBeFocused();
       await publicPage.keyboard.press("Enter");
       await expect(heading).toBeFocused();
@@ -218,7 +218,7 @@ promote({'card-1': 'Pikachu'})`,
     );
     expect(await stillFrozen.json()).toEqual(frozen);
     await publishing
-      .getByRole("button", { name: "Republish snapshot", exact: true })
+      .getByRole("button", { name: "Republish Snapshot", exact: true })
       .click();
     await expect(publishing).toContainText(
       "Friends & rivals · Unlisted · version 2"
@@ -236,7 +236,7 @@ promote({'card-1': 'Pikachu'})`,
       .getByRole("button", { name: "Revoke: Friends & rivals", exact: true })
       .click();
     await publishing
-      .getByRole("button", { name: "Revoke for good", exact: true })
+      .getByRole("button", { name: "Revoke for Good", exact: true })
       .click();
     await expect(publishing).toContainText("revoked permanently");
     await publicPage.reload();
@@ -246,9 +246,9 @@ promote({'card-1': 'Pikachu'})`,
         name: "This deck isn't published anymore",
       })
     ).toBeVisible();
-    await publishing.getByLabel("Public title").fill("New friends");
+    await publishing.getByLabel("Public Title").fill("New friends");
     await publishing
-      .getByRole("button", { name: "Publish Unlisted snapshot", exact: true })
+      .getByRole("button", { name: "Publish Unlisted Snapshot", exact: true })
       .click();
     await expect(link).toBeVisible();
     await expect(link).not.toHaveAttribute("href", firstUrl);

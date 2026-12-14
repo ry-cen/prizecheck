@@ -102,7 +102,7 @@ export function LineResolver({
       )}
       <TextField
         ref={field}
-        label="Search the catalog"
+        label="Search the Catalog"
         type="search"
         placeholder="Name, or set code and number"
         value={query}
@@ -142,7 +142,7 @@ export function LineResolver({
           target="_blank"
           rel="noopener noreferrer"
         >
-          Report it on Card reports
+          Report It on Card Reports
           <Icon icon={ExternalLinkIcon} size={14} className="ml-1" />
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
@@ -152,7 +152,7 @@ export function LineResolver({
         className="self-start phone:self-stretch"
         onClick={onDrop}
       >
-        Drop line
+        Drop Line
       </Button>
     </div>
   );

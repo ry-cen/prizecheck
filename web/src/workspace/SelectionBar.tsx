@@ -211,7 +211,7 @@ export function SelectionBar({
                   className={LIST_ITEM}
                   onClick={() => choose(onClear)}
                 >
-                  Clear selection
+                  Clear Selection
                 </button>
               </span>
             )}

@@ -54,7 +54,7 @@ async function signIn(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 async function unsortedId(page: Page): Promise<string> {
@@ -94,7 +94,7 @@ const resolver = (page: Page, name: string) =>
   page.getByRole("group", { name, exact: true });
 const save = (page: Page) => page.getByRole("region", { name: "Save" });
 const saveButton = (page: Page, cards: number) =>
-  save(page).getByRole("button", { name: `Add ${cards} cards to Unsorted` });
+  save(page).getByRole("button", { name: `Add ${cards} Cards to Unsorted` });
 /** The line that says what the last change did: the first status in the rows region (a resolver has its own). */
 const notice = (page: Page) =>
   page.getByRole("region", { name: "Rows" }).getByRole("status").first();
@@ -105,11 +105,11 @@ const item = (page: Page, row: number) =>
 async function review(page: Page, content: string, tap = false) {
   const press = (locator: Locator) => (tap ? locator.tap() : locator.click());
   await press(
-    page.getByRole("button", { name: "Import from another tracker" })
+    page.getByRole("button", { name: "Import from Another Tracker" })
   );
-  await expect(heading(page)).toHaveText("Import your collection");
+  await expect(heading(page)).toHaveText("Import Your Collection");
   const chooser = page.waitForEvent("filechooser");
-  await press(page.getByRole("button", { name: /^Choose (another )?file$/ }));
+  await press(page.getByRole("button", { name: /^Choose (Another )?File$/ }));
   await (
     await chooser
   ).setFiles({
@@ -117,8 +117,8 @@ async function review(page: Page, content: string, tap = false) {
     mimeType: "text/csv",
     buffer: Buffer.from(content),
   });
-  await press(page.getByRole("button", { name: "Review import" }));
-  await expect(heading(page)).toHaveText("Review import");
+  await press(page.getByRole("button", { name: "Review Import" }));
+  await expect(heading(page)).toHaveText("Review Import");
 }
 
 test.describe("desktop", () => {
@@ -131,11 +131,11 @@ test.describe("desktop", () => {
     await signIn(page);
     const unsorted = await unsortedId(page);
     await review(page, FLAGGED);
-    await expect(chip(page, /^Needs you 4$/)).toHaveAttribute(
+    await expect(chip(page, /^Needs You 4$/)).toHaveAttribute(
       "aria-pressed",
       "true"
     );
-    await expect(chip(page, /^Matched by name 1$/)).toBeVisible();
+    await expect(chip(page, /^Matched by Name 1$/)).toBeVisible();
     await expect(chip(page, /^All 6$/)).toBeVisible();
     await expect(item(page, 2)).toContainText("Pick one");
     await expect(item(page, 3)).toContainText("Not found");
@@ -152,7 +152,7 @@ test.describe("desktop", () => {
     await expect(fix(page, 2)).toHaveAttribute("aria-expanded", "true");
     const klara = resolver(page, "Fix row 2");
     await expect(
-      klara.getByRole("searchbox", { name: "Search the catalog" })
+      klara.getByRole("searchbox", { name: "Search the Catalog" })
     ).toBeFocused();
     await expect(
       klara
@@ -172,14 +172,14 @@ test.describe("desktop", () => {
     await expect(notice(page)).toHaveText(
       "Row 2 is now Klara · Chilling Reign 194."
     );
-    await expect(chip(page, /^Needs you 3$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 3$/)).toBeVisible();
     await expect(checkbox(page, 3)).toBeFocused();
 
     // Not found: the search starts on the row's name and follows typing.
     await fix(page, 3).click();
     const charizard = resolver(page, "Fix row 3");
     const search = charizard.getByRole("searchbox", {
-      name: "Search the catalog",
+      name: "Search the Catalog",
     });
     await expect(search).toHaveValue("Charizard");
     await search.fill("Wartortle");
@@ -190,14 +190,14 @@ test.describe("desktop", () => {
     await expect(notice(page)).toHaveText(
       "Row 3 is now Wartortle · Base Set 42."
     );
-    await expect(chip(page, /^Needs you 2$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 2$/)).toBeVisible();
 
     // A picked card can be changed: Change card chooses another from the search, and back again.
     await chip(page, /^All 6$/).click();
     await page.getByRole("button", { name: "Change card of row 3" }).click();
     const changing = resolver(page, "Change card of row 3");
     await changing
-      .getByRole("searchbox", { name: "Search the catalog" })
+      .getByRole("searchbox", { name: "Search the Catalog" })
       .fill("Starmie");
     await changing
       .getByRole("list", { name: "Catalog results" })
@@ -208,7 +208,7 @@ test.describe("desktop", () => {
     );
     await page.getByRole("button", { name: "Change card of row 3" }).click();
     await changing
-      .getByRole("searchbox", { name: "Search the catalog" })
+      .getByRole("searchbox", { name: "Search the Catalog" })
       .fill("Wartortle");
     await changing
       .getByRole("list", { name: "Catalog results" })
@@ -217,7 +217,7 @@ test.describe("desktop", () => {
     await expect(notice(page)).toHaveText(
       "Row 3 is now Wartortle · Base Set 42."
     );
-    await chip(page, /^Needs you 2$/).click();
+    await chip(page, /^Needs You 2$/).click();
 
     // Can't read: no card can fix a quantity, so the resolver offers Skip row alone, focused.
     await fix(page, 4).click();
@@ -227,17 +227,17 @@ test.describe("desktop", () => {
     );
     await expect(unreadable.getByRole("searchbox")).toHaveCount(0);
     await expect(
-      unreadable.getByRole("button", { name: "Skip row" })
+      unreadable.getByRole("button", { name: "Skip Row" })
     ).toBeFocused();
-    await unreadable.getByRole("button", { name: "Skip row" }).click();
+    await unreadable.getByRole("button", { name: "Skip Row" }).click();
     await expect(notice(page)).toHaveText("Skipped 1 row.");
-    await expect(chip(page, /^Needs you 1$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 1$/)).toBeVisible();
     await expect(chip(page, /^Skipped 1$/)).toBeVisible();
 
     // Skip all: nothing needs you, and the save is ready.
-    await page.getByRole("button", { name: "Skip all 1" }).click();
+    await page.getByRole("button", { name: "Skip All 1" }).click();
     await expect(notice(page)).toHaveText("Skipped 1 row.");
-    await expect(chip(page, /^Needs you 0$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 0$/)).toBeVisible();
     await expect(rowsHeading(page)).toBeFocused();
     await expect(
       page.getByText("Nothing needs you. Every row is ready or skipped.")
@@ -249,7 +249,7 @@ test.describe("desktop", () => {
 
     // Download skipped rows: the file's own header and the rows as the file held them.
     const downloading = page.waitForEvent("download");
-    await page.getByRole("link", { name: "Download skipped rows" }).click();
+    await page.getByRole("link", { name: "Download Skipped Rows" }).click();
     const download = await downloading;
     expect(download.suggestedFilename()).toBe("skipped-rows.csv");
     expect(readFileSync(await download.path(), "utf8")).toBe(
@@ -261,14 +261,14 @@ test.describe("desktop", () => {
     await page.getByRole("button", { name: "Restore row 5" }).click();
     // The notice comes once the restore's rows are read again; a click before that would arrive while it is saving.
     await expect(notice(page)).toHaveText("Restored 1 row.");
-    await expect(chip(page, /^Needs you 1$/)).toBeVisible();
+    await expect(chip(page, /^Needs You 1$/)).toBeVisible();
     await expect(saveButton(page, 5)).toBeDisabled();
-    await chip(page, /^Needs you 1$/).click();
-    await page.getByRole("button", { name: "Skip all 1" }).click();
-    await expect(chip(page, /^Needs you 0$/)).toBeVisible();
+    await chip(page, /^Needs You 1$/).click();
+    await page.getByRole("button", { name: "Skip All 1" }).click();
+    await expect(chip(page, /^Needs You 0$/)).toBeVisible();
 
     // Matched by name: ready, and its card can be changed.
-    await chip(page, /^Matched by name 1$/).click();
+    await chip(page, /^Matched by Name 1$/).click();
     await expect(item(page, 1)).toContainText("Matched by name");
     await page.getByRole("button", { name: "Change card of row 1" }).click();
     await expect(
@@ -298,8 +298,8 @@ test.describe("phone", () => {
     await review(page, FLAGGED, true);
     await expect(rowsList(page).getByRole("listitem")).toHaveCount(4);
     await expectTouchTarget(fix(page, 2));
-    await expectTouchTarget(page.getByRole("button", { name: "Skip all 4" }));
-    await expectTouchTarget(chip(page, /^Matched by name 1$/));
+    await expectTouchTarget(page.getByRole("button", { name: "Skip All 4" }));
+    await expectTouchTarget(chip(page, /^Matched by Name 1$/));
     await fix(page, 2).tap();
     const klara = resolver(page, "Fix row 2");
     for (const target of [
@@ -315,20 +315,20 @@ test.describe("phone", () => {
           name: "Klara · Chilling Reign 145",
           exact: true,
         }),
-      klara.getByRole("searchbox", { name: "Search the catalog" }),
-      klara.getByRole("button", { name: "Skip row" }),
+      klara.getByRole("searchbox", { name: "Search the Catalog" }),
+      klara.getByRole("button", { name: "Skip Row" }),
     ])
       await expectTouchTarget(target);
     await expectPageChecks(
       page,
       "phone Collection Import review, resolver open"
     );
-    await klara.getByRole("button", { name: "Skip row" }).tap();
-    await expect(chip(page, /^Needs you 3$/)).toBeVisible();
+    await klara.getByRole("button", { name: "Skip Row" }).tap();
+    await expect(chip(page, /^Needs You 3$/)).toBeVisible();
     await expect(chip(page, /^Skipped 1$/)).toBeVisible();
     // The download sits in the save bar, beside the status line.
     const download = save(page).getByRole("link", {
-      name: "Download skipped rows",
+      name: "Download Skipped Rows",
     });
     await expect(download).toBeVisible();
     await expectTouchTarget(download);
@@ -338,7 +338,7 @@ test.describe("phone", () => {
       .getByRole("navigation", { name: "Main views" })
       .boundingBox();
     expect(bar!.y + bar!.height).toBeLessThanOrEqual(tabs!.y + 0.5);
-    await chip(page, /^Matched by name 1$/).tap();
+    await chip(page, /^Matched by Name 1$/).tap();
     await expectTouchTarget(
       page.getByRole("button", { name: "Change card of row 1" })
     );
