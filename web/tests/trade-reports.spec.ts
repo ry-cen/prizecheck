@@ -152,7 +152,7 @@ async function conversationStory(
     page.getByText("Report Misty W?", { exact: true })
   ).toBeVisible();
   await expect(
-    page.getByRole("radio", { name: "Scam or no-show" })
+    page.getByRole("radio", { name: "Scam or No-Show" })
   ).toBeFocused();
   await expectPageChecks(
     page,
@@ -164,9 +164,9 @@ async function conversationStory(
   if (phone) {
     await expectTouchTarget(submit);
     for (const name of [
-      "Scam or no-show",
+      "Scam or No-Show",
       "Harassment",
-      "Inappropriate content",
+      "Inappropriate Content",
       "Other",
     ])
       await expectTouchTarget(reasonLabel(page, name));
@@ -224,9 +224,9 @@ test.describe("desktop, Report", () => {
     await page.goto(`${ORIGIN}/trades/find`);
     const near = page
       .getByRole("main")
-      .getByRole("region", { name: "Near you", exact: true });
+      .getByRole("region", { name: "Near You", exact: true });
     const rows = near
-      .getByRole("list", { name: "Matches near you" })
+      .getByRole("list", { name: "Matches Near You" })
       .locator("> li");
     await expect(rows).toHaveCount(1);
     const row = rows.first();
@@ -236,7 +236,7 @@ test.describe("desktop, Report", () => {
     await expect(
       row.getByText("Report Misty W?", { exact: true })
     ).toBeVisible();
-    const submit = await fillReport(page, "Scam or no-show");
+    const submit = await fillReport(page, "Scam or No-Show");
     await submit.click();
     await expect(rows).toHaveCount(0);
     await expect(
@@ -382,8 +382,8 @@ test.describe("desktop, Report", () => {
     await page.goto(`${ORIGIN}/owner`);
     const tab = page
       .getByRole("tablist", { name: "Owner controls sections" })
-      .getByRole("tab", { name: /^Trade reports/ });
-    await expect(tab).toHaveAccessibleName("Trade reports 1");
+      .getByRole("tab", { name: /^Trade Reports/ });
+    await expect(tab).toHaveAccessibleName("Trade Reports 1");
     await page.goto(`${ORIGIN}/owner/trade-reports`);
     const table = page.getByRole("region", { name: "Trade reports table" });
     const row = table.getByRole("row").filter({ hasText: "Misty W" });
@@ -401,11 +401,11 @@ test.describe("desktop, Report", () => {
       page.getByRole("textbox", { name: "Note (optional)" })
     ).toBeFocused();
     await expectPageChecks(page, "a Trade report's review, 1280");
-    await page.getByRole("button", { name: "Suspend account" }).click();
+    await page.getByRole("button", { name: "Suspend Account" }).click();
     await expect(
       page.getByRole("region", { name: "Notifications" })
     ).toContainText("Account suspended.");
-    await expect(tab).toHaveAccessibleName("Trade reports 0");
+    await expect(tab).toHaveAccessibleName("Trade Reports 0");
 
     // 4. Misty reads the note where she would trade; Ash, who unblocks first, finds her unavailable.
     await s.misty.goto(`${ORIGIN}/trades`);
@@ -436,7 +436,7 @@ test.describe("desktop, Report", () => {
     await expect(
       page.getByRole("textbox", { name: "Note (optional)" })
     ).toBeFocused();
-    await page.getByRole("button", { name: "Lift suspension" }).click();
+    await page.getByRole("button", { name: "Lift Suspension" }).click();
     await expect(
       page.getByRole("region", { name: "Notifications" })
     ).toContainText("Suspension lifted.");

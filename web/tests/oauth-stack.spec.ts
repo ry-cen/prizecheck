@@ -17,7 +17,7 @@ test("offers only the configured providers and no email form when email sign-in 
   ).toBeVisible();
   await expect(page.getByLabel("Email")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Email me a code" })
+    page.getByRole("button", { name: "Email Me a Code" })
   ).toHaveCount(0);
 });
 

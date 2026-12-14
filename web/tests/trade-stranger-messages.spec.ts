@@ -111,7 +111,7 @@ async function messageOnCard(page: Page, s: Strangers, phone: boolean) {
   await expect(heading(page)).toHaveText("Misty W's Trade List");
   const message = page
     .getByRole("main")
-    .getByRole("button", { name: "Message Misty W about Iono (PAL 185)" });
+    .getByRole("button", { name: "Message Misty W About Iono (PAL 185)" });
   await expect(message).toBeVisible();
   if (phone) await expectTouchTarget(message);
   await expectPageChecks(

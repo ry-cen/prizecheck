@@ -260,8 +260,8 @@ export function switchUndoneText(sent: readonly DeckSwitchOffer[]): string {
 /** The toast action's label. */
 export function switchUndoLabel(
   sent: readonly DeckSwitchOffer[]
-): "Undo switch" | "Undo switches" {
-  return sent.length > 1 ? "Undo switches" : "Undo switch";
+): "Undo Switch" | "Undo Switches" {
+  return sent.length > 1 ? "Undo Switches" : "Undo Switch";
 }
 
 /**
@@ -276,9 +276,9 @@ export function tradeWaitingLabel(
     case "answer":
       return trade.countered_from ? "Answer Counter" : "Answer";
     case "fix_picks":
-      return "Fix picks";
+      return "Fix Picks";
     case "confirm_swap":
-      return "Confirm swap";
+      return "Confirm Swap";
     default:
       return null;
   }
@@ -453,7 +453,7 @@ export function tradeStepMessage(cause: unknown, trade: TradeView): string {
     case "PICKS_UP_TO_DATE":
       return "Your picks are already up to date.";
     case "DECK_SWITCH_CHANGED":
-      return "Your Decks changed since you opened this, so nothing was swapped. Check the Deck switches and confirm again.";
+      return "Your Decks changed since you opened this, so nothing was swapped. Check the Deck Switches and confirm again.";
     case "UNSORTED_UNAVAILABLE":
       return "Your top-level Unsorted can't hold cards. Choose another place for the cards you get, or make Unsorted a Storage Leaf in Collection.";
     case "LOCATION_NOT_FOUND":

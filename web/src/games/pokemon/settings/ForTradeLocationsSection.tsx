@@ -14,7 +14,7 @@ type Load =
   { kind: "loading" } | { kind: "ready"; paths: string[] } | { kind: "failed" };
 
 /**
- * Settings › Privacy's summary of For trade Locations (Trading #283): the Locations the collector marked, by full
+ * Settings › Privacy's summary of For Trade Locations (Trading #283): the Locations the collector marked, by full
  * path, topmost marks only. Everything inside each one, apart from Decks, is offered too. Marking happens in each
  * Location's settings in Collection (#292); this only lists them. Rendered inside the Privacy section beside Hidden Locations.
  */
@@ -65,20 +65,20 @@ export function ForTradeLocationsSection({ active }: { active: boolean }) {
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h3 id={headingId} className="m-0 text-body font-semibold">
-        For trade
+        For Trade
       </h3>
       {load.kind === "loading" && (
         <p className="m-0 text-meta text-text-muted">Loading…</p>
       )}
       {load.kind === "failed" && (
         <p role="alert" className="m-0 text-meta text-danger">
-          Your For trade Locations are temporarily unavailable. Please retry.
+          Your For Trade Locations are temporarily unavailable. Please retry.
         </p>
       )}
       {load.kind === "ready" && load.paths.length === 0 && (
         <p className="m-0 text-meta text-text-muted">
           Nothing is offered for trade. To offer a Location's cards, open its
-          settings from the gear beside it in Collection and choose For trade.
+          settings from the gear beside it in Collection and choose For Trade.
         </p>
       )}
       {load.kind === "ready" && load.paths.length > 0 && (

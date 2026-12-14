@@ -121,7 +121,7 @@ test("a lost Borrow Request answer is sent again once", async ({
   await expect(form).toContainText(
     "Your Borrow Request may not have been sent."
   );
-  await form.getByRole("button", { name: "Send it again" }).click();
+  await form.getByRole("button", { name: "Send It Again" }).click();
   await expect(
     page.getByRole("region", { name: "Notifications" })
   ).toContainText("It was sent.");
@@ -148,11 +148,11 @@ test("Don't send it after an unsent Lend Offer ends the offer and frees the form
     .getByRole("combobox", { name: "Friend" })
     .selectOption({ label: "Ash K" });
   await lostPost(page, "/api/loans/offers", false);
-  await form.getByRole("button", { name: "Send offer of 1 card" }).click();
-  await form.getByRole("button", { name: "Don't send it" }).click();
+  await form.getByRole("button", { name: "Send Offer of 1 Card" }).click();
+  await form.getByRole("button", { name: "Don't Send It" }).click();
   await expect(form).toContainText("It wasn't sent.");
   await expect(form.getByRole("combobox", { name: "Friend" })).toBeEnabled();
-  await form.getByRole("button", { name: "Send offer of 1 card" }).click();
+  await form.getByRole("button", { name: "Send Offer of 1 Card" }).click();
   await expect(form).toContainText("Offer sent to Ash K.");
   const loans = await loanItems(other.page);
   expect(loans).toHaveLength(1);
@@ -177,7 +177,7 @@ test("a Lend Offer confirmed from a reopened notice refreshes the Collection", a
     .getByRole("combobox", { name: "Friend" })
     .selectOption({ label: "Ash K" });
   await lostPost(page, "/api/loans/offers", true);
-  await form.getByRole("button", { name: "Send offer of 1 card" }).click();
+  await form.getByRole("button", { name: "Send Offer of 1 Card" }).click();
   await expect(form).toContainText("Your Lend Offer may not have been sent.");
   await form.getByRole("button", { name: "Close Lend to a Friend" }).click();
   form = await openOffer(page, false);
@@ -187,7 +187,7 @@ test("a Lend Offer confirmed from a reopened notice refreshes the Collection", a
       new URL(r.url()).pathname === "/api/location-tree" &&
       r.request().method() === "GET"
   );
-  await form.getByRole("button", { name: "Send it again" }).click();
+  await form.getByRole("button", { name: "Send It Again" }).click();
   await expect(form).toContainText("It was sent.");
   {
     const sent = form
@@ -231,10 +231,10 @@ test("a lost start return is checked after a reload, not started twice", async (
   const round = await lendHandedOver(lender, page, [[ids["PAL 185"], 3]]);
   const id = (await loanView(page, round)).thread_id;
   await page.goto(`${ORIGIN}/loans/${id}`);
-  await page.getByRole("button", { name: "Some back" }).click();
+  await page.getByRole("button", { name: "Some Back" }).click();
   const sends = recordPosts(page, `/api/loans/${id}/returns`);
   await lostPost(page, `/api/loans/${id}/returns`, true);
-  await page.getByRole("button", { name: "Give these back" }).click();
+  await page.getByRole("button", { name: "Give These Back" }).click();
   await expect(page.getByRole("main")).toContainText(
     "Your return may not have been started."
   );
@@ -246,13 +246,13 @@ test("a lost start return is checked after a reload, not started twice", async (
     page.getByRole("button", { name: "More for this Loan" })
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "All back", exact: true })
+    page.getByRole("button", { name: "All Back", exact: true })
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Some back", exact: true })
+    page.getByRole("button", { name: "Some Back", exact: true })
   ).toHaveCount(0);
   expect(sends).toHaveLength(1);
-  await page.getByRole("button", { name: "Send it again" }).click();
+  await page.getByRole("button", { name: "Send It Again" }).click();
   await expect(
     page.getByRole("region", { name: "Notifications" })
   ).toContainText("Return recorded.");
@@ -294,14 +294,14 @@ test("a lost write-off is confirmed with Check again", async ({
   const id = (await loanView(page, round)).thread_id;
   await lender.goto(`${ORIGIN}/loans/${id}`);
   await lender.getByRole("button", { name: "More for this Loan" }).click();
-  await lender.getByRole("menuitem", { name: "Write off…" }).click();
+  await lender.getByRole("menuitem", { name: "Write Off…" }).click();
   await lender
     .getByRole("group", { name: /^Copies of Iono, .* to write off$/ })
     .getByRole("button", { name: /^Increase/ })
     .click();
   const sends = recordPosts(lender, `/api/loans/${id}/write-off`);
   await lostPost(lender, `/api/loans/${id}/write-off`, true);
-  await lender.getByRole("button", { name: "Write off", exact: true }).click();
+  await lender.getByRole("button", { name: "Write Off", exact: true }).click();
   await expect(lender.getByRole("main")).toContainText(
     "Your Write-off may not have been saved."
   );
@@ -313,10 +313,10 @@ test("a lost write-off is confirmed with Check again", async ({
     lender.getByRole("group", { name: "Loan terms and actions" })
   ).toHaveAttribute("disabled", "");
   await expect(
-    lender.getByRole("button", { name: "All back", exact: true })
+    lender.getByRole("button", { name: "All Back", exact: true })
   ).toBeDisabled();
   await expect(
-    lender.getByRole("button", { name: "Some back", exact: true })
+    lender.getByRole("button", { name: "Some Back", exact: true })
   ).toBeDisabled();
   await lender.route(
     `${ORIGIN}/api/loans/command-keys/void`,
@@ -324,11 +324,11 @@ test("a lost write-off is confirmed with Check again", async ({
     { times: 1 }
   );
   expect(sends).toHaveLength(1);
-  await lender.getByRole("button", { name: "Send it again" }).click();
+  await lender.getByRole("button", { name: "Send It Again" }).click();
   await expect(
-    lender.getByRole("button", { name: "Check again" })
+    lender.getByRole("button", { name: "Check Again" })
   ).toBeVisible();
-  await lender.getByRole("button", { name: "Check again" }).click();
+  await lender.getByRole("button", { name: "Check Again" }).click();
   await expect(
     lender.getByRole("region", { name: "Notifications" })
   ).toContainText("Write-off recorded.");
@@ -371,9 +371,9 @@ test("sign-out deletes the request details and keeps the note", async ({
   await expect(form).toContainText(
     "Your Borrow Request may not have been sent."
   );
-  await form.getByRole("button", { name: "Keep draft" }).click();
+  await form.getByRole("button", { name: "Keep Draft" }).click();
   await page.getByRole("button", { name: "Account", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign Out", exact: true }).click();
   await expect(
     page.getByRole("link", { name: "Continue with Google" })
   ).toBeVisible();
@@ -399,7 +399,7 @@ test("sign-out deletes the request details and keeps the note", async ({
 
 // Terms checks never create a durable intent. Both reads use the thread resolver.
 const terms = (page: Page) =>
-  page.getByRole("dialog", { name: "Change Loan terms" });
+  page.getByRole("dialog", { name: "Change Loan Terms" });
 const checkFailed =
   "The Loan could not be checked. Your changes are kept. Retry the check.";
 const changed =
@@ -447,7 +447,7 @@ async function gateFixture(
 }
 async function openTerms(page: Page) {
   await page.getByRole("button", { name: "More for this Loan" }).click();
-  await page.getByRole("menuitem", { name: "Change terms" }).click();
+  await page.getByRole("menuitem", { name: "Change Terms" }).click();
   return terms(page);
 }
 async function failRead(page: Page, id: string, failure: string) {
@@ -508,12 +508,12 @@ test("a Terms edit whose Loan was declined is blocked at Save and makes no POST"
   test.slow();
   const f = await gateFixture(page, collectors);
   const form = await openTerms(page);
-  await expect(form.getByRole("button", { name: "Save terms" })).toBeEnabled();
+  await expect(form.getByRole("button", { name: "Save Terms" })).toBeEnabled();
   await form.getByRole("spinbutton", { name: "Iono", exact: true }).fill("2");
   await loanStep(f.lender, f.id, "decline");
-  await form.getByRole("button", { name: "Save terms" }).click();
+  await form.getByRole("button", { name: "Save Terms" }).click();
   await expect(form).toContainText(changed);
-  await expect(form.getByRole("button", { name: "Save terms" })).toBeDisabled();
+  await expect(form.getByRole("button", { name: "Save Terms" })).toBeDisabled();
   expect(f.sends).toEqual([]);
   await noIntent(page);
 });
@@ -529,20 +529,20 @@ for (const failure of ["503", "401", "403", "network", "abort"]) {
     const form = await openTerms(page);
     await expect(form).toContainText(checkFailed);
     await expect(
-      form.getByRole("button", { name: "Save terms" })
+      form.getByRole("button", { name: "Save Terms" })
     ).toBeDisabled();
     await form.getByRole("spinbutton", { name: "Iono", exact: true }).fill("2");
     expect(f.sends).toEqual([]);
     await noIntent(page);
     await restore();
-    await form.getByRole("button", { name: "Retry check" }).click();
+    await form.getByRole("button", { name: "Retry Check" }).click();
     await expect(
-      form.getByRole("button", { name: "Save terms" })
+      form.getByRole("button", { name: "Save Terms" })
     ).toBeEnabled();
     await expect(
       form.getByRole("spinbutton", { name: "Iono", exact: true })
     ).toHaveValue("2");
-    await form.getByRole("button", { name: "Save terms" }).click();
+    await form.getByRole("button", { name: "Save Terms" }).click();
     await expect(form).toHaveCount(0);
     expect(f.sends).toHaveLength(1);
     expect(JSON.parse(f.sends[0]).lines[0].quantity).toBe("2");
@@ -562,11 +562,11 @@ test("an unreadable account binding fails the check closed until it is readable 
   await page.evaluate((key) => localStorage.setItem(key, "x"), key);
   const form = await openTerms(page);
   await expect(form).toContainText(checkFailed);
-  await expect(form.getByRole("button", { name: "Save terms" })).toBeDisabled();
+  await expect(form.getByRole("button", { name: "Save Terms" })).toBeDisabled();
   expect(f.sends).toEqual([]);
   await page.evaluate((key) => localStorage.setItem(key, "0"), key);
-  await form.getByRole("button", { name: "Retry check" }).click();
-  await expect(form.getByRole("button", { name: "Save terms" })).toBeEnabled();
+  await form.getByRole("button", { name: "Retry Check" }).click();
+  await expect(form.getByRole("button", { name: "Save Terms" })).toBeEnabled();
   await noIntent(page);
 });
 for (const failure of ["401", "403"]) {
@@ -579,14 +579,14 @@ for (const failure of ["401", "403"]) {
     const f = await gateFixture(page, collectors);
     const form = await openTerms(page);
     await expect(
-      form.getByRole("button", { name: "Save terms" })
+      form.getByRole("button", { name: "Save Terms" })
     ).toBeEnabled();
     await form.getByRole("spinbutton", { name: "Iono", exact: true }).fill("2");
     const restore = await failRead(page, f.id, failure);
-    await form.getByRole("button", { name: "Save terms" }).click();
+    await form.getByRole("button", { name: "Save Terms" }).click();
     await expect(form).toContainText(checkFailed);
     await expect(
-      form.getByRole("button", { name: "Save terms" })
+      form.getByRole("button", { name: "Save Terms" })
     ).toBeDisabled();
     await expect(
       form.getByRole("spinbutton", { name: "Iono", exact: true })
@@ -594,9 +594,9 @@ for (const failure of ["401", "403"]) {
     expect(f.sends).toEqual([]);
     await noIntent(page);
     await restore();
-    await form.getByRole("button", { name: "Retry check" }).click();
+    await form.getByRole("button", { name: "Retry Check" }).click();
     await expect(
-      form.getByRole("button", { name: "Save terms" })
+      form.getByRole("button", { name: "Save Terms" })
     ).toBeEnabled();
   });
 }
@@ -608,10 +608,10 @@ test("a change between opening and Save is caught and makes no POST", async ({
   test.slow();
   const f = await gateFixture(page, collectors);
   const form = await openTerms(page);
-  await expect(form.getByRole("button", { name: "Save terms" })).toBeEnabled();
+  await expect(form.getByRole("button", { name: "Save Terms" })).toBeEnabled();
   await form.getByRole("spinbutton", { name: "Iono", exact: true }).fill("2");
   await loanStep(f.lender, f.id, "decline");
-  await form.getByRole("button", { name: "Save terms" }).click();
+  await form.getByRole("button", { name: "Save Terms" }).click();
   await expect(form).toContainText(changed);
   await expect(
     form.getByRole("spinbutton", { name: "Iono", exact: true })
@@ -627,16 +627,16 @@ test("a check error is shown alongside a cached change", async ({
   test.slow();
   const f = await gateFixture(page, collectors);
   const form = await openTerms(page);
-  await expect(form.getByRole("button", { name: "Save terms" })).toBeEnabled();
+  await expect(form.getByRole("button", { name: "Save Terms" })).toBeEnabled();
   await loanStep(f.lender, f.id, "decline");
-  await form.getByRole("button", { name: "Save terms" }).click();
+  await form.getByRole("button", { name: "Save Terms" }).click();
   await expect(form).toContainText(changed);
   // Persist the failure for all reads; background refresh cannot consume a one-shot route.
   const restore = await failRead(page, f.id, "503");
-  await form.getByRole("button", { name: "Retry check" }).click();
+  await form.getByRole("button", { name: "Retry Check" }).click();
   await expect(form).toContainText(checkFailed);
   await expect(form).toContainText(changed);
-  await expect(form.getByRole("button", { name: "Save terms" })).toBeDisabled();
+  await expect(form.getByRole("button", { name: "Save Terms" })).toBeDisabled();
   expect(f.sends).toEqual([]);
   await noIntent(page);
   await restore();
@@ -650,7 +650,7 @@ test("a delayed durable POST stays fenced through Close, Escape and Back, and a 
   test.slow();
   const { lender, ids } = await requestFixture(page, collectors);
   const form = await draft(page, lender, ids["PAL 185"]);
-  await form.getByRole("button", { name: "Keep draft" }).click();
+  await form.getByRole("button", { name: "Keep Draft" }).click();
   const nav = page.getByRole("navigation", { name: "Main views" });
   await nav.getByRole("link", { name: /^Collection/ }).click();
   await nav.getByRole("link", { name: /^Loans/ }).click();
@@ -682,7 +682,7 @@ test("a delayed durable POST stays fenced through Close, Escape and Back, and a 
   );
   await form.getByRole("button", { name: "Send Borrow Request" }).click();
   await started;
-  await form.getByRole("button", { name: "Keep draft" }).click();
+  await form.getByRole("button", { name: "Keep Draft" }).click();
   await expect(form).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(form).toBeVisible();
@@ -696,7 +696,7 @@ test("a delayed durable POST stays fenced through Close, Escape and Back, and a 
   await expect(form).toContainText(
     "Your Borrow Request may not have been sent."
   );
-  await form.getByRole("button", { name: "Keep draft" }).click();
+  await form.getByRole("button", { name: "Keep Draft" }).click();
   await expect(form).toHaveCount(0);
   await nav.getByRole("link", { name: /^Collection/ }).click();
   await expect(page).toHaveURL(`${ORIGIN}/collection`);
@@ -715,7 +715,7 @@ test("a delayed durable POST stays fenced through Close, Escape and Back, and a 
     },
     { times: 1 }
   );
-  await composer(page).getByRole("button", { name: "Send it again" }).click();
+  await composer(page).getByRole("button", { name: "Send It Again" }).click();
   await expect(composer(page)).toHaveCount(0);
   expect(replay).toBe(sends[0]);
   expect(await loanItems(lender)).toHaveLength(1);
@@ -818,7 +818,7 @@ test("a legacy replaces draft cannot be sent", async ({ page, collectors }) => {
   const f = await gateFixture(page, collectors);
   const view = await loanView(page, f.id);
   await draft(page, f.lender, view.lines[0].edition_id);
-  await composer(page).getByRole("button", { name: "Keep draft" }).click();
+  await composer(page).getByRole("button", { name: "Keep Draft" }).click();
   await layerEntryGone(page);
   const account = await accountId(page);
   await page.evaluate(

@@ -182,7 +182,7 @@ for (const phone of [false, true]) {
       );
       await page.goto(`${ORIGIN}/trades/new/${await traderIdOf(other.page)}`);
       await page
-        .getByRole("button", { name: /^Add to You get, Iono, PAL 185,/ })
+        .getByRole("button", { name: /^Add to You Get, Iono, PAL 185,/ })
         .click();
       await show(page, "Proposal");
       const message = page.getByRole("textbox", { name: "Message (optional)" });
@@ -268,7 +268,7 @@ for (const phone of [false, true]) {
         await message.fill(edited);
         await leave();
         await expect(dialog).toBeVisible();
-        await dialog.getByRole("button", { name: "Keep editing" }).click();
+        await dialog.getByRole("button", { name: "Keep Editing" }).click();
         await expect(message).toHaveValue(edited);
         const warning = page.waitForEvent("dialog");
         void page.reload().catch(() => {});
@@ -282,11 +282,11 @@ for (const phone of [false, true]) {
         await show(page, "Proposal");
         await message.fill(edited);
         await message.fill(seed);
-        await page.getByRole("radio", { name: "You pay", exact: true }).click();
+        await page.getByRole("radio", { name: "You Pay", exact: true }).click();
         await leave();
         await expect(dialog).toBeVisible();
-        await dialog.getByRole("button", { name: "Keep editing" }).click();
-        await page.getByRole("radio", { name: "No cash", exact: true }).click();
+        await dialog.getByRole("button", { name: "Keep Editing" }).click();
+        await page.getByRole("radio", { name: "No Cash", exact: true }).click();
         await message.fill(edited);
         await leave();
         await dialog

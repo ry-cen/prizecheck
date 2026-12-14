@@ -164,9 +164,9 @@ export function locationErrorMessage(
     case "LOCATION_HIDDEN_BY_PARENT":
       return `This Location is inside ${context.where ?? "a hidden Location"}, so it stays hidden. Show that one to Friends first.`;
     case "DECK_NOT_FOR_TRADE":
-      return "A Deck can't be marked For trade.";
+      return "A Deck can't be marked For Trade.";
     case "LOCATION_FOR_TRADE_BY_PARENT":
-      return `${context.name ?? "This Location"} is For trade because ${context.where ?? "a Location above it"} is. Change it on ${context.where ?? "that Location"}.`;
+      return `${context.name ?? "This Location"} is For Trade because ${context.where ?? "a Location above it"} is. Change it on ${context.where ?? "that Location"}.`;
     case "LOCATION_NAME_CONFIRMATION_MISMATCH":
       return `Type ${context.name ?? "the name"} exactly to confirm.`;
     default:

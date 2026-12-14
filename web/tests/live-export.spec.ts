@@ -175,7 +175,7 @@ test("Copy reports success only after the clipboard write resolves, with exact t
   await live
     .getByRole("button", { name: "Export to Live", exact: true })
     .click();
-  const output = live.getByRole("region", { name: "Live export", exact: true });
+  const output = live.getByRole("region", { name: "Live Export", exact: true });
   await expect(output.getByLabel("Live export text")).toHaveText(MIXED_TEXT);
   await expect(output).toContainText("This Deck has 18 cards, not 60.");
   await expect(output).toContainText("Basic deck checks only.");
@@ -204,7 +204,7 @@ test("a denied clipboard shows the failure and the complete selectable text", as
   await live
     .getByRole("button", { name: "Export to Live", exact: true })
     .click();
-  const output = live.getByRole("region", { name: "Live export", exact: true });
+  const output = live.getByRole("region", { name: "Live Export", exact: true });
   await output.getByRole("button", { name: "Copy for Live" }).click();
   await expect(output.getByRole("status")).toContainText("Copy failed");
   await expect(output.getByRole("status")).not.toContainText("Copied");
@@ -259,7 +259,7 @@ test("an empty Deck disables the export with No cards", async ({ page }) => {
   await signIn(page);
   const deck = await makeDeck(page, []);
   await openDeck(page, deck.name);
-  const output = page.getByRole("region", { name: "Live export", exact: true });
+  const output = page.getByRole("region", { name: "Live Export", exact: true });
   await expect(output).toContainText("No cards");
   await expect(
     output.getByRole("button", { name: "Copy for Live" })
@@ -403,7 +403,7 @@ test(
     expect(meta.inline).toBe(false);
     expect(meta.byte_length).toBeGreaterThan(256 * 1024);
     const downloading = page.waitForEvent("download");
-    await live.getByRole("link", { name: "Download Live export" }).click();
+    await live.getByRole("link", { name: "Download Live Export" }).click();
     const download = await downloading;
     expect(download.suggestedFilename()).toBe("deck-live-export.txt");
     const path = await download.path();

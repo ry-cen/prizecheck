@@ -196,10 +196,10 @@ export function FriendCollectionPage({
           className="flex flex-wrap items-center gap-1"
         >
           <Chip selected={show === "wanted"} onChange={() => setShow("wanted")}>
-            On my Want List
+            On My Want List
           </Chip>
           <Chip selected={show === "all"} onChange={() => setShow("all")}>
-            All cards
+            All Cards
           </Chip>
         </div>
         <div className="min-w-0 flex-1 basis-56 phone:basis-full">
@@ -233,7 +233,7 @@ export function FriendCollectionPage({
                   card={card}
                   cap={copyCap(card)}
                   lendable={lendableText(card)}
-                  text="Ask to borrow"
+                  text="Ask to Borrow"
                 />
               }
             />
@@ -247,7 +247,7 @@ export function FriendCollectionPage({
             aria-disabled={more === "loading" || undefined}
             onClick={() => void showMore()}
           >
-            Show more cards
+            Show More Cards
           </Button>
           {more === "failed" && (
             <p role="alert" className="m-0 text-meta text-danger">

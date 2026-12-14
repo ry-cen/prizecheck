@@ -203,7 +203,7 @@ const CHANGE: Record<string, string> = {
 export function changeErrorText(error: unknown): string {
   const failure = importFailure(error);
   if (failure?.status === 413)
-    return "Too many rows are selected. Select fewer, or use Select all.";
+    return "Too many rows are selected. Select fewer, or use Select All.";
   return CHANGE[failure?.code ?? ""] ?? "Couldn't change the rows. Try again.";
 }
 
@@ -212,10 +212,10 @@ export const LEFT_OUT_LABELS: Record<
   CollectionImportLeftOut["reason"],
   string
 > = {
-  watchlist: "On a watchlist",
-  other_game: "From other games",
+  watchlist: "On a Watchlist",
+  other_game: "From Other Games",
   not_english: "Not in English",
-  sealed: "Sealed products",
+  sealed: "Sealed Products",
 };
 
 /** A left-out row as View lists it, from the file's own words: "Wartortle · Base Set 042/102". */

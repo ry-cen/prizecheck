@@ -40,7 +40,7 @@ type Props = {
 /**
  * The card attributes review card (spec "Review cards", Attributes), inline under its queue row: the derived,
  * corrected and effective value of each attribute, Trainer Type included, and Evolves from (derived only). Then the
- * correction form, the linked collector reports with Ask for information and Reject report, and the decision:
+ * correction form, the linked collector reports with Ask for Information and Reject report, and the decision:
  * reason, review evidence URL, Correct or Remove correction. A confirmed decision closes the
  * linked reports with it. The card reads the Printing's evidence again when it opens, so its decision binds to what
  * it shows.
@@ -200,7 +200,7 @@ export function AttributeReviewCard({ item, onClose, onDone }: Props) {
                     {row.key === EVOLVES_FROM_AFTER && (
                       <tr>
                         <th scope="row" className={ROW_HEADER}>
-                          Evolves from
+                          Evolves From
                         </th>
                         <td>{evidence.derived_evolves_from ?? "None"}</td>
                         <td>Not reviewed</td>
@@ -217,7 +217,7 @@ export function AttributeReviewCard({ item, onClose, onDone }: Props) {
             disabled={decision === "remove" || busy}
             className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
           >
-            <legend className={`${CARD_HEADING} p-0`}>Correct to</legend>
+            <legend className={`${CARD_HEADING} p-0`}>Correct To</legend>
             <p className="m-0 text-meta text-text-muted">
               The correction is everything set here. An attribute left at Not
               corrected follows the derived value.
@@ -243,7 +243,7 @@ export function AttributeReviewCard({ item, onClose, onDone }: Props) {
                       setDraft({ ...draft, [row.key]: event.target.value })
                     }
                   >
-                    <option value="">Not corrected</option>
+                    <option value="">Not Corrected</option>
                     {row.kind === "flag" ? (
                       <>
                         <option value="true">Yes</option>
@@ -277,7 +277,7 @@ export function AttributeReviewCard({ item, onClose, onDone }: Props) {
               className="flex min-w-0 flex-col gap-2"
             >
               <h4 id={reportsId} className={CARD_HEADING}>
-                Collector reports
+                Collector Reports
               </h4>
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
                 {evidence.reports.map((report) => {
@@ -319,14 +319,14 @@ export function AttributeReviewCard({ item, onClose, onDone }: Props) {
                             void decideReport(report, "needs_info")
                           }
                         >
-                          Ask for information
+                          Ask for Information
                         </Button>
                         <Button
                           variant="danger"
                           disabled={busy || !reason.trim()}
                           onClick={() => void decideReport(report, "reject")}
                         >
-                          Reject report
+                          Reject Report
                         </Button>
                       </div>
                     </li>
@@ -334,8 +334,8 @@ export function AttributeReviewCard({ item, onClose, onDone }: Props) {
                 })}
               </ul>
               <p className="m-0 text-meta text-text-muted">
-                A confirmed decision closes these reports. Ask for information
-                and Reject report need only the reason.
+                A confirmed decision closes these reports. Ask for Information
+                and Reject Report need only the reason.
               </p>
             </section>
           )}
@@ -351,7 +351,7 @@ export function AttributeReviewCard({ item, onClose, onDone }: Props) {
       />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
         <TextField
-          label="Review evidence URL"
+          label="Review Evidence URL"
           type="url"
           value={evidenceUrl}
           onChange={(event) => setEvidenceUrl(event.target.value)}
@@ -366,7 +366,7 @@ export function AttributeReviewCard({ item, onClose, onDone }: Props) {
         >
           <option value="correct">Correct</option>
           {evidence?.correction && (
-            <option value="remove">Remove correction</option>
+            <option value="remove">Remove Correction</option>
           )}
         </Select>
       </div>
@@ -376,7 +376,7 @@ export function AttributeReviewCard({ item, onClose, onDone }: Props) {
           disabled={busy || !evidence || !ready}
           onClick={() => void confirm()}
         >
-          Confirm decision
+          Confirm Decision
         </Button>
       </div>
       <p role="status" className="m-0 text-meta">

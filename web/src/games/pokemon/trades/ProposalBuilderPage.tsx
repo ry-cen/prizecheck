@@ -216,8 +216,8 @@ type TerminalSend =
 type Pane = "proposal" | "cards";
 
 const SIDE_LABEL: Record<ProposalSide, string> = {
-  get: "You get",
-  give: "You give",
+  get: "You Get",
+  give: "You Give",
 };
 
 const FRAME =
@@ -1070,13 +1070,13 @@ export function ProposalBuilderPage({
           ? party
             ? `${party.display_name}'s Trade List`
             : TRADER_LIST_TITLE
-          : "Find trades"}
+          : "Find Trades"}
     </a>
   );
   const back = backLink;
   const frameTitle = counter
     ? counter.actions.includes("change_offer")
-      ? "Change offer"
+      ? "Change Offer"
       : "Counter"
     : "Trade Proposal";
   const frame = (title: string, children: ReactNode, loading = false) => (
@@ -1141,7 +1141,7 @@ export function ProposalBuilderPage({
             : "No cash"}
         </p>
         <a href={target} onClick={go(target)} className={BACK}>
-          View current Trade
+          View Current Trade
         </a>
         {backToTrades}
       </main>
@@ -1261,7 +1261,7 @@ export function ProposalBuilderPage({
               </p>
               {lifecycle.candidate ? (
                 <>
-                  <h2>Current offer</h2>
+                  <h2>Current Offer</h2>
                   <ul>
                     {offerChanges(lifecycle.reviewed, lifecycle.candidate).map(
                       (text) => (
@@ -1298,7 +1298,7 @@ export function ProposalBuilderPage({
                       );
                     }}
                   >
-                    I reviewed the current offer
+                    I Reviewed the Current Offer
                   </Button>
                   {gone && <p>This Trade no longer accepts an offer change.</p>}
                 </>
@@ -1309,9 +1309,9 @@ export function ProposalBuilderPage({
                 <Button onClick={retryOfferRead}>
                   {controls.retry === "check"
                     ? lifecycle.phase === "read_failed"
-                      ? "Retry current offer"
-                      : "Check current offer"
-                    : "Retry available copies"}
+                      ? "Retry Current Offer"
+                      : "Check Current Offer"
+                    : "Retry Available Copies"}
                 </Button>
               )}
             </section>
@@ -1368,14 +1368,14 @@ export function ProposalBuilderPage({
               editCash(payer === "none" ? NO_CASH : { ...cash, payer })
             }
             options={[
-              { value: "none", label: "No cash" },
-              { value: "you", label: "You pay" },
-              { value: "them", label: `${name} pays` },
+              { value: "none", label: "No Cash" },
+              { value: "you", label: "You Pay" },
+              { value: "them", label: `${name} Pays` },
             ]}
           />
           {cash.payer !== "none" && (
             <TextField
-              label="Amount in US dollars"
+              label="Amount in US Dollars"
               inputMode="decimal"
               placeholder="0.00"
               autoComplete="off"
@@ -1447,7 +1447,7 @@ export function ProposalBuilderPage({
           >
             {counter
               ? counter.actions.includes("change_offer")
-                ? "Send changed offer"
+                ? "Send Changed Offer"
                 : "Send Counter"
               : "Send Trade Proposal"}
           </Button>
@@ -1576,7 +1576,7 @@ export function ProposalBuilderPage({
               variant="secondary"
               onClick={() => setAsking(null)}
             >
-              Keep editing
+              Keep Editing
             </Button>
             <Button
               variant="danger"

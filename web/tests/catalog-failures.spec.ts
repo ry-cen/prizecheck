@@ -59,24 +59,24 @@ for (const viewport of [
           await route.abort();
         });
         await main
-          .getByRole("button", { name: "Add 2 cards", exact: true })
+          .getByRole("button", { name: "Add 2 Cards", exact: true })
           .click();
         await expect(main).toContainText("Press Add again to check safely");
         await page.unroute("**/api/holdings/batch");
         page.on("dialog", (dialog) => dialog.accept());
         await page.reload();
         await expect(
-          main.getByRole("button", { name: "Add 2 cards", exact: true })
+          main.getByRole("button", { name: "Add 2 Cards", exact: true })
         ).toBeEnabled();
         await page.route("**/api/holdings/batch", async (route) => {
           requests.push(route.request().postDataJSON());
           await route.continue();
         });
         await main
-          .getByRole("button", { name: "Add 2 cards", exact: true })
+          .getByRole("button", { name: "Add 2 Cards", exact: true })
           .click();
         await expect(
-          main.getByRole("button", { name: /^Add \d+ cards?$/ })
+          main.getByRole("button", { name: /^Add \d+ Cards?$/ })
         ).toHaveCount(0);
         expect(requests).toHaveLength(2);
         expect(requests[1]).toEqual(requests[0]);
@@ -103,7 +103,7 @@ for (const viewport of [
         .click();
       await page.route("**/api/holdings/batch", (route) => route.abort());
       await main
-        .getByRole("button", { name: "Add 1 card", exact: true })
+        .getByRole("button", { name: "Add 1 Card", exact: true })
         .click();
       await expect(main).toContainText("Press Add again to check safely");
       await page.route("**/api/pokemon/catalog/editions?*", (route) =>
@@ -114,7 +114,7 @@ for (const viewport of [
       page.on("dialog", (dialog) => dialog.accept());
       await page.reload();
       await main
-        .getByRole("button", { name: "Discard queue", exact: true })
+        .getByRole("button", { name: "Discard Queue", exact: true })
         .click();
       await expect(main).toContainText("Your earlier add may have finished.");
       await page.unroute("**/api/pokemon/catalog/editions?*");
@@ -136,13 +136,13 @@ for (const viewport of [
         .first()
         .getAttribute("data-edition-id");
       await main
-        .getByRole("button", { name: "Add 1 card", exact: true })
+        .getByRole("button", { name: "Add 1 Card", exact: true })
         .click();
       expect((await request).postDataJSON().items).toEqual([
         { edition_id: editionId, quantity: "1" },
       ]);
       await expect(
-        main.getByRole("button", { name: /^Add \d+ cards?$/ })
+        main.getByRole("button", { name: /^Add \d+ Cards?$/ })
       ).toHaveCount(0);
     });
     test("an abandoned Add warning survives another failed Add and its replay", async ({
@@ -162,14 +162,14 @@ for (const viewport of [
         await route.abort();
       });
       await main
-        .getByRole("button", { name: "Add 1 card", exact: true })
+        .getByRole("button", { name: "Add 1 Card", exact: true })
         .click();
       await expect(main).toContainText("Press Add again to check safely");
       await page.unroute("**/api/holdings/batch");
       await page.reload();
       await openQueue(main.getByRole("region", { name: "Add to a Location" }));
       await main
-        .getByRole("button", { name: "Clear queue", exact: true })
+        .getByRole("button", { name: "Clear Queue", exact: true })
         .click();
       await expect(main).toContainText(warning);
       await page.reload();
@@ -185,17 +185,17 @@ for (const viewport of [
         await route.abort();
       });
       await main
-        .getByRole("button", { name: "Add 1 card", exact: true })
+        .getByRole("button", { name: "Add 1 Card", exact: true })
         .click();
       await expect(main).toContainText("Press Add again to check safely");
       await page.unroute("**/api/holdings/batch");
       await page.reload();
       await expect(main).toContainText(warning);
       await main
-        .getByRole("button", { name: "Add 1 card", exact: true })
+        .getByRole("button", { name: "Add 1 Card", exact: true })
         .click();
       await expect(
-        main.getByRole("button", { name: /^Add \d+ cards?$/ })
+        main.getByRole("button", { name: /^Add \d+ Cards?$/ })
       ).toHaveCount(0);
       await expect(main).toContainText(warning);
       await page.reload();
@@ -227,17 +227,17 @@ for (const viewport of [
         page.on("dialog", (dialog) => dialog.accept());
         await page.reload();
         await expect(
-          main.getByRole("button", { name: /^Add \d+ cards?$/ })
+          main.getByRole("button", { name: /^Add \d+ Cards?$/ })
         ).toHaveCount(0);
         await main
           .getByRole("button", { name: /^One more Rare Candy/ })
           .first()
           .click();
         await main
-          .getByRole("button", { name: "Add 1 card", exact: true })
+          .getByRole("button", { name: "Add 1 Card", exact: true })
           .click();
         await expect(
-          main.getByRole("button", { name: /^Add \d+ cards?$/ })
+          main.getByRole("button", { name: /^Add \d+ Cards?$/ })
         ).toHaveCount(0);
       });
     }
@@ -247,7 +247,7 @@ for (const viewport of [
       await prepare(page);
       const main = page.locator("main:visible");
       const search = main.getByRole("searchbox", {
-        name: "Search the catalog",
+        name: "Search the Catalog",
       });
       await search.fill("no-card-review-xyz");
       await expect(main).toContainText("No cards match this search.");

@@ -23,12 +23,12 @@ type Restore = "discovery" | "suspension";
 
 const SOURCES = {
   conversation: "Conversation",
-  discovery: "Near you",
+  discovery: "Near You",
   trade: "Trade",
 } as const;
 
 const ACTIONS: Record<Exclude<Action, "dismiss">, string> = {
-  remove_from_discovery: "Removed from open discovery",
+  remove_from_discovery: "Removed from Open Discovery",
   suspend: "Suspended",
 };
 
@@ -41,13 +41,13 @@ const STATUSES: Record<TradeReportRow["status"], string> = {
 const EVENTS = {
   ...ACTIONS,
   dismiss: "Dismissed",
-  restore_discovery: "Open discovery restored",
+  restore_discovery: "Open Discovery restored",
   lift_suspension: "Suspension lifted",
 } as const;
 
 const DONE: Record<Action, string> = {
   dismiss: "Report dismissed.",
-  remove_from_discovery: "Removed from open discovery.",
+  remove_from_discovery: "Removed from Open Discovery.",
   suspend: "Account suspended.",
 };
 
@@ -197,12 +197,12 @@ export function TradeReportReview({
           what,
           note: note.trim() || null,
         }),
-      what === "discovery" ? "Open discovery restored." : "Suspension lifted."
+      what === "discovery" ? "Open Discovery restored." : "Suspension lifted."
     );
 
   const title = detail
     ? `Report on ${detail.report.reported.display_name}`
-    : "Trade report";
+    : "Trade Report";
   if (!detail)
     return (
       <ReviewCard
@@ -236,12 +236,12 @@ export function TradeReportReview({
         <p className="m-0 flex flex-wrap gap-2">
           {account.suspended && <Pill tone="bad">Suspended</Pill>}
           {account.removed && (
-            <Pill tone="warn">Removed from open discovery</Pill>
+            <Pill tone="warn">Removed from Open Discovery</Pill>
           )}
           {!account.exists && <Pill tone="neutral">Account deleted</Pill>}
         </p>
       </Section>
-      <Section title="Conversation at the time of the Report">
+      <Section title="Conversation at the Time of the Report">
         {detail.messages.length ? (
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {detail.messages.map((message) => (
@@ -255,7 +255,7 @@ export function TradeReportReview({
           <p className="m-0">No messages</p>
         )}
       </Section>
-      <Section title="Trades at the time of the Report">
+      <Section title="Trades at the Time of the Report">
         {detail.trades.length ? (
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {detail.trades.map((trade) => (
@@ -271,7 +271,7 @@ export function TradeReportReview({
           <p className="m-0">No Trades</p>
         )}
       </Section>
-      <Section title="Earlier reports on this collector">
+      <Section title="Earlier Reports on This Collector">
         {detail.other_reports.length ? (
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {detail.other_reports.map((other) => (
@@ -285,7 +285,7 @@ export function TradeReportReview({
           <p className="m-0">None</p>
         )}
       </Section>
-      <Section title="Moderation history">
+      <Section title="Moderation History">
         {detail.events.length ? (
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {detail.events.map((event) => (
@@ -318,25 +318,25 @@ export function TradeReportReview({
                 disabled={busy || !account.exists}
                 onClick={() => void decide("remove_from_discovery")}
               >
-                Remove from open discovery
+                Remove from Open Discovery
               </Button>
               <Button
                 variant="primary"
                 disabled={busy || !account.exists}
                 onClick={() => void decide("suspend")}
               >
-                Suspend account
+                Suspend Account
               </Button>
             </>
           )}
           {account.exists && account.removed && (
             <Button disabled={busy} onClick={() => void restore("discovery")}>
-              Restore open discovery
+              Restore Open Discovery
             </Button>
           )}
           {account.exists && account.suspended && (
             <Button disabled={busy} onClick={() => void restore("suspension")}>
-              Lift suspension
+              Lift Suspension
             </Button>
           )}
         </div>

@@ -17,8 +17,8 @@ const PHONE = {
   isMobile: true,
   hasTouch: true,
 };
-const EVERY_DECK = "Every Deck built at once";
-const ONE_DECK = "One Deck at a time";
+const EVERY_DECK = "Every Deck Built at Once";
+const ONE_DECK = "One Deck at a Time";
 
 async function signIn(page: Page, next = "/collection") {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -34,7 +34,7 @@ async function signIn(page: Page, next = "/collection") {
 }
 
 const counting = (page: Page) =>
-  page.getByRole("group", { name: "Want List counting" });
+  page.getByRole("group", { name: "Want List Counting" });
 const option = (page: Page, name: string) =>
   counting(page).getByRole("radio", { name });
 const saved = (page: Page) =>
@@ -52,7 +52,7 @@ test("the avatar menu opens Settings, and the old Sign-ins address redirects to 
 }) => {
   await signIn(page);
   await page.getByRole("button", { name: "Account" }).click();
-  await expect(page.getByRole("menuitem", { name: "Sign-ins" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Sign-Ins" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
@@ -60,7 +60,7 @@ test("the avatar menu opens Settings, and the old Sign-ins address redirects to 
     page.getByRole("heading", { level: 2, name: "Decks" })
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 2, name: "Sign-ins" })
+    page.getByRole("heading", { level: 2, name: "Sign-Ins" })
   ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Your sign-ins" })
@@ -272,10 +272,10 @@ async function flag(page: Page, id: string, key: "for_trade" | "hidden") {
 
 async function forTradeSettings(page: Page) {
   await signIn(page, "/settings");
-  const section = page.getByRole("region", { name: "For trade" });
+  const section = page.getByRole("region", { name: "For Trade" });
   await expect(section).toContainText("Nothing is offered for trade.");
   await expect(section).toHaveText(
-    "For tradeNothing is offered for trade. To offer a Location's cards, open its settings from the gear beside it in Collection and choose For trade."
+    "For TradeNothing is offered for trade. To offer a Location's cards, open its settings from the gear beside it in Collection and choose For Trade."
   );
   const storage = await location(page, "Storage");
   const binder = await location(page, "Binder", storage);
@@ -323,8 +323,8 @@ test("Settings says the For trade Locations are unavailable when they can't be r
   await page.route("**/api/location-tree", (route) => route.abort());
   await page.reload();
   await expect(
-    page.getByRole("region", { name: "For trade" }).getByRole("alert")
+    page.getByRole("region", { name: "For Trade" }).getByRole("alert")
   ).toHaveText(
-    "Your For trade Locations are temporarily unavailable. Please retry."
+    "Your For Trade Locations are temporarily unavailable. Please retry."
   );
 });

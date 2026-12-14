@@ -60,7 +60,7 @@ export function OpenToCashOffers() {
     return (
       <div className="flex flex-wrap items-center gap-3">
         <p role="alert" className="m-0 text-body text-danger">
-          Open to cash offers couldn't be loaded.
+          Open to Cash Offers couldn't be loaded.
         </p>
         <Button
           onClick={() => {
@@ -85,7 +85,7 @@ export function OpenToCashOffers() {
             checked={pending ?? load.saved}
             onChange={(event) => void change(event.currentTarget.checked)}
           />
-          Open to cash offers
+          Open to Cash Offers
         </label>
         <p id={helpId} className="m-0 pl-6 text-meta text-text-muted">
           Let Friends send you Trade Proposals where one side gives only cash.

@@ -98,7 +98,7 @@ it("keeps the warm queue and restores its exact row focus after opening a Trade 
     )!;
     await act(async () => finish.click());
     expect(getTrades).toHaveBeenCalledTimes(2);
-    expect(host.querySelector('[aria-label="Needs you Trades"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Needs You Trades"]')).toBeNull();
     expect(
       host.querySelector('[aria-label="Done Trades"]')?.textContent
     ).toContain("Misty");

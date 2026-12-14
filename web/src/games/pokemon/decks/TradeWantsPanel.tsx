@@ -156,7 +156,7 @@ export function TradeWantsShortcut({ api }: { api: TradeWantsApi }) {
           </>
         )}
       </a>
-      <span className="block">Separate from Deck To get quantities.</span>
+      <span className="block">Separate from Deck To Get quantities.</span>
     </p>
   );
 }
@@ -187,8 +187,8 @@ export function TradeWantsPanel({ api }: { api: TradeWantsApi }) {
           Trade Wants
         </h2>
         <p className="m-0 text-meta text-text-muted">
-          Trade Wants match the exact card and are not included in Deck To get
-          or Combined total.
+          Trade Wants match the exact card and are not included in Deck To Get
+          or Combined Total.
         </p>
       </div>
       {state.kind === "ready" && state.wants.lines.length > 0 && (
@@ -259,7 +259,7 @@ export function TradeWantsPanel({ api }: { api: TradeWantsApi }) {
               onClick={() => setAdding(true)}
               className="phone:w-full"
             >
-              Add a card
+              Add a Card
             </Button>
             <p
               role="status"
@@ -385,8 +385,8 @@ function AddTradeWant({
         setQuery("");
         onClose();
       }}
-      title="Add a card"
-      closeLabel="Close Add a card"
+      title="Add a Card"
+      closeLabel="Close Add a Card"
       size="wide"
       history
     >
@@ -460,7 +460,7 @@ function AddTradeWant({
             aria-disabled={found.more || undefined}
             onClick={() => void showMore()}
           >
-            Show more
+            Show More
           </Button>
         )}
         <Button

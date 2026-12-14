@@ -190,7 +190,7 @@ export function MoveDialog({
         onClose={() => {
           if (!busy) onCancel();
         }}
-        title={`${verb} ${plural(copies, "copy", "copies")}`}
+        title={`${verb} ${plural(copies, "Copy", "Copies")}`}
         history
       >
         <div className="flex flex-col gap-3">
@@ -271,7 +271,7 @@ export function MoveDialog({
               }}
             >
               {canConfirm && preview
-                ? `${verb} ${plural(preview.moving, "copy", "copies")}`
+                ? `${verb} ${plural(preview.moving, "Copy", "Copies")}`
                 : verb}
             </Button>
           </div>
@@ -313,7 +313,7 @@ export function RemovalDialog({
         onClose={() => {
           if (!busy) onCancel();
         }}
-        title={`Remove ${plural(copies, "copy", "copies")} from your Collection`}
+        title={`Remove ${plural(copies, "Copy", "Copies")} from Your Collection`}
         history
       >
         <div className="flex flex-col gap-3">
@@ -327,7 +327,7 @@ export function RemovalDialog({
             bothAxes
             viewportProps={{
               role: "group",
-              "aria-label": "Copies to remove",
+              "aria-label": "Copies to Remove",
               tabIndex: 0,
             }}
           >
@@ -367,7 +367,7 @@ export function RemovalDialog({
                 if (!busy) onConfirm();
               }}
             >
-              Remove {plural(copies, "copy", "copies")}
+              Remove {plural(copies, "Copy", "Copies")}
             </Button>
           </div>
         </div>

@@ -25,7 +25,7 @@ it("puts the skip link first and focuses the page content on activation", async 
       )
     );
     const link = host.querySelector("a")!;
-    expect(link.textContent).toBe("Skip to main content");
+    expect(link.textContent).toBe("Skip to Main Content");
     await act(async () => link.click());
     const target = host.querySelector(link.getAttribute("href")!)!;
     expect(target).not.toBeNull();

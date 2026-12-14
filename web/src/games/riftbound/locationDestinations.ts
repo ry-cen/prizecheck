@@ -9,7 +9,7 @@ export const CHOOSE_LOCATION_PARENT = "__choose__";
 // These describe only the read of the Locations, never what happened to a change or who made one.
 export const LOCATION_REFRESHING_MESSAGE = "Refreshing the list…";
 export const LOCATION_RELOAD_FAILED_MESSAGE =
-  "The list couldn't be refreshed. Try Reload and retry.";
+  "The list couldn't be refreshed. Try Reload and Retry.";
 export const LOCATION_REVIEW_MESSAGE =
   "The list has been refreshed. Review it and try again.";
 export type LocationStep = "create" | "rename" | "move" | "delete";
@@ -58,7 +58,7 @@ export function locationFacts(
       key: "parent",
       label,
       value: !parentId
-        ? "Top level"
+        ? "Top Level"
         : parent
           ? where.path(parent.id)
           : "Not chosen",
@@ -74,11 +74,11 @@ export function locationFacts(
     return parent;
   };
   if (step === "create") {
-    const parent = parentFact("Adding to");
+    const parent = parentFact("Adding To");
     if (parent?.kind === "storage_leaf" && parent.copyCount !== ZERO)
       facts.push({
         key: "stock",
-        label: "Copies to move",
+        label: "Copies to Move",
         value: plural(parent.copyCount, "copy", "copies"),
         identity: plural(parent.copyCount, "copy", "copies"),
       });
@@ -101,25 +101,25 @@ export function locationFacts(
   facts.push(
     {
       key: "copies",
-      label: inside ? "Copies, including Locations inside" : "Copies",
+      label: inside ? "Copies, Including Locations Inside" : "Copies",
       value: plural(copies, "copy", "copies"),
       identity: plural(copies, "copy", "copies"),
     },
     {
       key: "inside",
-      label: "Locations inside",
+      label: "Locations Inside",
       value: String(inside),
       identity: String(inside),
     }
   );
-  if (step === "move") parentFact("Moving to");
+  if (step === "move") parentFact("Moving To");
   return facts;
 }
 const describeChoice = (f: LocationFact) =>
   f.choice === "unchosen"
     ? "no parent chosen"
     : f.choice === "top"
-      ? "Top level"
+      ? "Top Level"
       : `the Location “${f.value}”`;
 /** Why two facts that read the same differ, in words that need no ids. */
 function sameTextNote(was: LocationFact, now: LocationFact): string {

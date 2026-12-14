@@ -39,9 +39,9 @@ test("owner sees stale backup and allowance warning in operational health", asyn
     ]);
     await page.reload();
     // Owner controls opens on Status (#167): operational health is a table of area, check, value and detail.
-    const health = page.getByRole("region", { name: "Operational health" });
+    const health = page.getByRole("region", { name: "Operational Health" });
     await expect(
-      health.getByRole("heading", { name: "Operational health" })
+      health.getByRole("heading", { name: "Operational Health" })
     ).toBeVisible();
     const table = health.getByRole("region", { name: "Health checks" });
     const row = (check: string) =>
@@ -49,7 +49,7 @@ test("owner sees stale backup and allowance warning in operational health", asyn
         .getByRole("row")
         .filter({ has: page.getByRole("cell", { name: check, exact: true }) });
     await expect(row("Backup")).toContainText("Stale");
-    await expect(row("Backup watchdog")).toContainText(
+    await expect(row("Backup Watchdog")).toContainText(
       "Stale backup alerts: 1"
     );
     await expect(row("database_bytes")).toContainText("70 / 100 · 70% warning");

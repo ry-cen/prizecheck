@@ -53,10 +53,10 @@ export function ProposedOfferChanges({
   }
   return (
     <section
-      aria-label="Proposed changes"
+      aria-label="Proposed Changes"
       className="flex min-w-0 flex-col gap-2 rounded-panel border border-border p-3"
     >
-      <h2 className="m-0 text-heading font-semibold">Proposed changes</h2>
+      <h2 className="m-0 text-heading font-semibold">Proposed Changes</h2>
       <p className="m-0 text-meta text-text-muted">
         Compared with the offer you reviewed.
       </p>

@@ -177,7 +177,7 @@ async function story(
   const mistyHandle = await nameCollector(misty.page, "Misty W");
   const secret = `Secret ${randomUUID().slice(0, 6)}`;
   // Misty: two Iono PAL 185 and one PAL 254 in a For trade binder, a Boss's Orders in a For trade binder she hid from
-  // Friends, and an Arven loose, which isn't For trade.
+  // Friends, and an Arven loose, which isn't For Trade.
   const binder = await forTradeBinder(misty.page, `${secret} Binder`);
   await hold(misty.page, binder, ids["PAL 185"], 2);
   await hold(misty.page, binder, ids["PAL 254"], 1);
@@ -328,7 +328,7 @@ async function story(
     await page.getByRole("tab", { name: "My Trade List", exact: true }).click();
     await expect(page).toHaveURL(`${ORIGIN}/trades/list`);
     await expect(page.getByRole("main")).toContainText(
-      "Your Trade List is empty. Mark a Location For trade in Collection, and its cards show here."
+      "Your Trade List is empty. Mark a Location For Trade in Collection, and its cards show here."
     );
     await page
       .getByRole("link", { name: "Trade Wants on the Want List" })
@@ -423,7 +423,7 @@ test("Trades views and an open Trade keep their title and switch in place across
   );
   const views = [
     { name: "Trades", path: "/trades" },
-    { name: "Find trades", path: "/trades/find" },
+    { name: "Find Trades", path: "/trades/find" },
     { name: "My Trade List", path: "/trades/list" },
   ];
   const switcher = () => page.getByRole("tablist", { name: "Trades view" });
@@ -459,7 +459,7 @@ test("Trades views and an open Trade keep their title and switch in place across
         } else {
           await page.goto(`${ORIGIN}${view.path}`);
           await expect(
-            page.getByRole("list", { name: /^You (give|get)$/ })
+            page.getByRole("list", { name: /^You (Give|Get)$/ })
           ).toHaveCount(2);
           await expect(tab("Trades")).toHaveAttribute("aria-selected", "true");
         }
@@ -541,11 +541,11 @@ test("Trades views and an open Trade keep their title and switch in place across
     // Tabs use manual activation: arrows move focus, Enter changes the view.
     await tab("Trades").focus();
     await page.keyboard.press("ArrowRight");
-    await expect(tab("Find trades")).toBeFocused();
+    await expect(tab("Find Trades")).toBeFocused();
     await current(0);
     await page.keyboard.press("Enter");
     await current(1);
-    await expect(tab("Find trades")).toHaveAttribute("tabindex", "0");
+    await expect(tab("Find Trades")).toHaveAttribute("tabindex", "0");
     await expect(tab("Trades")).toHaveAttribute("tabindex", "-1");
   }
 });

@@ -79,8 +79,8 @@ export function CorrectionsNotice({
       : relevant;
   if (!shown.length) return null;
   return (
-    <section className={CORRECTIONS} aria-label="Reviewed Edition corrections">
-      <h2 className="text-body font-semibold">Reviewed Edition corrections</h2>
+    <section className={CORRECTIONS} aria-label="Reviewed Edition Corrections">
+      <h2 className="text-body font-semibold">Reviewed Edition Corrections</h2>
       {shown.map(({ entry, correction }) => (
         <Correction
           key={entry.key}

@@ -517,7 +517,7 @@ export function Gallery({
                 onSelectionActions();
               }}
             >
-              Go to selection actions
+              Go to Selection Actions
             </a>
           )}
       </React.Fragment>

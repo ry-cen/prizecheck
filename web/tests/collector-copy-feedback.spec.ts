@@ -61,7 +61,7 @@ for (const [label, size] of [
         await pending;
         await route.continue();
       });
-      await page.getByRole("button", { name: "Any set", exact: true }).click();
+      await page.getByRole("button", { name: "Any Set", exact: true }).click();
       await expect(
         page.getByRole("status").filter({ hasText: "Loading sets…" })
       ).toBeVisible();
@@ -120,7 +120,7 @@ for (const [label, size] of [
       await (
         await openCompleteDeck(page)
       )
-        .getByRole("button", { name: "Gather all" })
+        .getByRole("button", { name: "Gather All" })
         .click();
       await expect(
         page
@@ -136,10 +136,10 @@ for (const [label, size] of [
       await (
         await openCompleteDeck(page)
       )
-        .getByRole("button", { name: "Gather all" })
+        .getByRole("button", { name: "Gather All" })
         .click();
       await expect(
-        page.getByRole("dialog", { name: "Gather cards you own" })
+        page.getByRole("dialog", { name: "Gather Cards You Own" })
       ).toContainText(
         "Copies outside your Decks come first, from as few Locations as possible; another Deck only when nothing else has the card."
       );
@@ -192,8 +192,8 @@ for (const [label, size] of [
       const round = await lendHandedOver(lender, page, [[ids["PAL 185"], 3]]);
       const id = (await loanView(page, round)).thread_id;
       await page.goto(`${ORIGIN}/loans/${id}`);
-      await page.getByRole("button", { name: "Some back" }).click();
-      await page.getByRole("button", { name: "Give these back" }).click();
+      await page.getByRole("button", { name: "Some Back" }).click();
+      await page.getByRole("button", { name: "Give These Back" }).click();
       await expect
         .poll(
           async () => (await loanView(page, id)).pending_return?.lines.length

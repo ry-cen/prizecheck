@@ -109,7 +109,7 @@ test.describe("a desktop card link", () => {
     await startAsNewOwner(collectors.pool);
     await signInAsOwner(page, "/collection");
     const from = await createLocation(page, "Move from");
-    await createLocation(page, "Move to");
+    await createLocation(page, "Move To");
     const edition = await editionOf("card-1");
     await addCopies(page, from, edition, 1);
     await page.goto(
@@ -126,9 +126,9 @@ test.describe("a desktop card link", () => {
       .getByRole("region", { name: "Selection" })
       .getByRole("button", { name: "Move…", exact: true })
       .click();
-    const dialog = page.getByRole("dialog", { name: "Move 1 copy" });
-    await dialog.getByRole("button", { name: "Move to", exact: true }).click();
-    await dialog.getByRole("button", { name: "Move 1 copy" }).click();
+    const dialog = page.getByRole("dialog", { name: "Move 1 Copy" });
+    await dialog.getByRole("button", { name: "Move To", exact: true }).click();
+    await dialog.getByRole("button", { name: "Move 1 Copy" }).click();
     await expect(tiles(page)).toHaveCount(0);
     await expect.poll(() => searchOf(page.url()).has("card")).toBe(false);
     expect(searchOf(page.url()).get("location")).toBe(from);
@@ -430,7 +430,7 @@ for (const viewport of [DESKTOP, PHONE]) {
           })
         ).toBeVisible();
         const links = page.getByRole("main").getByRole("link");
-        await expect(links).toHaveText(["Go to Collection", "Discover decks"]);
+        await expect(links).toHaveText(["Go to Collection", "Discover Decks"]);
         await expect(links.nth(0)).toHaveAttribute("href", "/collection");
         await expect(links.nth(1)).toHaveAttribute("href", "/discover");
         await expect(
@@ -445,7 +445,7 @@ for (const viewport of [DESKTOP, PHONE]) {
         .click();
       await expect(page).toHaveURL(`${ORIGIN}/collection`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        "All owned"
+        "All Owned"
       );
 
       // The old addresses still redirect, and so does the sign-in address.
@@ -459,7 +459,7 @@ for (const viewport of [DESKTOP, PHONE]) {
         await page.goto(`${ORIGIN}${path}`);
         await expect(page).toHaveURL(`${ORIGIN}/collection`);
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-          "All owned"
+          "All Owned"
         );
       }
       await page.goto(`${ORIGIN}/settings/sign-ins`);
@@ -477,12 +477,12 @@ for (const viewport of [DESKTOP, PHONE]) {
       await page.goto(`${ORIGIN}/collection/?q=abc#top`);
       await expect(page).toHaveURL(`${ORIGIN}/collection?q=abc#top`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        "All owned"
+        "All Owned"
       );
       await page.goto(`${ORIGIN}/discover/`);
       await expect(page).toHaveURL(`${ORIGIN}/discover`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        "Discover decks"
+        "Discover Decks"
       );
     });
 
@@ -494,10 +494,10 @@ for (const viewport of [DESKTOP, PHONE]) {
       await signInAsOwner(page, "/collection");
       await page.goto(`${ORIGIN}/collection?location=missing-location`);
       await expect(
-        page.getByText("This Location is unavailable. Showing All owned.")
+        page.getByText("This Location is unavailable. Showing All Owned.")
       ).toBeVisible();
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        "All owned"
+        "All Owned"
       );
     });
   });
@@ -514,8 +514,8 @@ test.describe("signed out", () => {
     );
     await expect(page).toHaveTitle("This page doesn't exist · PrizeCheck");
     await expect(page.getByRole("main").getByRole("link")).toHaveText([
-      "Discover decks",
-      "Sign in",
+      "Discover Decks",
+      "Sign In",
     ]);
     await page.goto(`${ORIGIN}/discover/`);
     await expect(page).toHaveURL(`${ORIGIN}/discover`);

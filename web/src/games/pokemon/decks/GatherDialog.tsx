@@ -198,7 +198,7 @@ export function GatherDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Gather cards you own"
+      title="Gather Cards You Own"
       closeLabel="Close Gather"
       size="wide"
       returnFocus={returnFocus}
@@ -334,15 +334,15 @@ export function GatherDialog({
                 onClick={() => void confirm(pickedRows)}
               >
                 {pickedRows.length
-                  ? `Confirm ${pickedRows.length} picked`
-                  : "Confirm picked"}
+                  ? `Confirm ${pickedRows.length} Picked`
+                  : "Confirm Picked"}
               </Button>
               <Button
                 variant="primary"
                 aria-disabled={busy || undefined}
                 onClick={() => void confirm(rows)}
               >
-                Confirm all
+                Confirm All
               </Button>
             </div>
           )}

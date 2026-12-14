@@ -36,7 +36,7 @@ describe("groupSetsByEra", () => {
       "Scarlet & Violet",
       "Sword & Shield",
       "XY",
-      "Other sets",
+      "Other Sets",
     ]);
     expect(eras[0].sets.map((entry) => entry.set_id)).toEqual(["sv02", "sv01"]);
   });

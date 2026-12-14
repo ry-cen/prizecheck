@@ -250,7 +250,7 @@ test.describe("on a desktop", () => {
       idempotency_key: randomUUID(),
     });
     await page.reload();
-    await expect(page.getByText("Counting: One Deck at a time.")).toBeVisible();
+    await expect(page.getByText("Counting: One Deck at a Time.")).toBeVisible();
     await expect(needs(page, wanting)).toContainText(hintText);
     await page
       .getByRole("button", {
@@ -342,14 +342,14 @@ test.describe("on a desktop", () => {
     // This exact card, the default: the Energy is in no Reprint Group, so there is no hint.
     await expect(
       willAccept(page).getByRole("radio", {
-        name: "This exact card",
+        name: "This Exact Card",
         exact: true,
       })
     ).toBeChecked();
     await expect(page.getByText(/You own a/)).toHaveCount(0);
 
     await willAccept(page)
-      .getByRole("radio", { name: "Any card with the same name", exact: true })
+      .getByRole("radio", { name: "Any Card with the Same Name", exact: true })
       .check();
     await expect(needs(page, name)).toContainText(sameNameHint);
     // The choice changes no figure: the Deck still needs 4.
@@ -399,7 +399,7 @@ test.describe("on a phone", () => {
     await page.goto(`${ORIGIN}/decks/want-list`);
     await expectTouchTarget(willAccept(page).locator("label").first());
     await willAccept(page)
-      .getByRole("radio", { name: "Any card with the same name", exact: true })
+      .getByRole("radio", { name: "Any Card with the Same Name", exact: true })
       .check();
     await expect(needs(page, name)).toContainText(sameNameHint);
     await expectTouchTarget(energySwap(page));

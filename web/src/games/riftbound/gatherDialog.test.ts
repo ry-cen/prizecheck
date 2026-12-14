@@ -116,7 +116,7 @@ async function open(port: DeckWants, onConfirmed = vi.fn()) {
 
 async function confirmAll() {
   const button = [...host.querySelectorAll("button")].find(
-    (b) => b.textContent === "Confirm all"
+    (b) => b.textContent === "Confirm All"
   )!;
   await act(async () => button.click());
 }

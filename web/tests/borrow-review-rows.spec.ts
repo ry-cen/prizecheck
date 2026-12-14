@@ -23,7 +23,7 @@ const STEPPER_REVERSE =
 
 const rowsOf = (popup: Locator) =>
   popup
-    .getByRole("list", { name: "Friends who have this" })
+    .getByRole("list", { name: "Friends Who Have This" })
     .getByRole("listitem");
 // The popup shows the Normal Edition, so only the other finish's row carries a "Reverse Holo" pill.
 const normalRow = (popup: Locator) =>

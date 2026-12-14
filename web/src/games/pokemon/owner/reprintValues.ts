@@ -99,17 +99,17 @@ export function moveOptions(
   const size = evidence.groups.find(
     (group) => group.group_id === printing.group_id
   )?.printing_ids.length;
-  if (size && size > 1) options.push({ value: "new", label: "A new group" });
+  if (size && size > 1) options.push({ value: "new", label: "A New Group" });
   // A manual Printing in no group, such as the only Printing of an identity a missing-card approval made, has
   // no group to join or split from: this is its way out of the queue (#171).
   if (printing.source === "manual" && printing.group_id === null)
-    options.push({ value: "own", label: "A group of its own" });
+    options.push({ value: "own", label: "A Group of Its Own" });
   if (printing.linked_group_id || printing.assigned_group_id)
     options.push({
       value: "restore",
       // A manual Printing never derives a group (#171), so undoing its review leaves it in none.
       label: printing.derived_group_id
-        ? "Back to its derived group"
+        ? "Back to Its Derived Group"
         : "Out of its reviewed group (no group)",
     });
   return options;
@@ -148,7 +148,7 @@ export function movePlan(
   if (choices.size > 1)
     return {
       problem:
-        "One decision moves Printings to one place. Give every moving Printing the same Move to, or decide them one at a time.",
+        "One decision moves Printings to one place. Give every moving Printing the same Move To, or decide them one at a time.",
     };
   const choice = [...choices][0];
   const ids = picked.map((printing) => printing.printing_id);

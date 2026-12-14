@@ -184,7 +184,7 @@ export function LocationSettings({
     const tradeReason =
       forTrade.kind === "parent"
         ? node.own_for_trade
-          ? `${trading} It's also For trade on its own.`
+          ? `${trading} It's also For Trade on its own.`
           : trading
         : undefined;
     // A reason from a parent is in the setting's row note; the caption keeps the Location's own marks.
@@ -220,7 +220,7 @@ export function LocationSettings({
                 disabled={busy}
                 onClick={() => onSort(node.id)}
               >
-                Sort this Location
+                Sort This Location
               </Button>
             </SettingRow>
           )}
@@ -241,7 +241,7 @@ export function LocationSettings({
           </SettingRow>
           <SettingRow
             name="Move"
-            note="Put it inside another Location, or at Top level."
+            note="Put it inside another Location, or at Top Level."
             noteId={`${reasonId}-move`}
           >
             <Button
@@ -291,12 +291,12 @@ export function LocationSettings({
           </SettingRow>
           {!deck && (
             <SettingRow
-              name="For trade"
+              name="For Trade"
               note={tradeReason ?? TRADE_NOTE}
               noteId={`${reasonId}-trade`}
             >
               <Checkbox
-                aria-label={`Mark ${path} For trade`}
+                aria-label={`Mark ${path} For Trade`}
                 aria-describedby={`${reasonId}-trade`}
                 aria-busy={pendingTrade !== null || undefined}
                 checked={pendingTrade ?? forTrade.kind !== "none"}
@@ -315,8 +315,8 @@ export function LocationSettings({
                         idempotency_key: crypto.randomUUID(),
                       }),
                     node.for_trade
-                      ? `${path} is no longer For trade.`
-                      : `${path} and everything in it, apart from Decks, are For trade.`,
+                      ? `${path} is no longer For Trade.`
+                      : `${path} and everything in it, apart from Decks, are For Trade.`,
                     {
                       name: path,
                       where:

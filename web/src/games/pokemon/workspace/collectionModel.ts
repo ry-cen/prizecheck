@@ -49,7 +49,7 @@ export const CATEGORY_OPTIONS: readonly {
   label: string;
 }[] = [
   { value: "Pokemon", label: "Pokémon" },
-  { value: "Trainer", label: "Trainer: any type" },
+  { value: "Trainer", label: "Trainer: Any Type" },
   { value: "Supporter", label: "Trainer: Supporter" },
   { value: "Item", label: "Trainer: Item" },
   { value: "Tool", label: "Trainer: Pokémon Tool" },

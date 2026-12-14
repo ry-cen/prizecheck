@@ -301,12 +301,12 @@ function ThreadTimelineContent({
   }
   return (
     <section
-      aria-label="Chat and changes"
+      aria-label="Chat and Changes"
       className="flex min-w-0 flex-col gap-3 border-t border-border pt-4"
     >
       <div className="flex items-center justify-between gap-3">
         <h2 ref={title} tabIndex={-1} className="text-heading font-semibold">
-          Chat and changes
+          Chat and Changes
         </h2>
         {moderation && (
           <ThreadMenu
@@ -335,7 +335,7 @@ function ThreadTimelineContent({
       )}
       {!log && !failed && <p role="status">Loading messages…</p>}
       {log?.next_before && (
-        <Button onClick={() => void earlier()}>Show earlier</Button>
+        <Button onClick={() => void earlier()}>Show Earlier</Button>
       )}
       <ol
         aria-label="Messages and changes"

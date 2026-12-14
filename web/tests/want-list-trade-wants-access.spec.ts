@@ -44,7 +44,7 @@ for (const phone of [true, false]) {
       expect(box.y + box.height).toBeLessThanOrEqual(phone ? bottom : 800);
       const add = page
         .getByRole("region", { name: "Trade Wants", exact: true })
-        .getByRole("button", { name: "Add a card", exact: true });
+        .getByRole("button", { name: "Add a Card", exact: true });
       expect((await add.boundingBox())!.y).toBeGreaterThan(phone ? 812 : 800);
       if (phone)
         await page.screenshot({

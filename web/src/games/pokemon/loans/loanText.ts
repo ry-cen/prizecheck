@@ -276,17 +276,17 @@ export function waitingLabel(loan: LoanView): string | null {
     case "answer":
       return "Answer";
     case "fix_picks":
-      return "Update picks";
+      return "Update Picks";
     case "choose_written_off":
-      return "Keep or remove";
+      return "Keep or Remove";
     case "confirm_return":
-      return "Confirm return";
+      return "Confirm Return";
     case "hand_over":
-      return "Hand over";
+      return "Hand Over";
     case "confirm_handover":
-      return "Confirm you have them";
+      return "Confirm You Have Them";
     case "answer_more_time":
-      return "Asked for more time";
+      return "Asked for More Time";
     default:
       return null;
   }
@@ -490,9 +490,9 @@ export const RECOVERY_TEXT = Object.freeze({
   start_return: "Your return may not have been started.",
   write_off: "Your Write-off may not have been saved.",
   all: "A Loan change may not have gone through.",
-  replay: "Send it again",
-  cancel: "Don't send it",
-  check: "Check again",
+  replay: "Send It Again",
+  cancel: "Don't Send It",
+  check: "Check Again",
   done: "It was sent.",
   voided: "It wasn't sent.",
   otherAccount:
@@ -541,22 +541,22 @@ export function resultText(
 }
 
 export function handoverConfirmText(loan: LoanView): string {
-  if (loan.role === "lender") return "Mark as handed over";
+  if (loan.role === "lender") return "Mark as Handed Over";
   return loan.lines.reduce(
     (total, line) => total + Number(line.promised),
     0
   ) === 1
-    ? "Yes, I have it"
-    : "Yes, I have them";
+    ? "Yes, I Have It"
+    : "Yes, I Have Them";
 }
 export function returnConfirmText(lender: boolean, copies: number): string {
   return lender
     ? copies === 1
-      ? "Yes, it's back"
-      : "Yes, they're back"
+      ? "Yes, It's Back"
+      : "Yes, They're Back"
     : copies === 1
-      ? "Yes, I gave it back"
-      : "Yes, I gave them back";
+      ? "Yes, I Gave It Back"
+      : "Yes, I Gave Them Back";
 }
 
 /** Success copy is chosen only after the command's own response confirms it. */

@@ -23,7 +23,7 @@ async function signIn(page: Page) {
   );
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
   // Finish the real initial walk before the tests install their synthetic owned pages.
   await initialBorrowed;
   await page.route(/\/api\/collection\/borrowed(\?|$)/, (route) =>
@@ -200,7 +200,7 @@ test("first-load collection changes remain recoverable across repeated Retry", a
   expect(changes).toBe(3);
   await expect(
     page.getByRole("button", {
-      name: "Import from another tracker",
+      name: "Import from Another Tracker",
       exact: true,
     })
   ).toHaveCount(0);
@@ -213,7 +213,7 @@ test("first-load collection changes remain recoverable across repeated Retry", a
   await expect(reason).toHaveCount(0);
   await expect(
     page.getByRole("button", {
-      name: "Import from another tracker",
+      name: "Import from Another Tracker",
       exact: true,
     })
   ).toBeVisible();

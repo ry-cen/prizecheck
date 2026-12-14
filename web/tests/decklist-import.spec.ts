@@ -81,7 +81,7 @@ const notifications = (page: Page) =>
 /** Fix on a flagged line, then Drop line. */
 async function dropFlagged(page: Page, text: string) {
   await lineItem(page, text).getByRole("button", { name: "Fix" }).click();
-  await page.getByRole("button", { name: "Drop line" }).click();
+  await page.getByRole("button", { name: "Drop Line" }).click();
 }
 
 test.describe("on a desktop", () => {
@@ -94,31 +94,31 @@ test.describe("on a desktop", () => {
     await signIn(page);
     const name = `Dragapult ${randomUUID().slice(0, 8)}`;
 
-    await page.getByRole("button", { name: "Import a list" }).click();
+    await page.getByRole("button", { name: "Import a List" }).click();
     await expect(page).toHaveURL(/\/decks\/import$/);
     await expect(
-      page.getByRole("heading", { name: "Import a decklist", level: 1 })
+      page.getByRole("heading", { name: "Import a Decklist", level: 1 })
     ).toBeVisible();
 
     await page.getByLabel("Decklist").fill(F3);
     await expect(pasteStatus(page)).toHaveText("24 card lines · 60 cards");
-    const review = page.getByRole("button", { name: "Review 24 lines" });
+    const review = page.getByRole("button", { name: "Review 24 Lines" });
     await expect(review).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByText("Name the Deck first.")).toBeVisible();
 
-    await page.getByLabel("Deck name").fill(name);
+    await page.getByLabel("Deck Name").fill(name);
     await page.getByLabel("Target Format").selectOption("expanded");
     await expect(review).not.toHaveAttribute("aria-disabled", "true");
     await review.click();
 
     await expect(
-      page.getByRole("heading", { name: "Check the list", level: 1 })
+      page.getByRole("heading", { name: "Check the List", level: 1 })
     ).toBeFocused();
-    await expect(chip(page, "Needs you")).toHaveAttribute(
+    await expect(chip(page, "Needs You")).toHaveAttribute(
       "aria-pressed",
       "true"
     );
-    await expect(chip(page, "Needs you")).toHaveText("Needs you 2");
+    await expect(chip(page, "Needs You")).toHaveText("Needs You 2");
     await expect(chip(page, "All")).toHaveText("All 24");
     await expect(chip(page, "Changed")).toHaveText("Changed 3");
     await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(2);
@@ -128,7 +128,7 @@ test.describe("on a desktop", () => {
     const create = page.getByRole("button", { name: "Create Deck" });
     await expect(create).toHaveAttribute("aria-disabled", "true");
     const summary = page.getByRole("complementary", {
-      name: "Import summary",
+      name: "Import Summary",
     });
     await expect(summary).toContainText("60");
     await expect(summary).not.toContainText("(not 60)");
@@ -140,7 +140,7 @@ test.describe("on a desktop", () => {
     );
     await meowth.getByRole("button", { name: "Fix" }).click();
     await expect(
-      page.locator("#main-content").getByLabel("Search the catalog")
+      page.locator("#main-content").getByLabel("Search the Catalog")
     ).toBeFocused();
     const candidates = page.getByRole("list", {
       name: "Cards this line could mean",
@@ -150,7 +150,7 @@ test.describe("on a desktop", () => {
       "Meowth ex PAL 120",
     ]);
     await candidates.getByRole("button", { name: "Meowth ex PAL 120" }).click();
-    await expect(chip(page, "Needs you")).toHaveText("Needs you 1");
+    await expect(chip(page, "Needs You")).toHaveText("Needs You 1");
     await expect(chip(page, "Changed")).toHaveText("Changed 4");
 
     // Not found: the resolver links the line to its Card reports report; the line is dropped and restored.
@@ -159,14 +159,14 @@ test.describe("on a desktop", () => {
     await judge.getByRole("button", { name: "Fix" }).click();
     await expect(
       judge.getByRole("link", {
-        name: "Report it on Card reports (opens in a new tab)",
+        name: "Report It on Card Reports (opens in a new tab)",
       })
     ).toHaveAttribute(
       "href",
       /^\/reports\?report=printing&name=Judge&number=76&set_id=me03&note=/
     );
-    await page.getByRole("button", { name: "Drop line" }).click();
-    await expect(chip(page, "Needs you")).toHaveText("Needs you 0");
+    await page.getByRole("button", { name: "Drop Line" }).click();
+    await expect(chip(page, "Needs You")).toHaveText("Needs You 0");
     await expect(chip(page, "Dropped")).toHaveText("Dropped 1");
     await expect(saveRegion(page)).toContainText(
       "Ready · 59 cards · 23 Deck List lines"
@@ -179,13 +179,13 @@ test.describe("on a desktop", () => {
     await lineItem(page, "1 Judge POR 76")
       .getByRole("button", { name: "Restore" })
       .click();
-    await expect(chip(page, "Needs you")).toHaveText("Needs you 1");
+    await expect(chip(page, "Needs You")).toHaveText("Needs You 1");
     await expect(saveRegion(page)).toContainText(
       "1 line to resolve before you can save"
     );
-    await chip(page, "Needs you").click();
+    await chip(page, "Needs You").click();
     await dropFlagged(page, "1 Judge POR 76");
-    await expect(chip(page, "Needs you")).toHaveText("Needs you 0");
+    await expect(chip(page, "Needs You")).toHaveText("Needs You 0");
 
     // Change: MEE 13 isn't in the catalog, so the line is the newest Psychic Energy; Change picks another one.
     await chip(page, "All").click();
@@ -282,10 +282,10 @@ test.describe("on a desktop", () => {
       .getByLabel("Decklist")
       .fill("1 Judge POR 76\n1 Professor Oak's Setup SWSHALT 9\n");
     await page
-      .getByLabel("Deck name")
+      .getByLabel("Deck Name")
       .fill(`Reports ${randomUUID().slice(0, 8)}`);
-    await page.getByRole("button", { name: "Review 2 lines" }).click();
-    await expect(chip(page, "Needs you")).toHaveText("Needs you 2");
+    await page.getByRole("button", { name: "Review 2 Lines" }).click();
+    await expect(chip(page, "Needs You")).toHaveText("Needs You 2");
 
     /** Fix on the line, then its report link, which opens Card reports in a new tab. */
     async function openReport(text: string) {
@@ -293,7 +293,7 @@ test.describe("on a desktop", () => {
       const [tab] = await Promise.all([
         page.context().waitForEvent("page"),
         lineItem(page, text)
-          .getByRole("link", { name: /^Report it on Card reports/ })
+          .getByRole("link", { name: /^Report It on Card Reports/ })
           .click(),
       ]);
       // Card reports reads the link, then leaves it out of the address.
@@ -301,20 +301,20 @@ test.describe("on a desktop", () => {
       await expect(
         tab
           .getByRole("tablist", { name: "Card reports sections" })
-          .getByRole("tab", { name: "Report a card", exact: true })
+          .getByRole("tab", { name: "Report a Card", exact: true })
       ).toHaveAttribute("aria-selected", "true");
       return {
         tab,
-        form: tab.getByRole("tabpanel", { name: "Report a card" }),
+        form: tab.getByRole("tabpanel", { name: "Report a Card" }),
       };
     }
 
     const mapped = await openReport("1 Judge POR 76");
-    await expect(mapped.form.getByLabel("Report type")).toHaveValue("printing");
+    await expect(mapped.form.getByLabel("Report Type")).toHaveValue("printing");
     await expect(mapped.form.getByLabel("Set ID")).toHaveValue("me03");
-    await expect(mapped.form.getByLabel("Set name")).toHaveValue("");
-    await expect(mapped.form.getByLabel("Collector number")).toHaveValue("76");
-    await expect(mapped.form.getByLabel("English name")).toHaveValue("Judge");
+    await expect(mapped.form.getByLabel("Set Name")).toHaveValue("");
+    await expect(mapped.form.getByLabel("Collector Number")).toHaveValue("76");
+    await expect(mapped.form.getByLabel("English Name")).toHaveValue("Judge");
     await expect(mapped.form.getByLabel("What is missing?")).toHaveValue(
       'Pasted decklist line: "1 Judge POR 76".'
     );
@@ -322,16 +322,16 @@ test.describe("on a desktop", () => {
 
     const unmapped = await openReport("1 Professor Oak's Setup SWSHALT 9");
     await expect(unmapped.form.getByLabel("Set ID")).toHaveValue("");
-    await expect(unmapped.form.getByLabel("Set name")).toHaveValue("SWSHALT");
-    await expect(unmapped.form.getByLabel("Collector number")).toHaveValue("9");
-    await expect(unmapped.form.getByLabel("English name")).toHaveValue(
+    await expect(unmapped.form.getByLabel("Set Name")).toHaveValue("SWSHALT");
+    await expect(unmapped.form.getByLabel("Collector Number")).toHaveValue("9");
+    await expect(unmapped.form.getByLabel("English Name")).toHaveValue(
       "Professor Oak's Setup"
     );
     await expect(unmapped.form.getByLabel("What is missing?")).toHaveValue(
       `Pasted decklist line: "1 Professor Oak's Setup SWSHALT 9". PrizeCheck's code tables don't map the set code SWSHALT.`
     );
     await unmapped.form
-      .getByRole("button", { name: "Send private report" })
+      .getByRole("button", { name: "Send Private Report" })
       .click();
     await expect(unmapped.tab.getByRole("main").getByRole("status")).toHaveText(
       "Report sent privately to the owner."
@@ -339,9 +339,9 @@ test.describe("on a desktop", () => {
     await unmapped.tab.close();
 
     // The review is still where the collector left it.
-    await expect(chip(page, "Needs you")).toHaveText("Needs you 2");
+    await expect(chip(page, "Needs You")).toHaveText("Needs You 2");
     await expect(
-      page.getByRole("heading", { name: "Check the list", level: 1 })
+      page.getByRole("heading", { name: "Check the List", level: 1 })
     ).toBeVisible();
   });
 
@@ -352,7 +352,7 @@ test.describe("on a desktop", () => {
     await signIn(page);
     await page.goto(`${ORIGIN}/decks/import`);
     await expect(
-      page.getByRole("heading", { name: "Import a decklist", level: 1 })
+      page.getByRole("heading", { name: "Import a Decklist", level: 1 })
     ).toBeVisible();
 
     await page.getByLabel("Decklist").fill("x".repeat(20_001));
@@ -383,25 +383,25 @@ test.describe("on a phone", () => {
     await signIn(page);
     const name = `Phone ${randomUUID().slice(0, 8)}`;
 
-    const importButton = page.getByRole("button", { name: "Import a list" });
+    const importButton = page.getByRole("button", { name: "Import a List" });
     await expectTouchTarget(importButton);
     await importButton.tap();
     await expect(
-      page.getByRole("heading", { name: "Import a decklist", level: 1 })
+      page.getByRole("heading", { name: "Import a Decklist", level: 1 })
     ).toBeVisible();
 
     await page.getByLabel("Decklist").fill(F3 + "Total Cards: 60\n");
-    await page.getByLabel("Deck name").fill(name);
+    await page.getByLabel("Deck Name").fill(name);
     await expect(pasteStatus(page)).toHaveText(
       "24 card lines · 60 cards · 1 other line will be ignored"
     );
     await expectPageChecks(page, "import paste on a phone");
 
-    await page.getByRole("button", { name: "Review 24 lines" }).tap();
-    await expect(chip(page, "Needs you")).toHaveText("Needs you 2");
+    await page.getByRole("button", { name: "Review 24 Lines" }).tap();
+    await expect(chip(page, "Needs You")).toHaveText("Needs You 2");
 
     const summary = page.getByRole("complementary", {
-      name: "Import summary",
+      name: "Import Summary",
     });
     const firstItem = page.getByRole("main").getByRole("listitem").first();
     await expect(summary).toBeVisible();
@@ -410,17 +410,17 @@ test.describe("on a phone", () => {
     const itemBox = await firstItem.boundingBox();
     expect(summaryBox!.y).toBeLessThan(itemBox!.y);
 
-    await expectTouchTarget(chip(page, "Needs you"));
+    await expectTouchTarget(chip(page, "Needs You"));
     await expectTouchTarget(page.getByRole("button", { name: "Create Deck" }));
     await expectTouchTarget(
-      page.getByRole("button", { name: "Back to paste" })
+      page.getByRole("button", { name: "Back to Paste" })
     );
     await expectTouchTarget(page.getByText("1 line ignored: not cards"));
 
     await lineItem(page, "1 Meowth ex POR 62")
       .getByRole("button", { name: "Fix" })
       .tap();
-    await expectTouchTarget(page.getByRole("button", { name: "Drop line" }));
+    await expectTouchTarget(page.getByRole("button", { name: "Drop Line" }));
     await expectTouchTarget(
       page
         .getByRole("list", { name: "Cards this line could mean" })
@@ -437,14 +437,14 @@ test.describe("on a phone", () => {
       page,
       "import review with the resolver open on a phone"
     );
-    await page.getByRole("button", { name: "Drop line" }).tap();
+    await page.getByRole("button", { name: "Drop Line" }).tap();
     await lineItem(page, "1 Judge POR 76")
       .getByRole("button", { name: "Fix" })
       .tap();
     await expectTouchTarget(
-      page.getByRole("link", { name: /^Report it on Card reports/ })
+      page.getByRole("link", { name: /^Report It on Card Reports/ })
     );
-    await page.getByRole("button", { name: "Drop line" }).tap();
+    await page.getByRole("button", { name: "Drop Line" }).tap();
     await expect(saveRegion(page)).toContainText(
       "Ready · 58 cards · 22 Deck List lines"
     );

@@ -706,7 +706,7 @@ export function TradeScreen({
     ...(trade.actions.includes("change_offer")
       ? [
           {
-            label: "Change offer",
+            label: "Change Offer",
             onSelect: () => onNavigate(counterPath(trade.thread_id)),
           },
         ]
@@ -771,7 +771,7 @@ export function TradeScreen({
           )
         }
       >
-        Use suggested picks
+        Use Suggested Picks
       </Button>
     </div>
   ) : null;
@@ -806,7 +806,7 @@ export function TradeScreen({
               cards?.focus({ preventScroll: true });
             }}
           >
-            Review cards
+            Review Cards
           </a>
         </div>
       )}
@@ -846,7 +846,7 @@ export function TradeScreen({
               setAsking(null);
             }}
           >
-            Keep it
+            Keep It
           </Button>
         </div>
       ) : answers ? (
@@ -923,7 +923,7 @@ export function TradeScreen({
         className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-4 ${trade.you_give.length <= 1 && trade.you_get.length <= 1 ? "phone:grid-cols-2 phone:gap-3" : "phone:grid-cols-1"}`}
       >
         <TradeSide
-          title="You give"
+          title="You Give"
           cards={trade.you_give}
           side={side}
           total={
@@ -937,7 +937,7 @@ export function TradeScreen({
           className="mt-12 text-text-muted phone:hidden"
         />
         <TradeSide
-          title="You get"
+          title="You Get"
           cards={trade.you_get}
           match={incomingMatch.match}
           ownNeeds={incomingMatch.needs}
@@ -987,15 +987,15 @@ export function TradeScreen({
     ),
     confirming ? (
       <section
-        aria-label={`Confirm swap with ${name}`}
+        aria-label={`Confirm Swap with ${name}`}
         className="rounded-panel border border-border bg-surface p-4 phone:p-3"
       >
-        <h2 className="m-0 text-heading font-semibold">Confirm swap</h2>
+        <h2 className="m-0 text-heading font-semibold">Confirm Swap</h2>
         <div className="flex flex-col gap-4 phone:gap-2">
           {gets && (
             <div className="flex flex-col gap-1">
               <Select
-                label="Put the cards you get in"
+                label="Put the Cards You Get In"
                 value={destination}
                 // After a confirm whose outcome is unknown the held key belongs to this destination: keep it until known.
                 disabled={busy || keys.current.has("confirm")}
@@ -1070,7 +1070,7 @@ export function TradeScreen({
           {swapAsked && (
             <div
               role="group"
-              aria-label="Confirm swap"
+              aria-label="Confirm Swap"
               className="flex flex-wrap items-center gap-2 rounded-panel border border-border bg-surface p-3"
               onKeyDown={(event) => {
                 if (event.key !== "Escape") return;
@@ -1093,7 +1093,7 @@ export function TradeScreen({
                 aria-disabled={busy || undefined}
                 onClick={runConfirm}
               >
-                Confirm swap
+                Confirm Swap
               </Button>
               <Button
                 aria-disabled={busy || undefined}
@@ -1103,7 +1103,7 @@ export function TradeScreen({
                   setSwapAsked(false);
                 }}
               >
-                Not yet
+                Not Yet
               </Button>
             </div>
           )}
@@ -1124,7 +1124,7 @@ export function TradeScreen({
                 setSwapAsked(true);
               }}
             >
-              Confirm swap
+              Confirm Swap
             </Button>
           </div>
         </div>

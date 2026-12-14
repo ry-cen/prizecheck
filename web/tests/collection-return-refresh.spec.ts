@@ -44,7 +44,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API and returns its id. */
@@ -138,7 +138,7 @@ const test = artTest.extend<{ prepared: Prepared }>({
     await addCopies(page, leaf, pikachu, 3);
     await page.reload();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "All owned"
+      "All Owned"
     );
     await expect(page.getByRole("main")).toContainText(
       "123 copies · 2 editions"

@@ -60,7 +60,7 @@ async function warmed(page: Page) {
   ).toHaveCount(1, { timeout: 45_000 });
   await expect(
     page.locator("[hidden]").getByRole("heading", {
-      name: "Sign-ins",
+      name: "Sign-Ins",
       exact: true,
       includeHidden: true,
     })
@@ -121,7 +121,7 @@ test("idle sign-in warms populated roots and their first opens never show loadin
   });
   await page.goto(address);
   await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(
-    "All owned"
+    "All Owned"
   );
   await page.evaluate(() => {
     document.body.style.minHeight = "4000px";
@@ -185,7 +185,7 @@ test("idle sign-in warms populated roots and their first opens never show loadin
     "Decks",
     "Loans",
     "Trades",
-    "Card reports",
+    "Card Reports",
     "Catalog",
     "Settings",
   ]) {
@@ -215,7 +215,7 @@ test("idle sign-in warms populated roots and their first opens never show loadin
       await expect(
         content.getByRole("link", { name: /Warm lender/ })
       ).toBeVisible({ timeout: 0 });
-    else if (label === "Card reports")
+    else if (label === "Card Reports")
       await expect(
         content.getByRole("row").filter({ hasText: "Warm report" })
       ).toBeVisible({ timeout: 0 });
@@ -339,7 +339,7 @@ test("Save-Data skips hidden warm mounts", async ({ page }) => {
   );
   await signInAsOwner(page);
   await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(
-    "All owned"
+    "All Owned"
   );
   await page.evaluate(
     () =>
@@ -994,7 +994,7 @@ test("an Owner action failing after leaving cannot put its message on Catalog", 
   });
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page
-    .getByRole("menuitem", { name: "Owner controls", exact: true })
+    .getByRole("menuitem", { name: "Owner Controls", exact: true })
     .click();
   try {
     const started = page.waitForRequest(
@@ -1003,7 +1003,7 @@ test("an Owner action failing after leaving cannot put its message on Catalog", 
         request.url().endsWith("/api/pokemon/admin/catalog-runs")
     );
     await main(page)
-      .getByRole("button", { name: "Start full pull", exact: true })
+      .getByRole("button", { name: "Start Full Pull", exact: true })
       .click();
     await started;
     await tabs(page)
@@ -1321,7 +1321,7 @@ test("Settings quietly refreshes read-only lists after API changes and preserves
     page
       .locator("[hidden]")
       .getByRole("region", {
-        name: "Blocked collectors",
+        name: "Blocked Collectors",
         exact: true,
         includeHidden: true,
       })
@@ -1340,7 +1340,7 @@ test("Settings quietly refreshes read-only lists after API changes and preserves
   });
   await field.fill("Unsaved summary draft");
   const blocked = main(page).getByRole("region", {
-    name: "Blocked collectors",
+    name: "Blocked Collectors",
     exact: true,
   });
   const hidden = main(page).getByRole("region", {
@@ -1348,7 +1348,7 @@ test("Settings quietly refreshes read-only lists after API changes and preserves
     exact: true,
   });
   const forTrade = main(page).getByRole("region", {
-    name: "For trade",
+    name: "For Trade",
     exact: true,
   });
   await tabs(page)

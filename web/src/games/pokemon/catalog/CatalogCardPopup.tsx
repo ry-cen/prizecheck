@@ -265,7 +265,7 @@ export function CatalogCardPopup({
   }, [cardKey, shownId, ready !== null]);
   const where = useCopiesWhere(selected?.id ?? null, whereVersion);
   const row = ready?.rows[0] ?? request?.row ?? null;
-  const name = ready?.printing.name ?? request?.row?.name ?? "Card details";
+  const name = ready?.printing.name ?? request?.row?.name ?? "Card Details";
   const artUrl = ready
     ? (selected?.imageUrl ?? null)
     : (request?.row?.image_url ?? null);
@@ -405,7 +405,7 @@ export function CatalogCardPopup({
               {ready.printing.collector_number}
             </p>
             {row?.regulation_mark && (
-              <p className={META}>Regulation mark {row.regulation_mark}</p>
+              <p className={META}>Regulation Mark {row.regulation_mark}</p>
             )}
             {ready.printing.identity_name !== ready.printing.name && (
               <p className={META}>
@@ -423,7 +423,7 @@ export function CatalogCardPopup({
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Open reviewed evidence
+                      Open Reviewed Evidence
                     </a>
                   </>
                 )}
@@ -508,7 +508,7 @@ export function CatalogCardPopup({
                     )}
                     cap={copyCap(copy)}
                     lendable={lendableText(copy)}
-                    text="Ask to borrow"
+                    text="Ask to Borrow"
                   />
                   <ReviewDraft
                     friend={copy}
@@ -784,7 +784,7 @@ function EditionPicker({
                 <EditionPrice editionId={edition.id} />
               </span>
             )}
-            {edition.reviewed && <Pill>Owner reviewed</Pill>}
+            {edition.reviewed && <Pill>Owner Reviewed</Pill>}
             {!edition.active && <Pill tone="unverified">Unavailable</Pill>}
           </button>
         ))}
@@ -808,7 +808,7 @@ function SelectedEdition({ edition }: { edition: PopupEdition }) {
           <>
             {" · "}
             <a href={edition.evidenceUrl} target="_blank" rel="noreferrer">
-              Reviewed evidence
+              Reviewed Evidence
             </a>
           </>
         )}
@@ -849,7 +849,7 @@ function Where({
   return (
     <div className="flex flex-col gap-1">
       <h3 id={headingId} className={HEADING}>
-        Where your copies are
+        Where Your Copies Are
       </h3>
       <p className={`${META} tabular-nums`}>
         {where.state === "loading"

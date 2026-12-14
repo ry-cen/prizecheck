@@ -225,7 +225,7 @@ export function PrivacySection({
             className="flex flex-col gap-3"
           >
             <h3 id={`${base}-names`} className="m-0 text-body font-semibold">
-              Your name
+              Your Name
             </h3>
             <form
               ref={nameForm}
@@ -273,7 +273,7 @@ export function PrivacySection({
                 type="submit"
                 disabled={busy || name === profile.display_name}
               >
-                Save name
+                Save Name
               </Button>
               <p
                 id={`${base}-name-help`}
@@ -386,14 +386,14 @@ export function PrivacySection({
                 variant="primary"
                 onClick={() => void copyLink(profile.invite_token)}
               >
-                Copy link
+                Copy Link
               </Button>
               <Button
                 ref={newLinkButton}
                 disabled={busy}
                 onClick={() => setConfirming(true)}
               >
-                Make a new link
+                Make a New Link
               </Button>
             </div>
             {linkNotice && (
@@ -436,7 +436,7 @@ export function PrivacySection({
               );
             }}
           >
-            Make a new link
+            Make a New Link
           </Button>
         </div>
       </Dialog>

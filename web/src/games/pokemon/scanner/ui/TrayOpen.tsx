@@ -102,8 +102,8 @@ export function TrayOpen({
       : model.total > 0
         ? confirmLabel(model.total, model.where ?? "…")
         : model.where
-          ? `Add cards to ${model.where}`
-          : "Add cards";
+          ? `Add Cards to ${model.where}`
+          : "Add Cards";
   return (
     <section
       role="dialog"

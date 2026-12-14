@@ -61,7 +61,7 @@ async function send(page: Page) {
 
 /** Closes the composer, keeping the draft, and waits for its history entry to come down. */
 async function keep(page: Page) {
-  await composer(page).getByRole("button", { name: "Keep draft" }).click();
+  await composer(page).getByRole("button", { name: "Keep Draft" }).click();
   await expect(composer(page)).toBeHidden();
   await layerEntryGone(page);
 }

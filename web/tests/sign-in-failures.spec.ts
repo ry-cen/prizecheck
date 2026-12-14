@@ -49,7 +49,7 @@ test("a new collector on an owner-only deployment is told it isn't open yet", as
   await expectMessage(page, "PrizeCheck isn't open to new collectors yet.");
   // Its next step is browsing public decks.
   await expect(
-    page.getByRole("alert").getByRole("link", { name: "Browse public decks" })
+    page.getByRole("alert").getByRole("link", { name: "Browse Public Decks" })
   ).toHaveAttribute("href", "/discover");
   await page.goto(`${ORIGIN}/sign-in?error=signup_disabled`);
   await expectMessage(page, "PrizeCheck isn't open to new collectors yet.");

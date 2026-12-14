@@ -33,7 +33,7 @@ import { DESKTOP_SIZE, PHONE_SIZE, forTradeLeaf } from "./support/trades";
 
 const NO_SOURCES = /refresh|poll|updated \d|TCGdex|TCGplayer/i;
 const OFF_SENTENCE =
-  "Turn on open discovery to find collectors near you who want your cards or have cards you want.";
+  "Turn on Open Discovery to find collectors near you who want your cards or have cards you want.";
 const EMPTY_SENTENCE = "Nobody near you has cards you want or wants yours yet.";
 const BEYOND =
   "Friends, and collectors near you or in your conversations, can trade for the cards in these Locations and everything inside them. Change this in each Location's settings in Collection.";
@@ -147,10 +147,10 @@ async function expectNoLeaks(page: Page, w: World) {
 const region = (page: Page, name: string) =>
   page.getByRole("main").getByRole("region", { name, exact: true });
 const radio = (page: Page, name: string) =>
-  region(page, "Near you").getByRole("radio", { name, exact: true });
+  region(page, "Near You").getByRole("radio", { name, exact: true });
 const nearRows = (page: Page) =>
-  region(page, "Near you")
-    .getByRole("list", { name: "Matches near you" })
+  region(page, "Near You")
+    .getByRole("list", { name: "Matches Near You" })
     .locator("> li");
 
 /** Types a card name, picks the Iono PAL 185 option and waits for the results. */
@@ -182,10 +182,10 @@ async function nearYouStory(
   await expect(friends.getByRole("list", { name: "Matches" })).toContainText(
     "Gary O"
   );
-  const near = region(page, "Near you");
+  const near = region(page, "Near You");
   await expect(near).toContainText(OFF_SENTENCE);
-  await expect(near).not.toContainText("Open to cash offers");
-  const turnOn = near.getByRole("button", { name: "Turn on", exact: true });
+  await expect(near).not.toContainText("Open to Cash Offers");
+  const turnOn = near.getByRole("button", { name: "Turn On", exact: true });
   await expectPageChecks(
     page,
     `Find trades with the Near you prompt, ${width}`
@@ -198,8 +198,8 @@ async function nearYouStory(
   await expect(nearRows(page)).toHaveCount(1);
   const misty = nearRows(page).first();
   await expect(misty).toContainText("Misty W");
-  await expect(misty).toContainText("Two-way match");
-  await expect(misty).toContainText("5–10 mi · New to trading");
+  await expect(misty).toContainText("Two-Way Match");
+  await expect(misty).toContainText("5–10 mi · New to Trading");
   await expect(misty).not.toContainText("@");
   await expect(near).toContainText(
     "Collectors near you who have cards you want, or want cards you have."
@@ -217,8 +217,8 @@ async function nearYouStory(
   const brock = nearRows(page).nth(1);
   await expect(brock).toContainText("Brock T");
   await expect(brock).toContainText("25–50 mi");
-  await expect(brock).not.toContainText("Two-way match");
-  await expect(brock).not.toContainText("You could");
+  await expect(brock).not.toContainText("Two-Way Match");
+  await expect(brock).not.toContainText("You Could");
   await expect(brock).not.toContainText("@");
   await expect(near).not.toContainText("Gary O");
   await page.reload();
@@ -242,7 +242,7 @@ async function nearYouStory(
     0
   );
   await expect(
-    row.getByRole("link", { name: "See all of Misty W's Trade List" })
+    row.getByRole("link", { name: "See All of Misty W's Trade List" })
   ).toHaveAttribute("href", `/trades/trader/${w.mistyTrader}`);
   const more = row.getByRole("button", { name: "More for Misty W" });
   await expect(more).toHaveCount(1);
@@ -255,7 +255,7 @@ async function nearYouStory(
   if (phone) {
     await expectTouchTarget(propose);
     await expectTouchTarget(
-      row.getByRole("link", { name: "See all of Misty W's Trade List" })
+      row.getByRole("link", { name: "See All of Misty W's Trade List" })
     );
     await expectTouchTarget(more);
   }
@@ -275,7 +275,7 @@ async function blockFromRowStory(
   const phone = isPhone(page);
   await api(page, "PUT", "/api/social/discovery", { enabled: true });
   await page.goto(`${ORIGIN}/trades/find`);
-  const near = region(page, "Near you");
+  const near = region(page, "Near You");
   await expect(nearRows(page)).toHaveCount(1);
   const row = nearRows(page).first();
   await row.getByRole("button", { name: /^Misty W/ }).click();
@@ -339,13 +339,13 @@ async function blockFromRowStory(
     near.getByRole("status").filter({ hasText: "Blocked Misty W." })
   ).toHaveText("Blocked Misty W. They aren't told.");
   await expect(
-    near.getByRole("heading", { name: "Near you", level: 2 })
+    near.getByRole("heading", { name: "Near You", level: 2 })
   ).toBeFocused();
   await expectNoLeaks(page, w);
 
   // 4. Settings > Privacy lists her by name alone.
   await page.goto(`${ORIGIN}/settings`);
-  const blocked = page.getByRole("region", { name: "Blocked collectors" });
+  const blocked = page.getByRole("region", { name: "Blocked Collectors" });
   const listed = blocked.getByRole("listitem").filter({ hasText: "Misty W" });
   await expect(listed).toHaveCount(1);
   await expect(listed).not.toContainText("@");
@@ -378,23 +378,23 @@ async function cardSearchStory(
   if (phone) await expectTouchTarget(option);
   await option.click();
   await expect(
-    search.getByRole("button", { name: "Change card" })
+    search.getByRole("button", { name: "Change Card" })
   ).toBeFocused();
 
   // Every printing: Gary under Friends, then Misty and Brock in band order.
   await expect(
-    search.getByRole("radio", { name: "Every printing", exact: true })
+    search.getByRole("radio", { name: "Every Printing", exact: true })
   ).toBeChecked();
-  const friends = search.getByRole("list", { name: "Friends with this card" });
+  const friends = search.getByRole("list", { name: "Friends with This Card" });
   const nearHolders = search.getByRole("list", {
-    name: "Collectors near you with this card",
+    name: "Collectors Near You with This Card",
   });
   await expect(friends.locator("> li")).toHaveCount(1);
   await expect(friends).toContainText("Gary O");
   await expect(nearHolders.locator("> li")).toHaveCount(2);
   const mistyHolder = nearHolders.locator("> li").nth(0);
   await expect(mistyHolder).toContainText("Misty W");
-  await expect(mistyHolder).toContainText("5–10 mi · New to trading");
+  await expect(mistyHolder).toContainText("5–10 mi · New to Trading");
   await expect(mistyHolder).toContainText("PAL 185");
   const brockHolder = nearHolders.locator("> li").nth(1);
   await expect(brockHolder).toContainText("Brock T");
@@ -406,7 +406,7 @@ async function cardSearchStory(
 
   // This printing: Brock's PAF 80 leaves; Misty and Gary stay.
   await search
-    .getByRole("radio", { name: "This printing", exact: true })
+    .getByRole("radio", { name: "This Printing", exact: true })
     .click();
   await expect(nearHolders.locator("> li")).toHaveCount(1);
   await expect(nearHolders).toContainText("Misty W");
@@ -431,7 +431,7 @@ async function cardSearchStory(
   }
 
   // Change card returns focus to the search box; Propose trade opens the builder for Misty.
-  await search.getByRole("button", { name: "Change card" }).click();
+  await search.getByRole("button", { name: "Change Card" }).click();
   await expect(
     search.getByRole("searchbox", { name: "Card name" })
   ).toBeFocused();
@@ -463,11 +463,11 @@ test.describe("desktop, Near you and card search", () => {
       })
     ).page;
     await noArtwork(fresh);
-    const near = region(fresh, "Near you");
+    const near = region(fresh, "Near You");
     await expect(near).toContainText(OFF_SENTENCE);
-    await near.getByRole("button", { name: "Turn on", exact: true }).click();
+    await near.getByRole("button", { name: "Turn On", exact: true }).click();
     await expect(near).toContainText(
-      "Enter your zip code to turn on open discovery."
+      "Enter your zip code to turn on Open Discovery."
     );
     await expect(
       near.getByRole("link", { name: "Open Settings" })
@@ -493,15 +493,15 @@ test.describe("desktop, Near you and card search", () => {
     await page.goto(`${ORIGIN}/trades/find`);
     const search = await searchIono(page);
     await expect(
-      search.getByRole("list", { name: "Friends with this card" })
+      search.getByRole("list", { name: "Friends with This Card" })
     ).toContainText("Gary O");
     await expect(search).toContainText(
-      "Turn on open discovery to search collectors near you."
+      "Turn on Open Discovery to search collectors near you."
     );
     await expect(
-      search.getByRole("list", { name: "Collectors near you with this card" })
+      search.getByRole("list", { name: "Collectors Near You with This Card" })
     ).toHaveCount(0);
-    await expect(search.getByRole("button", { name: "Turn on" })).toHaveCount(
+    await expect(search.getByRole("button", { name: "Turn On" })).toHaveCount(
       0
     );
     await expectPageChecks(page, "card search while discovery is off");
@@ -514,7 +514,7 @@ test.describe("desktop, Near you and card search", () => {
   }) => {
     test.slow();
     const w = await world(page, collectors, DESKTOP_SIZE);
-    const forTrade = () => region(page, "For trade");
+    const forTrade = () => region(page, "For Trade");
     const gear = () =>
       page
         .getByRole("complementary", { name: "Sidebar" })

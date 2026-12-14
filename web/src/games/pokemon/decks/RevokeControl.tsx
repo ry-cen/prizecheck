@@ -59,7 +59,7 @@ export function RevokeControl({ title, busy, onRevoke }: Props) {
           onRevoke();
         }}
       >
-        Revoke for good
+        Revoke for Good
       </Button>
       <Button
         variant="quiet"
@@ -68,7 +68,7 @@ export function RevokeControl({ title, busy, onRevoke }: Props) {
           setConfirming(false);
         }}
       >
-        Keep it
+        Keep It
       </Button>
     </div>
   );

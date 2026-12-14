@@ -4,7 +4,7 @@ import { Button } from "../../../ui/Button";
 /** Each tracker's export steps, from the export research (#219). This is the only place the UI names a tracker. */
 const STEPS: { tracker: string; steps: string }[] = [
   {
-    tracker: "TCGplayer app",
+    tracker: "TCGplayer App",
     steps:
       "In the app's settings, set Email Export to CSV. Then open a list, tap ⋯ and choose Send via Email.",
   },
@@ -32,7 +32,7 @@ const STEPS: { tracker: string; steps: string }[] = [
     steps: "Export your collection from the app as a CSV file.",
   },
   {
-    tracker: "Another app",
+    tracker: "Another App",
     steps:
       "Export a CSV file with a column for each card's set, and its number or name.",
   },

@@ -93,7 +93,7 @@ function TradeListBody({ onOpenCollection }: { onOpenCollection: () => void }) {
       {panels.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
           <p className="m-0 text-body text-text-muted">
-            Your Trade List is empty. Mark a Location For trade in Collection,
+            Your Trade List is empty. Mark a Location For Trade in Collection,
             and its cards show here.
           </p>
           <Button onClick={onOpenCollection}>Open Collection</Button>

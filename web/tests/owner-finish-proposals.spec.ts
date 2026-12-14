@@ -76,8 +76,8 @@ test("the owner reviews a set's TCGplayer finishes and one approval adds, correc
   try {
     await signInAsOwner(page);
     await page.goto(`${ORIGIN}/owner/metadata`);
-    await page.getByRole("button", { name: "TCGplayer finishes" }).click();
-    const queue = page.getByRole("region", { name: "TCGplayer finishes" });
+    await page.getByRole("button", { name: "TCGplayer Finishes" }).click();
+    const queue = page.getByRole("region", { name: "TCGplayer Finishes" });
     const sets = queue.getByRole("region", {
       name: "Sets with finish proposals",
     });
@@ -111,10 +111,10 @@ test("the owner reviews a set's TCGplayer finishes and one approval adds, correc
     // Nothing has changed before the decision.
     expect((await query("SELECT id FROM catalog_edition")).length).toBe(2);
 
-    const approve = card.getByRole("button", { name: "Approve all 3" });
+    const approve = card.getByRole("button", { name: "Approve All 3" });
     await expect(approve).toBeDisabled();
     await card
-      .getByLabel("Review reason")
+      .getByLabel("Review Reason")
       .fill("TCGplayer lists these finishes");
     await approve.click();
     await expect(sets).toHaveCount(0);
@@ -156,8 +156,8 @@ test("a set whose proposals change after the owner opened it reloads, and the ne
   try {
     await signInAsOwner(page);
     await page.goto(`${ORIGIN}/owner/metadata`);
-    await page.getByRole("button", { name: "TCGplayer finishes" }).click();
-    const queue = page.getByRole("region", { name: "TCGplayer finishes" });
+    await page.getByRole("button", { name: "TCGplayer Finishes" }).click();
+    const queue = page.getByRole("region", { name: "TCGplayer Finishes" });
     const sets = queue.getByRole("region", {
       name: "Sets with finish proposals",
     });
@@ -174,9 +174,9 @@ test("a set whose proposals change after the owner opened it reloads, and the ne
       [727563]
     );
     await card
-      .getByLabel("Review reason")
+      .getByLabel("Review Reason")
       .fill("TCGplayer lists these finishes");
-    await card.getByRole("button", { name: "Approve all 3" }).click();
+    await card.getByRole("button", { name: "Approve All 3" }).click();
     await expect(card.getByRole("alert")).toHaveText(
       "These proposals changed since you opened the set. Review them again below before you decide."
     );
@@ -184,7 +184,7 @@ test("a set whose proposals change after the owner opened it reloads, and the ne
     await expect(proposals).not.toContainText("Heracross");
     expect((await query("SELECT id FROM catalog_edition")).length).toBe(2);
 
-    await card.getByRole("button", { name: "Approve all 2" }).click();
+    await card.getByRole("button", { name: "Approve All 2" }).click();
     await expect(sets).toHaveCount(0);
     await expect
       .poll(bindings)

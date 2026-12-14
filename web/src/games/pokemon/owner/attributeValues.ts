@@ -40,7 +40,7 @@ const LETTERS = Array.from({ length: 26 }, (_, index) => {
 export const ATTRIBUTE_ROWS: readonly AttributeRow[] = [
   {
     key: "card_kind",
-    label: "Card kind",
+    label: "Card Kind",
     kind: "choice",
     choices: [
       ["pokemon", "Pokémon"],
@@ -61,7 +61,7 @@ export const ATTRIBUTE_ROWS: readonly AttributeRow[] = [
   },
   {
     key: "regulation_mark",
-    label: "Regulation mark",
+    label: "Regulation Mark",
     kind: "choice",
     choices: LETTERS,
   },

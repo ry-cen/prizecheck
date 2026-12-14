@@ -144,15 +144,17 @@ async function show(page: Page, pane: "Proposal" | "Cards") {
 /** The library tile that adds `card` (a regex fragment such as "Arven, SVI 166, .+?, Normal") to You get or You give. */
 const tile = (scope: Locator, side: "get" | "give", card: string) =>
   scope.getByRole("button", {
-    name: new RegExp(`^Add to You ${side}, ${card}, `),
+    name: new RegExp(
+      `^Add to You ${side === "get" ? "Get" : "Give"}, ${card}, `
+    ),
   });
 const noArtwork = (page: Page) =>
   page.route(/^https:\/\/assets\.tcgdex\.net\//, (route) => route.abort());
 
-const region = (page: Page, name: "You get" | "You give" | "Cash") =>
+const region = (page: Page, name: "You Get" | "You Give" | "Cash") =>
   page.getByRole("main").getByRole("region", { name, exact: true });
 /** A side's estimated total: the last paragraph of its section. */
-const total = (page: Page, name: "You get" | "You give") =>
+const total = (page: Page, name: "You Get" | "You Give") =>
   region(page, name).locator("p").last();
 
 const NOTICE = "only records the cash amount you agree on";
@@ -201,7 +203,7 @@ async function story(
   ).click();
   expect((await answered).status()).toBe(200);
   await show(page, "Proposal");
-  await expect(total(page, "You get")).toHaveText(/^(Estimat|No estimate)/);
+  await expect(total(page, "You Get")).toHaveText(/^(Estimat|No estimate)/);
 
   // 3: a mocked partial answer shows the note, and nothing is shown for the empty side.
   await page.route(VALUE_URL, (route) =>
@@ -225,14 +227,14 @@ async function story(
   await page
     .getByRole("button", { name: "Increase Arven (SVI 166) you get" })
     .click();
-  await expect(total(page, "You get")).toHaveText(PARTIAL);
-  await expect(region(page, "You give")).not.toContainText("Estimated");
+  await expect(total(page, "You Get")).toHaveText(PARTIAL);
+  await expect(region(page, "You Give")).not.toContainText("Estimated");
   await page.unroute(VALUE_URL);
 
   // 4: cash only, refused locally for $0 and then by Ash's setting.
-  await page.getByRole("radio", { name: "You pay" }).click();
+  await page.getByRole("radio", { name: "You Pay" }).click();
   await expect(page.getByRole("main").getByRole("note")).toContainText(NOTICE);
-  const amount = page.getByRole("textbox", { name: "Amount in US dollars" });
+  const amount = page.getByRole("textbox", { name: "Amount in US Dollars" });
   const send = page.getByRole("button", { name: "Send Trade Proposal" });
   // A decimal comma is refused, not read as $150.00.
   await amount.fill("1,50");
@@ -254,7 +256,7 @@ async function story(
 
   // 5: Ash turns on Open to cash offers at the top of My Trade List.
   await ash.page.goto(`${ORIGIN}/trades/list`);
-  const open = ash.page.getByRole("checkbox", { name: "Open to cash offers" });
+  const open = ash.page.getByRole("checkbox", { name: "Open to Cash Offers" });
   await expect(open).toBeVisible();
   await expect(open).not.toBeChecked();
   await open.check();
@@ -275,7 +277,7 @@ async function story(
   await expect(page).toHaveURL(new RegExp(`^${ORIGIN}/trades/[0-9a-f-]{36}$`));
   await expect(region(page, "Cash")).toContainText("You pay Ash K $15.00");
   await expect(page.getByRole("main").getByRole("note")).toContainText(NOTICE);
-  await expect(total(page, "You get")).toHaveText(/^(Estimat|No estimate)/);
+  await expect(total(page, "You Get")).toHaveText(/^(Estimat|No estimate)/);
   await expectPageChecks(page, `the Trade screen with cash at ${width}`);
 
   // 7: Ash opens the same cash purchase item from his own list.
@@ -299,12 +301,12 @@ async function story(
   await expect(heading(page)).toHaveText("Trade Proposal to Ash K");
   await show(page, "Proposal");
   await expect(page.getByRole("main").getByRole("note")).toHaveCount(0);
-  await page.getByRole("radio", { name: "You pay" }).click();
+  await page.getByRole("radio", { name: "You Pay" }).click();
   await expect(page.getByRole("main").getByRole("note")).toHaveCount(1);
-  await page.getByRole("radio", { name: "No cash" }).click();
+  await page.getByRole("radio", { name: "No Cash" }).click();
   await expect(page.getByRole("main").getByRole("note")).toHaveCount(0);
   await expect(
-    page.getByRole("textbox", { name: "Amount in US dollars" })
+    page.getByRole("textbox", { name: "Amount in US Dollars" })
   ).toHaveCount(0);
 }
 

@@ -65,7 +65,7 @@ for (const viewport of [
     // An entirely unowned card exercises both Complete deck's Buy the rest and the Want List's tiles.
     await setLine(page, deck, ids["SVI 166"], 4);
     await page.reload();
-    const panel = await openCompleteDeck(page, "Buy the rest");
+    const panel = await openCompleteDeck(page, "Buy the Rest");
     await expect(
       panel
         .getByRole("list", { name: "Cards to buy" })

@@ -1,6 +1,6 @@
 /** The empty search's one-step way out, and what it says: Collection's wording for the same state. */
 export const NO_MATCH = "No cards match this search.";
-export const CLEAR_SEARCH = "Clear search and filters";
+export const CLEAR_SEARCH = "Clear Search and Filters";
 
 export const CATALOG_UNAVAILABLE =
   "Catalog unavailable until the first complete import.";
@@ -87,9 +87,11 @@ export function cards(count: number | string): string {
   return `${count} ${String(count) === "1" ? "card" : "cards"}`;
 }
 
-/** The add bar's button: "Add 5 cards", or "Add cards" with nothing queued. */
+/** The add bar's button: "Add 5 Cards", or "Add Cards" with nothing queued. */
 export function addAllLabel(count: number): string {
-  return count > 0 ? `Add ${cards(count)}` : "Add cards";
+  return count > 0
+    ? `Add ${count} ${count === 1 ? "Card" : "Cards"}`
+    : "Add Cards";
 }
 
 export const QUEUE_HINT = "Use + on cards, then add them together.";

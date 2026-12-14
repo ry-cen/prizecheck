@@ -47,7 +47,7 @@ for (const width of [1280, 375]) {
             }),
           });
     const dialog = page.getByRole("dialog", {
-      name: "Create location",
+      name: "Create Location",
       exact: true,
     });
     const settings = page.getByRole("dialog", {
@@ -56,7 +56,7 @@ for (const width of [1280, 375]) {
     });
     await openNav();
     await expect(
-      nav().getByRole("button", { name: "Create location", exact: true })
+      nav().getByRole("button", { name: "Create Location", exact: true })
     ).toBeVisible();
     const other = await inspect(page, "b");
     const shot = async (name: string) => {
@@ -70,7 +70,7 @@ for (const width of [1280, 375]) {
         .hover();
     await shot(phone ? "phone-drawer-tools" : "desktop-sidebar-tools");
     const manage = nav().getByRole("button", {
-      name: "Manage locations",
+      name: "Manage Locations",
       exact: true,
     });
     await manage.evaluate((button) => {
@@ -78,14 +78,14 @@ for (const width of [1280, 375]) {
       (button as HTMLButtonElement).click();
     });
     await expect(
-      page.getByRole("dialog", { name: "Manage locations", exact: true })
+      page.getByRole("dialog", { name: "Manage Locations", exact: true })
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(manage).toBeFocused();
     const create = async (name: string, parent = "") => {
       await openNav();
       await nav()
-        .getByRole("button", { name: "Create location", exact: true })
+        .getByRole("button", { name: "Create Location", exact: true })
         .click();
       await dialog
         .getByRole("textbox", { name: "Name", exact: true })
@@ -94,12 +94,12 @@ for (const width of [1280, 375]) {
         .getByRole("combobox", { name: "Parent", exact: true })
         .selectOption(parent);
       await dialog
-        .getByRole("button", { name: "Create location", exact: true })
+        .getByRole("button", { name: "Create Location", exact: true })
         .click();
       await expect(dialog).toHaveCount(0);
     };
     await nav()
-      .getByRole("button", { name: "Create location", exact: true })
+      .getByRole("button", { name: "Create Location", exact: true })
       .focus();
     await page.keyboard.press("Enter");
     await dialog
@@ -108,7 +108,7 @@ for (const width of [1280, 375]) {
     await shot(phone ? "phone-create" : "desktop-create");
     await page.keyboard.press("Escape");
     await expect(
-      nav().getByRole("button", { name: "Create location", exact: true })
+      nav().getByRole("button", { name: "Create Location", exact: true })
     ).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(
@@ -121,20 +121,20 @@ for (const width of [1280, 375]) {
     await page.keyboard.press("Enter");
     await expect(dialog).toHaveCount(0);
     await expect(
-      nav().getByRole("button", { name: "Create location", exact: true })
+      nav().getByRole("button", { name: "Create Location", exact: true })
     ).toBeFocused();
     await create("Spare sleeves", "2");
     await openNav();
     await nav().getByRole("button", { name: "Binders", exact: true }).click();
     await nav()
       .getByRole("button", {
-        name: "Add child location to Binders / Blue binder",
+        name: "Add Child Location to Binders / Blue binder",
         exact: true,
       })
       .click();
     await page.keyboard.press("Escape");
     const childOpener = nav().getByRole("button", {
-      name: "Add child location to Binders / Blue binder",
+      name: "Add Child Location to Binders / Blue binder",
       exact: true,
     });
     await childOpener.evaluate((button) => {
@@ -155,12 +155,12 @@ for (const width of [1280, 375]) {
       .fill("Blue pages");
     await dialog.getByRole("radio").check();
     await dialog
-      .getByRole("button", { name: "Create location", exact: true })
+      .getByRole("button", { name: "Create Location", exact: true })
       .click();
     await expect(dialog).toHaveCount(0);
     await expect(
       nav().getByRole("button", {
-        name: "Add child location to Binders / Blue binder",
+        name: "Add Child Location to Binders / Blue binder",
         exact: true,
       })
     ).toBeFocused();
@@ -193,18 +193,18 @@ for (const width of [1280, 375]) {
     await settings.getByRole("button", { name: "Rename", exact: true }).click();
     const beforeNoop = await inspect(page);
     await expect(
-      settings.getByRole("button", { name: "Save name", exact: true })
+      settings.getByRole("button", { name: "Save Name", exact: true })
     ).toBeDisabled();
     expect((await inspect(page)).revision).toBe(beforeNoop.revision);
-    await settings.getByRole("textbox", { name: "New name" }).fill("Binders");
-    await settings.getByRole("button", { name: "Save name" }).click();
+    await settings.getByRole("textbox", { name: "New Name" }).fill("Binders");
+    await settings.getByRole("button", { name: "Save Name" }).click();
     await expect(settings.getByRole("alert")).toContainText(
       "A sibling already has that name."
     );
     await settings
-      .getByRole("textbox", { name: "New name" })
+      .getByRole("textbox", { name: "New Name" })
       .fill("Journey box");
-    await settings.getByRole("button", { name: "Save name" }).click();
+    await settings.getByRole("button", { name: "Save Name" }).click();
     await expect(settings).toHaveCount(0);
     await expect(
       nav().getByRole("button", {
@@ -236,7 +236,7 @@ for (const width of [1280, 375]) {
     await settings.getByRole("button", { name: "Move", exact: true }).click();
     await settings.getByRole("combobox").selectOption("2");
     await settings
-      .getByRole("button", { name: "Move location", exact: true })
+      .getByRole("button", { name: "Move Location", exact: true })
       .click();
     await expect(settings).toHaveCount(0);
     await openNav();
@@ -261,7 +261,7 @@ for (const width of [1280, 375]) {
     await page.keyboard.press("Escape");
     await nav()
       .getByRole("button", {
-        name: "Add child location to Unsorted",
+        name: "Add Child Location to Unsorted",
         exact: true,
       })
       .click();
@@ -283,26 +283,26 @@ for (const width of [1280, 375]) {
       .click();
     await settings.getByRole("button", { name: "Delete", exact: true }).click();
     await settings
-      .getByRole("textbox", { name: "Location name" })
+      .getByRole("textbox", { name: "Location Name" })
       .fill("wrong");
     await expect(
-      settings.getByRole("button", { name: "Delete location", exact: true })
+      settings.getByRole("button", { name: "Delete Location", exact: true })
     ).toBeDisabled();
     await expect(settings.getByRole("alert")).toHaveCount(0);
     await settings
-      .getByRole("textbox", { name: "Location name" })
+      .getByRole("textbox", { name: "Location Name" })
       .fill(" Empty binder ");
     await settings
-      .getByRole("button", { name: "Delete location", exact: true })
+      .getByRole("button", { name: "Delete Location", exact: true })
       .click();
     await expect(settings).toHaveCount(0);
     if (phone && (await drawer.isVisible()))
       await page.keyboard.press("Escape");
     await expect(
-      page.getByRole("heading", { name: "All owned", exact: true })
+      page.getByRole("heading", { name: "All Owned", exact: true })
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "All owned", exact: true })
+      page.getByRole("heading", { name: "All Owned", exact: true })
     ).toBeFocused();
     expect(await inspect(page, "b")).toEqual(other);
     expect(
@@ -356,7 +356,7 @@ for (const width of [1280, 375]) {
         }, path);
       await dialog.getByRole("button", { name: "Rename", exact: true }).click();
       await dialog
-        .getByRole("textbox", { name: "New name" })
+        .getByRole("textbox", { name: "New Name" })
         .fill("Saved once");
       if (scenario === "location-slow")
         await page.evaluate(async (path) => {
@@ -370,7 +370,7 @@ for (const width of [1280, 375]) {
           ) =>
             edit(input, { ...options, signal: new AbortController().signal });
         }, path);
-      await dialog.getByRole("button", { name: "Save name" }).click();
+      await dialog.getByRole("button", { name: "Save Name" }).click();
       if (scenario === "location-slow") {
         await page.evaluate(() => {
           location.hash = "#riftbound:section=catalog";
@@ -390,7 +390,7 @@ for (const width of [1280, 375]) {
         await dialog
           .getByRole("button", {
             name:
-              scenario === "location-stale" ? "Reload and retry" : "Save name",
+              scenario === "location-stale" ? "Reload and Retry" : "Save Name",
             exact: true,
           })
           .click();
@@ -444,7 +444,7 @@ test("Enter in the Rename field saves once, and sends nothing for an unchanged n
       return JSON.parse(document.body.dataset.locationRequests || "[]");
     });
   await dialog.getByRole("button", { name: "Rename", exact: true }).click();
-  const field = dialog.getByRole("textbox", { name: "New name" });
+  const field = dialog.getByRole("textbox", { name: "New Name" });
   await expect(field).toBeEnabled();
   await field.focus();
   await expect(field).toBeFocused();
@@ -493,10 +493,10 @@ for (const width of [1280, 375])
     await dialog.getByRole("button", { name: "Move", exact: true }).click();
     await dialog.getByRole("combobox").selectOption("2");
     await dialog
-      .getByRole("button", { name: "Move location", exact: true })
+      .getByRole("button", { name: "Move Location", exact: true })
       .click();
     const retry = dialog.getByRole("button", {
-      name: "Reload and retry",
+      name: "Reload and Retry",
       exact: true,
     });
     await expect(retry).toBeVisible();
@@ -567,10 +567,10 @@ for (const [scenario, message] of [
     await dialog.getByRole("button", { name: "Move", exact: true }).click();
     await dialog.getByRole("combobox").selectOption("2");
     await dialog
-      .getByRole("button", { name: "Move location", exact: true })
+      .getByRole("button", { name: "Move Location", exact: true })
       .click();
     const retry = dialog.getByRole("button", {
-      name: "Reload and retry",
+      name: "Reload and Retry",
       exact: true,
     });
     await expect(retry).toBeEnabled();
@@ -627,12 +627,12 @@ for (const width of [1280, 375])
     await open();
     await nav()
       .getByRole("button", {
-        name: "Add child location to Binders / Blue binder",
+        name: "Add Child Location to Binders / Blue binder",
         exact: true,
       })
       .click();
     const create = page.getByRole("dialog", {
-      name: "Create location",
+      name: "Create Location",
       exact: true,
     });
     await create
@@ -640,10 +640,10 @@ for (const width of [1280, 375])
       .fill("Viewed pages");
     await create.getByRole("radio").check();
     await create
-      .getByRole("button", { name: "Create location", exact: true })
+      .getByRole("button", { name: "Create Location", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "All owned", exact: true })
+      page.getByRole("heading", { name: "All Owned", exact: true })
     ).toBeFocused();
     if (phone) await expect(drawer).not.toBeVisible();
     const converted = await inspect(page);
@@ -682,10 +682,10 @@ for (const width of [1280, 375])
     ).toHaveCount(0);
     await settings.getByRole("combobox").selectOption("5");
     await settings
-      .getByRole("button", { name: "Move location", exact: true })
+      .getByRole("button", { name: "Move Location", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "All owned", exact: true })
+      page.getByRole("heading", { name: "All Owned", exact: true })
     ).toBeFocused();
     if (phone) await expect(drawer).not.toBeVisible();
     const moved = await inspect(page);

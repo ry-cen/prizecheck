@@ -358,7 +358,7 @@ function Holder({
     <li className="flex flex-col gap-3 rounded-panel border border-border bg-surface px-4 py-3">
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-body font-semibold wrap-anywhere">{name}</span>
-        {holder.open_to_cash_offers && <Pill>Open to cash offers</Pill>}
+        {holder.open_to_cash_offers && <Pill>Open to Cash Offers</Pill>}
         {meta !== null && (
           <span className="text-meta text-text-muted">{meta}</span>
         )}
@@ -392,7 +392,7 @@ function Holder({
           aria-label={`Propose trade to ${name}`}
           onClick={() => onNavigate(proposalPath(holder.trader_id))}
         >
-          Propose trade
+          Propose Trade
         </Button>
       </div>
     </li>

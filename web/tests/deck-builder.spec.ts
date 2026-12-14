@@ -331,11 +331,11 @@ async function expectCardStatusKey(page: Page) {
   await expect(key).toHaveCount(1);
   await expect(key).toBeVisible();
   for (const [mark, meaning] of [
-    ["✓", "In this Deck"],
-    ["↻", "Owned elsewhere"],
-    ["$", "Not owned"],
-    ["!", "Format issue"],
-    ["lent", "Lent out"],
+    ["✓", "In This Deck"],
+    ["↻", "Owned Elsewhere"],
+    ["$", "Not Owned"],
+    ["!", "Format Issue"],
+    ["lent", "Lent Out"],
   ]) {
     await expect(
       key.getByRole("img", { name: meaning, exact: true })

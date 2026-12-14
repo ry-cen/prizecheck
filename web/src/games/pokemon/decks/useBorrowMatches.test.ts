@@ -336,7 +336,7 @@ it("keeps its maps and Trade for it steady when the Want List re-renders with th
     );
   const trade = () =>
     host.querySelector<HTMLButtonElement>(
-      'button[aria-label^="Trade for it:"]'
+      'button[aria-label^="Trade for It:"]'
     );
   try {
     await act(async () => render(0));
@@ -482,14 +482,14 @@ it.each(["pulse", "focus", "pins"])(
         host.querySelectorAll<HTMLButtonElement>("[aria-pressed]")
       );
       await act(async () => chip.click());
-      expect(chip.textContent).toContain("Ask for 2 more from Misty");
+      expect(chip.textContent).toContain("Ask for 2 More from Misty");
       await act(async () => button("Review").click());
       const decrease = host.querySelector<HTMLButtonElement>(
         '[aria-label^="Decrease Copies of Iono,"]'
       )!;
       await act(async () => decrease.click());
-      await act(async () => button("Keep draft").click());
-      expect(chip.textContent).toContain("Ask for 1 more from Misty");
+      await act(async () => button("Keep Draft").click());
+      expect(chip.textContent).toContain("Ask for 1 More from Misty");
       chip.focus();
       let release!: (answer: PendingLoans) => void;
       vi.mocked(getPendingLoans).mockImplementationOnce(
@@ -557,7 +557,7 @@ it.each(["pulse", "focus", "pins"])(
       expect(button("Send Borrow Request").disabled).toBe(false);
       expect(host.textContent).not.toContain("Checking what's available…");
       expect(chip.getAttribute("aria-pressed")).toBe("true");
-      expect(chip.textContent).toContain("Ask for 1 more from Misty");
+      expect(chip.textContent).toContain("Ask for 1 More from Misty");
       await act(async () => button("Send Borrow Request").click());
       expect(send).toHaveBeenCalledTimes(1);
       // A newly covered line keeps the chosen draft, still sendable, rather than deleting it on refresh.
@@ -566,7 +566,7 @@ it.each(["pulse", "focus", "pins"])(
       await act(async () => render());
       expect(chip.isConnected).toBe(true);
       expect(chip.getAttribute("aria-pressed")).toBe("true");
-      expect(chip.textContent).toContain("Ask for 1 more from Misty");
+      expect(chip.textContent).toContain("Ask for 1 More from Misty");
       // Covering the line later never makes the draft unsendable: only the Friend's own availability can.
       expect(button("Send Borrow Request").disabled).toBe(false);
       expect(host.textContent).not.toContain("Checking what's available…");

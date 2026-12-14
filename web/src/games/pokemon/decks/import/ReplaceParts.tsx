@@ -49,7 +49,7 @@ export function WillBecomeSurplus({
       className="flex flex-col gap-1 border-t border-border pt-3"
     >
       <h2 id={headingId} className="m-0 text-body font-semibold">
-        Will become Surplus{" "}
+        Will Become Surplus{" "}
         <span className="font-normal tabular-nums text-text-muted">
           · {plural(Number(total), "card")}
         </span>

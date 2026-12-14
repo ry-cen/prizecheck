@@ -102,7 +102,7 @@ test("removing a Friend cancels the Loan nobody handed over and keeps the one ha
   // out, and he can give it back.
   await expect(page.getByRole("region", { name: "Pending" })).toHaveCount(0);
   await expect(
-    page.getByRole("region", { name: "Out now" }).getByRole("link")
+    page.getByRole("region", { name: "Out Now" }).getByRole("link")
   ).toContainText("Borrowing 1 Iono from Misty W");
   await page.locator("summary", { hasText: "Done" }).click();
   await page.locator(`a[data-thread="${pending}"]`).click();
@@ -114,7 +114,7 @@ test("removing a Friend cancels the Loan nobody handed over and keeps the one ha
   ).toHaveCount(0);
   await page.goto(`${ORIGIN}/loans/${out}`);
   await expect(title(page)).toHaveText("You have 1 card of Misty W's");
-  await expect(page.getByRole("button", { name: "All back" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "All Back" })).toBeVisible();
 
   // Misty: her bell says only that Ash cancelled it, five minutes ago by a clock fixed after it, and opens it; the Loan
   // handed over is still out.
@@ -127,7 +127,7 @@ test("removing a Friend cancels the Loan nobody handed over and keeps the one ha
   );
   await lender.goto(`${ORIGIN}/loans`);
   await expect(
-    lender.getByRole("region", { name: "Out now" }).getByRole("link")
+    lender.getByRole("region", { name: "Out Now" }).getByRole("link")
   ).toContainText("Lending 1 Iono to Ash K");
   await lender.setViewportSize(PHONE);
   await lender.getByRole("button", { name: /^Inbox/ }).click();
@@ -260,11 +260,11 @@ async function tradeStory(
   await expect(rows).toHaveCount(3);
   await expect(
     page.getByRole("main").locator(`a[data-thread="${proposal}"]`)
-  ).toContainText("Accept or counter");
+  ).toContainText("Accept or Counter");
   for (const id of [accepted, half])
     await expect(
       page.getByRole("main").locator(`a[data-thread="${id}"]`)
-    ).toContainText("Confirm swap");
+    ).toContainText("Confirm Swap");
   await expect(tradesTab(page)).toHaveAccessibleName(
     "Trades, 3 need you: 3 waiting on you, 0 with new messages"
   );
@@ -310,12 +310,12 @@ async function tradeStory(
   );
   await page
     .getByRole("region", { name: "Confirm swap with Misty W" })
-    .getByRole("button", { name: "Confirm swap" })
+    .getByRole("button", { name: "Confirm Swap" })
     .click();
   await page
     .getByRole("region", { name: "Confirm swap with Misty W" })
-    .getByRole("group", { name: "Confirm swap", exact: true })
-    .getByRole("button", { name: "Confirm swap", exact: true })
+    .getByRole("group", { name: "Confirm Swap", exact: true })
+    .getByRole("button", { name: "Confirm Swap", exact: true })
     .click();
   await expect(main.getByRole("heading", { level: 1 })).toHaveText(
     "Swapped with Misty W"

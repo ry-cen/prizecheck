@@ -79,7 +79,7 @@ test("finding a collector by Handle, requesting, accepting and removing a Friend
   await expect(result).toContainText("You've sent Misty W a Friend Request.");
   await expect(result).toBeFocused();
   await expect(
-    drawer(page).getByRole("region", { name: "Requests sent" })
+    drawer(page).getByRole("region", { name: "Requests Sent" })
   ).toContainText("Misty W");
 
   // Misty sees the request on the badge, and accepts it.
@@ -114,7 +114,7 @@ test("finding a collector by Handle, requesting, accepting and removing a Friend
   await openFriends(page);
   await expect(friendsList(page)).toContainText(`Misty W @${mistyHandle}`);
   await expect(
-    drawer(page).getByRole("region", { name: "Requests sent" })
+    drawer(page).getByRole("region", { name: "Requests Sent" })
   ).toHaveCount(0);
 
   // Remove Friend sits behind the Friend's ⋯ and asks first; it ends the friendship for both.

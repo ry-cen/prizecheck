@@ -45,28 +45,28 @@ export function healthChecks(status: OperationsStatus): HealthCheck[] {
     },
     {
       area: "Backups",
-      check: "Disposable restore",
+      check: "Disposable Restore",
       value: when(status.restore_last_success) ?? "Unverified",
       tone: status.restore_last_success ? "ok" : "unverified",
       detail: `Failed restores: ${status.restore_failures}`,
     },
     {
       area: "Backups",
-      check: "Backup watchdog",
+      check: "Backup Watchdog",
       value: when(status.watchdog_last_check) ?? "Unverified",
       tone: status.watchdog_last_check ? "ok" : "unverified",
       detail: `Stale backup alerts: ${status.backup_alerts}`,
     },
     {
-      area: "Sign-in, 24 hours",
-      check: "Sign-in requests",
+      area: "Sign-In, 24 Hours",
+      check: "Sign-In Requests",
       value: String(status.sign_in_requests_24h),
       tone: "ok",
       detail: "",
     },
     {
-      area: "Sign-in, 24 hours",
-      check: "Sign-in delivery",
+      area: "Sign-In, 24 Hours",
+      check: "Sign-In Delivery",
       value:
         status.sign_in_delivery === "recorded"
           ? `${status.sign_in_delivered ?? 0} delivered`
@@ -79,22 +79,22 @@ export function healthChecks(status: OperationsStatus): HealthCheck[] {
     },
     {
       // New accounts against DAILY_SIGNUP_CAP (#155); the server warns at 80%.
-      area: "Sign-in, 24 hours",
-      check: "New accounts",
+      area: "Sign-In, 24 Hours",
+      check: "New Accounts",
       value: `${status.signups_24h} / ${status.daily_signup_cap}${status.signup_warning ? " · 80% warning" : ""}`,
       tone: status.signup_warning ? "warn" : "ok",
       detail: `Refused for too many sign-ins: ${status.signup_refusals}`,
     },
     {
-      area: "Private API, 24 hours",
+      area: "Private API, 24 Hours",
       check: "Requests",
       value: String(status.api_requests_24h),
       tone: "ok",
       detail: `Failures: ${status.api_failures_24h} · Authorization denials: ${status.authorization_denials_24h}`,
     },
     {
-      area: "Private API, 24 hours",
-      check: "Mean response",
+      area: "Private API, 24 Hours",
+      check: "Mean Response",
       value:
         status.api_mean_ms_24h === null
           ? "Unverified"
@@ -104,21 +104,21 @@ export function healthChecks(status: OperationsStatus): HealthCheck[] {
     },
     {
       area: "Catalog",
-      check: "Failed catalog pulls",
+      check: "Failed Catalog Pulls",
       value: String(status.catalog_failures),
       tone: "ok",
       detail: "Since the first pull",
     },
     {
       area: "Catalog",
-      check: "Pending catalog reviews",
+      check: "Pending Catalog Reviews",
       value: String(status.catalog_pending_reviews),
       tone: "ok",
       detail: "",
     },
     {
-      area: "Public delivery",
-      check: "Catalog deliveries pending",
+      area: "Public Delivery",
+      check: "Catalog Deliveries Pending",
       value: String(status.catalog_outbox_pending),
       tone: "ok",
       detail: `Oldest pending: ${
@@ -128,8 +128,8 @@ export function healthChecks(status: OperationsStatus): HealthCheck[] {
       }`,
     },
     {
-      area: "Public delivery",
-      check: "Projections pending",
+      area: "Public Delivery",
+      check: "Projections Pending",
       value: String(status.projection_pending),
       tone: "ok",
       detail: `Projection failures: ${status.projection_failures} · Release failures: ${status.release_failures}`,
@@ -137,15 +137,15 @@ export function healthChecks(status: OperationsStatus): HealthCheck[] {
   ];
   if (!status.quotas.length)
     checks.push({
-      area: "Provider allowances",
-      check: "Provider allowances",
+      area: "Provider Allowances",
+      check: "Provider Allowances",
       value: "Unverified",
       tone: "unverified",
       detail: "No measurement recorded",
     });
   for (const quota of status.quotas)
     checks.push({
-      area: "Provider allowances",
+      area: "Provider Allowances",
       check: quota.resource,
       value: !quota.verified
         ? "Unverified"

@@ -16,7 +16,7 @@ import {
   type QueueRow,
 } from "./ReviewQueue";
 
-const COLUMNS = ["Card", "Set · number", "TCGplayer product", "Rule"] as const;
+const COLUMNS = ["Card", "Set · Number", "TCGplayer Product", "Rule"] as const;
 
 const label = (item: MetadataQueueItem) =>
   `${item.name ?? "Unnamed Printing"} · ${editionLabel(item.descriptor)}`;
@@ -90,7 +90,7 @@ function RejectCard({
           ? ""
           : ` · matching rule v${item.rule_version}`}
       </p>
-      <h4 className={CARD_HEADING}>Reject this match</h4>
+      <h4 className={CARD_HEADING}>Reject This Match</h4>
       <p className="m-0 text-meta text-text-muted">
         The Edition becomes unverified and loses its product and price. A later
         rule activation or re-match does not verify it again.
@@ -98,13 +98,13 @@ function RejectCard({
       <div className={FIELDS}>
         <TextArea
           ref={reasonField}
-          label="Review reason"
+          label="Review Reason"
           value={reason}
           maxLength={2000}
           onChange={(event) => setReason(event.target.value)}
         />
         <TextField
-          label="Review evidence URL"
+          label="Review Evidence URL"
           type="url"
           value={evidence}
           onChange={(event) => setEvidence(event.target.value)}
@@ -116,7 +116,7 @@ function RejectCard({
           disabled={busy || !reason.trim() || !evidence.trim()}
           onClick={() => void reject()}
         >
-          Reject match
+          Reject Match
         </Button>
       </div>
       {error && (
@@ -161,7 +161,7 @@ export function NumberMatches({ onChanged }: { onChanged: () => void }) {
 
   return (
     <ReviewQueue
-      title="Matched by number or name"
+      title="Matched by Number or Name"
       intro="Editions verified by card number or card name rather than a product ID. Reject a match that names the wrong product."
       tableLabel="Number and name matches"
       columns={COLUMNS}
@@ -194,7 +194,7 @@ export function NumberMatches({ onChanged }: { onChanged: () => void }) {
       after={
         cursor && (
           <div>
-            <Button onClick={() => void load(cursor)}>Load more</Button>
+            <Button onClick={() => void load(cursor)}>Load More</Button>
           </div>
         )
       }

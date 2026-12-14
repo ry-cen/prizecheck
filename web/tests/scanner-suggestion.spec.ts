@@ -71,7 +71,7 @@ for (const size of SIZES) {
           .getByRole("button", { name: "Reverse Holo", exact: true })
       ).toBeVisible();
       await expect(
-        card.getByRole("button", { name: "None of these" })
+        card.getByRole("button", { name: "None of These" })
       ).toBeVisible();
       // No scores, no prices; every image is same-origin art.
       await expect(card).not.toContainText(/\$|%|score/i);
@@ -100,7 +100,7 @@ for (const size of SIZES) {
         );
         await expectTouchTarget(candidates.nth(2).getByRole("button"));
         await expectTouchTarget(
-          card.getByRole("button", { name: "None of these" })
+          card.getByRole("button", { name: "None of These" })
         );
       }
       await expectPageChecks(page, `${size.name} scanner, suggestion`);
@@ -167,11 +167,11 @@ for (const size of SIZES) {
 
       const card = suggestionCard(page);
       await expect(card).toBeVisible();
-      await card.getByRole("button", { name: "None of these" }).click();
-      const search = page.getByRole("dialog", { name: "Find this card" });
+      await card.getByRole("button", { name: "None of These" }).click();
+      const search = page.getByRole("dialog", { name: "Find This Card" });
       await expect(search).toBeVisible();
       await expect(
-        search.getByRole("searchbox", { name: "Search the catalog" })
+        search.getByRole("searchbox", { name: "Search the Catalog" })
       ).toBeFocused();
       await expect(card).toBeHidden();
       await expect(trayPeek(page)).toContainText("Empty");
@@ -180,7 +180,7 @@ for (const size of SIZES) {
         `${size.name} scanner, search after None of these`
       );
 
-      await search.getByRole("button", { name: "Back to scanning" }).click();
+      await search.getByRole("button", { name: "Back to Scanning" }).click();
       await expect(search).toBeHidden();
       await expect(shutter(page)).toBeFocused();
       // The card is still in the guide: no new suggestion.
@@ -202,11 +202,11 @@ for (const size of SIZES) {
       });
       await openScanner(page);
       await suggestionCard(page)
-        .getByRole("button", { name: "None of these" })
+        .getByRole("button", { name: "None of These" })
         .click();
-      const search = page.getByRole("dialog", { name: "Find this card" });
+      const search = page.getByRole("dialog", { name: "Find This Card" });
       await search
-        .getByRole("searchbox", { name: "Search the catalog" })
+        .getByRole("searchbox", { name: "Search the Catalog" })
         .fill("Bulbasaur");
       await search
         .getByRole("button", { name: /Bulbasaur.*Reverse Holo/ })

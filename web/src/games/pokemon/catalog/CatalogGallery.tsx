@@ -849,7 +849,7 @@ export function CatalogGallery({
       {stored.restoreFailed && (
         <div role="alert" className="flex flex-wrap items-center gap-2">
           <p className="m-0 text-meta">{stored.notice}</p>
-          <Button onClick={stored.clear}>Discard queue</Button>
+          <Button onClick={stored.clear}>Discard Queue</Button>
         </div>
       )}
       {stored.uncertain && (
@@ -932,7 +932,7 @@ export function CatalogGallery({
         }
       >
         <SearchField
-          label="Search the catalog"
+          label="Search the Catalog"
           placeholder="Card name, or set code and number"
           value={text}
           maxLength={120}

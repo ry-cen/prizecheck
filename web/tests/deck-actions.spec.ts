@@ -180,7 +180,7 @@ test.describe("on a desktop", () => {
       page.getByRole("heading", { level: 1, name: built.deckName })
     ).toBeVisible();
     await page.getByRole("link", { name: "All Decks" }).click();
-    await page.getByRole("link", { name: "Discover decks" }).click();
+    await page.getByRole("link", { name: "Discover Decks" }).click();
     await expect(page).toHaveURL(`${ORIGIN}/discover`);
   });
 
@@ -223,9 +223,9 @@ test.describe("on a desktop", () => {
     const dialog = page.getByRole("dialog", { name: "Publish" });
     await expect(dialog).toContainText("never shows what you own");
     await expectPageChecks(page, "Publish dialog");
-    await dialog.getByLabel("Public title").fill("Grass friends");
+    await dialog.getByLabel("Public Title").fill("Grass friends");
     await dialog
-      .getByRole("button", { name: "Publish Unlisted snapshot" })
+      .getByRole("button", { name: "Publish Unlisted Snapshot" })
       .click();
     const managing = page.getByRole("dialog", { name: "Published Deck" });
     await expect(managing).toContainText(
@@ -234,7 +234,7 @@ test.describe("on a desktop", () => {
     await expect(managing.getByRole("status").last()).toHaveText(
       "Published. Anyone with the link can view the snapshot."
     );
-    const link = managing.getByRole("link", { name: "View public snapshot" });
+    const link = managing.getByRole("link", { name: "View Public Snapshot" });
     const href = (await link.getAttribute("href"))!;
     expect(href).toMatch(/^\/published\/[A-Za-z0-9_-]{32}$/);
     const snapshot = await page.request.get(
@@ -245,7 +245,7 @@ test.describe("on a desktop", () => {
 
     await managing.getByRole("button", { name: "List in Discover" }).click();
     await expect(managing).toContainText("Grass friends · Listed · version 1");
-    await managing.getByRole("button", { name: "Republish snapshot" }).click();
+    await managing.getByRole("button", { name: "Republish Snapshot" }).click();
     await expect(managing).toContainText("Grass friends · Listed · version 2");
     await expectPageChecks(page, "Published Deck dialog");
     await page.keyboard.press("Escape");
@@ -258,7 +258,7 @@ test.describe("on a desktop", () => {
     await expect(again).not.toHaveAttribute("aria-disabled");
     await again.click();
     await expect(
-      managing.getByRole("button", { name: "Republish snapshot" })
+      managing.getByRole("button", { name: "Republish Snapshot" })
     ).toBeDisabled();
     await expect(managing).toContainText(
       /Publish needs a legal Gym Leader Challenge deck: \d+ issues?/
@@ -270,16 +270,16 @@ test.describe("on a desktop", () => {
       name: "Revoke Grass friends",
     });
     await expect(
-      confirm.getByRole("button", { name: "Revoke for good" })
+      confirm.getByRole("button", { name: "Revoke for Good" })
     ).toBeFocused();
-    await confirm.getByRole("button", { name: "Keep it" }).click();
+    await confirm.getByRole("button", { name: "Keep It" }).click();
     await expect(
       managing.getByRole("button", { name: "Revoke: Grass friends" })
     ).toBeFocused();
     await managing
       .getByRole("button", { name: "Revoke: Grass friends" })
       .click();
-    await confirm.getByRole("button", { name: "Revoke for good" }).click();
+    await confirm.getByRole("button", { name: "Revoke for Good" }).click();
     await expect(page.getByRole("dialog", { name: "Publish" })).toContainText(
       "Public link revoked permanently."
     );
@@ -306,7 +306,7 @@ test.describe("on a desktop", () => {
       dialog.getByRole("radio", { name: "TCGplayer Mass Entry" })
     ).toBeChecked();
     const notOwned = dialog.getByRole("radio", {
-      name: "Cards you don't own (53)",
+      name: "Cards You Don't Own (53)",
     });
     await expect(notOwned).toBeChecked();
     const mass = dialog.getByRole("region", {
@@ -314,7 +314,7 @@ test.describe("on a desktop", () => {
       exact: true,
     });
     await mass
-      .getByRole("button", { name: "Prepare TCGplayer export" })
+      .getByRole("button", { name: "Prepare TCGplayer Export" })
       .click();
     const text = mass.getByLabel("TCGplayer Mass Entry text");
     await expect(text).toContainText("48 Basic Grass Energy");
@@ -328,10 +328,10 @@ test.describe("on a desktop", () => {
     await expectPageChecks(page, "Buy missing export");
 
     await dialog
-      .getByRole("radio", { name: "The whole Deck List (60)" })
+      .getByRole("radio", { name: "The Whole Deck List (60)" })
       .check();
     await mass
-      .getByRole("button", { name: "Prepare TCGplayer export" })
+      .getByRole("button", { name: "Prepare TCGplayer Export" })
       .click();
     await expect(text).toContainText("51 Basic Grass Energy");
     expect(((await text.textContent()) ?? "").split("\n").sort()).toEqual([
@@ -370,7 +370,7 @@ test.describe("on a desktop", () => {
     const blockers = live.getByRole("region", { name: "Live export blockers" });
     await expect(blockers.getByRole("listitem")).toHaveCount(4);
     await expect(blockers).toContainText("×51");
-    await expectPageChecks(page, "Live export");
+    await expectPageChecks(page, "Live Export");
     await dialog.getByRole("button", { name: "Close export" }).click();
     await expect(header(page).exportButton).toBeFocused();
   });
@@ -437,7 +437,7 @@ test.describe("on a desktop", () => {
     await expect(orphan).toContainText("Kept live · Listed · v1");
     await expectPageChecks(page, "Decks index with a Published Deck");
     await orphan.getByRole("button", { name: "Revoke: Kept live" }).click();
-    await orphan.getByRole("button", { name: "Revoke for good" }).click();
+    await orphan.getByRole("button", { name: "Revoke for Good" }).click();
     await expect(page.getByText("Nothing published yet.")).toBeVisible();
     // The revoked row is gone with the focus on it: it lands on the section heading, not <body>.
     await expect(
@@ -473,7 +473,7 @@ test.describe("on a desktop", () => {
     await expect(page.getByText("3 copies · 1 edition")).toBeVisible();
     await expectPageChecks(page, "Collection Deck banner");
     await banner
-      .getByRole("link", { name: "Open in the deck builder" })
+      .getByRole("link", { name: "Open in the Deck Builder" })
       .click();
     await expect(page).toHaveURL(`${ORIGIN}/decks/${built.deckId}`);
     await expect(
@@ -568,16 +568,16 @@ test.describe("on a phone", () => {
     await expectPageChecks(page, "phone Published Deck dialog");
     await managing.getByRole("button", { name: "Revoke: Phone deck" }).tap();
     await expect(
-      managing.getByRole("button", { name: "Revoke for good" })
+      managing.getByRole("button", { name: "Revoke for Good" })
     ).toBeVisible();
     await expectPageChecks(page, "phone Revoke confirmation");
-    await managing.getByRole("button", { name: "Keep it" }).tap();
+    await managing.getByRole("button", { name: "Keep It" }).tap();
     await managing.getByRole("button", { name: "Close Publish" }).tap();
 
     await page.getByRole("tab", { name: /^Deck / }).tap();
     await (await buyMissingButton(page)).tap();
     await expect(
-      exportDialog(page).getByRole("radio", { name: /^Cards you don't own/ })
+      exportDialog(page).getByRole("radio", { name: /^Cards You Don't Own/ })
     ).toBeChecked();
     await expectPageChecks(page, "phone Buy missing export");
     // Buy missing closed Complete deck as it opened Export, and Export still takes the page's entry: Back closes it

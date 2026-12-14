@@ -51,18 +51,18 @@ promote({'reconciliation-1':'Review Pikachu'})`,
     );
     await page.reload();
     await page.getByRole("button", { name: "Account" }).click();
-    await page.getByRole("menuitem", { name: "Owner controls" }).click();
+    await page.getByRole("menuitem", { name: "Owner Controls" }).click();
     await page.getByRole("tab", { name: /^Catalog/ }).click();
     await expect(page).toHaveURL(/\/owner\/catalog$/);
     // The queue is a table (#168); Review opens the review's card in a row under it.
-    const queue = page.getByRole("region", { name: "Catalog reconciliation" });
+    const queue = page.getByRole("region", { name: "Catalog Reconciliation" });
     await queue
       .getByRole("button", { name: /^Review .* · reconciliation-1$/ })
       .click();
     const article = queue
       .getByRole("article")
       .filter({ hasText: "reconciliation-1" });
-    await expect(article.getByLabel("Review reason")).toBeFocused();
+    await expect(article.getByLabel("Review Reason")).toBeFocused();
     // The incoming change beside the Printing as recorded, and every Edition with its Holdings.
     const incoming = article.getByRole("region", { name: "Incoming change" });
     const nameRow = incoming
@@ -78,19 +78,19 @@ promote({'reconciliation-1':'Review Pikachu'})`,
     ]);
     await expect(mapping.getByRole("row")).toHaveCount(2);
     await article
-      .getByLabel("Review reason")
+      .getByLabel("Review Reason")
       .fill("Physical card confirms original English name");
     await article
-      .getByLabel("Review evidence URL")
+      .getByLabel("Review Evidence URL")
       .fill("https://example.org/card-photo");
-    await article.getByRole("button", { name: "Confirm decision" }).click();
+    await article.getByRole("button", { name: "Confirm Decision" }).click();
     // A confirmed decision removes the row and says so in a toast.
     await expect(
       page.getByRole("region", { name: "Notifications" })
     ).toContainText("Catalog decision recorded for Review Pikachu: retained.");
     await expect(article).toHaveCount(0);
     await expect(
-      page.getByRole("region", { name: "Catalog reconciliation" })
+      page.getByRole("region", { name: "Catalog Reconciliation" })
     ).not.toContainText("reconciliation-1");
   } finally {
     await pool.end();
@@ -128,19 +128,19 @@ promote({'card-1':'Correction Pikachu'})`,
       ).toBeVisible();
     };
     await page
-      .getByRole("button", { name: "Add location", exact: true })
+      .getByRole("button", { name: "Add Location", exact: true })
       .click();
-    const create = page.getByRole("dialog", { name: "Add location" });
+    const create = page.getByRole("dialog", { name: "Add Location" });
     await create.getByLabel("Name", { exact: true }).fill(location);
-    await create.getByRole("button", { name: "Create location" }).click();
+    await create.getByRole("button", { name: "Create Location" }).click();
     await expect(
       page.getByRole("heading", { level: 1, name: location })
     ).toBeVisible();
     // Add cards (#175): Catalog's gallery in Add mode, set to the open Location.
-    await page.getByRole("button", { name: "Add cards", exact: true }).click();
+    await page.getByRole("button", { name: "Add Cards", exact: true }).click();
     const add = page.getByRole("dialog", { name: `Add cards to ${location}` });
     await add
-      .getByRole("searchbox", { name: "Search the catalog" })
+      .getByRole("searchbox", { name: "Search the Catalog" })
       .fill("Correction");
     const more = add
       .getByRole("region", { name: "Catalog results" })
@@ -151,7 +151,7 @@ promote({'card-1':'Correction Pikachu'})`,
     for (const _ of [1, 2, 3, 4]) await more.click();
     await add
       .getByRole("region", { name: "Add to a Location" })
-      .getByRole("button", { name: "Add 4 cards" })
+      .getByRole("button", { name: "Add 4 Cards" })
       .click();
     await expect(add).toHaveCount(0);
     await expect(page.getByRole("main")).toContainText("4 copies · 1 edition");
@@ -496,7 +496,7 @@ print(json.dumps({'edition':rows[keys[0]].value,'printing':rows[keys[1]].value})
     await page.reload();
     await openLocation();
     const correction = page.getByRole("region", {
-      name: "Reviewed Edition corrections",
+      name: "Reviewed Edition Corrections",
     });
     await expect(correction).toBeVisible();
     const axe = await new AxeBuilder({ page })
@@ -516,15 +516,15 @@ print(json.dumps({'edition':rows[keys[0]].value,'printing':rows[keys[1]].value})
     await expect(correction).toContainText(
       "Your 4 copies still use the original Edition"
     );
-    await correction.getByLabel("Copies to reassign").fill("2");
+    await correction.getByLabel("Copies to Reassign").fill("2");
     await correction
-      .getByRole("button", { name: "Review reassignment" })
+      .getByRole("button", { name: "Review Reassignment" })
       .click();
     await expect(correction).toContainText(
       "Reassign 2 copies to the reviewed replacement"
     );
     await correction
-      .getByRole("button", { name: "Confirm reassignment" })
+      .getByRole("button", { name: "Confirm Reassignment" })
       .click();
     await expect(page.getByRole("main")).toContainText("4 copies · 2 editions");
     await expect(cards.getByRole("button")).toHaveCount(4);

@@ -134,10 +134,10 @@ test("Block ends the friendship and hides the blocker, and Settings › Privacy 
   await expect(result).toContainText("You blocked Misty W.");
   await expect(result.getByRole("button", { name: "Unblock" })).toBeVisible();
   await drawer(page)
-    .getByRole("button", { name: "Privacy and blocked" })
+    .getByRole("button", { name: "Privacy and Blocked" })
     .click();
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
-  const blocked = page.getByRole("region", { name: "Blocked collectors" });
+  const blocked = page.getByRole("region", { name: "Blocked Collectors" });
   await expect(blocked.getByRole("listitem")).toHaveCount(1);
   await expect(blocked.getByRole("listitem")).toContainText(
     `Misty W @${mistyHandle}`
@@ -147,7 +147,7 @@ test("Block ends the friendship and hides the blocker, and Settings › Privacy 
   await expect(blocked).toContainText("You haven't blocked anyone.");
   // The row is gone; focus goes to the section's heading.
   await expect(
-    blocked.getByRole("heading", { name: "Blocked collectors" })
+    blocked.getByRole("heading", { name: "Blocked Collectors" })
   ).toBeFocused();
 
   // Misty can find Ash and ask again; they aren't Friends until he accepts.
@@ -227,7 +227,8 @@ test("Block from a received request's row removes the request, and the blocker u
   await expect(drawer(misty.page).getByRole("alert")).toHaveText(
     "No collector has that Handle."
   );
-  await expect(drawer(misty.page)).not.toContainText("Block");
+  // The drawer's own "Privacy and Blocked" link is the one mention allowed.
+  await expect(drawer(misty.page)).not.toContainText(/(?<!Privacy and )Block/);
 
   // Ash opens Misty's Invite Link: he sees he blocked her, and Unblock gives way to Send Friend Request.
   await page.goto(`${ORIGIN}/invite/${mistyToken}`);
@@ -374,12 +375,12 @@ async function tradeStory(
   );
   await misty
     .getByRole("region", { name: "Confirm swap with Ash K" })
-    .getByRole("button", { name: "Confirm swap" })
+    .getByRole("button", { name: "Confirm Swap" })
     .click();
   await misty
     .getByRole("region", { name: "Confirm swap with Ash K" })
-    .getByRole("group", { name: "Confirm swap", exact: true })
-    .getByRole("button", { name: "Confirm swap", exact: true })
+    .getByRole("group", { name: "Confirm Swap", exact: true })
+    .getByRole("button", { name: "Confirm Swap", exact: true })
     .click();
   await expect(main.getByRole("heading", { level: 1 })).toHaveText(
     "Swapped with Ash K"

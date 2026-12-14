@@ -661,7 +661,7 @@ function FriendsDialog({
                 id={`${base}-sent`}
                 className="m-0 text-meta font-semibold text-text-muted"
               >
-                Requests sent
+                Requests Sent
               </h3>
               <ul className="m-0 list-none p-0">
                 {view.sent.map((person) => (
@@ -710,7 +710,7 @@ function FriendsDialog({
                 onPrivacy();
               }}
             >
-              Privacy and blocked
+              Privacy and Blocked
             </Button>
           </div>
         </div>
@@ -830,7 +830,7 @@ function AddFriend({ run, busy }: { run: Run; busy: boolean }) {
         <span className="min-w-0 flex-1 text-meta text-text-muted">
           Or share your Invite Link
         </span>
-        <Button onClick={() => void copyLink()}>Copy link</Button>
+        <Button onClick={() => void copyLink()}>Copy Link</Button>
       </div>
       {copied && <p className="m-0 text-meta text-text-muted">{copied}</p>}
     </div>

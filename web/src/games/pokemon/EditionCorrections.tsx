@@ -56,11 +56,11 @@ export function Correction({
   }
   return (
     <article>
-      <Heading>Reviewed Edition correction: {holding.printing_name}</Heading>
+      <Heading>Reviewed Edition Correction: {holding.printing_name}</Heading>
       <p>
         {correction.reason}{" "}
         <a href={correction.evidence_url} target="_blank" rel="noreferrer">
-          Review evidence
+          Review Evidence
         </a>
       </p>
       <p>
@@ -68,7 +68,7 @@ export function Correction({
         only after checking your physical cards.
       </p>
       <label>
-        Copies to reassign{" "}
+        Copies to Reassign{" "}
         <input
           value={amount}
           onChange={(e) => {
@@ -87,12 +87,12 @@ export function Correction({
             {holding.location_name}?
           </p>
           <button disabled={busy} onClick={() => void apply()}>
-            Confirm reassignment
+            Confirm Reassignment
           </button>
-          <button onClick={() => setConfirm(false)}>Cancel reassignment</button>
+          <button onClick={() => setConfirm(false)}>Cancel Reassignment</button>
         </>
       ) : (
-        <button onClick={() => setConfirm(true)}>Review reassignment</button>
+        <button onClick={() => setConfirm(true)}>Review Reassignment</button>
       )}
       {message && <p role="status">{message}</p>}
     </article>
@@ -115,7 +115,7 @@ export function EditionCorrections({
     holdings.some((h) => h.edition_id === c.edition_id)
   );
   return relevant.length ? (
-    <section aria-label="Reviewed Edition corrections">
+    <section aria-label="Reviewed Edition Corrections">
       {relevant.map((c) => (
         <Correction
           key={c.edition_id}

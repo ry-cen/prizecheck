@@ -163,7 +163,7 @@ export function LiveExportPanel({
   if (empty)
     return (
       <ExportOutput
-        label="Live export"
+        label="Live Export"
         text={null}
         byteLength={0}
         empty
@@ -181,13 +181,13 @@ export function LiveExportPanel({
       {result?.status === "ok" && (
         <ExportOutput
           key={resultKey}
-          label="Live export"
+          label="Live Export"
           text={result.text}
           byteLength={result.byte_length}
           downloadHref={downloadHref}
           downloadName="deck-live-export.txt"
           copyLabel="Copy for Live"
-          downloadLabel="Download Live export"
+          downloadLabel="Download Live Export"
           warnings={warnings}
           disclaimer={disclaimer}
           status={status}

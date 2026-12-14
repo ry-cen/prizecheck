@@ -33,7 +33,7 @@ const FEATURES = [
       "Import another tracker's export or paste a decklist. Every line is matched to a card for you to check before anything is saved.",
   },
   {
-    title: "Share a deck",
+    title: "Share a Deck",
     description:
       "Publish a deck as a link, or list it in Discover for other players to browse and copy.",
   },
@@ -45,14 +45,14 @@ const FEATURES = [
  */
 const GOALS = [
   {
-    title: "Import a deck",
+    title: "Import a Deck",
     description:
       "Paste a decklist from Pokémon TCG Live or Limitless and check every line. Its Deck List then shows what you own, where it's stored and what's missing.",
     // Decklist Import (#212), the page Decks' Import a list opens.
     href: "/decks/import",
   },
   {
-    title: "Add my cards",
+    title: "Add My Cards",
     description:
       "Upload another tracker's export or paste a list, choose where the cards go, and review them before anything is added.",
     // Collection Import (#226), collectionImport/route.ts.
@@ -130,10 +130,10 @@ export function LandingPage({
         </p>
         <div className="flex flex-wrap gap-3">
           <a href={SIGN_IN_PATH} onClick={follow} className={PRIMARY}>
-            Sign in
+            Sign In
           </a>
           <a href={DISCOVER_PATH} onClick={follow} className={SECONDARY}>
-            Discover decks
+            Discover Decks
           </a>
         </div>
       </div>

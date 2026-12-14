@@ -77,8 +77,8 @@ function IncomingChange({
           const manual = raw;
           const fields = [
             ["Name", "name"],
-            ["Set name", "set_name"],
-            ["Collector number", "collector_number"],
+            ["Set Name", "set_name"],
+            ["Collector Number", "collector_number"],
           ];
           return (
             <ScrollTable
@@ -131,9 +131,9 @@ function IncomingChange({
   const fields: [string, string | null | undefined, unknown][] = [
     ["Name", review.current_name, review.candidate.name],
     ["Set ID", review.current_set_id, review.candidate.set_id],
-    ["Set name", review.current_set_name, review.candidate.set_name],
+    ["Set Name", review.current_set_name, review.candidate.set_name],
     [
-      "Collector number",
+      "Collector Number",
       review.current_collector_number,
       review.candidate.collector_number,
     ],
@@ -303,13 +303,13 @@ function ReviewDecision({
       <div className={FIELDS}>
         <TextArea
           ref={reasonField}
-          label="Review reason"
+          label="Review Reason"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           maxLength={2000}
         />
         <TextField
-          label="Review evidence URL"
+          label="Review Evidence URL"
           type="url"
           value={evidence}
           onChange={(e) => setEvidence(e.target.value)}
@@ -324,26 +324,26 @@ function ReviewDecision({
             setDecision(e.target.value as CatalogDecision["decision"])
           }
         >
-          <option value="keep_existing">Keep existing physical identity</option>
+          <option value="keep_existing">Keep Existing Physical Identity</option>
           {review.kind === "source_match" && (
             <option value="confirm_source">
-              Confirm same physical Printing
+              Confirm Same Physical Printing
             </option>
           )}
           {review.printing_id && (
             <>
               <option value="deprecate_edition">
-                Deprecate an Edition and link replacement
+                Deprecate an Edition and Link Replacement
               </option>
               <option value="deprecate_printing">
-                Deprecate Printing and map every Edition
+                Deprecate Printing and Map Every Edition
               </option>
             </>
           )}
         </Select>
         {decision === "confirm_source" && (
           <Select
-            label="Verified manual Printing"
+            label="Verified Manual Printing"
             value={manual}
             onChange={(e) => setManual(e.target.value)}
           >
@@ -377,20 +377,20 @@ function ReviewDecision({
       {deprecating && (
         <>
           <p className="m-0 text-meta text-text-muted">
-            Create an evidenced replacement through Owner controls → Missing
+            Create an evidenced replacement through Owner Controls → Missing
             cards first if needed. Existing Holdings stay unchanged until their
             collector explicitly reassigns them.
           </p>
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-0 grow basis-60">
               <TextField
-                label="Replacement name"
+                label="Replacement Name"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 maxLength={120}
               />
             </div>
-            <Button onClick={() => void findTargets()}>Find replacement</Button>
+            <Button onClick={() => void findTargets()}>Find Replacement</Button>
           </div>
           {decision === "deprecate_edition" && (
             <Select
@@ -398,7 +398,7 @@ function ReviewDecision({
               value={replacement}
               onChange={(e) => setReplacement(e.target.value)}
             >
-              <option value="">Choose replacement</option>
+              <option value="">Choose Replacement</option>
               {targets.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.label}
@@ -415,7 +415,7 @@ function ReviewDecision({
                 setMapping({});
               }}
             >
-              <option value="">Choose replacement Printing</option>
+              <option value="">Choose Replacement Printing</option>
               {[...new Set(targets.map((t) => t.printing))].map((id) => (
                 <option key={id} value={id}>
                   {targets.find((t) => t.printing === id)?.label}
@@ -455,7 +455,7 @@ function ReviewDecision({
                           setMapping({ ...mapping, [e.id]: event.target.value })
                         }
                       >
-                        <option value="">Choose physical Edition</option>
+                        <option value="">Choose Physical Edition</option>
                         {targets
                           .filter((t) => t.printing === replacementPrinting)
                           .map((t) => (
@@ -478,7 +478,7 @@ function ReviewDecision({
           disabled={busy || !reason.trim() || !evidence}
           onClick={() => void submit()}
         >
-          Confirm decision
+          Confirm Decision
         </Button>
       </div>
       <p role="status" className="m-0 text-meta">
@@ -523,7 +523,7 @@ export function CatalogReview({ onChanged }: { onChanged: () => void }) {
   }
   return (
     <ReviewQueue
-      title="Catalog reconciliation"
+      title="Catalog Reconciliation"
       intro="Source drift waits for evidenced owner review. Confirming a source reference preserves application identities and does not move physical copies."
       tableLabel="Pending catalog reviews"
       rows={reviews.map(row)}

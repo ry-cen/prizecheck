@@ -105,7 +105,7 @@ export function ReviewStep({
   return (
     <main className="mx-auto box-border flex max-w-7xl flex-col gap-6 px-7 py-6 pb-24 phone:px-4 phone:py-4 phone:pb-28">
       <div className="flex flex-col gap-2">
-        <PageHeader title="Check the list" headingRef={headingRef} />
+        <PageHeader title="Check the List" headingRef={headingRef} />
         <p className="m-0 text-body text-text-muted">
           Every line has to be matched or dropped before you can save.
         </p>
@@ -128,11 +128,11 @@ export function ReviewStep({
             </p>
           </div>
           <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-body">
-            <dt className="text-text-muted">You own</dt>
+            <dt className="text-text-muted">You Own</dt>
             <dd className="m-0 tabular-nums">
               {plural(Number(totals.owned), "card")}
             </dd>
-            <dt className="text-text-muted">To get</dt>
+            <dt className="text-text-muted">To Get</dt>
             <dd className="m-0 tabular-nums">{toGetText(totals)}</dd>
           </dl>
           <div className="flex flex-col gap-1">
@@ -275,7 +275,7 @@ export function ReviewStep({
         )}
         {/* The list is being saved: going back to edit it would change what the save no longer reads. */}
         <Button onClick={onBack} disabled={saving}>
-          Back to paste
+          Back to Paste
         </Button>
         <Button
           ref={createButtonRef}

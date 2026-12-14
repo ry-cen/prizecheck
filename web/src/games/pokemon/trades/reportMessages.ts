@@ -12,9 +12,9 @@ export const REASONS: readonly {
   value: ReportCollector["reason"];
   label: string;
 }[] = [
-  { value: "scam_or_no_show", label: "Scam or no-show" },
+  { value: "scam_or_no_show", label: "Scam or No-Show" },
   { value: "harassment", label: "Harassment" },
-  { value: "inappropriate_content", label: "Inappropriate content" },
+  { value: "inappropriate_content", label: "Inappropriate Content" },
   { value: "other", label: "Other" },
 ];
 

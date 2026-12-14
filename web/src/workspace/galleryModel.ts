@@ -22,8 +22,8 @@ export const DEFAULT_SORT: GallerySort = "name-asc";
 export const SORT_OPTIONS: readonly { value: GallerySort; label: string }[] = [
   { value: "name-asc", label: "Name A–Z" },
   { value: "name-desc", label: "Name Z–A" },
-  { value: "set-asc", label: "Set / number ↑" },
-  { value: "set-desc", label: "Set / number ↓" },
+  { value: "set-asc", label: "Set / Number ↑" },
+  { value: "set-desc", label: "Set / Number ↓" },
   { value: "quantity-desc", label: "Quantity ↓" },
   { value: "quantity-asc", label: "Quantity ↑" },
 ];

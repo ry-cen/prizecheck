@@ -87,7 +87,7 @@ for (const width of [1280, 375]) {
     }
     await page.goBack();
     await expect(
-      page.getByRole("heading", { name: "All owned", exact: true })
+      page.getByRole("heading", { name: "All Owned", exact: true })
     ).toBeFocused();
     await page.goForward();
     await expect(
@@ -115,7 +115,7 @@ for (const width of [1280, 375]) {
     const details =
       width === 375
         ? page.getByRole("dialog", { name: "Ember Scout" })
-        : page.getByRole("complementary", { name: "Card details" });
+        : page.getByRole("complementary", { name: "Card Details" });
     await expect(
       details.getByRole("img", {
         name: "Artwork unavailable for Ember Scout",
@@ -133,7 +133,7 @@ for (const width of [1280, 375]) {
     } else await shot("desktop-location-inspector");
     await search.fill("");
     await expect(results.getByRole("listitem")).toHaveCount(24);
-    const next = page.getByRole("button", { name: "Next page", exact: true });
+    const next = page.getByRole("button", { name: "Next Page", exact: true });
     await next.focus();
     if (width === 375) {
       const box = await next.boundingBox();
@@ -150,10 +150,10 @@ for (const width of [1280, 375]) {
     await expect(
       page.getByText("No cards match your search.", { exact: true })
     ).toBeVisible();
-    await page.getByRole("button", { name: "Clear search" }).click();
+    await page.getByRole("button", { name: "Clear Search" }).click();
     await expect(results.getByRole("listitem")).toHaveCount(24);
     if (width === 1280) {
-      await tree.getByRole("link", { name: "All owned", exact: true }).click();
+      await tree.getByRole("link", { name: "All Owned", exact: true }).click();
       await expect(results.getByRole("listitem")).toHaveCount(24);
       await results.getByRole("button").first().click();
       await expect(
@@ -197,7 +197,7 @@ for (const width of [1280, 375]) {
         .click();
       await catalogSearch.fill("");
       const catalogNext = page.getByRole("button", {
-        name: "Next page",
+        name: "Next Page",
         exact: true,
       });
       await catalogNext.focus();

@@ -195,7 +195,7 @@ for (const width of [1280, 375]) {
     await expect(
       deletion.getByText(/Its cards return to Unsorted/)
     ).toBeVisible();
-    await deletion.getByLabel("Deck name").fill("Dawn patrol");
+    await deletion.getByLabel("Deck Name").fill("Dawn patrol");
     await deletion
       .getByRole("button", { name: "Delete Deck", exact: true })
       .click();
@@ -213,7 +213,7 @@ for (const width of [1280, 375]) {
       .toBe(5);
     await nav.getByRole("button", { name: "Collection", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "All owned", exact: true })
+      page.getByRole("heading", { name: "All Owned", exact: true })
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Dawn patrol", exact: true })
@@ -264,12 +264,12 @@ for (const width of [1280, 375]) {
       await page.keyboard.press("Enter");
       await page.keyboard.press("Enter");
     }
-    const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
+    const move = page.getByRole("dialog", { name: "Move 1 Copy", exact: true });
     await move
       .getByRole("combobox", { name: "Location" })
       .selectOption("deck-2");
     await move
-      .getByRole("button", { name: "Move 1 copy", exact: true })
+      .getByRole("button", { name: "Move 1 Copy", exact: true })
       .click();
     const notifications = page.getByRole("region", { name: "Notifications" });
     await expect(notifications).toContainText("Moved 1 copy to New ideas");
@@ -281,13 +281,13 @@ for (const width of [1280, 375]) {
       })
       .click();
     await expect(
-      page.getByRole("tabpanel", { name: /^Deck / }).getByText(/In this Deck 1/)
+      page.getByRole("tabpanel", { name: /^Deck / }).getByText(/In This Deck 1/)
     ).toBeVisible();
     await notifications
       .getByRole("button", { name: "Undo", exact: true })
       .click();
     await expect(
-      page.getByRole("tabpanel", { name: /^Deck / }).getByText(/In this Deck 0/)
+      page.getByRole("tabpanel", { name: /^Deck / }).getByText(/In This Deck 0/)
     ).toBeVisible();
     await expect(
       page.getByRole("tab", { name: "Deck 1", exact: true })
@@ -362,10 +362,10 @@ for (const width of [1280, 375]) {
       ]);
     // Set is one chip naming the choice, which opens the Catalog's set picker, so a long set list never grows the
     // pinned panel.
-    const picker = set.getByRole("button", { name: "Any set", exact: true });
+    const picker = set.getByRole("button", { name: "Any Set", exact: true });
     if (width === 375) await expectTouchTarget(picker);
     await picker.click();
-    const choose = page.getByRole("dialog", { name: "Choose a set" });
+    const choose = page.getByRole("dialog", { name: "Choose a Set" });
     await choose
       .getByRole("button", { name: "Distant Shores", exact: true })
       .click();
@@ -485,7 +485,7 @@ for (const width of [1280, 375]) {
     await expect(deckName(page)).toBeEditable();
     await expect(page).toHaveURL(/[#&]deck=new&/);
     await expect(
-      page.getByRole("button", { name: "Try again", exact: true })
+      page.getByRole("button", { name: "Try Again", exact: true })
     ).toHaveCount(0);
     await deckName(page).fill("Corrected create");
     await deckName(page).press("Enter");
@@ -799,7 +799,7 @@ for (const width of [1280, 375]) {
       await renameDeck(page, name);
     const dialog = await openDelete(page);
     await expect(dialog).toContainText("Type Second rename exactly");
-    await dialog.getByLabel("Deck name").fill("Second rename");
+    await dialog.getByLabel("Deck Name").fill("Second rename");
     await dialog
       .getByRole("button", { name: "Delete Deck", exact: true })
       .click();
@@ -843,18 +843,18 @@ for (const width of [1280, 375]) {
     });
     await renameDeck(page, "Foreground rename");
     const dialog = await openDelete(page);
-    await dialog.getByLabel("Deck name").fill("Foreground rename");
+    await dialog.getByLabel("Deck Name").fill("Foreground rename");
     await dialog
       .getByRole("button", { name: "Delete Deck", exact: true })
       .click();
-    await expect(dialog.getByLabel("Deck name")).toBeDisabled();
+    await expect(dialog.getByLabel("Deck Name")).toBeDisabled();
     // The response was uncertain: the attempt, its key and its version stay,
     // even once a background read shows the Deck was renamed.
     await expect(dialog).toContainText("may not have been saved", {
       timeout: 10000,
     });
-    await expect(dialog.getByLabel("Deck name")).toBeDisabled();
-    await expect(dialog.getByLabel("Deck name")).toHaveValue(
+    await expect(dialog.getByLabel("Deck Name")).toBeDisabled();
+    await expect(dialog.getByLabel("Deck Name")).toHaveValue(
       "Foreground rename"
     );
     // Retry replays the original attempt; the server refuses it definitively
@@ -863,14 +863,14 @@ for (const width of [1280, 375]) {
     await expect(dialog).toContainText("Type Background rename exactly", {
       timeout: 10000,
     });
-    await expect(dialog.getByLabel("Deck name")).toBeEnabled();
-    await expect(dialog.getByLabel("Deck name")).toHaveValue(
+    await expect(dialog.getByLabel("Deck Name")).toBeEnabled();
+    await expect(dialog.getByLabel("Deck Name")).toHaveValue(
       "Foreground rename"
     );
     await expect(
       dialog.getByRole("button", { name: "Delete Deck", exact: true })
     ).toBeDisabled();
-    await dialog.getByLabel("Deck name").fill("Background rename");
+    await dialog.getByLabel("Deck Name").fill("Background rename");
     await dialog
       .getByRole("button", { name: "Delete Deck", exact: true })
       .click();
@@ -1266,7 +1266,7 @@ for (const width of [1280, 375]) {
       page.getByText(/renamed elsewhere|changed elsewhere|somewhere else/)
     ).toHaveCount(0);
     await saveLabel(page)
-      .getByRole("button", { name: "Try again", exact: true })
+      .getByRole("button", { name: "Try Again", exact: true })
       .click();
     await expect(saveLabel(page)).toHaveText("Saved", { timeout: 10000 });
     await expect(deckName(page)).toHaveValue("Lost response rename");
@@ -1308,7 +1308,7 @@ for (const width of [1280, 375]) {
       };
     });
     const dialog = await openDelete(page);
-    await dialog.getByLabel("Deck name").fill("First Light");
+    await dialog.getByLabel("Deck Name").fill("First Light");
     const submit = dialog.getByRole("button", {
       name: "Delete Deck",
       exact: true,
@@ -1322,8 +1322,8 @@ for (const width of [1280, 375]) {
     // The fixture refuses the replay before it mutates: final, field editable.
     await expect(dialog.getByRole("alert")).toContainText("can't be deleted");
     await expect(dialog).not.toContainText("may not have been saved");
-    await expect(dialog.getByLabel("Deck name")).toBeEnabled();
-    await expect(dialog.getByLabel("Deck name")).toBeFocused();
+    await expect(dialog.getByLabel("Deck Name")).toBeEnabled();
+    await expect(dialog.getByLabel("Deck Name")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(deckName(page)).toHaveValue("First Light");

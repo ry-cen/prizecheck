@@ -87,17 +87,17 @@ const normal = async () =>
 async function openCardDetails(page: Page) {
   await page
     .getByRole("navigation", { name: "Main views" })
-    .getByRole("link", { name: "Card reports", exact: true })
+    .getByRole("link", { name: "Card Reports", exact: true })
     .click();
-  return page.getByRole("region", { name: "Card details", exact: true });
+  return page.getByRole("region", { name: "Card Details", exact: true });
 }
 
 async function openOwnerReview(page: Page) {
   await page.reload();
   await page.getByRole("button", { name: "Account" }).click();
-  await page.getByRole("menuitem", { name: "Owner controls" }).click();
+  await page.getByRole("menuitem", { name: "Owner Controls" }).click();
   await page.getByRole("tab", { name: /^Metadata/ }).click();
-  return page.getByRole("region", { name: "Catalog metadata review" });
+  return page.getByRole("region", { name: "Catalog Metadata Review" });
 }
 
 /** Opens the review card of the queue row holding every one of `texts` (#168: the queue is a table, and
@@ -109,7 +109,7 @@ async function openItem(review: Locator, ...texts: string[]) {
   for (const text of texts) row = row.filter({ hasText: text });
   await row.getByRole("button", { name: /^Review / }).click();
   const card = review.getByRole("article");
-  await expect(card.getByLabel("Review reason")).toBeFocused();
+  await expect(card.getByLabel("Review Reason")).toBeFocused();
   return card;
 }
 
@@ -187,7 +187,7 @@ test.describe("collector report and approval", () => {
     await page.getByRole("link", { name: "Catalog", exact: true }).click();
     // A Catalog tile opens the card popup (#174): pick the Edition, then the footer's "Report: this Edition".
     await page
-      .getByRole("searchbox", { name: "Search the catalog" })
+      .getByRole("searchbox", { name: "Search the Catalog" })
       .fill("Furret");
     await page
       .getByRole("region", { name: "Catalog results" })
@@ -200,33 +200,33 @@ test.describe("collector report and approval", () => {
       .getByRole("button", { name: /^Normal/ })
       .click();
     await popup.getByRole("button", { name: "Report this Edition" }).click();
-    const form = page.getByRole("region", { name: "Report card details" });
-    await form.getByLabel("What needs fixing").selectOption("marketplace");
-    await form.getByLabel("Correct product number").fill("4321");
-    await form.getByLabel("Correct price variant").fill("normal");
-    await form.getByLabel("Evidence link").fill(EVIDENCE);
+    const form = page.getByRole("region", { name: "Report Card Details" });
+    await form.getByLabel("What Needs Fixing").selectOption("marketplace");
+    await form.getByLabel("Correct Product Number").fill("4321");
+    await form.getByLabel("Correct Price Variant").fill("normal");
+    await form.getByLabel("Evidence Link").fill(EVIDENCE);
     await form.getByLabel("Note").fill("Wrong product listed");
-    await form.getByRole("button", { name: "Send report" }).click();
+    await form.getByRole("button", { name: "Send Report" }).click();
     await expect(form.getByRole("status")).toContainText(
-      "Submitted for owner review; nothing changes until approved. Follow it under Card reports."
+      "Submitted for owner review; nothing changes until approved. Follow it under Card Reports."
     );
     // The collector follows the report under Card reports (#774).
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Furret" })).toBeHidden();
     const mine = await openCardDetails(page);
     await expect(mine.getByRole("columnheader")).toHaveText([
-      "What needs fixing",
+      "What Needs Fixing",
       "Issue",
       "Proposed",
       "Status",
       "Sent",
-      "Owner response",
+      "Owner Response",
       "Reply",
     ]);
     await expect(mine.getByRole("row").nth(1).getByRole("cell")).toHaveText([
-      "Price match",
+      "Price Match",
       "Incorrect",
-      "Product number: 4321, Price variant: normal",
+      "Product Number: 4321, Price Variant: normal",
       "Pending",
       /\d{4}/,
       "—",
@@ -254,7 +254,7 @@ test.describe("collector report and approval", () => {
     // A collector can neither see nor call the review surface.
     await page.getByRole("button", { name: "Account" }).click();
     await expect(
-      page.getByRole("menuitem", { name: "Owner controls" })
+      page.getByRole("menuitem", { name: "Owner Controls" })
     ).toHaveCount(0);
     await page.keyboard.press("Escape");
     await page.goto(`${ORIGIN}/owner`);
@@ -262,7 +262,7 @@ test.describe("collector report and approval", () => {
       page.getByRole("navigation", { name: "Main views" })
     ).toBeVisible();
     await expect(
-      page.getByRole("region", { name: "Catalog metadata review" })
+      page.getByRole("region", { name: "Catalog Metadata Review" })
     ).toHaveCount(0);
     expect(
       (
@@ -280,17 +280,17 @@ test.describe("collector report and approval", () => {
       .getByRole("combobox", { name: /^Decision/ })
       .selectOption("correct");
     await item.getByLabel("Product ID", { exact: true }).fill("4321");
-    await item.getByLabel("Quote variant", { exact: true }).fill("normal");
-    await item.getByLabel("Review evidence URL").fill(EVIDENCE);
+    await item.getByLabel("Quote Variant", { exact: true }).fill("normal");
+    await item.getByLabel("Review Evidence URL").fill(EVIDENCE);
     await item
-      .getByLabel("Review reason")
+      .getByLabel("Review Reason")
       .fill("Product page matches the card");
     const decided = page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
         response.url().includes("catalog-metadata/decisions")
     );
-    await item.getByRole("button", { name: "Confirm decision" }).click();
+    await item.getByRole("button", { name: "Confirm Decision" }).click();
     // A confirmed decision removes the row and says what happened in a toast (#168).
     await expect(notifications(page)).toContainText(
       "Decision recorded: verified"
@@ -331,8 +331,8 @@ test.describe("collector report and approval", () => {
       "Furret",
       "normal"
     );
-    await reopened.getByRole("button", { name: "Show history" }).click();
-    const history = reopened.getByRole("region", { name: "Decision history" });
+    await reopened.getByRole("button", { name: "Show History" }).click();
+    const history = reopened.getByRole("region", { name: "Decision History" });
     await expect(history).toContainText("correct");
     await expect(history).toContainText(await userId());
     await expect(history).toContainText(EVIDENCE);
@@ -381,7 +381,7 @@ test("a stale evidence digest is refused, then succeeds after reloading the evid
       request.url().includes("/api/pokemon/admin/catalog-metadata/queue") &&
       request.method() === "GET"
   );
-  await review.getByRole("button", { name: "Refresh queue" }).click();
+  await review.getByRole("button", { name: "Refresh Queue" }).click();
   await (await refresh).response();
   const second = await page.request.post(
     `${ORIGIN}/api/catalog/metadata-reports`,
@@ -403,17 +403,17 @@ test("a stale evidence digest is refused, then succeeds after reloading the evid
     .getByRole("combobox", { name: /^Decision/ })
     .selectOption("correct");
   await item.getByLabel("Product ID", { exact: true }).fill("777");
-  await item.getByLabel("Review evidence URL").fill(EVIDENCE);
-  await item.getByLabel("Review reason").fill("Reviewed the first report");
-  await item.getByRole("button", { name: "Confirm decision" }).click();
+  await item.getByLabel("Review Evidence URL").fill(EVIDENCE);
+  await item.getByLabel("Review Reason").fill("Reviewed the first report");
+  await item.getByRole("button", { name: "Confirm Decision" }).click();
   await expect(item.getByRole("alert")).toContainText("Evidence changed");
   await expect((await normal()).mapping_state).toBe("unverified");
 
-  await item.getByRole("button", { name: "Reload evidence" }).click();
+  await item.getByRole("button", { name: "Reload Evidence" }).click();
   await expect(item).toContainText("2 linked reports");
   await expect(item.getByRole("alert")).toHaveCount(0);
   // The form keeps the maintainer's entries.
-  await item.getByRole("button", { name: "Confirm decision" }).click();
+  await item.getByRole("button", { name: "Confirm Decision" }).click();
   await expect(notifications(page)).toContainText("Decision recorded");
   await expect(item).toHaveCount(0);
   expect((await normal()).mapping_state).toBe("verified");
@@ -439,16 +439,16 @@ test("a maintainer-cleared quarantine is visible in the public record after deli
   const item = await openItem(review, "Furret", "normal");
   await expect(item).toContainText("quarantined");
   await expect(item).toContainText("candidate_changed");
-  await expect(item).toContainText("Source value");
+  await expect(item).toContainText("Source Value");
   await expect(item).toContainText("999");
   await item
     .getByRole("combobox", { name: /^Decision/ })
     .selectOption("correct");
   await item.getByLabel("Product ID", { exact: true }).fill("4321");
-  await item.getByLabel("Quote variant", { exact: true }).fill("normal");
-  await item.getByLabel("Review evidence URL").fill(EVIDENCE);
-  await item.getByLabel("Review reason").fill("Source change checked by hand");
-  await item.getByRole("button", { name: "Confirm decision" }).click();
+  await item.getByLabel("Quote Variant", { exact: true }).fill("normal");
+  await item.getByLabel("Review Evidence URL").fill(EVIDENCE);
+  await item.getByLabel("Review Reason").fill("Source change checked by hand");
+  await item.getByRole("button", { name: "Confirm Decision" }).click();
   await expect(notifications(page)).toContainText(
     "Decision recorded: verified"
   );
@@ -490,9 +490,9 @@ print(json.dumps(public_record_store().read_records([key],deadline=time.monotoni
     "Furret",
     "normal"
   );
-  await reopened.getByRole("button", { name: "Show history" }).click();
+  await reopened.getByRole("button", { name: "Show History" }).click();
   await expect(
-    reopened.getByRole("region", { name: "Decision history" })
+    reopened.getByRole("region", { name: "Decision History" })
   ).toContainText("Rule: marketplace_matching v1");
 });
 
@@ -584,12 +584,12 @@ test("quarantining the Edition mapping leaves a reviewed Live identity eligible"
   await item
     .getByRole("combobox", { name: /^Decision/ })
     .selectOption("correct");
-  await item.getByLabel("Live name").fill("Furret");
-  await item.getByLabel("Live set code").fill("dab");
-  await item.getByLabel("Live collector number").fill("1");
-  await item.getByLabel("Review evidence URL").fill(EVIDENCE);
-  await item.getByLabel("Review reason").fill("Printed identity checked");
-  await item.getByRole("button", { name: "Confirm decision" }).click();
+  await item.getByLabel("Live Name").fill("Furret");
+  await item.getByLabel("Live Set Code").fill("dab");
+  await item.getByLabel("Live Collector Number").fill("1");
+  await item.getByLabel("Review Evidence URL").fill(EVIDENCE);
+  await item.getByLabel("Review Reason").fill("Printed identity checked");
+  await item.getByRole("button", { name: "Confirm Decision" }).click();
   await expect(notifications(page)).toContainText(
     "Decision recorded: eligible"
   );
@@ -610,9 +610,9 @@ test("quarantining the Edition mapping leaves a reviewed Live identity eligible"
     "Furret",
     "Live identity"
   );
-  await liveAgain.getByRole("button", { name: "Show history" }).click();
+  await liveAgain.getByRole("button", { name: "Show History" }).click();
   await expect(
-    liveAgain.getByRole("region", { name: "Decision history" })
+    liveAgain.getByRole("region", { name: "Decision History" })
   ).toContainText("Rule: live_derivation v1");
 
   // Now the same Printing's Edition mapping is quarantined.
@@ -674,7 +674,7 @@ test("a request for information round-trips through the collector back to the ma
   const link = item.getByRole("link", { name: "https://example.org/listing" });
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   await expect(link).toHaveAttribute("href", "https://example.org/listing");
-  await item.getByLabel("Review reason").fill("Which listing did you mean?");
+  await item.getByLabel("Review Reason").fill("Which listing did you mean?");
   await item
     .getByRole("button", { name: /Ask reporter for information/ })
     .click();
@@ -698,13 +698,13 @@ test("a request for information round-trips through the collector back to the ma
   await expect(row).toContainText("Needs information");
   await row.getByRole("button", { name: "Reply" }).click();
   const conversation = page.getByRole("group", {
-    name: "Conversation about Price match",
+    name: "Conversation about Price Match",
   });
   await expect(conversation).toContainText("Original note");
-  const reply = conversation.getByLabel("Additional information");
+  const reply = conversation.getByLabel("Additional Information");
   await expect(reply).toBeFocused();
   await reply.fill("The TCGplayer listing 4321");
-  await conversation.getByRole("button", { name: "Send information" }).click();
+  await conversation.getByRole("button", { name: "Send Information" }).click();
   await expect(page.getByRole("main").getByRole("status")).toHaveText(
     "Information sent to the owner."
   );
@@ -741,12 +741,12 @@ test("a decision that leaves a linked report open keeps the row, with its report
   await reportEdition(page, target, "Left open on purpose");
   const review = await openOwnerReview(page);
   const item = await openItem(review, "Furret", "normal");
-  await item.getByLabel("Close linked reports with this decision").uncheck();
+  await item.getByLabel("Close Linked Reports with This Decision").uncheck();
   await item.getByLabel("Product ID", { exact: true }).fill("4321");
-  await item.getByLabel("Quote variant", { exact: true }).fill("normal");
-  await item.getByLabel("Review evidence URL").fill(EVIDENCE);
-  await item.getByLabel("Review reason").fill("Mapping is right, report stays");
-  await item.getByRole("button", { name: "Confirm decision" }).click();
+  await item.getByLabel("Quote Variant", { exact: true }).fill("normal");
+  await item.getByLabel("Review Evidence URL").fill(EVIDENCE);
+  await item.getByLabel("Review Reason").fill("Mapping is right, report stays");
+  await item.getByRole("button", { name: "Confirm Decision" }).click();
 
   await expect(notifications(page)).toContainText(
     "Decision recorded: verified"

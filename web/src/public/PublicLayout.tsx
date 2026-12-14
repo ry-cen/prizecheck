@@ -23,12 +23,12 @@ export function PublicLayout({ current, onNavigate, children }: Props) {
   usePageTitle(
     () => frame.current,
     current === "sign-in"
-      ? "Sign in"
+      ? "Sign In"
       : current === "discover"
         ? "Discover"
         : "PrizeCheck",
     window.location.pathname,
-    (heading) => (heading === "Sign in to PrizeCheck" ? "Sign in" : heading)
+    (heading) => (heading === "Sign In to PrizeCheck" ? "Sign In" : heading)
   );
   const follow = followLink(onNavigate);
   const header = useRef<HTMLElement>(null);
@@ -73,7 +73,7 @@ export function PublicLayout({ current, onNavigate, children }: Props) {
         }}
         className="fixed left-2 top-2 z-(--layer-modal) inline-flex min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline focus:translate-y-0"
       >
-        Skip to main content
+        Skip to Main Content
       </a>
       <header
         ref={header}
@@ -93,12 +93,12 @@ export function PublicLayout({ current, onNavigate, children }: Props) {
             {/* Under 360 px the wordmark, both links and the margins don't fit in one row: the link shows Discover
              * and keeps Discover decks as its name, so the header stays one row at the usual text size. */}
             <span>
-              Discover<span className="max-[22.5rem]:sr-only"> decks</span>
+              Discover<span className="max-[22.5rem]:sr-only"> Decks</span>
             </span>
           </a>
           {current !== "sign-in" && (
             <a href={SIGN_IN_PATH} onClick={follow} className={PRIMARY}>
-              Sign in
+              Sign In
             </a>
           )}
         </nav>

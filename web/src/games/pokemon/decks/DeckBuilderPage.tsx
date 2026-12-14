@@ -1044,7 +1044,7 @@ export function DeckBuilderPage({
           className="flex flex-wrap items-center gap-3 text-body text-warning"
         >
           <p className="m-0">{creation.notice}</p>
-          <Button onClick={creation.retry}>Try again</Button>
+          <Button onClick={creation.retry}>Try Again</Button>
         </div>
       )}
       {edits.notice && (
@@ -1057,7 +1057,7 @@ export function DeckBuilderPage({
         >
           <p className="m-0">{edits.notice.text}</p>
           {edits.notice.retry && (
-            <Button onClick={edits.notice.retry}>Try again</Button>
+            <Button onClick={edits.notice.retry}>Try Again</Button>
           )}
         </div>
       )}

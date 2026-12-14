@@ -228,7 +228,7 @@ test("both sides confirm a handover for their own inventory, after the lender fi
     "A pick is out of date."
   );
   await expect(
-    lender.getByRole("button", { name: "Mark as handed over" })
+    lender.getByRole("button", { name: "Mark as Handed Over" })
   ).toHaveCount(0);
   await expect(lender.getByRole("main")).not.toContainText(deckName);
   await expectPageChecks(lender, "a Loan with an out-of-date pick");
@@ -237,12 +237,12 @@ test("both sides confirm a handover for their own inventory, after the lender fi
   await lender.setViewportSize(DESKTOP);
   // Change return-by date opens its form even while a pick is out of date; Cancel brings the next step back.
   await lender.getByRole("button", { name: "More for this Loan" }).click();
-  await lender.getByRole("menuitem", { name: "Change return-by date" }).click();
-  const changing = lender.getByRole("group", { name: "Change return-by date" });
-  await expect(changing.getByLabel("Return by", { exact: true })).toBeFocused();
+  await lender.getByRole("menuitem", { name: "Change Return-By Date" }).click();
+  const changing = lender.getByRole("group", { name: "Change Return-By Date" });
+  await expect(changing.getByLabel("Return By", { exact: true })).toBeFocused();
   await changing.getByRole("button", { name: "Cancel" }).click();
   await expect(changing).toHaveCount(0);
-  await lender.getByRole("button", { name: "Use suggested picks" }).click();
+  await lender.getByRole("button", { name: "Use Suggested Picks" }).click();
   await expect(boss).toContainText(`From ${lugiaName}`);
   // The step's button now reads Mark as handed over: focus goes to the heading instead, never onto the next step.
   await expect(title(lender)).toBeFocused();
@@ -250,17 +250,17 @@ test("both sides confirm a handover for their own inventory, after the lender fi
   await expect(loanCards(lender).nth(0)).toContainText(`From ${lugiaName}`);
 
   // She marks it handed over, takes that back, and marks it again: then she waits for Ash.
-  await lender.getByRole("button", { name: "Mark as handed over" }).click();
+  await lender.getByRole("button", { name: "Mark as Handed Over" }).click();
   await expect(lender.getByRole("main")).toContainText(
     "Waiting for Ash K to confirm"
   );
   await expect(title(lender)).toBeFocused();
   await lender.getByRole("button", { name: "More for this Loan" }).click();
   await lender
-    .getByRole("menuitem", { name: "Take back my confirmation" })
+    .getByRole("menuitem", { name: "Take Back My Confirmation" })
     .click();
   await expect(
-    lender.getByRole("button", { name: "Mark as handed over" })
+    lender.getByRole("button", { name: "Mark as Handed Over" })
   ).toBeVisible();
   await expect(title(lender)).toBeFocused();
   await page.goto(`${ORIGIN}/loans/${sent.id}`);
@@ -273,7 +273,7 @@ test("both sides confirm a handover for their own inventory, after the lender fi
       handovers.push(request.postDataJSON());
   });
   await expect(
-    page.getByRole("button", { name: "Yes, I have them" })
+    page.getByRole("button", { name: "Yes, I Have Them" })
   ).toBeVisible();
   await expect(page.getByRole("main")).toContainText(
     `You're borrowing · For ${deckName}`
@@ -304,9 +304,9 @@ test("both sides confirm a handover for their own inventory, after the lender fi
   };
   await page.route(handoverUrl, holdFirstHandover);
   try {
-    await page.getByRole("button", { name: "Yes, I have them" }).click();
+    await page.getByRole("button", { name: "Yes, I Have Them" }).click();
     await expect.poll(() => handovers.length).toBe(1);
-    await lender.getByRole("button", { name: "Mark as handed over" }).click();
+    await lender.getByRole("button", { name: "Mark as Handed Over" }).click();
     await expect(lender.getByRole("main")).toContainText(
       "Waiting for Ash K to confirm"
     );
@@ -315,8 +315,8 @@ test("both sides confirm a handover for their own inventory, after the lender fi
     await lender.goto(`${ORIGIN}/collection`);
     await expect(lender.getByRole("main")).toContainText("· 2 lent out");
     const sidebar = lender.getByRole("complementary", { name: "Sidebar" });
-    await sidebar.getByRole("button", { name: /^Lent out/ }).click();
-    const lentOut = lender.getByRole("dialog", { name: "Lent out" });
+    await sidebar.getByRole("button", { name: /^Lent Out/ }).click();
+    const lentOut = lender.getByRole("dialog", { name: "Lent Out" });
     const lentCards = lentOut
       .getByRole("list", { name: "Lent cards" })
       .getByRole("link");
@@ -328,10 +328,10 @@ test("both sides confirm a handover for their own inventory, after the lender fi
       "1 lent to Ash K"
     );
     await expectPageChecks(lender, "the Lent out list");
-    await lentOut.getByRole("button", { name: "Close Lent out" }).click();
+    await lentOut.getByRole("button", { name: "Close Lent Out" }).click();
     await lender.setViewportSize(PHONE);
     await lender.getByRole("button", { name: "Open locations" }).click();
-    await lender.getByRole("button", { name: /^Lent out/ }).click();
+    await lender.getByRole("button", { name: /^Lent Out/ }).click();
     await expect(lentOut).toBeVisible();
     await expectPageChecks(lender, "the Lent out list on a phone");
     await lentCards.filter({ hasText: "Iono" }).click();
@@ -389,10 +389,10 @@ test("both sides confirm a handover for their own inventory, after the lender fi
   ).toHaveCount(0);
   await page.getByRole("link", { name: "All Loans" }).click();
   await expect(
-    page.getByRole("region", { name: "Out now" }).getByRole("link")
+    page.getByRole("region", { name: "Out Now" }).getByRole("link")
   ).toContainText("Borrowing 1 Iono, 1 Boss's Orders from Misty W");
   await expect(
-    page.getByRole("region", { name: "Out now" }).getByRole("link")
+    page.getByRole("region", { name: "Out Now" }).getByRole("link")
   ).toContainText("Misty W");
 
   await lender.goto(`${ORIGIN}/loans/${sent.id}`);
@@ -401,5 +401,5 @@ test("both sides confirm a handover for their own inventory, after the lender fi
   // Neither side takes the handover back now; the lender's menu holds only Write off… (#257). The Loan has no
   // return-by date, and none is added once the cards are out (#256).
   await lender.getByRole("button", { name: "More for this Loan" }).click();
-  await expect(lender.getByRole("menuitem")).toHaveText(["Write off…"]);
+  await expect(lender.getByRole("menuitem")).toHaveText(["Write Off…"]);
 });

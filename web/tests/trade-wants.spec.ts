@@ -131,7 +131,7 @@ async function fill(count: number) {
 }
 
 const panel = (page: Page) => page.getByRole("region", { name: "Trade Wants" });
-const picker = (page: Page) => page.getByRole("dialog", { name: "Add a card" });
+const picker = (page: Page) => page.getByRole("dialog", { name: "Add a Card" });
 const notifications = (page: Page) =>
   page.getByRole("region", { name: "Notifications" });
 const IONO_254 = /^Iono \(Paldea Evolved · 254 · Normal\)$/;
@@ -142,7 +142,7 @@ const energy = (page: Page) =>
 
 /** Add a card, search by name, and add one copy of Iono PAL 254. */
 async function addIono(page: Page) {
-  await panel(page).getByRole("button", { name: "Add a card" }).click();
+  await panel(page).getByRole("button", { name: "Add a Card" }).click();
   await expect(picker(page)).toBeVisible();
   await picker(page)
     .getByRole("searchbox", { name: "Search by card name" })
@@ -171,7 +171,7 @@ test.describe("on a desktop", () => {
     await page.goto(`${ORIGIN}/decks/want-list`);
     await expect(page.getByText(/^No Decks yet\./)).toBeVisible();
     await expect(panel(page)).toContainText(
-      "Trade Wants match the exact card and are not included in Deck To get or Combined total."
+      "Trade Wants match the exact card and are not included in Deck To Get or Combined Total."
     );
     await expect(panel(page)).toContainText("No Trade Wants yet.");
 
@@ -229,7 +229,7 @@ test.describe("on a desktop", () => {
         .getByRole("listitem")
     ).toHaveCount(500);
 
-    await panel(page).getByRole("button", { name: "Add a card" }).click();
+    await panel(page).getByRole("button", { name: "Add a Card" }).click();
     await picker(page)
       .getByRole("searchbox", { name: "Search by card name" })
       .fill("Iono");
@@ -279,14 +279,14 @@ test.describe("on a desktop", () => {
     await expect(
       energy(page)
         .first()
-        .getByRole("radio", { name: "This exact card", exact: true })
+        .getByRole("radio", { name: "This Exact Card", exact: true })
     ).toBeChecked();
     await expect(page.getByText("3 cards", { exact: true })).toBeVisible();
     await expectPageChecks(page, "the Want List with Will accept choices");
 
     await energy(page)
       .first()
-      .getByRole("radio", { name: "Any finish", exact: true })
+      .getByRole("radio", { name: "Any Finish", exact: true })
       .check();
     await expect(notifications(page)).toContainText(
       /^Trades will match any finish for Basic Psychic Energy \(Scarlet & Violet Energies · 013 /
@@ -294,7 +294,7 @@ test.describe("on a desktop", () => {
     await expect(
       energy(page)
         .nth(1)
-        .getByRole("radio", { name: "Any finish", exact: true })
+        .getByRole("radio", { name: "Any Finish", exact: true })
     ).toBeChecked();
     expect((await tradeWants(page)).rules).toEqual({
       [ids["SVE 13"]]: "printing",
@@ -305,16 +305,16 @@ test.describe("on a desktop", () => {
     await expect(
       energy(page)
         .first()
-        .getByRole("radio", { name: "Any finish", exact: true })
+        .getByRole("radio", { name: "Any Finish", exact: true })
     ).toBeChecked();
     await expect(
       energy(page)
         .nth(1)
-        .getByRole("radio", { name: "Any finish", exact: true })
+        .getByRole("radio", { name: "Any Finish", exact: true })
     ).toBeChecked();
     await energy(page)
       .nth(1)
-      .getByRole("radio", { name: "This exact card", exact: true })
+      .getByRole("radio", { name: "This Exact Card", exact: true })
       .check();
     // The radio group shows the choice at once; wait for the save to land before reading it back.
     await expect(energy(page).nth(1)).not.toHaveAttribute(
@@ -324,7 +324,7 @@ test.describe("on a desktop", () => {
     await expect(
       energy(page)
         .first()
-        .getByRole("radio", { name: "This exact card", exact: true })
+        .getByRole("radio", { name: "This Exact Card", exact: true })
     ).toBeChecked();
     expect((await tradeWants(page)).rules).toEqual({});
   });
@@ -338,16 +338,16 @@ test.describe("on a desktop", () => {
     await setLine(page, deck, ids["SVE 13"], 1);
     await page.goto(`${ORIGIN}/decks/want-list`);
     await expect(
-      energy(page).getByRole("radio", { name: "This exact card", exact: true })
+      energy(page).getByRole("radio", { name: "This Exact Card", exact: true })
     ).toBeChecked();
 
     const group = energy(page);
     const printing = group.getByRole("radio", {
-      name: "Any finish",
+      name: "Any Finish",
       exact: true,
     });
     const identity = group.getByRole("radio", {
-      name: "Any card with the same name",
+      name: "Any Card with the Same Name",
       exact: true,
     });
     const writes: string[] = [];
@@ -369,11 +369,11 @@ test.describe("on a desktop", () => {
       await route.continue();
     });
     await energy(page)
-      .getByRole("radio", { name: "Any finish", exact: true })
+      .getByRole("radio", { name: "Any Finish", exact: true })
       .check();
     await expect(energy(page)).toHaveAttribute("aria-disabled", "true");
     await expect(
-      energy(page).getByRole("radio", { name: "Any finish", exact: true })
+      energy(page).getByRole("radio", { name: "Any Finish", exact: true })
     ).toBeChecked();
     expect((await tradeWants(page)).rules).toEqual({});
     await expect.poll(() => writes).toEqual(["printing"]);
@@ -400,7 +400,7 @@ test.describe("on a desktop", () => {
     release();
     await expect(notifications(page)).toContainText(/^Trades will match any/);
     await expect(
-      energy(page).getByRole("radio", { name: "Any finish", exact: true })
+      energy(page).getByRole("radio", { name: "Any Finish", exact: true })
     ).toBeChecked();
     await expect(group).not.toHaveAttribute("aria-disabled", "true");
     await page.unroute(held);
@@ -430,11 +430,11 @@ test.describe("on a desktop", () => {
     });
     try {
       await energy(page)
-        .getByRole("radio", { name: "This exact card", exact: true })
+        .getByRole("radio", { name: "This Exact Card", exact: true })
         .check();
       await expect(
         energy(page).getByRole("radio", {
-          name: "This exact card",
+          name: "This Exact Card",
           exact: true,
         })
       ).toBeChecked();
@@ -446,7 +446,7 @@ test.describe("on a desktop", () => {
       "That choice couldn't be saved. Please try again."
     );
     await expect(
-      energy(page).getByRole("radio", { name: "Any finish", exact: true })
+      energy(page).getByRole("radio", { name: "Any Finish", exact: true })
     ).toBeChecked();
     expect((await tradeWants(page)).rules).toEqual({
       [ids["SVE 13"]]: "printing",
@@ -511,7 +511,7 @@ test.describe("on a desktop", () => {
         }
       }
     );
-    await panel(page).getByRole("button", { name: "Add a card" }).click();
+    await panel(page).getByRole("button", { name: "Add a Card" }).click();
     await picker(page)
       .getByRole("searchbox", { name: "Search by card name" })
       .fill("Iono");
@@ -521,7 +521,7 @@ test.describe("on a desktop", () => {
     await expect(picker(page).getByRole("list", { name: /^Boss/ })).toHaveCount(
       0
     );
-    const more = picker(page).getByRole("button", { name: "Show more" });
+    const more = picker(page).getByRole("button", { name: "Show More" });
     await more.click();
     await expect(picker(page).getByRole("list", { name: /^Boss/ })).toHaveCount(
       1
@@ -563,7 +563,7 @@ test.describe("on a desktop", () => {
         }
       }
     );
-    await panel(page).getByRole("button", { name: "Add a card" }).click();
+    await panel(page).getByRole("button", { name: "Add a Card" }).click();
     const search = picker(page).getByRole("searchbox", {
       name: "Search by card name",
     });
@@ -571,7 +571,7 @@ test.describe("on a desktop", () => {
     await expect(
       picker(page).getByRole("list", { name: "Iono" }).getByRole("listitem")
     ).toHaveCount(3);
-    await picker(page).getByRole("button", { name: "Show more" }).click();
+    await picker(page).getByRole("button", { name: "Show More" }).click();
     await search.fill("Arven");
     await expect(
       picker(page).getByRole("list", { name: "Arven" })
@@ -594,7 +594,7 @@ test.describe("on a desktop", () => {
       0
     );
     await expect(
-      picker(page).getByRole("button", { name: "Show more" })
+      picker(page).getByRole("button", { name: "Show More" })
     ).toBeVisible();
     await expect(
       picker(page).getByRole("list", { name: "Arven" })
@@ -616,7 +616,7 @@ test.describe("on a phone", () => {
     await page.goto(`${ORIGIN}/decks/want-list`);
     await expectTouchTarget(energy(page).locator("label").first());
     await expectTouchTarget(
-      panel(page).getByRole("button", { name: "Add a card" })
+      panel(page).getByRole("button", { name: "Add a Card" })
     );
 
     await addIono(page);
@@ -673,12 +673,12 @@ for (const width of [320, 375, 390, 1280]) {
     await shortcut.focus();
     await shortcut.press("Enter");
     await expect(
-      panel(page).getByRole("button", { name: "Add a card", exact: true })
+      panel(page).getByRole("button", { name: "Add a Card", exact: true })
     ).toBeFocused();
     await expect(heading).toBeInViewport();
     await shortcut.click();
     await expect(
-      panel(page).getByRole("button", { name: "Add a card", exact: true })
+      panel(page).getByRole("button", { name: "Add a Card", exact: true })
     ).toBeFocused();
     await expect(heading).toBeInViewport();
     await expect(page).toHaveURL(address);
@@ -693,7 +693,7 @@ for (const width of [320, 375, 390, 1280]) {
     ).toHaveCount(1);
     await expect(page.getByText("2 cards", { exact: true })).toBeVisible();
     await energy(page)
-      .getByRole("radio", { name: "Any finish", exact: true })
+      .getByRole("radio", { name: "Any Finish", exact: true })
       .check();
     await expect(energy(page)).not.toHaveAttribute("aria-disabled", "true");
     await expect(page.getByText("2 cards", { exact: true })).toBeVisible();

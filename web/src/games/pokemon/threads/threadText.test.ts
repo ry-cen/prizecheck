@@ -47,7 +47,7 @@ it("keeps Borrow and Lend intent separate from Trade proposals", () => {
       state: "offered",
       kind: "loan",
     })
-  ).toBe("Lend offer");
+  ).toBe("Lend Offer");
   expect(
     itemState({
       other: { display_name: "Misty", trader_id: null },

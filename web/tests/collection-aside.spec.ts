@@ -49,7 +49,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API and returns its id. */
@@ -122,7 +122,7 @@ test.use({ viewport: { width: 1280, height: 800 } });
 const tiles = (page: Page) =>
   page.getByRole("region", { name: "Cards" }).getByRole("button");
 const aside = (page: Page) =>
-  page.getByRole("complementary", { name: "Card details" });
+  page.getByRole("complementary", { name: "Card Details" });
 const toasts = (page: Page) =>
   page.getByRole("region", { name: "Notifications" });
 
@@ -151,7 +151,7 @@ test("the aside's Move… and Remove… confirm one copy, return focus on cancel
   await expectPageChecks(page, "card aside actions");
 
   const moveDialog = page.getByRole("dialog", {
-    name: "Move 1 copy",
+    name: "Move 1 Copy",
     exact: true,
   });
   await page.keyboard.press("Shift+Tab");
@@ -163,7 +163,7 @@ test("the aside's Move… and Remove… confirm one copy, return focus on cancel
 
   await remove.click();
   const removal = page.getByRole("dialog", {
-    name: "Remove 1 copy from your Collection",
+    name: "Remove 1 Copy from Your Collection",
     exact: true,
   });
   await expect(
@@ -177,7 +177,7 @@ test("the aside's Move… and Remove… confirm one copy, return focus on cancel
     .getByRole("button", { name: "Destination binder", exact: true })
     .click();
   await moveDialog
-    .getByRole("button", { name: "Move 1 copy", exact: true })
+    .getByRole("button", { name: "Move 1 Copy", exact: true })
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(toasts(page)).toContainText(
@@ -191,7 +191,7 @@ test("the aside's Move… and Remove… confirm one copy, return focus on cancel
   await tiles(page).first().click();
   await remove.click();
   await removal
-    .getByRole("button", { name: "Remove 1 copy", exact: true })
+    .getByRole("button", { name: "Remove 1 Copy", exact: true })
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(tiles(page)).toHaveCount(2);
@@ -225,10 +225,10 @@ test("while several copies are selected the aside shows the card but leaves Move
   // The selection bar acts on both copies.
   await selection.getByRole("button", { name: "Actions" }).click();
   await selection.getByRole("button", { name: "Move…", exact: true }).click();
-  const move = page.getByRole("dialog", { name: "Move 2 copies", exact: true });
+  const move = page.getByRole("dialog", { name: "Move 2 Copies", exact: true });
   await move.getByRole("button", { name: "Other binder", exact: true }).click();
   await move
-    .getByRole("button", { name: "Move 2 copies", exact: true })
+    .getByRole("button", { name: "Move 2 Copies", exact: true })
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(toasts(page)).toContainText("Moved 2 copies to Other binder.");
@@ -257,7 +257,7 @@ test("cancelling from an aside opened by its address keeps the card in view", as
     .getByRole("button", { name: "Remove…", exact: true })
     .click();
   const removal = page.getByRole("dialog", {
-    name: "Remove 1 copy from your Collection",
+    name: "Remove 1 Copy from Your Collection",
     exact: true,
   });
   await removal.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -296,11 +296,11 @@ test("a Borrowed Copy has Move… but no Remove… in the aside", async ({
   ).toHaveCount(0);
   await expectPageChecks(page, "borrowed card aside");
   await aside(page).getByRole("button", { name: "Move…", exact: true }).click();
-  const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
+  const move = page.getByRole("dialog", { name: "Move 1 Copy", exact: true });
   await move
     .getByRole("button", { name: "Borrowed destination", exact: true })
     .click();
-  await move.getByRole("button", { name: "Move 1 copy", exact: true }).click();
+  await move.getByRole("button", { name: "Move 1 Copy", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(toasts(page)).toContainText(
     "Moved 1 copy to Borrowed destination."
@@ -331,7 +331,7 @@ for (const how of ["Cancel", "Escape"] as const) {
     await page.reload();
     await expect(tiles(page)).toHaveCount(3);
     await tiles(page).first().click();
-    const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
+    const move = page.getByRole("dialog", { name: "Move 1 Copy", exact: true });
     const asideMove = aside(page).getByRole("button", {
       name: "Move…",
       exact: true,
@@ -360,7 +360,7 @@ for (const how of ["Cancel", "Escape"] as const) {
     await page.reload();
     await expect(tiles(page)).toHaveCount(3);
     await tiles(page).first().click();
-    const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
+    const move = page.getByRole("dialog", { name: "Move 1 Copy", exact: true });
     await aside(page)
       .getByRole("button", { name: "Move…", exact: true })
       .click();
@@ -368,7 +368,7 @@ for (const how of ["Cancel", "Escape"] as const) {
       .getByRole("button", { name: "Destination binder", exact: true })
       .click();
     await move
-      .getByRole("button", { name: "Move 1 copy", exact: true })
+      .getByRole("button", { name: "Move 1 Copy", exact: true })
       .click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(toasts(page)).toContainText(
@@ -399,7 +399,7 @@ test("a stale Move from the aside stays reachable and retries exactly once", asy
   await expect(tiles(page)).toHaveCount(1);
   await tiles(page).first().click();
   await aside(page).getByRole("button", { name: "Move…", exact: true }).click();
-  const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
+  const move = page.getByRole("dialog", { name: "Move 1 Copy", exact: true });
   await move
     .getByRole("button", { name: "Destination binder", exact: true })
     .click();
@@ -414,21 +414,21 @@ test("a stale Move from the aside stays reachable and retries exactly once", asy
   await bar.getByRole("button", { name: "Actions", exact: true }).click();
   await bar.getByRole("button", { name: "Move…", exact: true }).click();
   const otherMove = other.getByRole("dialog", {
-    name: "Move 1 copy",
+    name: "Move 1 Copy",
     exact: true,
   });
   await otherMove
     .getByRole("button", { name: "Destination binder", exact: true })
     .click();
   await otherMove
-    .getByRole("button", { name: "Move 1 copy", exact: true })
+    .getByRole("button", { name: "Move 1 Copy", exact: true })
     .click();
   await other.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(toasts(other)).toContainText("Undo restored 1 copy");
   await other.close();
 
   const confirm = move.getByRole("button", {
-    name: "Move 1 copy",
+    name: "Move 1 Copy",
     exact: true,
   });
   const refreshed = page.waitForResponse(

@@ -11,13 +11,13 @@ export const COUNTING_OPTIONS: readonly {
 }[] = [
   {
     value: "all_at_once",
-    label: "Every Deck built at once",
+    label: "Every Deck Built at Once",
     explainer:
       "Each spare copy counts toward one Deck only, oldest Deck first.",
   },
   {
     value: "one_at_a_time",
-    label: "One Deck at a time",
+    label: "One Deck at a Time",
     explainer:
       "Every copy you own counts for every Deck, even copies sleeved in another Deck.",
   },

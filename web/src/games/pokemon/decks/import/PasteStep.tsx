@@ -58,7 +58,7 @@ export function PasteStep({
   locked = false,
   textAreaRef,
   nameRef,
-  heading = "Import a decklist",
+  heading = "Import a Decklist",
   back = { label: "Decks", href: "/decks", onClick: onAllDecks },
   destination,
   intro,
@@ -141,7 +141,7 @@ export function PasteStep({
               </div>
               <TextField
                 ref={nameRef}
-                label="Deck name"
+                label="Deck Name"
                 required
                 maxLength={120}
                 value={name}
@@ -175,7 +175,7 @@ export function PasteStep({
             }}
           >
             {totals && totals.card_lines > 0
-              ? `Review ${plural(totals.card_lines, "line")}`
+              ? `Review ${plural(totals.card_lines, "Line")}`
               : "Review"}
           </Button>
           {totals && totals.card_lines > 0 && noName && (

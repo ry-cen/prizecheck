@@ -51,7 +51,7 @@ for (const phone of [false, true]) {
       await name.fill(original);
       for (const [label, value] of [
         ["Handle", "ash_changed"],
-        ["Zip code", "10001"],
+        ["Zip Code", "10001"],
       ]) {
         const field = page.getByRole("textbox", { name: label, exact: true });
         const saved = await field.inputValue();
@@ -80,10 +80,10 @@ for (const phone of [false, true]) {
       await page.goBack();
       await name.fill("Ash K");
       await page
-        .getByRole("button", { name: "Save name", exact: true })
+        .getByRole("button", { name: "Save Name", exact: true })
         .click();
       await expect(
-        page.getByRole("button", { name: "Save name", exact: true })
+        page.getByRole("button", { name: "Save Name", exact: true })
       ).toBeDisabled();
       await expect(
         page.getByRole("status").filter({ hasText: "Display Name saved." })
@@ -94,7 +94,7 @@ for (const phone of [false, true]) {
       await expect(page).toHaveURL(/\/collection$/);
       expect(native).toEqual([]);
     });
-    for (const field of ["Display Name", "Handle", "Zip code"] as const) {
+    for (const field of ["Display Name", "Handle", "Zip Code"] as const) {
       for (const editAgain of [false, true]) {
         test(`${field}: delayed save across navigation ${editAgain ? "preserves a subsequent edit" : "returns clean"}`, async ({
           page,
@@ -119,7 +119,7 @@ for (const phone of [false, true]) {
                 ? `ash_${tail}`
                 : "10001";
           const newer =
-            field === "Zip code"
+            field === "Zip Code"
               ? "10002"
               : field === "Handle"
                 ? `ash_${tail}x`
@@ -127,14 +127,14 @@ for (const phone of [false, true]) {
           const button = page.getByRole("button", {
             name:
               field === "Display Name"
-                ? "Save name"
+                ? "Save Name"
                 : field === "Handle"
                   ? "Save Handle"
-                  : "Save zip code",
+                  : "Save Zip Code",
             exact: true,
           });
           const endpoint =
-            field === "Zip code"
+            field === "Zip Code"
               ? "/api/social/discovery"
               : field === "Handle"
                 ? "/api/profile/handle"

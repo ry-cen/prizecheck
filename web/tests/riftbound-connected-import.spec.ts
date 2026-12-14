@@ -106,13 +106,13 @@ function starts(page: Page): string[] {
 async function openImport(page: Page) {
   await open(page, COLLECTION);
   await page.getByRole("button", { name: "Import…", exact: true }).click();
-  await expect(heading(page, "Import your collection")).toBeVisible();
+  await expect(heading(page, "Import Your Collection")).toBeVisible();
 }
 async function chooseFile(page: Page, name: string, text: string | Buffer) {
   const chooser = page.waitForEvent("filechooser");
   // "Choose another file" once a file is chosen.
   await page
-    .getByRole("button", { name: /^Choose (?:another )?file$/ })
+    .getByRole("button", { name: /^Choose (?:Another )?File$/ })
     .click();
   await (
     await chooser
@@ -125,30 +125,30 @@ async function chooseFile(page: Page, name: string, text: string | Buffer) {
 async function paste(page: Page, text: string) {
   await page.getByRole("tab", { name: "Paste", exact: true }).click();
   await page
-    .getByRole("textbox", { name: "Your list", exact: true })
+    .getByRole("textbox", { name: "Your List", exact: true })
     .fill(text);
 }
 async function review(page: Page) {
   await page
-    .getByRole("button", { name: "Review import", exact: true })
+    .getByRole("button", { name: "Review Import", exact: true })
     .click();
-  await expect(heading(page, "Review import")).toBeVisible();
+  await expect(heading(page, "Review Import")).toBeVisible();
 }
 async function createLocation(page: Page, name: string) {
   await open(page, COLLECTION);
   if (phone(page))
     await page.getByRole("button", { name: "Locations", exact: true }).click();
   await page
-    .getByRole("button", { name: "Create location", exact: true })
+    .getByRole("button", { name: "Create Location", exact: true })
     .first()
     .click();
   const dialog = page.getByRole("dialog", {
-    name: "Create location",
+    name: "Create Location",
     exact: true,
   });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog
-    .getByRole("button", { name: "Create location", exact: true })
+    .getByRole("button", { name: "Create Location", exact: true })
     .click();
   await expect(dialog).toHaveCount(0);
 }
@@ -167,7 +167,7 @@ for (const width of [1280, 390]) {
       await openImport(page);
       await chooseFile(page, "my-cards.csv", CSV);
       await page
-        .getByRole("combobox", { name: "Put cards in", exact: true })
+        .getByRole("combobox", { name: "Put Cards In", exact: true })
         .selectOption({ label: "Binder" });
       await review(page);
       await expect(page.getByText("my-cards.csv · 3 rows")).toBeVisible();
@@ -184,7 +184,7 @@ for (const width of [1280, 390]) {
       await expect(page.getByText(`Row 2 is now ${DRAGON}.`)).toBeVisible();
       await page
         .getByRole("button", {
-          name: "Finish of row 2: Pick a finish",
+          name: "Finish of row 2: Pick a Finish",
           exact: true,
         })
         .click();
@@ -211,7 +211,7 @@ for (const width of [1280, 390]) {
         }
       );
       const add = saveBar(page).getByRole("button", {
-        name: "Add 6 cards to Binder",
+        name: "Add 6 Cards to Binder",
         exact: true,
       });
       await add.click();
@@ -238,7 +238,7 @@ for (const width of [1280, 390]) {
       await openImport(page);
       await paste(page, "2 Alpha Sprite\nSynthetic Knight\n");
       await expect(
-        page.getByRole("combobox", { name: "Put cards in", exact: true })
+        page.getByRole("combobox", { name: "Put Cards In", exact: true })
       ).toHaveValue(/.+/);
       await review(page);
       await expect(page.getByText("Pasted list · 2 rows")).toBeVisible();
@@ -246,7 +246,7 @@ for (const width of [1280, 390]) {
         page.getByText("You pasted: 2 · Alpha Sprite")
       ).toBeVisible();
       await saveBar(page)
-        .getByRole("button", { name: "Add 3 cards to Unsorted", exact: true })
+        .getByRole("button", { name: "Add 3 Cards to Unsorted", exact: true })
         .click();
       await expect(notifications(page)).toContainText(
         "Added 3 cards to Unsorted."
@@ -265,16 +265,16 @@ for (const width of [1280, 390]) {
       await review(page);
 
       await page.reload();
-      await expect(heading(page, "Import your collection")).toBeVisible();
+      await expect(heading(page, "Import Your Collection")).toBeVisible();
       await expect(
         page.getByText(
           "You have an import you haven't added yet: 3 cards to add."
         )
       ).toBeVisible();
       await page
-        .getByRole("button", { name: "Continue import", exact: true })
+        .getByRole("button", { name: "Continue Import", exact: true })
         .click();
-      await expect(heading(page, "Review import")).toBeVisible();
+      await expect(heading(page, "Review Import")).toBeVisible();
       await expect(page.getByText("2 rows", { exact: true })).toBeVisible();
 
       // Another collector has no open import, and starting theirs leaves the first one's alone.
@@ -286,13 +286,13 @@ for (const width of [1280, 390]) {
         const other = await context.newPage();
         second = await stack.signIn(other);
         await open(other, IMPORT);
-        await expect(heading(other, "Import your collection")).toBeVisible();
+        await expect(heading(other, "Import Your Collection")).toBeVisible();
         await paste(other, "Synthetic Knight\n");
         await expect(
-          other.getByRole("button", { name: "Review import", exact: true })
+          other.getByRole("button", { name: "Review Import", exact: true })
         ).toBeEnabled();
         await expect(
-          other.getByRole("heading", { name: "Unfinished import" })
+          other.getByRole("heading", { name: "Unfinished Import" })
         ).toHaveCount(0);
         await review(other);
         await expect(other.getByText("Pasted list · 1 row")).toBeVisible();
@@ -309,11 +309,11 @@ for (const width of [1280, 390]) {
       // A new start asks before it replaces the open import.
       await paste(page, "Alpha Sprite\n");
       await page
-        .getByRole("button", { name: "Review import", exact: true })
+        .getByRole("button", { name: "Review Import", exact: true })
         .click();
       await page
         .getByRole("dialog", { name: "Replace your unfinished import?" })
-        .getByRole("button", { name: "Keep unfinished import", exact: true })
+        .getByRole("button", { name: "Keep Unfinished Import", exact: true })
         .click();
       expect(await held()).toEqual([]);
       expect(await held(second)).toEqual([]);
@@ -333,19 +333,19 @@ for (const width of [1280, 390]) {
       expect(Buffer.byteLength(large)).toBeGreaterThan(16 * 1024);
       await chooseFile(page, "everything.csv", large);
       await expect(
-        page.getByRole("combobox", { name: "Put cards in", exact: true })
+        page.getByRole("combobox", { name: "Put Cards In", exact: true })
       ).toHaveValue(/.+/);
       await review(page);
       await expect(page.getByText("everything.csv · 701 rows")).toBeVisible();
 
       // The one row that names no card is skipped, and downloads in the file's own columns, as an attachment.
       await page
-        .getByRole("button", { name: "Skip all 1", exact: true })
+        .getByRole("button", { name: "Skip All 1", exact: true })
         .click();
       await expect(page.getByText("Skipped 1 row.")).toBeVisible();
       const downloading = page.waitForEvent("download");
       await saveBar(page)
-        .getByRole("link", { name: "Download skipped rows", exact: true })
+        .getByRole("link", { name: "Download Skipped Rows", exact: true })
         .click();
       const download = await downloading;
       expect(download.suggestedFilename()).toBe("skipped-rows.csv");
@@ -355,7 +355,7 @@ for (const width of [1280, 390]) {
       );
 
       await saveBar(page)
-        .getByRole("button", { name: "Add 700 cards to Unsorted", exact: true })
+        .getByRole("button", { name: "Add 700 Cards to Unsorted", exact: true })
         .click();
       await expect(notifications(page)).toContainText(
         "Added 700 cards to Unsorted."
@@ -370,10 +370,10 @@ for (const width of [1280, 390]) {
       await openImport(page);
       const sent = starts(page);
       await expect(
-        page.getByRole("combobox", { name: "Put cards in", exact: true })
+        page.getByRole("combobox", { name: "Put Cards In", exact: true })
       ).toHaveValue(/.+/);
       const reviewImport = page.getByRole("button", {
-        name: "Review import",
+        name: "Review Import",
         exact: true,
       });
 
@@ -395,7 +395,7 @@ for (const width of [1280, 390]) {
           "This file is larger than 5 MB. Split it into two files and import each one."
         )
       ).toBeVisible();
-      await expect(heading(page, "Import your collection")).toBeVisible();
+      await expect(heading(page, "Import Your Collection")).toBeVisible();
       expect(sent).toHaveLength(1);
     });
   });

@@ -150,7 +150,7 @@ export function CreateLocationDialog({
         onClose={() => {
           if (!busy) onCancel();
         }}
-        title="Add location"
+        title="Add Location"
       >
         <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
           <label className="flex flex-col gap-2 text-meta text-text-muted">
@@ -172,7 +172,7 @@ export function CreateLocationDialog({
             />
           </label>
           <label className="flex flex-col gap-2 text-meta text-text-muted">
-            Parent location
+            Parent Location
             <SelectBox
               value={parentId ?? ""}
               onChange={(event) => {
@@ -182,7 +182,7 @@ export function CreateLocationDialog({
                 setNameInvalid(false);
               }}
             >
-              <option value="">Top level</option>
+              <option value="">Top Level</option>
               {options.map((node) => (
                 <option key={node.id} value={node.id}>
                   {index.path(node.id)}
@@ -208,7 +208,7 @@ export function CreateLocationDialog({
                     setNameInvalid(false);
                   }}
                 />
-                Move existing cards into {trimmed || "the new Location"}
+                Move Existing Cards into {trimmed || "the New Location"}
               </label>
               <label className="flex items-start gap-2 text-meta phone:min-h-tap phone:items-center">
                 <input
@@ -223,7 +223,7 @@ export function CreateLocationDialog({
                     setNameInvalid(false);
                   }}
                 />
-                Create a separate Unsorted child for existing cards
+                Create a Separate Unsorted Child for Existing Cards
               </label>
             </fieldset>
           )}
@@ -242,7 +242,7 @@ export function CreateLocationDialog({
               Cancel
             </Button>
             <Button type="submit" variant="primary" disabled={busy}>
-              {busy ? "Creating…" : "Create location"}
+              {busy ? "Creating…" : "Create Location"}
             </Button>
           </div>
         </form>

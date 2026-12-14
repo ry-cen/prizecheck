@@ -18,7 +18,7 @@ async function signIn(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Another device: its own browser context and storage, signed in as the same collector. */
@@ -26,14 +26,14 @@ async function secondDevice(browser: Browser) {
   const context = await browser.newContext({ viewport: VIEWPORT });
   const page = await context.newPage();
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
   return { context, page };
 }
 
 const sort = (page: Page) =>
   page.getByRole("combobox", { name: "Sort", exact: true });
 const size = (page: Page) =>
-  page.getByRole("combobox", { name: "Card size", exact: true });
+  page.getByRole("combobox", { name: "Card Size", exact: true });
 const names = (page: Page) =>
   page.getByRole("button", { name: "Names", exact: true });
 const prices = (page: Page) =>
@@ -244,7 +244,7 @@ test("without a reachable preferences route, Collection uses this device's choic
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/api/settings/preferences", (route) => route.abort());
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
   await expect(names(page)).toHaveAttribute("aria-pressed", "true");
   await sort(page).selectOption("set-asc");
   await prices(page).click();

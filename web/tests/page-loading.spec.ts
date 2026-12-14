@@ -17,7 +17,7 @@ test("a page whose code fails to load offers a reload, and the rest of the app k
   await page.route(isTradesCode, (route) => route.abort());
   await signInAsOwner(page, "/collection");
   const heading = page.getByRole("heading", { level: 1 });
-  await expect(heading).toHaveText("All owned");
+  await expect(heading).toHaveText("All Owned");
 
   const tabs = page.getByRole("navigation", { name: "Main views" });
   // The tab may be named "Trades, N need you", since the owner is shared across specs.
@@ -60,12 +60,12 @@ test("a public page whose code fails to load offers a reload under the public he
   await expect(
     page
       .getByRole("navigation", { name: "Public pages" })
-      .getByRole("link", { name: "Discover decks" })
+      .getByRole("link", { name: "Discover Decks" })
   ).toBeVisible();
 
   await page.unroute(isDiscoverCode);
   await page.getByRole("button", { name: "Reload" }).click();
-  await expect(heading).toHaveText("Discover decks");
+  await expect(heading).toHaveText("Discover Decks");
 });
 
 test.describe("on a phone", () => {
@@ -102,7 +102,7 @@ test.describe("on a phone", () => {
     await page.unroute(isWorkspaceCode);
     await page.getByRole("button", { name: "Reload" }).tap();
     await expect(page).toHaveURL(/\/collection$/);
-    await expect(heading).toHaveText("All owned");
+    await expect(heading).toHaveText("All Owned");
     await expect(banner).toHaveCount(1);
     await expect(
       banner.getByRole("button", { name: "Open locations" })
@@ -139,7 +139,7 @@ test.describe("on a phone", () => {
       release();
     }
 
-    await expect(heading).toHaveText("All owned");
+    await expect(heading).toHaveText("All Owned");
     await expect(
       banner.getByRole("button", { name: "Open locations" })
     ).toBeVisible();

@@ -58,7 +58,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API and returns its id. */
@@ -163,7 +163,7 @@ const tiles = (page: Page) => cards(page).getByRole("button");
 const tile = (page: Page, name: string) =>
   cards(page).getByRole("button", { name, exact: true });
 const inspector = (page: Page) =>
-  page.getByRole("complementary", { name: "Card details" });
+  page.getByRole("complementary", { name: "Card Details" });
 const leaves = (scope: Locator) =>
   scope.getByRole("list", { name: "Copies by location" }).getByRole("listitem");
 
@@ -390,8 +390,8 @@ test.describe("phone", () => {
     await expectPageChecks(page, "phone Collection");
 
     // Names on, from Filters & display: the Variant line shows, and the page check still passes.
-    await page.getByRole("button", { name: /^Filters & display/ }).click();
-    const display = page.getByRole("dialog", { name: "Filters & display" });
+    await page.getByRole("button", { name: /^Filters & Display/ }).click();
+    const display = page.getByRole("dialog", { name: "Filters & Display" });
     await display.getByRole("button", { name: "Names", exact: true }).click();
     await page.keyboard.press("Escape");
     await expect(display).toBeHidden();

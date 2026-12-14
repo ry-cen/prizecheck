@@ -21,7 +21,7 @@ async function signIn(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Records every request that would create or replace an import draft. */
@@ -67,15 +67,15 @@ async function expectFullNavigation(page: Page, open: () => Promise<void>) {
 
 const actions = (page: Page) => page.getByRole("main");
 const scanCards = (page: Page) =>
-  actions(page).getByRole("button", { name: "Scan cards", exact: true });
+  actions(page).getByRole("button", { name: "Scan Cards", exact: true });
 const cameraTab = (page: Page) => page.getByRole("tab", { name: "Camera" });
 const startScanning = (page: Page) =>
-  page.getByRole("button", { name: "Start scanning" });
+  page.getByRole("button", { name: "Start Scanning" });
 
 async function openImport(page: Page) {
   await actions(page).getByRole("button", { name: "Import…" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Import your collection"
+    "Import Your Collection"
   );
 }
 
@@ -90,7 +90,7 @@ test.describe("desktop", () => {
     await expect(scanCards(page)).toBeVisible();
     // The camera button belongs to the phone header, which a desktop does not draw.
     await expect(
-      page.getByRole("banner").getByRole("button", { name: "Scan cards" })
+      page.getByRole("banner").getByRole("button", { name: "Scan Cards" })
     ).toBeHidden();
     await expectFullNavigation(page, () => scanCards(page).click());
     expect(posts).toEqual([]);
@@ -106,26 +106,26 @@ test.describe("desktop", () => {
       page
         .getByRole("tab")
         .evaluateAll((tabs) => tabs.map((t) => t.textContent))
-    ).resolves.toEqual(["Upload a file", "Paste", "Camera"]);
-    await expect(page.getByLabel("Put cards in")).toBeVisible();
+    ).resolves.toEqual(["Upload a File", "Paste", "Camera"]);
+    await expect(page.getByLabel("Put Cards In")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Review import" })
+      page.getByRole("button", { name: "Review Import" })
     ).toBeVisible();
 
     await cameraTab(page).click();
     await expect(cameraTab(page)).toHaveAttribute("aria-selected", "true");
     await expect(startScanning(page)).toBeVisible();
-    await expect(page.getByLabel("Put cards in")).toHaveCount(0);
+    await expect(page.getByLabel("Put Cards In")).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Review import" })
+      page.getByRole("button", { name: "Review Import" })
     ).toHaveCount(0);
     await expectPageChecks(page, "Collection Import, camera");
 
     // Choosing Camera and going back to Paste brings both back.
     await page.getByRole("tab", { name: "Paste" }).click();
-    await expect(page.getByLabel("Put cards in")).toBeVisible();
+    await expect(page.getByLabel("Put Cards In")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Review import" })
+      page.getByRole("button", { name: "Review Import" })
     ).toBeVisible();
     await cameraTab(page).click();
 
@@ -142,7 +142,7 @@ test.describe("phone", () => {
   }) => {
     const posts = watchImportPosts(page);
     await signIn(page);
-    const names = ["Add cards", "Scan cards", "Import…", "Select"];
+    const names = ["Add Cards", "Scan Cards", "Import…", "Select"];
     const boxes = [];
     for (const name of names) {
       const button = actions(page).getByRole("button", {
@@ -163,7 +163,7 @@ test.describe("phone", () => {
     }
     const camera = page
       .getByRole("banner")
-      .getByRole("button", { name: "Scan cards" });
+      .getByRole("button", { name: "Scan Cards" });
     await expectTouchTarget(camera);
     await expectPageChecks(page, "phone Collection, scan entries");
 
@@ -171,7 +171,7 @@ test.describe("phone", () => {
     expect(posts).toEqual([]);
     await page.goBack();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "All owned"
+      "All Owned"
     );
     await expectFullNavigation(page, () => scanCards(page).tap());
     expect(posts).toEqual([]);
@@ -185,9 +185,9 @@ test.describe("phone", () => {
     await openImport(page);
     await cameraTab(page).tap();
     await expect(startScanning(page)).toBeVisible();
-    await expect(page.getByLabel("Put cards in")).toHaveCount(0);
+    await expect(page.getByLabel("Put Cards In")).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Review import" })
+      page.getByRole("button", { name: "Review Import" })
     ).toHaveCount(0);
     await expectTouchTarget(cameraTab(page));
     await expectPageChecks(page, "phone Collection Import, camera");

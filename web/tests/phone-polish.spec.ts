@@ -72,7 +72,7 @@ for (const [label, contextOptions] of [
   }) => {
     const { page, trade } = await setup(collectors, contextOptions);
     await page.goto(`${ORIGIN}/trades/${trade}`);
-    for (const list of ["You give", "You get"]) {
+    for (const list of ["You Give", "You Get"]) {
       const tile = page
         .getByRole("list", { name: list, exact: true })
         .getByRole("button")
@@ -105,7 +105,7 @@ for (const [label, contextOptions] of [
       page.getByRole("region", { name: "Confirm swap with Misty W" })
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Confirm swap", level: 2 })
+      page.getByRole("heading", { name: "Confirm Swap", level: 2 })
     ).toBeVisible();
     const weights = await page
       .getByRole("main")
@@ -113,7 +113,7 @@ for (const [label, contextOptions] of [
       .evaluateAll((all) =>
         all.map((h) => [h.textContent, getComputedStyle(h).fontWeight])
       );
-    const swapWeight = weights.find(([t]) => t === "Confirm swap")![1];
+    const swapWeight = weights.find(([t]) => t === "Confirm Swap")![1];
     for (const [text, weight] of weights)
       expect(weight, `${text} weight`).toBe(swapWeight);
   });
@@ -126,7 +126,7 @@ test("Friends links line up with their content on phone", async ({
   await page.goto(`${ORIGIN}/decks`);
   await openFriends(page);
   const drawer = page.getByRole("dialog", { name: "Friends" });
-  const privacy = drawer.getByRole("button", { name: "Privacy and blocked" });
+  const privacy = drawer.getByRole("button", { name: "Privacy and Blocked" });
   const rowName = drawer
     .getByRole("region", { name: "Your Friends" })
     .getByText("Misty W", { exact: true });
@@ -161,7 +161,7 @@ for (const width of [320, 375]) {
     await openFriends(page);
     const privacy = page
       .getByRole("dialog", { name: "Friends" })
-      .getByRole("button", { name: "Privacy and blocked" });
+      .getByRole("button", { name: "Privacy and Blocked" });
     await expect(privacy).toBeVisible();
     // Reach it by keyboard so :focus-visible applies.
     await privacy.focus();

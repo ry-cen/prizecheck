@@ -177,7 +177,7 @@ with connect() as conn, conn.transaction():
 }
 
 const priceImport = (page: Page) =>
-  page.getByRole("region", { name: "Price import" });
+  page.getByRole("region", { name: "Price Import" });
 
 /** Empties the automatic-check records and the runs they name; the check tests start from "no check has run". */
 async function resetChecks() {
@@ -228,7 +228,7 @@ async function seedCheck(
 }
 
 const pullPanel = (page: Page) =>
-  page.getByRole("region", { name: "English catalog pull" });
+  page.getByRole("region", { name: "English Catalog Pull" });
 
 const sections = (page: Page) =>
   page.getByRole("tablist", { name: "Owner controls sections" });
@@ -243,10 +243,10 @@ const healthRow = (page: Page, check: string) =>
 
 async function openFromAccountMenu(page: Page) {
   await page.getByRole("button", { name: "Account" }).click();
-  await page.getByRole("menuitem", { name: "Owner controls" }).click();
+  await page.getByRole("menuitem", { name: "Owner Controls" }).click();
   await expect(page).toHaveURL(/\/owner$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Owner controls"
+    "Owner Controls"
   );
 }
 
@@ -302,8 +302,8 @@ test.describe("desktop", () => {
         "Metadata",
         "Attributes",
         "Reprints",
-        "Missing cards",
-        "Trade reports",
+        "Missing Cards",
+        "Trade Reports",
         "Rules",
       ];
       for (const [index, name] of names.entries())
@@ -328,14 +328,14 @@ test.describe("desktop", () => {
       await expect(sectionTab(page, /^Catalog/)).toHaveAccessibleName(
         `Catalog ${catalog.n}`
       );
-      await expect(sectionTab(page, /^Missing cards/)).toHaveAccessibleName(
-        `Missing cards ${missing.n}`
+      await expect(sectionTab(page, /^Missing Cards/)).toHaveAccessibleName(
+        `Missing Cards ${missing.n}`
       );
       for (const name of [
         "Metadata",
         "Attributes",
         "Reprints",
-        "Trade reports",
+        "Trade Reports",
       ])
         await expect(
           sectionTab(page, new RegExp(`^${name}`))
@@ -364,7 +364,7 @@ test.describe("desktop", () => {
       await expect(
         page
           .getByRole("tabpanel", { name: "Rules" })
-          .getByRole("article", { name: "Marketplace matching" })
+          .getByRole("article", { name: "Marketplace Matching" })
       ).toBeVisible();
 
       // Each section has an address: it survives a reload, and Back returns to the last one.
@@ -380,27 +380,27 @@ test.describe("desktop", () => {
         "true"
       );
       await expect(
-        page.getByRole("heading", { name: "English catalog pull" })
+        page.getByRole("heading", { name: "English Catalog Pull" })
       ).toBeVisible();
 
       // Each queue tab shows its own queue, a table on the kit.
       await sectionTab(page, /^Catalog/).click();
       await expect(page).toHaveURL(/\/owner\/catalog$/);
       await expect(
-        page.getByRole("region", { name: "Catalog reconciliation" })
+        page.getByRole("region", { name: "Catalog Reconciliation" })
       ).toBeVisible();
       await expectPageChecks(page, "Owner controls, Catalog (desktop)");
       await sectionTab(page, /^Metadata/).click();
       await expect(page).toHaveURL(/\/owner\/metadata$/);
       await expect(
-        page.getByRole("region", { name: "Catalog metadata review" })
+        page.getByRole("region", { name: "Catalog Metadata Review" })
       ).toBeVisible();
       await expectPageChecks(page, "Owner controls, Metadata (desktop)");
-      await sectionTab(page, /^Missing cards/).click();
+      await sectionTab(page, /^Missing Cards/).click();
       await expect(page).toHaveURL(/\/owner\/missing$/);
       await expect(
         page
-          .getByRole("region", { name: "Missing-card review queue" })
+          .getByRole("region", { name: "Missing-Card Review Queue" })
           .getByRole("row")
           .filter({ hasText: "Counted Card" })
       ).toBeVisible();
@@ -411,7 +411,7 @@ test.describe("desktop", () => {
       await expect(
         page
           .getByRole("tabpanel", { name: /^Attributes/ })
-          .getByRole("heading", { name: "Card attributes" })
+          .getByRole("heading", { name: "Card Attributes" })
       ).toBeVisible();
       await expectPageChecks(page, "Owner controls, Attributes (desktop)");
     } finally {
@@ -428,7 +428,7 @@ test.describe("desktop", () => {
     const runId = await seedRun();
     try {
       await openFromAccountMenu(page);
-      const pull = page.getByRole("region", { name: "English catalog pull" });
+      const pull = page.getByRole("region", { name: "English Catalog Pull" });
       await expect(pull.getByText("Phase: fetching")).toBeVisible();
       await expect(
         pull.getByText("In progress", { exact: true })
@@ -440,11 +440,11 @@ test.describe("desktop", () => {
         "Enumerated 200 · Fetched 120 · Validated 100"
       );
       await expect(
-        pull.getByRole("button", { name: "Start full pull" })
+        pull.getByRole("button", { name: "Start Full Pull" })
       ).toBeDisabled();
       await expect(pull.getByRole("button", { name: "Refresh" })).toBeEnabled();
       await expect(
-        pull.getByRole("button", { name: "Restart pull" })
+        pull.getByRole("button", { name: "Restart Pull" })
       ).toHaveCount(0);
 
       // Operational health is a table of area, check, value and detail in its own focusable region.
@@ -458,7 +458,7 @@ test.describe("desktop", () => {
       ]);
       await expect(healthRow(page, "Backup")).toContainText("Backups");
       await expect(healthRow(page, "Backup")).toContainText("Stale");
-      await expect(healthRow(page, "Backup watchdog")).toContainText(
+      await expect(healthRow(page, "Backup Watchdog")).toContainText(
         "Stale backup alerts: 1"
       );
       await expect(healthRow(page, "database_bytes")).toContainText(
@@ -476,13 +476,13 @@ test.describe("desktop", () => {
       );
       await pull.getByRole("button", { name: "Refresh" }).click();
       await expect(
-        pull.getByRole("button", { name: "Restart pull" })
+        pull.getByRole("button", { name: "Restart Pull" })
       ).toBeEnabled();
       await expect(
-        pull.getByRole("button", { name: "Start full pull" })
+        pull.getByRole("button", { name: "Start Full Pull" })
       ).toHaveCount(0);
       await expect(
-        pull.getByText("Progress stale", { exact: true })
+        pull.getByText("Progress Stale", { exact: true })
       ).toBeVisible();
       await expect(pull.getByRole("status")).toHaveText(
         "Progress is stale. Restart the pull to check the runner and recover if it was interrupted."
@@ -505,17 +505,17 @@ test.describe("desktop", () => {
         runId,
       ]);
       await openFromAccountMenu(page);
-      const pull = page.getByRole("region", { name: "English catalog pull" });
+      const pull = page.getByRole("region", { name: "English Catalog Pull" });
       await expect(
         pull.getByText("Saving the catalog…", { exact: true })
       ).toBeVisible();
       await expect(
-        pull.getByRole("button", { name: "Start full pull" })
+        pull.getByRole("button", { name: "Start Full Pull" })
       ).toBeDisabled();
       await expect(
-        pull.getByRole("button", { name: "Restart pull" })
+        pull.getByRole("button", { name: "Restart Pull" })
       ).toHaveCount(0);
-      await expect(pull.getByText("Progress stale")).toHaveCount(0);
+      await expect(pull.getByText("Progress Stale")).toHaveCount(0);
     } finally {
       await query("DELETE FROM catalog_run WHERE id=$1", [runId]);
       await undoHealth();
@@ -532,7 +532,7 @@ test.describe("desktop", () => {
       const panel = priceImport(page);
       const refresh = async () => {
         await page
-          .getByRole("region", { name: "English catalog pull" })
+          .getByRole("region", { name: "English Catalog Pull" })
           .getByRole("button", { name: "Refresh" })
           .click();
       };
@@ -831,9 +831,9 @@ test.describe("desktop", () => {
       await openFromAccountMenu(page);
       const panel = priceImport(page);
       await expect(panel).toContainText("2 Editions matched by number or name");
-      await panel.getByRole("button", { name: "Review matches" }).click();
+      await panel.getByRole("button", { name: "Review Matches" }).click();
       const list = page.getByRole("region", {
-        name: "Matched by number or name",
+        name: "Matched by Number or Name",
       });
       const table = list.getByRole("region", {
         name: "Number and name matches",
@@ -845,12 +845,12 @@ test.describe("desktop", () => {
       const turtwig = table.getByRole("row").filter({ hasText: "Turtwig" });
       await turtwig.getByRole("button", { name: /^Review / }).click();
       const card = list.getByRole("article");
-      await expect(card.getByLabel("Review reason")).toBeFocused();
-      const reject = card.getByRole("button", { name: "Reject match" });
+      await expect(card.getByLabel("Review Reason")).toBeFocused();
+      const reject = card.getByRole("button", { name: "Reject Match" });
       await expect(reject).toBeDisabled();
-      await card.getByLabel("Review reason").fill("Wrong card");
+      await card.getByLabel("Review Reason").fill("Wrong card");
       await card
-        .getByLabel("Review evidence URL")
+        .getByLabel("Review Evidence URL")
         .fill("https://example.org/evidence");
       await reject.click();
       await expect(table.getByRole("row")).toHaveCount(2);
@@ -889,7 +889,7 @@ test.describe("desktop", () => {
     await query("DELETE FROM owner_binding");
     await page.goto(`${ORIGIN}/owner/rules`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Owner controls"
+      "Owner Controls"
     );
     await expect(sections(page)).toHaveCount(0);
     await expect(page.getByRole("article")).toHaveCount(0);
@@ -906,9 +906,9 @@ test.describe("desktop", () => {
       const rules = page.getByRole("tabpanel", { name: "Rules" });
       await expect(rules.getByRole("article")).toHaveCount(2);
       const matching = rules.getByRole("article", {
-        name: "Marketplace matching",
+        name: "Marketplace Matching",
       });
-      const live = rules.getByRole("article", { name: "Live derivation" });
+      const live = rules.getByRole("article", { name: "Live Derivation" });
       // The rule code differs, so the unfinished rollout is stopped, not applying.
       await expect(matching).toContainText("Stopped: the rollout waits");
       await expect(matching).not.toContainText("Applying");
@@ -921,7 +921,7 @@ test.describe("desktop", () => {
       await expect(live).toContainText(
         "Rule code differs from the applied version"
       );
-      for (const name of ["Live derivation", "Marketplace matching"]) {
+      for (const name of ["Live Derivation", "Marketplace Matching"]) {
         const card = rules.getByRole("article", { name });
         await expect(card.getByRole("heading", { name })).toBeVisible();
         await expect(card.getByRole("button")).toHaveCount(0);
@@ -953,10 +953,10 @@ test.describe("phone", () => {
       const more = page.getByRole("button", { name: "Account", exact: true });
       await more.tap();
       const sheet = page.getByRole("dialog", { name: "Account" });
-      await sheet.getByRole("button", { name: "Owner controls" }).tap();
+      await sheet.getByRole("button", { name: "Owner Controls" }).tap();
       await expect(page).toHaveURL(/\/owner$/);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        "Owner controls"
+        "Owner Controls"
       );
       await expect(healthRow(page, "Backup")).toContainText("Stale");
 
@@ -973,7 +973,7 @@ test.describe("phone", () => {
       await expect(
         page
           .getByRole("tabpanel", { name: "Rules" })
-          .getByRole("article", { name: "Live derivation" })
+          .getByRole("article", { name: "Live Derivation" })
       ).toBeVisible();
       await expectPageChecks(page, "Owner controls, Rules (phone)");
 
@@ -984,7 +984,7 @@ test.describe("phone", () => {
       await more.tap();
       await expect(sheet).toBeVisible();
       await expect(
-        sheet.getByRole("button", { name: "Owner controls" })
+        sheet.getByRole("button", { name: "Owner Controls" })
       ).toHaveAttribute("aria-current", "page");
       await expectPageChecks(
         page,
@@ -1013,7 +1013,7 @@ test.describe("phone", () => {
       await page.getByRole("button", { name: "Account", exact: true }).tap();
       await page
         .getByRole("dialog", { name: "Account" })
-        .getByRole("button", { name: "Owner controls" })
+        .getByRole("button", { name: "Owner Controls" })
         .tap();
       await expect(pullPanel(page)).toContainText(
         "1,234 new printings, 56 removed, pull failed (CATALOG_DISPATCH_FAILED)"

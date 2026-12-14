@@ -97,7 +97,7 @@ test("phone: Accept, Counter and Decline come first on a five-line Counter, and 
   await expect(main.getByRole("heading", { level: 1 })).toHaveText(
     "Jordan P countered your Trade Proposal"
   );
-  const lists = main.getByRole("list", { name: /^You (give|get)$/ });
+  const lists = main.getByRole("list", { name: /^You (Give|Get)$/ });
   await expect(lists).toHaveCount(2);
   await expect(
     lists.getByRole("listitem").filter({ hasText: "×" })
@@ -126,7 +126,7 @@ test("phone: Accept, Counter and Decline come first on a five-line Counter, and 
         p.textContent?.startsWith("You give")
       )!;
       const review = [...document.querySelectorAll("main a")].find(
-        (a) => a.textContent === "Review cards"
+        (a) => a.textContent === "Review Cards"
       )!;
       const group = document.querySelector('[aria-label="Trade actions"]')!;
       const cards = document.querySelector(
@@ -157,14 +157,14 @@ test("phone: Accept, Counter and Decline come first on a five-line Counter, and 
     );
   }
   const at = (label: string) => stops.indexOf(label);
-  expect(at("Review cards")).toBeGreaterThanOrEqual(0);
-  expect(at("Review cards")).toBeLessThan(at("Accept"));
+  expect(at("Review Cards")).toBeGreaterThanOrEqual(0);
+  expect(at("Review Cards")).toBeLessThan(at("Accept"));
   expect(at("Accept")).toBeLessThan(at("Counter"));
   expect(at("Counter")).toBeLessThan(at("Decline"));
 
   // Review cards scrolls to the lists and moves focus to them.
   const cards = main.getByRole("group", { name: "Cards in this Trade" });
-  await main.getByRole("link", { name: "Review cards" }).tap();
+  await main.getByRole("link", { name: "Review Cards" }).tap();
   await expect(cards).toBeFocused();
   await expect(cards).toBeInViewport();
   await page.evaluate(() => scrollTo(0, 0));
@@ -176,7 +176,7 @@ test("phone: Accept, Counter and Decline come first on a five-line Counter, and 
   await expect(asking).toBeInViewport({ ratio: 1 });
   await expect(asking.locator("p")).toBeFocused();
   await expect(actions).toHaveCount(0);
-  await asking.getByRole("button", { name: "Keep it" }).tap();
+  await asking.getByRole("button", { name: "Keep It" }).tap();
   await expect(asking).toHaveCount(0);
   await expect(decline).toBeFocused();
   await expectWithinReach(page, decline);
@@ -237,7 +237,7 @@ test("desktop: the actions stay after the cards, with no summary or jump link", 
   const main = page.getByRole("main");
   const actions = main.getByRole("group", { name: "Trade actions" });
   await expect(actions).toBeVisible();
-  await expect(main.getByRole("link", { name: "Review cards" })).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Review Cards" })).toHaveCount(0);
   await expect(main.getByText(/^You give \d+ cards? · /)).toHaveCount(0);
   await expect(
     main.getByRole("group", { name: "Cards in this Trade" })
@@ -245,7 +245,7 @@ test("desktop: the actions stay after the cards, with no summary or jump link", 
   expect(
     await page.evaluate(() => {
       const group = document.querySelector('[aria-label="Trade actions"]')!;
-      const list = document.querySelector('ul[aria-label="You get"]')!;
+      const list = document.querySelector('ul[aria-label="You Get"]')!;
       return !!(
         list.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING
       );

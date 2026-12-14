@@ -53,7 +53,7 @@ export function DiscoverPage({ onNavigate }: Props) {
   return (
     <main className="mx-auto box-border flex w-full max-w-7xl min-w-0 flex-col gap-4 px-7 py-7 phone:px-4 phone:py-5">
       <div className="flex flex-col gap-1">
-        <PageHeader title="Discover decks" />
+        <PageHeader title="Discover Decks" />
         <p className="m-0 -mt-4 text-body text-text-muted">
           Decks collectors have published, each legal in its format today.
         </p>
@@ -114,7 +114,7 @@ export function DiscoverPage({ onNavigate }: Props) {
           disabled={found.loadingMore}
           onClick={() => void found.loadMore()}
         >
-          More decks
+          More Decks
         </Button>
       )}
     </main>

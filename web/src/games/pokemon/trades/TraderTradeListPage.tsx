@@ -230,7 +230,7 @@ export function TraderTradeListPage({
             aria-disabled={more === "loading" || undefined}
             onClick={() => void showMore()}
           >
-            Show more cards
+            Show More Cards
           </Button>
           {more === "failed" && (
             <p role="alert" className="m-0 text-meta text-danger">
@@ -242,8 +242,8 @@ export function TraderTradeListPage({
       {match !== null && (
         <MatchSide
           level={2}
-          title="You give"
-          label={`You give ${name}`}
+          title="You Give"
+          label={`You Give ${name}`}
           cards={match.you_give}
           more={0}
           busy={false}
@@ -259,7 +259,7 @@ export function TraderTradeListPage({
         onNavigate(proposalPath(traderId));
       }}
     >
-      Propose trade
+      Propose Trade
     </Button>
   );
 }

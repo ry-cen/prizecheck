@@ -1,0 +1,24 @@
+# Labels the Title Case guardrail (scripts/title_case_labels.mjs) accepts in sentence case, one `path<TAB>string`
+# per line. Each group says why.
+
+# Read as a statement: a page or state heading, a status, or a section that says something.
+web/src/games/pokemon/decks/DeckBuilderPage.tsx	Deck not found
+web/src/games/pokemon/decks/DeckBuilderPage.tsx	Deck unavailable
+web/src/games/pokemon/decks/import/ReplaceListPage.tsx	Deck not found
+web/src/games/pokemon/decks/import/ReplaceListPage.tsx	Deck unavailable
+web/src/games/pokemon/discover/DiscoverPage.tsx	Artwork unavailable
+web/src/games/pokemon/owner/StatusPanel.tsx	In progress
+web/src/games/pokemon/reports/reportText.ts	Needs information
+web/src/games/pokemon/trades/FindTrades.tsx	Matching needs Friends
+web/src/inventoryUndoLifecycle.ts	Undo unavailable
+
+# Landing page headlines, written as sentences.
+web/src/games/pokemon/public/LandingPage.tsx	Decks made of real cards
+web/src/games/pokemon/public/LandingPage.tsx	See what you still need
+web/src/games/pokemon/public/LandingPage.tsx	Bring your cards with you
+
+# An instruction, or a link that sits inside a sentence.
+web/src/games/pokemon/decks/DeleteDeckDialog.tsx	Type the Deck name to confirm
+web/src/games/pokemon/decks/WantListView.tsx	Change it in Settings
+web/src/games/pokemon/catalog/CatalogCardPopup.tsx	Printing details
+web/src/games/pokemon/decks/DecksIndexPage.tsx	Empty: plan a list

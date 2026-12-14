@@ -170,7 +170,7 @@ test.describe("desktop", () => {
     ).toBeVisible();
     await expect(card).not.toContainText("Artwork belongs to the Printing");
     await expect(card).toContainText("Mega Evolution (MEG) · #001");
-    await expect(card).toContainText("Regulation mark I");
+    await expect(card).toContainText("Regulation Mark I");
     await expect(card).not.toContainText("Card Identity");
     // The third-party catalog source is not named.
     await expect(card).not.toContainText("TCGdex");
@@ -241,12 +241,12 @@ test.describe("desktop", () => {
     await footerEdition.click();
     await expect(footerEdition).toHaveAttribute("aria-expanded", "true");
     const report = research.getByRole("region", {
-      name: "Report card details",
+      name: "Report Card Details",
     });
     await expect(report).toBeVisible();
     await expect(
       report
-        .locator("label", { hasText: "What needs fixing" })
+        .locator("label", { hasText: "What Needs Fixing" })
         .locator("select")
     ).toBeFocused();
     await expectPageChecks(page, "Catalog, card popup with a report open");
@@ -375,7 +375,7 @@ test.describe("desktop", () => {
     const card = page.getByRole("dialog", { name: "Bulbasaur" });
     await expect(editions(page)).toHaveCount(3);
     await card.getByRole("button", { name: "Report this Edition" }).click();
-    const report = card.getByRole("region", { name: "Report card details" });
+    const report = card.getByRole("region", { name: "Report Card Details" });
     const note = report.getByLabel("Note");
     const reported = report.getByLabel("Card Edition");
     await expect(reported.locator("option:checked")).toHaveText("Normal");
@@ -458,7 +458,7 @@ test.describe("desktop", () => {
     await page.goto(`${ORIGIN}/catalog?printing=${printing}&edition=${normal}`);
     await expect(popup(page)).toBeVisible();
     await expect(popup(page)).toContainText("Mega Evolution (me01) · #001");
-    await expect(popup(page)).not.toContainText("Regulation mark");
+    await expect(popup(page)).not.toContainText("Regulation Mark");
     await expect(popup(page)).toContainText("Legality unavailable");
     await expect(popup(page)).not.toContainText("Card details are unavailable");
     await expect(editions(page).first()).toContainText("Copies owned unknown");
@@ -471,7 +471,7 @@ test.describe("desktop", () => {
     ).toHaveAttribute("aria-expanded", "true");
     await expect(
       popup(page)
-        .locator("label", { hasText: "What needs fixing" })
+        .locator("label", { hasText: "What Needs Fixing" })
         .locator("select")
     ).toBeFocused();
   });
@@ -487,7 +487,7 @@ test.describe("phone", () => {
     await signIn(page);
     await tile(page, "Bulbasaur, MEG 001, Mega Evolution, Normal").tap();
     const card = page.getByRole("dialog", { name: "Bulbasaur" });
-    await expect(card).toContainText("Regulation mark I");
+    await expect(card).toContainText("Regulation Mark I");
     // A bottom sheet: the full width, resting on the bottom edge.
     await expect
       .poll(() =>
@@ -515,7 +515,7 @@ test.describe("phone", () => {
     // The report forms open inside the sheet, and pass the page check there too.
     await card.getByRole("button", { name: "Report this Edition" }).tap();
     await expect(
-      card.getByRole("region", { name: "Report card details" })
+      card.getByRole("region", { name: "Report Card Details" })
     ).toBeVisible();
     await expectPageChecks(
       page,

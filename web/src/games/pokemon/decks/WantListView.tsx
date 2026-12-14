@@ -266,7 +266,7 @@ export function WantListView({ onOpenDeck, onNavigate }: Props) {
       </a>
       <details className="min-w-0 max-w-full">
         <summary className="min-h-control cursor-pointer rounded-control px-2 py-1 text-accent-strong phone:min-h-tap phone:py-3">
-          How it counts
+          How It Counts
         </summary>
         <p className="m-0 max-w-2xl pb-2 text-meta wrap-anywhere">
           {counting.explainer}
@@ -308,7 +308,7 @@ export function WantListView({ onOpenDeck, onNavigate }: Props) {
                 className={`m-0 flex min-w-0 max-w-full flex-col ${scoped ? "phone:flex-row phone:items-baseline phone:gap-2" : ""}`}
               >
                 <dt className="text-meta text-text-muted wrap-anywhere">
-                  {scoped ? "Needs" : "To get"}
+                  {scoped ? "Needs" : "To Get"}
                 </dt>
                 <dd
                   className={`m-0 text-display font-semibold tabular-nums wrap-anywhere ${scoped ? "phone:text-heading" : ""}`}
@@ -350,7 +350,7 @@ export function WantListView({ onOpenDeck, onNavigate }: Props) {
                 className={`m-0 flex min-w-0 max-w-full flex-col ${scoped ? "phone:flex-row phone:items-baseline phone:gap-2" : ""}`}
               >
                 <dt className="text-meta text-text-muted wrap-anywhere">
-                  {scoped ? "Needs" : "To get"}
+                  {scoped ? "Needs" : "To Get"}
                 </dt>
                 <dd
                   className={`m-0 text-display font-semibold tabular-nums wrap-anywhere ${scoped ? "phone:text-heading" : ""}`}
@@ -454,7 +454,7 @@ export function WantListView({ onOpenDeck, onNavigate }: Props) {
                 : null;
             return (
               <AskControl
-                text="Ask to borrow"
+                text="Ask to Borrow"
                 friend={copy}
                 card={copyCard(
                   copy,
@@ -692,7 +692,7 @@ export function NeededLines({
                 line={line}
                 api={trade}
                 caption={
-                  acceptCaption ? "Will accept in a Swap or Trade" : undefined
+                  acceptCaption ? "Will Accept in a Swap or Trade" : undefined
                 }
               />
             }
@@ -918,7 +918,7 @@ function CombinedTotal({
         ))}
       </ul>
     );
-  const title = `Combined total (Decks only) · ${cards(toGet)}${costSuffix}`;
+  const title = `Combined Total (Decks Only) · ${cards(toGet)}${costSuffix}`;
   if (phone)
     return (
       <details className="col-start-1 row-start-1 rounded-panel border border-border bg-surface">

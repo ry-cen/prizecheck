@@ -251,7 +251,7 @@ export type ReadyMadeSetup = {
 
 export const READY_MADE_SETUPS: readonly ReadyMadeSetup[] = [
   {
-    name: "By set",
+    name: "By Set",
     piles: [
       {
         mark: "A",
@@ -262,7 +262,7 @@ export const READY_MADE_SETUPS: readonly ReadyMadeSetup[] = [
     ],
   },
   {
-    name: "Decks, spares, then sets",
+    name: "Decks, Spares, Then Sets",
     piles: [
       {
         mark: "A",
@@ -285,7 +285,7 @@ export const READY_MADE_SETUPS: readonly ReadyMadeSetup[] = [
     ],
   },
   {
-    name: "Pull out value",
+    name: "Pull Out Value",
     piles: [
       {
         mark: "A",
@@ -302,7 +302,7 @@ export const READY_MADE_SETUPS: readonly ReadyMadeSetup[] = [
     ],
   },
   {
-    name: "By card type",
+    name: "By Card Type",
     piles: [
       {
         mark: "A",

@@ -43,7 +43,7 @@ async function review(page: Page, friend: string) {
 /** Closes the composer, keeping the draft, and waits for its history entry to come down. */
 async function keep(page: Page, friend: string) {
   await composer(page, friend)
-    .getByRole("button", { name: "Keep draft" })
+    .getByRole("button", { name: "Keep Draft" })
     .click();
   await expect(composer(page, friend)).toBeHidden();
   await layerEntryGone(page);

@@ -294,7 +294,7 @@ export function BorrowedDialog({
                 >
                   <Select
                     ref={destinationField}
-                    label="Move to"
+                    label="Move To"
                     value={destination}
                     disabled={frozen}
                     onChange={(event) => {

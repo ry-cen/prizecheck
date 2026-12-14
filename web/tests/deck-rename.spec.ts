@@ -45,7 +45,7 @@ async function readDeck(page: Page, deckId: string) {
 }
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
-const field = (page: Page) => page.getByRole("textbox", { name: "Deck name" });
+const field = (page: Page) => page.getByRole("textbox", { name: "Deck Name" });
 const saveLabel = (page: Page) => page.locator("[data-save-status]");
 const suffix = () => randomUUID().slice(0, 6);
 
@@ -228,7 +228,7 @@ test.describe("on a desktop", () => {
     );
     await expect(saveLabel(page)).toContainText("Not saved");
     await saveLabel(page)
-      .getByRole("button", { name: "Try again", exact: true })
+      .getByRole("button", { name: "Try Again", exact: true })
       .click();
     await expect(saveLabel(page)).toHaveText("Saved");
     await expect(field(page)).toHaveValue(after);

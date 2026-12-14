@@ -112,7 +112,7 @@ test("after the proposals change under the owner, the set reloads, says so, and 
   });
   const approve = () =>
     [...host.querySelectorAll("button")].find((button) =>
-      button.textContent?.startsWith("Approve all")
+      button.textContent?.startsWith("Approve All")
     )!;
 
   await act(async () => approve().click());

@@ -121,10 +121,10 @@ for (const width of [1280, 390]) {
       await open(page);
       await expect(page.getByText("29 Editions · Page 1 of 2")).toBeVisible();
       await expect(items(page)).toHaveCount(24);
-      await expect(page.getByText("Any domain")).toHaveCount(0);
+      await expect(page.getByText("Any Domain")).toHaveCount(0);
       await expect(page.getByText("Unit", { exact: true })).toHaveCount(0);
       await expect(
-        page.getByRole("button", { name: "Any set", exact: true })
+        page.getByRole("button", { name: "Any Set", exact: true })
       ).toBeVisible();
       const foil = page.getByRole("button", {
         name: "Synthetic Dragon, 001/100, Foil",
@@ -149,7 +149,7 @@ for (const width of [1280, 390]) {
       ).toBeVisible();
 
       await page
-        .getByRole("button", { name: "Next page", exact: true })
+        .getByRole("button", { name: "Next Page", exact: true })
         .click();
       // In-app navigation: the entry this click pushed is already game-scoped, read before anything else settles.
       expect(await page.evaluate(() => history.state?.game)).toBe("riftbound");
@@ -163,7 +163,7 @@ for (const width of [1280, 390]) {
       await expect(items(page)).toHaveCount(1);
       await search.fill("");
       await expect(items(page)).toHaveCount(24);
-      await page.getByRole("button", { name: "Any set", exact: true }).click();
+      await page.getByRole("button", { name: "Any Set", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await dialog
         .getByRole("button", { name: "Origins Synthetic", exact: true })
@@ -173,7 +173,7 @@ for (const width of [1280, 390]) {
         .getByRole("button", { name: "Origins Synthetic", exact: true })
         .click();
       await dialog
-        .getByRole("button", { name: "Any set", exact: true })
+        .getByRole("button", { name: "Any Set", exact: true })
         .click();
       await expect(items(page)).toHaveCount(24);
 
@@ -228,7 +228,7 @@ for (const width of [1280, 390]) {
         await open(page);
         await expect(items(page)).toHaveCount(24);
         const ownedOnly = page.getByRole("button", {
-          name: "Owned only",
+          name: "Owned Only",
           exact: true,
         });
         await expect(ownedOnly).toHaveAttribute("aria-pressed", "false");
@@ -241,7 +241,7 @@ for (const width of [1280, 390]) {
         ).toHaveCount(0);
         expect(new URL(page.url()).hash).toContain("owned=1");
         await page
-          .getByRole("button", { name: "Clear filters", exact: true })
+          .getByRole("button", { name: "Clear Filters", exact: true })
           .click();
         await expect(items(page)).toHaveCount(24);
         await expect(ownedOnly).toHaveAttribute("aria-pressed", "false");
@@ -316,10 +316,10 @@ for (const width of [1280, 390]) {
       await page.reload();
       await expect(status).toBeVisible();
       await expect(page.getByRole("alert")).toHaveCount(0);
-      await page.getByRole("button", { name: "Any set", exact: true }).click();
+      await page.getByRole("button", { name: "Any Set", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await expect(
-        dialog.getByRole("button", { name: "Any set", exact: true })
+        dialog.getByRole("button", { name: "Any Set", exact: true })
       ).toBeVisible();
       await expect(
         dialog.getByRole("button", { name: /Synthetic|Origins/ })
@@ -354,7 +354,7 @@ for (const width of [1280, 390]) {
           .getByText("That search is too long. Try a shorter one.")
       ).toBeVisible();
       await page
-        .getByRole("button", { name: "Clear search", exact: true })
+        .getByRole("button", { name: "Clear Search", exact: true })
         .click();
       await expect(items(page)).toHaveCount(24);
     });
@@ -374,7 +374,7 @@ for (const width of [1280, 390]) {
       );
       await expect(page.getByText("Cards couldn't be loaded.")).toHaveCount(0);
       await expect(
-        page.getByRole("button", { name: "Owned only", exact: true })
+        page.getByRole("button", { name: "Owned Only", exact: true })
       ).toHaveCount(0);
       expect(asked(seen)).toBe(true);
       expect(editionRequests(seen).map((s) => s.status)).toContain(401);

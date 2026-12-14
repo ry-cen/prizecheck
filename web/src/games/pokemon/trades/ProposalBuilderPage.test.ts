@@ -177,10 +177,10 @@ it("recovers an obsolete FIRST inventory read through visible confirmation, matc
   current = replacement;
   vi.mocked(getTrade).mockResolvedValueOnce(original); // CounterPage read A; first inventory version check sees B.
   await mount(true);
-  expect(button("I reviewed the current offer").disabled).toBe(false);
+  expect(button("I Reviewed the Current Offer").disabled).toBe(false);
   expect(send().disabled).toBe(true);
   expect(counterTrade).not.toHaveBeenCalled();
-  await click(button("I reviewed the current offer"));
+  await click(button("I Reviewed the Current Offer"));
   expect(send().disabled).toBe(false);
   await click(increase());
   await click(increase());
@@ -202,7 +202,7 @@ it("recovers an initial inventory transport failure with visible Retry and then 
   await mount();
   expect(host.textContent).toContain("Available copies couldn't be loaded");
   expect(send().disabled).toBe(true);
-  await click(button("Retry available copies"));
+  await click(button("Retry Available Copies"));
   await click(increase());
   expect(send().disabled).toBe(false);
   await click(send());
@@ -219,10 +219,10 @@ it("recovers a failed replacement fresh read without hiding Retry, the preserved
   expect(host.textContent).toContain("The current offer couldn't be loaded");
   expect(send().disabled).toBe(true);
   current = replacement;
-  await click(button("Retry current offer"));
-  expect(button("I reviewed the current offer").disabled).toBe(false);
+  await click(button("Retry Current Offer"));
+  expect(button("I Reviewed the Current Offer").disabled).toBe(false);
   expect(counterTrade).toHaveBeenCalledTimes(1);
-  await click(button("I reviewed the current offer"));
+  await click(button("I Reviewed the Current Offer"));
   expect(
     host.querySelector('[role="group"][aria-label="Iono (PAL 185) you get"]')
       ?.textContent
@@ -243,7 +243,7 @@ it("fences OFFER_CHANGED after Send until actual confirmation and submits only t
   expect(host.textContent).toContain("1 before, 2 now");
   await click(send());
   expect(counterTrade).toHaveBeenCalledTimes(1);
-  await click(button("I reviewed the current offer"));
+  await click(button("I Reviewed the Current Offer"));
   expect(
     host.querySelector('[role="group"][aria-label="Iono (PAL 185) you get"]')
       ?.textContent
@@ -281,7 +281,7 @@ it("shows a way back and no enabled Send when the current item is gone", async (
   expect(host.querySelector('a[href="/trades/thread"]')).not.toBeNull();
   expect(
     [...host.querySelectorAll("button")].find(
-      (b) => b.textContent === "I reviewed the current offer"
+      (b) => b.textContent === "I Reviewed the Current Offer"
     )
   ).toBeUndefined();
   expect(counterTrade).not.toHaveBeenCalled();
@@ -296,13 +296,13 @@ it("keeps cached replacement terms and confirmation visible beside Retry when an
   );
   await click(send());
   vi.mocked(getTrade).mockRejectedValueOnce(new TypeError("offline"));
-  await click(button("Check current offer"));
+  await click(button("Check Current Offer"));
   expect(host.textContent).toContain("1 before, 2 now");
-  expect(button("I reviewed the current offer").disabled).toBe(false);
-  expect(button("Retry current offer").disabled).toBe(false);
+  expect(button("I Reviewed the Current Offer").disabled).toBe(false);
+  expect(button("Retry Current Offer").disabled).toBe(false);
   expect(send().disabled).toBe(true);
-  await click(button("Retry current offer"));
-  await click(button("I reviewed the current offer"));
+  await click(button("Retry Current Offer"));
+  await click(button("I Reviewed the Current Offer"));
   await click(decrease());
   await click(send());
   expect(vi.mocked(counterTrade).mock.calls[1][1]).toMatchObject({
@@ -432,8 +432,8 @@ it.each(["sending", "retry_send"])(
           failCheck = no;
         })
     );
-    await click(button("Check current offer"));
-    await click(button("I reviewed the current offer"));
+    await click(button("Check Current Offer"));
+    await click(button("I Reviewed the Current Offer"));
     await click(decrease());
     let failPost!: (cause: Error) => void;
     vi.mocked(counterTrade).mockReturnValueOnce(
@@ -467,7 +467,7 @@ it.each(["refusal", "edit-after-unknown"])(
       new TradesError(409, "OFFER_CHANGED")
     );
     await click(send());
-    expect(button("I reviewed the current offer").disabled).toBe(false);
+    expect(button("I Reviewed the Current Offer").disabled).toBe(false);
     let finishCheck!: (offer: TradeView) => void;
     vi.mocked(getTrade).mockImplementationOnce(
       () =>
@@ -475,7 +475,7 @@ it.each(["refusal", "edit-after-unknown"])(
           finishCheck = yes;
         })
     );
-    await click(button("Check current offer"));
+    await click(button("Check Current Offer"));
     // Make only the searched library fail. Selected-edition inventory still loads normally.
     vi.mocked(getTraderTradeList).mockImplementation(async (_id, opts) => {
       if (opts?.q !== undefined) throw new TypeError("library offline");
@@ -488,7 +488,7 @@ it.each(["refusal", "edit-after-unknown"])(
         next_page: null,
       };
     });
-    await click(button("I reviewed the current offer"));
+    await click(button("I Reviewed the Current Offer"));
     await click(increase()); // Quantity 3, so lowering to 2 still differs from the reviewed quantity 1.
     expect(send().disabled).toBe(false);
     expect(button("Retry").disabled).toBe(false);
@@ -538,7 +538,7 @@ it.each(["refusal", "edit-after-unknown"])(
     // A fresh same-version observation now returns through matching inventory without another confirmation.
     expect(
       [...host.querySelectorAll("button")].some(
-        (b) => b.textContent?.trim() === "I reviewed the current offer"
+        (b) => b.textContent?.trim() === "I Reviewed the Current Offer"
       )
     ).toBe(false);
     if (outcome === "refusal") await click(decrease());
@@ -609,7 +609,7 @@ it.each([false, true])(
       );
       const library = host.querySelector("aside")!;
       const tile = [...library.querySelectorAll("button")].find((b) =>
-        b.getAttribute("aria-label")?.includes("Add to You get")
+        b.getAttribute("aria-label")?.includes("Add to You Get")
       )!;
       expect(tile).toBeDefined();
       expect(tile.getAttribute("aria-disabled")).toBe("true");
@@ -618,7 +618,7 @@ it.each([false, true])(
         vi.advanceTimersByTime(60);
       });
       expect(library.querySelector('[role="status"]')?.textContent).toBe(
-        "All 2 Arven (SVI 166) are in You get."
+        "All 2 Arven (SVI 166) are in You Get."
       );
       expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
       if (phone) {
@@ -633,7 +633,7 @@ it.each([false, true])(
       });
       expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
       expect(host.querySelector('[role="status"]')?.textContent).toBe(
-        "Arven (SVI 166): 1 in You get"
+        "Arven (SVI 166): 1 in You Get"
       );
       expect(library.querySelector('[role="status"]')).toBeNull();
     } finally {
@@ -691,14 +691,14 @@ it.each(
     ).toBe(outcome === "refusal" ? "2" : "3");
     if (retryCheck) {
       await act(async () => failFresh(new TypeError("fresh check offline")));
-      expect(button("Retry current offer").disabled).toBe(false);
+      expect(button("Retry Current Offer").disabled).toBe(false);
       vi.mocked(getTrade).mockImplementationOnce(
         () =>
           new Promise<TradeView>((resolve) => {
             finish = resolve;
           })
       );
-      await click(button("Retry current offer"));
+      await click(button("Retry Current Offer"));
       expect(send().disabled).toBe(true);
     }
     current = changed ? replacement : original;
@@ -714,15 +714,15 @@ it.each(
     await act(async () => finish(current));
     if (changed) {
       expect(send().disabled).toBe(true);
-      expect(button("I reviewed the current offer").disabled).toBe(false);
+      expect(button("I Reviewed the Current Offer").disabled).toBe(false);
       await click(send());
       expect(counterTrade).toHaveBeenCalledTimes(1);
-      await click(button("I reviewed the current offer"));
+      await click(button("I Reviewed the Current Offer"));
       if (outcome === "refusal") await click(decrease()); // draft quantity 2 equals B; make a changed Counter
     } else {
       expect(
         [...host.querySelectorAll("button")].some(
-          (b) => b.textContent?.trim() === "I reviewed the current offer"
+          (b) => b.textContent?.trim() === "I Reviewed the Current Offer"
         )
       ).toBe(false);
       if (outcome === "refusal") expect(increase().disabled).toBe(true); // refreshed cap is 2, not the previous 3
@@ -794,7 +794,7 @@ it.each(["initial", "refusal"] as const)(
     const tile = [
       ...host.querySelectorAll<HTMLButtonElement>("aside button"),
     ].find((b) =>
-      b.getAttribute("aria-label")?.startsWith("Add to You get, Arven,")
+      b.getAttribute("aria-label")?.startsWith("Add to You Get, Arven,")
     )!;
     expect(tile).toBeDefined();
     expect(tile.getAttribute("aria-disabled")).toBe("true");
@@ -804,7 +804,7 @@ it.each(["initial", "refusal"] as const)(
     await act(async () => finish({ cards: [], locations: [] }));
     expect(tile.getAttribute("aria-disabled")).not.toBe("true");
     await click(tile);
-    expect(tile.getAttribute("aria-label")).toContain("1 of 1 in You get");
+    expect(tile.getAttribute("aria-label")).toContain("1 of 1 in You Get");
     expect(send().disabled).toBe(false);
   }
 );
@@ -846,7 +846,7 @@ it("keeps the Reverse Holo re-add actionable after removing its last selected co
   ].find((b) =>
     b
       .getAttribute("aria-label")
-      ?.startsWith("Add to You get, Arven, SVI 166, Paldea, Reverse Holo,")
+      ?.startsWith("Add to You Get, Arven, SVI 166, Paldea, Reverse Holo,")
   )!;
   expect(tile).toBeDefined();
   expect(tile.getAttribute("aria-label")).toContain("1 available");
@@ -854,7 +854,7 @@ it("keeps the Reverse Holo re-add actionable after removing its last selected co
   await act(async () => finish(list));
   expect(tile.getAttribute("aria-disabled")).not.toBe("true");
   await click(tile);
-  expect(tile.getAttribute("aria-label")).toContain("1 of 1 in You get");
+  expect(tile.getAttribute("aria-label")).toContain("1 of 1 in You Get");
   expect(
     button("Decrease Arven (SVI 166, Reverse Holo) you get").disabled
   ).toBe(false);
@@ -1055,10 +1055,10 @@ it.each([
     await click(send());
     if (outcome === "changed")
       expect(document.activeElement).toBe(
-        button("I reviewed the current offer")
+        button("I Reviewed the Current Offer")
       );
     else if (outcome === "changed-read-failed")
-      expect(document.activeElement).toBe(button("Retry current offer"));
+      expect(document.activeElement).toBe(button("Retry Current Offer"));
     else if (outcome === "gone")
       expect(document.activeElement?.getAttribute("role")).toBe("status");
     else if (outcome === "refused") {
@@ -1145,7 +1145,7 @@ it("does not steal focus from another live draft control when Counter Send settl
   vi.mocked(counterTrade).mockRejectedValueOnce(
     new TradesError(409, "OFFER_CHANGED")
   );
-  const cash = button("No cash");
+  const cash = button("No Cash");
   cash.focus();
   await click(send());
   expect(document.activeElement).toBe(cash);
@@ -1160,8 +1160,8 @@ it("keeps the chosen recovery focus live when confirming the changed Counter rem
   );
   send().focus();
   await click(send());
-  expect(document.activeElement).toBe(button("I reviewed the current offer"));
-  await click(button("I reviewed the current offer"));
+  expect(document.activeElement).toBe(button("I Reviewed the Current Offer"));
+  await click(button("I Reviewed the Current Offer"));
   expect(document.activeElement).toBe(host.querySelector('[role="alert"]'));
   expect(document.activeElement?.textContent).toContain(
     "Current offer reviewed"
@@ -1178,7 +1178,7 @@ function held<T>() {
   return { promise, resolve, reject };
 }
 async function cashEdit() {
-  await click(button("You pay"));
+  await click(button("You Pay"));
   const amount = host.querySelector<HTMLInputElement>(
     'input[inputmode="decimal"]'
   )!;
@@ -1196,10 +1196,10 @@ function focusControl(kind: string): HTMLElement {
   if (kind === "Decrease") return decrease();
   if (kind === "cash")
     return host.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
-  if (kind === "payer") return button("You pay");
+  if (kind === "payer") return button("You Pay");
   if (kind === "Send") return button("Send Trade Proposal");
   return host.querySelector<HTMLElement>(
-    'button[aria-label^="Add to You get, Iono,"]'
+    'button[aria-label^="Add to You Get, Iono,"]'
   )!;
 }
 const theirsInventory = () => ({
@@ -1414,7 +1414,7 @@ it("moves a focused My Trade List tile to its list choice when a refused Counter
   vi.mocked(counterTrade).mockReturnValueOnce(post.promise);
   await click(send());
   host
-    .querySelector<HTMLElement>('button[aria-label^="Add to You give, Iono,"]')!
+    .querySelector<HTMLElement>('button[aria-label^="Add to You Give, Iono,"]')!
     .focus();
   const mine = held<Awaited<ReturnType<typeof getTradeList>>>();
   vi.mocked(getTradeList).mockReturnValue(mine.promise);
@@ -1466,7 +1466,7 @@ it("announces nothing extra when focus lands in the review region", async () => 
     );
     send().focus();
     await click(send());
-    expect(document.activeElement).toBe(button("I reviewed the current offer"));
+    expect(document.activeElement).toBe(button("I Reviewed the Current Offer"));
     await act(async () => vi.advanceTimersByTime(60));
     expect(
       [...host.querySelectorAll('[role="status"]')]
@@ -1494,7 +1494,7 @@ it("keeps taking a line out on its side heading", async () => {
   decrease().focus();
   await click(decrease());
   expect(document.activeElement).toBe(
-    [...host.querySelectorAll("h2")].find((e) => e.textContent === "You get")
+    [...host.querySelectorAll("h2")].find((e) => e.textContent === "You Get")
   );
 });
 
@@ -1529,7 +1529,7 @@ it("moves a chosen printing's focus to the next choice, else its side heading", 
   );
   let choices = [
     ...host.querySelectorAll<HTMLButtonElement>(
-      'button[aria-label^="Choose this printing:"]'
+      'button[aria-label^="Choose This Printing:"]'
     ),
   ];
   choices[0].focus();
@@ -1537,7 +1537,7 @@ it("moves a chosen printing's focus to the next choice, else its side heading", 
   expect(document.activeElement).toBe(choices[1]);
   await click(choices[1]);
   expect(document.activeElement).toBe(
-    [...host.querySelectorAll("h2")].find((e) => e.textContent === "You get")
+    [...host.querySelectorAll("h2")].find((e) => e.textContent === "You Get")
   );
 });
 it("moves focus from a removed library Retry to the Cards from radio", async () => {
@@ -1896,12 +1896,12 @@ it("returns Keep editing to the opener's row when a background change disables i
     await click(button("Retry"));
     await act(async () => route.navigate("/collection"));
     const dialog = host.querySelector<HTMLDialogElement>("dialog[open]")!;
-    expect(document.activeElement).toBe(button("Keep editing"));
+    expect(document.activeElement).toBe(button("Keep Editing"));
     current = replacement;
     await act(async () => read.resolve(replacement));
     expect(increase().disabled).toBe(true);
     expect(dialog.contains(document.activeElement)).toBe(true);
-    await click(button("Keep editing"));
+    await click(button("Keep Editing"));
     expect(dialog.hasAttribute("open")).toBe(false);
     expect(document.activeElement).toBe(decrease());
     expect(document.activeElement).not.toBe(document.body);
@@ -1963,7 +1963,7 @@ it("the leave dialog says unsent changes will be discarded", async () => {
     await act(async () => route.navigate("/collection"));
     const dialog = host.querySelector<HTMLDialogElement>("dialog[open]")!;
     const body = dialog.textContent;
-    await click(button("Keep editing"));
+    await click(button("Keep Editing"));
     expect(body).toContain(
       "Your unsent changes will be discarded. Misty's Trade Proposal stays as it was."
     );

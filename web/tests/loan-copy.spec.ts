@@ -41,7 +41,7 @@ for (const viewport of [
       idempotency_key: randomUUID(),
     });
     await page.goto(`${ORIGIN}/loans`);
-    const needsYou = page.getByRole("region", { name: "Needs you" });
+    const needsYou = page.getByRole("region", { name: "Needs You" });
     await expect(needsYou.getByRole("link")).toContainText(
       "Lending 1 Iono to Ash K"
     );
@@ -54,7 +54,7 @@ for (const viewport of [
     // Borrower: direction, card and Friend in one line, with the card named once.
     await borrower.page.goto(`${ORIGIN}/loans`);
     const out = borrower.page
-      .getByRole("region", { name: "Out now" })
+      .getByRole("region", { name: "Out Now" })
       .getByRole("link");
     await expect(out).toHaveCount(1);
     await expect(out).toContainText("Borrowing 1 Iono from Misty W");
@@ -63,7 +63,7 @@ for (const viewport of [
     // Lender: the same loan from the other side.
     await page.goto(`${ORIGIN}/loans`);
     const lent = page
-      .getByRole("region", { name: "Out now" })
+      .getByRole("region", { name: "Out Now" })
       .getByRole("link");
     await expect(lent).toContainText("Lending 1 Iono to Ash K");
     expect(((await lent.innerText()).match(/Iono/g) ?? []).length).toBe(1);

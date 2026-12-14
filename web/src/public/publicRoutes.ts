@@ -27,7 +27,7 @@ export function publicPageAt(path: string): PublicPage | null {
 /** The phone header's title for a public page inside the shell. */
 export function publicPageLabel(page: PublicPage): string {
   if (page.kind === "invite") return "Invite";
-  return page.kind === "discover" ? "Discover decks" : "Published Deck";
+  return page.kind === "discover" ? "Discover Decks" : "Published Deck";
 }
 
 /** A click handler for a link to another address in this app: a plain click opens it without a page load, while a

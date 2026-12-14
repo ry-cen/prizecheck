@@ -520,7 +520,7 @@ for (const name of ["want-all", "want-scoped"]) {
           await expect
             .poll(() =>
               main
-                .getByRole("complementary", { name: /^Combined total/ })
+                .getByRole("complementary", { name: /^Combined Total/ })
                 .evaluate((el) => Math.round(el.getBoundingClientRect().width))
             )
             .toBe(352);

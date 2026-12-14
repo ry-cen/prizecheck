@@ -47,7 +47,7 @@ for (const [size, contextOptions] of [
       page.getByText("No Loans in progress.", { exact: true })
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Lend from your Collection" })
+      page.getByRole("link", { name: "Lend from Your Collection" })
     ).toHaveAttribute("href", "/collection");
     const done = page
       .locator("details")
@@ -82,15 +82,15 @@ for (const [size, contextOptions] of [
       name: "Confirm swap with Misty W",
     });
     await region
-      .getByRole("button", { name: "Confirm swap", exact: true })
+      .getByRole("button", { name: "Confirm Swap", exact: true })
       .click();
     const group = region.getByRole("group", {
-      name: "Confirm swap",
+      name: "Confirm Swap",
       exact: true,
     });
     const question = group.locator("p");
     const yes = group.getByRole("button", {
-      name: "Confirm swap",
+      name: "Confirm Swap",
       exact: true,
     });
     await expect(question).toBeFocused();
@@ -105,7 +105,7 @@ for (const [size, contextOptions] of [
       .toBe(true);
     if (size === "phone") {
       await expectTouchTarget(yes);
-      await expectTouchTarget(group.getByRole("button", { name: "Not yet" }));
+      await expectTouchTarget(group.getByRole("button", { name: "Not Yet" }));
       await expect
         .poll(() =>
           page.evaluate(

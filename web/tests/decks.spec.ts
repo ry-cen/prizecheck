@@ -118,7 +118,7 @@ promote({'card-1': 'Pikachu', **{f'card-{i}': f'Pikachu {i:02}' for i in range(2
     await expect(page.getByRole("main")).toContainText("59 copies · 1 edition");
     await page
       .getByRole("region", { name: "Deck banner" })
-      .getByRole("link", { name: "Open in the deck builder" })
+      .getByRole("link", { name: "Open in the Deck Builder" })
       .click();
     await expect(page).toHaveURL(`${ORIGIN}/decks/${deckId}`);
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
@@ -365,9 +365,9 @@ promote({'card-1': 'Pikachu'})`,
     // Move one copy out to the top-level Unsorted, then Undo puts it back.
     await bar.getByRole("button", { name: "Actions" }).click();
     await bar.getByRole("button", { name: "Move…", exact: true }).click();
-    const move = page.getByRole("dialog", { name: "Move 1 copy" });
+    const move = page.getByRole("dialog", { name: "Move 1 Copy" });
     await move.getByRole("button", { name: "Unsorted", exact: true }).click();
-    await move.getByRole("button", { name: "Move 1 copy" }).click();
+    await move.getByRole("button", { name: "Move 1 Copy" }).click();
     await expect(toast).toHaveText("Moved 1 copy to Unsorted.");
     await expect(tiles).toHaveCount(2);
     await page.getByRole("button", { name: "Undo", exact: true }).click();
@@ -382,13 +382,13 @@ promote({'card-1': 'Pikachu'})`,
     await bar.getByRole("button", { name: "Actions" }).click();
     await bar.getByRole("button", { name: "Remove…" }).click();
     const removal = page.getByRole("dialog", {
-      name: "Remove 3 copies from your Collection",
+      name: "Remove 3 Copies from Your Collection",
     });
     await removal.getByRole("button", { name: "Cancel" }).click();
     await expect(tiles).toHaveCount(3);
     await bar.getByRole("button", { name: "Actions" }).click();
     await bar.getByRole("button", { name: "Remove…" }).click();
-    await removal.getByRole("button", { name: "Remove 3 copies" }).click();
+    await removal.getByRole("button", { name: "Remove 3 Copies" }).click();
     await expect(toast).toHaveText("Removed 3 copies from your Collection.");
     await expect(tiles).toHaveCount(0);
     await page.getByRole("button", { name: "Undo", exact: true }).click();

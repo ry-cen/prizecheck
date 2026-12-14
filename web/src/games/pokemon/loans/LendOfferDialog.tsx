@@ -318,7 +318,7 @@ export function LendOfferDialog({
           )}
           <TextField
             type="date"
-            label="Return by (optional)"
+            label="Return By (optional)"
             min={today()}
             value={returnBy}
             disabled={frozen}
@@ -350,7 +350,7 @@ export function LendOfferDialog({
               aria-disabled={busy || undefined}
               onClick={() => void send()}
             >
-              Send offer of {cardCount(copies)}
+              Send Offer of {copies} {copies === 1 ? "Card" : "Cards"}
             </Button>
             <Button onClick={close}>Cancel</Button>
           </div>

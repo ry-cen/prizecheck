@@ -26,8 +26,8 @@ test.describe("phone", () => {
     page,
   }) => {
     await openCatalog(page);
-    const main = page.getByRole("link", { name: "Skip to main content" });
-    const nav = page.getByRole("link", { name: "Skip to navigation" });
+    const main = page.getByRole("link", { name: "Skip to Main Content" });
+    const nav = page.getByRole("link", { name: "Skip to Navigation" });
     // Hidden until focused.
     await expect(nav).not.toBeInViewport();
     await page.keyboard.press("Tab");
@@ -52,16 +52,16 @@ test.describe("desktop", () => {
   test("has no skip link to the navigation", async ({ page }) => {
     await openCatalog(page);
     await expect(
-      page.getByRole("link", { name: "Skip to navigation" })
+      page.getByRole("link", { name: "Skip to Navigation" })
     ).toHaveCount(0);
     await page.keyboard.press("Tab");
     await expect(
-      page.getByRole("link", { name: "Skip to main content" })
+      page.getByRole("link", { name: "Skip to Main Content" })
     ).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(
       page.getByRole("navigation", { name: "Main views" }).getByRole("link")
     ).not.toHaveCount(0);
-    await expect(page.locator(":focus")).not.toHaveText("Skip to navigation");
+    await expect(page.locator(":focus")).not.toHaveText("Skip to Navigation");
   });
 });

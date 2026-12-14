@@ -97,7 +97,7 @@ export function MassEntryPanel({
     <section aria-label="TCGplayer export">
       <h3>TCGplayer Mass Entry</h3>
       <button type="button" disabled={busy || empty} onClick={onPrepare}>
-        {busy ? "Preparing…" : "Prepare TCGplayer export"}
+        {busy ? "Preparing…" : "Prepare TCGplayer Export"}
       </button>
       {view?.status === "link" && view.url && (
         <div>
@@ -151,8 +151,8 @@ export function MassEntryPanel({
         warnings={warnings}
         disclaimer={disclaimer}
         status={notice}
-        copyLabel="Copy text"
-        downloadLabel="Download text"
+        copyLabel="Copy Text"
+        downloadLabel="Download Text"
       />
     </section>
   );

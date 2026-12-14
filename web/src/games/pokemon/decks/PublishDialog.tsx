@@ -209,13 +209,13 @@ export function PublishDialog({
                   rel="noreferrer"
                   className="inline-flex min-h-control items-center text-control text-accent-strong underline phone:min-h-tap"
                 >
-                  View public snapshot
+                  View Public Snapshot
                 </a>
                 <Button
                   icon={Link2}
                   onClick={() => void copyLink(status.token!)}
                 >
-                  Copy link
+                  Copy Link
                 </Button>
               </div>
             </div>
@@ -223,7 +223,7 @@ export function PublishDialog({
           <form onSubmit={submit} className="flex flex-col gap-2">
             <TextField
               ref={titleField}
-              label="Public title"
+              label="Public Title"
               data-autofocus={!status?.title ? "" : undefined}
               required
               maxLength={120}
@@ -251,8 +251,8 @@ export function PublishDialog({
                 aria-describedby={blocked ? reasonId : undefined}
               >
                 {status?.token
-                  ? "Republish snapshot"
-                  : "Publish Unlisted snapshot"}
+                  ? "Republish Snapshot"
+                  : "Publish Unlisted Snapshot"}
               </Button>
             </div>
           </form>

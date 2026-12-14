@@ -13,7 +13,7 @@ type Status = TradeReportRow["status"];
 
 const SOURCES = {
   conversation: "Conversation",
-  discovery: "Near you",
+  discovery: "Near You",
   trade: "Trade",
 } as const;
 
@@ -71,8 +71,8 @@ export function TradeReportsQueue({ onChanged }: { onChanged: () => void }) {
 
   return (
     <ReviewQueue
-      title="Trade reports"
-      intro="Reports collectors made from a conversation, Near you or a Trade. Each shows what was in the conversation and the pair's Trades at the time of the Report."
+      title="Trade Reports"
+      intro="Reports collectors made from a conversation, Near You or a Trade. Each shows what was in the conversation and the pair's Trades at the time of the Report."
       tableLabel="Trade reports table"
       columns={["Reported", "Reason", "From", "Reports"]}
       rows={reports.map((report) => ({
@@ -116,7 +116,7 @@ export function TradeReportsQueue({ onChanged }: { onChanged: () => void }) {
       after={
         next ? (
           <Button disabled={loading} onClick={() => void load(true)}>
-            Load more
+            Load More
           </Button>
         ) : null
       }

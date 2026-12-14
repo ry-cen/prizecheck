@@ -110,7 +110,7 @@ for (const height of [800, 600])
       await page.setViewportSize({ width: 1280, height });
       await page.goto(`${ORIGIN}/decks/want-list`);
       const aside = page.getByRole("complementary", {
-        name: /^Combined total/,
+        name: /^Combined Total/,
       });
       const rows = aside.getByRole("listitem");
       await expect(rows).toHaveCount(8);
@@ -333,7 +333,7 @@ for (const height of [800, 600])
               expect
                 .soft(observation.clear, JSON.stringify(observation))
                 .toBe(true);
-            else if (observation.text !== "Skip to main content")
+            else if (observation.text !== "Skip to Main Content")
               expect(observation.tag, "browser boundary").toBe("BODY");
           }
         const reverse = observations.filter((o) => o.key === "Shift+Tab");

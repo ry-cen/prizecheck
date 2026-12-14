@@ -32,7 +32,7 @@ const BULK_BOX: StarterLocation = {
 export const STARTER_SETS: readonly StarterSet[] = [
   {
     id: "binder-and-bulk",
-    label: "Binder and bulk",
+    label: "Binder and Bulk",
     locations: [
       { key: "binder", name: "Binder", forTrade: false },
       BULK_BOX,

@@ -105,7 +105,7 @@ export function PendingLoanRequest({
         disabled={busy}
         onClick={onRetry}
       >
-        Retry request
+        Retry Request
       </Button>
     </section>
   );

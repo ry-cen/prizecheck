@@ -81,9 +81,9 @@ export function AccountSheetProvider({
       onSelect: choose(onSettings),
       current: current === "settings",
     },
-    { label: "Sign-ins", icon: KeyRound, onSelect: choose(onSignIns) },
+    { label: "Sign-Ins", icon: KeyRound, onSelect: choose(onSignIns) },
     {
-      label: "Card reports",
+      label: "Card Reports",
       icon: Flag,
       onSelect: choose(onReports),
       current: current === "reports",
@@ -91,7 +91,7 @@ export function AccountSheetProvider({
     ...(owner
       ? [
           {
-            label: "Owner controls",
+            label: "Owner Controls",
             icon: ShieldCheck,
             onSelect: choose(onOwner),
             current: current === "owner",
@@ -148,7 +148,7 @@ export function AccountSheetProvider({
                 className={SHEET_BUTTON}
               >
                 <Icon icon={LogOut} size={20} />
-                Sign out
+                Sign Out
               </button>
             </li>
           </ul>

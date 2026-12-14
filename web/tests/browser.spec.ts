@@ -13,7 +13,7 @@ test("owner signs in, sees Unsorted, follows safe destination, then signs out", 
   await expect(page).toHaveURL(
     `${process.env.TEST_ORIGIN || "http://localhost:5173"}/collection`
   );
-  await expect(page.getByRole("heading", { name: "All owned" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All Owned" })).toBeVisible();
   await expect(
     page
       .getByRole("navigation", { name: "Locations" })
@@ -21,9 +21,9 @@ test("owner signs in, sees Unsorted, follows safe destination, then signs out", 
       .first()
   ).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "All owned" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All Owned" })).toBeVisible();
   await page.getByRole("button", { name: "Account" }).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.getByRole("menuitem", { name: "Sign Out" }).click();
   await expect(
     page.getByRole("link", { name: "Continue with Google" })
   ).toBeVisible();
@@ -67,10 +67,10 @@ test("bound owner starts one catalog run from the private panel", async ({
   );
   const email = process.env.OWNER_EMAIL || "owner@example.test";
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { name: "All owned" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All Owned" })).toBeVisible();
   await page.getByRole("button", { name: "Account" }).click();
   await expect(
-    page.getByRole("menuitem", { name: "Owner controls" })
+    page.getByRole("menuitem", { name: "Owner Controls" })
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   const result = await pool.query('SELECT id FROM "user" WHERE email=$1', [
@@ -82,14 +82,14 @@ test("bound owner starts one catalog run from the private panel", async ({
   );
   await page.reload();
   await page.getByRole("button", { name: "Account" }).click();
-  await page.getByRole("menuitem", { name: "Owner controls" }).click();
+  await page.getByRole("menuitem", { name: "Owner Controls" }).click();
   await expect(
-    page.getByRole("heading", { name: "English catalog pull" })
+    page.getByRole("heading", { name: "English Catalog Pull" })
   ).toBeVisible();
-  await page.getByRole("button", { name: "Start full pull" }).click();
+  await page.getByRole("button", { name: "Start Full Pull" }).click();
   await expect(page.getByText(/Phase: (queued|enumerating)/)).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Start full pull" })
+    page.getByRole("button", { name: "Start Full Pull" })
   ).toBeDisabled();
   expect(
     (
@@ -115,7 +115,7 @@ test("bound owner starts one catalog run from the private panel", async ({
   );
   await expect(page).toHaveURL(/\/collection(\?|$)/);
   await page.getByRole("button", { name: "Account" }).click();
-  await page.getByRole("menuitem", { name: "Owner controls" }).click();
+  await page.getByRole("menuitem", { name: "Owner Controls" }).click();
   await expect(page.getByText("Phase: complete")).toBeVisible();
   await pool.end();
 });

@@ -36,8 +36,8 @@ export function AddCardsGallery({
     <Dialog
       open={open}
       onClose={onClose}
-      title={target ? `Add cards to ${target.label}` : "Add cards"}
-      closeLabel="Close Add cards"
+      title={target ? `Add Cards to ${target.label}` : "Add Cards"}
+      closeLabel="Close Add Cards"
       size="wide"
       bodyRef={body}
       returnFocus={returnFocus}

@@ -272,7 +272,7 @@ test("a Borrow Request drafted on the Want List is sent for a Deck, accepted in 
     composer.getByRole("button", { name: /^Increase Copies of Iono,/ })
   ).toBeDisabled();
   await composer.getByLabel("For Deck").selectOption({ label: deckName });
-  await composer.getByLabel("Return by (optional)").fill("2099-01-31");
+  await composer.getByLabel("Return By (optional)").fill("2099-01-31");
   await expectPageChecks(page, "the Borrow Request composer");
   await page.setViewportSize(PHONE);
   await expectPageChecks(page, "the Borrow Request composer on a phone");
@@ -325,7 +325,7 @@ test("a Borrow Request drafted on the Want List is sent for a Deck, accepted in 
   // Misty: Needs you lists it; she leaves Boss's Orders out and accepts the rest.
   const lender = misty.page;
   await lender.goto(`${ORIGIN}/loans`);
-  const needsYou = lender.getByRole("region", { name: "Needs you" });
+  const needsYou = lender.getByRole("region", { name: "Needs You" });
   await expect(needsYou.getByRole("link")).toHaveCount(1);
   await expect(needsYou.getByRole("link")).toContainText("Ash K");
   await expect(needsYou.getByRole("link")).toContainText("Borrow Request");
@@ -366,14 +366,14 @@ test("a Borrow Request drafted on the Want List is sent for a Deck, accepted in 
     .click();
   await expect(loanCards(lender).nth(1)).toContainText("Not lent");
   await expect(
-    lender.getByRole("region", { name: "Acceptance preview" })
+    lender.getByRole("region", { name: "Acceptance Preview" })
   ).toContainText("2 to lend; 1 not lent.");
   await expect(
-    lender.getByRole("region", { name: "Acceptance preview" })
+    lender.getByRole("region", { name: "Acceptance Preview" })
   ).toContainText("Accepting agrees to these quantities and this return date.");
   await test.info().attach("loan-preview-after", {
     body: await lender
-      .getByRole("region", { name: "Acceptance preview" })
+      .getByRole("region", { name: "Acceptance Preview" })
       .innerText(),
     contentType: "text/plain",
   });
@@ -384,7 +384,7 @@ test("a Borrow Request drafted on the Want List is sent for a Deck, accepted in 
   await lender.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(title(lender)).toHaveText("You're lending Ash K 2 cards");
   await expect(
-    lender.getByRole("region", { name: "Acceptance preview" })
+    lender.getByRole("region", { name: "Acceptance Preview" })
   ).toHaveCount(0);
   await expect(title(lender)).toBeFocused();
   await expect(loanCards(lender).nth(0)).toContainText(
@@ -452,9 +452,9 @@ test("a Borrow Request drafted on the Want List is sent for a Deck, accepted in 
     .getByRole("button", { name: "Remove…" })
     .click();
   const removal = lender.getByRole("dialog", {
-    name: "Remove 1 copy from your Collection",
+    name: "Remove 1 Copy from Your Collection",
   });
-  await removal.getByRole("button", { name: "Remove 1 copy" }).click();
+  await removal.getByRole("button", { name: "Remove 1 Copy" }).click();
   await expect(removal).toContainText(
     "to a Loan, so they can't all be removed. Nothing was removed."
   );
@@ -482,7 +482,7 @@ test("a Borrow Request drafted from a Friend's Collection and the card popup is 
 
   // A Friend's Collection: Ask to borrow, then a stepper.
   await page.goto(`${ORIGIN}/friends/${mistyHandle}`);
-  await page.getByRole("button", { name: "All cards", exact: true }).click();
+  await page.getByRole("button", { name: "All Cards", exact: true }).click();
   await page
     .getByRole("button", { name: "Ask to borrow Boss's Orders from Misty W" })
     .click();
@@ -574,7 +574,7 @@ test("a Borrow Request drafted from a Friend's Collection and the card popup is 
     .getByRole("button", { name: "Review Borrow Request to Misty W" })
     .click();
   await expect(
-    composer.getByRole("button", { name: "Keep draft" })
+    composer.getByRole("button", { name: "Keep Draft" })
   ).toBeVisible();
   await composer.getByRole("button", { name: "Discard" }).click();
   await expect(tray(page)).toHaveCount(0);
@@ -584,7 +584,7 @@ test("a Borrow Request drafted from a Friend's Collection and the card popup is 
   const lender = misty.page;
   await lender.goto(`${ORIGIN}/loans`);
   await lender
-    .getByRole("region", { name: "Needs you" })
+    .getByRole("region", { name: "Needs You" })
     .getByRole("link")
     .click();
   const decline = lender.getByRole("button", { name: "Decline", exact: true });
@@ -595,7 +595,7 @@ test("a Borrow Request drafted from a Friend's Collection and the card popup is 
     confirm.getByRole("button", { name: "Decline", exact: true })
   ).toBeFocused();
   // Keep it returns focus to Decline.
-  await confirm.getByRole("button", { name: "Keep it" }).click();
+  await confirm.getByRole("button", { name: "Keep It" }).click();
   await expect(confirm).toHaveCount(0);
   await expect(decline).toBeFocused();
   await decline.click();
@@ -648,14 +648,14 @@ test("a Borrow Request drafted from a Friend's Collection and the card popup is 
     page.getByRole("button", { name: "More for this Loan" })
   ).toHaveCount(0);
   await expect(
-    page.getByRole("menuitem", { name: "Change terms" })
+    page.getByRole("menuitem", { name: "Change Terms" })
   ).toHaveCount(0);
   await expect(
     page.getByRole("menuitem", { name: "Edit and resend" })
   ).toHaveCount(0);
   const startFreshDraft = async () => {
     await page.goto(`${ORIGIN}/friends/${mistyHandle}`);
-    await page.getByRole("button", { name: "All cards", exact: true }).click();
+    await page.getByRole("button", { name: "All Cards", exact: true }).click();
     for (const name of ["Boss's Orders", "Iono"])
       await page
         .getByRole("button", {
@@ -684,17 +684,17 @@ test("a Borrow Request drafted from a Friend's Collection and the card popup is 
 
   // And withdraws it: Keep it returns focus to ⋯, and the step moves it to the heading.
   const more = page.getByRole("button", { name: "More for this Loan" });
-  const withdraw = page.getByRole("group", { name: "Withdraw request" });
+  const withdraw = page.getByRole("group", { name: "Withdraw Request" });
   await more.click();
-  await page.getByRole("menuitem", { name: "Withdraw request" }).click();
+  await page.getByRole("menuitem", { name: "Withdraw Request" }).click();
   await expect(
-    withdraw.getByRole("button", { name: "Withdraw request" })
+    withdraw.getByRole("button", { name: "Withdraw Request" })
   ).toBeFocused();
-  await withdraw.getByRole("button", { name: "Keep it" }).click();
+  await withdraw.getByRole("button", { name: "Keep It" }).click();
   await expect(more).toBeFocused();
   await more.click();
-  await page.getByRole("menuitem", { name: "Withdraw request" }).click();
-  await withdraw.getByRole("button", { name: "Withdraw request" }).click();
+  await page.getByRole("menuitem", { name: "Withdraw Request" }).click();
+  await withdraw.getByRole("button", { name: "Withdraw Request" }).click();
   await expect(title(page)).toHaveText("You withdrew your request to Misty W");
   await expect(title(page)).toBeFocused();
   await expect(more).toHaveCount(0);
@@ -704,12 +704,12 @@ test("a Borrow Request drafted from a Friend's Collection and the card popup is 
 
   // Fresh explicit Borrow drafts still survive Keep draft and are forgotten at sign-out.
   await startFreshDraft();
-  await composer.getByRole("button", { name: "Keep draft" }).click();
+  await composer.getByRole("button", { name: "Keep Draft" }).click();
   await expect(composer).toBeHidden();
   await expect(tray(page)).toContainText("2 cards");
   await expect.poll(() => draftKeys(page)).toHaveLength(1);
   await page.getByRole("button", { name: "Account" }).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.getByRole("menuitem", { name: "Sign Out" }).click();
   await expect(
     page.getByRole("link", { name: "Continue with Google" })
   ).toBeVisible();

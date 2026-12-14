@@ -20,7 +20,7 @@ export function ImportGroups({ groups, onInclude }: Props) {
   return (
     <section aria-labelledby="import-groups-heading" className={PANEL}>
       <h2 id="import-groups-heading" className="m-0 text-heading font-semibold">
-        In this file
+        In This File
       </h2>
       <ul className="m-0 flex list-none flex-col p-0">
         {groups.map((group) => (

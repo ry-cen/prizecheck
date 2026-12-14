@@ -4,8 +4,8 @@ import { when } from "../MetadataReview";
 import { Pill, type PillTone } from "../../../ui/Pill";
 
 const RULE_NAMES: Record<MetadataRuleView["kind"], string> = {
-  live_derivation: "Live derivation",
-  marketplace_matching: "Marketplace matching",
+  live_derivation: "Live Derivation",
+  marketplace_matching: "Marketplace Matching",
 };
 
 type Rollout = NonNullable<MetadataRuleView["rollout"]>;

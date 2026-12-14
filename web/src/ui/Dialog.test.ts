@@ -61,7 +61,7 @@ for (const cause of ["breakpoint", "Back"] as const) {
         action &&
           React.createElement(Dialog, {
             open: true,
-            title: "Move 1 copy",
+            title: "Move 1 Copy",
             onClose: () => setAction(false),
             children: "Move",
           })

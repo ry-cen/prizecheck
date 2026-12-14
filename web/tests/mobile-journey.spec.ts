@@ -78,10 +78,10 @@ test("mobile collector can search, Add, Move, Undo, check and publish a physical
     await expect(strip).toContainText("2 copies selected");
     await strip.getByRole("button", { name: "Actions" }).tap();
     await strip.getByRole("button", { name: "Move…", exact: true }).tap();
-    const move = page.getByRole("dialog", { name: "Move 2 copies" });
+    const move = page.getByRole("dialog", { name: "Move 2 Copies" });
     // Destinations are labelled by full path, so exact "Unsorted" is the top-level leaf, never "Box / Unsorted".
     await move.getByRole("button", { name: "Unsorted", exact: true }).tap();
-    await move.getByRole("button", { name: "Move 2 copies" }).tap();
+    await move.getByRole("button", { name: "Move 2 Copies" }).tap();
     await expect(page.getByRole("main")).toContainText("1 copy · 1 edition");
     await page.getByRole("button", { name: "Undo", exact: true }).tap();
     await expect(page.getByRole("main")).toContainText("3 copies · 1 edition");
@@ -92,7 +92,7 @@ test("mobile collector can search, Add, Move, Undo, check and publish a physical
     await showAsLegal(page, deckId);
     await page
       .getByRole("region", { name: "Deck banner" })
-      .getByRole("link", { name: "Open in the deck builder" })
+      .getByRole("link", { name: "Open in the Deck Builder" })
       .tap();
     await expect(page).toHaveURL(`${origin}/decks/${deckId}`);
     await page.getByRole("button", { name: "More Deck actions" }).tap();
@@ -100,11 +100,11 @@ test("mobile collector can search, Add, Move, Undo, check and publish a physical
     const publishing = page.getByRole("dialog", {
       name: /^(Publish|Published Deck)$/,
     });
-    await publishing.getByLabel("Public title").fill("Mobile public snapshot");
+    await publishing.getByLabel("Public Title").fill("Mobile public snapshot");
     await publishing
-      .getByRole("button", { name: "Publish Unlisted snapshot", exact: true })
+      .getByRole("button", { name: "Publish Unlisted Snapshot", exact: true })
       .tap();
-    const link = publishing.getByRole("link", { name: "View public snapshot" });
+    const link = publishing.getByRole("link", { name: "View Public Snapshot" });
     await expect(link).toBeVisible();
     const url = (await link.getAttribute("href"))!;
     await publicPage.goto(
@@ -124,7 +124,7 @@ test("mobile collector can search, Add, Move, Undo, check and publish a physical
     await publicPage.reload();
     await expect(publicPage.getByRole("main")).toContainText("3 cards");
     await publishing
-      .getByRole("button", { name: "Republish snapshot", exact: true })
+      .getByRole("button", { name: "Republish Snapshot", exact: true })
       .tap();
     await expect(publishing).toContainText(
       "Mobile public snapshot · Unlisted · version 2"
@@ -135,7 +135,7 @@ test("mobile collector can search, Add, Move, Undo, check and publish a physical
       .getByRole("button", { name: "Revoke: Mobile public snapshot" })
       .tap();
     await publishing
-      .getByRole("button", { name: "Revoke for good", exact: true })
+      .getByRole("button", { name: "Revoke for Good", exact: true })
       .tap();
     await expect(publishing).toContainText("revoked permanently");
     await publicPage.reload();

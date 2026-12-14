@@ -106,7 +106,7 @@ export function ImportRowItem({
         .filter(Boolean)
         .join(" · ")
     : null;
-  const shown = finish ?? "Pick a finish";
+  const shown = finish ?? "Pick a Finish";
   // The row's group in the file, and the copies of its Card Edition already in the Collection (#232).
   const about = [
     row.group,

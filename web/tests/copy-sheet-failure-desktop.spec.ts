@@ -41,7 +41,7 @@ test("desktop: a failed +1 from a Deck card shows the page banner and its Try ag
   await page.getByRole("button", { name: "Add one Iono" }).first().click();
   const banner = page.getByRole("alert").filter({ hasText: NOTICE });
   await expect(banner).toBeVisible();
-  const again = banner.getByRole("button", { name: "Try again" });
+  const again = banner.getByRole("button", { name: "Try Again" });
   await expect(again).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await saved(page, deck, ids["PAL 185"])).toBe("3");
@@ -80,7 +80,7 @@ test("desktop: a failed +1 in the copy sheet shows the same one count and its Tr
     sheet.getByRole("heading", { name: /on the Deck List/ })
   ).toHaveText("3 on the Deck List");
   await page.unroute("**/api/decks/**");
-  await sheet.getByRole("button", { name: "Try again" }).click();
+  await sheet.getByRole("button", { name: "Try Again" }).click();
   await expect(count).toHaveText("4");
   await expect.poll(() => saved(page, deck, ids["PAL 185"])).toBe("4");
 });

@@ -65,8 +65,8 @@ test("the lender extends the return-by date, and approves the borrower's request
   await lender.goto(`${ORIGIN}/loans/${loanId}`);
   await expect(main(lender)).toContainText(`Due back ${due.text}`);
   await lender.getByRole("button", { name: "More for this Loan" }).click();
-  await lender.getByRole("menuitem", { name: "Change return-by date" }).click();
-  const field = lender.getByLabel("Return by", { exact: true });
+  await lender.getByRole("menuitem", { name: "Change Return-By Date" }).click();
+  const field = lender.getByLabel("Return By", { exact: true });
   await expect(field).toHaveValue(due.value);
   await field.fill(later.value);
   await expectPageChecks(lender, "changing the return-by date");
@@ -91,7 +91,7 @@ test("the lender extends the return-by date, and approves the borrower's request
   await expect(field).toHaveCount(0);
   await expect(lender.getByRole("heading", { level: 1 })).toBeFocused();
   await lender.getByRole("button", { name: "More for this Loan" }).click();
-  await lender.getByRole("menuitem", { name: "Change return-by date" }).click();
+  await lender.getByRole("menuitem", { name: "Change Return-By Date" }).click();
   await field.fill(later.value);
   await lender.getByRole("button", { name: "Save" }).click();
   await expect(main(lender)).toContainText(`Due back ${later.text}`);
@@ -100,8 +100,8 @@ test("the lender extends the return-by date, and approves the borrower's request
   await page.goto(`${ORIGIN}/loans/${loanId}`);
   await expect(main(page)).toContainText(`Due back ${later.text}`);
   await page.getByRole("button", { name: "More for this Loan" }).click();
-  await page.getByRole("menuitem", { name: "Ask for more time" }).click();
-  await page.getByLabel("New return-by date").fill(latest.value);
+  await page.getByRole("menuitem", { name: "Ask for More Time" }).click();
+  await page.getByLabel("New Return-By Date").fill(latest.value);
   await page.setViewportSize(PHONE);
   await expectPageChecks(page, "asking for more time on a phone");
   await page.setViewportSize(DESKTOP);
@@ -113,10 +113,10 @@ test("the lender extends the return-by date, and approves the borrower's request
   // Misty: the request needs her, and one tap approves it.
   await lender.goto(`${ORIGIN}/loans`);
   await expect(
-    lender.getByRole("region", { name: "Needs you" }).getByRole("link")
-  ).toContainText("Answer more time request");
+    lender.getByRole("region", { name: "Needs You" }).getByRole("link")
+  ).toContainText("Answer More Time Request");
   await lender
-    .getByRole("region", { name: "Needs you" })
+    .getByRole("region", { name: "Needs You" })
     .getByRole("link")
     .click();
   const request = lender.getByRole("group", { name: "More time" });

@@ -146,13 +146,13 @@ async function expectNoLeaks(page: Page, handle?: string) {
 
 /** On Settings, switches open discovery on with `zip`. */
 async function switchOn(page: Page, zip: string) {
-  const section = page.getByRole("region", { name: "Open discovery" });
-  await section.getByLabel("Zip code").fill(zip);
-  await section.getByRole("switch", { name: "Open discovery" }).click();
+  const section = page.getByRole("region", { name: "Open Discovery" });
+  await section.getByLabel("Zip Code").fill(zip);
+  await section.getByRole("switch", { name: "Open Discovery" }).click();
   await expect(
-    section.getByRole("switch", { name: "Open discovery" })
+    section.getByRole("switch", { name: "Open Discovery" })
   ).toBeChecked();
-  await expect(section.getByRole("status")).toHaveText("Open discovery is on.");
+  await expect(section.getByRole("status")).toHaveText("Open Discovery is on.");
 }
 
 const dialog = (page: Page, other: string) =>
@@ -161,11 +161,11 @@ const dialog = (page: Page, other: string) =>
 /** Confirm swap from the Trade screen, into Unsorted. */
 async function confirmSwap(page: Page, other: string) {
   await dialog(page, other)
-    .getByRole("button", { name: "Confirm swap" })
+    .getByRole("button", { name: "Confirm Swap" })
     .click();
   await dialog(page, other)
-    .getByRole("group", { name: "Confirm swap", exact: true })
-    .getByRole("button", { name: "Confirm swap", exact: true })
+    .getByRole("group", { name: "Confirm Swap", exact: true })
+    .getByRole("button", { name: "Confirm Swap", exact: true })
     .click();
   await expect(dialog(page, other)).toBeHidden();
 }
@@ -184,7 +184,9 @@ async function show(page: Page, pane: "Proposal" | "Cards") {
 
 const tile = (scope: Locator, side: "get" | "give", card: string) =>
   scope.getByRole("button", {
-    name: new RegExp(`^Add to You ${side}, ${card}, `),
+    name: new RegExp(
+      `^Add to You ${side === "get" ? "Get" : "Give"}, ${card}, `
+    ),
   });
 
 async function storyOne(
@@ -206,15 +208,15 @@ async function storyOne(
   // 2. Brock finds Ash under Near you with his band and record, and no Handle.
   await page.goto(`${ORIGIN}/trades/find`);
   const near = main(page).getByRole("region", {
-    name: "Near you",
+    name: "Near You",
     exact: true,
   });
   const rows = near
-    .getByRole("list", { name: "Matches near you" })
+    .getByRole("list", { name: "Matches Near You" })
     .locator("> li");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Ash K");
-  await expect(rows.first()).toContainText("Under 5 mi · New to trading");
+  await expect(rows.first()).toContainText("Under 5 mi · New to Trading");
   await expect(rows.first()).not.toContainText("@");
   await expectPageChecks(page, `Near you with Ash's row, ${width}`);
   await expectNoLeaks(page, w.ashHandle);
@@ -226,15 +228,15 @@ async function storyOne(
     .click();
   await rows
     .first()
-    .getByRole("link", { name: "See all of Ash K's Trade List" })
+    .getByRole("link", { name: "See All of Ash K's Trade List" })
     .click();
   await expect(page).toHaveURL(`${ORIGIN}/trades/trader/${w.ashTrader}`);
   await expect(heading(page)).toHaveText("Ash K's Trade List");
   await expect(
-    main(page).getByText("Under 5 mi · New to trading", { exact: true })
+    main(page).getByText("Under 5 mi · New to Trading", { exact: true })
   ).toBeVisible();
   const message = main(page).getByRole("button", {
-    name: /^Message Ash K about Arven/,
+    name: /^Message Ash K About Arven/,
   });
   if (phone) await expectTouchTarget(message);
   await expectPageChecks(page, `Ash's Trade List, ${width}`);
@@ -262,7 +264,7 @@ async function storyOne(
   await tradesTab(ash).click();
   const row = ash.locator(`a[data-thread="${threadId}"]`);
   await expect(row).toContainText("Brock T");
-  await expect(row).toContainText("New messages");
+  await expect(row).toContainText("New Messages");
   await row.click();
   await expect(heading(ash)).toHaveText("Brock T sent you a Trade Proposal");
   await composer(ash).fill("Yes, I have three.");
@@ -288,8 +290,8 @@ async function storyOne(
   let tradeId = threadId;
   if (phone) {
     await page.getByRole("button", { name: "More for this Trade" }).click();
-    await page.getByRole("menuitem", { name: "Change offer" }).click();
-    await expect(heading(page)).toHaveText("Change offer to Ash K");
+    await page.getByRole("menuitem", { name: "Change Offer" }).click();
+    await expect(heading(page)).toHaveText("Change Offer to Ash K");
     await expectPageChecks(page, "the live-offer editor, 375 px");
     await api(page, "POST", `/api/trades/${threadId}/offer`, {
       offer_id: firstOffer.offer_id,
@@ -300,12 +302,12 @@ async function storyOne(
     });
   } else {
     await page.getByRole("button", { name: "More for this Trade" }).click();
-    await page.getByRole("menuitem", { name: "Change offer" }).click();
+    await page.getByRole("menuitem", { name: "Change Offer" }).click();
     await expect(page).toHaveURL(`${ORIGIN}/trades/${threadId}/counter`);
-    await expect(heading(page)).toHaveText("Change offer to Ash K");
+    await expect(heading(page)).toHaveText("Change Offer to Ash K");
     await show(page, "Proposal");
     await expect(
-      page.getByRole("region", { name: "You get", exact: true })
+      page.getByRole("region", { name: "You Get", exact: true })
     ).toContainText("Arven");
     await show(page, "Cards");
     await page.getByRole("radio", { name: "My Trade List" }).click();
@@ -316,9 +318,9 @@ async function storyOne(
     ).click();
     await show(page, "Proposal");
     await expect(
-      page.getByRole("region", { name: "Proposed changes" })
+      page.getByRole("region", { name: "Proposed Changes" })
     ).toContainText("You give Iono (PAL 185): 0 → 1");
-    await page.getByRole("button", { name: "Send changed offer" }).click();
+    await page.getByRole("button", { name: "Send Changed Offer" }).click();
     await expect(page).toHaveURL(`${ORIGIN}/trades/${threadId}`);
   }
   const revised = await tradeView(page, threadId);
@@ -427,7 +429,7 @@ async function storyTwo(
   await cara.getByRole("menuitem", { name: "Report" }).click();
   await expect(cara.getByText("Report Ash K?", { exact: true })).toBeVisible();
   await expectPageChecks(cara, `Cara's Report form, ${width}`);
-  await reasonLabel(cara, "Scam or no-show").click();
+  await reasonLabel(cara, "Scam or No-Show").click();
   await cara
     .getByRole("textbox", { name: "Add a note (optional)" })
     .fill("Asked me to send cards first");
@@ -450,7 +452,7 @@ async function storyTwo(
   const table = page.getByRole("region", { name: "Trade reports table" });
   const report = table.getByRole("row").filter({ hasText: "Ash K" });
   await expect(report).toHaveCount(1);
-  await expect(report).toContainText("Scam or no-show");
+  await expect(report).toContainText("Scam or No-Show");
   await report.getByRole("button", { name: "Review report on Ash K" }).click();
   await expect(
     page.getByText("Report on Ash K", { exact: true })
@@ -460,7 +462,7 @@ async function storyTwo(
   // Only the snapshot: Brock's conversation with Ash is not in it.
   await expect(table).not.toContainText("is your Arven available");
   await expectPageChecks(page, "a Trade report's review, 1280");
-  await page.getByRole("button", { name: "Suspend account" }).click();
+  await page.getByRole("button", { name: "Suspend Account" }).click();
   await expect(toast(page)).toContainText("Account suspended.");
 
   // 4. Brock's conversation with Ash reads unavailable, with no zip or Handle; Ash still opens his Collection.

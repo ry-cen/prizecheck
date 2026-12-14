@@ -154,7 +154,7 @@ it("Borrowed: a recovery that finishes after the dialog closed still refreshes C
   const gate = deferred();
   f.server.gate = (path) => (path === MOVE ? gate.promise : undefined);
   await act(async () => {
-    button("Send it again").click();
+    button("Send It Again").click();
   });
   expect(onMoved).not.toHaveBeenCalled();
   await act(async () => root.render(render(false)));
@@ -175,7 +175,7 @@ it("Borrowed: a confirmed recovery says it was sent in a status, not an alert", 
   await lostMove(f, tab);
   await act(async () => root.render(borrowed(f, tab, onMoved)(true)));
   await act(async () => {
-    button("Send it again").click();
+    button("Send It Again").click();
   });
   await flush();
   expect(onMoved).toHaveBeenCalledTimes(1);
@@ -237,7 +237,7 @@ it("Lend to a Friend: a confirmed recovery's note goes when the dialog closes", 
     });
   await act(async () => root.render(render(true)));
   await act(async () => {
-    button("Send it again").click();
+    button("Send It Again").click();
   });
   await flush();
   expect(statuses()).toContain("It was sent.");
@@ -291,11 +291,11 @@ it.each([true, false])(
     await lostMove(f, tab);
     const render = borrowed({ ...f, ports: slowRelease(f) }, tab, onMoved);
     await act(async () => root.render(render(true)));
-    await pressUnbatched("Send it again", () => {
+    await pressUnbatched("Send It Again", () => {
       // The blocker is already gone from the dialog while the lock is still held.
       expect(
         [...host.querySelectorAll("button")].some(
-          (b) => b.textContent === "Send it again"
+          (b) => b.textContent === "Send It Again"
         )
       ).toBe(false);
       if (!stayOpen) root.render(render(false));
@@ -340,10 +340,10 @@ it.each([true, false])(
         }),
       });
     await act(async () => root.render(render(true)));
-    await pressUnbatched("Send it again", () => {
+    await pressUnbatched("Send It Again", () => {
       expect(
         [...host.querySelectorAll("button")].some(
-          (b) => b.textContent === "Send it again"
+          (b) => b.textContent === "Send It Again"
         )
       ).toBe(false);
       if (!stayOpen) root.render(render(false));
@@ -366,7 +366,7 @@ it("Borrowed: a recovery's message does not follow a later request's notice", as
   await lostMove(f, tab);
   await act(async () => root.render(borrowed(f, tab, onMoved)(true)));
   await act(async () => {
-    button("Send it again").click();
+    button("Send It Again").click();
   });
   await flush();
   expect(statuses()).toContain(OLD_MESSAGE);
@@ -435,7 +435,7 @@ it("Lend to a Friend: a recovery's message does not follow a later request's not
   );
   await flush();
   await act(async () => {
-    button("Send it again").click();
+    button("Send It Again").click();
   });
   await flush();
   expect(statuses()).toContain(OLD_MESSAGE);
@@ -449,7 +449,7 @@ it("Lend to a Friend: a recovery's message does not follow a later request's not
   });
   f.server.loseNextAnswer = true;
   await act(async () => {
-    button("Send offer of 1 card").click();
+    button("Send Offer of 1 Card").click();
   });
   await flush();
   expect(statuses().join(" ")).toContain(

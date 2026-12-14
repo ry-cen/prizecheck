@@ -56,7 +56,7 @@ for (const size of SIZES) {
       await expect(chips.getByRole("button", { pressed: true })).toHaveCount(0);
       await expect(card).not.toContainText(/\$|%|score/i);
       await expect(
-        card.getByRole("button", { name: "None of these" })
+        card.getByRole("button", { name: "None of These" })
       ).toBeVisible();
       await expect(chips.getByRole("button").first()).toBeFocused();
       await expect(

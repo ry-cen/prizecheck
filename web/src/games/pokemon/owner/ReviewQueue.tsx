@@ -48,7 +48,7 @@ type Props = {
   columns?: readonly [string, string, string, string];
 };
 
-const COLUMNS = ["Card", "Set · number", "Kind", "Reports", "Opened", "Age"];
+const COLUMNS = ["Card", "Set · Number", "Kind", "Reports", "Opened", "Age"];
 
 /** "12 min", "5 h" or "3 d" since `iso`. */
 export function age(iso: string, now = Date.now()): string {
@@ -132,7 +132,7 @@ export function ReviewQueue({
         >
           {title}
         </h2>
-        <Button onClick={onRefresh}>Refresh queue</Button>
+        <Button onClick={onRefresh}>Refresh Queue</Button>
       </div>
       <p className="m-0 text-meta text-text-muted">{intro}</p>
       {before}

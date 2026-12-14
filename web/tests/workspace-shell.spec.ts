@@ -29,7 +29,7 @@ async function signIn(page: Page) {
   ).toBeVisible();
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates "Shelf <suffix>" holding Binder 10 (a folder with Page 1), binder 2, Binder 1 and Box,
@@ -106,7 +106,7 @@ test("desktop workspace shows the Location tree in natural order and opens Stora
   await page.reload();
   await expect(page).toHaveURL(/\/collection$/);
   const heading = page.getByRole("heading", { level: 1 });
-  await expect(heading).toHaveText("All owned");
+  await expect(heading).toHaveText("All Owned");
   await expect(page.locator("html")).toHaveAttribute(
     "data-theme",
     "prize-gold"
@@ -172,8 +172,8 @@ test("desktop workspace shows the Location tree in natural order and opens Stora
   await shelfRow.click();
   await expect(shelfList).toHaveCount(0);
 
-  await nav.getByRole("link", { name: "All owned", exact: true }).click();
-  await expect(heading).toHaveText("All owned");
+  await nav.getByRole("link", { name: "All Owned", exact: true }).click();
+  await expect(heading).toHaveText("All Owned");
 
   // Collection is the inventory page: the shell's Main views opens the other pages and returns here, and /locations opens it.
   await page
@@ -186,10 +186,10 @@ test("desktop workspace shows the Location tree in natural order and opens Stora
     .getByRole("link", { name: "Collection", exact: true })
     .click();
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(heading).toHaveText("All owned");
+  await expect(heading).toHaveText("All Owned");
   await page.goto(new URL("/locations", page.url()).href);
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(heading).toHaveText("All owned");
+  await expect(heading).toHaveText("All Owned");
 });
 
 test.describe("mobile", () => {

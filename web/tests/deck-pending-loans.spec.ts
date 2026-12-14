@@ -184,7 +184,7 @@ test.describe("answer after a partial acceptance", () => {
     await expect(lines).toContainText("Asked Misty W for 2");
 
     await lines
-      .getByRole("button", { name: /^Ask for 1 more from Misty W/ })
+      .getByRole("button", { name: /^Ask for 1 More from Misty W/ })
       .click();
     await page
       .getByRole("button", { name: "Review Borrow Request to Misty W" })
@@ -195,7 +195,7 @@ test.describe("answer after a partial acceptance", () => {
     await expect(
       before.getByRole("button", { name: /^Increase Copies of Iono,/ })
     ).toBeDisabled();
-    await before.getByRole("button", { name: "Keep draft" }).click();
+    await before.getByRole("button", { name: "Keep Draft" }).click();
 
     // A partial accept stores an inbox update for Ash, which moves the pulse; no focus is needed.
     await accept(misty, loan, iono, 1);
@@ -208,7 +208,7 @@ test.describe("answer after a partial acceptance", () => {
     await expect(lines).not.toContainText("Asked Misty W");
     await expect(lines).toContainText("3 of 3");
     const selected = lines.getByRole("button", {
-      name: /^Ask for 1 more from Misty W/,
+      name: /^Ask for 1 More from Misty W/,
     });
     await expect(selected).toBeVisible();
     await expect(selected).toHaveAttribute("aria-pressed", "true");
@@ -232,7 +232,7 @@ test.describe("answer after a partial acceptance", () => {
       .getByRole("button", { name: "Discard", exact: true })
       .click();
     const remainder = lines.getByRole("button", {
-      name: /^Ask for 2 more from Misty W/,
+      name: /^Ask for 2 More from Misty W/,
     });
     await expect(remainder).toHaveAttribute("aria-pressed", "false");
     await remainder.click();
@@ -420,7 +420,7 @@ test("editing the same Deck to a card a request already waits on shows the reque
   await request(page, misty, alternate, 1, deck);
 
   await page.goto(`${ORIGIN}/decks/${deck}`);
-  const panel = await openCompleteDeck(page, "Buy the rest");
+  const panel = await openCompleteDeck(page, "Buy the Rest");
   const toBuy = panel.getByRole("list", { name: "Cards to buy" });
   await expect(toBuy).toContainText("2× Iono");
   await expect(panel).not.toContainText("Asked Misty W");
@@ -436,7 +436,7 @@ test("editing the same Deck to a card a request already waits on shows the reque
   }, deck);
   await reread;
   await expect(toBuy).toContainText("1× Iono");
-  await openCompleteDeck(page, "Borrow from friends");
+  await openCompleteDeck(page, "Borrow from Friends");
   await expect(
     panel.getByRole("list", { name: "Cards to borrow" })
   ).toContainText("Asked Misty W for 1");
@@ -449,10 +449,10 @@ test("the missing-cards panel offers only the remainder after asking and no dupl
   const { iono, misty, deck } = await lending(page, collectors, 2, 2);
   await request(page, misty, iono, 1, deck);
   await page.goto(`${ORIGIN}/decks/${deck}`);
-  const panel = await openCompleteDeck(page, "Borrow from friends");
+  const panel = await openCompleteDeck(page, "Borrow from Friends");
   await expect(panel).toContainText("Asked Misty W for 1");
   await panel
-    .getByRole("button", { name: /^Ask for 1 more from Misty W/ })
+    .getByRole("button", { name: /^Ask for 1 More from Misty W/ })
     .click();
   // The draft waits at the top of Borrow from friends; Review closes the panel and opens the composer.
   await panel
@@ -467,7 +467,7 @@ test("the missing-cards panel offers only the remainder after asking and no dupl
   await composer.getByRole("button", { name: "Send Borrow Request" }).click();
   const toast = page.getByRole("region", { name: "Notifications" });
   await expect(toast).toContainText("Borrow Request sent to Misty W.");
-  await openCompleteDeck(page, "Borrow from friends");
+  await openCompleteDeck(page, "Borrow from Friends");
   await expect(panel).toContainText(
     "Asked Misty W for 1 · Asked Misty W for 1"
   );
@@ -501,13 +501,13 @@ test.describe("different acceptable Editions", () => {
     const line = needs(page, deckName);
     await line
       .getByRole("radiogroup", { name: /^Will accept for Iono/ })
-      .getByRole("radio", { name: "Any card with the same name" })
+      .getByRole("radio", { name: "Any Card with the Same Name" })
       .check();
     const offers = line
       .getByRole("list", { name: "Friends who can lend Iono" })
       .getByRole("button");
     await expect(offers).toHaveCount(1);
-    await expect(offers).toContainText("Ask for 2 more from Misty W");
+    await expect(offers).toContainText("Ask for 2 More from Misty W");
     await expect(offers).toContainText("PAL 254");
     await offers.click();
     await page

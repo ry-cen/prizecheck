@@ -389,7 +389,7 @@ async function story(
     await expect(
       sure.getByRole("button", { name: "Decline", exact: true })
     ).toBeFocused();
-    await sure.getByRole("button", { name: "Keep it" }).click();
+    await sure.getByRole("button", { name: "Keep It" }).click();
     await expect(sure).toHaveCount(0);
     await expect(
       ashMain.getByRole("button", { name: "Decline" })
@@ -441,7 +441,7 @@ async function story(
       "Withdraw this Trade Proposal to Ash K? None of these cards stay promised."
     );
     await expect(withdrawing.locator("p")).toBeFocused();
-    await withdrawing.getByRole("button", { name: "Keep it" }).click();
+    await withdrawing.getByRole("button", { name: "Keep It" }).click();
     await expect(withdrawing).toHaveCount(0);
     await expect(more(page)).toBeFocused();
     const kept = await api(page, "GET", `/api/trades/${withdrawn}`);
@@ -493,7 +493,7 @@ async function story(
     );
     await expect(cancelling.locator("p")).toBeFocused();
     await expectPageChecks(mine, `the Cancel Trade question at ${width}`);
-    await cancelling.getByRole("button", { name: "Keep it" }).click();
+    await cancelling.getByRole("button", { name: "Keep It" }).click();
     await expect(cancelling).toHaveCount(0);
     await expect(more(mine)).toBeFocused();
     await expect(heading(mine)).toHaveText(`Ready to swap with ${otherName}`);
@@ -632,8 +632,8 @@ test("incoming Trade cards open details and show shared Deck need at phone width
 }) => {
   const { ids, ash, id } = await incomingTradeExample(page, collectors);
   await ash.page.goto(`${ORIGIN}/trades/${id}`);
-  const gets = ash.page.getByRole("list", { name: "You get", exact: true });
-  const gives = ash.page.getByRole("list", { name: "You give", exact: true });
+  const gets = ash.page.getByRole("list", { name: "You Get", exact: true });
+  const gives = ash.page.getByRole("list", { name: "You Give", exact: true });
   const hint =
     "Your Decks need 2 Iono, including need shared across printings.";
   await expect(gets.getByText(hint, { exact: true })).toHaveCount(2);
@@ -681,7 +681,7 @@ test("unlisted incoming cards retain own Deck context and failed reads stay sile
   collectors,
 }) => {
   const { ids, ash } = await incomingTradeExample(page, collectors);
-  const gets = ash.page.getByRole("list", { name: "You get", exact: true });
+  const gets = ash.page.getByRole("list", { name: "You Get", exact: true });
   // Promise every remaining copy. Neither Iono printing is now on Misty's Trade List: the own-only fallback must
   // still explain Ash's need, including widening, without putting a collector id in that read.
   const unlisted = await propose(

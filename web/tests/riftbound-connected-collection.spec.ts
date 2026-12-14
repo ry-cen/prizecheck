@@ -141,7 +141,7 @@ async function add(page: Page, card: string, copies: number) {
     await dialog
       .getByRole("button", { name: "Increase Quantity", exact: true })
       .click();
-  const label = `Add ${copies} ${copies === 1 ? "copy" : "copies"}`;
+  const label = `Add ${copies} ${copies === 1 ? "Copy" : "Copies"}`;
   await dialog.getByRole("button", { name: label, exact: true }).click();
   await expect(notifications(page)).toContainText(
     `Added ${copies} ${copies === 1 ? "copy" : "copies"} to Unsorted`
@@ -193,18 +193,18 @@ async function createLocation(page: Page, name: string, parent = "") {
   await (
     await locations(page)
   )
-    .getByRole("button", { name: "Create location", exact: true })
+    .getByRole("button", { name: "Create Location", exact: true })
     .click();
   const dialog = page.getByRole("dialog", {
-    name: "Create location",
+    name: "Create Location",
     exact: true,
   });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog
     .getByRole("combobox", { name: "Parent", exact: true })
-    .selectOption({ label: parent || "Top level" });
+    .selectOption({ label: parent || "Top Level" });
   await dialog
-    .getByRole("button", { name: "Create location", exact: true })
+    .getByRole("button", { name: "Create Location", exact: true })
     .click();
   await expect(dialog).toHaveCount(0);
   await closeLocations(page);
@@ -296,11 +296,11 @@ for (const width of [1280, 390]) {
       await createLocation(page, "Binder");
 
       await act(page, "Move…");
-      const move = page.getByRole("dialog", { name: "Move 1 copy" });
+      const move = page.getByRole("dialog", { name: "Move 1 Copy" });
       await move
         .getByRole("combobox", { name: "Location" })
         .selectOption({ label: "Binder" });
-      await move.getByRole("button", { name: "Move 1 copy" }).click();
+      await move.getByRole("button", { name: "Move 1 Copy" }).click();
       await expect(notifications(page)).toContainText("Moved 1 copy to Binder");
       expect(await held()).toEqual(["Binder: 1", "Unsorted: 1"]);
       await notifications(page)
@@ -311,8 +311,8 @@ for (const width of [1280, 390]) {
 
       await act(page, "Remove…");
       await page
-        .getByRole("dialog", { name: "Remove 1 copy from your Collection" })
-        .getByRole("button", { name: "Remove 1 copy" })
+        .getByRole("dialog", { name: "Remove 1 Copy from Your Collection" })
+        .getByRole("button", { name: "Remove 1 Copy" })
         .click();
       await expect(notifications(page)).toContainText(
         "Removed 1 copy from your Collection"
@@ -349,11 +349,11 @@ for (const width of [1280, 390]) {
       await createLocation(page, "Box");
       // One copy at a time still works: the first Sprite goes to Binder.
       await act(page, "Move…");
-      const single = page.getByRole("dialog", { name: "Move 1 copy" });
+      const single = page.getByRole("dialog", { name: "Move 1 Copy" });
       await single
         .getByRole("combobox", { name: "Location" })
         .selectOption({ label: "Binder" });
-      await single.getByRole("button", { name: "Move 1 copy" }).click();
+      await single.getByRole("button", { name: "Move 1 Copy" }).click();
       await expect(notifications(page)).toContainText("Moved 1 copy to Binder");
       await expect(copyTiles(page)).toHaveCount(3);
       const before = (await held()).sort();
@@ -385,11 +385,11 @@ for (const width of [1280, 390]) {
       await expect(bar).toContainText("3 copies selected");
       await expect(bar).toContainText("2 editions · 2 locations");
       await selectionAction(page, "Move…");
-      const move = page.getByRole("dialog", { name: "Move 3 copies" });
+      const move = page.getByRole("dialog", { name: "Move 3 Copies" });
       await move
         .getByRole("combobox", { name: "Location" })
         .selectOption({ label: "Box" });
-      await move.getByRole("button", { name: "Move 3 copies" }).click();
+      await move.getByRole("button", { name: "Move 3 Copies" }).click();
       await expect(notifications(page)).toContainText("Moved 3 copies to Box");
       await expect(bar).toHaveCount(0);
       expect((await held()).sort()).toEqual(["Box: 1", "Box: 2"]);
@@ -408,11 +408,11 @@ for (const width of [1280, 390]) {
       await expect(bar).toContainText("2 editions · 2 locations");
       await selectionAction(page, "Remove…");
       const remove = page.getByRole("dialog", {
-        name: "Remove 2 copies from your Collection",
+        name: "Remove 2 Copies from Your Collection",
       });
       await expect(remove).toContainText("From Binder");
       await expect(remove).toContainText("From Unsorted");
-      await remove.getByRole("button", { name: "Remove 2 copies" }).click();
+      await remove.getByRole("button", { name: "Remove 2 Copies" }).click();
       await expect(notifications(page)).toContainText(
         "Removed 2 copies from your Collection"
       );
@@ -454,15 +454,15 @@ for (const width of [1280, 390]) {
       await settings
         .getByRole("button", { name: "Rename", exact: true })
         .click();
-      await settings.getByRole("textbox", { name: "New name" }).fill("Shelf");
-      await settings.getByRole("button", { name: "Save name" }).click();
+      await settings.getByRole("textbox", { name: "New Name" }).fill("Shelf");
+      await settings.getByRole("button", { name: "Save Name" }).click();
       await expect(settings.getByRole("alert")).toContainText(
         "A sibling already has that name."
       );
       await settings
-        .getByRole("textbox", { name: "New name" })
+        .getByRole("textbox", { name: "New Name" })
         .fill("Deck box");
-      await settings.getByRole("button", { name: "Save name" }).click();
+      await settings.getByRole("button", { name: "Save Name" }).click();
       await expect(settings).toHaveCount(0);
       await expect(await row("Deck box")).toBeVisible();
       await expect(await row("Box")).toHaveCount(0);
@@ -471,7 +471,7 @@ for (const width of [1280, 390]) {
       await settings.getByRole("button", { name: "Move", exact: true }).click();
       await settings.getByRole("combobox").selectOption({ label: "Shelf" });
       await settings
-        .getByRole("button", { name: "Move location", exact: true })
+        .getByRole("button", { name: "Move Location", exact: true })
         .click();
       await expect(settings).toHaveCount(0);
       // Shelf now holds Deck box: it turns into a folder, and Deck box shows only inside it.
@@ -495,10 +495,10 @@ for (const width of [1280, 390]) {
         .getByRole("button", { name: "Delete", exact: true })
         .click();
       await settings
-        .getByRole("textbox", { name: "Location name" })
+        .getByRole("textbox", { name: "Location Name" })
         .fill("Spare");
       await settings
-        .getByRole("button", { name: "Delete location", exact: true })
+        .getByRole("button", { name: "Delete Location", exact: true })
         .click();
       await expect(settings).toHaveCount(0);
       await expect(await row("Spare")).toHaveCount(0);
@@ -561,11 +561,11 @@ for (const width of [1280, 390]) {
       await expect(results(page).getByRole("listitem")).toHaveCount(24);
       await createLocation(page, "Binder");
       await act(page, "Move…");
-      const move = page.getByRole("dialog", { name: "Move 1 copy" });
+      const move = page.getByRole("dialog", { name: "Move 1 Copy" });
       await move
         .getByRole("combobox", { name: "Location" })
         .selectOption({ label: "Binder" });
-      await move.getByRole("button", { name: "Move 1 copy" }).click();
+      await move.getByRole("button", { name: "Move 1 Copy" }).click();
       await expect(notifications(page)).toContainText("Moved 1 copy to Binder");
       expect(await held()).toEqual(["Binder: 1", "Unsorted: 9007199254740992"]);
       await expect(
@@ -646,7 +646,7 @@ for (const width of [1280, 390]) {
 
       // A new order starts at page 1 and clears the selection.
       await page
-        .getByRole("button", { name: "Next page", exact: true })
+        .getByRole("button", { name: "Next Page", exact: true })
         .click();
       await expect(page.getByText("Page 2 of 750599937895083")).toBeVisible();
       if (phone(page))
@@ -672,7 +672,7 @@ for (const width of [1280, 390]) {
       await toCollection(page);
       const tile = copyTiles(page).first();
       const size = page.getByRole("combobox", {
-        name: "Card size",
+        name: "Card Size",
         exact: true,
       });
       const names = page.getByRole("button", { name: "Names", exact: true });
@@ -838,7 +838,7 @@ for (const width of [1280, 390]) {
       expect((await storage(page)).session[pokemonKey]).toBe(pokemonDraft);
 
       await bar
-        .getByRole("button", { name: "Add 3 cards", exact: true })
+        .getByRole("button", { name: "Add 3 Cards", exact: true })
         .click();
       await expect(notifications(page)).toContainText(
         "Added 3 cards to Binder."
@@ -908,7 +908,7 @@ for (const width of [1280, 390]) {
 
       // Clear empties the queue and the bar goes; the toast's Undo takes focus and brings both back.
       await bar
-        .getByRole("button", { name: "Clear queue", exact: true })
+        .getByRole("button", { name: "Clear Queue", exact: true })
         .click();
       await expect(bar).toHaveCount(0);
       await expect(notifications(page)).toContainText("Queue cleared.");
@@ -919,7 +919,7 @@ for (const width of [1280, 390]) {
       await expect(undo).toBeFocused();
       await undo.click();
       await expect(
-        bar.getByRole("button", { name: "Add 2 cards", exact: true })
+        bar.getByRole("button", { name: "Add 2 Cards", exact: true })
       ).toBeFocused();
       await openQueue(bar);
       await expect(queued).toHaveText([`2× ${sprite}`]);
@@ -978,7 +978,7 @@ for (const width of [1280, 390]) {
         await route.abort("failed");
       });
       await bar
-        .getByRole("button", { name: "Add 3 cards", exact: true })
+        .getByRole("button", { name: "Add 3 Cards", exact: true })
         .click();
       const retry =
         "Adding may have completed. Press Add again to check safely.";
@@ -998,7 +998,7 @@ for (const width of [1280, 390]) {
       await expect(bar).toContainText(retry);
 
       await bar
-        .getByRole("button", { name: "Add 3 cards", exact: true })
+        .getByRole("button", { name: "Add 3 Cards", exact: true })
         .click();
       await expect(notifications(page)).toContainText(
         "Added 3 cards to Binder."
@@ -1078,19 +1078,19 @@ for (const width of [1280, 390]) {
         await expect(results(page).getByRole("listitem")).toHaveCount(2);
 
         await act(page, "Move…");
-        const move = page.getByRole("dialog", { name: "Move 1 copy" });
+        const move = page.getByRole("dialog", { name: "Move 1 Copy" });
         await move
           .getByRole("combobox", { name: "Location" })
           .selectOption({ label: "Binder" });
         await stack.sql("ALTER TABLE holding RENAME TO holding_unavailable");
         renamed = true;
-        await move.getByRole("button", { name: "Move 1 copy" }).click();
+        await move.getByRole("button", { name: "Move 1 Copy" }).click();
         await expect(move.getByRole("alert")).toContainText(
           "Your change couldn't be saved. Try again."
         );
         await stack.sql("ALTER TABLE holding_unavailable RENAME TO holding");
         renamed = false;
-        await move.getByRole("button", { name: "Move 1 copy" }).click();
+        await move.getByRole("button", { name: "Move 1 Copy" }).click();
         await expect(notifications(page)).toContainText(
           "Moved 1 copy to Binder"
         );
@@ -1131,14 +1131,14 @@ for (const width of [1280, 390]) {
       });
       await act(page, "Remove…");
       const dialog = page.getByRole("dialog", {
-        name: "Remove 1 copy from your Collection",
+        name: "Remove 1 Copy from Your Collection",
       });
-      await dialog.getByRole("button", { name: "Remove 1 copy" }).click();
+      await dialog.getByRole("button", { name: "Remove 1 Copy" }).click();
       await expect(dialog.getByRole("alert")).toContainText(
         "Your change couldn't be saved. Try again."
       );
       expect(await held()).toEqual(["Unsorted: 2"]);
-      await dialog.getByRole("button", { name: "Remove 1 copy" }).click();
+      await dialog.getByRole("button", { name: "Remove 1 Copy" }).click();
       await expect(notifications(page)).toContainText(
         "Removed 1 copy from your Collection"
       );
@@ -1163,7 +1163,7 @@ test("Card size and Names chosen on one device are where a second signed-in devi
     [owner]
   );
   const size = (on: Page) =>
-    on.getByRole("combobox", { name: "Card size", exact: true });
+    on.getByRole("combobox", { name: "Card Size", exact: true });
   const names = (on: Page) =>
     on.getByRole("button", { name: "Names", exact: true });
   await size(page).selectOption("medium");

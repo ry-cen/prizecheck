@@ -62,7 +62,7 @@ export const FiltersDrawerButton = React.forwardRef<
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-label={
-        activeName("Filters & display", filters) ?? "Filters & display"
+        activeName("Filters & Display", filters) ?? "Filters & Display"
       }
       onClick={onOpen}
     >
@@ -153,7 +153,7 @@ export function FilterControls({
         ))}
       </FilterSelect>
       <FilterSelect
-        label="Elemental type"
+        label="Elemental Type"
         value={filters.type}
         onChange={(type) =>
           onChange({ ...filters, type: type as GalleryFilters["type"] })
@@ -171,7 +171,7 @@ export function FilterControls({
         disabled={activeFilterCount(filters) === 0}
         onClick={() => onChange(NO_FILTERS)}
       >
-        Clear filters
+        Clear Filters
       </Button>
     </div>
   );
@@ -209,8 +209,8 @@ export function FiltersDrawer({
       open
       onClose={onClose}
       returnFocus={opener}
-      title="Filters & display"
-      closeLabel="Close filters & display"
+      title="Filters & Display"
+      closeLabel="Close Filters & Display"
       side="right"
     >
       <div className="flex flex-col gap-4">

@@ -104,7 +104,7 @@ export function SwapList({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h3 id={headingId} className="m-0 text-meta font-semibold">
-        Swap this copy for
+        Swap This Copy For
       </h3>
       {found.state === "loading" ? (
         <p role="status" className="m-0 text-meta text-text-muted">
@@ -149,7 +149,7 @@ export function SwapList({
           aria-disabled={found.more || undefined}
           onClick={() => void showMore()}
         >
-          Show more Editions
+          Show More Editions
         </Button>
       )}
     </section>

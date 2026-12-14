@@ -2,7 +2,7 @@
 export const RETRY = "Retry";
 export const UNAVAILABLE_NOTE = "This collector is no longer available";
 export const SUSPENDED_NOTE = "Your account can't trade or message right now.";
-export const NEW_TO_TRADING = "New to trading";
+export const NEW_TO_TRADING = "New to Trading";
 /** A private or unavailable count is omitted. */
 export function trackRecord(n: number | null | undefined): string | null {
   if (n === null || n === undefined) return null;

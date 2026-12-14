@@ -275,7 +275,7 @@ function RiftboundComposition({
         }}
         className="fixed left-2 top-2 z-(--layer-modal) inline-flex min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline focus:translate-y-0"
       >
-        Skip to content
+        Skip to Content
       </a>
       <header className="sticky top-0 z-(--layer-header) box-border flex h-header items-center gap-6 border-b border-border bg-bg px-7 compact:gap-3 compact:px-4 phone:px-3">
         <Button
@@ -391,7 +391,7 @@ function RiftboundComposition({
                     selected={!view.query.domain}
                     onChange={() => filter({ domain: "" })}
                   >
-                    Any domain
+                    Any Domain
                   </Chip>
                   {["Fury", "Calm"].map((domain) => (
                     <Chip
@@ -423,14 +423,14 @@ function RiftboundComposition({
                 onClick={() => setPicking(true)}
               >
                 {sets.value?.find((s) => s.id === view.query.set)?.name ??
-                  "Any set"}
+                  "Any Set"}
               </PickerChip>
               {collection && (
                 <Chip
                   selected={view.query.owned}
                   onChange={(owned) => filter({ owned })}
                 >
-                  Owned only
+                  Owned Only
                 </Chip>
               )}
             </ScrollArea>
@@ -445,7 +445,7 @@ function RiftboundComposition({
               </Failure>
             ) : failureKind(listing.error) === "invalid" ? (
               <Failure
-                label="Clear search"
+                label="Clear Search"
                 retry={() => filter({ search: "" })}
               >
                 That search is too long. Try a shorter one.
@@ -475,7 +475,7 @@ function RiftboundComposition({
                   })
                 }
               >
-                Clear filters
+                Clear Filters
               </Button>
             </div>
           ) : (
@@ -534,7 +534,7 @@ function RiftboundComposition({
                     })
                   }
                 >
-                  Previous page
+                  Previous Page
                 </Button>
                 <Button
                   disabled={shown >= listing.value.pages}
@@ -545,7 +545,7 @@ function RiftboundComposition({
                     })
                   }
                 >
-                  Next page
+                  Next Page
                 </Button>
               </div>
             </section>
@@ -689,7 +689,7 @@ function RiftboundComposition({
       </nav>
       <Dialog
         open={picking && active}
-        title="Choose a set"
+        title="Choose a Set"
         onClose={() => setPicking(false)}
         returnFocus={picker}
       >
@@ -709,7 +709,7 @@ function RiftboundComposition({
                 setPicking(false);
               }}
             >
-              Any set
+              Any Set
             </Button>
             {sets.value.map((s) => (
               <Button
@@ -728,7 +728,7 @@ function RiftboundComposition({
       </Dialog>
       <CardPopup
         open={active && !!view.edition && !adding && !pendingDismissal.current}
-        title={edition?.name ?? "Card details"}
+        title={edition?.name ?? "Card Details"}
         onClose={close}
         returnFocus={opener}
         cardKey={`riftbound:${view.edition}`}

@@ -49,7 +49,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API and returns its id. */
@@ -137,7 +137,7 @@ test("sheet shortcuts confirm one copy, restore selection on cancel, and offer U
   await tiles(page).first().click();
   await expectPageChecks(page, "card sheet actions");
   await sheet(page).getByRole("button", { name: "Move…", exact: true }).click();
-  const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
+  const move = page.getByRole("dialog", { name: "Move 1 Copy", exact: true });
   await expect(move.getByRole("searchbox")).toBeFocused();
   await move.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(
@@ -147,7 +147,7 @@ test("sheet shortcuts confirm one copy, restore selection on cancel, and offer U
     .getByRole("button", { name: "Remove…", exact: true })
     .click();
   const removal = page.getByRole("dialog", {
-    name: "Remove 1 copy from your Collection",
+    name: "Remove 1 Copy from Your Collection",
     exact: true,
   });
   await expect(
@@ -166,7 +166,7 @@ test("sheet shortcuts confirm one copy, restore selection on cancel, and offer U
     .getByRole("button", { name: "Destination binder", exact: true })
     .click();
   await expectPageChecks(page, "move from card sheet");
-  await move.getByRole("button", { name: "Move 1 copy", exact: true }).click();
+  await move.getByRole("button", { name: "Move 1 Copy", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
     page.getByRole("region", { name: "Notifications" })
@@ -181,7 +181,7 @@ test("sheet shortcuts confirm one copy, restore selection on cancel, and offer U
     .getByRole("button", { name: "Remove…", exact: true })
     .click();
   await removal
-    .getByRole("button", { name: "Remove 1 copy", exact: true })
+    .getByRole("button", { name: "Remove 1 Copy", exact: true })
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(tiles(page)).toHaveCount(2);
@@ -221,11 +221,11 @@ test("a Borrowed Copy has Move but no Remove shortcut", async ({
   await page.reload();
   await tiles(page).first().click();
   await sheet(page).getByRole("button", { name: "Move…", exact: true }).click();
-  const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
+  const move = page.getByRole("dialog", { name: "Move 1 Copy", exact: true });
   await move
     .getByRole("button", { name: "Borrowed destination", exact: true })
     .click();
-  await move.getByRole("button", { name: "Move 1 copy", exact: true }).click();
+  await move.getByRole("button", { name: "Move 1 Copy", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
     page.getByRole("region", { name: "Notifications" })
@@ -251,7 +251,7 @@ test("cancelling a sheet action preserves an existing multi-copy selection", asy
   await expect(selection).toContainText("2 copies selected");
   await selection.getByRole("button", { name: "Details", exact: true }).click();
   await sheet(page).getByRole("button", { name: "Move…", exact: true }).click();
-  const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
+  const move = page.getByRole("dialog", { name: "Move 1 Copy", exact: true });
   await move.getByRole("button", { name: "Cancel", exact: true }).click();
   await sheet(page).getByRole("button", { name: "Close details" }).click();
   await expect(selection).toContainText("2 copies selected");
@@ -276,7 +276,7 @@ for (const cause of ["breakpoint", "Back"] as const) {
     await sheet(page)
       .getByRole("button", { name: "Move…", exact: true })
       .click();
-    const move = page.getByRole("dialog", { name: "Move 1 copy", exact: true });
+    const move = page.getByRole("dialog", { name: "Move 1 Copy", exact: true });
     await expect(move).toBeVisible();
     if (cause === "breakpoint")
       await page.setViewportSize({ width: 1280, height: 800 });

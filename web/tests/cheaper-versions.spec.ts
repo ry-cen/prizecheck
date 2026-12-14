@@ -142,7 +142,7 @@ const notifications = (page: Page) =>
 
 /** The review: one line, ticked; unticking it leaves nothing to switch; ticking it again and applying switches it. */
 async function reviewAndApply(page: Page) {
-  const review = page.getByRole("dialog", { name: "Use cheaper versions" });
+  const review = page.getByRole("dialog", { name: "Use Cheaper Versions" });
   await expect(review).toBeVisible();
   await expect(review).toContainText("$5.00 → $0.25 each · Save $9.50");
   const line = review.getByRole("checkbox", {
@@ -151,7 +151,7 @@ async function reviewAndApply(page: Page) {
   await expect(line).toBeChecked();
   await line.uncheck();
   await expect(
-    review.getByRole("button", { name: "Switch copies" })
+    review.getByRole("button", { name: "Switch Copies" })
   ).toBeDisabled();
   await line.check();
   await review
@@ -199,7 +199,7 @@ for (const [label, viewport] of [
         .first()
         .click();
       const sheet = page.getByRole("dialog", { name: "Furret" });
-      const swaps = sheet.getByRole("region", { name: "Swap this copy for" });
+      const swaps = sheet.getByRole("region", { name: "Swap This Copy For" });
       await expect(
         swaps.getByRole("button", { name: /· Normal, .*, cheapest$/ })
       ).toBeVisible();
@@ -211,9 +211,9 @@ for (const [label, viewport] of [
 
       // Use cheaper versions closes the panel and opens the review, which takes the page's entry: Back closes it and
       // stays on the deck builder.
-      const review = page.getByRole("dialog", { name: "Use cheaper versions" });
+      const review = page.getByRole("dialog", { name: "Use Cheaper Versions" });
       await openCompleteDeck(page);
-      await panel.getByRole("button", { name: "Use cheaper versions" }).click();
+      await panel.getByRole("button", { name: "Use Cheaper Versions" }).click();
       await expect(review).toBeVisible();
       await expect(panel).toBeHidden();
       await layerEntryHeld(page);
@@ -225,7 +225,7 @@ for (const [label, viewport] of [
 
       // Switching sends one batch, and its toast's Undo can be reached.
       await openCompleteDeck(page);
-      await panel.getByRole("button", { name: "Use cheaper versions" }).click();
+      await panel.getByRole("button", { name: "Use Cheaper Versions" }).click();
       await reviewAndApply(page);
       await expect(panel).toBeHidden();
       await expect(
@@ -236,7 +236,7 @@ for (const [label, viewport] of [
         .poll(() => deckList(page, deck))
         .toEqual({ [ids["reverse-holofoil"]]: "1", [ids.normal]: "2" });
       await expectNoSidewaysScroll(page);
-      await openCompleteDeck(page, "Buy the rest");
+      await openCompleteDeck(page, "Buy the Rest");
       await expect(offer).toBeHidden();
       await page.keyboard.press("Escape");
 
@@ -268,8 +268,8 @@ for (const [label, viewport] of [
         panel.getByText("Save $15.50 with cheaper versions")
       ).toBeVisible();
 
-      await panel.getByRole("button", { name: "Use cheaper versions" }).click();
-      const review = page.getByRole("dialog", { name: "Use cheaper versions" });
+      await panel.getByRole("button", { name: "Use Cheaper Versions" }).click();
+      const review = page.getByRole("dialog", { name: "Use Cheaper Versions" });
       const furret = review.getByRole("checkbox", {
         name: /^Switch 2 copies of Furret, .* · Reverse Holo, to .* · Normal$/,
       });
@@ -362,7 +362,7 @@ for (const [label, viewport] of [
       await expect(
         page.getByText("Save $9.50 with cheaper versions")
       ).toBeVisible();
-      await page.getByRole("button", { name: "Use cheaper versions" }).click();
+      await page.getByRole("button", { name: "Use Cheaper Versions" }).click();
       await reviewAndApply(page);
       await expect
         .poll(() => deckList(page, deck))

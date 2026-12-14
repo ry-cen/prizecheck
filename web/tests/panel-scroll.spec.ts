@@ -34,8 +34,8 @@ async function openSetPicker(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/catalog");
-  await page.getByRole("button", { name: /Any set/ }).click();
-  const picker = page.getByRole("dialog", { name: "Choose a set" });
+  await page.getByRole("button", { name: /Any Set/ }).click();
+  const picker = page.getByRole("dialog", { name: "Choose a Set" });
   await expect(picker).toBeVisible();
   await expect(picker.getByRole("list", { name: "Sets" })).toBeVisible();
   // The sets sit in one era folder, closed to start with; open it so the whole list is on show.

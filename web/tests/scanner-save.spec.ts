@@ -68,12 +68,12 @@ for (const size of SIZES) {
       await expect(trayPeek(page)).toContainText("3 cards");
       await reviewTray(page);
       await expect(
-        confirmButton(page, "Add 3 cards to Unsorted")
+        confirmButton(page, "Add 3 Cards to Unsorted")
       ).toBeEnabled();
       await expectPageChecks(page, `${size.name} scanner, tray ready to add`);
 
       await markDocument(page);
-      await confirmButton(page, "Add 3 cards to Unsorted").click();
+      await confirmButton(page, "Add 3 Cards to Unsorted").click();
       await expect(page).toHaveURL(/\/collection(\?.*)?$/);
       await expect(page).not.toHaveURL(/\/scan/);
       expect(
@@ -111,11 +111,11 @@ for (const size of SIZES) {
         "Can't load your Locations. Reconnect to add these cards."
       );
       await expect(
-        confirmButton(page, /^Add cards|^Add 1 card/)
+        confirmButton(page, /^Add Cards|^Add 1 Card/)
       ).toBeDisabled();
       await page.unroute("**/api/location-tree");
       await page.evaluate(() => window.dispatchEvent(new Event("online")));
-      await expect(confirmButton(page, "Add 1 card to Unsorted")).toBeEnabled();
+      await expect(confirmButton(page, "Add 1 Card to Unsorted")).toBeEnabled();
     });
 
     test("Close leaves by a full navigation", async ({ page }) => {
@@ -144,7 +144,7 @@ for (const size of SIZES) {
       await reviewTray(page);
       await read;
       await retireBulbasaurNormal();
-      await confirmButton(page, "Add 2 cards to Unsorted").click();
+      await confirmButton(page, "Add 2 Cards to Unsorted").click();
 
       const tray = trayOpen(page);
       await expect(tray).toContainText(
@@ -158,7 +158,7 @@ for (const size of SIZES) {
       await expect(tray).toContainText(
         "1 row needs a finish before you can add it."
       );
-      await expect(confirmButton(page, /^Add 2 cards/)).toBeDisabled();
+      await expect(confirmButton(page, /^Add 2 Cards/)).toBeDisabled();
       // No chip is selected on the marked row.
       await expect(
         bulbasaur.getByRole("button", { pressed: true })
@@ -171,9 +171,9 @@ for (const size of SIZES) {
       await expect(bulbasaur).toBeFocused();
       await bulbasaur.getByRole("button", { name: "Reverse Holo" }).click();
       await expect(
-        confirmButton(page, "Add 2 cards to Unsorted")
+        confirmButton(page, "Add 2 Cards to Unsorted")
       ).toBeEnabled();
-      await confirmButton(page, "Add 2 cards to Unsorted").click();
+      await confirmButton(page, "Add 2 Cards to Unsorted").click();
       await expect(page).toHaveURL(/\/collection(\?.*)?$/);
       expect(await held(page, await unsortedId(page))).toEqual([
         "1 Bulbasaur",
@@ -193,19 +193,19 @@ for (const size of SIZES) {
       await reviewTray(page);
 
       await trayOpen(page)
-        .getByRole("button", { name: /Put cards in/ })
+        .getByRole("button", { name: /Put Cards In/ })
         .click();
-      const picker = page.getByRole("dialog", { name: "Put cards in" });
+      const picker = page.getByRole("dialog", { name: "Put Cards In" });
       // Storage Leaves only, Unsorted among them.
       await expect(
         picker.getByRole("radio", { name: "Unsorted" })
       ).toBeVisible();
       await picker.getByRole("radio", { name: "Binder" }).click();
       await expect(picker).toBeHidden();
-      await expect(confirmButton(page, "Add 1 card to Binder")).toBeEnabled();
+      await expect(confirmButton(page, "Add 1 Card to Binder")).toBeEnabled();
 
       await deleteLocation(page, binder);
-      await confirmButton(page, "Add 1 card to Binder").click();
+      await confirmButton(page, "Add 1 Card to Binder").click();
       await expect(picker).toBeVisible();
       await expect(picker).toContainText(
         "Choose where to put these cards. Nothing was added yet."
@@ -213,7 +213,7 @@ for (const size of SIZES) {
       await expectPageChecks(page, `${size.name} scanner, picker reopened`);
       await picker.getByRole("radio", { name: "Unsorted" }).click();
       await expect(trayOpen(page)).toContainText("Switch");
-      await confirmButton(page, "Add 1 card to Unsorted").click();
+      await confirmButton(page, "Add 1 Card to Unsorted").click();
       await expect(page).toHaveURL(/\/collection(\?.*)?$/);
       expect(await held(page, await unsortedId(page))).toEqual(["1 Switch"]);
     });
@@ -241,7 +241,7 @@ for (const size of SIZES) {
       await openScanner(page);
       await expect(trayPeek(page)).toContainText("Switch");
       await reviewTray(page);
-      await confirmButton(page, "Add 1 card to Unsorted").click();
+      await confirmButton(page, "Add 1 Card to Unsorted").click();
 
       const tray = trayOpen(page);
       await expect(tray).toContainText(
@@ -252,10 +252,10 @@ for (const size of SIZES) {
       );
       // Read-only while pending.
       await expect(
-        tray.getByRole("button", { name: "Change card" })
+        tray.getByRole("button", { name: "Change Card" })
       ).toBeDisabled();
       await expect(
-        tray.getByRole("button", { name: "Clear tray" })
+        tray.getByRole("button", { name: "Clear Tray" })
       ).toBeDisabled();
       await expect(
         tray.getByRole("button", { name: "One more Switch" })

@@ -78,8 +78,8 @@ for (const viewport of [DESKTOP, PHONE]) {
 
     await page.goto(`${ORIGIN}/trades/${swap}`);
     const main = page.getByRole("main");
-    const give = main.getByRole("list", { name: "You give", exact: true });
-    const get = main.getByRole("list", { name: "You get", exact: true });
+    const give = main.getByRole("list", { name: "You Give", exact: true });
+    const get = main.getByRole("list", { name: "You Get", exact: true });
     await expect(give).toContainText("Iono");
     await expect(get).toContainText("Arven");
     await expect(give.getByText("×1", { exact: true })).toBeInViewport({
@@ -92,8 +92,8 @@ for (const viewport of [DESKTOP, PHONE]) {
     // confirmed, not its button, which follows the swap's terms.
     await expect(
       main
-        .getByRole("region", { name: "Confirm swap with Ash K", exact: true })
-        .getByRole("heading", { name: "Confirm swap", exact: true })
+        .getByRole("region", { name: "Confirm Swap with Ash K", exact: true })
+        .getByRole("heading", { name: "Confirm Swap", exact: true })
     ).toBeInViewport({ ratio: 1 });
     const card = get.getByRole("button", {
       name: "Arven SVI 166 · Normal",
@@ -129,18 +129,18 @@ for (const viewport of [DESKTOP, PHONE]) {
     });
     await expect(disclosure).toContainText("The swap can't be undone.");
     await expect(
-      disclosure.getByRole("combobox", { name: "Put the cards you get in" })
+      disclosure.getByRole("combobox", { name: "Put the Cards You Get In" })
     ).toHaveValue("");
     await expect(
-      main.getByRole("button", { name: "Confirm swap", exact: true })
+      main.getByRole("button", { name: "Confirm Swap", exact: true })
     ).toHaveCount(1);
     expect(confirmations).toBe(0);
     await disclosure
-      .getByRole("button", { name: "Confirm swap", exact: true })
+      .getByRole("button", { name: "Confirm Swap", exact: true })
       .click();
     await disclosure
-      .getByRole("group", { name: "Confirm swap", exact: true })
-      .getByRole("button", { name: "Confirm swap", exact: true })
+      .getByRole("group", { name: "Confirm Swap", exact: true })
+      .getByRole("button", { name: "Confirm Swap", exact: true })
       .click();
     await expect(notice(page)).toContainText("You confirmed the swap.");
     expect(confirmations).toBe(1);
@@ -157,14 +157,14 @@ for (const viewport of [DESKTOP, PHONE]) {
     await expect(notice(page)).not.toContainText("You confirmed the swap.");
     await expect(notice(page)).not.toContainText("Swapped.");
     await page
-      .getByRole("button", { name: "Yes, I have it", exact: true })
+      .getByRole("button", { name: "Yes, I Have It", exact: true })
       .click();
     await expect(
-      page.getByRole("button", { name: "All back", exact: true })
+      page.getByRole("button", { name: "All Back", exact: true })
     ).toBeVisible();
     await expect(notice(page)).not.toContainText("You confirmed the swap.");
     await expect(notice(page)).not.toContainText("Swapped.");
-    await page.getByRole("button", { name: "All back", exact: true }).click();
+    await page.getByRole("button", { name: "All Back", exact: true }).click();
     await expect(main).toContainText("Waiting for Ash K to confirm");
     await expect(notice(page)).not.toContainText("You confirmed the swap.");
     await expect(notice(page)).not.toContainText("Swapped.");
@@ -198,7 +198,7 @@ for (const viewport of [DESKTOP, PHONE]) {
     ).toBeVisible();
     await expect(
       main
-        .getByRole("list", { name: "You get", exact: true })
+        .getByRole("list", { name: "You Get", exact: true })
         .getByRole("listitem")
     ).toHaveCount(2);
     await page.evaluate(() => {

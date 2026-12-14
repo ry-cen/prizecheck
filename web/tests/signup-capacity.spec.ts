@@ -26,12 +26,12 @@ test("the owner panel warns when the day's new accounts reach 80% of the cap, an
     );
     await page.goto(`${ORIGIN}/owner`);
     // Owner controls' Status tab (#167): operational health is a table, and a warning joins the problems line.
-    const health = page.getByRole("region", { name: "Operational health" });
+    const health = page.getByRole("region", { name: "Operational Health" });
     const row = health
       .getByRole("region", { name: "Health checks" })
       .getByRole("row")
       .filter({
-        has: page.getByRole("cell", { name: "New accounts", exact: true }),
+        has: page.getByRole("cell", { name: "New Accounts", exact: true }),
       });
     await expect(row).toContainText("79 / 100");
     await expect(row).toContainText("Refused for too many sign-ins:");
@@ -45,7 +45,7 @@ test("the owner panel warns when the day's new accounts reach 80% of the cap, an
       page
         .getByRole("list", { name: "Problems" })
         .getByRole("listitem")
-        .filter({ hasText: "New accounts: 80 / 100 · 80% warning" })
+        .filter({ hasText: "New Accounts: 80 / 100 · 80% warning" })
     ).toBeVisible();
     await expect(health).not.toContainText(OWNER_EMAIL);
   } finally {

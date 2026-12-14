@@ -92,10 +92,10 @@ for (const viewport of [
 
       // The report form, both kinds.
       await press(dialog.getByRole("button", { name: "Report this Edition" }));
-      const form = dialog.getByRole("region", { name: "Report card details" });
+      const form = dialog.getByRole("region", { name: "Report Card Details" });
       await expect(form).toBeVisible();
       await expect(
-        form.getByRole("heading", { name: "Report card details for Switch" })
+        form.getByRole("heading", { name: "Report Card Details for Switch" })
       ).toBeVisible();
       await press(
         dialog.getByRole("button", { name: "Report Printing details" })
@@ -107,7 +107,7 @@ for (const viewport of [
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
       await page.goto(`${ORIGIN}/reports`);
-      const mine = page.getByRole("tabpanel", { name: "My reports" });
+      const mine = page.getByRole("tabpanel", { name: "My Reports" });
       await expect(mine.getByText("No reports yet.")).toBeVisible();
       await expect(page.locator("main:visible")).not.toHaveText(/metadata/i, {
         useInnerText: true,
@@ -123,7 +123,7 @@ for (const viewport of [
       await press(
         page
           .getByRole("region", { name: "Add to a Location" })
-          .getByRole("button", { name: "Add 1 card" })
+          .getByRole("button", { name: "Add 1 Card" })
       );
       const owned = tile(page, BULBASAUR_TILE);
       await expect(owned).toHaveAccessibleName(

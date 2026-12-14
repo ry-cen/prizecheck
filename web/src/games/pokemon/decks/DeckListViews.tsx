@@ -37,11 +37,11 @@ import {
 } from "./deckListModel";
 
 const CARD_STATUS_KEY = [
-  { mark: "✓", meaning: "In this Deck" },
-  { mark: "↻", meaning: "Owned elsewhere" },
-  { mark: "$", meaning: "Not owned" },
-  { mark: "!", meaning: "Format issue" },
-  { mark: "lent", meaning: "Lent out" },
+  { mark: "✓", meaning: "In This Deck" },
+  { mark: "↻", meaning: "Owned Elsewhere" },
+  { mark: "$", meaning: "Not Owned" },
+  { mark: "!", meaning: "Format Issue" },
+  { mark: "lent", meaning: "Lent Out" },
 ] as const;
 
 /** Opens the copy sheet for a line, on one copy (Spread) or the whole line (Rows, Piles). `opener` is the

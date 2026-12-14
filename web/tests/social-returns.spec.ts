@@ -50,7 +50,7 @@ test("a return started by either side moves on once the other side confirms, and
   // Ash gives two back: every copy out to start with, one taken off.
   await page.goto(`${ORIGIN}/loans/${loanId}`);
   await expect(title(page)).toHaveText("You have 3 cards of Misty W's");
-  await page.getByRole("button", { name: "Some back" }).click();
+  await page.getByRole("button", { name: "Some Back" }).click();
   const stepper = page.getByRole("group", {
     name: /^Copies of Iono, .* to return$/,
   });
@@ -60,7 +60,7 @@ test("a return started by either side moves on once the other side confirms, and
   await page.setViewportSize(PHONE);
   await expectPageChecks(page, "choosing the cards to give back on a phone");
   await page.setViewportSize(DESKTOP);
-  await page.getByRole("button", { name: "Give these back" }).click();
+  await page.getByRole("button", { name: "Give These Back" }).click();
   await expect(title(page)).toHaveText(
     "You recorded giving back 2 cards · Waiting for Misty W to confirm · 1 card still out"
   );
@@ -72,17 +72,17 @@ test("a return started by either side moves on once the other side confirms, and
   // Misty: the return needs her; Yes, they're back.
   await lender.goto(`${ORIGIN}/loans`);
   await expect(
-    lender.getByRole("region", { name: "Needs you" }).getByRole("link")
-  ).toContainText("Confirm return");
+    lender.getByRole("region", { name: "Needs You" }).getByRole("link")
+  ).toContainText("Confirm Return");
   await lender
-    .getByRole("region", { name: "Needs you" })
+    .getByRole("region", { name: "Needs You" })
     .getByRole("link")
     .click();
   await expect(title(lender)).toHaveText(
     "Ash K says they gave back 2 cards · Waiting for you to confirm · 1 card still out"
   );
   await expectPageChecks(lender, "a return to confirm");
-  await lender.getByRole("button", { name: "Yes, they're back" }).click();
+  await lender.getByRole("button", { name: "Yes, They're Back" }).click();
   await expect(title(lender)).toHaveText("Ash K has 1 card of yours");
   await expect(iono(lender)).toContainText("2 returned");
 
@@ -95,7 +95,7 @@ test("a return started by either side moves on once the other side confirms, and
     )
       wholeReturns++;
   });
-  await lender.getByRole("button", { name: "All back", exact: true }).click();
+  await lender.getByRole("button", { name: "All Back", exact: true }).click();
   await expect(title(lender)).toHaveText(
     "You recorded 1 card back · Waiting for Ash K to confirm"
   );
@@ -109,7 +109,7 @@ test("a return started by either side moves on once the other side confirms, and
   );
   await page.setViewportSize(PHONE);
   await expectPageChecks(page, "a return to confirm on a phone");
-  await page.getByRole("button", { name: "Yes, I gave it back" }).click();
+  await page.getByRole("button", { name: "Yes, I Gave It Back" }).click();
   await expect(title(page)).toHaveText("Your Loan from Misty W ended");
   await expect(iono(page)).toContainText("3 returned");
   await page.setViewportSize(DESKTOP);
@@ -150,7 +150,7 @@ test("a return the borrower started is his to finish once the lender's account i
   await page.setViewportSize(PHONE);
   await expectPageChecks(page, "a return to finish on a phone");
   await page.setViewportSize(DESKTOP);
-  await page.getByRole("button", { name: "Finish return" }).click();
+  await page.getByRole("button", { name: "Finish Return" }).click();
   await expect(title(page)).toHaveText("Your Loan from Misty W ended");
   await expect(title(page)).toBeFocused();
 });

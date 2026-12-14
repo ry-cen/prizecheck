@@ -94,12 +94,12 @@ export function CompleteDeck({
     >
       {toGather > 0n && (
         <CompleteDeckWay
-          title="Gather from your collection"
+          title="Gather from Your Collection"
           count={toGather}
           summary="Already yours, in another Location"
           action={
             <Button variant="primary" onClick={onGather}>
-              Gather all
+              Gather All
             </Button>
           }
         >
@@ -317,7 +317,7 @@ function WantListWays({
       >
         {section && swaps.length > 0 && (
           <CompleteDeckWay
-            title="Switch to a version you own"
+            title="Switch to a Version You Own"
             count={swaps.reduce(
               (total, line) => total + BigInt(line.swap!.count),
               0n
@@ -354,7 +354,7 @@ function WantListWays({
         )}
         {borrows.length > 0 && (
           <CompleteDeckWay
-            title="Borrow from friends"
+            title="Borrow from Friends"
             count={lendable}
             summary="Friends with copies to spare"
             offer={toSend}
@@ -398,7 +398,7 @@ function WantListWays({
           </CompleteDeckWay>
         )}
         <CompleteDeckWay
-          title="Buy the rest"
+          title="Buy the Rest"
           count={toGet}
           summary="Cards you don't own yet"
           action={buy}

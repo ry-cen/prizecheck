@@ -177,9 +177,9 @@ function pileLabel(condition: PileCondition): string {
     case "deck_need":
       return "Needed by a Deck";
     case "beyond":
-      return `Copies beyond ${condition.keep}`;
+      return `Copies Beyond ${condition.keep}`;
     case "price_at_least":
-      return `Price at least ${dollars(condition.cents)}`;
+      return `Price at Least ${dollars(condition.cents)}`;
     case "category":
       return [
         CATEGORY[condition.category],
@@ -189,11 +189,11 @@ function pileLabel(condition: PileCondition): string {
         .filter(Boolean)
         .join(" · ");
     case "set":
-      return "Chosen sets";
+      return "Chosen Sets";
     case "each_set":
-      return "One Location per set";
+      return "One Location per Set";
     case "other":
-      return "Every other card";
+      return "Every Other Card";
   }
 }
 
@@ -565,8 +565,8 @@ export function SortLocationDialog({
                         </span>
                       )}
                       <Select
-                        label={sets ? "Set Locations go in" : "Location"}
-                        aria-label={`Pile ${pile.mark} ${sets ? "Set Locations go in" : "Location"}`}
+                        label={sets ? "Set Locations Go In" : "Location"}
+                        aria-label={`Pile ${pile.mark} ${sets ? "Set Locations Go In" : "Location"}`}
                         value={value}
                         disabled={locked || !choice.picked}
                         aria-describedby={line ? noteId : undefined}
@@ -661,7 +661,9 @@ export function SortLocationDialog({
               variant="primary"
               disabled={busy || !plan || plan.moving === 0}
             >
-              {busy ? "Sorting…" : `Sort ${cards(plan?.moving ?? 0)}`}
+              {busy
+                ? "Sorting…"
+                : `Sort ${plural(plan?.moving ?? 0, "Card", "Cards")}`}
             </Button>
           </div>
         </form>

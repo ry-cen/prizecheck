@@ -26,7 +26,7 @@ import { useToast } from "../../ui/Toast";
 
 const messages: Record<string, string> = {
   METADATA_EVIDENCE_CHANGED:
-    "Evidence changed since you opened this target. Reload evidence and review it again before deciding.",
+    "Evidence changed since you opened this target. Reload Evidence and review it again before deciding.",
   CATALOG_BUSY:
     "The catalog is busy with another change. Try again in a moment.",
   MAPPING_CONFLICT:
@@ -42,7 +42,7 @@ const messages: Record<string, string> = {
     "The Live inputs are incomplete or not covered by the active rule.",
   LIVE_CONFLICT: "Those Live inputs conflict with another Printing.",
   INVALID_REPORT:
-    "A linked report is no longer open for this target. Reload evidence.",
+    "A linked report is no longer open for this target. Reload Evidence.",
   TARGET_NOT_FOUND: "That target no longer exists.",
   REASON_REQUIRED: "A reason is required.",
   EDITION_PRINTING_MISMATCH: "That Edition does not belong to the Printing.",
@@ -84,16 +84,16 @@ const decisionOptions: Record<
   [Decision, string][]
 > = {
   marketplace: [
-    ["verify_source", "Accept source mapping"],
-    ["correct", "Correct mapping"],
-    ["reject_source", "Reject source value"],
-    ["unmap", "Leave unmapped"],
+    ["verify_source", "Accept Source Mapping"],
+    ["correct", "Correct Mapping"],
+    ["reject_source", "Reject Source Value"],
+    ["unmap", "Leave Unmapped"],
   ],
   live: [
-    ["verify_source", "Accept source identity"],
-    ["correct", "Correct identity"],
-    ["reject_source", "Reject source value"],
-    ["unsupported", "Mark unsupported"],
+    ["verify_source", "Accept Source Identity"],
+    ["correct", "Correct Identity"],
+    ["reject_source", "Reject Source Value"],
+    ["unsupported", "Mark Unsupported"],
   ],
 };
 
@@ -115,10 +115,10 @@ function History({
   }, [item.edition_id, item.printing_id, kind, refreshKey]);
   return (
     <section
-      aria-label="Decision history"
+      aria-label="Decision History"
       className="flex flex-col gap-2 border-t border-border pt-3"
     >
-      <h4 className={CARD_HEADING}>Decision history</h4>
+      <h4 className={CARD_HEADING}>Decision History</h4>
       {message && (
         <p role="alert" className="m-0 text-meta text-danger">
           {message}
@@ -134,10 +134,10 @@ function History({
                   {when(row.reviewed_at)} · reviewer {row.reviewer_id} · public
                   revision {row.clock_revision}
                 </span>
-                <span>Reviewed value: {summarize(row.reviewed_value)}</span>
+                <span>Reviewed Value: {summarize(row.reviewed_value)}</span>
                 {row.source_value && (
                   <span>
-                    Source value at decision: {summarize(row.source_value)}
+                    Source Value at Decision: {summarize(row.source_value)}
                   </span>
                 )}
                 <span>Checks: {summarize(row.checks)}</span>
@@ -194,8 +194,8 @@ function Compare({ item }: { item: MetadataQueueItem }) {
       <thead>
         <tr>
           <th scope="col">Field</th>
-          <th scope="col">Source value</th>
-          <th scope="col">Reviewed value</th>
+          <th scope="col">Source Value</th>
+          <th scope="col">Reviewed Value</th>
         </tr>
       </thead>
       <tbody>
@@ -400,7 +400,7 @@ function ReviewItem({
       {hasReports && (
         <>
           <p className="m-0 text-meta text-text-muted">
-            Ask for information and Reject report send the review reason below
+            Ask for Information and Reject Report send the review reason below
             to the reporter.
           </p>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -436,7 +436,7 @@ function ReviewItem({
                       aria-label={`Ask reporter for information on report ${id.slice(0, 8)}`}
                       onClick={() => void reportDecision(id, "needs_info")}
                     >
-                      Ask for information
+                      Ask for Information
                     </Button>
                     <Button
                       variant="danger"
@@ -444,7 +444,7 @@ function ReviewItem({
                       aria-label={`Reject report ${id.slice(0, 8)}`}
                       onClick={() => void reportDecision(id, "reject")}
                     >
-                      Reject report
+                      Reject Report
                     </Button>
                   </span>
                 </li>
@@ -456,13 +456,13 @@ function ReviewItem({
       <div className={FIELDS}>
         <TextArea
           ref={reasonField}
-          label="Review reason"
+          label="Review Reason"
           value={reason}
           maxLength={2000}
           onChange={(event) => setReason(event.target.value)}
         />
         <TextField
-          label="Review evidence URL"
+          label="Review Evidence URL"
           type="url"
           value={evidence}
           onChange={(event) => setEvidence(event.target.value)}
@@ -491,7 +491,7 @@ function ReviewItem({
                 onChange={(event) => setProductId(event.target.value)}
               />
               <TextField
-                label="Quote variant"
+                label="Quote Variant"
                 value={variant}
                 maxLength={40}
                 onChange={(event) => setVariant(event.target.value)}
@@ -509,19 +509,19 @@ function ReviewItem({
                 <option>Energy</option>
               </Select>
               <TextField
-                label="Live name"
+                label="Live Name"
                 value={name}
                 maxLength={160}
                 onChange={(event) => setName(event.target.value)}
               />
               <TextField
-                label="Live set code"
+                label="Live Set Code"
                 value={liveSetCode}
                 maxLength={10}
                 onChange={(event) => setLiveSetCode(event.target.value)}
               />
               <TextField
-                label="Live collector number"
+                label="Live Collector Number"
                 value={number}
                 maxLength={20}
                 onChange={(event) => setNumber(event.target.value)}
@@ -541,7 +541,7 @@ function ReviewItem({
             checked={closeReports}
             onChange={(event) => setCloseReports(event.target.checked)}
           />
-          Close linked reports with this decision
+          Close Linked Reports with This Decision
         </label>
       )}
       <div>
@@ -550,7 +550,7 @@ function ReviewItem({
           disabled={busy || !ready}
           onClick={() => void submit()}
         >
-          Confirm decision
+          Confirm Decision
         </Button>
       </div>
       <p role="status" className="m-0 text-meta">
@@ -564,7 +564,7 @@ function ReviewItem({
           <p className="m-0">{error}</p>
           {stale && (
             <Button disabled={busy} onClick={() => void reloadEvidence()}>
-              Reload evidence
+              Reload Evidence
             </Button>
           )}
         </div>
@@ -575,7 +575,7 @@ function ReviewItem({
           onClick={() => setHistory((value) => !value)}
           aria-expanded={history}
         >
-          {history ? "Hide history" : "Show history"}
+          {history ? "Hide History" : "Show History"}
         </Button>
       </div>
       {history && <History item={item} refreshKey={historyKey} />}
@@ -658,7 +658,7 @@ export function MetadataReview({ onChanged }: { onChanged: () => void }) {
 
   return (
     <ReviewQueue
-      title="Catalog metadata review"
+      title="Catalog Metadata Review"
       intro="Quarantined Editions, suspended Printings and collector reports. Nothing changes until you record a decision."
       tableLabel="Metadata targets"
       rows={items.map(row)}
@@ -691,7 +691,7 @@ export function MetadataReview({ onChanged }: { onChanged: () => void }) {
       after={
         cursor && (
           <div>
-            <Button onClick={() => void load(cursor)}>Load more</Button>
+            <Button onClick={() => void load(cursor)}>Load More</Button>
           </div>
         )
       }

@@ -128,7 +128,7 @@ export function FormatResultsDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={`${label} result`}
+      title={`${label} Result`}
       closeLabel="Close result"
       returnFocus={returnFocus}
     >
@@ -136,7 +136,7 @@ export function FormatResultsDialog({
         <div className="max-w-48">
           <TextField
             type="date"
-            label="As of"
+            label="As Of"
             value={asOf}
             required
             onChange={(event) => setAsOf(event.target.value)}
@@ -163,14 +163,14 @@ export function FormatResultsDialog({
             ))}
             <IssueList
               id={`${headingBase}-deck`}
-              title="Deck issues"
+              title="Deck Issues"
               issues={deckIssues(shown)}
               names={names}
               namesLines={false}
             />
             <IssueList
               id={`${headingBase}-card`}
-              title="Card issues"
+              title="Card Issues"
               issues={cardIssues(shown)}
               names={names}
               namesLines

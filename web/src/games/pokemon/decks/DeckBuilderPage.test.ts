@@ -228,7 +228,7 @@ for (const outcome of ["delayed", "failed", "reconnect"] as const) {
         })
       )
     );
-    expect(host.textContent).toContain("Not owned2");
+    expect(host.textContent).toContain("Not Owned2");
     const edited = detail("1");
     edited.deck_list.revision = 3;
     await act(async () => {
@@ -238,7 +238,7 @@ for (const outcome of ["delayed", "failed", "reconnect"] as const) {
       } as DeckListCommandResult);
       state.edits!.onSettled();
     });
-    expect(host.textContent).toContain("Not owned1");
+    expect(host.textContent).toContain("Not Owned1");
     expect(host.textContent).not.toContain("more copy:");
     if (outcome !== "delayed") {
       await act(async () => reject(new Error("offline")));
@@ -556,7 +556,7 @@ for (const fails of [false, true]) {
     vi.mocked(getDeck).mockResolvedValueOnce(fresh(3));
     if (fails) {
       const again = Array.from(host.querySelectorAll("button")).find(
-        (button) => button.textContent === "Try again"
+        (button) => button.textContent === "Try Again"
       );
       expect(again).toBeDefined();
       await act(async () => again!.click());
@@ -616,11 +616,11 @@ test("T15: refused Undo refreshes an external change from 3 copies to 4", async 
   // A refused Undo produces no onResult, but the hook reports dirty server state.
   await act(async () => state.edits!.onSettled());
   expect(state.actions!.countReady).toBe(false);
-  expect(host.textContent).toContain("Not owned3");
+  expect(host.textContent).toContain("Not Owned3");
   expect(getDeck).toHaveBeenCalledTimes(2);
   await act(async () => held.resolve(fresh(2, "4", "4")));
   ready("4");
-  expect(host.textContent).toContain("Not owned4");
+  expect(host.textContent).toContain("Not Owned4");
   expect(getDeck).toHaveBeenCalledTimes(2);
 });
 
@@ -917,13 +917,13 @@ test("a Target Format change with no answer shows Not saved with Try again, whic
   vi.mocked(setTargetFormat).mockRejectedValueOnce(new TypeError("offline"));
   await act(async () => state.target!("expanded"));
   const label = () => host.querySelector("[data-save-status]")!;
-  expect(label().textContent).toBe("Not savedTry again");
+  expect(label().textContent).toBe("Not savedTry Again");
   vi.mocked(setTargetFormat).mockResolvedValueOnce({
     deck_list: fresh(2).deck_list,
     target_format: "expanded",
   } as DeckListCommandResult);
   const again = [...label().querySelectorAll("button")].find(
-    (button) => button.textContent === "Try again"
+    (button) => button.textContent === "Try Again"
   )!;
   await act(async () => again.click());
   const [first, second] = vi.mocked(setTargetFormat).mock.calls;
@@ -936,7 +936,7 @@ test("a Target Format change with no answer that a later read shows landed goes 
   vi.mocked(setTargetFormat).mockRejectedValueOnce(new TypeError("offline"));
   await act(async () => state.target!("expanded"));
   const label = () => host.querySelector("[data-save-status]")!;
-  expect(label().textContent).toBe("Not savedTry again");
+  expect(label().textContent).toBe("Not savedTry Again");
   const landed = fresh(2);
   landed.target_format = "expanded";
   vi.mocked(getDeck).mockResolvedValueOnce(landed);
@@ -1024,7 +1024,7 @@ test("the cheaper-versions review switches only a priced answer's lines, keeps t
   state.cost = cheaperOf("priced", [furret("2", "9.50"), sentret]);
   try {
     await mount();
-    await act(async () => button("Use cheaper versions")!.click());
+    await act(async () => button("Use Cheaper Versions")!.click());
     expect(review().hasAttribute("open")).toBe(true);
     expect(status().textContent).toBe("");
     expect(switchButton().textContent).toBe("Switch 4 copies · Save $15.50");
@@ -1076,7 +1076,7 @@ test("the cheaper-versions review switches only a priced answer's lines, keeps t
 
     // Nothing left to switch while the review is open: it closes and says so, and doesn't reopen.
     state.edit.mockClear();
-    await act(async () => button("Use cheaper versions")!.click());
+    await act(async () => button("Use Cheaper Versions")!.click());
     expect(review().hasAttribute("open")).toBe(true);
     state.cost = cheaperOf("priced", []);
     await renderPage();

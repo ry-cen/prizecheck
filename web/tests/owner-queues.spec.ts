@@ -148,11 +148,11 @@ async function openSection(page: Page, name: RegExp, address: RegExp) {
 }
 
 const catalogQueue = (page: Page) =>
-  page.getByRole("region", { name: "Catalog reconciliation" });
+  page.getByRole("region", { name: "Catalog Reconciliation" });
 const metadataQueue = (page: Page) =>
-  page.getByRole("region", { name: "Catalog metadata review" });
+  page.getByRole("region", { name: "Catalog Metadata Review" });
 const missingQueue = (page: Page) =>
-  page.getByRole("region", { name: "Missing-card review queue" });
+  page.getByRole("region", { name: "Missing-Card Review Queue" });
 const notifications = (page: Page) =>
   page.getByRole("region", { name: "Notifications" });
 
@@ -166,7 +166,7 @@ async function openCard(queue: Locator, review: string | RegExp | Locator) {
   await expect(button).toHaveAttribute("aria-expanded", "true");
   const card = queue.getByRole("article");
   await expect(card).toHaveCount(1);
-  await expect(card.getByLabel("Review reason")).toBeFocused();
+  await expect(card.getByLabel("Review Reason")).toBeFocused();
   return card;
 }
 
@@ -209,11 +209,11 @@ test.describe("desktop", () => {
       // Catalog: the table's columns, then the card with the incoming change and each Edition's Holdings.
       const catalog = catalogQueue(page);
       const catalogTable = catalog.getByRole("region", {
-        name: "Pending catalog reviews",
+        name: "Pending Catalog Reviews",
       });
       await expect(catalogTable.getByRole("columnheader")).toHaveText([
         "Card",
-        "Set · number",
+        "Set · Number",
         "Kind",
         "Reports",
         "Opened",
@@ -262,32 +262,32 @@ test.describe("desktop", () => {
       ).toBeVisible();
       await expect(metadataCard).toContainText("Note: Wrong product listed");
       await expect(
-        metadataCard.getByRole("region", { name: "Decision history" })
+        metadataCard.getByRole("region", { name: "Decision History" })
       ).toHaveCount(0);
-      await metadataCard.getByRole("button", { name: "Show history" }).click();
+      await metadataCard.getByRole("button", { name: "Show History" }).click();
       await expect(
-        metadataCard.getByRole("region", { name: "Decision history" })
+        metadataCard.getByRole("region", { name: "Decision History" })
       ).toBeVisible();
       await expectPageChecks(page, "Metadata queue, card open (desktop)");
 
       // Missing cards: one card at a time; Begin a record directly is folded above the table.
-      await openSection(page, /^Missing cards/, /\/owner\/missing$/);
+      await openSection(page, /^Missing Cards/, /\/owner\/missing$/);
       const missing = missingQueue(page);
       await expect(
-        missing.getByRole("form", { name: "Begin a record directly" })
+        missing.getByRole("form", { name: "Begin a Record Directly" })
       ).toHaveCount(0);
       await missing
-        .getByRole("button", { name: "Begin a record directly" })
+        .getByRole("button", { name: "Begin a Record Directly" })
         .click();
       await expect(
-        missing.getByRole("form", { name: "Begin a record directly" })
+        missing.getByRole("form", { name: "Begin a Record Directly" })
       ).toBeVisible();
       await expectPageChecks(
         page,
         "Missing cards, Begin a record open (desktop)"
       );
       await missing
-        .getByRole("button", { name: "Begin a record directly" })
+        .getByRole("button", { name: "Begin a Record Directly" })
         .click();
       await openCard(missing, `Review Queue Card A · ${seeded.set} #1`);
       const card = await openCard(
@@ -299,7 +299,7 @@ test.describe("desktop", () => {
       );
       await expect(card).toContainText("Card B is missing from the set list.");
       await expect(
-        card.getByRole("link", { name: "Open link" })
+        card.getByRole("link", { name: "Open Link" })
       ).toHaveAttribute("href", "https://example.org/queue-photo");
       await expectPageChecks(page, "Missing cards queue, card open (desktop)");
     } finally {
@@ -334,12 +334,12 @@ test.describe("desktop", () => {
         await card
           .getByRole("combobox", { name: /^Decision/ })
           .selectOption({ index: 0 });
-        const confirm = card.getByRole("button", { name: "Confirm decision" });
+        const confirm = card.getByRole("button", { name: "Confirm Decision" });
         await expect(confirm).toBeDisabled();
-        await card.getByLabel("Review reason").fill("Checked by hand");
+        await card.getByLabel("Review Reason").fill("Checked by hand");
         await expect(confirm).toBeDisabled();
         await card
-          .getByLabel("Review evidence URL")
+          .getByLabel("Review Evidence URL")
           .fill("https://example.org/evidence");
         await expect(confirm).toBeEnabled();
       }
@@ -347,7 +347,7 @@ test.describe("desktop", () => {
       // Missing cards: no evidence field; Request information and Reject need only the reason.
       await page.goto(`${ORIGIN}/owner/missing`);
       const missing = missingQueue(page);
-      const table = missing.getByRole("region", { name: "Open reports" });
+      const table = missing.getByRole("region", { name: "Open Reports" });
       const reviewA = missing.getByRole("button", {
         name: `Review Queue Card A · ${seeded.set} #1`,
       });
@@ -355,16 +355,16 @@ test.describe("desktop", () => {
         name: `Review Queue Card B · ${seeded.set} #2`,
       });
       let card = await openCard(missing, reviewB);
-      await expect(card.getByLabel("Review evidence URL")).toHaveCount(0);
-      const ask = card.getByRole("button", { name: "Request information" });
+      await expect(card.getByLabel("Review Evidence URL")).toHaveCount(0);
+      const ask = card.getByRole("button", { name: "Request Information" });
       const reject = card.getByRole("button", { name: "Reject" });
       const approve = card.getByRole("button", {
-        name: "Approve shared record",
+        name: "Approve Shared Record",
       });
       await expect(ask).toBeDisabled();
       await expect(reject).toBeDisabled();
       await expect(approve).toBeDisabled();
-      await card.getByLabel("Review reason").fill("Which print run is this?");
+      await card.getByLabel("Review Reason").fill("Which print run is this?");
       await expect(ask).toBeEnabled();
       await expect(reject).toBeEnabled();
       await expect(approve).toBeEnabled();
@@ -393,7 +393,7 @@ test.describe("desktop", () => {
 
       // Reject removes the row; focus moves to the next row's Review button and the tab count drops.
       card = await openCard(missing, reviewB);
-      await card.getByLabel("Review reason").fill("Not an English card");
+      await card.getByLabel("Review Reason").fill("Not an English card");
       await card.getByRole("button", { name: "Reject" }).click();
       await expect(notifications(page)).toContainText(
         `Report rejected: Queue Card B · ${seeded.set} #2.`
@@ -403,8 +403,8 @@ test.describe("desktop", () => {
       const [open] = await query<{ n: number }>(
         "SELECT count(*)::int AS n FROM missing_card_report WHERE status IN ('pending','needs_info')"
       );
-      await expect(sectionTab(page, /^Missing cards/)).toHaveAccessibleName(
-        `Missing cards ${open.n}`
+      await expect(sectionTab(page, /^Missing Cards/)).toHaveAccessibleName(
+        `Missing Cards ${open.n}`
       );
       await expectPageChecks(
         page,
@@ -433,7 +433,7 @@ test.describe("phone", () => {
         [
           "/owner/catalog",
           catalogQueue(page),
-          "Pending catalog reviews",
+          "Pending Catalog Reviews",
           "Review Queue Pikachu · queues-1",
         ],
         [
@@ -445,7 +445,7 @@ test.describe("phone", () => {
         [
           "/owner/missing",
           missingQueue(page),
-          "Open reports",
+          "Open Reports",
           `Review Queue Card A · ${seeded.set} #1`,
         ],
       ] as const) {
@@ -457,19 +457,19 @@ test.describe("phone", () => {
         await expectCardPinned(table);
         await expectPageChecks(page, `${tableName}, card open (phone)`);
         if (tableName === "Metadata targets") {
-          await queue.getByRole("button", { name: "Show history" }).tap();
+          await queue.getByRole("button", { name: "Show History" }).tap();
           await expect(
-            queue.getByRole("region", { name: "Decision history" })
+            queue.getByRole("region", { name: "Decision History" })
           ).toBeVisible();
           await expectPageChecks(page, `${tableName}, history open (phone)`);
         }
       }
       const missing = missingQueue(page);
       await missing
-        .getByRole("button", { name: "Begin a record directly" })
+        .getByRole("button", { name: "Begin a Record Directly" })
         .tap();
       await expect(
-        missing.getByRole("form", { name: "Begin a record directly" })
+        missing.getByRole("form", { name: "Begin a Record Directly" })
       ).toBeVisible();
       await expectPageChecks(
         page,

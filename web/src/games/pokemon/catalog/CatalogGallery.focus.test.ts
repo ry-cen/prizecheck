@@ -180,7 +180,7 @@ test.each([
             .querySelector<HTMLButtonElement>('[aria-label^="One more"]')!
             .click()
         );
-        await act(async () => button("Clear queue").click());
+        await act(async () => button("Clear Queue").click());
       }
       const stale = shown.mock.calls.find(
         ([n]) => n.message === "Queue cleared."

@@ -87,11 +87,11 @@ test("borrowed copies fill the borrower's Deck, labelled with their lender, and 
   });
   await moveFromDeck.click();
   const form = borrowed.getByRole("form", { name: "Move Iono" });
-  await expect(form.getByRole("combobox", { name: "Move to" })).toBeFocused();
+  await expect(form.getByRole("combobox", { name: "Move To" })).toBeFocused();
   await form.getByRole("button", { name: "Cancel" }).click();
   await expect(moveFromDeck).toBeFocused();
   await moveFromDeck.click();
-  await form.getByRole("combobox", { name: "Move to" }).selectOption({
+  await form.getByRole("combobox", { name: "Move To" }).selectOption({
     label: "Unsorted",
   });
   await form.getByRole("button", { name: "Decrease Copies" }).click();
@@ -105,9 +105,9 @@ test("borrowed copies fill the borrower's Deck, labelled with their lender, and 
   await expect(borrowed).toContainText(
     "Your Move of borrowed cards may not have finished."
   );
-  const replay = borrowed.getByRole("button", { name: "Send it again" });
+  const replay = borrowed.getByRole("button", { name: "Send It Again" });
   await expect(replay).toBeFocused();
-  await expect(form.getByRole("combobox", { name: "Move to" })).toBeDisabled();
+  await expect(form.getByRole("combobox", { name: "Move To" })).toBeDisabled();
   // The Location is gone: the choices are read again and focus waits on Move to.
   const refuse = (code: string) =>
     page.route(
@@ -118,9 +118,9 @@ test("borrowed copies fill the borrower's Deck, labelled with their lender, and 
   await refuse("LOCATION_NOT_FOUND");
   await replay.click();
   await expect(alert).toHaveText("That Location is gone. Choose another.");
-  await expect(form.getByRole("combobox", { name: "Move to" })).toBeFocused();
+  await expect(form.getByRole("combobox", { name: "Move To" })).toBeFocused();
   // The copies are no longer there: the form closes, the list is read again and the alert takes focus.
-  await form.getByRole("combobox", { name: "Move to" }).selectOption({
+  await form.getByRole("combobox", { name: "Move To" }).selectOption({
     label: "Unsorted",
   });
   await refuse("NOT_ENOUGH_BORROWED");
@@ -132,7 +132,7 @@ test("borrowed copies fill the borrower's Deck, labelled with their lender, and 
   await expect(form).toHaveCount(0);
   await expect(rows).toHaveCount(1);
   await moveFromDeck.click();
-  await form.getByRole("combobox", { name: "Move to" }).selectOption({
+  await form.getByRole("combobox", { name: "Move To" }).selectOption({
     label: "Unsorted",
   });
   await form.getByRole("button", { name: "Decrease Copies" }).click();
@@ -154,7 +154,7 @@ test("borrowed copies fill the borrower's Deck, labelled with their lender, and 
   await expect(rows).toHaveCount(2);
   await expectPageChecks(page, "the Borrowed list on a phone");
   await moveFromDeck.click();
-  await expect(form.getByRole("combobox", { name: "Move to" })).toBeFocused();
+  await expect(form.getByRole("combobox", { name: "Move To" })).toBeFocused();
   await expectPageChecks(page, "moving a borrowed card on a phone");
   await form.getByRole("button", { name: "Cancel" }).click();
   await borrowed.getByRole("button", { name: "Close Borrowed" }).click();
@@ -239,12 +239,12 @@ test("Location galleries mark borrowed copies, append them in All owned and move
   await expect(actions.getByRole("button")).toHaveCount(2);
   await actions.getByRole("button", { name: "Move…", exact: true }).click();
   const dialog = page.getByRole("dialog", {
-    name: "Move 2 copies",
+    name: "Move 2 Copies",
     exact: true,
   });
   await dialog.getByRole("button", { name: "Unsorted", exact: true }).click();
   await dialog
-    .getByRole("button", { name: "Move 2 copies", exact: true })
+    .getByRole("button", { name: "Move 2 Copies", exact: true })
     .click();
   await expect(
     page.getByText("Moved 2 copies to Unsorted.", { exact: true })

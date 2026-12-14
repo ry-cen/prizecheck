@@ -100,12 +100,12 @@ async function editionOf(sourceId: string): Promise<string> {
 /** Signs in as the owner through the OAuth test fake and lands on Collection. */
 async function signIn(page: Page) {
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const card = (page: Page) =>
-  page.getByRole("region", { name: "Sign in to PrizeCheck" });
+  page.getByRole("region", { name: "Sign In to PrizeCheck" });
 const mainViews = (page: Page) =>
   page.getByRole("navigation", { name: "Main views" });
 const htmlBackground = (page: Page) =>
@@ -124,14 +124,14 @@ async function checkLanding(page: Page, state: string) {
     "See what you still need",
     "Lend, borrow and trade with friends",
     "Bring your cards with you",
-    "Share a deck",
+    "Share a Deck",
   ]);
   for (const region of [page.getByRole("banner"), page.getByRole("main")]) {
     await expect(
-      region.getByRole("link", { name: "Sign in", exact: true })
+      region.getByRole("link", { name: "Sign In", exact: true })
     ).toHaveAttribute("href", "/sign-in");
     await expect(
-      region.getByRole("link", { name: "Discover decks" })
+      region.getByRole("link", { name: "Discover Decks" })
     ).toHaveAttribute("href", "/discover");
   }
   await expect(page.getByRole("banner").locator("[aria-current]")).toHaveCount(
@@ -140,10 +140,10 @@ async function checkLanding(page: Page, state: string) {
   await expectPageChecks(page, state);
   await page
     .getByRole("main")
-    .getByRole("link", { name: "Sign in", exact: true })
+    .getByRole("link", { name: "Sign In", exact: true })
     .click();
   await expect(page).toHaveURL(`${ORIGIN}/sign-in`);
-  await expect(heading(page)).toHaveText("Sign in to PrizeCheck");
+  await expect(heading(page)).toHaveText("Sign In to PrizeCheck");
   await expect(card(page)).toBeVisible();
 }
 
@@ -177,7 +177,7 @@ async function checkLoading(page: Page, state: string) {
   await expectPageChecks(page, state);
   // The hold stays routed but is released, so later session reads pass straight through.
   release();
-  await expect(heading(page)).toHaveText("Sign in to PrizeCheck");
+  await expect(heading(page)).toHaveText("Sign In to PrizeCheck");
 }
 
 /** Opens the sign-in card with email sign-in on, sends a code and runs the page check on the code form. The stacks
@@ -200,22 +200,22 @@ async function checkCodeForm(page: Page, state: string, tap = false) {
   );
   await page.goto(`${ORIGIN}/sign-in`);
   await card(page).getByLabel("Email").fill("owner@example.test");
-  const send = card(page).getByRole("button", { name: "Email me a code" });
+  const send = card(page).getByRole("button", { name: "Email Me a Code" });
   await (tap ? send.tap() : send.click());
   await expect(
     card(page).getByText("We sent a six-digit code to owner@example.test.")
   ).toBeVisible();
-  await expect(card(page).getByLabel("Six-digit code")).toBeVisible();
+  await expect(card(page).getByLabel("Six-Digit Code")).toBeVisible();
   // Step 2 replaces the email step.
   await expect(card(page).getByLabel("Email")).toHaveCount(0);
   await expect(
-    card(page).getByRole("button", { name: "Sign in", exact: true })
+    card(page).getByRole("button", { name: "Sign In", exact: true })
   ).toBeVisible();
   await expect(
-    card(page).getByRole("button", { name: "Use a different email" })
+    card(page).getByRole("button", { name: "Use a Different Email" })
   ).toBeVisible();
   await expect(
-    card(page).getByRole("button", { name: "Send a new code" })
+    card(page).getByRole("button", { name: "Send a New Code" })
   ).toBeVisible();
   await expectPageChecks(page, state);
 }
@@ -239,11 +239,11 @@ test.describe("desktop", () => {
     });
     await page.goto(`${ORIGIN}/sign-in`);
     await card(page).getByLabel("Email").fill("owner@example.test");
-    await card(page).getByRole("button", { name: "Email me a code" }).click();
-    await expect(card(page).getByLabel("Six-digit code")).toBeVisible();
+    await card(page).getByRole("button", { name: "Email Me a Code" }).click();
+    await expect(card(page).getByLabel("Six-Digit Code")).toBeVisible();
     expect(requests).toBe(1);
 
-    await card(page).getByRole("button", { name: "Send a new code" }).click();
+    await card(page).getByRole("button", { name: "Send a New Code" }).click();
     await expect(
       card(page).getByText(
         "We sent a new six-digit code to owner@example.test."
@@ -251,17 +251,17 @@ test.describe("desktop", () => {
     ).toBeVisible();
     expect(requests).toBe(2);
 
-    await card(page).getByLabel("Six-digit code").fill("123456");
+    await card(page).getByLabel("Six-Digit Code").fill("123456");
     await card(page)
-      .getByRole("button", { name: "Use a different email" })
+      .getByRole("button", { name: "Use a Different Email" })
       .click();
-    await expect(card(page).getByLabel("Six-digit code")).toHaveCount(0);
+    await expect(card(page).getByLabel("Six-Digit Code")).toHaveCount(0);
     await expect(card(page).getByLabel("Email")).toBeFocused();
     await expect(card(page).getByLabel("Email")).toHaveValue(
       "owner@example.test"
     );
-    await card(page).getByRole("button", { name: "Email me a code" }).click();
-    await expect(card(page).getByLabel("Six-digit code")).toHaveValue("");
+    await card(page).getByRole("button", { name: "Email Me a Code" }).click();
+    await expect(card(page).getByLabel("Six-Digit Code")).toHaveValue("");
   });
 
   test("with email sign-in on, the code form passes the page check", async ({
@@ -274,11 +274,11 @@ test.describe("desktop", () => {
     page,
   }) => {
     await page.goto(`${ORIGIN}/sign-in`);
-    await expect(heading(page)).toHaveText("Sign in to PrizeCheck");
+    await expect(heading(page)).toHaveText("Sign In to PrizeCheck");
     // The public header: the wordmark and Discover decks; Sign in is the page itself.
     const banner = page.getByRole("banner");
     await expect(banner).toContainText("PrizeCheck");
-    await expect(banner.getByRole("link")).toHaveText(["Discover decks"]);
+    await expect(banner.getByRole("link")).toHaveText(["Discover Decks"]);
     await expect(card(page).getByText(TAGLINE, { exact: true })).toBeVisible();
     // The terms and privacy line is plain text: the card's only links are the provider buttons, one per configured
     // provider, and the stacks leave email sign-in off, so there is no email form.
@@ -306,7 +306,7 @@ test.describe("desktop", () => {
 
     await signInWithButton(page);
     await expect(page).toHaveURL(/\/collection$/);
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
     await expect(mainViews(page)).toBeVisible();
   });
 
@@ -327,7 +327,7 @@ test.describe("desktop", () => {
       ["/sign-in?next=%2Fdecks", CONTINUING],
     ] as const) {
       await page.goto(`${ORIGIN}${path}`);
-      await expect(heading(page)).toHaveText("Sign in to PrizeCheck");
+      await expect(heading(page)).toHaveText("Sign In to PrizeCheck");
       await expect(
         card(page).getByText(subtitle, { exact: true }),
         path
@@ -358,7 +358,7 @@ test.describe("desktop", () => {
     );
     await expect(
       card(page).getByRole("alert").getByRole("link", {
-        name: "Browse public decks",
+        name: "Browse Public Decks",
       })
     ).toBeVisible();
     await expectPageChecks(page, "the sign-in card with the not-open message");
@@ -381,34 +381,34 @@ test.describe("desktop", () => {
       })
     ).toBeVisible();
     await expect(page.getByRole("main").getByRole("link")).toHaveText([
-      "Discover decks",
-      "Sign in",
+      "Discover Decks",
+      "Sign In",
     ]);
     await expect(page.getByRole("banner").getByRole("link")).toHaveText([
-      "Discover decks",
-      "Sign in",
+      "Discover Decks",
+      "Sign In",
     ]);
     await expect.poll(() => htmlBackground(page)).toBe(DARK);
     await expectPageChecks(page, "not found");
 
-    await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
+    await page.getByRole("main").getByRole("link", { name: "Sign In" }).click();
     await expect(page).toHaveURL(`${ORIGIN}/sign-in`);
-    await expect(heading(page)).toHaveText("Sign in to PrizeCheck");
+    await expect(heading(page)).toHaveText("Sign In to PrizeCheck");
     await page.goBack();
     await expect(heading(page)).toHaveText("This page doesn't exist");
     await page
       .getByRole("main")
-      .getByRole("link", { name: "Discover decks" })
+      .getByRole("link", { name: "Discover Decks" })
       .click();
     await expect(page).toHaveURL(`${ORIGIN}/discover`);
-    await expect(heading(page)).toHaveText("Discover decks");
+    await expect(heading(page)).toHaveText("Discover Decks");
     // Discover under the same public header, its link marked as the current page.
     await expect(
-      page.getByRole("banner").getByRole("link", { name: "Discover decks" })
+      page.getByRole("banner").getByRole("link", { name: "Discover Decks" })
     ).toHaveAttribute("aria-current", "page");
     await page
       .getByRole("banner")
-      .getByRole("link", { name: "Sign in" })
+      .getByRole("link", { name: "Sign In" })
       .click();
     await expect(page).toHaveURL(`${ORIGIN}/sign-in`);
     await expect(card(page).getByText(TAGLINE, { exact: true })).toBeVisible();
@@ -426,12 +426,12 @@ test.describe("desktop", () => {
       )
     ).toBeVisible();
     await expect(page.getByRole("main").getByRole("link")).toHaveText([
-      "Discover decks",
-      "Sign in",
+      "Discover Decks",
+      "Sign In",
     ]);
     await expect(page.getByRole("banner").getByRole("link")).toHaveText([
-      "Discover decks",
-      "Sign in",
+      "Discover Decks",
+      "Sign In",
     ]);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
       "content",
@@ -453,7 +453,7 @@ test.describe("desktop", () => {
     await page.goto(`${ORIGIN}/published/${randomUUID()}`);
     await expect(heading(page)).toHaveText("This deck isn't published anymore");
     await mainViews(page).getByRole("link", { name: "Collection" }).click();
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
     await page
       .getByRole("region", { name: "Cards" })
       .getByRole("button")
@@ -467,13 +467,13 @@ test.describe("desktop", () => {
     // The first Back closes the dialog on Collection (hill-climb m13 P1a); the second leaves the page.
     await page.goBack();
     await expect(page.locator("dialog:modal")).toHaveCount(0);
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
     await page.goBack();
     await expect(heading(page)).toHaveText("This deck isn't published anymore");
     await expect(page.locator("dialog:modal")).toHaveCount(0);
     await page
       .getByRole("main")
-      .getByRole("link", { name: "Discover decks" })
+      .getByRole("link", { name: "Discover Decks" })
       .click();
     await expect(page).toHaveURL(`${ORIGIN}/discover`);
   });
@@ -484,7 +484,7 @@ test.describe("desktop", () => {
     await signIn(page);
     await page.goto(`${ORIGIN}/discover`);
     await expect(page).toHaveURL(`${ORIGIN}/discover`);
-    await expect(heading(page)).toHaveText("Discover decks");
+    await expect(heading(page)).toHaveText("Discover Decks");
     await expect(mainViews(page)).toBeVisible();
     // Discover is not a tab: none is marked.
     await expect(mainViews(page).locator("[aria-current]")).toHaveCount(0);
@@ -497,22 +497,22 @@ test.describe("desktop", () => {
     await expect(mainViews(page)).toBeVisible();
     // Signed in, the card offers no Sign in.
     await expect(page.getByRole("main").getByRole("link")).toHaveText([
-      "Discover decks",
+      "Discover Decks",
     ]);
     await expectPageChecks(page, "unavailable inside the shell");
     await page
       .getByRole("main")
-      .getByRole("link", { name: "Discover decks" })
+      .getByRole("link", { name: "Discover Decks" })
       .click();
     await expect(page).toHaveURL(`${ORIGIN}/discover`);
-    await expect(heading(page)).toHaveText("Discover decks");
+    await expect(heading(page)).toHaveText("Discover Decks");
     await mainViews(page).getByRole("link", { name: "Collection" }).click();
     await expect(page).toHaveURL(`${ORIGIN}/collection`);
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
     // Signed in, the sign-in address opens Collection.
     await page.goto(`${ORIGIN}/sign-in`);
     await expect(page).toHaveURL(`${ORIGIN}/collection`);
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
   });
 });
 
@@ -531,7 +531,7 @@ test.describe("phone", () => {
     page,
   }) => {
     await page.goto(`${ORIGIN}/sign-in`);
-    await expect(heading(page)).toHaveText("Sign in to PrizeCheck");
+    await expect(heading(page)).toHaveText("Sign In to PrizeCheck");
     await expect.poll(async () => (await card(page).boundingBox())?.x).toBe(16);
     await expect
       .poll(async () => (await card(page).boundingBox())?.width)
@@ -539,7 +539,7 @@ test.describe("phone", () => {
     await expectPageChecks(page, "the sign-in card on a phone");
     await signInWithButton(page, { tap: true });
     await expect(page).toHaveURL(/\/collection$/);
-    await expect(heading(page)).toHaveText("All owned");
+    await expect(heading(page)).toHaveText("All Owned");
   });
 
   test("with email sign-in on, the code form passes the page check on a phone", async ({
@@ -577,12 +577,12 @@ test.describe("phone", () => {
 
 test("signed-out Discover and sign-in have page titles", async ({ page }) => {
   await page.goto(`${ORIGIN}/discover`);
-  await expect(heading(page)).toHaveText("Discover decks");
-  await expect(page).toHaveTitle("Discover decks · PrizeCheck");
+  await expect(heading(page)).toHaveText("Discover Decks");
+  await expect(page).toHaveTitle("Discover Decks · PrizeCheck");
   await page
     .getByRole("banner")
-    .getByRole("link", { name: "Sign in", exact: true })
+    .getByRole("link", { name: "Sign In", exact: true })
     .click();
-  await expect(heading(page)).toHaveText("Sign in to PrizeCheck");
-  await expect(page).toHaveTitle("Sign in · PrizeCheck");
+  await expect(heading(page)).toHaveText("Sign In to PrizeCheck");
+  await expect(page).toHaveTitle("Sign In · PrizeCheck");
 });

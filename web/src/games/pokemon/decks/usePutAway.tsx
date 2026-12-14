@@ -297,7 +297,7 @@ export function usePutAway({ deckId, deckName, surplus, onChanged }: Options) {
   const dialog =
     target !== null && cards.length ? (
       <MoveDialog
-        verb="Put away"
+        verb="Put Away"
         index={tree}
         initialExpanded={NOTHING_EXPANDED}
         groups={putAwayItems(deckId, cards)}

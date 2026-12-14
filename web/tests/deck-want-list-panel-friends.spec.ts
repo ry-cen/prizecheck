@@ -66,7 +66,7 @@ test("a Friend chip in the deck builder's panel asks the Friend through the Borr
       url.searchParams.get("deck") === deck
     );
   });
-  const panel = await openCompleteDeck(page, "Buy the rest");
+  const panel = await openCompleteDeck(page, "Buy the Rest");
   // Wait for the exact-Edition read so absence cannot pass just because chips are still loading.
   const firstAnswer = await (await firstMatches).json();
   expect(firstAnswer.cards).toEqual([]);
@@ -74,13 +74,13 @@ test("a Friend chip in the deck builder's panel asks the Friend through the Borr
     name: /^Will accept for Iono/,
   });
   await expect(willAccept).toHaveValue("edition");
-  await expect(completeDeckWay(page, "Borrow from friends")).toHaveCount(0);
+  await expect(completeDeckWay(page, "Borrow from Friends")).toHaveCount(0);
   // Widening Will accept refetches Friends in the panel without a page reload: Brock's PAL 254 can be borrowed.
   await willAccept.selectOption("identity");
-  await expect(completeDeckWay(page, "Borrow from friends")).toHaveText(
-    "Borrow from friends · 1"
+  await expect(completeDeckWay(page, "Borrow from Friends")).toHaveText(
+    "Borrow from Friends · 1"
   );
-  await openCompleteDeck(page, "Borrow from friends");
+  await openCompleteDeck(page, "Borrow from Friends");
   const chip = panel
     .getByRole("list", { name: "Friends who can lend Iono" })
     .getByRole("button", { name: "Borrow from Brock S · 1 spare · PAL 254" });
@@ -112,8 +112,8 @@ test("a Friend chip in the deck builder's panel asks the Friend through the Borr
   const loans = await loanItems(page);
   expect(loans).toEqual([]);
   // The ask changes no count: the Deck still needs both copies.
-  await expect(completeDeckWay(page, "Buy the rest")).toHaveText(
-    "Buy the rest · 2"
+  await expect(completeDeckWay(page, "Buy the Rest")).toHaveText(
+    "Buy the Rest · 2"
   );
 
   // The new draft is For this Deck, and For Deck still changes it. Review closes the panel and opens the composer.
@@ -131,13 +131,13 @@ test("a Friend chip in the deck builder's panel asks the Friend through the Borr
   await expect(composer.getByLabel("For Deck")).toHaveValue("");
 
   // Owner decision (2026-11-13): a manual No Deck is kept when a later card joins the draft.
-  await composer.getByRole("button", { name: "Keep draft" }).click();
+  await composer.getByRole("button", { name: "Keep Draft" }).click();
   await layerEntryGone(page);
   await hold(brock.page, await unsorted(brock.page), ids["PAL 172"], 1);
   await setLine(page, deck, ids["PAL 172"], 1);
   await page.goto(`${ORIGIN}/decks/${deck}`);
   await (
-    await openCompleteDeck(page, "Borrow from friends")
+    await openCompleteDeck(page, "Borrow from Friends")
   )
     .getByRole("list", { name: "Friends who can lend Boss's Orders" })
     .getByRole("button", { name: /^Borrow from Brock S/ })

@@ -13,16 +13,16 @@ const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 
 const GOALS = [
   {
-    name: "Import a deck",
+    name: "Import a Deck",
     href: "/decks/import",
     description: /^Paste a decklist from Pokémon TCG Live or Limitless/,
-    opens: "Import a decklist",
+    opens: "Import a Decklist",
   },
   {
-    name: "Add my cards",
+    name: "Add My Cards",
     href: "/collection/import",
     description: /^Upload another tracker's export or paste a list/,
-    opens: "Import your collection",
+    opens: "Import Your Collection",
   },
 ] as const;
 
@@ -48,10 +48,10 @@ test.describe("landing goals", () => {
       }
       const main = page.getByRole("main");
       await expect(
-        main.getByRole("link", { name: "Sign in", exact: true })
+        main.getByRole("link", { name: "Sign In", exact: true })
       ).toHaveAttribute("href", "/sign-in");
       await expect(
-        main.getByRole("link", { name: "Discover decks" })
+        main.getByRole("link", { name: "Discover Decks" })
       ).toHaveAttribute("href", "/discover");
       await expectPageChecks(page, `the landing goals at ${width} px`);
       // Kept for a visual check of the layout at each width, pass or fail.
@@ -72,7 +72,7 @@ test.describe("landing goals", () => {
         .getByRole("link", { name: goal.name, exact: true })
         .click();
       await expect(page).toHaveURL(`${ORIGIN}${goal.href}`);
-      await expect(heading(page)).toHaveText("Sign in to PrizeCheck");
+      await expect(heading(page)).toHaveText("Sign In to PrizeCheck");
       await expect(page.getByText(CONTINUING)).toBeVisible();
 
       await signInWithButton(page);

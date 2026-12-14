@@ -30,11 +30,11 @@ async function confirm(page: Page, name: string) {
     name: `Confirm swap with ${name}`,
   });
   await region
-    .getByRole("button", { name: "Confirm swap", exact: true })
+    .getByRole("button", { name: "Confirm Swap", exact: true })
     .click();
   await region
-    .getByRole("group", { name: "Confirm swap", exact: true })
-    .getByRole("button", { name: "Confirm swap", exact: true })
+    .getByRole("group", { name: "Confirm Swap", exact: true })
+    .getByRole("button", { name: "Confirm Swap", exact: true })
     .click();
 }
 
@@ -119,18 +119,18 @@ for (const [size, contextOptions] of [
     await loanStep(lender, sent.id, "handover");
     await borrower.goto(`${ORIGIN}/loans/${sent.thread_id}`);
     await borrower
-      .getByRole("button", { name: "Yes, I have it", exact: true })
+      .getByRole("button", { name: "Yes, I Have It", exact: true })
       .click();
     await expect(heading(borrower)).toHaveText("You have 1 card of Misty W's");
     await borrower
-      .getByRole("button", { name: "All back", exact: true })
+      .getByRole("button", { name: "All Back", exact: true })
       .click();
     await lender.goto(`${ORIGIN}/loans/${sent.thread_id}`);
     await expect(
-      lender.getByRole("button", { name: "Yes, it's back", exact: true })
+      lender.getByRole("button", { name: "Yes, It's Back", exact: true })
     ).toBeVisible();
     await lender
-      .getByRole("button", { name: "Yes, it's back", exact: true })
+      .getByRole("button", { name: "Yes, It's Back", exact: true })
       .click();
     await expect(heading(lender)).toHaveText("Your Loan to Ash K ended");
   });

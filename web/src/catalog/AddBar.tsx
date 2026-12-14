@@ -136,7 +136,7 @@ export function AddBar<E>({
       className={`flex min-w-0 items-center gap-2 ${layout === "full" ? "flex-wrap" : "flex-1"}`}
     >
       <span className="text-meta font-semibold text-accent-strong">
-        Adding to
+        Adding To
       </span>{" "}
       {fixed ? (
         <strong className="min-w-0 text-body wrap-anywhere">
@@ -183,7 +183,7 @@ export function AddBar<E>({
   );
   const clear = (
     <Button disabled={total === 0} onClick={onClear}>
-      Clear queue
+      Clear Queue
     </Button>
   );
   const add = (

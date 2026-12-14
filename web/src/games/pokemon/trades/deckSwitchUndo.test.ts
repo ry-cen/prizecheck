@@ -70,7 +70,7 @@ describe("swap feedback lifetimes", () => {
     changeDeckList.mockResolvedValue({});
     offerSwitchUndo(h.toast, "Swapped", [offer], [switched], "/trades/one");
     expect(h.current().route).toBeUndefined();
-    expect(h.current().action?.label).toBe("Undo switch");
+    expect(h.current().action?.label).toBe("Undo Switch");
     expect(h.current().action?.keepOpen).toBe(true);
     h.current().action?.onAction();
     await vi.waitFor(() =>

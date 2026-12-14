@@ -48,7 +48,7 @@ async function signIn(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 async function unsortedId(page: Page): Promise<string> {
@@ -77,10 +77,10 @@ async function held(page: Page, locationId: string): Promise<string[]> {
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const pasteTab = (page: Page) => page.getByRole("tab", { name: "Paste" });
 const fileTab = (page: Page) =>
-  page.getByRole("tab", { name: "Upload a file" });
-const list = (page: Page) => page.getByRole("textbox", { name: "Your list" });
+  page.getByRole("tab", { name: "Upload a File" });
+const list = (page: Page) => page.getByRole("textbox", { name: "Your List" });
 const reviewImport = (page: Page) =>
-  page.getByRole("button", { name: "Review import" });
+  page.getByRole("button", { name: "Review Import" });
 const status = (page: Page) =>
   page.getByRole("main").getByRole("status").last();
 const rowsList = (page: Page) => page.getByRole("list", { name: "Rows" });
@@ -104,13 +104,13 @@ test.describe("desktop", () => {
     await signIn(page);
     const unsorted = await unsortedId(page);
     await page.getByRole("button", { name: "Import…" }).click();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     // Upload a file is chosen first; Paste swaps the file picker for the text box.
     await expect(fileTab(page)).toHaveAttribute("aria-selected", "true");
     await pasteTab(page).click();
     await expect(pasteTab(page)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("tabpanel", { name: "Paste" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Choose file" })).toHaveCount(
+    await expect(page.getByRole("button", { name: "Choose File" })).toHaveCount(
       0
     );
     await expect(reviewImport(page)).toBeDisabled();
@@ -119,30 +119,30 @@ test.describe("desktop", () => {
     // Rows copied from a spreadsheet, header first, are read like the file.
     await list(page).fill(SPREADSHEET);
     await reviewImport(page).click();
-    await expect(heading(page)).toHaveText("Review import");
+    await expect(heading(page)).toHaveText("Review Import");
     await expect(page.getByText("Pasted list · 2 rows")).toBeVisible();
     await expect(chip(page, /^All 2$/)).toHaveAttribute("aria-pressed", "true");
 
     // Back keeps the text; new lines replace the open import after asking.
     await page.getByRole("button", { name: "Back" }).click();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     await expect(pasteTab(page)).toHaveAttribute("aria-selected", "true");
     await expect(list(page)).toHaveValue(SPREADSHEET);
     await list(page).fill(LINES);
     await reviewImport(page).click();
     await replaceDialog(page)
-      .getByRole("button", { name: "Replace import" })
+      .getByRole("button", { name: "Replace Import" })
       .click();
-    await expect(heading(page)).toHaveText("Review import");
+    await expect(heading(page)).toHaveText("Review Import");
     await expect(page.getByText("Pasted list · 5 rows")).toBeVisible();
     await expect(
       page
         .getByRole("complementary", { name: "About this import" })
-        .getByText("Rows in list")
+        .getByText("Rows in List")
     ).toBeVisible();
 
     // The title line isn't a card: Not found, shown as it was pasted.
-    await expect(chip(page, /^Needs you 1$/)).toHaveAttribute(
+    await expect(chip(page, /^Needs You 1$/)).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -168,7 +168,7 @@ test.describe("desktop", () => {
 
     // Download skipped rows gives back the line as it was pasted.
     const downloading = page.waitForEvent("download");
-    await page.getByRole("link", { name: "Download skipped rows" }).click();
+    await page.getByRole("link", { name: "Download Skipped Rows" }).click();
     const download = await downloading;
     expect(download.suggestedFilename()).toBe("skipped-rows.txt");
     expect(readFileSync(await download.path(), "utf8")).toBe(
@@ -176,7 +176,7 @@ test.describe("desktop", () => {
     );
 
     await save(page)
-      .getByRole("button", { name: "Add 8 cards to Unsorted" })
+      .getByRole("button", { name: "Add 8 Cards to Unsorted" })
       .click();
     await expect(heading(page)).toHaveText("Unsorted");
     await expect(notifications(page)).toContainText(
@@ -193,16 +193,16 @@ test.describe("desktop", () => {
     seedImportCatalog();
     await signIn(page);
     await page.getByRole("button", { name: "Import…" }).click();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     await pasteTab(page).click();
     await list(page).fill("Pokémon: 4\nTrainer: 0\n");
     await reviewImport(page).click();
     await expect(status(page)).toHaveText("This list has no cards in it.");
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     // Switching back to Upload a file clears the message.
     await fileTab(page).click();
     await expect(
-      page.getByRole("button", { name: "Choose file" })
+      page.getByRole("button", { name: "Choose File" })
     ).toBeVisible();
     await expect(status(page)).toHaveText("");
   });
@@ -217,14 +217,14 @@ test.describe("phone", () => {
     seedImportCatalog();
     await signIn(page);
     await page.getByRole("button", { name: "Import…" }).tap();
-    await expect(heading(page)).toHaveText("Import your collection");
+    await expect(heading(page)).toHaveText("Import Your Collection");
     await expectTouchTarget(pasteTab(page));
     await expectTouchTarget(fileTab(page));
     await pasteTab(page).tap();
     await list(page).fill(LINES);
     await expectPageChecks(page, "phone Collection Import, paste");
     await reviewImport(page).tap();
-    await expect(heading(page)).toHaveText("Review import");
+    await expect(heading(page)).toHaveText("Review Import");
     await expect(page.getByText("Pasted list · 5 rows")).toBeVisible();
     await expect(rowsList(page).getByRole("listitem")).toContainText(
       "You pasted: My binder (Base Set + Jungle)"

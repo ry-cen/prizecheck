@@ -74,7 +74,7 @@ async function signIn(page: Page) {
 }
 
 const copyButton = (page: Page) =>
-  page.getByRole("button", { name: "Copy to my Decks", exact: true });
+  page.getByRole("button", { name: "Copy to My Decks", exact: true });
 const snapshotList = (page: Page) =>
   page.getByRole("region", { name: "Published Deck" });
 const lineItem = (page: Page, text: string) =>
@@ -90,7 +90,7 @@ async function expectCopyScreen(page: Page, world: World) {
     `${ORIGIN}/decks/import?publication=${world.copy}`
   );
   await expect(
-    page.getByRole("heading", { name: "Copy to my Decks", level: 1 })
+    page.getByRole("heading", { name: "Copy to My Decks", level: 1 })
   ).toBeVisible();
   await expect(snapshotList(page)).toContainText(`${world.prefix} Lost Box`);
   // In the Deck List's order when it was published (#880): copy_world lists Nest Ball first.
@@ -101,7 +101,7 @@ async function expectCopyScreen(page: Page, world: World) {
   ]);
   await expect(snapshotList(page)).toContainText("3 card lines · 6 cards");
   await expect(page.getByLabel("Decklist")).toBeHidden();
-  await expect(page.getByLabel("Deck name")).toHaveValue(
+  await expect(page.getByLabel("Deck Name")).toHaveValue(
     `${world.prefix} Lost Box`
   );
   await expect(page.getByLabel("Target Format")).toHaveValue("expanded");
@@ -129,10 +129,10 @@ test.describe("on a desktop", () => {
 
     // Both defaults are editable.
     const name = `${world.prefix} mine`;
-    await page.getByLabel("Deck name").fill(name);
-    await page.getByRole("button", { name: "Review 3 lines" }).click();
+    await page.getByLabel("Deck Name").fill(name);
+    await page.getByRole("button", { name: "Review 3 Lines" }).click();
     await expect(
-      page.getByRole("heading", { name: "Check the list", level: 1 })
+      page.getByRole("heading", { name: "Check the List", level: 1 })
     ).toBeVisible();
     await expect(
       page.getByRole("complementary", { name: "Import summary" })
@@ -142,14 +142,14 @@ test.describe("on a desktop", () => {
     const gone = lineItem(page, "1 Iono PAL 254");
     await expect(gone).toContainText("Not found");
     await gone.getByRole("button", { name: "Fix" }).click();
-    await page.getByRole("button", { name: "Drop line" }).click();
+    await page.getByRole("button", { name: "Drop Line" }).click();
 
     // Use cards I own (the default) gives Nest Ball the first Edition in catalog order; Exact printings keeps the
     // Published Deck's Reverse Holo.
     await page.getByRole("button", { name: /^All \d+$/ }).click();
     const nest = lineItem(page, "2 Nest Ball SVI 181");
     await expect(nest).toContainText("2 SVI 181 · no Edition priced");
-    await setting(page).getByRole("radio", { name: "Exact printings" }).click();
+    await setting(page).getByRole("radio", { name: "Exact Printings" }).click();
     await expect(nest).toContainText(
       "2 SVI 181 · Reverse Holo · as published · no price"
     );
@@ -195,7 +195,7 @@ test.describe("on a desktop", () => {
     await signIn(page);
     await page.goto(`${ORIGIN}/decks/import?publication=${world.gone}`);
     await expect(
-      page.getByRole("heading", { name: "Copy to my Decks", level: 1 })
+      page.getByRole("heading", { name: "Copy to My Decks", level: 1 })
     ).toBeVisible();
     await expect(snapshotList(page)).toContainText(
       "This Published Deck is no longer published, so it can't be copied."

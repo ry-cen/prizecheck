@@ -297,7 +297,7 @@ for (const outcome of ["writable", "read-only", "failed"] as const) {
           ).toBeVisible();
         } else {
           await expect(
-            page.getByRole("heading", { name: "Chat and changes", exact: true })
+            page.getByRole("heading", { name: "Chat and Changes", exact: true })
           ).toBeFocused();
           await expect(editor).toHaveCount(0);
         }

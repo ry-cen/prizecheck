@@ -22,7 +22,7 @@ export const SIDE_SERIES: ReadonlySet<string> = new Set([
 
 /** The key of the last folder, which holds the sets with no known era. */
 export const OTHER_ERA = "other";
-export const OTHER_ERA_NAME = "Other sets";
+export const OTHER_ERA_NAME = "Other Sets";
 
 /** The newest first order of two ISO dates; a missing date goes after every date. */
 function newestFirst(

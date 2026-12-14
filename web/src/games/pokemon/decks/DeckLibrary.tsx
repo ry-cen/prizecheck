@@ -169,7 +169,7 @@ export function DeckLibrary({
         setFormat(FORMATS.find((o) => o.value === value)?.value ?? null),
     },
     {
-      label: "Card type",
+      label: "Card Type",
       options: ANY_KIND,
       value: kind ?? "",
       off: "",

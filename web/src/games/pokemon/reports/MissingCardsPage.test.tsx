@@ -109,7 +109,7 @@ it("shows on its first visit a card-detail report sent after the background read
   await show(true);
   await settle();
   expect(api.details).toHaveBeenCalledTimes(2);
-  expect(table("Card details")?.textContent).toContain("Price match");
+  expect(table("Card Details")?.textContent).toContain("Price Match");
 });
 
 it("keeps a background read still running at the first visit, then reads again and shows a report sent meanwhile", async () => {
@@ -124,7 +124,7 @@ it("keeps a background read still running at the first visit, then reads again a
   await act(async () => warm.resolve([]));
   await settle();
   expect(api.details).toHaveBeenCalledTimes(2);
-  expect(table("Card details")?.textContent).toContain("Price match");
+  expect(table("Card Details")?.textContent).toContain("Price Match");
 });
 
 it("offers Retry when a background read and the read after it both fail", async () => {
@@ -145,10 +145,10 @@ it("offers Retry when a background read and the read after it both fail", async 
   expect(host.textContent).not.toContain("Loading");
   expect(host.textContent).toContain("These reports couldn't be loaded.");
 
-  await act(async () => retry("Missing cards")!.click());
+  await act(async () => retry("Missing Cards")!.click());
   await settle();
-  expect(retry("Missing cards")).toBeNull();
-  expect(table("Missing cards")?.textContent).toContain("Pikachu");
+  expect(retry("Missing Cards")).toBeNull();
+  expect(table("Missing Cards")?.textContent).toContain("Pikachu");
 });
 
 it("shows one kind when the other kind's read fails, with Retry for the failed one", async () => {
@@ -158,14 +158,14 @@ it("shows one kind when the other kind's read fails, with Retry for the failed o
     .mockResolvedValue([detailRow]);
   await show(true);
   await settle();
-  expect(table("Missing cards")?.textContent).toContain("Pikachu");
-  expect(table("Card details")).toBeNull();
-  expect(retry("Missing cards")).toBeNull();
+  expect(table("Missing Cards")?.textContent).toContain("Pikachu");
+  expect(table("Card Details")).toBeNull();
+  expect(retry("Missing Cards")).toBeNull();
 
-  await act(async () => retry("Card details")!.click());
+  await act(async () => retry("Card Details")!.click());
   await settle();
-  expect(retry("Card details")).toBeNull();
-  expect(table("Card details")?.textContent).toContain("Price match");
+  expect(retry("Card Details")).toBeNull();
+  expect(table("Card Details")?.textContent).toContain("Price Match");
 });
 
 it("keeps the reports on screen when a later read fails", async () => {
@@ -179,6 +179,6 @@ it("keeps the reports on screen when a later read fails", async () => {
   await show(true);
   await settle();
   expect(api.details).toHaveBeenCalledTimes(2);
-  expect(table("Card details")?.textContent).toContain("Price match");
+  expect(table("Card Details")?.textContent).toContain("Price Match");
   expect(host.textContent).not.toContain("couldn't be loaded");
 });

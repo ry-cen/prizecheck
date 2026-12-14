@@ -25,7 +25,7 @@ export const staleFooter = (n: number) =>
   `${n} ${n === 1 ? "row needs" : "rows need"} a finish.`;
 export const cardsText = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
 export const confirmLabel = (n: number, where: string) =>
-  `Add ${cardsText(n)} to ${where}`;
+  `Add ${n} ${n === 1 ? "Card" : "Cards"} to ${where}`;
 export const addedToast = (copies: string, where: string) =>
   `Added ${copies} ${copies === "1" ? "card" : "cards"} to ${where}`;
 
@@ -36,13 +36,13 @@ export const LOCK_SOUND = "Lock sound";
 export const SHUTTER = "Scan this card";
 export const TRAY = "Tray";
 export const REVIEW = "Review";
-export const KEEP_SCANNING = "Keep scanning";
-export const PUT_CARDS_IN = "Put cards in";
-export const CHANGE_CARD = "Change card";
-export const CLEAR_TRAY = "Clear tray";
-export const KEEP_CARDS = "Keep cards";
-export const NOT_NOW = "Not now";
-export const REVIEW_TRAY = "Review tray";
+export const KEEP_SCANNING = "Keep Scanning";
+export const PUT_CARDS_IN = "Put Cards In";
+export const CHANGE_CARD = "Change Card";
+export const CLEAR_TRAY = "Clear Tray";
+export const KEEP_CARDS = "Keep Cards";
+export const NOT_NOW = "Not Now";
+export const REVIEW_TRAY = "Review Tray";
 export const EMPTY_PEEK = "Cards you scan wait here until you add them.";
 export const EMPTY_TRAY =
   "The tray is empty. Cards you scan wait here until you add them.";
@@ -63,22 +63,22 @@ export const DESTINATION_HELP =
   "Everything goes here. You can sort cards into other Locations afterwards.";
 export const clearBody = (n: number) =>
   `This removes ${cardsText(n)} from the tray. Nothing in your Collection changes.`;
-export const SEARCH_TITLE = "Find this card";
+export const SEARCH_TITLE = "Find This Card";
 export const SEARCH_MISS =
   "This card wasn't recognized. Search for it to add it to the tray.";
 export const SEARCH_PLACEHOLDER = "Name, or set code and number";
 export const SEARCH_UNAVAILABLE = "Search isn't available right now.";
 export const NO_MATCHES = "No matches.";
-export const BACK_TO_SCANNING = "Back to scanning";
-export const REMOVE_FROM_TRAY = "Remove from tray";
-export const SEARCH_FOR_CARDS = "Search for cards";
-export const IMPORT_ELSEWHERE = "Import from another tracker";
-export const TRY_AGAIN = "Try again";
+export const BACK_TO_SCANNING = "Back to Scanning";
+export const REMOVE_FROM_TRAY = "Remove from Tray";
+export const SEARCH_FOR_CARDS = "Search for Cards";
+export const IMPORT_ELSEWHERE = "Import from Another Tracker";
+export const TRY_AGAIN = "Try Again";
 export const GENERIC_CAUSE =
   "You can still add cards by searching for them or importing them from another tracker.";
-export const HOW_TO_ALLOW = "How to allow the camera";
+export const HOW_TO_ALLOW = "How to Allow the Camera";
 export const HOW_TO_ALLOW_IOS =
-  "On iPhone: open Settings, then Apps, then Safari, then Camera, and choose Ask or Allow. Then come back and tap Try again.";
+  "On iPhone: open Settings, then Apps, then Safari, then Camera, and choose Ask or Allow. Then come back and tap Try Again.";
 export const HOW_TO_ALLOW_ANDROID =
   "On Android: in Chrome, tap the icon to the left of the web address, then Permissions, and turn on Camera.";
 export const trayStill = (n: number) => `Your tray still has ${cardsText(n)}.`;
@@ -96,12 +96,12 @@ export const SEARCHING = "Searching…";
 export const LOCATIONS_UNAVAILABLE =
   "Can't load your Locations. Reconnect to add these cards.";
 export const SAVE_FAILED = "Couldn't add these cards. Try again.";
-export const CHANGE_SEARCH_TITLE = "Change card";
-export const SEARCH_FIELD = "Search the catalog";
+export const CHANGE_SEARCH_TITLE = "Change Card";
+export const SEARCH_FIELD = "Search the Catalog";
 
 // Spec "Copy" table: the Scan Suggestion (owner-approved 2026-10-24 and 2026-10-25).
 export const SUGGESTION_HEADING = "Is it one of these?";
-export const NONE_OF_THESE = "None of these";
+export const NONE_OF_THESE = "None of These";
 
 // New: the Scan Choice (lookalike-tray, 2026-10-28). Wording approved by the owner 2026-10-28 (round 2).
 export const CHOICE_VERSION_HEADING = "Which version?";

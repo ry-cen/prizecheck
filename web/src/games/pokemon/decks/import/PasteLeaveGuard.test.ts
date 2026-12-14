@@ -105,7 +105,7 @@ it("asks 'Discard this pasted list?', naming the Deck List that stays as it was;
     "Your pasted list will be discarded. Garden practice's Deck List stays as it was."
   );
 
-  await act(async () => button("Keep editing")?.click());
+  await act(async () => button("Keep Editing")?.click());
   expect(dialog()?.hasAttribute("open")).toBeFalsy();
   expect(leave).not.toHaveBeenCalled();
 
@@ -136,7 +136,7 @@ it("names the review changes, not a pasted list, when the draft is a copy of a P
   );
   expect(dialog()?.textContent).not.toMatch(/paste/i);
   expect(dialog()?.innerHTML).toContain("Back to the review");
-  await act(async () => button("Keep editing")?.click());
+  await act(async () => button("Keep Editing")?.click());
   expect(leave).not.toHaveBeenCalled();
   await act(async () => registered.guard?.ask(leave));
   await act(async () => button("Discard")?.click());
@@ -253,7 +253,7 @@ it("U3: a save that fails under the saving question turns it into 'Your list did
     "Discard your pasted list, or keep editing to try again."
   );
   expect(button("Stay")).toBeUndefined();
-  await act(async () => button("Keep editing")?.click());
+  await act(async () => button("Keep Editing")?.click());
   expect(leave).not.toHaveBeenCalled();
   expect(dialog()?.hasAttribute("open")).toBeFalsy();
 
@@ -299,7 +299,7 @@ it("U5: every flow has its own words for the saving and the failed question", as
     expect(dialog()?.textContent).toContain(failedTitle);
     expect(dialog()?.textContent).toContain("Nope.");
     expect(dialog()?.textContent).toContain(failedBody);
-    await act(async () => button("Keep editing")?.click());
+    await act(async () => button("Keep Editing")?.click());
   }
 });
 
@@ -327,11 +327,11 @@ it("U7: a save that fails under the question moves focus to Keep editing and put
   button("Leave")?.focus();
   expect(document.activeElement).toBe(button("Leave"));
   await act(async () => settle({ kind: "failed", message: "Nope." }));
-  expect(document.activeElement).toBe(button("Keep editing"));
+  expect(document.activeElement).toBe(button("Keep Editing"));
   expect(status()?.textContent).toContain("Nope.");
   expect(status()?.getAttribute("aria-live") ?? "polite").toBe("polite");
   // The saving words are not in the status.
-  await act(async () => button("Keep editing")?.click());
+  await act(async () => button("Keep Editing")?.click());
   await ask(REPLACE);
   expect(status()?.textContent).toBe("");
 });

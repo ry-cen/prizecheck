@@ -43,7 +43,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 async function createLocation(page: Page, name: string): Promise<string> {
@@ -101,7 +101,7 @@ async function editionOf(sourceId: string): Promise<string> {
 const tiles = (page: Page) =>
   page.getByRole("region", { name: "Cards" }).getByRole("button");
 const aside = (page: Page) =>
-  page.getByRole("complementary", { name: "Card details" });
+  page.getByRole("complementary", { name: "Card Details" });
 const toasts = (page: Page) =>
   page.getByRole("region", { name: "Notifications" });
 const bar = (page: Page) => page.getByRole("region", { name: "Selection" });
@@ -151,14 +151,14 @@ for (const size of SIZES) {
     async function moveOneFromPanel(page: Page, copiesBefore: number) {
       await openMoveFromPanel(page);
       const dialog = page.getByRole("dialog", {
-        name: "Move 1 copy",
+        name: "Move 1 Copy",
         exact: true,
       });
       await dialog
         .getByRole("button", { name: "Destination binder", exact: true })
         .click();
       await dialog
-        .getByRole("button", { name: "Move 1 copy", exact: true })
+        .getByRole("button", { name: "Move 1 Copy", exact: true })
         .click();
       await expect(dialog).toHaveCount(0);
       await expect(toasts(page)).toContainText(
@@ -174,7 +174,7 @@ for (const size of SIZES) {
       await openCard(page);
       await openMoveFromPanel(page);
       const dialog = page.getByRole("dialog", {
-        name: "Move 1 copy",
+        name: "Move 1 Copy",
         exact: true,
       });
       const destination = dialog.getByRole("button", {
@@ -242,7 +242,7 @@ for (const size of SIZES) {
       await openCard(page);
       await openMoveFromPanel(page);
       const dialog = page.getByRole("dialog", {
-        name: "Move 1 copy",
+        name: "Move 1 Copy",
         exact: true,
       });
       await expect(dialog).toBeVisible();
@@ -261,7 +261,7 @@ for (const size of SIZES) {
       await seed(page, 1);
       await openCard(page);
       await expect(
-        panel(page).getByRole("link", { name: "Report card details" })
+        panel(page).getByRole("link", { name: "Report Card Details" })
       ).toBeVisible();
       await expect(
         panel(page).getByText("Report a problem with this card's data")
@@ -282,14 +282,14 @@ for (const size of SIZES) {
         .getByRole("button", { name: "Move…", exact: true })
         .click();
       const dialog = page.getByRole("dialog", {
-        name: "Move 1 copy",
+        name: "Move 1 Copy",
         exact: true,
       });
       await dialog
         .getByRole("button", { name: "Destination binder", exact: true })
         .click();
       await dialog
-        .getByRole("button", { name: "Move 1 copy", exact: true })
+        .getByRole("button", { name: "Move 1 Copy", exact: true })
         .click();
       await expect(toasts(page)).toContainText("Moved 1 copy");
 

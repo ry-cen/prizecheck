@@ -22,7 +22,7 @@ export function TopBar({
         label={CLOSE_SCANNER}
         onClick={onClose}
       />
-      <h1 className="sr-only">Scan cards</h1>
+      <h1 className="sr-only">Scan Cards</h1>
       <Button
         variant="quiet"
         icon={sound ? Volume2 : VolumeX}

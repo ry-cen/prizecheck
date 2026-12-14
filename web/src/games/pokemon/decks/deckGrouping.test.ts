@@ -63,7 +63,7 @@ test("every card type has its own group, in the fixed order, with its heading an
     {
       key: "unknown",
       kind: "unknown",
-      title: "Card type unknown",
+      title: "Card Type Unknown",
       copies: 1n,
     },
   ]);
@@ -106,7 +106,7 @@ test("a line's card type in words", () => {
   expect(kindText(listLine("Odd Trainer", "1", "trainer"))).toBe("Trainer");
   expect(kindText(listLine("Fire", "1", "energy"))).toBe("Energy");
   expect(kindText(listLine("Unknown Card", "1", null))).toBe(
-    "Card type unknown"
+    "Card Type Unknown"
   );
 });
 
@@ -126,7 +126,7 @@ test("a Deck read groups its lines and totals their copies", () => {
     "Stadiums",
     "Other Trainers",
     "Energy",
-    "Card type unknown",
+    "Card Type Unknown",
   ]);
 });
 
@@ -142,7 +142,7 @@ test("a Published Deck groups like the builder, or as one Cards group when no ca
     "Stadiums",
     "Other Trainers",
     "Energy",
-    "Card type unknown",
+    "Card Type Unknown",
   ]);
   const legacy = publishedGroups(
     [listLine("A", "2", null), listLine("B", "3", null)].map((line) =>

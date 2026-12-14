@@ -541,7 +541,7 @@ export function ImportPage({
         nameRef={nameField}
         {...(replace
           ? {
-              heading: `Replace ${replace.name}'s list`,
+              heading: `Replace ${replace.name}'s List`,
               back: {
                 label: replace.name,
                 href: `/decks/${encodeURIComponent(replace.deckId)}`,
@@ -552,7 +552,7 @@ export function ImportPage({
           : {})}
         {...(publication
           ? {
-              heading: "Copy to my Decks",
+              heading: "Copy to My Decks",
               intro:
                 "Copy a Published Deck into a new Deck of your own. You'll check every card before anything is saved.",
               source: <CopySource state={state} updated={updated} />,

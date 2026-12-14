@@ -25,14 +25,14 @@ export function MatchPrintingChoices({
   const { cards, groups } = matchSide(row, side);
   const ambiguous = groups.filter((group) => Number(group.cards) > 1);
   if (ambiguous.length === 0) return null;
-  const label = side === "get" ? "You get" : "You give";
+  const label = side === "get" ? "You Get" : "You Give";
   return (
     <section
-      aria-label={`Choose printings for ${label}`}
+      aria-label={`Choose Printings for ${label}`}
       className="flex min-w-0 flex-col gap-3"
     >
       <h3 className="m-0 text-body font-semibold">
-        Choose printings for {label}
+        Choose Printings for {label}
       </h3>
       {ambiguous.map((group) => {
         const remaining = remainingGroupNeed(proposal, side, row, group.id);
@@ -61,7 +61,7 @@ export function MatchPrintingChoices({
                     available
                   </span>
                   <Button
-                    aria-label={`Choose this printing: ${tradeCardName(card)} · ${lineEdition(card)} for ${label}`}
+                    aria-label={`Choose This Printing: ${tradeCardName(card)} · ${lineEdition(card)} for ${label}`}
                     disabled={
                       chooseMatchedPrinting(
                         proposal,
@@ -73,7 +73,7 @@ export function MatchPrintingChoices({
                     }
                     onClick={() => onChoose(group.id, card.edition_id)}
                   >
-                    Choose this printing
+                    Choose This Printing
                   </Button>
                 </li>
               ))}

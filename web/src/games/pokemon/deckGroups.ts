@@ -20,7 +20,7 @@ const GROUPS: readonly { kind: PokemonGroupKind; title: string }[] = [
   { kind: "stadium", title: "Stadiums" },
   { kind: "trainer", title: "Other Trainers" },
   { kind: "energy", title: "Energy" },
-  { kind: "unknown", title: "Card type unknown" },
+  { kind: "unknown", title: "Card Type Unknown" },
 ];
 
 function kindOf(line: DeckListLine): PokemonGroupKind {
@@ -53,6 +53,6 @@ export function kindText(line: DeckListLine): string {
     case "energy":
       return "Energy";
     default:
-      return "Card type unknown";
+      return "Card Type Unknown";
   }
 }

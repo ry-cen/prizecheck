@@ -63,9 +63,9 @@ export function WantListBuy({
           open
           onClose={() => setOpen(false)}
           title={
-            scoped ? `Buy what ${scoped} needs` : "Buy the Want List total"
+            scoped ? `Buy What ${scoped} Needs` : "Buy the Want List Total"
           }
-          closeLabel="Close TCGplayer export"
+          closeLabel="Close TCGplayer Export"
           size="wide"
           returnFocus={button}
           bodyClassName="flex flex-col gap-4"

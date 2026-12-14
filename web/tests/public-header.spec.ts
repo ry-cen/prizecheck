@@ -27,11 +27,11 @@ async function enlargeText(page: Page, factor: number) {
 /** Both header links lie wholly inside the viewport, and the Discover link keeps its full name. */
 async function expectHeaderInView(page: Page, width: number) {
   const discover = banner(page).getByRole("link", {
-    name: "Discover decks",
+    name: "Discover Decks",
     exact: true,
   });
   const signIn = banner(page).getByRole("link", {
-    name: "Sign in",
+    name: "Sign In",
     exact: true,
   });
   for (const link of [discover, signIn]) {
@@ -39,7 +39,7 @@ async function expectHeaderInView(page: Page, width: number) {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
   }
-  await expect(discover).toHaveText("Discover decks");
+  await expect(discover).toHaveText("Discover Decks");
 }
 
 /**
@@ -97,10 +97,10 @@ test.describe("public header", () => {
     await page.setViewportSize({ width: 360, height: 700 });
     await page.goto(`${ORIGIN}/`);
     const discover = banner(page).getByRole("link", {
-      name: "Discover decks",
+      name: "Discover Decks",
       exact: true,
     });
-    await expect(discover).toHaveJSProperty("innerText", "Discover decks");
+    await expect(discover).toHaveJSProperty("innerText", "Discover Decks");
   });
 
   // At 375 and 320 px the three header items can't share one row at 200% text: the links wrap onto a second row.
@@ -154,7 +154,7 @@ test.describe("public header", () => {
             // overlays the header. It must still be wholly visible and above everything beneath it.
             if (
               focused.matches('a[href="#main-content"]') &&
-              focused.textContent?.trim() === "Skip to main content"
+              focused.textContent?.trim() === "Skip to Main Content"
             ) {
               const inside =
                 box.top >= 0 &&
@@ -167,7 +167,7 @@ test.describe("public header", () => {
               );
               return inside && topmost !== null && focused.contains(topmost)
                 ? null
-                : "Skip to main content is clipped or covered";
+                : "Skip to Main Content is clipped or covered";
             }
             const edge = header.getBoundingClientRect().bottom;
             const shown =
@@ -199,9 +199,9 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await page.goto(`${ORIGIN}/sign-in`);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    const link = page.getByRole("link", { name: "Skip to main content" });
+    const link = page.getByRole("link", { name: "Skip to Main Content" });
     await expect(page.locator("#main-content")).toContainText(
-      "Sign in to PrizeCheck"
+      "Sign In to PrizeCheck"
     );
     await link.focus();
     await page.keyboard.press("Enter");

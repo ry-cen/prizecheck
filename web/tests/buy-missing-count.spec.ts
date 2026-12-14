@@ -42,15 +42,15 @@ print("EDITION" + edition)
       const url = `${ORIGIN}/api/decks/${deck}`;
       await page.goto(`${ORIGIN}/decks/${deck}`);
       const summary = page.getByRole("group", {
-        name: "Where this Deck's cards are",
+        name: "Where This Deck's Cards Are",
       });
-      await expect(summary).toContainText("Not owned60");
+      await expect(summary).toContainText("Not Owned60");
       await expect(page.getByText(/ to complete/)).toContainText(
         "60/60 priced"
       );
       // Buy missing is in Complete deck's Buy the rest (#877); pressing it closes the panel.
       const buy = page.getByRole("button", {
-        name: "Buy missing",
+        name: "Buy Missing",
         exact: true,
       });
       await openCompleteDeck(page);
@@ -58,7 +58,7 @@ print("EDITION" + edition)
       const dialog = page.getByRole("dialog", { name: "Export", exact: true });
       await expect(
         dialog.getByRole("radio", {
-          name: "Cards you don't own (60)",
+          name: "Cards You Don't Own (60)",
           exact: true,
         })
       ).toBeChecked();
@@ -126,7 +126,7 @@ print("EDITION" + edition)
             await page.locator("button[data-edition-id]").first().hover();
           await page.getByRole("button", { name: /^Remove one / }).click();
           await requested;
-          await expect(summary).toContainText("Not owned59");
+          await expect(summary).toContainText("Not Owned59");
         }
         if (outcome === "target") {
           await page
@@ -155,7 +155,7 @@ print("EDITION" + edition)
             await buy.click();
             await expect
               .soft(dialog)
-              .not.toContainText("Cards you don't own (60)");
+              .not.toContainText("Cards You Don't Own (60)");
             await dialog.getByRole("button", { name: "Close export" }).click();
             await openCompleteDeck(page);
           }
@@ -179,11 +179,11 @@ print("EDITION" + edition)
             .click();
           await expect(
             dialog.getByRole("radio", {
-              name: "Cards you don't own",
+              name: "Cards You Don't Own",
               exact: true,
             })
           ).toBeDisabled();
-          await expect(dialog).not.toContainText("Cards you don't own (60)");
+          await expect(dialog).not.toContainText("Cards You Don't Own (60)");
         }
       } finally {
         release();
@@ -200,7 +200,7 @@ print("EDITION" + edition)
         await buy.click();
         await expect(
           dialog.getByRole("radio", {
-            name: "Cards you don't own (59)",
+            name: "Cards You Don't Own (59)",
             exact: true,
           })
         ).toBeChecked();
@@ -227,7 +227,7 @@ print("EDITION" + edition)
         await buy.click();
         await expect(
           dialog.getByRole("radio", {
-            name: "Cards you don't own (60)",
+            name: "Cards You Don't Own (60)",
             exact: true,
           })
         ).toBeChecked();
@@ -247,7 +247,7 @@ print("EDITION" + edition)
             )
           ).toBeVisible();
         }
-        await expect(dialog).not.toContainText("Cards you don't own (60)");
+        await expect(dialog).not.toContainText("Cards You Don't Own (60)");
         await dialog.getByRole("button", { name: "Close export" }).click();
         await openCompleteDeck(page);
         await expect(buy).toBeDisabled();
@@ -269,8 +269,8 @@ print("EDITION" + edition)
         await expect(
           dialog.getByRole("radio", {
             name: conflicts
-              ? "Cards you don't own (60)"
-              : "Cards you don't own (59)",
+              ? "Cards You Don't Own (60)"
+              : "Cards You Don't Own (59)",
             exact: true,
           })
         ).toBeChecked();
@@ -278,7 +278,7 @@ print("EDITION" + edition)
       } else {
         await expect(
           dialog.getByRole("radio", {
-            name: "Cards you don't own (59)",
+            name: "Cards You Don't Own (59)",
             exact: true,
           })
         ).toBeChecked();
@@ -295,7 +295,7 @@ print("EDITION" + edition)
         await buy.click();
         await expect(
           dialog.getByRole("radio", {
-            name: "Cards you don't own (59)",
+            name: "Cards You Don't Own (59)",
             exact: true,
           })
         ).toBeChecked();

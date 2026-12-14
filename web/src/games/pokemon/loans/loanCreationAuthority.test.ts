@@ -284,7 +284,7 @@ async function setup(
     kind === "borrow"
       ? "Send Borrow Request"
       : kind === "lend"
-        ? "Send offer of 3 cards"
+        ? "Send Offer of 3 Cards"
         : "Move";
   return {
     ...f,
@@ -300,7 +300,7 @@ async function setup(
     send: () => act(async () => button(sendName).click()),
     close: () =>
       act(async () => {
-        if (kind === "borrow") button("Keep draft").click();
+        if (kind === "borrow") button("Keep Draft").click();
         else
           host
             .querySelector<HTMLButtonElement>(
@@ -381,7 +381,7 @@ for (const kind of ["borrow", "lend", "borrowed move"] as const) {
         );
         buttons.at(-1)!.click();
       });
-      await act(async () => f.button("Send it again").click());
+      await act(async () => f.button("Send It Again").click());
       expect(f.packets).toHaveLength(2);
       expect(f.packets[1]).toBe(original);
       expect(f.store.list()).toEqual([]);
@@ -398,7 +398,7 @@ for (const kind of ["borrow", "lend", "borrowed move"] as const) {
     try {
       await f.send();
       expect(f.store.list()).toHaveLength(1);
-      await act(async () => f.button("Don't send it").click());
+      await act(async () => f.button("Don't Send It").click());
       expect(f.store.list()).toEqual([]);
       expect(f.packets).toHaveLength(1);
       expect(f.button(f.sendName).matches(":disabled")).toBe(false);
@@ -461,7 +461,7 @@ it("an orphaned wildcard intent stays visible without any Borrow Request draft",
       "A Loan change may not have gone through."
     );
     const cancel = [...host.querySelectorAll("button")].find(
-      (node) => node.textContent === "Don't send it"
+      (node) => node.textContent === "Don't Send It"
     )!;
     expect(cancel).toBeDefined();
     await act(async () => cancel.click());

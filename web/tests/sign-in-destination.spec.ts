@@ -37,10 +37,10 @@ async function mockEmailSignIn(page: Page) {
 async function signInByCode(page: Page) {
   await page.getByLabel("Email", { exact: true }).fill("owner@example.test");
   await page
-    .getByRole("button", { name: "Email me a code", exact: true })
+    .getByRole("button", { name: "Email Me a Code", exact: true })
     .click();
-  await page.getByLabel("Six-digit code").fill("123456");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Six-Digit Code").fill("123456");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
 }
 
 // The positive control: a safe next is followed, even from a page that would otherwise reopen itself.

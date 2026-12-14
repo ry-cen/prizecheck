@@ -176,7 +176,7 @@ const setting = (page: Page) =>
   page.getByRole("radiogroup", { name: "Owned cards" });
 
 const preview = (page: Page) =>
-  page.getByRole("region", { name: /^Will become Surplus/ });
+  page.getByRole("region", { name: /^Will Become Surplus/ });
 
 const saveStatus = (page: Page) =>
   page.getByRole("region", { name: "Save" }).getByRole("status").first();
@@ -194,9 +194,9 @@ const isReview = (response: {
 /** Pastes PASTE on the Replace screen and opens the review. */
 async function review(page: Page) {
   await page.getByLabel("Decklist").fill(PASTE);
-  await page.getByRole("button", { name: "Review 3 lines" }).click();
+  await page.getByRole("button", { name: "Review 3 Lines" }).click();
   await expect(
-    page.getByRole("heading", { name: "Check the list", level: 1 })
+    page.getByRole("heading", { name: "Check the List", level: 1 })
   ).toBeVisible();
 }
 
@@ -232,16 +232,16 @@ test.describe("on a desktop", () => {
     await expect(destination).toContainText(
       `Cards the new list doesn't name become Surplus in ${gardevoir.name}.`
     );
-    await expect(page.getByLabel("Deck name")).toHaveCount(0);
+    await expect(page.getByLabel("Deck Name")).toHaveCount(0);
     await expectPageChecks(page, "replace paste screen");
     await review(page);
 
     // Use cards I own: the Deck's own copies first, then copies elsewhere, named by where they are.
     await expect(
-      setting(page).getByRole("radio", { name: "Use cards I own" })
+      setting(page).getByRole("radio", { name: "Use Cards I Own" })
     ).toHaveAttribute("aria-checked", "true");
     await expect(setting(page)).toHaveAccessibleDescription(
-      /^Also uses cards you own in other printings of the same card\..*Copies are counted as your Want List counts them: Every Deck built at once\.$/
+      /^Also uses cards you own in other printings of the same card\..*Copies are counted as your Want List counts them: Every Deck Built at Once\.$/
     );
     const iono = lineItem(page, "4 Iono PAL 185");
     await expect(iono).toContainText(
@@ -262,13 +262,13 @@ test.describe("on a desktop", () => {
     await expect(energy).toContainText(
       "Used 2 Basic Psychic Energy mee 005 you own · 1 in Attic box, 1 in Binder"
     );
-    await expect(summary(page)).toContainText(/You own\s*9 cards/);
-    await expect(summary(page)).toContainText(/To get\s*0 cards/);
+    await expect(summary(page)).toContainText(/You Own\s*9 cards/);
+    await expect(summary(page)).toContainText(/To Get\s*0 cards/);
     await expect(summary(page)).toContainText(
       `Replacing ${gardevoir.name}'s Deck List`
     );
     // Nest Ball held beyond the new list, and Darkness Energy, which no line names.
-    await expect(preview(page)).toContainText("Will become Surplus · 3 cards");
+    await expect(preview(page)).toContainText("Will Become Surplus · 3 cards");
     await expect(preview(page).getByRole("listitem")).toHaveText([
       "1 Basic Darkness Energy Scarlet & Violet Energies · 015 · Normal",
       "2 Nest Ball Scarlet & Violet · 181 · Normal",
@@ -283,7 +283,7 @@ test.describe("on a desktop", () => {
       body.totals.to_get_priced = null;
       await route.fulfill({ response, json: body });
     });
-    await setting(page).getByRole("radio", { name: "Exact printings" }).click();
+    await setting(page).getByRole("radio", { name: "Exact Printings" }).click();
     await expect(iono).toContainText("2 PAL 185 · no Edition priced");
     await expect(iono).toContainText(
       "Used 2 Iono PAL 185 · Reverse Holo you own · in this Deck"
@@ -295,13 +295,13 @@ test.describe("on a desktop", () => {
       `1 spare copy is counted for ${charizard.name}, an older Deck.`
     );
     await expect(summary(page)).toContainText(
-      /To get\s*6 cards · cost incomplete/
+      /To Get\s*6 cards · cost incomplete/
     );
-    await expect(preview(page)).toContainText("Will become Surplus · 5 cards");
+    await expect(preview(page)).toContainText("Will Become Surplus · 5 cards");
     await page.unroute("**/api/decks/import/review");
 
     const answered = page.waitForResponse(isReview);
-    await setting(page).getByRole("radio", { name: "Use cards I own" }).click();
+    await setting(page).getByRole("radio", { name: "Use Cards I Own" }).click();
     const reviewed = (await (await answered).json()) as {
       replace: { surplus: Detail["surplus"] };
     };
@@ -330,7 +330,7 @@ test.describe("on a desktop", () => {
       body.replace.changes = [...body.replace.changes, ...padding];
       await route.fulfill({ response, json: body });
     });
-    await setting(page).getByRole("radio", { name: "Exact printings" }).click();
+    await setting(page).getByRole("radio", { name: "Exact Printings" }).click();
     const replaceButton = page.getByRole("button", {
       name: "Replace Deck List",
     });
@@ -342,7 +342,7 @@ test.describe("on a desktop", () => {
     expect(saves).toHaveLength(0);
     await page.unroute("**/api/decks/import/review");
     const restored = page.waitForResponse(isReview);
-    await setting(page).getByRole("radio", { name: "Use cards I own" }).click();
+    await setting(page).getByRole("radio", { name: "Use Cards I Own" }).click();
     await restored;
     await expect(saveStatus(page)).toHaveText(
       "Ready · 9 cards · 5 Deck List lines"
@@ -358,7 +358,7 @@ test.describe("on a desktop", () => {
       page.getByRole("heading", { name: "Surplus, 3 cards" })
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Put away all" })
+      page.getByRole("button", { name: "Put Away All" })
     ).toBeVisible();
     expect((await detail(page, gardevoir.id)).surplus).toEqual(
       reviewed.replace.surplus
@@ -425,7 +425,7 @@ test.describe("on a desktop", () => {
     );
     await expect(page).toHaveURL(new RegExp(`/decks/${gardevoir.id}/replace$`));
     await expect(
-      page.getByRole("heading", { name: "Check the list", level: 1 })
+      page.getByRole("heading", { name: "Check the List", level: 1 })
     ).toBeVisible();
     expect((await listed(page, gardevoir.id))[editions.nest]).toBe("4");
     await reviewedAgain;

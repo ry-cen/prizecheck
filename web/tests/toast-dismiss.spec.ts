@@ -47,7 +47,7 @@ test("Borrow Request accepted fades after about 5 s and no longer covers Mark as
   await expect(notifications).toBeEmpty();
   // The tap lands on the button: nothing is drawn over it any more.
   await page
-    .getByRole("button", { name: "Mark as handed over", exact: true })
+    .getByRole("button", { name: "Mark as Handed Over", exact: true })
     .click();
   await expect(notifications).toContainText("Marked as handed over.");
 });

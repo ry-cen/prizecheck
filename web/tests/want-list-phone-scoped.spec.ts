@@ -196,7 +196,7 @@ for (const partial of [false, true]) {
       list
         .getByRole("listitem")
         .first()
-        .getByText("Will accept in a Swap or Trade", { exact: true })
+        .getByText("Will Accept in a Swap or Trade", { exact: true })
     ).toBeInViewport();
     expect(bounds.rg.top).toBeGreaterThanOrEqual(0);
     expect(bounds.rg.bottom).toBeLessThanOrEqual(bounds.nav.top);
@@ -232,7 +232,7 @@ test("phone: the scoped page keeps the chips, counting, Settings link, explainer
   for (const locator of [
     page.getByRole("link", { name: `Open Deck ${names[0]}` }),
     page.getByRole("link", { name: "Change it in Settings" }),
-    page.locator("summary").filter({ hasText: "How it counts" }),
+    page.locator("summary").filter({ hasText: "How It Counts" }),
   ]) {
     await locator.scrollIntoViewIfNeeded();
     await expectTouchTarget(locator);
@@ -242,7 +242,7 @@ test("phone: the scoped page keeps the chips, counting, Settings link, explainer
   await page.goBack();
   const explainer = page
     .locator("details")
-    .filter({ hasText: "How it counts" });
+    .filter({ hasText: "How It Counts" });
   await explainer.locator("summary").click();
   await expect(explainer.locator("p")).toBeVisible();
   const chips = page.getByRole("group", { name: "Show Decks" });
@@ -341,7 +341,7 @@ test("phone: All Decks keeps the help before each list and shows no Will accept 
       .toBe(true);
   }
   await expect(
-    page.getByText("Will accept in a Swap or Trade", { exact: true })
+    page.getByText("Will Accept in a Swap or Trade", { exact: true })
   ).toHaveCount(0);
 });
 

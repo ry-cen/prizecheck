@@ -250,6 +250,8 @@ A warm, low-chroma brown-black neutral stack with one gold accent and a muted ro
 
 ### Named Rules
 
+**The Label Casing Rule.** Labels are Title Case: headings that name a thing, buttons, tabs, menu items, chips, segmented and select options, field labels, legends, column headers and navigation items, including their fixed words around a value ("Approve All 3"). Lowercase a, an, the, and, but, or, nor and at, as, by, for, from, in, into, of, on, per, to, via, vs, with, except as the first or last word or a verb particle ("Sign In", "Turn On", "Set Up"). Sentences stay sentence case: statements used as headings, status, errors, notes, empty states, placeholders, toasts, helper text and confirmations. A sentence that names a tab, screen or control uses that label's casing ("choose For Trade", "in Near You"). Product names, data values (Location names, card data) and API values keep their spelling. An accessible name changes only when it repeats a visible label. `npm run guardrails` reports labels left in sentence case; accepted ones are in `scripts/title_case_allowlist.txt`.
+
 **The Tabular Numbers Rule.** Every count, price, collector number and quantity uses tabular numerals so columns and totals line up.
 
 **The Weight Carries Hierarchy Rule.** Hierarchy comes from semibold (600) against regular, plus the colour step from Bone to Parchment to Faded Parchment, not from large size jumps. The largest size in the app is 24 px.

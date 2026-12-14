@@ -33,7 +33,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 const style = (locator: Locator, property: string) =>
@@ -95,7 +95,7 @@ async function pageLook(page: Page, path: "/decks" | "/collection") {
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: path === "/decks" ? "Decks" : "All owned",
+      name: path === "/decks" ? "Decks" : "All Owned",
     })
   ).toBeVisible();
   await expectDarkPage(page);
@@ -150,7 +150,7 @@ test.describe("at 1280×800", () => {
   }) => {
     await page.goto(`${origin}/sign-in`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Sign in to PrizeCheck"
+      "Sign In to PrizeCheck"
     );
     await expect(page.locator("#first-paint")).toHaveCount(0);
     const html = page.locator("html");
@@ -174,7 +174,7 @@ test.describe("at 1280×800", () => {
   }) => {
     await page.goto(`${origin}/sign-in`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Sign in to PrizeCheck"
+      "Sign In to PrizeCheck"
     );
     const looks = await page.evaluate(() => {
       const holder = document.createElement("div");

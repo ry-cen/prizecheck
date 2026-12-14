@@ -86,11 +86,11 @@ promote({'comparison-1':'Incoming Pikachu','comparison-2':'Variant Pikachu'})`,
     }
     await page.reload();
     await page.getByRole("button", { name: "Account" }).click();
-    await page.getByRole("menuitem", { name: "Owner controls" }).click();
+    await page.getByRole("menuitem", { name: "Owner Controls" }).click();
     await page.getByRole("tab", { name: /^Catalog/ }).click();
     await expect(page).toHaveURL(/\/owner\/catalog$/);
     const queue = page.getByRole("region", {
-      name: "Catalog reconciliation",
+      name: "Catalog Reconciliation",
       exact: true,
     });
     await queue
@@ -115,7 +115,7 @@ promote({'comparison-1':'Incoming Pikachu','comparison-2':'Variant Pikachu'})`,
     await expect(
       manual
         .getByRole("row")
-        .filter({ hasText: "Collector number" })
+        .filter({ hasText: "Collector Number" })
         .getByRole("cell", { name: "—", exact: true })
     ).toBeVisible();
     await expect(

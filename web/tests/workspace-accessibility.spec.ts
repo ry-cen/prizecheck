@@ -59,7 +59,7 @@ async function signIn(page: Page) {
   }
   await signInAsOwner(page, "/collection");
   await expect(page).toHaveURL(/\/collection$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API and returns its id. */
@@ -234,12 +234,12 @@ async function moveTwo(page: Page, destination: string) {
     .click({ modifiers: ["ControlOrMeta"] });
   await bar(page).getByRole("button", { name: "Actions" }).click();
   await bar(page).getByRole("button", { name: "Move…", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Move 2 copies" });
+  const dialog = page.getByRole("dialog", { name: "Move 2 Copies" });
   await dialog
     .getByRole("searchbox", { name: "Search locations" })
     .fill(destination);
   await dialog.getByRole("button", { name: destination, exact: true }).click();
-  await dialog.getByRole("button", { name: "Move 2 copies" }).click();
+  await dialog.getByRole("button", { name: "Move 2 Copies" }).click();
 }
 
 test.describe("desktop", () => {
@@ -265,7 +265,7 @@ test.describe("desktop", () => {
     await page.reload();
     await expect(tiles(page)).toHaveCount(6);
 
-    await expectAccessible(page, "All owned");
+    await expectAccessible(page, "All Owned");
 
     await page.getByRole("button", { name: "Names", exact: true }).click();
     await page.getByRole("button", { name: "Prices", exact: true }).click();
@@ -284,7 +284,7 @@ test.describe("desktop", () => {
     await expectAccessible(page, "selection and Actions");
 
     await bar(page).getByRole("button", { name: "Move…", exact: true }).click();
-    const move = page.getByRole("dialog", { name: "Move 2 copies" });
+    const move = page.getByRole("dialog", { name: "Move 2 Copies" });
     await expect(move).toBeVisible();
     await expectAccessible(page, "Move dialog");
 
@@ -294,7 +294,7 @@ test.describe("desktop", () => {
     await move
       .getByRole("button", { name: `0 Dest ${s}`, exact: true })
       .click();
-    await move.getByRole("button", { name: "Move 2 copies" }).click();
+    await move.getByRole("button", { name: "Move 2 Copies" }).click();
     await expect(
       toast(page).filter({ hasText: "Moved 2 copies" })
     ).toBeVisible();
@@ -307,7 +307,7 @@ test.describe("desktop", () => {
     await expectAccessible(page, "Removal dialog");
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: /^Remove \d+ cop/ })
+      .getByRole("button", { name: /^Remove \d+ Cop/ })
       .click();
     await expect(
       page.getByRole("region", { name: "Selection", exact: true })
@@ -318,12 +318,12 @@ test.describe("desktop", () => {
     ).toEqual([]);
 
     // Add cards (#175): Catalog's gallery in Add mode, with a card queued.
-    await page.getByRole("button", { name: "Add cards", exact: true }).click();
+    await page.getByRole("button", { name: "Add Cards", exact: true }).click();
     const add = page.getByRole("dialog", {
       name: `Add cards to 0 Access ${s}`,
     });
     await add
-      .getByRole("searchbox", { name: "Search the catalog" })
+      .getByRole("searchbox", { name: "Search the Catalog" })
       .fill("Access");
     await add
       .getByRole("region", { name: "Catalog results" })
@@ -335,25 +335,25 @@ test.describe("desktop", () => {
     await expect(
       add.getByRole("region", { name: "Add to a Location" })
     ).toContainText("1× Access Abra");
-    await expectAccessible(page, "Add cards");
-    await add.getByRole("button", { name: "Close Add cards" }).click();
+    await expectAccessible(page, "Add Cards");
+    await add.getByRole("button", { name: "Close Add Cards" }).click();
 
     await page
-      .getByRole("button", { name: "Add location", exact: true })
+      .getByRole("button", { name: "Add Location", exact: true })
       .click();
     await expect(
-      page.getByRole("dialog", { name: "Add location" })
+      page.getByRole("dialog", { name: "Add Location" })
     ).toBeVisible();
-    await expectAccessible(page, "Add location");
+    await expectAccessible(page, "Add Location");
     await page.keyboard.press("Escape");
 
     await page
-      .getByRole("button", { name: "Manage locations", exact: true })
+      .getByRole("button", { name: "Manage Locations", exact: true })
       .click();
     await expect(
-      page.getByRole("dialog", { name: "Manage locations", exact: true })
+      page.getByRole("dialog", { name: "Manage Locations", exact: true })
     ).toBeVisible();
-    await expectAccessible(page, "Manage locations");
+    await expectAccessible(page, "Manage Locations");
     await page.keyboard.press("Escape");
 
     await sidebar(page)
@@ -427,21 +427,21 @@ test.describe("desktop", () => {
       names.push(stop.name);
     }
     for (const expected of [
-      "Skip to main content",
+      "Skip to Main Content",
       "Collection",
       "Decks",
       "Catalog",
-      "Card reports",
+      "Card Reports",
       "Account",
-      "Add location",
-      "Manage locations",
-      "All owned",
+      "Add Location",
+      "Manage Locations",
+      "All Owned",
       `0 Keys ${s}`,
       `Settings for 0 Keys ${s}`,
-      "Add cards",
+      "Add Cards",
       "Search cards",
       "Sort",
-      "Card size",
+      "Card Size",
       "Names",
       "Prices",
     ])
@@ -453,14 +453,14 @@ test.describe("desktop", () => {
     await page.goto(url);
     await expect(tiles(page)).toHaveCount(3);
     await page.keyboard.press("Tab");
-    const skip = page.getByRole("link", { name: "Skip to main content" });
+    const skip = page.getByRole("link", { name: "Skip to Main Content" });
     await expect(skip).toBeFocused();
     await expect(skip).toBeInViewport();
     await page.keyboard.press("Enter");
     await expect(page.locator("#ws-heading")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(
-      page.getByRole("button", { name: "Add cards", exact: true })
+      page.getByRole("button", { name: "Add Cards", exact: true })
     ).toBeFocused();
 
     // The skip link to Undo, after a Move by mouse.
@@ -475,7 +475,7 @@ test.describe("desktop", () => {
       page.getByRole("button", { name: "Undo", exact: true })
     ).toBeVisible();
     const undoLink = page.getByRole("link", {
-      name: "Skip to selection actions and Undo",
+      name: "Skip to Selection Actions and Undo",
     });
     for (let press = 0; press < 12; press++) {
       await page.keyboard.press("Tab");
@@ -524,7 +524,7 @@ test.describe("desktop", () => {
 
     // Add cards (#175): its bar's alert line is there before any failure, and its result is the toast, drawn in the
     // same live region as before.
-    await page.getByRole("button", { name: "Add cards", exact: true }).click();
+    await page.getByRole("button", { name: "Add Cards", exact: true }).click();
     const add = page.getByRole("dialog", { name: `Add cards to 0 Live ${s}` });
     const addBar = add.getByRole("region", { name: "Add to a Location" });
     await expect(addBar.getByRole("alert")).toHaveText("");
@@ -535,7 +535,7 @@ test.describe("desktop", () => {
         exact: true,
       })
       .click();
-    await addBar.getByRole("button", { name: "Add 1 card" }).click();
+    await addBar.getByRole("button", { name: "Add 1 Card" }).click();
     await expect(add).toHaveCount(0);
     const added = await page
       .getByRole("region", { name: "Notifications" })
@@ -615,7 +615,7 @@ test.describe("desktop", () => {
     ).toBe("rgb(18, 17, 16)");
     release();
     await expect(
-      page.getByRole("heading", { level: 1, name: "All owned" })
+      page.getByRole("heading", { level: 1, name: "All Owned" })
     ).toBeVisible();
     await page.unroute("**/auth/session");
   });
@@ -637,7 +637,7 @@ test.describe("mobile", () => {
     const leaf = await createLocation(page, `0 Phone ${s}`, null);
     await addCopies(page, leaf, await editionOf("card-1"), 3);
     await page.reload();
-    await expectAccessible(page, "phone All owned");
+    await expectAccessible(page, "phone All Owned");
 
     await page.getByRole("button", { name: "Open locations" }).tap();
     const drawer = page.getByRole("dialog", { name: "Locations", exact: true });
@@ -649,11 +649,11 @@ test.describe("mobile", () => {
       .tap();
     await expect(tiles(page)).toHaveCount(3);
 
-    await page.getByRole("button", { name: /^Filters & display/ }).tap();
+    await page.getByRole("button", { name: /^Filters & Display/ }).tap();
     await expect(
-      page.getByRole("dialog", { name: "Filters & display" })
+      page.getByRole("dialog", { name: "Filters & Display" })
     ).toBeVisible();
-    await expectAccessible(page, "Filters & display");
+    await expectAccessible(page, "Filters & Display");
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "Select", exact: true }).tap();
@@ -664,7 +664,7 @@ test.describe("mobile", () => {
     await expectAccessible(page, "phone Actions");
     await bar(page).getByRole("button", { name: "Actions" }).tap();
 
-    await page.getByRole("button", { name: "Add cards", exact: true }).tap();
+    await page.getByRole("button", { name: "Add Cards", exact: true }).tap();
     await expect(
       page.getByRole("dialog", { name: `Add cards to 0 Phone ${s}` })
     ).toBeVisible();
@@ -694,25 +694,25 @@ test.describe("mobile", () => {
     expect(await smallTargets(page, 44), "Select mode").toEqual([]);
     await bar(page).getByRole("button", { name: "Actions" }).tap();
     expect(await smallTargets(page, 44), "Actions open").toEqual([]);
-    await bar(page).getByRole("button", { name: "Clear selection" }).tap();
+    await bar(page).getByRole("button", { name: "Clear Selection" }).tap();
 
     await page.getByRole("button", { name: "Open locations" }).tap();
     await expect(drawer).toBeVisible();
     expect(await smallTargets(page, 44), "Locations drawer").toEqual([]);
     await page.keyboard.press("Escape");
 
-    await page.getByRole("button", { name: /^Filters & display/ }).tap();
+    await page.getByRole("button", { name: /^Filters & Display/ }).tap();
     await expect(
-      page.getByRole("dialog", { name: "Filters & display" })
+      page.getByRole("dialog", { name: "Filters & Display" })
     ).toBeVisible();
-    expect(await smallTargets(page, 44), "Filters & display").toEqual([]);
+    expect(await smallTargets(page, 44), "Filters & Display").toEqual([]);
     await page.keyboard.press("Escape");
 
     // Add cards (#175): a tile's quick buttons are 36 px with a 44 px tap area, which the shared page check measures.
-    await page.getByRole("button", { name: "Add cards", exact: true }).tap();
+    await page.getByRole("button", { name: "Add Cards", exact: true }).tap();
     const add = page.getByRole("dialog", { name: `Add cards to 0 Touch ${s}` });
     await add
-      .getByRole("searchbox", { name: "Search the catalog" })
+      .getByRole("searchbox", { name: "Search the Catalog" })
       .fill("Touch");
     await add
       .getByRole("region", { name: "Catalog results" })
@@ -746,9 +746,9 @@ test.describe("mobile", () => {
     expect(await longestMotion(page)).toBe(0);
     await page.keyboard.press("Escape");
 
-    await page.getByRole("button", { name: /^Filters & display/ }).tap();
+    await page.getByRole("button", { name: /^Filters & Display/ }).tap();
     await expect(
-      page.getByRole("dialog", { name: "Filters & display" })
+      page.getByRole("dialog", { name: "Filters & Display" })
     ).toBeVisible();
     expect(await longestMotion(page)).toBe(0);
   });
@@ -968,7 +968,7 @@ for (const viewport of [
       .click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Remove 1 copy", exact: true })
+      .getByRole("button", { name: "Remove 1 Copy", exact: true })
       .click();
     await expect(bar(page)).toHaveCount(0);
     await expect(

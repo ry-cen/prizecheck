@@ -47,7 +47,7 @@ export function itemState(
         : "Agreed";
   return (
     {
-      offered: item.kind === "trade" ? "Proposal" : "Lend offer",
+      offered: item.kind === "trade" ? "Proposal" : "Lend Offer",
       agreed: "Agreed",
       done: "Swapped",
       requested: "Borrow Request",

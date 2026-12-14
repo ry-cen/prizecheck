@@ -73,7 +73,7 @@ async function story(
   const address = `${ORIGIN}/trades/${thread}`;
   await page.goto(address);
   await expect(heading(page)).toHaveText("Waiting for Misty W to answer");
-  await expect(page.getByRole("main")).toContainText("New to trading");
+  await expect(page.getByRole("main")).toContainText("New to Trading");
   await expect(composer(page)).toHaveValue("");
   await expect(timeline(page).getByRole("listitem")).toHaveCount(1);
   await expectPageChecks(page, `an item with empty chat at ${width}`);
@@ -103,9 +103,9 @@ async function story(
   await tradesTab(misty).click();
   const row = misty.locator(`a[data-thread="${thread}"]`);
   await expect(row).toContainText("Ash K");
-  await expect(row).toContainText("New messages");
+  await expect(row).toContainText("New Messages");
   await expect(row).toContainText("Ash K: Hi Misty!\nStill have that Iono?");
-  await expect(row).toContainText("Accept or counter");
+  await expect(row).toContainText("Accept or Counter");
   await expectPageChecks(misty, `waiting and unread on one item at ${width}`);
   await row.click();
   await expect(heading(misty)).toHaveText("Ash K sent you a Trade Proposal");
@@ -150,7 +150,7 @@ async function story(
     "Changed Iono (PAL 185) to 2 for Misty W to give"
   );
   await expect(
-    page.getByRole("list", { name: "You get", exact: true })
+    page.getByRole("list", { name: "You Get", exact: true })
   ).toContainText("×2");
   await expect(page).toHaveURL(address);
   await test.info().attach(`timeline-after-${width}`, {
@@ -187,9 +187,9 @@ async function story(
   );
   await expect(
     misty
-      .getByRole("region", { name: "Needs you" })
+      .getByRole("region", { name: "Needs You" })
       .locator(`a[data-thread="${thread}"]`)
-  ).toContainText("New messages");
+  ).toContainText("New Messages");
   await row.click();
   await expect(heading(misty)).toHaveText("Ash K withdrew this Trade Proposal");
   await expect(timeline(misty)).toContainText("Hi Misty!");

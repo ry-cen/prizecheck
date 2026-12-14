@@ -283,7 +283,7 @@ function ShellFrame({
     other?.label || current.label,
     `${page}:${path}:${otherKey ?? ""}`,
     (heading) =>
-      page === "collection" && heading === "All owned" ? current.label : heading
+      page === "collection" && heading === "All Owned" ? current.label : heading
   );
 
   function go(next: PageId) {
@@ -324,7 +324,7 @@ function ShellFrame({
       icon: ICONS[id],
       onSelect: () => go(id),
     })),
-    { label: "Sign out", icon: LogOut, onSelect: () => void signOut() },
+    { label: "Sign Out", icon: LogOut, onSelect: () => void signOut() },
   ];
   const mounted = mountedPages(showing, visited, warm, owner);
 
@@ -361,14 +361,14 @@ function ShellFrame({
             onClick={skipToContent}
             className="fixed left-2 top-2 z-(--layer-modal) inline-flex min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline focus:translate-y-0"
           >
-            Skip to main content
+            Skip to Main Content
           </a>
           <a
             href="#main-views"
             onClick={skipToNavigation}
             className="fixed left-2 top-2 z-(--layer-modal) hidden min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline focus:translate-y-0 phone:inline-flex"
           >
-            Skip to navigation
+            Skip to Navigation
           </a>
 
           {/* Desktop header: sticky, so the tabs are in reach wherever the page is scrolled. At compact widths the gaps and

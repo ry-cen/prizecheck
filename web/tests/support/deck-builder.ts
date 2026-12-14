@@ -72,7 +72,7 @@ export async function openExport(
   await dialog
     .getByRole("radio", {
       name:
-        scope === "deck_list" ? /^The whole Deck List/ : /^Cards you don't own/,
+        scope === "deck_list" ? /^The Whole Deck List/ : /^Cards You Don't Own/,
     })
     .check();
   return dialog.getByRole("region", { name: "TCGplayer export", exact: true });
@@ -84,18 +84,18 @@ export const exportDialog = (page: Page) =>
 
 /** The ways the Complete deck panel can show, by the start of their names. */
 export type CompleteDeckWay =
-  | "Gather from your collection"
-  | "Switch to a version you own"
-  | "Borrow from friends"
-  | "Buy the rest";
+  | "Gather from Your Collection"
+  | "Switch to a Version You Own"
+  | "Borrow from Friends"
+  | "Buy the Rest";
 
-/** The deck builder's Complete deck button (#877): "Complete deck N", or "Complete", disabled, when nothing is missing. */
+/** The deck builder's Complete deck button (#877): "Complete Deck N", or "Complete", disabled, when nothing is missing. */
 export const completeDeckButton = (page: Page) =>
-  page.getByRole("button", { name: /^Complete( deck \d+)?$/ });
+  page.getByRole("button", { name: /^Complete( Deck \d+)?$/ });
 
 /** The Complete deck panel (#877). */
 export const completeDeckPanel = (page: Page) =>
-  page.getByRole("dialog", { name: "Complete deck" });
+  page.getByRole("dialog", { name: "Complete Deck" });
 
 /** A way in the Complete deck panel: the button that names it and shows its cards. */
 export const completeDeckWay = (page: Page, way: CompleteDeckWay) =>
@@ -121,5 +121,5 @@ export async function openCompleteDeck(page: Page, way?: CompleteDeckWay) {
 /** Buy missing, in the Complete deck panel's Buy the rest. */
 export async function buyMissingButton(page: Page) {
   const panel = await openCompleteDeck(page);
-  return panel.getByRole("button", { name: "Buy missing", exact: true });
+  return panel.getByRole("button", { name: "Buy Missing", exact: true });
 }

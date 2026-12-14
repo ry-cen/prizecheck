@@ -81,7 +81,7 @@ function creates(page: Page) {
 const field = (page: Page) =>
   page
     .getByRole("heading", { level: 1 })
-    .getByRole("textbox", { name: "Deck name" });
+    .getByRole("textbox", { name: "Deck Name" });
 const saveLabel = (page: Page) => page.locator("[data-save-status]");
 const library = (page: Page) =>
   page.getByRole("complementary", { name: "Library" });

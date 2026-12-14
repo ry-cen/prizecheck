@@ -14,7 +14,7 @@ import { ReplaceImportDialog, UnfinishedImport } from "./ImportUnfinished";
 export type ImportMode = "file" | "paste" | "camera";
 
 const MODES = [
-  { value: "file", label: "Upload a file" },
+  { value: "file", label: "Upload a File" },
   { value: "paste", label: "Paste" },
   { value: "camera", label: "Camera" },
 ] as const;
@@ -139,7 +139,7 @@ export function ImportUpload({
   return (
     <main className="mx-auto box-border flex w-full max-w-3xl flex-col gap-6 px-7 py-6 phone:px-4 phone:py-4">
       <PageHeader
-        title="Import your collection"
+        title="Import Your Collection"
         headingRef={heading}
         actions={
           <Button variant="quiet" onClick={onCancel}>
@@ -166,7 +166,7 @@ export function ImportUpload({
           id="import-source-heading"
           className="m-0 text-heading font-semibold"
         >
-          Your cards
+          Your Cards
         </h2>
         <p className="m-0 text-body text-text-muted">
           PrizeCheck keeps each card, its finish and how many you have.
@@ -204,13 +204,13 @@ export function ImportUpload({
                 variant="primary"
                 onClick={port.camera}
               >
-                Start scanning
+                Start Scanning
               </Button>
             </>
           ) : pasting ? (
             <>
               <TextArea
-                label="Your list"
+                label="Your List"
                 rows={10}
                 spellCheck={false}
                 value={text}
@@ -247,7 +247,7 @@ export function ImportUpload({
               />
               <div className="flex flex-wrap items-center gap-3">
                 <Button onClick={() => input.current?.click()}>
-                  {file ? "Choose another file" : "Choose file"}
+                  {file ? "Choose Another File" : "Choose File"}
                 </Button>
                 {file && (
                   <span className="min-w-0 text-body wrap-anywhere">
@@ -263,7 +263,7 @@ export function ImportUpload({
         <section className="flex flex-col gap-2">
           <div className="w-80 max-w-full">
             <Select
-              label="Put cards in"
+              label="Put Cards In"
               value={chosen ?? ""}
               disabled={places.state !== "ready" || places.leaves.length === 0}
               aria-describedby="import-place-help"
@@ -285,7 +285,7 @@ export function ImportUpload({
           </p>
           {places.state === "failed" && (
             <Button className="self-start" onClick={places.reload}>
-              Try again
+              Try Again
             </Button>
           )}
         </section>
@@ -298,7 +298,7 @@ export function ImportUpload({
             disabled={!ready || !chosen || busy !== null || checking}
             onClick={() => void review()}
           >
-            Review import
+            Review Import
           </Button>
           <p
             role="status"

@@ -17,7 +17,7 @@ async function signIn(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 /** Creates a Location through the API under `parentId` and returns its id. */
@@ -48,7 +48,7 @@ async function create(
 }
 
 const panelOf = (page: Page) =>
-  page.getByRole("dialog", { name: "Manage locations", exact: true });
+  page.getByRole("dialog", { name: "Manage Locations", exact: true });
 const row = (panel: Locator, path: string) =>
   panel.getByRole("group", { name: path, exact: true });
 const button = (scope: Locator, name: string) =>
@@ -69,7 +69,7 @@ test("hiding a parent marks everything inside it, and a Location inside can't be
   await create(page, "Binder 1", binders);
   await create(page, "Shelf");
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 
   const sidebar = page.getByRole("complementary", { name: "Sidebar" });
   const nav = page.getByRole("navigation", { name: "Locations" }).first();
@@ -94,7 +94,7 @@ test("hiding a parent marks everything inside it, and a Location inside can't be
   await expect(storageSettings).toBeHidden();
 
   // Manage locations keeps only arranging: it no longer offers Hide or Show.
-  await button(sidebar, "Manage locations").click();
+  await button(sidebar, "Manage Locations").click();
   const panel = panelOf(page);
   await expect(row(panel, "Storage")).toContainText(
     "Folder · Hidden from Friends"
@@ -109,7 +109,7 @@ test("hiding a parent marks everything inside it, and a Location inside can't be
   await expect(
     panel.getByRole("button", { name: / (from|to) Friends$/ })
   ).toHaveCount(0);
-  await button(panel, "Close manage locations").click();
+  await button(panel, "Close Manage Locations").click();
 
   // Inside a hidden Location the button is off: it can't be shown on its own.
   await button(nav, "Storage").click();

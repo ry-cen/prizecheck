@@ -152,7 +152,7 @@ export function RenameStep({
         Rename <strong className="wrap-anywhere">{path}</strong>
       </p>
       <TextField
-        label="New name"
+        label="New Name"
         autoFocus
         autoComplete="off"
         value={text}
@@ -165,7 +165,7 @@ export function RenameStep({
           className={STEP_BUTTON}
           disabled={busy}
         >
-          Save name
+          Save Name
         </Button>
         <Button className={STEP_BUTTON} onClick={onCancel}>
           Cancel
@@ -191,7 +191,7 @@ export function MoveStep({
   const path = model.index.path(node.id);
   const nested = branchOf(model.index, node.id).size - 1;
   const parent = target ? model.get(target) : undefined;
-  const where = target ? model.index.path(target) : "Top level";
+  const where = target ? model.index.path(target) : "Top Level";
   const confirm = () => {
     if (target === undefined) return;
     const stocked = parent ? isStockedLeaf(parent) : false;
@@ -232,7 +232,7 @@ export function MoveStep({
                       onTarget(option);
                     }}
                   >
-                    {option ? model.index.path(option) : "Top level"}
+                    {option ? model.index.path(option) : "Top Level"}
                   </button>
                 </li>
               ))}
@@ -269,7 +269,7 @@ export function MoveStep({
               disabled={busy}
               onClick={confirm}
             >
-              Move here
+              Move Here
             </Button>
             <Button
               className={STEP_BUTTON}
@@ -279,7 +279,7 @@ export function MoveStep({
                 onTarget(undefined);
               }}
             >
-              Choose another
+              Choose Another
             </Button>
             <Button className={STEP_BUTTON} disabled={busy} onClick={onCancel}>
               Cancel
@@ -329,7 +329,7 @@ export function DeleteStep({ node, model, busy, run, onCancel }: StepProps) {
           className={STEP_BUTTON}
           disabled={busy || text !== node.name}
         >
-          Delete location
+          Delete Location
         </Button>
         <Button className={STEP_BUTTON} onClick={onCancel}>
           Cancel

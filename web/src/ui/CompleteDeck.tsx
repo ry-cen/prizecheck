@@ -36,7 +36,7 @@ export function CompleteDeckButton({
         "Complete"
       ) : (
         <>
-          Complete deck <span className="tabular-nums">{toGo.toString()}</span>
+          Complete Deck <span className="tabular-nums">{toGo.toString()}</span>
         </>
       )}
     </Button>
@@ -71,8 +71,8 @@ export function CompleteDeckPanel({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Complete deck"
-      closeLabel="Close Complete deck"
+      title="Complete Deck"
+      closeLabel="Close Complete Deck"
       side="right"
       size="wide"
       returnFocus={returnFocus}

@@ -184,7 +184,7 @@ async function expectNoClipping(locator: ReturnType<Page["locator"]>) {
 }
 
 const readiness = (page: Page) =>
-  page.getByRole("group", { name: "Where this Deck's cards are" });
+  page.getByRole("group", { name: "Where This Deck's Cards Are" });
 const notifications = (page: Page) =>
   page.getByRole("region", { name: "Notifications" });
 const swapButton = (page: Page) =>
@@ -215,10 +215,10 @@ test.describe("on a desktop", () => {
     });
     await page.goto(`${ORIGIN}/decks/${deck}`);
 
-    await expect(readiness(page)).toContainText("In this Deck0");
-    await expect(readiness(page)).toContainText("Owned elsewhere0");
-    await expect(readiness(page)).toContainText("Lent out0");
-    await expect(readiness(page)).toContainText("Not owned1");
+    await expect(readiness(page)).toContainText("In This Deck0");
+    await expect(readiness(page)).toContainText("Owned Elsewhere0");
+    await expect(readiness(page)).toContainText("Lent Out0");
+    await expect(readiness(page)).toContainText("Not Owned1");
     // The Want List keeps its own page, in the header's ⋯ menu.
     await page.getByRole("button", { name: "More Deck actions" }).click();
     await expect(
@@ -227,18 +227,18 @@ test.describe("on a desktop", () => {
     await page.keyboard.press("Escape");
 
     // Nothing is read until the panel opens.
-    await expect(completeDeckButton(page)).toHaveText("Complete deck 1");
+    await expect(completeDeckButton(page)).toHaveText("Complete Deck 1");
     await expect(completeDeckPanel(page)).toBeHidden();
     expect(reads).toBe(0);
-    const panel = await openCompleteDeck(page, "Buy the rest");
+    const panel = await openCompleteDeck(page, "Buy the Rest");
     await expect(panel).toContainText("1 card to go.");
-    await expect(panel).toContainText("Counted as Every Deck built at once.");
+    await expect(panel).toContainText("Counted as Every Deck Built at Once.");
     await expect(toBuy(page)).toHaveCount(1);
     await expect(toBuy(page)).toContainText("1× Iono");
     await expect(
-      panel.getByRole("button", { name: "Buy missing", exact: true })
+      panel.getByRole("button", { name: "Buy Missing", exact: true })
     ).toBeEnabled();
-    await openCompleteDeck(page, "Switch to a version you own");
+    await openCompleteDeck(page, "Switch to a Version You Own");
     await expectPageChecks(page, "the deck builder's Complete deck panel");
 
     // The Swap closes the panel and completes the Deck: the readiness and the button say so.
@@ -260,9 +260,9 @@ test.describe("on a desktop", () => {
       `Undone: Swapped 1 Iono for PAL 254 in ${name}.`
     );
     // The builder reads the Deck again: the counts and the reopened panel follow the restored Deck List.
-    await expect(readiness(page)).toContainText("Not owned1");
+    await expect(readiness(page)).toContainText("Not Owned1");
     expect(await deckList(page, deck)).toEqual({ [ids["PAL 185"]]: "1" });
-    await openCompleteDeck(page, "Switch to a version you own");
+    await openCompleteDeck(page, "Switch to a Version You Own");
     await expect(swapButton(page)).toBeVisible();
   });
 
@@ -278,7 +278,7 @@ test.describe("on a desktop", () => {
       ids["SVE 13"],
     ]);
     await page.goto(`${ORIGIN}/decks/${deck}`);
-    await openCompleteDeck(page, "Switch to a version you own");
+    await openCompleteDeck(page, "Switch to a Version You Own");
     await swapButton(page).click();
     // PAL 254 takes the Iono line's place instead of going to the end (#880).
     await expect
@@ -298,7 +298,7 @@ test.describe("on a desktop", () => {
       await signIn(page);
       const { deck } = await lastGap(page, ids);
       await page.goto(`${ORIGIN}/decks/${deck}`);
-      await openCompleteDeck(page, "Switch to a version you own");
+      await openCompleteDeck(page, "Switch to a Version You Own");
       await expect(swapButton(page)).toBeVisible();
 
       let release!: () => void;
@@ -341,9 +341,9 @@ test.describe("on a desktop", () => {
       await expect(undo).toBeVisible();
       await expect(page.getByText("Every card is in this Deck.")).toBeVisible();
       await undo.click();
-      await expect(readiness(page)).toContainText("Not owned1");
+      await expect(readiness(page)).toContainText("Not Owned1");
       expect(await deckList(page, deck)).toEqual({ [ids["PAL 185"]]: "1" });
-      await openCompleteDeck(page, "Switch to a version you own");
+      await openCompleteDeck(page, "Switch to a Version You Own");
       await expect(swapButton(page)).toBeVisible();
     });
   }
@@ -359,7 +359,7 @@ test.describe("on a desktop", () => {
       await page.goto(`${ORIGIN}/decks/${deck}`);
       if (width === 390)
         await page.getByRole("tab", { name: /^Deck / }).click();
-      await openCompleteDeck(page, "Switch to a version you own");
+      await openCompleteDeck(page, "Switch to a Version You Own");
       await expect(swapButton(page)).toBeVisible();
       let release!: () => void;
       const held = new Promise<void>((resolve) => {
@@ -383,9 +383,9 @@ test.describe("on a desktop", () => {
         await expect(undo).toHaveAttribute("aria-disabled", "true");
         release();
         await expect(notifications(page)).toContainText("Undone:");
-        await expect(readiness(page)).toContainText("Not owned1");
+        await expect(readiness(page)).toContainText("Not Owned1");
         expect(await deckList(page, deck)).toEqual({ [ids["PAL 185"]]: "1" });
-        await openCompleteDeck(page, "Switch to a version you own");
+        await openCompleteDeck(page, "Switch to a Version You Own");
         await expect(swapButton(page)).toBeVisible();
       } finally {
         release();
@@ -411,15 +411,15 @@ test.describe("on a desktop", () => {
       "What this Deck needs couldn't be loaded."
     );
     // The rest of the builder and Buy the rest are unaffected.
-    await expect(readiness(page)).toContainText("Not owned1");
-    await expect(completeDeckWay(page, "Buy the rest")).toHaveText(
-      "Buy the rest · 1"
+    await expect(readiness(page)).toContainText("Not Owned1");
+    await expect(completeDeckWay(page, "Buy the Rest")).toHaveText(
+      "Buy the Rest · 1"
     );
     await panel.getByRole("button", { name: "Retry" }).click();
-    await openCompleteDeck(page, "Buy the rest");
+    await openCompleteDeck(page, "Buy the Rest");
     await expect(toBuy(page)).toContainText("1× Iono");
     await expect(
-      completeDeckWay(page, "Switch to a version you own")
+      completeDeckWay(page, "Switch to a Version You Own")
     ).toBeVisible();
     await expect(panel).not.toContainText("couldn't be loaded");
   });
@@ -434,10 +434,10 @@ test.describe("on a desktop", () => {
     await setLine(page, deck, ids["SVE 13"], 4);
     await hold(page, await shelf(page), ids["SVE 5"], 2);
     await page.goto(`${ORIGIN}/decks/${deck}`);
-    const panel = await openCompleteDeck(page, "Buy the rest");
+    const panel = await openCompleteDeck(page, "Buy the Rest");
     await expect(toBuy(page)).toContainText("4× Basic Psychic Energy");
     await expect(
-      completeDeckWay(page, "Switch to a version you own")
+      completeDeckWay(page, "Switch to a Version You Own")
     ).toHaveCount(0);
 
     // Will accept (#275), on Buy the rest's cards, reads the panel again without a reload.
@@ -446,7 +446,7 @@ test.describe("on a desktop", () => {
     });
     await expect(willAccept).toHaveValue("edition");
     await willAccept.selectOption("identity");
-    await openCompleteDeck(page, "Switch to a version you own");
+    await openCompleteDeck(page, "Switch to a Version You Own");
     await expect(panel).toContainText(
       "↻ You own a card with the same name (sve 005) × 2"
     );
@@ -456,9 +456,9 @@ test.describe("on a desktop", () => {
       })
     ).toBeVisible();
     // Will accept changes no count.
-    await expect(readiness(page)).toContainText("Not owned4");
-    await expect(completeDeckWay(page, "Buy the rest")).toHaveText(
-      "Buy the rest · 4"
+    await expect(readiness(page)).toContainText("Not Owned4");
+    await expect(completeDeckWay(page, "Buy the Rest")).toHaveText(
+      "Buy the Rest · 4"
     );
   });
 
@@ -472,28 +472,28 @@ test.describe("on a desktop", () => {
     await setLine(page, deck, ids["PAL 185"], 2);
     await hold(page, await shelf(page), ids["PAL 185"], 1);
     await page.goto(`${ORIGIN}/decks/${deck}`);
-    await expect(readiness(page)).toContainText("Owned elsewhere1");
-    await expect(completeDeckButton(page)).toHaveText("Complete deck 2");
-    const panel = await openCompleteDeck(page, "Gather from your collection");
+    await expect(readiness(page)).toContainText("Owned Elsewhere1");
+    await expect(completeDeckButton(page)).toHaveText("Complete Deck 2");
+    const panel = await openCompleteDeck(page, "Gather from Your Collection");
     await expect(
       panel.getByRole("list", { name: "Cards to gather" })
     ).toContainText("1× Iono");
-    await expect(completeDeckWay(page, "Buy the rest")).toHaveText(
-      "Buy the rest · 1"
+    await expect(completeDeckWay(page, "Buy the Rest")).toHaveText(
+      "Buy the Rest · 1"
     );
 
     // Gather all closes the panel and opens the Pick List, which gives focus back to Complete deck.
-    await panel.getByRole("button", { name: "Gather all" }).click();
+    await panel.getByRole("button", { name: "Gather All" }).click();
     await expect(panel).toBeHidden();
-    const dialog = page.getByRole("dialog", { name: "Gather cards you own" });
-    await dialog.getByRole("button", { name: "Confirm all" }).click();
+    const dialog = page.getByRole("dialog", { name: "Gather Cards You Own" });
+    await dialog.getByRole("button", { name: "Confirm All" }).click();
     await expect(dialog).toBeHidden();
-    await expect(readiness(page)).toContainText("In this Deck1");
-    await expect(readiness(page)).toContainText("Owned elsewhere0");
-    await expect(completeDeckButton(page)).toHaveText("Complete deck 1");
-    await openCompleteDeck(page, "Buy the rest");
+    await expect(readiness(page)).toContainText("In This Deck1");
+    await expect(readiness(page)).toContainText("Owned Elsewhere0");
+    await expect(completeDeckButton(page)).toHaveText("Complete Deck 1");
+    await openCompleteDeck(page, "Buy the Rest");
     await expect(
-      completeDeckWay(page, "Gather from your collection")
+      completeDeckWay(page, "Gather from Your Collection")
     ).toHaveCount(0);
     await expect(toBuy(page)).toContainText("1× Iono");
   });
@@ -512,11 +512,11 @@ for (const width of [375, 320]) {
       await page.goto(`${ORIGIN}/decks/${deck}`);
       // A Deck that lists cards opens on its Deck tab on a phone; the tap keeps it there.
       await page.getByRole("tab", { name: /^Deck / }).tap();
-      await expect(readiness(page)).toContainText("Not owned1");
+      await expect(readiness(page)).toContainText("Not Owned1");
       await expectTouchTarget(completeDeckButton(page));
-      const panel = await openCompleteDeck(page, "Switch to a version you own");
+      const panel = await openCompleteDeck(page, "Switch to a Version You Own");
       await expect(swapButton(page)).toBeVisible();
-      await expectTouchTarget(completeDeckWay(page, "Buy the rest"));
+      await expectTouchTarget(completeDeckWay(page, "Buy the Rest"));
       // The panel fills the screen on a phone.
       const sheet = (await panel.boundingBox())!;
       expect(sheet.x).toBeLessThanOrEqual(1);
@@ -538,7 +538,7 @@ for (const width of [375, 320]) {
         expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
       }
       await expectNoClipping(
-        completeDeckWay(page, "Switch to a version you own")
+        completeDeckWay(page, "Switch to a Version You Own")
       );
       await expectNoClipping(swapButton(page));
       await expectPageChecks(

@@ -1,5 +1,5 @@
 // Ticket #267: For trade Locations (Trading spec "For trade Locations and the Trade List"). For trade, in a
-// Location's settings (#292), covers everything inside the Location apart from Decks; the rows inside say "For trade because <parent>
+// Location's settings (#292), covers everything inside the Location apart from Decks; the rows inside say "For Trade because <parent>
 // is." and can't be un-marked on their own; a Deck is refused in plain words; and a Location that is both
 // hidden and For trade says its cards are still offered. At desktop width and at 375 px.
 import { test, expect, type Locator, type Page } from "@playwright/test";
@@ -19,7 +19,7 @@ async function signIn(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/collection");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 }
 
 type Node = { id: string; version: number };
@@ -74,7 +74,7 @@ async function createDeck(page: Page, name: string, parentId: string) {
 }
 
 const panelOf = (page: Page) =>
-  page.getByRole("dialog", { name: "Manage locations", exact: true });
+  page.getByRole("dialog", { name: "Manage Locations", exact: true });
 const row = (panel: Locator, path: string) =>
   panel.getByRole("group", { name: path, exact: true });
 const button = (scope: Locator, name: string) =>
@@ -103,7 +103,7 @@ async function markAndCheck(page: Page, ui: Ui) {
   await createDeck(page, "Lugia Deck", storage);
   await create(page, "Shelf");
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 
   let tree = await ui.tree();
   await button(tree, "Storage").click();
@@ -112,17 +112,17 @@ async function markAndCheck(page: Page, ui: Ui) {
   // Mark the box: everything inside it is For trade, apart from the Deck.
   const storageSettings = settingsOf(page, "Storage");
   await gear(tree, "Storage").click();
-  await checkbox(storageSettings, "Mark Storage For trade").click();
+  await checkbox(storageSettings, "Mark Storage For Trade").click();
   await expect(storageSettings.getByRole("status")).toHaveText(
-    "Storage and everything in it, apart from Decks, are For trade."
+    "Storage and everything in it, apart from Decks, are For Trade."
   );
-  await expect(storageSettings).toContainText("Folder · For trade");
+  await expect(storageSettings).toContainText("Folder · For Trade");
   // Focus stays on the control that was used.
   await expect(
-    checkbox(storageSettings, "Mark Storage For trade")
+    checkbox(storageSettings, "Mark Storage For Trade")
   ).toBeFocused();
   await expect(
-    checkbox(storageSettings, "Mark Storage For trade")
+    checkbox(storageSettings, "Mark Storage For Trade")
   ).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(storageSettings).toBeHidden();
@@ -130,21 +130,21 @@ async function markAndCheck(page: Page, ui: Ui) {
   let panel = await ui.manage();
   await expect(row(panel, "Storage")).toBeVisible();
   await expect(row(panel, "Storage / Binder 1")).toContainText(
-    "For trade because Storage is."
+    "For Trade because Storage is."
   );
   await expect(row(panel, "Storage / Lugia Deck")).not.toContainText(
-    "For trade because"
+    "For Trade because"
   );
-  await expect(row(panel, "Shelf")).not.toContainText("For trade because");
-  await button(panel, "Close manage locations").click();
+  await expect(row(panel, "Shelf")).not.toContainText("For Trade because");
+  await button(panel, "Close Manage Locations").click();
   await expect(panel).toBeHidden();
 
   tree = await ui.tree();
   const shelfSettings = settingsOf(page, "Shelf");
   await gear(tree, "Shelf").click();
-  await expect(checkbox(shelfSettings, "Mark Shelf For trade")).toBeEnabled();
+  await expect(checkbox(shelfSettings, "Mark Shelf For Trade")).toBeEnabled();
   await expect(
-    checkbox(shelfSettings, "Mark Shelf For trade")
+    checkbox(shelfSettings, "Mark Shelf For Trade")
   ).not.toBeChecked();
   await page.keyboard.press("Escape");
   await expect(shelfSettings).toBeHidden();
@@ -154,13 +154,13 @@ async function markAndCheck(page: Page, ui: Ui) {
   await gear(tree, "Storage / Binder 1").click();
   const inherited = checkbox(
     binderSettings,
-    "Mark Storage / Binder 1 For trade"
+    "Mark Storage / Binder 1 For Trade"
   );
   await expect(inherited).toBeDisabled();
   await expect(inherited).toBeChecked();
-  await expect(binderSettings).toContainText("For trade because Storage is.");
+  await expect(binderSettings).toContainText("For Trade because Storage is.");
   await expect(inherited).toHaveAccessibleDescription(
-    "For trade because Storage is."
+    "For Trade because Storage is."
   );
   await expect(inherited).not.toHaveAttribute("title");
   await page.keyboard.press("Escape");
@@ -195,15 +195,15 @@ async function markAndCheck(page: Page, ui: Ui) {
   await create(page, "Binder 2", storage);
   // Adding a page changes Storage, so the tree is read again before Storage's own settings change it.
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
   panel = await ui.manage();
   await expect(row(panel, "Storage / Binder 2")).toContainText(
-    "For trade because Storage is."
+    "For Trade because Storage is."
   );
 
   // Hidden and For trade: the screen says its cards are still offered.
   await expect(panel).not.toContainText(STILL_OFFERED);
-  await button(panel, "Close manage locations").click();
+  await button(panel, "Close Manage Locations").click();
   await expect(panel).toBeHidden();
   tree = await ui.tree();
   await button(tree, "Storage").click();
@@ -213,7 +213,7 @@ async function markAndCheck(page: Page, ui: Ui) {
     "Storage and everything in it are hidden from Friends."
   );
   await expect(storageSettings).toContainText(
-    "Folder · Hidden from Friends · For trade"
+    "Folder · Hidden from Friends · For Trade"
   );
   await expect(storageSettings).toContainText(STILL_OFFERED);
   await page.keyboard.press("Escape");
@@ -225,15 +225,15 @@ async function markAndCheck(page: Page, ui: Ui) {
     STILL_OFFERED
   );
   await expect(row(panel, "Shelf")).not.toContainText(STILL_OFFERED);
-  await button(panel, "Close manage locations").click();
+  await button(panel, "Close Manage Locations").click();
   await expect(panel).toBeHidden();
 
   // Un-marking the box leaves it hidden, and the line goes.
   tree = await ui.tree();
   await gear(tree, "Storage").click();
-  await checkbox(storageSettings, "Mark Storage For trade").click();
+  await checkbox(storageSettings, "Mark Storage For Trade").click();
   await expect(storageSettings.getByRole("status")).toHaveText(
-    "Storage is no longer For trade."
+    "Storage is no longer For Trade."
   );
   await expect(storageSettings).toContainText("Folder · Hidden from Friends");
   await expect(storageSettings).not.toContainText(STILL_OFFERED);
@@ -241,7 +241,7 @@ async function markAndCheck(page: Page, ui: Ui) {
   await expect(storageSettings).toBeHidden();
   await gear(tree, "Storage / Binder 1").click();
   await expect(
-    checkbox(binderSettings, "Mark Storage / Binder 1 For trade")
+    checkbox(binderSettings, "Mark Storage / Binder 1 For Trade")
   ).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(binderSettings).toBeHidden();
@@ -255,7 +255,7 @@ const desktopUi = (page: Page): Ui => ({
   manage: async () => {
     await button(
       page.getByRole("complementary", { name: "Sidebar" }),
-      "Manage locations"
+      "Manage Locations"
     ).click();
     return panelOf(page);
   },
@@ -275,7 +275,7 @@ const mobileUi = (page: Page): Ui => {
     tree,
     manage: async () => {
       await tree();
-      await button(drawer, "Manage locations").click();
+      await button(drawer, "Manage Locations").click();
       await expect(drawer).toBeHidden();
       return panelOf(page);
     },
@@ -309,7 +309,7 @@ test.describe("mobile", () => {
     const settings = settingsOf(page, "Storage");
     // The checkbox's tap area is the label around it.
     await expectTouchTarget(
-      checkbox(settings, "Mark Storage For trade").locator(
+      checkbox(settings, "Mark Storage For Trade").locator(
         "xpath=ancestor::label"
       )
     );
@@ -353,7 +353,7 @@ async function sidebarMarks(
   await create(page, "Shelf");
   await setFlag(page, storage, "hidden");
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All owned");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
 
   let tree = await openTree();
   const rowOf = (name: string) => button(tree, name);
@@ -372,13 +372,13 @@ async function sidebarMarks(
   // Storage, and Binder 1 inside it; not the Deck, not Shelf.
   await expect(marks).toHaveCount(2);
   await expect(rowOf("Storage").getByTestId("for-trade-mark")).toHaveText(
-    "For trade"
+    "For Trade"
   );
   await expect(
     tree
       .getByRole("link", { name: "Binder 1", exact: true })
       .getByTestId("for-trade-mark")
-  ).toHaveText("For trade");
+  ).toHaveText("For Trade");
   await expect(
     tree
       .getByRole("link", { name: "Lugia Deck", exact: true })
@@ -392,12 +392,12 @@ async function sidebarMarks(
   // Hidden and For trade shows both marks on the one row; names are unchanged and the marks are descriptions.
   await expect(rowOf("Storage").getByTestId("hidden-mark")).toBeVisible();
   await expect(rowOf("Storage")).toHaveAccessibleDescription(
-    "Hidden from Friends For trade"
+    "Hidden from Friends For Trade"
   );
   await expect(
     tree.getByRole("link", { name: "Binder 1", exact: true })
   ).toHaveAccessibleDescription(
-    "Hidden because Storage is hidden For trade because Storage is."
+    "Hidden because Storage is hidden For Trade because Storage is."
   );
   // The Deck is hidden with its box but gets no For trade description.
   await expect(
@@ -409,9 +409,9 @@ async function sidebarMarks(
 
   // Un-marking in the Location's settings clears the marks without a reload.
   let settings = await openSettings("Storage");
-  await checkbox(settings, "Mark Storage For trade").click();
+  await checkbox(settings, "Mark Storage For Trade").click();
   await expect(settings.getByRole("status")).toHaveText(
-    "Storage is no longer For trade."
+    "Storage is no longer For Trade."
   );
   await button(settings, "Close settings").click();
   await expect(settings).toBeHidden();
@@ -423,8 +423,8 @@ async function sidebarMarks(
 
   // Marking again in the Location's settings brings the marks back without a reload.
   settings = await openSettings("Storage");
-  await checkbox(settings, "Mark Storage For trade").click();
-  await expect(settings.getByRole("status")).toContainText("For trade");
+  await checkbox(settings, "Mark Storage For Trade").click();
+  await expect(settings.getByRole("status")).toContainText("For Trade");
   await button(settings, "Close settings").click();
   await expect(settings).toBeHidden();
   tree = await openTree();
@@ -508,7 +508,7 @@ test("settings distinguish own and inherited For trade marks", async ({
   await signIn(page);
   const storage = await create(page, "Storage");
   const binder = await create(page, "Binder 1", storage);
-  const also = "It's also For trade on its own.";
+  const also = "It's also For Trade on its own.";
   const ui = desktopUi(page);
   async function inspect(inherited: boolean, both: boolean) {
     await page.reload();
@@ -517,9 +517,9 @@ test("settings distinguish own and inherited For trade marks", async ({
     await gear(tree, "Storage / Binder 1").click();
     const settings = settingsOf(page, "Storage / Binder 1");
     if (inherited)
-      await expect(settings).toContainText("For trade because Storage is.");
+      await expect(settings).toContainText("For Trade because Storage is.");
     else
-      await expect(settings).not.toContainText("For trade because Storage is.");
+      await expect(settings).not.toContainText("For Trade because Storage is.");
     if (both) await expect(settings).toContainText(also);
     else await expect(settings).not.toContainText(also);
   }

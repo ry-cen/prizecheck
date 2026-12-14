@@ -31,7 +31,7 @@ export function DestinationDialog({
       open
       onClose={onClose}
       title={PUT_CARDS_IN}
-      closeLabel="Close Put cards in"
+      closeLabel="Close Put Cards In"
     >
       <div className="flex flex-col gap-3 p-4">
         {note && (
@@ -77,7 +77,7 @@ export function ClearDialog({
       open
       onClose={onClose}
       title="Clear the tray?"
-      closeLabel="Close Clear tray"
+      closeLabel="Close Clear Tray"
     >
       <div className="flex flex-col gap-3 p-4">
         <p className="m-0 text-body text-text-muted">{clearBody(copies)}</p>

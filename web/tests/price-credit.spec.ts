@@ -140,7 +140,7 @@ for (const viewport of [
         0
       );
       await expect(
-        settings.getByRole("switch", { name: "Open discovery", exact: true })
+        settings.getByRole("switch", { name: "Open Discovery", exact: true })
       ).toBeVisible();
       await expect(
         settings

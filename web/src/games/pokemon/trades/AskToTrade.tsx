@@ -49,7 +49,7 @@ export function AskToTrade({ printingId }: { printingId: string }) {
         id={headingId}
         className="m-0 text-meta font-semibold text-text-muted"
       >
-        Friends with this on their Trade List
+        Friends with This on Their Trade List
       </h3>
       <ul
         aria-labelledby={headingId}
@@ -75,7 +75,7 @@ export function AskToTrade({ printingId }: { printingId: string }) {
                 aria-label={`Ask ${offer.display_name} to trade ${tradeCardName(offer)}`}
                 onClick={() => open(offer.handle, offer)}
               >
-                Ask to trade
+                Ask to Trade
               </Button>
             </li>
           );

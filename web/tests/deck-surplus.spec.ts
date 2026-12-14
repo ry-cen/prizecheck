@@ -253,21 +253,21 @@ test.describe("on a desktop", () => {
     await expect(pikachu).toBeVisible();
     await expectPageChecks(page, "deck surplus, Rows");
     await pikachu.click();
-    const one = page.getByRole("dialog", { name: "Put away 2 copies" });
+    const one = page.getByRole("dialog", { name: "Put Away 2 Copies" });
     await expect(one).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(one).toBeHidden();
     await expect(pikachu).toBeFocused();
 
     // Put away all: every surplus copy in one Move to the Location the collector picks.
-    await surplus.getByRole("button", { name: "Put away all" }).click();
-    const dialog = page.getByRole("dialog", { name: "Put away 5 copies" });
+    await surplus.getByRole("button", { name: "Put Away All" }).click();
+    const dialog = page.getByRole("dialog", { name: "Put Away 5 Copies" });
     await dialog
       .getByRole("button", { name: built.boxName, exact: true })
       .click();
     await expect(dialog).toContainText("5 copies will move.");
     await expectPageChecks(page, "Put away dialog");
-    await dialog.getByRole("button", { name: "Put away 5 copies" }).click();
+    await dialog.getByRole("button", { name: "Put Away 5 Copies" }).click();
     await expect(dialog).toBeHidden();
     const toast = page.getByRole("region", { name: "Notifications" });
     await expect(toast).toContainText(`Put away 5 copies to ${built.boxName}.`);
@@ -362,14 +362,14 @@ test.describe("on a phone", () => {
     await expectPageChecks(page, "phone deck surplus, Rows");
     await page.getByRole("radio", { name: "Piles" }).tap();
 
-    await surplus.getByRole("button", { name: "Put away all" }).tap();
-    const dialog = page.getByRole("dialog", { name: "Put away 5 copies" });
+    await surplus.getByRole("button", { name: "Put Away All" }).tap();
+    const dialog = page.getByRole("dialog", { name: "Put Away 5 Copies" });
     await dialog
       .getByRole("button", { name: built.boxName, exact: true })
       .tap();
     await expect(dialog).toContainText("5 copies will move.");
     await expectPageChecks(page, "phone Put away dialog");
-    await dialog.getByRole("button", { name: "Put away 5 copies" }).tap();
+    await dialog.getByRole("button", { name: "Put Away 5 Copies" }).tap();
     await expect(dialog).toBeHidden();
     const toast = page.getByRole("region", { name: "Notifications" });
     await expect(toast).toContainText(`Put away 5 copies to ${built.boxName}.`);

@@ -150,7 +150,7 @@ for (const size of WIDTHS) {
       seedGallery();
       await signIn(page, "/catalog");
       const search = page.getByRole("searchbox", {
-        name: "Search the catalog",
+        name: "Search the Catalog",
       });
       const tiles = results(page).getByRole("listitem");
       await expect(tiles).toHaveCount(60);
@@ -209,12 +209,12 @@ for (const size of WIDTHS) {
     await page.setViewportSize({ width: size.width, height: size.height });
     seedGallery();
     await signIn(page, "/collection");
-    await page.getByRole("button", { name: "Add cards", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Add cards", exact: true });
+    await page.getByRole("button", { name: "Add Cards", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add Cards", exact: true });
     const tiles = results(dialog).getByRole("listitem");
     await expect(tiles).toHaveCount(60);
     const search = dialog.getByRole("searchbox", {
-      name: "Search the catalog",
+      name: "Search the Catalog",
     });
     // Before scrolling, the pinned box starts at the dialog body's 16 px padding.
     expect(await gapAbovePinned(search)).toBeCloseTo(16, 0);
@@ -301,7 +301,7 @@ test("A returned tile sits just under the app header once a short window stops p
   await page.setViewportSize({ width: 852, height: 800 });
   seedGallery();
   await signIn(page, "/catalog");
-  const search = page.getByRole("searchbox", { name: "Search the catalog" });
+  const search = page.getByRole("searchbox", { name: "Search the Catalog" });
   const tiles = results(page).getByRole("listitem");
   await expect(tiles).toHaveCount(60);
   await scrollPast(search, tiles.last());
@@ -452,7 +452,7 @@ for (const size of [
     await page.setViewportSize(size);
     seedGallery();
     await signIn(page, "/catalog");
-    const search = page.getByRole("searchbox", { name: "Search the catalog" });
+    const search = page.getByRole("searchbox", { name: "Search the Catalog" });
     const tiles = results(page).getByRole("listitem");
     await expect(tiles).toHaveCount(60);
     await scrollPast(search, tiles.nth(30));
@@ -504,7 +504,7 @@ for (const size of [
       bar.getByRole("combobox", { name: "Location to add to" })
     ).toHaveValue(/.+/);
     await expect(
-      bar.getByRole("button", { name: "Clear queue" })
+      bar.getByRole("button", { name: "Clear Queue" })
     ).toBeVisible();
     // They drop down over the controls and tiles, so no tile moves; Escape or a tap elsewhere closes them.
     await page.keyboard.press("Escape");
@@ -516,18 +516,18 @@ for (const size of [
     await page.mouse.click(2, size.height - 100);
     await expect(bar.getByRole("list", { name: "Cards to add" })).toBeHidden();
 
-    await bar.getByRole("button", { name: "Add 5 cards" }).click();
+    await bar.getByRole("button", { name: "Add 5 Cards" }).click();
     await expect(
       page.getByRole("region", { name: "Notifications" }).getByRole("paragraph")
     ).toHaveText("Added 5 cards to Unsorted.");
 
     // Collection's Add cards: the bar keeps one row before and after cards are queued, so the room stays the same.
     await page.goto(`${ORIGIN}/collection`);
-    await page.getByRole("button", { name: "Add cards", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Add cards", exact: true });
+    await page.getByRole("button", { name: "Add Cards", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add Cards", exact: true });
     const inDialog = results(dialog).getByRole("listitem");
     const dialogSearch = dialog.getByRole("searchbox", {
-      name: "Search the catalog",
+      name: "Search the Catalog",
     });
     await expect(inDialog).toHaveCount(60);
     await scrollPast(dialogSearch, inDialog.nth(30));
@@ -539,7 +539,7 @@ for (const size of [
         .getByRole("button", { name: /^One more / })
         .click();
     await expect(
-      addBar(dialog).getByRole("button", { name: "Add 4 cards" })
+      addBar(dialog).getByRole("button", { name: "Add 4 Cards" })
     ).toBeVisible();
     await scrollPast(dialogSearch, inDialog.nth(40));
     await expectPinned([addBar(dialog), dialogSearch, filters(dialog)]);

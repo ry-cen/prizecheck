@@ -105,7 +105,7 @@ async function click(label: string) {
   await act(async () => button!.click());
 }
 async function complete() {
-  await click("Sign in with browser");
+  await click("Sign In with Browser");
   const url = native.launch.mock.calls[0][0].url;
   expect(new URL(url).origin).toBe("http://127.0.0.1:4319");
   const state = new URL(url).searchParams.get("state");
@@ -121,7 +121,7 @@ it("opens browser, shows Collection, recovers after remount and removes it on si
   root = createRoot(host);
   await act(async () => root.render(<IosPrototype />));
   expect(host.textContent).toContain("Pikachu");
-  await click("Sign out");
+  await click("Sign Out");
   expect(host.textContent).not.toContain("Pikachu");
   expect(host.textContent).toContain("Signed out.");
 });
@@ -129,14 +129,14 @@ it("clears Collection at foreground session expiry", async () => {
   await complete();
   await act(async () => vi.advanceTimersByTime(30 * 60_000));
   expect(host.textContent).not.toContain("Pikachu");
-  expect(host.textContent).toContain("Sign in with browser");
+  expect(host.textContent).toContain("Sign In with Browser");
 });
 it("shows retry when browser launch fails and permits explicit cancellation", async () => {
   native.launch.mockRejectedValueOnce(new Error("unavailable"));
-  await click("Sign in with browser");
+  await click("Sign In with Browser");
   expect(host.textContent).toContain("Unable to open sign-in");
-  await click("Sign in with browser");
-  await click("Cancel sign-in");
+  await click("Sign In with Browser");
+  await click("Cancel Sign-In");
   expect(host.textContent).toContain("Sign-in cancelled.");
   expect(host.textContent).not.toContain("Pikachu");
 });
@@ -151,14 +151,14 @@ it("consumes a persisted browser attempt from getLaunchUrl on cold startup", asy
   root = createRoot(host);
   await act(async () => root.render(<IosPrototype />));
   expect(host.textContent).toContain("Pikachu");
-  expect(host.textContent).toContain("Sign out");
+  expect(host.textContent).toContain("Sign Out");
 });
 it("clears an expired Collection on appStateChange without advancing the polling timer", async () => {
   await complete();
   vi.setSystemTime(Date.now() + 30 * 60_000);
   await act(async () => native.active({ isActive: true }));
   expect(host.textContent).not.toContain("Pikachu");
-  expect(host.textContent).toContain("Sign in with browser");
+  expect(host.textContent).toContain("Sign In with Browser");
 });
 
 it("shows loading, then the empty message", async () => {
@@ -178,7 +178,7 @@ it("offers Try again after a failed first read", async () => {
   expect(host.textContent).toContain(
     "Couldn't load your Collection. Try again."
   );
-  await click("Try again");
+  await click("Try Again");
   expect(host.textContent).toContain("Mew");
   expect(host.textContent).not.toContain("Couldn't load");
 });
@@ -193,7 +193,7 @@ it("appends on Show more and keeps the list when it fails", async () => {
   await mountWith(source);
   const wait = deferred();
   source.read.mockImplementationOnce(() => wait.promise);
-  await click("Show more");
+  await click("Show More");
   const busy = [...host.querySelectorAll("button")].find(
     (button) => button.textContent === "Loading…"
   );
@@ -201,10 +201,10 @@ it("appends on Show more and keeps the list when it fails", async () => {
   await act(async () => wait.resolve({ kind: "unavailable" }));
   expect(host.textContent).toContain("Mew");
   expect(host.textContent).toContain("Couldn't load your Collection");
-  await click("Try again");
+  await click("Try Again");
   expect(host.textContent).toContain("Mew");
   expect(host.textContent).toContain("Eevee");
-  expect(host.textContent).not.toContain("Show more");
+  expect(host.textContent).not.toContain("Show More");
 });
 it("replaces the list on Refresh and keeps it when Refresh fails", async () => {
   const reads: CollectionRead[] = [
@@ -234,13 +234,13 @@ it("keeps the list and says Refreshing… while a refresh is pending", async () 
 it("shows the session-ended message on a signed-out read", async () => {
   await mountWith(scripted(async () => ({ kind: "signed-out" })));
   expect(host.textContent).toContain("Your session ended. Sign in again.");
-  expect(host.textContent).toContain("Sign in with browser");
+  expect(host.textContent).toContain("Sign In with Browser");
   expect(new FixtureSession(window.localStorage).signedIn()).toBe(false);
 });
 it("ignores a late result after sign-out", async () => {
   const wait = deferred();
   await mountWith(scripted(() => wait.promise));
-  await click("Sign out");
+  await click("Sign Out");
   await act(async () => wait.resolve(ok(pageOf(["Mew"]))));
   expect(host.textContent).not.toContain("Mew");
   expect(host.textContent).toContain("Signed out.");
@@ -258,19 +258,19 @@ it("says the session ended when a read resolves after expiry but before any tick
   await act(async () => wait.resolve(ok(pageOf(["Mew"]))));
   expect(host.textContent).not.toContain("Mew");
   expect(host.textContent).toContain("Your session ended. Sign in again.");
-  expect(host.textContent).toContain("Sign in with browser");
+  expect(host.textContent).toContain("Sign In with Browser");
 });
 it("shows Signed out., not the ended message, for Sign out during a pending read", async () => {
   const wait = deferred();
   await mountWith(scripted(() => wait.promise));
-  await click("Sign out");
+  await click("Sign Out");
   await act(async () => vi.advanceTimersByTime(2000));
   expect(host.textContent).toContain("Signed out.");
   expect(host.textContent).not.toContain("Your session ended.");
 });
 it("shows no message on a cold start while signed out", async () => {
   await act(async () => vi.advanceTimersByTime(2000));
-  expect(host.textContent).toContain("Sign in with browser");
+  expect(host.textContent).toContain("Sign In with Browser");
   expect(host.textContent).not.toContain("Your session ended.");
   expect(host.textContent).not.toContain("Signed out.");
 });
@@ -300,7 +300,7 @@ async function mountNative(plugin: NativeSignInPlugin) {
 it("keeps the fixture demo when the plugin says it is not configured", async () => {
   await mountNative(fakePlugin({ configured: false, signedIn: false }));
   expect(host.textContent).toContain("Demo with sample cards");
-  expect(host.textContent).toContain("Sign in with browser");
+  expect(host.textContent).toContain("Sign In with Browser");
 });
 it("keeps the fixture demo when the plugin call fails, as in a web build", async () => {
   await mountNative(
@@ -313,7 +313,7 @@ it("keeps the fixture demo when the plugin call fails, as in a web build", async
       }
     )
   );
-  expect(host.textContent).toContain("Sign in with browser");
+  expect(host.textContent).toContain("Sign In with Browser");
 });
 it("shows nothing but the shell until status resolves", async () => {
   let release!: (value: { configured: boolean; signedIn: boolean }) => void;
@@ -337,10 +337,10 @@ it("signs in natively, shows the Collection and signs out", async () => {
   expect(host.textContent).toContain("Prizecheck");
   expect(host.textContent).not.toContain("Demo with sample cards");
   expect(host.textContent).toContain("Sign in to see your Collection.");
-  await click("Sign in");
+  await click("Sign In");
   expect(plugin.signIn).toHaveBeenCalledTimes(1);
   expect(host.textContent).toContain("Bulbasaur");
-  await click("Sign out");
+  await click("Sign Out");
   expect(plugin.signOut).toHaveBeenCalledTimes(1);
   expect(host.textContent).toContain("Signed out.");
   expect(host.textContent).not.toContain("Bulbasaur");
@@ -349,7 +349,7 @@ it("signs in natively, shows the Collection and signs out", async () => {
 it("restores a signed-in session from status", async () => {
   await mountNative(fakePlugin({ configured: true, signedIn: true }));
   expect(host.textContent).toContain("Bulbasaur");
-  expect(host.textContent).toContain("Sign out");
+  expect(host.textContent).toContain("Sign Out");
 });
 it("says so when sign-in is cancelled or fails, and allows another try", async () => {
   const results = ["cancelled", "error", "signed-in"] as const;
@@ -359,11 +359,11 @@ it("says so when sign-in is cancelled or fails, and allows another try", async (
     { signIn: vi.fn(async () => ({ result: results[calls++] })) }
   );
   await mountNative(plugin);
-  await click("Sign in");
+  await click("Sign In");
   expect(host.textContent).toContain("Sign-in cancelled.");
-  await click("Sign in");
+  await click("Sign In");
   expect(host.textContent).toContain("Unable to sign in. Please try again.");
-  await click("Sign in");
+  await click("Sign In");
   expect(host.textContent).toContain("Bulbasaur");
   expect(host.textContent).not.toContain("Unable to sign in");
 });
@@ -374,7 +374,7 @@ it("treats a thrown sign-in as a failure", async () => {
       { signIn: () => Promise.reject(new Error("x")) }
     )
   );
-  await click("Sign in");
+  await click("Sign In");
   expect(host.textContent).toContain("Unable to sign in. Please try again.");
 });
 it("shows the session-ended message when a read is signed out", async () => {
@@ -400,9 +400,9 @@ it("offers Try again, and Show more and Refresh, in native mode", async () => {
   );
   await mountNative(plugin);
   expect(host.textContent).toContain("Couldn't load your Collection.");
-  await click("Try again");
+  await click("Try Again");
   expect(host.textContent).toContain("Charmander");
-  await click("Show more");
+  await click("Show More");
   expect(plugin.collection).toHaveBeenLastCalledWith({ cursor: "c2" });
   expect(host.textContent).toContain("Squirtle");
   await click("Refresh");
