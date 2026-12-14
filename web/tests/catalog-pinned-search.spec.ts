@@ -10,6 +10,7 @@ import { Pool } from "pg";
 import { signInAsOwner } from "./support/sign-in";
 import { startAsNewOwner } from "./support/owner";
 import { openQueue } from "./support/add-bar";
+import { gapAbovePinned } from "./support/pinned";
 import { test, artUpstream } from "./support/art-upstream";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
@@ -218,6 +219,8 @@ for (const size of WIDTHS) {
     await scrollPast(search, tiles.last());
     await expect(tiles).toHaveCount(70);
     await expectPinned([addBar(dialog), search, filters(dialog)]);
+    // Flush with the top of the dialog's body, so no scrolled tile shows above them (#890).
+    expect(await gapAbovePinned(search)).toBeLessThanOrEqual(0.5);
   });
 }
 

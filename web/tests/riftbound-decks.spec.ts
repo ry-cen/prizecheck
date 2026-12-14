@@ -423,6 +423,15 @@ for (const width of [1280, 375]) {
         })
       )
       .toBe(true);
+    // Flush under the app header, so no scrolled card shows between them (#890).
+    const header = (await page.getByRole("banner").boundingBox())!;
+    const top = await heading.evaluate((element) => {
+      let pinned: Element = element;
+      while (getComputedStyle(pinned).position !== "sticky")
+        pinned = pinned.parentElement!;
+      return pinned.getBoundingClientRect().top;
+    });
+    expect(top - (header.y + header.height)).toBeLessThanOrEqual(0.5);
   });
   test(`removing a retained line preserves its copies and returns focus at ${width}`, async ({
     page,

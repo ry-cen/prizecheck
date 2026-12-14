@@ -23,11 +23,15 @@ export const PINNED_CLEARANCE: Record<Stick, string> = {
     "**:scroll-mt-[calc(var(--catalog-pinned-height,0px)+var(--focus-width)+var(--focus-offset))]",
 };
 
-/** Where the box pins, and the background the tiles scroll under. */
+/**
+ * Where the box pins, and the background the tiles scroll under. A sticky box stops inside its scroller's padding, and
+ * the two "dialog" scrollers (the dialog's body, the builder's Library column) pad p-4, so -top-4 takes that back:
+ * otherwise scrolled tiles show in the strip above the pinned box (#890). Unscrolled, the box sits where it did.
+ */
 const BOX: Record<Stick, string> = {
   page: "top-(--layout-sticky-top) bg-bg",
   panel: "top-(--layout-sticky-top) bg-surface",
-  dialog: "top-0 bg-surface",
+  dialog: "-top-4 bg-surface",
 };
 
 type Held = { element: Element; top: number };
