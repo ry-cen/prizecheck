@@ -400,7 +400,7 @@ test.describe("desktop", () => {
     await expect(details).not.toContainText("Card Identity");
     await expect(details).not.toContainText("Artwork belongs to the Printing");
     await expect(
-      details.getByRole("button", { name: "Report this Edition" })
+      details.getByRole("button", { name: "Report a Problem" })
     ).toHaveCount(1);
     await expectPageChecks(page, "Catalog, card popup open");
     await page.keyboard.press("Escape");

@@ -234,12 +234,32 @@ test.describe("desktop", () => {
     await page.keyboard.press("ArrowLeft");
     await expect(position(page)).toContainText("5 / 5");
 
-    // The footer opens today's report flows, one at a time, each taking focus.
-    const footerEdition = research.getByRole("button", {
-      name: "Report this Edition",
-    });
-    await footerEdition.click();
-    await expect(footerEdition).toHaveAttribute("aria-expanded", "true");
+    // At rest the footer holds one menu button and no report links or form (#897).
+    const trigger = research.getByRole("button", { name: "Report a Problem" });
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(research.getByRole("menuitem")).toHaveCount(0);
+    await expect(
+      research.getByRole("button", { name: "Close Report" })
+    ).toHaveCount(0);
+    // The keyboard opens the menu, chooses, and lands in the form.
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(research.getByRole("menuitem")).toHaveText([
+      "This Edition",
+      "Printing Details",
+      "A Missing Edition",
+    ]);
+    await expect(
+      research.getByRole("menuitem", { name: "This Edition" })
+    ).toBeFocused();
+    // Escape closes only the menu, not the card, and returns to the button.
+    await page.keyboard.press("Escape");
+    await expect(research.getByRole("menuitem")).toHaveCount(0);
+    await expect(research).toBeVisible();
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
     const report = research.getByRole("region", {
       name: "Report Card Details",
     });
@@ -250,24 +270,32 @@ test.describe("desktop", () => {
         .locator("select")
     ).toBeFocused();
     await expectPageChecks(page, "Catalog, card popup with a report open");
-    await research
-      .getByRole("button", { name: "Report a missing Edition" })
-      .click();
+    // Closing returns focus to the menu button.
+    await research.getByRole("button", { name: "Close Report" }).press("Enter");
     await expect(report).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+
+    await trigger.click();
+    await research.getByRole("menuitem", { name: "A Missing Edition" }).click();
     await expect(
       research.getByRole("region", { name: "Missing-card reports" })
     ).toBeVisible();
+    await expect(research.getByLabel("Report Type")).toBeFocused();
     await expectPageChecks(
       page,
       "Catalog, card popup with the missing-Edition report open"
     );
-    await research
-      .getByRole("button", { name: "Report Printing details" })
-      .click();
-    await expect(
-      research.getByRole("button", { name: "Report Printing details" })
-    ).toHaveAttribute("aria-expanded", "true");
+    await trigger.click();
+    await research.getByRole("menuitem", { name: "Printing Details" }).click();
     await expect(report).toBeVisible();
+    await expect(
+      research.getByRole("region", { name: "Missing-card reports" })
+    ).toHaveCount(0);
+    // Choosing the open report again keeps what was typed.
+    await report.getByLabel("Note").fill("Kept");
+    await trigger.click();
+    await research.getByRole("menuitem", { name: "Printing Details" }).click();
+    await expect(report.getByLabel("Note")).toHaveValue("Kept");
 
     // Closing after stepping returns focus to the tile of the card shown.
     await page.keyboard.press("Escape");
@@ -374,7 +402,8 @@ test.describe("desktop", () => {
     await tile(page, "Bulbasaur, MEG 001, Mega Evolution, Normal").click();
     const card = page.getByRole("dialog", { name: "Bulbasaur" });
     await expect(editions(page)).toHaveCount(3);
-    await card.getByRole("button", { name: "Report this Edition" }).click();
+    await card.getByRole("button", { name: "Report a Problem" }).click();
+    await card.getByRole("menuitem", { name: "This Edition" }).click();
     const report = card.getByRole("region", { name: "Report Card Details" });
     const note = report.getByLabel("Note");
     const reported = report.getByLabel("Card Edition");
@@ -463,12 +492,12 @@ test.describe("desktop", () => {
     await expect(popup(page)).not.toContainText("Card details are unavailable");
     await expect(editions(page).first()).toContainText("Copies owned unknown");
     await expect(
-      popup(page).getByRole("button", { name: "Report a missing Edition" })
+      popup(page).getByRole("button", { name: "Report a Problem" })
     ).toBeVisible();
     // The report link's form is open under the footer, and picking another Edition moves it there.
     await expect(
-      popup(page).getByRole("button", { name: "Report this Edition" })
-    ).toHaveAttribute("aria-expanded", "true");
+      popup(page).getByRole("region", { name: "Report Card Details" })
+    ).toBeVisible();
     await expect(
       popup(page)
         .locator("label", { hasText: "What Needs Fixing" })
@@ -508,12 +537,18 @@ test.describe("phone", () => {
     await expectTouchTarget(
       addRow(page).getByRole("button", { name: "Add 1" })
     );
+    const trigger = card.getByRole("button", { name: "Report a Problem" });
+    await expectTouchTarget(trigger, ["height"]);
+    // The report forms open inside the sheet, and pass the page check there too.
+    await trigger.tap();
     await expectTouchTarget(
-      card.getByRole("button", { name: "Report this Edition" }),
+      card.getByRole("menuitem", { name: "This Edition" })
+    );
+    await card.getByRole("menuitem", { name: "This Edition" }).tap();
+    await expectTouchTarget(
+      card.getByRole("button", { name: "Close Report" }),
       ["height"]
     );
-    // The report forms open inside the sheet, and pass the page check there too.
-    await card.getByRole("button", { name: "Report this Edition" }).tap();
     await expect(
       card.getByRole("region", { name: "Report Card Details" })
     ).toBeVisible();
@@ -521,7 +556,8 @@ test.describe("phone", () => {
       page,
       "Catalog on a phone, card popup with a report open"
     );
-    await card.getByRole("button", { name: "Report a missing Edition" }).tap();
+    await trigger.tap();
+    await card.getByRole("menuitem", { name: "A Missing Edition" }).tap();
     await expect(
       card.getByRole("region", { name: "Missing-card reports" })
     ).toBeVisible();

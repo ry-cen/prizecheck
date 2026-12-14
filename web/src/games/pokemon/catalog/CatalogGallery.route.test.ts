@@ -200,7 +200,14 @@ test("supplying the card opens the dialog on that row, and stepping replaces", a
 test("picking an Edition replaces the address and an echo keeps the typed report", async () => {
   const g = await mount({ printingId: P1, editionId: E1 });
   try {
-    await act(async () => g.button("Report this Edition").click());
+    // happy-dom lays nothing out, and Menu closes when its trigger is out of view.
+    for (const side of ["clientWidth", "clientHeight"] as const)
+      vi.spyOn(document.documentElement, side, "get").mockReturnValue(1000);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(10, 10, 30, 30)
+    );
+    await act(async () => g.button("Report a Problem").click());
+    await act(async () => g.button("This Edition").click());
     const text = () => g.host.querySelector<HTMLTextAreaElement>("textarea")!;
     const field = text();
     await act(async () => {

@@ -185,7 +185,7 @@ test.describe("collector report and approval", () => {
 
     await page.reload();
     await page.getByRole("link", { name: "Catalog", exact: true }).click();
-    // A Catalog tile opens the card popup (#174): pick the Edition, then the footer's "Report: this Edition".
+    // A Catalog tile opens the card popup (#174): pick the Edition, then the footer's Report a Problem menu.
     await page
       .getByRole("searchbox", { name: "Search the Catalog" })
       .fill("Furret");
@@ -199,7 +199,8 @@ test.describe("collector report and approval", () => {
       .getByRole("group", { name: "Editions" })
       .getByRole("button", { name: /^Normal/ })
       .click();
-    await popup.getByRole("button", { name: "Report this Edition" }).click();
+    await popup.getByRole("button", { name: "Report a Problem" }).click();
+    await popup.getByRole("menuitem", { name: "This Edition" }).click();
     const form = page.getByRole("region", { name: "Report Card Details" });
     await form.getByLabel("What Needs Fixing").selectOption("marketplace");
     await form.getByLabel("Correct Product Number").fill("4321");
