@@ -270,7 +270,7 @@ test.describe("on a desktop", () => {
     await dialog.getByRole("button", { name: "Put Away 5 Copies" }).click();
     await expect(dialog).toBeHidden();
     const toast = page.getByRole("region", { name: "Notifications" });
-    await expect(toast).toContainText(`Put Away 5 Copies to ${built.boxName}.`);
+    await expect(toast).toContainText(`Put away 5 copies to ${built.boxName}.`);
     await expect(toast.getByRole("button", { name: "Undo" })).toBeFocused();
     await expect(surplus).toHaveCount(0);
     await expect(deckList).toContainText("3/60");
@@ -372,7 +372,7 @@ test.describe("on a phone", () => {
     await dialog.getByRole("button", { name: "Put Away 5 Copies" }).tap();
     await expect(dialog).toBeHidden();
     const toast = page.getByRole("region", { name: "Notifications" });
-    await expect(toast).toContainText(`Put Away 5 Copies to ${built.boxName}.`);
+    await expect(toast).toContainText(`Put away 5 copies to ${built.boxName}.`);
     await expectPageChecks(page, "phone after Put away, with its Undo toast");
 
     // The toast stays with the page, not the tab.

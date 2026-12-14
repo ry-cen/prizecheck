@@ -28,7 +28,7 @@ const SOURCES = {
 } as const;
 
 const ACTIONS: Record<Exclude<Action, "dismiss">, string> = {
-  remove_from_discovery: "Removed from open discovery",
+  remove_from_discovery: "Removed from Open Discovery",
   suspend: "Suspended",
 };
 
@@ -41,13 +41,13 @@ const STATUSES: Record<TradeReportRow["status"], string> = {
 const EVENTS = {
   ...ACTIONS,
   dismiss: "Dismissed",
-  restore_discovery: "Open discovery restored",
+  restore_discovery: "Open Discovery restored",
   lift_suspension: "Suspension lifted",
 } as const;
 
 const DONE: Record<Action, string> = {
   dismiss: "Report dismissed.",
-  remove_from_discovery: "Removed from open discovery.",
+  remove_from_discovery: "Removed from Open Discovery.",
   suspend: "Account suspended.",
 };
 
@@ -197,7 +197,7 @@ export function TradeReportReview({
           what,
           note: note.trim() || null,
         }),
-      what === "discovery" ? "Open discovery restored." : "Suspension lifted."
+      what === "discovery" ? "Open Discovery restored." : "Suspension lifted."
     );
 
   const title = detail
@@ -236,7 +236,7 @@ export function TradeReportReview({
         <p className="m-0 flex flex-wrap gap-2">
           {account.suspended && <Pill tone="bad">Suspended</Pill>}
           {account.removed && (
-            <Pill tone="warn">Removed from open discovery</Pill>
+            <Pill tone="warn">Removed from Open Discovery</Pill>
           )}
           {!account.exists && <Pill tone="neutral">Account deleted</Pill>}
         </p>

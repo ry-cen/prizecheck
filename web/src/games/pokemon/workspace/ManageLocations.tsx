@@ -442,7 +442,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
           Drag a location by its ☰ handle onto another location to nest it, or
           onto Top Level. Tap the handle, or press Enter on it, to choose from a
           list instead. Every move asks you to confirm. To rename, hide, mark
-          For trade or delete a location, use the gear beside it in Locations.
+          For Trade or delete a location, use the gear beside it in Locations.
         </p>
         <div
           className={`sticky top-0 z-1 box-border rounded-panel border bg-surface p-3 text-center text-meta ${topDrop(dropState(null))}`}

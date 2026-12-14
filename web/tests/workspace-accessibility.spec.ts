@@ -307,7 +307,7 @@ test.describe("desktop", () => {
     await expectAccessible(page, "Removal dialog");
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: /^Remove \d+ cop/ })
+      .getByRole("button", { name: /^Remove \d+ Cop/ })
       .click();
     await expect(
       page.getByRole("region", { name: "Selection", exact: true })

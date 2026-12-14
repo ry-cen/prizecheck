@@ -149,7 +149,7 @@ async function askAgain(page: Page, collectors: Parameters<typeof setup>[1]) {
   await openAllDecks(page);
   await expect(needs(page, a.name)).toContainText("Asked Misty W for 2");
   await needs(page, a.name)
-    .getByRole("button", { name: /^Ask for 1 more from Misty W/ })
+    .getByRole("button", { name: /^Ask for 1 More from Misty W/ })
     .click();
   const draft = await review(page);
   await expect(draft.getByLabel("For Deck")).toHaveValue(a.id);

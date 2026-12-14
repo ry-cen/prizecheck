@@ -78,7 +78,7 @@ async function switchOn(page: Page) {
   await toggle(page).click();
   await expect(toggle(page)).toBeChecked();
   await expect(section(page).getByRole("status")).toHaveText(
-    "Open discovery is on."
+    "Open Discovery is on."
   );
 }
 
@@ -91,7 +91,7 @@ async function openDiscovery(page: Page, phone: boolean) {
   await toggle(page).click();
   await expect(toggle(page)).toBeChecked();
   await expect(section(page).getByRole("status")).toHaveText(
-    "Open discovery is on."
+    "Open Discovery is on."
   );
   await expect(section(page)).toContainText("Zip code changes left: 3");
   await zipField(page).fill("00011");
@@ -157,7 +157,7 @@ test("Settings says when open discovery is removed or the account is suspended",
   page,
 }) => {
   await switchOn(page);
-  const REMOVED = "Open discovery isn't available for your account.";
+  const REMOVED = "Open Discovery isn't available for your account.";
   await withPool(async (pool) => {
     await pool.query(
       "UPDATE discovery_setting SET enabled=false, removed_at=now() WHERE user_id=$1",

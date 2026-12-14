@@ -263,7 +263,7 @@ it("shows the physical swap disclosure before its single confirmation control", 
   );
   expect(host.querySelector('[role="dialog"]')).toBeNull();
   const disclosure = host.querySelector(
-    '[aria-label="Confirm swap with Misty"]'
+    '[aria-label="Confirm Swap with Misty"]'
   )!;
   expect(disclosure.textContent).toContain(
     "Only confirm after the physical swap"
@@ -412,7 +412,7 @@ it("S2-08: keeps compact phone terms together and every consent fact before the 
   expect(give.textContent).toContain("×1");
   expect(get.textContent).toContain("×1");
   const disclosure = host.querySelector(
-      '[aria-label="Confirm swap with Misty"]'
+      '[aria-label="Confirm Swap with Misty"]'
     )!,
     confirm = [...disclosure.querySelectorAll("button")].find(
       (b) => b.textContent === "Confirm Swap"
@@ -763,7 +763,7 @@ it("names ticked Deck switches only when they are shown", async () => {
   expect(give.textContent).toContain("×1");
   expect(get.textContent).toContain("×1");
   const disclosure = host.querySelector(
-      '[aria-label="Confirm swap with Misty"]'
+      '[aria-label="Confirm Swap with Misty"]'
     )!,
     confirm = [...disclosure.querySelectorAll("button")].find(
       (b) => b.textContent === "Confirm Swap"

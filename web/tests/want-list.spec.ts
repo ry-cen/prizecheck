@@ -169,7 +169,7 @@ const needs = (page: Page, name: string) =>
 const settled = (page: Page) =>
   expect(page.getByRole("main").locator("[data-page-loading]")).toHaveCount(0);
 const total = (page: Page) =>
-  page.getByRole("complementary", { name: /^Combined total/ });
+  page.getByRole("complementary", { name: /^Combined Total/ });
 const indexRow = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Deck index" })
@@ -235,7 +235,7 @@ test.describe("on a desktop", () => {
     await expect(
       page
         .getByRole("heading", { level: 3 })
-        .filter({ hasNotText: "Combined total" })
+        .filter({ hasNotText: "Combined Total" })
     ).toHaveText([names.charizard, names.gardevoir, names.miraidon]);
     await expect(
       page.getByRole("heading", { level: 2, name: "Want List" })
@@ -255,7 +255,7 @@ test.describe("on a desktop", () => {
       "Nothing to get"
     );
     await expect(total(page)).toHaveAccessibleName(
-      "Combined total (Decks only) · 5 cards · $1.25"
+      "Combined Total (Decks Only) · 5 cards · $1.25"
     );
     await expect(total(page).getByRole("listitem")).toHaveCount(1);
     await expect(total(page).getByRole("listitem")).toContainText(
@@ -381,7 +381,7 @@ test.describe("on a desktop", () => {
     await expect(needs(page, names.charizard)).toContainText("2 of 4");
     await expect(page.getByText("2 cards", { exact: true })).toBeVisible();
     await expect(total(page)).toHaveAccessibleName(
-      "Combined total (Decks only) · 2 cards · $0.50"
+      "Combined Total (Decks Only) · 2 cards · $0.50"
     );
     await expect(total(page).getByRole("listitem")).toContainText(
       `${names.charizard} 2 · ${names.gardevoir} 1`
@@ -510,7 +510,7 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("heading", { level: 3 })).toHaveText([
       names.gardevoir,
     ]);
-    await expect(page.getByText(/^Combined total/)).toHaveCount(0);
+    await expect(page.getByText(/^Combined Total/)).toHaveCount(0);
     await expectPageChecks(page, "the Want List on a phone, one Deck");
   });
 });

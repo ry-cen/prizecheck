@@ -182,9 +182,9 @@ test.describe("desktop", () => {
     // The Editions: each with its Variant, copies owned and price; the retired Holo comes last, Unavailable, with no
     // price (and no tile).
     await expect(editions(page)).toHaveText([
-      /^Normal\s*Not owned/,
-      /^Reverse Holo\s*2 owned/,
-      /^Holo\s*Not owned.*Unavailable$/,
+      /^Normal\s*Not Owned/,
+      /^Reverse Holo\s*2 Owned/,
+      /^Holo\s*Not Owned.*Unavailable$/,
     ]);
     await expect(editions(page).first()).toHaveAttribute(
       "aria-pressed",

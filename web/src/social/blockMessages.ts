@@ -28,8 +28,8 @@ export const BLOCKED_FAILED =
 
 /** Approved by the owner (#302). */
 export const BLOCKED_EMPTY =
-  "You haven't blocked anyone. To block someone, choose Block in their ⋯ menu in Friends, in a conversation or in Near you.";
+  "You haven't blocked anyone. To block someone, choose Block in their ⋯ menu in Friends, in a conversation or in Near You.";
 
 /** Approved by the owner (#302). */
 export const BLOCKED_NOTE =
-  "You won't see each other in Near you or card search, and neither of you can send the other messages or Trade Proposals. They can't find you by your Handle, use your Invite Link or send you Friend Requests.";
+  "You won't see each other in Near You or card search, and neither of you can send the other messages or Trade Proposals. They can't find you by your Handle, use your Invite Link or send you Friend Requests.";

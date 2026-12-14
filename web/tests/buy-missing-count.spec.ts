@@ -179,7 +179,7 @@ print("EDITION" + edition)
             .click();
           await expect(
             dialog.getByRole("radio", {
-              name: "Cards you don't own",
+              name: "Cards You Don't Own",
               exact: true,
             })
           ).toBeDisabled();

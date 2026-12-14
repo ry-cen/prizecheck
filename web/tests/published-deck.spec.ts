@@ -236,7 +236,9 @@ for (const viewport of [
         livePanel.getByRole("button", { name: "Export to Live" })
       ).toBeEnabled();
       await expect(
-        livePanel.getByRole("region", { name: /^Live Export( blockers)?$/ })
+        livePanel.getByRole("region", {
+          name: /^Live (Export|export blockers)$/,
+        })
       ).toBeVisible();
       await expectPageChecks(page, "Published Deck Live export");
       await live.getByRole("button", { name: "Close Live Export" }).click();

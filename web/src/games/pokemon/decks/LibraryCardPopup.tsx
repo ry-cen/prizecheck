@@ -89,7 +89,7 @@ export function LibraryCardPopup({
               {variantLabel(row.descriptor)}
             </p>
             {row.regulation_mark && (
-              <p className={META}>Regulation mark {row.regulation_mark}</p>
+              <p className={META}>Regulation Mark {row.regulation_mark}</p>
             )}
             <p className="m-0 tabular-nums">{ownedWords(row)}</p>
             <p className={META}>

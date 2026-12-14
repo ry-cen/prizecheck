@@ -230,16 +230,16 @@ async function story(
     });
     await settings
       .getByRole("checkbox", {
-        name: `Mark ${ashPlace} Binder For trade`,
+        name: `Mark ${ashPlace} Binder For Trade`,
         exact: true,
       })
       .click();
     await expect(settings.getByRole("status")).toHaveText(
-      `${ashPlace} Binder and everything in it, apart from Decks, are For trade.`
+      `${ashPlace} Binder and everything in it, apart from Decks, are For Trade.`
     );
     await expect(
       settings.getByRole("checkbox", {
-        name: `Mark ${ashPlace} Binder For trade`,
+        name: `Mark ${ashPlace} Binder For Trade`,
         exact: true,
       })
     ).toBeFocused();

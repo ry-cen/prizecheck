@@ -216,7 +216,7 @@ test.describe("desktop", () => {
       await expect(button(dialog, name)).toBeVisible();
     for (const name of [
       `Hide ${binder} from Friends`,
-      `Mark ${binder} For trade`,
+      `Mark ${binder} For Trade`,
     ])
       await expect(checkbox(dialog, name)).toBeVisible();
     await expect(
@@ -384,11 +384,11 @@ test.describe("desktop", () => {
     );
     await expect(hideStorage).toBeChecked();
     await expect(hideStorage).toBeFocused();
-    const tradeStorage = checkbox(storage, "Mark Storage For trade");
+    const tradeStorage = checkbox(storage, "Mark Storage For Trade");
     await expect(tradeStorage).not.toBeChecked();
     await tradeStorage.click();
     await expect(storage.getByRole("status")).toHaveText(
-      "Storage and everything in it, apart from Decks, are For trade."
+      "Storage and everything in it, apart from Decks, are For Trade."
     );
     await expect(tradeStorage).toBeChecked();
     await expect(tradeStorage).toBeFocused();
@@ -412,12 +412,12 @@ test.describe("desktop", () => {
     await expect(hide).toHaveAccessibleDescription(
       "Hidden because Storage is hidden"
     );
-    const trade = checkbox(binder, "Mark Storage / Binder 1 For trade");
+    const trade = checkbox(binder, "Mark Storage / Binder 1 For Trade");
     await expect(trade).toBeDisabled();
     await expect(trade).toBeChecked();
-    await expect(binder).toContainText("For trade because Storage is.");
+    await expect(binder).toContainText("For Trade because Storage is.");
     await expect(trade).toHaveAccessibleDescription(
-      "For trade because Storage is."
+      "For Trade because Storage is."
     );
     await page.keyboard.press("Escape");
     await expect(binder).toBeHidden();
@@ -472,7 +472,7 @@ test.describe("desktop", () => {
     await nav.getByRole("link", { name: "Storage", exact: true }).click();
     await gear(nav, "Storage").click();
     const storage = settingsOf(page, "Storage");
-    const trade = checkbox(storage, "Mark Storage For trade");
+    const trade = checkbox(storage, "Mark Storage For Trade");
     await expect(trade).not.toBeChecked();
     // Another tab adds a child, which bumps Storage's version after this dialog read it.
     await client.create("Binder 1", storageId);
@@ -674,7 +674,7 @@ test.describe("mobile", () => {
       await expectTouchTarget(button(sheet, name), ["height"]);
     await expectRowLayout(sheet, `Hide ${path} from Friends`, path);
     // A checkbox's tap area is the label around it.
-    for (const name of [`Hide ${path} from Friends`, `Mark ${path} For trade`])
+    for (const name of [`Hide ${path} from Friends`, `Mark ${path} For Trade`])
       await expectTouchTarget(
         checkbox(sheet, name).locator("xpath=ancestor::label")
       );

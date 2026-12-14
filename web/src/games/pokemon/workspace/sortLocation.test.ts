@@ -359,4 +359,15 @@ describe("parseRemembered", () => {
     expect(parseRemembered({ ...remembered, setup: "Mine" })).toBeNull();
     expect(parseRemembered("Pull Out Value")).toBeNull();
   });
+
+  it("reads a setup remembered under its earlier sentence-case name", () => {
+    const choices = [
+      { picked: true, target: { id: "valuable" } },
+      { picked: false, target: { name: "Bulk box" } },
+    ];
+    expect(parseRemembered({ setup: "Pull out value", choices })).toEqual({
+      setup: "Pull Out Value",
+      choices,
+    });
+  });
 });

@@ -28,7 +28,7 @@ export function isFolder(node: TreeNode): boolean {
 export type Hiding =
   { kind: "visible" } | { kind: "own" } | { kind: "parent"; by: TreeNode };
 
-/** Whether a Location's cards are offered for trade (Trading #267): not, marked For trade by the collector ("own"),
+/** Whether a Location's cards are offered for trade (Trading #267): not, marked For Trade by the collector ("own"),
  * or For trade because a Location above it is ("parent", naming the nearest marked one). A marked parent wins over the
  * Location's own mark, since the Location can't be un-marked on its own. A Deck is never For trade. Read from the
  * tree read's `for_trade` and `for_trade_by`; nodes from any other read are not For trade. */
@@ -143,7 +143,7 @@ export function hidingLabel(hiding: Hiding): string {
 export function forTradeLabel(forTrade: ForTrade): string {
   if (forTrade.kind === "own") return "For Trade";
   if (forTrade.kind === "parent")
-    return `For trade because ${forTrade.by.name} is.`;
+    return `For Trade because ${forTrade.by.name} is.`;
   return "";
 }
 

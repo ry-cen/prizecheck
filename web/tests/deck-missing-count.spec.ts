@@ -187,7 +187,7 @@ for (const viewport of [
         const summary = page.getByRole("group", {
           name: "Where This Deck's Cards Are",
         });
-        await expect(summary).toContainText(`Not owned${31 - borrowed}`);
+        await expect(summary).toContainText(`Not Owned${31 - borrowed}`);
         await expect(summary).toContainText(
           "Your Want List counts 1 more copy: a copy you own is promised in a Trade or Loan, or counted for another Deck."
         );

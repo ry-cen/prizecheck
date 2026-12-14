@@ -33,7 +33,7 @@ import { DESKTOP_SIZE, PHONE_SIZE, forTradeLeaf } from "./support/trades";
 
 const NO_SOURCES = /refresh|poll|updated \d|TCGdex|TCGplayer/i;
 const OFF_SENTENCE =
-  "Turn on open discovery to find collectors near you who want your cards or have cards you want.";
+  "Turn on Open Discovery to find collectors near you who want your cards or have cards you want.";
 const EMPTY_SENTENCE = "Nobody near you has cards you want or wants yours yet.";
 const BEYOND =
   "Friends, and collectors near you or in your conversations, can trade for the cards in these Locations and everything inside them. Change this in each Location's settings in Collection.";
@@ -467,7 +467,7 @@ test.describe("desktop, Near you and card search", () => {
     await expect(near).toContainText(OFF_SENTENCE);
     await near.getByRole("button", { name: "Turn On", exact: true }).click();
     await expect(near).toContainText(
-      "Enter your zip code to turn on open discovery."
+      "Enter your zip code to turn on Open Discovery."
     );
     await expect(
       near.getByRole("link", { name: "Open Settings" })
@@ -496,7 +496,7 @@ test.describe("desktop, Near you and card search", () => {
       search.getByRole("list", { name: "Friends with This Card" })
     ).toContainText("Gary O");
     await expect(search).toContainText(
-      "Turn on open discovery to search collectors near you."
+      "Turn on Open Discovery to search collectors near you."
     );
     await expect(
       search.getByRole("list", { name: "Collectors Near You with This Card" })

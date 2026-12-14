@@ -111,7 +111,7 @@ for (const size of SIZES) {
         "Can't load your Locations. Reconnect to add these cards."
       );
       await expect(
-        confirmButton(page, /^Add cards|^Add 1 card/)
+        confirmButton(page, /^Add Cards|^Add 1 Card/)
       ).toBeDisabled();
       await page.unroute("**/api/location-tree");
       await page.evaluate(() => window.dispatchEvent(new Event("online")));

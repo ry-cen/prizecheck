@@ -1523,7 +1523,7 @@ test.describe("desktop", () => {
       // Add location: Escape closes it, and focus goes back to the sidebar's +.
       const plus = page
         .getByRole("complementary", { name: "Sidebar" })
-        .getByRole("button", { name: "Add location", exact: true });
+        .getByRole("button", { name: "Add Location", exact: true });
       await plus.click();
       const create = page.getByRole("dialog", { name: "Add Location" });
       await expect(create.getByLabel("Name", { exact: true })).toBeFocused();
@@ -1708,7 +1708,7 @@ test.describe("mobile", () => {
     await opener.tap();
     await page
       .getByRole("dialog", { name: "Locations", exact: true })
-      .getByRole("button", { name: "Add location", exact: true })
+      .getByRole("button", { name: "Add Location", exact: true })
       .tap();
     const create = page.getByRole("dialog", { name: "Add Location" });
     await expect(create.getByLabel("Name", { exact: true })).toBeFocused();

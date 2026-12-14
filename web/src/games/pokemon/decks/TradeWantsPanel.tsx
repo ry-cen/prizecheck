@@ -188,7 +188,7 @@ export function TradeWantsPanel({ api }: { api: TradeWantsApi }) {
         </h2>
         <p className="m-0 text-meta text-text-muted">
           Trade Wants match the exact card and are not included in Deck To Get
-          or Combined total.
+          or Combined Total.
         </p>
       </div>
       {state.kind === "ready" && state.wants.lines.length > 0 && (

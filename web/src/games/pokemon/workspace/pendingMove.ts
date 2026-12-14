@@ -398,7 +398,7 @@ export function recoveryText(
   if (otherTab)
     return (
       lead +
-      "A Move is in progress in another tab. Check availability before continuing."
+      "A Move is in progress in another tab. Check Availability before continuing."
     );
   if (!blocked && held?.state.refusal)
     return (

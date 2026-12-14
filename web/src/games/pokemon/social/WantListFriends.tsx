@@ -293,7 +293,7 @@ function TradeForIt({
   if (!open || !card) return null;
   return (
     <Button
-      aria-label={`Trade for it: ${tradeCardName(card)} from ${copy.display_name}`}
+      aria-label={`Trade for It: ${tradeCardName(card)} from ${copy.display_name}`}
       onClick={() => open(copy.handle, card)}
     >
       Trade for It

@@ -577,7 +577,7 @@ test.describe("on a phone", () => {
     await page.getByRole("tab", { name: /^Deck / }).tap();
     await (await buyMissingButton(page)).tap();
     await expect(
-      exportDialog(page).getByRole("radio", { name: /^Cards you don't own/ })
+      exportDialog(page).getByRole("radio", { name: /^Cards You Don't Own/ })
     ).toBeChecked();
     await expectPageChecks(page, "phone Buy missing export");
     // Buy missing closed Complete deck as it opened Export, and Export still takes the page's entry: Back closes it

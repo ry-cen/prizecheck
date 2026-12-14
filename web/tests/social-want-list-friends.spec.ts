@@ -250,7 +250,7 @@ for (const width of [1280, 320, 375, 390]) {
       .getByRole("button", { name: "Ask to borrow Iono from Brock S" });
     const trade = rows
       .nth(0)
-      .getByRole("button", { name: /^Trade for it: Iono/ });
+      .getByRole("button", { name: /^Trade for It: Iono/ });
     await expect(borrow).toHaveText("Ask to Borrow");
     await expect(trade).toHaveText("Trade for It");
     await expect(

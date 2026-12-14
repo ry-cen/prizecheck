@@ -336,7 +336,7 @@ it("keeps its maps and Trade for it steady when the Want List re-renders with th
     );
   const trade = () =>
     host.querySelector<HTMLButtonElement>(
-      'button[aria-label^="Trade for it:"]'
+      'button[aria-label^="Trade for It:"]'
     );
   try {
     await act(async () => render(0));

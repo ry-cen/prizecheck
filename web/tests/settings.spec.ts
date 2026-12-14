@@ -275,7 +275,7 @@ async function forTradeSettings(page: Page) {
   const section = page.getByRole("region", { name: "For Trade" });
   await expect(section).toContainText("Nothing is offered for trade.");
   await expect(section).toHaveText(
-    "For TradeNothing is offered for trade. To offer a Location's cards, open its settings from the gear beside it in Collection and choose For trade."
+    "For TradeNothing is offered for trade. To offer a Location's cards, open its settings from the gear beside it in Collection and choose For Trade."
   );
   const storage = await location(page, "Storage");
   const binder = await location(page, "Binder", storage);
@@ -325,6 +325,6 @@ test("Settings says the For trade Locations are unavailable when they can't be r
   await expect(
     page.getByRole("region", { name: "For Trade" }).getByRole("alert")
   ).toHaveText(
-    "Your For trade Locations are temporarily unavailable. Please retry."
+    "Your For Trade Locations are temporarily unavailable. Please retry."
   );
 });

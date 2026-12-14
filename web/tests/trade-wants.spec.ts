@@ -171,7 +171,7 @@ test.describe("on a desktop", () => {
     await page.goto(`${ORIGIN}/decks/want-list`);
     await expect(page.getByText(/^No Decks yet\./)).toBeVisible();
     await expect(panel(page)).toContainText(
-      "Trade Wants match the exact card and are not included in Deck To Get or Combined total."
+      "Trade Wants match the exact card and are not included in Deck To Get or Combined Total."
     );
     await expect(panel(page)).toContainText("No Trade Wants yet.");
 

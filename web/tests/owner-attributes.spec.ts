@@ -150,12 +150,12 @@ test.describe("desktop", () => {
     // Derived, correction and effective values per attribute, Trainer Type and Evolves from included.
     await expect(valueCells(card, "Card Kind")).toHaveText([
       "Trainer",
-      "Not Corrected",
+      "Not corrected",
       "Trainer",
     ]);
     await expect(valueCells(card, "Trainer Type")).toHaveText([
       "Unknown",
-      "Not Corrected",
+      "Not corrected",
       "Unknown",
     ]);
     await expect(valueCells(card, "Evolves From")).toHaveText([

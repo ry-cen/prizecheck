@@ -87,7 +87,7 @@ export function cards(count: number | string): string {
   return `${count} ${String(count) === "1" ? "card" : "cards"}`;
 }
 
-/** The add bar's button: "Add 5 cards", or "Add cards" with nothing queued. */
+/** The add bar's button: "Add 5 Cards", or "Add Cards" with nothing queued. */
 export function addAllLabel(count: number): string {
   return count > 0
     ? `Add ${count} ${count === 1 ? "Card" : "Cards"}`

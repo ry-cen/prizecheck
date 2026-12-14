@@ -72,7 +72,7 @@ export async function openExport(
   await dialog
     .getByRole("radio", {
       name:
-        scope === "deck_list" ? /^The whole Deck List/ : /^Cards you don't own/,
+        scope === "deck_list" ? /^The Whole Deck List/ : /^Cards You Don't Own/,
     })
     .check();
   return dialog.getByRole("region", { name: "TCGplayer export", exact: true });

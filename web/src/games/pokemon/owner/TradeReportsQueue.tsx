@@ -72,7 +72,7 @@ export function TradeReportsQueue({ onChanged }: { onChanged: () => void }) {
   return (
     <ReviewQueue
       title="Trade Reports"
-      intro="Reports collectors made from a conversation, Near you or a Trade. Each shows what was in the conversation and the pair's Trades at the time of the Report."
+      intro="Reports collectors made from a conversation, Near You or a Trade. Each shows what was in the conversation and the pair's Trades at the time of the Report."
       tableLabel="Trade reports table"
       columns={["Reported", "Reason", "From", "Reports"]}
       rows={reports.map((report) => ({

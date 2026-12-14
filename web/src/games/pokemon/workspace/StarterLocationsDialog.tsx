@@ -45,10 +45,10 @@ function note(row: StarterRowReview, draft: StarterDraft): string {
     case "skipped":
       return "Not created.";
     case "new":
-      return draft.forTrade ? "New. For trade." : "New.";
+      return draft.forTrade ? "New. For Trade." : "New.";
     case "exists":
       return row.notForTrade
-        ? "Already exists and isn't For trade. Turn on For trade in its settings."
+        ? "Already exists and isn't For Trade. Turn on For Trade in its settings."
         : "Already exists.";
     case "invalid":
       return INVALID[row.reason];

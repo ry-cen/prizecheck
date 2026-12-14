@@ -93,7 +93,7 @@ for (const [label, contextOptions] of [
     // confirmed, not its button, which follows the swap's terms.
     await expect(
       page
-        .getByRole("region", { name: "Confirm swap with Misty W", exact: true })
+        .getByRole("region", { name: "Confirm Swap with Misty W", exact: true })
         .getByRole("heading", { name: "Confirm Swap", exact: true })
     ).toBeInViewport({ ratio: 1 });
     if (label !== "desktop") {

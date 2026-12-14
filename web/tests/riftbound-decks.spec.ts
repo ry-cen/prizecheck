@@ -281,13 +281,13 @@ for (const width of [1280, 375]) {
       })
       .click();
     await expect(
-      page.getByRole("tabpanel", { name: /^Deck / }).getByText(/In this Deck 1/)
+      page.getByRole("tabpanel", { name: /^Deck / }).getByText(/In This Deck 1/)
     ).toBeVisible();
     await notifications
       .getByRole("button", { name: "Undo", exact: true })
       .click();
     await expect(
-      page.getByRole("tabpanel", { name: /^Deck / }).getByText(/In this Deck 0/)
+      page.getByRole("tabpanel", { name: /^Deck / }).getByText(/In This Deck 0/)
     ).toBeVisible();
     await expect(
       page.getByRole("tab", { name: "Deck 1", exact: true })

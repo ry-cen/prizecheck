@@ -110,7 +110,7 @@ for (const height of [800, 600])
       await page.setViewportSize({ width: 1280, height });
       await page.goto(`${ORIGIN}/decks/want-list`);
       const aside = page.getByRole("complementary", {
-        name: /^Combined total/,
+        name: /^Combined Total/,
       });
       const rows = aside.getByRole("listitem");
       await expect(rows).toHaveCount(8);

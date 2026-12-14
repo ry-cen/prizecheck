@@ -227,7 +227,8 @@ test("Block from a received request's row removes the request, and the blocker u
   await expect(drawer(misty.page).getByRole("alert")).toHaveText(
     "No collector has that Handle."
   );
-  await expect(drawer(misty.page)).not.toContainText("Block");
+  // The drawer's own "Privacy and Blocked" link is the one mention allowed.
+  await expect(drawer(misty.page)).not.toContainText(/(?<!Privacy and )Block/);
 
   // Ash opens Misty's Invite Link: he sees he blocked her, and Unblock gives way to Send Friend Request.
   await page.goto(`${ORIGIN}/invite/${mistyToken}`);

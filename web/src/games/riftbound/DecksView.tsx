@@ -913,8 +913,8 @@ function Editor({
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-panel border border-border bg-surface px-3 py-2">
             <p className="m-0 text-heading tabular-nums">{count} cards</p>
             <p className="m-0 text-meta tabular-nums text-text-muted">
-              In this Deck {detail.lines.reduce((n, l) => n + l.inDeck, 0)} ·
-              Owned elsewhere {elsewhere} · Not owned {notOwned}
+              In This Deck {detail.lines.reduce((n, l) => n + l.inDeck, 0)} ·
+              Owned Elsewhere {elsewhere} · Not Owned {notOwned}
             </p>
           </div>
           <div className="mb-3 mt-6 flex flex-wrap items-center justify-between gap-2">

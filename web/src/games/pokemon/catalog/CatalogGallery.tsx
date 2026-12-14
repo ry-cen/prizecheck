@@ -932,7 +932,7 @@ export function CatalogGallery({
         }
       >
         <SearchField
-          label="Search the catalog"
+          label="Search the Catalog"
           placeholder="Card name, or set code and number"
           value={text}
           maxLength={120}

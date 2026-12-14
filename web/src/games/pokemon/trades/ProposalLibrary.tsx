@@ -215,7 +215,7 @@ export function ProposalLibrary({
               ? "No cards match that name."
               : choice === "theirs"
                 ? `${friendName} has nothing on their Trade List.`
-                : "Your Trade List is empty. Mark a Location For trade in Collection, and its cards show here."}
+                : "Your Trade List is empty. Mark a Location For Trade in Collection, and its cards show here."}
           </p>
         )}
         {showing && cards.length > 0 && (

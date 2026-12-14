@@ -40,7 +40,7 @@ type Props = {
 /**
  * The card attributes review card (spec "Review cards", Attributes), inline under its queue row: the derived,
  * corrected and effective value of each attribute, Trainer Type included, and Evolves from (derived only). Then the
- * correction form, the linked collector reports with Ask for information and Reject report, and the decision:
+ * correction form, the linked collector reports with Ask for Information and Reject report, and the decision:
  * reason, review evidence URL, Correct or Remove correction. A confirmed decision closes the
  * linked reports with it. The card reads the Printing's evidence again when it opens, so its decision binds to what
  * it shows.
@@ -334,7 +334,7 @@ export function AttributeReviewCard({ item, onClose, onDone }: Props) {
                 })}
               </ul>
               <p className="m-0 text-meta text-text-muted">
-                A confirmed decision closes these reports. Ask for information
+                A confirmed decision closes these reports. Ask for Information
                 and Reject Report need only the reason.
               </p>
             </section>

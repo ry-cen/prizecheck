@@ -405,7 +405,7 @@ export function CatalogCardPopup({
               {ready.printing.collector_number}
             </p>
             {row?.regulation_mark && (
-              <p className={META}>Regulation mark {row.regulation_mark}</p>
+              <p className={META}>Regulation Mark {row.regulation_mark}</p>
             )}
             {ready.printing.identity_name !== ready.printing.name && (
               <p className={META}>

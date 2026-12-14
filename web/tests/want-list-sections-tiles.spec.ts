@@ -134,11 +134,11 @@ for (const width of [320, 375, 390, 960, 1024, 1280, 1440, 1920]) {
       exact: true,
     });
     if (width <= 760)
-      await page.getByText(/^Combined total \(Decks only\) · 3 cards/).click();
+      await page.getByText(/^Combined Total \(Decks Only\) · 3 cards/).click();
     else
       await expect(
         page.getByRole("heading", {
-          name: /^Combined total \(Decks only\) · 3 cards/,
+          name: /^Combined Total \(Decks Only\) · 3 cards/,
         })
       ).toBeVisible();
     await expect(combined.getByRole("listitem")).toHaveCount(2);
@@ -379,7 +379,7 @@ for (const height of [800, 600]) {
     );
     await page.setViewportSize({ width: 1280, height });
     await page.goto(`${ORIGIN}/decks/want-list`);
-    const aside = page.getByRole("complementary", { name: /^Combined total/ });
+    const aside = page.getByRole("complementary", { name: /^Combined Total/ });
     const rows = aside.getByRole("listitem");
     await expect(rows).toHaveCount(8);
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);

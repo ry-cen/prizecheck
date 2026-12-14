@@ -146,7 +146,7 @@ test.describe("on a desktop", () => {
     await expect(iono).toContainText(
       `2 in ${charizard} stay there: they're that Deck's own.`
     );
-    await expect(summary).toContainText(/You own\s*1 card/);
+    await expect(summary).toContainText(/You Own\s*1 card/);
     await expect(summary).toContainText(/To Get\s*4 cards · 4 unpriced/);
     await expect(chip(page, "Changed")).toHaveText("Changed 1");
 
@@ -154,7 +154,7 @@ test.describe("on a desktop", () => {
     await expect(exact).toHaveAttribute("aria-checked", "true");
     await expect(iono).toContainText("4 PAL 185 · no Edition priced");
     await expect(iono).not.toContainText("Used 1 Iono PAL 254");
-    await expect(summary).toContainText(/You own\s*0 cards/);
+    await expect(summary).toContainText(/You Own\s*0 cards/);
     await expect(summary).toContainText(/To Get\s*5 cards · 5 unpriced/);
     await expect(summary).toContainText(
       "Uses cards you own only in the printing each line names, in any finish."

@@ -182,7 +182,7 @@ export function LocationNav({
           type="button"
           className={className}
           aria-label={`Add child location to ${path}`}
-          title="Add child location"
+          title="Add Child Location"
           onClick={() => onAddChild?.(node.id)}
         >
           <Icon icon={Plus} size={14} />

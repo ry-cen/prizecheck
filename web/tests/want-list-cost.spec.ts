@@ -170,7 +170,7 @@ const deckSection = (page: Page, name: string) =>
 const needs = (page: Page, name: string) =>
   page.getByRole("list", { name: `What ${name} needs` }).getByRole("listitem");
 const total = (page: Page) =>
-  page.getByRole("complementary", { name: /^Combined total/ });
+  page.getByRole("complementary", { name: /^Combined Total/ });
 test.afterEach(async () => {
   // ui_world activates a matching rule that verifies new Editions' mappings; later specs on this stack seed their own.
   await pool.query("UPDATE catalog_rule_state SET activation_id=NULL");
@@ -240,7 +240,7 @@ test.describe("on a desktop", () => {
       needs(page, names.gardevoir).filter({ hasText: "No price" })
     ).toHaveCount(1);
     await expect(total(page)).toHaveAccessibleName(
-      "Combined total (Decks only) · 6 cards · $1.25 + 1 unpriced"
+      "Combined Total (Decks Only) · 6 cards · $1.25 + 1 unpriced"
     );
     await expect(
       total(page).getByRole("listitem").filter({ hasText: "$1.25" })
@@ -342,7 +342,7 @@ test.describe("on a phone", () => {
     await page.goto(`${ORIGIN}/decks/want-list`);
     await expect(
       page.getByText(
-        "Combined total (Decks only) · 6 cards · $1.25 + 1 unpriced"
+        "Combined Total (Decks Only) · 6 cards · $1.25 + 1 unpriced"
       )
     ).toBeVisible();
     const buy = page.getByRole("button", { name: "Buy on TCGplayer" });

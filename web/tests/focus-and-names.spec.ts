@@ -47,7 +47,7 @@ test.describe("phone", () => {
           .getByRole("button", { name: "Unsorted", exact: true })
           .tap();
       await dialog
-        .getByRole("button", { name: `${kind} 1 copy`, exact: true })
+        .getByRole("button", { name: `${kind} 1 Copy`, exact: true })
         .tap();
       await expect(
         page.getByRole("region", { name: "Notifications" })
@@ -181,7 +181,7 @@ test.describe("phone action lifecycle", () => {
         route.fulfill({ status: 503, json: { detail: "Unavailable" } })
       );
       await dialog
-        .getByRole("button", { name: `${kind} 1 copy`, exact: true })
+        .getByRole("button", { name: `${kind} 1 Copy`, exact: true })
         .tap();
       await expect(dialog.getByRole("alert")).toBeVisible();
       await expect(page.locator("#ws-heading")).not.toBeFocused();

@@ -203,7 +203,7 @@ const CHANGE: Record<string, string> = {
 export function changeErrorText(error: unknown): string {
   const failure = importFailure(error);
   if (failure?.status === 413)
-    return "Too many rows are selected. Select fewer, or use Select all.";
+    return "Too many rows are selected. Select fewer, or use Select All.";
   return CHANGE[failure?.code ?? ""] ?? "Couldn't change the rows. Try again.";
 }
 

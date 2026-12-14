@@ -92,7 +92,7 @@ for (const viewport of [DESKTOP, PHONE]) {
     // confirmed, not its button, which follows the swap's terms.
     await expect(
       main
-        .getByRole("region", { name: "Confirm swap with Ash K", exact: true })
+        .getByRole("region", { name: "Confirm Swap with Ash K", exact: true })
         .getByRole("heading", { name: "Confirm Swap", exact: true })
     ).toBeInViewport({ ratio: 1 });
     const card = get.getByRole("button", {

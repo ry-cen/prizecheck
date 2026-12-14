@@ -152,7 +152,7 @@ async function switchOn(page: Page, zip: string) {
   await expect(
     section.getByRole("switch", { name: "Open Discovery" })
   ).toBeChecked();
-  await expect(section.getByRole("status")).toHaveText("Open discovery is on.");
+  await expect(section.getByRole("status")).toHaveText("Open Discovery is on.");
 }
 
 const dialog = (page: Page, other: string) =>

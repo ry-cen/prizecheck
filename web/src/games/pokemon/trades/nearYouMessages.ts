@@ -32,7 +32,7 @@ export const RADIUS_OPTIONS: readonly SegmentedOption<
 ];
 /** Approved: shown while discovery is off. */
 export const NEAR_OFF =
-  "Turn on open discovery to find collectors near you who want your cards or have cards you want.";
+  "Turn on Open Discovery to find collectors near you who want your cards or have cards you want.";
 /** Approved: the button beside NEAR_OFF. */
 export const TURN_ON = "Turn On";
 /** Approved by the owner (#300): the link after "Enter your zip code to turn on open discovery." */
@@ -77,7 +77,7 @@ export const FRIENDS_NONE = "None of your Friends has this card for trade.";
 export const NEAR_NONE = "Nobody near you has this card for trade.";
 /** Approved by the owner (#300): no button; the Turn on button is in Near you. */
 export const NEAR_SEARCH_OFF =
-  "Turn on open discovery to search collectors near you.";
+  "Turn on Open Discovery to search collectors near you.";
 /** Approved by the owner (#300). */
 export const FRIEND_HOLDERS_LABEL = "Friends with This Card";
 /** Approved by the owner (#300). */

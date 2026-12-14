@@ -184,7 +184,7 @@ for (const width of [1280, 390]) {
       await expect(page.getByText(`Row 2 is now ${DRAGON}.`)).toBeVisible();
       await page
         .getByRole("button", {
-          name: "Finish of row 2: Pick a finish",
+          name: "Finish of row 2: Pick a Finish",
           exact: true,
         })
         .click();

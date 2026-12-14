@@ -123,7 +123,7 @@ test.describe("desktop", () => {
       "Deck staging",
       "Valuable",
     ]);
-    await expect(notes(dialog).nth(2)).toContainText("New. For trade.");
+    await expect(notes(dialog).nth(2)).toContainText("New. For Trade.");
 
     await dialog
       .getByRole("button", { name: "Create Locations", exact: true })
@@ -175,7 +175,7 @@ test.describe("desktop", () => {
     await dialog.getByRole("radio", { name: "Simple" }).click();
     await expectNames(dialog, ["Keep", "Trade binder", "Bulk box"]);
     await expect(notes(dialog).nth(1)).toContainText(
-      "Already exists and isn't For trade."
+      "Already exists and isn't For Trade."
     );
 
     await names(dialog).nth(0).fill("Keepers");

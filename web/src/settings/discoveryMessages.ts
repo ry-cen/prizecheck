@@ -5,26 +5,26 @@ import { SocialError } from "../social_generated";
 
 export const DISCOVERY_HEADING = "Open Discovery";
 export const DISCOVERY_HELP =
-  "Let collectors near you who also use open discovery find you, see your Trade List and message you. Nobody else sees your zip code.";
+  "Let collectors near you who also use Open Discovery find you, see your Trade List and message you. Nobody else sees your zip code.";
 export const ZIP_LABEL = "Zip Code";
 export const ZIP_SAVE = "Save Zip Code";
-export const DISCOVERY_ON = "Open discovery is on.";
-export const DISCOVERY_OFF = "Open discovery is off.";
+export const DISCOVERY_ON = "Open Discovery is on.";
+export const DISCOVERY_OFF = "Open Discovery is off.";
 export const ZIP_SAVED = "Zip code saved.";
 export const DISCOVERY_REMOVED =
-  "Open discovery isn't available for your account.";
+  "Open Discovery isn't available for your account.";
 export const ACCOUNT_SUSPENDED_NOTE =
   "Your account can't trade or message right now.";
 export const DISCOVERY_CREDIT =
   "Zip code locations include data from GeoNames (geonames.org), CC BY 4.0.";
-export const DISCOVERY_LOAD_FAILED = "Open discovery couldn't be loaded.";
+export const DISCOVERY_LOAD_FAILED = "Open Discovery couldn't be loaded.";
 export const DISCOVERY_SAVE_FAILED =
   "The setting couldn't be saved. Check your connection and try again.";
 
 const UNKNOWN_ZIP =
   "We couldn't find that zip code. Try the zip code where you'd meet.";
 const INVALID_ZIP = "Enter a 5-digit zip code.";
-const ZIP_REQUIRED = "Enter your zip code to turn on open discovery.";
+const ZIP_REQUIRED = "Enter your zip code to turn on Open Discovery.";
 
 /** "Zip code changes left: N". */
 export function changesLeft(n: number): string {

@@ -820,7 +820,7 @@ export function Workspace({
       <Button
         variant="quiet"
         icon={Plus}
-        label="Add location"
+        label="Add Location"
         title="Add Top-Level Location"
         onClick={() => openCreate(null)}
       />

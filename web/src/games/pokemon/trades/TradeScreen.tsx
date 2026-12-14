@@ -987,7 +987,7 @@ export function TradeScreen({
     ),
     confirming ? (
       <section
-        aria-label={`Confirm swap with ${name}`}
+        aria-label={`Confirm Swap with ${name}`}
         className="rounded-panel border border-border bg-surface p-4 phone:p-3"
       >
         <h2 className="m-0 text-heading font-semibold">Confirm Swap</h2>

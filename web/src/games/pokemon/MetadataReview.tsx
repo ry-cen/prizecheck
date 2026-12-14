@@ -26,7 +26,7 @@ import { useToast } from "../../ui/Toast";
 
 const messages: Record<string, string> = {
   METADATA_EVIDENCE_CHANGED:
-    "Evidence changed since you opened this target. Reload evidence and review it again before deciding.",
+    "Evidence changed since you opened this target. Reload Evidence and review it again before deciding.",
   CATALOG_BUSY:
     "The catalog is busy with another change. Try again in a moment.",
   MAPPING_CONFLICT:
@@ -42,7 +42,7 @@ const messages: Record<string, string> = {
     "The Live inputs are incomplete or not covered by the active rule.",
   LIVE_CONFLICT: "Those Live inputs conflict with another Printing.",
   INVALID_REPORT:
-    "A linked report is no longer open for this target. Reload evidence.",
+    "A linked report is no longer open for this target. Reload Evidence.",
   TARGET_NOT_FOUND: "That target no longer exists.",
   REASON_REQUIRED: "A reason is required.",
   EDITION_PRINTING_MISMATCH: "That Edition does not belong to the Printing.",

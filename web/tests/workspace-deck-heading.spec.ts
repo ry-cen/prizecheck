@@ -257,7 +257,7 @@ async function openExport(
   await expect(dialog).toBeVisible();
   await dialog.getByRole("radio", { name: item }).click();
   if (item === "TCGplayer Mass Entry")
-    await dialog.getByRole("radio", { name: /^The whole Deck List/ }).check();
+    await dialog.getByRole("radio", { name: /^The Whole Deck List/ }).check();
   return dialog;
 }
 const banner = (page: Page) =>
@@ -593,7 +593,7 @@ test("a blocked Live export lists every blocker and offers no text, on a phone o
     "Alt Art Card · Trainer Gallery #TG01 · ×2"
   );
   await expect(blockers).toContainText(
-    "Furret · Seed Set #136 · ×3 · This Card Printing's details have changed and need to be confirmed before Live Export."
+    "Furret · Seed Set #136 · ×3 · This Card Printing's details have changed and need to be confirmed before Live export."
   );
   await expect(live.getByRole("button", { name: "Copy for Live" })).toHaveCount(
     0
