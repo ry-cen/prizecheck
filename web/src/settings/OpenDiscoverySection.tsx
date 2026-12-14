@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   getDiscovery,
   setDiscovery,
@@ -24,6 +24,7 @@ import {
   ZIP_SAVED,
 } from "./discoveryMessages";
 import { useSettingsSectionSettled } from "./settingsNavigation";
+import { FoldedSection } from "./FoldedSection";
 
 type Load =
   | { kind: "loading" }
@@ -41,7 +42,6 @@ export function OpenDiscoverySection({
 }: {
   onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const headingId = useId();
   const helpId = useId();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   useSettingsSectionSettled("open-discovery", load.kind !== "loading");
@@ -107,36 +107,33 @@ export function OpenDiscoverySection({
     }
   }
 
-  const heading = (
-    <h2 id={headingId} className="m-0 text-heading font-semibold">
-      {DISCOVERY_HEADING}
-    </h2>
+  const folded = (summary: string, body: ReactNode) => (
+    <FoldedSection
+      section="open-discovery"
+      title={DISCOVERY_HEADING}
+      summary={summary}
+    >
+      {body}
+    </FoldedSection>
   );
 
-  if (load.kind === "loading")
-    return (
-      <section aria-labelledby={headingId} className="flex flex-col gap-3">
-        {heading}
-      </section>
-    );
+  if (load.kind === "loading") return folded("Loading…", null);
   if (load.kind === "failed")
-    return (
-      <section aria-labelledby={headingId} className="flex flex-col gap-3">
-        {heading}
-        <div className="flex flex-wrap items-center gap-3">
-          <p role="alert" className="m-0 text-body text-danger">
-            {DISCOVERY_LOAD_FAILED}
-          </p>
-          <Button
-            onClick={() => {
-              setLoad({ kind: "loading" });
-              setAttempt((n) => n + 1);
-            }}
-          >
-            Retry
-          </Button>
-        </div>
-      </section>
+    return folded(
+      "Couldn't load",
+      <div className="flex flex-wrap items-center gap-3">
+        <p role="alert" className="m-0 text-body text-danger">
+          {DISCOVERY_LOAD_FAILED}
+        </p>
+        <Button
+          onClick={() => {
+            setLoad({ kind: "loading" });
+            setAttempt((n) => n + 1);
+          }}
+        >
+          Retry
+        </Button>
+      </div>
     );
 
   const { settings } = load;
@@ -144,9 +141,17 @@ export function OpenDiscoverySection({
     settings.status === "removed" || settings.status === "suspended";
   const trimmed = draft.trim();
 
-  return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      {heading}
+  const summary = dirty
+    ? "Unsaved changes"
+    : blocked
+      ? "Not available"
+      : settings.status === "on"
+        ? "On"
+        : "Off";
+
+  return folded(
+    summary,
+    <>
       <p id={helpId} className="m-0 text-meta text-text-muted">
         {DISCOVERY_HELP}
       </p>
@@ -222,6 +227,6 @@ export function OpenDiscoverySection({
         </p>
       )}
       <p className="m-0 text-meta text-text-muted">{DISCOVERY_CREDIT}</p>
-    </section>
+    </>
   );
 }

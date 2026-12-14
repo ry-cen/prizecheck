@@ -40,6 +40,18 @@ type Scope = (section: SettingsLoadingSection, settled: boolean) => void;
 
 const SettingsReadiness = createContext<Scope | null>(null);
 export const SettingsNavigationScope = SettingsReadiness;
+/** The section id a request is waiting for, so the Settings page can open that section before it is scrolled to. */
+export const SettingsRequestedSection = createContext<string | null>(null);
+
+const SECTION_ASKED = "prizecheck:settings-section";
+
+/**
+ * A link to one Settings section calls this as it navigates to Settings, so the section opens and is shown. An event,
+ * since some of these links sit outside the pages the shell's providers wrap.
+ */
+export function askForSettingsSection(sectionId: string) {
+  window.dispatchEvent(new CustomEvent(SECTION_ASKED, { detail: sectionId }));
+}
 
 /**
  * A Settings section calls this with whether it has settled (loaded or failed to load). Outside the shell it does
@@ -136,10 +148,16 @@ export function useSettingsNavigation(settingsShown: boolean) {
     (sectionId: string) => setRequested(sectionId),
     []
   );
+  useEffect(() => {
+    const asked = (event: Event) =>
+      setRequested((event as CustomEvent<string>).detail);
+    window.addEventListener(SECTION_ASKED, asked);
+    return () => window.removeEventListener(SECTION_ASKED, asked);
+  }, []);
   // Any other navigation drops the request too, including one a leave guard refused before Settings was shown.
   const cancel = useCallback(() => setRequested(null), []);
   return useMemo(
-    () => ({ request, cancel, scope: report }),
-    [request, cancel, report]
+    () => ({ requested, request, cancel, scope: report }),
+    [requested, request, cancel, report]
   );
 }

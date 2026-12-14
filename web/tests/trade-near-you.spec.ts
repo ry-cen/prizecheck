@@ -30,6 +30,7 @@ import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
 import { DESKTOP_SIZE, PHONE_SIZE, forTradeLeaf } from "./support/trades";
+import { openSettingsSection, sectionToggle } from "./support/settings";
 
 const NO_SOURCES = /refresh|poll|updated \d|TCGdex|TCGplayer/i;
 const OFF_SENTENCE =
@@ -345,6 +346,7 @@ async function blockFromRowStory(
 
   // 4. Settings > Privacy lists her by name alone.
   await page.goto(`${ORIGIN}/settings`);
+  await openSettingsSection(page, "Privacy");
   const blocked = page.getByRole("region", { name: "Blocked Collectors" });
   const listed = blocked.getByRole("listitem").filter({ hasText: "Misty W" });
   await expect(listed).toHaveCount(1);
@@ -475,6 +477,11 @@ test.describe("desktop, Near you and card search", () => {
     await expectPageChecks(fresh, "Find trades asking for a zip code");
     await near.getByRole("link", { name: "Open Settings" }).click();
     await expect(fresh).toHaveURL(`${ORIGIN}/settings`);
+    // The link asks for Open Discovery, so that section is open.
+    await expect(sectionToggle(fresh, "Open Discovery")).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
   });
 
   test("card search finds Friends first, then nearby holders, by scope", async ({
@@ -527,6 +534,7 @@ test.describe("desktop, Near you and card search", () => {
 
     await api(page, "PUT", "/api/social/discovery", { enabled: true });
     await page.goto(`${ORIGIN}/settings`);
+    await openSettingsSection(page, "Privacy");
     await expect(forTrade()).toContainText(BEYOND);
     await expectPageChecks(page, "Settings For trade, beyond Friends");
 
@@ -547,6 +555,7 @@ test.describe("desktop, Near you and card search", () => {
 
     await api(page, "PUT", "/api/social/discovery", { enabled: false });
     await page.goto(`${ORIGIN}/settings`);
+    await openSettingsSection(page, "Privacy");
     await expect(forTrade()).toContainText(STAGE_ONE);
     await expect(forTrade()).not.toContainText("collectors near you");
     await page.goto(`${ORIGIN}/collection`);

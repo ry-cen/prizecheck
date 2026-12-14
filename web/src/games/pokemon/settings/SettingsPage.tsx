@@ -1,9 +1,22 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { FirstReadContext, useFirstReadSettled } from "../../../shell/keptRead";
 import {
   SettingsNavigationScope,
   SETTINGS_LOADING_SECTIONS,
+  SettingsRequestedSection,
 } from "../../../settings/settingsNavigation";
+import {
+  isSettingsSection,
+  SettingsFoldContext,
+  type SettingsSectionId,
+} from "../../../settings/FoldedSection";
 import { PriceCredit } from "./PriceCredit";
 import { PageHeader } from "../../../shell/PageHeader";
 import { SignInsSection } from "../../../shell/SignInsSection";
@@ -44,6 +57,52 @@ export function SettingsPage({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
+  // Sections are folded (#900): one is open at a time, but one with unsaved fields stays open beside it.
+  const unsaved = useRef(new Set<SettingsSectionId>());
+  unsaved.current = new Set<SettingsSectionId>([
+    ...(privacyDirty ? (["privacy"] as const) : []),
+    ...(discoveryDirty ? (["open-discovery"] as const) : []),
+  ]);
+  const [open, setOpen] = useState<ReadonlySet<SettingsSectionId>>(
+    () => new Set()
+  );
+  const reveal = useCallback(
+    (section: SettingsSectionId) =>
+      setOpen(
+        (previous) =>
+          new Set([
+            ...[...previous].filter((other) => unsaved.current.has(other)),
+            section,
+          ])
+      ),
+    []
+  );
+  // Closing a section leaves any other open one as it is.
+  const toggle = useCallback(
+    (section: SettingsSectionId) =>
+      setOpen((previous) => {
+        if (!previous.has(section))
+          return new Set([
+            ...[...previous].filter((other) => unsaved.current.has(other)),
+            section,
+          ]);
+        const next = new Set(previous);
+        next.delete(section);
+        return next;
+      }),
+    []
+  );
+  const fold = useMemo(
+    () => ({ open, toggle, reveal }),
+    [open, toggle, reveal]
+  );
+  // A requested section opens during this render, so it is already open when the shell scrolls to it.
+  const requested = useContext(SettingsRequestedSection);
+  const [seen, setSeen] = useState<string | null>(null);
+  if (requested !== seen) {
+    setSeen(requested);
+    if (isSettingsSection(requested)) reveal(requested);
+  }
   const forward = useContext(SettingsNavigationScope);
   const [settled, setSettled] = useState<ReadonlySet<string>>(() => new Set());
   const report = useCallback<NonNullable<typeof forward>>(
@@ -74,20 +133,22 @@ export function SettingsPage({
   return (
     <SettingsNavigationScope.Provider value={report}>
       <FirstReadContext.Provider value={signInsSettled}>
-        <main className="mx-auto box-border flex max-w-7xl flex-col gap-8 px-7 py-7 phone:px-4 phone:py-5 [&>*]:max-w-3xl">
-          <PageHeader title="Settings" />
-          <WantListCountingSection />
-          <PrivacySection
-            onDirtyChange={setPrivacyDirty}
-            blocked={<BlockedSection active={active} />}
-          >
-            <HiddenLocationsSection active={active} />
-            <ForTradeLocationsSection active={active} />
-          </PrivacySection>
-          <OpenDiscoverySection onDirtyChange={setDiscoveryDirty} />
-          <SignInsSection active={active} email={email} />
-          <PriceCredit className="phone:pb-tabbar" />
-        </main>
+        <SettingsFoldContext.Provider value={fold}>
+          <main className="mx-auto box-border flex max-w-7xl flex-col gap-4 px-7 py-7 phone:px-4 phone:py-5 [&>*]:max-w-3xl">
+            <PageHeader title="Settings" />
+            <WantListCountingSection />
+            <PrivacySection
+              onDirtyChange={setPrivacyDirty}
+              blocked={<BlockedSection active={active} />}
+            >
+              <HiddenLocationsSection active={active} />
+              <ForTradeLocationsSection active={active} />
+            </PrivacySection>
+            <OpenDiscoverySection onDirtyChange={setDiscoveryDirty} />
+            <SignInsSection active={active} email={email} />
+            <PriceCredit className="phone:pb-tabbar" />
+          </main>
+        </SettingsFoldContext.Provider>
       </FirstReadContext.Provider>
     </SettingsNavigationScope.Provider>
   );

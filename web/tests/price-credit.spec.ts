@@ -8,6 +8,7 @@ import { Pool } from "pg";
 import { signInAsOwner } from "./support/sign-in";
 import { startAsNewOwner } from "./support/owner";
 import { expectTouchTarget } from "./support/touch-target";
+import { sectionToggle } from "./support/settings";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 const CREDIT = "Prices from TCGCSV";
@@ -133,20 +134,17 @@ for (const viewport of [
       await expect(page.getByRole("main").locator("footer")).toContainText(
         CREDIT
       );
-      // The footer mounts before Settings' data-backed sections reach their final height. Discovery
-      // and Sign-ins have no loading text, so wait for their loaded controls as well.
+      // The footer mounts before Settings' data-backed sections have read their data, so wait for their summaries.
       const settings = page.getByRole("main");
       await expect(settings.getByText("Loading…", { exact: true })).toHaveCount(
         0
       );
       await expect(
-        settings.getByRole("switch", { name: "Open Discovery", exact: true })
-      ).toBeVisible();
-      await expect(
-        settings
-          .getByRole("region", { name: "Your sign-ins", exact: true })
-          .getByRole("list")
-      ).toBeVisible();
+        sectionToggle(page, "Open Discovery")
+      ).toHaveAccessibleDescription(/^(On|Off)$/);
+      await expect(sectionToggle(page, "Sign-Ins")).toHaveAccessibleDescription(
+        /^Connected: /
+      );
       expect(await otherSourceMentions(page)).toEqual([]);
       if (viewport.width <= 760) {
         // Scrolled to the end, the credit sits above the fixed tab bar.

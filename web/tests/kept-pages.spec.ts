@@ -21,6 +21,7 @@ import { execFileSync } from "node:child_process";
 import { test, expect } from "./support/collectors";
 import { signInAsOwner } from "./support/sign-in";
 import { expectPageChecks } from "./support/page-check";
+import { openSettingsSection } from "./support/settings";
 
 test.setTimeout(60_000);
 
@@ -225,11 +226,8 @@ test("idle sign-in warms populated roots and their first opens never show loadin
       });
     else
       await expect(
-        content
-          .getByRole("region", { name: "Your sign-ins" })
-          .getByRole("listitem")
-          .filter({ hasText: "Google" })
-      ).toBeVisible({ timeout: 0 });
+        content.getByRole("region", { name: "Sign-Ins", exact: true })
+      ).toContainText(/Connected: .*Google/, { timeout: 0 });
     expect(
       await page.evaluate(() => document.documentElement.dataset.keptLoading),
       `loading placeholder on first ${label} open`
@@ -585,6 +583,7 @@ test("Settings preserves unsaved form fields across tab switches", async ({
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   };
   await openSettings();
+  await openSettingsSection(page, "Privacy");
   const field = main(page).getByRole("textbox", {
     name: "Display Name",
     exact: true,
@@ -1334,6 +1333,7 @@ test("Settings quietly refreshes read-only lists after API changes and preserves
   await expect.poll(() => blockReads).toBe(1);
   await openSettings();
   expect(blockReads).toBe(1);
+  await openSettingsSection(page, "Privacy");
   const field = main(page).getByRole("textbox", {
     name: "Display Name",
     exact: true,

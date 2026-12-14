@@ -12,6 +12,7 @@ import {
   completeDeckWay,
   openCompleteDeck,
 } from "./support/deck-builder";
+import { openSettingsSection } from "./support/settings";
 
 // Deck figures follow the Want List counting setting (decklist import #208). The spec's worked example on one Edition:
 // Charizard ex (older) lists 4 and holds 1, Gardevoir ex (newer) lists 2 and holds none, and one copy is loose on a
@@ -202,6 +203,7 @@ test("a newer Deck's to complete and Buy missing follow the counting setting, an
 
   // One Deck at a time, chosen on Settings.
   await page.goto(`${ORIGIN}/settings`);
+  await openSettingsSection(page, "Decks");
   await page
     .getByRole("group", { name: "Want List Counting" })
     .getByRole("radio", { name: "One Deck at a Time" })

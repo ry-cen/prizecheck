@@ -5,6 +5,7 @@ import { expectPageChecks } from "./support/page-check";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
+import { openSettingsSection, sectionToggle } from "./support/settings";
 
 // The Settings page (#207, decklist import spec "Settings"): the avatar menu and the More sheet open it, the retired
 // Sign-ins address redirects to it, and its Decks section changes the Want List counting setting, which is stored on
@@ -62,9 +63,14 @@ test("the avatar menu opens Settings, and the old Sign-ins address redirects to 
   await expect(
     page.getByRole("heading", { level: 2, name: "Sign-Ins" })
   ).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Your sign-ins" })
-  ).toBeVisible();
+  // At rest every section is folded to its title and a summary of the current choice.
+  for (const title of ["Decks", "Privacy", "Open Discovery", "Sign-Ins"])
+    await expect(sectionToggle(page, title)).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
+  await expect(option(page, EVERY_DECK)).toHaveCount(0);
+  await openSettingsSection(page, "Decks");
   await expect(option(page, EVERY_DECK)).toBeChecked();
   await expectPageChecks(page, "Settings");
 
@@ -76,6 +82,11 @@ test("the avatar menu opens Settings, and the old Sign-ins address redirects to 
   await expect(
     page.getByRole("alert").filter({ hasText: "sign in again" })
   ).toContainText("For your security, sign in again to change your sign-ins.");
+  // The failure is in Sign-Ins, so that section opens for it.
+  await expect(sectionToggle(page, "Sign-Ins")).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
 });
@@ -85,6 +96,7 @@ test("changing the counting setting saves it to the account: it survives a reloa
   browser,
 }) => {
   await signIn(page, "/settings");
+  await openSettingsSection(page, "Decks");
   await expect(option(page, EVERY_DECK)).toBeChecked();
   await expect(counting(page)).toContainText(
     "Each spare copy counts toward one Deck only, oldest Deck first."
@@ -102,6 +114,7 @@ test("changing the counting setting saves it to the account: it survives a reloa
     revision: 2,
   });
   await page.reload();
+  await openSettingsSection(page, "Decks");
   await expect(option(page, ONE_DECK)).toBeChecked();
   await expect(option(page, EVERY_DECK)).not.toBeChecked();
 
@@ -110,6 +123,7 @@ test("changing the counting setting saves it to the account: it survives a reloa
   try {
     const other = await phone.newPage();
     await signInAsOwner(other, "/settings");
+    await openSettingsSection(other, "Decks");
     await expect(option(other, ONE_DECK)).toBeChecked();
     await expectPageChecks(other, "Settings on a phone");
     await counting(other).getByText(EVERY_DECK, { exact: true }).tap();
@@ -120,6 +134,7 @@ test("changing the counting setting saves it to the account: it survives a reloa
     await phone.close();
   }
   await page.reload();
+  await openSettingsSection(page, "Decks");
   await expect(option(page, EVERY_DECK)).toBeChecked();
 });
 
@@ -127,6 +142,7 @@ test("a change refused as stale shows the current setting and says why", async (
   page,
 }) => {
   await signIn(page, "/settings");
+  await openSettingsSection(page, "Decks");
   await expect(option(page, EVERY_DECK)).toBeChecked();
   // Another device changes the setting twice while this page still shows revision 1.
   for (const [counting, revision] of [
@@ -172,6 +188,7 @@ test("a change that couldn't be sent shows the saved setting again and can be re
   page,
 }) => {
   await signIn(page, "/settings");
+  await openSettingsSection(page, "Decks");
   await expect(option(page, EVERY_DECK)).toBeChecked();
   // The server commits the change but its answer is lost, so only a retry
   // that reuses the idempotency key is answered; a fresh key would be stale.
@@ -211,6 +228,8 @@ test.describe("phone", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Settings"
     );
+    await expectTouchTarget(sectionToggle(page, "Decks"));
+    await openSettingsSection(page, "Decks");
     await expect(option(page, EVERY_DECK)).toBeChecked();
     for (const name of [EVERY_DECK, ONE_DECK])
       await expectTouchTarget(counting(page).getByText(name, { exact: true }));
@@ -220,9 +239,83 @@ test.describe("phone", () => {
       `Want List counting set to ${ONE_DECK}.`
     );
     await page.reload();
+    await openSettingsSection(page, "Decks");
     await expect(option(page, ONE_DECK)).toBeChecked();
   });
 });
+
+for (const phone of [false, true]) {
+  test.describe(phone ? "phone, folded" : "folded", () => {
+    if (phone) test.use(PHONE);
+
+    test("sections fold to a summary and open one at a time, but not over unsaved fields", async ({
+      page,
+    }) => {
+      await signIn(page, "/settings");
+      const region = (title: string) =>
+        page.getByRole("region", { name: title, exact: true });
+      const toggle = (title: string) => sectionToggle(page, title);
+      const expanded = async (...open: string[]) => {
+        for (const title of ["Decks", "Privacy", "Open Discovery", "Sign-Ins"])
+          await expect(toggle(title)).toHaveAttribute(
+            "aria-expanded",
+            String(open.includes(title))
+          );
+      };
+      await expanded();
+      await expect(region("Decks")).toContainText(
+        `Want List counting: ${EVERY_DECK}`
+      );
+      await expect(region("Privacy")).toContainText(
+        /Shown as Collector \(@collector_[a-z0-9]{8}\)/
+      );
+      await expect(toggle("Open Discovery")).toHaveAccessibleDescription("Off");
+      await expect(toggle("Sign-Ins")).toHaveAccessibleDescription(
+        /^Connected: .*Google/
+      );
+      await expect(page.getByRole("textbox")).toHaveCount(0);
+      await expectPageChecks(page, "folded Settings");
+
+      // The keyboard opens a section, and closing it leaves focus on its title.
+      await toggle("Decks").focus();
+      await page.keyboard.press("Enter");
+      await expanded("Decks");
+      await option(page, ONE_DECK).click();
+      await expect(region("Decks")).toContainText(
+        `Want List counting: ${ONE_DECK}`
+      );
+      await toggle("Decks").focus();
+      await page.keyboard.press("Space");
+      await expanded();
+      await expect(toggle("Decks")).toBeFocused();
+
+      await toggle("Decks").click();
+      await toggle("Privacy").click();
+      await expanded("Privacy");
+
+      // A draft keeps its section open beside the next one, and survives folding.
+      const name = region("Privacy").getByRole("textbox", {
+        name: "Display Name",
+      });
+      await name.fill("Ash K");
+      await toggle("Open Discovery").click();
+      await expanded("Privacy", "Open Discovery");
+      await toggle("Privacy").click();
+      await expanded("Open Discovery");
+      await expect(toggle("Privacy")).toHaveAccessibleDescription(
+        "Unsaved changes"
+      );
+      await toggle("Privacy").click();
+      await expect(name).toHaveValue("Ash K");
+      await name.fill("Collector");
+      await toggle("Sign-Ins").click();
+      await expanded("Sign-Ins");
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth)
+      ).toBeLessThanOrEqual(page.viewportSize()!.width);
+    });
+  });
+}
 
 // Ticket #283: Settings › Privacy lists the For trade Locations, topmost marks only, beside the hidden list.
 async function location(page: Page, name: string, parentId?: string) {
@@ -272,6 +365,7 @@ async function flag(page: Page, id: string, key: "for_trade" | "hidden") {
 
 async function forTradeSettings(page: Page) {
   await signIn(page, "/settings");
+  await openSettingsSection(page, "Privacy");
   const section = page.getByRole("region", { name: "For Trade" });
   await expect(section).toContainText("Nothing is offered for trade.");
   await expect(section).toHaveText(
@@ -287,6 +381,7 @@ async function forTradeSettings(page: Page) {
   await flag(page, shelf, "for_trade");
   await flag(page, shelf, "hidden");
   await page.reload();
+  await openSettingsSection(page, "Privacy");
   await expect(section).toContainText(
     "Friends can trade for the cards in these Locations and everything inside them, apart from Decks. Change this in each Location's settings in Collection."
   );
@@ -322,6 +417,7 @@ test("Settings says the For trade Locations are unavailable when they can't be r
   await signIn(page, "/settings");
   await page.route("**/api/location-tree", (route) => route.abort());
   await page.reload();
+  await openSettingsSection(page, "Privacy");
   await expect(
     page.getByRole("region", { name: "For Trade" }).getByRole("alert")
   ).toHaveText(

@@ -31,6 +31,7 @@ import {
 } from "./nearYouMessages";
 import { NearRowMenu } from "./NearRowMenu";
 import { traderTradeListPath } from "./tradeListModel";
+import { askForSettingsSection } from "../../../settings/settingsNavigation";
 
 type Load =
   | { kind: "loading" }
@@ -190,6 +191,7 @@ export function NearYou({
               onClick={(event) => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey) return;
                 event.preventDefault();
+                askForSettingsSection("open-discovery");
                 onNavigate("/settings");
               }}
             >

@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { signInAsOwner } from "./support/sign-in";
 import { createDeck, ORIGIN } from "./support/loans";
 import { showAsLegal } from "./support/publish-gate";
+import { openSettingsSection } from "./support/settings";
 
 for (const viewport of [
   { width: 1280, height: 800 },
@@ -14,6 +15,7 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     await signInAsOwner(page, "/settings");
+    await openSettingsSection(page, "Privacy");
     const handle = page.getByRole("textbox", { name: "Handle", exact: true });
     await handle.fill("a!");
     await page

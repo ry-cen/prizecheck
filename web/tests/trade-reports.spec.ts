@@ -34,6 +34,7 @@ import {
   forTradeLeaf,
   proposeToTrader,
 } from "./support/trades";
+import { openSettingsSection } from "./support/settings";
 
 const OWNER_EMAIL = process.env.OWNER_EMAIL || "owner@example.test";
 const NO_SOURCES = /refresh|poll|updated \d|TCGdex|TCGplayer/i;
@@ -413,6 +414,7 @@ test.describe("desktop, Report", () => {
       s.misty.getByText(SUSPENDED_NOTE, { exact: true })
     ).toBeVisible();
     await s.misty.goto(`${ORIGIN}/settings`);
+    await openSettingsSection(s.misty, "Open Discovery");
     await expect(
       s.misty.getByText(SUSPENDED_NOTE, { exact: true })
     ).toBeVisible();

@@ -33,6 +33,7 @@ import { signInAsOwner } from "./support/sign-in";
 import { seedNearbyZip } from "./support/strangersStory";
 import { expectTouchTarget } from "./support/touch-target";
 import { DESKTOP_SIZE, PHONE_SIZE, forTradeLeaf } from "./support/trades";
+import { openSettingsSection } from "./support/settings";
 
 const OWNER_EMAIL = process.env.OWNER_EMAIL || "owner@example.test";
 const NO_SOURCES = /refresh|poll|updated \d|TCGdex|TCGplayer/i;
@@ -146,6 +147,7 @@ async function expectNoLeaks(page: Page, handle?: string) {
 
 /** On Settings, switches open discovery on with `zip`. */
 async function switchOn(page: Page, zip: string) {
+  await openSettingsSection(page, "Open Discovery");
   const section = page.getByRole("region", { name: "Open Discovery" });
   await section.getByLabel("Zip Code").fill(zip);
   await section.getByRole("switch", { name: "Open Discovery" }).click();

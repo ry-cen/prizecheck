@@ -10,6 +10,7 @@ import {
   countingLabel,
 } from "../../../settings/wantListCounting";
 import { useSettingsSectionSettled } from "../../../settings/settingsNavigation";
+import { FoldedSection } from "../../../settings/FoldedSection";
 
 type Load =
   | { kind: "loading" }
@@ -95,16 +96,18 @@ export function WantListCountingSection() {
     }
   }
 
-  const headingId = `${idBase}-heading`;
   const shown =
     load.kind === "ready"
       ? (pending ?? load.settings.want_list_counting)
       : null;
+  const summary =
+    shown !== null
+      ? `Want List counting: ${countingLabel(shown)}`
+      : load.kind === "failed"
+        ? "Couldn't load"
+        : "Loading…";
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2 id={headingId} className="m-0 text-heading font-semibold">
-        Decks
-      </h2>
+    <FoldedSection section="decks" title="Decks" summary={summary}>
       {load.kind === "loading" && (
         <p className="m-0 text-meta text-text-muted">Loading…</p>
       )}
@@ -156,6 +159,6 @@ export function WantListCountingSection() {
       <p role="status" className="m-0 text-meta text-text-muted">
         {saved}
       </p>
-    </section>
+    </FoldedSection>
   );
 }

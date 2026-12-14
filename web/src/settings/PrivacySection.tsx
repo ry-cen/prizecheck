@@ -12,6 +12,7 @@ import { Dialog } from "../ui/Dialog";
 import { TextField } from "../ui/TextField";
 import { profileDate, profileMessage, retryable } from "./profileMessages";
 import { useSettingsSectionSettled } from "./settingsNavigation";
+import { FoldedSection } from "./FoldedSection";
 
 type Load =
   | { kind: "loading" }
@@ -203,12 +204,15 @@ export function PrivacySection({
     }
   }
 
-  const headingId = `${base}-heading`;
+  const summary = dirty
+    ? "Unsaved changes"
+    : profile
+      ? `Shown as ${profile.display_name}${profile.handle ? ` (@${profile.handle})` : ""}`
+      : load.kind === "failed"
+        ? "Couldn't load"
+        : "Loading…";
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <h2 id={headingId} className="m-0 text-heading font-semibold">
-        Privacy
-      </h2>
+    <FoldedSection section="privacy" title="Privacy" summary={summary}>
       {load.kind === "loading" && (
         <p className="m-0 text-meta text-text-muted">Loading…</p>
       )}
@@ -440,6 +444,6 @@ export function PrivacySection({
           </Button>
         </div>
       </Dialog>
-    </section>
+    </FoldedSection>
   );
 }
