@@ -84,7 +84,7 @@ type Props = {
   onAdded?: (added: AddedCards) => void | Promise<InlineUndo | null>;
   /** Add N cards found its Location gone: the owner reads its Locations again. */
   onTargetGone?: () => void;
-  /** Where the add bar, search box and filter row pin: under the shell's header, or to the top of a dialog's body. */
+  /** Where the add bar, search box and Filters pin: under the shell's header, or to the top of a dialog's body. */
   stick: Stick;
   /** The box that scrolls the gallery, when it isn't the window (a dialog's body), for infinite scroll. */
   scrollRoot?: RefObject<HTMLElement | null>;
@@ -104,12 +104,12 @@ type Props = {
 
 /**
  * Catalog's Edition gallery (#173), its card popup (#174) and its add queue (#175), for the Catalog page and for
- * Collection's Add cards. One smart search box, one filter row, the catalog's status line, and EditionTiles from the
+ * Collection's Add cards. One smart search box with a Filters button, the catalog's status line, and EditionTiles from the
  * browse route that scroll on: the next page loads as the end nears, or when focus reaches the last tile. Tapping a
  * tile opens the CardPopup, which steps through the loaded tiles, and closing it returns focus to the tile of the card
  * it shows.
  *
- * The add bar, search box and filter row stay pinned at the top while the tiles scroll under them (#773).
+ * The add bar, search box and Filters button stay pinned at the top while the tiles scroll under them (#773).
  *
  * Every tile has a + that becomes a −/N/+ stepper, and queued tiles are outlined. While the add bar shows (addBar) it
  * joins them: Adding to [Location], the queued cards, Clear and Add N cards. The queue survives new searches, filters
@@ -931,16 +931,18 @@ export function CatalogGallery({
           )
         }
       >
-        <SearchField
-          label="Search the Catalog"
-          placeholder="Card name, or set code and number"
-          value={text}
-          maxLength={120}
-          aria-describedby={hintId}
-          data-autofocus={autoFocusSearch ? "" : undefined}
-          onChange={(event) => setText(event.target.value)}
-        />
         <CatalogFilters
+          search={
+            <SearchField
+              label="Search the Catalog"
+              placeholder="Card name, or set code and number"
+              value={text}
+              maxLength={120}
+              aria-describedby={hintId}
+              data-autofocus={autoFocusSearch ? "" : undefined}
+              onChange={(event) => setText(event.target.value)}
+            />
+          }
           format={format}
           onFormat={setFormat}
           kind={kind}
@@ -1144,7 +1146,7 @@ export function CatalogGallery({
   );
 }
 
-/** One gallery tile: an EditionTile with its price and, under a format chip, a "?" for an unknown standing. */
+/** One gallery tile: an EditionTile with its price and, under a chosen format, a "?" for an unknown standing. */
 function CatalogTile({
   edition,
   format,

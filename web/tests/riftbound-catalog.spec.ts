@@ -1,4 +1,9 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import {
+  filterChoice,
+  filterRow,
+  filtersButton,
+} from "./support/catalog-filters";
 import { test, artUpstream } from "./support/art-upstream";
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
 const entry = `${origin}/src/games/riftbound/local/index.html`;
@@ -117,9 +122,14 @@ for (const width of [1280, 390]) {
     await expect(search).toHaveValue("001");
     await expect(results.getByRole("listitem")).toHaveCount(2);
     await search.fill("");
-    await page
-      .getByRole("button", { name: "Battlefield", exact: true })
-      .click();
+    // Closed at rest; the keyboard opens the panel from the button.
+    await expect(filtersButton(page)).toHaveAccessibleName("Filters");
+    await expect(filtersButton(page)).toHaveAttribute("aria-expanded", "false");
+    for (const row of ["Domain", "Card Type", "Set"])
+      await expect(filterRow(page, row)).toBeHidden();
+    await filtersButton(page).press("Enter");
+    await expect(filtersButton(page)).toHaveAttribute("aria-expanded", "true");
+    await filterChoice(page, "Card Type", "Battlefield").click();
     await expect(results.getByRole("listitem")).toHaveCount(1);
     await page
       .getByRole("button", { name: "Moonlit Crossing, FL 003, Standard" })
@@ -130,13 +140,16 @@ for (const width of [1280, 390]) {
     const box = await art.boundingBox();
     expect(box!.width).toBeGreaterThan(box!.height);
     await page.keyboard.press("Escape");
-    await page
-      .getByRole("button", { name: "Battlefield", exact: true })
-      .click();
-    await page.getByRole("button", { name: "Any Set", exact: true }).click();
+    await filterChoice(page, "Card Type", "Any").click();
+    await filterChoice(page, "Set", "Any Set").click();
     await page
       .getByRole("button", { name: "Distant Shores", exact: true })
       .click();
+    // Closed again, the set on shows as a chip under the search, and its × turns it off.
+    await filtersButton(page).click();
+    await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 active");
+    const on = page.getByRole("list", { name: "Filters on" });
+    await expect(on.getByRole("button")).toHaveText(["Distant Shores"]);
     await expect(results.getByRole("listitem")).toHaveCount(8);
     await expect(page.locator("body")).toHaveJSProperty("scrollWidth", width);
     await expect

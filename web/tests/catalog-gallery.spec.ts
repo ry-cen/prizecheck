@@ -6,6 +6,12 @@
 // in catalog-popup.spec.ts), and the shared page check at 1280×800 and 375×812 with the dialogs open as well as
 // closed. The collector flows that predate the gallery are in catalog-search.spec.ts.
 import { expect, type Locator, type Page } from "@playwright/test";
+import {
+  filterChoice,
+  filterRow,
+  filtersButton,
+  openFilters,
+} from "./support/catalog-filters";
 import { signInAsOwner } from "./support/sign-in";
 import { watchGameApi } from "./support/game-api";
 import { execFileSync } from "node:child_process";
@@ -91,9 +97,6 @@ const tile = (page: Page, start: string): Locator =>
   });
 const isBrowse = (url: string) =>
   new URL(url).pathname === "/api/pokemon/catalog/editions";
-const filters = (page: Page) => page.getByRole("group", { name: "Filters" });
-const chip = (page: Page, name: string) =>
-  filters(page).getByRole("button", { name, exact: true });
 const status = (page: Page) => page.getByRole("main").getByRole("status");
 const mainTab = (page: Page, name: string) =>
   page
@@ -221,13 +224,14 @@ test.describe("desktop", () => {
     await expect(results(page)).toContainText("Showing 60 of 70 cards");
 
     // A format chip hides only cards that aren't legal; an unknown card stays, with a "?".
-    await chip(page, "Standard").click();
-    await expect(chip(page, "Standard")).toHaveAttribute(
-      "aria-pressed",
+    await openFilters(page);
+    await filterChoice(page, "Format", "Standard").click();
+    await expect(filterChoice(page, "Format", "Standard")).toHaveAttribute(
+      "aria-checked",
       "true"
     );
-    await expect(chip(page, "Any Format")).toHaveAttribute(
-      "aria-pressed",
+    await expect(filterChoice(page, "Format", "Any")).toHaveAttribute(
+      "aria-checked",
       "false"
     );
     await search(page).fill("fixture p");
@@ -237,17 +241,65 @@ test.describe("desktop", () => {
     await expectPageChecks(page, "Catalog, Standard, an unknown card");
     await search(page).fill("giratina");
     await expect(results(page)).toContainText("No cards match this search.");
-    await chip(page, "Any Format").click();
+    await filterChoice(page, "Format", "Any").click();
     await expect(tiles(page)).toHaveCount(1);
     await expect(tiles(page).getByText("?", { exact: true })).toHaveCount(0);
 
     // Type chips; a Trainer with no Trainer Type (Switch) matches none of them.
     await search(page).fill("");
-    await chip(page, "Item").click();
+    await filterChoice(page, "Card Type", "Item").click();
     await expect(tiles(page)).toHaveCount(3);
     await expect(tile(page, "Switch,")).toHaveCount(0);
-    await chip(page, "Item").click();
-    await expect(chip(page, "Item")).toHaveAttribute("aria-pressed", "false");
+    await filterChoice(page, "Card Type", "Any").click();
+    await expect(filterChoice(page, "Card Type", "Item")).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
+  });
+
+  test("the filters fold behind one Filters button, and the ones on show as removable chips (#895)", async ({
+    page,
+  }) => {
+    seedGallery();
+    await signIn(page);
+    await expect(results(page)).toContainText("Showing 60 of 70 cards");
+    const button = filtersButton(page);
+    const on = page.getByRole("list", { name: "Filters on" });
+
+    // At rest: the search and the Filters button, no filter control and no chip.
+    await expect(button).toHaveAccessibleName("Filters");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    for (const row of ["Show", "Format", "Card Type", "Set"])
+      await expect(filterRow(page, row)).toBeHidden();
+    await expect(on).toHaveCount(0);
+
+    // By keyboard: open, choose in two rows, close again from the button.
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await filterChoice(page, "Format", "Standard").focus();
+    await page.keyboard.press("Enter");
+    await filterChoice(page, "Card Type", "Item").focus();
+    await page.keyboard.press("Space");
+    await expect(button).toHaveAccessibleName("Filters, 2 active");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(on.getByRole("button")).toHaveText(["Standard", "Item"]);
+    await expectPageChecks(page, "Catalog, two filters on, panel closed");
+
+    // A chip's × turns its filter off; focus moves to the chip in its place, then to the Filters button.
+    await on
+      .getByRole("button", { name: "Remove filter: Standard", exact: true })
+      .press("Enter");
+    await expect(
+      on.getByRole("button", { name: "Remove filter: Item", exact: true })
+    ).toBeFocused();
+    await expect(button).toHaveAccessibleName("Filters, 1 active");
+    await page.keyboard.press("Enter");
+    await expect(button).toBeFocused();
+    await expect(on).toHaveCount(0);
+    await expect(results(page)).toContainText("Showing 60 of 70 cards");
   });
 
   test("Catalog set picker lists the sets, narrows to one in collector number order, and Owned only shows the owned badge", async ({
@@ -258,7 +310,8 @@ test.describe("desktop", () => {
     await expect(results(page)).toContainText("Showing 60 of 70 cards");
 
     // The set picker, styled as a chip, lists the catalog's sets.
-    await chip(page, "Any Set").click();
+    await openFilters(page);
+    await filterChoice(page, "Set", "Any Set").click();
     const picker = page.getByRole("dialog", { name: "Choose a Set" });
     await expect(picker).toBeVisible();
     await expect(
@@ -268,7 +321,7 @@ test.describe("desktop", () => {
     await picker.getByRole("searchbox", { name: "Filter sets" }).fill("mega");
     await picker.getByRole("button", { name: /^Mega Evolution\s+MEG/ }).click();
     await expect(picker).toBeHidden();
-    await expect(chip(page, "Set: Mega Evolution")).toBeFocused();
+    await expect(filterChoice(page, "Set", "Mega Evolution")).toBeFocused();
     // Collector number order within a set.
     await expect(tiles(page)).toHaveCount(3);
     await expect(tileButton(page, 0)).toHaveAccessibleName(/^Bulbasaur,/);
@@ -276,11 +329,11 @@ test.describe("desktop", () => {
     await expect(tileButton(page, 2)).toHaveAccessibleName(/^Switch,/);
 
     // Owned only, and the owned badge.
-    await chip(page, "Owned Only").click();
+    await filterChoice(page, "Show", "Owned").click();
     await expect(results(page)).toContainText("No cards match this search.");
     await own(page, "me01-130");
-    await chip(page, "Owned Only").click();
-    await chip(page, "Owned Only").click();
+    await filterChoice(page, "Show", "All").click();
+    await filterChoice(page, "Show", "Owned").click();
     await expect(tiles(page)).toHaveCount(1);
     await expect(tile(page, "Switch, MEG 130")).toHaveAccessibleName(
       "Switch, MEG 130, Mega Evolution, Normal, 1 owned"
@@ -300,7 +353,8 @@ test.describe("desktop", () => {
     const picker = page.getByRole("dialog", { name: "Choose a Set" });
     const folderSets = (era: string) =>
       picker.getByRole("list", { name: era, exact: true }).getByRole("button");
-    await chip(page, "Any Set").click();
+    await openFilters(page);
+    await filterChoice(page, "Set", "Any Set").click();
     await expect(picker).toBeVisible();
 
     // Any set leads, outside the folders; the folders run newest era first, the sets with no era last, all closed.
@@ -369,10 +423,10 @@ test.describe("desktop", () => {
     await expect(folderSets("Mega Evolution")).toHaveText([/^Delta Future/]);
     await folderSets("Mega Evolution").first().click();
     await expect(picker).toBeHidden();
-    await expect(chip(page, "Set: Delta Future")).toBeFocused();
+    await expect(filterChoice(page, "Set", "Delta Future")).toBeFocused();
 
     // Reopened, only the chosen set's folder is open.
-    await chip(page, "Set: Delta Future").click();
+    await filterChoice(page, "Set", "Delta Future").click();
     await expect(picker.getByRole("button", { expanded: true })).toHaveText([
       /^Mega Evolution\s*2 sets$/,
     ]);
@@ -541,8 +595,9 @@ test.describe("desktop", () => {
     // Counted in both URL forms, so a read of the retained /api/catalog/sets is seen too.
     const setReads = watchGameApi(page, "catalog/sets").paths;
     const picker = page.getByRole("dialog", { name: "Choose a Set" });
+    await openFilters(page);
     const open = async () => {
-      await chip(page, "Any Set").click();
+      await filterChoice(page, "Set", "Any Set").click();
       await expect(picker).toBeVisible();
       await expect(picker.getByRole("searchbox")).toBeFocused();
       await expect(picker.getByRole("button").first()).toBeVisible();
@@ -556,7 +611,7 @@ test.describe("desktop", () => {
     expect(setReads.length).toBe(1);
     // Long after, opening shows the list it has and reads it again.
     await page.clock.fastForward("10:00");
-    await chip(page, "Any Set").click();
+    await filterChoice(page, "Set", "Any Set").click();
     await expect(picker.getByRole("button").first()).toBeVisible();
     await expect.poll(() => setReads.length).toBe(2);
   });
@@ -577,7 +632,7 @@ test.describe("desktop", () => {
 test.describe("phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
-  test("on a phone the gallery, the filter row, the set picker and the card popup pass the page check", async ({
+  test("on a phone the gallery, the Filters panel, the set picker and the card popup pass the page check", async ({
     page,
   }) => {
     seedGallery();
@@ -585,16 +640,11 @@ test.describe("phone", () => {
     await expect(tiles(page)).toHaveCount(60);
     await expectTouchTarget(search(page), ["height"]);
     await expectPageChecks(page, "Catalog on a phone");
-    // The filter row scrolls inside itself: its last chip starts out of view and the page never scrolls sideways.
-    const row = filters(page);
-    await expect
-      .poll(() =>
-        row.evaluate((element) => element.scrollWidth > element.clientWidth)
-      )
-      .toBe(true);
-    await chip(page, "Owned Only").scrollIntoViewIfNeeded();
-    await expectTouchTarget(chip(page, "Owned Only"));
-    await chip(page, "Any Set").tap();
+    await expectTouchTarget(filtersButton(page), ["height"]);
+    await openFilters(page);
+    await expectTouchTarget(filterChoice(page, "Show", "Owned"));
+    await expectPageChecks(page, "Catalog on a phone, filters open");
+    await filterChoice(page, "Set", "Any Set").tap();
     const picker = page.getByRole("dialog", { name: "Choose a Set" });
     await expect(picker).toBeVisible();
     await expectTouchTarget(

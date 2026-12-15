@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { filterChoice, openFilters } from "./support/catalog-filters";
 import { expect, test } from "./support/collectors";
 import {
   accountId,
@@ -61,7 +62,8 @@ for (const [label, size] of [
         await pending;
         await route.continue();
       });
-      await page.getByRole("button", { name: "Any Set", exact: true }).click();
+      await openFilters(page);
+      await filterChoice(page, "Set", "Any Set").click();
       await expect(
         page.getByRole("status").filter({ hasText: "Loading sets…" })
       ).toBeVisible();
