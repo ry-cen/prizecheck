@@ -12,6 +12,7 @@ import {
   startRiftboundStack,
   type RiftboundStack,
 } from "./support/riftbound-stack";
+import { moreAction } from "./support/collection-controls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 // Every start, change and save reads and matches on the server, which a shared test host can take seconds to answer.
@@ -102,10 +103,10 @@ function starts(page: Page): string[] {
   return sent;
 }
 
-/** Opens Collection Import from the Collection's Import… button. */
+/** Opens Collection Import from the Collection's More menu. */
 async function openImport(page: Page) {
   await open(page, COLLECTION);
-  await page.getByRole("button", { name: "Import…", exact: true }).click();
+  await moreAction(page, "Import…");
   await expect(heading(page, "Import Your Collection")).toBeVisible();
 }
 async function chooseFile(page: Page, name: string, text: string | Buffer) {

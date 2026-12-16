@@ -6,6 +6,7 @@ import { Pool } from "pg";
 import { expectPageChecks } from "./support/page-check";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
+import { openView } from "./support/collection-controls";
 
 // #164: every Card Edition in Collection names its Variant Descriptor (tiles, accessible names, the
 // inspector), and the inspector lists each Storage Leaf that holds the Edition. Helpers follow
@@ -223,6 +224,7 @@ test.describe("desktop", () => {
 
     // Names off (the default): the Variant isn't drawn.
     const names = page.getByRole("button", { name: "Names", exact: true });
+    await openView(page);
     await expect(names).toHaveAttribute("aria-pressed", "false");
     await expect(reverse).not.toContainText("Reverse Holo");
     const off = await Promise.all(

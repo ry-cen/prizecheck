@@ -2,7 +2,7 @@ import React, { useEffect, useRef, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import type { CollectionSet } from "../collection_generated";
 import { Button } from "../../../ui/Button";
-import { ActiveCount } from "../../../ui/FoldedFilters";
+import { ActiveCount, type FoldedFilter } from "../../../ui/FoldedFilters";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
 import { Select } from "../../../ui/Select";
@@ -25,29 +25,6 @@ const activeName = (name: string, filters: GalleryFilters) => {
   const count = activeFilterCount(filters);
   return count ? `${name}, ${count} active` : undefined;
 };
-
-/** Desktop toolbar button that shows and hides the filter panel. */
-export function FiltersToggle({
-  filters,
-  open,
-  onToggle,
-}: {
-  filters: GalleryFilters;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <Button
-      aria-expanded={open}
-      aria-controls="ws-filter-panel"
-      aria-label={activeName("Filters", filters)}
-      onClick={onToggle}
-    >
-      Filters
-      <ActiveCount count={activeFilterCount(filters)} />
-    </Button>
-  );
-}
 
 /** Phone header control that opens the Filters & display drawer: an icon with the active-filter count, so the
  * header's search keeps its room on a 375 px screen. Its name says it in words. */
@@ -98,40 +75,81 @@ function FilterSelect({
   );
 }
 
-/** Set, Category and Elemental type, then Clear filters (which resets these three only). The options come
- * from collectionModel.ts; a new filter adds one FilterSelect here. `stacked` lays them out one under another,
- * full width (the phone drawer). */
+/** The Set choices. A chosen set the view's list doesn't have (still loading, or remembered from elsewhere) is
+ * offered as Selected Set, so no ID shows. */
+function setOptions(chosen: string, sets: readonly CollectionSet[]) {
+  const options = sets.map((set) => ({
+    value: set.set_id,
+    label: set.set_name,
+  }));
+  if (chosen && !sets.some((set) => set.set_id === chosen))
+    options.push({ value: chosen, label: "Selected Set" });
+  return options;
+}
+
+/** The desktop Filters panel's Set, Category and Elemental Type (FoldedFilters). */
+export function foldedFilters(
+  filters: GalleryFilters,
+  sets: readonly CollectionSet[],
+  onChange: (next: GalleryFilters) => void
+): FoldedFilter[] {
+  return [
+    {
+      label: "Set",
+      select: true,
+      options: [{ value: "", label: "All" }, ...setOptions(filters.set, sets)],
+      value: filters.set,
+      off: "",
+      onChange: (set) => onChange({ ...filters, set }),
+    },
+    {
+      label: "Category",
+      options: [{ value: "", label: "All" }, ...CATEGORY_OPTIONS],
+      value: filters.category,
+      off: "",
+      onChange: (category) =>
+        onChange({
+          ...filters,
+          category: category as GalleryFilters["category"],
+        }),
+    },
+    {
+      label: "Elemental Type",
+      options: [
+        { value: "", label: "All" },
+        ...ELEMENTAL_TYPES.map((type) => ({ value: type, label: type })),
+      ],
+      value: filters.type,
+      off: "",
+      onChange: (type) =>
+        onChange({ ...filters, type: type as GalleryFilters["type"] }),
+    },
+  ];
+}
+
+/** The phone drawer's Set, Category and Elemental Type, one under another, then Clear Filters (which resets these
+ * three only). The options come from collectionModel.ts. */
 export function FilterControls({
   filters,
   sets,
   onChange,
-  stacked = false,
 }: {
   filters: GalleryFilters;
-  /** The view's sets; a remembered set that isn't among them is still offered, by its id. */
+  /** The view's sets. */
   sets: readonly CollectionSet[];
   onChange: (next: GalleryFilters) => void;
-  stacked?: boolean;
 }) {
-  const setOptions =
-    filters.set && !sets.some((set) => set.set_id === filters.set)
-      ? [...sets, { set_id: filters.set, set_name: filters.set }]
-      : sets;
   return (
-    <div
-      className={
-        stacked ? "flex flex-col gap-3" : "flex flex-wrap items-end gap-3"
-      }
-    >
+    <div className="flex flex-col gap-3">
       <FilterSelect
         label="Set"
         value={filters.set}
         onChange={(set) => onChange({ ...filters, set })}
       >
         <option value="">All</option>
-        {setOptions.map((set) => (
-          <option key={set.set_id} value={set.set_id}>
-            {set.set_name}
+        {setOptions(filters.set, sets).map((set) => (
+          <option key={set.value} value={set.value}>
+            {set.label}
           </option>
         ))}
       </FilterSelect>
@@ -167,7 +185,7 @@ export function FilterControls({
         ))}
       </FilterSelect>
       <Button
-        className={stacked ? "w-full" : undefined}
+        className="w-full"
         disabled={activeFilterCount(filters) === 0}
         onClick={() => onChange(NO_FILTERS)}
       >
@@ -215,7 +233,6 @@ export function FiltersDrawer({
     >
       <div className="flex flex-col gap-4">
         <FilterControls
-          stacked
           filters={prefs.filters}
           sets={sets}
           onChange={(filters) =>
@@ -227,12 +244,10 @@ export function FiltersDrawer({
             Display
           </h3>
           <SortControl
-            stacked
             sort={prefs.sort}
             onChange={(sort) => onChange((previous) => ({ ...previous, sort }))}
           />
           <DisplayControls
-            stacked
             display={prefs.display}
             onChange={(display) =>
               onChange((previous) => ({ ...previous, display }))

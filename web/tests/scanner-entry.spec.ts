@@ -10,6 +10,7 @@ import { startAsNewOwner } from "./support/owner";
 import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
+import { moreAction } from "./support/collection-controls";
 
 /** Signs in as a new owner and lands on Collection. */
 async function signIn(page: Page) {
@@ -73,7 +74,7 @@ const startScanning = (page: Page) =>
   page.getByRole("button", { name: "Start Scanning" });
 
 async function openImport(page: Page) {
-  await actions(page).getByRole("button", { name: "Import…" }).click();
+  await moreAction(page, "Import…");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Import Your Collection"
   );
@@ -137,12 +138,17 @@ test.describe("desktop", () => {
 test.describe("phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
-  test("the row reads Add cards, Scan cards, Import…, Select, the header keeps its camera button, and both open the scanner", async ({
+  test("the row reads Add cards, Scan cards, More, Select, the header keeps its camera button, and both open the scanner", async ({
     page,
   }) => {
     const posts = watchImportPosts(page);
     await signIn(page);
-    const names = ["Add Cards", "Scan Cards", "Import…", "Select"];
+    const names = [
+      "Add Cards",
+      "Scan Cards",
+      "More Collection Actions",
+      "Select",
+    ];
     const boxes = [];
     for (const name of names) {
       const button = actions(page).getByRole("button", {

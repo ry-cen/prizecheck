@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAsOwner } from "./support/sign-in";
 import { watchGameApi } from "./support/game-api";
+import { withView } from "./support/collection-controls";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -87,9 +88,11 @@ async function openHeld(page: Page, deckId: string) {
   const panel = page.getByRole("region", { name: "Cards" });
   await expect(panel.getByRole("button").first()).toBeVisible();
   const prices = page.getByRole("button", { name: "Prices", exact: true });
-  if ((await prices.getAttribute("aria-pressed")) !== "true")
-    await prices.click();
-  await expect(prices).toHaveAttribute("aria-pressed", "true");
+  await withView(page, async () => {
+    if ((await prices.getAttribute("aria-pressed")) !== "true")
+      await prices.click();
+    await expect(prices).toHaveAttribute("aria-pressed", "true");
+  });
   return panel;
 }
 /** A gallery tile by the start of its accessible name ("Furret, Darkness Ablaze 1, Normal, copy 1, …"). */

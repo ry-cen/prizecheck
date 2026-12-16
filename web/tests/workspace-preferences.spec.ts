@@ -5,6 +5,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
+import { withView } from "./support/collection-controls";
 
 const VIEWPORT = { width: 1280, height: 900 };
 const STALE = "Your collection has changed since this view loaded.";
@@ -43,16 +44,18 @@ async function expectChoices(
   page: Page,
   choices: { sort: string; size: string; names: boolean; prices: boolean }
 ) {
-  await expect(sort(page)).toHaveValue(choices.sort);
-  await expect(size(page)).toHaveValue(choices.size);
-  await expect(names(page)).toHaveAttribute(
-    "aria-pressed",
-    String(choices.names)
-  );
-  await expect(prices(page)).toHaveAttribute(
-    "aria-pressed",
-    String(choices.prices)
-  );
+  await withView(page, async () => {
+    await expect(sort(page)).toHaveValue(choices.sort);
+    await expect(size(page)).toHaveValue(choices.size);
+    await expect(names(page)).toHaveAttribute(
+      "aria-pressed",
+      String(choices.names)
+    );
+    await expect(prices(page)).toHaveAttribute(
+      "aria-pressed",
+      String(choices.prices)
+    );
+  });
 }
 
 const api = async (page: Page, path: string) => {
@@ -110,10 +113,12 @@ test("sort and display chosen on one device are where a second signed-in device 
     page,
     "/api/collection/revision"
   );
-  await sort(page).selectOption("set-asc");
-  await size(page).selectOption("medium");
-  await names(page).click();
-  await prices(page).click();
+  await withView(page, async () => {
+    await sort(page).selectOption("set-asc");
+    await size(page).selectOption("medium");
+    await names(page).click();
+    await prices(page).click();
+  });
   await settled(page);
 
   const phone = await secondDevice(browser);
@@ -126,8 +131,10 @@ test("sort and display chosen on one device are where a second signed-in device 
     });
 
     // Each device changes a different preference from the same revision: both changes stay.
-    await sort(phone.page).selectOption("quantity-desc");
-    await size(page).selectOption("small");
+    await withView(phone.page, () =>
+      sort(phone.page).selectOption("quantity-desc")
+    );
+    await withView(page, () => size(page).selectOption("small"));
     await settled(phone.page);
     await settled(page);
     for (const device of [page, phone.page]) {
@@ -238,16 +245,18 @@ test("without a reachable preferences route, Collection uses this device's choic
 }) => {
   await page.setViewportSize(VIEWPORT);
   await signIn(page);
-  await names(page).click();
+  await withView(page, () => names(page).click());
   await settled(page);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/api/settings/preferences", (route) => route.abort());
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Owned");
-  await expect(names(page)).toHaveAttribute("aria-pressed", "true");
-  await sort(page).selectOption("set-asc");
-  await prices(page).click();
+  await withView(page, async () => {
+    await expect(names(page)).toHaveAttribute("aria-pressed", "true");
+    await sort(page).selectOption("set-asc");
+    await prices(page).click();
+  });
   await expectChoices(page, {
     sort: "set-asc",
     size: "small",

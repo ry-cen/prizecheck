@@ -8,6 +8,7 @@ import { Pool } from "pg";
 import { expectTouchTarget } from "./support/touch-target";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
+import { openView, withView } from "./support/collection-controls";
 
 // Ticket 111: the inspected Card Edition's price in the inspector, the opt-in Prices toggle that prices each
 // mounted tile, and the inspector's metadata report link. Prices are the existing EditionPrice component and
@@ -307,7 +308,7 @@ test.describe("desktop", () => {
     await page.mouse.move(0, 0);
     await page.reload();
     await expect(tiles(page)).toHaveCount(2);
-    await pricesToggle(page).click();
+    await withView(page, () => pricesToggle(page).click());
 
     await expect(
       tile(page, "Furret, Darkness Ablaze 2, ")
@@ -413,6 +414,7 @@ test.describe("desktop, short window", () => {
     await expect(tile(page, "Aaa 00, ")).toBeVisible();
 
     // Off by default: no tile shows or requests a price.
+    await openView(page);
     await expect(pricesToggle(page)).toHaveAttribute("aria-pressed", "false");
     // flake-exempt wait-for-timeout (quiet): with Prices off, no tile may ask for a price in this window.
     await page.waitForTimeout(300);
@@ -426,8 +428,10 @@ test.describe("desktop, short window", () => {
     await expect(tile(page, "Furret, ")).toHaveCount(0);
 
     // On: each mounted tile shows its Edition's price under it; only mounted Editions are requested.
-    await pricesToggle(page).click();
-    await expect(pricesToggle(page)).toHaveAttribute("aria-pressed", "true");
+    await withView(page, async () => {
+      await pricesToggle(page).click();
+      await expect(pricesToggle(page)).toHaveAttribute("aria-pressed", "true");
+    });
     await expect(tile(page, "Aaa 00, ")).toHaveAccessibleDescription(
       "Price unavailable"
     );
@@ -467,28 +471,38 @@ test.describe("desktop, short window", () => {
     expect(seen.peak).toBeLessThanOrEqual(2);
 
     // No price sort, price filter or value total.
-    const sorts = await page
-      .getByLabel("Sort", { exact: true })
-      .locator("option")
-      .allTextContents();
+    const sorts = await withView(page, () =>
+      page
+        .getByLabel("Sort", { exact: true })
+        .locator("option")
+        .allTextContents()
+    );
     expect(sorts.some((label) => /price|value|\$/i.test(label))).toBe(false);
     await page.getByRole("button", { name: /^Filters/ }).click();
     await expect(
-      page.getByRole("region", { name: "Card filters" }).getByText(/price/i)
-    ).toHaveCount(0);
+      page.getByRole("radiogroup", { name: "Category" })
+    ).toBeVisible();
+    for (const row of await page.getByRole("radiogroup").all())
+      await expect(row.getByText(/price/i)).toHaveCount(0);
     await expect(counts(page, "102 copies · 102 editions")).toBeVisible();
 
     // Remembered with the other display preferences.
     await page.reload();
-    await expect(pricesToggle(page)).toHaveAttribute("aria-pressed", "true");
+    await withView(page, () =>
+      expect(pricesToggle(page)).toHaveAttribute("aria-pressed", "true")
+    );
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect(tile(page, "Aaa 00, ")).toHaveAccessibleDescription(
       "Price unavailable"
     );
-    await pricesToggle(page).click();
-    await expect(pricesToggle(page)).toHaveAttribute("aria-pressed", "false");
+    await withView(page, async () => {
+      await pricesToggle(page).click();
+      await expect(pricesToggle(page)).toHaveAttribute("aria-pressed", "false");
+    });
     await page.reload();
-    await expect(pricesToggle(page)).toHaveAttribute("aria-pressed", "false");
+    await withView(page, () =>
+      expect(pricesToggle(page)).toHaveAttribute("aria-pressed", "false")
+    );
     await expect(tile(page, "Aaa 00, ")).toHaveAccessibleDescription(
       /^Aaa 00 · /
     );

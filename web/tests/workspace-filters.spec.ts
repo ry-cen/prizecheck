@@ -7,6 +7,7 @@ import { expectPageChecks } from "./support/page-check";
 import { expectTouchTarget } from "./support/touch-target";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
+import { openView, withView } from "./support/collection-controls";
 
 type TreeNode = { id: string; name: string; version: number };
 
@@ -206,9 +207,17 @@ const ALL = [
   "Vaporeon",
 ];
 
-/** The desktop filter panel's controls. */
-const panel = (page: Page) =>
-  page.getByRole("region", { name: "Card filters" });
+/** The desktop Filters panel's rows: the Set select and the Category and Elemental Type chips. */
+const setSelect = (page: Page) =>
+  page.getByRole("combobox", { name: "Set", exact: true });
+const chips = (page: Page, row: string) =>
+  page.getByRole("radiogroup", { name: row, exact: true });
+const chip = (page: Page, row: string, name: string) =>
+  chips(page, row).getByRole("radio", { name, exact: true });
+const filtersOn = (page: Page) =>
+  page.getByRole("list", { name: "Filters on" });
+const clearFilters = (page: Page) =>
+  page.getByRole("button", { name: "Clear Filters", exact: true });
 
 async function expectEditions(page: Page, names: string[]) {
   await expect.poll(() => editionOrder(page)).toEqual(names);
@@ -217,7 +226,7 @@ async function expectEditions(page: Page, names: string[]) {
 test.describe("desktop", () => {
   test.use({ viewport: { width: 1600, height: 900 } });
 
-  test("the toolbar keeps Search and Filters left and Sort, Card size and Names right, at one height", async ({
+  test("the toolbar keeps Search and Filters left and View and More right, at one height", async ({
     page,
   }) => {
     promoteCatalog();
@@ -226,9 +235,7 @@ test.describe("desktop", () => {
     const controls: Locator[] = [
       page.getByRole("searchbox", { name: "Search cards" }),
       page.getByRole("button", { name: "Filters", exact: true }),
-      page.getByLabel("Sort", { exact: true }),
-      page.getByLabel("Card Size", { exact: true }),
-      page.getByRole("button", { name: "Names", exact: true }),
+      page.getByRole("button", { name: "View", exact: true }),
     ];
     const boxes = await Promise.all(controls.map((c) => c.boundingBox()));
     for (const box of boxes) {
@@ -239,8 +246,106 @@ test.describe("desktop", () => {
       expect(boxes[n]!.x).toBeGreaterThan(
         boxes[n - 1]!.x + boxes[n - 1]!.width
       );
-    // The right group is pushed to the far end: a wide gap separates Filters from Sort.
+    // View is pushed to the far end: a wide gap separates it from Filters.
     expect(boxes[2]!.x - (boxes[1]!.x + boxes[1]!.width)).toBeGreaterThan(40);
+
+    // The narrowest desktop widths (the phone layout starts at 760 px) keep one row, all inside the window.
+    for (const width of [761, 800]) {
+      await page.setViewportSize({ width, height: 900 });
+      const narrow = await Promise.all(controls.map((c) => c.boundingBox()));
+      for (const box of narrow)
+        expect(Math.abs(box!.y - narrow[0]!.y)).toBeLessThanOrEqual(1);
+      expect(narrow[1]!.x).toBeGreaterThan(narrow[0]!.x + narrow[0]!.width);
+      expect(narrow[2]!.x).toBeGreaterThan(narrow[1]!.x + narrow[1]!.width);
+      expect(narrow[2]!.x + narrow[2]!.width).toBeLessThanOrEqual(width);
+      expect(narrow[0]!.width).toBeGreaterThan(120);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth
+        )
+      ).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test("at rest only Search, Filters, View and More show; each opens, applies and closes by keyboard", async ({
+    page,
+  }) => {
+    promoteCatalog();
+    await signIn(page);
+    await seed(page);
+    const filters = page.getByRole("button", { name: /^Filters/ });
+    const view = page.getByRole("button", { name: "View", exact: true });
+    const more = page.getByRole("button", {
+      name: "More Collection Actions",
+      exact: true,
+    });
+    for (const opener of [filters, view, more])
+      await expect(opener).toHaveAttribute("aria-expanded", "false");
+    for (const name of ["Sort", "Card Size", "Set"])
+      await expect(
+        page.getByRole("combobox", { name, exact: true })
+      ).toHaveCount(0);
+    for (const name of ["Names", "Prices", "Import…", "Sort Unsorted"])
+      await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
+        0
+      );
+    await expect(filtersOn(page)).toHaveCount(0);
+
+    // View opens a panel under it; Escape closes it and gives focus back.
+    await view.focus();
+    await page.keyboard.press("Enter");
+    await expect(view).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    const sort = page.getByRole("combobox", { name: "Sort", exact: true });
+    await expect(sort).toBeFocused();
+    await sort.selectOption({ label: "Quantity ↓" });
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("combobox", { name: "Card Size", exact: true })
+    ).toBeFocused();
+    await expectPageChecks(page, "Collection, View open (desktop)");
+    await page.keyboard.press("Escape");
+    await expect(sort).toHaveCount(0);
+    await expect(view).toBeFocused();
+    await expect(view).toHaveAttribute("aria-expanded", "false");
+    // Tabbing out closes it too.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Shift+Tab");
+    await expect(sort).toHaveCount(0);
+
+    // Filters by keyboard; closed, each filter that is on shows as a chip whose × turns it off.
+    await filters.focus();
+    await page.keyboard.press("Enter");
+    await setSelect(page).selectOption({ label: "Beta Set" });
+    await chip(page, "Elemental Type", "All").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(chip(page, "Elemental Type", "Grass")).toBeChecked();
+    await chip(page, "Elemental Type", "Water").click();
+    await filters.click();
+    await expect(filtersOn(page).getByRole("button")).toHaveText([
+      "Beta Set",
+      "Water",
+    ]);
+    await expectEditions(page, ["Vaporeon"]);
+    await filtersOn(page)
+      .getByRole("button", { name: "Remove filter: Beta Set" })
+      .press("Enter");
+    await expect(
+      filtersOn(page).getByRole("button", { name: "Remove filter: Water" })
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(filtersOn(page)).toHaveCount(0);
+    await expect(filters).toBeFocused();
+    await expect(tiles(page)).toHaveCount(15);
+
+    // More holds Import…; Sort Unsorted is listed only in Unsorted.
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem")).toHaveText(["Import…"]);
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
   });
 
   test("each filter narrows the gallery, filters combine, an indicator counts them and Clear filters resets only them", async ({
@@ -252,13 +357,12 @@ test.describe("desktop", () => {
     const filters = page.getByRole("button", { name: /^Filters/ });
     await expect(filters).toHaveAccessibleName("Filters");
     await expect(filters).toHaveAttribute("aria-expanded", "false");
-    await expect(panel(page)).toHaveCount(0);
+    await expect(chips(page, "Category")).toHaveCount(0);
     await filters.click();
     await expect(filters).toHaveAttribute("aria-expanded", "true");
-    await expect(panel(page)).toBeVisible();
 
     // The Set filter offers the sets of the cards owned, once each, by name.
-    const set = panel(page).getByLabel("Set", { exact: true });
+    const set = setSelect(page);
     await expect(set.locator("option")).toHaveText([
       "All",
       "Alpha Set",
@@ -272,8 +376,7 @@ test.describe("desktop", () => {
     await expect(filters).toHaveAccessibleName("Filters, 1 active");
     await set.selectOption("");
 
-    const category = panel(page).getByLabel("Category", { exact: true });
-    await expect(category.locator("option")).toHaveText([
+    await expect(chips(page, "Category").getByRole("radio")).toHaveText([
       "All",
       "Pokémon",
       "Trainer: Any Type",
@@ -283,64 +386,63 @@ test.describe("desktop", () => {
       "Trainer: Stadium",
       "Energy",
     ]);
-    await category.selectOption({ label: "Pokémon" });
+    const category = (name: string) => chip(page, "Category", name);
+    await category("Pokémon").click();
     await expectEditions(page, ["Charmander", "Squirtle", "Vaporeon"]);
-    await category.selectOption({ label: "Trainer: Any Type" });
+    await category("Trainer: Any Type").click();
     await expectEditions(page, ["Potion"]);
     // A Trainer Type lists the Trainers of that type (spec "Card type: one source").
-    await category.selectOption({ label: "Trainer: Item" });
+    await category("Trainer: Item").click();
     await expectEditions(page, ["Potion"]);
     await expect(filters).toHaveAccessibleName("Filters, 1 active");
     await expectPageChecks(page, "Collection, Filters open (desktop)");
-    await category.selectOption({ label: "Trainer: Supporter" });
+    await category("Trainer: Supporter").click();
     await expect(tiles(page)).toHaveCount(0);
-    await category.selectOption({ label: "Energy" });
+    await category("Energy").click();
     await expectEditions(page, ["Basic Fire Energy"]);
-    await category.selectOption("");
+    await category("All").click();
 
-    const type = panel(page).getByLabel("Elemental Type", { exact: true });
     // Elemental types are a Pokémon's types: a Basic Energy has none in the card attributes.
-    await type.selectOption("Fire");
+    await chip(page, "Elemental Type", "Fire").click();
     await expectEditions(page, ["Charmander"]);
-    await type.selectOption("Water");
+    await chip(page, "Elemental Type", "Water").click();
     await expectEditions(page, ["Squirtle", "Vaporeon"]);
 
     // Combined: Water and Beta Set, then also Pokémon; each narrows independently.
     await set.selectOption({ label: "Beta Set" });
     await expectEditions(page, ["Vaporeon"]);
-    await category.selectOption({ label: "Pokémon" });
+    await category("Pokémon").click();
     await expectEditions(page, ["Vaporeon"]);
     await expect(filters).toHaveAccessibleName("Filters, 3 active");
     await expect(filters).toContainText("3");
-    await category.selectOption({ label: "Trainer: Any Type" });
+    await category("Trainer: Any Type").click();
     await expect(tiles(page)).toHaveCount(0);
     await expect(
       cards(page).getByText("No copies match your search or filters.")
     ).toBeVisible();
 
     // Clear filters resets the three filters and nothing else.
-    await page
-      .getByLabel("Sort", { exact: true })
-      .selectOption({ label: "Quantity ↓" });
-    await page.getByLabel("Card Size", { exact: true }).selectOption("medium");
+    const sort = page.getByLabel("Sort", { exact: true });
+    const size = page.getByLabel("Card Size", { exact: true });
     const names = page.getByRole("button", { name: "Names", exact: true });
-    await names.click();
-    await panel(page).getByRole("button", { name: "Clear Filters" }).click();
+    await withView(page, async () => {
+      await sort.selectOption({ label: "Quantity ↓" });
+      await size.selectOption("medium");
+      await names.click();
+    });
+    await clearFilters(page).click();
     await expect(tiles(page)).toHaveCount(15);
     await expect(filters).toHaveAccessibleName("Filters");
+    await expect(filters).toBeFocused();
     await expect(set).toHaveValue("");
-    await expect(category).toHaveValue("");
-    await expect(type).toHaveValue("");
-    await expect(
-      panel(page).getByRole("button", { name: "Clear Filters" })
-    ).toBeDisabled();
-    await expect(page.getByLabel("Sort", { exact: true })).toHaveValue(
-      "quantity-desc"
-    );
-    await expect(page.getByLabel("Card Size", { exact: true })).toHaveValue(
-      "medium"
-    );
-    await expect(names).toHaveAttribute("aria-pressed", "true");
+    await expect(category("All")).toBeChecked();
+    await expect(chip(page, "Elemental Type", "All")).toBeChecked();
+    await expect(clearFilters(page)).toBeDisabled();
+    await withView(page, async () => {
+      await expect(sort).toHaveValue("quantity-desc");
+      await expect(size).toHaveValue("medium");
+      await expect(names).toHaveAttribute("aria-pressed", "true");
+    });
   });
 
   test("each sort orders Card Editions, and quantity uses the total in the current view", async ({
@@ -350,6 +452,7 @@ test.describe("desktop", () => {
     await signIn(page);
     const { binderName } = await seed(page);
     const sort = page.getByLabel("Sort", { exact: true });
+    await openView(page);
     await expect(sort).toHaveValue("name-asc");
     await expectEditions(page, ALL);
     await sort.selectOption({ label: "Name Z–A" });
@@ -404,6 +507,7 @@ test.describe("desktop", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       binderName
     );
+    await openView(page);
     await sort.selectOption({ label: "Quantity ↓" });
     await expectEditions(page, ["Vaporeon", "Squirtle", "Charmander"]);
   });
@@ -429,18 +533,20 @@ test.describe("desktop", () => {
     await search.fill("");
     await expect(tiles(page)).toHaveCount(15);
 
-    await page
-      .getByLabel("Sort", { exact: true })
-      .selectOption({ label: "Quantity ↓" });
+    await withView(page, () =>
+      page
+        .getByLabel("Sort", { exact: true })
+        .selectOption({ label: "Quantity ↓" })
+    );
     await page.getByRole("button", { name: "Filters", exact: true }).click();
-    await panel(page)
-      .getByLabel("Category", { exact: true })
-      .selectOption({ label: "Pokémon" });
-    await panel(page)
-      .getByLabel("Set", { exact: true })
-      .selectOption({ label: "Alpha Set" });
-    await page.getByLabel("Card Size", { exact: true }).selectOption("medium");
-    await page.getByRole("button", { name: "Names", exact: true }).click();
+    await chip(page, "Category", "Pokémon").click();
+    await setSelect(page).selectOption({ label: "Alpha Set" });
+    await withView(page, async () => {
+      await page
+        .getByLabel("Card Size", { exact: true })
+        .selectOption("medium");
+      await page.getByRole("button", { name: "Names", exact: true }).click();
+    });
     await search.fill("squirt");
     await expectEditions(page, ["Squirtle"]);
 
@@ -450,24 +556,22 @@ test.describe("desktop", () => {
     );
     await expect(page).toHaveURL(/\/collection\?q=squirt$/);
     await expect(search).toHaveValue("squirt");
-    await expect(page.getByLabel("Sort", { exact: true })).toHaveValue(
-      "quantity-desc"
-    );
-    await expect(page.getByLabel("Card Size", { exact: true })).toHaveValue(
-      "medium"
-    );
-    await expect(
-      page.getByRole("button", { name: "Names", exact: true })
-    ).toHaveAttribute("aria-pressed", "true");
+    await withView(page, async () => {
+      await expect(page.getByLabel("Sort", { exact: true })).toHaveValue(
+        "quantity-desc"
+      );
+      await expect(page.getByLabel("Card Size", { exact: true })).toHaveValue(
+        "medium"
+      );
+      await expect(
+        page.getByRole("button", { name: "Names", exact: true })
+      ).toHaveAttribute("aria-pressed", "true");
+    });
     const filters = page.getByRole("button", { name: /^Filters/ });
     await expect(filters).toHaveAccessibleName("Filters, 2 active");
     await filters.click();
-    await expect(
-      panel(page).getByLabel("Category", { exact: true })
-    ).toHaveValue("Pokemon");
-    await expect(panel(page).getByLabel("Set", { exact: true })).toHaveValue(
-      "set-a"
-    );
+    await expect(chip(page, "Category", "Pokémon")).toBeChecked();
+    await expect(setSelect(page)).toHaveValue("set-a");
     await expectEditions(page, ["Squirtle"]);
     await expect(cards(page).getByText("Squirtle").first()).toBeVisible();
 
@@ -504,9 +608,11 @@ test.describe("desktop", () => {
     await expect(selectionBar(page)).toContainText("2 copies selected");
     await expect(details.getByText("Energy", { exact: true })).toBeVisible();
 
-    await page
-      .getByLabel("Sort", { exact: true })
-      .selectOption({ label: "Quantity ↓" });
+    await withView(page, () =>
+      page
+        .getByLabel("Sort", { exact: true })
+        .selectOption({ label: "Quantity ↓" })
+    );
     await expectEditions(page, [
       "Charmander",
       "Vaporeon",
@@ -518,9 +624,7 @@ test.describe("desktop", () => {
     await expect(vaporeon.first()).toHaveAttribute("aria-pressed", "true");
 
     await page.getByRole("button", { name: "Filters", exact: true }).click();
-    await panel(page)
-      .getByLabel("Elemental Type", { exact: true })
-      .selectOption("Water");
+    await chip(page, "Elemental Type", "Water").click();
     await expectEditions(page, ["Vaporeon", "Squirtle"]);
     await expect(selectionBar(page)).toHaveCount(0);
     await expect(vaporeon.first()).toHaveAttribute("aria-pressed", "false");

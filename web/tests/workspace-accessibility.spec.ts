@@ -20,6 +20,7 @@ import { animationsFinished } from "./support/motion";
 import { startAsNewOwner } from "./support/owner";
 import { expectPageChecks } from "./support/page-check";
 import { test, artUpstream } from "./support/art-upstream";
+import { withView } from "./support/collection-controls";
 
 type TreeNode = { id: string; name: string; version: number };
 
@@ -267,8 +268,10 @@ test.describe("desktop", () => {
 
     await expectAccessible(page, "All Owned");
 
-    await page.getByRole("button", { name: "Names", exact: true }).click();
-    await page.getByRole("button", { name: "Prices", exact: true }).click();
+    await withView(page, async () => {
+      await page.getByRole("button", { name: "Names", exact: true }).click();
+      await page.getByRole("button", { name: "Prices", exact: true }).click();
+    });
     await page.getByRole("button", { name: /^Filters/ }).click();
     await expectAccessible(page, "names, prices and filters");
 
@@ -440,10 +443,8 @@ test.describe("desktop", () => {
       `Settings for 0 Keys ${s}`,
       "Add Cards",
       "Search cards",
-      "Sort",
-      "Card Size",
-      "Names",
-      "Prices",
+      "View",
+      "More Collection Actions",
     ])
       expect(names, `the Tab walk reaches ${expected}`).toContain(expected);
     expect(names.some((name) => /^Filters/.test(name))).toBe(true);
@@ -562,8 +563,10 @@ test.describe("desktop", () => {
       .getByRole("link", { name: `0 Target ${s}`, exact: true })
       .click();
     await expect(tiles(page)).toHaveCount(3);
-    await page.getByRole("button", { name: "Names", exact: true }).click();
-    await page.getByRole("button", { name: "Prices", exact: true }).click();
+    await withView(page, async () => {
+      await page.getByRole("button", { name: "Names", exact: true }).click();
+      await page.getByRole("button", { name: "Prices", exact: true }).click();
+    });
     await page.getByRole("button", { name: /^Filters/ }).click();
     await tiles(page).nth(0).click();
     await bar(page).getByRole("button", { name: "Actions" }).click();

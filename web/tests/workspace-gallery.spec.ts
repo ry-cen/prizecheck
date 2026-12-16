@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
+import { openView } from "./support/collection-controls";
 
 type TreeNode = { id: string; name: string; version: number };
 
@@ -196,6 +197,7 @@ test("All owned shows one tile per copy with source captions; a Storage Leaf dro
 
   // All owned: the source caption shows even with Names off (the default).
   const names = page.getByRole("button", { name: "Names", exact: true });
+  await openView(page);
   await expect(names).toHaveAttribute("aria-pressed", "false");
   await expect(copy).toContainText("Binder 2");
   await expect(copy).not.toContainText("Gallery Pikachu");
@@ -237,6 +239,7 @@ test("All owned shows one tile per copy with source captions; a Storage Leaf dro
     });
   });
   const prices = page.getByRole("button", { name: "Prices", exact: true });
+  await openView(page);
   await prices.click();
   await expect(copy.locator(".edition-price")).toHaveText("$1.23");
   const askedBeforeClick = priced.flat();
@@ -273,6 +276,7 @@ test("All owned shows one tile per copy with source captions; a Storage Leaf dro
   await expect(details).toContainText("fixture · 2");
   await expect(details).not.toContainText("Fixture Set");
   await expect(copy).toContainText("Binder 2");
+  await openView(page);
   await names.click();
   await expect(copy).not.toContainText("Gallery Pikachu");
 
@@ -337,11 +341,13 @@ test("tile sizes, cards per row and side padding follow the width", async ({
   expect(await noHorizontalOverflow(page)).toBe(true);
 
   // Medium tiles are at least 145 px wide, so fewer fit in a row.
+  await openView(page);
   await page.getByLabel("Card Size").selectOption("medium");
   await expect
     .poll(async () => (await boxes(page))[0].width)
     .toBeGreaterThanOrEqual(145);
   await expect.poll(() => tilesPerRow(page)).toBeLessThan(small1280);
+  await openView(page);
   await page.getByLabel("Card Size").selectOption("small");
   await expect.poll(() => tilesPerRow(page)).toBe(small1280);
 

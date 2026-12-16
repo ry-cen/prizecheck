@@ -16,6 +16,7 @@ import { signInAsOwner, signInWithButton } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
 import { test, artUpstream } from "./support/art-upstream";
 import { createDeck } from "./support/loans";
+import { openView, withView } from "./support/collection-controls";
 
 type TreeNode = { id: string; name: string; version: number };
 
@@ -427,23 +428,25 @@ test.describe("desktop", () => {
     // Search, a filter and display choices, then a selection, then scroll down the gallery.
     await page.getByRole("searchbox", { name: "Search cards" }).fill("Keep");
     await page.getByRole("button", { name: /^Filters/ }).click();
-    const filters = page.getByRole("region", { name: "Card filters" });
+    const set = page.getByRole("combobox", { name: "Set", exact: true });
     // Typing settles for 250 ms before the gallery reads again, and a new search or filter clears any selection.
     // Wait for the read that carries both, so the clicks below cannot land before that reload.
     const settled = page.waitForResponse((response) => {
       const url = response.url();
       return url.includes("name=Keep") && url.includes("set_id=");
     });
-    await filters.getByLabel("Set").selectOption({ label: "Fixture Set" });
+    await set.selectOption({ label: "Fixture Set" });
     await settled;
     await expect(
       counts(page, "123 matching copies · 2 matching editions")
     ).toBeVisible();
+    await openView(page);
     await page.getByLabel("Card Size").selectOption("medium");
     const names = page.getByRole("button", { name: "Names", exact: true });
     const namesPressed = await names.getAttribute("aria-pressed");
     await names.click();
     await expect(names).not.toHaveAttribute("aria-pressed", namesPressed!);
+    await page.getByRole("button", { name: "View", exact: true }).click();
     await tiles(page).nth(0).click();
     await tiles(page)
       .nth(1)
@@ -453,7 +456,7 @@ test.describe("desktop", () => {
     await settle(page);
     const before = await geometry(page);
     expect(before.scrollY).toBe(700);
-    const setValue = await filters.getByLabel("Set").inputValue();
+    const setValue = await set.inputValue();
 
     await recordCollection(page);
     await tab(page, "Decks").click();
@@ -478,9 +481,7 @@ test.describe("desktop", () => {
     await expect(
       page.getByRole("searchbox", { name: "Search cards" })
     ).toHaveValue("Keep");
-    await expect(filters.getByLabel("Set")).toHaveValue(setValue);
-    await expect(page.getByLabel("Card Size")).toHaveValue("medium");
-    await expect(names).not.toHaveAttribute("aria-pressed", namesPressed!);
+    await expect(set).toHaveValue(setValue);
     await expect(
       page
         .getByRole("complementary", { name: "Sidebar" })
@@ -493,6 +494,11 @@ test.describe("desktop", () => {
     await expect(heading(page)).toHaveText(`Keep ${s}`);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(700);
     await expect(selectionBar(page)).toHaveCount(0);
+    // Read last: clicking View scrolls the page to its top.
+    await withView(page, async () => {
+      await expect(page.getByLabel("Card Size")).toHaveValue("medium");
+      await expect(names).not.toHaveAttribute("aria-pressed", namesPressed!);
+    });
 
     // Starting a reload at the top keeps the address without carrying a selection.
     await page.evaluate(() => window.scrollTo(0, 0));

@@ -275,6 +275,10 @@ describe("Collection Import follows the adapters supplied", () => {
     [...document.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === name
     );
+  const moreActions = () =>
+    document.querySelector<HTMLButtonElement>(
+      '[aria-label="More Collection Actions"]'
+    );
   const leaves = () =>
     [...document.querySelectorAll("[data-import-content] select option")].map(
       (o) => o.textContent
@@ -283,7 +287,19 @@ describe("Collection Import follows the adapters supplied", () => {
   it("opens from the Collection's Import… with the collector's Locations, and Cancel goes back", async () => {
     const m = await mount(collectionHash, withImport());
     try {
-      await loaded(() => !!button("Import…"));
+      await loaded(() => !!moreActions());
+      // jsdom lays nothing out, and Menu closes when its trigger is out of view.
+      vi.stubGlobal(
+        "getComputedStyle",
+        m.dom.window.getComputedStyle.bind(m.dom.window)
+      );
+      vi.stubGlobal("cancelAnimationFrame", () => {});
+      for (const side of ["clientWidth", "clientHeight"] as const)
+        vi.spyOn(document.documentElement, side, "get").mockReturnValue(1000);
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+        new m.dom.window.DOMRect(10, 10, 30, 30)
+      );
+      await act(async () => moreActions()!.click());
       await act(async () => button("Import…")!.click());
       await loaded(() => leaves().length > 0);
       expect(heading()).toBe("Import Your Collection");
@@ -302,6 +318,7 @@ describe("Collection Import follows the adapters supplied", () => {
       expect(collectionResults()).not.toBeNull();
       expect(m.dom.window.location.hash).toContain("section=collection");
     } finally {
+      vi.restoreAllMocks();
       await m.unmount();
     }
   });
@@ -316,7 +333,7 @@ describe("Collection Import follows the adapters supplied", () => {
         await loaded(() => !!collectionResults());
         expect(collectionResults()).not.toBeNull();
         expect(heading()).toBeUndefined();
-        expect(button("Import…")).toBeUndefined();
+        expect(moreActions()).toBeNull();
       } finally {
         await m.unmount();
       }

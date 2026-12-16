@@ -8,7 +8,12 @@ import React, {
   useState,
   type CSSProperties,
 } from "react";
-import { Camera as CameraIcon, Menu as MenuIcon, Plus } from "lucide-react";
+import {
+  Camera as CameraIcon,
+  Ellipsis,
+  Menu as MenuIcon,
+  Plus,
+} from "lucide-react";
 import { useAddToast, type AddedCards } from "../catalog/useAddToast";
 import {
   type CreateLocationsResult,
@@ -21,6 +26,9 @@ import { LendOfferDialog } from "../loans/LendOfferDialog";
 import { LentOutDialog } from "../loans/LentOutDialog";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
+import { FoldedFilters } from "../../../ui/FoldedFilters";
+import { Icon } from "../../../ui/Icon";
+import { Menu, MORE_BUTTON } from "../../../ui/Menu";
 import { useToastClearance } from "../../../ui/Toast";
 import { SearchField } from "../../../ui/SearchField";
 import { getCollectionRevision } from "../collection_generated";
@@ -31,15 +39,11 @@ import { CorrectionsNotice } from "./CorrectionsNotice";
 import { CreateLocationDialog } from "./CreateLocationDialog";
 import { DeckHeading } from "./DeckHeading";
 import { Gallery } from "./Gallery";
+import { ViewButton } from "../../../workspace/GalleryControls";
 import {
-  DisplayControls,
-  SortControl,
-} from "../../../workspace/GalleryControls";
-import {
-  FilterControls,
   FiltersDrawer,
   FiltersDrawerButton,
-  FiltersToggle,
+  foldedFilters,
 } from "./FilterControls";
 import { plural, type DisplayPrefs } from "../../../workspace/galleryModel";
 import {
@@ -186,7 +190,6 @@ export function Workspace({
     setPrefs((previous) => ({ ...previous, display: next }));
   const setFilters = (next: GalleryFilters) =>
     changePrefs({ ...prefs, filters: next });
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [filtersDrawerOpen, setFiltersDrawerOpen] = useState(false);
   const marqueeArea = useRef<HTMLElement>(null);
   const filtersOpener = useRef<HTMLButtonElement>(null);
@@ -1042,21 +1045,31 @@ export function Workspace({
                 Add Cards
               </Button>
               <Button onClick={openScanner}>Scan Cards</Button>
-              <Button onClick={onImport}>Import…</Button>
-              {current &&
-                current.parent_id === null &&
-                current.name === "Unsorted" &&
-                current.kind === "storage_leaf" &&
-                current.copy_count !== "0" && (
-                  <Button
-                    aria-haspopup="dialog"
-                    onClick={(event) =>
-                      openSort(current.id, event.currentTarget)
-                    }
-                  >
-                    Sort Unsorted
-                  </Button>
-                )}
+              <Menu
+                label="More Collection Actions"
+                trigger={<Icon icon={Ellipsis} />}
+                triggerClassName={MORE_BUTTON}
+                items={[
+                  { label: "Import…", onSelect: onImport },
+                  ...(current &&
+                  current.parent_id === null &&
+                  current.name === "Unsorted" &&
+                  current.kind === "storage_leaf" &&
+                  current.copy_count !== "0"
+                    ? [
+                        {
+                          label: "Sort Unsorted",
+                          // The menu has given focus back to its button, which the dialog returns it to.
+                          onSelect: () =>
+                            openSort(
+                              current.id,
+                              document.activeElement as HTMLElement
+                            ),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
               {/* Mobile Select mode's toggle, on a phone only. */}
               <span className="hidden phone:flex">
                 <Button
@@ -1076,39 +1089,25 @@ export function Workspace({
               onOpenDeck={onOpenDeck}
             />
           )}
-          {/* Desktop toolbar: Search and Filters on the left; Sort, Card size, Names and Prices pushed
-              right, all at the kit's control height. Narrow desktop widths wrap the right group. */}
-          <div
-            data-no-marquee
-            className="flex flex-wrap items-center gap-2 phone:hidden"
-          >
-            <div className="max-w-105 min-w-0 flex-[1_1_180px]">{search}</div>
-            <FiltersToggle
-              filters={prefs.filters}
-              open={filtersOpen}
-              onToggle={() => setFiltersOpen((open) => !open)}
-            />
-            <div className="ml-auto flex items-center gap-2">
-              <SortControl
-                sort={prefs.sort}
-                onChange={(sort) => changePrefs({ ...prefs, sort })}
+          {/* Desktop toolbar: Search and Filters on the left, View pushed right. The Filters panel and the chips of
+              the filters on open under the search. */}
+          <div data-no-marquee className="flex items-start gap-2 phone:hidden">
+            <div className="max-w-130 min-w-0 flex-1">
+              <FoldedFilters
+                search={search}
+                filters={foldedFilters(prefs.filters, sets, setFilters)}
+                onClear={() => setFilters(NO_FILTERS)}
               />
-              <DisplayControls display={display} onChange={setDisplay} />
+            </div>
+            <div className="ml-auto">
+              <ViewButton
+                sort={prefs.sort}
+                onSortChange={(sort) => changePrefs({ ...prefs, sort })}
+                display={display}
+                onDisplayChange={setDisplay}
+              />
             </div>
           </div>
-          {filtersOpen && (
-            <section
-              id="ws-filter-panel"
-              className="mt-3 box-border rounded-panel border border-border bg-surface px-4 py-3 phone:hidden"
-              aria-label="Card filters"
-            >
-              <FilterControls
-                filters={prefs.filters}
-                sets={sets}
-                onChange={setFilters}
-              />
-            </section>
-          )}
           <StaleBanner
             active={active}
             stale={staleness.stale}
