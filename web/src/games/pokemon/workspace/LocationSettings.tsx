@@ -8,6 +8,7 @@ import { Dialog } from "../../../ui/Dialog";
 import { focusableIn } from "../../../ui/focusable";
 import { Icon } from "../../../ui/Icon";
 import { SettingRow } from "../../../ui/SettingRow";
+import { LocationActionsMenu } from "../../../workspace/LocationActionsMenu";
 import { useVisibleBeyondFriends } from "../../../settings/useVisibleBeyondFriends";
 import { hiddenStillOffered } from "../trades/nearYouMessages";
 import {
@@ -57,14 +58,14 @@ type Step =
 const ALSO_HIDDEN = "It's also hidden on its own.";
 const HIDE_NOTE = "Friends can't see this Location or anything in it.";
 const TRADE_NOTE = "Offer the cards here, apart from Decks, in trades.";
-const DELETE_NOTE = "Remove this empty Location.";
 const OPEN_DECK_NOTE = "See and edit this Deck's cards.";
 const SORT_NOTE = "Move its cards to several Locations in one step.";
 const REASON = "m-0 text-meta text-text-muted";
 
-/** One Location's own settings (#292): Rename, Move, Hide from Friends, For trade and Delete, or for a Deck
- * Rename, Move, Hide from Friends and Open in Decks. Rename, Move and Delete run as steps inside it. It reads
- * the Workspace's tree on every render, so each change sends the Location's current version. */
+/** One Location's own settings (#292): Hide from Friends and For Trade, with Rename, Move and Delete in a ⋯
+ * menu (#901), or for a Deck Hide from Friends and Open in Decks with Rename and Move in the menu. Rename,
+ * Move and Delete run as steps inside it. It reads the Workspace's tree on every render, so each change sends
+ * the Location's current version. */
 export function LocationSettings({
   nodes,
   id,
@@ -88,7 +89,7 @@ export function LocationSettings({
   /** The value just asked for, shown until the save settles (done, stale or refused). */
   const [pendingHide, setPendingHide] = useState<boolean | null>(null);
   const [pendingTrade, setPendingTrade] = useState<boolean | null>(null);
-  /** data-settings-focus key of the control to focus when the list shows again. */
+  /** data-settings-focus key of the control to focus when the list shows again; "actions" is the ⋯ trigger. */
   const restoreFocus = useRef<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const reasonId = useId();
@@ -120,13 +121,15 @@ export function LocationSettings({
     const dialog = root?.closest("dialog");
     const target =
       root?.querySelector<HTMLElement>(
-        `[data-settings-focus="${CSS.escape(key)}"]:not(:disabled)`
+        key === "actions"
+          ? '[data-location-actions] [aria-haspopup="menu"]'
+          : `[data-settings-focus="${CSS.escape(key)}"]:not(:disabled)`
       ) ?? (dialog ? focusableIn(dialog)[0] : undefined);
     target?.focus();
   }, [step, node, busy]);
 
   function begin(kind: "rename" | "move" | "delete") {
-    restoreFocus.current = kind;
+    restoreFocus.current = "actions";
     setNotice(null);
     setError("");
     setStep({ kind } as Step);
@@ -195,17 +198,27 @@ export function LocationSettings({
       : locationErrorMessage("LOCATION_NOT_EMPTY", { action: "delete" });
     body = (
       <>
-        <div className="flex flex-col gap-1">
-          <p className="m-0 text-meta text-text-muted tabular-nums">
-            {model.kindLabel(node)}
-            {captionHidden && ` · ${captionHidden}`}
-            {captionTrading && ` · ${captionTrading}`}
-          </p>
-          {stillOffered && (
-            <p className={REASON}>
-              {beyond ? hiddenStillOffered(path) : stillOffered}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="m-0 text-meta text-text-muted tabular-nums">
+              {model.kindLabel(node)}
+              {captionHidden && ` · ${captionHidden}`}
+              {captionTrading && ` · ${captionTrading}`}
             </p>
-          )}
+            {stillOffered && (
+              <p className={REASON}>
+                {beyond ? hiddenStillOffered(path) : stillOffered}
+              </p>
+            )}
+          </div>
+          <LocationActionsMenu
+            path={path}
+            busy={busy}
+            onRename={() => begin("rename")}
+            onMove={() => begin("move")}
+            onDelete={deck ? undefined : () => begin("delete")}
+            deleteReason={deleteReason}
+          />
         </div>
         <div className="flex flex-col">
           {node.kind === "storage_leaf" && node.copy_count !== "0" && (
@@ -224,36 +237,6 @@ export function LocationSettings({
               </Button>
             </SettingRow>
           )}
-          <SettingRow
-            name="Rename"
-            note="Change this Location's name."
-            noteId={`${reasonId}-rename`}
-          >
-            <Button
-              aria-label={`Rename ${path}`}
-              aria-describedby={`${reasonId}-rename`}
-              disabled={busy}
-              data-settings-focus="rename"
-              onClick={() => begin("rename")}
-            >
-              Rename
-            </Button>
-          </SettingRow>
-          <SettingRow
-            name="Move"
-            note="Put it inside another Location, or at Top Level."
-            noteId={`${reasonId}-move`}
-          >
-            <Button
-              aria-label={`Move ${path}`}
-              aria-describedby={`${reasonId}-move`}
-              disabled={busy}
-              data-settings-focus="move"
-              onClick={() => begin("move")}
-            >
-              Move
-            </Button>
-          </SettingRow>
           <SettingRow
             name="Hide from Friends"
             note={hideReason ?? HIDE_NOTE}
@@ -329,23 +312,6 @@ export function LocationSettings({
               />
             </SettingRow>
           )}
-          {!deck && (
-            <SettingRow
-              name="Delete"
-              note={deleteReason ?? DELETE_NOTE}
-              noteId={`${reasonId}-delete`}
-            >
-              <Button
-                aria-label={`Delete ${path}`}
-                aria-describedby={`${reasonId}-delete`}
-                disabled={!deletable || busy}
-                data-settings-focus="delete"
-                onClick={() => begin("delete")}
-              >
-                Delete
-              </Button>
-            </SettingRow>
-          )}
           {deck && (
             <SettingRow
               name="Open in Decks"
@@ -381,7 +347,11 @@ export function LocationSettings({
       closeLabel="Close settings"
       returnFocus={returnFocus}
     >
-      <div ref={rootRef} className="flex flex-col gap-3">
+      {/* The phone sheet is as tall as its content and clips the ⋯ menu, so the list keeps room for it. */}
+      <div
+        ref={rootRef}
+        className={`flex flex-col gap-3 ${node && step.kind === "list" ? "phone:min-h-60" : ""}`}
+      >
         <p
           className={`m-0 text-meta empty:-mb-3 ${notice?.tone === "alert" ? "text-danger" : "text-text"}`}
           role={notice?.tone ?? "status"}

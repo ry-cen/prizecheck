@@ -3,6 +3,12 @@ import { test } from "./support/art-upstream";
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
 const entry = `${origin}/src/games/riftbound/local/index.html`;
 const path = "/src/games/riftbound/local/collectionFixtures.ts";
+/** Chooses one of the Location's actions from the ⋯ menu in its settings. */
+async function choose(settings: Locator, name: "Rename" | "Move" | "Delete") {
+  await settings.getByRole("button", { name: /^More Actions for / }).click();
+  await settings.getByRole("menuitem", { name, exact: true }).click();
+}
+
 async function inspect(page: Page, owner = "a", scenario = "normal") {
   return page.evaluate(
     async ({ path, owner, scenario }) => {
@@ -190,7 +196,7 @@ for (const width of [1280, 375]) {
         (button as HTMLButtonElement).click();
       });
     await shot("settings");
-    await settings.getByRole("button", { name: "Rename", exact: true }).click();
+    await choose(settings, "Rename");
     const beforeNoop = await inspect(page);
     await expect(
       settings.getByRole("button", { name: "Save Name", exact: true })
@@ -222,7 +228,7 @@ for (const width of [1280, 375]) {
     await nav()
       .getByRole("button", { name: "Settings for Binders", exact: true })
       .click();
-    await settings.getByRole("button", { name: "Move", exact: true }).click();
+    await choose(settings, "Move");
     await expect(
       settings.getByRole("combobox").locator('option[value="2"]')
     ).toHaveCount(0);
@@ -233,7 +239,7 @@ for (const width of [1280, 375]) {
     await nav()
       .getByRole("button", { name: "Settings for Journey box", exact: true })
       .click();
-    await settings.getByRole("button", { name: "Move", exact: true }).click();
+    await choose(settings, "Move");
     await settings.getByRole("combobox").selectOption("2");
     await settings
       .getByRole("button", { name: "Move Location", exact: true })
@@ -243,10 +249,36 @@ for (const width of [1280, 375]) {
     await nav()
       .getByRole("button", { name: "Settings for Binders", exact: true })
       .click();
+    // At rest only the ⋯ trigger shows.
+    const more = settings.getByRole("button", {
+      name: /^More Actions for /,
+    });
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(settings.getByRole("menu")).toHaveCount(0);
     await expect(
-      settings.getByRole("button", { name: "Delete", exact: true })
-    ).toBeDisabled();
-    await expect(settings).toContainText("Only an empty Location");
+      settings.getByRole("button", { name: /^(Rename|Move|Delete)/ })
+    ).toHaveCount(0);
+    await more.focus();
+    await page.keyboard.press("Enter");
+    const del = settings.getByRole("menuitem", { name: "Delete", exact: true });
+    await expect(del).toHaveAttribute("aria-disabled", "true");
+    await expect(del).toHaveAccessibleDescription(
+      "Only an empty Location with no children can be deleted."
+    );
+    for (const name of ["Rename", "Move", "Delete"])
+      await expect(
+        settings.getByRole("menuitem", { name, exact: true })
+      ).toBeInViewport({ ratio: 1 });
+    await shot("actions-menu");
+    // Escape closes only the menu.
+    await page.keyboard.press("Escape");
+    await expect(settings.getByRole("menu")).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await expect(
+      settings.getByRole("textbox", { name: "New Name" })
+    ).toBeFocused();
     await page.keyboard.press("Escape");
     await nav()
       .getByRole("button", { name: "Settings for Unsorted", exact: true })
@@ -255,7 +287,7 @@ for (const width of [1280, 375]) {
       "Unsorted's Locations can't be changed here."
     );
     await expect(
-      settings.getByRole("button", { name: /Rename|Move|Delete/ })
+      settings.getByRole("button", { name: /More Actions|Rename|Move|Delete/ })
     ).toHaveCount(0);
     await shot("unsorted-restricted");
     await page.keyboard.press("Escape");
@@ -281,7 +313,7 @@ for (const width of [1280, 375]) {
     await nav()
       .getByRole("button", { name: "Settings for Empty binder", exact: true })
       .click();
-    await settings.getByRole("button", { name: "Delete", exact: true }).click();
+    await choose(settings, "Delete");
     await settings
       .getByRole("textbox", { name: "Location Name" })
       .fill("wrong");
@@ -354,7 +386,7 @@ for (const width of [1280, 375]) {
             document.body.dataset.locationRequests = JSON.stringify(requests);
           });
         }, path);
-      await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+      await choose(dialog, "Rename");
       await dialog
         .getByRole("textbox", { name: "New Name" })
         .fill("Saved once");
@@ -443,7 +475,7 @@ test("Enter in the Rename field saves once, and sends nothing for an unchanged n
       document.dispatchEvent(new Event("wp3-requests"));
       return JSON.parse(document.body.dataset.locationRequests || "[]");
     });
-  await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+  await choose(dialog, "Rename");
   const field = dialog.getByRole("textbox", { name: "New Name" });
   await expect(field).toBeEnabled();
   await field.focus();
@@ -490,7 +522,7 @@ for (const width of [1280, 375])
       name: "Empty binder",
       exact: true,
     });
-    await dialog.getByRole("button", { name: "Move", exact: true }).click();
+    await choose(dialog, "Move");
     await dialog.getByRole("combobox").selectOption("2");
     await dialog
       .getByRole("button", { name: "Move Location", exact: true })
@@ -564,7 +596,7 @@ for (const [scenario, message] of [
           !!active.closest("dialog[open]")
         );
       });
-    await dialog.getByRole("button", { name: "Move", exact: true }).click();
+    await choose(dialog, "Move");
     await dialog.getByRole("combobox").selectOption("2");
     await dialog
       .getByRole("button", { name: "Move Location", exact: true })
@@ -676,7 +708,7 @@ for (const width of [1280, 375])
       name: "Red binder",
       exact: true,
     });
-    await settings.getByRole("button", { name: "Move", exact: true }).click();
+    await choose(settings, "Move");
     await expect(
       settings.getByRole("combobox").locator('option[value="2"]')
     ).toHaveCount(0);
