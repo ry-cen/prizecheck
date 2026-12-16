@@ -39,13 +39,13 @@ const SPRITE = "Alpha Sprite, OGN P-7, Normal";
 const KNIGHT = "Synthetic Knight, 002/100, Unspecified Variant";
 const DRAGON = "Synthetic Dragon, 001/100, Normal";
 
-/** Signs a new collector in through the stack's own gateway with Pokémon sentinels stored, and returns the storage to compare. */
 /** Chooses one of the Location's actions from the ⋯ menu in its settings. */
 async function choose(settings: Locator, name: "Rename" | "Move" | "Delete") {
   await settings.getByRole("button", { name: /^More Actions for / }).click();
   await settings.getByRole("menuitem", { name, exact: true }).click();
 }
 
+/** Signs a new collector in through the stack's own gateway with Pokémon sentinels stored, and returns the storage to compare. */
 async function signIn(page: Page) {
   owner = await stack.signIn(page);
   await page.goto(`${stack.origin}/auth/session`);

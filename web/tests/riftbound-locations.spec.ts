@@ -230,6 +230,9 @@ for (const width of [1280, 375]) {
       .click();
     await choose(settings, "Move");
     await expect(
+      settings.getByRole("combobox", { name: "Parent", exact: true })
+    ).toBeFocused();
+    await expect(
       settings.getByRole("combobox").locator('option[value="2"]')
     ).toHaveCount(0);
     await expect(
@@ -314,6 +317,9 @@ for (const width of [1280, 375]) {
       .getByRole("button", { name: "Settings for Empty binder", exact: true })
       .click();
     await choose(settings, "Delete");
+    await expect(
+      settings.getByRole("textbox", { name: "Location Name" })
+    ).toBeFocused();
     await settings
       .getByRole("textbox", { name: "Location Name" })
       .fill("wrong");

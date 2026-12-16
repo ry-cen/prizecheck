@@ -118,6 +118,8 @@ export function LocationSettings({
     if (!key) return;
     restoreFocus.current = null;
     const root = rootRef.current;
+    // The collector has opened the ⋯ menu while this was saving: leave focus where they are.
+    if (document.activeElement?.closest("[data-location-actions]")) return;
     const dialog = root?.closest("dialog");
     const target =
       root?.querySelector<HTMLElement>(
