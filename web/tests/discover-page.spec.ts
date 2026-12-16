@@ -1,5 +1,5 @@
 // Ticket #182: Discover on the kit (spec "Published Deck and Discover"). A grid of deck cards, newest first, listing
-// only the Listed Published Decks that are legal in their Target Format today, with a search box and the format chips,
+// only the Listed Published Decks that are legal in their Target Format today, with a search box and a Format filter behind Filters,
 // and each card's cost in its three states. The decks come from api/tests/test_discover_listing.py's listing_world on
 // this worker's stack: real catalog cards judged by the real rules files, and nothing exempt from Discover's filter.
 // Discover has no dialogs; every state runs the shared page check at 1280×800 and 375×812, signed out and signed in.
@@ -66,7 +66,12 @@ async function signIn(page: Page) {
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const search = (page: Page) =>
   page.getByRole("searchbox", { name: "Search decks" });
-const chips = (page: Page) => page.getByRole("group", { name: "Format" });
+const filtersButton = (page: Page) =>
+  page.getByRole("button", { name: /^Filters(, 1 active)?$/ });
+const formats = (page: Page) =>
+  page.getByRole("radiogroup", { name: "Format" });
+const format = (page: Page, name: string) =>
+  formats(page).getByRole("radio", { name, exact: true });
 const grid = (page: Page) => page.getByRole("list", { name: "Decks" });
 const deckCard = (page: Page, title: string) =>
   grid(page).getByRole("link", { name: title, exact: true });
@@ -140,36 +145,87 @@ for (const viewport of [
       ).toBeVisible();
     });
 
-    test("the format chips filter by Target Format and the search narrows by title", async ({
+    test("the Format filter narrows by Target Format and the search narrows by title", async ({
       page,
     }) => {
       const world = listingWorld();
       await openDiscover(page, world);
       const { prefix } = world;
-      await chips(page).getByRole("button", { name: "Expanded" }).click();
-      await expect(
-        chips(page).getByRole("button", { name: "Expanded" })
-      ).toHaveAttribute("aria-pressed", "true");
+      // At rest only the search box and Filters show.
+      await expect(filtersButton(page)).toHaveAttribute(
+        "aria-expanded",
+        "false"
+      );
+      await expect(formats(page)).toHaveCount(0);
+      await filtersButton(page).click();
+      await expect(filtersButton(page)).toHaveAttribute(
+        "aria-expanded",
+        "true"
+      );
+      await expect(format(page, "Any")).toHaveAttribute("aria-checked", "true");
+      await expectPageChecks(page, "Discover with Filters open");
+      await format(page, "Expanded").click();
+      await expect(format(page, "Expanded")).toHaveAttribute(
+        "aria-checked",
+        "true"
+      );
       await expect(grid(page).getByRole("link")).toHaveText([
         new RegExp(`^${prefix} Bare`),
       ]);
-      await chips(page).getByRole("button", { name: "Standard" }).click();
+      await format(page, "Standard").click();
       await expect(grid(page).getByRole("heading", { level: 2 })).toHaveText([
         `${prefix} Partial`,
         `${prefix} Full`,
       ]);
-      await chips(page).getByRole("button", { name: "GLC" }).click();
+      await format(page, "GLC").click();
       await expect(page.getByRole("status")).toHaveText(
         "No legal decks match this search."
       );
       await expect(grid(page)).toHaveCount(0);
+      // Closed again, the chosen format shows as a chip under the search, and its × is the way back.
+      await filtersButton(page).click();
+      await expect(filtersButton(page)).toHaveAccessibleName(
+        "Filters, 1 active"
+      );
       await expectPageChecks(page, "Discover with no matching deck");
-      await chips(page).getByRole("button", { name: "Any" }).click();
+      await page.getByRole("button", { name: "Remove filter: GLC" }).click();
+      await expect(filtersButton(page)).toBeFocused();
+      await expect(filtersButton(page)).toHaveAccessibleName("Filters");
       await expect(grid(page).getByRole("link")).toHaveCount(3);
       await search(page).fill(`${prefix} Partial`);
       await expect(grid(page).getByRole("heading", { level: 2 })).toHaveText([
         `${prefix} Partial`,
       ]);
+    });
+
+    test("the keyboard opens Filters, chooses a format and removes it", async ({
+      page,
+    }) => {
+      const world = listingWorld();
+      await openDiscover(page, world);
+      await search(page).focus();
+      await page.keyboard.press("Tab");
+      await expect(filtersButton(page)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      await expect(format(page, "Any")).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await expect(format(page, "Standard")).toBeFocused();
+      await expect(format(page, "Standard")).toHaveAttribute(
+        "aria-checked",
+        "true"
+      );
+      await expect(grid(page).getByRole("link")).toHaveCount(2);
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Enter");
+      await expect(formats(page)).toHaveCount(0);
+      await page.keyboard.press("Tab");
+      await expect(
+        page.getByRole("button", { name: "Remove filter: Standard" })
+      ).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(filtersButton(page)).toBeFocused();
+      await expect(grid(page).getByRole("link")).toHaveCount(3);
     });
 
     test("an unavailable listing says so and Retry loads it", async ({

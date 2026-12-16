@@ -8,7 +8,7 @@ import {
 import { followLink } from "../../../public/publicRoutes";
 import { PageHeader } from "../../../shell/PageHeader";
 import { Button } from "../../../ui/Button";
-import { Chip } from "../../../ui/Chip";
+import { FoldedFilters, type FoldedFilter } from "../../../ui/FoldedFilters";
 import { Pill } from "../../../ui/Pill";
 import { SearchField } from "../../../ui/SearchField";
 import { useDebouncedValue } from "../../../workspace/useDebouncedValue";
@@ -23,6 +23,11 @@ const SEARCH_DELAY_MS = 250;
 const CHANGED = "Published decks changed. Showing the first page.";
 const UNAVAILABLE = "Discover is unavailable right now. Please retry.";
 
+const FORMAT_OPTIONS = [
+  { value: "any", label: "Any" },
+  ...FORMAT_CHIPS.map((value) => ({ value, label: FORMAT_LABELS[value] })),
+];
+
 type Props = {
   /** Opens another address in the app without a page load (a deck card's Published Deck). */
   onNavigate: (to: string) => void;
@@ -31,14 +36,22 @@ type Props = {
 /**
  * Discover (#182, spec "Published Deck and Discover"): a grid of deck cards, newest first, from the listing of
  * Listed Published Decks that are legal in their Target Format today. One search box (title or card name) and the
- * format chips (Any, Standard, Expanded, GLC) narrow it on the server; More decks loads the next 30. The same page
- * shows under the public header signed out and inside the shell signed in. It has no dialogs.
+ * Format filter behind Filters (Any, Standard, Expanded, GLC) narrow it on the server; More decks loads the next 30.
+ * The same page shows under the public header signed out and inside the shell signed in. It has no dialogs.
  */
 export function DiscoverPage({ onNavigate }: Props) {
   const [text, setText] = useState("");
   const q = useDebouncedValue(text.trim(), SEARCH_DELAY_MS);
   const [format, setFormat] = useState<DiscoverFormat | null>(null);
   const found = useDiscover(q, format);
+  const formatFilter: FoldedFilter = {
+    label: "Format",
+    options: FORMAT_OPTIONS,
+    value: format ?? "any",
+    off: "any",
+    onChange: (value) =>
+      setFormat(FORMAT_CHIPS.find((option) => option === value) ?? null),
+  };
   const follow = followLink(onNavigate);
   const count = found.decks.length;
   const line = found.loading
@@ -58,31 +71,18 @@ export function DiscoverPage({ onNavigate }: Props) {
           Decks collectors have published, each legal in its format today.
         </p>
       </div>
-      <SearchField
-        label="Search decks"
-        placeholder="Deck title or card name"
-        value={text}
-        maxLength={120}
-        onChange={(event) => setText(event.target.value)}
+      <FoldedFilters
+        filters={[formatFilter]}
+        search={
+          <SearchField
+            label="Search decks"
+            placeholder="Deck title or card name"
+            value={text}
+            maxLength={120}
+            onChange={(event) => setText(event.target.value)}
+          />
+        }
       />
-      <div
-        role="group"
-        aria-label="Format"
-        className="flex min-w-0 flex-wrap items-center gap-1.5"
-      >
-        <Chip selected={format === null} onChange={() => setFormat(null)}>
-          Any
-        </Chip>
-        {FORMAT_CHIPS.map((option) => (
-          <Chip
-            key={option}
-            selected={format === option}
-            onChange={(on) => setFormat(on ? option : null)}
-          >
-            {FORMAT_LABELS[option]}
-          </Chip>
-        ))}
-      </div>
       <p role="status" className="m-0 text-meta text-text-muted">
         {[found.notice, line].filter(Boolean).join(" ")}
       </p>
