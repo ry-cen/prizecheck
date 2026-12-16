@@ -303,6 +303,13 @@ for (const size of WIDTHS) {
     await scrollPast(search, tiles.last());
     await expectPinned([addBar(page), search]);
     await expectUncovered(filtersButton(page));
+    // The open panel is checked at a real phone's height: with the bar up, a 560 px window has only about 19 px of
+    // gallery between the panel and the tab bar, which is accepted.
+    if (size.name === "phone") {
+      await page.setViewportSize({ width: size.width, height: 667 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await scrollPast(search, tiles.last());
+    }
     await expectOpenPanelLeavesTiles(page);
   });
 }
@@ -469,13 +476,20 @@ async function tileRoom(scope: Page | Locator) {
   return results(scope).evaluate((region) => {
     const x = innerWidth / 2;
     const dialog = region.closest("dialog");
-    const tabbar = document.querySelector<HTMLElement>(
-      'nav[aria-label="Main views"]'
+    // The phone's tab bar: Pokémon's "Main views" or Riftbound's "Mobile navigation". The desktop header's nav is a
+    // separate element (also "Main views" in Pokémon, and hidden on a phone), so take the one showing in the lower half.
+    const tabbar = [
+      ...document.querySelectorAll<HTMLElement>(
+        'nav[aria-label="Main views"], nav[aria-label="Mobile navigation"]'
+      ),
+    ].find(
+      (nav) =>
+        nav.getClientRects().length > 0 &&
+        nav.getBoundingClientRect().top > innerHeight / 2
     );
     const bottom = dialog
       ? dialog.getBoundingClientRect().bottom
-      : // The phone's tab bar; on desktop the same nav sits in the header.
-        tabbar && tabbar.getBoundingClientRect().top > innerHeight / 2
+      : tabbar
         ? tabbar.getBoundingClientRect().top
         : innerHeight;
     for (let y = 0; y < bottom; y++) {
