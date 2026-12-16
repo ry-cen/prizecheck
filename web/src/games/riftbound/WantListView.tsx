@@ -1,9 +1,8 @@
 import { useEffect, useId, useState, type MouseEvent } from "react";
 import { ChevronRight } from "lucide-react";
 import { Button } from "../../ui/Button";
-import { Chip } from "../../ui/Chip";
+import { DeckScopeMenu } from "../../ui/DeckScopeMenu";
 import { Icon } from "../../ui/Icon";
-import { ScrollArea } from "../../ui/ScrollArea";
 import { COUNTING_OPTIONS } from "../../settings/wantListCounting";
 import { MOBILE_QUERY, useMediaQuery } from "../../workspace/media";
 import type {
@@ -45,7 +44,7 @@ export function countedText(
 
 /**
  * The Want List inside Decks, as in Pokémon: what every Deck still needs from outside the Collection. A summary with
- * the cards to get and how they are counted; Deck chips for All Decks or one Deck (the scope lives in the address);
+ * the cards to get and how they are counted; a Decks picker for All Decks or one Deck (the scope lives in the address);
  * one section per Deck, oldest first, with "Need N of M" and where the counted copies are; and the combined total,
  * a sticky column on desktop and a collapsed row on a phone, hidden when scoped to one Deck. No prices, Swap, Friends
  * or trading: Riftbound has none of them.
@@ -75,8 +74,8 @@ export function WantListView({
   const [notice, setNotice] = useState("");
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
-  // The answer on screen stays while another scope or revision is read, so a pressed chip keeps the focus; what the
-  // page is labelled and laid out as follows the scope that answer is for, never the pressed chip.
+  // The answer on screen stays while another scope or revision is read, so the Decks picker keeps the focus; what the
+  // page is labelled and laid out as follows the scope that answer is for, never the chosen one.
   useEffect(() => {
     const controller = new AbortController();
     setLoad((previous) =>
@@ -208,27 +207,9 @@ export function WantListView({
           </details>
         </div>
       </section>
-      <ScrollArea
-        orientation="x"
-        scroll={phone}
-        viewportProps={{ role: "group", "aria-label": "Show Decks" }}
-        viewportClassName="flex flex-wrap items-center gap-1 border-b border-border pb-3 phone:pb-2 phone:flex-nowrap [&>button]:shrink-0 [&>button]:max-w-full [&>button>span]:min-w-0 [&>button>span]:max-w-full"
-      >
-        <Chip selected={scope === null} onChange={() => choose(null)}>
-          All Decks
-        </Chip>
-        {list.decks.map((deck) => (
-          <Chip
-            key={deck.id}
-            selected={scope === deck.id}
-            onChange={() => choose(deck.id)}
-          >
-            <span className="truncate" title={deck.name}>
-              {deck.name}
-            </span>
-          </Chip>
-        ))}
-      </ScrollArea>
+      <div className="border-b border-border pb-3 phone:pb-2">
+        <DeckScopeMenu decks={list.decks} value={scope} onChange={choose} />
+      </div>
       {status}
       <div
         className={

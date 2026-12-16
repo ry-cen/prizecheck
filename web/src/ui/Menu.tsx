@@ -14,6 +14,8 @@ export { placeMenu } from "./menuPlacement";
 
 export type MenuItem = {
   label: string;
+  /** Tells items apart when labels can repeat (names the collector gave); the label otherwise. */
+  id?: string;
   icon?: LucideIcon;
   onSelect: () => void;
   /** Set on every item of a single-choice menu (the Target Format): the item is a menuitemradio, checked when true,
@@ -31,6 +33,11 @@ export type MenuItem = {
  * selected look. */
 export const MORE_BUTTON =
   "box-border m-0 inline-flex size-control shrink-0 cursor-pointer items-center justify-center rounded-control border border-border-strong bg-surface-raised p-0 text-text hover:border-control-outline aria-expanded:border-accent-border aria-expanded:bg-surface-selected aria-expanded:text-accent-strong phone:size-control-phone";
+
+/** A trigger that shows the chosen value of a single-choice menu, with a chevron (the Want List's Decks picker). The
+ * caller puts the value in a `min-w-0 truncate` span, so a long one is cut short instead of widening the page. */
+export const VALUE_BUTTON =
+  "box-border m-0 inline-flex h-control min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-control border border-border-strong bg-surface-raised px-3 font-sans text-control text-text hover:border-control-outline aria-expanded:border-accent-border aria-expanded:bg-surface-selected aria-expanded:text-accent-strong phone:h-control-phone [&>svg]:shrink-0";
 
 type Props = {
   /** The trigger button's accessible name, for example "Account". */
@@ -58,7 +65,8 @@ type Props = {
  * items are menuitemradio, and opening it by click, Enter, Space or ArrowDown starts on the checked item.
  * The in-DOM fixed panel flips and shifts within the visual viewport and follows scrolling triggers.
  * Escape prevents default so document handlers leave it alone. Translation containing blocks are corrected;
- * scaled and rotated ancestors are unsupported. Items are 30 px tall on desktop and 44 px on a phone.
+ * scaled and rotated ancestors are unsupported. Items are at least 30 px tall on desktop and 44 px on a phone; a long
+ * label wraps to a second line and is cut short there.
  */
 export function Menu({
   label,
@@ -301,7 +309,7 @@ export function Menu({
               onKeyDown={onMenuKeyDown}
             >
               {items.map((item, index) => (
-                <li key={item.label} role="none">
+                <li key={item.id ?? item.label} role="none">
                   <button
                     type="button"
                     role={
@@ -314,7 +322,7 @@ export function Menu({
                       item.description ? `${menuId}-note-${index}` : undefined
                     }
                     tabIndex={-1}
-                    className={`box-border flex w-full items-center gap-2 border-0 bg-transparent px-3 text-left font-sans text-control focus-visible:bg-surface-selected ${item.description ? "min-h-control py-1.5 phone:min-h-control-phone" : "h-control phone:h-control-phone"} ${item.disabled ? "cursor-default text-text-muted" : `cursor-pointer hover:bg-surface-selected ${item.tone === "danger" ? "text-danger" : "text-text"}`}`}
+                    className={`box-border flex min-h-control w-full items-center gap-2 border-0 bg-transparent px-3 text-left font-sans text-control focus-visible:bg-surface-selected phone:min-h-control-phone ${item.description ? "py-1.5" : "py-1"} ${item.disabled ? "cursor-default text-text-muted" : `cursor-pointer hover:bg-surface-selected ${item.tone === "danger" ? "text-danger" : "text-text"}`}`}
                     onClick={() => {
                       if (item.disabled) return;
                       setOpen(false);
@@ -339,7 +347,9 @@ export function Menu({
                         </span>
                       </span>
                     ) : (
-                      item.label
+                      <span className="line-clamp-2 min-w-0 max-w-80 wrap-anywhere">
+                        {item.label}
+                      </span>
                     )}
                   </button>
                 </li>

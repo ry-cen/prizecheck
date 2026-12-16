@@ -7,6 +7,7 @@ import { startAsNewOwner } from "./support/owner";
 import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
+import { chooseDeck } from "./support/deckPicker";
 
 // The Want List's cost and Buy on TCGplayer (decklist import #210). The worked example of want-list.spec.ts (its
 // helpers are copied here so the two specs change independently), with one unpriced card: Charizard ex (older) lists 4
@@ -159,10 +160,6 @@ async function oneDeckAtATime(page: Page) {
   });
 }
 
-const chip = (page: Page, name: string) =>
-  page
-    .getByRole("group", { name: "Show Decks" })
-    .getByRole("button", { name, exact: true });
 const summary = (page: Page, name = "Want List") =>
   page.getByRole("region", { name, exact: true });
 const deckSection = (page: Page, name: string) =>
@@ -290,7 +287,7 @@ test.describe("on a desktop", () => {
     await expect(buy).toBeFocused();
 
     // One Deck: that Deck's needs, every one a verified product, so TCGplayer opens from a link.
-    await chip(page, names.charizard).click();
+    await chooseDeck(page, names.charizard);
     await expect(summary(page, `Want List · ${names.charizard}`)).toContainText(
       "Estimated Cost$0.50"
     );

@@ -9,6 +9,12 @@ import { startAsNewOwner } from "./support/owner";
 import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
+import {
+  chooseDeck,
+  deckChoice,
+  decksPicker,
+  expectDeckScope,
+} from "./support/deckPicker";
 
 // The Want List view inside Decks (decklist import #209). The spec's worked example on one Edition, standing in for
 // Iono PAL 185: Charizard ex (older) lists 4 and holds 1, Gardevoir ex (newer) lists 3 and holds none, one copy is
@@ -155,9 +161,6 @@ async function world(page: Page) {
 }
 
 const views = (page: Page) => page.getByRole("tablist", { name: "Decks view" });
-const chips = (page: Page) => page.getByRole("group", { name: "Show Decks" });
-const chip = (page: Page, name: string) =>
-  chips(page).getByRole("button", { name, exact: true });
 const deckSection = (page: Page, name: string) =>
   page.getByRole("region", { name, exact: true });
 const needs = (page: Page, name: string) =>
@@ -187,7 +190,7 @@ test.afterAll(async () => {
 test.describe("on a desktop", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("the switch shows every Deck's section and the combined total, and a Deck page or a chip scopes it to one Deck", async ({
+  test("the switch shows every Deck's section and the combined total, and a Deck page or the Decks picker scopes it to one Deck", async ({
     page,
   }) => {
     await signIn(page);
@@ -228,10 +231,7 @@ test.describe("on a desktop", () => {
     await expect(
       views(page).getByRole("tab", { name: "Want List" })
     ).toBeFocused();
-    await expect(chip(page, "All Decks")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expectDeckScope(page, "All Decks");
     await expect(
       page
         .getByRole("heading", { level: 3 })
@@ -280,15 +280,12 @@ test.describe("on a desktop", () => {
     ).toHaveAttribute("href", "/settings");
     await expectPageChecks(page, "the Want List, All Decks");
 
-    // A chip scopes the view to one Deck: its section only, no combined total.
-    await chip(page, names.gardevoir).click();
+    // The Decks picker scopes the view to one Deck: its section only, no combined total.
+    await chooseDeck(page, names.gardevoir);
     await expect(page).toHaveURL(
       `${ORIGIN}/decks/want-list?deck=${ids.gardevoir}`
     );
-    await expect(chip(page, names.gardevoir)).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expectDeckScope(page, names.gardevoir);
     await expect(
       page.getByRole("heading", {
         level: 2,
@@ -305,11 +302,8 @@ test.describe("on a desktop", () => {
     await expectPageChecks(page, "the Want List, one Deck");
     // A reload keeps the scope.
     await page.reload();
-    await expect(chip(page, names.gardevoir)).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    await chip(page, "All Decks").click();
+    await expectDeckScope(page, names.gardevoir);
+    await chooseDeck(page, "All Decks");
     await expect(page).toHaveURL(`${ORIGIN}/decks/want-list`);
     await expect(total(page)).toBeVisible();
 
@@ -324,19 +318,13 @@ test.describe("on a desktop", () => {
     await expect(page).toHaveURL(
       `${ORIGIN}/decks/want-list?deck=${ids.gardevoir}`
     );
-    await expect(chip(page, names.gardevoir)).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expectDeckScope(page, names.gardevoir);
     await expect(page.getByRole("heading", { level: 3 })).toHaveText([
       names.gardevoir,
     ]);
     await views(page).getByRole("tab", { name: "My Decks" }).click();
     await views(page).getByRole("tab", { name: "Want List" }).click();
-    await expect(chip(page, "All Decks")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expectDeckScope(page, "All Decks");
     await expect(total(page)).toBeVisible();
 
     // Open Deck goes to the builder.
@@ -399,22 +387,124 @@ test.describe("on a desktop", () => {
     await expect(
       page.getByText("That Deck wasn't found. Showing All Decks.")
     ).toBeVisible();
-    await expect(chip(page, "All Decks")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expectDeckScope(page, "All Decks");
 
     // So does an address whose Deck isn't an id at all.
     await page.goto(`${ORIGIN}/decks/want-list?deck=not-a-uuid`);
-    await expect(chip(page, "All Decks")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expectDeckScope(page, "All Decks");
     await expect(
       page.getByText("The Want List couldn't be loaded.")
     ).toHaveCount(0);
     await expect(page).toHaveURL(`${ORIGIN}/decks/want-list`);
     await expect(total(page)).toBeVisible();
+  });
+
+  test("the Decks picker is closed at rest, and the keyboard opens it, chooses a Deck in place and returns focus", async ({
+    page,
+  }) => {
+    await signIn(page);
+    const { names, ids } = await world(page);
+    await page.goto(`${ORIGIN}/decks`);
+    await views(page).getByRole("tab", { name: "Want List" }).click();
+    const picker = decksPicker(page);
+    await expectDeckScope(page, "All Decks");
+    await expect(picker).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: names.gardevoir, exact: true })
+    ).toHaveCount(0);
+    const entries = await page.evaluate(() => history.length);
+
+    await picker.focus();
+    await page.keyboard.press("Enter");
+    await expect(picker).toHaveAttribute("aria-expanded", "true");
+    await expect(deckChoice(page, "All Decks")).toBeFocused();
+    await expect(deckChoice(page, "All Decks")).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(picker).toBeFocused();
+
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    const next = page.getByRole("menuitemradio").nth(1);
+    await expect(next).toBeFocused();
+    const chosen = (await next.textContent())!.trim();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expectDeckScope(page, chosen);
+    await expect(picker).toBeFocused();
+    const id = chosen === names.gardevoir ? ids.gardevoir : ids.charizard;
+    await expect(page).toHaveURL(`${ORIGIN}/decks/want-list?deck=${id}`);
+    // The scope replaces the address, so Back leaves the Want List.
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+    await page.goBack();
+    await expect(page).toHaveURL(`${ORIGIN}/decks`);
+  });
+
+  test("two Decks with the same name are each listed, and choosing the second scopes to it", async ({
+    page,
+  }) => {
+    await signIn(page);
+    const name = "Twin Deck";
+    // Names are unique among siblings only, so the older one is moved into a Binder.
+    const first = await createDeck(page, name, 2);
+    const binder = (
+      await api(page, "POST", "/api/location-tree", {
+        name: "Binder",
+        idempotency_key: randomUUID(),
+      })
+    ).location;
+    const moved = await page.request.patch(`${ORIGIN}/api/decks/${first}`, {
+      headers: { origin: ORIGIN },
+      data: {
+        parent_id: binder.id,
+        parent_version: binder.version,
+        version: 1,
+        idempotency_key: randomUUID(),
+      },
+    });
+    expect(moved.ok(), await moved.text()).toBe(true);
+    const second = await createDeck(page, name, 1);
+    await page.goto(`${ORIGIN}/decks/want-list`);
+    await decksPicker(page).click();
+    await expect(deckChoice(page, name)).toHaveCount(2);
+    await deckChoice(page, name).nth(1).click();
+    await expect(page).toHaveURL(`${ORIGIN}/decks/want-list?deck=${second}`);
+    await expectDeckScope(page, name);
+    await decksPicker(page).click();
+    await expect(deckChoice(page, name).nth(0)).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
+    await expect(deckChoice(page, name).nth(1)).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+  });
+
+  test("a long list of Decks scrolls in the menu, and its last Deck can be chosen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await signIn(page);
+    let last = "";
+    for (let index = 1; index <= 24; index++)
+      last = await createDeck(page, `Deck ${index}`, 25 - index);
+    await page.goto(`${ORIGIN}/decks/want-list`);
+    await decksPicker(page).click();
+    const choices = page.getByRole("menuitemradio");
+    await expect(choices).toHaveCount(25);
+    const final = deckChoice(page, "Deck 24");
+    await expect(final).not.toBeInViewport();
+    await page.keyboard.press("End");
+    await expect(final).toBeFocused();
+    await expect(final).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${ORIGIN}/decks/want-list?deck=${last}`);
+    await expectDeckScope(page, "Deck 24");
   });
 });
 
@@ -422,40 +512,19 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
   for (const width of [320, 375, 390]) {
-    test(`long Deck scope chips fit at ${width}px`, async ({ page }) => {
+    test(`a long Deck name is cut short in the Decks picker at ${width}px`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height: 844 });
       await signIn(page);
+      // Near the 120-character limit, so the menu item needs more than its two lines at every width.
       const name =
-        "Charizard ex with a very long Deck name for the regional championship finals";
+        "Charizard ex with a very long Deck name for the regional championship finals and the league night after them, list two";
       const deck = await createDeck(page, name, 1);
       const { iono } = editions();
       await setLine(page, deck, iono, 2);
-
-      for (const scoped of [false, true]) {
-        await page.goto(
-          `${ORIGIN}/decks/want-list${scoped ? `?deck=${deck}` : ""}`
-        );
-        const deckChip = chip(page, name);
-        await expect(deckChip).toBeVisible();
-        await expect(deckChip).toHaveAccessibleName(name);
-        await expect(deckChip).toHaveAttribute("aria-pressed", String(scoped));
-        await expectTouchTarget(deckChip);
-        await expect(deckChip.locator("[title]")).toHaveAttribute(
-          "title",
-          name
-        );
-        const deckName = deckChip.locator("[title]");
-        await expect(deckName).toHaveCSS("text-overflow", "ellipsis");
-        await expect(deckName).toHaveCSS("overflow-x", "hidden");
-        await expect(deckName).toHaveCSS("white-space", "nowrap");
-        await expect
-          .poll(() =>
-            deckName.evaluate(
-              (element) => element.scrollWidth > element.clientWidth
-            )
-          )
-          .toBe(true);
-        await expect.soft
+      const fits = () =>
+        expect.soft
           .poll(() =>
             page.evaluate(
               () =>
@@ -464,6 +533,53 @@ test.describe("on a phone", () => {
             )
           )
           .toBeLessThanOrEqual(0);
+      const cutShort = async (text: Locator) => {
+        await expect(text).toHaveCSS("text-overflow", "ellipsis");
+        await expect
+          .poll(() =>
+            text.evaluate(
+              (element) => element.scrollWidth > element.clientWidth
+            )
+          )
+          .toBe(true);
+      };
+
+      for (const scoped of [false, true]) {
+        await page.goto(
+          `${ORIGIN}/decks/want-list${scoped ? `?deck=${deck}` : ""}`
+        );
+        const picker = decksPicker(page);
+        await expectDeckScope(page, scoped ? name : "All Decks");
+        await expectTouchTarget(picker);
+        if (scoped) await cutShort(picker.locator("[title]"));
+        // The chevron keeps its size beside a long name.
+        await expect
+          .poll(async () => (await picker.locator("svg").boundingBox())?.width)
+          .toBe(14);
+        await fits();
+        await picker.tap();
+        const item = deckChoice(page, name);
+        await expect(item).toHaveAttribute("aria-checked", String(scoped));
+        await expectTouchTarget(item);
+        // The label wraps to a second line and is cut short there.
+        const label = item.locator("span").last();
+        await expect(label).toHaveCSS("-webkit-line-clamp", "2");
+        await expect
+          .poll(() =>
+            label.evaluate((element) => ({
+              // line-height is normal, about 1.2 times the font size.
+              lines: Math.round(
+                element.clientHeight /
+                  (parseFloat(getComputedStyle(element).fontSize) * 1.2)
+              ),
+              cut: element.scrollHeight > element.clientHeight,
+            }))
+          )
+          .toEqual({ lines: 2, cut: true });
+        await expect(item).toBeInViewport({ ratio: 1 });
+        await fits();
+        await page.keyboard.press("Escape");
+        await expect(picker).toBeFocused();
       }
     });
   }
@@ -490,7 +606,7 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("list", { name: "Cards to get" })).toBeHidden();
     await expect(total(page)).toHaveCount(0);
     await expectTouchTarget(row);
-    await expectTouchTarget(chip(page, "All Decks"));
+    await expectTouchTarget(decksPicker(page));
     await expectTouchTarget(
       page.getByRole("link", { name: "Change it in Settings" })
     );
@@ -507,7 +623,7 @@ test.describe("on a phone", () => {
     ).toContainText(`${names.charizard} 2 · ${names.gardevoir} 3`);
     await expectPageChecks(page, "the Want List on a phone, total open");
 
-    await chip(page, names.gardevoir).tap();
+    await chooseDeck(page, names.gardevoir);
     await expect(page.getByRole("heading", { level: 3 })).toHaveText([
       names.gardevoir,
     ]);

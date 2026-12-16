@@ -16,6 +16,12 @@ import {
   completeDeckWay,
   openCompleteDeck,
 } from "./support/deck-builder";
+import {
+  chooseDeck,
+  deckChoice,
+  decksPicker,
+  expectDeckScope,
+} from "./support/deckPicker";
 
 /** A Rows line's copy marks, each copy's state in order. */
 const copyMarks = (line: Locator) =>
@@ -811,9 +817,35 @@ for (const width of [1280, 390]) {
         /^1Synthetic Knight.*Morning deck 1$/,
       ]);
 
+      // The Decks picker is closed at rest; the keyboard opens it, chooses a Deck and returns focus.
+      const picker = decksPicker(page);
+      await expectDeckScope(page, "All Decks");
+      await expect(picker).toHaveAttribute("aria-expanded", "false");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await picker.focus();
+      await page.keyboard.press("Enter");
+      await expect(picker).toHaveAttribute("aria-expanded", "true");
+      await expect(deckChoice(page, "All Decks")).toBeFocused();
+      await expect(deckChoice(page, "All Decks")).toHaveAttribute(
+        "aria-checked",
+        "true"
+      );
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(picker).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("End");
+      await expect(deckChoice(page, "Evening deck")).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(picker).toBeFocused();
+      await expectDeckScope(page, "Evening deck");
+      expect(page.url()).toContain(`want=${evening}`);
+      await chooseDeck(page, "All Decks");
+
       // One Deck: the address keeps it, and Open Deck goes to that Deck.
-      const chips = page.getByRole("group", { name: "Show Decks" });
-      await chips.getByRole("button", { name: "Evening deck" }).click();
+      await chooseDeck(page, "Evening deck");
+      await expectDeckScope(page, "Evening deck");
       await expect(
         page.getByRole("heading", {
           name: "Want List · Evening deck",
@@ -823,7 +855,7 @@ for (const width of [1280, 390]) {
       await expect(page.getByText("2 cards", { exact: true })).toBeVisible();
       await expect(needs("Morning deck")).toHaveCount(0);
       expect(page.url()).toContain(`want=${evening}`);
-      await chips.getByRole("button", { name: "Morning deck" }).click();
+      await chooseDeck(page, "Morning deck");
       await page
         .getByRole("link", { name: "Open Deck Morning deck", exact: true })
         .click();

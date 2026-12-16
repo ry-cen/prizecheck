@@ -16,6 +16,7 @@ const HELP =
   "Choose which versions you would accept in a Swap or Trade. This does not change how many cards your Deck needs.";
 
 import { expectTouchTarget } from "./support/touch-target";
+import { chooseDeck, decksPicker } from "./support/deckPicker";
 
 async function fixture(
   collectors: {
@@ -166,9 +167,7 @@ for (const partial of [false, true]) {
         summary: box(summary),
         summaryRows: [...summary.children].map(box),
         viewSwitch: box(summary.querySelector('[role="radiogroup"]')),
-        chips: box(
-          document.querySelector('[role="group"][aria-label="Show Decks"]')
-        ),
+        picker: box(document.querySelector('button[aria-label^="Decks: "]')),
         section: box(section),
         help: box(section.querySelector(":scope > p:last-child")),
         caption: box(
@@ -210,7 +209,7 @@ for (const partial of [false, true]) {
   });
 }
 
-test("phone: the scoped page keeps the chips, counting, Settings link, explainer and Open Deck reachable", async ({
+test("phone: the scoped page keeps the Decks picker, counting, Settings link, explainer and Open Deck reachable", async ({
   collectors,
 }) => {
   const { page, list, names, decks } = await fixture(collectors, true, true);
@@ -245,11 +244,15 @@ test("phone: the scoped page keeps the chips, counting, Settings link, explainer
     .filter({ hasText: "How It Counts" });
   await explainer.locator("summary").click();
   await expect(explainer.locator("p")).toBeVisible();
-  const chips = page.getByRole("group", { name: "Show Decks" });
-  for (const chip of await chips.getByRole("button").all()) {
-    await chip.scrollIntoViewIfNeeded();
-    await expectTouchTarget(chip);
+  const picker = decksPicker(page);
+  await picker.scrollIntoViewIfNeeded();
+  await expectTouchTarget(picker);
+  await picker.click();
+  for (const choice of await page.getByRole("menuitemradio").all()) {
+    await choice.scrollIntoViewIfNeeded();
+    await expectTouchTarget(choice);
   }
+  await page.keyboard.press("Escape");
   await expect
     .poll(() =>
       page.evaluate(
@@ -259,7 +262,7 @@ test("phone: the scoped page keeps the chips, counting, Settings link, explainer
       )
     )
     .toBe(true);
-  await chips.getByRole("button", { name: names[1], exact: true }).click();
+  await chooseDeck(page, names[1]!);
   await expect(page).toHaveURL(new RegExp(`deck=${decks[1]}`));
 });
 

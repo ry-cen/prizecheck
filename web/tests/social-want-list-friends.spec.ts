@@ -17,6 +17,7 @@ import type {
   OtherCollectorOptions,
 } from "./support/collectors";
 import { signInAsOwner } from "./support/sign-in";
+import { chooseDeck } from "./support/deckPicker";
 
 type SignInOther = (options?: OtherCollectorOptions) => Promise<OtherCollector>;
 
@@ -385,10 +386,7 @@ test("changing the Deck scope in Get from Friends keeps the switch and the Frien
   const radios = views(page);
   await radios.getByRole("radio", { name: "Get from Friends" }).click();
   await expect(page.getByRole("region", { name: "Iono" })).toBeVisible();
-  await page
-    .getByRole("group", { name: "Show Decks" })
-    .getByRole("button", { name: first })
-    .click();
+  await chooseDeck(page, first);
   // The Want List for the Deck is in; Friends' cards for it are held back.
   await expect(
     page.getByRole("heading", { name: `Want List · ${first}` })
@@ -416,10 +414,7 @@ test("a failed Friends' cards read leaves the Want List drawn without Friends", 
     route.fulfill({ status: 500, json: {} })
   );
   await page.goto(`${ORIGIN}/decks/want-list`);
-  await page
-    .getByRole("group", { name: "Show Decks" })
-    .getByRole("button", { name: first })
-    .click();
+  await chooseDeck(page, first);
   await expect(
     page.getByRole("list", { name: `What ${first} needs` })
   ).toContainText("Iono");
