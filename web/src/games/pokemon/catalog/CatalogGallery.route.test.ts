@@ -200,7 +200,7 @@ test("supplying the card opens the dialog on that row, and stepping replaces", a
 test("picking an Edition replaces the address and an echo keeps the typed report", async () => {
   const g = await mount({ printingId: P1, editionId: E1 });
   try {
-    // happy-dom lays nothing out, and Menu closes when its trigger is out of view.
+    // jsdom lays nothing out, and Menu closes when its trigger is out of view.
     for (const side of ["clientWidth", "clientHeight"] as const)
       vi.spyOn(document.documentElement, side, "get").mockReturnValue(1000);
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(

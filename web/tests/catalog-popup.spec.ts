@@ -259,6 +259,9 @@ test.describe("desktop", () => {
     await expect(research).toBeVisible();
     await expect(trigger).toBeFocused();
     await page.keyboard.press("Enter");
+    await expect(
+      research.getByRole("menuitem", { name: "This Edition" })
+    ).toBeFocused();
     await page.keyboard.press("Enter");
     const report = research.getByRole("region", {
       name: "Report Card Details",
@@ -494,10 +497,12 @@ test.describe("desktop", () => {
     await expect(
       popup(page).getByRole("button", { name: "Report a Problem" })
     ).toBeVisible();
-    // The report link's form is open under the footer, and picking another Edition moves it there.
+    // The report link's form is open under the footer, preset to the linked Edition.
     await expect(
-      popup(page).getByRole("region", { name: "Report Card Details" })
-    ).toBeVisible();
+      popup(page)
+        .getByRole("region", { name: "Report Card Details" })
+        .getByLabel("Card Edition")
+    ).toHaveValue(normal);
     await expect(
       popup(page)
         .locator("label", { hasText: "What Needs Fixing" })
