@@ -14,6 +14,8 @@ export { placeMenu } from "./menuPlacement";
 
 export type MenuItem = {
   label: string;
+  /** Tells items apart when labels can repeat (names the collector gave); the label otherwise. */
+  id?: string;
   icon?: LucideIcon;
   onSelect: () => void;
   /** Set on every item of a single-choice menu (the Target Format): the item is a menuitemradio, checked when true,
@@ -31,6 +33,11 @@ export type MenuItem = {
  * selected look. */
 export const MORE_BUTTON =
   "box-border m-0 inline-flex size-control shrink-0 cursor-pointer items-center justify-center rounded-control border border-border-strong bg-surface-raised p-0 text-text hover:border-control-outline aria-expanded:border-accent-border aria-expanded:bg-surface-selected aria-expanded:text-accent-strong phone:size-control-phone";
+
+/** A trigger that shows the chosen value of a single-choice menu, with a chevron (the Want List's Decks picker). The
+ * caller puts the value in a `min-w-0 truncate` span, so a long one is cut short instead of widening the page. */
+export const VALUE_BUTTON =
+  "box-border m-0 inline-flex h-control min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-control border border-border-strong bg-surface-raised px-3 font-sans text-control text-text hover:border-control-outline aria-expanded:border-accent-border aria-expanded:bg-surface-selected aria-expanded:text-accent-strong phone:h-control-phone";
 
 type Props = {
   /** The trigger button's accessible name, for example "Account". */
@@ -301,13 +308,14 @@ export function Menu({
               onKeyDown={onMenuKeyDown}
             >
               {items.map((item, index) => (
-                <li key={item.label} role="none">
+                <li key={item.id ?? item.label} role="none">
                   <button
                     type="button"
                     role={
                       item.checked === undefined ? "menuitem" : "menuitemradio"
                     }
                     aria-checked={item.checked}
+                    title={item.checked === undefined ? undefined : item.label}
                     aria-label={item.description ? item.label : undefined}
                     aria-disabled={item.disabled || undefined}
                     aria-describedby={
@@ -339,7 +347,9 @@ export function Menu({
                         </span>
                       </span>
                     ) : (
-                      item.label
+                      <span className="min-w-0 max-w-80 truncate">
+                        {item.label}
+                      </span>
                     )}
                   </button>
                 </li>

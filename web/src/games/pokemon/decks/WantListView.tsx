@@ -18,9 +18,8 @@ import {
 } from "../loans/BorrowDrafts";
 import { lendableText } from "../social/friendCards";
 import { Button } from "../../../ui/Button";
-import { Chip } from "../../../ui/Chip";
+import { DeckScopeMenu } from "../../../ui/DeckScopeMenu";
 import { Icon } from "../../../ui/Icon";
-import { ScrollArea } from "../../../ui/ScrollArea";
 import { Segmented } from "../../../ui/Segmented";
 import { MOBILE_QUERY, useMediaQuery } from "../../../workspace/media";
 import {
@@ -100,7 +99,7 @@ function follow(event: MouseEvent, go: () => void) {
  * outside the Collection under the account's counting setting (GET /api/want-list).
  *
  * - **Summary:** the cards to get, and the counting as text with a link to Settings.
- * - **Deck chips:** All Decks or one Deck. The scope is `?deck=<id>` in the address, replaced rather than pushed, so a
+ * - **Decks picker:** All Decks or one Deck. The scope is `?deck=<id>` in the address, replaced rather than pushed, so a
  *   reload keeps it; the address bar's path doesn't change, so the scope lives in this view's state.
  * - **Sections:** one per Deck, oldest first, listing the lines that still need copies with "N of M" and where the
  *   counted copies are; a Deck that needs nothing collapses to "Nothing to get". Open Deck goes to the builder.
@@ -209,8 +208,8 @@ export function WantListView({ onOpenDeck, onNavigate }: Props) {
     );
 
   const { list } = load;
-  // The answer on screen can belong to the previous scope for a moment after a chip is pressed, so what it is
-  // labelled and laid out as follows the scope it answers (`shownScope`), never the pressed chip.
+  // The answer on screen can belong to the previous scope for a moment after a Deck is chosen, so what it is
+  // labelled and laid out as follows the scope it answers (`shownScope`), never the chosen one.
   const shownScope = list.deck_id;
   const current = shownScope === scope;
   const names = new Map(list.decks.map((deck) => [deck.id, deck.name]));
@@ -374,27 +373,9 @@ export function WantListView({ onOpenDeck, onNavigate }: Props) {
           <TradeWantsShortcut api={trade} />
         )}
       </section>
-      <ScrollArea
-        orientation="x"
-        scroll={phone}
-        viewportProps={{ role: "group", "aria-label": "Show Decks" }}
-        viewportClassName="flex flex-wrap items-center gap-1 border-b border-border pb-3 phone:pb-2 phone:flex-nowrap [&>button]:shrink-0 [&>button]:max-w-full [&>button>span]:min-w-0 [&>button>span]:max-w-full"
-      >
-        <Chip selected={scope === null} onChange={() => choose(null)}>
-          All Decks
-        </Chip>
-        {list.decks.map((deck) => (
-          <Chip
-            key={deck.id}
-            selected={scope === deck.id}
-            onChange={() => choose(deck.id)}
-          >
-            <span className="truncate" title={deck.name}>
-              {deck.name}
-            </span>
-          </Chip>
-        ))}
-      </ScrollArea>
+      <div className="border-b border-border pb-3 phone:pb-2">
+        <DeckScopeMenu decks={list.decks} value={scope} onChange={choose} />
+      </div>
       <p role="status" className="m-0 text-body text-warning empty:sr-only">
         {notice}
       </p>
