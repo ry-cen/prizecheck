@@ -943,15 +943,40 @@ for (const width of [1280, 390]) {
       await toSection(page, "Decks");
 
       // Import a list: every line is checked before anything is saved, and a line that needs the collector blocks Save.
-      const importList = page.getByRole("button", {
-        name: "Import a List",
-        exact: true,
-      });
-      await importList.click();
       const dialog = page.getByRole("dialog", {
         name: "Import a List",
         exact: true,
       });
+      // The empty list offers it directly; closing the dialog returns there.
+      const inline = page.getByRole("button", {
+        name: "Import a List",
+        exact: true,
+      });
+      await inline.click();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(inline).toBeFocused();
+      // And it is in the ⋯ menu beside New Deck (#899), closed at rest, which takes the focus back.
+      const moreWays = page.getByRole("button", {
+        name: "More Ways to Add a Deck",
+        exact: true,
+      });
+      const item = page.getByRole("menuitem", {
+        name: "Import a List",
+        exact: true,
+      });
+      await expect(moreWays).toHaveAttribute("aria-expanded", "false");
+      await expect(item).toHaveCount(0);
+      await moreWays.focus();
+      await page.keyboard.press("Enter");
+      await expect(item).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(moreWays).toBeFocused();
+      await moreWays.click();
+      await item.click();
       await dialog
         .getByRole("textbox", { name: "Deck Name", exact: true })
         .fill("Imported deck");

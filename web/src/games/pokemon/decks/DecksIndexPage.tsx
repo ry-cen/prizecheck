@@ -15,8 +15,10 @@ import {
   setPublishedDeckVisibility,
   type OwnedPublication,
 } from "../publications_generated";
-import { Plus } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import { Button } from "../../../ui/Button";
+import { Icon } from "../../../ui/Icon";
+import { MORE_BUTTON, Menu } from "../../../ui/Menu";
 import { CopyArt } from "../../../ui/CopyTile";
 import { Pill } from "../../../ui/Pill";
 import { figureText } from "./DeckCostLine";
@@ -27,11 +29,11 @@ import { formatShortLabel, statusOf } from "./targetFormat";
 
 type Props = {
   active: boolean;
-  /** The Decks page's slot beside the My Decks / Want List switch, where Import a list and New Deck go. */
+  /** The Decks page's slot beside the My Decks / Want List switch, where New Deck and its ⋯ menu go. */
   actions: HTMLElement | null;
   /** Opens a Deck in the deck builder (/decks/<id>). */
   onOpenDeck: (id: string) => void;
-  /** Goes to another address in the app (Import a list, New Deck). */
+  /** Goes to another address in the app (Import a List, New Deck). */
   onNavigate: (to: string) => void;
 };
 
@@ -56,8 +58,8 @@ const LINK =
  * one Target Format Pill; an empty Deck says only "Empty: plan a list" beside its Pill. Each tile reads its result and
  * its cost on its own (the Deck's format-checks and cost routes), two tiles at a time. Below, **Published Decks** lists every publication, those whose Deck was
  * deleted included, with Make Listed or Unlisted and Revoke. New Deck opens the deck builder on a new Deck at
- * /decks/new (#874); Import a list, beside it, opens /decks/import (#212). Both buttons render into the Decks page's
- * switch row (`actions`). Opening a Deck shows the deck builder at /decks/<id> (#176).
+ * /decks/new (#874); Import a List, in the ⋯ menu beside it (and on the empty index), opens /decks/import (#212). Button and
+ * menu render into the Decks page's switch row (`actions`). Opening a Deck shows the deck builder at /decks/<id> (#176).
  */
 export function DecksIndexPage({
   active,
@@ -358,9 +360,6 @@ export function DecksIndexPage({
         {actions &&
           createPortal(
             <>
-              <Button onClick={() => onNavigate("/decks/import")}>
-                Import a List
-              </Button>
               <Button
                 variant="primary"
                 icon={Plus}
@@ -368,14 +367,30 @@ export function DecksIndexPage({
               >
                 New Deck
               </Button>
+              <Menu
+                label="More Ways to Add a Deck"
+                trigger={<Icon icon={Ellipsis} />}
+                triggerClassName={MORE_BUTTON}
+                items={[
+                  {
+                    label: "Import a List",
+                    onSelect: () => onNavigate("/decks/import"),
+                  },
+                ]}
+              />
             </>,
             actions
           )}
         {loaded && decks.length === 0 ? (
-          <p className="m-0 text-body text-text-muted">
-            No Decks yet. Start one with New Deck, or Import a List you already
-            have.
-          </p>
+          <div className="flex flex-col items-start gap-3">
+            <p className="m-0 text-body text-text-muted">
+              No Decks yet. Start one with New Deck, or import a list you
+              already have.
+            </p>
+            <Button onClick={() => onNavigate("/decks/import")}>
+              Import a List
+            </Button>
+          </div>
         ) : (
           <nav aria-label="Deck index">
             <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(224px,1fr))] gap-4 p-0 phone:grid-cols-1">
