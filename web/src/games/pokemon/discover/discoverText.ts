@@ -1,7 +1,7 @@
 import type { DiscoverCost, DiscoverFormat } from "../discovery_generated";
 import { FORMAT_SHORT_NAMES, POKEMON_FORMATS } from "../formats";
 
-/** The format chips after Any, in the spec's order, and each Target Format's short name on a deck card. */
+/** The Format filter's options after Any, in the spec's order, and each Target Format's short name on a deck card. */
 export const FORMAT_CHIPS: readonly DiscoverFormat[] = POKEMON_FORMATS.map(
   ({ value }) => value
 );
