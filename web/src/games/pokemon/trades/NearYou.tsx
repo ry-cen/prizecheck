@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import {
   SocialError,
   getNearbyMatches,
@@ -13,7 +14,8 @@ import {
   discoveryMessage,
 } from "../../../settings/discoveryMessages";
 import { Button } from "../../../ui/Button";
-import { Segmented } from "../../../ui/Segmented";
+import { Icon } from "../../../ui/Icon";
+import { Menu, VALUE_BUTTON } from "../../../ui/Menu";
 import { RETRY } from "./conversationMessages";
 import { MatchRow } from "./MatchRow";
 import {
@@ -25,8 +27,10 @@ import {
   NEAR_LOADING,
   NEAR_OFF,
   OPEN_SETTINGS,
-  RADIUS_LABEL,
+  radiusOption,
   RADIUS_OPTIONS,
+  radiusPickerLabel,
+  radiusValue,
   TURN_ON,
 } from "./nearYouMessages";
 import { NearRowMenu } from "./NearRowMenu";
@@ -38,7 +42,7 @@ type Load =
   | { kind: "failed" }
   | { kind: "ready"; near: NearbyMatches };
 
-type Radius = 5 | 10 | 25 | 50;
+type Radius = (typeof RADIUS_OPTIONS)[number];
 
 const LINK =
   "inline-flex h-control items-center rounded-control px-2 text-control font-medium text-accent-strong no-underline hover:bg-surface-raised phone:h-control-phone";
@@ -46,7 +50,7 @@ const LINK =
 /**
  * Near you (Trading #300), the second section of Find trades: nearby collectors who are not Friends and match the
  * collector's Trade List and wants, sorted by match kind, band and name. With open discovery on it shows a radius
- * choice (5, 10, 25 or 50 mi, stored in the discovery setting) and the rows; with it off it shows a prompt and Turn on.
+ * picker (5, 10, 25 or 50 mi, stored in the discovery setting) and the rows; with it off it shows a prompt and Turn on.
  * Removed and suspended accounts get their own sentence and nothing else. A row shows the band, never a Handle, zip
  * code or distance. `onDiscoveryChanged` runs after every saved radius or Turn on, so card search reads again.
  */
@@ -95,10 +99,9 @@ export function NearYou({
       return next;
     });
 
-  async function chooseRadius(value: string) {
-    if (pending) return;
+  async function chooseRadius(chosen: Radius) {
+    if (pending || chosen === radius) return;
     const before = radius;
-    const chosen = Number(value) as Radius;
     setRadius(chosen);
     setPending(true);
     setNotice("");
@@ -202,13 +205,25 @@ export function NearYou({
       );
     return (
       <>
-        <div aria-busy={pending || undefined}>
-          <Segmented
-            mode="choice"
-            label={RADIUS_LABEL}
-            options={RADIUS_OPTIONS}
-            value={String(radius) as "5" | "10" | "25" | "50"}
-            onChange={(value) => void chooseRadius(value)}
+        <div
+          aria-busy={pending || undefined}
+          className="grid justify-items-start"
+        >
+          <Menu
+            label={radiusPickerLabel(radius)}
+            align="start"
+            triggerClassName={VALUE_BUTTON}
+            trigger={
+              <>
+                <span className="min-w-0 truncate">{radiusValue(radius)}</span>
+                <Icon icon={ChevronDown} size={14} />
+              </>
+            }
+            items={RADIUS_OPTIONS.map((miles) => ({
+              label: radiusOption(miles),
+              checked: miles === radius,
+              onSelect: () => void chooseRadius(miles),
+            }))}
           />
         </div>
         <p role="alert" className="m-0 text-meta text-danger empty:hidden">

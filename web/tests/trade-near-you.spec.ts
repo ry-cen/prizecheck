@@ -36,6 +36,8 @@ const NO_SOURCES = /refresh|poll|updated \d|TCGdex|TCGplayer/i;
 const OFF_SENTENCE =
   "Turn on Open Discovery to find collectors near you who want your cards or have cards you want.";
 const EMPTY_SENTENCE = "Nobody near you has cards you want or wants yours yet.";
+const SAVE_FAILED =
+  "The setting couldn't be saved. Check your connection and try again.";
 const BEYOND =
   "Friends, and collectors near you or in your conversations, can trade for the cards in these Locations and everything inside them. Change this in each Location's settings in Collection.";
 const STAGE_ONE =
@@ -147,8 +149,27 @@ async function expectNoLeaks(page: Page, w: World) {
 
 const region = (page: Page, name: string) =>
   page.getByRole("main").getByRole("region", { name, exact: true });
-const radio = (page: Page, name: string) =>
-  region(page, "Near You").getByRole("radio", { name, exact: true });
+const picker = (page: Page) =>
+  region(page, "Near You").getByRole("button", {
+    name: /^Show Collectors Within /,
+  });
+const option = (page: Page, name: string) =>
+  page.getByRole("menuitemradio", { name, exact: true });
+/** The picker at rest: closed, naming the radius in words a collector reads. */
+async function expectRadius(page: Page, miles: number) {
+  await expect(picker(page)).toHaveText(`Within ${miles} mi`);
+  await expect(picker(page)).toHaveAccessibleName(
+    `Show Collectors Within ${miles} mi`
+  );
+  await expect(picker(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+async function chooseRadius(page: Page, miles: number) {
+  await picker(page).click();
+  await option(page, `${miles} mi`).click();
+  await expectRadius(page, miles);
+  await expect(picker(page)).toBeFocused();
+}
 const nearRows = (page: Page) =>
   region(page, "Near You")
     .getByRole("list", { name: "Matches Near You" })
@@ -195,7 +216,8 @@ async function nearYouStory(
 
   // 2. Turn on: 25 mi is chosen and Misty is the one two-way row, with her band and no Handle.
   await turnOn.click();
-  await expect(radio(page, "25 mi")).toBeChecked();
+  await expectRadius(page, 25);
+  await expect(near.getByRole("radio")).toHaveCount(0);
   await expect(nearRows(page)).toHaveCount(1);
   const misty = nearRows(page).first();
   await expect(misty).toContainText("Misty W");
@@ -207,12 +229,33 @@ async function nearYouStory(
   );
   await expectNoLeaks(page, w);
 
-  // 3. 50 mi adds Brock after Misty (two-way first), in the 25-50 mi band and with no tag; it is saved.
-  if (phone)
+  // 3. The picker opens on the chosen radius from the keyboard; Escape closes it. 50 mi adds Brock after Misty
+  // (two-way first), in the 25-50 mi band and with no tag; it is saved.
+  await picker(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(picker(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("menuitemradio")).toHaveText([
+    "5 mi",
+    "10 mi",
+    "25 mi",
+    "50 mi",
+  ]);
+  await expect(option(page, "25 mi")).toBeFocused();
+  await expect(option(page, "25 mi")).toBeChecked();
+  if (phone) {
+    await expectTouchTarget(picker(page));
     for (const label of ["5 mi", "10 mi", "25 mi", "50 mi"])
-      await expectTouchTarget(radio(page, label));
-  await radio(page, "50 mi").click();
-  await expect(radio(page, "50 mi")).toBeChecked();
+      await expectTouchTarget(option(page, label));
+  }
+  await expectPageChecks(page, `the Near you radius menu, ${width}`);
+  await page.keyboard.press("Escape");
+  await expectRadius(page, 25);
+  await expect(picker(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expectRadius(page, 50);
+  await expect(picker(page)).toBeFocused();
   await expect(nearRows(page)).toHaveCount(2);
   await expect(nearRows(page).nth(0)).toContainText("Misty W");
   const brock = nearRows(page).nth(1);
@@ -223,15 +266,42 @@ async function nearYouStory(
   await expect(brock).not.toContainText("@");
   await expect(near).not.toContainText("Gary O");
   await page.reload();
-  await expect(radio(page, "50 mi")).toBeChecked();
+  await expectRadius(page, 50);
   await expect(nearRows(page)).toHaveCount(2);
 
-  // 4. 5 mi leaves nobody; 25 mi brings Misty back.
-  await radio(page, "5 mi").click();
-  await expect(radio(page, "5 mi")).toBeChecked();
+  // 4. 5 mi leaves nobody. Choosing 5 mi again saves nothing. A failed save keeps 5 mi and says so; 25 mi then brings
+  // Misty back.
+  await chooseRadius(page, 5);
   await expect(near).toContainText(EMPTY_SENTENCE);
-  await radio(page, "25 mi").click();
+  const saved: unknown[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "PUT" &&
+      request.url().endsWith("/api/social/discovery")
+    )
+      saved.push(request.postDataJSON());
+  });
+  await page.keyboard.press("Enter");
+  await expect(option(page, "5 mi")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expectRadius(page, 5);
+  await expect(picker(page)).toBeFocused();
+  const refuse = (route: Route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "Server error" }),
+    });
+  await page.route("**/api/social/discovery", refuse);
+  await picker(page).click();
+  await option(page, "50 mi").click();
+  await expect(near.getByRole("alert")).toHaveText(SAVE_FAILED);
+  await expectRadius(page, 5);
+  await page.unroute("**/api/social/discovery", refuse);
+  await chooseRadius(page, 25);
+  await expect(near.getByRole("alert")).toBeHidden();
   await expect(nearRows(page)).toHaveCount(1);
+  expect(saved).toEqual([{ radius_mi: 50 }, { radius_mi: 25 }]);
 
   // 5. Propose trade is available before expansion; the expanded row retains its public Trade List and moderation menu.
   const row = nearRows(page).first();
