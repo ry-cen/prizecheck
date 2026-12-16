@@ -79,27 +79,23 @@ for (const viewport of [
       await press(tile(page, SWITCH_TILE));
       const dialog = card(page);
       await expect(dialog).toBeVisible();
-      await expect(
-        dialog.getByRole("button", { name: "Report this Edition" })
-      ).toBeVisible();
-      await expect(
-        dialog.getByRole("button", { name: "Report Printing details" })
-      ).toBeVisible();
+      const trigger = dialog.getByRole("button", { name: "Report a Problem" });
+      await expect(trigger).toBeVisible();
       await expect(dialog).not.toHaveText(/metadata/i, { useInnerText: true });
       await expect(
         dialog.getByRole("button", { name: /metadata/i })
       ).toHaveCount(0);
 
       // The report form, both kinds.
-      await press(dialog.getByRole("button", { name: "Report this Edition" }));
+      await press(trigger);
+      await press(dialog.getByRole("menuitem", { name: "This Edition" }));
       const form = dialog.getByRole("region", { name: "Report Card Details" });
       await expect(form).toBeVisible();
       await expect(
         form.getByRole("heading", { name: "Report Card Details for Switch" })
       ).toBeVisible();
-      await press(
-        dialog.getByRole("button", { name: "Report Printing details" })
-      );
+      await press(trigger);
+      await press(dialog.getByRole("menuitem", { name: "Printing Details" }));
       await expect(form).toBeVisible();
       await expect(dialog).not.toHaveText(/metadata/i, { useInnerText: true });
 

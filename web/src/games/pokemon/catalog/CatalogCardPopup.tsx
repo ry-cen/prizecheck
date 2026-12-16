@@ -19,6 +19,9 @@ import { EditionPrice } from "../EditionPrice";
 import { MetadataReport } from "../MetadataReport";
 import { MissingCardReports } from "../MissingCardReports";
 import { useShownToastId } from "../../../ui/Toast";
+import { ChevronDown } from "lucide-react";
+import { Icon } from "../../../ui/Icon";
+import { Menu } from "../../../ui/Menu";
 import { Button } from "../../../ui/Button";
 import { CardArt, CardPopup } from "../../../ui/CardPopup";
 import { FormatStandings } from "./FormatStandings";
@@ -57,8 +60,8 @@ import {
 import type { AddedCards, InlineUndo } from "./useAddToast";
 import { usePlaces, type Place, type Places } from "./usePlaces";
 
-/** A report flow opened from the footer: a metadata report preset to an Edition (null: the Printing's metadata), or
- * a missing-Edition report. */
+/** A report flow opened from the footer's Report a Problem menu: a metadata report preset to an Edition (null: the
+ * Printing's metadata), or a missing-Edition report. */
 export type CardReport =
   { kind: "metadata"; editionId: string | null } | { kind: "missing" };
 
@@ -131,8 +134,8 @@ const ROW_LABEL =
   "w-20 shrink-0 text-meta font-semibold text-text-muted phone:w-full";
 const EDITION =
   "box-border m-0 flex min-h-control w-full cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-control border border-solid border-border-strong bg-surface-raised px-2 py-1 text-left font-sans text-meta text-text enabled:hover:border-control-outline aria-pressed:border-accent-border aria-pressed:bg-surface-selected phone:min-h-control-phone";
-const REPORT_LINK =
-  "inline-flex min-h-(--target-pointer) cursor-pointer items-center border-0 bg-transparent p-0 font-sans text-meta text-accent underline underline-offset-2 hover:text-accent-strong aria-expanded:font-semibold phone:min-h-tap";
+const REPORT_TRIGGER =
+  "box-border m-0 -ml-2 inline-flex h-control cursor-pointer items-center gap-1.5 rounded-control border-0 bg-transparent px-2 font-sans text-meta font-medium text-text-muted hover:bg-surface-raised hover:text-text aria-expanded:bg-surface-selected aria-expanded:text-accent-strong phone:h-control-phone";
 // The old report forms (MetadataReport, MissingCardReports) keep their markup inside the kit dialog (#166, #173).
 const LEGACY = `flex flex-col gap-3 pt-3 text-body ${OLD_BUTTONS} ${OLD_FIELDS} ${OLD_TEXT} [&_h2]:text-[length:1.5em] [&_h2]:font-bold [&_h3]:text-[length:1.17em] [&_h3]:font-bold [&_h4]:font-bold [&_label]:flex [&_label]:flex-col [&_label]:gap-1 [&_label]:text-meta [&_label]:text-text-muted [&_textarea]:box-border [&_textarea]:rounded-control [&_textarea]:border [&_textarea]:border-solid [&_textarea]:border-control-outline [&_textarea]:bg-bg [&_textarea]:p-2 [&_textarea]:font-sans [&_textarea]:text-control [&_textarea]:text-text [&_form]:flex [&_form]:flex-col [&_form]:gap-3 [&_ul]:m-0 [&_ul]:list-none [&_ul]:p-0`;
 
@@ -154,8 +157,8 @@ type CardState = {
  * owner-reviewed note on a manual record; a legality Pill per Format with a summary of unknown standings; the Editions as a picker, each with its
  * Variant, copies owned and price, and Owner reviewed and Unavailable badges; where the picked Edition's copies are;
  * "Friends who have this" (#251, FriendsWhoHaveThis); "Friends with this on their Trade List" with Ask to trade
- * (Trading #276, AskToTrade); the Add row (Collection | Location | − N + | Add N); and a quiet footer that opens today's
- * report flows.
+ * (Trading #276, AskToTrade); the Add row (Collection | Location | − N + | Add N); and a quiet footer whose Report a
+ * Problem menu (#897) opens today's report flows.
  */
 export function CatalogCardPopup({
   request,
@@ -213,6 +216,7 @@ export function CatalogCardPopup({
   }
   const [whereVersion, setWhereVersion] = useState(0);
   const reportRef = useRef<HTMLDivElement>(null);
+  const reportActions = useRef<HTMLDivElement>(null);
 
   const ready = details.state === "ready" ? details : null;
   const sentNoteRef = useRef<HTMLParagraphElement>(null);
@@ -279,14 +283,18 @@ export function CatalogCardPopup({
       ?.focus();
   }, [card.report, ready]);
 
-  function toggleReport(next: CardReport) {
-    const same =
-      card.report?.kind === next.kind &&
-      (next.kind === "missing" ||
-        (card.report?.kind === "metadata" &&
-          card.report.editionId === next.editionId));
-    focusReport.current = !same;
-    setCard({ ...card, report: same ? null : next });
+  // Choosing the report already open keeps what was typed and moves focus back into it.
+  function openReport(next: CardReport) {
+    focusReport.current = true;
+    setCard({ ...card, report: next });
+  }
+
+  // The menu trigger is where the collector came from, so closing the form puts them back on it.
+  function closeReport() {
+    reportActions.current
+      ?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')
+      ?.focus();
+    setCard({ ...card, report: null });
   }
 
   const announcement =
@@ -317,49 +325,46 @@ export function CatalogCardPopup({
       footer={
         ready && (
           <>
-            <p className="m-0 flex flex-wrap items-center gap-x-1.5 text-meta text-text-muted">
-              <span>Report:</span>
-              <button
-                type="button"
-                className={REPORT_LINK}
-                aria-label="Report this Edition"
-                aria-expanded={
-                  report?.kind === "metadata" && report.editionId !== null
+            <div
+              ref={reportActions}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <Menu
+                label="Report a Problem"
+                align="start"
+                triggerClassName={REPORT_TRIGGER}
+                trigger={
+                  <>
+                    Report a Problem
+                    <Icon icon={ChevronDown} />
+                  </>
                 }
-                onClick={() =>
-                  toggleReport({
-                    kind: "metadata",
-                    editionId: selected?.id ?? null,
-                  })
-                }
-              >
-                this Edition
-              </button>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                className={REPORT_LINK}
-                aria-label="Report Printing details"
-                aria-expanded={
-                  report?.kind === "metadata" && report.editionId === null
-                }
-                onClick={() =>
-                  toggleReport({ kind: "metadata", editionId: null })
-                }
-              >
-                Printing details
-              </button>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                className={REPORT_LINK}
-                aria-label="Report a missing Edition"
-                aria-expanded={report?.kind === "missing"}
-                onClick={() => toggleReport({ kind: "missing" })}
-              >
-                a missing Edition
-              </button>
-            </p>
+                items={[
+                  {
+                    label: "This Edition",
+                    onSelect: () =>
+                      openReport({
+                        kind: "metadata",
+                        editionId: selected?.id ?? null,
+                      }),
+                  },
+                  {
+                    label: "Printing Details",
+                    onSelect: () =>
+                      openReport({ kind: "metadata", editionId: null }),
+                  },
+                  {
+                    label: "A Missing Edition",
+                    onSelect: () => openReport({ kind: "missing" }),
+                  },
+                ]}
+              />
+              {report && (
+                <Button variant="quiet" onClick={closeReport}>
+                  Close Report
+                </Button>
+              )}
+            </div>
             {report && (
               <div ref={reportRef} className={LEGACY}>
                 {report.kind === "missing" ? (

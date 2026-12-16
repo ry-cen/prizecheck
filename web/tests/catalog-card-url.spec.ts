@@ -276,7 +276,8 @@ for (const viewport of [
       await press(tile(page, NORMAL));
       await expect(popup(page)).toBeVisible();
       const card = page.getByRole("dialog");
-      await card.getByRole("button", { name: "Report this Edition" }).click();
+      await card.getByRole("button", { name: "Report a Problem" }).click();
+      await card.getByRole("menuitem", { name: "This Edition" }).click();
       const note = card
         .getByRole("region", { name: "Report Card Details" })
         .getByLabel("Note");

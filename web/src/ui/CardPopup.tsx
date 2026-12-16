@@ -36,7 +36,7 @@ type Props = {
   art: ReactNode;
   /** The details column. */
   children: ReactNode;
-  /** A quiet footer under both columns (Catalog's report links). */
+  /** A quiet footer under both columns (Catalog's Report a Problem menu). */
   footer?: ReactNode;
   returnFocus?: RefObject<HTMLElement | null>;
   /** Back closes the popup and stays on the page (see Dialog). Leave false when the popup's own address owns its
