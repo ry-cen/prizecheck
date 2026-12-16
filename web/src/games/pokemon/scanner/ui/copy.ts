@@ -91,6 +91,7 @@ export const RETRY = "Retry";
 export const PAUSED_STRIP = "Scanning paused";
 export const PAUSED_STRIP_LABEL = "Scanning paused. Keep scanning";
 export const DISMISS = "Dismiss";
+export const MORE_TRAY_ACTIONS = "More Tray Actions";
 export const openLocation = (where: string) => `Open ${where}`;
 export const SEARCHING = "Searching…";
 export const LOCATIONS_UNAVAILABLE =
