@@ -145,6 +145,8 @@ for (const width of [1280, 390]) {
     await page
       .getByRole("button", { name: "Distant Shores", exact: true })
       .click();
+    // The picker closes back onto the chip that opened it.
+    await expect(filterChoice(page, "Set", "Distant Shores")).toBeFocused();
     // Closed again, the set on shows as a chip under the search, and its × turns it off.
     await filtersButton(page).click();
     await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 active");

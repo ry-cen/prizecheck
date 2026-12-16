@@ -1,4 +1,4 @@
-// Ticket #773: the Catalog's search box and filter row (and, once a card is queued, the add bar) stay pinned while the collector
+// Ticket #773: the Catalog's search box and Filters button (and, once a card is queued, the add bar) stay pinned while the collector
 // scrolls the gallery, in Pokémon's Catalog, Collection's Add cards dialog and Riftbound's Catalog, at desktop and
 // phone width; the pinned controls don't overlap, and a tile that gets focus back is not left under them. They sit under
 // the app header, whose menus open over them. A phone pins them too, with the bar kept to one row (#775), and a screen
@@ -110,6 +110,26 @@ async function scrollPast(search: Locator, last: Locator) {
     .toBeGreaterThan(bottom);
 }
 
+/** The open Filters panel while the gallery is scrolled: tiles still show below it, and its last row (Set) can be
+ * reached, scrolling inside the panel, and gives focus back after its picker closes. Leaves the panel closed. */
+async function expectOpenPanelLeavesTiles(page: Page) {
+  await openFilters(page);
+  // A strip of the gallery worth seeing, under everything pinned.
+  const strip = 48;
+  expect(await tileRoom(page)).toBeGreaterThan(strip);
+  const set = filterChoice(page, "Set", "Any Set");
+  await set.scrollIntoViewIfNeeded();
+  await expectUncovered(set);
+  await set.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(set).toBeFocused();
+  expect(await tileRoom(page)).toBeGreaterThan(strip);
+  await filtersButton(page).click();
+  await expect(filtersButton(page)).toHaveAttribute("aria-expanded", "false");
+}
+
 /** A tile in the row hidden under the lowest pinned control: open the card below it, step back to it and close the
  * card. Focus returns to that tile, scrolled out from under the controls. Returns that tile. */
 async function expectReturnedTileClears(
@@ -187,6 +207,8 @@ for (const size of WIDTHS) {
       }
 
       await expectReturnedTileClears(page, tiles, search);
+      await scrollPast(search, tiles.last());
+      await expectOpenPanelLeavesTiles(page);
 
       // The pinned search still works from down here.
       await search.fill("Bulbasaur");
@@ -203,6 +225,8 @@ for (const size of WIDTHS) {
       await scrollPast(search, tiles.last());
       await expectPinned([addBar(page), search]);
       await expectReturnedTileClears(page, tiles, search);
+      await scrollPast(search, tiles.last());
+      await expectOpenPanelLeavesTiles(page);
     });
   });
 }
@@ -279,6 +303,7 @@ for (const size of WIDTHS) {
     await scrollPast(search, tiles.last());
     await expectPinned([addBar(page), search]);
     await expectUncovered(filtersButton(page));
+    await expectOpenPanelLeavesTiles(page);
   });
 }
 
@@ -449,7 +474,8 @@ async function tileRoom(scope: Page | Locator) {
     );
     const bottom = dialog
       ? dialog.getBoundingClientRect().bottom
-      : tabbar && tabbar.getClientRects().length
+      : // The phone's tab bar; on desktop the same nav sits in the header.
+        tabbar && tabbar.getBoundingClientRect().top > innerHeight / 2
         ? tabbar.getBoundingClientRect().top
         : innerHeight;
     for (let y = 0; y < bottom; y++) {

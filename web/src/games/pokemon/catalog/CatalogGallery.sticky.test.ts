@@ -11,7 +11,11 @@ import { TOAST_LIFETIME_MS, ToastProvider } from "../../../ui/Toast";
 // An Add that failed after its row closed is reported in a toast: the collector has to read it, and the page shows
 // it nowhere else, so it stays up past a confirmation's TOAST_LIFETIME_MS.
 vi.mock("../../../shell/keptRead", () => ({ useFirstReadSettled: () => {} }));
-vi.mock("./CatalogFilters", () => ({ CatalogFilters: () => null }));
+// The search box is the filters' `search` prop, so the stand-in draws it.
+vi.mock("./CatalogFilters", () => ({
+  CatalogFilters: (props: { search: import("react").ReactNode }) =>
+    props.search,
+}));
 vi.mock("./usePlaces", () => ({
   usePlaces: vi.fn(() => ({ leaves: [], state: "ready" })),
 }));

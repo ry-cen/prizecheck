@@ -1,5 +1,5 @@
 // Ticket #173: Catalog as an Edition gallery on the browse route (spec "Catalog"). The smart search and its hint with
-// printed set codes, the one filter row (format and type chips, the set picker chip, Owned only), a "?" for a card
+// printed set codes, the Filters button (Show, Format, Card Type and the set picker chip in its panel), a "?" for a card
 // whose Format Standing is unknown, EditionTile's printed code, owned badge and darkened artwork, newest set first,
 // infinite scroll (its end, Retry after a failed page, a stale cursor starting again from page one), the status line's
 // three states, the page keeping its state across a tab switch, the CardPopup a tile opens (#174; its own behaviour is
