@@ -129,7 +129,12 @@ export function DecksView({
   const onWantPage = !id && !!wants && want !== undefined;
   const [importing, setImporting] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const importList = useRef<HTMLButtonElement>(null);
+  // Where the import dialog returns focus: the control that opened it, the ⋯ trigger or the empty list's button.
+  const importList = useRef<HTMLElement | null>(null);
+  const openImportList = (opener: Element | null) => {
+    importList.current = opener as HTMLElement | null;
+    setImporting(true);
+  };
   // New Deck (#874): each one gets an editor of its own, which goes on under the created Deck's id until its first
   // read, so the Library keeps its search and the steps on their way.
   const [drafts, setDrafts] = useState(0);
@@ -310,11 +315,6 @@ export function DecksView({
               <div className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                 <h2 className="m-0 text-heading font-semibold">Your Decks</h2>
                 <div className="flex flex-wrap gap-2">
-                  {decklists && (
-                    <Button ref={importList} onClick={() => setImporting(true)}>
-                      Import a List
-                    </Button>
-                  )}
                   <Button
                     variant="primary"
                     icon={Plus}
@@ -325,6 +325,21 @@ export function DecksView({
                   >
                     New Deck
                   </Button>
+                  {decklists && (
+                    <Menu
+                      label="More Ways to Add a Deck"
+                      trigger={<Icon icon={Ellipsis} />}
+                      triggerClassName={MORE_BUTTON}
+                      items={[
+                        {
+                          label: "Import a List",
+                          // The menu has put focus back on its trigger.
+                          onSelect: () =>
+                            openImportList(document.activeElement),
+                        },
+                      ]}
+                    />
+                  )}
                 </div>
               </div>
               {listing.failed ? (
@@ -332,7 +347,16 @@ export function DecksView({
               ) : !listing.value ? (
                 <p role="status">Loading Decks…</p>
               ) : !listing.value.decks.length ? (
-                <p>No Decks yet. Create your first Deck.</p>
+                <div className="flex flex-col items-start gap-3">
+                  <p className="m-0">No Decks yet. Create your first Deck.</p>
+                  {decklists && (
+                    <Button
+                      onClick={(event) => openImportList(event.currentTarget)}
+                    >
+                      Import a List
+                    </Button>
+                  )}
+                </div>
               ) : (
                 <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,232px)] gap-4 p-0 phone:grid-cols-2">
                   {listing.value.decks.map((deck) => (

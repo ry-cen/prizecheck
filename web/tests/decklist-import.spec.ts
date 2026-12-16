@@ -6,9 +6,11 @@ import { Pool } from "pg";
 import { expectPageChecks } from "./support/page-check";
 import { expectTouchTarget } from "./support/touch-target";
 import { startAsNewOwner } from "./support/owner";
+import { createDeckThroughPage } from "./support/deck-builder";
 import { test, artUpstream } from "./support/art-upstream";
 
-// Importing a list into a new Deck (#212, #213): Decks' Import a list button opens /decks/import, where a pasted TCG Live
+// Importing a list into a new Deck (#212, #213): Import a List, in the ⋯ menu beside New Deck on Decks (#899) or on the
+// empty index, opens /decks/import, where a pasted TCG Live
 // or Limitless list is read by the server (a live count of card lines and cards), named, and given a Target Format; the
 // review ("Check the list") opens on the lines that need the collector. There, Fix offers the cards a Pick one line
 // could mean, searches the catalog, links a Not found line to its Card reports report (a new tab, with the form filled
@@ -75,6 +77,12 @@ const pasteStatus = (page: Page) =>
 
 const saveRegion = (page: Page) => page.getByRole("region", { name: "Save" });
 
+const moreWays = (page: Page) =>
+  page.getByRole("button", { name: "More Ways to Add a Deck", exact: true });
+
+const importItem = (page: Page) =>
+  page.getByRole("menuitem", { name: "Import a List", exact: true });
+
 const notifications = (page: Page) =>
   page.getByRole("region", { name: "Notifications" });
 
@@ -94,7 +102,11 @@ test.describe("on a desktop", () => {
     await signIn(page);
     const name = `Dragapult ${randomUUID().slice(0, 8)}`;
 
-    await page.getByRole("button", { name: "Import a List" }).click();
+    // By keyboard: the ⋯ menu beside New Deck (#899).
+    await moreWays(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(importItem(page)).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/decks\/import$/);
     await expect(
       page.getByRole("heading", { name: "Import a Decklist", level: 1 })
@@ -383,9 +395,10 @@ test.describe("on a phone", () => {
     await signIn(page);
     const name = `Phone ${randomUUID().slice(0, 8)}`;
 
-    const importButton = page.getByRole("button", { name: "Import a List" });
-    await expectTouchTarget(importButton);
-    await importButton.tap();
+    await expectTouchTarget(moreWays(page));
+    await moreWays(page).tap();
+    await expectTouchTarget(importItem(page));
+    await importItem(page).tap();
     await expect(
       page.getByRole("heading", { name: "Import a Decklist", level: 1 })
     ).toBeVisible();
@@ -480,3 +493,49 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL(/\/decks$/);
   });
 });
+
+for (const width of [1280, 375]) {
+  test(`Decks keeps Import a List in the ⋯ menu beside New Deck, and offers it on the empty index at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await signIn(page);
+    const main = page.getByRole("main");
+    const inline = main.getByRole("button", {
+      name: "Import a List",
+      exact: true,
+    });
+    await expect(
+      main.getByText(
+        "No Decks yet. Start one with New Deck, or import a list you already have."
+      )
+    ).toBeVisible();
+    await inline.click();
+    await expect(page).toHaveURL(/\/decks\/import$/);
+
+    await page.goto(`${ORIGIN}/decks`);
+    await createDeckThroughPage(page, "Folded");
+    await page.goto(`${ORIGIN}/decks`);
+    await expect(
+      main.getByRole("navigation", { name: "Deck index" })
+    ).toContainText("Folded");
+    await expect(
+      main.getByRole("button", { name: "New Deck", exact: true })
+    ).toBeVisible();
+    await expect(moreWays(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(inline).toHaveCount(0);
+    await expect(importItem(page)).toHaveCount(0);
+
+    await moreWays(page).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(moreWays(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(importItem(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(importItem(page)).toHaveCount(0);
+    await expect(moreWays(page)).toBeFocused();
+
+    await moreWays(page).click();
+    await importItem(page).click();
+    await expect(page).toHaveURL(/\/decks\/import$/);
+  });
+}

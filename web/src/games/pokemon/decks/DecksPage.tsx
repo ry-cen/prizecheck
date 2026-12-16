@@ -27,7 +27,7 @@ const LINK =
  * views (decklist import #209, spec "The Want List page"). The phone tab bar doesn't change. The switch stays mounted
  * across both addresses, so it keeps the focus when a view is chosen; choosing the Want List always opens All Decks,
  * and the Deck page's "Want List" button opens it scoped to that Deck. The switch row ends in a slot the My Decks
- * view fills with its Import a list and New Deck buttons, so they sit beside the switch rather than under a heading.
+ * view fills with its New Deck button and ⋯ menu, so they sit beside the switch rather than under a heading.
  */
 export function DecksPage({
   active,
