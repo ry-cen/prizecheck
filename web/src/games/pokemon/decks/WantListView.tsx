@@ -66,6 +66,7 @@ import {
   type PendingState,
 } from "./pendingLoans";
 import type { PendingApi } from "./useBorrowMatches";
+import { askForSettingsSection } from "../../../settings/settingsNavigation";
 
 type Props = {
   /** Opens a Deck in the deck builder (/decks/<id>). */
@@ -259,7 +260,12 @@ export function WantListView({ onOpenDeck, onNavigate }: Props) {
       </span>
       <a
         href="/settings"
-        onClick={(event) => follow(event, () => onNavigate("/settings"))}
+        onClick={(event) =>
+          follow(event, () => {
+            askForSettingsSection("decks");
+            onNavigate("/settings");
+          })
+        }
         className="inline-flex min-h-control max-w-full items-center rounded-control px-2 text-accent-strong underline phone:min-h-tap"
       >
         Change it in Settings

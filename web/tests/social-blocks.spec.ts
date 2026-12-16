@@ -27,6 +27,7 @@ import {
   propose,
   tradeStep,
 } from "./support/trades";
+import { sectionToggle } from "./support/settings";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 
@@ -137,6 +138,11 @@ test("Block ends the friendship and hides the blocker, and Settings › Privacy 
     .getByRole("button", { name: "Privacy and Blocked" })
     .click();
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
+  // The link asks for Privacy, so that section is open.
+  await expect(sectionToggle(page, "Privacy")).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
   const blocked = page.getByRole("region", { name: "Blocked Collectors" });
   await expect(blocked.getByRole("listitem")).toHaveCount(1);
   await expect(blocked.getByRole("listitem")).toContainText(

@@ -5,6 +5,7 @@ import { test, artUpstream } from "./support/art-upstream";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 import { expectPageChecks } from "./support/page-check";
+import { openSettingsSection } from "./support/settings";
 
 const EMAIL = `${"collector".repeat(8)}@example.test`;
 const NAME = "Alexandria".repeat(8);
@@ -202,6 +203,7 @@ for (const viewport of [
         });
       });
       await page.reload();
+      await openSettingsSection(page, "Sign-Ins");
       await expect(
         page.getByRole("region", { name: "Your sign-ins" })
       ).toContainText(EMAIL);

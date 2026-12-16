@@ -4,7 +4,9 @@ import { ThreadMenu } from "./ThreadMenu";
 import { MESSAGE_LENGTH_TEXT, threadMessageError } from "./threadMessage";
 import { mergeTimeline } from "./timelineHistory";
 import { timelineText } from "./threadText";
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
+import { OpenSettingsSection } from "../../../settings/settingsNavigation";
+import { isPlainClick } from "../../../shell/appLink";
 import {
   getThreadDetail,
   getTrader,
@@ -36,6 +38,7 @@ function ThreadTimelineContent({
   onChanged?: () => void;
   revision?: string;
 }) {
+  const openSettings = useContext(OpenSettingsSection);
   const hintId = useId();
   const [finePointer, setFinePointer] = useState(false);
   useEffect(() => {
@@ -326,7 +329,19 @@ function ThreadTimelineContent({
         enabled={canMessage === false}
         revision={`${attempt}:${changed}`}
       />
-      {ownBlock && <a href="/settings">You blocked {name}.</a>}
+      {ownBlock && (
+        // The Blocked list is inside Privacy, so the link opens that section. A modified click keeps the address.
+        <a
+          href="/settings"
+          onClick={(event) => {
+            if (!openSettings || !isPlainClick(event)) return;
+            event.preventDefault();
+            openSettings("privacy");
+          }}
+        >
+          You blocked {name}.
+        </a>
+      )}
       {failed && (
         <p role="status">
           The timeline couldn't be loaded.{" "}

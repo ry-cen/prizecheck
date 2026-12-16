@@ -4,6 +4,7 @@ import type { TreeLocation } from "../../../location_generated";
 import { getLocationTree } from "../location_generated";
 import { indexLocations } from "../../../workspace/locationTree";
 import { useSettingsSectionSettled } from "../../../settings/settingsNavigation";
+import { useSummaryProblem } from "../../../settings/summaryProblem";
 
 type Load =
   { kind: "loading" } | { kind: "ready"; paths: string[] } | { kind: "failed" };
@@ -16,6 +17,10 @@ type Load =
 export function HiddenLocationsSection({ active }: { active: boolean }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   useSettingsSectionSettled("hidden-locations", load.kind !== "loading");
+  useSummaryProblem(
+    "hidden-locations",
+    load.kind === "failed" ? "Couldn't load Hidden Locations" : null
+  );
   const headingId = `${useId()}-heading`;
   const generation = useRef(0);
   function read() {

@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
+import { openSettingsSection } from "./support/settings";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 
@@ -193,6 +194,7 @@ test("Settings › Privacy lists the Locations hidden from Friends", async ({
   const storage = await create(page, "Storage");
   const binder = await create(page, "Binder", storage);
   await page.goto(`${ORIGIN}/settings`);
+  await openSettingsSection(page, "Privacy");
   const summary = page.getByRole("region", { name: "Hidden from Friends" });
   await expect(summary).toContainText("Friends can see every Location.");
   for (const id of [storage, binder]) {
@@ -214,6 +216,7 @@ test("Settings › Privacy lists the Locations hidden from Friends", async ({
     expect(response.status()).toBe(200);
   }
   await page.reload();
+  await openSettingsSection(page, "Privacy");
   await expect(summary.getByRole("listitem")).toHaveText([
     "Storage",
     "Storage / Binder",

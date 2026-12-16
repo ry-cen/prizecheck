@@ -4,6 +4,7 @@ import { expectPageChecks } from "./support/page-check";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
+import { openSettingsSection } from "./support/settings";
 
 // Settings › Open discovery (Trading #297, Stage 2 spec "Open discovery switch"): the switch, the collector's own zip
 // code, the zip changes left, the removed and suspended sentences and the GeoNames credit. Each test starts as a new
@@ -74,6 +75,7 @@ const saveZip = (page: Page) =>
 async function switchOn(page: Page) {
   await seedZips();
   await signIn(page, "/settings");
+  await openSettingsSection(page, "Open Discovery");
   await zipField(page).fill("00010");
   await toggle(page).click();
   await expect(toggle(page)).toBeChecked();
@@ -85,6 +87,7 @@ async function switchOn(page: Page) {
 async function openDiscovery(page: Page, phone: boolean) {
   await seedZips();
   await signIn(page, "/settings");
+  await openSettingsSection(page, "Open Discovery");
   await expect(toggle(page)).not.toBeChecked();
   await expect(section(page).getByText(CREDIT)).toBeVisible();
   await zipField(page).fill("00010");
@@ -98,6 +101,7 @@ async function openDiscovery(page: Page, phone: boolean) {
   await saveZip(page).click();
   await expect(section(page)).toContainText("Zip code changes left: 2");
   await page.reload();
+  await openSettingsSection(page, "Open Discovery");
   await expect(zipField(page)).toHaveValue("00011");
   await expect(toggle(page)).toBeChecked();
   await expect(section(page)).toContainText("Zip code changes left: 2");
@@ -145,6 +149,7 @@ test("Settings refuses an unknown zip code and a fourth zip change", async ({
     );
   });
   await page.reload();
+  await openSettingsSection(page, "Open Discovery");
   await expect(section(page)).toContainText("Zip code changes left: 0");
   await zipField(page).fill("00011");
   await saveZip(page).click();
@@ -165,6 +170,7 @@ test("Settings says when open discovery is removed or the account is suspended",
     );
   });
   await page.reload();
+  await openSettingsSection(page, "Open Discovery");
   await expect(section(page)).toContainText(REMOVED);
   await expect(toggle(page)).toBeDisabled();
   await expect(zipField(page)).toHaveCount(0);
@@ -175,6 +181,7 @@ test("Settings says when open discovery is removed or the account is suspended",
     );
   });
   await page.reload();
+  await openSettingsSection(page, "Open Discovery");
   await expect(section(page)).toContainText(
     "Your account can't trade or message right now."
   );

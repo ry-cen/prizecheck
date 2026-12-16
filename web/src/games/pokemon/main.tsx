@@ -31,6 +31,7 @@ import {
   Workspace,
 } from "./shell/lazyPages";
 import { PageFrame } from "../../shell/PageFrame";
+import { askForSettingsSectionAtLoad } from "../../settings/settingsNavigation";
 import { Shell } from "./shell/Shell";
 import { DocumentScrollbar } from "../../ui/ScrollArea";
 import {
@@ -604,6 +605,13 @@ const loadedPath = canonicalPath(
       canonicalPath(path) !== path
   )
 );
+// A Connect returns to /settings/sign-ins, so Sign-ins is opened once. A failed one (?error) opens it itself, with the
+// focus on its message.
+if (
+  /^\/settings\/sign-ins\/?$/.test(location.pathname) &&
+  !new URLSearchParams(location.search).has("error")
+)
+  askForSettingsSectionAtLoad("sign-ins");
 if (location.pathname !== LANDING_PATH && loadedPath !== location.pathname)
   history.replaceState(
     null,

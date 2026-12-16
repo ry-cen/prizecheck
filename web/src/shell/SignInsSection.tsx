@@ -1,7 +1,8 @@
 import { useFirstReadSettled, useReadOnShow } from "./keptRead";
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { SECONDARY } from "../public/controls";
 import { ProviderMark, SignInAlert } from "../public/SignIn";
+import { FoldedSection, SettingsFoldContext } from "../settings/FoldedSection";
 import {
   clearFailureFromAddress,
   failureInAddress,
@@ -40,7 +41,7 @@ export function SignInsSection({
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(active);
   shown.current = active;
-  const headingId = useId();
+  const reveal = useContext(SettingsFoldContext)?.reveal;
 
   async function load(quiet = false) {
     const mine = ++generation.current;
@@ -82,7 +83,9 @@ export function SignInsSection({
       )
     );
     clearFailureFromAddress();
-  }, [active, providers]);
+    // The failure is shown inside the section, so it opens.
+    reveal?.("sign-ins");
+  }, [active, providers, reveal]);
   useEffect(() => {
     if (active && failure) failureRef.current?.focus();
   }, [failure]);
@@ -127,20 +130,27 @@ export function SignInsSection({
     location.assign(SIGN_IN_AGAIN);
   }
 
+  const connected = providers
+    ?.filter((provider) =>
+      linked?.some((item) => item.provider === provider.id)
+    )
+    .map((provider) => provider.name);
+  const summary =
+    connected && linked
+      ? connected.length
+        ? `Connected: ${connected.join(", ")}`
+        : "No sign-ins connected"
+      : unavailable
+        ? "Couldn't load"
+        : "Loading…";
+
   return (
-    <section
-      id="sign-ins"
-      aria-labelledby={headingId}
-      className="flex flex-col gap-3"
+    <FoldedSection
+      section="sign-ins"
+      title="Sign-Ins"
+      summary={summary}
+      headingRef={heading}
     >
-      <h2
-        id={headingId}
-        ref={heading}
-        tabIndex={-1}
-        className="m-0 text-heading font-semibold"
-      >
-        Sign-Ins
-      </h2>
       <section
         aria-label="Your sign-ins"
         className="flex flex-col gap-4 text-body"
@@ -236,6 +246,6 @@ export function SignInsSection({
           {notice}
         </p>
       </section>
-    </section>
+    </FoldedSection>
   );
 }

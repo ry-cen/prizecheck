@@ -47,7 +47,10 @@ import {
   useThreadCounts,
 } from "../inbox/Inbox";
 import {
+  askForSettingsSection,
+  OpenSettingsSection,
   SettingsNavigationScope,
+  SettingsRequestedSection,
   useSettingsNavigation,
 } from "../../../settings/settingsNavigation";
 import { AccountSheetProvider, Avatar } from "../../../shell/AccountSheet";
@@ -119,6 +122,10 @@ type Props = {
  * all tab roots also mount in the background after sign-in. Detail screens unmount when left. A reload starts fresh.
  */
 export function Shell(props: Props) {
+  const openSettingsSection = (sectionId: string) => {
+    askForSettingsSection(sectionId);
+    props.onNavigate("settings");
+  };
   return (
     <ToastProvider>
       <InboxProvider
@@ -126,7 +133,7 @@ export function Shell(props: Props) {
         onOpenTrade={props.onOpenTrade}
       >
         <PokemonFriends
-          onPrivacy={() => props.onNavigate("settings")}
+          onPrivacy={() => openSettingsSection("privacy")}
           onOpenCollection={props.onOpenFriend}
         >
           <LoanRecoveryProvider
@@ -138,7 +145,9 @@ export function Shell(props: Props) {
               onOpenLoan={props.onOpenLoan}
             >
               <AddQueueAccount.Provider value={props.userId}>
-                <ShellFrame {...props} />
+                <OpenSettingsSection value={openSettingsSection}>
+                  <ShellFrame {...props} />
+                </OpenSettingsSection>
               </AddQueueAccount.Provider>
             </BorrowDraftsProvider>
           </LoanRecoveryProvider>
@@ -330,57 +339,160 @@ function ShellFrame({
 
   return (
     <SettingsNavigationScope value={settingsNavigation.scope}>
-      <AccountSheetProvider
-        email={email}
-        name={name}
-        image={image}
-        owner={owner}
-        onSettings={() => {
-          settingsNavigation.cancel();
-          go("settings");
-        }}
-        onSignIns={() => {
-          settingsNavigation.request("sign-ins");
-          go("settings");
-        }}
-        onOwner={() => go("owner")}
-        onReports={() => go("reports")}
-        current={showing}
-        onSignOut={() => void signOut()}
-      >
-        {/* Keep the final row scrollable above phone feedback, including wrapped toasts and lifted bars. */}
-        <div
-          data-app-shell=""
-          style={
-            { "--toast-clearance": `${toastClearance}px` } as CSSProperties
-          }
-          className="min-h-dvh bg-bg font-sans text-text scheme-dark phone:pb-[calc(var(--layout-tabbar-height)+max(var(--target-touch),calc(var(--toast-clearance)+var(--space-2))))]"
+      <SettingsRequestedSection value={settingsNavigation.requested}>
+        <AccountSheetProvider
+          email={email}
+          name={name}
+          image={image}
+          owner={owner}
+          onSettings={() => {
+            settingsNavigation.cancel();
+            go("settings");
+          }}
+          onSignIns={() => {
+            settingsNavigation.request("sign-ins");
+            go("settings");
+          }}
+          onOwner={() => go("owner")}
+          onReports={() => go("reports")}
+          current={showing}
+          onSignOut={() => void signOut()}
         >
-          <a
-            href="#main-content"
-            onClick={skipToContent}
-            className="fixed left-2 top-2 z-(--layer-modal) inline-flex min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline focus:translate-y-0"
+          {/* Keep the final row scrollable above phone feedback, including wrapped toasts and lifted bars. */}
+          <div
+            data-app-shell=""
+            style={
+              { "--toast-clearance": `${toastClearance}px` } as CSSProperties
+            }
+            className="min-h-dvh bg-bg font-sans text-text scheme-dark phone:pb-[calc(var(--layout-tabbar-height)+max(var(--target-touch),calc(var(--toast-clearance)+var(--space-2))))]"
           >
-            Skip to Main Content
-          </a>
-          <a
-            href="#main-views"
-            onClick={skipToNavigation}
-            className="fixed left-2 top-2 z-(--layer-modal) hidden min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline focus:translate-y-0 phone:inline-flex"
-          >
-            Skip to Navigation
-          </a>
+            <a
+              href="#main-content"
+              onClick={skipToContent}
+              className="fixed left-2 top-2 z-(--layer-modal) inline-flex min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline focus:translate-y-0"
+            >
+              Skip to Main Content
+            </a>
+            <a
+              href="#main-views"
+              onClick={skipToNavigation}
+              className="fixed left-2 top-2 z-(--layer-modal) hidden min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline focus:translate-y-0 phone:inline-flex"
+            >
+              Skip to Navigation
+            </a>
 
-          {/* Desktop header: sticky, so the tabs are in reach wherever the page is scrolled. At compact widths the gaps and
+            {/* Desktop header: sticky, so the tabs are in reach wherever the page is scrolled. At compact widths the gaps and
           the tabs' padding tighten so six tabs, two-digit Loans and Trades badges and the header actions fit down to 761 px
           (Trading #269 added Trades, #273 its badge). */}
-          <header className="sticky top-0 z-(--layer-header) box-border flex h-header items-center gap-6 border-b border-border bg-bg px-7 compact:gap-3 compact:px-4 phone:hidden">
-            <Wordmark />
+            <header className="sticky top-0 z-(--layer-header) box-border flex h-header items-center gap-6 border-b border-border bg-bg px-7 compact:gap-3 compact:px-4 phone:hidden">
+              <Wordmark />
+              <nav
+                aria-label="Main views"
+                className="flex items-center gap-1 compact:gap-0.5"
+              >
+                {DESKTOP_TABS.map((id) => (
+                  <a
+                    key={id}
+                    href={hrefFor(id)}
+                    aria-current={showing === id ? "page" : undefined}
+                    aria-label={tabName(id)}
+                    onClick={(event) => {
+                      if (!isPlainClick(event)) return;
+                      event.preventDefault();
+                      go(id);
+                    }}
+                    className="no-underline inline-flex h-control cursor-pointer items-center gap-2 whitespace-nowrap rounded-control border-0 bg-transparent px-3 text-control font-medium text-text-muted hover:text-text compact:gap-1.5 compact:px-1.5 aria-[current=page]:bg-surface-selected aria-[current=page]:text-accent-strong"
+                  >
+                    {pageDef(id).label}
+                    {tabCount(id) > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="box-border inline-block h-4.5 min-w-4.5 rounded-round bg-accent px-1 text-center text-micro leading-4.5 font-bold text-on-accent tabular-nums"
+                      >
+                        {tabCount(id)}
+                      </span>
+                    )}
+                  </a>
+                ))}
+              </nav>
+              <div className="ml-auto flex items-center gap-2 compact:gap-1.5">
+                <InboxButton />
+                <FriendsButton />
+                <Menu
+                  label="Account"
+                  triggerClassName="inline-flex size-8 cursor-pointer items-center justify-center rounded-round border border-accent-border bg-accent-fill p-0 text-control font-semibold text-accent-strong"
+                  trigger={<Avatar email={email} image={image} />}
+                  header={
+                    (name || email) && (
+                      <div className="m-0 border-b border-border px-3 pb-2 pt-1 text-meta">
+                        {name && (
+                          <p className="m-0 font-semibold text-text">{name}</p>
+                        )}
+                        {email && (
+                          <p className="m-0 text-text-muted">{email}</p>
+                        )}
+                      </div>
+                    )
+                  }
+                  items={accountItems}
+                />
+              </div>
+            </header>
+
+            {/* Phone header for pages that don't draw their own (Collection draws its own: ☰, title, Search,
+          Filters & display and the same header actions, except while its page area shows a stand-in, its code loading
+          past the placeholder delay or failed to load; then the shell draws this one so the wordmark, bell and account
+          stay in reach): the wordmark, then the header actions (the account avatar,
+          #246, and the bell, #259). The page's own heading sits right under it and the tab bar marks the section, so a title here would
+          only repeat them. Where the wordmark and the actions can't share one row (a 320 px phone with text at 200%), the
+          actions wrap onto a second row, still at the end, as the public header's links do; the header scrolls away on a
+          phone. Collection supplies its own compact sticky header on taller phones. */}
+            {(showing !== "collection" || collectionStandIns.size > 0) && (
+              <header className="box-border hidden min-h-header flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2 phone:flex">
+                <Wordmark />
+                <div className="ml-auto">
+                  <PhoneHeaderActions />
+                </div>
+              </header>
+            )}
+
+            {mounted.map((def) => (
+              <div
+                key={def.id}
+                id={def.id === showing ? "main-content" : undefined}
+                hidden={def.id !== showing}
+                ref={(element) => {
+                  if (element) containers.current.set(def.id, element);
+                  else containers.current.delete(def.id);
+                }}
+              >
+                <PageStandInContext.Provider
+                  value={
+                    def.id === "collection" ? reportCollectionStandIn : null
+                  }
+                >
+                  <FirstReadContext.Provider value={() => firstRead(def.id)}>
+                    <PageVisibility.Provider value={def.id === showing}>
+                      {renderPage(def.id, def.id === showing)}
+                    </PageVisibility.Provider>
+                  </FirstReadContext.Provider>
+                </PageStandInContext.Provider>
+              </div>
+            ))}
+            {other && (
+              <div key={other.key} id="main-content" ref={otherContainer}>
+                {other.content}
+              </div>
+            )}
+
+            {/* Phone bottom tab bar. */}
             <nav
+              ref={phoneNavigation}
+              id="main-views"
               aria-label="Main views"
-              className="flex items-center gap-1 compact:gap-0.5"
+              className="fixed inset-x-0 bottom-0 z-(--layer-sticky) hidden h-tabbar border-t border-border bg-surface phone:flex"
             >
-              {DESKTOP_TABS.map((id) => (
+              {PHONE_TABS.map((id) => (
                 <a
                   key={id}
                   href={hrefFor(id)}
@@ -391,116 +503,19 @@ function ShellFrame({
                     event.preventDefault();
                     go(id);
                   }}
-                  className="no-underline inline-flex h-control cursor-pointer items-center gap-2 whitespace-nowrap rounded-control border-0 bg-transparent px-3 text-control font-medium text-text-muted hover:text-text compact:gap-1.5 compact:px-1.5 aria-[current=page]:bg-surface-selected aria-[current=page]:text-accent-strong"
+                  className={`${TAB_BAR_BUTTON} no-underline`}
                 >
+                  <span className="relative inline-flex px-2">
+                    <Icon icon={ICONS[id]} size={20} />
+                    <Badge count={tabCount(id)} />
+                  </span>
                   {pageDef(id).label}
-                  {tabCount(id) > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="box-border inline-block h-4.5 min-w-4.5 rounded-round bg-accent px-1 text-center text-micro leading-4.5 font-bold text-on-accent tabular-nums"
-                    >
-                      {tabCount(id)}
-                    </span>
-                  )}
                 </a>
               ))}
             </nav>
-            <div className="ml-auto flex items-center gap-2 compact:gap-1.5">
-              <InboxButton />
-              <FriendsButton />
-              <Menu
-                label="Account"
-                triggerClassName="inline-flex size-8 cursor-pointer items-center justify-center rounded-round border border-accent-border bg-accent-fill p-0 text-control font-semibold text-accent-strong"
-                trigger={<Avatar email={email} image={image} />}
-                header={
-                  (name || email) && (
-                    <div className="m-0 border-b border-border px-3 pb-2 pt-1 text-meta">
-                      {name && (
-                        <p className="m-0 font-semibold text-text">{name}</p>
-                      )}
-                      {email && <p className="m-0 text-text-muted">{email}</p>}
-                    </div>
-                  )
-                }
-                items={accountItems}
-              />
-            </div>
-          </header>
-
-          {/* Phone header for pages that don't draw their own (Collection draws its own: ☰, title, Search,
-          Filters & display and the same header actions, except while its page area shows a stand-in, its code loading
-          past the placeholder delay or failed to load; then the shell draws this one so the wordmark, bell and account
-          stay in reach): the wordmark, then the header actions (the account avatar,
-          #246, and the bell, #259). The page's own heading sits right under it and the tab bar marks the section, so a title here would
-          only repeat them. Where the wordmark and the actions can't share one row (a 320 px phone with text at 200%), the
-          actions wrap onto a second row, still at the end, as the public header's links do; the header scrolls away on a
-          phone. Collection supplies its own compact sticky header on taller phones. */}
-          {(showing !== "collection" || collectionStandIns.size > 0) && (
-            <header className="box-border hidden min-h-header flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2 phone:flex">
-              <Wordmark />
-              <div className="ml-auto">
-                <PhoneHeaderActions />
-              </div>
-            </header>
-          )}
-
-          {mounted.map((def) => (
-            <div
-              key={def.id}
-              id={def.id === showing ? "main-content" : undefined}
-              hidden={def.id !== showing}
-              ref={(element) => {
-                if (element) containers.current.set(def.id, element);
-                else containers.current.delete(def.id);
-              }}
-            >
-              <PageStandInContext.Provider
-                value={def.id === "collection" ? reportCollectionStandIn : null}
-              >
-                <FirstReadContext.Provider value={() => firstRead(def.id)}>
-                  <PageVisibility.Provider value={def.id === showing}>
-                    {renderPage(def.id, def.id === showing)}
-                  </PageVisibility.Provider>
-                </FirstReadContext.Provider>
-              </PageStandInContext.Provider>
-            </div>
-          ))}
-          {other && (
-            <div key={other.key} id="main-content" ref={otherContainer}>
-              {other.content}
-            </div>
-          )}
-
-          {/* Phone bottom tab bar. */}
-          <nav
-            ref={phoneNavigation}
-            id="main-views"
-            aria-label="Main views"
-            className="fixed inset-x-0 bottom-0 z-(--layer-sticky) hidden h-tabbar border-t border-border bg-surface phone:flex"
-          >
-            {PHONE_TABS.map((id) => (
-              <a
-                key={id}
-                href={hrefFor(id)}
-                aria-current={showing === id ? "page" : undefined}
-                aria-label={tabName(id)}
-                onClick={(event) => {
-                  if (!isPlainClick(event)) return;
-                  event.preventDefault();
-                  go(id);
-                }}
-                className={`${TAB_BAR_BUTTON} no-underline`}
-              >
-                <span className="relative inline-flex px-2">
-                  <Icon icon={ICONS[id]} size={20} />
-                  <Badge count={tabCount(id)} />
-                </span>
-                {pageDef(id).label}
-              </a>
-            ))}
-          </nav>
-        </div>
-      </AccountSheetProvider>
+          </div>
+        </AccountSheetProvider>
+      </SettingsRequestedSection>
     </SettingsNavigationScope>
   );
 }

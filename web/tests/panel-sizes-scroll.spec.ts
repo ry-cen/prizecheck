@@ -7,6 +7,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { signInAsOwner } from "./support/sign-in";
 import { startAsNewOwner } from "./support/owner";
+import { openSettingsSection } from "./support/settings";
 
 async function signIn(page: Page, next: string) {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -116,6 +117,7 @@ for (const size of SIZES) {
       page,
     }) => {
       await signIn(page, "/settings");
+      await openSettingsSection(page, "Privacy");
       await page
         .getByRole("region", { name: "Privacy" })
         .getByRole("button", { name: "Make a New Link" })

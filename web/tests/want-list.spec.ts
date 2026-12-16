@@ -358,6 +358,7 @@ test.describe("on a desktop", () => {
     await page.goto(`${ORIGIN}/decks/want-list`);
     await page.getByRole("link", { name: "Change it in Settings" }).click();
     await expect(page).toHaveURL(`${ORIGIN}/settings`);
+    // The link asks for the Decks section, so it is open.
     await page
       .getByRole("group", { name: "Want List Counting" })
       .getByRole("radio", { name: "One Deck at a Time" })

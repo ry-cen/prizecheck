@@ -9,6 +9,7 @@ import {
 } from "../trades/nearYouMessages";
 import { useDiscoveryVisibility } from "../../../settings/useVisibleBeyondFriends";
 import { useSettingsSectionSettled } from "../../../settings/settingsNavigation";
+import { useSummaryProblem } from "../../../settings/summaryProblem";
 
 type Load =
   { kind: "loading" } | { kind: "ready"; paths: string[] } | { kind: "failed" };
@@ -25,6 +26,10 @@ export function ForTradeLocationsSection({ active }: { active: boolean }) {
   useSettingsSectionSettled(
     "for-trade-locations",
     load.kind !== "loading" && discoverySettled
+  );
+  useSummaryProblem(
+    "for-trade-locations",
+    load.kind === "failed" ? "Couldn't load For Trade Locations" : null
   );
   const headingId = `${useId()}-heading`;
   const generation = useRef(0);

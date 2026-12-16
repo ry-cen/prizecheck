@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { signInAsOwner } from "./support/sign-in";
+import { openSettingsSection, sectionToggle } from "./support/settings";
 
 // The Settings page's Sign-ins section (#156; part of Settings since #207) on an owner-only stack, through the OAuth
 // test fake: the list, connecting and removing a sign-in, Remove hidden for the last one, a sign-in that belongs to
@@ -49,6 +50,7 @@ test("lists, connects and removes sign-ins, never offering to remove the last", 
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
   await expect(page.getByRole("heading", { name: "Sign-Ins" })).toBeVisible();
+  await openSettingsSection(page, "Sign-Ins");
   await expect(signIns(page)).toContainText(
     `Your account email: ${OWNER_EMAIL}`
   );
@@ -59,9 +61,19 @@ test("lists, connects and removes sign-ins, never offering to remove the last", 
   // A different verified email may be connected deliberately.
   await chooseIdentity(page, "different-email");
   await signIns(page).getByRole("link", { name: "Connect Discord" }).click();
-  await expect(row(page, "Discord")).toContainText("Connected", {
-    timeout: 15_000,
-  });
+  await expect(sectionToggle(page, "Sign-Ins")).toHaveAccessibleDescription(
+    /Discord/,
+    { timeout: 15_000 }
+  );
+  // The return from Connect opens Sign-ins and focuses its heading.
+  await expect(sectionToggle(page, "Sign-Ins")).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Sign-Ins" })
+  ).toBeFocused();
+  await expect(row(page, "Discord")).toContainText("Connected");
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
   await expect(
     signIns(page).getByRole("button", { name: "Remove Google" })
@@ -91,6 +103,7 @@ test("refuses a sign-in another collector holds, without naming them", async ({
   );
   try {
     await signInAsOwner(page, "/settings");
+    await openSettingsSection(page, "Sign-Ins");
     await chooseIdentity(page, "newcomer");
     await signIns(page).getByRole("link", { name: "Connect Discord" }).click();
     const alert = page
@@ -133,6 +146,7 @@ test("asks a stale session to sign in again, then returns to Settings", async ({
   page,
 }) => {
   await signInAsOwner(page, "/settings");
+  await openSettingsSection(page, "Sign-Ins");
   await pool.query(
     `UPDATE session SET "createdAt"=now()-interval '25 hours' WHERE "userId" IN (SELECT id FROM "user" WHERE email=$1)`,
     [OWNER_EMAIL]
@@ -152,6 +166,7 @@ test("asks a stale session to sign in again, then returns to Settings", async ({
   await expect(page).toHaveURL(`${ORIGIN}/settings`, {
     timeout: 15_000,
   });
+  await openSettingsSection(page, "Sign-Ins");
   await expect(row(page, "Google")).toContainText("Connected");
 });
 
@@ -166,5 +181,6 @@ test("reaches Sign-ins in Settings from the account sheet on a phone", async ({
     .getByRole("button", { name: "Settings" })
     .click();
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
+  await openSettingsSection(page, "Sign-Ins");
   await expect(row(page, "Google")).toContainText("Connected");
 });

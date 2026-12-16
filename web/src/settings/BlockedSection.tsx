@@ -19,6 +19,7 @@ import {
 } from "../social_generated";
 import { Button } from "../ui/Button";
 import { useSettingsSectionSettled } from "./settingsNavigation";
+import { useSummaryProblem } from "./summaryProblem";
 
 type Load =
   | { kind: "loading" }
@@ -37,6 +38,10 @@ export function BlockedSection({ active }: { active: boolean }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");
+  useSummaryProblem(
+    "blocked",
+    load.kind === "failed" ? "Couldn't load blocked collectors" : null
+  );
   const headingId = `${useId()}-heading`;
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLUListElement>(null);

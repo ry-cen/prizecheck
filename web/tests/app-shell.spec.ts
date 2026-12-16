@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { expectPageChecks } from "./support/page-check";
+import { openSettingsSection } from "./support/settings";
 import { signInAsOwner, signInWithButton } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
 import { test, artUpstream } from "./support/art-upstream";
@@ -376,6 +377,7 @@ test.describe("desktop", () => {
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(/\/settings$/);
       await expect(heading(page)).toHaveText("Settings");
+      await openSettingsSection(page, "Sign-Ins");
       await expect(
         page.getByText(`Your account email: ${OWNER_EMAIL}`)
       ).toBeVisible();

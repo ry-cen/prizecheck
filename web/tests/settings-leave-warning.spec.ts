@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { startAsNewOwner } from "./support/owner";
 import { expect, test } from "./support/collectors";
 import { signInAsOwner } from "./support/sign-in";
+import { openSettingsSection } from "./support/settings";
 
 for (const phone of [false, true]) {
   test.describe(phone ? "phone" : "desktop", () => {
@@ -23,6 +24,7 @@ for (const phone of [false, true]) {
         await pool.end();
       }
       await signInAsOwner(page, "/settings");
+      await openSettingsSection(page, "Privacy");
       const name = page.getByRole("textbox", {
         name: "Display Name",
         exact: true,
@@ -35,6 +37,7 @@ for (const phone of [false, true]) {
           .getByRole("link", { name: "Collection", exact: true })
           .click();
       await page.reload();
+      await openSettingsSection(page, "Privacy");
       await expect(name).toHaveValue(original);
       await name.fill("Ash K");
       await leave();
@@ -53,6 +56,10 @@ for (const phone of [false, true]) {
         ["Handle", "ash_changed"],
         ["Zip Code", "10001"],
       ]) {
+        await openSettingsSection(
+          page,
+          label === "Handle" ? "Privacy" : "Open Discovery"
+        );
         const field = page.getByRole("textbox", { name: label, exact: true });
         const saved = await field.inputValue();
         await field.fill(value);
@@ -73,6 +80,7 @@ for (const phone of [false, true]) {
         native.push(d.type());
         void d.dismiss();
       });
+      await openSettingsSection(page, "Privacy");
       await name.fill("Ash K");
       await name.fill(original);
       await leave();
@@ -89,6 +97,7 @@ for (const phone of [false, true]) {
         page.getByRole("status").filter({ hasText: "Display Name saved." })
       ).toBeVisible();
       await page.reload();
+      await openSettingsSection(page, "Privacy");
       await expect(name).toHaveValue("Ash K");
       await leave();
       await expect(page).toHaveURL(/\/collection$/);
@@ -106,6 +115,10 @@ for (const phone of [false, true]) {
             await pool.end();
           }
           await signInAsOwner(page, "/settings");
+          await openSettingsSection(
+            page,
+            field === "Zip Code" ? "Open Discovery" : "Privacy"
+          );
           const input = page.getByRole("textbox", { name: field, exact: true });
           await expect(input).toBeVisible();
           const tail = Array.from(

@@ -8,6 +8,7 @@ import { Pool } from "pg";
 import { startAsNewOwner } from "./support/owner";
 import { fakeSignIn, signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
+import { openSettingsSection } from "./support/settings";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 const OWNER_EMAIL = process.env.OWNER_EMAIL || "owner@example.test";
@@ -38,6 +39,7 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     await signIn(page);
+    await openSettingsSection(page, "Privacy");
     const section = privacy(page);
     const name = section.getByRole("textbox", { name: "Display Name" });
     const handle = section.getByRole("textbox", { name: "Handle" });
@@ -85,6 +87,7 @@ for (const viewport of [
     ).toBeVisible();
     await expect(section.getByRole("alert")).toHaveCount(0);
     await page.reload();
+    await openSettingsSection(page, "Privacy");
     await expect(
       privacy(page).getByRole("textbox", { name: "Display Name" })
     ).toHaveValue("Misty W");
@@ -99,6 +102,7 @@ test("the Invite Link page shows only the Display Name signed out, and a new lin
   browser,
 }) => {
   await signIn(page);
+  await openSettingsSection(page, "Privacy");
   const section = privacy(page);
   await section
     .getByRole("textbox", { name: "Display Name" })
@@ -215,7 +219,7 @@ test("on a phone Sign-ins still lands on its heading when Settings and the profi
   const landedAt = await top();
   // Every section above has loaded by now, and the heading did not move, leave the view or lose focus.
   await expect(page.getByText("Loading…")).toHaveCount(0);
-  await expect(privacy(page).getByLabel("Display Name")).toBeVisible();
+  await expect(privacy(page)).toContainText("Shown as");
   await expect.poll(top).toBe(landedAt);
   await expect(heading).toBeInViewport({ ratio: 1 });
   await expect(heading).toBeFocused();
@@ -259,7 +263,7 @@ test("on a phone the collector's own tap on Settings cancels the jump to Sign-in
     await page.getByRole("heading", { name: "Settings", level: 1 }).click();
     release.resolve();
     await expect(page.getByText("Loading…")).toHaveCount(0);
-    await expect(privacy(page).getByLabel("Display Name")).toBeVisible();
+    await expect(privacy(page)).toContainText("Shown as");
     await expect(signInsHeading(page)).not.toBeFocused();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   } finally {
@@ -330,6 +334,7 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     await signIn(page);
+    await openSettingsSection(page, "Privacy");
     const section = privacy(page);
     const name = section.getByRole("textbox", { name: "Display Name" });
     await name.fill("");
