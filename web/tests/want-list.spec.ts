@@ -442,6 +442,69 @@ test.describe("on a desktop", () => {
     await page.goBack();
     await expect(page).toHaveURL(`${ORIGIN}/decks`);
   });
+
+  test("two Decks with the same name are each listed, and choosing the second scopes to it", async ({
+    page,
+  }) => {
+    await signIn(page);
+    const name = "Twin Deck";
+    // Names are unique among siblings only, so the older one is moved into a Binder.
+    const first = await createDeck(page, name, 2);
+    const binder = (
+      await api(page, "POST", "/api/location-tree", {
+        name: "Binder",
+        idempotency_key: randomUUID(),
+      })
+    ).location;
+    const moved = await page.request.patch(`${ORIGIN}/api/decks/${first}`, {
+      headers: { origin: ORIGIN },
+      data: {
+        parent_id: binder.id,
+        parent_version: binder.version,
+        version: 1,
+        idempotency_key: randomUUID(),
+      },
+    });
+    expect(moved.ok(), await moved.text()).toBe(true);
+    const second = await createDeck(page, name, 1);
+    await page.goto(`${ORIGIN}/decks/want-list`);
+    await decksPicker(page).click();
+    await expect(deckChoice(page, name)).toHaveCount(2);
+    await deckChoice(page, name).nth(1).click();
+    await expect(page).toHaveURL(`${ORIGIN}/decks/want-list?deck=${second}`);
+    await expectDeckScope(page, name);
+    await decksPicker(page).click();
+    await expect(deckChoice(page, name).nth(0)).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
+    await expect(deckChoice(page, name).nth(1)).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+  });
+
+  test("a long list of Decks scrolls in the menu, and its last Deck can be chosen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await signIn(page);
+    let last = "";
+    for (let index = 1; index <= 24; index++)
+      last = await createDeck(page, `Deck ${index}`, 25 - index);
+    await page.goto(`${ORIGIN}/decks/want-list`);
+    await decksPicker(page).click();
+    const choices = page.getByRole("menuitemradio");
+    await expect(choices).toHaveCount(25);
+    const final = deckChoice(page, "Deck 24");
+    await expect(final).not.toBeInViewport();
+    await page.keyboard.press("End");
+    await expect(final).toBeFocused();
+    await expect(final).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${ORIGIN}/decks/want-list?deck=${last}`);
+    await expectDeckScope(page, "Deck 24");
+  });
 });
 
 test.describe("on a phone", () => {
@@ -453,8 +516,9 @@ test.describe("on a phone", () => {
     }) => {
       await page.setViewportSize({ width, height: 844 });
       await signIn(page);
+      // Near the 120-character limit, so the menu item needs more than its two lines at every width.
       const name =
-        "Charizard ex with a very long Deck name for the regional championship finals";
+        "Charizard ex with a very long Deck name for the regional championship finals and the league night after them, list two";
       const deck = await createDeck(page, name, 1);
       const { iono } = editions();
       await setLine(page, deck, iono, 2);
@@ -487,12 +551,30 @@ test.describe("on a phone", () => {
         await expectDeckScope(page, scoped ? name : "All Decks");
         await expectTouchTarget(picker);
         if (scoped) await cutShort(picker.locator("[title]"));
+        // The chevron keeps its size beside a long name.
+        await expect
+          .poll(async () => (await picker.locator("svg").boundingBox())?.width)
+          .toBe(14);
         await fits();
         await picker.tap();
         const item = deckChoice(page, name);
         await expect(item).toHaveAttribute("aria-checked", String(scoped));
         await expectTouchTarget(item);
-        await cutShort(item.locator("span").last());
+        // The label wraps to a second line and is cut short there.
+        const label = item.locator("span").last();
+        await expect(label).toHaveCSS("-webkit-line-clamp", "2");
+        await expect
+          .poll(() =>
+            label.evaluate((element) => ({
+              // line-height is normal, about 1.2 times the font size.
+              lines: Math.round(
+                element.clientHeight /
+                  (parseFloat(getComputedStyle(element).fontSize) * 1.2)
+              ),
+              cut: element.scrollHeight > element.clientHeight,
+            }))
+          )
+          .toEqual({ lines: 2, cut: true });
         await expect(item).toBeInViewport({ ratio: 1 });
         await fits();
         await page.keyboard.press("Escape");
