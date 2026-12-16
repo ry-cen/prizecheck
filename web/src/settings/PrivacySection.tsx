@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   getProfile,
   ProfileError,
@@ -13,6 +20,7 @@ import { TextField } from "../ui/TextField";
 import { profileDate, profileMessage, retryable } from "./profileMessages";
 import { useSettingsSectionSettled } from "./settingsNavigation";
 import { FoldedSection } from "./FoldedSection";
+import { SummaryProblemContext } from "./summaryProblem";
 
 type Load =
   | { kind: "loading" }
@@ -70,6 +78,17 @@ export function PrivacySection({
   const nameEdits = useRef(0);
   const handleEdits = useRef(0);
   const profile = load.kind === "ready" ? load.profile : null;
+  const [problems, setProblems] = useState<Record<string, string | null>>({});
+  const reportProblem = useCallback(
+    (key: string, problem: string | null) =>
+      setProblems((previous) =>
+        (previous[key] ?? null) === problem
+          ? previous
+          : { ...previous, [key]: problem }
+      ),
+    []
+  );
+  const partProblem = Object.values(problems).find(Boolean);
   const dirty =
     !!profile &&
     (name !== profile.display_name ||
@@ -206,11 +225,13 @@ export function PrivacySection({
 
   const summary = dirty
     ? "Unsaved changes"
-    : profile
-      ? `Shown as ${profile.display_name}${profile.handle ? ` (@${profile.handle})` : ""}`
-      : load.kind === "failed"
-        ? "Couldn't load"
-        : "Loading…";
+    : partProblem
+      ? partProblem
+      : profile
+        ? `Shown as ${profile.display_name}${profile.handle ? ` (@${profile.handle})` : ""}`
+        : load.kind === "failed"
+          ? "Couldn't load"
+          : "Loading…";
   return (
     <FoldedSection section="privacy" title="Privacy" summary={summary}>
       {load.kind === "loading" && (
@@ -221,7 +242,9 @@ export function PrivacySection({
           Your Privacy settings are temporarily unavailable. Please retry.
         </p>
       )}
-      {blocked}
+      <SummaryProblemContext value={reportProblem}>
+        {blocked}
+      </SummaryProblemContext>
       {profile && (
         <>
           <section
@@ -408,7 +431,9 @@ export function PrivacySection({
           </section>
         </>
       )}
-      {children}
+      <SummaryProblemContext value={reportProblem}>
+        {children}
+      </SummaryProblemContext>
       <p role="status" className="m-0 text-meta text-text-muted">
         {status}
       </p>

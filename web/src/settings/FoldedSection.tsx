@@ -26,8 +26,8 @@ export type SettingsFold = {
 export const SettingsFoldContext = createContext<SettingsFold | null>(null);
 
 /**
- * A Settings section folded to its title and a one-line summary of the current choice (#900). The title row opens and
- * closes it. The body stays mounted while closed, so drafts, requests and loaded data survive.
+ * A Settings section folded to its title and a one-line summary of the current choice (#900). The title row, summary
+ * included, opens and closes it. The body stays mounted while closed, so drafts, requests and loaded data survive.
  */
 export function FoldedSection({
   section,
@@ -46,18 +46,17 @@ export function FoldedSection({
   const fold = useContext(SettingsFoldContext);
   const open = fold ? fold.open.has(section) : true;
   const base = useId();
-  const headingId = `${base}-heading`;
+  const titleId = `${base}-title`;
   const panelId = `${base}-panel`;
   const summaryId = `${base}-summary`;
   return (
     <section
       // What a "show me that section" request scrolls to.
       id={section}
-      aria-labelledby={headingId}
+      aria-labelledby={titleId}
       className="flex flex-col border-b border-border pb-3"
     >
       <h2
-        id={headingId}
         ref={headingRef}
         tabIndex={-1}
         className="m-0 text-heading font-semibold"
@@ -66,20 +65,26 @@ export function FoldedSection({
           type="button"
           aria-expanded={open}
           aria-controls={panelId}
+          aria-labelledby={titleId}
           aria-describedby={summaryId}
           onClick={() => fold?.toggle(section)}
           className="flex min-h-control w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent p-0 text-left text-text phone:min-h-tap"
         >
-          {title}
+          <span className="flex min-w-0 flex-col">
+            <span id={titleId}>{title}</span>
+            <span
+              id={summaryId}
+              className="text-meta font-normal wrap-anywhere text-text-muted"
+            >
+              {summary}
+            </span>
+          </span>
           <ChevronDown
             aria-hidden="true"
             className={`size-4 shrink-0 text-text-muted ${open ? "rotate-180" : ""}`}
           />
         </button>
       </h2>
-      <p id={summaryId} className="m-0 text-meta wrap-anywhere text-text-muted">
-        {summary}
-      </p>
       <div id={panelId} hidden={!open}>
         <div className="flex flex-col gap-3 pt-3">{children}</div>
       </div>

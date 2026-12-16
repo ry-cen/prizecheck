@@ -45,6 +45,18 @@ export const SettingsRequestedSection = createContext<string | null>(null);
 
 const SECTION_ASKED = "prizecheck:settings-section";
 
+/** Set by the shell: navigates to Settings at one section, for links deep inside its pages. */
+export const OpenSettingsSection = createContext<
+  ((sectionId: string) => void) | null
+>(null);
+
+let askedAtLoad: string | null = null;
+
+/** The address the app loaded at named a section (a Connect return): the shell asks for it once, when it mounts. */
+export function askForSettingsSectionAtLoad(sectionId: string) {
+  askedAtLoad = sectionId;
+}
+
 /**
  * A link to one Settings section calls this as it navigates to Settings, so the section opens and is shown. An event,
  * since some of these links sit outside the pages the shell's providers wrap.
@@ -152,6 +164,10 @@ export function useSettingsNavigation(settingsShown: boolean) {
     const asked = (event: Event) =>
       setRequested((event as CustomEvent<string>).detail);
     window.addEventListener(SECTION_ASKED, asked);
+    if (askedAtLoad) {
+      setRequested(askedAtLoad);
+      askedAtLoad = null;
+    }
     return () => window.removeEventListener(SECTION_ASKED, asked);
   }, []);
   // Any other navigation drops the request too, including one a leave guard refused before Settings was shown.

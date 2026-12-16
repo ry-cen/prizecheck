@@ -27,7 +27,7 @@ import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
 import { DESKTOP_SIZE, PHONE_SIZE, forTradeLeaf } from "./support/trades";
-import { openSettingsSection } from "./support/settings";
+import { sectionToggle } from "./support/settings";
 
 const NO_SOURCES = /refresh|poll|updated \d|TCGdex|TCGplayer/i;
 const noArtwork = (page: Page) =>
@@ -181,7 +181,11 @@ async function blockStory(
   // 5. Ash follows the link to Settings, where the Block is listed by name alone, and lifts it there.
   await page.getByRole("link", { name: "You blocked Misty W." }).click();
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
-  await openSettingsSection(page, "Privacy");
+  // The link asks for Privacy, so that section is open.
+  await expect(sectionToggle(page, "Privacy")).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
   const blocked = page.getByRole("region", { name: "Blocked Collectors" });
   const row = blocked.getByRole("listitem").filter({ hasText: "Misty W" });
   await expect(row).toHaveCount(1);

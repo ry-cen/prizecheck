@@ -65,7 +65,14 @@ test("lists, connects and removes sign-ins, never offering to remove the last", 
     /Discord/,
     { timeout: 15_000 }
   );
-  await openSettingsSection(page, "Sign-Ins");
+  // The return from Connect opens Sign-ins and focuses its heading.
+  await expect(sectionToggle(page, "Sign-Ins")).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Sign-Ins" })
+  ).toBeFocused();
   await expect(row(page, "Discord")).toContainText("Connected");
   await expect(page).toHaveURL(`${ORIGIN}/settings`);
   await expect(

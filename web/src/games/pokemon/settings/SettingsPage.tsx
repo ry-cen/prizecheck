@@ -17,6 +17,7 @@ import {
   SettingsFoldContext,
   type SettingsSectionId,
 } from "../../../settings/FoldedSection";
+import { revealSection, toggleSection } from "../../../settings/foldState";
 import { PriceCredit } from "./PriceCredit";
 import { PageHeader } from "../../../shell/PageHeader";
 import { SignInsSection } from "../../../shell/SignInsSection";
@@ -32,10 +33,11 @@ import { WantListCountingSection } from "./WantListCountingSection";
  * the Sign-ins page, whose old address redirects here (routes.ts canonicalPath): a Decks section with the Want List
  * counting setting, a Privacy section with the collector's names and Invite Link (#246), an Open discovery section with
  * the switch and the collector's own zip code (Trading #297), then a Sign-ins section with
- * the Sign-ins page's content (the account sheet's Sign-ins opens it at #sign-ins).
+ * the Sign-ins page's content. Every section is folded (#900); the account sheet's Sign-ins, links to one section and
+ * a return to /settings/sign-ins ask the shell to open it (settingsNavigation.ts).
  */
 // A section here that loads data and so changes the page's height must report through useSettingsSectionSettled and
-// be listed in SETTINGS_LOADING_SECTIONS (settingsNavigation.ts), or "open Sign-ins" can land before it has grown.
+// be listed in SETTINGS_LOADING_SECTIONS (settingsNavigation.ts), or a section request can land before it has grown.
 export function SettingsPage({
   email,
   active,
@@ -68,28 +70,12 @@ export function SettingsPage({
   );
   const reveal = useCallback(
     (section: SettingsSectionId) =>
-      setOpen(
-        (previous) =>
-          new Set([
-            ...[...previous].filter((other) => unsaved.current.has(other)),
-            section,
-          ])
-      ),
+      setOpen((previous) => revealSection(previous, section, unsaved.current)),
     []
   );
-  // Closing a section leaves any other open one as it is.
   const toggle = useCallback(
     (section: SettingsSectionId) =>
-      setOpen((previous) => {
-        if (!previous.has(section))
-          return new Set([
-            ...[...previous].filter((other) => unsaved.current.has(other)),
-            section,
-          ]);
-        const next = new Set(previous);
-        next.delete(section);
-        return next;
-      }),
+      setOpen((previous) => toggleSection(previous, section, unsaved.current)),
     []
   );
   const fold = useMemo(

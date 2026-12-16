@@ -48,6 +48,7 @@ import {
 } from "../inbox/Inbox";
 import {
   askForSettingsSection,
+  OpenSettingsSection,
   SettingsNavigationScope,
   SettingsRequestedSection,
   useSettingsNavigation,
@@ -121,6 +122,10 @@ type Props = {
  * all tab roots also mount in the background after sign-in. Detail screens unmount when left. A reload starts fresh.
  */
 export function Shell(props: Props) {
+  const openSettingsSection = (sectionId: string) => {
+    askForSettingsSection(sectionId);
+    props.onNavigate("settings");
+  };
   return (
     <ToastProvider>
       <InboxProvider
@@ -128,10 +133,7 @@ export function Shell(props: Props) {
         onOpenTrade={props.onOpenTrade}
       >
         <PokemonFriends
-          onPrivacy={() => {
-            askForSettingsSection("privacy");
-            props.onNavigate("settings");
-          }}
+          onPrivacy={() => openSettingsSection("privacy")}
           onOpenCollection={props.onOpenFriend}
         >
           <LoanRecoveryProvider
@@ -143,7 +145,9 @@ export function Shell(props: Props) {
               onOpenLoan={props.onOpenLoan}
             >
               <AddQueueAccount.Provider value={props.userId}>
-                <ShellFrame {...props} />
+                <OpenSettingsSection value={openSettingsSection}>
+                  <ShellFrame {...props} />
+                </OpenSettingsSection>
               </AddQueueAccount.Provider>
             </BorrowDraftsProvider>
           </LoanRecoveryProvider>
