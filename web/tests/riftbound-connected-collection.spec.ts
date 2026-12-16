@@ -40,6 +40,12 @@ const SPRITE = "Alpha Sprite, OGN P-7, Normal";
 const KNIGHT = "Synthetic Knight, 002/100, Unspecified Variant";
 const DRAGON = "Synthetic Dragon, 001/100, Normal";
 
+/** Chooses one of the Location's actions from the ⋯ menu in its settings. */
+async function choose(settings: Locator, name: "Rename" | "Move" | "Delete") {
+  await settings.getByRole("button", { name: /^More Actions for / }).click();
+  await settings.getByRole("menuitem", { name, exact: true }).click();
+}
+
 /** Signs a new collector in through the stack's own gateway with Pokémon sentinels stored, and returns the storage to compare. */
 async function signIn(page: Page) {
   owner = await stack.signIn(page);
@@ -452,9 +458,7 @@ for (const width of [1280, 390]) {
       await expect(await row("Box")).toBeVisible();
 
       await settingsFor("Box");
-      await settings
-        .getByRole("button", { name: "Rename", exact: true })
-        .click();
+      await choose(settings, "Rename");
       await settings.getByRole("textbox", { name: "New Name" }).fill("Shelf");
       await settings.getByRole("button", { name: "Save Name" }).click();
       await expect(settings.getByRole("alert")).toContainText(
@@ -469,7 +473,7 @@ for (const width of [1280, 390]) {
       await expect(await row("Box")).toHaveCount(0);
 
       await settingsFor("Deck box");
-      await settings.getByRole("button", { name: "Move", exact: true }).click();
+      await choose(settings, "Move");
       await settings.getByRole("combobox").selectOption({ label: "Shelf" });
       await settings
         .getByRole("button", { name: "Move Location", exact: true })
@@ -492,9 +496,7 @@ for (const width of [1280, 390]) {
       await expect(await row("Spare")).toBeVisible();
 
       await settingsFor("Spare");
-      await settings
-        .getByRole("button", { name: "Delete", exact: true })
-        .click();
+      await choose(settings, "Delete");
       await settings
         .getByRole("textbox", { name: "Location Name" })
         .fill("Spare");

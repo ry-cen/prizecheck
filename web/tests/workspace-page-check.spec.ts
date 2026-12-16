@@ -255,8 +255,13 @@ async function checkSettings(
   await expect(settings).toBeVisible();
   await expectPageChecks(page, `Location settings (${width})`);
   await settings
-    .getByRole("button", { name: `Rename ${world.binder}`, exact: true })
+    .getByRole("button", {
+      name: `More Actions for ${world.binder}`,
+      exact: true,
+    })
     .click();
+  await expectPageChecks(page, `Location settings menu (${width})`);
+  await settings.getByRole("menuitem", { name: "Rename", exact: true }).click();
   await expect(settings.getByLabel("New Name")).toBeFocused();
   await expectPageChecks(page, `Location settings Rename (${width})`);
   await settings.getByRole("button", { name: "Cancel", exact: true }).click();

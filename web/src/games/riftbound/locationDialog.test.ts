@@ -36,6 +36,19 @@ beforeEach(() => {
   resetCollectionFixtures();
 });
 afterEach(() => vi.useRealTimers());
+/** Chooses one of the Location's actions from its ⋯ menu. */
+async function chooseAction(name: "Rename" | "Move" | "Delete") {
+  await act(async () => {
+    document
+      .querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!
+      .click();
+  });
+  await act(async () => {
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((item) => item.textContent === name)!
+      .click();
+  });
+}
 async function mount(
   scenario: CollectionScenario = "normal",
   id?: string,
@@ -45,6 +58,24 @@ async function mount(
   vi.stubGlobal("window", dom.window);
   vi.stubGlobal("document", dom.window.document);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  // jsdom lays nothing out, and Menu closes when its trigger is out of view.
+  for (const side of ["clientWidth", "clientHeight"] as const)
+    vi.spyOn(dom.window.document.documentElement, side, "get").mockReturnValue(
+      1000
+    );
+  vi.spyOn(
+    dom.window.HTMLElement.prototype,
+    "getBoundingClientRect"
+  ).mockReturnValue({
+    x: 10,
+    y: 10,
+    top: 10,
+    left: 10,
+    right: 40,
+    bottom: 40,
+    width: 30,
+    height: 30,
+  } as DOMRect);
   const root = createRoot(document.getElementById("root")!);
   const writer = collectionFixtureWriter("a", scenario);
   const reader = collectionFixtureReader("a", scenario);
@@ -179,14 +210,8 @@ it("ignores a confirmed result arriving after unmount even when abort is ignored
 it("never submits an unchanged rename, or offers the current parent for Move", async () => {
   const f = await mount("normal", "3");
   const edit = vi.spyOn(f.writer, "editLocation");
-  const click = async (name: string) =>
-    act(async () => {
-      [...document.querySelectorAll("button")]
-        .find((b) => b.textContent === name)!
-        .click();
-    });
   try {
-    await click("Rename");
+    await chooseAction("Rename");
     expect(
       document.querySelector<HTMLButtonElement>('button[type="submit"]')!
         .disabled
@@ -199,7 +224,7 @@ it("never submits an unchanged rename, or offers the current parent for Move", a
   }
   const moved = await mount("normal", "3");
   try {
-    await click("Move");
+    await chooseAction("Move");
     expect(document.querySelector('option[value="2"]')).toBe(null);
     expect(
       document.querySelector<HTMLButtonElement>('button[type="submit"]')!
@@ -213,11 +238,7 @@ it("reloads a genuinely stale destination and retries its new parentVersion with
   const f = await mount("location-stale", "5");
   const edit = vi.spyOn(f.writer, "editLocation");
   try {
-    await act(async () => {
-      [...document.querySelectorAll("button")]
-        .find((b) => b.textContent === "Move")!
-        .click();
-    });
+    await chooseAction("Move");
     await act(async () => {
       const select = document.querySelector("select")!;
       select.value = "2";
@@ -319,11 +340,7 @@ it.each([
     const f = await mount("normal", id);
     const edit = vi.spyOn(f.writer, "editLocation");
     try {
-      await act(async () => {
-        [...document.querySelectorAll("button")]
-          .find((b) => b.textContent === "Move")!
-          .click();
-      });
+      await chooseAction("Move");
       await act(async () => {
         const select = document.querySelector("select")!;
         select.value = destination;
@@ -360,11 +377,7 @@ it("offers only the gone alert and picker when the edited Location disappears", 
   const f = await mount("normal", "5");
   const edit = vi.spyOn(f.writer, "editLocation");
   try {
-    await act(async () => {
-      [...document.querySelectorAll("button")]
-        .find((b) => b.textContent === "Move")!
-        .click();
-    });
+    await chooseAction("Move");
     await act(async () => {
       const select = document.querySelector("select")!;
       select.value = "2";
@@ -445,11 +458,7 @@ it("never claims a refresh that did not happen, and Retry reads the tree before 
       (b) => b.textContent === "Reload and Retry"
     )!;
   try {
-    await act(async () => {
-      [...document.querySelectorAll("button")]
-        .find((b) => b.textContent === "Move")!
-        .click();
-    });
+    await chooseAction("Move");
     await act(async () => {
       const select = document.querySelector("select")!;
       select.value = "2";
@@ -501,11 +510,7 @@ it("never claims a refresh that did not happen, and Retry reads the tree before 
 it("says the list was refreshed only when the refresh worked", async () => {
   const f = await mount("location-stale", "5");
   try {
-    await act(async () => {
-      [...document.querySelectorAll("button")]
-        .find((b) => b.textContent === "Move")!
-        .click();
-    });
+    await chooseAction("Move");
     await act(async () => {
       const select = document.querySelector("select")!;
       select.value = "2";
@@ -584,11 +589,7 @@ const withArchive = (store: Store) => {
 };
 async function openMove(destination: string) {
   const f = await mount("location-stale", "5", withArchive);
-  await act(async () => {
-    [...document.querySelectorAll("button")]
-      .find((b) => b.textContent === "Move")!
-      .click();
-  });
+  await chooseAction("Move");
   await act(async () => {
     const select = document.querySelector("select")!;
     select.value = destination;
@@ -760,7 +761,7 @@ async function open(step: LocationStep) {
     return f;
   }
   const f = await mount("normal", "5", withArchive);
-  await clickButton(
+  await chooseAction(
     step === "rename" ? "Rename" : step === "move" ? "Move" : "Delete"
   );
   if (step === "rename") await typeInto("New Name", "Renamed binder");
@@ -1248,7 +1249,7 @@ describe("moving a Location", () => {
         await press("enter", f);
         expect(document.querySelector("form")).toBe(null);
         await clickButton("Binders");
-        await clickButton("Rename");
+        await chooseAction("Rename");
         await typeInto("New Name", "Folders");
         // The Location is renamed elsewhere before the collector confirms.
         f.store.locations.find((n) => n.id === "2")!.name = "Albums";
@@ -1372,7 +1373,7 @@ describe("moving a Location", () => {
       const send = vi.spyOn(f.writer, "editLocation");
       send.mockRejectedValueOnce(new CollectionError("STALE_LOCATION"));
       try {
-        await clickButton("Move");
+        await chooseAction("Move");
         await choose("2");
         await act(async () => {
           f.submit();
@@ -1398,7 +1399,7 @@ describe("what the alert says in each state", () => {
   it("says the list is refreshing while the read is pending, then that it was refreshed", async () => {
     const f = await mount("location-stale", "5");
     try {
-      await clickButton("Move");
+      await chooseAction("Move");
       await choose("2");
       let finish!: () => void;
       const real = f.reader.locations.bind(f.reader);

@@ -136,15 +136,15 @@ promote({'card-1': 'Pikachu'})`,
   return { tree, node, create, deck, deckIn, stock, rename };
 }
 
-/** One Location's rows: the Hide from Friends note ends before its checkbox on the same row, and the Rename
- * button shares the checkbox's right edge. */
+/** One Location's rows: the Hide from Friends note ends before its checkbox on the same row, and the ⋯
+ * trigger shares the checkbox's right edge. */
 async function expectRowLayout(
   dialog: Locator,
   checkboxName: string,
   path: string
 ) {
   const hide = (await checkbox(dialog, checkboxName).boundingBox())!;
-  const rename = (await button(dialog, `Rename ${path}`).boundingBox())!;
+  const more = (await actions(dialog, path).boundingBox())!;
   const note = (await dialog
     .getByText("Friends can't see this Location")
     .boundingBox())!;
@@ -152,7 +152,7 @@ async function expectRowLayout(
   expect(hide.y).toBeGreaterThanOrEqual(note.y - 20);
   expect(hide.y).toBeLessThanOrEqual(note.y + note.height + 20);
   expect(
-    Math.abs(rename.x + rename.width - (hide.x + hide.width))
+    Math.abs(more.x + more.width - (hide.x + hide.width))
   ).toBeLessThanOrEqual(30);
 }
 
@@ -164,6 +164,19 @@ const button = (scope: Locator, name: string) =>
   scope.getByRole("button", { name, exact: true });
 const checkbox = (scope: Locator, name: string) =>
   scope.getByRole("checkbox", { name, exact: true });
+/** The ⋯ trigger that holds a Location's Rename, Move and Delete. */
+const actions = (scope: Locator, path: string) =>
+  button(scope, `More Actions for ${path}`);
+const item = (scope: Locator, name: "Rename" | "Move" | "Delete") =>
+  scope.getByRole("menuitem", { name, exact: true });
+async function choose(
+  scope: Locator,
+  path: string,
+  name: "Rename" | "Move" | "Delete"
+) {
+  await actions(scope, path).click();
+  await item(scope, name).click();
+}
 const gear = (scope: Locator, path: string) =>
   button(scope, `Settings for ${path}`);
 /** A Location's settings dialog, by its full path (its title). A Rename or Move changes the name. */
@@ -208,12 +221,15 @@ test.describe("desktop", () => {
     await expect(dialog).toBeVisible();
     const frame = (await dialog.boundingBox())!;
     expect(Math.abs(frame.x + frame.width / 2 - 640)).toBeLessThanOrEqual(1);
-    for (const name of [
-      `Rename ${binder}`,
-      `Move ${binder}`,
-      `Delete ${binder}`,
-    ])
-      await expect(button(dialog, name)).toBeVisible();
+    // At rest only the checkboxes and the ⋯ trigger show.
+    await expect(actions(dialog, binder)).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
+    await expect(dialog.getByRole("menu")).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: /^(Rename|Move|Delete)/ })
+    ).toHaveCount(0);
     for (const name of [
       `Hide ${binder} from Friends`,
       `Mark ${binder} For Trade`,
@@ -268,14 +284,17 @@ test.describe("desktop", () => {
     await gear(nav, deckName).click();
     const deckDialog = settingsOf(page, deckName);
     await expect(deckDialog).toBeVisible();
-    await expect(button(deckDialog, `Rename ${deckName}`)).toBeVisible();
-    await expect(button(deckDialog, `Move ${deckName}`)).toBeVisible();
+    await actions(deckDialog, deckName).click();
+    await expect(item(deckDialog, "Rename")).toBeVisible();
+    await expect(item(deckDialog, "Move")).toBeVisible();
+    await expect(item(deckDialog, "Delete")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    // Escape closes only the menu.
+    await expect(deckDialog.getByRole("menu")).toHaveCount(0);
+    await expect(deckDialog).toBeVisible();
     await expect(
       checkbox(deckDialog, `Hide ${deckName} from Friends`)
     ).toBeVisible();
-    await expect(
-      deckDialog.getByRole("button", { name: /^Delete / })
-    ).toHaveCount(0);
     await expect(deckDialog.getByRole("checkbox")).toHaveCount(1);
     const link = deckDialog.getByRole("link", {
       name: `Open ${deckName} in Decks`,
@@ -313,7 +332,23 @@ test.describe("desktop", () => {
     const path = `${shelf} / Binder 1`;
     await gear(nav, path).click();
     let dialog = settingsOf(page, path);
-    await button(dialog, `Rename ${path}`).click();
+    // By keyboard: open the menu, take Rename, and Cancel returns to the trigger.
+    await actions(dialog, path).focus();
+    await page.keyboard.press("Enter");
+    await expect(item(dialog, "Rename")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByLabel("New Name")).toBeFocused();
+    await button(dialog, "Cancel").click();
+    await expect(actions(dialog, path)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(item(dialog, "Move")).toBeFocused();
+    await page.keyboard.press("Enter");
+    const newParent = dialog.getByRole("list", { name: "New parent" });
+    await expect(newParent.getByRole("button").first()).toBeFocused();
+    await button(dialog, "Cancel").click();
+    await expect(actions(dialog, path)).toBeFocused();
+    await choose(dialog, path, "Rename");
     const form = dialog.getByRole("form", { name: `Rename ${path}` });
     const field = form.getByLabel("New Name");
     await expect(field).toBeFocused();
@@ -333,7 +368,7 @@ test.describe("desktop", () => {
     await expect(dialog.getByRole("status")).toHaveText(
       "Renamed Binder 1 to Binder 1a."
     );
-    await expect(button(dialog, `Rename ${renamed}`)).toBeFocused();
+    await expect(actions(dialog, renamed)).toBeFocused();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Binder 1a"
     );
@@ -342,7 +377,7 @@ test.describe("desktop", () => {
     ).toBeVisible();
     expect((await client.node(binder1))!.name).toBe("Binder 1a");
 
-    await button(dialog, `Move ${renamed}`).click();
+    await choose(dialog, renamed, "Move");
     await button(
       dialog.getByRole("list", { name: "New parent" }),
       spare
@@ -453,10 +488,16 @@ test.describe("desktop", () => {
     await expect(storage).toContainText(
       "Offer the cards here, apart from Decks, in trades."
     );
-    await expect(button(storage, "Delete Storage")).toBeDisabled();
-    await expect(storage).toContainText(
-      "Only an empty Location with no children can be deleted."
+    await actions(storage, "Storage").click();
+    await expect(item(storage, "Delete")).toHaveAttribute(
+      "aria-disabled",
+      "true"
     );
+    await expect(item(storage, "Delete")).toHaveAccessibleDescription(
+      DELETE_REASON
+    );
+    await page.keyboard.press("Escape");
+    await expect(storage).toBeVisible();
 
     await expectRowLayout(storage, "Hide Storage from Friends", "Storage");
   });
@@ -507,9 +548,12 @@ test.describe("desktop", () => {
     for (const path of [`${shelf} / Box`, `${shelf} / Binder 10`, shelf]) {
       await gear(nav, path).click();
       const dialog = settingsOf(page, path);
-      const del = button(dialog, `Delete ${path}`);
-      await expect(del).toBeDisabled();
+      await actions(dialog, path).click();
+      const del = item(dialog, "Delete");
+      await expect(del).toHaveAttribute("aria-disabled", "true");
       await expect(del).toHaveAccessibleDescription(DELETE_REASON);
+      await page.keyboard.press("Escape");
+      await expect(actions(dialog, path)).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
     }
@@ -519,7 +563,7 @@ test.describe("desktop", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page 1");
     await gear(nav, pagePath).click();
     const dialog = settingsOf(page, pagePath);
-    await button(dialog, `Delete ${pagePath}`).click();
+    await choose(dialog, pagePath, "Delete");
     const form = dialog.getByRole("form", { name: `Delete ${pagePath}` });
     const field = form.getByLabel("Type Page 1 to confirm");
     await field.fill("page 1");
@@ -543,7 +587,7 @@ test.describe("desktop", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(spare);
     await gear(nav, spare).click();
     const spareDialog = settingsOf(page, spare);
-    await button(spareDialog, `Delete ${spare}`).click();
+    await choose(spareDialog, spare, "Delete");
     await spareDialog.getByLabel(`Type ${spare} to confirm`).fill(spare);
     await button(spareDialog, "Delete Location").click();
     await expect(spareDialog).toBeHidden();
@@ -572,7 +616,7 @@ test.describe("desktop", () => {
     const path = `${shelf} / Binder 1`;
     await gear(nav, path).click();
     let dialog = settingsOf(page, path);
-    await button(dialog, `Delete ${path}`).click();
+    await choose(dialog, path, "Delete");
     const form = dialog.getByRole("form", { name: `Delete ${path}` });
     await form.getByLabel("Type Binder 1 to confirm").fill("Binder 1");
     // Cards arrive after the dialog read the Location, so the server refuses the Delete.
@@ -583,7 +627,7 @@ test.describe("desktop", () => {
 
     await button(form, "Cancel").click();
     await client.rename(binder1, "Binder 1 elsewhere");
-    await button(dialog, `Rename ${path}`).click();
+    await choose(dialog, path, "Rename");
     await dialog.getByLabel("New Name").fill("Binder 1 mine");
     await button(dialog, "Save Name").click();
     // The tree is read again, so the dialog is now titled with the other tab's name.
@@ -624,7 +668,7 @@ test.describe("desktop", () => {
     const binder = `${shelf} / Binder 10`;
     await gear(nav, binder).click();
     const dialog = settingsOf(page, binder);
-    await button(dialog, `Move ${binder}`).click();
+    await choose(dialog, binder, "Move");
     const picker = dialog.getByRole("list", { name: "New parent" });
     await expect(button(picker, level10)).toBeVisible();
     const options = await picker.getByRole("button").allTextContents();
@@ -670,8 +714,28 @@ test.describe("mobile", () => {
     expect(frame.width).toBe(375);
     expect(Math.round(frame.y + frame.height)).toBe(812);
     await expect(drawer).toBeVisible();
-    for (const name of [`Rename ${path}`, `Move ${path}`, `Delete ${path}`])
-      await expectTouchTarget(button(sheet, name), ["height"]);
+    await expectTouchTarget(actions(sheet, path));
+    await actions(sheet, path).click();
+    for (const name of ["Rename", "Move", "Delete"] as const) {
+      await expectTouchTarget(item(sheet, name), ["height"]);
+      // The menu fits the sheet: nothing is clipped out of view.
+      await expect(item(sheet, name)).toBeInViewport({ ratio: 1 });
+    }
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeVisible();
+    // A Delete that can't run carries its reason, and still fits.
+    await button(sheet, "Close settings").click();
+    await gear(drawer, shelf).click();
+    const parent = settingsOf(page, shelf);
+    await actions(parent, shelf).click();
+    await expect(item(parent, "Delete")).toHaveAccessibleDescription(
+      DELETE_REASON
+    );
+    for (const name of ["Rename", "Move", "Delete"] as const)
+      await expect(item(parent, name)).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await button(parent, "Close settings").click();
+    await g.click();
     await expectRowLayout(sheet, `Hide ${path} from Friends`, path);
     // A checkbox's tap area is the label around it.
     for (const name of [`Hide ${path} from Friends`, `Mark ${path} For Trade`])
@@ -679,7 +743,7 @@ test.describe("mobile", () => {
         checkbox(sheet, name).locator("xpath=ancestor::label")
       );
 
-    await button(sheet, `Rename ${path}`).click();
+    await choose(sheet, path, "Rename");
     await sheet.getByLabel("New Name").fill("Binder 1a");
     await button(sheet, "Save Name").click();
     const renamed = `${shelf} / Binder 1a`;
@@ -743,7 +807,7 @@ test.describe("mobile", () => {
     const path = `${shelf} / Empty box`;
     await gear(drawer, path).click();
     const sheet = settingsOf(page, path);
-    await button(sheet, `Delete ${path}`).click();
+    await choose(sheet, path, "Delete");
     await sheet.getByLabel("Type Empty box to confirm").fill("Empty box");
     await button(sheet, "Delete Location").click();
     await expect(sheet).toBeHidden();

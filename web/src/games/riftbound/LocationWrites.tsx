@@ -13,8 +13,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Select } from "../../ui/Select";
-import { SettingRow } from "../../ui/SettingRow";
 import { TextField } from "../../ui/TextField";
+import { LocationActionsMenu } from "../../workspace/LocationActionsMenu";
 import { indexLocations } from "../../workspace/locationTree";
 import {
   CollectionError,
@@ -122,6 +122,7 @@ export function LocationWriteDialog({
   // What changed in the Locations since the collector last saw them; shown in the alert until they edit or confirm.
   const [changes, setChanges] = useState<LocationFactChange[]>([]);
   const alertRef = useRef<HTMLElement | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   // The one command whose outcome is unknown: its exact input and key are what a retry sends.
@@ -169,6 +170,15 @@ export function LocationWriteDialog({
     if (alert && box && (!active || !box.contains(active) || active === box))
       alert.focus();
   }, [settled]);
+  // A step chosen from the ⋯ menu takes its trigger away, so its first field takes focus.
+  useEffect(() => {
+    if (step === "list") return;
+    formRef.current
+      ?.querySelector<HTMLElement>(
+        "input:not(:disabled), select:not(:disabled)"
+      )
+      ?.focus();
+  }, [step]);
   const deck = node?.kind === "deck";
   const unsorted = node?.name === "Unsorted" && node.parent_id === null;
   const parent = nodes.find((n) => n.id === parentId);
@@ -419,37 +429,27 @@ export function LocationWriteDialog({
               </Button>
             ))}
         </div>
-      ) : !create && step === "list" ? (
-        <div className="flex flex-col gap-3">
+      ) : !create && node && step === "list" ? (
+        // The phone sheet is as tall as its content and clips the ⋯ menu, so it keeps room for it.
+        <div className="flex items-start justify-between gap-2 phone:min-h-52">
           <p className="m-0 text-meta text-text-muted tabular-nums">
-            {plural(node?.copyCount ?? ZERO, "copy", "copies")}
+            {plural(node.copyCount, "copy", "copies")}
           </p>
-          <div>
-            <SettingRow name="Rename" note="Change this Location's name.">
-              <Button onClick={() => begin("rename")}>Rename</Button>
-            </SettingRow>
-            <SettingRow
-              name="Move"
-              note="Put it inside another Location, or at Top Level."
-            >
-              <Button onClick={() => begin("move")}>Move</Button>
-            </SettingRow>
-            <SettingRow
-              name="Delete"
-              note={
-                empty
-                  ? "Remove this empty Location."
-                  : "Only an empty Location with no children can be deleted."
-              }
-            >
-              <Button disabled={!empty} onClick={() => begin("delete")}>
-                Delete
-              </Button>
-            </SettingRow>
-          </div>
+          <LocationActionsMenu
+            path={index.path(node.id)}
+            onRename={() => begin("rename")}
+            onMove={() => begin("move")}
+            onDelete={() => begin("delete")}
+            deleteReason={
+              empty
+                ? undefined
+                : "Only an empty Location with no children can be deleted."
+            }
+          />
         </div>
       ) : (
         <form
+          ref={formRef}
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
