@@ -248,6 +248,25 @@ test.describe("desktop", () => {
       );
     // View is pushed to the far end: a wide gap separates it from Filters.
     expect(boxes[2]!.x - (boxes[1]!.x + boxes[1]!.width)).toBeGreaterThan(40);
+
+    // The narrowest desktop widths (the phone layout starts at 760 px) keep one row, all inside the window.
+    for (const width of [761, 800]) {
+      await page.setViewportSize({ width, height: 900 });
+      const narrow = await Promise.all(controls.map((c) => c.boundingBox()));
+      for (const box of narrow)
+        expect(Math.abs(box!.y - narrow[0]!.y)).toBeLessThanOrEqual(1);
+      expect(narrow[1]!.x).toBeGreaterThan(narrow[0]!.x + narrow[0]!.width);
+      expect(narrow[2]!.x).toBeGreaterThan(narrow[1]!.x + narrow[1]!.width);
+      expect(narrow[2]!.x + narrow[2]!.width).toBeLessThanOrEqual(width);
+      expect(narrow[0]!.width).toBeGreaterThan(120);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth
+        )
+      ).toBeLessThanOrEqual(0);
+    }
   });
 
   test("at rest only Search, Filters, View and More show; each opens, applies and closes by keyboard", async ({

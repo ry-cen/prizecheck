@@ -75,24 +75,29 @@ function FilterSelect({
   );
 }
 
-/** The desktop Filters panel's Set, Category and Elemental Type (FoldedFilters). A set the view's list doesn't
- * have (still loading, or remembered from elsewhere) is offered as Selected Set, so no ID shows under the search. */
+/** The Set choices. A chosen set the view's list doesn't have (still loading, or remembered from elsewhere) is
+ * offered as Selected Set, so no ID shows. */
+function setOptions(chosen: string, sets: readonly CollectionSet[]) {
+  const options = sets.map((set) => ({
+    value: set.set_id,
+    label: set.set_name,
+  }));
+  if (chosen && !sets.some((set) => set.set_id === chosen))
+    options.push({ value: chosen, label: "Selected Set" });
+  return options;
+}
+
+/** The desktop Filters panel's Set, Category and Elemental Type (FoldedFilters). */
 export function foldedFilters(
   filters: GalleryFilters,
   sets: readonly CollectionSet[],
   onChange: (next: GalleryFilters) => void
 ): FoldedFilter[] {
-  const options = sets.map((set) => ({
-    value: set.set_id,
-    label: set.set_name,
-  }));
-  if (filters.set && !sets.some((set) => set.set_id === filters.set))
-    options.push({ value: filters.set, label: "Selected Set" });
   return [
     {
       label: "Set",
       select: true,
-      options: [{ value: "", label: "All" }, ...options],
+      options: [{ value: "", label: "All" }, ...setOptions(filters.set, sets)],
       value: filters.set,
       off: "",
       onChange: (set) => onChange({ ...filters, set }),
@@ -130,14 +135,10 @@ export function FilterControls({
   onChange,
 }: {
   filters: GalleryFilters;
-  /** The view's sets; a remembered set that isn't among them is still offered, by its id. */
+  /** The view's sets. */
   sets: readonly CollectionSet[];
   onChange: (next: GalleryFilters) => void;
 }) {
-  const setOptions =
-    filters.set && !sets.some((set) => set.set_id === filters.set)
-      ? [...sets, { set_id: filters.set, set_name: filters.set }]
-      : sets;
   return (
     <div className="flex flex-col gap-3">
       <FilterSelect
@@ -146,9 +147,9 @@ export function FilterControls({
         onChange={(set) => onChange({ ...filters, set })}
       >
         <option value="">All</option>
-        {setOptions.map((set) => (
-          <option key={set.set_id} value={set.set_id}>
-            {set.set_name}
+        {setOptions(filters.set, sets).map((set) => (
+          <option key={set.value} value={set.value}>
+            {set.label}
           </option>
         ))}
       </FilterSelect>

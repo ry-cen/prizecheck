@@ -208,12 +208,18 @@ for (const viewport of [
       await expect(page.locator("[data-gallery-tile]")).toHaveCount(1);
       // A filter-only empty result offers the same recovery, including in the phone drawer.
       await page.getByRole("button", { name: /^Filters/ }).click();
-      await page
-        .getByLabel("Category", { exact: true })
-        .selectOption("Trainer");
-      if (viewport.width < 600)
+      if (viewport.width < 600) {
+        await page
+          .getByRole("dialog", { name: "Filters & Display", exact: true })
+          .getByLabel("Category", { exact: true })
+          .selectOption("Trainer");
         await page
           .getByRole("button", { name: "Close Filters & Display", exact: true })
+          .click();
+      } else
+        await page
+          .getByRole("radiogroup", { name: "Category", exact: true })
+          .getByRole("radio", { name: "Trainer: Any Type", exact: true })
           .click();
       await expect(
         page.getByText("No copies match your search or filters.", {
