@@ -1,7 +1,8 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Ellipsis, Trash2 } from "lucide-react";
 import { useRef, type Ref } from "react";
 import { Button } from "../../../../ui/Button";
 import { Icon } from "../../../../ui/Icon";
+import { Menu, MORE_BUTTON } from "../../../../ui/Menu";
 import type { TrayRow } from "../tray/store";
 import {
   cardsText,
@@ -14,6 +15,7 @@ import {
   EMPTY_TRAY,
   KEEP_SCANNING,
   LOCKED_LINE,
+  MORE_TRAY_ACTIONS,
   NOT_FINISHED_LINE,
   OFFLINE_LINE,
   PUT_CARDS_IN,
@@ -127,6 +129,22 @@ export function TrayOpen({
           <Button ref={keepRef} variant="quiet" onClick={onKeep}>
             {KEEP_SCANNING}
           </Button>
+          {model.rows.length > 0 && (
+            <Menu
+              label={MORE_TRAY_ACTIONS}
+              trigger={<Icon icon={Ellipsis} />}
+              triggerClassName={MORE_BUTTON}
+              items={[
+                {
+                  label: CLEAR_TRAY,
+                  icon: Trash2,
+                  tone: "danger",
+                  disabled: model.frozen,
+                  onSelect: onClear,
+                },
+              ]}
+            />
+          )}
         </div>
       </div>
       <div className="px-4 pb-2">
@@ -192,13 +210,6 @@ export function TrayOpen({
               />
             ))}
           </ul>
-        )}
-        {model.rows.length > 0 && (
-          <div>
-            <Button variant="quiet" disabled={model.frozen} onClick={onClear}>
-              {CLEAR_TRAY}
-            </Button>
-          </div>
         )}
       </ScrollArea>
       <footer className="flex flex-col gap-2 border-t border-border bg-surface px-4 py-3">

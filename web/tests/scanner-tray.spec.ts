@@ -386,20 +386,53 @@ for (const size of SIZES) {
       ).toHaveCount(0);
       await expect(tray).toContainText("1 card");
 
-      await tray.getByRole("button", { name: "Clear Tray" }).click();
+      // At rest only Keep Scanning, the ⋯ menu and Add stay; Clear Tray is inside the menu.
+      const more = tray.getByRole("button", { name: "More Tray Actions" });
+      await expect(more).toHaveAttribute("aria-expanded", "false");
+      await expect(
+        tray.getByRole("button", { name: "Keep Scanning" })
+      ).toBeVisible();
+      await expect(
+        tray.getByRole("button", { name: "Clear Tray" })
+      ).toHaveCount(0);
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      if (size.phone) await expectTouchTarget(more);
+
+      // Keyboard: Enter opens on Clear Tray, Escape closes the menu and not the tray.
+      const clear = page.getByRole("menuitem", { name: "Clear Tray" });
+      await more.focus();
+      await page.keyboard.press("Enter");
+      await expect(more).toHaveAttribute("aria-expanded", "true");
+      await expect(clear).toBeFocused();
+      await expect(page.getByRole("menuitem")).toHaveCount(1);
+      await expectPageChecks(page, `${size.name} scanner, tray menu open`);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(more).toBeFocused();
+      await expect(tray).toBeVisible();
+
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Enter");
       const confirm = page.getByRole("dialog", { name: "Clear the tray?" });
       await expect(confirm).toContainText(
         "This removes 1 card from the tray. Nothing in your Collection changes."
       );
       await confirm.getByRole("button", { name: "Keep Cards" }).click();
+      await expect(more).toBeFocused();
       await expect(
         tray.getByRole("listitem", { name: /^Switch/ })
       ).toBeVisible();
-      await tray.getByRole("button", { name: "Clear Tray" }).click();
+      await more.click();
+      await clear.click();
       await page
         .getByRole("dialog", { name: "Clear the tray?" })
         .getByRole("button", { name: "Clear Tray", exact: true })
         .click();
+      // An empty tray has nothing to fold, so no ⋯; focus is on Keep Scanning.
+      await expect(more).toHaveCount(0);
+      await expect(
+        tray.getByRole("button", { name: "Keep Scanning" })
+      ).toBeFocused();
       await expect(tray).toContainText("The tray is empty.");
     });
 

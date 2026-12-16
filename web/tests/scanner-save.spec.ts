@@ -254,9 +254,11 @@ for (const size of SIZES) {
       await expect(
         tray.getByRole("button", { name: "Change Card" })
       ).toBeDisabled();
+      await tray.getByRole("button", { name: "More Tray Actions" }).click();
       await expect(
-        tray.getByRole("button", { name: "Clear Tray" })
+        page.getByRole("menuitem", { name: "Clear Tray" })
       ).toBeDisabled();
+      await page.keyboard.press("Escape");
       await expect(
         tray.getByRole("button", { name: "One more Switch" })
       ).toBeDisabled();
@@ -312,6 +314,17 @@ for (const size of SIZES) {
         "This tray may already be in your Collection. Check before confirming again."
       );
       await expectPageChecks(page, `${size.name} scanner, old save note`);
+
+      // Both recovery actions sit beside the warning, not behind a menu; an empty tray has no ⋯.
+      const tray = trayOpen(page);
+      await expect(
+        tray.getByRole("button", { name: "Open Unsorted" })
+      ).toBeVisible();
+      await expect(tray.getByRole("button", { name: "Dismiss" })).toBeVisible();
+      await expect(
+        tray.getByRole("button", { name: "More Tray Actions" })
+      ).toHaveCount(0);
+      await expect(page.getByRole("menu")).toHaveCount(0);
     });
   });
 }
