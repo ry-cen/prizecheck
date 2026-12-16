@@ -8,6 +8,7 @@
 // the Location and Clear open from it.
 // The shared page check runs on each state at 1280×800 and 375×812, dialogs open and closed.
 import { expect, type Locator, type Page } from "@playwright/test";
+import { filterChoice, openFilters } from "./support/catalog-filters";
 import { signInAsOwner } from "./support/sign-in";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -1046,7 +1047,8 @@ for (const viewport of [
           url.searchParams.get("format") === "standard"
         );
       });
-      await page.getByRole("button", { name: "Standard", exact: true }).click();
+      await openFilters(page);
+      await filterChoice(page, "Format", "Standard").click();
       const answer = await (await filtered).json();
       const ids = answer.editions.map(
         (edition: { edition_id: string }) => edition.edition_id
@@ -1077,18 +1079,22 @@ for (const viewport of [
       await expect(
         page.getByRole("searchbox", { name: "Search the Catalog" })
       ).toHaveValue("Bulbasaur");
-      await expect(
-        page.getByRole("button", { name: "Standard", exact: true })
-      ).toHaveAttribute("aria-pressed", "true");
+      await openFilters(page);
+      await expect(filterChoice(page, "Format", "Standard")).toHaveAttribute(
+        "aria-checked",
+        "true"
+      );
       await expect(rows(page)).toHaveCount(ids.length);
       const shared = await context.newPage();
       await shared.goto(url);
       await expect(
         shared.getByRole("searchbox", { name: "Search the Catalog" })
       ).toHaveValue("Bulbasaur");
-      await expect(
-        shared.getByRole("button", { name: "Standard", exact: true })
-      ).toHaveAttribute("aria-pressed", "true");
+      await openFilters(shared);
+      await expect(filterChoice(shared, "Format", "Standard")).toHaveAttribute(
+        "aria-checked",
+        "true"
+      );
       await expect(rows(shared)).toHaveCount(ids.length);
       for (const id of ids)
         await expect(

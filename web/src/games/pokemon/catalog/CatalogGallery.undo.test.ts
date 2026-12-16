@@ -28,7 +28,11 @@ vi.mock("../inventoryUndo", () => ({
   listUndo: vi.fn(),
 }));
 vi.mock("../../../shell/keptRead", () => ({ useFirstReadSettled: () => {} }));
-vi.mock("./CatalogFilters", () => ({ CatalogFilters: () => null }));
+// The search box is the filters' `search` prop, so the stand-in draws it.
+vi.mock("./CatalogFilters", () => ({
+  CatalogFilters: (props: { search: import("react").ReactNode }) =>
+    props.search,
+}));
 vi.mock("../../../catalog/AddBar", () => ({
   AddBar: (props: Parameters<typeof AddBar>[0]) => {
     barProps = props;

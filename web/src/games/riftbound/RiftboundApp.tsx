@@ -5,13 +5,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, LayoutGrid, Layers } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { SearchField } from "../../ui/SearchField";
-import { Chip, PickerChip } from "../../ui/Chip";
+import {
+  FoldedFilters,
+  showFilter,
+  type FoldedFilter,
+} from "../../ui/FoldedFilters";
 import { Dialog } from "../../ui/Dialog";
 import { CardPopup } from "../../ui/CardPopup";
 import { Icon } from "../../ui/Icon";
 import { ROOT, ART, LINE } from "../../ui/CopyTile";
 import { PageHeader } from "../../shell/PageHeader";
-import { ScrollArea } from "../../ui/ScrollArea";
 import {
   failureKind,
   listKey,
@@ -42,6 +45,19 @@ import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { CollectionImport } from "../../collectionImport/CollectionImport";
 import type { CollectionImportPort } from "../../collectionImport/importPort";
 import type { PreferencesPort } from "../../workspace/accountPreferences";
+
+/** The Catalog's Domain and Card Type choices, "Any" (off) first. */
+const DOMAIN_OPTIONS = [
+  { value: "", label: "Any" },
+  { value: "Fury", label: "Fury" },
+  { value: "Calm", label: "Calm" },
+];
+const TYPE_OPTIONS = [
+  { value: "", label: "Any" },
+  { value: "Unit", label: "Unit" },
+  { value: "Spell", label: "Spell" },
+  { value: "Battlefield", label: "Battlefield" },
+];
 
 /** An entry reached without navigate() (first load, a native link, Back to it) carries no game; never replace another game's state.
  * A link's old Catalog `mode` is dropped from it first. */
@@ -245,6 +261,44 @@ function RiftboundComposition({
       navigate({ ...view, edition: "" }, true);
     }
   }
+  // The set's name once the sets are read; a chosen set that can't be named yet is not called "Any Set".
+  const chosenSet =
+    sets.value?.find((s) => s.id === view.query.set)?.name ??
+    (view.query.set ? "Chosen Set" : "Any Set");
+  // Show only for a collector who has a Collection; Domain and Card Type only where the Catalog serves them.
+  const catalogFilters: FoldedFilter[] = [
+    ...(collection
+      ? [showFilter(view.query.owned, (owned) => filter({ owned }))]
+      : []),
+    ...(reader.facets === false
+      ? []
+      : [
+          {
+            label: "Domain",
+            options: DOMAIN_OPTIONS,
+            value: view.query.domain,
+            off: "",
+            onChange: (domain: string) => filter({ domain }),
+          },
+          {
+            label: "Card Type",
+            options: TYPE_OPTIONS,
+            value: view.query.type,
+            off: "",
+            onChange: (type: string) => filter({ type }),
+          },
+        ]),
+    {
+      label: "Set",
+      value: view.query.set,
+      off: "",
+      chosen: chosenSet,
+      // A chip's × is the only change made here; the picker chooses a set.
+      onChange: () => filter({ set: "" }),
+      pick: () => setPicking(true),
+      pickerRef: picker,
+    },
+  ];
   const edition = detail.value;
   const add = useCatalogAdd({
     catalog: reader,
@@ -374,66 +428,17 @@ function RiftboundComposition({
         <div className="flex min-w-0 flex-col gap-4 [--layout-sticky-top:var(--spacing-header)]">
           {add.notices}
           <PinnedControls stick="page" bar={add.bar}>
-            <SearchField
-              label="Search cards"
-              placeholder="Search by name or collector number"
-              value={view.query.search}
-              onChange={(e) => filter({ search: e.target.value })}
+            <FoldedFilters
+              filters={catalogFilters}
+              search={
+                <SearchField
+                  label="Search cards"
+                  placeholder="Search by name or collector number"
+                  value={view.query.search}
+                  onChange={(e) => filter({ search: e.target.value })}
+                />
+              }
             />
-            <ScrollArea
-              orientation="x"
-              viewportClassName="flex min-w-0 items-center gap-1.5"
-              viewportProps={{ role: "group", "aria-label": "Filters" }}
-            >
-              {reader.facets !== false && (
-                <>
-                  <Chip
-                    selected={!view.query.domain}
-                    onChange={() => filter({ domain: "" })}
-                  >
-                    Any Domain
-                  </Chip>
-                  {["Fury", "Calm"].map((domain) => (
-                    <Chip
-                      key={domain}
-                      selected={view.query.domain === domain}
-                      onChange={(on) => filter({ domain: on ? domain : "" })}
-                    >
-                      {domain}
-                    </Chip>
-                  ))}
-                  <span
-                    aria-hidden="true"
-                    className="mx-1 h-4 w-px shrink-0 bg-border"
-                  />
-                  {["Unit", "Spell", "Battlefield"].map((type) => (
-                    <Chip
-                      key={type}
-                      selected={view.query.type === type}
-                      onChange={(on) => filter({ type: on ? type : "" })}
-                    >
-                      {type}
-                    </Chip>
-                  ))}
-                </>
-              )}
-              <PickerChip
-                active={!!view.query.set}
-                buttonRef={picker}
-                onClick={() => setPicking(true)}
-              >
-                {sets.value?.find((s) => s.id === view.query.set)?.name ??
-                  "Any Set"}
-              </PickerChip>
-              {collection && (
-                <Chip
-                  selected={view.query.owned}
-                  onChange={(owned) => filter({ owned })}
-                >
-                  Owned Only
-                </Chip>
-              )}
-            </ScrollArea>
           </PinnedControls>
           <p className="m-0 text-meta text-text-muted">
             Search by card name or collector number.

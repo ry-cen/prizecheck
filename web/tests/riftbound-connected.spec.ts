@@ -8,6 +8,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import {
+  filterChoice,
+  filterRow,
+  openFilters,
+} from "./support/catalog-filters";
+import {
   startRiftboundStack,
   type RiftboundStack,
 } from "./support/riftbound-stack";
@@ -121,11 +126,12 @@ for (const width of [1280, 390]) {
       await open(page);
       await expect(page.getByText("29 Editions · Page 1 of 2")).toBeVisible();
       await expect(items(page)).toHaveCount(24);
-      await expect(page.getByText("Any Domain")).toHaveCount(0);
+      // This Catalog serves no facets: the panel has no Domain or Card Type row.
+      await openFilters(page);
+      for (const row of ["Domain", "Card Type"])
+        await expect(filterRow(page, row)).toHaveCount(0);
       await expect(page.getByText("Unit", { exact: true })).toHaveCount(0);
-      await expect(
-        page.getByRole("button", { name: "Any Set", exact: true })
-      ).toBeVisible();
+      await expect(filterChoice(page, "Set", "Any Set")).toBeVisible();
       const foil = page.getByRole("button", {
         name: "Synthetic Dragon, 001/100, Foil",
         exact: true,
@@ -163,15 +169,13 @@ for (const width of [1280, 390]) {
       await expect(items(page)).toHaveCount(1);
       await search.fill("");
       await expect(items(page)).toHaveCount(24);
-      await page.getByRole("button", { name: "Any Set", exact: true }).click();
+      await filterChoice(page, "Set", "Any Set").click();
       const dialog = page.getByRole("dialog");
       await dialog
         .getByRole("button", { name: "Origins Synthetic", exact: true })
         .click();
       await expect(items(page)).toHaveCount(1);
-      await page
-        .getByRole("button", { name: "Origins Synthetic", exact: true })
-        .click();
+      await filterChoice(page, "Set", "Origins Synthetic").click();
       await dialog
         .getByRole("button", { name: "Any Set", exact: true })
         .click();
@@ -227,11 +231,9 @@ for (const width of [1280, 390]) {
         const other = await stack.signIn(otherPage);
         await open(page);
         await expect(items(page)).toHaveCount(24);
-        const ownedOnly = page.getByRole("button", {
-          name: "Owned Only",
-          exact: true,
-        });
-        await expect(ownedOnly).toHaveAttribute("aria-pressed", "false");
+        await openFilters(page);
+        const ownedOnly = filterChoice(page, "Show", "Owned");
+        await expect(ownedOnly).toHaveAttribute("aria-checked", "false");
 
         // Nothing owned yet: the no-match state, not the empty-catalog one, and Clear filters turns Owned only off.
         await ownedOnly.click();
@@ -244,7 +246,7 @@ for (const width of [1280, 390]) {
           .getByRole("button", { name: "Clear Filters", exact: true })
           .click();
         await expect(items(page)).toHaveCount(24);
-        await expect(ownedOnly).toHaveAttribute("aria-pressed", "false");
+        await expect(ownedOnly).toHaveAttribute("aria-checked", "false");
         expect(new URL(page.url()).hash).not.toContain("owned");
 
         // This collector holds the Dragon's Foil and Alpha Sprite; another collector holds Synthetic Knight.
@@ -276,7 +278,7 @@ for (const width of [1280, 390]) {
         await expect(results(page)).toBeHidden();
         await page.goBack();
         await expect(page).toHaveURL((url) => url.hash === ownedHash);
-        await expect(ownedOnly).toHaveAttribute("aria-pressed", "true");
+        await expect(ownedOnly).toHaveAttribute("aria-checked", "true");
         await expect(items(page)).toHaveCount(2);
         await page.goForward();
         await expect(results(page)).toBeHidden();
@@ -284,7 +286,8 @@ for (const width of [1280, 390]) {
         await expect(page).toHaveURL((url) => url.hash === ownedHash);
         await expect(items(page)).toHaveCount(2);
         await page.reload();
-        await expect(ownedOnly).toHaveAttribute("aria-pressed", "true");
+        await openFilters(page);
+        await expect(ownedOnly).toHaveAttribute("aria-checked", "true");
         await expect(items(page)).toHaveCount(2);
 
         // The same address read for the other collector lists only their copy.
@@ -316,7 +319,8 @@ for (const width of [1280, 390]) {
       await page.reload();
       await expect(status).toBeVisible();
       await expect(page.getByRole("alert")).toHaveCount(0);
-      await page.getByRole("button", { name: "Any Set", exact: true }).click();
+      await openFilters(page);
+      await filterChoice(page, "Set", "Any Set").click();
       const dialog = page.getByRole("dialog");
       await expect(
         dialog.getByRole("button", { name: "Any Set", exact: true })
@@ -373,9 +377,8 @@ for (const width of [1280, 390]) {
         0
       );
       await expect(page.getByText("Cards couldn't be loaded.")).toHaveCount(0);
-      await expect(
-        page.getByRole("button", { name: "Owned Only", exact: true })
-      ).toHaveCount(0);
+      await openFilters(page);
+      await expect(filterRow(page, "Show")).toHaveCount(0);
       expect(asked(seen)).toBe(true);
       expect(editionRequests(seen).map((s) => s.status)).toContain(401);
       expect(await denied).toEqual({ error: "Authentication required" });

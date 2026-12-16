@@ -2,6 +2,11 @@
 // an empty search offers one step that clears the search and every filter; and an owned count reads
 // "×N owned" while the card also has a queued count, so the two numbers can't be mistaken for each other.
 import { expect, type Locator, type Page } from "@playwright/test";
+import {
+  filterChoice,
+  filtersButton,
+  openFilters,
+} from "./support/catalog-filters";
 import { signInAsOwner } from "./support/sign-in";
 import { execFileSync } from "node:child_process";
 import { Pool } from "pg";
@@ -65,9 +70,6 @@ const tile = (page: Page, start: string): Locator =>
   results(page).getByRole("button", {
     name: new RegExp(`^${start.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
   });
-const filters = (page: Page) => page.getByRole("group", { name: "Filters" });
-const chip = (page: Page, name: string) =>
-  filters(page).getByRole("button", { name, exact: true });
 const more = (page: Page, words: string) =>
   results(page).getByRole("button", {
     name: `One more ${words}`,
@@ -168,7 +170,8 @@ for (const viewport of [
       seedPopup();
       await signIn(page);
       await expect(results(page).getByRole("listitem")).toHaveCount(5);
-      await chip(page, "Owned Only").click();
+      await openFilters(page);
+      await filterChoice(page, "Show", "Owned").click();
       await expect(results(page)).toContainText("No cards match this search.");
       await search(page).fill("zzzzqq");
       await expect(results(page)).toContainText("No cards match this search.");
@@ -184,9 +187,10 @@ for (const viewport of [
       await expect(search(page)).toHaveValue("");
       await expect(search(page)).toBeFocused();
       await expect(page).toHaveURL(/\/catalog$/);
-      await expect(chip(page, "Owned Only")).toHaveAttribute(
-        "aria-pressed",
-        "false"
+      await expect(filtersButton(page)).toHaveAccessibleName("Filters");
+      await expect(filterChoice(page, "Show", "All")).toHaveAttribute(
+        "aria-checked",
+        "true"
       );
       await expect(results(page).getByRole("listitem")).toHaveCount(5);
       await expect(

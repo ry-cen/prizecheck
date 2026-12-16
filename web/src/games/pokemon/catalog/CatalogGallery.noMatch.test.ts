@@ -17,7 +17,11 @@ vi.mock("../catalog_browse_generated", async (original) => ({
   })),
 }));
 vi.mock("../../../shell/keptRead", () => ({ useFirstReadSettled: () => {} }));
-vi.mock("./CatalogFilters", () => ({ CatalogFilters: () => null }));
+// The search box is the filters' `search` prop, so the stand-in draws it.
+vi.mock("./CatalogFilters", () => ({
+  CatalogFilters: (props: { search: import("react").ReactNode }) =>
+    props.search,
+}));
 vi.mock("./usePlaces", () => ({
   usePlaces: vi.fn(() => ({ leaves: [], state: "ready" })),
 }));

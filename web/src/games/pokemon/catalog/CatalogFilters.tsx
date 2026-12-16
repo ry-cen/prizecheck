@@ -1,8 +1,8 @@
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -12,15 +12,21 @@ import {
   type BrowseKind,
   type CatalogSet,
 } from "../catalog_browse_generated";
-import { Chip, PickerChip } from "../../../ui/Chip";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
 import { SearchField } from "../../../ui/SearchField";
+import {
+  FoldedFilters,
+  showFilter,
+  type FoldedFilter,
+} from "../../../ui/FoldedFilters";
 import { FORMATS, KINDS } from "./browseText";
 import { eraKeyOf, groupSetsByEra, hasEras, type SetEra } from "./setEras";
 import { ScrollArea } from "../../../ui/ScrollArea";
 
 type Props = {
+  /** The search box the Filters button sits beside. */
+  search: ReactNode;
   format: BrowseFormat | null;
   onFormat: (format: BrowseFormat | null) => void;
   kind: BrowseKind | null;
@@ -31,12 +37,17 @@ type Props = {
   onOwned: (owned: boolean) => void;
 };
 
+/** A row's "off" choice, first. */
+const ANY = { value: "", label: "Any" };
+const FORMAT_OPTIONS = [ANY, ...FORMATS];
+const KIND_OPTIONS = [ANY, ...KINDS];
+
 /**
- * Catalog's one filter row (spec "Catalog": filters), under the search box: the format chips (Any, Standard,
- * Expanded, GLC) and the type chips, then the set picker styled as a chip and the Owned only chip. The row scrolls
- * sideways inside itself, never the page, and fades at its right edge while more chips are hidden there.
+ * Catalog's search box with its Filters button (spec "Catalog": filters; #895): Show, Format, Card Type and Set fold
+ * into the button's panel, and the ones that are on show as chips under the search. The set chip opens the set picker.
  */
 export function CatalogFilters({
+  search,
   format,
   onFormat,
   kind,
@@ -46,71 +57,41 @@ export function CatalogFilters({
   owned,
   onOwned,
 }: Props) {
-  const row = useRef<HTMLDivElement>(null);
-  const [more, setMore] = useState(false);
   const [picking, setPicking] = useState(false);
   const picker = useRef<HTMLButtonElement>(null);
-
-  // Fade the edge only while chips are hidden past it.
-  useLayoutEffect(() => {
-    const element = row.current;
-    if (!element) return;
-    const measure = () =>
-      setMore(
-        element.scrollLeft + element.clientWidth < element.scrollWidth - 1
-      );
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    element.addEventListener("scroll", measure, { passive: true });
-    return () => {
-      observer.disconnect();
-      element.removeEventListener("scroll", measure);
-    };
-  }, [set]);
+  const filters: FoldedFilter[] = [
+    showFilter(owned, onOwned),
+    {
+      label: "Format",
+      options: FORMAT_OPTIONS,
+      value: format ?? "",
+      off: "",
+      onChange: (value) =>
+        onFormat(FORMATS.find((o) => o.value === value)?.value ?? null),
+    },
+    {
+      label: "Card Type",
+      options: KIND_OPTIONS,
+      value: kind ?? "",
+      off: "",
+      onChange: (value) =>
+        onKind(KINDS.find((o) => o.value === value)?.value ?? null),
+    },
+    {
+      label: "Set",
+      value: set?.set_id ?? "",
+      off: "",
+      chosen: set?.set_name ?? "Any Set",
+      // A chip's × is the only change made here; the picker chooses a set.
+      onChange: () => onSet(null),
+      pick: () => setPicking(true),
+      pickerRef: picker,
+    },
+  ];
 
   return (
     <>
-      <ScrollArea
-        orientation="x"
-        viewportRef={row}
-        viewportClassName={`box-border flex min-w-0 items-center gap-1.5${more ? " mask-r-from-[calc(100%-var(--space-10))]" : ""}`}
-        viewportProps={{ role: "group", "aria-label": "Filters" }}
-      >
-        <Chip selected={format === null} onChange={() => onFormat(null)}>
-          Any Format
-        </Chip>
-        {FORMATS.map((option) => (
-          <Chip
-            key={option.value}
-            selected={format === option.value}
-            onChange={(on) => onFormat(on ? option.value : null)}
-          >
-            {option.label}
-          </Chip>
-        ))}
-        <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-border" />
-        {KINDS.map((option) => (
-          <Chip
-            key={option.value}
-            selected={kind === option.value}
-            onChange={(on) => onKind(on ? option.value : null)}
-          >
-            {option.label}
-          </Chip>
-        ))}
-        <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-border" />
-        <PickerChip
-          active={set !== null}
-          buttonRef={picker}
-          onClick={() => setPicking(true)}
-        >
-          {set ? `Set: ${set.set_name}` : "Any Set"}
-        </PickerChip>
-        <Chip selected={owned} onChange={onOwned}>
-          Owned Only
-        </Chip>
-      </ScrollArea>
+      <FoldedFilters search={search} filters={filters} />
       <SetPicker
         open={picking}
         current={set}

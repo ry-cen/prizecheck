@@ -3,6 +3,7 @@
 // reachable by scrolling at 1280×800 and at 375×812.
 import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
+import { filterChoice, openFilters } from "./support/catalog-filters";
 import { signInAsOwner } from "./support/sign-in";
 import { startAsNewOwner } from "./support/owner";
 
@@ -34,7 +35,8 @@ async function openSetPicker(page: Page) {
     await pool.end();
   }
   await signInAsOwner(page, "/catalog");
-  await page.getByRole("button", { name: /Any Set/ }).click();
+  await openFilters(page);
+  await filterChoice(page, "Set", "Any Set").click();
   const picker = page.getByRole("dialog", { name: "Choose a Set" });
   await expect(picker).toBeVisible();
   await expect(picker.getByRole("list", { name: "Sets" })).toBeVisible();

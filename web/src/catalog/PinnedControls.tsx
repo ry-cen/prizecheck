@@ -76,7 +76,7 @@ class HoldBelow extends Component<{
 }
 
 /**
- * A Catalog's search box and filter row, with the add bar above them while it shows (#773), pinned while the gallery
+ * A Catalog's search box and Filters button, with the add bar above them while it shows (#773), pinned while the gallery
  * scrolls under them, so the collector can change a search, queue a card and search again without scrolling back up.
  * A deck builder's Library pins its heading, search and Filters the same way (#876).
  * A phone pins them too, with the bar kept to one row there (AddBar's compact layout, #775), and a screen too short to

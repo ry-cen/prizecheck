@@ -5,6 +5,11 @@ import { expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
+import {
+  filterChoice,
+  filtersButton,
+  openFilters,
+} from "./support/catalog-filters";
 import { expectPageChecks } from "./support/page-check";
 import { openSettingsSection } from "./support/settings";
 import { signInAsOwner, signInWithButton } from "./support/sign-in";
@@ -1313,24 +1318,19 @@ test("desktop focus clearance is limited to the app shell", async ({
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${ORIGIN}/catalog`);
-  const filters = page.getByRole("group", { name: "Filters", exact: true });
-  const format = filters.getByRole("button", {
-    name: "Any Format",
-    exact: true,
-  });
+  const filtersToggle = filtersButton(page);
   await page.keyboard.press("Tab");
-  await format.focus();
-  await expect(format).toBeFocused();
-  const horizontalCSS = await clearance(page);
-  expect(horizontalCSS.visible).toBe(true);
-  expect(horizontalCSS.margin).toBe(
-    `${horizontalCSS.header + horizontalCSS.ring}px`
-  );
-  expect(horizontalCSS.bottomMargin).toBe(`${horizontalCSS.ring}px`);
-  expect(["auto", "0px"]).toContain(horizontalCSS.top);
-  expect(["auto", "0px"]).toContain(horizontalCSS.bottom);
+  await filtersToggle.focus();
+  await expect(filtersToggle).toBeFocused();
+  const pinnedCSS = await clearance(page);
+  expect(pinnedCSS.visible).toBe(true);
+  expect(pinnedCSS.margin).toBe(`${pinnedCSS.header + pinnedCSS.ring}px`);
+  expect(pinnedCSS.bottomMargin).toBe(`${pinnedCSS.ring}px`);
+  expect(["auto", "0px"]).toContain(pinnedCSS.top);
+  expect(["auto", "0px"]).toContain(pinnedCSS.bottom);
 
-  await filters.getByRole("button", { name: "Any Set", exact: true }).click();
+  await openFilters(page);
+  await filterChoice(page, "Set", "Any Set").click();
   const dialog = page.getByRole("dialog", { name: "Choose a Set" });
   const setFilter = dialog.getByRole("searchbox", { name: "Filter sets" });
   await expect(setFilter).toBeFocused();
