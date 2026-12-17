@@ -19,17 +19,16 @@ export const NEAR_LOADING = "Loading collectors near you…";
 export const NEAR_FAILED = "Collectors near you couldn't be loaded.";
 /** Approved by the owner (#300): the list's accessible name. */
 export const NEAR_LIST_LABEL = "Matches Near You";
-/** Approved by the owner (#300). */
+/** Approved by the owner (#300): the radius picker's accessible name starts with it. */
 export const RADIUS_LABEL = "Show Collectors Within";
 /** Approved by the owner (#300): the collector's own search setting, not anyone's distance. */
-export const RADIUS_OPTIONS: readonly SegmentedOption<
-  "5" | "10" | "25" | "50"
->[] = [
-  { value: "5", label: "5 mi" },
-  { value: "10", label: "10 mi" },
-  { value: "25", label: "25 mi" },
-  { value: "50", label: "50 mi" },
-];
+export const RADIUS_OPTIONS = [5, 10, 25, 50] as const;
+export const radiusOption = (miles: number) => `${miles} mi`;
+/** The picker's visible text (#902). */
+export const radiusValue = (miles: number) => `Within ${radiusOption(miles)}`;
+/** The picker's accessible name: it contains the visible text. */
+export const radiusPickerLabel = (miles: number) =>
+  `${RADIUS_LABEL} ${radiusOption(miles)}`;
 /** Approved: shown while discovery is off. */
 export const NEAR_OFF =
   "Turn on Open Discovery to find collectors near you who want your cards or have cards you want.";
