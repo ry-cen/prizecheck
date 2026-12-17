@@ -234,7 +234,9 @@ for (const width of [1280, 390]) {
     test(`the copy sheet's −1 and +1 don't move when the card's Locations load at ${width}`, async ({
       page,
     }) => {
-      // The phone sheet hangs from the bottom and the desktop one is centred: both move what a growing sheet holds.
+      // A centred desktop sheet moves what it holds as it grows. A phone sheet hangs from the bottom, where rows added
+      // above the controls grew it upwards: there this guards the held height and the controls' place above the counts
+      // together.
       await page.setViewportSize(
         width === 390 ? { width: 375, height: 812 } : { width, height: 800 }
       );

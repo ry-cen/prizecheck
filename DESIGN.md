@@ -336,7 +336,7 @@ Compact, flat and plainly labelled, with an optional leading icon.
 ### Dialogs, drawers and sheets
 
 - **Style:** Felt, Stitch border, 14 px corners, 480 px wide on desktop, over a 60% black scrim. A header row holds a Heading title and a quiet close button above a Seam divider.
-- **Variants:** left and right drawers take the full height with square corners; on a phone, a centred dialog becomes a bottom sheet. A Deck's card sheet with editing controls holds one height (85% of the viewport on a phone, up to 640 px on desktop), so its −1 and +1 stay put while what it reads after opening arrives.
+- **Variants:** left and right drawers take the full height with square corners; on a phone, a centred dialog becomes a bottom sheet. A Deck's card sheet with editing controls holds one height (85% of the viewport on a phone, up to 640 px on desktop), and its −1 and +1 sit above the card counts, so they stay put while what it reads after opening, or again after a change, arrives.
 
 ### Scroll bars
 

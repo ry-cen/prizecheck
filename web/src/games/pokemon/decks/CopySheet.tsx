@@ -109,6 +109,55 @@ export function CopySheet({
               )}
             </dl>
           </div>
+          {/* Above "This copy" and the counts, which change when the Deck is read again after an edit: nothing that
+              arrives late may move −1 and +1. */}
+          {editing && (
+            <div ref={editArea} className="flex flex-col gap-1">
+              <DeckListStepper
+                cardName={line.line.name}
+                quantity={editing.quantity}
+                unconfirmed={editing.unconfirmed}
+                onChange={editing.onChange}
+              />
+              <EditFeedbackLine
+                feedback={editing.feedback}
+                since={editing.since}
+              />
+              {/* Always rendered and in the accessibility tree, with no height while empty (empty:-mt-1 takes back the
+                  column's gap), so its words are announced politely when they arrive. */}
+              <p
+                role="status"
+                data-edit-notice
+                className="m-0 text-meta text-warning empty:-mt-1"
+              >
+                {editing.notice?.text ?? ""}
+              </p>
+              {editing.notice?.retry && (
+                <Button
+                  className="self-start"
+                  onClick={() => {
+                    // The button leaves with the notice: keep focus on the stepper rather than losing it.
+                    editArea.current
+                      ?.querySelector<HTMLElement>(
+                        "[role='group'] button:last-of-type"
+                      )
+                      ?.focus();
+                    editing.notice?.retry?.();
+                  }}
+                >
+                  Try Again
+                </Button>
+              )}
+              {editing.order && (
+                <MoveButtons
+                  reorder={editing.order.reorder}
+                  group={editing.order.group}
+                  id={line.line.edition_id}
+                  disabled={editing.quantity === 0n}
+                />
+              )}
+            </div>
+          )}
           {copy && (
             <p className="m-0">
               This copy ({copy.ordinal} of {line.quantity.toString()}):{" "}
@@ -158,53 +207,6 @@ export function CopySheet({
               <li>{(line.missing - line.lent).toString()} not owned</li>
             </ul>
           </section>
-          {editing && (
-            <div ref={editArea} className="flex flex-col gap-1">
-              <DeckListStepper
-                cardName={line.line.name}
-                quantity={editing.quantity}
-                unconfirmed={editing.unconfirmed}
-                onChange={editing.onChange}
-              />
-              <EditFeedbackLine
-                feedback={editing.feedback}
-                since={editing.since}
-              />
-              {/* Always rendered and in the accessibility tree, with no height while empty (empty:-mt-1 takes back the
-                  column's gap), so its words are announced politely when they arrive. */}
-              <p
-                role="status"
-                data-edit-notice
-                className="m-0 text-meta text-warning empty:-mt-1"
-              >
-                {editing.notice?.text ?? ""}
-              </p>
-              {editing.notice?.retry && (
-                <Button
-                  className="self-start"
-                  onClick={() => {
-                    // The button leaves with the notice: keep focus on the stepper rather than losing it.
-                    editArea.current
-                      ?.querySelector<HTMLElement>(
-                        "[role='group'] button:last-of-type"
-                      )
-                      ?.focus();
-                    editing.notice?.retry?.();
-                  }}
-                >
-                  Try Again
-                </Button>
-              )}
-              {editing.order && (
-                <MoveButtons
-                  reorder={editing.order.reorder}
-                  group={editing.order.group}
-                  id={line.line.edition_id}
-                  disabled={editing.quantity === 0n}
-                />
-              )}
-            </div>
-          )}
           {onGather && line.elsewhere > 0n && (
             <Button
               variant="primary"
