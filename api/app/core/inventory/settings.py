@@ -20,8 +20,9 @@ from pydantic import BaseModel, Field
 from .account_settings import read_settings
 from .allocation import WantListCounting
 from ...db import connect
+from ..game_runtime import RootUnsorted
 from ...identity import verified_user
-from .location_tree import error, owner_and_rows, replay
+from .location_tree import error, owner_and_rows, owner_snapshot, replay
 
 router = APIRouter(prefix='/api/settings', tags=['settings'])
 
@@ -40,9 +41,8 @@ class SetWantListCounting(BaseModel):
 
 @router.get('', response_model=AccountSettings)
 def get_settings(user_id: str = Depends(verified_user)):
-    with connect() as conn, conn.transaction():
-        # owner_and_rows onboards a first-time caller (owner row and Unsorted) and takes the owner row lock.
-        owner_and_rows(conn, user_id)
+    # owner_snapshot onboards a first-time caller (owner row and Unsorted); a read takes no lock.
+    with owner_snapshot(connect, user_id, RootUnsorted.MANAGEABLE) as (conn, _):
         settings = read_settings(conn, user_id)
         return AccountSettings(want_list_counting=settings.want_list_counting, revision=settings.revision)
 

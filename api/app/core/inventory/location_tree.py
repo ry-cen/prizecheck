@@ -1,6 +1,9 @@
 """Owner-scoped Location tree commands and read model."""
 import hashlib
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
 from uuid import UUID, uuid4
 
 import psycopg
@@ -178,8 +181,33 @@ def lock_tree_owner(conn, user_id: str, root_unsorted: RootUnsorted) -> int:
 def owner_and_rows(conn, user_id: str, root_unsorted: RootUnsorted = RootUnsorted.MANAGEABLE):
     """``lock_tree_owner``, then the owner's revision and Locations by id."""
     revision = lock_tree_owner(conn, user_id, root_unsorted)
+    return revision, location_rows(conn, user_id)
+
+
+@contextmanager
+def owner_snapshot(connect, user_id: str, root_unsorted: RootUnsorted) -> Iterator[tuple[Any, int]]:
+    """For reads only: yields a connection and the owner's revision, so the revision and everything read on the
+    connection come from one snapshot. It takes no lock, so a read never waits behind a save. A first call, or a fixed
+    root Unsorted that is missing, is created in its own transaction first. A write uses ``owner_and_rows``."""
+    with connect() as conn:
+        for _ in range(2):
+            with conn.transaction():
+                conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                owner = conn.execute("""SELECT o.revision, EXISTS (SELECT 1 FROM location l
+                    WHERE l.owner_id=o.user_id AND l.parent_id IS NULL AND l.name='Unsorted') AS rooted
+                  FROM inventory_owner o WHERE o.user_id=%s""", (user_id,)).fetchone()
+                if owner and (owner["rooted"] or root_unsorted is RootUnsorted.MANAGEABLE):
+                    yield conn, owner["revision"]
+                    return
+            with conn.transaction():
+                lock_tree_owner(conn, user_id, root_unsorted)
+    raise RuntimeError("the owner row is still missing after a first call")
+
+
+def location_rows(conn, user_id: str) -> dict:
+    """The owner's Locations by id."""
     rows = conn.execute("SELECT id,name,kind,parent_id,version FROM location WHERE owner_id=%s", (user_id,)).fetchall()
-    return revision, {row["id"]: row for row in rows}
+    return {row["id"]: row for row in rows}
 
 
 def depth_of(node_id, rows):
@@ -309,8 +337,8 @@ def store_result(conn, user_id, key, digest, row, rows):
 
 @router.get("", response_model=TreeResponse)
 def tree(user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
-    with game.connect() as conn, conn.transaction():
-        revision, rows = owner_and_rows(conn, user_id, game.root_unsorted)
+    with owner_snapshot(game.connect, user_id, game.root_unsorted) as (conn, revision):
+        rows = location_rows(conn, user_id)
         copies = {row["location_id"]: row["copies"] for row in conn.execute(
             "SELECT location_id,sum(quantity)::text AS copies FROM holding WHERE owner_id=%s GROUP BY location_id", (user_id,)).fetchall()}
         parents = {row_id: row["parent_id"] for row_id, row in rows.items()}

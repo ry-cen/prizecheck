@@ -25,8 +25,9 @@ class DeckIndexEntry(DeckIndexRow):
     ``deck_list_total`` is the copies on its Deck List, ``in_deck`` how many of those this Deck holds (per line, the
     lesser of the line and the Deck's Holding), and ``target_format`` its Deck List's Target Format. The result in that
     Format and the cost to complete come from the Deck's own format-checks and cost reads, which the page asks for row
-    by row, so this read never evaluates a Deck or prices anything while it holds the owner lock. The cover comes from the Deck's
-    cover pick and Deck List lines plus catalog display data, so the read still never evaluates or prices."""
+    by row, so this read never evaluates a Deck or prices anything while it holds the owner lock or an
+    `owner_snapshot`. The cover comes from the Deck's cover pick and Deck List lines plus catalog display data, so the read
+    still never evaluates or prices."""
     target_format: TargetFormat
     cover: DeckIndexCover | None
 

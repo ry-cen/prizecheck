@@ -13,7 +13,7 @@ class Settings:
 
 
 def read_settings(conn, user_id: str) -> Settings:
-    """The account's settings. Call it after ``owner_and_rows``, which creates the owner row and holds its lock."""
+    """The account's settings. The owner row must exist: call it after ``owner_and_rows`` or inside ``owner_snapshot``."""
     row = conn.execute('SELECT want_list_counting,settings_revision FROM inventory_owner WHERE user_id=%s',
                        (user_id,)).fetchone()
     return Settings(want_list_counting=row['want_list_counting'], revision=row['settings_revision'])

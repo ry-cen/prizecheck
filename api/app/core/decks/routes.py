@@ -15,7 +15,7 @@ from app.core.decks.store import (ChangeDeckList, CreateDeck, DeckListLineBase, 
                                   apply_deck_list_changes, keep_response, new_deck, read_deck_list, require_deck)
 from app.core.game_runtime import GameRuntime, game_runtime, verified_user
 from app.core.inventory.collection import edition_display
-from app.core.inventory.location_tree import LocationCommandResult, TreeNode, apply_edit, node_model, owner_and_rows
+from app.core.inventory.location_tree import LocationCommandResult, TreeNode, apply_edit, node_model, owner_and_rows, owner_snapshot
 
 router = APIRouter(prefix='/api/decks', tags=['decks'])
 
@@ -89,8 +89,8 @@ def edit_deck(deck_id: UUID, command: EditDeck, user_id: str = Depends(verified_
 @router.get('', response_model=DeckIndexPage)
 def deck_index(cursor: str | None = None, user_id: str = Depends(verified_user),
                game: GameRuntime = Depends(game_runtime)):
-    with game.connect() as conn, conn.transaction():
-        page = deck_page(conn, user_id, cursor, cursor_secret=game.cursor_secret, root_unsorted=game.root_unsorted)
+    with owner_snapshot(game.connect, user_id, game.root_unsorted) as (conn, revision):
+        page = deck_page(conn, user_id, revision, cursor, cursor_secret=game.cursor_secret)
         return DeckIndexPage(decks=page.decks, owner_revision=page.revision, next_cursor=page.next_cursor)
 
 
