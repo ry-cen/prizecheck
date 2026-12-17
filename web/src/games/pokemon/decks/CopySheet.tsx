@@ -81,6 +81,8 @@ export function CopySheet({
       title={line?.line.name ?? ""}
       closeLabel="Close card"
       returnFocus={returnFocus}
+      // Editing adds the swap list, which loads after the sheet opens: hold the height so −1 and +1 stay put.
+      size={editing ? "steady" : undefined}
     >
       {line && (
         <div className="flex flex-col gap-4 text-body">

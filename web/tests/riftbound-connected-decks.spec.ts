@@ -231,6 +231,68 @@ for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
     });
 
+    test(`the copy sheet's −1 and +1 don't move when the card's Locations load at ${width}`, async ({
+      page,
+    }) => {
+      // The phone sheet hangs from the bottom and the desktop one is centred: both move what a growing sheet holds.
+      await page.setViewportSize(
+        width === 390 ? { width: 375, height: 812 } : { width, height: 800 }
+      );
+      await signIn(page);
+      await open(page);
+      const deck = await createDeck(page, "Steady sheet");
+      await addTo(page, await createShelf(page), sprite(), 1);
+      const unsorted = (
+        await stack.query(
+          "SELECT id::text AS id FROM location WHERE owner_id = $1 AND name = 'Unsorted'",
+          [owner]
+        )
+      )[0].id as string;
+      await addTo(page, unsorted, sprite(), 2);
+      await changeElsewhere(page, deck, [
+        { edition_id: sprite(), quantity: "4" },
+      ]);
+
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(
+        "**/api/riftbound/collection/editions/*",
+        async (route) => {
+          await held;
+          await route.continue();
+        }
+      );
+      await open(page);
+      await toSection(page, "Decks");
+      await page.getByRole("button", { name: /^Steady sheet / }).click();
+      await page
+        .getByRole("button", { name: "Edit Alpha Sprite Normal", exact: true })
+        .click();
+      const sheet = page.getByRole("dialog", {
+        name: "Alpha Sprite",
+        exact: true,
+      });
+      const buttons = ["Decrease quantity", "Increase quantity"].map((name) =>
+        sheet.getByRole("button", { name, exact: true })
+      );
+      await expect(sheet.getByText("Loading Locations…")).toBeVisible();
+      const before = await Promise.all(
+        buttons.map((button) => button.boundingBox())
+      );
+
+      release();
+      await expect(
+        sheet.getByText("2 in Unsorted", { exact: true })
+      ).toBeVisible();
+      await expect(
+        sheet.getByText("1 in Shelf", { exact: true })
+      ).toBeVisible();
+      const after = await Promise.all(
+        buttons.map((button) => button.boundingBox())
+      );
+      expect(after).toEqual(before);
+    });
+
     test(`create, rename, change the Deck List, read ownership from Holdings and delete to Unsorted at ${width}`, async ({
       page,
     }) => {

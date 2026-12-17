@@ -982,6 +982,7 @@ function Editor({
           title={line.edition.name}
           onClose={() => setSelected(null)}
           returnFocus={opener}
+          size="steady"
         >
           <div className="mb-4 flex gap-4">
             <div className="w-24 shrink-0">
@@ -992,30 +993,8 @@ function Editor({
               {line.edition.finish}
             </p>
           </div>
-          {edits.error && (
-            <div role="alert">
-              <p>{edits.error}</p>
-              {edits.canRetry && (
-                <Button onClick={() => edits.retry()}>Retry</Button>
-              )}
-            </div>
-          )}
-          <strong>{edits.quantity(line.edition.id)} on the Deck List</strong>
-          <p>{line.inDeck} in this Deck</p>
-          <p>{line.elsewhere} owned elsewhere</p>
-          {holdings.failed || places.failed ? (
-            <p>Locations couldn't be loaded.</p>
-          ) : !holdings.value || !places.value ? (
-            <p>Loading Locations…</p>
-          ) : (
-            holdings.value.map((r) => (
-              <p key={r.locationId} className="ml-4 text-meta text-text-muted">
-                {r.quantity} in{" "}
-                {places.value?.nodes.find((n) => n.id === r.locationId)?.name}
-              </p>
-            ))
-          )}
-          <p>{line.notOwned} not owned</p>
+          {/* The controls come before the counts: the Location rows load after the sheet opens, and would move
+              them. */}
           <div className="flex items-center gap-3">
             <Button
               aria-label="Decrease quantity"
@@ -1042,12 +1021,36 @@ function Editor({
             )}
             <FeedbackLine edits={edits} />
           </div>
+          {edits.error && (
+            <div role="alert">
+              <p>{edits.error}</p>
+              {edits.canRetry && (
+                <Button onClick={() => edits.retry()}>Retry</Button>
+              )}
+            </div>
+          )}
           <MoveButtons
             reorder={reorder}
             group={deckGroup(edits.lines)}
             id={line.edition.id}
             disabled={edits.gone || !edits.quantity(line.edition.id)}
           />
+          <strong>{edits.quantity(line.edition.id)} on the Deck List</strong>
+          <p>{line.inDeck} in this Deck</p>
+          <p>{line.elsewhere} owned elsewhere</p>
+          {holdings.failed || places.failed ? (
+            <p>Locations couldn't be loaded.</p>
+          ) : !holdings.value || !places.value ? (
+            <p>Loading Locations…</p>
+          ) : (
+            holdings.value.map((r) => (
+              <p key={r.locationId} className="ml-4 text-meta text-text-muted">
+                {r.quantity} in{" "}
+                {places.value?.nodes.find((n) => n.id === r.locationId)?.name}
+              </p>
+            ))
+          )}
+          <p>{line.notOwned} not owned</p>
         </Dialog>
       )}
       {wants && (
