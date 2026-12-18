@@ -982,6 +982,7 @@ function Editor({
           title={line.edition.name}
           onClose={() => setSelected(null)}
           returnFocus={opener}
+          size="steady"
         >
           <div className="mb-4 flex gap-4">
             <div className="w-24 shrink-0">
@@ -992,14 +993,52 @@ function Editor({
               {line.edition.finish}
             </p>
           </div>
-          {edits.error && (
-            <div role="alert">
-              <p>{edits.error}</p>
-              {edits.canRetry && (
-                <Button onClick={() => edits.retry()}>Retry</Button>
-              )}
+          {/* The controls come before the counts: the Location rows load after the sheet opens, and would move
+              them. */}
+          <div className="mb-4 flex flex-col gap-2">
+            <div className="flex items-center gap-3">
+              <Button
+                aria-label="Decrease quantity"
+                disabled={edits.gone || !edits.quantity(line.edition.id)}
+                onClick={() => edits.adjust(line.edition.id, -1)}
+              >
+                −1
+              </Button>
+              <span className="tabular-nums">
+                {edits.quantity(line.edition.id)} on Deck List
+              </span>
+              <Button
+                aria-label="Increase quantity"
+                disabled={edits.gone}
+                onClick={() => edits.adjust(line.edition.id, 1)}
+              >
+                +1
+              </Button>
             </div>
-          )}
+            {/* After the −1/+1 and with its height kept, so its words and Undo never move them. */}
+            <div className="flex min-h-control flex-wrap items-center gap-2 phone:min-h-control-phone">
+              {edits.savingEdits && !edits.error && (
+                <p role="status" className="m-0">
+                  Saving changes…
+                </p>
+              )}
+              <FeedbackLine edits={edits} />
+            </div>
+            {edits.error && (
+              <div role="alert" className="flex flex-col items-start gap-2">
+                <p className="m-0">{edits.error}</p>
+                {edits.canRetry && (
+                  <Button onClick={() => edits.retry()}>Retry</Button>
+                )}
+              </div>
+            )}
+            <MoveButtons
+              reorder={reorder}
+              group={deckGroup(edits.lines)}
+              id={line.edition.id}
+              disabled={edits.gone || !edits.quantity(line.edition.id)}
+            />
+          </div>
           <strong>{edits.quantity(line.edition.id)} on the Deck List</strong>
           <p>{line.inDeck} in this Deck</p>
           <p>{line.elsewhere} owned elsewhere</p>
@@ -1016,38 +1055,6 @@ function Editor({
             ))
           )}
           <p>{line.notOwned} not owned</p>
-          <div className="flex items-center gap-3">
-            <Button
-              aria-label="Decrease quantity"
-              disabled={edits.gone || !edits.quantity(line.edition.id)}
-              onClick={() => edits.adjust(line.edition.id, -1)}
-            >
-              −1
-            </Button>
-            <span>{edits.quantity(line.edition.id)} on Deck List</span>
-            <Button
-              aria-label="Increase quantity"
-              disabled={edits.gone}
-              onClick={() => edits.adjust(line.edition.id, 1)}
-            >
-              +1
-            </Button>
-          </div>
-          {/* After the −1/+1 and with its height kept, so its words and Undo never move them. */}
-          <div className="flex min-h-control flex-wrap items-center gap-2 phone:min-h-control-phone">
-            {edits.savingEdits && !edits.error && (
-              <p role="status" className="m-0">
-                Saving changes…
-              </p>
-            )}
-            <FeedbackLine edits={edits} />
-          </div>
-          <MoveButtons
-            reorder={reorder}
-            group={deckGroup(edits.lines)}
-            id={line.edition.id}
-            disabled={edits.gone || !edits.quantity(line.edition.id)}
-          />
         </Dialog>
       )}
       {wants && (
