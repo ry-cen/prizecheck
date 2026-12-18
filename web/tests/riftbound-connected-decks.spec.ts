@@ -281,6 +281,7 @@ for (const width of [1280, 390]) {
       const before = await Promise.all(
         buttons.map((button) => button.boundingBox())
       );
+      const top = (await sheet.boundingBox())!.y;
 
       release();
       await expect(
@@ -293,6 +294,21 @@ for (const width of [1280, 390]) {
         buttons.map((button) => button.boundingBox())
       );
       expect(after).toEqual(before);
+      expect((await sheet.boundingBox())!.y).toBe(top);
+      if (width === 1280) {
+        // Desktop: the sheet grows downward with its content, leaving no empty band beneath it.
+        const band = await sheet.evaluate((node) => {
+          const frame = node.getBoundingClientRect();
+          let lowest = frame.top;
+          for (const child of node.querySelectorAll("*")) {
+            const box = child.getBoundingClientRect();
+            if (box.height > 0 && box.width > 0 && box.bottom <= frame.bottom)
+              lowest = Math.max(lowest, box.bottom);
+          }
+          return frame.bottom - lowest;
+        });
+        expect(band).toBeLessThan(48);
+      }
     });
 
     test(`create, rename, change the Deck List, read ownership from Holdings and delete to Unsorted at ${width}`, async ({

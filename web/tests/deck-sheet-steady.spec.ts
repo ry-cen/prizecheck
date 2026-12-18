@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { test, expect } from "./support/collectors";
 import {
   api,
@@ -17,6 +18,18 @@ const SIZES = [
   { name: "phone", viewport: { width: 375, height: 812 } },
   { name: "desktop", viewport: DESKTOP },
 ];
+// The empty space between the dialog's bottom edge and the lowest thing drawn inside it.
+const bandBelow = (sheet: Locator) =>
+  sheet.evaluate((node) => {
+    const frame = node.getBoundingClientRect();
+    let lowest = frame.top;
+    for (const child of node.querySelectorAll("*")) {
+      const box = child.getBoundingClientRect();
+      if (box.height > 0 && box.width > 0 && box.bottom <= frame.bottom)
+        lowest = Math.max(lowest, box.bottom);
+    }
+    return frame.bottom - lowest;
+  });
 const OUTCOMES = ["rows", "no rows", "error"] as const;
 
 for (const size of SIZES)
@@ -64,6 +77,7 @@ for (const size of SIZES)
       const before = await Promise.all(
         buttons.map((button) => button.boundingBox())
       );
+      const top = (await sheet.boundingBox())!.y;
 
       release();
       await expect(loading).toHaveCount(0);
@@ -77,6 +91,11 @@ for (const size of SIZES)
         buttons.map((button) => button.boundingBox())
       );
       expect(after).toEqual(before);
+      // On desktop the top edge stays put and the sheet grows downward, so no band is left beneath its content.
+      if (size.name === "desktop") {
+        expect((await sheet.boundingBox())!.y).toBe(top);
+        expect(await bandBelow(sheet)).toBeLessThan(48);
+      }
 
       // The sheet fits the screen and has nothing sideways.
       const frame = (await sheet.boundingBox())!;
@@ -130,6 +149,7 @@ for (const size of SIZES)
         .locator("strong");
       await expect(count).toHaveText("3");
       const before = await positions();
+      const top = (await sheet.boundingBox())!.y;
       // A tap where +1 was when the sheet opened, whatever is there now.
       const at = {
         x: before[1]!.x + before[1]!.width / 2,
@@ -152,6 +172,7 @@ for (const size of SIZES)
           /may not have been saved/
         );
         expect(await positions()).toEqual(before);
+        expect((await sheet.boundingBox())!.y).toBe(top);
         return;
       }
 
@@ -177,6 +198,8 @@ for (const size of SIZES)
       await expect(rows).toHaveCount(2);
       expect(await positions()).toEqual(held4);
       expect(held4).toEqual(before);
+      expect((await sheet.boundingBox())!.y).toBe(top);
+      if (!phone) expect(await bandBelow(sheet)).toBeLessThan(48);
       await tap();
       await expect(count).toHaveText("5");
     });
