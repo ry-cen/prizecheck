@@ -7,6 +7,7 @@
 // List and Complete deck's Gather with its Undo, for collectors whose user ids the gateway signs; another collector sees
 // none of them.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { bandBelow } from "./support/dialog-band";
 import {
   startRiftboundStack,
   type RiftboundStack,
@@ -297,16 +298,7 @@ for (const width of [1280, 390]) {
       expect((await sheet.boundingBox())!.y).toBe(top);
       if (width === 1280) {
         // Desktop: the sheet grows downward with its content, leaving no empty band beneath it.
-        const band = await sheet.evaluate((node) => {
-          const frame = node.getBoundingClientRect();
-          let lowest = frame.top;
-          for (const child of node.querySelectorAll("*")) {
-            const box = child.getBoundingClientRect();
-            if (box.height > 0 && box.width > 0 && box.bottom <= frame.bottom)
-              lowest = Math.max(lowest, box.bottom);
-          }
-          return frame.bottom - lowest;
-        });
+        const band = await bandBelow(sheet);
         expect(band).toBeLessThan(48);
       }
     });

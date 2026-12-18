@@ -81,7 +81,7 @@ export function CopySheet({
       title={line?.line.name ?? ""}
       closeLabel="Close card"
       returnFocus={returnFocus}
-      // Editing adds the swap list, which loads after the sheet opens: hold the height so −1 and +1 stay put.
+      // Editing adds the swap list, which loads after the sheet opens: keep −1 and +1 still.
       size={editing ? "steady" : undefined}
     >
       {line && (

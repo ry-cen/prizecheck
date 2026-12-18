@@ -10,6 +10,7 @@ import {
   setLine,
   unsorted,
 } from "./support/loans";
+import { bandBelow } from "./support/dialog-band";
 import { randomUUID } from "node:crypto";
 
 // The Deck card sheet's −1 and +1 stay where they are while "Swap This Copy For" loads beneath them (#917): the sheet
@@ -18,18 +19,6 @@ const SIZES = [
   { name: "phone", viewport: { width: 375, height: 812 } },
   { name: "desktop", viewport: DESKTOP },
 ];
-// The empty space between the dialog's bottom edge and the lowest thing drawn inside it.
-const bandBelow = (sheet: Locator) =>
-  sheet.evaluate((node) => {
-    const frame = node.getBoundingClientRect();
-    let lowest = frame.top;
-    for (const child of node.querySelectorAll("*")) {
-      const box = child.getBoundingClientRect();
-      if (box.height > 0 && box.width > 0 && box.bottom <= frame.bottom)
-        lowest = Math.max(lowest, box.bottom);
-    }
-    return frame.bottom - lowest;
-  });
 const OUTCOMES = ["rows", "no rows", "error"] as const;
 
 for (const size of SIZES)

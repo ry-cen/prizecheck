@@ -37,9 +37,10 @@ type Props = {
    * that holds a long list (Manage locations). "card": the same centred panel on desktop, but a bottom sheet
    * on a phone, as a plain Dialog is (CardPopup, #174). "card-steps": "card", but the phone sheet keeps its full
    * height whatever it holds, so header controls pressed again and again (CardPopup's ‹ ›) never move while the
-   * content beneath them loads or changes length. "steady": a plain Dialog whose controls must not move while something beneath them loads (a Deck's
-   * card sheet, #917). On desktop its top edge is fixed (where a 640 px dialog would start centred) and it grows
-   * downward with its content up to 640 px; on a phone it is a fixed 85% bottom sheet.
+   * content beneath them loads or changes length. "steady": a plain Dialog whose controls must not move while
+   * something beneath them loads (a Deck's card sheet, #917). On desktop its top edge is fixed (where a 640 px
+   * dialog would start centred) and it grows downward with its content up to 640 px; on a phone it is a fixed 85%
+   * bottom sheet.
    * Ignored with `side`, except "wide" with "right". */
   size?: "wide" | "card" | "card-steps" | "steady";
   /** Controls drawn in the header just before the close button, such as CardPopup's "‹ N / M ›" (#174). */
@@ -66,10 +67,9 @@ const FRAME =
 // A phone bottom sheet hangs from the bottom of 100dvh by its own height rather than sitting at bottom:0. Firefox on
 // iPhone drew a bottom:0 sheet out of sight (only the scrim showed) while drawers measured from the top with dvh
 // showed (#364), so the sheet takes the same top-down measure as the drawers.
-const PLAIN_SIZE = "max-h-[calc(100dvh-var(--space-8)-var(--space-8))]";
 const PLAIN_REST =
   "w-dialog max-w-[calc(100vw-var(--space-8))] rounded-dialog border border-border-strong phone:inset-x-0 phone:top-[100dvh] phone:bottom-auto phone:m-0 phone:-translate-y-full phone:max-h-[85dvh] phone:w-full phone:max-w-none phone:rounded-b-none phone:border-x-0 phone:border-b-0";
-const PLAIN = `inset-0 m-auto ${PLAIN_SIZE} ${PLAIN_REST}`;
+const PLAIN = `inset-0 m-auto max-h-[calc(100dvh-var(--space-8)-var(--space-8))] ${PLAIN_REST}`;
 const CENTRED = `${PLAIN} h-fit`;
 // CENTRED with its top edge pinned on desktop, where a 640 px dialog centred in the window would start (at least
 // --space-8 from the top on a short window). It grows downward with its content up to 640 px, then scrolls, so
