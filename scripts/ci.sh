@@ -104,10 +104,12 @@ phase() {  # $1: phase name; $2: start or end
 }
 start_stack() {  # $1: stack directory holding env.sh; $2: log directory
   mkdir -p "$2"
-  (. "$1/env.sh"; PYTHONPATH="$PWD/api/tests/catalog_process_fixture:$PWD/api" exec .venv/bin/uvicorn app.main:app --app-dir api --host 127.0.0.1 --port "$API_PORT" --no-access-log) > "$2/api.log" 2>&1 &
+  # The request log (api/tests/request_log_fixture, auth/testing/request-log) times every request in api.log and
+  # auth.log and names each database connection, so the PostgreSQL log says which route waited on which (#916).
+  (. "$1/env.sh"; PGAPPNAME=api PYTHONPATH="$PWD/api/tests/catalog_process_fixture:$PWD/api/tests/request_log_fixture:$PWD/api" exec .venv/bin/uvicorn logged_app:app --app-dir api --host 127.0.0.1 --port "$API_PORT" --no-access-log) > "$2/api.log" 2>&1 &
   pids+=($!)
   # Every stack's gateway signs in through the OAuth test fake, with email codes off.
-  (. "$1/env.sh"; EMAIL_SIGN_IN=off exec node --import tsx --import ./auth/testing/oauth-fake/preload.ts auth/src/server.ts) > "$2/auth.log" 2>&1 &
+  (. "$1/env.sh"; PGAPPNAME=gateway EMAIL_SIGN_IN=off exec node --import tsx --import ./auth/testing/oauth-fake/preload.ts --import ./auth/testing/request-log/preload.ts auth/src/server.ts) > "$2/auth.log" 2>&1 &
   pids+=($!)
   (. "$1/env.sh"; exec node node_modules/vite/bin/vite.js --config web/vite.config.ts --strictPort) > "$2/web.log" 2>&1 &
   pids+=($!)
@@ -209,7 +211,7 @@ case "$VERIFY_SUITE" in
   all|browser|burn-in)
     if [ "$VERIFY_SUITE" != burn-in ] || [ "$#" -gt 0 ]; then
       phase browser start
-      .venv/bin/python scripts/run_playwright.py --workers "$stacks" ${VERIFY_FAST:+--fast} --repeat-each "${VERIFY_REPEAT:-1}" \
+      PGAPPNAME=playwright .venv/bin/python scripts/run_playwright.py --workers "$stacks" ${VERIFY_FAST:+--fast} --repeat-each "${VERIFY_REPEAT:-1}" \
         ${VERIFY_SHARD:+--shard "$VERIFY_SHARD"} -- "$@"
       phase browser end
     fi

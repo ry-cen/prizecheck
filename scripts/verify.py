@@ -25,6 +25,7 @@ from psycopg.conninfo import conninfo_to_dict
 from verify_reaper import create_databases, current_owner, reap
 from verify_report import network_changes, summarize
 from local_api_selection import source_fingerprint
+from local_test_db import trim_server_log
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = ('all', 'api', 'browser', 'auth', 'operations')
@@ -173,6 +174,33 @@ def report_timing_warnings(directory):
             log.write(f"== WARNING: timing budget exceeded: {breach['nodeid']}: "
                       f"{breach['measured']} > {breach['budget']} {breach['unit']}\n")
     return {'timing_warnings': breaches}
+
+
+def server_log_mark(source):
+    """Where the PostgreSQL log stands as a run starts: a file's size, or for a container the time (RFC 3339)."""
+    if source.startswith('container:'):
+        return datetime.now(timezone.utc).isoformat()
+    path = Path(source)
+    return path.stat().st_size if path.exists() else 0
+
+
+def keep_server_log(source, mark, target, run=subprocess.run):
+    """Copy what the server logged since `mark` to `target`, trimmed; `source` is PRIZECHECK_TEST_DB_LOG, set by
+    local_test_db.py. A log that cannot be read is left out: it never changes the gate's result."""
+    try:
+        with open(target, 'wb') as out:
+            if source.startswith('container:'):
+                _, runtime, name = source.split(':', 2)
+                with tempfile.TemporaryFile() as raw:
+                    run([runtime, 'logs', '--since', mark, name], stdout=raw, stderr=subprocess.STDOUT, check=True)
+                    raw.seek(0)
+                    trim_server_log(raw, out)
+            else:
+                with open(source, 'rb') as log:
+                    log.seek(mark)
+                    trim_server_log(log, out)
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f'== server log not kept: {type(error).__name__}', flush=True)
 
 
 def network_warnings(tests):
@@ -540,8 +568,14 @@ def main(argv=None):
                 sock.close()
             skews = {'start': database_skew(args.admin_url)}
             wall, steady = time.time(), time.monotonic()
-            with (artifacts/'verification.log').open('a') as log:
-                result = run_gate(gate_command(args.selectors), cwd=checkout, env=env, log=log, outcome=outcome)
+            server_log = os.environ.get('PRIZECHECK_TEST_DB_LOG')
+            mark = server_log_mark(server_log) if server_log else None
+            try:
+                with (artifacts/'verification.log').open('a') as log:
+                    result = run_gate(gate_command(args.selectors), cwd=checkout, env=env, log=log, outcome=outcome)
+            finally:  # also when stopping the gate's processes fails
+                if server_log:
+                    keep_server_log(server_log, mark, artifacts/'postgres.log')
             stopping = stop_failures(outcome)
             cleanup = cleanup_failures(artifacts) + stopping
             result = final_result(result, cleanup)

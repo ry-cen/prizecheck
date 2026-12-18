@@ -12,6 +12,8 @@ both keep their change. A first upload (``first_upload``) applies only while the
 so the first device's stored choices reach a new account once; any later device's upload changes nothing and that device
 takes the account's choices.
 
+A read takes no lock.
+
 A write is an owner command like a settings command: authenticated, under the owner row lock, idempotent through
 ``location_command``. It never touches ``inventory_owner``: the inventory revision and the settings revision stay put and
 the inventory Undo cleanup trigger never fires.
@@ -25,7 +27,7 @@ from pydantic import BaseModel, Field, StrictBool, StringConstraints
 
 from app.core.game_runtime import GameRuntime, game_runtime, verified_user
 from app.core.inventory.preference_rules import PreferenceRules, merge_preferences, read_preferences
-from app.core.inventory.location_tree import error, owner_and_rows, record_response, replay
+from app.core.inventory.location_tree import error, owner_and_rows, owner_snapshot, record_response, replay
 
 router = APIRouter(prefix='/api/settings/preferences', tags=['settings'])
 
@@ -64,8 +66,7 @@ def rules_of(game: GameRuntime) -> PreferenceRules:
 
 @router.get('', response_model=Preferences)
 def get_preferences(user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
-    with game.connect() as conn, conn.transaction():
-        owner_and_rows(conn, user_id, game.root_unsorted)
+    with owner_snapshot(game.connect, user_id, game.root_unsorted) as (conn, _):
         stored, revision = stored_preferences(conn, user_id, game.game)
         return Preferences(preferences=read_preferences(rules_of(game), stored), revision=revision)
 

@@ -5,8 +5,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import UUID
-from app.core.game_runtime import RootUnsorted
-from app.core.inventory.location_tree import TreeNode, error, lock_tree_owner
+from app.core.inventory.location_tree import TreeNode, error
 from app.core.inventory.borrowed_copies import borrowed_in
 from app.core.decks.copy_allocation import held_for_line
 
@@ -101,11 +100,10 @@ class DeckPage:
     next_cursor: str | None
 
 
-def deck_page(conn, user_id: str, cursor: str | None, *, cursor_secret: Callable[[], bytes],
-              root_unsorted: RootUnsorted) -> DeckPage:
-    """Read one page of the Decks index under the owner lock (``lock_tree_owner``) in the caller's transaction. The
-    cursor binds the owner and revision: a page read after a change answers 409 INVENTORY_CHANGED."""
-    revision = lock_tree_owner(conn, user_id, root_unsorted)
+def deck_page(conn, user_id: str, revision: int, cursor: str | None, *,
+              cursor_secret: Callable[[], bytes]) -> DeckPage:
+    """Read one page of the Decks index in the caller's ``owner_snapshot``, which gives ``revision``. The cursor binds
+    the owner and revision: a page read after a change answers 409 INVENTORY_CHANGED."""
     key = deck_cursor_decode(cursor, user_id, revision, secret=cursor_secret) if cursor else None
     after = 'AND (lower(name),id) > (%s,%s)' if key else ''
     page = conn.execute(f"""SELECT id,name,kind,parent_id,version,lower(name) AS sort_name

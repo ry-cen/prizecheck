@@ -53,6 +53,27 @@ SERVER_SETTINGS = {
     'synchronous_commit': 'off',
     'full_page_writes': 'off',
 }
+# What makes a stall in a test run explain itself (#916): who waited on which lock, who held it, and each slow
+# statement, by pid, transaction and application_name. All can change on a running server, so CI applies the same list to
+# its service container (`log-settings`). Statement parameters are left out of the log.
+LOG_SETTINGS = {
+    'log_lock_waits': 'on',
+    'deadlock_timeout': "'200ms'",
+    'log_min_duration_statement': '250',
+    'log_connections': 'on',
+    'log_disconnections': 'on',
+    'log_parameter_max_length': '0',
+    'log_parameter_max_length_on_error': '0',
+    'log_line_prefix': "'%m [%p] xid=%x app=%a db=%d '",
+}
+# Only for CI's service container, whose own output GitHub prints into the job log: one file in the data directory
+# (log/server.log), never rotated. It takes effect after a restart. Local servers already log to a file or are asked.
+LOG_FILE_SETTINGS = {
+    'logging_collector': 'on',
+    'log_filename': "'server.log'",
+    'log_rotation_age': '0',
+    'log_rotation_size': '0',
+}
 NATIVE_TOOLS = ('initdb', 'pg_ctl', 'postgres')
 NATIVE_GLOBS = ('/usr/lib/postgresql/*/bin', '/usr/pgsql-*/bin', '/opt/homebrew/opt/postgresql@*/bin',
                 '/usr/local/opt/postgresql@*/bin', '/Applications/Postgres.app/Contents/Versions/*/bin')
@@ -204,11 +225,61 @@ def container_run_command(runtime, root, port, password_file, allow_pull):
             '--volume', f'{password_file}:/run/prizecheck-password:ro,z',
             '--env', 'POSTGRES_PASSWORD_FILE=/run/prizecheck-password', '--env', 'POSTGRES_USER=postgres',
             IMAGE, '-c', f'max_connections={SERVER_SETTINGS["max_connections"]}', '-c', 'fsync=off',
-            '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off']
+            '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off',
+            *(argument for key, value in LOG_SETTINGS.items() for argument in ('-c', f'{key}={value.strip(chr(39))}'))]
+
+
+def log_settings_sql():
+    """The statements that apply LOG_SETTINGS and LOG_FILE_SETTINGS to CI's running server, one per line: ALTER SYSTEM
+    takes no transaction. The log file starts only when the server is restarted."""
+    lines = [f'ALTER SYSTEM SET {key} = {value};' for key, value in {**LOG_SETTINGS, **LOG_FILE_SETTINGS}.items()]
+    return '\n'.join([*lines, 'SELECT pg_reload_conf();'])
+
+
+CONTINUATION_LINES = 20  # of each log entry; a seed statement's thousands of lines made postgres.log hundreds of MB
+
+
+# A server without a log collector can write one entry into the middle of another's line; it still starts an entry.
+MERGED_ENTRY = re.compile(rb'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} \S+ \[\d+\] ')
+
+
+def trim_server_log(source, out):
+    """Copy a PostgreSQL log (binary streams), keeping every line that starts an entry and the first CONTINUATION_LINES
+    tab-indented lines of each, with the number dropped. A DETAIL entry is kept whole: a deadlock's lists each query."""
+    kept = dropped = 0
+    whole = False
+
+    def note():
+        if dropped:
+            out.write(b'\t[%d lines dropped]\n' % dropped)
+
+    for line in source:
+        if line.startswith(b'\t') and not MERGED_ENTRY.search(line):
+            kept += 1
+            if whole or kept <= CONTINUATION_LINES:
+                out.write(line)
+            else:
+                dropped += 1
+            continue
+        note()
+        kept = dropped = 0
+        whole = b' DETAIL:  ' in line
+        out.write(line)
+    note()
+
+
+def command_trim_log(args):
+    trim_server_log(sys.stdin.buffer, sys.stdout.buffer)
+    return 0
+
+
+def command_log_settings(args):
+    print(log_settings_sql())
+    return 0
 
 
 def server_conf(port):
-    lines = [f'{key} = {value}' for key, value in SERVER_SETTINGS.items()]
+    lines = [f'{key} = {value}' for key, value in {**SERVER_SETTINGS, **LOG_SETTINGS}.items()]
     return '\n# prizecheck local-test-db\n' + '\n'.join([*lines, f'port = {port}']) + '\n'
 
 
@@ -439,6 +510,9 @@ def command_run(args):
     else:
         instance, record = start(args)
         env['TEST_ADMIN_DATABASE_URL'] = instance.url(record)
+        # Where scripts/verify.py finds the server's log, to keep the run's part of it with the artifacts.
+        env['PRIZECHECK_TEST_DB_LOG'] = str(instance.log) if record['backend'] == 'native' \
+            else f'container:{record["runtime"]}:{record["container"]}'
         print(f'local-test-db: TEST_ADMIN_DATABASE_URL set for the command ({describe(record)}).', flush=True)
     try:
         os.execvpe(command[0], command, env)
@@ -638,7 +712,8 @@ def parse_arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='name', required=True)
     for name, handler in (('doctor', command_doctor), ('start', command_start), ('status', command_status),
-                          ('stop', command_stop), ('destroy', command_destroy), ('run', command_run), ('hooks', command_hooks)):
+                          ('stop', command_stop), ('destroy', command_destroy), ('run', command_run), ('hooks', command_hooks),
+                          ('log-settings', command_log_settings), ('trim-log', command_trim_log)):
         sub = commands.add_parser(name)
         sub.set_defaults(handler=handler)
         if name in ('start', 'run'):

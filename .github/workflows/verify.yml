@@ -160,9 +160,24 @@ jobs:
       # The api legs start no browser, so they skip the download.
       - if: ${{ matrix.browsers }}
         run: npx playwright install --with-deps chromium
+      # Lock waits and slow statements in the server log, kept with the artifacts (#916); the same list as local runs.
+      # The restart starts the log collector, which writes to a file in the container: GitHub prints the container's
+      # own output into the job log when it stops it, and that was hundreds of MB.
+      - shell: bash # pipefail: a failure generating the settings must fail the step
+        run: |
+          python3 scripts/local_test_db.py log-settings | docker exec -i ${{ job.services.postgres.id }} psql -q -v ON_ERROR_STOP=1 -U postgres
+          docker restart ${{ job.services.postgres.id }}
+          timeout 60 bash -c 'until pg_isready -q -h 127.0.0.1 -p 5432 -U postgres; do sleep 1; done'
       - run: npm run verify -- ${{ matrix.args }}
         env:
           TEST_ADMIN_DATABASE_URL: postgresql://postgres:test-only-password@127.0.0.1:5432/postgres
+      # The container's own output, then the collector's file (docker cp also reads a stopped container).
+      - if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p .scratch/verification
+          { docker logs ${{ job.services.postgres.id }}; docker cp ${{ job.services.postgres.id }}:/var/lib/postgresql/data/log/server.log - | tar -xO || true; } 2>&1 | python3 scripts/local_test_db.py trim-log > .scratch/verification/postgres.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -207,9 +222,24 @@ jobs:
       - run: python -m venv .venv && .venv/bin/pip install -r api/requirements.txt
       - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: npx playwright install --with-deps chromium
+      # Lock waits and slow statements in the server log, kept with the artifacts (#916); the same list as local runs.
+      # The restart starts the log collector, which writes to a file in the container: GitHub prints the container's
+      # own output into the job log when it stops it, and that was hundreds of MB.
+      - shell: bash # pipefail: a failure generating the settings must fail the step
+        run: |
+          python3 scripts/local_test_db.py log-settings | docker exec -i ${{ job.services.postgres.id }} psql -q -v ON_ERROR_STOP=1 -U postgres
+          docker restart ${{ job.services.postgres.id }}
+          timeout 60 bash -c 'until pg_isready -q -h 127.0.0.1 -p 5432 -U postgres; do sleep 1; done'
       - run: npm run verify
         env:
           TEST_ADMIN_DATABASE_URL: postgresql://postgres:test-only-password@127.0.0.1:5432/postgres
+      # The container's own output, then the collector's file (docker cp also reads a stopped container).
+      - if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p .scratch/verification
+          { docker logs ${{ job.services.postgres.id }}; docker cp ${{ job.services.postgres.id }}:/var/lib/postgresql/data/log/server.log - | tar -xO || true; } 2>&1 | python3 scripts/local_test_db.py trim-log > .scratch/verification/postgres.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

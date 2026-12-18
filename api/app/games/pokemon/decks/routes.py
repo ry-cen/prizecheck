@@ -4,7 +4,7 @@ from app.db import connect
 from app.identity import verified_user
 from app.games.pokemon.runtime import POKEMON
 from app.core.inventory.holdings import parse_quantity
-from app.core.inventory.location_tree import owner_and_rows, replay, error, node_model, apply_edit, LocationCommandResult
+from app.core.inventory.location_tree import owner_and_rows, owner_snapshot, replay, error, node_model, apply_edit, LocationCommandResult
 from app.core.decks.copy_allocation import deck_lines
 from app.core.inventory.account_settings import read_settings
 from app.core.decks.ownership import read_ownership, held_in
@@ -38,8 +38,8 @@ def edit_deck(deck_id: UUID, command: EditDeck, user_id: str = Depends(verified_
 
 @router.get('', response_model=DeckIndex)
 def deck_index(cursor: str | None = None, user_id: str = Depends(verified_user)):
-    with connect() as conn, conn.transaction():
-        page = deck_page(conn, user_id, cursor, cursor_secret=POKEMON.cursor_secret, root_unsorted=POKEMON.root_unsorted)
+    with owner_snapshot(connect, user_id, POKEMON.root_unsorted) as (conn, revision):
+        page = deck_page(conn, user_id, revision, cursor, cursor_secret=POKEMON.cursor_secret)
         summaries = index_summaries(conn, user_id, page.counts)
         return DeckIndex(decks=[DeckIndexEntry(**deck.model_dump(), **summaries[deck.id]) for deck in page.decks],
                          owner_revision=page.revision, next_cursor=page.next_cursor)

@@ -177,7 +177,7 @@ For any `/api/` response whose `content-disposition` starts with `attachment`, t
 
 One access:
 
-1. Captures the complete Deck, its Holdings and its Deck List with each line's ownership states, with `deck_list_capture.capture_deck_list` under the budget (`statement_timeout`/`lock_timeout` from `pg_timeout_ms()`, run under `_bounded`). The capture locks the owner row like every inventory reader of record and commits before any store I/O, so no inventory lock or connection is held while prices are read or awaited.
+1. Captures the complete Deck, its Holdings and its Deck List with each line's ownership states, with `deck_list_capture.capture_deck_list` under the budget (`statement_timeout`/`lock_timeout` from `pg_timeout_ms()`, run under `_bounded`). The capture locks the owner row and commits before any store I/O, so no inventory lock or connection is held while prices are read or awaited.
 2. Calls `private_edition_quotes` **once** with every distinct Edition the Deck holds or lists: one PostgreSQL read. The Deck is never split into 64-id requests.
 3. Folds the views with the captured quantities. Quantities are Python integers and amounts are integer micro-dollars, so the subtotal is exact for any bigint quantity; the only rounding is the final display (half-up to cents, `<$0.01` for a positive sub-cent subtotal).
 

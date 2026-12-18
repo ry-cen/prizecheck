@@ -9,7 +9,7 @@ the Collection or shown to Friends: those reads keep reading ``holding`` only.
 
 This module is outside ``app.core.social`` on purpose: the social area's guard (``test_social_contract``) lets only the
 Friend choke point read an inventory table there, and these are the borrower's own reads, never a Friend's. Nothing here
-locks: every caller holds the borrower's owner row lock already.
+locks: every caller holds the borrower's owner row lock or reads in one snapshot.
 """
 from collections.abc import Iterable
 from uuid import UUID
