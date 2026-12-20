@@ -7,6 +7,7 @@
 // List and Complete deck's Gather with its Undo, for collectors whose user ids the gateway signs; another collector sees
 // none of them.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { bandBelow } from "./support/dialog-band";
 import {
   startRiftboundStack,
   type RiftboundStack,
@@ -229,6 +230,77 @@ for (const width of [1280, 390]) {
   test.describe(`at ${width}`, () => {
     test.beforeEach(async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
+    });
+
+    test(`the copy sheet's −1 and +1 don't move when the card's Locations load at ${width}`, async ({
+      page,
+    }) => {
+      // A centred desktop sheet moves what it holds as it grows. A phone sheet hangs from the bottom, where rows added
+      // above the controls grew it upwards: there this guards the held height and the controls' place above the counts
+      // together.
+      await page.setViewportSize(
+        width === 390 ? { width: 375, height: 812 } : { width, height: 800 }
+      );
+      await signIn(page);
+      await open(page);
+      const deck = await createDeck(page, "Steady sheet");
+      await addTo(page, await createShelf(page), sprite(), 1);
+      const unsorted = (
+        await stack.query(
+          "SELECT id::text AS id FROM location WHERE owner_id = $1 AND name = 'Unsorted'",
+          [owner]
+        )
+      )[0].id as string;
+      await addTo(page, unsorted, sprite(), 2);
+      await changeElsewhere(page, deck, [
+        { edition_id: sprite(), quantity: "4" },
+      ]);
+
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(
+        "**/api/riftbound/collection/editions/*",
+        async (route) => {
+          await held;
+          await route.continue();
+        }
+      );
+      await open(page);
+      await toSection(page, "Decks");
+      await page.getByRole("button", { name: /^Steady sheet / }).click();
+      await page
+        .getByRole("button", { name: "Edit Alpha Sprite Normal", exact: true })
+        .click();
+      const sheet = page.getByRole("dialog", {
+        name: "Alpha Sprite",
+        exact: true,
+      });
+      const buttons = ["Decrease quantity", "Increase quantity"].map((name) =>
+        sheet.getByRole("button", { name, exact: true })
+      );
+      await expect(sheet.getByText("Loading Locations…")).toBeVisible();
+      const before = await Promise.all(
+        buttons.map((button) => button.boundingBox())
+      );
+      const top = (await sheet.boundingBox())!.y;
+
+      release();
+      await expect(
+        sheet.getByText("2 in Unsorted", { exact: true })
+      ).toBeVisible();
+      await expect(
+        sheet.getByText("1 in Shelf", { exact: true })
+      ).toBeVisible();
+      const after = await Promise.all(
+        buttons.map((button) => button.boundingBox())
+      );
+      expect(after).toEqual(before);
+      expect((await sheet.boundingBox())!.y).toBe(top);
+      if (width === 1280) {
+        // Desktop: the sheet grows downward with its content, leaving no empty band beneath it.
+        const band = await bandBelow(sheet);
+        expect(band).toBeLessThan(48);
+      }
     });
 
     test(`create, rename, change the Deck List, read ownership from Holdings and delete to Unsorted at ${width}`, async ({
