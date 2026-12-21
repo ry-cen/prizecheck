@@ -386,6 +386,31 @@ def test_matching_details_and_a_different_order_of_values_are_not_flagged():
     assert all(FLAG_PRINTING_DETAILS_DIFFER not in p.flags for p in result.printings)
 
 
+def test_a_repeated_tag_is_not_a_details_difference():
+    """The source writes one tag twice on some promos (`Sett;Sett`)."""
+    base, alt = alternate_pair(tag='TagA;TagA')
+    base['extendedData'] = [{**e, 'value': 'TagA'} if e['name'] == 'Tag' else e for e in base['extendedData']]
+    result = normalise_group([base, alt], [price(base, 'Normal'), price(alt, 'Normal')])
+    assert [len(i.printings) for i in result.identities] == [2] and result.review == ()
+
+
+@pytest.mark.parametrize('card_type, grouped', [('Rune', True), ('Legend', True), ('Battlefield', True), ('Unit', False)])
+def test_zero_and_no_value_are_the_same_only_on_card_types_without_cost_or_might(card_type, grouped):
+    """The source writes `0` for a Rune's cost and Might in some sets and leaves the fields out in others."""
+    zero = {'Energy Cost': '0', 'Power Cost': '0', 'Might': '0'}
+    base = product('Synthetic Card 22', card_type=card_type, **zero)
+    alt = product('Synthetic Card 22 (Alternate Art)', number='001a/100', card_type=card_type)
+    result = normalise_group([base, alt], [price(base, 'Normal'), price(alt, 'Normal')])
+    assert [len(i.printings) for i in result.identities] == ([2] if grouped else [])
+    assert codes(result) == ([] if grouped else [FLAG_PRINTING_DETAILS_DIFFER])
+
+
+def test_a_cost_on_a_card_type_without_costs_is_still_a_details_difference():
+    base = product('Synthetic Legend 23', card_type='Legend', **{'Energy Cost': '2'})
+    alt = product('Synthetic Legend 23 (Alternate Art)', number='001a/100', card_type='Legend')
+    assert codes(normalise_group([base, alt])) == [FLAG_PRINTING_DETAILS_DIFFER]
+
+
 def test_every_flag_the_normaliser_emits_is_in_flags():
     assert {value for name, value in vars(model).items() if name.startswith('FLAG_')} == set(FLAGS)
     directory = Path(__file__).parent / 'fixtures' / 'riftbound_synthetic'

@@ -12,8 +12,7 @@ from .model import (FLAGS, FLAG_IDENTITY_TEXT_CONFLICT, FLAG_CARD_SCOPE_PENDING,
                     FLAG_EXTENDED_FIELD_REPEATED, FLAG_PRINTING_DETAILS_DIFFER,
                     GroupResult, GroupSnapshot, PrintingCandidate, PrintingKey, CardScope, EditionCandidate, PriceObservation)
 from .lifecycle import PullQuality, compare_group
-from .normalize import (SourceResponseError, DETAIL_FIELDS, MULTI_VALUE_DETAILS, NO_VALUE,
-                        rules_text, split_values)
+from .normalize import SourceResponseError, DETAIL_FIELDS, detail_value, rules_text
 
 MAX_PRODUCT_ID = 9_999_999_999_999_999_999
 MAX_GROUP_ID = 2_147_483_647
@@ -273,16 +272,7 @@ def snapshot_from_json(data: dict) -> GroupSnapshot:
 
 
 def _evidence(p):
-    details = []
-    for field in DETAIL_FIELDS:
-        raw = p.extended.get(field)
-        if raw is None or raw.strip() in ('', NO_VALUE):
-            details.append(None)
-        elif field in MULTI_VALUE_DETAILS:
-            details.append(tuple(sorted(split_values(raw)[0])))
-        else:
-            details.append(raw.strip())
-    return _sha([rules_text(p.description_html), details])
+    return _sha([rules_text(p.description_html), [detail_value(p.extended, field) for field in DETAIL_FIELDS]])
 
 
 def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:

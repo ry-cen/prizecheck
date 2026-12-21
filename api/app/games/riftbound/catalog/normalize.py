@@ -47,6 +47,10 @@ NO_VALUE = 'None'
 DETAIL_FIELDS = ('Domain', 'Tag', 'Card Type', 'Energy Cost', 'Power Cost', 'Might')
 # These hold several values; their order is not compared.
 MULTI_VALUE_DETAILS = ('Domain', 'Tag', 'Card Type')
+# Cards of these types have no cost or Might. The source writes `0` for that in some sets and leaves the field out in
+# others (`Fury Rune` in groups 24344 and 24698, 2026-12-21), so both read as no value.
+STATLESS_TYPES = frozenset({'Rune', 'Legend', 'Battlefield'})
+STATS = ('Energy Cost', 'Power Cost', 'Might')
 
 # The one marker that does not require the additional source-evidence check below.
 GROUPED_MARKER = 'alternate art'
@@ -316,20 +320,22 @@ def marker_evidence_gap(labelled, anchors):
 
 def differing_details(members):
     """The DETAIL_FIELDS on which the products of one identity disagree. A missing value differs from a present one."""
-    differing = []
-    for field in DETAIL_FIELDS:
-        values = set()
-        for d in members:
-            raw = d['extended'].get(field)
-            if raw is None or raw.strip() in ('', NO_VALUE):
-                values.add(None)
-            elif field in MULTI_VALUE_DETAILS:
-                values.add(tuple(sorted(split_values(raw)[0])))
-            else:
-                values.add(raw.strip())
-        if len(values) > 1:
-            differing.append(field)
-    return differing
+    return [field for field in DETAIL_FIELDS if len({detail_value(d['extended'], field) for d in members}) > 1]
+
+
+def detail_value(extended, field):
+    """One of DETAIL_FIELDS as compared between products: None for no value, a multi-value field without order or repeats
+    (the source writes `Sett;Sett`)."""
+    raw = (extended.get(field) or '').strip()
+    if raw in ('', NO_VALUE):
+        return None
+    if field in MULTI_VALUE_DETAILS:
+        return tuple(sorted(set(split_values(raw)[0])))
+    if field in STATS and raw == '0':
+        card_types = split_values(extended.get('Card Type'))[0]
+        if card_types and STATLESS_TYPES.issuperset(card_types):
+            return None
+    return raw
 
 
 def draft(product, group_id, rows):

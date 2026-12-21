@@ -290,6 +290,13 @@ def test_review_kinds_cover_every_flag():
     assert len(plan.REVIEW_KINDS) == 14
 
 
+def test_a_rune_written_with_zeros_in_one_group_and_without_them_in_another_is_one_identity():
+    zeros = {'Card Type': 'Rune', 'Energy Cost': '0', 'Power Cost': '0', 'Might': '0'}
+    result = run(pull([product(name='Synthetic Rune', **zeros)]),
+                 pull([product(9000002, gid=901, name='Synthetic Rune', **{'Card Type': 'Rune'})], gid=901))
+    assert [p.identity_key for p in result.printings] == ['synthetic rune'] * 2 and not result.reviews
+
+
 def test_existing_evidence_holds_only_conflicting_group():
     accepted = pull()
     old = previous(run(accepted))
