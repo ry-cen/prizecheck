@@ -2,7 +2,7 @@
 the gateway says Riftbound is on. A second nginx stands in for the gateway under the name `auth`, with the two answers
 auth/src/server.ts gives to GET /auth/riftbound (auth/tests/riftbound-gateway.test.ts covers those).
 
-Needs Docker. CI pulls the base image; elsewhere the test skips unless the image is already there, or
+Needs Docker. CI pulls the base image, and fails without Docker; elsewhere the test skips unless the image is already there, or
 PRIZECHECK_NGINX_IMAGE names a local image built on it, such as a prizecheck-web one."""
 import http.client
 from pathlib import Path
@@ -37,9 +37,11 @@ def docker(*args):
 
 
 def unavailable():
+    if os.environ.get('CI'):
+        return None
     if not shutil.which('docker') or subprocess.run(['docker', 'info'], capture_output=True).returncode:
         return 'needs a running Docker'
-    if subprocess.run(['docker', 'image', 'inspect', IMAGE], capture_output=True).returncode and not os.environ.get('CI'):
+    if subprocess.run(['docker', 'image', 'inspect', IMAGE], capture_output=True).returncode:
         return f'needs the image {IMAGE}'
     return None
 
@@ -131,6 +133,12 @@ class NginxRiftboundPageTest(unittest.TestCase):
         self.start_gateway(404)
         self.assert_not_served()
         self.assertEqual(self.fetch('/collection')[:2], (200, PAGES['index.html']))
+
+    def test_a_403_passes_through_without_the_page(self):
+        self.start_gateway(403)
+        status, body, _ = self.fetch('/riftbound')
+        self.assertEqual(status, 403)
+        self.assertNotIn(body, PAGES.values())
 
     def test_an_unreachable_gateway_answers_404(self):
         self.until(lambda: self.fetch('/auth/riftbound')[0] == 502)

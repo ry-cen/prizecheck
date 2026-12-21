@@ -223,7 +223,7 @@ class Handler(BaseHTTPRequestHandler):
             # Mirrors deploy/docker/nginx.conf: the scanner's own page is the one cross-origin isolated document,
             # reachable only at its path; /assets/ responses carry COEP; no other document gets either header.
             # Riftbound's page is served at /riftbound only while the gateway answers that Riftbound is on.
-            if request_path in ('/scan.html','/riftbound.html'):
+            if os.path.normpath('/'+request_path.lstrip('/')) in ('/scan.html','/riftbound.html'):
                 self.reply(404,b'{}')
                 return
             if request_path in ('/riftbound','/riftbound/'):

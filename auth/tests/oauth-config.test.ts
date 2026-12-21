@@ -6,44 +6,16 @@ import {
   vouchedEmailOnly,
 } from "../src/providers.js";
 import { createSignupGate, type GateInput } from "../src/signupGate.js";
+import { FOLLOWED, REFUSED } from "./support/next-cases.js";
 
 describe("safeNext", () => {
   it("keeps same-origin paths outside the API and the gateway", () => {
-    for (const [value, expected] of [
-      ["/decks", "/decks"],
-      ["/collection?set=base", "/collection?set=base"],
-      ["/workspace#top", "/workspace#top"],
-      ["/decks/../catalog", "/catalog"],
-      ["/apis", "/apis"],
-      ["/authors", "/authors"],
-    ])
+    for (const [value, expected] of FOLLOWED)
       expect(safeNext(value), value).toBe(expected);
   });
   it("falls back to /collection for anything else", () => {
     expect(DEFAULT_NEXT).toBe("/collection");
-    for (const value of [
-      null,
-      undefined,
-      "",
-      "decks",
-      "//evil.example/x",
-      "/\\evil.example",
-      "https://evil.example/x",
-      "javascript:alert(1)",
-      "/api",
-      "/api/locations",
-      "/API/locations",
-      "/auth",
-      "/auth/session",
-      "/auth/sign-in/google",
-      "/decks/../api/locations",
-      "/.//evil.example",
-      "/a/..//evil.example",
-      "/%2e//evil.example",
-      "/./\\evil.example",
-      "/%61pi/x",
-      "/" + "a".repeat(2048),
-    ])
+    for (const value of [null, undefined, "", ...REFUSED])
       expect(safeNext(value), String(value)).toBe("/collection");
   });
 });

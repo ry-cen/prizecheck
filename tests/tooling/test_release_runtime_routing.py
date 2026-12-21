@@ -106,7 +106,8 @@ class ReleaseRuntimeRoutingTest(unittest.TestCase):
         finally:
             self.server.runtime.current = current
         self.riftbound[0] = 204
-        self.assertEqual(self.get('/riftbound.html')[0], 404)
+        for path in ('/riftbound.html', '//riftbound.html', '/./riftbound.html', '/x/../riftbound.html', '/riftbound.html/'):
+            self.assertEqual(self.get(path)[0], 404, path)
 
     def test_assets_send_coep_only(self):
         for path in ('/assets/a.js', '/assets/a-1.mjs'):
