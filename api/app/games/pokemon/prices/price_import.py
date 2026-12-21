@@ -2,8 +2,8 @@
 
 The job reads tcgcsv.com's `last-updated.txt`, the Pokemon group list, and for each group its products and prices. It
 upserts per group in one transaction, never deletes, and records one `price_import` row. A group that cannot be read
-completely is left exactly as stored; a failed day leaves every stored price as it was. Only this module talks to
-tcgcsv.com.
+completely is left exactly as stored; a failed day leaves every stored price as it was. In Pokémon, only this
+module talks to tcgcsv.com; Riftbound's catalog job has its own reader.
 
 Exit codes: 0 imported, unchanged, or another run holds the lock; 1 the database is unreachable; 2 failed (no group list,
 `last-updated.txt` unreadable or older than the stored snapshot); 3 partial (some groups failed, or the source moved).

@@ -5,7 +5,6 @@ database migrated with the real Riftbound track, and its cards are read back ove
 """
 import json
 import os
-import re
 import subprocess
 import sys
 import threading
@@ -14,7 +13,7 @@ import httpx
 import psycopg
 import pytest
 
-from app.games.riftbound.catalog import job, tcgcsv
+from app.games.riftbound.catalog import job, tcgcsv, writer
 from test_core_baseline import admin, databases  # noqa: F401
 from test_riftbound_catalog_assess import envelope
 from test_riftbound_catalog_plan import price, product
@@ -62,6 +61,8 @@ class Tcgcsv:
             answer = answer()
         if isinstance(answer, Exception):
             raise answer
+        if isinstance(answer, httpx.Response):
+            return answer
         if isinstance(answer, int):
             return httpx.Response(answer)
         return httpx.Response(200, content=answer if isinstance(answer, bytes) else json.dumps(answer).encode())
@@ -94,7 +95,7 @@ def test_a_first_run_shows_the_accepted_editions_in_the_catalog_and_prints_a_sum
         'riftbound-catalog: cards: 3 accepted, 2 held for review, 1 excluded as tokens, 0 retired, '
         '0 missing from the source and kept',
         'riftbound-catalog: review reasons (a card can have several): duplicate_number_pending 2',
-        'riftbound-catalog: Catalog revision 1 (new): 3 cards, 4 Editions from 2 of 2 groups']
+        'riftbound-catalog: Catalog revision 1 (new): 3 cards, 4 Editions; 2 of 2 listed groups accepted']
 
 
 def test_a_second_run_with_the_same_data_changes_nothing(api, source, migrated, capsys):  # noqa: F811
@@ -103,7 +104,8 @@ def test_a_second_run_with_the_same_data_changes_nothing(api, source, migrated, 
     source.requests.clear()
     assert job.main([]) == 0
     assert source.requests == ['/last-updated.txt']  # nothing new since the last load, so nothing is downloaded
-    assert 'no change' in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert 'no change' in out and 'After a release that changes how cards are read, run the job with --force' in out
     assert job.main(['--force']) == 0
     assert len(source.requests) == 8 and 'Catalog revision 1 (unchanged)' in capsys.readouterr().out
     assert state(migrated) == loaded and api.everything() == shown
@@ -114,6 +116,44 @@ def test_a_newer_snapshot_adds_its_cards(api, source, migrated):  # noqa: F811
     source.next_day()
     assert job.main([]) == 0
     assert ('Synthetic Eta', '901', '002', 'foil') in api.shown() and state(migrated)[1] == 2
+
+
+@pytest.mark.parametrize('count', [{'totalItems': 2}, {}], ids=['counted', 'without a count'])
+def test_a_group_tcgcsv_stops_listing_keeps_its_cards_while_the_rest_loads(api, source, migrated, capsys, count):  # noqa: F811
+    listed = '/tcgplayer/89/groups'
+    source.answers[listed] = envelope([group(900), group(901), group(903)], totalItems=3)
+    source.group(903, [], [])
+    assert job.main([]) == 0 and api.shown() == FIRST
+    capsys.readouterr()
+
+    source.publish('2999-01-01T20:05:45+0000')
+    source.answers[listed] = envelope([group(900), group(902)], **count)
+    source.group(902, [product(9000021, '001', 902, 'Synthetic Theta')], [price(9000021, 'Normal')])
+    source.requests.clear()
+    assert job.main([]) == 0
+    assert not [path for path in source.requests if '/901/' in path or '/903/' in path]
+    shown = sorted([*FIRST, ('Synthetic Theta', '902', '001', 'normal')])
+    assert api.shown() == shown
+    dropped = ['riftbound-catalog: group 901 (Synthetic Set 901) is no longer listed by TCGCSV; cards kept: 1',
+               'riftbound-catalog: group 903 is no longer listed by TCGCSV; cards kept: 0']
+    assert capsys.readouterr().out.splitlines() == [
+        'riftbound-catalog: cards: 3 accepted, 0 held for review, 0 excluded as tokens, 0 retired, '
+        '0 missing from the source and kept', *dropped,
+        'riftbound-catalog: Catalog revision 2 (new): 4 cards, 5 Editions; 2 of 2 listed groups accepted']
+
+    loaded, served = state(migrated), api.everything()
+    source.publish('2999-01-02T20:05:45+0000')
+    assert job.main([]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[1:3] == dropped and 'Catalog revision 2 (unchanged)' in out[3]
+    assert state(migrated) == loaded and api.everything() == served
+
+    source.answers[listed] = envelope([group(900), group(901), group(902)], totalItems=3)
+    source.publish('2999-01-03T20:05:45+0000')
+    source.group(901, [product(9000011, '001', 901, 'Synthetic Zeta'), product(9000012, '002', 901, 'Synthetic Eta')],
+                 [price(9000011, 'Foil'), price(9000012, 'Foil')])
+    assert job.main([]) == 0
+    assert api.shown() == sorted([*shown, ('Synthetic Eta', '901', '002', 'foil')])
 
 
 def moved():
@@ -134,8 +174,9 @@ BROKEN = {
     'fewer products than counted': ('/tcgplayer/89/901/products', envelope([], totalItems=2), 'incomplete: total_items_mismatch'),
     'group list fails': ('/tcgplayer/89/groups', 503, '/tcgplayer/89/groups failed (503)'),
     'fewer groups than counted': ('/tcgplayer/89/groups', envelope([group(900), group(901)], totalItems=3), 'every group it counts'),
-    'accepted group not listed': ('/tcgplayer/89/groups', envelope([group(900), group(902)]), 'lacks accepted groups 901'),
+    'loaded group cut off the list': ('/tcgplayer/89/groups', envelope([group(900)], totalItems=2), 'every group it counts'),
     'empty group list': ('/tcgplayer/89/groups', envelope([]), 'lists no group'),
+    'empty group list that counts none': ('/tcgplayer/89/groups', envelope([], totalItems=0), 'lists no group'),
     'group listed twice': ('/tcgplayer/89/groups', envelope([group(900), group(901), group(901)]), 'lists a group twice'),
     'no publication time': ('/last-updated.txt', b'<html>', 'not a time with a zone'),
     'new data during the run': ('/last-updated.txt', moved(), 'published new data during the download'),
@@ -164,6 +205,15 @@ def test_a_failed_first_run_leaves_the_catalog_empty_and_the_next_run_loads_it(a
     source.answers['/tcgplayer/89/901/products'] = good
     assert job.main([]) == 0
     assert api.shown() == FIRST
+
+
+def test_a_redirect_is_refused(source, migrated, monkeypatch, capsys):  # noqa: F811
+    monkeypatch.setenv('RIFTBOUND_DATABASE_URL', migrated)
+    source.answers['/moved'] = source.answers['/tcgplayer/89/groups']
+    source.answers['/tcgplayer/89/groups'] = httpx.Response(302, headers={'location': 'https://elsewhere.invalid/moved'})
+    assert job.main([]) == 2
+    assert '/tcgplayer/89/groups failed (302)' in capsys.readouterr().out
+    assert source.requests == ['/last-updated.txt', '/tcgplayer/89/groups'] and state(migrated) == (None, 0)
 
 
 def test_a_busy_source_is_tried_again_more_slowly(api, source):  # noqa: F811
@@ -211,12 +261,45 @@ def test_a_second_run_at_the_same_time_stops_without_a_request(api, source, caps
     assert codes == [0] and api.shown() == FIRST
 
 
-def test_a_run_stops_while_another_writer_holds_the_catalog(source, migrated, monkeypatch):  # noqa: F811
+def test_a_run_stopped_by_a_lease_says_the_run_that_took_it_may_have_been_interrupted(source, migrated, monkeypatch, capsys):  # noqa: F811
     monkeypatch.setenv('RIFTBOUND_DATABASE_URL', migrated)
     with psycopg.connect(migrated) as conn:
         conn.execute("INSERT INTO catalog_run(id,phase,lease_until) VALUES (gen_random_uuid(),'promoting',now()+interval '9 minutes')")
     assert job.main([]) == 3
-    assert state(migrated) == (None, 0)
+    out = capsys.readouterr().out
+    assert 'an interrupted run, or a writer other than this job, still holds the catalog' in out
+    assert 'another run is loading' not in out and state(migrated) == (None, 0)
+
+
+def test_a_summary_that_fails_after_the_load_is_saved_does_not_fail_the_run(api, source, monkeypatch, capsys):  # noqa: F811
+    apply_run = writer.apply_run
+
+    def then_lose_the_connection(conn, pulls):
+        report = apply_run(conn, pulls)
+        conn.close()
+        return report
+
+    monkeypatch.setattr(writer, 'apply_run', then_lose_the_connection)
+    assert job.main([]) == 0
+    out = capsys.readouterr().out
+    assert 'Catalog revision 1 (new) is in place, but the summary failed (OperationalError)' in out
+    assert 'nothing was changed' not in out and api.shown() == FIRST
+
+
+def test_an_internal_error_is_not_reported_as_a_database_failure(source, migrated, monkeypatch, capsys):  # noqa: F811
+    monkeypatch.setenv('RIFTBOUND_DATABASE_URL', migrated)
+    source.answers['/tcgplayer/89/901/products'] = KeyError('synthetic')
+    assert job.main([]) == 4
+    out, err = capsys.readouterr()
+    assert 'nothing was changed: the job itself failed' in out and 'database' not in out
+    assert "KeyError: 'synthetic'" in err and state(migrated) == (None, 0)
+
+
+def test_help_says_when_to_use_force(capsys):
+    with pytest.raises(SystemExit) as stopped:
+        job.main(['--help'])
+    assert stopped.value.code == 0
+    assert 'after a release that changes how cards are read' in ' '.join(capsys.readouterr().out.split())
 
 
 def script(**env):
@@ -232,7 +315,8 @@ def test_the_script_needs_a_contact_and_the_riftbound_database():
     code, out = script(RIFTBOUND_DATABASE_URL='postgresql://127.0.0.1:1/none')
     assert code == 2 and 'SCANNER_INDEX_CONTACT is not set' in out
     # Pokémon's database is never a fallback, and no message carries a URL or the contact.
-    for env in ({}, {'RIFTBOUND_DATABASE_URL': 'postgresql://user:hidden@127.0.0.1:1/none'}):
+    for env, reason in (({}, 'RIFTBOUND_DATABASE_URL is not set'),
+                        ({'RIFTBOUND_DATABASE_URL': 'postgresql://user:hidden@127.0.0.1:1/none'}, '(OperationalError)')):
         code, out = script(SCANNER_INDEX_CONTACT=CONTACT, DATABASE_URL='postgresql://127.0.0.1:1/pokemon', **env)
-        assert code == 1 and re.search(r'\((KeyError|OperationalError)\)', out)
+        assert code == 1 and reason in out
         assert 'hidden' not in out and CONTACT not in out

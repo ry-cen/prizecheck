@@ -2,23 +2,34 @@
 
 Everything is downloaded before anything is written, so a failed or partial download changes nothing. The source
 publishes once a day: a run that finds nothing newer than the last load stops after one small request.
+
+TCGCSV stops listing old groups. The writer keeps such a group's cards and the summary names it. A group list without a
+`totalItems` count is accepted, as product and price answers without one are: a group missing from it by mistake is
+treated the same way, so it loses no card and is read again once it is listed.
 """
 import argparse
 import os
+import traceback
 from collections import Counter
+from contextlib import suppress
 
 import psycopg
 
 from app.games.riftbound import db
 
-from . import tcgcsv, writer
+from . import plan, tcgcsv, writer
 
 ADVISORY_LOCK = 914923
-OK, UNREACHABLE, FAILED, BUSY = 0, 1, 2, 3
+OK, UNREACHABLE, FAILED, BUSY, BROKEN = range(5)
 
 
 def say(message):
-    print(f'riftbound-catalog: {message}', flush=True)
+    with suppress(OSError):  # a closed output pipe must not decide how a load ends
+        print(f'riftbound-catalog: {message}', flush=True)
+
+
+def revision(report):
+    return f'Catalog revision {report.revision} ({"new" if report.promoted else "unchanged"})'
 
 
 def summarise(conn, pulls, report):
@@ -29,52 +40,69 @@ def summarise(conn, pulls, report):
     say(f'cards: {sum(o.written for o in planned.outcomes)} accepted, '
         f'{sum(o.held_review for o in planned.outcomes)} held for review, {excluded} excluded as tokens, {retired} retired, '
         f'{sum(o.held_missing for o in planned.outcomes)} missing from the source and kept')
-    if kinds := Counter(kind for _, kind in {(r.source_id, r.kind) for r in planned.reviews}):
+    card_reviews = {(r.source_id, r.kind) for r in planned.reviews if r.kind != plan.GROUP_PULL_HELD}
+    if kinds := Counter(kind for _, kind in card_reviews):
         say('review reasons (a card can have several): ' + ', '.join(f'{kind} {n}' for kind, n in kinds.most_common()))
     for pull in pulls:
         if pull.quality != 'acceptable':
             say(f'group {pull.info.group_id} held: ' + ', '.join(pull.reasons))
-    say(f'Catalog revision {report.revision} ({"new" if report.promoted else "unchanged"}): {len(planned.printings)} cards, '
-        f'{sum(len(p.editions) for p in planned.printings)} Editions from {planned.compared} of {len(pulls)} groups')
+    for outcome in planned.outcomes:
+        if outcome.status == 'not_pulled':
+            kept = [p for p in planned.printings if p.group_id == outcome.group_id]
+            name = f' ({kept[0].set_name})' if kept else ''
+            say(f'group {outcome.group_id}{name} is no longer listed by TCGCSV; cards kept: {len(kept)}')
+    say(f'{revision(report)}: {len(planned.printings)} cards, {sum(len(p.editions) for p in planned.printings)} Editions; '
+        f'{planned.compared} of {len(pulls)} listed groups accepted')
 
 
 def load(conn, source, force):
     published = source.last_updated()
     loaded = conn.execute('SELECT last_success FROM catalog_state').fetchone()['last_success']
     if not force and loaded and published <= loaded:
-        say('no change: TCGCSV has published nothing since the last load (--force downloads it again)')
+        say('no change: TCGCSV has published nothing since the last load. '
+            'After a release that changes how cards are read, run the job with --force')
         return OK
-    groups = source.groups()
-    accepted = {row['group_id'] for row in conn.execute('SELECT group_id FROM riftbound_group_snapshot')}
-    if gone := accepted - {group.group_id for group in groups}:
-        raise tcgcsv.DownloadError('the group list lacks accepted groups ' + ', '.join(map(str, sorted(gone))))
-    pulls = [source.pull(group) for group in groups]
+    pulls = [source.pull(group) for group in source.groups()]
     if source.last_updated() != published:
         raise tcgcsv.DownloadError('TCGCSV published new data during the download; run the job again')
     report = writer.apply_run(conn, pulls)
-    summarise(conn, pulls, report)
+    try:
+        summarise(conn, pulls, report)
+    except Exception as error:  # the load is already committed, so its result stands
+        say(f'{revision(report)} is in place, but the summary failed ({type(error).__name__})')
     return OK if report.plan.compared else FAILED
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Load Riftbound's catalog from TCGCSV.")
-    parser.add_argument('--force', action='store_true', help='download even when TCGCSV has published nothing new')
+    parser.add_argument('--force', action='store_true',
+                        help='download and read every card again even when TCGCSV has published nothing new; '
+                             'use it after a release that changes how cards are read')
     args = parser.parse_args(argv)
     contact = os.environ.get('SCANNER_INDEX_CONTACT')
     if not contact:
         say('SCANNER_INDEX_CONTACT is not set; the User-Agent must name a contact')
         return FAILED
+    if not os.environ.get('RIFTBOUND_DATABASE_URL'):
+        say('RIFTBOUND_DATABASE_URL is not set')
+        return UNREACHABLE
     try:
         with db.connect(autocommit=True, connect_timeout=10) as conn, tcgcsv.make_client(contact) as client:
             if not conn.execute('SELECT pg_try_advisory_lock(%s) AS got', (ADVISORY_LOCK,)).fetchone()['got']:
-                raise writer.WriterBusy
+                say('nothing was changed: another run is loading the catalog')
+                return BUSY
             return load(conn, tcgcsv.Source(client), args.force)
     except tcgcsv.DownloadError as error:
         say(f'nothing was changed: {error}')
         return FAILED
-    except writer.WriterBusy:
-        say('nothing was changed: another run is loading the catalog')
+    except writer.WriterBusy:  # every run of this job takes the advisory lock first, so none is loading now
+        say('nothing was changed: an interrupted run, or a writer other than this job, still holds the catalog. '
+            'Its hold ends within 30 minutes; run the job again then')
         return BUSY
-    except (KeyError, psycopg.Error) as error:
-        say(f'the database is missing, unreachable or failed ({type(error).__name__})')
+    except psycopg.Error as error:
+        say(f'the database is unreachable or failed ({type(error).__name__})')
         return UNREACHABLE
+    except Exception:
+        traceback.print_exc()
+        say('nothing was changed: the job itself failed; the traceback names the error')
+        return BROKEN
