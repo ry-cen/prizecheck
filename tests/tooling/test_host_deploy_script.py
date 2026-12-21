@@ -127,6 +127,7 @@ DEV = [
 # The dev settings the clone import needs beside STAGING_CLONE=on (a pull account, its key and its host list; none is read until a build).
 PULL_SETTINGS = ['STAGING_PULL_DEST=pull@prod.example.invalid', 'STAGING_PULL_KEY=/etc/prizecheck/pull_key',
         'STAGING_PULL_KNOWN_HOSTS=/etc/prizecheck/pull_known_hosts']
+RIFTBOUND_ON = ['PRIZECHECK_RIFTBOUND=on', 'RIFTBOUND_POSTGRES_PASSWORD=' + 'c3d4' * 10, 'RIFTBOUND_INTERNAL_AUTH_SECRET=' + 'e5f6' * 10]
 WARNING = 'no mail relay'
 COMMIT = 'ab12' * 10
 OTHER = 'cd34' * 10
@@ -137,8 +138,8 @@ PROOF = {
     'recoveryVerified': True, 'privacyVerified': True, 'capacityVerified': True, 'providerSignInVerified': ['google'],
     'evidence': 'dated acceptance notes',
 }
-# The model a fake `docker compose config --format json` prints: the same shape Compose renders for compose.deploy.yml (and, with a
-# second -f, compose.prod.yml), computed the way Compose computes it. The env file is parsed as Compose parses it (a quoted pair's
+# The model a fake `docker compose config --format json` prints: the same shape Compose renders for compose.deploy.yml (and
+# compose.prod.yml, compose.riftbound.yml), computed the way Compose computes it. The env file is parsed as Compose parses it (a quoted pair's
 # inner text, otherwise cut at " #" and right-trimmed) and the process environment beats it. FAKE_RENDER_DATA_DIR, FAKE_RENDER_DB and
 # FAKE_RENDER_MAIL_MODE override a rendered value (a Compose that read the file differently); FAKE_RENDER_PORTS is a JSON list of
 # host_ip values (null: no host_ip) for the web port.
@@ -168,15 +169,16 @@ def render_model(args, env):
         if env.get(key):
             return env[key]
         return values.get(key) or default
+    production = any(f.endswith('compose.prod.yml') for f in files)
     data = env.get('FAKE_RENDER_DATA_DIR') or get('PRIZECHECK_DATA_DIR', '/srv/data')
     db = env.get('FAKE_RENDER_DB') or get('PRIZECHECK_DB', 'prizecheck')
     public = get('PRIZECHECK_PUBLIC_DIR', 'public')
-    mail = env.get('FAKE_RENDER_MAIL_MODE') or get('MAIL_MODE', 'http' if len(files) > 1 else 'file')
+    mail = env.get('FAKE_RENDER_MAIL_MODE') or get('MAIL_MODE', 'http' if production else 'file')
     url = 'postgresql://prizecheck:' + get('POSTGRES_PASSWORD', 'x') + '@db:5432/' + db
     def bind(source, target):
         return {'type': 'bind', 'source': source, 'target': target, 'bind': {'create_host_path': True}}
     auth_volumes = [bind(data + '/mail', '/var/lib/prizecheck/mail')]
-    if len(files) > 1:
+    if production:
         auth_volumes.append(bind(pdir + '/signup-active', '/run/prizecheck/signup'))
     hosts = json.loads(env['FAKE_RENDER_PORTS']) if env.get('FAKE_RENDER_PORTS') else [get('PRIZECHECK_WEB_BIND', '127.0.0.1')]
     ports = [dict(({'host_ip': h} if h else {}), mode='ingress', target=8080, published=str(int(get('PRIZECHECK_WEB_PORT', '8088')) + n),
@@ -235,6 +237,16 @@ def render_model(args, env):
         if break_ == 'entrypoint': imp['entrypoint'] = ['sh']
         if break_ == 'label': imp['labels'] = {}
         services['clone-import'] = imp
+    if any(f.endswith('compose.riftbound.yml') for f in files):
+        services['auth']['environment'].update(RIFTBOUND_API_ORIGIN='http://riftbound-api:8000',
+                                               RIFTBOUND_INTERNAL_AUTH_SECRET=get('RIFTBOUND_INTERNAL_AUTH_SECRET'))
+        if 'riftbound' in profiles:
+            riftbound_url = 'postgresql://prizecheck_riftbound:' + get('RIFTBOUND_POSTGRES_PASSWORD') + '@db:5432/prizecheck_riftbound'
+            services['riftbound-api'] = {'environment': {'RIFTBOUND_DATABASE_URL': riftbound_url,
+                                                         'RIFTBOUND_INTERNAL_AUTH_SECRET': get('RIFTBOUND_INTERNAL_AUTH_SECRET')}}
+            services['riftbound-tools'] = {'environment': {'RIFTBOUND_DATABASE_URL': riftbound_url}}
+        for extra in filter(None, env.get('FAKE_RIFTBOUND_LEAK', '').split(',')):  # service/VARIABLE
+            services[extra.split('/')[0]]['environment'][extra.split('/')[1]] = 'x'
     for dropped in filter(None, env.get('FAKE_RENDER_DROP', '').split(',')):
         services.pop(dropped, None)
     if env.get('FAKE_RENDER_TMPFS'):
@@ -952,7 +964,7 @@ class HostDeployScriptTest(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         home = Path(os.path.realpath(scratch.name))
         (home / 'bin').mkdir()
-        for name in ('compose.deploy.yml', 'compose.prod.yml'):
+        for name in ('compose.deploy.yml', 'compose.prod.yml', 'compose.riftbound.yml'):
             (home / name).write_bytes((ROOT / name).read_bytes())
         (home / 'bin/prizecheck-deploy.sh').write_text(trusted_copy(SCRIPT.read_text()))
         for unit in UNITS:
@@ -1591,16 +1603,17 @@ class HostDeployScriptTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn('Configuration OK (dev)', output)
 
-    def test_the_bundle_digest_covers_the_overlay_only_in_production(self):
+    def test_the_bundle_digest_covers_each_environments_overlay(self):
         script = trusted_copy(SCRIPT.read_text()).encode()  # the copy each test home runs
         deploy = (ROOT / 'compose.deploy.yml').read_bytes()
         overlay = (ROOT / 'compose.prod.yml').read_bytes()
+        riftbound = (ROOT / 'compose.riftbound.yml').read_bytes()
         dev = self.run_script(self.make_home(DEV), 'bundle-digest')
         prod = self.run_script(self.make_home(PROD), 'bundle-digest')
         self.assertEqual(dev.returncode, 0, dev.stderr)
         self.assertEqual(prod.returncode, 0, prod.stderr)
         units = b''.join((ROOT / 'deploy/host' / unit).read_bytes() for unit in UNITS)
-        self.assertEqual(dev.stdout.split()[-1], hashlib.sha256(deploy + script + units).hexdigest())
+        self.assertEqual(dev.stdout.split()[-1], hashlib.sha256(deploy + riftbound + script + units).hexdigest())
         self.assertEqual(prod.stdout.split()[-1], hashlib.sha256(deploy + overlay + script + units).hexdigest())
 
     def test_the_bundle_digest_changes_with_either_unit_and_needs_both(self):
@@ -4641,7 +4654,9 @@ exec REALSTAT "$@"
     ROWS = [('prod', ['STAGING_EXPORT=off'], REFRESH_BACKUP, PROD), ('prod', ['STAGING_EXPORT=on'], REFRESH_BACKUP, PROD),
             ('prod', ['STAGING_EXPORT=on', 'STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_AT=03:25'], (*REFRESH_BACKUP, EXPORT_TIMER), PROD),
             ('dev', [], REFRESH_BACKUP, DEV), ('dev', ['STAGING_CLONE=on', *PULL_SETTINGS], (PRUNE_TIMER,), DEV),
-            ('dev', ['STAGING_CLONE=on', *PULL_SETTINGS, 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'], (PRUNE_TIMER, IMPORT_TIMER), DEV)]
+            ('dev', ['STAGING_CLONE=on', *PULL_SETTINGS, 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'], (PRUNE_TIMER, IMPORT_TIMER), DEV),
+            # No clone holds Riftbound's data, so with it on the nightly backup runs beside the clone's timers.
+            ('dev', ['STAGING_CLONE=on', *PULL_SETTINGS, *RIFTBOUND_ON], (PRUNE_TIMER, REFRESH_BACKUP[1]), DEV)]
 
     def test_ten_units_and_timer_rows(self):
         for name, extra, selected, base in self.ROWS:
@@ -4866,6 +4881,22 @@ printf 'ARTIFACT-BYTES'
         env = env or self.imp_env(home, cfg=cfg, **extra)
         code, output = self.ds_run(home, command, env=env)
         return code, output, env
+
+    def test_a_clone_switch_leaves_riftbound_running_and_its_role_out_of_the_new_database(self):
+        riftbound = {'r1': {'service': 'riftbound-api', 'project': 'prizecheck-dev', 'oneoff': False, 'running': True},
+                     'l1': {'service': 'riftbound-tools', 'project': 'prizecheck-dev', 'oneoff': True, 'running': True}}
+        home = self.imp_home(RIFTBOUND_ON)
+        env = self.imp_env(home, containers={**self.ds_containers(), **riftbound})
+        code, output, env = self.imp_run(home, env=env)
+        self.assertEqual(code, 0, output)
+        containers = json.loads(self.state_file.read_text())['containers']
+        self.assertTrue(containers['r1']['running'] and containers['l1']['running'])
+        self.assertFalse(containers['o1']['running'])  # a one-off that does use the dataset is stopped
+        sql = self.sql_log(env)
+        created = next(n for n, statement in enumerate(sql) if 'CREATE DATABASE' in statement)
+        name = re.search(r'CREATE DATABASE ("prizecheck_c[^"]+")', sql[created]).group(1)
+        self.assertEqual(sql[created + 1].strip(), f'REVOKE CONNECT ON DATABASE {name} FROM PUBLIC;')
+        self.assertFalse([statement for statement in sql if 'riftbound' in statement])
 
     def ds_running_pairs(self):
         """{service: {(db, store)}} of the running app containers of the dev project; a container no `up` started is the base pair."""

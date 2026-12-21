@@ -39,6 +39,8 @@ Containers (`compose.deploy.yml`, Compose project `prizecheck-dev`):
 | `tools`         | the `api` image                                    | One-off runs: migrations, store initialization, `bind_owner.py`                                             | Started only by the deploy script or operator     |
 | `scanner-index` | `ghcr.io/ry-cen/prizecheck-scanner-index:<commit>` | The card scanner's fingerprint index job (`scripts/scanner_index_job.py`), run by hand after a catalog pull | Database, and `assets.tcgdex.net` for artwork     |
 
+With `PRIZECHECK_RIFTBOUND=on`, `compose.riftbound.yml` adds `riftbound-api` and `riftbound-tools`. See [Turn Riftbound on for dev](operations/riftbound-dev-enablement.md). The switch is off when the key is absent.
+
 Containers find each other by service name (`db`, `api`, `auth`). The browser talks to one origin, as it does in local development. The session, request-signing and public-read paths are the existing code, unchanged.
 
 Persistent data lives on the host under `PRIZECHECK_DATA_DIR`:
@@ -261,7 +263,7 @@ The workflow uses the job's own `GITHUB_TOKEN` for GHCR. Grants are per job: `co
 From your workstation, in a checkout of the `dev` commit you're going to deploy, copy the host files. Replace `ryan-dev-vm` with the host's tailnet name or IP:
 
 ```bash
-scp compose.deploy.yml root@ryan-dev-vm:/srv/prizecheck-dev/compose.deploy.yml
+scp compose.deploy.yml compose.riftbound.yml root@ryan-dev-vm:/srv/prizecheck-dev/
 ```
 
 ```bash
@@ -344,7 +346,7 @@ Before the first deploy it lists only the host items. Fix every `missing` line (
    On your workstation, in the same commit:
 
    ```bash
-   cat compose.deploy.yml deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-clone-export.service deploy/host/prizecheck-clone-export.timer deploy/host/prizecheck-clone-import.service deploy/host/prizecheck-clone-import.timer deploy/host/prizecheck-clone-prune.service deploy/host/prizecheck-clone-prune.timer | sha256sum
+   cat compose.deploy.yml compose.riftbound.yml deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-clone-export.service deploy/host/prizecheck-clone-export.timer deploy/host/prizecheck-clone-import.service deploy/host/prizecheck-clone-import.timer deploy/host/prizecheck-clone-prune.service deploy/host/prizecheck-clone-prune.timer | sha256sum
    ```
 
 2. Run the workflow: **Actions → Deploy dev → Run workflow → branch `dev`, operation `deploy`** (or `gh workflow run .github/workflows/deploy-dev.yml --ref dev`). Pushing to `dev` doesn't start it. The default checks run first (formatting, lint, compilation, build and unit tests), then the images are built and the deploy runs. The deep integration suites do not gate the deploy; run them on demand from **Actions → Verify → Run workflow** with an **integration** choice, or run the full gate locally with `npm run verify`.
@@ -415,13 +417,13 @@ bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh tool /app/scripts/price_import
 
 ## Updating the host files
 
-`compose.deploy.yml`, `prizecheck-deploy.sh` and the ten unit files (the catalog refresh, the nightly backup and the three staging-clone jobs) run on the dev host as root, so CI never ships them. A stolen deploy key can only deploy images from GHCR with the files you installed. CI sends the digest of the commit's copies, and the host refuses to deploy if its own files differ:
+`compose.deploy.yml`, `compose.riftbound.yml`, `prizecheck-deploy.sh` and the ten unit files (the catalog refresh, the nightly backup and the three staging-clone jobs) run on the dev host as root, so CI never ships them. A stolen deploy key can only deploy images from GHCR with the files you installed. CI sends the digest of the commit's copies, and the host refuses to deploy if its own files differ:
 
 ```text
-ERROR: Host deployment files differ from commit ...; reinstall compose.deploy.yml, prizecheck-deploy.sh and the host units (docs/deployment-unraid.md, 'Updating the host files')
+ERROR: Host deployment files differ from commit ...; reinstall compose.deploy.yml compose.riftbound.yml, prizecheck-deploy.sh and the host units (docs/deployment-unraid.md, 'Updating the host files')
 ```
 
-When a commit changes any of these files, repeat the `scp` commands in step 9 from that commit, run `setup`, then re-run the failed workflow run. To check the env file and host files (no containers are touched), run `prizecheck-deploy.sh check-config` on the dev host.
+The digest covers `compose.riftbound.yml` whether Riftbound is on or off, because CI cannot see the switch. When a commit changes any of these files, repeat the `scp` commands in step 9 from that commit, run `setup`, then re-run the failed workflow run. To check the env file and host files (no containers are touched), run `prizecheck-deploy.sh check-config` on the dev host.
 
 ## Viewing logs
 
@@ -466,6 +468,7 @@ Dev can serve one recorded dataset copied from production's sanitized export. Th
 | `STAGING_CLONE` off                             | `prizecheck-catalog-refresh.timer`, `prizecheck-backup.timer`   |
 | `STAGING_CLONE=on` alone                        | `prizecheck-clone-prune.timer`                                  |
 | `STAGING_CLONE=on` and `STAGING_CLONE_TIMER=on` | `prizecheck-clone-prune.timer`, `prizecheck-clone-import.timer` |
+| `PRIZECHECK_RIFTBOUND=on`, with any row above   | That row's timers and `prizecheck-backup.timer`                 |
 
 `STAGING_CLONE_TIMER=on` needs `STAGING_CLONE=on` and `STAGING_CLONE_AT`. After changing any of them, run `setup`; `check-config` reports an installed timer that is stale, or one that is enabled although the settings do not select it. On a host without systemd (Unraid User Scripts), `setup` prints only the entries the settings select; the clone entries say "at the time in your private runbook".
 
@@ -485,7 +488,7 @@ All the clone commands are dev-only and are refused unless `STAGING_CLONE=on` (t
 
 A switch builds the new database and store beside the active ones, checks them, then stops the application, moves the pointer and starts the new pair, all inside a five-minute window (the window covers only the switch, not the build before it). Any failure drops the candidate and starts the old pair again, except a failure after the pointer has been moved: that keeps the candidate and the closed marker, and `clone-recover` serves the candidate; a kill leaves the closed marker, and `clone-recover` clears it. The deploy waits up to seven minutes for a switch to finish (two minutes when the clone is off), and the dev deploy job's timeout allows for it. Recovery after a failed switch can run longer than that, so a deploy that arrives meanwhile may fail with "Another deployment holds …"; it fails safe, and running it again after the recovery works.
 
-A clone older than 36 hours shows a WARNING in `clone-status`, `status`, `readiness` and the deploy log. Nothing is dumped for a clone: `backup` and the pre-deploy dump are skipped while a clone is active, since `clone-now` and `clone-rollback` recreate its data. Base keeps both.
+A clone older than 36 hours shows a WARNING in `clone-status`, `status`, `readiness` and the deploy log. Nothing is dumped for a clone: `backup` and the pre-deploy dump are skipped while a clone is active, since `clone-now` and `clone-rollback` recreate its data. Base keeps both. Riftbound's database is in no clone, so its dumps run whichever dataset is active.
 
 Reinstall the ten unit files with the other host files whenever a commit changes one (see "Updating the host files"); the digest covers all ten.
 
@@ -567,6 +570,8 @@ Use this when an old release can't run against the new schema, or after data dam
 If publications changed after the dump, also restore the matching `public` archive, or follow the [public projection recovery](public-projections.md).
 
 ## Backing up persistent data
+
+With Riftbound on, `backup` and each deploy that migrates it also dump its database into `backups/riftbound/`. The [Riftbound guide](operations/riftbound-dev-enablement.md) covers those dumps.
 
 - **Automatic:** before applying migrations to an existing install, each deploy writes `backups/<time>-pre-<commit>.dump` (`pg_dump -Fc`) and keeps the newest ten pre-deploy dumps. Pre-deploy and manual dumps are pruned separately (ten of each), so daily manual backups never push out the pre-migration dump a restore needs.
 - **On demand:** this dumps PostgreSQL and archives the public projection store into `backups/` (card art in `art/` is regenerable and left out):

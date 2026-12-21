@@ -68,6 +68,9 @@ STAGING_PULL_DEST=""
 STAGING_PULL_KEY=""
 STAGING_PULL_KNOWN_HOSTS=""
 STAGING_PROBLEM=""
+# PRIZECHECK_RIFTBOUND, read by read_environment: on or off (absent is off).
+RIFTBOUND=off
+RIFTBOUND_PROBLEM=""
 WEB_BIND=127.0.0.1
 WEB_PORT=8088
 REGISTRY=ghcr.io/ry-cen
@@ -312,7 +315,7 @@ clone_mail_problem() {
 }
 
 rendered_model_problem() {
-  local config service path value target source want count published bound db_suffix
+  local config service path value target source want count published bound db_suffix profiles=(--profile tools)
   if ! find_compose; then
     # A clone holds copied data, so it never starts on an unchecked configuration; a host without Compose can still run check-config.
     if [[ "$DATASET_ID" != base ]]; then
@@ -321,10 +324,12 @@ rendered_model_problem() {
     log "Note: Docker Compose not found; the rendered-model check is skipped"
     return 0
   fi
-  if ! config="$(PRIZECHECK_IMAGE_TAG=none compose_raw owner-only -- --profile tools config --format json 2>/dev/null)"; then
+  [[ "$RIFTBOUND" != on ]] || profiles+=(--profile riftbound)
+  if ! config="$(PRIZECHECK_IMAGE_TAG=none compose_raw owner-only -- "${profiles[@]}" config --format json 2>/dev/null)"; then
     DATASET_PROBLEM="Docker Compose cannot render the configuration; check $ENV_FILE"; return 1
   fi
   MODEL_FLAT="$(flatten_model <<<"$config")"
+  if [[ "$RIFTBOUND" == on ]]; then riftbound_model_problem || return 1; fi
   for service in api auth web db tools scanner-index; do
     if [[ -z "$(model_paths "^services/$service/")" ]]; then
       DATASET_PROBLEM="Compose rendered no $service service; check $ENV_FILE"; return 1
@@ -434,12 +439,20 @@ read_environment() {
   if [[ -n "$SNAP_ENV_FILE" ]]; then
     ENVIRONMENT="$(env_value PRIZECHECK_ENVIRONMENT)"; ENVIRONMENT="${ENVIRONMENT:-dev}"
   fi
+  RIFTBOUND=off
+  if [[ -n "$SNAP_ENV_FILE" ]] && grep -q '^PRIZECHECK_RIFTBOUND=' "$SNAP_ENV_FILE"; then
+    RIFTBOUND="$(env_value PRIZECHECK_RIFTBOUND)"
+  fi
+  # BUNDLE_FILES are the compose files the digest covers. CI cannot see the switch, so a dev host always has Riftbound's.
   case "$ENVIRONMENT" in
     dev)
       COMPOSE_FILES=("$COMPOSE_FILE")
+      BUNDLE_FILES=("$COMPOSE_FILE" "$PRIZECHECK_HOME/compose.riftbound.yml")
+      [[ "$RIFTBOUND" != on ]] || COMPOSE_FILES=("${BUNDLE_FILES[@]}")
       GUIDE="docs/deployment-unraid.md" ;;
     prod)
       COMPOSE_FILES=("$COMPOSE_FILE" "$PRIZECHECK_HOME/compose.prod.yml")
+      BUNDLE_FILES=("${COMPOSE_FILES[@]}")
       GUIDE="docs/deployment-oracle.md" ;;
     *) die "PRIZECHECK_ENVIRONMENT must be dev or prod" ;;
   esac
@@ -660,6 +673,44 @@ staging_settings_problem() {
   fi
 }
 
+# The Riftbound switch and, when it is on, its two secrets, by the gateway's rules (auth/src/server.ts) and Compose's. Sets
+# RIFTBOUND_PROBLEM and returns 1 on the first refusal; messages name keys, never values.
+riftbound_settings_problem() {
+  local key value
+  RIFTBOUND_PROBLEM=""
+  case "$RIFTBOUND" in
+    off) return 0 ;;
+    on) ;;
+    *) RIFTBOUND_PROBLEM="PRIZECHECK_RIFTBOUND must be on or off"; return 1 ;;
+  esac
+  if [[ "$ENVIRONMENT" == prod ]]; then
+    RIFTBOUND_PROBLEM="PRIZECHECK_RIFTBOUND=on is for the dev host only"; return 1
+  fi
+  for key in RIFTBOUND_POSTGRES_PASSWORD RIFTBOUND_INTERNAL_AUTH_SECRET; do
+    value="$(env_value "$key")"
+    if [[ -z "$value" ]]; then
+      RIFTBOUND_PROBLEM="PRIZECHECK_RIFTBOUND=on needs $key"; return 1
+    elif [[ "$value" == replace-with-* || "${#value}" -lt 32 ]]; then
+      RIFTBOUND_PROBLEM="$key in $ENV_FILE is a placeholder or shorter than 32 characters"; return 1
+    fi
+  done
+  value="$(env_value RIFTBOUND_POSTGRES_PASSWORD)"
+  if [[ ! "$value" =~ ^[A-Za-z0-9]+$ ]]; then
+    RIFTBOUND_PROBLEM="RIFTBOUND_POSTGRES_PASSWORD must be letters and digits only (it is embedded in a connection URL)"; return 1
+  elif [[ "$value" == "$(env_value POSTGRES_PASSWORD)" ]]; then
+    RIFTBOUND_PROBLEM="RIFTBOUND_POSTGRES_PASSWORD must differ from POSTGRES_PASSWORD"; return 1
+  fi
+  value="$(env_value RIFTBOUND_INTERNAL_AUTH_SECRET)"
+  if [[ ! "$value" =~ ^[A-Za-z0-9+/=_.-]+$ ]]; then
+    RIFTBOUND_PROBLEM="RIFTBOUND_INTERNAL_AUTH_SECRET must be a plain value (letters, digits and + / = _ . - only)"; return 1
+  fi
+  for key in INTERNAL_AUTH_SECRET BETTER_AUTH_SECRET; do
+    if [[ "$value" == "$(env_value "$key")" ]]; then
+      RIFTBOUND_PROBLEM="RIFTBOUND_INTERNAL_AUTH_SECRET must differ from $key"; return 1
+    fi
+  done
+}
+
 # Every check on the env file and the host's files. The only docker use is the rendered-model check, which is skipped where
 # Compose is not installed, so `check-config` runs anywhere. It never reads state/dataset: the pointer is read under the locks.
 # The export password is made for each run; a key of that name in the env file is a leftover or an attempt to fix one. Setup checks
@@ -696,6 +747,7 @@ validate_config() {
   read_environment
   check_contract_keys
   staging_settings_problem || die "$STAGING_PROBLEM"
+  riftbound_settings_problem || die "$RIFTBOUND_PROBLEM"
   local file
   for file in "${COMPOSE_FILES[@]}"; do
     [[ -f "$file" ]] || die "Missing $file"
@@ -1249,7 +1301,10 @@ bundle_digest() {
     [[ -f "$UNIT_SOURCE_DIR/$unit" ]] || die "Missing $UNIT_SOURCE_DIR/$unit; install it with the other host files ($GUIDE, 'Updating the host files')"
     files+=("$UNIT_SOURCE_DIR/$unit")
   done
-  cat "${COMPOSE_FILES[@]}" "$SCRIPT_PATH" "${files[@]}" | sha256sum | cut -d' ' -f1
+  for unit in "${BUNDLE_FILES[@]}"; do
+    [[ -f "$unit" ]] || die "Missing $unit; install it with the other host files ($GUIDE, 'Updating the host files')"
+  done
+  cat "${BUNDLE_FILES[@]}" "$SCRIPT_PATH" "${files[@]}" | sha256sum | cut -d' ' -f1
 }
 
 # --- Host units ------------------------------------------------------------------------------------------------------
@@ -1334,7 +1389,8 @@ prepare_host_units() {
 # The timers this host runs, one name per line, from the env snapshot alone:
 #   prod: refresh and backup, plus clone-export when STAGING_EXPORT and STAGING_EXPORT_TIMER are on
 #   dev, STAGING_CLONE off: refresh and backup
-#   dev, STAGING_CLONE on: clone-prune, plus clone-import when STAGING_CLONE_TIMER is on
+#   dev, STAGING_CLONE on: clone-prune, plus clone-import when STAGING_CLONE_TIMER is on, plus backup when Riftbound is on
+#     (its data is in no clone, so nothing else could bring it back)
 # Every other timer is disabled by install_host_units and reported by host_units_problem when it is enabled.
 selected_timers() {
   if [[ "$ENVIRONMENT" == prod ]]; then
@@ -1343,6 +1399,7 @@ selected_timers() {
   elif [[ "$STAGING_CLONE" == on ]]; then
     printf '%s\n' "$CLONE_PRUNE_TIMER"
     if [[ "$STAGING_CLONE_TIMER" == on ]]; then printf '%s\n' "$CLONE_IMPORT_TIMER"; fi
+    if [[ "$RIFTBOUND" == on ]]; then printf '%s\n' "$BACKUP_TIMER"; fi
   else
     printf '%s\n' "$REFRESH_TIMER" "$BACKUP_TIMER"
   fi
@@ -1496,8 +1553,11 @@ pull_images() {
 # the database has not applied.
 # Runs only in the release being deployed (compose uses its image tag), which always ships migration_tracks.py; the smoke
 # check below also runs in older releases and cannot assume it.
-migration_state() {
-  compose run --rm --no-deps -T tools - <<'PY'
+# `migration_state riftbound-tools` answers for Riftbound's database: only Riftbound's containers have RIFTBOUND_DATABASE_URL
+# and no DATABASE_URL.
+migration_state() { migration_state_py | compose run --rm --no-deps -T "${1:-tools}" -; }
+migration_state_py() {
+  cat <<'PY'
 import os
 import sys
 from pathlib import Path
@@ -1505,9 +1565,15 @@ import psycopg
 # The Pokémon entry names this database's tracks (IM-12); the ledger holds each file under its track-qualified name.
 sys.dont_write_bytecode = True
 sys.path.insert(0, '/app/scripts')
-import migrate, migration_tracks
-files = [name for name, _ in migration_tracks.planned(Path('/app/migrations'), migrate.TRACKS)]
-with psycopg.connect(os.environ['DATABASE_URL'], connect_timeout=10) as conn:
+import migration_tracks
+if 'DATABASE_URL' in os.environ:
+    import migrate as entry
+    url = os.environ['DATABASE_URL']
+else:
+    import migrate_riftbound as entry
+    url = os.environ['RIFTBOUND_DATABASE_URL']
+files = [name for name, _ in migration_tracks.planned(Path('/app/migrations'), entry.TRACKS)]
+with psycopg.connect(url, connect_timeout=10) as conn:
     exists = conn.execute("SELECT to_regclass('public.schema_migration') IS NOT NULL").fetchone()[0]
     applied = {r[0] for r in conn.execute('SELECT name FROM schema_migration')} if exists else set()
 print('schema' if exists else 'empty')
@@ -1530,9 +1596,9 @@ backup_database() {
   prune_backups "*-$2.dump"
 }
 
-# Keeps the newest $KEEP_BACKUPS files matching a pattern in $BACKUP_DIR.
+# prune_backups PATTERN [DIR]: keeps the newest $KEEP_BACKUPS files matching a pattern in $BACKUP_DIR (or DIR).
 prune_backups() {
-  find "$BACKUP_DIR" -maxdepth 1 -name "$1" -printf '%T@ %p\n' | sort -rn | tail -n +$((KEEP_BACKUPS + 1)) \
+  find "${2:-$BACKUP_DIR}" -maxdepth 1 -name "$1" -printf '%T@ %p\n' | sort -rn | tail -n +$((KEEP_BACKUPS + 1)) \
     | cut -d' ' -f2- | while IFS= read -r old; do rm -f -- "$old"; done
 }
 
@@ -1659,6 +1725,7 @@ stop_and_confirm() {
     [[ -n "$id" ]] || continue
     case "$service" in
       web|auth|api) ids+=("$id") ;;
+      riftbound-tools) ;;   # a card load uses no dataset
       *) [[ "$oneoff" == True ]] && ids+=("$id") ;;
     esac
   done <<<"$listing"
@@ -1842,16 +1909,176 @@ restore_unless_marked() {
 }
 
 prune_images() {
-  local keep_current keep_previous ref
+  local keep_current keep_previous keep_riftbound ref
   keep_current="$(read_state current)"; keep_previous="$(read_state previous)"
+  # Riftbound can still be on an older release than Pokémon's two.
+  keep_riftbound="$(read_state riftbound-current)"
   run_docker -- image ls --format '{{.Repository}}:{{.Tag}}' \
     | grep -E "^$REGISTRY/prizecheck-(api|auth|web):[0-9a-f]{40}$" \
     | while IFS= read -r ref; do
         case "$ref" in
-          *":$keep_current"|*":$keep_previous") ;;
+          *":$keep_current"|*":$keep_previous"|"$REGISTRY/prizecheck-api:$keep_riftbound") ;;
           *) run_docker -- image rm "$ref" >/dev/null 2>&1 || true ;;
         esac
       done
+}
+
+# --- Riftbound (dev only) -----------------------------------------------------------------------------------------------
+#
+# With PRIZECHECK_RIFTBOUND=on, compose.riftbound.yml adds Riftbound's API, a one-off tools service and the gateway's settings.
+# Riftbound has its own role, database and dumps in this stack's PostgreSQL. No dataset command reads or changes them.
+# state/riftbound-current is the last release Riftbound passed its checks on: it is where a failed one goes back to.
+RIFTBOUND_ROLE=prizecheck_riftbound
+RIFTBOUND_DB=prizecheck_riftbound
+RIFTBOUND_SCRATCH_DB=prizecheck_riftbound_restore
+RIFTBOUND_LABEL="prizecheck.job=riftbound"
+RIFTBOUND_BACKUP_DIR="$BACKUP_DIR/riftbound"
+POKEMON_DB_PATTERN='^prizecheck(_c[0-9]{8}t[0-9]{6})?$'
+
+# The rendered model with Riftbound on: each game's key and database reach only that game's containers and the gateway. Sets
+# DATASET_PROBLEM like rendered_model_problem, which calls it.
+riftbound_model_problem() {
+  local service path
+  for service in riftbound-api riftbound-tools; do
+    [[ "$(model_get "services/$service/environment/RIFTBOUND_DATABASE_URL")" == "postgresql://$RIFTBOUND_ROLE:"*"@db:5432/$RIFTBOUND_DB" ]] \
+      || { DATASET_PROBLEM="Compose does not give $service Riftbound's database; reinstall compose.riftbound.yml"; return 1; }
+  done
+  for path in $(model_paths '^services/riftbound-[^/]+/(environment/(DATABASE_URL|INTERNAL_AUTH_SECRET|BETTER_AUTH_SECRET)$|volumes/|ports/)') \
+    $(model_paths '^services/[^/]+/environment/RIFTBOUND_'); do
+    case "$path" in
+      services/riftbound-api/environment/RIFTBOUND_*|services/riftbound-tools/environment/RIFTBOUND_DATABASE_URL) ;;
+      services/auth/environment/RIFTBOUND_API_ORIGIN|services/auth/environment/RIFTBOUND_INTERNAL_AUTH_SECRET) ;;
+      *) DATASET_PROBLEM="Compose renders $path, which that service must not have; reinstall compose.riftbound.yml"; return 1 ;;
+    esac
+  done
+}
+
+# Everything riftbound-provision does, as one script that can be run again. $1 stands where the password's verifier goes.
+riftbound_provision_sql() {
+  cat <<EOF
+DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$RIFTBOUND_ROLE') THEN
+    CREATE ROLE $RIFTBOUND_ROLE;
+  END IF;
+END \$\$;
+ALTER ROLE $RIFTBOUND_ROLE LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '$1';
+SELECT 'CREATE DATABASE $RIFTBOUND_DB OWNER $RIFTBOUND_ROLE TEMPLATE template0 ENCODING ''UTF8'''
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '$RIFTBOUND_DB') \\gexec
+REVOKE ALL ON DATABASE $RIFTBOUND_DB FROM PUBLIC;
+SELECT format('REVOKE CONNECT ON DATABASE %I FROM PUBLIC', datname)
+  FROM pg_database WHERE datname ~ '$POKEMON_DB_PATTERN' \\gexec
+EOF
+}
+
+# PostgreSQL lets every role connect to a new database, so each new Pokémon database is closed to Riftbound's role.
+riftbound_keep_out() {
+  [[ "$RIFTBOUND" == on ]] || return 0
+  db_sql >/dev/null 2>&1 <<<"REVOKE CONNECT ON DATABASE \"$1\" FROM PUBLIC;"
+}
+
+# The role is a plain login, it owns its database and no Pokémon database lets it in.
+riftbound_provisioned() {
+  local out
+  out="$(db_sql 2>/dev/null <<EOF
+SELECT (SELECT count(*) FROM pg_roles r WHERE rolname = '$RIFTBOUND_ROLE' AND rolcanlogin
+          AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
+          AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member = r.oid))
+  || ' ' || (SELECT count(*) FROM pg_database WHERE datname = '$RIFTBOUND_DB' AND pg_get_userbyid(datdba) = '$RIFTBOUND_ROLE')
+  || ' ' || (SELECT count(*) FROM pg_database WHERE datname ~ '$POKEMON_DB_PATTERN'
+               AND has_database_privilege((SELECT oid FROM pg_roles WHERE rolname = '$RIFTBOUND_ROLE'), oid, 'CONNECT'));
+EOF
+)" && [[ "$out" == "1 1 0" ]] && return 0
+  log "Riftbound's role or database is missing, or its role can reach a Pokémon database; run '$SCRIPT_PATH riftbound-provision --apply'"
+  return 1
+}
+
+# riftbound_dump LABEL GROUP: a dump of Riftbound's database, named for the game. Kept by count, never by age: unlike a dev
+# dataset, nothing else holds this data.
+riftbound_dump() {
+  local target head
+  target="$RIFTBOUND_BACKUP_DIR/$(date -u +%Y%m%dT%H%M%SZ)-riftbound-$1.dump"
+  mkdir -p -m 700 "$RIFTBOUND_BACKUP_DIR" || return 1
+  head="$(db_sql_in "$RIFTBOUND_DB" 2>/dev/null <<<"SELECT max(name) FROM schema_migration WHERE name LIKE 'riftbound/%';")" \
+    || { log "Could not read Riftbound's migration ledger; no dump was made"; return 1; }
+  log "Backing up Riftbound (database $RIFTBOUND_DB, ledger head ${head:-none}) to $target"
+  if ! compose exec -T db pg_dump -U prizecheck -d "$RIFTBOUND_DB" -Fc </dev/null > "$target.partial" || ! mv -f -- "$target.partial" "$target"; then
+    rm -f -- "$target.partial"
+    log "The Riftbound dump failed"; return 1
+  fi
+  prune_backups "*-riftbound-$2.dump" "$RIFTBOUND_BACKUP_DIR"
+}
+
+# The nightly dump, on any dataset. Nothing to do before Riftbound's first good release.
+riftbound_backup() {
+  [[ "$RIFTBOUND" == on && -n "$(read_state riftbound-current)" ]] || return 0
+  local PRIZECHECK_IMAGE_TAG; PRIZECHECK_IMAGE_TAG="$(read_state riftbound-current)"
+  riftbound_dump manual manual
+}
+
+# True when the dump's own migration ledger is Riftbound's. The dump says which game it is, so no file beside it can be lost.
+dump_is_riftbound() {
+  local ledger
+  ledger="$(compose exec -T db pg_restore --data-only --table=schema_migration -f - < "$1" 2>/dev/null)" || return 1
+  grep -q '^riftbound/' <<<"$ledger"
+}
+
+# Riftbound's database is current, its API reaches it, the gateway reaches the API, and a signed-out request is turned away.
+riftbound_smoke() {
+  local state status
+  state="$(migration_state_py | compose exec -T riftbound-api python - 2>/dev/null)" || state=unreadable
+  [[ "$state" == schema ]] || { log "Riftbound: its API cannot read its database, or migrations are pending"; return 1; }
+  compose exec -T auth node -e "fetch(process.env.RIFTBOUND_API_ORIGIN+'/api/health').then(r=>process.exit(r.status===200?0:1),()=>process.exit(1))" </dev/null \
+    || { log "Riftbound: the gateway cannot reach its API"; return 1; }
+  status="$(http_status /api/riftbound/catalog/sets)"
+  [[ "$status" == 401 ]] || { log "Riftbound: a signed-out request returned $status, expected 401"; return 1; }
+}
+
+# riftbound_start COMMIT [migrate]: Riftbound on that release. Called in conditions, where errexit is off: every step returns.
+riftbound_start() {
+  local PRIZECHECK_IMAGE_TAG="$1" state pending
+  riftbound_provisioned || return 1
+  if [[ "${2:-}" == migrate ]]; then
+    state="$(migration_state riftbound-tools)" || { log "Could not read Riftbound's migration state"; return 1; }
+    pending="$(tail -n +2 <<<"$state")"
+    if [[ -n "$pending" ]]; then
+      log "Riftbound's pending migrations: $(tr '\n' ' ' <<<"$pending")"
+      stop_labelled_and_confirm "$RIFTBOUND_LABEL" || return 1
+      if [[ "$(head -n 1 <<<"$state")" != empty ]]; then
+        riftbound_dump "pre-${1:0:12}" "pre-*" || return 1
+      fi
+      compose run --rm --no-deps -T riftbound-tools /app/scripts/migrate_riftbound.py </dev/null \
+        || { log "Riftbound's migration failed; no migration from this run was committed"; return 1; }
+    fi
+  fi
+  compose up -d --no-deps --wait --wait-timeout 120 riftbound-api || { log "Riftbound's API did not become healthy"; return 1; }
+  riftbound_smoke
+}
+
+# riftbound_release COMMIT [migrate]: brings Riftbound to the release Pokémon is on, or stops it when the switch is off. It never
+# touches a Pokémon container or database. Returns 1 when Riftbound is not on COMMIT afterwards.
+riftbound_release() {
+  local good; good="$(read_state riftbound-current)"
+  if [[ "$RIFTBOUND" != on ]]; then
+    [[ -n "$good" ]] || return 0
+    stop_labelled_and_confirm "$RIFTBOUND_LABEL" || return 1
+    rm -f -- "$STATE_DIR/riftbound-current" || return 1
+    log "Riftbound is off. Its database $RIFTBOUND_DB and the dumps in $RIFTBOUND_BACKUP_DIR stay"
+    return 0
+  fi
+  log "Starting Riftbound on $1 (last good release: ${good:-none})"
+  if riftbound_start "$1" "${2:-}"; then
+    replace_file "$STATE_DIR/riftbound-current" "$1" || return 1
+    log "Riftbound is serving on $1"
+    return 0
+  fi
+  compose logs --no-color --tail 50 riftbound-api >&2 || true
+  if [[ -n "$good" && "$good" != "$1" ]] && riftbound_start "$good"; then
+    log "Riftbound went back to $good"
+    return 1
+  fi
+  log "Riftbound stays stopped"
+  compose stop riftbound-api || true
+  return 1
 }
 
 # --- Commands -----------------------------------------------------------------------------------------------------------
@@ -1876,7 +2103,7 @@ cmd_deploy() {
   [[ "$expected_bundle" =~ ^[0-9a-f]{64}$ ]] || die "deploy requires the 64-character bundle digest"
   load_config
   if [[ "$(bundle_digest)" != "$expected_bundle" ]]; then
-    die "Host deployment files differ from commit $commit; reinstall ${COMPOSE_FILES[*]##*/}, prizecheck-deploy.sh and the host units ($GUIDE, 'Updating the host files')"
+    die "Host deployment files differ from commit $commit; reinstall ${BUNDLE_FILES[*]##*/}, prizecheck-deploy.sh and the host units ($GUIDE, 'Updating the host files')"
   fi
   # The daily jobs must not stop quietly after a host-file update, but a stale timer is no reason to refuse a deploy.
   local unit_problem
@@ -1959,7 +2186,11 @@ cmd_deploy() {
   log "Deployed $commit"
   # Bookkeeping after the release is recorded must not turn a successful deploy into a failed job.
   printf '%s deploy %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$commit" >> "$STATE_DIR/history.log" || true
+  # Riftbound comes last, so nothing that goes wrong with it can undo or stop the release above.
+  local riftbound_failed=0
+  riftbound_release "$commit" migrate || riftbound_failed=1
   prune_images || true
+  [[ "$riftbound_failed" == 0 ]] || die "Pokémon is deployed and serving on $commit, but Riftbound is not; see the log above, then run '$SCRIPT_PATH riftbound-apply'"
 }
 
 # restore_rules TOOL_RELEASE TARGET_RELEASE: make the catalog rules TARGET_RELEASE knows current again, with TOOL_RELEASE's
@@ -2012,6 +2243,8 @@ cmd_rollback() {
   commit_signup_carry "$previous"
   log "Rolled back to $previous"
   printf '%s rollback %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$previous" >> "$STATE_DIR/history.log" || true
+  # An older release may not have Riftbound at all, so its trouble is a warning here.
+  riftbound_release "$previous" || log "WARNING: Riftbound is not on $previous; see the log above"
 }
 
 cmd_status() {
@@ -2028,6 +2261,10 @@ cmd_status() {
   local running
   running="$(compose exec -T auth printenv SIGNUP_MODE 2>/dev/null </dev/null || true)"
   printf 'signup:   %s requested, gateway running %s\n' "$SIGNUP_CONFIG" "${running:-unknown}"
+  if [[ "$RIFTBOUND" == on ]]; then
+    local riftbound; riftbound="$(read_state riftbound-current)"
+    printf 'riftbound: on, last good release %s\n' "${riftbound:-none}"
+  fi
 }
 
 # Everything setup can refuse, in order, before it changes anything on the host: it writes nothing outside $SNAP_DIR, calls no
@@ -2042,6 +2279,7 @@ setup_preflight() {
   read_environment
   check_contract_keys
   staging_settings_problem || die "$STAGING_PROBLEM"
+  riftbound_settings_problem || die "$RIFTBOUND_PROBLEM"
   [[ -n "$DATA_DIR" ]] || die "Set PRIZECHECK_DATA_DIR in $ENV_FILE"
   local export_on=0 path
   if [[ "$ENVIRONMENT" == prod && "$STAGING_EXPORT" == on ]]; then
@@ -2104,8 +2342,12 @@ cmd_backup() {
   # Dumps stay specific to the base pair (prizecheck and public) until clone datasets are handled with their own commands.
   take_dataset_after_deploy_lock
   prune_old_dumps || log "WARNING: the dump pruning failed"
+  # Riftbound's dump comes first: the rest of this command can end early or die, and its failure must not stop Pokémon's.
+  local riftbound_failed=0
+  riftbound_backup || riftbound_failed=1
   if [[ "$DATASET_ID" != base ]]; then
     log "Dataset $DATASET_ID is a clone: its data is reproducible (clone-now, clone-rollback); no backup made"
+    [[ "$riftbound_failed" == 0 ]] || die "The Riftbound backup failed; see the log above"
     return 0
   fi
   local current; current="$(read_state current)"
@@ -2126,6 +2368,7 @@ cmd_backup() {
   tar -C "$DATA_DIR" -czf "$target" public
   prune_backups '*-public.tar.gz'
   log "Public projection store archived to $target"
+  [[ "$riftbound_failed" == 0 ]] || die "The Riftbound backup failed; Pokémon's was made"
 }
 
 # Recovery for a first install whose migrations committed but whose store initialization failed. Never for an
@@ -2598,7 +2841,8 @@ cmd_stack_down() {
   admit
   local current; current="$(read_state current)"
   PRIZECHECK_IMAGE_TAG="${current:-none}"
-  compose down
+  # Compose leaves a disabled profile's containers running.
+  if [[ "$RIFTBOUND" == on ]]; then compose --profile riftbound down; else compose down; fi
 }
 
 # Replaces the active dataset's database with a dump from $BACKUP_DIR: stops the application, recreates the database empty,
@@ -2617,10 +2861,15 @@ cmd_db_restore() {
     || die "db-restore needs a readable regular file named *.dump directly inside $BACKUP_DIR"
   local current; current="$(read_state current)"
   PRIZECHECK_IMAGE_TAG="${current:-none}"
+  # Only a host that has had Riftbound on can hold a dump of it.
+  if [[ -d "$RIFTBOUND_BACKUP_DIR" ]]; then
+    ! dump_is_riftbound "$dump" || die "$dump is a dump of Riftbound; use riftbound-restore. Nothing was changed"
+  fi
   log "Restoring $dump into the database of dataset $DATASET_ID"
   compose stop "${APP_SERVICES[@]}" || die "Could not stop the application"
   compose exec -T db dropdb -U prizecheck "$PRIZECHECK_DB" </dev/null || die "Could not drop the database"
   compose exec -T db createdb -U prizecheck "$PRIZECHECK_DB" </dev/null || die "Could not create the database"
+  riftbound_keep_out "$PRIZECHECK_DB" || die "Could not close the new database to Riftbound's role"
   compose exec -T db pg_restore -U prizecheck -d "$PRIZECHECK_DB" --no-owner < "$dump" || die "pg_restore failed; the database may be partly restored"
   log "Restored. The application is stopped: start the release that matches this schema (rollback, or deploy)"
 }
@@ -3239,7 +3488,7 @@ prune_old_dumps() {
 # --- Datasets: the database calls and the drops ------------------------------------------------------------------------------
 # db_sql against one dataset's database: the name is validated before it reaches psql.
 db_sql_in() {
-  [[ "$1" =~ ^prizecheck(_c[0-9]{8}t[0-9]{6})?$ ]] || die "Refusing a malformed database name"
+  [[ "$1" =~ ^prizecheck(_c[0-9]{8}t[0-9]{6}|_riftbound(_restore)?)?$ ]] || die "Refusing a malformed database name"
   compose exec -T db psql -X -q -At -v ON_ERROR_STOP=1 -U prizecheck -d "$1"
 }
 
@@ -3600,6 +3849,7 @@ run_clone_build() {
   [[ "$collate" =~ ^[A-Za-z0-9._@-]+$ && "$ctype" =~ ^[A-Za-z0-9._@-]+$ ]] || die "The database locale is not a plain name"
   db_sql >/dev/null 2>&1 <<<"CREATE DATABASE \"prizecheck_$CANDIDATE\" OWNER $IMPORT_ROLE TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE '$collate' LC_CTYPE '$ctype';" \
     || die "Could not create the candidate database"
+  riftbound_keep_out "prizecheck_$CANDIDATE" || die "Could not close the candidate database to Riftbound's role"
   [[ ! -e "$DATA_DIR/public_$CANDIDATE" && ! -L "$DATA_DIR/public_$CANDIDATE" ]] || die "$DATA_DIR/public_$CANDIDATE already exists"
   mkdir -m 700 -- "$DATA_DIR/public_$CANDIDATE" || die "Could not create the candidate store"
   chown "$API_UID:$API_UID" "$DATA_DIR/public_$CANDIDATE"
@@ -3946,6 +4196,114 @@ cmd_clone_prune() {
   prune_old_dumps
 }
 
+# --- Riftbound commands (dev only) ----------------------------------------------------------------------------------------
+# Loads the config and refuses unless the switch is on, which validate_config allows on dev only.
+load_riftbound_config() {
+  load_config
+  [[ "$RIFTBOUND" == on ]] || die "Set PRIZECHECK_RIFTBOUND=on in $ENV_FILE first"
+}
+
+# Prints the SQL that makes Riftbound's role and database and changes nothing; --apply runs it. Safe to repeat: it also sets a
+# changed password and closes any Pokémon database the role could reach.
+cmd_riftbound_provision() {
+  [[ $# -eq 0 || ( $# -eq 1 && "$1" == --apply ) ]] || die "riftbound-provision takes only --apply"
+  load_riftbound_config
+  if [[ $# -eq 0 ]]; then
+    riftbound_provision_sql '<verifier of RIFTBOUND_POSTGRES_PASSWORD>'
+    log "Nothing was changed; run riftbound-provision --apply to run this SQL"
+    return 0
+  fi
+  take_lock
+  take_dataset_after_deploy_lock
+  PRIZECHECK_IMAGE_TAG="$(read_state current)"; PRIZECHECK_IMAGE_TAG="${PRIZECHECK_IMAGE_TAG:-none}"
+  local verifier
+  verifier="$(env_value RIFTBOUND_POSTGRES_PASSWORD | scram_verifier)" || die "Could not prepare the password's verifier (python3 is required)"
+  # A terse psql error names what failed without quoting the statement, which holds the verifier.
+  { printf '\\set VERBOSITY terse\n'; riftbound_provision_sql "$verifier"; } | db_sql >/dev/null || die "Could not create or change Riftbound's role and database"
+  riftbound_provisioned || die "Riftbound's role and database are not as they must be"
+  log "Riftbound's role and database are ready. Deploy a release, or run riftbound-apply, to start it"
+}
+
+# Restarts the current release with the env file as it is now: after the switch or a Riftbound secret changed.
+cmd_riftbound_apply() {
+  [[ $# -eq 0 ]] || die "riftbound-apply takes no arguments"
+  load_config
+  take_lock
+  take_dataset_after_deploy_lock
+  admit_after_bind
+  local current; current="$(read_state current)"
+  [[ -n "$current" ]] || die "Nothing deployed yet"
+  start_release "$current" || die "Release $current did not pass its checks after the restart"
+  riftbound_release "$current" migrate || die "Pokémon is serving on $current, but Riftbound is not; see the log above"
+}
+
+# `tool` for Riftbound. It uses no dataset, so it holds no dataset lock and a clone switch leaves it running; a deploy with a
+# Riftbound migration stops it.
+cmd_riftbound_tool() {
+  [[ $# -ge 1 ]] || die "riftbound-tool takes a script and its arguments, e.g. riftbound-tool /app/scripts/riftbound_catalog_job.py"
+  load_riftbound_config
+  ! deploy_lock_held || die "A deployment holds $STATE_DIR/deploy.lock; try again when it has finished"
+  PRIZECHECK_IMAGE_TAG="$(read_state riftbound-current)"
+  [[ -n "$PRIZECHECK_IMAGE_TAG" ]] || die "Riftbound has no good release yet; deploy one, or run riftbound-apply"
+  compose run --rm --no-deps -T riftbound-tools "$@" </dev/null
+}
+
+# Restores a Riftbound dump into a database of its own and reads it back. --drill then drops that database. Without it the
+# restored database takes the live one's name; the old one stays under a dated name until the operator drops it.
+cmd_riftbound_restore() {
+  local drill=0 dump dump_dir backup_dir current old counts
+  if [[ "${1:-}" == --drill ]]; then drill=1; shift; fi
+  [[ $# -eq 1 ]] || die "riftbound-restore takes one argument: a dump file in $RIFTBOUND_BACKUP_DIR (after --drill, if given)"
+  dump="$1"
+  load_riftbound_config
+  take_lock
+  take_dataset_after_deploy_lock
+  admit_after_bind
+  [[ "$dump" =~ ^/[A-Za-z0-9._/-]+\.dump$ && "$dump" != *..* && -f "$dump" && ! -L "$dump" && -r "$dump" ]] \
+    && dump_dir="$(cd -- "$(dirname -- "$dump")" && pwd -P)" && backup_dir="$(cd -- "$RIFTBOUND_BACKUP_DIR" 2>/dev/null && pwd -P)" \
+    && [[ "$dump_dir" == "$backup_dir" ]] \
+    || die "riftbound-restore needs a readable regular file named *.dump directly inside $RIFTBOUND_BACKUP_DIR"
+  current="$(read_state current)"
+  [[ -n "$current" ]] || die "Nothing deployed yet"
+  PRIZECHECK_IMAGE_TAG="$current"
+  riftbound_provisioned || die "Nothing was changed"
+  dump_is_riftbound "$dump" || die "$dump is not a dump of Riftbound; nothing was changed"
+  log "Restoring $dump into $RIFTBOUND_SCRATCH_DB"
+  db_sql >/dev/null 2>&1 <<EOF || die "Could not create $RIFTBOUND_SCRATCH_DB; the live database is unchanged"
+DROP DATABASE IF EXISTS $RIFTBOUND_SCRATCH_DB WITH (FORCE);
+CREATE DATABASE $RIFTBOUND_SCRATCH_DB OWNER $RIFTBOUND_ROLE TEMPLATE template0 ENCODING 'UTF8';
+REVOKE ALL ON DATABASE $RIFTBOUND_SCRATCH_DB FROM PUBLIC;
+EOF
+  compose exec -T db pg_restore -U prizecheck -d "$RIFTBOUND_SCRATCH_DB" --no-owner --role="$RIFTBOUND_ROLE" --exit-on-error < "$dump" \
+    || die "pg_restore failed; the live database is unchanged"
+  counts="$(db_sql_in "$RIFTBOUND_SCRATCH_DB" 2>/dev/null <<'SQL'
+SELECT 'ledger head ' || (SELECT max(name) FROM schema_migration WHERE name LIKE 'riftbound/%') || ', ' || count(*) || ' tables, '
+       || sum((xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I.%I', schemaname, tablename), false, true, '')))[1]::text::bigint) || ' rows'
+  FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema');
+SQL
+)" && [[ -n "$counts" ]] || die "Could not read the restored database back; the live database is unchanged"
+  log "Restored Riftbound: $counts"
+  if [[ "$drill" == 1 ]]; then
+    db_sql >/dev/null 2>&1 <<<"DROP DATABASE $RIFTBOUND_SCRATCH_DB WITH (FORCE);" || die "Could not drop $RIFTBOUND_SCRATCH_DB"
+    log "Restore drill passed; the live database was not touched"
+    return 0
+  fi
+  old="${RIFTBOUND_DB}_$(date -u +%Y%m%dt%H%M%S)"
+  stop_labelled_and_confirm "$RIFTBOUND_LABEL" || die "Could not stop Riftbound; the live database is unchanged"
+  if ! db_sql >/dev/null 2>&1 <<EOF
+BEGIN;
+ALTER DATABASE $RIFTBOUND_DB RENAME TO $old;
+ALTER DATABASE $RIFTBOUND_SCRATCH_DB RENAME TO $RIFTBOUND_DB;
+COMMIT;
+EOF
+  then
+    riftbound_release "$current" migrate || true
+    die "Could not swap the databases; the live database is unchanged"
+  fi
+  log "The restored database is live. The one it replaced stays as $old; drop it when you no longer need it"
+  riftbound_release "$current" migrate || die "The dump is restored, but Riftbound did not start; see the log above"
+}
+
 usage() {
   cat <<EOF
 Usage: $SCRIPT_PATH <command>
@@ -3964,6 +4322,10 @@ Usage: $SCRIPT_PATH <command>
   scanner-index-run                Run the scanner fingerprint index job once in the current release
   db-restore <dump>                Replace the active database with a dump from the backups directory (stops the application)
   stack-down                       Stop and remove the stack's containers and networks
+  riftbound-provision [--apply]    Dev only (PRIZECHECK_RIFTBOUND=on): print the SQL that makes Riftbound's role and database; --apply runs it
+  riftbound-apply                  Dev only: restart the current release after the env file's Riftbound settings changed
+  riftbound-tool <script> [args]   Dev only (PRIZECHECK_RIFTBOUND=on): run a Python script against Riftbound's database, on any dataset
+  riftbound-restore [--drill] <dump>  Dev only (PRIZECHECK_RIFTBOUND=on): put a Riftbound dump back; --drill only proves that it restores
   clone-recover                    Dev only: if a dataset switch left state/clone-closed, restart the recorded dataset
   clone-export                     Production only (STAGING_EXPORT=on): write a sanitized copy of the data for dev into the export directory
   clone-import                     Dev only (STAGING_CLONE=on): build the newest production copy and switch dev to it (the timer runs it)
@@ -4028,6 +4390,10 @@ main() {
     scanner-index-run) cmd_scanner_index_run "$@" ;;
     db-restore) cmd_db_restore "$@" ;;
     stack-down) cmd_stack_down "$@" ;;
+    riftbound-provision) cmd_riftbound_provision "$@" ;;
+    riftbound-apply) cmd_riftbound_apply "$@" ;;
+    riftbound-tool) cmd_riftbound_tool "$@" ;;
+    riftbound-restore) cmd_riftbound_restore "$@" ;;
     clone-recover) cmd_clone_recover ;;
     clone-export) cmd_clone_export "$@" ;;
     clone-import) cmd_clone_import "$@" ;;

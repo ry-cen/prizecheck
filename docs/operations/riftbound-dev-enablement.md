@@ -1,0 +1,98 @@
+# Turn Riftbound on for dev
+
+These steps run Riftbound's backend beside Pokémon's on the dev host. One setting controls it, and production refuses that setting. Run every command on the dev host as root, except where a step says otherwise:
+
+```bash
+P=/srv/prizecheck-dev/bin/prizecheck-deploy.sh
+```
+
+## Turn it on
+
+1. Install the host files from the commit you will deploy. See [Updating the host files](../deployment-dev.md#updating-the-host-files). They include `compose.riftbound.yml`.
+2. Run `openssl rand -hex 32` twice. Add the two values and the switch to `/srv/prizecheck-dev/prizecheck.env`:
+
+   ```text
+   PRIZECHECK_RIFTBOUND=on
+   RIFTBOUND_POSTGRES_PASSWORD=<first value>
+   RIFTBOUND_INTERNAL_AUTH_SECRET=<second value>
+   ```
+
+3. Check the file, then enable the nightly backup timer. A host that serves a clone runs that timer only while Riftbound is on.
+
+   ```bash
+   bash $P check-config
+   bash $P setup
+   ```
+
+4. Read the SQL that creates Riftbound's role and database, then run it:
+
+   ```bash
+   bash $P riftbound-provision
+   bash $P riftbound-provision --apply
+   ```
+
+5. Run **Deploy dev**. If the current release already contains Riftbound, run `bash $P riftbound-apply` instead.
+
+A deploy starts Pokémon first and Riftbound last. If Riftbound fails, the job fails and Pokémon keeps serving the new release. Riftbound goes back to its last good release, or stays stopped if it has none. Fix the cause in the log, then run `riftbound-apply`.
+
+After you change either Riftbound secret, run `riftbound-provision --apply`, then `riftbound-apply`.
+
+## Load the cards
+
+```bash
+bash $P riftbound-tool /app/scripts/riftbound_catalog_job.py
+```
+
+It exits 0 when the cards are loaded or nothing changed. You can run it again.
+
+## Check it
+
+`bash $P status` prints Riftbound's release. From a checkout on any tailnet machine, check the site itself:
+
+```bash
+python3 scripts/riftbound_dev_smoke.py https://ryan-dev-vm.tail791645.ts.net
+```
+
+To check signed-in reads too, copy the `Cookie` request header from a signed-in browser into a variable. `read -rs` keeps it out of your shell history:
+
+```bash
+read -rs RIFTBOUND_SMOKE_COOKIE && export RIFTBOUND_SMOKE_COOKIE
+python3 scripts/riftbound_dev_smoke.py https://ryan-dev-vm.tail791645.ts.net --cookie-env RIFTBOUND_SMOKE_COOKIE
+unset RIFTBOUND_SMOKE_COOKIE
+```
+
+Riftbound stores data under the signed-in user's ID. Clones share production's user IDs, but the `base` dataset has its own. A collection made on a clone looks empty while dev serves `base`, and it returns with the next clone.
+
+## Back up
+
+The nightly `backup` and every deploy that migrates Riftbound write a dump to `backups/riftbound/`, whichever dataset is active. The newest ten nightly and the newest ten pre-deploy dumps stay, whatever their age. To make one now, run `bash $P backup`. Copy `backups/` off the host, because these dumps are the only copy.
+
+## Prove that a dump restores
+
+```bash
+bash $P riftbound-restore --drill /srv/prizecheck-dev/backups/riftbound/FILE.dump
+```
+
+The drill restores into a separate database, prints the last migration and the table and row counts, then drops that database. The live database is not touched. A Pokémon dump is refused.
+
+## Restore for real
+
+Run the same command without `--drill`. It stops Riftbound, puts the restored database in place, applies any newer migrations and starts Riftbound. The database it replaced stays under a dated name, which the command prints. When you no longer need it, drop it from `bash $P psql`, or from `bash $P compose exec db psql -U prizecheck -d postgres` on a host without a clone.
+
+## Turn it off
+
+1. Set `PRIZECHECK_RIFTBOUND=off`. The two secrets can stay.
+2. Stop Riftbound, and let `setup` select the timers again:
+
+   ```bash
+   bash $P riftbound-apply
+   bash $P setup
+   ```
+
+3. From a checkout, confirm that the site answers 404:
+
+   ```bash
+   python3 scripts/riftbound_dev_smoke.py https://ryan-dev-vm.tail791645.ts.net --off
+   ```
+
+The database and its dumps stay. To turn Riftbound on again, set the switch to `on`, run `setup`, then run `riftbound-apply`.

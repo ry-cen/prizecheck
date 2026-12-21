@@ -1,0 +1,727 @@
+"""Riftbound on the dev host (#772, #786): deploy/host/prizecheck-deploy.sh with PRIZECHECK_RIFTBOUND on and off, and
+compose.riftbound.yml. The script runs whole, in a scratch PRIZECHECK_HOME, against a fake Docker that keeps the stack's
+state. The last class runs the database commands against a real, disposable PostgreSQL."""
+import http.server
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+
+sys.path.insert(0, str(Path(__file__).parent))
+import test_host_deploy_script as host  # noqa: E402
+
+ROOT = host.ROOT
+OLD, GOOD, NEW = 'aa11' * 10, 'bb22' * 10, 'cc33' * 10
+KEY, PASSWORD = 'Rk9' * 14, 'Rp7' * 14
+OFF = [line for line in host.DEV if not line.startswith('BETTER_AUTH_SECRET')] + ['BETTER_AUTH_SECRET=' + 'b7c6' * 12]
+ON = [*OFF, 'PRIZECHECK_RIFTBOUND=on', f'RIFTBOUND_POSTGRES_PASSWORD={PASSWORD}', f'RIFTBOUND_INTERNAL_AUTH_SECRET={KEY}']
+CLONE_ON = ['STAGING_CLONE=on', *host.PULL_SETTINGS]
+LEDGER = 'riftbound/005_group_pull_review.sql'
+
+# $FAKE_STATE holds {containers: {service: {tag, riftbound}}, pending: [Riftbound migrations], schema, provisioned, broken: [tags whose
+# Riftbound does not start], fail: words of a command that fails, jobs: [running riftbound-tools container ids]}. Every call that
+# is not a version probe or a render is logged. With FAKE_PG_URL, database tools and Riftbound's own scripts run for real there.
+FAKE_DOCKER = r'''#!PYTHON
+import json, os, re, subprocess, sys
+from urllib.parse import urlsplit
+#RENDER
+args, env = sys.argv[1:], os.environ
+if 'version' in args:
+    print('v2'); sys.exit(0)
+if 'config' in args:
+    print(json.dumps(render_model(args, env))); sys.exit(0)
+files, profiles, i = [], [], 0
+if args[0] == 'compose':
+    i = 1
+    while args[i].startswith('-'):
+        if args[i] == '-f': files.append(os.path.basename(args[i + 1]))
+        if args[i] == '--profile': profiles.append(args[i + 1])
+        i += 2
+sub, rest = args[i], args[i + 1:]
+words = ' '.join([sub, *rest])
+sql = sys.stdin.read() if 'psql' in rest else ''
+with open(env['FAKE_LOG'], 'a') as log:
+    log.write(json.dumps({'call': words, 'files': files, 'profiles': profiles, 'tag': env.get('PRIZECHECK_IMAGE_TAG'), 'sql': sql,
+                          'leaked': [k for k, v in env.items() if v == 'canary']}) + '\n')
+state = json.load(open(env['FAKE_STATE']))
+def save():
+    json.dump(state, open(env['FAKE_STATE'], 'w'))
+if any(fail in words + sql for fail in state.get('fail', [])):
+    sys.exit(1)
+running = state['containers']
+def real(argv, stdin=None, **extra):
+    done = subprocess.run(argv, input=stdin, env={**env, **extra})
+    sys.exit(done.returncode)
+if env.get('FAKE_PG_URL'):
+    url = urlsplit(env['FAKE_PG_URL'])
+    if sub == 'exec' and 'db' in rest:
+        tool = [a for n, a in enumerate(rest[rest.index('db') + 1:], rest.index('db') + 1) if a != '-U' and rest[n - 1] != '-U']
+        real(tool, sql.encode() if sql else None, PGHOST=url.hostname, PGPORT=str(url.port), PGUSER=url.username, PGPASSWORD=url.password or '')
+    if sub in ('run', 'exec') and ('riftbound-tools' in rest or 'python' in rest or 'tools' in rest):
+        service = next(s for s in ('riftbound-tools', 'riftbound-api', 'tools', 'api') if s in rest)
+        operands = [a for a in rest[rest.index(service) + 1:] if a != 'python']
+        settings = dict(line.split('=', 1) for line in open(env['FAKE_ENV_FILE']).read().splitlines() if '=' in line)
+        own = {k: v for k, v in env.items() if k != 'DATABASE_URL'}
+        if service.startswith('riftbound'):
+            own['RIFTBOUND_DATABASE_URL'] = 'postgresql://prizecheck_riftbound:%s@%s:%s/prizecheck_riftbound' % (
+                settings['RIFTBOUND_POSTGRES_PASSWORD'], url.hostname, url.port)
+        else:
+            own['DATABASE_URL'] = url._replace(path='/prizecheck').geturl()
+        code = sys.stdin.read().replace('/app/', env['FAKE_ROOT'] + '/') if operands == ['-'] else None
+        if service.startswith('riftbound') or code:
+            done = subprocess.run([sys.executable, *[o.replace('/app/', env['FAKE_ROOT'] + '/') for o in operands]], input=code, text=True, env=own)
+            sys.exit(done.returncode)
+if 'psql' in rest:
+    if 'CREATE ROLE prizecheck_riftbound' in sql:
+        state['provisioned'] = True; save()
+    elif 'has_database_privilege' in sql:
+        print('1 1 0' if state['provisioned'] else '0 0 0')
+    elif 'query_to_xml' in sql:
+        print('ledger head LEDGER, 9 tables, 42 rows')
+    elif 'schema_migration' in sql:
+        print('LEDGER')
+    elif 'prizecheck_export' in sql:
+        print(0)
+elif sub == 'ps' and any('prizecheck.job=riftbound' in a for a in args):
+    print('\n'.join((['riftbound-api'] if 'riftbound-api' in running else []) + state['jobs']))
+elif sub == 'ps' and '--format' in args:
+    for job in state['jobs']: print(job, 'riftbound-tools', 'True')
+    for service in running: print(service, service, 'False')
+elif sub == 'ps' and '-q' in rest:
+    print(rest[-1])
+elif sub == 'inspect' and '{{.Config.Image}}' in args:
+    print('registry/image:' + running[args[-1]]['tag'])
+elif sub == 'inspect':
+    print('true' if args[-1] in running or args[-1] in state['jobs'] else 'false')
+elif sub == 'image' and rest[0] == 'ls':
+    print('\n'.join('ghcr.io/ry-cen/prizecheck-%s:%s' % (i, t) for t in state.get('images', []) for i in ('api', 'web')))
+elif sub == 'stop':
+    for name in rest:
+        running.pop(name, None)
+        if name in state['jobs']: state['jobs'].remove(name)
+    save()
+elif sub == 'up':
+    services = [a for a in rest if a in ('db', 'api', 'auth', 'web', 'riftbound-api')]
+    if '--remove-orphans' in rest and 'compose.riftbound.yml' not in files: running.pop('riftbound-api', None)
+    if 'riftbound-api' in services and env['PRIZECHECK_IMAGE_TAG'] in state.get('broken', []): sys.exit(1)
+    for service in services: running[service] = {'tag': env['PRIZECHECK_IMAGE_TAG'], 'riftbound': 'compose.riftbound.yml' in files}
+    save()
+elif 'pg_dump' in rest:
+    sys.stdout.write('dump of ' + rest[rest.index('-d') + 1])
+elif 'pg_restore' in rest and '--data-only' in rest:
+    text = sys.stdin.read()
+    print('COPY public.schema_migration (name) FROM stdin;\n' + ('LEDGER' if 'riftbound' in text else '001_accounts.sql') + '\n\\.')
+elif sub == 'exec' and 'web' in rest:
+    sys.stdout.write(open(env['FAKE_INDEX']).read())
+elif sub == 'exec' and 'node' in rest:
+    sys.exit(0 if 'riftbound-api' in running and running['auth']['riftbound'] else 1)
+elif sub == 'run' and rest[-1] == '-' and 'riftbound-tools' in rest or sub == 'exec' and 'riftbound-api' in rest:
+    # A release sees only the migrations it ships: the pending ones came with the release being deployed, not the good one before it.
+    if sub == 'exec' and state['schema'] and running['riftbound-api']['tag'] != 'NEWEST': state['pending'] = []
+    print('\n'.join(['schema' if state['schema'] else 'empty', *state['pending']]))
+elif sub == 'run' and rest[-1] == '-':
+    print('\n'.join(['schema', *state.get('pokemon_pending', [])]))
+elif '/app/scripts/migrate_riftbound.py' in rest:
+    state.update(pending=[], schema=True); save()
+elif '/app/scripts/migrate.py' in rest:
+    state['pokemon_pending'] = []; save()
+'''.replace('#!PYTHON', '#!' + sys.executable).replace('#RENDER', host.RENDER).replace('LEDGER', LEDGER).replace('NEWEST', NEW)
+FAKE_CURL = r'''#!PYTHON
+import json, os, sys
+url = sys.argv[-1]
+if '-w' not in sys.argv:
+    sys.stdout.write(open(os.environ['FAKE_INDEX']).read()); sys.exit(0)
+on = json.load(open(os.environ['FAKE_STATE']))['containers'].get('auth', {}).get('riftbound')
+print('404' if 'unknown-smoke-token' in url else ('401' if on else '404') if 'riftbound' in url else '401' if 'locations' in url else '200', end='')
+'''.replace('#!PYTHON', '#!' + sys.executable)
+# The two GNU find options the script uses to keep the newest dumps, which a Mac's find lacks.
+FAKE_FIND = r'''#!PYTHON
+import fnmatch, os, sys
+folder, pattern = sys.argv[1], sys.argv[sys.argv.index('-name') + 1]
+for name in os.listdir(folder):
+    if fnmatch.fnmatch(name, pattern): print(os.stat(os.path.join(folder, name)).st_mtime, os.path.join(folder, name))
+'''.replace('#!PYTHON', '#!' + sys.executable)
+
+
+class RiftboundHost(unittest.TestCase):
+    """A dev host whose Pokémon stack runs release OLD."""
+
+    def home(self, lines=ON, pointer=None, riftbound=None, previous=None, **state):
+        home = host.HostDeployScriptTest.make_home(self, lines)
+        (home / 'state').mkdir()
+        (home / 'backups').mkdir()
+        (home / 'state/current').write_text(OLD + '\n')
+        if previous:
+            (home / 'state/previous').write_text(previous + '\n')
+        if riftbound:
+            (home / 'state/riftbound-current').write_text(riftbound + '\n')
+        if pointer:
+            (home / 'state/dataset').write_text(pointer)
+            (home / f'data/public_{pointer.split()[0]}').mkdir()
+        for store in ('public', f'public_{host.CLONE}'):
+            if (home / 'data' / store).is_dir():
+                (home / 'data' / store / 'records').mkdir()
+                for file in ('current.json', 'records/current.json'):
+                    (home / 'data' / store / file).write_text('{}')
+        containers = {name: {'tag': OLD, 'riftbound': bool(riftbound)} for name in ('api', 'auth', 'web', 'db')}
+        if riftbound:
+            containers['riftbound-api'] = {'tag': riftbound, 'riftbound': True}
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.bin = Path(scratch.name)
+        self.log, self.state = self.bin / 'calls.jsonl', self.bin / 'state.json'
+        self.state.write_text(json.dumps({'containers': containers, 'jobs': [], 'provisioned': True, 'schema': bool(riftbound),
+                                          'pending': [] if riftbound else ['core/000_baseline.sql', LEDGER], **state}))
+        (self.bin / 'index.html').write_text('<script src="/assets/app.js"></script>\n')
+        for name, body in (('docker', FAKE_DOCKER), ('curl', FAKE_CURL), ('find', FAKE_FIND), ('sha256sum', host.FAKE_SHA256SUM),
+                           ('flock', '#!/bin/sh\nexit ${FAKE_FLOCK_EXIT:-0}\n'), ('sleep', '#!/bin/sh\n'), ('sync', '#!/bin/sh\n')):
+            (self.bin / name).write_text(body)
+            (self.bin / name).chmod(0o755)
+        self.root = home
+        return home
+
+    def run_script(self, *command, **extra):
+        self.log.write_text('')
+        result = subprocess.run(['bash', str(self.root / 'bin/prizecheck-deploy.sh'), *command], capture_output=True, text=True, timeout=120,
+                                stdin=subprocess.DEVNULL,
+                                env={**os.environ, 'HOME': str(self.root), 'PATH': f'{self.bin}:{os.environ["PATH"]}',
+                                     'PRIZECHECK_SYSTEMD_RUN_DIR': str(self.root / 'no-systemd'), 'FAKE_LOG': str(self.log),
+                                     'FAKE_STATE': str(self.state), 'FAKE_INDEX': str(self.bin / 'index.html'), 'FAKE_ROOT': str(ROOT),
+                                     'FAKE_ENV_FILE': str(self.root / 'prizecheck.env'), **extra})
+        output = result.stdout + result.stderr
+        for secret in (KEY, PASSWORD):
+            self.assertNotIn(secret, output + self.log.read_text())
+        return result.returncode, output
+
+    def deploy(self, commit=NEW, **extra):
+        digest = self.run_script('bundle-digest')[1].split()[-1]
+        return self.run_script('deploy', commit, digest, **extra)
+
+    def calls(self):
+        return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def words(self):
+        return [call['call'] for call in self.calls()]
+
+    def first(self, text):
+        found = [n for n, words in enumerate(self.words()) if text in words]
+        self.assertTrue(found, f'{text!r} was never run: {self.words()}')
+        return found[0]
+
+    def read(self, name):
+        path = self.root / 'state' / name
+        return path.read_text().strip() if path.exists() else None
+
+    def containers(self):
+        return {name: value['tag'] for name, value in json.loads(self.state.read_text())['containers'].items()}
+
+    def dumps(self):
+        folder = self.root / 'backups/riftbound'
+        return sorted(path.name.split('-', 1)[1] for path in folder.glob('*.dump')) if folder.exists() else []
+
+
+class SwitchTest(RiftboundHost):
+    BAD_KEYS = (('RIFTBOUND_INTERNAL_AUTH_SECRET', None, 'needs RIFTBOUND_INTERNAL_AUTH_SECRET'),
+                ('RIFTBOUND_INTERNAL_AUTH_SECRET', '', 'needs RIFTBOUND_INTERNAL_AUTH_SECRET'),
+                ('RIFTBOUND_INTERNAL_AUTH_SECRET', 'replace-with-openssl-rand-hex-32-value', 'placeholder'),
+                ('RIFTBOUND_INTERNAL_AUTH_SECRET', 'k' * 31, 'shorter than 32'),
+                ('RIFTBOUND_INTERNAL_AUTH_SECRET', host.SECRET, 'must differ from INTERNAL_AUTH_SECRET'),
+                ('RIFTBOUND_INTERNAL_AUTH_SECRET', f'"{host.SECRET}"', 'must differ from INTERNAL_AUTH_SECRET'),
+                ('RIFTBOUND_INTERNAL_AUTH_SECRET', 'b7c6' * 12, 'must differ from BETTER_AUTH_SECRET'),
+                ('RIFTBOUND_INTERNAL_AUTH_SECRET', 'k' * 40 + '!', 'plain value'),
+                ('RIFTBOUND_POSTGRES_PASSWORD', None, 'needs RIFTBOUND_POSTGRES_PASSWORD'),
+                ('RIFTBOUND_POSTGRES_PASSWORD', 'replace-with-openssl-rand-hex-32', 'placeholder'),
+                ('RIFTBOUND_POSTGRES_PASSWORD', 'p' * 40 + '@', 'letters and digits'),
+                ('RIFTBOUND_POSTGRES_PASSWORD', host.POSTGRES, 'must differ from POSTGRES_PASSWORD'))
+
+    @staticmethod
+    def with_key(key, value):
+        return [*host.without(ON, key), *([] if value is None else [f'{key}={value}'])]
+
+    def test_a_deploy_with_a_bad_key_stops_before_any_container_or_database_call(self):
+        for key, value, reason in self.BAD_KEYS:
+            with self.subTest(key=key, reason=reason):
+                self.home(self.with_key(key, value))
+                code, output = self.run_script('deploy', NEW, 'a' * 64)
+                self.assertNotEqual(code, 0, output)
+                self.assertIn(reason, output)
+                self.assertEqual(self.words(), [])
+                if value:
+                    self.assertNotIn(value.strip('"'), output)
+
+    def test_with_the_switch_off_bad_keys_change_nothing(self):
+        self.home([*OFF, 'RIFTBOUND_POSTGRES_PASSWORD=replace-with-openssl-rand-hex-32', f'RIFTBOUND_INTERNAL_AUTH_SECRET={host.SECRET}'])
+        code, output = self.deploy()
+        self.assertEqual(code, 0, output)
+
+    def test_the_switch_is_on_or_off_and_production_refuses_on(self):
+        for value in ('', 'yes', 'ON', '"on "'):
+            self.home([*OFF, f'PRIZECHECK_RIFTBOUND={value}'])
+            code, output = self.run_script('check-config')
+            self.assertNotEqual(code, 0, value)
+            self.assertIn('PRIZECHECK_RIFTBOUND must be on or off', output)
+        self.home([*host.PROD, *ON[-3:]])
+        code, output = self.run_script('check-config')
+        self.assertNotEqual(code, 0)
+        self.assertIn('PRIZECHECK_RIFTBOUND=on is for the dev host only', output)
+        for lines in ([*host.PROD, 'PRIZECHECK_RIFTBOUND=off'], [*OFF, 'PRIZECHECK_RIFTBOUND=off'], ON):
+            self.home(lines)
+            code, output = self.run_script('check-config')
+            self.assertEqual(code, 0, output)
+
+    def test_a_rendered_model_that_crosses_the_games_is_refused(self):
+        self.home()
+        for leak in ('api/RIFTBOUND_DATABASE_URL', 'tools/RIFTBOUND_INTERNAL_AUTH_SECRET', 'riftbound-api/DATABASE_URL',
+                     'riftbound-api/INTERNAL_AUTH_SECRET', 'riftbound-tools/RIFTBOUND_INTERNAL_AUTH_SECRET'):
+            code, output = self.run_script('check-config', FAKE_RIFTBOUND_LEAK=leak)
+            self.assertNotEqual(code, 0, leak)
+            self.assertIn(leak.replace('/', '/environment/'), output)
+
+    def test_the_callers_exported_settings_reach_no_docker_process(self):
+        self.home()
+        code, output = self.deploy(RIFTBOUND_POSTGRES_PASSWORD='canary', RIFTBOUND_INTERNAL_AUTH_SECRET='canary',
+                                   PRIZECHECK_RIFTBOUND='canary', RIFTBOUND_API_ORIGIN='canary')
+        self.assertEqual(code, 0, output)
+        self.assertEqual({key for call in self.calls() for key in call['leaked']} - {'RIFTBOUND_API_ORIGIN'}, set())
+
+    def test_operator_commands_need_the_switch_on(self):
+        self.home(OFF)
+        for command in (('riftbound-provision', '--apply'), ('riftbound-tool', '/app/scripts/x.py'), ('riftbound-restore', '/x.dump')):
+            code, output = self.run_script(*command)
+            self.assertNotEqual(code, 0, command)
+            self.assertIn('Set PRIZECHECK_RIFTBOUND=on', output)
+            self.assertEqual(self.words(), [])
+
+
+class DeployTest(RiftboundHost):
+    def test_off_never_names_riftbound_and_loads_only_the_base_file(self):
+        self.home(OFF, pokemon_pending=['200_new.sql'])
+        for command in (None, ('backup',), ('status',), ('stack-down',)):
+            code, output = self.run_script(*command) if command else self.deploy()
+            self.assertEqual(code, 0, output)
+            self.assertNotIn('riftbound', output.lower())
+            self.assertTrue(self.calls())
+            for call in self.calls():
+                self.assertNotIn('riftbound', (call['call'] + call['sql']).lower())
+                if call['files']:
+                    self.assertEqual(call['files'], ['compose.deploy.yml'])
+        self.assertEqual(self.dumps(), [])
+
+    def test_the_first_release_migrates_and_starts_riftbound_after_pokemon(self):
+        self.home()
+        code, output = self.deploy()
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.read('current'), self.read('riftbound-current')), (NEW, NEW))
+        self.assertEqual(self.containers()['riftbound-api'], NEW)
+        order = [self.first(step) for step in ('--remove-orphans api auth web', 'migrate_riftbound.py', 'up -d --no-deps --wait --wait-timeout 120 riftbound-api')]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual(self.dumps(), [])  # there was nothing to dump yet
+        self.assertIn(f'riftbound: on, last good release {NEW}', self.run_script('status')[1])
+
+    def test_a_riftbound_migration_is_dumped_first_on_any_dataset(self):
+        for pointer in (None, host.POINTER):
+            with self.subTest(pointer=pointer):
+                self.home([*ON, *(CLONE_ON if pointer else [])], pointer=pointer, riftbound=OLD, pending=['riftbound/006_new.sql'])
+                code, output = self.deploy()
+                self.assertEqual(code, 0, output)
+                self.assertEqual(self.dumps(), [f'riftbound-pre-{NEW[:12]}.dump'])
+                self.assertLess(self.first('pg_dump -U prizecheck -d prizecheck_riftbound'), self.first('migrate_riftbound.py'))
+                self.assertIn(f'database prizecheck_riftbound, ledger head {LEDGER}', output)
+                self.assertFalse([w for w in self.words() if 'pg_dump -U prizecheck -d prizecheck ' in w])
+
+    def test_a_riftbound_failure_leaves_pokemon_on_the_new_release(self):
+        for case, state in (('does not start', {'broken': [NEW]}), ('migration fails', {'fail': ['migrate_riftbound.py'], 'pending': ['riftbound/006_new.sql']}),
+                            ('dump fails', {'fail': ['-d prizecheck_riftbound -Fc'], 'pending': ['riftbound/006_new.sql']})):
+            for good in (OLD, None):
+                with self.subTest(case=case, good=good):
+                    self.home(riftbound=good, **state)
+                    if case == 'dump fails' and not good:
+                        continue  # a first release has nothing to dump
+                    code, output = self.deploy()
+                    self.assertNotEqual(code, 0)
+                    self.assertIn(f'Pokémon is deployed and serving on {NEW}, but Riftbound is not', output)
+                    self.assertEqual((self.read('current'), self.read('previous'), self.read('riftbound-current')), (NEW, OLD, good))
+                    running = self.containers()
+                    self.assertEqual({running[name] for name in ('api', 'auth', 'web')}, {NEW})
+                    self.assertEqual(running.get('riftbound-api'), good)
+                    started = self.first('--remove-orphans api auth web')
+                    self.assertFalse([w for w in self.words()[started + 1:] if w.startswith(('stop api', 'stop web', 'up -d --wait'))])
+                    if case == 'dump fails':
+                        self.assertFalse([w for w in self.words() if 'migrate_riftbound.py' in w])
+
+    def test_a_pokemon_failure_never_reaches_riftbound(self):
+        self.home(riftbound=OLD, fail=['--remove-orphans api auth web'], pending=['riftbound/006_new.sql'])
+        code, output = self.deploy()
+        self.assertNotEqual(code, 0)
+        self.assertEqual((self.read('current'), self.read('riftbound-current'), self.containers()['riftbound-api']), (OLD, OLD, OLD))
+        self.assertFalse([w for w in self.words() if 'riftbound-api' in w or 'migrate_riftbound' in w])
+
+    def test_an_unprovisioned_host_deploys_pokemon_and_names_the_command(self):
+        self.home(provisioned=False)
+        code, output = self.deploy()
+        self.assertNotEqual(code, 0)
+        self.assertIn('riftbound-provision --apply', output)
+        self.assertEqual((self.read('current'), self.read('riftbound-current')), (NEW, None))
+        self.assertNotIn('riftbound-api', self.containers())
+
+    def test_rolling_back_to_a_release_without_riftbound_keeps_the_good_one(self):
+        self.home(riftbound=OLD, previous=GOOD, broken=[GOOD])
+        code, output = self.run_script('rollback')
+        self.assertEqual(code, 0, output)
+        self.assertIn(f'WARNING: Riftbound is not on {GOOD}', output)
+        self.assertEqual((self.read('current'), self.read('riftbound-current')), (GOOD, OLD))
+        self.assertEqual((self.containers()['api'], self.containers()['riftbound-api']), (GOOD, OLD))
+        self.assertFalse([w for w in self.words() if 'migrate_riftbound' in w])
+
+    def test_rolling_back_takes_riftbound_along(self):
+        self.home(riftbound=OLD, previous=GOOD)
+        code, output = self.run_script('rollback')
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.read('riftbound-current'), self.containers()['riftbound-api']), (GOOD, GOOD))
+
+    def test_turning_it_off_stops_riftbound_and_drops_nothing(self):
+        for command in ('apply', 'deploy'):
+            with self.subTest(command=command):
+                self.home([*OFF, 'PRIZECHECK_RIFTBOUND=off'], riftbound=OLD, jobs=['load-1'])
+                code, output = self.run_script('riftbound-apply') if command == 'apply' else self.deploy()
+                self.assertEqual(code, 0, output)
+                state = json.loads(self.state.read_text())
+                self.assertNotIn('riftbound-api', state['containers'])
+                self.assertEqual((state['jobs'], state['containers']['auth']['riftbound']), ([], False))
+                self.assertIsNone(self.read('riftbound-current'))
+                self.assertFalse([c for c in self.calls() if 'DROP' in c['sql'] or 'dropdb' in c['call']])
+
+    def test_apply_turns_it_on_without_a_new_release(self):
+        self.home()
+        code, output = self.run_script('riftbound-apply')
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.read('current'), self.read('riftbound-current')), (OLD, OLD))
+
+    def test_the_image_riftbound_can_go_back_to_is_kept(self):
+        self.home(riftbound=GOOD, broken=[NEW], images=[GOOD, OLD, NEW, 'dd44' * 10])
+        self.deploy()
+        removed = {w.split()[-1].split('prizecheck-')[1] for w in self.words() if w.startswith('image rm')}
+        self.assertEqual(removed, {f'web:{GOOD}', f'api:{"dd44" * 10}', f'web:{"dd44" * 10}'})
+
+    def test_stack_down_takes_riftbound_too(self):
+        self.home(riftbound=OLD)
+        self.assertEqual(self.run_script('stack-down')[0], 0)
+        self.assertEqual([(c['call'], c['profiles']) for c in self.calls()], [('down', ['riftbound'])])
+
+
+class DatabaseCommandsTest(RiftboundHost):
+    def dump(self, folder, name, text):
+        path = self.root / folder / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text)
+        return str(path)
+
+    def test_provision_prints_its_plan_and_runs_nothing(self):
+        self.home(provisioned=False)
+        code, output = self.run_script('riftbound-provision')
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.words(), [])
+        for statement in ('CREATE ROLE prizecheck_riftbound', 'CREATE DATABASE prizecheck_riftbound', 'REVOKE CONNECT', 'Nothing was changed'):
+            self.assertIn(statement, output)
+
+    def test_provision_applies_with_a_verifier_and_can_run_again(self):
+        self.home(provisioned=False)
+        for _ in range(2):
+            code, output = self.run_script('riftbound-provision', '--apply')
+            self.assertEqual(code, 0, output)
+            applied = [c['sql'] for c in self.calls() if 'ALTER ROLE' in c['sql']]
+            self.assertEqual(len(applied), 1)
+            self.assertRegex(applied[0], r"PASSWORD 'SCRAM-SHA-256\$4096:")
+            self.assertNotIn('SCRAM', output)
+
+    def test_the_nightly_backup_dumps_riftbound_on_a_clone_and_on_base(self):
+        for pointer, pokemon in ((host.POINTER, 0), (None, 1)):
+            self.home([*ON, *(CLONE_ON if pointer else [])], pointer=pointer, riftbound=OLD)
+            code, output = self.run_script('backup')
+            self.assertEqual(code, 0, output)
+            self.assertEqual(self.dumps(), ['riftbound-manual.dump'])
+            self.assertEqual(len(list((self.root / 'backups').glob('*-manual.dump'))), pokemon)
+
+    def test_one_games_backup_failure_does_not_stop_the_others(self):
+        self.home(riftbound=OLD, fail=['-d prizecheck_riftbound -Fc'])
+        code, output = self.run_script('backup')
+        self.assertNotEqual(code, 0)
+        self.assertIn("The Riftbound backup failed; Pokémon's was made", output)
+        self.assertEqual((self.dumps(), len(list((self.root / 'backups').glob('*-manual.dump')))), ([], 1))
+        self.assertFalse(list((self.root / 'backups/riftbound').iterdir()))  # no partial file
+        self.home(riftbound=OLD, fail=['-d prizecheck -Fc'])
+        self.assertNotEqual(self.run_script('backup')[0], 0)
+        self.assertEqual(self.dumps(), ['riftbound-manual.dump'])
+
+    def test_dumps_are_kept_by_count_and_never_by_age(self):
+        self.home([*ON, *CLONE_ON], pointer=host.POINTER, riftbound=OLD)
+        for day in range(1, 13):
+            path = Path(self.dump('backups/riftbound', f'202001{day:02}T000000Z-riftbound-manual.dump', 'x'))
+            os.utime(path, (day, day))
+        before = Path(self.dump('backups/riftbound', '20200101T000000Z-riftbound-pre-abc.dump', 'x'))
+        self.assertEqual(self.run_script('backup')[0], 0)
+        kept = sorted(path.name for path in (self.root / 'backups/riftbound').glob('*-manual.dump'))
+        self.assertEqual((len(kept), kept[0]), (10, '20200104T000000Z-riftbound-manual.dump'))
+        self.assertTrue(before.exists())
+
+    def test_each_restore_refuses_the_other_games_dump_and_changes_nothing(self):
+        self.home(riftbound=OLD)
+        changing = ('dropdb -U', 'createdb -U', 'stop', '--exit-on-error', 'DROP', 'CREATE', 'RENAME')
+        pokemon = self.dump('backups/riftbound', '20260101T000000Z-riftbound-manual.dump', 'dump of prizecheck')
+        for flag in ((), ('--drill',)):
+            code, output = self.run_script('riftbound-restore', *flag, pokemon)
+            self.assertNotEqual(code, 0)
+            self.assertIn('is not a dump of Riftbound', output)
+            self.assertFalse([c for c in self.calls() if any(word in c['call'] + c['sql'] for word in changing)])
+        code, output = self.run_script('db-restore', self.dump('backups', '20260101T000000Z-manual.dump', 'dump of prizecheck_riftbound'))
+        self.assertNotEqual(code, 0)
+        self.assertIn('is a dump of Riftbound', output)
+        self.assertFalse([c for c in self.calls() if any(word in c['call'] + c['sql'] for word in changing)])
+
+    def test_db_restore_still_takes_a_pokemon_dump_and_closes_the_new_database_to_riftbound(self):
+        self.home(riftbound=OLD)
+        self.dump('backups/riftbound', '20260101T000000Z-riftbound-manual.dump', 'dump of prizecheck_riftbound')
+        code, output = self.run_script('db-restore', self.dump('backups', '20260101T000000Z-manual.dump', 'dump of prizecheck'))
+        self.assertEqual(code, 0, output)
+        after = self.calls()[self.first('createdb'):]
+        self.assertIn('REVOKE CONNECT ON DATABASE "prizecheck" FROM PUBLIC;', after[1]['sql'])
+        self.assertIn('riftbound-api', self.containers())
+
+    def test_riftbound_restore_takes_only_a_dump_from_its_own_directory(self):
+        self.home(riftbound=OLD)
+        self.dump('backups/riftbound', 'ok.dump', 'dump of prizecheck_riftbound')
+        outside = self.dump('backups', 'x-manual.dump', 'dump of prizecheck_riftbound')
+        for path in (outside, 'ok.dump', str(self.root / 'backups/riftbound/missing.dump'), str(self.root / 'backups/riftbound/../x-manual.dump')):
+            code, output = self.run_script('riftbound-restore', path)
+            self.assertNotEqual(code, 0, path)
+            self.assertIn('directly inside', output)
+
+    def test_a_drill_leaves_riftbound_running(self):
+        self.home(riftbound=OLD)
+        code, output = self.run_script('riftbound-restore', '--drill', self.dump('backups/riftbound', 'a.dump', 'dump of prizecheck_riftbound'))
+        self.assertEqual(code, 0, output)
+        self.assertIn('9 tables, 42 rows', output)
+        self.assertFalse([c for c in self.calls() if c['call'].startswith(('stop', 'up')) or 'RENAME' in c['sql']])
+
+    def test_a_failed_restore_leaves_the_live_database_alone(self):
+        self.home(riftbound=OLD, fail=['--exit-on-error'])
+        code, output = self.run_script('riftbound-restore', self.dump('backups/riftbound', 'a.dump', 'dump of prizecheck_riftbound'))
+        self.assertNotEqual(code, 0)
+        self.assertIn('the live database is unchanged', output)
+        self.assertFalse([c for c in self.calls() if c['call'].startswith('stop') or 'RENAME' in c['sql']])
+
+    def test_the_tool_runs_on_a_clone_with_riftbounds_release_and_waits_for_no_deploy(self):
+        self.home([*ON, *CLONE_ON], pointer=host.POINTER, riftbound=GOOD)
+        code, output = self.run_script('riftbound-tool', '/app/scripts/riftbound_catalog_job.py', '--x')
+        self.assertEqual(code, 0, output)
+        self.assertEqual([(c['call'], c['tag']) for c in self.calls()],
+                         [('run --rm --no-deps -T riftbound-tools /app/scripts/riftbound_catalog_job.py --x', GOOD)])
+        code, output = self.run_script('riftbound-tool', '/app/scripts/x.py', FAKE_FLOCK_EXIT='1')
+        self.assertNotEqual(code, 0)
+        self.assertEqual(self.words(), [])
+
+
+class ComposeTest(unittest.TestCase):
+    """What a real Compose renders."""
+
+    def render(self, lines, *files, profiles=('tools', 'riftbound')):
+        if not shutil.which('docker') or subprocess.run(['docker', 'compose', 'version'], capture_output=True).returncode:
+            self.skipTest('needs docker compose')
+        with tempfile.TemporaryDirectory() as scratch:
+            env_file = Path(scratch) / 'env'
+            env_file.write_text('\n'.join([*lines, 'PRIZECHECK_DATA_DIR=/srv/test']) + '\n')
+            command = ['docker', 'compose', '--project-directory', scratch, '--env-file', str(env_file)]
+            for profile in profiles:
+                command += ['--profile', profile]
+            for file in files:
+                command += ['-f', str(ROOT / file)]
+            clean = {k: v for k, v in os.environ.items() if not k.startswith(('PRIZECHECK_', 'COMPOSE_', 'MAIL_', 'RIFTBOUND_'))}
+            result = subprocess.run([*command, 'config', '--format', 'json'], capture_output=True, text=True, timeout=120,
+                                    env={**clean, 'PRIZECHECK_IMAGE_TAG': NEW})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+
+    def test_each_games_secrets_reach_only_its_containers_and_the_gateway(self):
+        services = self.render(ON, 'compose.deploy.yml', 'compose.riftbound.yml')['services']
+        secrets = {'key': KEY, 'password': PASSWORD, 'pokemon key': host.SECRET, 'pokemon password': host.POSTGRES, 'session': 'b7c6' * 12}
+        holders = {name: {service for service, model in services.items() if value in json.dumps(model)} for name, value in secrets.items()}
+        self.assertEqual(holders['key'], {'auth', 'riftbound-api'})
+        self.assertEqual(holders['password'], {'riftbound-api', 'riftbound-tools'})
+        self.assertEqual(holders['pokemon key'], {'api', 'auth', 'tools'})
+        self.assertEqual(holders['session'], {'auth'})
+        self.assertEqual(holders['pokemon password'], {'api', 'auth', 'db', 'tools', 'scanner-index'})
+        self.assertEqual(services['auth']['environment']['RIFTBOUND_API_ORIGIN'], 'http://riftbound-api:8000')
+        self.assertEqual(set(services['riftbound-api']['networks']), {'backend'})
+        self.assertEqual(set(services['riftbound-tools']['networks']), {'backend', 'egress'})
+        for name in ('riftbound-api', 'riftbound-tools'):
+            self.assertFalse({'ports', 'volumes'} & set(services[name]), name)
+            self.assertEqual(services[name]['image'], services['api']['image'])
+
+    def test_a_host_without_riftbound_settings_and_production_render_nothing_of_it(self):
+        for lines, files in ((OFF, ['compose.deploy.yml']), (host.PROD, ['compose.deploy.yml', 'compose.prod.yml'])):
+            self.assertNotIn('riftbound', json.dumps(self.render(lines, *files)).lower())
+        self.assertNotIn('riftbound', (ROOT / 'compose.prod.yml').read_text().lower())
+
+
+class SmokeScriptTest(unittest.TestCase):
+    """scripts/riftbound_dev_smoke.py against a local site."""
+
+    def site(self, signed_out=401, signed_in=200, location=200):
+        class Site(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                cookie = self.headers.get('Cookie')
+                status = signed_out if cookie != 'session=secret-cookie' else location if self.path.endswith('location-tree') else signed_in
+                self.send_response(status)
+                if status == 302:
+                    self.send_header('Location', '/elsewhere')
+                self.end_headers()
+                self.wfile.write(b'[{"id": 1}, {"id": 2}]')
+
+            def log_message(self, *args):
+                pass
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f'http://127.0.0.1:{server.server_port}'
+
+    def smoke(self, *args, cookie='session=secret-cookie'):
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/riftbound_dev_smoke.py'), *args], capture_output=True, text=True, timeout=60,
+                                env={**os.environ, 'SMOKE_COOKIE': cookie})
+        self.assertNotIn('secret-cookie', result.stdout + result.stderr)
+        return result.returncode, result.stdout + result.stderr
+
+    def test_on_and_off(self):
+        self.assertEqual(self.smoke(self.site())[0], 0)
+        self.assertEqual(self.smoke(self.site(), '--off')[0], 1)
+        self.assertEqual(self.smoke(self.site(signed_out=404), '--off')[0], 0)
+        self.assertEqual(self.smoke(self.site(signed_out=404))[0], 1)
+
+    def test_signed_in_reads(self):
+        code, output = self.smoke(self.site(), '--cookie-env', 'SMOKE_COOKIE')
+        self.assertEqual(code, 0, output)
+        self.assertIn('2 sets', output)
+        for broken in ({'signed_in': 502}, {'location': 500}, {'signed_in': 302}):
+            self.assertEqual(self.smoke(self.site(**broken), '--cookie-env', 'SMOKE_COOKIE')[0], 1, broken)
+
+    def test_a_missing_cookie_and_a_plain_http_site_are_refused(self):
+        self.assertEqual(self.smoke(self.site(), '--cookie-env', 'SMOKE_COOKIE', cookie='')[0], 2)
+        self.assertEqual(self.smoke('http://dev.example.com', '--cookie-env', 'SMOKE_COOKIE')[0], 2)
+
+
+class RealPostgresTest(RiftboundHost):
+    """The database commands on a disposable server that has neither game's database: TEST_ADMIN_DATABASE_URL, with the client tools."""
+    OTHER_ROLE = 'riftbound_host_test_other'
+
+    def setUp(self):
+        required = bool(os.environ.get('PRIZECHECK_REQUIRE_TEST_DATABASE'))
+
+        def unavailable(reason):
+            if required:
+                self.fail(f'a test database is required here: {reason}')
+            self.skipTest(reason)
+        self.url = os.environ.get('TEST_ADMIN_DATABASE_URL') or os.environ.get('RECOVERY_TEST_DATABASE_URL')
+        if not self.url:
+            unavailable('needs TEST_ADMIN_DATABASE_URL (python3 scripts/local_test_db.py run --local -- ...)')
+        for tool in ('psql', 'pg_dump', 'pg_restore', 'createdb', 'dropdb'):
+            if not shutil.which(tool):
+                unavailable(f'needs {tool} on PATH')
+        import psycopg
+        self.psycopg = psycopg
+        self.admin = psycopg.connect(self.url, autocommit=True, connect_timeout=5)
+        self.addCleanup(self.admin.close)
+        found = self.admin.execute("SELECT count(*) FROM pg_database WHERE datname ~ '^prizecheck(_riftbound|_c[0-9]|$)'").fetchone()[0]
+        self.assertEqual(found, 0, 'this server has a PrizeCheck database; use a disposable one')
+        self.addCleanup(self.clean)
+
+    def clean(self):
+        for (name,) in self.admin.execute("SELECT datname FROM pg_database WHERE datname ~ '^prizecheck(_riftbound|_c[0-9]|$)'").fetchall():
+            self.admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+        for role in ('prizecheck_riftbound', self.OTHER_ROLE):
+            self.admin.execute(f'DROP ROLE IF EXISTS {role}')
+
+    def connect(self, database, user=None, password=None):
+        info = self.psycopg.conninfo.conninfo_to_dict(self.url)
+        info.update(dbname=database, **({'user': user, 'password': password} if user else {}))
+        return self.psycopg.connect(**info, autocommit=True, connect_timeout=5)
+
+    def ok(self, *command):
+        code, output = self.run_script(*command, FAKE_PG_URL=self.url)
+        self.assertEqual(code, 0, output)
+        return output
+
+    def refused(self, *command):
+        code, output = self.run_script(*command, FAKE_PG_URL=self.url)
+        self.assertNotEqual(code, 0, output)
+        return output
+
+    def test_two_databases_provision_migrate_dump_restore_and_stay_apart(self):
+        self.home()
+        clone = f'prizecheck_{host.CLONE}'
+        self.admin.execute('CREATE DATABASE prizecheck')
+        self.admin.execute(f'CREATE DATABASE {clone}')
+        self.admin.execute(f"CREATE ROLE {self.OTHER_ROLE} LOGIN PASSWORD 'other'")
+        environment = {**os.environ, 'DATABASE_URL': self.psycopg.conninfo.make_conninfo(self.url, dbname='prizecheck')}
+        subprocess.run([sys.executable, str(ROOT / 'scripts/migrate.py')], env=environment, check=True, capture_output=True, timeout=300)
+
+        # Without --apply nothing exists afterwards; with it, twice, one role and one database do.
+        self.ok('riftbound-provision')
+        self.assertEqual(self.admin.execute("SELECT count(*) FROM pg_roles WHERE rolname = 'prizecheck_riftbound'").fetchone()[0], 0)
+        for _ in range(2):
+            self.ok('riftbound-provision', '--apply')
+
+        # Neither game's role enters the other's databases.
+        for database in ('prizecheck', clone):
+            with self.assertRaisesRegex(self.psycopg.OperationalError, 'permission denied for database'):
+                self.connect(database, 'prizecheck_riftbound', PASSWORD)
+        with self.assertRaisesRegex(self.psycopg.OperationalError, 'permission denied for database'):
+            self.connect('prizecheck_riftbound', self.OTHER_ROLE, 'other')
+
+        # Riftbound's own migrations and API check run as its role; a value written now is what the dump must bring back.
+        self.ok('riftbound-apply')
+        with self.connect('prizecheck_riftbound') as live:
+            live.execute("INSERT INTO inventory_owner (user_id) VALUES ('before-the-dump')")
+        self.ok('backup')
+        dump = next((self.root / 'backups/riftbound').glob('*-riftbound-manual.dump'))
+        with self.connect('prizecheck_riftbound') as live:
+            live.execute("DELETE FROM inventory_owner; INSERT INTO inventory_owner (user_id) VALUES ('after-the-dump')")
+
+        # The drill proves the dump and leaves the live data as it is.
+        output = self.ok('riftbound-restore', '--drill', str(dump))
+        self.assertRegex(output, r'ledger head riftbound/\d+\S*\.sql, \d+ tables, \d+ rows')
+        with self.connect('prizecheck_riftbound') as live:
+            self.assertEqual(live.execute('SELECT user_id FROM inventory_owner').fetchall(), [('after-the-dump',)])
+
+        # Each game's restore refuses the other game's real dump.
+        pokemon = next((self.root / 'backups').glob('*-manual.dump'))
+        self.assertIn('is a dump of Riftbound', self.refused('db-restore', shutil.copy(dump, self.root / 'backups/a.dump')))
+        self.assertIn('is not a dump of Riftbound', self.refused('riftbound-restore', shutil.copy(pokemon, self.root / 'backups/riftbound/a.dump')))
+
+        # The real restore brings the dumped data back, readable by Riftbound's role, and keeps the database it replaced.
+        self.ok('riftbound-restore', str(dump))
+        with self.connect('prizecheck_riftbound', 'prizecheck_riftbound', PASSWORD) as live:
+            self.assertEqual(live.execute('SELECT user_id FROM inventory_owner').fetchall(), [('before-the-dump',)])
+        kept = [name for (name,) in self.admin.execute("SELECT datname FROM pg_database WHERE datname ~ '^prizecheck_riftbound_[0-9]'").fetchall()]
+        self.assertEqual(len(kept), 1)
+        with self.connect(kept[0]) as old:
+            self.assertEqual(old.execute('SELECT user_id FROM inventory_owner').fetchall(), [('after-the-dump',)])
+
+        # A Pokémon restore makes a new database, which holds the dumped data and stays closed to Riftbound's role.
+        with self.connect('prizecheck') as live:
+            ledger = live.execute('SELECT name FROM schema_migration ORDER BY 1').fetchall()
+            live.execute('DELETE FROM schema_migration')
+        self.ok('db-restore', str(pokemon))
+        with self.assertRaisesRegex(self.psycopg.OperationalError, 'permission denied for database'):
+            self.connect('prizecheck', 'prizecheck_riftbound', PASSWORD)
+        with self.connect('prizecheck') as restored:
+            self.assertTrue(ledger)
+            self.assertEqual(restored.execute('SELECT name FROM schema_migration ORDER BY 1').fetchall(), ledger)
+
+
+if __name__ == '__main__':
+    unittest.main()

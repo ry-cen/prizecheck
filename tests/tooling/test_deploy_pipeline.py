@@ -303,15 +303,15 @@ class DeployPipelineTest(unittest.TestCase):
         paths = [f'deploy/host/{unit}' for unit in units]
         recipe = ' '.join(paths)
         # Both workflows' digest lines.
-        self.assertIn(f'cat compose.deploy.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', DEV)
+        self.assertIn(f'cat compose.deploy.yml compose.riftbound.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', DEV)
         self.assertIn(f'cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', PROD)
         # The host script concatenates in the same order.
-        self.assertIn('cat "${COMPOSE_FILES[@]}" "$SCRIPT_PATH" "${files[@]}" | sha256sum', SCRIPT)
+        self.assertIn('cat "${BUNDLE_FILES[@]}" "$SCRIPT_PATH" "${files[@]}" | sha256sum', SCRIPT)
         self.assertIn('"$PRIZECHECK_HOME/compose.prod.yml"', SCRIPT)
         oracle = (ROOT / 'docs/deployment-oracle.md').read_text()
         dev = (ROOT / 'docs/deployment-dev.md').read_text()
         self.assertIn(f'cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', oracle)
-        self.assertIn(f'cat compose.deploy.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', dev)
+        self.assertIn(f'cat compose.deploy.yml compose.riftbound.yml deploy/host/prizecheck-deploy.sh {recipe} | sha256sum', dev)
         # The guides' scp and install lists name the same units in the same order (and the pull helper, which is not digested).
         for guide in (oracle, dev):
             scp = next(line for line in guide.splitlines() if line.startswith('scp ') and 'prizecheck-deploy.sh' in line)
