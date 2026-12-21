@@ -27,10 +27,9 @@ async function signedInUser(): Promise<string | null> {
   }
 }
 
-// This HTML is a dev-server entry only, absent from the production Rollup inputs. It reads the real Riftbound API and
-// has no fixture fallback. Signed in, it also offers the collector's Collection, Locations, Decks, Want List and
-// Collection Import, with Collection's display preferences on the account; signed out, the Catalog alone, whose reads
-// the gateway refuses.
+// The module web/riftbound.html loads, served at /riftbound. It reads the real Riftbound API and has no fixture fallback.
+// Signed in, it also offers the collector's Collection, Locations, Decks, Want List and Collection Import, with
+// Collection's display preferences on the account; signed out, the Catalog alone, whose reads the gateway refuses.
 const root = createRoot(document.getElementById("root")!);
 const reader = connectedReader();
 function signedInAdapters(owner: string) {

@@ -1,5 +1,5 @@
 """Route-isolation check for the web build: no private page in a public page's static graph, no lazy page in the entry,
-and the scanner's runtime in no graph but its own entry's.
+the scanner's runtime in no graph but its own entry's, and Riftbound's code in Riftbound's own chunks only.
 
 web/src/games/pokemon/shell/lazyPages.ts loads every page on its first visit, so a phone that opens a Published Deck link downloads
 only the shell, the sign-in screens and that one page. One stray static import undoes that quietly: the bundler folds
@@ -8,8 +8,11 @@ It checks that
 - no lazy page's module is in the entry's static chunk graph, and every lazy page has a chunk of its own;
 - no private lazy page, nor any module in EXTRA_PRIVATE_MODULES, is in the static graph of a public page (the lazyPages
   exports that web/src/games/pokemon/public/PublicPageView.tsx imports) together with the entry's;
-- the build has two HTML entries, the app's (index.html) and the scanner's (scan.html, served at /collection/scan); the
-  scanner entry is the only one whose static graph may reach the recognition runtime, worker/recognizer.worker.ts,
+- the build has three HTML entries, the app's (index.html), the scanner's (scan.html, served at /collection/scan) and
+  Riftbound's (riftbound.html, served at /riftbound only while the gateway has Riftbound on, #922);
+- no chunk that the app's or the scanner's entry reaches, through static or dynamic imports, holds a Riftbound module, and
+  no chunk at all holds a Riftbound fixture (src/games/riftbound/local/). The Riftbound entry holds no lazy page;
+- the scanner entry is the only one whose static graph may reach the recognition runtime, worker/recognizer.worker.ts,
   worker/ort.ts or onnxruntime-web (the main entry and every public page's graph must not), and it holds no lazy page;
 - Vite reports no ineffective dynamic import.
 
@@ -35,6 +38,9 @@ ROOT = Path(__file__).resolve().parents[1]
 LAZY_PAGES = 'src/games/pokemon/shell/lazyPages.ts'  # relative to web/
 MAIN_ENTRY = 'index.html'
 SCANNER_ENTRY = 'scan.html'
+RIFTBOUND_ENTRY = 'riftbound.html'
+RIFTBOUND = 'src/games/riftbound'
+RIFTBOUND_FIXTURES = RIFTBOUND + '/local'
 PUBLIC_VIEW = 'src/games/pokemon/public/PublicPageView.tsx'
 # Inner modules of private pages that are not lazy pages themselves but must stay out of public graphs: the Trades
 # sub-screens, and the owner review screens.
@@ -120,8 +126,8 @@ def page_sets(web_root):
     return public, private, sorted(EXTRA_PRIVATE_MODULES), problems
 
 
-def closure(manifest, key, problems):
-    """The manifest keys reached from key through static imports only (dynamicImports are never followed)."""
+def closure(manifest, key, problems, dynamic=False):
+    """The manifest keys reached from key through static imports, and through dynamic ones too with dynamic=True."""
     seen, stack = [], [key]
     while stack:
         current = stack.pop()
@@ -132,6 +138,8 @@ def closure(manifest, key, problems):
             continue
         seen.append(current)
         stack.extend(reversed(manifest[current].get('imports', [])))
+        if dynamic:
+            stack.extend(manifest[current].get('dynamicImports', []))
     return seen
 
 
@@ -160,22 +168,26 @@ def check(out, web_root, public, private, extra, build_output=''):
         return report()
     manifest = json.loads(path.read_text())
     entries = sorted(key for key, record in manifest.items() if record.get('isEntry'))
-    if entries != sorted([MAIN_ENTRY, SCANNER_ENTRY]):
-        problems.append(f'expected the entries {MAIN_ENTRY} and {SCANNER_ENTRY} in the manifest, found {", ".join(entries) or "none"}')
+    expected = [MAIN_ENTRY, SCANNER_ENTRY, RIFTBOUND_ENTRY]
+    if entries != sorted(expected):
+        problems.append(f'expected the entries {", ".join(expected)} in the manifest, found {", ".join(entries) or "none"}')
         return report()
     for page in public + private:
         if not manifest.get(page, {}).get('isDynamicEntry'):
             problems.append(f'{page} has no chunk of its own; something imports it statically')
-    # The Riftbound fixture entry is dev-only. No released chunk (including lazy/private ones) may contain it.
-    riftbound_root = os.path.realpath(web_root / 'src/games/riftbound') + os.sep
-    for record in manifest.values():
+    others = {*closure(manifest, MAIN_ENTRY, problems, dynamic=True), *closure(manifest, SCANNER_ENTRY, problems, dynamic=True)}
+    riftbound_root, fixtures_root = (os.path.realpath(web_root / folder) + os.sep for folder in (RIFTBOUND, RIFTBOUND_FIXTURES))
+    for key, record in manifest.items():
         file = record.get('file', '')
         if file.endswith('.js'):
             modules = chunk_sources(out, file)
             if modules is None:
                 problems.append(f'no source map for {file}')
-            elif any(source.startswith(riftbound_root) for source in modules):
-                problems.append(f'local-only Riftbound module is in production chunk {file}')
+                continue
+            if any(source.startswith(fixtures_root) for source in modules):
+                problems.append(f'a Riftbound fixture is in {file}')
+            if key in others and any(source.startswith(riftbound_root) for source in modules):
+                problems.append(f'a Riftbound module is in {file}, which the {MAIN_ENTRY} or {SCANNER_ENTRY} entry loads')
     entry_keys = closure(manifest, MAIN_ENTRY, problems)
     scanner_keys = closure(manifest, SCANNER_ENTRY, problems)
     # (route, chunk keys, forbidden modules, whether the ONNX runtime package is forbidden)
@@ -185,6 +197,7 @@ def check(out, web_root, public, private, extra, build_output=''):
             routes.append((page, entry_keys + [key for key in closure(manifest, page, problems) if key not in entry_keys],
                            private + extra, True))
     routes.append(('scanner', scanner_keys, public + private, False))
+    routes.append(('riftbound', closure(manifest, RIFTBOUND_ENTRY, problems), public + private + extra, True))
     sources, results = {}, []
     for route, keys, forbidden, no_runtime in routes:
         files = [manifest[key]['file'] for key in keys]

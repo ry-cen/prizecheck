@@ -89,6 +89,18 @@ function avatarImage(image: unknown): string | null {
     : null;
 }
 
+/** An address this app shows. Any other is the not-found page here, or another page of the site, such as Riftbound's. */
+function isAppAddress(path: string): boolean {
+  return (
+    pageAt(path) !== undefined ||
+    publicPageAt(path) !== null ||
+    friendHandleAt(path) !== null ||
+    friendTradeListHandleAt(path) !== null ||
+    path === SIGN_IN_PATH ||
+    canonicalPath(path) !== path
+  );
+}
+
 /** Where signing in lands: a same-origin `next`, else the signed-in page being visited (a Friend's Collection or
  * Trade List included), else Collection. */
 function safeDestination(): string {
@@ -256,7 +268,12 @@ function App() {
       setMessage("Invalid or expired code. Request a new code.");
       return;
     }
-    navigate(safeDestination(), { replace: true });
+    const destination = safeDestination();
+    if (!isAppAddress(new URL(destination, location.origin).pathname)) {
+      location.replace(destination);
+      return;
+    }
+    navigate(destination, { replace: true });
     await refresh();
   }
 
@@ -594,16 +611,7 @@ function App() {
 // only by one trailing slash (/collection/, /discover/, /friends/<handle>/) is that route.
 // Keep / for signed-out visitors; the signed-in route effect opens Collection.
 const loadedPath = canonicalPath(
-  withoutTrailingSlash(
-    location.pathname,
-    (path) =>
-      pageAt(path) !== undefined ||
-      publicPageAt(path) !== null ||
-      friendHandleAt(path) !== null ||
-      friendTradeListHandleAt(path) !== null ||
-      path === SIGN_IN_PATH ||
-      canonicalPath(path) !== path
-  )
+  withoutTrailingSlash(location.pathname, isAppAddress)
 );
 // A Connect returns to /settings/sign-ins, so Sign-ins is opened once. A failed one (?error) opens it itself, with the
 // focus on its message.

@@ -15,6 +15,7 @@ spec.loader.exec_module(boundary)
 
 PUBLISHED = 'src/games/pokemon/public/PublishedDeckPage.tsx'
 WORKSPACE = 'src/games/pokemon/workspace/Workspace.tsx'
+RIFTBOUND_APP = 'src/games/riftbound/RiftboundApp.tsx'
 RUNTIME = 'src/games/pokemon/scanner/worker/ort.ts'
 WORKER = 'src/games/pokemon/scanner/worker/recognizer.worker.ts'
 ORT_PACKAGE = '/node_modules/onnxruntime-web/dist/ort.mjs'
@@ -42,6 +43,8 @@ def clean(**changes):
                        'dynamicImports': [PUBLISHED, WORKSPACE], 'sources': ['src/games/pokemon/main.tsx', 'src/games/pokemon/shell/Shell.tsx']},
         'scan.html': {'file': 'assets/scan.js', 'isEntry': True, 'imports': ['_shared.js'],
                       'sources': ['src/games/pokemon/scanner/entry/main.tsx']},
+        'riftbound.html': {'file': 'assets/riftbound.js', 'isEntry': True, 'imports': ['_shared.js'],
+                           'sources': ['src/games/riftbound/connected/main.tsx', RIFTBOUND_APP]},
         '_shared.js': {'file': 'assets/_shared.js', 'sources': ['src/ui/Button.tsx']},
         PUBLISHED: {'file': 'assets/published.js', 'isDynamicEntry': True, 'imports': ['_shared.js'],
                     'sources': [PUBLISHED]},
@@ -58,20 +61,43 @@ def run_check(directory, records, **kwargs):
 
 
 class BundleBoundaryTest(unittest.TestCase):
-    def test_local_riftbound_is_excluded_even_from_private_lazy_chunks(self):
-        for key in ('index.html', 'scan.html', WORKSPACE):
+    def test_a_riftbound_fixture_fails_in_every_chunk(self):
+        for key in ('index.html', 'scan.html', 'riftbound.html', '_shared.js', WORKSPACE):
             records = clean(**{key: {'sources': ['src/games/riftbound/local/fixtures.ts']}})
             with tempfile.TemporaryDirectory() as directory:
                 result = run_check(directory, records)
-                self.assertFalse(result['ok'])
-                self.assertTrue(any('local-only Riftbound module' in p for p in result['problems']))
+                self.assertFalse(result['ok'], key)
+                self.assertIn(f"a Riftbound fixture is in {records[key]['file']}", result['problems'])
+
+    def test_a_riftbound_module_fails_in_every_chunk_the_app_or_the_scanner_loads(self):
+        # WORKSPACE is a chunk the app reaches through a dynamic import alone, and _shared.js one that all three load.
+        for key in ('index.html', 'scan.html', '_shared.js', WORKSPACE):
+            records = clean(**{key: {'sources': [RIFTBOUND_APP]}})
+            with tempfile.TemporaryDirectory() as directory:
+                result = run_check(directory, records)
+                self.assertFalse(result['ok'], key)
+                self.assertIn(f"a Riftbound module is in {records[key]['file']}, which the index.html or scan.html entry loads",
+                              result['problems'])
+
+    def test_a_riftbound_module_passes_in_a_chunk_only_riftbound_loads(self):
+        records = clean(**{'riftbound.html': {'dynamicImports': [RIFTBOUND_APP]}})
+        records[RIFTBOUND_APP] = {'file': 'assets/lazy.js', 'isDynamicEntry': True, 'sources': [RIFTBOUND_APP]}
+        with tempfile.TemporaryDirectory() as directory:
+            result = run_check(directory, records)
+            self.assertTrue(result['ok'], result['problems'])
+
+    def test_a_lazy_pokemon_page_in_the_riftbound_entry_fails(self):
+        records = clean(**{'riftbound.html': {'sources': [RIFTBOUND_APP, WORKSPACE]}})
+        with tempfile.TemporaryDirectory() as directory:
+            result = run_check(directory, records)
+            self.assertIn(f'{WORKSPACE} is in assets/riftbound.js on the riftbound route', result['problems'])
 
     def test_a_clean_split_passes(self):
         with tempfile.TemporaryDirectory() as directory:
             result = run_check(directory, clean())
             self.assertTrue(result['ok'])
             self.assertEqual(result['problems'], [])
-            self.assertEqual([route['route'] for route in result['routes']], ['entry', PUBLISHED, 'scanner'])
+            self.assertEqual([route['route'] for route in result['routes']], ['entry', PUBLISHED, 'scanner', 'riftbound'])
             self.assertEqual(result['routes'][1]['chunks'], 3)
 
     def test_the_scanner_entry_may_reach_the_runtime(self):
@@ -80,7 +106,6 @@ class BundleBoundaryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             result = run_check(directory, records, extra=[RUNTIME, WORKER])
             self.assertTrue(result['ok'], result['problems'])
-            self.assertEqual(result['routes'][-1]['route'], 'scanner')
 
     def test_the_runtime_in_the_main_entry_fails(self):
         for source in (RUNTIME, WORKER):
@@ -113,8 +138,8 @@ class BundleBoundaryTest(unittest.TestCase):
             result = run_check(directory, records)
             self.assertIn(f'{WORKSPACE} is in assets/scan.js on the scanner route', result['problems'])
 
-    def test_both_entries_are_required(self):
-        for missing in ('index.html', 'scan.html'):
+    def test_every_entry_is_required(self):
+        for missing in ('index.html', 'scan.html', 'riftbound.html'):
             records = {key: record for key, record in clean().items() if key != missing}
             with tempfile.TemporaryDirectory() as directory:
                 result = run_check(directory, records)

@@ -185,6 +185,33 @@ describe("Riftbound prefix, default off", () => {
   });
 });
 
+describe("whether Riftbound is on, which the web server asks before it serves /riftbound", () => {
+  it("answers 204 with Riftbound on, to a visitor who is not signed in, without a lookup or upstream call", async () => {
+    const base = await start("on");
+    const response = await fetch(base + "/auth/riftbound");
+    expect(response.status).toBe(204);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(
+      (await fetch(base + "/auth/riftbound", { method: "POST" })).status
+    ).toBe(404);
+    expect(lookups()).toBe(0);
+    expect(riftboundSeen).toEqual([]);
+    expect(pokemonSeen).toEqual([]);
+  });
+
+  for (const setting of ["unset", "empty", () => "not a url"] as const) {
+    it(`answers 404 like any unknown path with Riftbound off (${typeof setting === "string" ? setting : "unparsable"})`, async () => {
+      const base = await start(setting);
+      for (const path of ["/auth/riftbound", "/auth/no-such-route"]) {
+        const response = await fetch(base + path, { headers: { cookie } });
+        expect(response.status).toBe(404);
+        expect(await response.json()).toEqual({ error: "Not found" });
+      }
+      expect(lookups()).toBe(0);
+    });
+  }
+});
+
 describe("Riftbound prefix, with a synthetic upstream", () => {
   it("maps /api/riftbound/<rest> to /api/<rest> with the query kept", async () => {
     const base = await start("on");

@@ -51,6 +51,22 @@ test("sign-in follows a safe next to /catalog", async ({ page }) => {
   await expect(page).toHaveURL(`${ORIGIN}/catalog`);
 });
 
+// Riftbound's page is another document of this site, so signing in loads it instead of showing this app's not-found page.
+test("an email-code sign-in at /sign-in loads Riftbound's page when next names it", async ({
+  page,
+}) => {
+  await mockEmailSignIn(page);
+  await page.route(`${ORIGIN}/riftbound`, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Riftbound</h1>" })
+  );
+  await page.goto(
+    `${ORIGIN}/sign-in?next=${encodeURIComponent("/riftbound#riftbound:search=knight")}`
+  );
+  await signInByCode(page);
+  await expect(page.getByRole("heading", { name: "Riftbound" })).toBeVisible();
+  await expect(page).toHaveURL(`${ORIGIN}/riftbound#riftbound:search=knight`);
+});
+
 // Each rejection starts on /decks, which signing in would otherwise reopen, so landing on /collection (the default)
 // proves next was read and refused, not ignored.
 for (const [name, next] of [

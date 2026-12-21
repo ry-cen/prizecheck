@@ -3,7 +3,8 @@
 // gateway and vite (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
 //
 // What this proves: Catalog reads for signed-in collectors, whose user ids the gateway signs with Riftbound's key, and
-// every page state; a gateway without that key refuses to start. The seed writes the accepted generation directly: it
+// every page state, at the page's own address (/riftbound, which vite serves only while the gateway has Riftbound on, as
+// nginx does); a gateway without that key refuses to start. The seed writes the accepted generation directly: it
 // proves reading an accepted snapshot, not the ingestion acceptance workflow.
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
@@ -384,6 +385,29 @@ for (const width of [1280, 390]) {
       expect(await denied).toEqual({ error: "Authentication required" });
     });
 
+    test(`signing in from the page comes back to the same address at ${width}`, async ({
+      page,
+    }) => {
+      stack.seed("populated");
+      const address = "/riftbound#riftbound:search=knight&view=catalog";
+      await page.goto(stack.origin + address);
+      await page
+        .getByRole("alert")
+        .getByRole("link", { name: "Sign In", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Sign In to PrizeCheck" })
+      ).toBeVisible();
+      const provider = await page
+        .getByRole("link", { name: "Continue with Google" })
+        .getAttribute("href");
+      const next = new URL(provider!, stack.origin).searchParams.get("next")!;
+      expect(next).toBe(address);
+      await stack.signIn(page, next);
+      await expect(page).toHaveURL(stack.origin + address);
+      await expect(items(page)).toHaveCount(1);
+    });
+
     test(`a real backend 500 shows the failure and Retry recovers at ${width}`, async ({
       page,
     }) => {
@@ -441,6 +465,24 @@ for (const width of [1280, 390]) {
     });
   });
 }
+
+test("with Riftbound off the page, its file name and its API all answer 404", async ({
+  request,
+}) => {
+  // The verification stack's own gateway, which has no Riftbound upstream.
+  const off = process.env.TEST_ORIGIN || "http://localhost:5173";
+  for (const path of [
+    "/riftbound",
+    "/riftbound/",
+    "/riftbound.html",
+    "/api/riftbound/catalog/sets",
+  ])
+    expect((await request.get(off + path)).status(), path).toBe(404);
+  expect((await request.get(`${stack.origin}/riftbound/`)).status()).toBe(200);
+  expect((await request.get(`${stack.origin}/riftbound.html`)).status()).toBe(
+    404
+  );
+});
 
 test("a gateway with Riftbound on and no Riftbound key refuses to start", async () => {
   await expect(stack.withoutKey()).rejects.toThrow(
