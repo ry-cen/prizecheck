@@ -7,7 +7,6 @@ unavailable/no_price without a query.
 """
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal, localcontext
-import os
 from typing import Literal
 from uuid import UUID
 
@@ -15,12 +14,12 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from psycopg.rows import dict_row
 
 from app.core.inventory.bounded_work import Lane, Late
 from .catalog_targets import is_unspecified
 from app.core.prices import quote_contract
 from app.core.prices.price_reads import price_reads_enabled
+from app.db import connect
 from app.identity import verified_user
 from app.core.prices.price_budget import MAX_BODY_BYTES, Budget, trusted_budget
 from app.core.prices.quote_contract import parse_amount  # noqa: F401  (moved; re-exported so `prices.parse_amount` keeps working)
@@ -96,7 +95,7 @@ WHERE e.id = ANY(%s)"""
 
 def _read_rows(ids: list[UUID], timeout_ms: int) -> dict:
     """One REPEATABLE READ snapshot: reviewed state, binding and price per Edition. Nothing else is read."""
-    with psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_row, connect_timeout=2) as conn:
+    with connect(connect_timeout=2) as conn:
         conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
         with conn.transaction():
             conn.execute(f'SET LOCAL statement_timeout = {int(timeout_ms)}')
