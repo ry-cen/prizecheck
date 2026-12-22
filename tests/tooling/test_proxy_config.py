@@ -229,9 +229,10 @@ class ProxyConfigTest(unittest.TestCase):
         self.assertNotIn('real_ip_recursive', CONFIG)
 
 
-    def test_the_riftbound_prefix_rides_the_gateway_location_and_no_deploy_file_names_its_setting(self):
-        # /api/riftbound/* needs no proxy change: the gateway location already matches it. The gateway's setting stays out of
-        # every deploy file until the owner enables the route (ADR 0023, 2026-11-16 amendment).
+    def test_the_riftbound_prefix_rides_the_gateway_location_and_only_the_dev_overlay_names_its_setting(self):
+        # /api/riftbound/* needs no proxy change: the gateway location already matches it. The gateway's setting is in one
+        # deploy file, the overlay the host script loads only on dev and only with PRIZECHECK_RIFTBOUND=on (#772), and in the
+        # script's check that no other container gets it.
         self.assertIn(GATEWAY, CONFIG)
         # The pattern comes from the actual location line, so a change to it breaks this test.
         pattern = re.fullmatch(r'location ~ (\S+) \{', GATEWAY).group(1)
@@ -242,9 +243,9 @@ class ProxyConfigTest(unittest.TestCase):
                  *root.glob('compose*.yml'), *root.glob('docker-compose*.yml'), *root.glob('.env*')]
         self.assertIn(root/'scripts'/'release_runtime.py', [file for file in files if file.is_file()])
         self.assertTrue(list((root/'.github'/'workflows').glob('*.yml')))
-        for file in files:
-            if file.is_file():
-                self.assertNotIn('RIFTBOUND_API_ORIGIN', file.read_text(errors='ignore'), str(file))
+        naming = {str(file.relative_to(root)) for file in files
+                  if file.is_file() and 'RIFTBOUND_API_ORIGIN' in file.read_text(errors='ignore')}
+        self.assertEqual(naming, {'compose.riftbound.yml', 'deploy/host/prizecheck-deploy.sh'})
 
     def test_an_authorization_header_reaches_the_gateway_through_every_location_that_proxies_to_it(self):
         # Native iOS sign-in (auth/src/native.ts) sends its credential as Authorization on GET /api/collection and the

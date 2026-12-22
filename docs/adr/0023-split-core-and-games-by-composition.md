@@ -121,3 +121,13 @@ _Decided._
   - the identity exceptions `identity`, `operations` and `host_readiness`, until the identity work. `host_readiness` is also a root shim.
 
 A new game-free module goes in `app.core`, and a game's module in its game folder. This amendment moves no code.
+
+**Amendment (2026-12-21, #772): Riftbound on the dev host.** The owner can turn Riftbound on for dev with `PRIZECHECK_RIFTBOUND=on` in the host's env file. The deploy script refuses that value on production.
+
+_Decided._
+
+- `compose.riftbound.yml` holds the Riftbound services and the gateway's `RIFTBOUND_API_ORIGIN` and `RIFTBOUND_INTERNAL_AUTH_SECRET`. The deploy script loads it only when the switch is on. A profile inside `compose.deploy.yml` was rejected because Compose requires a disabled service's `${VAR:?}` variables too, and because production renders that file.
+- Riftbound's role and database, both `prizecheck_riftbound`, sit on the PostgreSQL server the dev stack already has. No Pokémon database lets the role connect. Pokémon's own role on that server is the superuser, so PostgreSQL cannot refuse it.
+- A deploy starts Pokémon first and Riftbound last. Riftbound records its own last good release, so its failure never rolls Pokémon back.
+
+This supersedes "and is configured nowhere in deploy files" (`:75`) for the dev host. [Turn Riftbound on for dev](../operations/riftbound-dev-enablement.md) has the steps.

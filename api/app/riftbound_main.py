@@ -1,7 +1,6 @@
-"""Riftbound API entry, local and test only. Not mounted by app.main and named in no deploy, gateway or compose file.
+"""Riftbound API entry, not mounted by app.main. Only compose.riftbound.yml runs it, on a dev host with Riftbound on.
 
-Run it only against a disposable Riftbound database: RIFTBOUND_DATABASE_URL for data, RIFTBOUND_INTERNAL_AUTH_SECRET
-for the gateway's signature. It never reads DATABASE_URL or INTERNAL_AUTH_SECRET. Its runtime (app.games.riftbound.runtime)
+RIFTBOUND_DATABASE_URL names its data and RIFTBOUND_INTERNAL_AUTH_SECRET checks the gateway's signature. It never reads DATABASE_URL or INTERNAL_AUTH_SECRET. Its runtime (app.games.riftbound.runtime)
 owns its own request counter, so importing this module leaves Pokémon's process counter alone.
 """
 from pydantic import BaseModel

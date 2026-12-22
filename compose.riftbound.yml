@@ -1,0 +1,84 @@
+# Riftbound on the dev host (docs/operations/riftbound-dev-enablement.md). deploy/host/prizecheck-deploy.sh adds this file
+# to compose.deploy.yml only when the env file says PRIZECHECK_RIFTBOUND=on, and refuses that setting on production.
+#
+# It is a file of its own because Compose requires the ${VAR:?} variables of a disabled profile too.
+services:
+  # The gateway is the only container with both games' signing keys.
+  auth:
+    environment:
+      RIFTBOUND_API_ORIGIN: http://riftbound-api:8000
+      RIFTBOUND_INTERNAL_AUTH_SECRET: ${RIFTBOUND_INTERNAL_AUTH_SECRET:?RIFTBOUND_INTERNAL_AUTH_SECRET is required}
+
+  riftbound-api:
+    image: ${PRIZECHECK_REGISTRY:-ghcr.io/ry-cen}/prizecheck-api:${PRIZECHECK_IMAGE_TAG:?PRIZECHECK_IMAGE_TAG is required}
+    profiles: [riftbound]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    # The api image's own command, for Riftbound's app.
+    command:
+      [
+        "uvicorn",
+        "app.riftbound_main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--no-access-log",
+        "--timeout-graceful-shutdown",
+        "20",
+      ]
+    labels:
+      prizecheck.job: riftbound
+    environment:
+      RIFTBOUND_DATABASE_URL: postgresql://prizecheck_riftbound:${RIFTBOUND_POSTGRES_PASSWORD:?RIFTBOUND_POSTGRES_PASSWORD is required}@db:5432/prizecheck_riftbound
+      RIFTBOUND_INTERNAL_AUTH_SECRET: ${RIFTBOUND_INTERNAL_AUTH_SECRET:?RIFTBOUND_INTERNAL_AUTH_SECRET is required}
+    networks: [backend]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    stop_grace_period: 30s
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # One-off migrations and card loads, run by the deploy script and its riftbound-tool command. Egress is for the card data.
+  riftbound-tools:
+    image: ${PRIZECHECK_REGISTRY:-ghcr.io/ry-cen}/prizecheck-api:${PRIZECHECK_IMAGE_TAG:?PRIZECHECK_IMAGE_TAG is required}
+    profiles: [riftbound]
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    entrypoint: ["python"]
+    command: ["--version"]
+    labels:
+      prizecheck.job: riftbound
+    environment:
+      RIFTBOUND_DATABASE_URL: postgresql://prizecheck_riftbound:${RIFTBOUND_POSTGRES_PASSWORD:?RIFTBOUND_POSTGRES_PASSWORD is required}@db:5432/prizecheck_riftbound
+      SCANNER_INDEX_CONTACT: ${SCANNER_INDEX_CONTACT:-${OWNER_EMAIL}}
+    networks: [backend, egress]
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
