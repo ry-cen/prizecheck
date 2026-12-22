@@ -611,6 +611,7 @@ def test_a_price_read_writes_nothing_and_contacts_nothing_but_postgres(store, mo
     normal, plain = editions["normal"], editions["unspecified"]
     seed(store, normal, checked=ago(timedelta(hours=30)))  # old rows are read as they are; there is nothing to refresh
     tables = ("catalog_edition", "catalog_edition_metadata", "catalog_printing", "catalog_public_outbox", "operations_hour",
+              "request_latency_hour",
               "tcgplayer_price", "tcgplayer_product", "edition_price_binding")
 
     def stamps():

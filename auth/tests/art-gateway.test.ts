@@ -418,4 +418,20 @@ describe("public card art", () => {
     }
     throw new Error("Public read checks crossed three minute boundaries");
   });
+
+  it("names each request to the API itself, and keeps the API's route name from the browser", async () => {
+    behaviour = (_request, response) => {
+      response.writeHead(200, {
+        "content-type": "application/json",
+        "x-prizecheck-route": "GET /api/public/decks",
+      });
+      response.end("{}");
+    };
+    const response = await fetch(`${base}/api/public/decks`, {
+      headers: { "x-request-id": "chosen-by-a-client" },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.has("x-prizecheck-route")).toBe(false);
+    expect(seen.at(-1)!.headers["x-request-id"]).toMatch(/^[0-9a-f]{16}$/);
+  });
 });

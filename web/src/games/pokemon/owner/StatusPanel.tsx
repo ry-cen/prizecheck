@@ -1,9 +1,18 @@
 import { useId } from "react";
-import type { OperationsStatus, OwnerCatalogStatus } from "../generated";
+import type {
+  OperationsStatus,
+  OwnerCatalogStatus,
+  RouteResponseTimes,
+} from "../generated";
 import { Button } from "../../../ui/Button";
 import { Pill, type PillTone } from "../../../ui/Pill";
 import { ScrollTable } from "../../../ui/ScrollTable";
-import { catalogCheckLines, healthChecks, priceImportLines } from "./health";
+import {
+  catalogCheckLines,
+  healthChecks,
+  milliseconds,
+  priceImportLines,
+} from "./health";
 
 export const PANEL =
   "box-border flex min-w-0 flex-col gap-3 rounded-panel border border-border bg-surface p-4";
@@ -198,7 +207,48 @@ export function StatusPanel({
           // A failed read is announced once, by the page's problems line.
           <p className="m-0 text-meta text-text-muted">Loading…</p>
         )}
+        {operations &&
+          operations.response_times_24h.slowest_routes.length > 0 && (
+            <SlowestRoutes
+              routes={operations.response_times_24h.slowest_routes}
+            />
+          )}
       </section>
     </>
+  );
+}
+
+/** Which requests are slow, closed until asked for. */
+function SlowestRoutes({ routes }: { routes: RouteResponseTimes[] }) {
+  return (
+    <details>
+      <summary className="cursor-pointer text-meta font-semibold">
+        Slowest Requests, 24 Hours
+      </summary>
+      <ScrollTable label="Slowest requests">
+        <thead>
+          <tr>
+            <th scope="col">Request</th>
+            <th scope="col">Count</th>
+            <th scope="col">Failures</th>
+            <th scope="col">p50</th>
+            <th scope="col">p95</th>
+            <th scope="col">p99</th>
+          </tr>
+        </thead>
+        <tbody>
+          {routes.map((route) => (
+            <tr key={route.route}>
+              <td>{route.route}</td>
+              <td>{route.requests.toLocaleString()}</td>
+              <td>{route.failures.toLocaleString()}</td>
+              <td>{milliseconds(route.p50_ms)}</td>
+              <td>{milliseconds(route.p95_ms)}</td>
+              <td>{milliseconds(route.p99_ms)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </ScrollTable>
+    </details>
   );
 }

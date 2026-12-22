@@ -24,9 +24,14 @@ const RANK: Record<HealthTone, number> = {
 const when = (value: string | null) =>
   value ? new Date(value).toLocaleString() : null;
 
+/** A response time as the page shows it, or null when none was measured. */
+export const milliseconds = (value: number | null) =>
+  value === null ? null : `${value.toLocaleString()} ms`;
+
 /** Every operational health check, in the table's order. */
 export function healthChecks(status: OperationsStatus): HealthCheck[] {
   const stale = status.backup_state === "stale" || status.backup_stale;
+  const times = status.response_times_24h.overall;
   const checks: HealthCheck[] = [
     {
       area: "Backups",
@@ -93,14 +98,15 @@ export function healthChecks(status: OperationsStatus): HealthCheck[] {
       detail: `Failures: ${status.api_failures_24h} · Authorization denials: ${status.authorization_denials_24h}`,
     },
     {
+      // 95 of 100 requests were answered within this time; the mean hides the slow ones.
       area: "Private API, 24 Hours",
-      check: "Mean Response",
-      value:
-        status.api_mean_ms_24h === null
-          ? "Unverified"
-          : `${Math.round(status.api_mean_ms_24h)} ms`,
-      tone: status.api_mean_ms_24h === null ? "unverified" : "ok",
-      detail: "",
+      check: "Response Time, p95",
+      value: milliseconds(times.p95_ms) ?? "Unverified",
+      tone: times.p95_ms === null ? "unverified" : "ok",
+      detail:
+        times.p95_ms === null
+          ? "No requests measured"
+          : `p50: ${milliseconds(times.p50_ms)} · p99: ${milliseconds(times.p99_ms)}`,
     },
     {
       area: "Catalog",

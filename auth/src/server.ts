@@ -34,6 +34,12 @@ import { pokemonUpstream } from "./pokemonRoutes.js";
 import { PublicReadLimiter } from "./publicReads.js";
 import { sessionBody } from "./sessionView.js";
 import {
+  logRequest,
+  REQUEST_ID_HEADER,
+  ROUTE_HEADER,
+  timed,
+} from "./requestLog.js";
+import {
   isFresh,
   linkedSignIns,
   sameSiteStart,
@@ -481,6 +487,7 @@ const server = createServer(async (request, response) => {
   // Everything below sees the upstream path, so a /api/pokemon request is handled exactly as its old /api twin.
   const path = moved ? new URL(moved, origin).pathname : requested.pathname;
   const upstreamUrl = moved || request.url || "/";
+  const notes = logRequest(response, request.method, path, received);
   try {
     if (riftboundTargetRefused(request, path))
       return json(response, 404, { error: "Not found" });
@@ -807,9 +814,12 @@ const server = createServer(async (request, response) => {
         ? { user: { id: nativeUser } }
         : publicPath || healthPath
           ? null
-          : budgeted
-            ? await withinBudget(budgetedSession(request), left())
-            : await session(request);
+          : await timed(
+              budgeted
+                ? withinBudget(budgetedSession(request), left())
+                : session(request),
+              (milliseconds) => (notes.sessionMs = milliseconds)
+            );
       if (!current && !publicPath && !healthPath)
         return json(response, 401, { error: "Authentication required" });
       // Riftbound's other bodies are counted in bytes against the gateway's standard 16 KiB (413 past it); Pokémon's go
@@ -828,7 +838,9 @@ const server = createServer(async (request, response) => {
       const stamp = Math.floor(Date.now() / 1000).toString();
       const bodyHash = hash(body);
       // A fresh header map: no client x-internal-* header ever reaches a backend.
-      const headers: Record<string, string> = {};
+      const headers: Record<string, string> = {
+        [REQUEST_ID_HEADER]: notes.id,
+      };
       if (current) {
         headers["x-internal-user"] = current.user.id;
         headers["x-internal-time"] = stamp;
@@ -872,13 +884,22 @@ const server = createServer(async (request, response) => {
         headers["content-type"] =
           request.headers["content-type"] || "application/json";
       try {
-        const upstream = await fetch(`${backend.origin}${route.target}`, {
-          method: request.method,
-          headers,
-          body: body.length > 0 ? body : undefined,
-          signal: controller?.signal,
-          redirect: artLinkPath || publicArtPath ? "manual" : backend.redirect,
-        });
+        notes.forwarded = true;
+        const upstream = await timed(
+          fetch(`${backend.origin}${route.target}`, {
+            method: request.method,
+            headers,
+            body: body.length > 0 ? body : undefined,
+            signal: controller?.signal,
+            redirect:
+              artLinkPath || publicArtPath ? "manual" : backend.redirect,
+          }),
+          (milliseconds) => (notes.upstreamMs = milliseconds)
+        );
+        // Both games' APIs name a route from /api/, so Riftbound's is put back under the prefix its caller used.
+        notes.route = upstream.headers
+          .get(ROUTE_HEADER)
+          ?.replace(" /api/", features ? " /api/" : " /api/riftbound/");
         // The caller can leave while fetch is waiting for upstream headers. Do not create a Readable for a
         // closed destination: pipeline can reject during setup before installing its source error listeners
         // (Node 26), leaving fromWeb's later upstream error unhandled. Release the body at the Web Stream boundary.
