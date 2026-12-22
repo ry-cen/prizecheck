@@ -8,7 +8,7 @@
 
 - **Copies are stored.** The art store fetches and stores TCGplayer's `_in_1000x1000.jpg` for a Printing with a verified TCGplayer product, as that Printing's `large` art. The address is built from an integer product id, never copied from TCGCSV. Small art does not change.
 - **Only when sharper.** The TCGplayer image replaces TCGdex's `high.webp` only when it has more pixels than 600×825. For a Printing without TCGdex art it replaces the linked `_400w` when it is at least 400×558. A TCGdex image that is sharper always wins.
-- **On demand.** The upgrade happens on a Printing's first `large` request, through the same rate limit, caps and failure backoff as TCGdex art. There is no batch job and no hit threshold. The hit counts stay as a record.
+- **On demand.** The upgrade happens on a Printing's first `large` request, through the same rate limit, caps and failure backoff as TCGdex art. There is no batch job and no hit threshold. The hit counts already collected stay as a record; since #930 no new ones are added ([ADR 0020](0020-card-art-store.md)).
 - **Disk.** The images go in the existing `ArtStorage` directory as JPEG, unconverted. The worst case, every matched Printing, is about 2.3 GB.
 - **Public pages use the route.** The Published Deck page and the public catalog show art from `/api/art`, which answers signed-out requests.
 - **An off switch.** A setting turns the TCGplayer source off. TCGplayer art then goes back to links, and its stored objects can be deleted.
