@@ -531,7 +531,7 @@ EMPTIED = ("account", "art_fetch_failure", "art_hit", "art_large_upgrade", "art_
            "friend_request_declined", "handle_lookup_event", "inventory_undo", "invite_link", "invite_projection_outbox", "location_command",
            "message", "moderation_event", "move_manifest", "move_manifest_entry", "move_manifest_item", "move_response", "mutation_request",
            "mutation_response", "native_credential", "native_grant", "native_rate_event", "operations_alert", "operations_counter",
-           "operations_hour", "operations_quota", "publication_command", "released_handle", "session", "trade_report", "trade_report_message", "trade_report_trade", "verification")
+           "operations_hour", "operations_quota", "publication_command", "released_handle", "session", "trade_report", "trade_report_message", "trade_report_trade", "verification", "request_latency_hour")
 # Columns that are unique or shaped, so each row gets its own marker
 PER_ROW = {("user", "email"): "'zqxcol_email_' || id || '@x.example'",
            ("collector_profile", "handle"): "'zqxcol_' || left(md5(user_id), 8), handle_key = 'zqxcol_' || left(md5(user_id), 8)",
