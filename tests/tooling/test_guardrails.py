@@ -275,11 +275,13 @@ class FlakeGuardrailTest(unittest.TestCase):
             for owner in ('api/app/games/pokemon/art/urls.py', 'api/app/games/pokemon/scanner/scanner.py'):
                 self.assertFalse(guardrails.webp_suffix_violations(source, owner), (source, owner))
 
-    def test_tcgplayer_cdn_is_owned_only_by_hosts(self):
+    def test_tcgplayer_cdn_is_owned_only_by_each_games_art_module(self):
         for source in ('url = "https://tcgplayer-cdn.tcgplayer.com/product/1"',
                        r'pattern = "tcgplayer-cdn\.tcgplayer\.com"'):
-            self.assertTrue(guardrails.tcgplayer_cdn_violations(source, 'api/app/collection.py'))
-            self.assertFalse(guardrails.tcgplayer_cdn_violations(source, 'api/app/games/pokemon/art/hosts.py'))
+            for other in ('api/app/collection.py', 'api/app/core/art/urls.py', 'api/app/games/riftbound/catalog/browse.py'):
+                self.assertTrue(guardrails.tcgplayer_cdn_violations(source, other), other)
+            for owner in ('api/app/games/pokemon/art/hosts.py', 'api/app/games/riftbound/art.py'):
+                self.assertFalse(guardrails.tcgplayer_cdn_violations(source, owner), owner)
         for source in ('# tcgplayer-cdn.tcgplayer.com', '// tcgplayer-cdn.tcgplayer.com', 'url = HOST'):
             self.assertFalse(guardrails.tcgplayer_cdn_violations(source, 'web/src/art.ts'))
         for path in guardrails.art_source_files():

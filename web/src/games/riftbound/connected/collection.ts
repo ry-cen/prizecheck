@@ -40,7 +40,7 @@ import {
   type WriteOptions,
 } from "../collection";
 import { parseQuantity, ZERO, type Quantity } from "../quantity";
-import { finishLabel } from "./reader";
+import { finishLabel, picture } from "./reader";
 
 /** An answer that breaks the API's contract, such as a quantity that isn't a whole number: a failed read. */
 export class UnreadableAnswer extends Error {}
@@ -68,6 +68,7 @@ type CardDisplay = Pick<
   | "set_code"
   | "collector_number"
   | "descriptor"
+  | "image_url"
 >;
 
 export function edition(card: CardDisplay): Edition {
@@ -81,8 +82,7 @@ export function edition(card: CardDisplay): Edition {
     finish: finishLabel(
       typeof finish === "string" && finish ? finish : "unspecified"
     ),
-    // image_url names an art path the Riftbound API does not serve, so no art is shown.
-    art: null,
+    art: picture(card.image_url),
     domain: null,
     type: null,
     orientation: null,

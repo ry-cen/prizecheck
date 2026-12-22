@@ -94,8 +94,9 @@ if (!emailSignIn && providers.length === 0) {
 // Card art (#358): GET /api/art/{printing_id}/{size}. The gateway passes a 200 image answer as raw bytes; every other
 // answer under /api/ goes through the text path below.
 const ART_PATH = /^\/api\/art\/[^/]+\/[^/]+$/;
-// A Printing with only fallback art gets a redirect to the linked TCGplayer image (#360, ADR 0020). The gateway never
-// follows it: it passes on a redirect to exactly this address shape and nothing else.
+// A Printing with only fallback art gets a redirect to the linked TCGplayer image (#360, ADR 0020), and so does every
+// Riftbound picture, on the same path behind /api/riftbound (#935). The gateway never follows it: it passes on a redirect
+// to exactly this address shape and nothing else.
 const ART_LINK =
   /^https:\/\/tcgplayer-cdn\.tcgplayer\.com\/product\/[0-9]{1,9}_(?:200|400)w\.jpg$/;
 
@@ -174,7 +175,8 @@ function importLimit(
 // import limits and download routes are its own: Pokémon streams an attachment from any route (Deck exports, the
 // scanner's files, Collection Import's rows), Riftbound from its Collection Import rows only.
 // A redirect is never followed to Riftbound: the signature covers the path, so the backend would refuse the request at
-// its new address, and the signed headers would go wherever the redirect points. The gateway answers 503 instead.
+// its new address, and the signed headers would go wherever the redirect points. The gateway answers 503 instead, except
+// on Riftbound's picture path, where it passes a linked picture's redirect (ART_LINK) to the browser unfollowed.
 const upstreams: { pokemon: Upstream; riftbound: Upstream | null } = {
   pokemon: {
     origin: apiOrigin,
@@ -771,6 +773,8 @@ const server = createServer(async (request, response) => {
         return json(response, 403, { error: "Origin required" });
       const features = backend.routeFeatures;
       const artPath = features && ART_PATH.test(path);
+      // Either game's picture path, by the path its backend reads: only the linked redirect is shared (ART_LINK).
+      const artLinkPath = ART_PATH.test(route.path);
       const publicArtPath = features && PUBLIC_ART_PATH.test(path);
       const editionArtPath = features && EDITION_ART_PATH.test(path);
       const healthPath = features && path === "/api/health";
@@ -873,7 +877,7 @@ const server = createServer(async (request, response) => {
           headers,
           body: body.length > 0 ? body : undefined,
           signal: controller?.signal,
-          redirect: artPath || publicArtPath ? "manual" : backend.redirect,
+          redirect: artLinkPath || publicArtPath ? "manual" : backend.redirect,
         });
         // The caller can leave while fetch is waiting for upstream headers. Do not create a Readable for a
         // closed destination: pipeline can reject during setup before installing its source error listeners
@@ -884,7 +888,7 @@ const server = createServer(async (request, response) => {
         }
         const link = upstream.headers.get("location");
         if (
-          (artPath || editionArtPath) &&
+          (artLinkPath || editionArtPath) &&
           upstream.status === 302 &&
           link &&
           ART_LINK.test(link)

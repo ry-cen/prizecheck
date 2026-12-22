@@ -39,7 +39,7 @@ import {
 } from "../decklist";
 import { parseQuantity, quantity, type Quantity } from "../quantity";
 import { edition, offered, restarting, UnreadableAnswer } from "./collection";
-import { finishLabel } from "./reader";
+import { finishLabel, picture } from "./reader";
 
 // The Decks screen counts Deck List copies as JavaScript numbers, and the API sends them as exact decimal strings of up
 // to 2^63 - 1. A count above Number.MAX_SAFE_INTEGER would round, so it is refused with CountTooLarge: the read or
@@ -211,7 +211,12 @@ function exact(text: string): Quantity {
 function card(
   row: Pick<
     WantListLine,
-    "edition_id" | "name" | "set_name" | "collector_number" | "descriptor"
+    | "edition_id"
+    | "name"
+    | "set_name"
+    | "collector_number"
+    | "descriptor"
+    | "image_url"
   >
 ): WantCard {
   const finish = row.descriptor.finish;
@@ -221,6 +226,7 @@ function card(
     place: `${row.set_name} · ${row.collector_number} · ${finishLabel(
       typeof finish === "string" && finish ? finish : "unspecified"
     )}`,
+    art: picture(row.image_url),
   };
 }
 

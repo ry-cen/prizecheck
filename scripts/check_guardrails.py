@@ -244,13 +244,15 @@ def webp_suffix_violations(source, filename):
 
 
 TCGPLAYER_CDN = re.compile(r'tcgplayer-cdn\\?\.tcgplayer\\?\.com')
+# Each game's one module that builds TCGplayer picture addresses. A game cannot import another's.
+TCGPLAYER_CDN_MODULES = ('api/app/games/pokemon/art/hosts.py', 'api/app/games/riftbound/art.py')
 
 
 def tcgplayer_cdn_violations(source, filename):
-    """The Pokémon host module owns the TCGplayer CDN spelling."""
-    if filename == 'api/app/games/pokemon/art/hosts.py':
+    """One module per game owns the TCGplayer CDN spelling."""
+    if filename in TCGPLAYER_CDN_MODULES:
         return []
-    return [(number, 'Build TCGplayer art addresses from the art hosts module')
+    return [(number, 'Build TCGplayer art addresses in the game\'s own art module (TCGPLAYER_CDN_MODULES)')
             for number, line in enumerate(source.splitlines(), 1)
             if TCGPLAYER_CDN.search(line) and not line.lstrip().startswith(('#', '//', '*', '/*'))]
 

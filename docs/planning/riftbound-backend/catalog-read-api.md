@@ -16,9 +16,9 @@ Issue [#661](https://github.com/ry-cen/prizecheck/issues/661), under umbrella #5
 | `GET /api/catalog/editions?q=&set=&page=` | `{editions, total, pages, catalog_empty}`. `q`: case-insensitive substring of card name or collector number (trimmed; blank means no filter). `set`: a set id, optional. `q` is at most 120 characters and `set` at most 80, the caps Pokémon's browse uses (`games/pokemon/catalog/catalog_browse.py`); neither may contain a NUL byte; `page`: from 1 to 100000 (outside that, or any over-limit input, is a 422), `PAGE_SIZE = 24` per page. `pages` is at least 1. A page past the end returns no Editions with the real `total`. `catalog_empty` is true only when no Edition is visible at all (no accepted generation, or none listed), whatever the filters. |
 | `GET /api/catalog/editions/{edition_id}` | One Edition, or 404 for an unknown, invisible or malformed id. |
 
-An Edition is `{id, printing_id, name, set: {id, name, code}, number, finish, art}`. `finish` is the descriptor's `finish` (`normal`, `foil`) or `unspecified`. `art` is always `null`. Two finishes of one Printing are two Editions with the same `printing_id`. Order is the shared Card order (casefolded name, set name, natural collector number via `app.core.catalog.card_facts.number_order`), then finish, then Edition id. The list reads every match and sorts in Python so numbers sort naturally; it suits a small catalog and is to be revisited if it grows. `finish` stays a raw key; a future web adapter maps it to a display label. `PAGE_SIZE = 24` is a choice, not a contract.
+An Edition is `{id, printing_id, name, set: {id, name, code}, number, finish, art}`. `finish` is the descriptor's `finish` (`normal`, `foil`) or `unspecified`. `art` is the picture's address on Riftbound's own route, `/api/riftbound/art/{printing_id}/small`, or `null` (#935). Two finishes of one Printing are two Editions with the same `printing_id`. Order is the shared Card order (casefolded name, set name, natural collector number via `app.core.catalog.card_facts.number_order`), then finish, then Edition id. The list reads every match and sorts in Python so numbers sort naturally; it suits a small catalog and is to be revisited if it grows. `finish` stays a raw key; a future web adapter maps it to a display label. `PAGE_SIZE = 24` is a choice, not a contract.
 
-Not returned, on purpose: facets (domain, type, orientation: D4 is undecided), art URLs, prices, source or provenance ids, fetch times, review state.
+Not returned, on purpose: facets (domain, type, orientation: D4 is undecided), prices, source or provenance ids, fetch times, review state.
 
 Paging is by number, not a signed cursor: core cursors read `INTERNAL_AUTH_SECRET` directly, and this slice does not change core.
 
@@ -34,7 +34,7 @@ Visible means all of: `catalog_state.active_generation` is that generation; `cat
 | `catalog_edition` | `id`, `printing_id`, `descriptor` (jsonb object; the writer's descriptors are `{"finish": ...}` or the unspecified one) |
 | `catalog_set_code` (`001_catalog.sql`, primary key `set_id`; seeded by `003_set_codes.sql`) | `set_id`, `code`, left-joined on the current generation's `gp.set_id`; no row means `''`. The shared `catalog_printing_set_code` view is not used: it derives the code from the Printing's first, immutable retained `set_id`, so a Printing that moved sets would show the old set's code. |
 
-`migrations/riftbound/README.md`: Riftbound's art views return no art, so `art` is null.
+`migrations/riftbound/README.md`: Riftbound's art views give the address `art` returns.
 
 ## Tests
 
@@ -47,5 +47,5 @@ Each read runs in one `REPEATABLE READ` transaction, so `total` and `catalog_emp
 3. Key provisioning: creating, storing and rotating `RIFTBOUND_INTERNAL_AUTH_SECRET`, and the Riftbound database role and URL on a real host (owner approval).
 4. A generated web client for the Riftbound OpenAPI, and a thin adapter from `snake_case` fields and `finish` keys to the `CatalogReader` shape in `web/src/games/riftbound/catalog.ts` (on the #660 frontend branch, not yet on `dev`).
 5. D4 facets (domain, type, orientation): not decided, so not served.
-6. Art: no Riftbound image decision exists, so `art` stays null.
+6. Art: decided on 2026-12-21 (#935). Pictures are linked from TCGplayer ([ADR 0020](../../adr/0020-card-art-store.md)).
 7. Deployment of the entry (compose, systemd or Docker), which this slice does not touch.

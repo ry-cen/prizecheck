@@ -779,6 +779,66 @@ describe("Riftbound prefix, no Pokémon route features", () => {
       expect(seen.headers["x-internal-user"]).toBe("stream-reader");
   });
 
+  it("passes a linked picture's redirect to the browser unfollowed, and only to the linked address shape", async () => {
+    const base = await start("on");
+    const picture =
+      "https://tcgplayer-cdn.tcgplayer.com/product/652798_200w.jpg";
+    let location = picture;
+    riftboundBehaviour = (_, response) => {
+      response.writeHead(302, {
+        location,
+        "cache-control": "private, max-age=86400",
+        "set-cookie": "leak=1",
+      });
+      response.end();
+    };
+    const ask = (path: string, headers: Record<string, string> = { cookie }) =>
+      fetch(base + path, { headers, redirect: "manual" });
+    try {
+      const response = await ask("/api/riftbound/art/x/small");
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe(picture);
+      expect(response.headers.get("cache-control")).toBe(
+        "private, max-age=86400"
+      );
+      expect(response.headers.get("set-cookie")).toBeNull();
+      // Asked of Riftbound, signed over the path its backend reads, and never of Pokémon's art route.
+      expect(riftboundSeen.map((r) => r.url)).toEqual(["/api/art/x/small"]);
+      const stamp = riftboundSeen[0].headers["x-internal-time"] as string;
+      expect(riftboundSeen[0].headers["x-internal-signature"]).toBe(
+        signRiftbound(
+          `GET\n/api/art/x/small\n${hex("")}\nstream-reader\n${stamp}`
+        )
+      );
+      expect(pokemonSeen).toEqual([]);
+
+      expect((await ask("/api/riftbound/art/x/small", {})).status).toBe(401);
+      expect(riftboundSeen).toHaveLength(1);
+
+      for (location of [
+        "https://example.test/product/652798_200w.jpg",
+        "https://tcgplayer-cdn.tcgplayer.com.example.test/product/1_200w.jpg",
+        "https://tcgplayer-cdn.tcgplayer.com/product/652798_200w.jpg?next=1",
+        "https://tcgplayer-cdn.tcgplayer.com/other/652798_200w.jpg",
+        "/api/art/y/small",
+      ]) {
+        const refused = await ask("/api/riftbound/art/x/small");
+        expect(refused.headers.get("location")).toBeNull();
+      }
+      // Any other Riftbound route still refuses a redirect, the linked shape included.
+      location = picture;
+      const elsewhere = await ask("/api/riftbound/catalog/sets");
+      expect(elsewhere.status).toBe(503);
+      expect(elsewhere.headers.get("location")).toBeNull();
+      expect(pokemonSeen).toEqual([]);
+    } finally {
+      riftboundBehaviour = (_, response) => {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ from: "riftbound" }));
+      };
+    }
+  });
+
   it("relays art, and an attachment outside Riftbound's download routes, as text, without Pokémon's art caching, retry hint or attachment headers", async () => {
     const base = await start("on");
     riftboundBehaviour = (request, response) => {

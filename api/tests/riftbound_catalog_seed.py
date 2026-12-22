@@ -40,7 +40,8 @@ def seed(url, cards, *, activate=True):
             name, number, set_id, set_name, finishes, flags = (*card, {})[:6] if len(card) == 5 else card
             identity = conn.execute('INSERT INTO catalog_identity(identity_key,display_name) VALUES (%s,%s) RETURNING id',
                                     (str(uuid4()), name)).fetchone()[0]
-            source_id = str(9000001 + uuid4().int % 1000000000)
+            # A TCGplayer product id: at most nine digits, or the Printing has no picture.
+            source_id = str(flags.get('product', 9000001 + uuid4().int % 900000000))
             printing = conn.execute("INSERT INTO catalog_printing(source,source_id,identity_id) VALUES ('tcgcsv',%s,%s) RETURNING id",
                                     (source_id, identity)).fetchone()[0]
             conn.execute('''INSERT INTO catalog_generation_printing(generation_id,printing_id,source_id,set_id,set_name,

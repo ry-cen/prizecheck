@@ -12,4 +12,10 @@ describe("large artwork selection", () => {
       "/api/art/printing/large?v=source&reference=1"
     );
   });
+  it("asks Riftbound's own route for its large picture", () => {
+    expect(largeArtUrl("/api/riftbound/art/printing/small")).toBe(
+      "/api/riftbound/art/printing/large"
+    );
+    expect(largeArtUrl("/api/riftbound/decks/printing/small")).toBeNull();
+  });
 });

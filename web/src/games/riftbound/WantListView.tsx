@@ -4,6 +4,7 @@ import { Button } from "../../ui/Button";
 import { DeckScopeMenu } from "../../ui/DeckScopeMenu";
 import { Icon } from "../../ui/Icon";
 import { COUNTING_OPTIONS } from "../../settings/wantListCounting";
+import { Art } from "./DeckListViews";
 import { MOBILE_QUERY, useMediaQuery } from "../../workspace/media";
 import type {
   DeckWants,
@@ -298,8 +299,11 @@ function DeckSection({
           {section.lines.map((line) => (
             <li
               key={line.editionId}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 border-b border-border px-4 py-3 last:border-b-0 phone:grid-cols-1"
+              className="grid grid-cols-[5rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 border-b border-border px-4 py-3 last:border-b-0 phone:grid-cols-[5rem_minmax(0,1fr)] phone:grid-rows-[auto_1fr]"
             >
+              <div className="phone:row-span-2">
+                <Art edition={line} />
+              </div>
               <div className="min-w-0">
                 <p className="m-0 text-body font-medium wrap-anywhere">
                   {line.name}
@@ -354,6 +358,9 @@ function CombinedTotal({
           >
             <span className="w-8 shrink-0 text-body font-semibold tabular-nums">
               {row.need}
+            </span>
+            <span className="w-13 shrink-0">
+              <Art edition={row} thumb />
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-body wrap-anywhere">{row.name}</span>

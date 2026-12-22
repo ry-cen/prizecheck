@@ -30,6 +30,11 @@ export function finishLabel(key: string): string {
     : UNSPECIFIED_VARIANT;
 }
 
+/** A picture's address when it is Riftbound's own. An older backend beside a newer database names Pokémon's art route,
+ * which has no Riftbound card, so any other address is no picture. */
+export const picture = (address: string | null | undefined) =>
+  address?.startsWith("/api/riftbound/art/") ? address : null;
+
 /** The API serves no domain, type or orientation yet, so none is invented. */
 export function toEdition(api: CatalogEdition): Edition {
   return {
@@ -39,7 +44,7 @@ export function toEdition(api: CatalogEdition): Edition {
     set: { id: api.set.id, name: api.set.name, code: api.set.code },
     number: api.number,
     finish: finishLabel(api.finish),
-    art: api.art ?? null,
+    art: picture(api.art),
     domain: null,
     type: null,
     orientation: null,

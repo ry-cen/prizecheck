@@ -1,6 +1,7 @@
 import { useId, type KeyboardEvent, type PointerEvent } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Icon } from "../../ui/Icon";
+import { EditionArt } from "../../ui/EditionTile";
 import { ART, CopyMarkers, ROOT, type CopyState } from "../../ui/CopyTile";
 import {
   lineStepClass,
@@ -20,31 +21,31 @@ import { place, type Edition } from "./catalog";
 import type { DeckLine } from "./decks";
 import type { DeckLayout } from "./navigation";
 
-/** An Edition's artwork, or words saying it is unavailable. A `thumb` (a row's small image, beside the Edition's
+/** An Edition's small artwork, or words saying it is unavailable. A `thumb` (a row's small image, beside the Edition's
  * name) leaves the words out and shows the plain artwork gradient. */
 export function Art({
   edition,
   thumb = false,
 }: {
-  edition: Edition;
+  edition: Pick<Edition, "name" | "art">;
   thumb?: boolean;
 }) {
   return (
-    <span className={`${ART} relative block`}>
-      {edition.art ? (
-        <img
-          src={edition.art}
-          alt=""
-          className="h-full w-full object-contain"
-        />
-      ) : thumb ? null : (
-        <span
-          aria-label={`Artwork unavailable for ${edition.name}`}
-          className="flex h-full items-center justify-center p-2 text-caption text-text-muted"
-        >
-          Artwork unavailable
-        </span>
-      )}
+    <span className={`${ART} relative [&_img]:object-contain`}>
+      <EditionArt
+        imageUrl={edition.art}
+        unavailable={
+          thumb ? null : (
+            <span
+              role="img"
+              aria-label={`Artwork unavailable for ${edition.name}`}
+              className="box-border flex h-full items-center justify-center p-2 text-center text-caption text-text-muted"
+            >
+              Artwork unavailable
+            </span>
+          )
+        }
+      />
     </span>
   );
 }

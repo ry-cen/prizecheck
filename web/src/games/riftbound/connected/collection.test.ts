@@ -57,7 +57,7 @@ const holding = (
   set_code: "",
   collector_number: "001/100",
   descriptor: { finish: "foil" },
-  image_url: "/api/art/unprefixed",
+  image_url: `/api/riftbound/art/printing-${name}/small`,
   location_id: location,
   location_name: "Unsorted",
   location_path: "Unsorted",
@@ -77,7 +77,7 @@ const page = (
 const query = (path: string) => new URL(path, "http://x").searchParams;
 
 describe("connected Collection reads", () => {
-  it("reads Holdings only until they cover the page, exactly above 2^53, and shows no art", async () => {
+  it("reads Holdings only until they cover the page, exactly above 2^53, and shows each card's picture", async () => {
     const big = "9007199254740993";
     route = ({ path }) => {
       const cursor = query(path).get("cursor");
@@ -109,7 +109,7 @@ describe("connected Collection reads", () => {
     expect(first.rows[0].edition).toMatchObject({
       name: "Dragon",
       finish: "Foil",
-      art: null,
+      art: "/api/riftbound/art/printing-Dragon/small",
     });
     calls = [];
     const second = await reader.list(

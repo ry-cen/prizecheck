@@ -150,10 +150,8 @@ for (const width of [1280, 390]) {
           exact: true,
         })
       ).toBeVisible();
-      // Tile art sits in an aria-hidden span, so look it up by its attributes.
-      await expect(
-        page.locator('[role="img"][aria-label^="Artwork unavailable"]').first()
-      ).toBeVisible();
+      // Tile art sits in an aria-hidden span, so look it up by its element.
+      await expect(items(page).first().locator("img")).toBeVisible();
 
       await page
         .getByRole("button", { name: "Next Page", exact: true })
@@ -206,10 +204,11 @@ for (const width of [1280, 390]) {
 
       // Game-scoped state.
       expect(seen.length).toBeGreaterThan(0);
-      for (const s of seen) expect(s.path.startsWith(API), s.path).toBe(true);
+      const own = (path: string) =>
+        path.startsWith(API) || path.startsWith("/api/riftbound/art/");
+      for (const s of seen) expect(own(s.path), s.path).toBe(true);
       expect(seen.requests.length).toBeGreaterThan(0);
-      for (const path of seen.requests)
-        expect(path.startsWith(API), path).toBe(true);
+      for (const path of seen.requests) expect(own(path), path).toBe(true);
       const paths = seen.map((s) => s.path);
       expect(paths).toContain(API + "sets");
       expect(paths).toContain(API + "editions");

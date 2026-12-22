@@ -216,11 +216,14 @@ export function CardArt({
   url,
   name,
   largeUrl,
+  landscape = false,
 }: {
   url: string | null;
   name: string;
   /** An explicit large address (the anonymous Published Deck page has no art route); used before `url`. */
   largeUrl?: string | null;
+  /** The picture is wider than it is tall, so its frame is too. */
+  landscape?: boolean;
 }) {
   const art = useLargeArt(url, largeUrl);
   const phone = useSyncExternalStore(
@@ -263,7 +266,7 @@ export function CardArt({
         setExpanded(null);
         art.onError();
       }}
-      className="block aspect-(--tile-aspect) w-full rounded-card object-contain"
+      className={`block ${landscape ? "aspect-[7/5]" : "aspect-(--tile-aspect)"} w-full rounded-card object-contain`}
     />
   );
   if (!phone) return image;

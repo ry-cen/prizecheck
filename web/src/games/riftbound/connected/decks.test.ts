@@ -76,7 +76,7 @@ const line = (
   set_code: "SYN",
   collector_number: "001/100",
   descriptor: { finish: "foil" },
-  image_url: "/api/art/unserved",
+  image_url: `/api/riftbound/art/printing-${name}/small`,
 });
 const owned = (
   editionId: string,
@@ -233,7 +233,7 @@ describe("connected Deck reads", () => {
       finish: "Foil",
       set: { code: "SYN" },
       number: "001/100",
-      art: null,
+      art: "/api/riftbound/art/printing-Dragon/small",
     });
   });
 
@@ -562,7 +562,7 @@ describe("connected Want List, Pick List and Gather", () => {
     set_name: "Synthetic Set 900",
     collector_number: "001/100",
     descriptor: { finish: "foil" },
-    image_url: null,
+    image_url: "/api/riftbound/art/printing-Dragon/small",
     quantity: "9007199254740993",
     held: "1",
     spare: "0",
@@ -608,6 +608,7 @@ describe("connected Want List, Pick List and Gather", () => {
       editionId: DRAGON,
       name: "Synthetic Dragon",
       place: "Synthetic Set 900 · 001/100 · Foil",
+      art: "/api/riftbound/art/printing-Dragon/small",
       quantity: "9007199254740993",
       need: "9007199254740990",
       held: "1",

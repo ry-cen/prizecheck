@@ -97,7 +97,7 @@ ABSENT_EDITION = '6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f'  # a fixed synthetic id,
 PATHS = ['/api/catalog/sets', '/api/catalog/editions', f'/api/catalog/editions/{ABSENT_EDITION}']
 
 
-@pytest.mark.parametrize('path', PATHS)
+@pytest.mark.parametrize('path', [*PATHS, f'/api/art/{ABSENT_EDITION}/small'])
 @pytest.mark.parametrize('case', ['no-secret', 'no-headers', 'no-signature', 'stale', 'future', 'bad-time', 'wrong-signature',
                                   'pokemon-key', 'other-path', 'wrong-method', 'huge-time', 'negative-time', 'float-time',
                                   'non-ascii-time', 'padded-time', 'non-ascii-signature', 'short-signature', 'long-signature',
@@ -212,7 +212,8 @@ def test_sets_search_filter_and_detail(rb):
     one = rb.get(f"/api/catalog/editions/{made[('Synthetic Knight', '002/100')]['editions'][0]}").json()
     assert one == {'id': made[('Synthetic Knight', '002/100')]['editions'][0], 'printing_id': made[('Synthetic Knight', '002/100')]['printing'],
                    'name': 'Synthetic Knight', 'set': {'id': 'syn01', 'name': 'Synthetic Set 900', 'code': ''},
-                   'number': '002/100', 'finish': 'unspecified', 'art': None}
+                   'number': '002/100', 'finish': 'unspecified',
+                   'art': f"/api/riftbound/art/{made[('Synthetic Knight', '002/100')]['printing']}/small"}
     assert rb.get('/api/catalog/editions/not-a-uuid').status_code == 404
     assert rb.get(f'/api/catalog/editions/{uuid4()}').status_code == 404
 
@@ -456,7 +457,7 @@ def test_natural_number_order_and_no_leaked_fields(rb):
     seed(rb.url, [(f'Synthetic Same', n, 'syn01', 'Synthetic Set 900', ('normal',)) for n in ('10/100', '2/100', '1/100')])
     rows = rb.get('/api/catalog/editions').json()['editions']
     assert [e['number'] for e in rows] == ['1/100', '2/100', '10/100']
-    assert set(rows[0]) == {'id', 'printing_id', 'name', 'set', 'number', 'finish', 'art'} and rows[0]['art'] is None
+    assert set(rows[0]) == {'id', 'printing_id', 'name', 'set', 'number', 'finish', 'art'}
     assert set(rows[0]['set']) == {'id', 'name', 'code'}
 
 
@@ -464,7 +465,7 @@ def test_the_entry_serves_only_health_and_the_riftbound_routes(rb, entry, monkey
     monkeypatch.delenv('DATABASE_URL')
     monkeypatch.delenv('INTERNAL_AUTH_SECRET')
     paths = sorted({row[1] for row in route_table(entry.app) if row[1].startswith('/api/')})
-    assert paths == ['/api/catalog/editions', '/api/catalog/editions/{edition_id}', '/api/catalog/sets',
+    assert paths == ['/api/art/{printing_id}/{size}', '/api/catalog/editions', '/api/catalog/editions/{edition_id}', '/api/catalog/sets',
                      '/api/collection-imports', '/api/collection-imports/current',
                      '/api/collection-imports/{import_id}/changes', '/api/collection-imports/{import_id}/left-out.csv',
                      '/api/collection-imports/{import_id}/rows', '/api/collection-imports/{import_id}/save',

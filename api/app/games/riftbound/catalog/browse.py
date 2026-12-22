@@ -7,7 +7,8 @@ Grounding for every relation and column is in docs/planning/riftbound-backend/ca
 An Edition is visible only when the active accepted generation (``catalog_state.active_generation``) lists it with
 ``catalog_generation_edition.active`` and its Printing is not ``catalog_generation_printing.tombstoned``: the rule the
 shared ``AVAILABLE`` reader uses. Held, failed and unapproved pulls never become the active generation, so they never show.
-Nothing here returns art, prices, facets, source ids or provenance.
+``art`` is the card picture's address on Riftbound's own route (app.games.riftbound.art), or null. Nothing here returns
+prices, facets, source ids or provenance.
 
 ``owned`` narrows the Edition list to Editions the caller has a Holding of, in this database only: another owner's
 copies never count, and a Pokémon Holding with the same Edition id is in another database. Riftbound has no Loans, so a
@@ -46,7 +47,7 @@ class CatalogEdition(BaseModel):
     set: CatalogSet
     number: str
     finish: str
-    art: str | None = None  # Riftbound art views return no art yet, so this is always null.
+    art: str | None = None
 
 
 class CatalogEditionPage(BaseModel):
@@ -62,18 +63,19 @@ VISIBLE = """
   JOIN catalog_generation_printing gp ON gp.generation_id = ge.generation_id AND gp.printing_id = ge.printing_id
        AND NOT gp.tombstoned
   JOIN catalog_edition e ON e.id = ge.edition_id AND e.printing_id = ge.printing_id
+  JOIN catalog_edition_art art ON art.edition_id = e.id
   LEFT JOIN catalog_set_code sc ON sc.set_id = gp.set_id
   WHERE s.singleton"""
 
 EDITIONS = f"""SELECT e.id, e.printing_id, gp.display_name AS name, gp.set_id, gp.set_name, coalesce(sc.code, '') AS code,
-  gp.collector_number AS number, e.descriptor {VISIBLE}
+  gp.collector_number AS number, e.descriptor, art.small_art_url AS art {VISIBLE}
   AND (%(set)s = '' OR gp.set_id = %(set)s)
   AND (%(q)s = '' OR position(lower(%(q)s) in lower(gp.display_name)) > 0
        OR position(lower(%(q)s) in lower(gp.collector_number)) > 0)
   AND (NOT %(owned)s OR EXISTS (SELECT 1 FROM holding h WHERE h.owner_id = %(user)s AND h.edition_id = e.id))"""
 
 ONE = f"""SELECT e.id, e.printing_id, gp.display_name AS name, gp.set_id, gp.set_name, coalesce(sc.code, '') AS code,
-  gp.collector_number AS number, e.descriptor {VISIBLE} AND e.id = %s"""
+  gp.collector_number AS number, e.descriptor, art.small_art_url AS art {VISIBLE} AND e.id = %s"""
 
 SETS = f"""SELECT gp.set_id AS id, gp.set_name AS name, coalesce(min(sc.code), '') AS code {VISIBLE}
   GROUP BY gp.set_id, gp.set_name ORDER BY gp.set_name, gp.set_id"""
@@ -92,7 +94,7 @@ def finish(descriptor) -> str:
 def edition(row) -> CatalogEdition:
     return CatalogEdition(id=row["id"], printing_id=row["printing_id"], name=row["name"],
                           set=CatalogSet(id=row["set_id"], name=row["set_name"], code=row["code"]),
-                          number=row["number"], finish=finish(row["descriptor"]))
+                          number=row["number"], finish=finish(row["descriptor"]), art=row["art"])
 
 
 def order(row):
