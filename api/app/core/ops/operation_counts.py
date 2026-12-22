@@ -25,8 +25,11 @@ import logging
 import queue
 import threading
 import time
+from collections import Counter
 from dataclasses import dataclass
-from typing import Callable, Protocol
+from typing import Callable, NamedTuple, Protocol
+
+from app.core.ops.request_times import KEEP_DAYS
 
 QUEUE_LIMIT = 256
 WRITE_TIMEOUT_SECONDS = 2
@@ -37,6 +40,13 @@ WARN_INTERVAL_SECONDS = 60
 log = logging.getLogger('app.operation_counts')
 
 
+class Timing(NamedTuple):
+    """One request's response time: its route template and histogram bucket (request_times)."""
+    route: str
+    bucket: int
+    failed: bool
+
+
 @dataclass(frozen=True)
 class Count:
     requests: int = 1
@@ -44,11 +54,13 @@ class Count:
     authorization_denials: int = 0
     elapsed_ms: int = 0
     projection_failures: int = 0
+    timings: tuple[Timing, ...] = ()
 
     def __add__(self, other: 'Count') -> 'Count':
         return Count(self.requests + other.requests, self.failures + other.failures,
                      self.authorization_denials + other.authorization_denials, self.elapsed_ms + other.elapsed_ms,
-                     self.projection_failures + other.projection_failures)
+                     self.projection_failures + other.projection_failures,
+                     self.timings + other.timings)
 
 
 class CountWriter(Protocol):
@@ -56,7 +68,7 @@ class CountWriter(Protocol):
 
 
 class DatabaseWriter:
-    """Writes into operations_hour and operations_state through the given connection factory."""
+    """Writes into operations_hour, request_latency_hour and operations_state through the given connection factory."""
 
     def __init__(self, connect: Callable):
         self._connect = connect
@@ -76,6 +88,19 @@ class DatabaseWriter:
             if count.projection_failures:
                 conn.execute('UPDATE operations_state SET projection_failures=projection_failures+%s WHERE singleton',
                              (count.projection_failures,))
+            requests, failures = Counter(), Counter()
+            for timing in count.timings:
+                requests[timing.route, timing.bucket] += 1
+                failures[timing.route, timing.bucket] += timing.failed
+            if requests:
+                keys = sorted(requests)  # one lock order, whichever process writes
+                conn.execute("""INSERT INTO request_latency_hour(hour,route,bucket,requests,failures)
+                  SELECT date_trunc('hour',now()),* FROM unnest(%s::text[],%s::smallint[],%s::bigint[],%s::bigint[])
+                  ON CONFLICT(hour,route,bucket) DO UPDATE SET requests=request_latency_hour.requests+excluded.requests,
+                  failures=request_latency_hour.failures+excluded.failures""",
+                  ([route for route, _ in keys], [bucket for _, bucket in keys],
+                   [requests[key] for key in keys], [failures[key] for key in keys]))
+                conn.execute('DELETE FROM request_latency_hour WHERE hour<now()-make_interval(days=>%s)', (KEEP_DAYS,))
             conn.execute("DELETE FROM operations_hour WHERE hour<now()-interval '48 hours'")
 
 

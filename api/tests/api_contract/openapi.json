@@ -12466,6 +12466,9 @@
       "title": "Release Failures",
       "type": "integer"
      },
+     "response_times_24h": {
+      "$ref": "#/components/schemas/ResponseTimeStatus"
+     },
      "restore_failures": {
       "title": "Restore Failures",
       "type": "integer"
@@ -12560,6 +12563,7 @@
      "api_failures_24h",
      "authorization_denials_24h",
      "api_mean_ms_24h",
+     "response_times_24h",
      "sign_in_requests_24h",
      "sign_in_delivery",
      "sign_in_delivered",
@@ -16037,6 +16041,81 @@
     "title": "ReprintGroupView",
     "type": "object"
    },
+   "ResponseTimeStatus": {
+    "description": "The private API's last 24 hours. Public and price routes are only in the request log.",
+    "properties": {
+     "overall": {
+      "$ref": "#/components/schemas/ResponseTimes"
+     },
+     "slowest_routes": {
+      "items": {
+       "$ref": "#/components/schemas/RouteResponseTimes"
+      },
+      "title": "Slowest Routes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "overall",
+     "slowest_routes"
+    ],
+    "title": "ResponseTimeStatus",
+    "type": "object"
+   },
+   "ResponseTimes": {
+    "properties": {
+     "failures": {
+      "title": "Failures",
+      "type": "integer"
+     },
+     "p50_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P50 Ms"
+     },
+     "p95_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P95 Ms"
+     },
+     "p99_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P99 Ms"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "requests",
+     "failures",
+     "p50_ms",
+     "p95_ms",
+     "p99_ms"
+    ],
+    "title": "ResponseTimes",
+    "type": "object"
+   },
    "RestoreCollector": {
     "description": "Reverse a removal from open discovery or a suspension (owner screens only).",
     "properties": {
@@ -16326,6 +16405,65 @@
      "idempotency_key"
     ],
     "title": "RevokeCommand",
+    "type": "object"
+   },
+   "RouteResponseTimes": {
+    "properties": {
+     "failures": {
+      "title": "Failures",
+      "type": "integer"
+     },
+     "p50_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P50 Ms"
+     },
+     "p95_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P95 Ms"
+     },
+     "p99_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P99 Ms"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     },
+     "route": {
+      "title": "Route",
+      "type": "string"
+     }
+    },
+    "required": [
+     "requests",
+     "failures",
+     "p50_ms",
+     "p95_ms",
+     "p99_ms",
+     "route"
+    ],
+    "title": "RouteResponseTimes",
     "type": "object"
    },
    "RuleRolloutView": {

@@ -993,6 +993,13 @@ POLICY: dict[str, Table] = {
         'authorization_denials': Col('bigint'),
         'elapsed_ms': Col('bigint'),
     }),
+    'request_latency_hour': Table('empty', {
+        'hour': Col('timestamp with time zone'),
+        'route': Col('text'),
+        'bucket': Col('smallint'),
+        'requests': Col('bigint'),
+        'failures': Col('bigint'),
+    }),
     'operations_quota': Table('empty', {
         'resource': Col('text'),
         'used': Col('bigint'),

@@ -867,7 +867,7 @@ When a commit changes any of these files, repeat the `scp` and `install` command
 | Container state           | `sudo bash /opt/prizecheck-prod/bin/prizecheck-deploy.sh status`                                       |
 | Caddy                     | `journalctl -u caddy` (certificate and service events; no request log by design)                       |
 
-The application logs fixed operational messages, not request URLs, codes or credentials.
+The application logs fixed operational messages and one line per request, named by its route and never its URL. It logs no codes or credentials. [Response times and request logs](operations/request-metrics.md) shows how to read p50, p95 and p99 from them.
 
 ## Troubleshooting
 

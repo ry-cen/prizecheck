@@ -54,7 +54,8 @@ def shared(snap):
 def test_entry_applies_core_then_the_riftbound_catalog_track(fresh):
     url, lines = fresh
     names = ['core/000_baseline.sql', 'core/001_zip_centroids.sql', 'core/002_collector_preferences.sql',
-             'core/003_sort_undo.sql', 'core/004_deck_list_line_position.sql'] + [f'riftbound/{name}' for name in
+             'core/003_sort_undo.sql', 'core/004_deck_list_line_position.sql',
+             'core/005_request_latency.sql'] + [f'riftbound/{name}' for name in
         ('001_catalog.sql', '002_core_references.sql', '003_set_codes.sql', '004_writer_state.sql', '005_group_pull_review.sql',
          '006_card_pictures.sql', '007_card_facts.sql')]
     assert lines == [f'Applied {name}' for name in names]
@@ -81,7 +82,7 @@ def test_the_sixteen_core_references_are_restored_exactly(history, fresh):
 
 
 # The core tables after the baseline cut (core/002 onward), which the baseline fixture leaves out.
-CORE_TAIL = {'collector_preferences'}
+CORE_TAIL = {'collector_preferences', 'request_latency_hour'}
 
 
 def test_no_pokemon_or_auth_object_and_no_unlisted_catalog_relation(fresh, baseline):
