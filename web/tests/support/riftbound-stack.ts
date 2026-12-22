@@ -74,8 +74,10 @@ function only(
 }
 const BASE_KEYS = ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR"];
 // What the gateway reads from this process and nothing else (auth/src/server.ts, auth.ts); Riftbound's key is the run's own.
+// API_ORIGIN is the worker's own Pokémon backend, which shares the gateway's database, so Pokémon's pages load here too.
 const GATEWAY_KEYS = [
   ...BASE_KEYS,
+  "API_ORIGIN",
   "OWNER_EMAIL",
   "INTERNAL_AUTH_SECRET",
   "BETTER_AUTH_SECRET",

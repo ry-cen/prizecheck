@@ -6,23 +6,66 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import {
-  CircleUser,
-  Flag,
-  KeyRound,
-  LogOut,
-  Settings,
-  ShieldCheck,
-} from "lucide-react";
+import { CircleUser, LogOut, type LucideIcon } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
+import { Menu } from "../ui/Menu";
+
+/** An account page's entry, in the desktop menu or the phone sheet; Sign Out always follows the last one. */
+export type AccountItem = {
+  label: string;
+  icon: LucideIcon;
+  onSelect: () => void;
+  /** Set when it is the page shown, which the sheet marks. */
+  current?: boolean;
+};
+
+type AccountProps = {
+  email: string | null;
+  /** The name from the latest provider sign-in, shown above the email. */
+  name: string | null;
+  image: string | null;
+  items: AccountItem[];
+  onSignOut: () => void;
+};
+
+/** The desktop header's avatar button and its menu: the name and email, the account items and Sign Out. */
+export function AccountMenu({
+  email,
+  name,
+  image,
+  items,
+  onSignOut,
+}: AccountProps) {
+  return (
+    <Menu
+      label="Account"
+      triggerClassName="inline-flex size-8 cursor-pointer items-center justify-center rounded-round border border-accent-border bg-accent-fill p-0 text-control font-semibold text-accent-strong"
+      trigger={<Avatar email={email} image={image} />}
+      header={
+        (name || email) && (
+          <div className="m-0 border-b border-border px-3 pb-2 pt-1 text-meta">
+            {name && <p className="m-0 font-semibold text-text">{name}</p>}
+            {email && <p className="m-0 text-text-muted">{email}</p>}
+          </div>
+        )
+      }
+      items={[
+        ...items.map(({ label, icon, onSelect }) => ({
+          label,
+          icon,
+          onSelect,
+        })),
+        { label: "Sign Out", icon: LogOut, onSelect: onSignOut },
+      ]}
+    />
+  );
+}
 
 /**
  * The phone account sheet (social network #246, spec "Web screens"): the avatar button in the phone header opens a
- * sheet with Settings, Sign-ins, Card reports, Owner controls (the owner only) and Sign out: the account items the
- * desktop avatar menu has, and Card reports, whose desktop tab has no phone tab since Loans took the More slot (#252).
- * The shell provides it; the phone headers (the shell's and Collection's own) draw the button through
- * PhoneHeaderActions.
+ * sheet with the game's account items and Sign Out. The game's shell provides it; its phone headers draw the button
+ * (PhoneAccountButton).
  */
 type AccountSheetApi = {
   open: (opener: RefObject<HTMLElement | null>) => void;
@@ -33,72 +76,20 @@ type AccountSheetApi = {
 
 const AccountSheetContext = createContext<AccountSheetApi | null>(null);
 
-type ProviderProps = {
-  email: string | null;
-  /** The name from the latest provider sign-in, shown above the email, as in the desktop menu. */
-  name: string | null;
-  image: string | null;
-  owner: boolean;
-  onSettings: () => void;
-  onSignIns: () => void;
-  onOwner: () => void;
-  /** Opens Card reports (/reports). */
-  onReports: () => void;
-  /** The page shown, so the sheet marks Settings, Card reports or Owner controls when it is one of them. */
-  current: string | null;
-  onSignOut: () => void;
-  children: ReactNode;
-};
-
 export function AccountSheetProvider({
   email,
   name,
   image,
-  owner,
-  onSettings,
-  onSignIns,
-  onOwner,
-  onReports,
-  current,
+  items,
   onSignOut,
   children,
-}: ProviderProps) {
+}: AccountProps & { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const choose = (action: () => void) => () => {
     setOpen(false);
     action();
   };
-  const items: {
-    label: string;
-    icon: typeof Settings;
-    onSelect: () => void;
-    current?: boolean;
-  }[] = [
-    {
-      label: "Settings",
-      icon: Settings,
-      onSelect: choose(onSettings),
-      current: current === "settings",
-    },
-    { label: "Sign-Ins", icon: KeyRound, onSelect: choose(onSignIns) },
-    {
-      label: "Card Reports",
-      icon: Flag,
-      onSelect: choose(onReports),
-      current: current === "reports",
-    },
-    ...(owner
-      ? [
-          {
-            label: "Owner Controls",
-            icon: ShieldCheck,
-            onSelect: choose(onOwner),
-            current: current === "owner",
-          },
-        ]
-      : []),
-  ];
   return (
     <AccountSheetContext.Provider
       value={{
@@ -133,7 +124,7 @@ export function AccountSheetProvider({
                 <button
                   type="button"
                   aria-current={item.current ? "page" : undefined}
-                  onClick={item.onSelect}
+                  onClick={choose(item.onSelect)}
                   className={SHEET_BUTTON}
                 >
                   <Icon icon={item.icon} size={20} />
@@ -141,7 +132,11 @@ export function AccountSheetProvider({
                 </button>
               </li>
             ))}
-            <li className="mt-2 border-t border-border pt-2">
+            <li
+              className={
+                items.length ? "mt-2 border-t border-border pt-2" : undefined
+              }
+            >
               <button
                 type="button"
                 onClick={choose(onSignOut)}

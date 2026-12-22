@@ -73,6 +73,16 @@ it("ignores unrelated page mutations and follows heading edits and replacement",
       frame.querySelector("h1")!.replaceWith(next);
     });
     expect(document.title).toBe("Published Deck · PrizeCheck");
+    // Hidden by RestoredPage: the heading isn't named until the page is shown again.
+    const html = document.documentElement;
+    document.title = "PrizeCheck";
+    html.dataset.withheld = "";
+    await act(async () => {
+      frame.querySelector("h1")!.textContent = "Secret Deck";
+    });
+    expect(document.title).toBe("PrizeCheck");
+    await act(async () => void delete html.dataset.withheld);
+    expect(document.title).toBe("Secret Deck · PrizeCheck");
     await act(async () => {
       frame.querySelector("h1")!.remove();
     });

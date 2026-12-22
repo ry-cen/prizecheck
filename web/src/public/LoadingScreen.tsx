@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 /** How long the loading screen shows only the wordmark before it says "Loading…", so a quick load shows no text. */
 const LOADING_TEXT_DELAY_MS = 600;
@@ -7,7 +7,14 @@ const LOADING_TEXT_DELAY_MS = 600;
  * While the session resolves (spec "Loading"): the dark page with a muted wordmark, and "Loading…" only after
  * 600 ms. No placeholder tiles and no skeleton of the shell, so nothing flashes or resizes when the page arrives.
  */
-export function LoadingScreen({ message }: { message: string }) {
+export function LoadingScreen({
+  message,
+  action,
+}: {
+  message: string;
+  /** A control under the message, such as Retry. */
+  action?: ReactNode;
+}) {
   const [late, setLate] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setLate(true), LOADING_TEXT_DELAY_MS);
@@ -25,6 +32,7 @@ export function LoadingScreen({ message }: { message: string }) {
         <p role="alert" className="m-0 text-meta text-danger">
           {message}
         </p>
+        {action}
       </main>
     </div>
   );

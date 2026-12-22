@@ -1,6 +1,20 @@
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import type { ReactNode } from "react";
 import "../../../tokens.css";
 import "../../../tailwind.css";
+import { forgetAddQueues } from "../../../catalog/useStoredAddQueue";
+import { SIGN_IN_PATH } from "../../../public/publicRoutes";
+import { GAMES } from "../../../shell/GameSwitch";
+import {
+  avatarImage,
+  leaveDepartedAccount,
+  readSession,
+  requestSignOut,
+  signedInUser,
+  type Session,
+} from "../../../shell/session";
+import { RestoredPage } from "../../../shell/RestoredPage";
 import { RiftboundApp } from "../RiftboundApp";
 import { connectedCollection } from "./collection";
 import { connectedDecklists, connectedDecks, connectedWants } from "./decks";
@@ -10,22 +24,6 @@ import {
   getRiftboundPreferences,
   setRiftboundPreferences,
 } from "../inventory_generated";
-
-/** The signed-in collector's id, or null when signed out or the session can't be read. */
-async function signedInUser(): Promise<string | null> {
-  try {
-    const response = await fetch("/auth/session", {
-      credentials: "same-origin",
-    });
-    const session = (await response.json()) as {
-      signedIn?: boolean;
-      userId?: string | null;
-    };
-    return session.signedIn && session.userId ? session.userId : null;
-  } catch {
-    return null;
-  }
-}
 
 // The module web/riftbound.html loads, served at /riftbound. It reads the real Riftbound API and has no fixture fallback.
 // Signed in, it also offers the collector's Collection, Locations, Decks, Want List and Collection Import, with
@@ -46,8 +44,57 @@ function signedInAdapters(owner: string) {
     },
   };
 }
-void signedInUser().then((owner) =>
+/** Ends the session, then opens the sign-in page, which returns here. */
+async function signOut(userId: string): Promise<boolean> {
+  if (!(await requestSignOut())) return false;
+  // Off the page first: queued cards would otherwise make the browser ask before leaving, and sign-out never asks.
+  shown = undefined;
+  flushSync(() => draw(null));
+  forgetAddQueues();
+  leaveDepartedAccount(userId);
+  location.replace(`${SIGN_IN_PATH}?next=${GAMES.riftbound.path}`);
+  return true;
+}
+
+/** Whose page is on screen; undefined while it is empty: before the first session read, and after Sign Out. */
+let shown: string | null | undefined;
+const title = document.title;
+const shownAccount = { current: { shown: () => shown, changed: show } };
+function draw(page: ReactNode) {
   root.render(
-    <RiftboundApp reader={reader} {...(owner ? signedInAdapters(owner) : {})} />
-  )
-);
+    <>
+      {page}
+      <RestoredPage account={shownAccount} />
+    </>
+  );
+}
+/** Shows the page for whoever `session` names; signed out when it is null. */
+function show(session: Session | null) {
+  shown = session && signedInUser(session);
+  document.title = title;
+  const owner = shown;
+  draw(
+    <RiftboundApp
+      reader={reader}
+      {...(owner ? signedInAdapters(owner) : {})}
+      account={
+        owner
+          ? {
+              email: session?.email ?? null,
+              name: session?.name ?? null,
+              image: avatarImage(session?.image),
+              onSignOut: () => signOut(owner),
+            }
+          : undefined
+      }
+    />
+  );
+}
+// RestoredPage watches from the start: the page may be left before the first read answers.
+draw(null);
+void readSession()
+  .catch(() => null)
+  .then((session) => {
+    // A page brought back meanwhile has already shown whoever is signed in now.
+    if (shown === undefined) show(session);
+  });

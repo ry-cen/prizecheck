@@ -9,13 +9,18 @@ export function usePageTitle(
 ): void {
   useEffect(() => {
     const root = container();
+    const page = document.documentElement;
     let heading: HTMLHeadingElement | null = null;
     const update = (records?: MutationRecord[]) => {
+      // RestoredPage holds the title while it hides the page, whose heading may name someone's Deck.
+      if (page.dataset.withheld !== undefined) return;
       if (!heading || !root?.contains(heading))
         heading = root?.querySelector("h1") ?? null;
       else if (
         records &&
-        !records.some((record) => heading!.contains(record.target))
+        !records.some(
+          ({ target }) => target === page || heading!.contains(target)
+        )
       )
         return;
       const label = normalize(heading?.textContent?.trim() ?? "") || fallback;
@@ -24,6 +29,8 @@ export function usePageTitle(
     };
     update();
     const observer = new MutationObserver(update);
+    // Written again once the page is shown.
+    observer.observe(page, { attributeFilter: ["data-withheld"] });
     if (root)
       observer.observe(root, {
         childList: true,

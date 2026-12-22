@@ -31,6 +31,16 @@ import {
   Workspace,
 } from "./shell/lazyPages";
 import { PageFrame } from "../../shell/PageFrame";
+import {
+  avatarImage,
+  departedAccount,
+  forgetDepartedAccount,
+  readSession,
+  requestSignOut,
+  signedInUser,
+  type Session,
+} from "../../shell/session";
+import { RestoredPage, type ShownAccount } from "../../shell/RestoredPage";
 import { askForSettingsSectionAtLoad } from "../../settings/settingsNavigation";
 import { Shell } from "./shell/Shell";
 import { DocumentScrollbar } from "../../ui/ScrollArea";
@@ -72,24 +82,6 @@ import { friendTradeListHandleAt, tradePath } from "./trades/tradeListModel";
 import { workspaceHref } from "./workspace/workspaceLink";
 import "../../tokens.css";
 import "../../tailwind.css";
-
-type Session = {
-  signedIn: boolean;
-  userId: string | null;
-  /** The signed-in email (#162); absent from older or test sessions. */
-  email?: string | null;
-  /** The name and picture from the latest provider sign-in (OAuth spec), for the avatar menu. */
-  name?: string | null;
-  image?: string | null;
-};
-
-/** The provider picture, only as an https URL. The gateway checks its host too (auth/src/sessionView.ts); this
- * second check keeps anything else out of the avatar's <img>, as dev's ProfileBadge did. */
-function avatarImage(image: unknown): string | null {
-  return typeof image === "string" && image.startsWith("https://")
-    ? image
-    : null;
-}
 
 /** An address this app shows. Any other is the not-found page. */
 function isAppAddress(path: string): boolean {
@@ -135,7 +127,8 @@ function visitedPage(): string | null {
 }
 
 function App() {
-  const lastUserId = useRef<string | null>(null);
+  // Starts at an account signed out on Riftbound's page, so the first session read clears its drafts here.
+  const lastUserId = useRef<string | null>(departedAtLoad);
   const { path, address, entry, navigate, closeOverlay, scrollFor, focusFor } =
     useRoute();
   const collectionAddress = useRef("/collection");
@@ -143,6 +136,10 @@ function App() {
   if (path === "/collection") collectionAddress.current = address;
   if (path === "/catalog") catalogAddress.current = address;
   const [session, setSession] = useState<Session | null>(null);
+  // Counts session reads, so one overtaken by a later one is dropped.
+  const reading = useRef(0);
+  /** Whose page this is, for RestoredPage: undefined until a read under way has answered. */
+  const shownUser = useRef<string | null | undefined>(undefined);
   const [ownerCatalog, setOwnerCatalog] = useState<OwnerCatalogStatus | null>(
     null
   );
@@ -164,32 +161,49 @@ function App() {
         navigate("/catalog", { replace: true, force: true });
     }
     lastUserId.current = next;
+    forgetDepartedAccount();
   }
 
   // The session and whether this user is the owner arrive together, so the shell never shows an owner-only
   // page or menu item before it knows.
-  async function refresh() {
+  async function refresh(known?: Session) {
+    const mine = ++reading.current;
+    shownUser.current = undefined;
     try {
-      const response = await fetch("/auth/session", {
-        credentials: "same-origin",
-      });
-      const result = (await response.json()) as Session;
+      const result = known ?? (await readSession());
       let owner: OwnerCatalogStatus | null = null;
       if (result.signedIn) {
         try {
           owner = await getOwnerCatalogStatus();
         } catch {
-          setMessage("Service temporarily unavailable. Please retry.");
+          if (mine === reading.current)
+            setMessage("Service temporarily unavailable. Please retry.");
         }
       }
+      if (mine !== reading.current) return;
       setOwnerCatalog(owner);
-      transitionAccount(result.signedIn ? result.userId : null);
+      const next = signedInUser(result);
+      // Signed out without having asked is a session that expired: the collector's drafts stay in this tab for their
+      // return, as a reload keeps them, and go when someone else signs in on this page.
+      if (next || departedAccount() === lastUserId.current)
+        transitionAccount(next);
+      shownUser.current = next;
       setSession(result);
     } catch {
-      setMessage("Service temporarily unavailable. Please retry.");
+      if (mine === reading.current)
+        setMessage("Service temporarily unavailable. Please retry.");
     }
   }
   useEffect(() => {
+    shownAccount.current = {
+      shown: () => shownUser.current,
+      changed: (next) => {
+        // The other account's page goes at once, however long the owner check takes.
+        setSession(null);
+        setMessage("");
+        void refresh(next);
+      },
+    };
     void refresh();
   }, []);
 
@@ -286,17 +300,11 @@ function App() {
   }
 
   async function signOut(): Promise<boolean> {
-    try {
-      const response = await fetch("/auth/sign-out", {
-        method: "POST",
-        credentials: "same-origin",
-      });
-      if (!response.ok) return false;
-    } catch {
-      return false;
-    }
+    if (!(await requestSignOut())) return false;
     // Borrow Request drafts (#252) are the account's: none stay in this tab for whoever signs in next.
     transitionAccount(null);
+    reading.current++;
+    shownUser.current = null;
     setSession({ signedIn: false, userId: null });
     setOwnerCatalog(null);
     // An unsent proposal is lost with the session: sign-out never asks.
@@ -525,7 +533,8 @@ function App() {
         : pageDef(id).path;
 
   return (
-    <OpenProposalProvider onNavigate={go}>
+    // Keyed by account: a page restored for another collector keeps nothing the last one's pages had read.
+    <OpenProposalProvider key={userId} onNavigate={go}>
       <Shell
         path={path}
         page={page}
@@ -636,9 +645,16 @@ if (location.pathname !== LANDING_PATH && loadedPath !== location.pathname)
 // Starts the first page's code alongside the session read. The bare origin is Collection once signed in.
 preloadInitialPage(loadedPath);
 
+const departedAtLoad = departedAccount();
+/** App keeps this in step with what it shows. */
+const shownAccount: { current: ShownAccount } = {
+  current: { shown: () => undefined, changed: () => {} },
+};
+
 createRoot(document.getElementById("root")!).render(
   <>
     <App />
+    <RestoredPage account={shownAccount} />
     <DocumentScrollbar />
   </>
 );

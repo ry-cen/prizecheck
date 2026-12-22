@@ -943,6 +943,22 @@ collectorTest(
       .boundingBox();
     expect(avatar!.x).toBeGreaterThanOrEqual(0);
     expect(avatar!.x + avatar!.width).toBeLessThanOrEqual(widths.innerWidth);
+
+    // Where Riftbound is on, the header also holds the game switch (#943).
+    await lender.page.route("**/auth/riftbound", (route) =>
+      route.fulfill({ status: 204 })
+    );
+    await lender.page.reload();
+    await expect(
+      banner.getByRole("button", { name: "Game: Pokémon", exact: true })
+    ).toBeVisible();
+    await expect(tab).toHaveAccessibleName(/^Loans, 12 need you/);
+    const withSwitch = await measure();
+    console.log(
+      `761px header with the game switch too: ${JSON.stringify(withSwitch)}`
+    );
+    expect(withSwitch.scrollWidth).toBeLessThanOrEqual(withSwitch.clientWidth);
+    expect(withSwitch.avatarRight).toBeLessThanOrEqual(withSwitch.innerWidth);
   }
 );
 

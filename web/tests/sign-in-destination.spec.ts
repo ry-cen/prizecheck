@@ -30,7 +30,15 @@ async function mockEmailSignIn(page: Page) {
       )
         ? 403
         : 200,
-      json: { locations: [], nodes: [], owner_revision: 1 },
+      // One body for every read. The shell draws the Friends badge from its lists, and crashes without them.
+      json: {
+        locations: [],
+        nodes: [],
+        owner_revision: 1,
+        friends: [],
+        received: [],
+        sent: [],
+      },
     })
   );
 }
