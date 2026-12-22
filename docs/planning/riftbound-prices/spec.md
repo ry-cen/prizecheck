@@ -19,7 +19,7 @@ Decided already by the owner: prices come from TCGCSV, the Catalog refreshes dai
 - A card the source stops listing keeps its last price.
 - No collector can refresh a price.
 
-Out of scope: published prices ([#960](https://github.com/ry-cen/prizecheck/issues/960)), Trade values ([#964](https://github.com/ry-cen/prizecheck/issues/964)), price conditions in sorting, and price history.
+Out of scope: cheaper versions ([#976](https://github.com/ry-cen/prizecheck/issues/976)), published prices ([#960](https://github.com/ry-cen/prizecheck/issues/960)), Trade values ([#964](https://github.com/ry-cen/prizecheck/issues/964)), price conditions in sorting, and price history.
 
 ## How Pokémon does it
 
@@ -35,7 +35,7 @@ Out of scope: published prices ([#960](https://github.com/ry-cen/prizecheck/issu
 | Buy | `core/decks/mass_entry.py` makes a link, or text when a link can't carry the list. The two Buy exports are per Deck and for the Want List | Shared formatter, with Riftbound's product line and set codes |
 | Time limit | The gateway signs a three-second budget for each price route | Riftbound sets its own limit. See [Reading prices](#reading-prices) |
 | Published prices | `price:` records in a public store | Not built until #960 |
-| Cheaper versions ([#794](https://github.com/ry-cen/prizecheck/issues/794)) | Uses Reprint Groups and Format Standing | Later. See [Q1](#questions-for-the-owner) |
+| Cheaper versions ([#794](https://github.com/ry-cen/prizecheck/issues/794)) | Uses Reprint Groups and Format Standing | Not in this work. [#976](https://github.com/ry-cen/prizecheck/issues/976), after #952 and #959 |
 
 ### What has to move to core
 
@@ -243,7 +243,7 @@ So split the export when it holds Foil copies of cards that also come in Normal:
 
 The answer keeps Pokémon's fields for the main list and adds `foil`, which holds the same link, text and count fields for the Foil list, or null when there is none. The download takes `list=main` (the default) or `list=foil`. When every copy belongs in the Foil list, the main list's status is `empty` and the dialog shows only the Foil list. A card "also comes in Normal" when its Printing has a normal Edition in the Catalog.
 
-Pokémon's general warning about finish and condition stays, since a Normal copy could still be filled by a Foil. The split goes beyond Pokémon, so [Q3](#questions-for-the-owner) asks the owner to confirm it.
+Pokémon's general warning about finish and condition stays, since a Normal copy could still be filled by a Foil. The split goes beyond Pokémon, and the owner approved it on 2026-12-22.
 
 **Which copies.** A Deck's Buy covers the copies it still needs under the collector's Want List counting setting, or the whole Deck List if they choose it. The Want List's Buy covers exactly what that page shows. The routes, revision checks and `.txt` downloads match Pokémon's. The gateway passes a Riftbound download through only from listed paths (`downloads` in `auth/src/server.ts`), so add both.
 
@@ -262,7 +262,7 @@ Prices appear wherever Riftbound has the screen that Pokémon prices, with the s
 
 - While a price loads, its place says "Checking prices…". A price is asked for only when it is near the screen, up to 64 at a time.
 - The Want List's Buy dialog says that costs are market prices in USD and exclude shipping and taxes.
-- No screen names TCGCSV, shows a time, or gives a reason such as `no_price`. "TCGplayer" appears only as the place Buy opens. [Q2](#questions-for-the-owner) asks about the one credit line.
+- No screen names TCGCSV, shows a time, or gives a reason such as `no_price`. That includes Settings, which leaves out Pokémon's "Prices from TCGCSV" line. "TCGplayer" appears only as the place Buy opens.
 - `EditionPrice.tsx` and the cost components become shared code that takes the game's client. Each game keeps its own price cache. `check_bundle_boundary.py` must still find no Riftbound module in Pokémon's bundles.
 
 ## Build slices
@@ -364,18 +364,13 @@ Nothing here conflicts with an accepted ADR. [ADR 0020](../../adr/0020-card-art-
 
 **`docs/prices.md`** gets a Riftbound section in slice 1.
 
-## Questions for the owner
+## Owner's decisions
 
-1. **Should Riftbound offer cheaper versions now?** Pokémon's "Save $X with cheaper versions" switches missing copies to a cheaper reprint or finish. #958 doesn't ask for it, and it needs a rule for which Riftbound versions are interchangeable.
-   - A. Make it a separate ticket after [#952](https://github.com/ry-cen/prizecheck/issues/952) (switch a line to an owned version) and #959 (Standard). *Recommended.*
-   - B. Add it to this work as a seventh slice, for versions with the same Card Identity.
-   - C. Leave it out.
-2. **Should Riftbound's Settings page show "Prices from TCGCSV"?** AGENTS.md forbids source names. The owner allowed this one line on Pokémon's Settings page, and TCGCSV says a thank-you link is appreciated but not required.
-   - A. Yes, the same line, once #944 adds the page. *Recommended*, to match Pokémon.
-   - B. No.
-3. **Should Buy put Foil copies in their own list?** TCGplayer's finish choice covers a whole list, and by default a Foil you need may arrive as the cheaper Normal. Pokémon only shows a general warning.
-   - A. Yes, a second list for Foil copies of cards that also come in Normal. *Recommended*, because 595 of 1,245 cards come in both.
-   - B. One list with Pokémon's general warning. It is simpler, but the collector must check each Foil.
+The owner answered this spec's three questions on 2026-12-22.
+
+1. **Cheaper versions are a separate ticket**, [#976](https://github.com/ry-cen/prizecheck/issues/976), after [#952](https://github.com/ry-cen/prizecheck/issues/952) (switch a line to an owned version) and #959 (Standard). It needs a rule for which Riftbound versions are interchangeable.
+2. **Riftbound's Settings page does not show "Prices from TCGCSV".** Pokémon's page does. TCGCSV says a thank-you link is appreciated but not required.
+3. **Buy puts Foil copies in their own list** when the card also comes in Normal. TCGplayer's finish choice covers a whole list, so in one list a Foil could arrive as the cheaper Normal.
 
 ## What I could not verify
 
