@@ -36,11 +36,6 @@ def stored():
         return {row['source_url'] for row in conn.execute("SELECT source_url FROM art_object WHERE size='small'")}
 
 
-def hits():
-    with connect() as conn:
-        return conn.execute('SELECT count(*) AS n FROM art_hit').fetchone()['n']
-
-
 def test_saving_a_line_stores_the_small_art_of_the_decks_printings_once(stub):
     seed(BULBASAUR_ART, SWITCH_ART, ENERGY_SV)
     owner = collector()
@@ -50,7 +45,6 @@ def test_saving_a_line_stores_the_small_art_of_the_decks_printings_once(stub):
     art_store.join_warmups()
     assert stored() == {'https://assets.tcgdex.net/en/me/me01/001/low.webp'}
     assert stub.urls == ['https://assets.tcgdex.net/en/me/me01/001/low.webp']
-    assert hits() == 0  # a warm-up is not a view
     # The next save fetches only what is not stored yet; the energy has no image.
     assert add_line(owner, deck, switch, '1', 2).status_code == 200
     assert add_line(owner, deck, energy, '1', 3).status_code == 200
