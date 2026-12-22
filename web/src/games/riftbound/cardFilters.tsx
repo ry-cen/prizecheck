@@ -31,12 +31,14 @@ function choiceFilter(
   return [{ label, options, value: chosen, off: "", onChange }];
 }
 
-/** The range with each end at or past its limit open, so a full slider hides nothing even when an older link names its
- * limits. */
-function openAtLimits(range: CostRange, limits?: Limits | null): CostRange {
+/** The range on the slider's scale: an end past a limit comes back to it, and the low end at the lowest cost or the high
+ * end at the highest is open, so a full slider hides nothing even when an older link names its limits. */
+function onScale(range: CostRange, limits?: Limits | null): CostRange {
   if (!limits) return range;
-  const min = range.min !== null && range.min > limits.min ? range.min : null;
-  const max = range.max !== null && range.max < limits.max ? range.max : null;
+  const low = range.min === null ? null : Math.min(range.min, limits.max);
+  const high = range.max === null ? null : Math.max(range.max, limits.min);
+  const min = low !== null && low > limits.min ? low : null;
+  const max = high !== null && high < limits.max ? high : null;
   return min === range.min && max === range.max ? range : { min, max };
 }
 
@@ -61,14 +63,23 @@ export function useCardFilters({
     active
   );
   const loaded = facets.value;
+  const energyShown = useMemo(
+    () => onScale(energy, loaded?.energy),
+    [energy, loaded?.energy]
+  );
+  const powerShown = useMemo(
+    () => onScale(power, loaded?.power),
+    [power, loaded?.power]
+  );
+  // The same object until a filter changes, so the choices arriving doesn't start the list of cards again.
   const value = useMemo(
     (): CardFilters => ({
       domain,
       type,
-      energy: openAtLimits(energy, loaded?.energy),
-      power: openAtLimits(power, loaded?.power),
+      energy: energyShown,
+      power: powerShown,
     }),
-    [domain, type, energy, power, loaded]
+    [domain, type, energyShown, powerShown]
   );
   const filters: FoldedFilter[] = [
     ...choiceFilter("Domain", loaded?.domains, domain, (domain) =>

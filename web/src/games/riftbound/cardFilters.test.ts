@@ -108,6 +108,22 @@ it("opens an end an older link left at its limit, so a full slider hides nothing
   expect(chipsOn()).toEqual([]);
 });
 
+it("brings an end past the limits back to them, so the slider, the chip and the cards agree", async () => {
+  await open({ energy: { min: 50, max: null } });
+  expect(listedBy.energy).toEqual({ min: 12, max: null });
+  expect(chipsOn()).toEqual(["Energy Cost 12+"]);
+});
+
+it("lists by the same object when the choices arrive, so the cards aren't read twice", async () => {
+  let arrive!: (facets: Facets) => void;
+  facets = () => new Promise((resolve) => (arrive = resolve));
+  await open({ energy: { min: 2, max: 5 } });
+  const before = listedBy;
+  await act(async () => arrive(structuredClone(loaded)));
+  expect(choices()).not.toEqual([]);
+  expect(listedBy).toBe(before);
+});
+
 it("says when the choices couldn't be loaded, keeps what is on, and Retry reads them again", async () => {
   facets = async () => {
     throw new CatalogReadError("unavailable");

@@ -20,7 +20,7 @@ WITH record AS MATERIALIZED (
   SELECT g.group_id::text AS set_id, r->'key'->>'product_id' AS source_id,
     ARRAY(SELECT DISTINCT v COLLATE "C" FROM jsonb_array_elements_text(r->'card_types') v ORDER BY 1) AS card_types,
     ARRAY(SELECT DISTINCT v COLLATE "C" FROM jsonb_array_elements_text(r->'domains') v ORDER BY 1) AS domains,
-    btrim(r->>'energy_cost', E' \t\n\r\f\v') AS energy, btrim(r->>'power_cost', E' \t\n\r\f\v') AS power
+    btrim(r->>'energy_cost', E' \t\n\r\f\x0b') AS energy, btrim(r->>'power_cost', E' \t\n\r\f\x0b') AS power
   FROM riftbound_group_snapshot g CROSS JOIN LATERAL jsonb_array_elements(g.snapshot->'printings') r
 ), card AS (
   SELECT *, card_types <> '{}' AND card_types <@ ARRAY['Rune', 'Legend', 'Battlefield'] AS statless FROM record

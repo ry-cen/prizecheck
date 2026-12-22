@@ -22,6 +22,7 @@ CASES = {
     'free card': ({'Card Type': 'Spell', 'Energy Cost': '0'}, (('Spell',), (), 0, 0)),
     'power without energy': ({'Power Cost': '1'}, (('Unit',), (), None, 1)),
     'padded cost': ({'Energy Cost': ' 3\t', 'Power Cost': '01'}, (('Unit',), (), 3, 1)),
+    'cost with a letter v': ({'Energy Cost': '3v', 'Power Cost': '\x0b2'}, (('Unit',), (), None, 2)),
     'text costs': ({'Energy Cost': 'X', 'Power Cost': '2.5'}, (('Unit',), (), None, None)),
     'text energy, no power': ({'Energy Cost': 'X'}, (('Unit',), (), None, None)),
     'text power on a costed card': ({'Energy Cost': '3', 'Power Cost': '-1'}, (('Unit',), (), 3, None)),
