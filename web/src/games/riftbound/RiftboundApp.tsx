@@ -15,6 +15,8 @@ import { CardPopup } from "../../ui/CardPopup";
 import { Icon } from "../../ui/Icon";
 import { ROOT, ART, LINE } from "../../ui/CopyTile";
 import { PageHeader } from "../../shell/PageHeader";
+import { PRIMARY } from "../../public/controls";
+import { SIGN_IN_PATH } from "../../public/publicRoutes";
 import {
   failureKind,
   listKey,
@@ -445,9 +447,7 @@ function RiftboundComposition({
           </p>
           {listing.failed ? (
             failureKind(listing.error) === "denied" ? (
-              <Failure retry={listing.retry}>
-                Sign in to see the Catalog.
-              </Failure>
+              <SignedOut>Sign in to see the Catalog.</SignedOut>
             ) : failureKind(listing.error) === "invalid" ? (
               <Failure
                 label="Clear Search"
@@ -699,11 +699,11 @@ function RiftboundComposition({
         returnFocus={picker}
       >
         {sets.failed ? (
-          <Failure retry={sets.retry}>
-            {failureKind(sets.error) === "denied"
-              ? "Sign in to see sets."
-              : "Sets couldn't be loaded."}
-          </Failure>
+          failureKind(sets.error) === "denied" ? (
+            <SignedOut>Sign in to see sets.</SignedOut>
+          ) : (
+            <Failure retry={sets.retry}>Sets couldn't be loaded.</Failure>
+          )
         ) : !sets.value ? (
           <p role="status">Loading sets…</p>
         ) : (
@@ -752,11 +752,13 @@ function RiftboundComposition({
         art={edition ? <Art key={edition.id} edition={edition} /> : null}
       >
         {detail.failed ? (
-          <Failure retry={detail.retry}>
-            {failureKind(detail.error) === "denied"
-              ? "Sign in to see this card."
-              : "Card details couldn't be loaded."}
-          </Failure>
+          failureKind(detail.error) === "denied" ? (
+            <SignedOut>Sign in to see this card.</SignedOut>
+          ) : (
+            <Failure retry={detail.retry}>
+              Card details couldn't be loaded.
+            </Failure>
+          )
         ) : detail.value === undefined ? (
           <p role="status">Loading card details…</p>
         ) : !edition ? (
@@ -810,6 +812,21 @@ function Failure({
     <div role="alert" className="flex items-center gap-3 text-body">
       <p>{children}</p>
       <Button onClick={retry}>{label}</Button>
+    </div>
+  );
+}
+/** A read the gateway refused because nobody is signed in. Signing in comes back to this address. */
+function SignedOut({ children }: { children: React.ReactNode }) {
+  const here = `${location.pathname}${location.search}${location.hash}`;
+  return (
+    <div role="alert" className="flex items-center gap-3 text-body">
+      <p>{children}</p>
+      <a
+        href={`${SIGN_IN_PATH}?next=${encodeURIComponent(here)}`}
+        className={PRIMARY}
+      >
+        Sign In
+      </a>
     </div>
   );
 }

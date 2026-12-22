@@ -1,5 +1,6 @@
 // Where a collector lands after signing in: a path inside PrizeCheck, never another site and never the API or the
-// gateway's own routes. Better Auth's trustedOrigins check on callbackURL stays on as a second layer.
+// gateway's own routes. Better Auth's trustedOrigins check on callbackURL stays on as a second layer. An email-code
+// sign-in applies the same rules in the browser (web/src/public/nextPath.ts); auth/tests/support/next-cases.ts tests both.
 
 import {
   NATIVE_APPROVE_PATH,

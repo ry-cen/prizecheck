@@ -36,9 +36,9 @@ export type RiftboundStack = Front & {
   databaseUrl: string;
   /**
    * Signs a new collector in on `page` through the stack's gateway and returns their user id. Pages signed in earlier
-   * keep their sessions, as other collectors.
+   * keep their sessions, as other collectors. `next` is where the browser lands.
    */
-  signIn(page: Page): Promise<string>;
+  signIn(page: Page, next?: string): Promise<string>;
   /** Another gateway and vite in front of the same backend, started without Riftbound's key, which the gateway refuses. */
   withoutKey(): Promise<Front>;
   seed(name: "empty" | "unaccepted" | "populated"): Record<string, string[]>;
@@ -286,7 +286,7 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
           )
         );
         mine.push(["vite process", () => terminate(vite)]);
-        const entry = `${origin}/src/games/riftbound/connected/index.html`;
+        const entry = `${origin}/riftbound`;
         await ready("vite", [vite], entry);
         await ready(
           "vite",
@@ -330,10 +330,11 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
       origin: up.origin,
       entry: up.entry,
       databaseUrl,
-      signIn: async (page) => {
+      signIn: async (page, next) => {
         await retireOwnerSeat(adminPool);
         await fakeSignIn(page, {
           origin: up.origin,
+          next,
           sanitized: true,
           databaseUrl: adminDsn,
         });

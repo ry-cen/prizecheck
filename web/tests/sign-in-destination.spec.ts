@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { REFUSED } from "../../auth/tests/support/next-cases";
 
 // The web-side safeDestination() guard: whatever `next` says, an email-code sign-in only ever lands on this origin.
 // Mocked /auth/** in the review-fixes.spec.ts style, because the stacks run with email codes off.
@@ -51,20 +52,67 @@ test("sign-in follows a safe next to /catalog", async ({ page }) => {
   await expect(page).toHaveURL(`${ORIGIN}/catalog`);
 });
 
-// Each rejection starts on /decks, which signing in would otherwise reopen, so landing on /collection (the default)
-// proves next was read and refused, not ignored.
-for (const [name, next] of [
-  ["an absolute URL on another origin", "https%3A%2F%2Fexample.com%2Fsteal"],
-  ["a protocol-relative URL", "%2F%2Fevil.example"],
-  ["a path containing a backslash", "%2F%5Cevil.example"],
+// Two addresses of this site are documents of their own, so signing in loads them instead of showing this app's
+// not-found page.
+for (const [next, heading] of [
+  ["/riftbound#riftbound:search=knight", "Riftbound"],
+  ["/collection/scan", "Scanner"],
 ] as const) {
-  test(`sign-in ignores ${name} in next and lands on /collection`, async ({
+  test(`an email-code sign-in loads the page at ${next}`, async ({ page }) => {
+    await mockEmailSignIn(page);
+    await page.route(`${ORIGIN}${next.split("#")[0]}`, (route) =>
+      route.fulfill({ contentType: "text/html", body: `<h1>${heading}</h1>` })
+    );
+    await page.goto(`${ORIGIN}/sign-in?next=${encodeURIComponent(next)}`);
+    await signInByCode(page);
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page).toHaveURL(`${ORIGIN}${next}`);
+  });
+}
+
+// Every other address is this app's, a mistyped one included, and opens without a page load.
+for (const [next, lands] of [
+  ["/catalog", "/catalog"],
+  ["/decks/", "/decks"],
+  ["/", "/collection"],
+  ["/nonsense", "/nonsense"],
+] as const) {
+  test(`an email-code sign-in opens ${next} without loading the page again`, async ({
     page,
   }) => {
     await mockEmailSignIn(page);
-    await page.goto(`${ORIGIN}/decks?next=${next}`);
+    await page.goto(`${ORIGIN}/sign-in?next=${encodeURIComponent(next)}`);
+    let loads = 0;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest()) loads += 1;
+    });
     await signInByCode(page);
+    await expect(
+      page.getByRole("navigation", { name: "Main views" })
+    ).toBeVisible();
+    await expect(page).toHaveURL(`${ORIGIN}${lands}`);
+    expect(loads).toBe(0);
+  });
+}
+
+// Each refusal starts on /decks, which signing in would otherwise reopen, so landing on /collection (the default)
+// proves next was read and refused, not ignored. No document is asked for on the way, here or on another site.
+for (const next of REFUSED) {
+  test(`sign-in refuses next=${next.slice(0, 40)} and lands on /collection`, async ({
+    page,
+  }) => {
+    await mockEmailSignIn(page);
+    await page.goto(`${ORIGIN}/decks?next=${encodeURIComponent(next)}`);
+    const documents: string[] = [];
+    page.on("request", (request) => {
+      if (request.isNavigationRequest()) documents.push(request.url());
+    });
+    await signInByCode(page);
+    await expect(
+      page.getByRole("navigation", { name: "Main views" })
+    ).toBeVisible();
     await expect(page).toHaveURL(`${ORIGIN}/collection`);
+    expect(documents).toEqual([]);
   });
 }
 

@@ -6,7 +6,8 @@ sibling locations.
 The same file's static-delivery rules for the card scanner (spec "Web and delivery"): the scanner document alone is
 cross-origin isolated, /assets/ and its nested .mjs location send COEP, .mjs and .wasm are served right and gzipped,
 and /scanner/m/ serves the pinned models immutably. nginx shares no add_header, if or try_files with a nested location,
-so each is checked where it must be repeated."""
+so each is checked where it must be repeated. tests/tooling/test_nginx_riftbound_page.py runs this file in nginx for the
+Riftbound page's rules, on a host with Docker."""""
 from pathlib import Path
 import re
 import unittest
@@ -23,6 +24,8 @@ POKEMON_START = 'location = /api/pokemon/collection-imports {'
 RIFTBOUND_START = 'location = /api/riftbound/collection-imports {'
 STARTS = (START, POKEMON_START, RIFTBOUND_START)
 GATEWAY = 'location ~ ^/(api|auth)/ {'
+RIFTBOUND_PAGE = 'location ~ ^/riftbound/?$ {'
+RIFTBOUND_STATUS = 'location = /riftbound-status {'
 CRAWLER_FILES = {'location = /robots.txt {': '/api/public/robots.txt', 'location = /sitemap.xml {': '/api/public/sitemap.xml'}
 
 
@@ -184,6 +187,22 @@ class ProxyConfigTest(unittest.TestCase):
             self.assertIn(('proxy_set_header', 'X-Real-IP $remote_addr'), directives)
             self.assertLess(CONFIG.index(opening), CONFIG.index(FALLBACK))
 
+    def test_the_riftbound_page_is_gated_by_the_gateway_and_sends_the_apps_document_headers(self):
+        page = block(RIFTBOUND_PAGE)
+        self.assertTrue(starts_with_guard(RIFTBOUND_PAGE))
+        self.assertIn(('auth_request', '/riftbound-status'), page)
+        self.assertIn(('error_page', '500 = @riftbound_off'), page)
+        self.assertEqual(headers(page), headers(block(FALLBACK)))
+        self.assertEqual(block('location @riftbound_off {'), [('return', '404')])
+        self.assertEqual(block('location = /riftbound.html {'), [('return', '404')])
+
+    def test_the_riftbound_question_sends_nothing_of_the_visitors_request(self):
+        status = block(RIFTBOUND_STATUS)
+        for directive in (('proxy_pass', '$gateway/auth/riftbound'), ('proxy_pass_request_headers', 'off'),
+                          ('proxy_pass_request_body', 'off')):
+            self.assertIn(directive, status)
+        self.assertRegex(CONFIG, r'location = /riftbound-status \{\s*internal;')
+
     def test_the_spa_fallback_is_unchanged_by_the_crawler_files(self):
         self.assertEqual(block(FALLBACK), [('try_files', '$uri /index.html'),
                                            ('add_header', 'Cache-Control "no-cache" always'),
@@ -232,7 +251,8 @@ class ProxyConfigTest(unittest.TestCase):
         # gateway decides it first. nginx passes request headers on unless a location blanks or sets one, or turns the
         # pass-through off, so none of them may, and the regex location must take /api/collection and the /api/pokemon
         # aliases.
-        self.assertNotRegex(CONFIG, r'(?i)proxy_pass_request_headers')
+        for opening in (GATEWAY, *STARTS, *CRAWLER_FILES):
+            self.assertNotIn('proxy_pass_request_headers', [name for name, _ in block(opening)], opening)
         self.assertNotRegex(CONFIG, r'(?i)\bauthorization\b')
         pattern = re.fullmatch(r'location ~ (\S+) \{', GATEWAY).group(1)
         for target in ('/api/collection', '/api/pokemon/want-list', '/api/pokemon/collection-imports/1/changes'):

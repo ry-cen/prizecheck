@@ -55,12 +55,14 @@ import {
   publicPageLabel,
   SIGN_IN_PATH,
 } from "../../public/publicRoutes";
+import { safeNext } from "../../public/nextPath";
 import { EmailCodeForms, SignInScreen } from "../../public/SignIn";
 import {
   clearFailureFromAddress,
   failureInAddress,
 } from "../../signInMessages";
 import { COLLECTION_IMPORT_PATH } from "./collectionImport/route";
+import { SCANNER_PATH } from "./scanner/route";
 import { forgetBorrowDrafts } from "./loans/BorrowDrafts";
 import { OpenProposalProvider } from "./trades/openProposal";
 import { loanPath } from "./loans/loanText";
@@ -89,7 +91,29 @@ function avatarImage(image: unknown): string | null {
     : null;
 }
 
-/** Where signing in lands: a same-origin `next`, else the signed-in page being visited (a Friend's Collection or
+/** An address this app shows. Any other is the not-found page. */
+function isAppAddress(path: string): boolean {
+  return (
+    pageAt(path) !== undefined ||
+    publicPageAt(path) !== null ||
+    friendHandleAt(path) !== null ||
+    friendTradeListHandleAt(path) !== null ||
+    path === SIGN_IN_PATH ||
+    canonicalPath(path) !== path
+  );
+}
+
+/** The address this app shows for `path`: an old address is its new one, and one trailing slash is dropped. */
+function appPath(path: string): string {
+  return canonicalPath(withoutTrailingSlash(path, isAppAddress));
+}
+
+/** The site's other HTML documents (deploy/docker/nginx.conf), which open only with a page load. */
+function isOtherDocument(path: string): boolean {
+  return path === SCANNER_PATH || /^\/riftbound\/?$/.test(path);
+}
+
+/** Where signing in lands: a `next` inside this site, else the signed-in page being visited (a Friend's Collection or
  * Trade List included), else Collection. */
 function safeDestination(): string {
   const value = new URLSearchParams(location.search).get("next");
@@ -99,12 +123,8 @@ function safeDestination(): string {
       friendTradeListHandleAt(location.pathname) !== null
       ? `${canonicalPath(location.pathname)}${location.search}${location.hash}`
       : DEFAULT_PATH;
-  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\"))
-    return DEFAULT_PATH;
-  const url = new URL(value, location.origin);
-  return url.origin === location.origin
-    ? `${canonicalPath(url.pathname)}${url.search}${url.hash}`
-    : DEFAULT_PATH;
+  const url = new URL(safeNext(value), location.origin);
+  return `${appPath(url.pathname)}${url.search}${url.hash}`;
 }
 
 /** The signed-in page being visited, which a provider sign-in returns to; null at /sign-in or an address that is no
@@ -256,7 +276,12 @@ function App() {
       setMessage("Invalid or expired code. Request a new code.");
       return;
     }
-    navigate(safeDestination(), { replace: true });
+    const destination = safeDestination();
+    if (isOtherDocument(new URL(destination, location.origin).pathname)) {
+      location.replace(destination);
+      return;
+    }
+    navigate(destination, { replace: true });
     await refresh();
   }
 
@@ -593,18 +618,7 @@ function App() {
 // failure returned to /settings/sign-ins still reaches the Sign-ins section. An address that differs from a route
 // only by one trailing slash (/collection/, /discover/, /friends/<handle>/) is that route.
 // Keep / for signed-out visitors; the signed-in route effect opens Collection.
-const loadedPath = canonicalPath(
-  withoutTrailingSlash(
-    location.pathname,
-    (path) =>
-      pageAt(path) !== undefined ||
-      publicPageAt(path) !== null ||
-      friendHandleAt(path) !== null ||
-      friendTradeListHandleAt(path) !== null ||
-      path === SIGN_IN_PATH ||
-      canonicalPath(path) !== path
-  )
-);
+const loadedPath = appPath(location.pathname);
 // A Connect returns to /settings/sign-ins, so Sign-ins is opened once. A failed one (?error) opens it itself, with the
 // focus on its message.
 if (

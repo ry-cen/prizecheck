@@ -4,7 +4,7 @@ A local proof, not production identity (#531) and not a launch. It builds on `de
 
 **Chain.** Catalog page → generated client (`web/src/games/riftbound/catalog_generated.ts`, from the Riftbound OpenAPI by `scripts/generate_riftbound_catalog_client.py`) → `/api/riftbound/catalog/...` → the gateway (session required, path rewritten to `/api/...`) → `app.riftbound_main` → the Riftbound database. `npm run check:client` fails when the generated file is stale.
 
-**Adapter** (`connected/reader.ts`, the dev-only entry `connected/index.html`; absent from the production build).
+**Adapter** (`connected/reader.ts`, loaded by `web/riftbound.html`; built into every image and served at `/riftbound` only where the gateway has Riftbound on, [deployment boundaries](../../deployment-boundaries.md)).
 
 | API | Page |
 | --- | --- |
@@ -15,7 +15,7 @@ A local proof, not production identity (#531) and not a launch. It builds on `de
 | search over 120 characters | refused before any request |
 | 401, 403 / 422 / 404 on detail / anything else, incl. network | denied / invalid / "not available" / unavailable |
 
-**Copy.** Empty: "No cards in this catalog yet." Denied: "Sign in to see the Catalog." Unavailable: "Cards couldn't be loaded." with Retry. Invalid: "That search is too long. Try a shorter one." with Clear search. No source, status code or service is named.
+**Copy.** Empty: "No cards in this catalog yet." Denied: "Sign in to see the Catalog." with Sign In, which comes back to the same address. Unavailable: "Cards couldn't be loaded." with Retry. Invalid: "That search is too long. Try a shorter one." with Clear search. No source, status code or service is named.
 
 **Fixtures** stay in `local/` and run only from `npm run dev:riftbound`. The connected entry never imports them and never falls back to them.
 

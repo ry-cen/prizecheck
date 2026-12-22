@@ -565,6 +565,17 @@ const server = createServer(async (request, response) => {
         emailSignIn,
       });
     }
+    // Whether Riftbound is on, for everyone alike: the web server asks before it serves the /riftbound page, so the page
+    // and /api/riftbound follow one setting. Off, this is an unknown path (404 below), as in a gateway without it.
+    if (
+      path === "/auth/riftbound" &&
+      request.method === "GET" &&
+      upstreams.riftbound
+    ) {
+      response.writeHead(204, { "cache-control": "no-store" });
+      response.end();
+      return;
+    }
     const signInStart = /^\/auth\/sign-in\/([^/]+)$/.exec(path);
     if (signInStart && request.method === "GET") {
       const provider = configuredProvider(signInStart[1]);

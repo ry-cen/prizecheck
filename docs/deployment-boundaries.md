@@ -10,6 +10,14 @@ The gateway verifies the session and signs the method, path, body hash, account 
 
 Anonymous snapshot, discovery and sitemap GETs bypass session lookup and read the sanitized public projection, avoiding private database wakeups. The current filesystem adapter needs a shared writable local filesystem with locks and atomic replacement, outside the static root. It is not a remote object-storage adapter. A chosen provider must preserve atomic publication, discovery, visibility and permanent revocation semantics. See [public projections](public-projections.md).
 
+## Riftbound page delivery
+
+Riftbound is its own page, `web/riftbound.html`, and every web build contains it. Deploy prod reuses the images that Deploy dev built, so the server decides whether to serve the page (owner decision, 2026-12-21, [#922](https://github.com/ry-cen/prizecheck/issues/922)). `RIFTBOUND_API_ORIGIN` on the gateway is the only switch, for the page and for `/api/riftbound/*`.
+
+nginx (`deploy/docker/nginx.conf`) serves the page at `/riftbound` and asks the gateway on every load, with `auth_request` to `GET /auth/riftbound`. The gateway answers 204 while Riftbound is on and 404 while it is off, without reading a session. Only a 2xx serves the page. A 401 or 403 would pass through with its own status, but the gateway gives neither here. Any other answer, or none within 3 seconds, makes `/riftbound` a 404. The page's file name, `/riftbound.html`, is always a 404. Riftbound's hashed files under `/assets/` are public in every environment, like all of `/assets/`; no other page links to them.
+
+The Vite dev server (`web/vite-riftbound-plugin.ts`) and `scripts/release_runtime.py` follow the same rule. `tests/tooling/test_nginx_riftbound_page.py` runs `nginx.conf` in the real nginx with Riftbound on, off and with the gateway down. It needs Docker: CI pulls the web image's base, and the test fails there if Docker is missing. Elsewhere it skips unless that image is present or `PRIZECHECK_NGINX_IMAGE` names a local image built on it.
+
 ## Card scanner delivery
 
 The scanner ([spec](planning/card-scanner/spec.md), [ADR 0017](adr/0017-on-device-recognition-assets-and-the-scanner-index-job.md)) is its own page, `web/scan.html`, served at `/collection/scan` by its own nginx location (`deploy/docker/nginx.conf`). That page alone sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, which the threaded WASM runtime needs; no other HTML document does. `/assets/` and its nested `.mjs` location send `Cross-Origin-Embedder-Policy: require-corp` too, because the recognizer worker script and the runtime's glue are loaded by the isolated page and carry their own embedder policy. The `.mjs` location also answers `text/javascript`, since nginx's `mime.types` has no `mjs`. The reverse proxy in front of nginx must pass these headers through and add no `Cross-Origin-*` header of its own.

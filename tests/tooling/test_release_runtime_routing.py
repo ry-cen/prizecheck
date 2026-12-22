@@ -1,6 +1,7 @@
 """The local release adapter's static routing (scripts/release_runtime.py) mirrors deploy/docker/nginx.conf for the card
 scanner: scan.html at /collection/scan with COOP and COEP, COEP on /assets/ responses, and nothing else isolated. It also
-forwards /robots.txt and /sitemap.xml to the auth bundle as /api/public/robots.txt and /api/public/sitemap.xml."""
+forwards /robots.txt and /sitemap.xml to the auth bundle as /api/public/robots.txt and /api/public/sitemap.xml, and serves
+riftbound.html at /riftbound while the auth bundle answers that Riftbound is on."""""
 from pathlib import Path
 import sys
 import tempfile
@@ -26,9 +27,11 @@ class ReleaseRuntimeRoutingTest(unittest.TestCase):
         (assets / 'assets').mkdir()
         (assets / 'index.html').write_text('<html>app')
         (assets / 'scan.html').write_text('<html>scanner')
+        (assets / 'riftbound.html').write_text('<html>riftbound')
         (assets / 'assets/a-1.mjs').write_text('export {}')
         (assets / 'assets/a.js').write_text('1')
         cls.seen = []
+        cls.riftbound = [204]
         cls.upstream = ThreadingHTTPServer(('127.0.0.1', 0), cls.upstream_handler())
         threading.Thread(target=cls.upstream.serve_forever, daemon=True).start()
         cls.server = ThreadingHTTPServer(('127.0.0.1', 0), release_runtime.Handler)
@@ -38,7 +41,7 @@ class ReleaseRuntimeRoutingTest(unittest.TestCase):
 
     @classmethod
     def upstream_handler(cls):
-        seen = cls.seen
+        seen, riftbound = cls.seen, cls.riftbound
         cls.bodies = []
         bodies = cls.bodies
 
@@ -49,8 +52,9 @@ class ReleaseRuntimeRoutingTest(unittest.TestCase):
             def do_GET(self):
                 seen.append((self.command, self.path))
                 bodies.append(self.rfile.read(int(self.headers.get('Content-Length', '0'))))
-                body = b'upstream'
-                self.send_response(200)
+                status = riftbound[0] if self.path == '/auth/riftbound' else 200
+                body = b'' if status == 204 else b'upstream'
+                self.send_response(status)
                 self.send_header('Content-Type', 'text/plain')
                 self.send_header('Content-Length', str(len(body)))
                 self.end_headers()
@@ -85,6 +89,25 @@ class ReleaseRuntimeRoutingTest(unittest.TestCase):
 
     def test_the_scanner_file_is_not_served_by_its_name(self):
         self.assertEqual(self.get('/scan.html')[0], 404)
+
+    def test_the_riftbound_page_follows_the_gateway(self):
+        for path in ('/riftbound', '/riftbound/', '/riftbound?x=1'):
+            self.riftbound[0] = 204
+            status, body, headers = self.get(path)
+            self.assertEqual((status, body), (200, '<html>riftbound'), path)
+            self.assertIsNone(headers[COOP], path)
+            self.assertIsNone(headers[COEP], path)
+            self.riftbound[0] = 404
+            self.assertEqual(self.get(path)[0], 404, path)
+        current = self.server.runtime.current
+        self.server.runtime.current = {**current, 'auth': 'http://127.0.0.1:1'}
+        try:
+            self.assertEqual(self.get('/riftbound')[0], 404)
+        finally:
+            self.server.runtime.current = current
+        self.riftbound[0] = 204
+        for path in ('/riftbound.html', '//riftbound.html', '/./riftbound.html', '/x/../riftbound.html', '/riftbound.html/'):
+            self.assertEqual(self.get(path)[0], 404, path)
 
     def test_assets_send_coep_only(self):
         for path in ('/assets/a.js', '/assets/a-1.mjs'):
