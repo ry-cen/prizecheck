@@ -100,7 +100,6 @@ def test_alternate_art_with_conflicting_text_is_also_not_merged():
 
 
 def test_case_whitespace_and_html_tags_alone_are_not_conflicts():
-    """The comparison is conservative comparison: differences other than case, whitespace and HTML tags go to review."""
     base = product('Synthetic Unit 06', text='[KEYWORD]\r\n<br>\r\nDraw  a card.')
     alt = product('Synthetic Unit 06 (Alternate Art)', number='001a/100', text='[keyword] <b>draw a card.</b>')
     result = normalise_group([base, alt])
@@ -108,20 +107,48 @@ def test_case_whitespace_and_html_tags_alone_are_not_conflicts():
     assert FLAG_IDENTITY_TEXT_CONFLICT not in codes(result)
 
 
-@pytest.mark.parametrize('other', [
-    '[KEYWORD] <em>(You may pay 1 Resource as an additional cost.)</em>',   # reminder wording differs
-    '[KEYWORD]',                                                            # reminder text missing
+KEYWORD_TEXT = '[KEYWORD 2] <em>(You may pay 1 and 1 Resource as an additional cost.)</em><br>Draw 1.'
+
+
+def base_and_alternate_art(text, other):
+    base = product('Synthetic Unit 06', text=text)
+    return base, product('Synthetic Unit 06 (Alternate Art)', number='001a/100', text=other)
+
+
+@pytest.mark.parametrize('text,other', [
+    (KEYWORD_TEXT, '[KEYWORD 2] <em>(You may pay 1 Resource as an additional cost.)</em><br>Draw 1.'),  # other wording
+    (KEYWORD_TEXT, '[KEYWORD 2]<br>Draw 1.'),                                                    # none at all
+    (KEYWORD_TEXT, '[KEYWORD 2] (You may pay 1 Resource as an additional cost.) Draw 1.'),       # no <em>
+    (KEYWORD_TEXT, 'Keyword 2<br>Draw 1.'),                                                      # no brackets either
+    ('[KEYWORD] a unit.', 'Keyword a unit.'),
+    ('Play me there <em>(even if you control no unit).</em>', 'Play me there.'),                 # a full stop after it
 ])
-def test_a_difference_inside_the_reminder_text_goes_to_review_unmerged(other):
-    """Regression, from the real shape of a same-name pair: the base card and its Alternate Art differ only inside
-    the `<em>` reminder text. Conservative comparison: that is a conflict, never silently reconciled."""
-    base = product('Synthetic Unit 06', text='[KEYWORD] <em>(You may pay 1 and 1 Resource as an additional cost.)</em>')
-    alt = product('Synthetic Unit 06 (Alternate Art)', number='001a/100', text=other)
+def test_square_brackets_and_reminder_text_alone_are_not_conflicts(text, other):
+    """Owner decision, 2026-12-22 (#945)."""
+    result = normalise_group(base_and_alternate_art(text, other))
+    assert [len(i.printings) for i in result.identities] == [2]
+    assert result.review == ()
+
+
+@pytest.mark.parametrize('text,other', [
+    (KEYWORD_TEXT, '[KEYWORD 3] <em>(You may pay 1 and 1 Resource as an additional cost.)</em><br>Draw 1.'),
+    (KEYWORD_TEXT, '[OTHER 2] <em>(You may pay 1 and 1 Resource as an additional cost.)</em><br>Draw 1.'),
+    (KEYWORD_TEXT, '[KEYWORD 2] <em>(You may pay 1 and 1 Resource as an additional cost.)</em><br>Draw 2.'),
+    (KEYWORD_TEXT, 'You may pay 1 and 1 Resource as an additional cost.<br>Draw 1.'),            # a rule, not a reminder
+    (KEYWORD_TEXT, '[KEYWORD 2] You may pay 1 and 1 Resource as an additional cost.)<br>Draw 1.'),  # never opened
+    (KEYWORD_TEXT, '[KEYWORD 2] <em>(You may pay 1 and 1 Resource as an additional cost.</em><br>Draw 1.'),  # never closed
+    ('Kill an enemy (Fury) unit.', 'Kill an enemy (Calm) unit.'),                                # a symbol, not a reminder
+    ('[EQUIP] (2 Runes)', '[EQUIP] (1 Rune)'),
+    ('Draw 1.', 'Draw 1'),
+    ('[KEYWORD]', None),
+])
+def test_any_other_difference_in_rules_text_goes_to_review_unmerged(text, other):
+    base, alt = base_and_alternate_art(text, other)
     result = normalise_group([base, alt])
     assert result.identities == ()
     assert [p.identity_key for p in result.printings] == [None, None]
-    [item] = [i for i in result.review if i.code == FLAG_IDENTITY_TEXT_CONFLICT]
-    assert item.product_ids == (base['productId'], alt['productId'])
+    [item] = result.review
+    assert (item.code, item.product_ids) == (FLAG_IDENTITY_TEXT_CONFLICT, (base['productId'], alt['productId']))
 
 
 def test_alternate_art_is_grouped_only_as_the_sole_bracketed_part_of_a_name():

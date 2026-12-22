@@ -7,10 +7,10 @@ Rules and where they come from:
 
 * Owner-approved (2026-11-09): one Card Identity per underlying card; `(Alternate Art)` does not change the
   identity; a different name is a different identity; a same-name pair with conflicting text goes to review.
-  The text comparison is a conservative comparison applying the owner's approved rule that conflicting or
-  uncertain matches go to review: differences other than case, whitespace and HTML tags go to review, so a
-  difference inside the reminder text is a conflict. `(Alternate Art)` groups only as a name's sole bracketed
-  part, by the same rule.
+  `(Alternate Art)` groups only as a name's sole bracketed part, by the rule that conflicting or uncertain matches
+  go to review.
+* Owner-approved (2026-12-22, #945): rules text that differs only in square brackets or reminder text is the same
+  text. Any other difference except case, whitespace and HTML tags still goes to review.
 * Owner-approved (2026-11-11): apparent variants with conflicting details remain unmerged for review. Normal
   and Foil require source subtypes; eligible unpriced cards get one unspecified edition. Unknown finishes are
   retained observations for review. Explicit, unambiguous Token types are excluded; incomplete scope stays in
@@ -65,6 +65,9 @@ FINISH_BY_SUBTYPE = {'Normal': 'normal', 'Foil': 'foil'}
 _COST = re.compile(r'[0-9]{1,2}')
 _TAGS = re.compile(r'<[^>]*>')
 _SPACE = re.compile(r'\s+')
+_PARENTHESISED = re.compile(r'\([^()]*\)')
+_WORD = re.compile(r'[^\W\d_]{2,}')
+_SPACE_BEFORE_MARK = re.compile(r'\s+(?=[.,;:])')
 
 
 class SourceResponseError(ValueError):
@@ -94,11 +97,23 @@ def plain_text(text):
     return _SPACE.sub(' ', html.unescape(_TAGS.sub(' ', text))).strip()
 
 
-def rules_text(description):
-    """The Description as compared for conflicts: a conservative comparison applying the owner's approved rule that
-    conflicting or uncertain matches go to review. Differences other than case, whitespace and HTML tags go to
-    review, so reminder text counts."""
+def exact_rules_text(description):
+    """The Description without case, whitespace and HTML tags. Until #945 this was the whole comparison, so it is what
+    the evidence stored before then was made from."""
     return fold(plain_text(description or ''))
+
+
+def _without_reminder(match):
+    """Reminder text explains a rule in parentheses, so it has words. `(Fury)` and `(2 Runes)` name a symbol and stay."""
+    return ' ' if len(_WORD.findall(match.group())) > 1 else match.group()
+
+
+def rules_text(description):
+    """The Description as compared for conflicts: exact_rules_text without square brackets and reminder text. It is made
+    from that text alone, so two Descriptions that were equal before #945 are still equal. A parenthesis the source never
+    opened or closed is not reminder text, so it stays and goes to review."""
+    text = _PARENTHESISED.sub(_without_reminder, exact_rules_text(description)).replace('[', '').replace(']', '')
+    return _SPACE_BEFORE_MARK.sub('', _SPACE.sub(' ', text)).strip()
 
 
 def split_name(name):

@@ -503,3 +503,16 @@ def test_vanished_foil_price_preserves_owned_edition_without_adding_unspecified(
     assert one(conn, '''SELECT ge.active FROM catalog_generation_edition ge
         JOIN catalog_state s ON s.active_generation=ge.generation_id WHERE ge.edition_id=%s''',
         (edition,))['active'] is True
+
+
+def test_a_load_after_945_replaces_evidence_stored_before_it(conn):
+    reminded = pull([product(Description='[KEYWORD] <em>(You may pay 1 Resource.)</em> Draw 1.')], [price()])
+    writer.apply_run(conn, [reminded])
+    evidence = one(conn, 'SELECT evidence_sha256 FROM riftbound_identity_evidence')
+    with conn.transaction():
+        conn.execute('UPDATE riftbound_identity_evidence SET evidence_sha256=%s',
+                     (plan._evidence(reminded.result.printings[0], plan.exact_rules_text),))
+    report = writer.apply_run(conn, [reminded, pull([product(9000011, gid=901, name='Synthetic Unit 01',
+                                                             Description='Keyword Draw 1.')], [price(9000011)], gid=901)])
+    assert not report.plan.reviews and len(accepted(conn)) == 2
+    assert one(conn, 'SELECT evidence_sha256 FROM riftbound_identity_evidence') == evidence

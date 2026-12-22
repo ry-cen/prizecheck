@@ -465,3 +465,39 @@ def test_group_pull_hold_reason_contract():
         with pytest.raises(ValueError):
             plan.GroupPull(**{**args, 'reasons': reasons})
     assert plan.GroupPull(**{**args, 'reasons': ('invalid_id', 'invalid_value')}).quality == 'suspicious'
+
+
+REMINDED = '[KEYWORD] <em>(You may pay 1 Resource.)</em> Draw 1.'
+
+
+def loaded_before_945(products):
+    """A catalog whose evidence is the hash of the exact rules text, as every load before #945 stored it."""
+    old = previous(run(pull(products)))
+    [group] = old.snapshots.values()
+    return replace(old, evidence={p.identity_key: plan._evidence(p, plan.exact_rules_text) for p in group.printings})
+
+
+def test_evidence_stored_before_945_is_restated_and_holds_nothing():
+    products = [product(Description=REMINDED), product(9000002, '002', Description='Plain rules.')]
+    old = loaded_before_945(products)
+    other_set = pull([product(9000011, gid=901, name='Synthetic Unit 01', Description='Keyword Draw 1.')], gid=901)
+    result = plan.plan_run(old, [pull(products), other_set])
+    assert [p.source_id for p in result.printings if not p.carried] == ['9000001', '9000002', '9000011']
+    assert not result.reviews
+    assert result.evidence.keys() == {'synthetic unit 01'}  # plain text hashes the same, so it is not written again
+    settled = replace(old, evidence={**old.evidence, **result.evidence}, snapshots=result.snapshots)
+    assert not plan.plan_run(settled, [pull(products)]).evidence
+
+
+def test_evidence_stored_before_945_is_restated_from_the_snapshot_of_a_group_not_pulled():
+    old = loaded_before_945([product(Description=REMINDED)])
+    other_set = pull([product(9000011, gid=901, name='Synthetic Unit 01', Description='Keyword Draw 1.')], gid=901)
+    assert plan.plan_run(old, [other_set]).printings[1].source_id == '9000011'
+
+
+def test_evidence_stored_before_945_still_holds_a_card_whose_rules_differ():
+    old = loaded_before_945([product(Description=REMINDED)])
+    result = plan.plan_run(old, [pull([product(Description=REMINDED.replace('Draw 1', 'Draw 2'))])])
+    assert result.printings[0].carried and kinds(result) == {'identity_text_conflict'}
+    lost = replace(old, snapshots={})  # the accepted text can't be found, so nothing vouches for the new one
+    assert plan.plan_run(lost, [pull([product(Description='Keyword Draw 1.')])]).printings[0].carried

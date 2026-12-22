@@ -100,7 +100,8 @@ def apply_run(conn, pulls: Sequence[plan.GroupPull], *, run_id: Optional[UUID] =
                                                            (row.identity_key,)).fetchone()['id']
             for key, sha in result.evidence.items():
                 cur.execute('''INSERT INTO riftbound_identity_evidence(identity_id,evidence_sha256)
-                    VALUES (%s,%s) ON CONFLICT DO NOTHING''', (identities[key], sha))
+                    VALUES (%s,%s) ON CONFLICT (identity_id) DO UPDATE SET evidence_sha256=excluded.evidence_sha256''',
+                            (identities[key], sha))
             for row in result.printings:
                 printing = row.printing_id
                 if printing is None:

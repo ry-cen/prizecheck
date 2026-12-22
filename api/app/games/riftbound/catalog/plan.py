@@ -13,7 +13,7 @@ from .model import (FLAGS, FLAG_IDENTITY_TEXT_CONFLICT, FLAG_CARD_SCOPE_PENDING,
                     GroupResult, GroupSnapshot, CardFacts, PrintingCandidate, PrintingKey, CardScope, EditionCandidate,
                     PriceObservation)
 from .lifecycle import PullQuality, compare_group
-from .normalize import SourceResponseError, DETAIL_FIELDS, detail_value, facts_of, rules_text
+from .normalize import SourceResponseError, DETAIL_FIELDS, detail_value, exact_rules_text, facts_of, fold, rules_text
 
 MAX_PRODUCT_ID = 9_999_999_999_999_999_999
 MAX_GROUP_ID = 2_147_483_647
@@ -129,7 +129,8 @@ class RunPlan:
     reviews: Tuple[ReviewRow, ...]              # deduplicated on (source_id, kind, source_fingerprint), sorted by
                                                 # (row_order(source_id), kind, source_fingerprint)
     snapshots: Mapping[int, GroupSnapshot]      # only groups whose decision status is 'compared'; prices stripped
-    evidence: Mapping[str, str]                 # identity_key -> sha for identities first seen in this run
+    evidence: Mapping[str, str]                 # identity_key -> sha to store: identities first seen in this run, and
+                                                # stored shas restated under today's comparison (restated_evidence)
     facts: Mapping[str, CardFacts]              # source_id -> facts of the rows written in this run; held and carried rows have none
     outcomes: Tuple[GroupOutcome, ...]          # sorted by group_id
     content_sha256: str                         # content_digest(printings)
@@ -273,8 +274,23 @@ def snapshot_from_json(data: dict) -> GroupSnapshot:
     return GroupSnapshot(data['group_id'], tuple(printings))
 
 
-def _evidence(p):
-    return _sha([rules_text(p.description_html), [detail_value(p.extended, field) for field in DETAIL_FIELDS]])
+def _evidence(p, text=rules_text):
+    return _sha([text(p.description_html), [detail_value(p.extended, field) for field in DETAIL_FIELDS]])
+
+
+def restated_evidence(previous: PreviousState, candidates: Iterable[PrintingCandidate]) -> Mapping[str, str]:
+    """Stored evidence that was made with exact_rules_text (before #945), made again with rules_text.
+
+    Only a hash is stored, so the text has to be found again: a snapshot or a pulled card with that name whose exact text
+    gives the stored hash is the accepted text. Evidence with no such card stays as it is, and holds its cards as before."""
+    in_catalog = {e.identity_key for e in previous.printings.values()}
+    restated = {}
+    for p in (*(p for s in previous.snapshots.values() for p in s.printings), *candidates):
+        key = p.identity_key or fold(p.base_name)
+        stored = previous.evidence.get(key)
+        if key in in_catalog and stored == _evidence(p, exact_rules_text) != _evidence(p):
+            restated[key] = _evidence(p)
+    return restated
 
 
 def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
@@ -317,6 +333,9 @@ def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
             identity_shas[gid, identity.identity_key] = sha
             proposed.setdefault(identity.identity_key, set()).add(sha)
 
+    evidence.update(restated_evidence(previous, [p for group in candidates.values() for p in group.values()]))
+    known_evidence = {**previous.evidence, **evidence}
+
     def review(gid, pid, kind, detail, fingerprint=None):
         p = candidates.get(gid, {}).get(pid)
         fingerprint = fingerprint or fingerprints.get((gid, pid)) or hashlib.sha256(detail.encode()).hexdigest()
@@ -347,8 +366,8 @@ def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
             pid, sid = p.key.product_id, str(p.key.product_id)
             e = previous.printings.get(sid)
             conflict = p.identity_key in proposed and (
-                (identity_shas[gid, p.identity_key] != previous.evidence[p.identity_key])
-                if p.identity_key in previous.evidence else len(proposed[p.identity_key]) > 1)
+                (identity_shas[gid, p.identity_key] != known_evidence[p.identity_key])
+                if p.identity_key in known_evidence else len(proposed[p.identity_key]) > 1)
             duplicate = len(seen[pid]) > 1
             moved = e is not None and e.group_id != gid
             if conflict:
