@@ -213,6 +213,8 @@ describe("fixture Collection", () => {
         set: "",
         domain: "",
         type: "",
+        energy: { min: null, max: null },
+        power: { min: null, max: null },
         owned: false,
       },
       edition: "1",

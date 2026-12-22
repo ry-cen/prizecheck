@@ -8,6 +8,12 @@ import {
 } from "react";
 import { Button } from "./Button";
 import { PickerChip, RadioChips, RemoveChip, type ChoiceOption } from "./Chip";
+import {
+  RangeSlider,
+  isOpen,
+  type Limits,
+  type RangeValue,
+} from "./RangeSlider";
 import { ScrollArea } from "./ScrollArea";
 import { SelectBox } from "./Select";
 
@@ -18,6 +24,8 @@ type Shared = {
   /** The value the filter is off at (All, Any). Off shows no chip under the search; a chip's × comes back to it. */
   off: string;
   onChange: (value: string) => void;
+  /** Only a RangeFilter has one, which tells the kinds apart. */
+  range?: undefined;
 };
 /** A short list: a row of chips with exactly one chosen, `off` among them. */
 export type ChoiceFilter = Shared & { options: readonly ChoiceOption[] };
@@ -34,14 +42,36 @@ export type SelectFilter = Shared & {
   options: readonly ChoiceOption[];
   select: true;
 };
+/** A slider with a low and a high handle (Riftbound's costs), off while both ends are open. */
+export type RangeFilter = {
+  label: string;
+  /** How far the handles reach; null while unknown, which leaves the row out of the panel. */
+  limits: Limits | null;
+  range: RangeValue;
+  onChange: (range: RangeValue) => void;
+};
 /** One filter in the Filters panel. */
-export type FoldedFilter = ChoiceFilter | PickerFilter | SelectFilter;
+export type FoldedFilter =
+  ChoiceFilter | PickerFilter | SelectFilter | RangeFilter;
+
+/** "Energy Cost 2–5", "Energy Cost 2+" or "Energy Cost up to 5". */
+function rangeName({ label, range: { min, max } }: RangeFilter): string {
+  if (min === null) return `${label} up to ${max}`;
+  if (max === null) return `${label} ${min}+`;
+  return `${label} ${min === max ? min : `${min}–${max}`}`;
+}
 
 /** The name a filter that is on shows under the search, or null while it is off. */
 function onName(filter: FoldedFilter): string | null {
+  if (filter.range) return isOpen(filter.range) ? null : rangeName(filter);
   if (filter.value === filter.off) return null;
   if ("chosen" in filter) return filter.chosen;
   return filter.options.find((o) => o.value === filter.value)?.label ?? null;
+}
+
+function turnOff(filter: FoldedFilter) {
+  if (filter.range) filter.onChange({ min: null, max: null });
+  else filter.onChange(filter.off);
 }
 
 const SHOW = [
@@ -86,10 +116,13 @@ export function ActiveCount({ count }: { count: number }) {
 export function FoldedFilters({
   search,
   filters,
+  notice,
   onClear,
 }: {
   search: ReactNode;
   filters: readonly FoldedFilter[];
+  /** Shown at the top of the panel: why some filters are missing. */
+  notice?: ReactNode;
   /** Adds Clear Filters to the panel, which turns every filter off at once. */
   onClear?: () => void;
 }) {
@@ -133,6 +166,7 @@ export function FoldedFilters({
           className="max-h-[50dvh] rounded-control border border-border bg-bg"
           viewportClassName="flex flex-col gap-3 p-3 overscroll-contain phone:gap-2"
         >
+          {notice}
           {filters.map((filter) => (
             <FilterRow key={filter.label} filter={filter} />
           ))}
@@ -162,7 +196,7 @@ export function FoldedFilters({
               <RemoveChip
                 onRemove={() => {
                   removed.current = place;
-                  filter.onChange(filter.off);
+                  turnOff(filter);
                 }}
               >
                 {label}
@@ -177,6 +211,7 @@ export function FoldedFilters({
 
 function FilterRow({ filter }: { filter: FoldedFilter }) {
   const labelId = useId();
+  if (filter.range && !filter.limits) return null;
   return (
     <div className="flex min-w-0 flex-col gap-1 phone:gap-0">
       <p
@@ -185,7 +220,18 @@ function FilterRow({ filter }: { filter: FoldedFilter }) {
       >
         {filter.label}
       </p>
-      {"chosen" in filter ? (
+      {filter.range ? (
+        filter.limits && (
+          <div role="group" aria-labelledby={labelId}>
+            <RangeSlider
+              label={filter.label}
+              limits={filter.limits}
+              value={filter.range}
+              onChange={filter.onChange}
+            />
+          </div>
+        )
+      ) : "chosen" in filter ? (
         <div role="group" aria-labelledby={labelId}>
           <PickerChip
             active={filter.value !== filter.off}

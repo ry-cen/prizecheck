@@ -21,8 +21,10 @@ const edition = (n: number): Edition => ({
   name: `Card ${n}`,
   set: { id: "ogn", name: "Origins", code: "OGN" },
   number: String(n),
-  domain: null,
-  type: null,
+  domains: [],
+  types: [],
+  energy: null,
+  power: null,
   finish: "Normal",
   art: null,
   orientation: null,
@@ -39,6 +41,7 @@ const node = (id: string, name: string): LocationNode => ({
 });
 const catalog: CatalogReader = {
   scope: "riftbound",
+  facets: async () => ({ types: [], domains: [], energy: null, power: null }),
   sets: async () => [],
   list: async () => ({ editions, total: 201, pages: 1, catalogEmpty: false }),
   detail: async (id) => editions.find((e) => e.id === id) ?? null,

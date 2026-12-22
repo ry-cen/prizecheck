@@ -83,8 +83,10 @@ export function edition(card: CardDisplay): Edition {
       typeof finish === "string" && finish ? finish : "unspecified"
     ),
     art: picture(card.image_url),
-    domain: null,
-    type: null,
+    domains: [],
+    types: [],
+    energy: null,
+    power: null,
     orientation: null,
   };
 }

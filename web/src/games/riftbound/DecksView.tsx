@@ -33,6 +33,7 @@ import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { Dialog } from "../../ui/Dialog";
 import { useToast, type ToastInput } from "../../ui/Toast";
 import { ROOT } from "../../ui/CopyTile";
+import { useCardFilters, type CardFilters } from "./cardFilters";
 import { type CatalogReader, type CatalogSet, emptyQuery } from "./catalog";
 import { Art, DeckListBody, deckGroup } from "./DeckListViews";
 import { MoveButtons, useLineReorder } from "../../ui/useLineReorder";
@@ -523,7 +524,17 @@ function Editor({
   const [set, setSet] = useState<CatalogSet | null>(null);
   const [picking, setPicking] = useState(false);
   const picker = useRef<HTMLButtonElement>(null);
+  const [cardFilters, setCardFilters] = useState<CardFilters>(emptyQuery);
   const [page, setPage] = useState(1);
+  const cards = useCardFilters({
+    catalog,
+    value: cardFilters,
+    onChange: (patch) => {
+      setCardFilters((current) => ({ ...current, ...patch }));
+      setPage(1);
+    },
+    active: tab === "library",
+  });
   const library = useRead(
     JSON.stringify([
       "riftbound",
@@ -532,15 +543,23 @@ function Editor({
       search,
       owned,
       set?.id ?? "",
+      cards.value,
       page,
     ]),
     useCallback(
       (s) =>
         catalog.list(
-          { ...emptyQuery, search, owned, set: set?.id ?? "", page },
+          {
+            ...emptyQuery,
+            ...cards.value,
+            search,
+            owned,
+            set: set?.id ?? "",
+            page,
+          },
           s
         ),
-      [catalog, search, owned, set, page]
+      [catalog, search, owned, set, cards.value, page]
     ),
     tab === "library"
   );
@@ -555,12 +574,12 @@ function Editor({
     setPage(1);
     setPicking(false);
   };
-  // The filters the Catalog's browse API serves today (#876); card type and domain wait for it to serve them (#883).
   const filters: FoldedFilter[] = [
     showFilter(owned, (next) => {
       setOwned(next);
       setPage(1);
     }),
+    ...cards.filters,
     {
       label: "Set",
       value: set?.id ?? "",
@@ -835,6 +854,7 @@ function Editor({
             <h2 className="m-0 text-heading font-semibold">Library</h2>
             <FoldedFilters
               filters={filters}
+              notice={cards.notice}
               search={
                 <SearchField
                   label="Search the library"

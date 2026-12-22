@@ -1,5 +1,5 @@
 import { emptyCollectionQuery, type CollectionQuery } from "./collection";
-import { emptyQuery, type Query } from "./catalog";
+import { emptyQuery, type CostRange, type Query } from "./catalog";
 import { SORT_OPTIONS } from "../../workspace/galleryModel";
 /** The Deck List's views, as Pokémon's deck builder has them (#878): Rows (the default), Spread and Piles. */
 export const DECK_LAYOUTS = ["rows", "spread", "piles"] as const;
@@ -22,6 +22,18 @@ const layoutOf = (value: string | null): { deckLayout?: DeckLayout } => {
   const layout = DECK_LAYOUTS.find((name) => name === value);
   return layout ? { deckLayout: layout } : {};
 };
+/** A cost range in the address: "2-5", "2-", "-5", or "" while it is open. */
+const costText = ({ min, max }: CostRange) =>
+  min === null && max === null ? "" : `${min ?? ""}-${max ?? ""}`;
+/** The API takes costs of at most two digits; anything it would refuse reads as open. */
+function parseCost(text: string | null): CostRange {
+  const [, low, high] = /^(\d{0,2})-(\d{0,2})$/.exec(text ?? "") ?? [];
+  const min = low ? Number(low) : null;
+  const max = high ? Number(high) : null;
+  return min !== null && max !== null && min > max
+    ? { min: null, max: null }
+    : { min, max };
+}
 export function parseView(hash: string): View {
   const p = new URLSearchParams(
     hash.startsWith("#riftbound:") ? hash.slice(11) : ""
@@ -60,6 +72,8 @@ export function parseView(hash: string): View {
       set: p.get("set") ?? "",
       domain: p.get("domain") ?? "",
       type: p.get("type") ?? "",
+      energy: parseCost(p.get("energy")),
+      power: parseCost(p.get("power")),
       owned: p.get("owned") === "1",
       page: Number.isSafeInteger(raw) && raw > 0 ? raw : 1,
     },
@@ -76,7 +90,7 @@ export function parseView(hash: string): View {
   };
 }
 export function viewHash(view: View): string {
-  const { owned, ...query } = view.query;
+  const { owned, energy, power, ...query } = view.query;
   return (
     "#riftbound:" +
     new URLSearchParams({
@@ -98,6 +112,8 @@ export function viewHash(view: View): string {
           }
         : {}),
       ...query,
+      energy: costText(energy),
+      power: costText(power),
       ...(owned ? { owned: "1" } : {}),
       page: String(query.page),
       edition: view.edition,
@@ -116,7 +132,6 @@ export function withoutMode(hash: string): string | null {
 }
 /** What the entry supplies: a view asking for anything else falls back to the Catalog. */
 export type Supports = {
-  facets?: boolean;
   collection?: boolean;
   imports?: boolean;
   decks?: boolean;
@@ -149,7 +164,5 @@ export function supportedView(view: View, supports: Supports): View {
   // Owned only reads the signed-in collector's Collection.
   if (supports.collection === false && next.query.owned)
     next = { ...next, query: { ...next.query, owned: false } };
-  return supports.facets === false && (next.query.domain || next.query.type)
-    ? { ...next, query: { ...next.query, domain: "", type: "" } }
-    : next;
+  return next;
 }

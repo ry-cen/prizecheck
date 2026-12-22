@@ -14,6 +14,10 @@ const edition = (over = {}) => ({
   number: "001/100",
   finish: "normal",
   art: null,
+  card_types: [] as string[],
+  domains: [] as string[],
+  energy_cost: null,
+  power_cost: null,
   ...over,
 });
 const body = (over = {}) => ({
@@ -50,7 +54,13 @@ describe("connected reader", () => {
       reply(
         body({
           editions: [
-            edition({ finish: "unspecified" }),
+            edition({
+              finish: "unspecified",
+              card_types: ["Champion Unit"],
+              domains: ["Fury", "Mind"],
+              energy_cost: 5,
+              power_cost: 0,
+            }),
             edition({ id: "e2", finish: "holo_alt" }),
             edition({ id: "e3", finish: "foil" }),
           ],
@@ -67,11 +77,19 @@ describe("connected reader", () => {
     const first = page.editions[0];
     expect(first.art).toBeNull();
     expect(first.set.code).toBe("");
-    expect([first.domain, first.type, first.orientation]).toEqual([
-      null,
-      null,
-      null,
-    ]);
+    expect(first).toMatchObject({
+      domains: ["Fury", "Mind"],
+      types: ["Champion Unit"],
+      energy: 5,
+      power: 0,
+      orientation: null,
+    });
+    expect(page.editions[1]).toMatchObject({
+      domains: [],
+      types: [],
+      energy: null,
+      power: null,
+    });
     expect(first.printingId).toBe("p1");
     expect(page).toMatchObject({ catalogEmpty: false, page: 1, total: 3 });
     expect(finishLabel("")).toBe("Unspecified Variant");
@@ -100,6 +118,8 @@ describe("connected reader", () => {
         set: "syn01",
         domain: "Fury",
         type: "Unit",
+        energy: { min: 0, max: 5 },
+        power: { min: null, max: 0 },
         owned: true,
         page: 2,
       },
@@ -109,9 +129,19 @@ describe("connected reader", () => {
     await reader.list({ ...emptyQuery, set: "x".repeat(81) }, signal());
     await reader.list({ ...emptyQuery, set: "a\u0000b" }, signal());
     const [a, b, c, d] = urls(fn);
-    expect(a).toBe(
-      "/api/riftbound/catalog/editions?q=knight&set=syn01&page=2&owned=true"
-    );
+    const sent = new URL(a, "http://localhost");
+    expect(sent.pathname).toBe("/api/riftbound/catalog/editions");
+    expect(Object.fromEntries(sent.searchParams)).toEqual({
+      q: "knight",
+      set: "syn01",
+      type: "Unit",
+      domain: "Fury",
+      energy_min: "0",
+      energy_max: "5",
+      power_max: "0",
+      page: "2",
+      owned: "true",
+    });
     expect(b).toBe("/api/riftbound/catalog/editions?page=1");
     expect(c).toBe("/api/riftbound/catalog/editions?page=1");
     expect(d).toBe("/api/riftbound/catalog/editions?page=1");
@@ -199,11 +229,43 @@ describe("connected reader", () => {
     expect(d).toBe("/api/riftbound/catalog/editions?page=1");
   });
 
+  it("drops a card type or domain the API would refuse", async () => {
+    const fn = stub(reply(body()), reply(body()));
+    const reader = connectedReader();
+    await reader.list(
+      { ...emptyQuery, type: "x".repeat(81), domain: "a\u0000b" },
+      signal()
+    );
+    await reader.list({ ...emptyQuery, type: "x".repeat(80) }, signal());
+    const [refused, longest] = urls(fn);
+    expect(refused).toBe("/api/riftbound/catalog/editions?page=1");
+    expect(longest).toContain(`type=${"x".repeat(80)}`);
+  });
+
+  it("reads what the loaded cards can be filtered by", async () => {
+    const fn = stub(
+      reply({
+        card_types: ["Spell", "Unit"],
+        domains: ["Calm"],
+        energy_cost: { min: 0, max: 12 },
+        power_cost: null,
+      })
+    );
+    expect(await connectedReader().facets(signal())).toEqual({
+      types: ["Spell", "Unit"],
+      domains: ["Calm"],
+      energy: { min: 0, max: 12 },
+      power: null,
+    });
+    expect(urls(fn)).toEqual(["/api/riftbound/catalog/facets"]);
+  });
+
   it("maps statuses", async () => {
     const reader = connectedReader();
     const calls: Record<string, () => Promise<unknown>> = {
       list: () => reader.list(emptyQuery, signal()),
       sets: () => reader.sets(signal()),
+      facets: () => reader.facets(signal()),
       detail: () => reader.detail("e1", signal()),
     };
     const expected: Array<[number, string]> = [
@@ -256,17 +318,6 @@ describe("connected reader", () => {
       expect(text).not.toContain("local/");
       expect(text).not.toContain("fixtures");
     }
-  });
-
-  it("supportedView strips facets only for a facet-less reader", () => {
-    const view = parseView("#riftbound:domain=Fury&type=Unit&search=a");
-    expect(supportedView(view, { facets: false }).query).toMatchObject({
-      domain: "",
-      type: "",
-      search: "a",
-    });
-    expect(supportedView(view, {})).toBe(view);
-    expect(supportedView(view, { facets: true })).toBe(view);
   });
 
   it("supportedView drops Owned only without a Collection", () => {

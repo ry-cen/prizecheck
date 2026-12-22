@@ -3,6 +3,7 @@ import { test } from "./support/art-upstream";
 import { expectTouchTarget } from "./support/touch-target";
 import { expectTouchRow } from "./support/deck-rows";
 import { expectFlushPinned } from "./support/pinned";
+import { drag, handle } from "./support/range-slider";
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
 const entry = `${origin}/src/games/riftbound/local/index.html`;
 const storePath = "/src/games/riftbound/local/collectionFixtures.ts";
@@ -306,7 +307,7 @@ for (const width of [1280, 375]) {
     ).toBe("decks-sentinel");
     expect(calls).toEqual([]);
   });
-  test(`the Library folds Show and Set behind Filters, and keeps its search and Filters pinned while its cards scroll at ${width}`, async ({
+  test(`the Library folds its filters behind Filters, and keeps its search and Filters pinned while its cards scroll at ${width}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -345,8 +346,20 @@ for (const width of [1280, 375]) {
     await expect(on).toHaveCount(0);
     await expect(show).toBeHidden();
 
-    // Show and Set are what the Catalog's browse API filters by today; card type waits for it (#883).
     await filters.click();
+    // The Catalog's own filters (#883): what a card is, and its costs.
+    const type = library.getByRole("radiogroup", {
+      name: "Card Type",
+      exact: true,
+    });
+    await type.getByRole("radio", { name: "Battlefield", exact: true }).click();
+    await expect.poll(listed).toEqual(["Moonlit Crossing Standard"]);
+    await type.getByRole("radio", { name: "Any", exact: true }).click();
+    const lowest = handle(library, "Lowest", "Energy Cost");
+    await drag(lowest, 8, width === 375);
+    await expect.poll(listed).toEqual(guardians(8, 9));
+    await lowest.press("Home");
+    await expect(filters).toHaveAccessibleName("Filters");
     await expect(
       show.getByRole("radio", { name: "All", exact: true })
     ).toBeChecked();
