@@ -7,7 +7,7 @@ The same file's static-delivery rules for the card scanner (spec "Web and delive
 cross-origin isolated, /assets/ and its nested .mjs location send COEP, .mjs and .wasm are served right and gzipped,
 and /scanner/m/ serves the pinned models immutably. nginx shares no add_header, if or try_files with a nested location,
 so each is checked where it must be repeated. tests/tooling/test_nginx_riftbound_page.py runs this file in nginx for the
-Riftbound page's rules, on a host with Docker."""""
+Riftbound page's rules, and tests/tooling/test_nginx_card_images.py for the card images it keeps, on a host with Docker."""""
 from pathlib import Path
 import re
 import unittest
@@ -26,6 +26,7 @@ STARTS = (START, POKEMON_START, RIFTBOUND_START)
 GATEWAY = 'location ~ ^/(api|auth)/ {'
 RIFTBOUND_PAGE = 'location ~ ^/riftbound/?$ {'
 RIFTBOUND_STATUS = 'location = /riftbound-status {'
+CARD_IMAGES = 'location ^~ /api/art/ {'
 CRAWLER_FILES = {'location = /robots.txt {': '/api/public/robots.txt', 'location = /sitemap.xml {': '/api/public/sitemap.xml'}
 
 
@@ -187,6 +188,24 @@ class ProxyConfigTest(unittest.TestCase):
             self.assertIn(('proxy_set_header', 'X-Real-IP $remote_addr'), directives)
             self.assertLess(CONFIG.index(opening), CONFIG.index(FALLBACK))
 
+    def test_card_images_forward_as_the_gateway_location_does_and_are_kept_for_a_day_in_memory(self):
+        caching = ('proxy_buffering', 'proxy_cache', 'proxy_cache_key', 'proxy_cache_valid', 'proxy_ignore_headers',
+                   'proxy_no_cache', 'proxy_cache_lock', 'proxy_cache_lock_timeout')
+        images = block(CARD_IMAGES)
+        self.assertEqual([d for d in images if d[0] not in caching], [d for d in block(GATEWAY) if d[0] != 'proxy_buffering'])
+        self.assertIn(('proxy_cache_valid', '200 302 1d'), images)
+        # `private` is ignored in this one location.
+        self.assertEqual(CONFIG.count('proxy_ignore_headers'), 1)
+        self.assertEqual(len(re.findall(r'\bproxy_cache ', CONFIG)), 1)
+        [path, *options] = re.search(r'proxy_cache_path ([^;]+);', CONFIG).group(1).split()
+        self.assertTrue(path.startswith('/tmp/'))
+        self.assertLessEqual(int(re.search(r'max_size=(\d+)m', ' '.join(options)).group(1)), 512)
+        # Unasked-for copies would otherwise go after ten minutes.
+        self.assertIn('inactive=1d', options)
+        # /tmp is memory, and a restart empties it, only while the web service mounts it so.
+        web = re.search(r'(?ms)^  web:\n(.*?)^  \S', (Path(__file__).resolve().parents[2]/'compose.deploy.yml').read_text()).group(1)
+        self.assertIn('tmpfs: [/tmp]', web)
+
     def test_the_riftbound_page_is_gated_by_the_gateway_and_sends_the_apps_document_headers(self):
         page = block(RIFTBOUND_PAGE)
         self.assertTrue(starts_with_guard(RIFTBOUND_PAGE))
@@ -214,7 +233,7 @@ class ProxyConfigTest(unittest.TestCase):
         self.assertEqual(CONFIG.count(SCANNER), 1)
 
     def test_the_gateway_gets_the_client_address_from_nginx(self):
-        for opening in (*STARTS, GATEWAY):
+        for opening in (*STARTS, GATEWAY, CARD_IMAGES):
             self.assertIn(('proxy_set_header', 'X-Real-IP $remote_addr'), block(opening))
             self.assertIn(('proxy_set_header', 'X-Forwarded-For ""'), block(opening))
             self.assertIn(('proxy_set_header', 'X-PrizeCheck-Client-IP ""'), block(opening))
@@ -252,13 +271,13 @@ class ProxyConfigTest(unittest.TestCase):
         # gateway decides it first. nginx passes request headers on unless a location blanks or sets one, or turns the
         # pass-through off, so none of them may, and the regex location must take /api/collection and the /api/pokemon
         # aliases.
-        for opening in (GATEWAY, *STARTS, *CRAWLER_FILES):
+        for opening in (GATEWAY, CARD_IMAGES, *STARTS, *CRAWLER_FILES):
             self.assertNotIn('proxy_pass_request_headers', [name for name, _ in block(opening)], opening)
         self.assertNotRegex(CONFIG, r'(?i)\bauthorization\b')
         pattern = re.fullmatch(r'location ~ (\S+) \{', GATEWAY).group(1)
         for target in ('/api/collection', '/api/pokemon/want-list', '/api/pokemon/collection-imports/1/changes'):
             self.assertRegex(target, pattern)
-        for opening in (GATEWAY, *STARTS, *CRAWLER_FILES):
+        for opening in (GATEWAY, CARD_IMAGES, *STARTS, *CRAWLER_FILES):
             self.assertNotIn('Authorization', [value.split()[0] for name, value in block(opening) if name == 'proxy_set_header'])
 
 

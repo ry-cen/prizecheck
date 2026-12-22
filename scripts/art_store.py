@@ -46,6 +46,7 @@ def purge_tcgplayer():
         print('Art could not be purged; check the database and storage.', file=sys.stderr)
         return 1
     print(f'Purged {removed} objects, {files} files and {comparisons} comparisons.')
+    print('Last step: prizecheck-deploy.sh compose restart web. Until then nginx can serve its own copies for up to a day.')
     return 0
 
 
@@ -66,7 +67,7 @@ def pointers():
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, epilog="Before purge-tcgplayer, restart the API with ART_TCGPLAYER_SOURCE=off.")
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Before purge-tcgplayer, restart the API with ART_TCGPLAYER_SOURCE=off. Afterwards, run prizecheck-deploy.sh compose restart web to empty nginx's copies.")
     parser.add_argument('command', choices=['purge-tcgplayer', 'pointers'])
     args = parser.parse_args()
     return pointers() if args.command == 'pointers' else purge_tcgplayer()
