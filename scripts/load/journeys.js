@@ -9,10 +9,11 @@ import { randomSeed } from "k6";
 import { SharedArray } from "k6/data";
 import { Counter, Trend } from "k6/metrics";
 
-const GATEWAY = __ENV.GATEWAY;
+const ORIGIN = __ENV.ORIGIN;
 const USERS = Number(__ENV.USERS || 10);
 const DURATION = Number(__ENV.SECONDS || 45);
 const ROUTE = __ENV.ROUTE;
+const FILL = __ENV.FILL; // ask for every image the collectors use once, so nginx holds them all
 const REPEAT = Number(__ENV.REPEAT || 1);
 const SECONDS_PER_ACTION = 8;
 const TERMS = [
@@ -28,11 +29,20 @@ const TERMS = [
   "gard",
 ];
 
-// Each collector's Deck, Printing and Edition ids, written by scripts/load_test.py so no timed request has to look them up.
+// Each collector's Deck, Printing and Edition ids, and each image's version, written by scripts/load_test.py so no timed
+// request has to look them up.
 const COLLECTORS = new SharedArray("collectors", () => {
   const all = JSON.parse(open("/data/collectors.json"));
   return Object.keys(all).map((_, i) => all[i + 1]);
 });
+const IMAGES = new SharedArray("images", () =>
+  FILL
+    ? [...new Set(COLLECTORS.flatMap((c) => c.printings.map(String)))].map(
+        (image) => image.split(",")
+      )
+    : []
+);
+const FILL_BATCH = 10;
 
 const page = new Trend("page_ms", true);
 const opened = new Trend("open_ms", true);
@@ -64,7 +74,7 @@ const ROUTES = {
   loans: "/api/loans?group=open",
   discovery: "/api/social/discovery",
   trades: "/api/trades?group=open",
-  art: "/api/art/{printing}/small",
+  art: "/api/art/{printing}/small?v={version}",
   prices: "/api/pokemon/prices/editions",
   "add cards": "/api/holdings/batch",
   health: "/api/health",
@@ -83,23 +93,32 @@ for (const name in ROUTES) {
 
 export const options = {
   scenarios: {
-    load: ROUTE
+    load: FILL
       ? {
-          executor: "constant-vus",
-          vus: USERS,
-          duration: `${DURATION}s`,
-          exec: "single",
+          // 40 at once, below the 64 image requests the API admits
+          executor: "shared-iterations",
+          vus: 4,
+          iterations: Math.ceil(IMAGES.length / FILL_BATCH) || 1,
+          maxDuration: "15m",
+          exec: "fill",
         }
-      : {
-          executor: "constant-arrival-rate",
-          rate: USERS,
-          timeUnit: `${SECONDS_PER_ACTION}s`,
-          duration: `${DURATION}s`,
-          preAllocatedVUs: USERS * 2,
-          maxVUs: USERS * 6,
-          exec: "collector",
-          gracefulStop: "30s",
-        },
+      : ROUTE
+        ? {
+            executor: "constant-vus",
+            vus: USERS,
+            duration: `${DURATION}s`,
+            exec: "single",
+          }
+        : {
+            executor: "constant-arrival-rate",
+            rate: USERS,
+            timeUnit: `${SECONDS_PER_ACTION}s`,
+            duration: `${DURATION}s`,
+            preAllocatedVUs: USERS * 2,
+            maxVUs: USERS * 6,
+            exec: "collector",
+            gracefulStop: "30s",
+          },
   },
   batch: 100,
   batchPerHost: 100, // production serves HTTP/2, so a browser sends a page's requests together
@@ -126,7 +145,7 @@ function send(user, wanted) {
   sent.add(wanted.length);
   const responses = http.batch(
     wanted.map(([name, fill, body]) => {
-      let url = GATEWAY + ROUTES[name];
+      let url = ORIGIN + ROUTES[name];
       for (const key in fill || {})
         url = url.replace(`{${key}}`, encodeURIComponent(fill[key]));
       const headers = body
@@ -165,13 +184,18 @@ let broken = false;
 
 const known = (n) => ({ headers: login(n), ...COLLECTORS[n - 1] });
 
-const art = (u, count) =>
-  u.printings.length
-    ? Array.from({ length: count }, () => [
-        "art",
-        { printing: pick(u.printings) },
-      ])
-    : [];
+const image = ([printing, version]) => ({ printing, version });
+
+// A browser asks once for each address on a page, however often the page shows it.
+function art(u, count) {
+  const left = [...new Map(u.printings.map((p) => [p[0], p])).values()];
+  const wanted = [];
+  while (wanted.length < count && left.length) {
+    const [chosen] = left.splice(Math.floor(Math.random() * left.length), 1);
+    wanted.push(["art", image(chosen)]);
+  }
+  return wanted;
+}
 
 function openApp(u, cold) {
   const started = Date.now();
@@ -279,7 +303,7 @@ export function single() {
   send(u, [
     [
       ROUTE,
-      { deck: u.decks[0], printing: pick(u.printings), term: pick(TERMS) },
+      { deck: u.decks[0], ...image(pick(u.printings)), term: pick(TERMS) },
       ROUTE === "add cards"
         ? addCards(u)
         : ROUTE === "prices"
@@ -287,6 +311,14 @@ export function single() {
           : null,
     ],
   ]);
+}
+
+export function fill() {
+  const from = exec.scenario.iterationInTest * FILL_BATCH;
+  const images = [];
+  for (let i = from; i < Math.min(from + FILL_BATCH, IMAGES.length); i++)
+    images.push(["art", image(IMAGES[i])]);
+  send(known(1), images);
 }
 
 export function handleSummary({ metrics, state }) {

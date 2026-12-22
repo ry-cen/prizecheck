@@ -1,32 +1,34 @@
 # Load testing
 
-`scripts/load_test.py` measures how many collectors Prizecheck can serve at once and what runs out first. It builds the images this checkout would deploy, starts them on an isolated Compose project with a synthetic catalog and 500 synthetic collectors, and drives them with k6. It never contacts dev or production.
+`scripts/load_test.py` measures how many collectors Prizecheck can serve at once and what runs out first. It builds the images this checkout would deploy, starts them behind the deployed `nginx.conf` on an isolated Compose project with a synthetic catalog and 500 synthetic collectors, and drives them with k6. It never contacts dev or production.
 
 ## Run it
 
-On GitHub, the `Load test` workflow runs when a pull request changes the rig. Once the workflow is on `main`, it can also be started by hand with your own ladder. The results are in the run's summary and its `load-report` artifacts.
+On GitHub, the `Load test` workflow runs when a pull request changes the rig or `nginx.conf`. Once the workflow is on `main`, it can also be started by hand with your own ladder. The results are in the run's summary and its `load-report` artifacts.
 
 Locally, with Docker and four CPUs:
 
 ```sh
 python3 scripts/load_test.py up
-python3 scripts/load_test.py suite --report .scratch/load.jsonl   # about 15 minutes
+python3 scripts/load_test.py suite --report .scratch/load.jsonl   # about 20 minutes
 python3 scripts/load_test.py run --users 20 --top 10      # one step
 python3 scripts/load_test.py run --users 1 --route art    # the cost of one route
 python3 scripts/load_test.py down
 ```
 
+`suite` starts with 20 collectors just after a deploy, when nginx holds no card images. It then asks for every image once, so the steps after it show the app with nginx holding them all. If nginx answered no image itself in the first step, `suite` says so and skips that.
+
 On a busy computer, compare `cpu ms/request` and ignore the latencies: other work slows requests but doesn't change the CPU time they use.
 
 ## What it models
 
-- The database, API and gateway share CPUs 0 and 1, because production has two. k6 uses CPUs 2 and 3.
+- nginx, the gateway, the API and the database share CPUs 0 and 1, because production has two. k6 uses CPUs 2 and 3.
 - An active collector does one thing every 8 seconds: searches, browses the Catalog, looks through the Collection, opens a Deck, adds cards, checks Trades, or opens the app. New actions arrive on time even when earlier ones are slow.
 - The requests behind each page were recorded from the real web app. How often each action happens is an assumption, as are the next two points. One action in 20 opens the app.
 - Three browsers in ten start with an empty cache. They fetch every image when they open the app, search, browse or open a Deck. The rest hold the collector's own cards and the first Catalog page, and half of a search's results. Collection, add and Trades actions fetch no images for anyone, because opening the app already loaded those cards.
 - 70% of collectors own 300 Editions, 25% own 2,000 and 5% own 10,000. Every step has this mix.
 
-It leaves out Caddy, nginx, Riftbound, sign-in, the network, the web app's retry of a failed image (after 1.5 and 5 seconds), and catalog imports or backups running at the same time.
+It leaves out Caddy, Riftbound, sign-in, the network, the web app's retry of a failed image (after 1.5 and 5 seconds), and catalog imports or backups running at the same time.
 
 ## Reading a result
 
@@ -34,11 +36,13 @@ The app keeps up with a number of collectors when, in every repeat, under 1% of 
 
 An action is timed until its last request finishes, except opening the app, which counts until the first page of cards is on screen. The whole open, with all its images, is a separate column and not part of the pass mark. Action times include actions with a failed request, which can end early, so they flatter a step with many failures.
 
+"Card images answered by nginx" counts the ones nginx had a copy of, which never reached the gateway. It comes from a log that `load_test.py` adds to its copy of `nginx.conf`; the deployed one logs nothing.
+
 Request times cover successful requests only. Failures are listed by route and status; status 0 means no answer within 30 seconds. "Actions never started" means the backlog outgrew the load generator, so the server was far behind.
 
 ## Results, 2026-12-22
 
-[Workflow run 50951631571](https://github.com/ry-cen/prizecheck/actions/runs/50951631571), commit `9ea2404a`, three `ubuntu-24.04-arm` machines, 90 seconds a step. Each cell is the range across the three.
+[Workflow run 50951631571](https://github.com/ry-cen/prizecheck/actions/runs/50951631571), commit `9ea2404a`, three `ubuntu-24.04-arm` machines, 90 seconds a step. This run went straight to the gateway, without nginx, sometimes asked for the same image twice at once, and gave the database 64 MB of shared memory. Later runs give it 1 GB, as `compose.deploy.yml` now does, so their failures at 30 and 40 aren't directly comparable. Each cell is the range across the three.
 
 | Active collectors | Requests failed | Actions, p95  | Opening the app, p95 | CPU used, of 2 cores |
 | ----------------- | --------------- | ------------- | -------------------- | -------------------- |
@@ -60,4 +64,4 @@ Both CPU cores are fully used from about 30 collectors, mostly by the database. 
 1. **Card images: 36 to 39%.** Each is cheap, about 36 ms of CPU across all three services, but there are many. Opening the app with an empty cache asks for 54. Every image goes through a session lookup, an API request, the database and a write to `art_hit`. The API also admits only 64 image requests at once (`MAX_ADMITTED`) and answers the rest with 503, which is most of the failures at 40. (#930)
 2. **Catalog browse and search: 35 to 38%.** One browse uses about 0.5 seconds of database CPU and one search about 0.25, against 0.02 for a simple route. Browse is also the slowest request under load. (#932)
 3. **New database connections, a cost inside every API request.** The API opens a new connection for each piece of work. On a developer's Mac, a new connection cost 2.6 ms of database CPU against 0.14 ms for a reused one. A throwaway connection pool there cut database CPU for a card image from 10.2 to 5.4 ms and for Loans from 9.3 to 4.5 ms, one request at a time. The Mac is about twice as fast as the runner, so compare the proportions, not the times. (#931)
-4. **Shared memory in the database.** On two machines at 30 collectors, and on all three at 40, Catalog browse and search returned 500 with `could not resize shared memory segment`, the error production logged on 2026-12-13. These runs used Docker's 64 MB default. #933 raises it.
+4. **Shared memory in the database.** On two machines at 30 collectors, and on all three at 40, Catalog browse and search returned 500 with `could not resize shared memory segment`, the error production logged on 2026-12-13. These runs used Docker's 64 MB default. #933 raised it.
