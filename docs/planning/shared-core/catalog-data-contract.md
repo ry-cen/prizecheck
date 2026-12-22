@@ -108,7 +108,7 @@ Retained set ID, not active-generation set metadata, drives its fallback.
 | --- | --- | --- |
 | `art_object` | `printing_id uuid`, `size text`, `source_url text`, `storage_key text`, `sha256 text`, `content_type text`, `byte_size integer` | One object per `(printing_id,size)`; reuse only while source and stored byte digest match. Pointer repair joins Printing `public_ref`; object can be absent. `156_art_store.sql`. |
 | `art_fetch_failure` | `printing_id uuid`, `size text`, `source_url text`, `failures integer`, `last_failed_at timestamptz`, `reason text` | One failure ledger per `(printing_id,size)`; matching-source failures back off by elapsed age/count. Optional row. `156_art_store.sql`. |
-| `art_hit` | `printing_id uuid`, `size text`, `hits bigint`, `last_hit_at timestamptz` | Upsert increments the per-Printing/size counter. `156_art_store.sql`. |
+| `art_hit` | `printing_id uuid`, `size text`, `hits bigint`, `last_hit_at timestamptz` | No longer written or read (#930); the table stays. `156_art_store.sql`. |
 | `art_large_upgrade` | `printing_id uuid`, `candidate_url text`, `base_url text`, `outcome text`, `width integer`, `height integer`, `failures integer`, `reason text`, `checked_at timestamptz` | One comparison per Printing; optional row, nullable dimensions/reason subject to outcome constraints. Store matches candidate/base and reads outcome/dimensions/age/backoff. View uses only a matching `won` row. `161_tcgplayer_large_art.sql`. |
 
 `SELECT *` on the object/comparison rows does not make unused timestamp columns

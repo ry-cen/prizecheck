@@ -4,8 +4,7 @@
 comes from catalog data (``resolve``) and must pass the exact-host check (``host_allowed``) before every hop, so the route
 cannot act as an open proxy. On a miss the image is fetched once from the game's allowed host, checked (type, magic
 bytes, 2 MiB cap), saved through ``art_storage`` and recorded in ``art_object``; later requests are served from the store
-with no upstream request. Upstream failures are written to ``art_fetch_failure`` and backed off. Every served request
-adds to ``art_hit`` (the signal for #361's upgrade job).
+with no upstream request. Upstream failures are written to ``art_fetch_failure`` and backed off.
 
 Concurrency (D8, D9): the API is one uvicorn process, so concurrent misses for one (Printing, size) coalesce on a striped
 in-process lock. All blocking work runs in a dedicated small thread pool, so a cold page waiting on the rate limiter never
@@ -312,13 +311,8 @@ def _comparison(conn, pid, art, outcome, dims=None, reason=None):
          1 if reason else 0, reason))
 
 
-def _hit(conn, printing_id: UUID, size: str) -> None:
-    conn.execute("""INSERT INTO art_hit(printing_id,size,hits,last_hit_at) VALUES (%s,%s,1,now())
-        ON CONFLICT (printing_id,size) DO UPDATE SET hits=art_hit.hits+1, last_hit_at=now()""", (printing_id, size))
-
-
-def _stored(conn, printing_id: UUID, size: str, source: str, obj, fresh: bool, count: bool = True):
-    """The response for a stored object that matches the source and the bytes on disk, with the hit recorded; else None."""
+def _stored(source: str, obj, fresh: bool):
+    """The response for a stored object that matches the source and the bytes on disk; else None."""
     if not obj or obj["source_url"] != source:
         return None
     try:
@@ -327,8 +321,6 @@ def _stored(conn, printing_id: UUID, size: str, source: str, obj, fresh: bool, c
         data = None
     if data is None or hashlib.sha256(data).hexdigest() != obj["sha256"]:
         return None
-    if count:
-        _hit(conn, printing_id, size)
     return _image(data, obj["content_type"], IMMUTABLE if fresh else REVALIDATE)
 
 
@@ -377,16 +369,13 @@ def _before_commit(conn):
     """Failure injection seam after pointer synchronization."""
 
 
-def _store(pid, size, source, obj, data, content_type, fresh, count, key_prefix, public_ref, extra=None):
+def _store(pid, size, source, obj, data, content_type, fresh, key_prefix, public_ref, extra=None):
     digest = hashlib.sha256(data).hexdigest()
     key = f"{key_prefix}/{size}/{str(pid)[:2]}/{pid}-{hashlib.sha256(source.encode()).hexdigest()[:16]}-{uuid4().hex[:16]}"
     try:
         storage().put(key, data)
     except OSError as error:
         log.warning("Art store write failed: %s", type(error).__name__)
-        if count:
-            with connect() as conn:
-                _hit(conn, pid, size)
         return _image(data, content_type, REVALIDATE)
     pointer_unknown = False
     try:
@@ -403,8 +392,6 @@ def _store(pid, size, source, obj, data, content_type, fresh, count, key_prefix,
                   byte_size=EXCLUDED.byte_size, stored_at=now()""",
                          (pid, size, source, key, digest, content_type, len(data)))
             conn.execute("DELETE FROM art_fetch_failure WHERE printing_id=%s AND size=%s", (pid, size))
-            if count:
-                _hit(conn, pid, size)
             try:
                 sync_pointer(conn, pid, size, verify_file=False)
             except (OSError, ValueError) as error:
@@ -425,8 +412,9 @@ def _store(pid, size, source, obj, data, content_type, fresh, count, key_prefix,
     return _image(data, content_type, IMMUTABLE if fresh else REVALIDATE)
 
 
-def serve(printing_id: str, size: str, v: str | None, count: bool = True, *, allowed_host: str,
-          linked_art: re.Pattern, fetcher, key_prefix: str, upgrade: LargeUpgrade | None) -> Response:
+def serve(printing_id: str, size: str, v: str | None, *, allowed_host: str, linked_art: re.Pattern, fetcher,
+          key_prefix: str, upgrade: LargeUpgrade | None, repair_pointer: bool = False) -> Response:
+    """``repair_pointer`` (warm-ups only) also aligns the public pointer of an image that is already stored."""
     try:
         pid = UUID(printing_id)
     except ValueError:
@@ -443,8 +431,8 @@ def serve(printing_id: str, size: str, v: str | None, count: bool = True, *, all
             fresh = _fresh(art, size, source, v)
             if linked_art.fullmatch(source):
                 return _linked(source, fresh)
-            answer = _stored(conn, pid, size, source, art.obj, fresh, count)
-            if answer and (count or same_object(read_pointer(art.public_ref, size), art.obj)):
+            answer = _stored(source, art.obj, fresh)
+            if answer and (not repair_pointer or same_object(read_pointer(art.public_ref, size), art.obj)):
                 return answer
     lock = _lock_for(str(pid), size)
     if not lock.acquire(timeout=LOCK_WAIT):
@@ -465,10 +453,9 @@ def serve(printing_id: str, size: str, v: str | None, count: bool = True, *, all
         # A previous win describes the stored bytes, not future bytes at the same URL.
         # Reuse a valid object, but measure every candidate refetch under this lock.
         if source == art.candidate:
-            with connect() as conn:
-                answer = _stored(conn, pid, size, source, art.obj, _fresh(art, size, source, v), count)
+            answer = _stored(source, art.obj, _fresh(art, size, source, v))
             if answer:
-                if not count:
+                if repair_pointer:
                     _repair_pointer(pid, size)
                 return answer
             source = "measure"
@@ -484,7 +471,7 @@ def serve(printing_id: str, size: str, v: str | None, count: bool = True, *, all
                 dims = image_size(data, kind)
                 if dims and upgrade.beats(art.base, *dims):
                     return _store(pid, size, art.candidate, art.obj, data, kind,
-                                  v == art_version(art.small, art.candidate), count, upgrade.key_prefix, art.public_ref,
+                                  v == art_version(art.small, art.candidate), upgrade.key_prefix, art.public_ref,
                                   extra=lambda conn: _comparison(conn, pid, art, "won", dims))
                 comparison_write = partial(_comparison, pid=pid, art=art, outcome="lost", dims=dims)
                 source = art.base
@@ -492,11 +479,10 @@ def serve(printing_id: str, size: str, v: str | None, count: bool = True, *, all
         if linked_art.fullmatch(source):
             record_comparison()
             return _linked(source, fresh)
-        with connect() as conn:
-            answer = _stored(conn, pid, size, source, art.obj, fresh, count)
+        answer = _stored(source, art.obj, fresh)
         if answer:
             record_comparison()
-            if not count:
+            if repair_pointer:
                 _repair_pointer(pid, size)
             return answer
         failure = art.failure
@@ -520,7 +506,7 @@ def serve(printing_id: str, size: str, v: str | None, count: bool = True, *, all
                       source_url=EXCLUDED.source_url,last_failed_at=now(),reason=EXCLUDED.reason RETURNING failures""",
                     (pid,size,source,failed.reason)).fetchone()
             return _unavailable(backoff_seconds(row["failures"]))
-        return _store(pid, size, source, art.obj, data, content_type, fresh, count,
+        return _store(pid, size, source, art.obj, data, content_type, fresh,
                       key_prefix, art.public_ref, extra=comparison_write)
     finally:
         lock.release()
@@ -564,8 +550,8 @@ def _warm(printing_ids: list[tuple[UUID, str]], allowed_host: str, linked_art: r
                 _warm_pending.difference_update(printing_ids[index:])
             return
         try:
-            serve(str(pid), size, None, count=False, allowed_host=allowed_host, linked_art=linked_art, fetcher=fetcher,
-                  key_prefix=key_prefix, upgrade=upgrade)
+            serve(str(pid), size, None, allowed_host=allowed_host, linked_art=linked_art, fetcher=fetcher,
+                  key_prefix=key_prefix, upgrade=upgrade, repair_pointer=True)
         except Exception as error:  # a warm-up is only a head start: nothing here may reach a caller
             log.warning("Art warm-up failed: %s", type(error).__name__)
         finally:

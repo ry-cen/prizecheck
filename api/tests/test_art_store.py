@@ -145,7 +145,7 @@ def test_signed_out_unknown_bad_size_and_no_image_are_denied_without_upstream(pi
     for pid, size in ((uuid4(), "small"), ("not-a-uuid", "small"), (pids["card-1"], "medium"), (pids["card-2"], "small")):
         answer = get(pid, size, v=None)
         assert answer.status_code == 404 and answer.json()["detail"]["code"] == "ART_NOT_FOUND", (pid, size)
-        assert "cache-control" not in answer.headers
+        assert "cache-control" not in answer.headers and "retry-after" not in answer.headers
     assert upstream.count == 0
 
 
@@ -259,23 +259,6 @@ def test_row_matches_disk_and_a_missing_or_corrupt_file_is_refetched(pids, upstr
     assert get(pid).content == body and upstream.count == 3 and (path := tmp_path / objects(pid)[0]["storage_key"]).read_bytes() == body
 
 
-def test_each_served_request_counts_a_hit(pids, upstream):
-    pid = pids["card-1"]
-    seen = []
-    for _ in range(3):
-        assert get(pid).status_code == 200
-        seen.append(sql("SELECT hits, last_hit_at FROM art_hit WHERE printing_id=%s AND size='small'", pid)[0])
-    assert [row["hits"] for row in seen] == [1, 2, 3]
-    assert seen[0]["last_hit_at"] < seen[1]["last_hit_at"] < seen[2]["last_hit_at"]
-    assert get(pid, "medium").status_code == 404
-    upstream.responder = FAILURES["status"]
-    answer = get(pids["card-2"])  # no art at all: missing, not temporary
-    assert answer.status_code == 404 and answer.json()["detail"]["code"] == "ART_NOT_FOUND"
-    assert "retry-after" not in answer.headers
-    assert sql("SELECT hits FROM art_hit WHERE printing_id=%s", pid)[0]["hits"] == 3
-    assert sql("SELECT count(*) AS n FROM art_hit WHERE printing_id=%s", pids["card-2"])[0]["n"] == 0
-
-
 def test_a_stale_or_missing_version_is_not_immutable(pids):
     assert get(pids["card-1"]).headers["cache-control"].endswith("immutable")
     for v in ("00000000", None):
@@ -354,7 +337,6 @@ def test_store_write_failure_serves_without_recording(pids, monkeypatch):
     answer = get(pids["card-1"])
     assert answer.status_code == 200 and answer.headers["cache-control"] == "private, no-cache"
     assert objects(pids["card-1"]) == [] and ledger(pids["card-1"]) == []
-    assert sql("SELECT hits FROM art_hit WHERE printing_id=%s", pids["card-1"])[0]["hits"] == 1
 
 
 def test_upstream_requests_carry_the_art_user_agent(pids, upstream, monkeypatch):
@@ -628,7 +610,7 @@ def pointer_ref(pid):
 
 def store_bytes(pid, source='https://assets.tcgdex.net/replacement/high.webp', data=None):
     return art_store._store(pid, 'large', source, None, webp(128) if data is None else data,
-                            'image/webp', True, True, 'tcgdex', pointer_ref(pid))
+                            'image/webp', True, 'tcgdex', pointer_ref(pid))
 
 
 def assert_pointer_current(pid, monkeypatch):
@@ -785,9 +767,12 @@ def test_identical_bytes_under_two_keys_are_told_apart(pids, monkeypatch, capsys
     assert '1 written' in capsys.readouterr().out
     assert read_pointer(pointer_ref(pid), 'large')['key'] == row['storage_key']
     stale()
-    art_store.serve(str(pid), 'large', None, count=False, allowed_host=ALLOWED_HOST,
+    # A request serves the stored image and leaves the pointer alone; only a warm-up repairs it.
+    assert get(pid, 'large').status_code == 200
+    assert read_pointer(pointer_ref(pid), 'large')['key'] == old['storage_key']
+    art_store.serve(str(pid), 'large', None, allowed_host=ALLOWED_HOST,
                     linked_art=art_route.LINKED_ART, fetcher=lambda: art_route._fetcher,
-                    key_prefix='tcgdex', upgrade=None)
+                    key_prefix='tcgdex', upgrade=None, repair_pointer=True)
     assert read_pointer(pointer_ref(pid), 'large')['key'] == row['storage_key']
     assert_pointer_current(pid, monkeypatch)
 
