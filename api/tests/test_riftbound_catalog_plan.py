@@ -227,6 +227,42 @@ def test_cross_group_identity_evidence(conflict):
     assert len(later.printings) == (1 if conflict else 2)
 
 
+def cross_set(*cards):
+    """One pull for each (name, rules text), in sets 900, 901 and so on. The product ids follow that order from 9000001."""
+    return [pull([product(9000001 + n, gid=900 + n, name=name, Description=text)], gid=900 + n)
+            for n, (name, text) in enumerate(cards)]
+
+
+PLAIN, METAL = 'Synthetic Unit 01', 'Synthetic Unit 01 (Metal) (Prize Wall)'
+
+
+@pytest.mark.parametrize('plain_first', [True, False])
+def test_a_version_in_another_set_never_holds_the_plain_card(plain_first):
+    """Owner decision, 2026-12-22 (#945): a version whose text doesn't match its card is held alone, on an empty database too."""
+    cards = [(PLAIN, 'Synthetic rules.'), (METAL, 'Synthetic rules. Seller note.')]
+    pulls = cross_set(*(cards if plain_first else reversed(cards)))
+    result = run(*pulls)
+    assert [p.display_name for p in result.printings] == [PLAIN]
+    assert [(c.card['name'], c.reasons, c.card['differs_from']['name']) for c in result.held] == [
+        (METAL, ('identity_text_conflict',), PLAIN)]
+    assert result.readings['synthetic unit 01']['rules_text'] == 'Synthetic rules.'
+    assert result == run(*reversed(pulls))
+    again = plan.plan_run(previous(result), pulls)
+    assert again.content_sha256 == result.content_sha256 and again.held == result.held
+
+
+@pytest.mark.parametrize('cards', [
+    [(METAL, 'Synthetic rules.'), ('Synthetic Unit 01 (Champion)', 'Other rules.')],  # no plain card to go by
+    [(PLAIN, 'Synthetic rules.'), (PLAIN, 'Other rules.'), (METAL, 'Synthetic rules.')],  # it sides with one of them
+])
+def test_versions_do_not_settle_a_conflict_between_sets(cards):
+    pulls = cross_set(*cards)
+    result = run(*pulls)
+    assert not result.printings and not result.evidence
+    assert [c.reasons for c in result.held] == [('identity_text_conflict',)] * len(cards)
+    assert result == run(*reversed(pulls))
+
+
 def test_cross_group_duplicate_including_excluded():
     result = run(pull(), pull([product(gid=901, **{'Card Type': 'Token'})], gid=901))
     assert not result.printings and kinds(result) == {'duplicate_product_id'}

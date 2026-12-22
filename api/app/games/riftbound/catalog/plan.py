@@ -13,7 +13,7 @@ from .model import (FLAGS, FLAG_IDENTITY_TEXT_CONFLICT, FLAG_CARD_SCOPE_PENDING,
                     GroupResult, GroupSnapshot, CardFacts, PrintingCandidate, PrintingKey, CardScope, EditionCandidate,
                     PriceObservation)
 from .lifecycle import PullQuality, compare_group
-from .normalize import SourceResponseError, DETAIL_FIELDS, compared_text, detail_value, exact_rules_text, facts_of, fold, plain_text, rules_text, split_labels
+from .normalize import SourceResponseError, DETAIL_FIELDS, approved_version, compared_text, detail_value, exact_rules_text, facts_of, fold, plain_text, rules_text, split_labels
 
 MAX_PRODUCT_ID = 9_999_999_999_999_999_999
 MAX_GROUP_ID = 2_147_483_647
@@ -386,7 +386,7 @@ def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
 
     snapshots, outcomes, reviews, evidence, facts, held_cards = {}, [], {}, {}, {}, []
     owner_accepted, owner_rejected, details = [], [], {}
-    decisions, candidates, fingerprints, proposed, seen = {}, {}, {}, {}, {}
+    decisions, candidates, fingerprints, proposed, by_versions, seen = {}, {}, {}, {}, {}, {}
     for gid, pull in sorted(by_group.items()):
         decision = compare_group(previous.snapshots.get(gid, GroupSnapshot(gid, ())),
                                  pull.result, quality=pull.quality)
@@ -410,8 +410,11 @@ def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
             if not members:
                 continue
             first = next((p for p in members if p.marker is None), members[0])
-            sha = _evidence(first)
-            proposed.setdefault(identity.identity_key, {}).setdefault(sha, _reading(first))
+            texts = by_versions if all(approved_version(p.name) for p in members) else proposed
+            texts.setdefault(identity.identity_key, {}).setdefault(_evidence(first), _reading(first))
+    # A set may hold only versions with an approved label, such as a Metal promo whose text has a seller's note. They speak
+    # for the Card Identity only when no set read now has a card without one, so they don't put that card on hold (#945).
+    proposed = {**by_versions, **proposed}
 
     readings = {**previous.readings, **found_readings(previous, [p for group in candidates.values() for p in group.values()])}
     known_evidence = {**previous.evidence, **{key: _reading_sha(reading) for key, reading in readings.items()}}
