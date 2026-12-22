@@ -20,6 +20,9 @@ vi.mock("react-dom/client", async (original) => {
 
 let who: string | null;
 let sessionDown: boolean;
+/** Holds the next session answer, which already says who was signed in when it was asked for. */
+let holdSession: boolean;
+let sessionAnswers: () => void;
 let signOutAnswers: () => Promise<Response>;
 let host: HTMLElement;
 const replace = vi.fn();
@@ -30,6 +33,8 @@ beforeEach(() => {
   vi.resetModules();
   who = "ash";
   sessionDown = false;
+  holdSession = false;
+  document.title = "Riftbound · PrizeCheck";
   signOutAnswers = async () => json({ ok: true });
   replace.mockReset();
   sessionStorage.clear();
@@ -67,13 +72,23 @@ beforeEach(() => {
   );
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const path = String(input instanceof Request ? input.url : input);
-    if (path === "/auth/session")
-      return sessionDown
+    if (path === "/auth/session") {
+      const answer = sessionDown
         ? json({ error: "Service unavailable" }, 503)
         : json({ signedIn: who !== null, userId: who, email: `${who}@x.test` });
+      if (holdSession) {
+        holdSession = false;
+        await new Promise<void>((resolve) => (sessionAnswers = resolve));
+      }
+      return answer;
+    }
     if (path === "/auth/sign-out") return signOutAnswers();
     return json({ detail: "none" }, 404);
   });
+  // jsdom has no modal dialogs.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
   host = document.body.appendChild(document.createElement("div"));
   host.id = "root";
 });
@@ -112,6 +127,13 @@ const button = (name: string) =>
   );
 const click = async (name: string) => {
   await act(async () => button(name)!.click());
+  await settle();
+};
+
+const withheld = () => "withheld" in document.documentElement.dataset;
+const cover = () => host.querySelector("[data-restored-page]");
+const retry = async () => {
+  await act(async () => cover()!.querySelector("button")!.click());
   await settle();
 };
 
@@ -157,19 +179,47 @@ it.each([
   expect(button("Account")).toBeDefined();
 });
 
-it("shows another account's page when the browser brings this one back after a change, and leaves it alone otherwise", async () => {
+it("hides a page the browser brings back until it knows who is signed in, then keeps it for the same collector only", async () => {
   await load();
   const header = host.querySelector("header");
   sessionDown = true;
   await restore();
+  expect(withheld()).toBe(true);
+  expect(cover()?.textContent).toContain(
+    "Service temporarily unavailable. Please retry."
+  );
   sessionDown = false;
-  await restore();
+  await retry();
+  expect(withheld()).toBe(false);
   expect(host.querySelector("header")).toBe(header);
   who = "misty";
   await restore();
+  expect(withheld()).toBe(false);
   expect(host.querySelector("header")).not.toBe(header);
+  expect(document.title).toBe("Riftbound · PrizeCheck");
   await click("Account");
   expect(host.querySelector("[data-menu-panel]")?.textContent).toContain(
     "misty@x.test"
   );
+});
+
+it("drops a late first session read when the page was left before it answered", async () => {
+  holdSession = true;
+  await load();
+  expect(host.querySelector("header")).toBeNull();
+  who = null;
+  await restore();
+  expect(button("Game: Riftbound")).toBeDefined();
+  await act(async () => sessionAnswers());
+  await settle();
+  expect(button("Account")).toBeUndefined();
+});
+
+it("draws the page again when it comes back after Sign Out and the same collector is signed in", async () => {
+  await load();
+  await click("Account");
+  await click("Sign Out");
+  expect(host.querySelector("header")).toBeNull();
+  await restore();
+  expect(button("Account")).toBeDefined();
 });

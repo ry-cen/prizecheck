@@ -1,5 +1,6 @@
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import type { ReactNode } from "react";
 import "../../../tokens.css";
 import "../../../tailwind.css";
 import { forgetAddQueues } from "../../../catalog/useStoredAddQueue";
@@ -11,9 +12,9 @@ import {
   readSession,
   requestSignOut,
   signedInUser,
-  watchRestoredAccount,
   type Session,
 } from "../../../shell/session";
+import { RestoredPage } from "../../../shell/RestoredPage";
 import { RiftboundApp } from "../RiftboundApp";
 import { connectedCollection } from "./collection";
 import { connectedDecklists, connectedDecks, connectedWants } from "./decks";
@@ -47,19 +48,32 @@ function signedInAdapters(owner: string) {
 async function signOut(userId: string): Promise<boolean> {
   if (!(await requestSignOut())) return false;
   // Off the page first: queued cards would otherwise make the browser ask before leaving, and sign-out never asks.
-  flushSync(() => root.render(null));
+  shown = undefined;
+  flushSync(() => draw(null));
   forgetAddQueues();
   leaveDepartedAccount(userId);
   location.replace(`${SIGN_IN_PATH}?next=${GAMES.riftbound.path}`);
   return true;
 }
 
-let shown: string | null = null;
+/** Whose page is on screen; undefined while it is empty: before the first session read, and after Sign Out. */
+let shown: string | null | undefined;
+const title = document.title;
+const shownAccount = { current: { shown: () => shown, changed: show } };
+function draw(page: ReactNode) {
+  root.render(
+    <>
+      {page}
+      <RestoredPage account={shownAccount} />
+    </>
+  );
+}
 /** Shows the page for whoever `session` names; signed out when it is null. */
 function show(session: Session | null) {
   shown = session && signedInUser(session);
+  document.title = title;
   const owner = shown;
-  root.render(
+  draw(
     <RiftboundApp
       reader={reader}
       {...(owner ? signedInAdapters(owner) : {})}
@@ -76,7 +90,11 @@ function show(session: Session | null) {
     />
   );
 }
+// RestoredPage watches from the start: the page may be left before the first read answers.
+draw(null);
 void readSession()
   .catch(() => null)
-  .then(show);
-watchRestoredAccount(() => shown, show);
+  .then((session) => {
+    // A page brought back meanwhile has already shown whoever is signed in now.
+    if (shown === undefined) show(session);
+  });

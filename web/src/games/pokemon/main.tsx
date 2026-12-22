@@ -37,9 +37,10 @@ import {
   forgetDepartedAccount,
   readSession,
   requestSignOut,
-  watchRestoredAccount,
+  signedInUser,
   type Session,
 } from "../../shell/session";
+import { RestoredPage, type ShownAccount } from "../../shell/RestoredPage";
 import { askForSettingsSectionAtLoad } from "../../settings/settingsNavigation";
 import { Shell } from "./shell/Shell";
 import { DocumentScrollbar } from "../../ui/ScrollArea";
@@ -135,6 +136,10 @@ function App() {
   if (path === "/collection") collectionAddress.current = address;
   if (path === "/catalog") catalogAddress.current = address;
   const [session, setSession] = useState<Session | null>(null);
+  // Counts session reads, so one overtaken by a later one is dropped.
+  const reading = useRef(0);
+  /** Whose page this is, for RestoredPage: undefined until a read under way has answered. */
+  const shownUser = useRef<string | null | undefined>(undefined);
   const [ownerCatalog, setOwnerCatalog] = useState<OwnerCatalogStatus | null>(
     null
   );
@@ -162,6 +167,8 @@ function App() {
   // The session and whether this user is the owner arrive together, so the shell never shows an owner-only
   // page or menu item before it knows.
   async function refresh(known?: Session) {
+    const mine = ++reading.current;
+    shownUser.current = undefined;
     try {
       const result = known ?? (await readSession());
       let owner: OwnerCatalogStatus | null = null;
@@ -169,26 +176,35 @@ function App() {
         try {
           owner = await getOwnerCatalogStatus();
         } catch {
-          setMessage("Service temporarily unavailable. Please retry.");
+          if (mine === reading.current)
+            setMessage("Service temporarily unavailable. Please retry.");
         }
       }
+      if (mine !== reading.current) return;
       setOwnerCatalog(owner);
-      transitionAccount(result.signedIn ? result.userId : null);
+      const next = signedInUser(result);
+      // Signed out without having asked is a session that expired: the collector's drafts stay in this tab for their
+      // return, as a reload keeps them, and go when someone else signs in on this page.
+      if (next || departedAccount() === lastUserId.current)
+        transitionAccount(next);
+      shownUser.current = next;
       setSession(result);
     } catch {
-      setMessage("Service temporarily unavailable. Please retry.");
+      if (mine === reading.current)
+        setMessage("Service temporarily unavailable. Please retry.");
     }
   }
   useEffect(() => {
-    void refresh();
-    return watchRestoredAccount(
-      () => lastUserId.current,
-      (next) => {
+    shownAccount.current = {
+      shown: () => shownUser.current,
+      changed: (next) => {
         // The other account's page goes at once, however long the owner check takes.
         setSession(null);
+        setMessage("");
         void refresh(next);
-      }
-    );
+      },
+    };
+    void refresh();
   }, []);
 
   // The public pages (Discover, a Published Deck) open inside the shell (#163) signed in, and so does a Friend's
@@ -287,6 +303,8 @@ function App() {
     if (!(await requestSignOut())) return false;
     // Borrow Request drafts (#252) are the account's: none stay in this tab for whoever signs in next.
     transitionAccount(null);
+    reading.current++;
+    shownUser.current = null;
     setSession({ signedIn: false, userId: null });
     setOwnerCatalog(null);
     // An unsent proposal is lost with the session: sign-out never asks.
@@ -628,10 +646,15 @@ if (location.pathname !== LANDING_PATH && loadedPath !== location.pathname)
 preloadInitialPage(loadedPath);
 
 const departedAtLoad = departedAccount();
+/** App keeps this in step with what it shows. */
+const shownAccount: { current: ShownAccount } = {
+  current: { shown: () => undefined, changed: () => {} },
+};
 
 createRoot(document.getElementById("root")!).render(
   <>
     <App />
+    <RestoredPage account={shownAccount} />
     <DocumentScrollbar />
   </>
 );

@@ -109,6 +109,12 @@
   --spacing-dialog: var(--layout-dialog-width);
 }
 
+/* A page the browser may bring back for another account (shell/RestoredPage.tsx), portals and open dialogs included.
+   Important, and on every element, because a menu's panel sets its own visibility. */
+:root[data-withheld] body *:not([data-restored-page], [data-restored-page] *) {
+  visibility: hidden !important;
+}
+
 /* The breakpoints listed in tokens.css, as variants. Order matters: phone after compact, so phone wins
    below 761 px; extra-wide after wide. */
 @custom-variant compact (@media (max-width: 1100px));

@@ -47,32 +47,6 @@ export const SIGN_OUT_FAILED = {
   sticky: true,
 };
 
-/**
- * Each game is its own document, so the browser's Back can show one again exactly as it was left, after the account
- * changed in the other. Calls `changed` with the session when the page comes back for someone other than `shown()`.
- * A read that fails leaves the page alone. Returns a function that stops watching.
- */
-export function watchRestoredAccount(
-  shown: () => string | null,
-  changed: (session: Session) => void
-): () => void {
-  const check = async (event: PageTransitionEvent) => {
-    if (!event.persisted) return;
-    let session: Session;
-    try {
-      session = await readSession();
-    } catch {
-      return;
-    }
-    // A gateway error is JSON too, and says nothing about who is signed in.
-    if (typeof session.signedIn !== "boolean") return;
-    if (signedInUser(session) !== shown()) changed(session);
-  };
-  const onPageShow = (event: PageTransitionEvent) => void check(event);
-  window.addEventListener("pageshow", onPageShow);
-  return () => window.removeEventListener("pageshow", onPageShow);
-}
-
 // An account signed out on Riftbound's page, whose Pokémon drafts in this tab only Pokémon's page can clear.
 const DEPARTED = "prizecheck:departed-account";
 export function leaveDepartedAccount(userId: string): void {
