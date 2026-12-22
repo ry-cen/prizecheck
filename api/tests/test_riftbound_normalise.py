@@ -139,6 +139,7 @@ def test_square_brackets_and_reminder_text_alone_are_not_conflicts(text, other):
     (KEYWORD_TEXT, '[KEYWORD 2] <em>(You may pay 1 and 1 Resource as an additional cost.</em><br>Draw 1.'),  # never closed
     ('Kill an enemy (Fury) unit.', 'Kill an enemy (Calm) unit.'),                                # a symbol, not a reminder
     ('[EQUIP] (2 Runes)', '[EQUIP] (1 Rune)'),
+    ('Pay (1 Fury Rune): draw 1.', 'Pay (2 Calm Rune): draw 1.'),
     ('Draw 1.', 'Draw 1'),
     ('[KEYWORD]', None),
 ])
@@ -179,7 +180,7 @@ def test_rb_scope_01_a_product_with_number_and_card_type_has_no_scope_flag():
 
 @pytest.mark.parametrize('case, item, expected', [
     # Approved scope rule: incomplete evidence stays in the output for review.
-    ('RB-SCOPE-02 sealed', product('Synthetic Booster Pack', number=None, card_type=None, domain=None, rarity=None),
+    ('RB-SCOPE-02 some data', product('Synthetic Booster Pack', number=None, card_type=None, domain=None, rarity=None),
      (False, False, True, False)),
     ('RB-SCOPE-04 number, no card type', product('Synthetic Unit 07', card_type=None), (True, False, False, False)),
 ])
@@ -273,7 +274,18 @@ def test_rb_promo_01_a_promo_without_rarity_is_not_an_error():
     assert result.review == ()
 
 
-def test_rb_promo_02_an_apparently_sealed_promo_is_kept_for_review():
+@pytest.mark.parametrize('missing', [[], None])
+def test_rb_promo_02_a_product_without_any_card_data_is_sealed_and_never_a_card(missing):
+    """Owner decision, 2026-12-22 (#945)."""
+    pack, card = product('Synthetic Booster Display Case'), product('Synthetic Unit 01')
+    pack['extendedData'] = missing
+    result = normalise_group([pack, card], [price(pack, 'Normal')])
+    assert [p.name for p in result.printings] == ['Synthetic Unit 01'] and result.review == ()
+    [sealed] = result.excluded
+    assert (sealed.name, sealed.scope.exclusion) == ('Synthetic Booster Display Case', 'sealed')
+
+
+def test_a_promo_with_some_card_data_but_no_number_or_card_type_is_kept_for_review():
     pack = product('Synthetic Promo Pack', group=901, number=None, card_type=None, domain=None, rarity=None)
     result = normalise_group([pack], [price(pack, 'Normal')])
     assert len(result.printings) == 1 and FLAG_CARD_SCOPE_PENDING in result.printings[0].flags
@@ -357,7 +369,8 @@ def test_a_synthetic_group_file_round_trips():
     assert result.group_id == 900
     assert result.counts['products'] == len(result.printings) + len(result.excluded) == len(products['results'])
     assert all(p.image_url.startswith('https://example.invalid/') for p in result.printings)
-    assert {FLAG_CARD_SCOPE_PENDING, FLAG_MARKER_GROUPING_PENDING, FLAG_MULTI_VALUE_UNPARSED,
+    assert 'sealed' in {p.scope.exclusion for p in result.excluded}
+    assert {FLAG_MARKER_GROUPING_PENDING, FLAG_MULTI_VALUE_UNPARSED,
             FLAG_FINISH_POLICY_PENDING, FLAG_DUPLICATE_NUMBER_PENDING, FLAG_IDENTITY_TEXT_CONFLICT} == set(codes(result))
 
 
@@ -570,7 +583,7 @@ def test_a_conflicting_repeated_token_type_is_not_a_confirmed_exclusion(first, s
                                                    ('001/100', 'Unit,Token')])
 def test_incomplete_or_ambiguous_scope_gets_no_invented_edition(number, card_type):
     result = normalise_group([product('Synthetic Booster Token name alone', number=number, card_type=card_type)])
-    assert result.excluded == ()  # names and missing fields never confirm a sealed product or Token
+    assert result.excluded == ()  # a name or a missing field never confirms a sealed product or Token
     [kept] = result.printings
     assert FLAG_CARD_SCOPE_PENDING in kept.flags and kept.editions == ()
     assert FLAG_FINISH_POLICY_PENDING not in kept.flags

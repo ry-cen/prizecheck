@@ -84,7 +84,8 @@ FIRST = [('Synthetic Alpha', '900', '001', 'foil'), ('Synthetic Alpha', '900', '
 def test_a_first_run_shows_the_accepted_editions_in_the_catalog_and_prints_a_summary(api, source, capsys):  # noqa: F811
     source.answers['/tcgplayer/89/901/products']['results'] += [
         product(9000013, '009', 901, 'Synthetic Held A'), product(9000014, '009', 901, 'Synthetic Held B'),
-        product(9000015, 'T01', 901, 'Synthetic Token', **{'Card Type': 'Token'})]
+        product(9000015, 'T01', 901, 'Synthetic Token', **{'Card Type': 'Token'}),
+        {**product(9000016, None, 901, 'Synthetic Booster Pack'), 'extendedData': []}]
     assert job.main([]) == 0
     assert api.shown() == FIRST
     assert source.requests == ['/last-updated.txt', '/tcgplayer/89/groups', '/tcgplayer/89/900/products',
@@ -92,8 +93,9 @@ def test_a_first_run_shows_the_accepted_editions_in_the_catalog_and_prints_a_sum
                                '/last-updated.txt']
     assert source.waits == [0.1] * 7 and source.agents == {f'PrizeCheck-riftbound/1 (+{CONTACT})'}
     assert capsys.readouterr().out.splitlines() == [
-        'riftbound-catalog: cards: 3 accepted, 2 held for review, 1 excluded as tokens, 0 retired, '
-        '0 missing from the source and kept',
+        'riftbound-catalog: cards: 3 accepted, 2 held for review, 1 left out as tokens, '
+        '1 left out as sealed products, 0 retired, 0 missing from the source and kept',
+        'riftbound-catalog: held for review, by first reason: number shared with another product 2',
         'riftbound-catalog: review reasons (a card can have several): duplicate_number_pending 2',
         'riftbound-catalog: Catalog revision 1 (new): 3 cards, 4 Editions; 2 of 2 listed groups accepted']
 
@@ -137,7 +139,7 @@ def test_a_group_tcgcsv_stops_listing_keeps_its_cards_while_the_rest_loads(api, 
     dropped = ['riftbound-catalog: group 901 (Synthetic Set 901) is no longer listed by TCGCSV; cards kept: 1',
                'riftbound-catalog: group 903 is no longer listed by TCGCSV; cards kept: 0']
     assert capsys.readouterr().out.splitlines() == [
-        'riftbound-catalog: cards: 3 accepted, 0 held for review, 0 excluded as tokens, 0 retired, '
+        'riftbound-catalog: cards: 3 accepted, 0 held for review, 0 left out as tokens, 0 left out as sealed products, 0 retired, '
         '0 missing from the source and kept', *dropped,
         'riftbound-catalog: Catalog revision 2 (new): 4 cards, 5 Editions; 2 of 2 listed groups accepted']
 

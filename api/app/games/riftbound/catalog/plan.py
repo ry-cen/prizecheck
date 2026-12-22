@@ -9,7 +9,7 @@ from uuid import UUID
 
 from .model import (FLAGS, FLAG_IDENTITY_TEXT_CONFLICT, FLAG_CARD_SCOPE_PENDING,
                     FLAG_MARKER_GROUPING_PENDING, FLAG_DUPLICATE_NUMBER_PENDING,
-                    FLAG_EXTENDED_FIELD_REPEATED, FLAG_PRINTING_DETAILS_DIFFER,
+                    FLAG_EXTENDED_FIELD_REPEATED, FLAG_FINISH_POLICY_PENDING, FLAG_PRINTING_DETAILS_DIFFER,
                     GroupResult, GroupSnapshot, CardFacts, PrintingCandidate, PrintingKey, CardScope, EditionCandidate,
                     PriceObservation)
 from .lifecycle import PullQuality, compare_group
@@ -42,6 +42,19 @@ GROUP_PULL_HELD = 'group_pull_held'
 REVIEW_KINDS = FLAGS + ('missing_from_source', 'group_change', 'display_change', 'duplicate_product_id', GROUP_PULL_HELD)  # 14, in this order
 PRODUCT_HOLD_FLAGS = frozenset({FLAG_IDENTITY_TEXT_CONFLICT, FLAG_CARD_SCOPE_PENDING, FLAG_MARKER_GROUPING_PENDING,
                                 FLAG_DUPLICATE_NUMBER_PENDING, FLAG_EXTENDED_FIELD_REPEATED, FLAG_PRINTING_DETAILS_DIFFER})
+EXCLUSIONS = {'token': 'a token', 'sealed': 'a sealed product'}  # CardScope.exclusion, in words
+# Why a card can be held, in words. The first that applies is the reason a load reports for the card.
+HOLD_REASONS = {
+    FLAG_CARD_SCOPE_PENDING: 'number or card type missing or unclear',
+    FLAG_MARKER_GROUPING_PENDING: 'version label not approved, or lacks evidence',
+    'duplicate_product_id': 'listed in two sets',
+    'group_change': 'moved to another set',
+    FLAG_DUPLICATE_NUMBER_PENDING: 'number shared with another product',
+    FLAG_EXTENDED_FIELD_REPEATED: 'a card detail given twice',
+    FLAG_PRINTING_DETAILS_DIFFER: 'card details differ',
+    FLAG_IDENTITY_TEXT_CONFLICT: 'rules text differs',
+    FLAG_FINISH_POLICY_PENDING: 'no known finish',
+}
 UNSPECIFIED = {"kind": "unspecified", "label": "Unspecified Variant"}           # Pokémon's descriptor, catalog.py:122
 DESCRIPTOR_BY_FINISH = {'normal': {"finish": "normal"}, 'foil': {"finish": "foil"}, 'unspecified': UNSPECIFIED}
 
@@ -117,6 +130,11 @@ class PrintingRow:
 @dataclass(frozen=True)
 class ReviewRow: source_id: str; kind: str; source_fingerprint: str; detail: str; candidate: dict
 @dataclass(frozen=True)
+class HeldCard:                     # a card this run read and did not write
+    source_id: str
+    group_id: int
+    reasons: Tuple[str, ...]        # HOLD_REASONS keys in that order, never empty
+@dataclass(frozen=True)
 class GroupOutcome:                 # status: compare_group's 'compared' | 'pull_failed' | 'pull_suspicious' | 'quality_unknown', or 'not_pulled'
     group_id: int
     status: str
@@ -132,6 +150,7 @@ class RunPlan:
     evidence: Mapping[str, str]                 # identity_key -> sha to store: identities first seen in this run, and
                                                 # stored shas restated under today's comparison (restated_evidence)
     facts: Mapping[str, CardFacts]              # source_id -> facts of the rows written in this run; held and carried rows have none
+    held: Tuple[HeldCard, ...]                  # by group_id, then product id
     outcomes: Tuple[GroupOutcome, ...]          # sorted by group_id
     content_sha256: str                         # content_digest(printings)
     compared: int                               # number of groups with status 'compared'
@@ -306,7 +325,7 @@ def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
     by_group = {gid: replace(p, quality='suspicious', reasons=tuple(sorted(set(p.reasons) | set(codes))))
                 if p.quality == 'acceptable' and (codes := storage_violations(p.info, p.raw, p.result)) else p
                 for gid, p in by_group.items()}
-    snapshots, outcomes, reviews, evidence, facts = {}, [], {}, {}, {}
+    snapshots, outcomes, reviews, evidence, facts, held_cards = {}, [], {}, {}, {}, []
     decisions, candidates, fingerprints, proposed, seen = {}, {}, {}, {}, {}
     identity_shas = {}
     for gid, pull in sorted(by_group.items()):
@@ -384,8 +403,15 @@ def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
             if 'unspecified' in finishes and not editions:
                 d = dict(UNSPECIFIED)
                 editions[descriptor_key(d)] = EditionRow(descriptor_key(d), d)
-            if (set(p.flags) & PRODUCT_HOLD_FLAGS or p.identity_key is None or conflict or duplicate or moved
-                    or not any(v.finish in DESCRIPTOR_BY_FINISH for v in p.editions)):
+            holds = set(p.flags) & PRODUCT_HOLD_FLAGS
+            holds |= {code for code, applies in ((FLAG_IDENTITY_TEXT_CONFLICT, conflict), ('duplicate_product_id', duplicate),
+                                                 ('group_change', moved)) if applies}
+            if not holds and not any(v.finish in DESCRIPTOR_BY_FINISH for v in p.editions):
+                holds.add(FLAG_FINISH_POLICY_PENDING)
+            if not holds and p.identity_key is None:  # the normaliser always flags one; a pull built by hand may not
+                holds.add(FLAG_CARD_SCOPE_PENDING)
+            if holds:
+                held_cards.append(HeldCard(sid, gid, tuple(code for code in HOLD_REASONS if code in holds)))
                 held += 1
                 continue
             identity = identities[p.identity_key]
@@ -419,8 +445,8 @@ def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
             if len(seen[p.key.product_id]) > 1:
                 review(gid, p.key.product_id, 'duplicate_product_id', 'product appears in multiple groups')
             if str(p.key.product_id) in previous.printings:
-                review(gid, p.key.product_id, 'card_scope_pending', 'previously accepted product is now excluded as a token')
+                review(gid, p.key.product_id, 'card_scope_pending', f'previously accepted product is now excluded as {EXCLUSIONS[p.scope.exclusion]}')
         outcomes.append(GroupOutcome(gid, 'compared', written, missing, held))
     ordered = tuple(rows[sid] for sid in sorted(rows, key=row_order))
     return RunPlan(ordered, tuple(reviews[k] for k in sorted(reviews, key=lambda k: (review_order(k[0]), *k[1:]))),
-                   snapshots, evidence, facts, tuple(outcomes), content_digest(ordered), len(snapshots))
+                   snapshots, evidence, facts, tuple(held_cards), tuple(outcomes), content_digest(ordered), len(snapshots))

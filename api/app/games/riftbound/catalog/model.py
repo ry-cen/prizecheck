@@ -13,7 +13,7 @@ FLAG_IDENTITY_TEXT_CONFLICT = 'identity_text_conflict'
 
 # Stable flag names describe cases held for review under approved policy, not unapproved policies. Incomplete
 # scope evidence and unknown finishes need review; version matching needs supporting evidence; duplicate
-# numbers hold only the affected products. Confirmation of sealed products and other delimiters remain open.
+# numbers hold only the affected products. Other delimiters remain open.
 FLAG_CARD_SCOPE_PENDING = 'card_scope_pending'
 FLAG_FINISH_POLICY_PENDING = 'finish_policy_pending'
 FLAG_MARKER_GROUPING_PENDING = 'marker_grouping_pending'
@@ -42,12 +42,13 @@ class PrintingKey:
 
 @dataclass(frozen=True)
 class CardScope:
-    """Observed scope evidence; `exclusion` is set only for an explicitly typed, unambiguous Token."""
+    """Observed scope evidence; `exclusion` is 'token' for an explicitly typed, unambiguous Token and 'sealed' for a product
+    the source gives no card data."""
     has_number: bool
     has_card_type: bool
     card_types: Tuple[str, ...]
     card_type_unparsed: bool  # the Card Type had an unrecognised separator and was kept raw
-    looks_sealed: bool  # neither a Number nor a Card Type
+    looks_sealed: bool  # neither a Number nor a Card Type, which alone excludes nothing
     looks_token: bool   # `Token` is one of the Card Type values
     exclusion: Optional[str] = None
 

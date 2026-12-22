@@ -17,8 +17,12 @@ Rules and where they come from:
   review. Duplicate numbers hold only affected products. Overnumbered and Signature group only with supporting
   evidence: an unmarked base, nonempty matching rules text and explicit matching DETAIL_FIELDS. This narrow
   implementation of the approved conditional rule never matches on names or numbers alone.
+* Owner-approved (2026-12-22, #945): sealed products never appear as cards. The source gives a sealed product no card
+  data at all, while everything printed as a card has some, so an empty extendedData is what marks one. A product with
+  some data but no number or Card Type (`Buff // Buff`) may be a card and stays in review. Each load decides again, so a
+  card listed before its data arrives loads once it has data.
 * Read off real TCGCSV data (the delimiter, the literal `None`): parsing facts only.
-* Still open: other delimiters, sealed-product confirmation signals, recognition/evidence for other labels,
+* Still open: other delimiters, recognition/evidence for other labels,
   retirement policy, review UI and schema. The lifecycle module supplies comparison only, not persistence.
 """
 import html
@@ -67,6 +71,7 @@ _TAGS = re.compile(r'<[^>]*>')
 _SPACE = re.compile(r'\s+')
 _PARENTHESISED = re.compile(r'\([^()]*\)')
 _WORD = re.compile(r'[^\W\d_]{2,}')
+_COST_WORDS = frozenset('fury calm mind body chaos order rune runes energy power and or any'.split())
 _SPACE_BEFORE_MARK = re.compile(r'\s+(?=[.,;:])')
 
 
@@ -104,8 +109,9 @@ def exact_rules_text(description):
 
 
 def _without_reminder(match):
-    """Reminder text explains a rule in parentheses, so it has words. `(Fury)` and `(2 Runes)` name a symbol and stay."""
-    return ' ' if len(_WORD.findall(match.group())) > 1 else match.group()
+    """Reminder text explains a rule in parentheses, so it has words. `(Fury)` and `(1 Fury Rune)` name a cost and stay."""
+    words = _WORD.findall(match.group())
+    return ' ' if len(words) > 1 and not _COST_WORDS.issuperset(words) else match.group()
 
 
 def rules_text(description):
@@ -383,6 +389,8 @@ def draft(product, group_id, rows):
     repeated_card_type = sum(entry_name == 'Card Type' for entry_name, _ in entries) > 1
     if scope.looks_token and not scope.card_type_unparsed and not repeated_card_type:
         scope = replace(scope, exclusion='token')
+    elif not entries:
+        scope = replace(scope, exclusion='sealed')
     pending = []
     if not scope.exclusion and (not (scope.has_number and scope.has_card_type)
                                 or scope.looks_token or scope.card_type_unparsed or repeated_card_type):

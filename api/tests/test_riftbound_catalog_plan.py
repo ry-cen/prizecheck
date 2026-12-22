@@ -501,3 +501,43 @@ def test_evidence_stored_before_945_still_holds_a_card_whose_rules_differ():
     assert result.printings[0].carried and kinds(result) == {'identity_text_conflict'}
     lost = replace(old, snapshots={})  # the accepted text can't be found, so nothing vouches for the new one
     assert plan.plan_run(lost, [pull([product(Description='Keyword Draw 1.')])]).printings[0].carried
+
+
+def test_a_sealed_product_is_neither_loaded_nor_held():
+    pack = {**product(9000002, name='Synthetic Booster Pack'), 'extendedData': []}
+    result = run(pull([product(), pack], [price(9000002)]))
+    assert [p.source_id for p in result.printings] == ['9000001'] and not result.reviews
+    assert (result.outcomes[0].written, result.outcomes[0].held_review) == (1, 0)
+
+
+def test_a_loaded_card_whose_data_disappears_is_kept_and_reviewed():
+    old = previous(run(pull(prices=[price()])))
+    result = plan.plan_run(old, [pull([{**product(), 'extendedData': []}], [price()])])
+    assert result.printings[0].carried
+    [review] = result.reviews
+    assert (review.kind, review.detail) == ('card_scope_pending', 'previously accepted product is now excluded as a sealed product')
+
+
+def test_every_held_card_is_listed_once_with_its_reasons_in_order():
+    products = [product(), product(9000002, name='Synthetic Unit 02 (Mystery Art)'), product(9000003, None),
+                product(9000004, '004'), product(9000005, '005', name='Synthetic Unit 04 (Alternate Art)', Description='Other.'),
+                product(9000006, '006')]
+    result = run(pull(products, [price(9000006, 'Mystery')]))
+    assert [(c.source_id, c.group_id, c.reasons) for c in result.held] == [
+        ('9000001', 900, ('duplicate_number_pending',)),
+        ('9000002', 900, ('marker_grouping_pending', 'duplicate_number_pending')),
+        ('9000003', 900, ('card_scope_pending',)),
+        ('9000004', 900, ('identity_text_conflict',)), ('9000005', 900, ('identity_text_conflict',)),
+        ('9000006', 900, ('finish_policy_pending',))]
+    assert len(result.held) == sum(o.held_review for o in result.outcomes) and not result.printings
+
+
+def test_a_card_held_by_the_rest_of_the_catalog_has_its_reason():
+    old = previous(run(pull(prices=[price()])))
+    [moved] = plan.plan_run(old, [pull([product(gid=901)], [price()], gid=901)]).held
+    assert moved.reasons == ('group_change',)
+    twice = run(pull(), pull([product(gid=901)], gid=901)).held
+    assert [(c.group_id, c.reasons) for c in twice] == [(900, ('duplicate_product_id',)), (901, ('duplicate_product_id',))]
+    [conflict] = plan.plan_run(old, [pull([product(Description='Changed rules.')], [price()])]).held
+    assert conflict.reasons == ('identity_text_conflict',)
+    assert set(plan.HOLD_REASONS) >= plan.PRODUCT_HOLD_FLAGS
