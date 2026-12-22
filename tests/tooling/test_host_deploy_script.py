@@ -3289,7 +3289,8 @@ class HostDeployScriptTest(unittest.TestCase):
             code, output = self.ds_run(home, 'db-restore', str(dump), containers=self.ds_containers())
             self.assertEqual(code, 0, output)
             calls = [self.named_argv(c) for c in self.ds_calls() if c['args'][0] == 'compose' and self.ds_sub(c) in ('stop', 'exec')]
-            self.assertEqual(calls, [['stop', 'api', 'auth', 'web'], ['exec', '-T', 'db', 'dropdb', '-U', 'prizecheck', db],
+            self.assertEqual(calls, [['exec', '-T', 'db', 'pg_restore', '-f', '/dev/null'],
+                                     ['stop', 'api', 'auth', 'web'], ['exec', '-T', 'db', 'dropdb', '-U', 'prizecheck', db],
                                      ['exec', '-T', 'db', 'createdb', '-U', 'prizecheck', db],
                                      ['exec', '-T', 'db', 'pg_restore', '-U', 'prizecheck', '-d', db, '--no-owner']])
         # Extra operands and bad dumps are refused before anything runs.

@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 import test_host_deploy_script as host  # noqa: E402
@@ -55,14 +56,16 @@ def save():
 if any(fail in words + sql for fail in state.get('fail', [])):
     sys.exit(1)
 running = state['containers']
-def real(argv, stdin=None, **extra):
-    done = subprocess.run(argv, input=stdin, env={**env, **extra})
+def real(argv, stdin, **extra):
+    # Through pipes, as `docker exec` does: pg_dump writes a different file when its output is a regular file.
+    done = subprocess.run(argv, input=stdin, stdout=subprocess.PIPE, env={**env, **extra})
+    sys.stdout.buffer.write(done.stdout)
     sys.exit(done.returncode)
 if env.get('FAKE_PG_URL'):
     url = urlsplit(env['FAKE_PG_URL'])
     if sub == 'exec' and 'db' in rest:
         tool = [a for n, a in enumerate(rest[rest.index('db') + 1:], rest.index('db') + 1) if a != '-U' and rest[n - 1] != '-U']
-        real(tool, sql.encode() if sql else None, PGHOST=url.hostname, PGPORT=str(url.port), PGUSER=url.username, PGPASSWORD=url.password or '')
+        real(tool, sql.encode() or sys.stdin.buffer.read(), PGHOST=url.hostname, PGPORT=str(url.port), PGUSER=url.username, PGPASSWORD=url.password or '')
     if sub in ('run', 'exec') and ('riftbound-tools' in rest or 'python' in rest or 'tools' in rest):
         service = next(s for s in ('riftbound-tools', 'riftbound-api', 'tools', 'api') if s in rest)
         operands = [a for a in rest[rest.index(service) + 1:] if a != 'python']
@@ -592,14 +595,16 @@ class ComposeTest(unittest.TestCase):
                 command += ['--profile', profile]
             for file in files:
                 command += ['-f', str(ROOT / file)]
-            clean = {k: v for k, v in os.environ.items() if not k.startswith(('PRIZECHECK_', 'COMPOSE_', 'MAIL_', 'RIFTBOUND_'))}
+            # Compose prefers its environment to the env file, so it gets none of the caller's settings.
+            clean = {k: v for k, v in os.environ.items() if k in ('PATH', 'HOME') or k.startswith('DOCKER_')}
             result = subprocess.run([*command, 'config', '--format', 'json'], capture_output=True, text=True, timeout=120,
                                     env={**clean, 'PRIZECHECK_IMAGE_TAG': NEW})
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)
 
     def test_each_games_secrets_reach_only_its_containers_and_the_gateway(self):
-        services = self.render(ON, 'compose.deploy.yml', 'compose.riftbound.yml')['services']
+        with mock.patch.dict(os.environ, {key: 'from-the-caller' for key in ('INTERNAL_AUTH_SECRET', 'BETTER_AUTH_SECRET', 'POSTGRES_PASSWORD')}):
+            services = self.render(ON, 'compose.deploy.yml', 'compose.riftbound.yml')['services']
         secrets = {'key': KEY, 'password': PASSWORD, 'pokemon key': host.SECRET, 'pokemon password': host.POSTGRES, 'session': 'b7c6' * 12}
         holders = {name: {service for service, model in services.items() if value in json.dumps(model)} for name, value in secrets.items()}
         self.assertEqual(holders['key'], {'auth', 'riftbound-api'})
@@ -764,11 +769,13 @@ class RealPostgresTest(RiftboundHost):
         self.assertIn('is a dump of Riftbound', self.refused('db-restore', shutil.copy(dump, self.root / 'backups/a.dump')))
         self.assertIn('is not a dump of Riftbound', self.refused('riftbound-restore', shutil.copy(pokemon, self.root / 'backups/riftbound/a.dump')))
 
-        # A dump that breaks off halfway leaves no half-restored copy behind.
+        # A dump that breaks off early leaves the live data as it is and no half-restored copy behind.
         broken = self.root / 'backups/riftbound/broken.dump'
         broken.write_bytes(dump.read_bytes()[:-2000])
         self.assertIn('pg_restore failed; the live database is unchanged', self.refused('riftbound-restore', str(broken)))
         self.assertEqual(self.admin.execute("SELECT count(*) FROM pg_database WHERE datname = 'prizecheck_riftbound_restore'").fetchone()[0], 0)
+        with self.connect('prizecheck_riftbound') as live:
+            self.assertEqual(live.execute('SELECT user_id FROM inventory_owner').fetchall(), [('after-the-dump',)])
 
         # The real restore brings the dumped data back, readable by Riftbound's role, and keeps the database it replaced.
         self.ok('riftbound-restore', str(dump))
@@ -779,15 +786,24 @@ class RealPostgresTest(RiftboundHost):
         with self.connect(kept[0]) as old:
             self.assertEqual(old.execute('SELECT user_id FROM inventory_owner').fetchall(), [('after-the-dump',)])
 
-        # A Pokémon restore makes a new database, which holds the dumped data and stays closed to Riftbound's role.
+        # A Pokémon dump that breaks off early is refused before the app stops, and the live data stays.
         with self.connect('prizecheck') as live:
             ledger = live.execute('SELECT name FROM schema_migration ORDER BY 1').fetchall()
+        self.assertTrue(ledger)
+        running = self.containers()
+        broken = self.root / 'backups/broken.dump'
+        broken.write_bytes(pokemon.read_bytes()[:-2000])
+        self.assertIn('pg_restore could not read all of', self.refused('db-restore', str(broken)))
+        self.assertEqual(self.containers(), running)
+        with self.connect('prizecheck') as live:
+            self.assertEqual(live.execute('SELECT name FROM schema_migration ORDER BY 1').fetchall(), ledger)
             live.execute('DELETE FROM schema_migration')
+
+        # A Pokémon restore makes a new database, which holds the dumped data and stays closed to Riftbound's role.
         self.ok('db-restore', str(pokemon))
         with self.assertRaisesRegex(self.psycopg.OperationalError, 'permission denied for database'):
             self.connect('prizecheck', 'prizecheck_riftbound', PASSWORD)
         with self.connect('prizecheck') as restored:
-            self.assertTrue(ledger)
             self.assertEqual(restored.execute('SELECT name FROM schema_migration ORDER BY 1').fetchall(), ledger)
 
         # A clone made while Riftbound is off lets every role in. The runbook's steps close it before Riftbound starts again.
