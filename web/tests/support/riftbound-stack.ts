@@ -15,6 +15,10 @@ import { join } from "node:path";
 import { Pool } from "pg";
 import { retireOwnerSeat } from "./collectors";
 import { canonicalDsn, DsnRejected } from "./riftbound-dsn";
+import {
+  riftboundPictures,
+  type RiftboundPictures,
+} from "./riftbound-pictures";
 import { fakeSignIn } from "./sign-in";
 import {
   NotVerificationDatabase,
@@ -34,6 +38,8 @@ import {
 export type Front = { origin: string; entry: string };
 export type RiftboundStack = Front & {
   databaseUrl: string;
+  /** What stands in for the picture host, on every page `signIn` signs a collector in on. */
+  pictures: RiftboundPictures;
   /**
    * Signs a new collector in on `page` through the stack's gateway and returns their user id. Pages signed in earlier
    * keep their sessions, as other collectors. `next` is where the browser lands.
@@ -326,11 +332,14 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
       }
     };
 
+    const pictures = riftboundPictures();
     return {
       origin: up.origin,
       entry: up.entry,
       databaseUrl,
+      pictures,
       signIn: async (page, next) => {
+        await pictures.install(page.context());
         await retireOwnerSeat(adminPool);
         await fakeSignIn(page, {
           origin: up.origin,

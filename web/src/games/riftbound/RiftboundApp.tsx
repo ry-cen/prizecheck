@@ -11,9 +11,9 @@ import {
   type FoldedFilter,
 } from "../../ui/FoldedFilters";
 import { Dialog } from "../../ui/Dialog";
-import { CardPopup } from "../../ui/CardPopup";
+import { CardArt, CardPopup } from "../../ui/CardPopup";
 import { Icon } from "../../ui/Icon";
-import { ROOT, ART, LINE } from "../../ui/CopyTile";
+import { ROOT, LINE } from "../../ui/CopyTile";
 import { PageHeader } from "../../shell/PageHeader";
 import { PRIMARY } from "../../public/controls";
 import { SIGN_IN_PATH } from "../../public/publicRoutes";
@@ -22,7 +22,6 @@ import {
   listKey,
   place,
   type CatalogReader,
-  type Edition,
   type Query,
 } from "./catalog";
 import {
@@ -33,6 +32,7 @@ import {
   type View,
 } from "./navigation";
 import { CollectionView } from "./CollectionView";
+import { Art } from "./DeckListViews";
 import { emptyCollectionQuery, type CollectionReader } from "./collection";
 import { ToastProvider } from "../../ui/Toast";
 import {
@@ -508,8 +508,8 @@ function RiftboundComposition({
                       aria-label={`${e.name}, ${place(e)}, ${e.finish}${add.count(e) ? `, ${add.count(e)} to add` : ""}`}
                       onClick={(event) => open(e.id, event.currentTarget)}
                     >
-                      <span aria-hidden="true" className={`${ART} relative`}>
-                        <Art key={e.id} edition={e} />
+                      <span aria-hidden="true">
+                        <Art edition={e} />
                       </span>
                       <span
                         aria-hidden="true"
@@ -749,7 +749,15 @@ function RiftboundComposition({
             </Button>
           ) : undefined
         }
-        art={edition ? <Art key={edition.id} edition={edition} /> : null}
+        art={
+          edition ? (
+            <CardArt
+              url={edition.art}
+              name={edition.name}
+              landscape={edition.orientation === "landscape"}
+            />
+          ) : null
+        }
       >
         {detail.failed ? (
           failureKind(detail.error) === "denied" ? (
@@ -828,24 +836,5 @@ function SignedOut({ children }: { children: React.ReactNode }) {
         Sign In
       </a>
     </div>
-  );
-}
-function Art({ edition }: { edition: Edition }) {
-  const [broken, setBroken] = useState(false);
-  return edition.art && !broken ? (
-    <img
-      src={edition.art}
-      alt={`${edition.name} card art`}
-      onError={() => setBroken(true)}
-      className={`block w-full rounded-card object-contain ${edition.orientation === "landscape" ? "aspect-[7/5]" : "aspect-(--tile-aspect)"}`}
-    />
-  ) : (
-    <span
-      role="img"
-      aria-label={`Artwork unavailable for ${edition.name}`}
-      className="flex aspect-(--tile-aspect) w-full items-center justify-center rounded-card bg-surface-raised p-2 text-center text-caption text-text-muted"
-    >
-      Artwork unavailable
-    </span>
   );
 }

@@ -13,6 +13,7 @@ import { Button } from "../../ui/Button";
 import { ScrollArea } from "../../ui/ScrollArea";
 import { SearchField } from "../../ui/SearchField";
 import { Dialog } from "../../ui/Dialog";
+import { CardArt } from "../../ui/CardPopup";
 import { CopyTile } from "../../ui/CopyTile";
 import { LocationNav } from "../../workspace/LocationNav";
 import { indexLocations } from "../../workspace/locationTree";
@@ -24,7 +25,6 @@ import {
   selectedCopies,
   type CollectionQuery,
   type CollectionReader,
-  type HoldingRow,
   type PageHolding,
   type SelectedCopies,
 } from "./collection";
@@ -405,7 +405,11 @@ export function CollectionView({
     );
   const details = selected && (
     <div className="flex min-w-0 flex-col gap-2 [&_p]:m-0 [&_p]:text-meta">
-      <Art key={selected.edition.id} row={selected} />
+      <CardArt
+        url={selected.edition.art}
+        name={selected.edition.name}
+        landscape={selected.edition.orientation === "landscape"}
+      />
       <h2 className="m-0 text-heading font-semibold">
         {selected.edition.name}
       </h2>
@@ -812,26 +816,6 @@ function Failure({
     </div>
   );
 }
-function Art({ row }: { row: HoldingRow }) {
-  const [broken, setBroken] = useState(false);
-  return row.edition.art && !broken ? (
-    <img
-      src={row.edition.art}
-      onError={() => setBroken(true)}
-      alt={`${row.edition.name} card art`}
-      className={`w-full rounded-card object-contain ${row.edition.orientation === "landscape" ? "aspect-[7/5]" : "aspect-(--tile-aspect)"}`}
-    />
-  ) : (
-    <div
-      role="img"
-      aria-label={`Artwork unavailable for ${row.edition.name}`}
-      className="flex aspect-(--tile-aspect) items-center justify-center rounded-card bg-surface-raised text-meta"
-    >
-      Artwork unavailable
-    </div>
-  );
-}
-
 function SelectionActions({
   summary,
   onMove,

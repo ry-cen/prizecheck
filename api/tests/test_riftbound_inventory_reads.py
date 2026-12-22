@@ -59,7 +59,8 @@ def test_the_runtime_declares_what_the_app_serves(entry):  # noqa: F811
     declared = {(tuple(sorted(route.methods)), route.path)
                 for capability in RIFTBOUND.capabilities for route in capabilities.ROUTES[capability].routes}
     catalog = {(m, p) for m, p in served if p.startswith('/api/catalog/')}
-    assert {(m, p) for m, p in served if p.startswith('/api/')} == declared | catalog | {(('GET',), '/api/health')}
+    assert {(m, p) for m, p in served if p.startswith('/api/')} == declared | catalog | {
+        (('GET',), '/api/art/{printing_id}/{size}'), (('GET',), '/api/health')}
     endpoints = {route.endpoint for capability in RIFTBOUND.capabilities for route in capabilities.ROUTES[capability].routes}
     mounted = {item.endpoint for item in flat(entry.app)
                if item.path.startswith(('/api/collection', '/api/location', '/api/holdings', '/api/moves', '/api/decks',
@@ -147,7 +148,8 @@ def test_an_edition_no_longer_in_the_catalog_stays_in_the_collection(rb):  # noq
     hold(rb.url, user, leaf, retired, 3)
     [row] = read(rb, '/api/collection/holdings', user).json()['holdings']
     assert (row['printing_name'], row['set_name'], row['collector_number'], row['quantity'], row['image_url']) == (
-        'Synthetic Retired Hero', 'Old Synthetic Set', '009/100', '3', None)
+        'Synthetic Retired Hero', 'Old Synthetic Set', '009/100', '3',
+        f"/api/riftbound/art/{old[('Synthetic Retired Hero', '009/100')]['printing']}/small")
 
 
 def test_colliding_ids_stay_in_their_game(fresh, entry, monkeypatch):  # noqa: F811

@@ -23,7 +23,7 @@ const edition = {
   set: { code: "OGN", name: "Origins" },
   number: "001",
   finish: "Normal",
-  art: null,
+  art: null as string | null,
 } as unknown as Edition;
 const line: DeckLine = {
   edition,
@@ -142,4 +142,34 @@ it("Delete or Backspace on a row, tile or pile takes one copy off", () => {
 it("a row's small image without artwork is the plain gradient, while a tile still says the artwork is unavailable", () => {
   expect(render("rows").edit.textContent).not.toContain("Artwork unavailable");
   expect(render("spread").edit.textContent).toContain("Artwork unavailable");
+});
+
+it("a picture that keeps failing gives way to the same stand-in as no picture", () => {
+  vi.useFakeTimers();
+  edition.art = "/api/riftbound/art/p-1/small";
+  try {
+    for (const [view, words] of [
+      ["rows", false],
+      ["spread", true],
+      ["piles", true],
+    ] as const) {
+      const { edit } = render(view);
+      const asked: (string | null)[] = [];
+      for (let image; (image = edit.querySelector("img"));) {
+        asked.push(image.getAttribute("src"));
+        act(() => void image!.dispatchEvent(new Event("error")));
+        act(() => void vi.advanceTimersByTime(5000));
+      }
+      expect(asked).toEqual([
+        "/api/riftbound/art/p-1/small",
+        "/api/riftbound/art/p-1/large",
+        "/api/riftbound/art/p-1/small",
+        "/api/riftbound/art/p-1/large",
+      ]);
+      expect(edit.textContent!.includes("Artwork unavailable")).toBe(words);
+    }
+  } finally {
+    edition.art = null;
+    vi.useRealTimers();
+  }
 });

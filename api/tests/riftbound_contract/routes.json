@@ -63,6 +63,13 @@
   [
    "GET"
   ],
+  "/api/art/{printing_id}/{size}",
+  "art"
+ ],
+ [
+  [
+   "GET"
+  ],
   "/api/collection/editions/{edition_id}",
   "distribution"
  ],

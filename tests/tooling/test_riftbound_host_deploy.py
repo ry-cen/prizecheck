@@ -22,7 +22,7 @@ KEY, PASSWORD = 'Rk9' * 14, 'Rp7' * 14
 OFF = [line for line in host.DEV if not line.startswith('BETTER_AUTH_SECRET')] + ['BETTER_AUTH_SECRET=' + 'b7c6' * 12]
 ON = [*OFF, 'PRIZECHECK_RIFTBOUND=on', f'RIFTBOUND_POSTGRES_PASSWORD={PASSWORD}', f'RIFTBOUND_INTERNAL_AUTH_SECRET={KEY}']
 CLONE_ON = ['STAGING_CLONE=on', *host.PULL_SETTINGS]
-LEDGER = 'riftbound/005_group_pull_review.sql'
+LEDGER = 'riftbound/006_card_pictures.sql'
 
 # $FAKE_STATE holds {containers: {service: {tag, riftbound}}, pending: [Riftbound migrations], schema, provisioned, broken: [tags whose
 # Riftbound does not start], fail: words of a command that fails, jobs: [running riftbound-tools container ids]}. Every call that

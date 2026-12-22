@@ -178,13 +178,20 @@ export function EditionTile({
   );
 }
 
-/** The artwork, darkened when the Edition isn't owned, or "Artwork unavailable" when there is none or it fails. */
-function EditionArt({
+/** The artwork, darkened when the Edition isn't owned, or "Artwork unavailable" when there is none or it fails. A place
+ * too small for those words, or one whose button does not name the card, passes its own `unavailable`. */
+export function EditionArt({
   imageUrl,
-  dark,
+  dark = false,
+  unavailable = (
+    <span className="box-border flex h-full items-center justify-center p-2 text-center text-caption text-text-muted">
+      Artwork unavailable
+    </span>
+  ),
 }: {
   imageUrl: string | null;
-  dark: boolean;
+  dark?: boolean;
+  unavailable?: ReactNode;
 }) {
   // A gallery asks for dozens of images at once and one can fail for a moment: the first failure retries at once with
   // the large artwork (another address, so not a cached failure); later failures retry after a short wait, alternating
@@ -209,8 +216,6 @@ function EditionArt({
       className={`block size-full object-cover${dark ? " brightness-50" : ""}`}
     />
   ) : (
-    <span className="box-border flex h-full items-center justify-center p-2 text-center text-caption text-text-muted">
-      Artwork unavailable
-    </span>
+    unavailable
   );
 }

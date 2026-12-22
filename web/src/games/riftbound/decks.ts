@@ -94,8 +94,13 @@ export function ownership(quantity: number, held: number, outside: number) {
   const elsewhere = Math.min(quantity - inDeck, outside);
   return { inDeck, elsewhere, notOwned: quantity - inDeck - elsewhere };
 }
-/** A card as the Want List and the Pick List name it: its name, and its set, collector number and finish. */
-export type WantCard = { editionId: string; name: string; place: string };
+/** A card as the Want List shows it: its name, its set, collector number and finish, and its small artwork or null. */
+export type WantCard = {
+  editionId: string;
+  name: string;
+  place: string;
+  art: string | null;
+};
 /** A Deck List line that still needs copies from outside the Collection. Counts are exact: Want List lines never
  * pass through a JavaScript number. */
 export type WantLine = WantCard & {

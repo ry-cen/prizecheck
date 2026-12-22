@@ -176,8 +176,9 @@ def load_openapi():
 
 def render(openapi):
     assert openapi["info"]["title"] == "PrizeCheck Riftbound API"
+    # An <img> loads /api/art/ by the address the reads give, so it has no client function.
     served = {path: set(operations) for path, operations in openapi["paths"].items()
-              if not path.startswith(("/api/catalog/", "/api/decks", "/api/want-list", "/api/collection-imports"))
+              if not path.startswith(("/api/art/", "/api/catalog/", "/api/decks", "/api/want-list", "/api/collection-imports"))
               and path != "/api/health"}
     assert served == ROUTES, served
     schemas = openapi["components"]["schemas"]

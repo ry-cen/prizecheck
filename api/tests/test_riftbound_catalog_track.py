@@ -9,6 +9,8 @@ from test_riftbound_migrate import fresh, migrate, ledger, ROOT  # noqa: F401
 import migration_tracks
 
 TABLES = set('catalog_state catalog_run catalog_identity catalog_printing catalog_edition catalog_generation catalog_generation_printing catalog_generation_edition catalog_review catalog_printing_display catalog_attribute_state catalog_public_outbox catalog_set_code'.split())
+# The Riftbound track's own tables, which Pokémon's history does not have.
+RIFTBOUND_TABLES = {'riftbound_group_snapshot', 'riftbound_identity_evidence', 'riftbound_picture_setting'}
 VIEWS = set('catalog_printing_set_code catalog_printing_art catalog_edition_art'.split())
 FUNCTIONS = set('catalog_search_words random_public_reference immutable_catalog_public_reference remember_printing_display immutable_printing_display'.split())
 EXCLUDED = set('merged_into merge_decision_id catalog_identity_merged_into_fkey catalog_identity_merge_decision_id_fkey catalog_identity_merge_recorded catalog_identity_not_merged_into_itself default_printing_metadata default_edition_metadata stamp_format_facts_identity_change stamp_format_facts_identity catalog_printing_surviving_identity pokemon_promo_art_generation_changed'.split())
@@ -20,8 +22,8 @@ DEVIATIONS = {
  'constraint:catalog_generation_printing.catalog_generation_printing_basic_energy_check': "'not_applicable'",
  'constraint:catalog_review.catalog_review_kind_check': "'group_pull_held'",
  'view:catalog_printing_set_code': "''::text",
- 'view:catalog_printing_art': 'NULL::text',
- 'view:catalog_edition_art': 'false',
+ 'view:catalog_printing_art': "'/api/riftbound/art/'::text",
+ 'view:catalog_edition_art': 'NULL::jsonb AS linked_art',
 }
 KINDS = 'identity_text_conflict card_scope_pending finish_policy_pending marker_grouping_pending duplicate_number_pending multi_value_delimiter_unrecognised price_without_product extended_field_repeated printing_details_differ missing_from_source group_change display_change duplicate_product_id group_pull_held'.split()
 
@@ -53,7 +55,8 @@ def test_entry_applies_core_then_the_riftbound_catalog_track(fresh):
     url, lines = fresh
     names = ['core/000_baseline.sql', 'core/001_zip_centroids.sql', 'core/002_collector_preferences.sql',
              'core/003_sort_undo.sql', 'core/004_deck_list_line_position.sql'] + [f'riftbound/{name}' for name in
-        ('001_catalog.sql', '002_core_references.sql', '003_set_codes.sql', '004_writer_state.sql', '005_group_pull_review.sql')]
+        ('001_catalog.sql', '002_core_references.sql', '003_set_codes.sql', '004_writer_state.sql', '005_group_pull_review.sql',
+         '006_card_pictures.sql')]
     assert lines == [f'Applied {name}' for name in names]
     assert [row[0] for row in ledger(url)] == sorted(names)
     assert migrate(ROOT, url) == []
@@ -83,7 +86,7 @@ CORE_TAIL = {'collector_preferences'}
 
 def test_no_pokemon_or_auth_object_and_no_unlisted_catalog_relation(fresh, baseline):
     with psycopg.connect(fresh[0]) as conn, psycopg.connect(baseline) as core:
-        assert set(schema_snapshot.relation_names(conn)) == set(schema_snapshot.relation_names(core)) | TABLES | VIEWS | {'riftbound_group_snapshot', 'riftbound_identity_evidence'} | CORE_TAIL
+        assert set(schema_snapshot.relation_names(conn)) == set(schema_snapshot.relation_names(core)) | TABLES | VIEWS | RIFTBOUND_TABLES | CORE_TAIL
     snap = snapshot(fresh[0])[0]
     assert not {k.split(':')[1].split('(')[0] for k in snap if k.startswith('function:')} & (owners.POKEMON_FUNCTIONS - FUNCTIONS)
 
@@ -93,8 +96,9 @@ def test_only_seed_rows_exist(fresh, baseline):
         for table in schema_snapshot.relation_names(core):
             if table != 'schema_migration':
                 assert schema_snapshot.rows_digest(conn, table) == schema_snapshot.rows_digest(core, table)
-        counts = {table: schema_snapshot.rows_digest(conn, table)[0] for table in TABLES | {'riftbound_group_snapshot', 'riftbound_identity_evidence'}}
-        assert {t: n for t, n in counts.items() if n} == {'catalog_state': 1, 'catalog_attribute_state': 1, 'catalog_set_code': 13}
+        counts = {table: schema_snapshot.rows_digest(conn, table)[0] for table in TABLES | RIFTBOUND_TABLES}
+        assert {t: n for t, n in counts.items() if n} == {'catalog_state': 1, 'catalog_attribute_state': 1, 'catalog_set_code': 13,
+                                                         'riftbound_picture_setting': 1}
         assert dict(conn.execute('SELECT set_id,code FROM catalog_set_code')) == dict(zip('24832 24901 24819 24698 24560 24519 24552 24344 24439 24528 24343 24502 24797'.split(), 'LGC GRFT RAD VEN UNL SFD JDG OGN OGS OPP PR RWB SGN'.split()))
 
 

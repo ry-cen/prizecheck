@@ -51,6 +51,16 @@ After a load, the job prints `no change` until TCGCSV publishes again. A new rel
 bash $P riftbound-tool /app/scripts/riftbound_catalog_job.py --force
 ```
 
+## Turn the card pictures off
+
+Riftbound's card pictures are links to TCGplayer's own files. To stop showing them, for example after a takedown request, run:
+
+```bash
+bash $P riftbound-tool /app/scripts/riftbound_pictures.py off
+```
+
+Every card then says "Artwork unavailable" from its next load. Nothing restarts. Run it with `on` to show the pictures again, or with neither to print the current state.
+
 ## Check it
 
 `bash $P status` prints Riftbound's release. From a checkout on any tailnet machine, check the site itself:

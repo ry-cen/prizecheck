@@ -202,11 +202,12 @@ def test_rb_ref_03_and_04_set_code_fallback(conn):
     assert error.value.diag.constraint_name == 'catalog_set_code_code_check'
 
 
-def test_rb_ref_05_unapproved_art(conn):
+def test_rb_ref_05_art_is_linked_and_never_fetched(conn):
+    """Pokémon's art store resolves nothing here: a picture is only an address on Riftbound's own route (#935)."""
     seed = card(conn)
     args = dict(allowed_host='allowed.example.invalid', linked_art=re.compile('never'))
     assert store.resolve(conn, seed[0], 'small', **args) is None
-    assert card_facts(conn, [seed[1]])[seed[1]].image_url is None
+    assert card_facts(conn, [seed[1]])[seed[1]].image_url == f'/api/riftbound/art/{seed[0]}/small'
     imaged = card(conn, image='https://example.invalid/synthetic')
     assert store.resolve(conn, imaged[0], 'small', **args) is None
 

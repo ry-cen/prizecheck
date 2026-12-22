@@ -10,8 +10,12 @@ size in the path preserves it. A missing or stale version still gets the current
 A Printing's art comes from one place, the ``catalog_printing_art`` view (TCGdex first, then the fallback). Signed-in
 reads select the view's ``small_art_url`` and ``large_art_url`` (migration 158, built by ``catalog_art_route``, the SQL
 twin of ``art_url``); the route's resolver reads the view's source URLs.
+
+A view's source can already be a route address on this origin: Pokémon's reviewed Edition pictures, and every Riftbound
+picture (its own route, under /api/riftbound). It is used as it is, so it never turns into a Pokémon ``/api/art`` address.
 """
 import hashlib
+import re
 
 SIZES = {"small": "low.webp", "large": "high.webp"}
 
@@ -24,8 +28,8 @@ def route_address(printing_id, small_source: str | None, size: str = "small", up
         raise ValueError(f"unknown art size: {size!r}")
     if not small_source:
         return None
-    if small_source.startswith("/api/public/edition-art/"):
-        return small_source.replace("/small?", f"/{size}?")
+    if small_source.startswith("/api/"):
+        return re.sub(r"/small(?=\?|$)", f"/{size}", small_source)
     suffix = "&reference=1" if reference_only else ""
     return f"/api/art/{printing_id}/{size}?v={art_version(small_source, None if reference_only else upgrade)}{suffix}"
 

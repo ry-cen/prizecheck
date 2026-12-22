@@ -78,6 +78,18 @@ describe("connected reader", () => {
     expect(toEdition(edition()).finish).toBe("Normal");
   });
 
+  it("keeps a picture on Riftbound's own route and drops any other address", () => {
+    const own = "/api/riftbound/art/p1/small";
+    expect(toEdition(edition({ art: own })).art).toBe(own);
+    for (const art of [
+      null,
+      "",
+      "/api/art/p1/small?v=abcd1234",
+      "https://example.test/p1.jpg",
+    ])
+      expect(toEdition(edition({ art })).art).toBeNull();
+  });
+
   it("requests only the Riftbound prefix and the served filters", async () => {
     const wide = () => reply(body({ total: 99, pages: 9 }));
     const fn = stub(wide(), wide(), wide(), wide());
