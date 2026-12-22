@@ -10,6 +10,9 @@ import {
 import type { CollectionImportPort } from "../../collectionImport/importPort";
 import { useStorageLeaves } from "../../workspace/useStorageLeaves";
 import type { CollectionReader } from "./collection";
+import type { DeckWants } from "./decks";
+import { ZERO } from "./quantity";
+import type { WantListCountingPort } from "../../settings/WantListCountingSection";
 import { deckFixture } from "./local/deckFixtures";
 import { fixtureReader } from "./local/fixtures";
 
@@ -334,6 +337,109 @@ describe("Collection Import follows the adapters supplied", () => {
         expect(collectionResults()).not.toBeNull();
         expect(heading()).toBeUndefined();
         expect(moreActions()).toBeNull();
+      } finally {
+        await m.unmount();
+      }
+    }
+  );
+});
+
+describe("Settings follows the port supplied", () => {
+  const settingsHash = "#riftbound:section=settings&settings=decks";
+  const wantsHash = "#riftbound:section=decks&deck=&want=";
+  const withWants = () => ({
+    reader: fixtureReader(),
+    collection: collectionFixtureReader("a"),
+    writer: collectionFixtureWriter("a"),
+    decks: deckFixture("a", "normal", "normal"),
+    wants: {
+      owner: "a",
+      wantList: async () => ({
+        counting: "all_at_once",
+        deckId: null,
+        decks: [{ id: "d-1", name: "First" }],
+        sections: [],
+        combined: [],
+        toGet: ZERO,
+        ownerRevision: 1,
+      }),
+      pickList: async () => ({ listRevision: 1, rows: [] }),
+      gather: () => Promise.reject(new Error("not called")),
+    } satisfies DeckWants,
+  });
+  const withSettings = () => {
+    const answer = { want_list_counting: "all_at_once", revision: 1 } as const;
+    return {
+      ...withWants(),
+      settings: {
+        read: async () => answer,
+        change: async () => answer,
+      } satisfies WantListCountingPort,
+    };
+  };
+  const heading = () =>
+    document.querySelector("[data-settings-content] h1")?.textContent;
+  const section = () =>
+    document.querySelector<HTMLButtonElement>("#decks button[aria-expanded]");
+  const link = () =>
+    [...document.querySelectorAll("a")].find(
+      (a) => a.textContent === "Change it in Settings"
+    );
+  const tab = (name: string) =>
+    [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        'nav[aria-label="Main navigation"] button'
+      ),
+    ].find((b) => b.textContent === name)!;
+  const press = async (element: HTMLElement) => {
+    await act(async () => element.click());
+    await settle();
+  };
+
+  it("shows the Catalog for a Settings address, and no link to it, without the port", async () => {
+    const m = await mount(settingsHash, withWants());
+    try {
+      await loaded(catalogLoaded);
+      expect(catalogLoaded()).toBe(true);
+      expect(heading()).toBeUndefined();
+      await popTo(m, wantsHash);
+      await settle();
+      expect(document.body.textContent).toContain("How It Counts");
+      expect(link()).toBeUndefined();
+    } finally {
+      await m.unmount();
+    }
+  });
+  it("opens at its Decks section from the Want List, and folded at its own address", async () => {
+    const m = await mount(wantsHash, withSettings());
+    try {
+      await settle();
+      const address = link()!.getAttribute("href")!;
+      await press(link()!);
+      expect(m.dom.window.location.hash).toBe(address);
+      expect(heading()).toBe("Settings");
+      expect(section()!.getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).toBe(section()!.closest("h2"));
+      await popTo(m, "#riftbound:section=settings");
+      await settle();
+      expect(section()!.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement?.textContent).toBe("Settings");
+    } finally {
+      await m.unmount();
+    }
+  });
+  it.each(["Collection", "Decks", "Catalog"])(
+    "marks no main tab current, and %s leaves it",
+    async (name) => {
+      const m = await mount(settingsHash, withSettings());
+      try {
+        await settle();
+        expect(heading()).toBe("Settings");
+        expect(document.querySelector('nav [aria-current="page"]')).toBeNull();
+        await press(tab(name));
+        expect(heading()).toBeUndefined();
+        expect(tab(name).getAttribute("aria-current")).toBe("page");
+        expect(m.dom.window.location.hash).not.toContain("settings");
       } finally {
         await m.unmount();
       }

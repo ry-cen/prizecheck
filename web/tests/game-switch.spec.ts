@@ -210,11 +210,17 @@ test.describe("with Riftbound on", () => {
       await account(page).click();
       if (width === 390) {
         const sheet = page.getByRole("dialog", { name: "Account" });
-        await expect(sheet.getByRole("listitem")).toHaveText(["Sign Out"]);
+        await expect(sheet.getByRole("listitem")).toHaveText([
+          "Settings",
+          "Sign Out",
+        ]);
         await sheet.getByRole("button", { name: "Sign Out" }).click();
       } else {
         const menu = page.getByRole("menu", { name: "Account" });
-        await expect(menu.getByRole("menuitem")).toHaveText(["Sign Out"]);
+        await expect(menu.getByRole("menuitem")).toHaveText([
+          "Settings",
+          "Sign Out",
+        ]);
         await menu.getByRole("menuitem", { name: "Sign Out" }).click();
       }
       await expect(page).toHaveURL(at("/sign-in?next=/riftbound"));

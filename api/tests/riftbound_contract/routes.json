@@ -338,5 +338,19 @@
   ],
   "/api/settings/preferences",
   "set_preferences"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/settings",
+  "get_settings"
+ ],
+ [
+  [
+   "PUT"
+  ],
+  "/api/settings/want-list-counting",
+  "set_want_list_counting"
  ]
 ]

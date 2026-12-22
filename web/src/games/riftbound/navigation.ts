@@ -9,7 +9,9 @@ export type View = {
   edition: string;
   home: boolean;
   /** "import" is Collection Import, shown in Collection's place. */
-  section?: "catalog" | "collection" | "import" | "decks";
+  section?: "catalog" | "collection" | "import" | "decks" | "settings";
+  /** The Settings section the page opens at, from a link to it; every section starts folded without one. */
+  settings?: "decks";
   deck?: string;
   deckTab?: string;
   /** The Deck List view the collector picked, kept in the address so Back and a reload keep it; Rows until one is. */
@@ -53,7 +55,9 @@ export function parseView(hash: string): View {
                 ? ("collection" as const)
                 : p.get("section") === "import"
                   ? ("import" as const)
-                  : ("catalog" as const),
+                  : p.get("section") === "settings"
+                    ? ("settings" as const)
+                    : ("catalog" as const),
           collection: {
             ...emptyCollectionQuery,
             location: p.get("location") ?? "all",
@@ -85,6 +89,9 @@ export function parseView(hash: string): View {
           ...(p.has("want") ? { want: p.get("want") ?? "" } : {}),
         }
       : {}),
+    ...(p.get("section") === "settings" && p.get("settings") === "decks"
+      ? { settings: "decks" as const }
+      : {}),
     edition: p.get("edition") ?? "",
     home: p.get("view") === "home",
   };
@@ -104,6 +111,9 @@ export function viewHash(view: View): string {
                   ...(view.deckLayout ? { layout: view.deckLayout } : {}),
                   ...(view.want !== undefined ? { want: view.want } : {}),
                 }
+              : {}),
+            ...(view.section === "settings" && view.settings
+              ? { settings: view.settings }
               : {}),
             location: view.collection?.location ?? "all",
             collectionSearch: view.collection?.search ?? "",
@@ -136,6 +146,7 @@ export type Supports = {
   imports?: boolean;
   decks?: boolean;
   wants?: boolean;
+  settings?: boolean;
 };
 export function supportedView(view: View, supports: Supports): View {
   let next = view;
@@ -144,7 +155,8 @@ export function supportedView(view: View, supports: Supports): View {
     next = { ...next, section: "collection" };
   if (
     (supports.collection === false && next.section === "collection") ||
-    (supports.decks === false && next.section === "decks")
+    (supports.decks === false && next.section === "decks") ||
+    (supports.settings === false && next.section === "settings")
   ) {
     const {
       section: _s,
@@ -153,6 +165,7 @@ export function supportedView(view: View, supports: Supports): View {
       deckTab: _t,
       deckLayout: _l,
       want: _w,
+      settings: _n,
       ...rest
     } = next;
     next = rest;

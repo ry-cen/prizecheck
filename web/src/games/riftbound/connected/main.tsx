@@ -22,11 +22,13 @@ import { riftboundImport } from "./collectionImport";
 import { connectedReader } from "./reader";
 import {
   getRiftboundPreferences,
+  getRiftboundSettings,
   setRiftboundPreferences,
+  setRiftboundWantListCounting,
 } from "../inventory_generated";
 
 // The module web/riftbound.html loads, served at /riftbound. It reads the real Riftbound API and has no fixture fallback.
-// Signed in, it also offers the collector's Collection, Locations, Decks, Want List and Collection Import, with
+// Signed in, it also offers the collector's Collection, Locations, Decks, Want List, Collection Import and Settings, with
 // Collection's display preferences on the account; signed out, the Catalog alone, whose reads the gateway refuses.
 const root = createRoot(document.getElementById("root")!);
 const reader = connectedReader();
@@ -41,6 +43,10 @@ function signedInAdapters(owner: string) {
     preferences: {
       read: getRiftboundPreferences,
       write: setRiftboundPreferences,
+    },
+    settings: {
+      read: getRiftboundSettings,
+      change: setRiftboundWantListCounting,
     },
   };
 }

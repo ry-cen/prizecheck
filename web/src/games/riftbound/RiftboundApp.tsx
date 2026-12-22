@@ -51,6 +51,8 @@ import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { CollectionImport } from "../../collectionImport/CollectionImport";
 import type { CollectionImportPort } from "../../collectionImport/importPort";
 import type { PreferencesPort } from "../../workspace/accountPreferences";
+import type { WantListCountingPort } from "../../settings/WantListCountingSection";
+import { SettingsPage } from "./SettingsPage";
 
 /** An entry reached without navigate() (first load, a native link, Back to it) carries no game; never replace another game's state.
  * A link's old Catalog `mode` is dropped from it first. */
@@ -78,6 +80,8 @@ export function RiftboundApp(props: {
   imports?: CollectionImportPort;
   /** The collector's account preferences, for an entry signed in to the Riftbound API. */
   preferences?: PreferencesPort;
+  /** The collector's account settings, for the Settings page of an entry signed in to the Riftbound API. */
+  settings?: WantListCountingPort;
   /** The signed-in collector, for the header's account menu. */
   account?: Account;
 }) {
@@ -100,6 +104,7 @@ function RiftboundComposition({
   decklists,
   imports,
   preferences,
+  settings,
   account,
 }: {
   reader: CatalogReader;
@@ -110,6 +115,7 @@ function RiftboundComposition({
   decklists?: DeckLists;
   imports?: CollectionImportPort;
   preferences?: PreferencesPort;
+  settings?: WantListCountingPort;
   account?: Account;
 }) {
   // The Decks view needs the Collection beside it: the controls, the view and the route all follow this one adapter.
@@ -123,8 +129,9 @@ function RiftboundComposition({
       imports: !!importer,
       decks: !!decksAdapter,
       wants: !!wantsAdapter,
+      settings: !!settings,
     }),
-    [collection, importer, decksAdapter, wantsAdapter]
+    [collection, importer, decksAdapter, wantsAdapter, settings]
   );
   const [view, setView] = useState(() =>
     supportedView(parseView(location.hash), supports)
@@ -182,14 +189,18 @@ function RiftboundComposition({
     );
     setView(next);
   }
-  const active =
-    !view.home &&
-    view.section !== "collection" &&
-    view.section !== "import" &&
-    view.section !== "decks";
+  const active = !view.home && (view.section ?? "catalog") === "catalog";
   // Collection Import shows in Collection's place, so Collection stays the current tab.
   const inCollection =
     !view.home && (view.section === "collection" || view.section === "import");
+  const inSettings = !view.home && view.section === "settings";
+  const settingsAt = (section?: View["settings"]): View => ({
+    ...view,
+    home: false,
+    section: "settings",
+    settings: section,
+    edition: "",
+  });
   useEffect(() => {
     const root = document.documentElement;
     const previous = root.style.scrollPaddingBottom;
@@ -311,6 +322,10 @@ function RiftboundComposition({
             document
               .querySelector<HTMLElement>("[data-import-content] h1")
               ?.focus();
+          else if (inSettings)
+            document
+              .querySelector<HTMLElement>("[data-settings-content] h1")
+              ?.focus();
           else (view.home ? homeHeading : catalogHeading).current?.focus();
         }}
         className="fixed left-2 top-2 z-(--layer-modal) inline-flex min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 text-body font-semibold text-text no-underline focus:translate-y-0"
@@ -389,7 +404,17 @@ function RiftboundComposition({
         </nav>
         <div className="ml-auto flex shrink-0 items-center gap-2 phone:gap-1">
           <GameSwitch game="riftbound" look="name" />
-          {account && <AccountControls {...account} />}
+          {account && (
+            <AccountControls
+              {...account}
+              settings={
+                settings && {
+                  current: inSettings,
+                  onSelect: () => navigate(settingsAt()),
+                }
+              }
+            />
+          )}
         </div>
       </header>
       {view.home && (
@@ -608,7 +633,20 @@ function RiftboundComposition({
           }
           gathered={(result, message) => feedback(result, message, result.undo)}
           decklists={decklists}
+          settings={
+            settings && {
+              href: viewHash(settingsAt("decks")),
+              open: () => navigate(settingsAt("decks")),
+            }
+          }
           onReload={reload}
+        />
+      )}
+      {settings && inSettings && (
+        <SettingsPage
+          key={view.settings ?? ""}
+          settings={settings}
+          section={view.settings}
         />
       )}
       <nav

@@ -1,8 +1,8 @@
+import { Settings } from "lucide-react";
 import {
   AccountMenu,
   AccountSheetProvider,
   PhoneAccountButton,
-  type AccountItem,
 } from "../../shell/AccountSheet";
 import { SIGN_OUT_FAILED } from "../../shell/session";
 import { useToast } from "../../ui/Toast";
@@ -15,15 +15,19 @@ export type Account = {
   onSignOut: () => Promise<boolean>;
 };
 
-// Riftbound's account pages, for the desktop menu and the phone sheet alike: Settings goes here with its page (#944).
-const ITEMS: AccountItem[] = [];
-
 /** The signed-in collector's account button in Riftbound's header: a menu on desktop, a sheet on a phone. */
-export function AccountControls({ onSignOut, ...collector }: Account) {
+export function AccountControls({
+  onSignOut,
+  settings,
+  ...collector
+}: Account & {
+  /** The Settings page, when the entry has one. */
+  settings?: { current: boolean; onSelect: () => void };
+}) {
   const toast = useToast();
   const account = {
     ...collector,
-    items: ITEMS,
+    items: settings ? [{ label: "Settings", icon: Settings, ...settings }] : [],
     onSignOut: () =>
       void onSignOut().then((done) => {
         if (!done) toast.show(SIGN_OUT_FAILED);

@@ -17,6 +17,7 @@ export type BatchAddResult = { location_id: string; edition_count: number; copy_
 export type MoveManifest = { id: string; source_id: string | null; expires_at: string; item_count: number };
 export type MoveResult = { edition_count: number; copy_count: string; owner_revision: number; source_count: number; already_at_destination_count: string; undo_id: string | null };
 export type Preferences = { preferences: Record<string, unknown>; revision: number };
+export type AccountSettings = { want_list_counting: 'all_at_once' | 'one_at_a_time'; revision: number };
 export type BatchAddItem = { edition_id: string; quantity: string };
 export type BatchAdd = { location_id: string; idempotency_key: string; items: BatchAddItem[] };
 export type MoveItem = { edition_id: string; quantity: string; expected_version: number; source_id?: string | null };
@@ -24,6 +25,7 @@ export type CreateLocation = { name: string; parent_id?: string | null; parent_v
 export type EditLocation = { name?: string | null; parent_id?: string | null; parent_version?: number | null; conversion?: string | null; version: number; idempotency_key: string };
 export type DeleteLocation = { name: string; version: number; idempotency_key: string };
 export type SetPreferences = { changes: Record<string, unknown>; first_upload?: boolean; revision: number; idempotency_key: string };
+export type SetWantListCounting = { want_list_counting: 'all_at_once' | 'one_at_a_time'; revision: number; idempotency_key: string };
 
 export type HoldingSort = 'name-asc' | 'name-desc' | 'set-asc' | 'set-desc' | 'quantity-asc' | 'quantity-desc';
 export type RiftboundHoldingQuery = { location_id?: string; sort?: HoldingSort; name?: string; set_id?: string };
@@ -162,4 +164,14 @@ export function getRiftboundPreferences(): Promise<Preferences> {
 /** Changes the named preferences, last writer wins per preference; idempotent, and a stale revision merges. */
 export function setRiftboundPreferences(body: SetPreferences): Promise<Preferences> {
   return inventoryRequest<Preferences>('/settings/preferences', { method: 'PUT', body });
+}
+
+/** The account's settings: how the Want List counts Decks, with the settings revision. */
+export function getRiftboundSettings(): Promise<AccountSettings> {
+  return inventoryRequest<AccountSettings>('/settings');
+}
+
+/** Changes how the Want List counts Decks: revision-checked (409 STALE_SETTINGS) and idempotent. */
+export function setRiftboundWantListCounting(body: SetWantListCounting): Promise<AccountSettings> {
+  return inventoryRequest<AccountSettings>('/settings/want-list-counting', { method: 'PUT', body });
 }
