@@ -23,7 +23,7 @@ On a busy computer, compare `cpu ms/request` and ignore the latencies: other wor
 - The database, API and gateway share CPUs 0 and 1, because production has two. k6 uses CPUs 2 and 3.
 - An active collector does one thing every 8 seconds: searches, browses the Catalog, looks through the Collection, opens a Deck, adds cards, checks Trades, or opens the app. New actions arrive on time even when earlier ones are slow.
 - The requests behind each page were recorded from the real web app. How often each action happens is an assumption, as are the next two points. One action in 20 opens the app.
-- Three browsers in ten start with an empty cache and fetch every image. The rest hold the collector's own cards and the first Catalog page, and half of a search's results.
+- Three browsers in ten start with an empty cache. They fetch every image when they open the app, search, browse or open a Deck. The rest hold the collector's own cards and the first Catalog page, and half of a search's results. Collection, add and Trades actions fetch no images for anyone, because opening the app already loaded those cards.
 - 70% of collectors own 300 Editions, 25% own 2,000 and 5% own 10,000. Every step has this mix.
 
 It leaves out Caddy, nginx, Riftbound, sign-in, the network, the web app's retry of a failed image (after 1.5 and 5 seconds), and catalog imports or backups running at the same time.
@@ -32,4 +32,32 @@ It leaves out Caddy, nginx, Riftbound, sign-in, the network, the web app's retry
 
 The app keeps up with a number of collectors when, in every repeat, under 1% of requests fail and 95% of actions finish within 2 seconds. The workflow runs three repeats on three machines, because one run can be lucky.
 
+An action is timed until its last request finishes, except opening the app, which counts until the first page of cards is on screen. The whole open, with all its images, is a separate column and not part of the pass mark. Action times include actions with a failed request, which can end early, so they flatter a step with many failures.
+
 Request times cover successful requests only. Failures are listed by route and status; status 0 means no answer within 30 seconds. "Actions never started" means the backlog outgrew the load generator, so the server was far behind.
+
+## Results, 2026-12-22
+
+[Workflow run 50951631571](https://github.com/ry-cen/prizecheck/actions/runs/50951631571), commit `9ea2404a`, three `ubuntu-24.04-arm` machines, 90 seconds a step. Each cell is the range across the three.
+
+| Active collectors | Requests failed | Actions, p95  | Opening the app, p95 | CPU used, of 2 cores |
+| ----------------- | --------------- | ------------- | -------------------- | -------------------- |
+| 5                 | 0%              | 0.5 s         | 1.1 to 2.0 s         | 0.4                  |
+| 10                | 0%              | 0.5 to 0.7 s  | 1.8 to 2.5 s         | 0.7 to 0.8           |
+| 15                | 0%              | 0.5 to 0.8 s  | 2.3 to 2.7 s         | 1.0 to 1.1           |
+| 20                | 0%              | 0.7 to 1.3 s  | 2.6 to 3.1 s         | 1.3 to 1.4           |
+| 30                | 0 to 2.9%       | 1.7 to 7.7 s  | 3.5 to 14.1 s        | 1.8 to 2.0           |
+| 40                | 18 to 29%       | 9.7 to 12.6 s | 13.6 to 21.1 s       | 2.0                  |
+
+**The app keeps up with 20 active collectors on all three machines.** At 30, one machine only just passes and two don't. At 40 none do. The app opens 3 to 23 times a step, so treat its p95 as rough, above all at 5 and 10.
+
+These are the runner's CPUs. Production's have not been compared with them directly, so its limit may differ.
+
+## What runs out first
+
+Both CPU cores are fully used from about 30 collectors, mostly by the database. Database connections, sampled once a second, reached 64 of 100. Memory use was not measured. The shares below are of the CPU used at 20 collectors, estimated as each route's cost on its own times how often it was called. The 15 routes costed this way add up to 96 to 103% of what was measured; the rest were called too rarely to matter.
+
+1. **Card images: 36 to 39%.** Each is cheap, about 36 ms of CPU across all three services, but there are many. Opening the app with an empty cache asks for 54. Every image goes through a session lookup, an API request, the database and a write to `art_hit`. The API also admits only 64 image requests at once (`MAX_ADMITTED`) and answers the rest with 503, which is most of the failures at 40. (#930)
+2. **Catalog browse and search: 35 to 38%.** One browse uses about 0.5 seconds of database CPU and one search about 0.25, against 0.02 for a simple route. Browse is also the slowest request under load. (#932)
+3. **New database connections, a cost inside every API request.** The API opens a new connection for each piece of work. On a developer's Mac, a new connection cost 2.6 ms of database CPU against 0.14 ms for a reused one. A throwaway connection pool there cut database CPU for a card image from 10.2 to 5.4 ms and for Loans from 9.3 to 4.5 ms, one request at a time. The Mac is about twice as fast as the runner, so compare the proportions, not the times. (#931)
+4. **Shared memory in the database.** On two machines at 30 collectors, and on all three at 40, Catalog browse and search returned 500 with `could not resize shared memory segment`, the error production logged on 2026-12-13. These runs used Docker's 64 MB default. #933 raises it.

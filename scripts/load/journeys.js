@@ -207,7 +207,8 @@ function openApp(u, cold) {
   opened.add(Date.now() - started);
 }
 
-// A page's images, less those the browser already holds. An empty cache fetches them all. Otherwise the collector's own
+// A page's images, less those the browser already holds. An empty cache fetches them all. Collection, add and
+// Trades actions fetch none, because opening the app loaded those cards. Otherwise the collector's own
 // cards and the first Catalog page are cached, and half of a search's results are.
 const ACTIONS = {
   open: openApp,
@@ -260,7 +261,7 @@ export function collector() {
   const i = exec.scenario.iterationInTest + (REPEAT - 1) * 20 * 13;
   const block = Math.floor(i / 20);
   randomSeed(i + 1);
-  // Any 20 actions in a row come from 14 small, 5 medium and 1 large collection (seed.sql). Each block moves them on by 3.
+  // Each block of 20 has 14 small, 5 medium and 1 large collection (seed.sql), and moves them on by 3.
   const u = known(1 + ((i * 7 + block * 3) % 500));
   // Three in ten browsers start empty. The slot is mixed in so every kind of action gets its share.
   const cold = [1, 4, 7].includes((block + i * 3) % 10);
