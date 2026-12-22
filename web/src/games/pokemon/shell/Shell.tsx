@@ -14,6 +14,7 @@ import { preloadShellPages } from "./lazyPages";
 import { FirstReadContext } from "../../../shell/keptRead";
 import React, {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -26,16 +27,15 @@ import {
   BookOpen,
   Flag,
   Handshake,
+  KeyRound,
   Layers,
   LayoutGrid,
-  LogOut,
   Settings,
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 import { BorrowDraftsProvider } from "../loans/BorrowDrafts";
 import { Icon } from "../../../ui/Icon";
-import { Menu, type MenuItem } from "../../../ui/Menu";
 import { takeLandingToast } from "../scanner/ui/landing";
 import { ToastProvider, useToast, useToastClearance } from "../../../ui/Toast";
 import { PokemonFriends } from "../social/PokemonFriends";
@@ -53,8 +53,15 @@ import {
   SettingsRequestedSection,
   useSettingsNavigation,
 } from "../../../settings/settingsNavigation";
-import { AccountSheetProvider, Avatar } from "../../../shell/AccountSheet";
+import {
+  AccountMenu,
+  AccountSheetProvider,
+  type AccountItem,
+} from "../../../shell/AccountSheet";
+import { GameSwitch } from "../../../shell/GameSwitch";
+import { SIGN_OUT_FAILED } from "../../../shell/session";
 import { PhoneHeaderActions } from "./HeaderActions";
+import { RiftboundOn, useRiftboundOn } from "./riftboundOn";
 import { PageStandInContext, type PageStandIn } from "../../../shell/PageFrame";
 import { Wordmark } from "../../../shell/Wordmark";
 import {
@@ -114,14 +121,15 @@ type Props = {
 
 /**
  * The persistent app shell (#162): desktop header with tabs, the inbox's bell (#259), the Friends button (#247) and the
- * avatar menu, the phone header with the bell, the Friends button and the account avatar (#246), the bottom tab bar
- * (Loans in the old More slot, #252, with the inbox's count of Loans waiting on the collector, and Trades with its count
- * of Trades waiting on them, Trading #273), the Borrow Request
- * drafts tray (#252) and the page area. Switching pages swaps only the page area. A kept-mounted
+ * avatar menu, the phone header with the bell, the Friends button and the account avatar (#246), both with the game
+ * switch before the bell where Riftbound is on, the bottom tab bar (Loans in the old More slot, #252, with the inbox's
+ * count of Loans waiting on the collector, and Trades with its count of Trades waiting on them, Trading #273), the
+ * Borrow Request drafts tray (#252) and the page area. Switching pages swaps only the page area. A kept-mounted
  * page stays in the document, hidden, after its first visit, and is shown again with its scroll position;
  * all tab roots also mount in the background after sign-in. Detail screens unmount when left. A reload starts fresh.
  */
 export function Shell(props: Props) {
+  const riftboundOn = useRiftboundOn();
   const openSettingsSection = (sectionId: string) => {
     askForSettingsSection(sectionId);
     props.onNavigate("settings");
@@ -146,7 +154,9 @@ export function Shell(props: Props) {
             >
               <AddQueueAccount.Provider value={props.userId}>
                 <OpenSettingsSection value={openSettingsSection}>
-                  <ShellFrame {...props} />
+                  <RiftboundOn.Provider value={riftboundOn}>
+                    <ShellFrame {...props} />
+                  </RiftboundOn.Provider>
                 </OpenSettingsSection>
               </AddQueueAccount.Provider>
             </BorrowDraftsProvider>
@@ -182,6 +192,7 @@ function ShellFrame({
       delete document.documentElement.dataset.appShell;
     };
   }, []);
+  const riftboundOn = useContext(RiftboundOn);
   const counts = useThreadCounts();
   const tabCount = (id: PageId) =>
     id === "loans"
@@ -302,11 +313,7 @@ function ShellFrame({
     if (next !== showing || pageDef(next).param) onNavigate(next);
   }
   async function signOut() {
-    if (!(await onSignOut()))
-      toast.show({
-        message: "Couldn't sign out. Check your connection and try again.",
-        sticky: true,
-      });
+    if (!(await onSignOut())) toast.show(SIGN_OUT_FAILED);
   }
   // The skip link moves focus to the shown page's heading.
   function skipToContent(event: React.MouseEvent) {
@@ -327,37 +334,44 @@ function ShellFrame({
   }
 
   const allowed = (id: PageId) => id !== "owner" || owner;
-  const accountItems: MenuItem[] = [
-    ...ACCOUNT_PAGES.filter(allowed).map((id) => ({
-      label: pageDef(id).label,
-      icon: ICONS[id],
-      onSelect: () => go(id),
-    })),
-    { label: "Sign Out", icon: LogOut, onSelect: () => void signOut() },
+  const accountItem = (id: PageId): AccountItem => ({
+    label: pageDef(id).label,
+    icon: ICONS[id],
+    onSelect: () => go(id),
+    current: showing === id,
+  });
+  const account = {
+    email,
+    name,
+    image,
+    onSignOut: () => void signOut(),
+  };
+  // The phone sheet also has Sign-Ins, and Card Reports, whose desktop tab has no phone tab since Loans took the More
+  // slot (#252).
+  const sheetItems: AccountItem[] = [
+    {
+      ...accountItem("settings"),
+      onSelect: () => {
+        settingsNavigation.cancel();
+        go("settings");
+      },
+    },
+    {
+      label: "Sign-Ins",
+      icon: KeyRound,
+      onSelect: () => {
+        settingsNavigation.request("sign-ins");
+        go("settings");
+      },
+    },
+    ...(["reports", "owner"] as const).filter(allowed).map(accountItem),
   ];
   const mounted = mountedPages(showing, visited, warm, owner);
 
   return (
     <SettingsNavigationScope value={settingsNavigation.scope}>
       <SettingsRequestedSection value={settingsNavigation.requested}>
-        <AccountSheetProvider
-          email={email}
-          name={name}
-          image={image}
-          owner={owner}
-          onSettings={() => {
-            settingsNavigation.cancel();
-            go("settings");
-          }}
-          onSignIns={() => {
-            settingsNavigation.request("sign-ins");
-            go("settings");
-          }}
-          onOwner={() => go("owner")}
-          onReports={() => go("reports")}
-          current={showing}
-          onSignOut={() => void signOut()}
-        >
+        <AccountSheetProvider {...account} items={sheetItems}>
           {/* Keep the final row scrollable above phone feedback, including wrapped toasts and lifted bars. */}
           <div
             data-app-shell=""
@@ -416,25 +430,21 @@ function ShellFrame({
                 ))}
               </nav>
               <div className="ml-auto flex items-center gap-2 compact:gap-1.5">
+                {riftboundOn && (
+                  <>
+                    <div className="compact:hidden">
+                      <GameSwitch game="pokemon" look="name" />
+                    </div>
+                    <div className="hidden compact:block">
+                      <GameSwitch game="pokemon" look="icon" />
+                    </div>
+                  </>
+                )}
                 <InboxButton />
                 <FriendsButton />
-                <Menu
-                  label="Account"
-                  triggerClassName="inline-flex size-8 cursor-pointer items-center justify-center rounded-round border border-accent-border bg-accent-fill p-0 text-control font-semibold text-accent-strong"
-                  trigger={<Avatar email={email} image={image} />}
-                  header={
-                    (name || email) && (
-                      <div className="m-0 border-b border-border px-3 pb-2 pt-1 text-meta">
-                        {name && (
-                          <p className="m-0 font-semibold text-text">{name}</p>
-                        )}
-                        {email && (
-                          <p className="m-0 text-text-muted">{email}</p>
-                        )}
-                      </div>
-                    )
-                  }
-                  items={accountItems}
+                <AccountMenu
+                  {...account}
+                  items={ACCOUNT_PAGES.filter(allowed).map(accountItem)}
                 />
               </div>
             </header>
@@ -444,8 +454,8 @@ function ShellFrame({
           past the placeholder delay or failed to load; then the shell draws this one so the wordmark, bell and account
           stay in reach): the wordmark, then the header actions (the account avatar,
           #246, and the bell, #259). The page's own heading sits right under it and the tab bar marks the section, so a title here would
-          only repeat them. Where the wordmark and the actions can't share one row (a 320 px phone with text at 200%), the
-          actions wrap onto a second row, still at the end, as the public header's links do; the header scrolls away on a
+          only repeat them. Where the wordmark and the actions can't share one row (a 320 px phone with the game switch, or with
+          text at 200%), the actions wrap onto a second row, still at the end, as the public header's links do; the header scrolls away on a
           phone. Collection supplies its own compact sticky header on taller phones. */}
             {(showing !== "collection" || collectionStandIns.size > 0) && (
               <header className="box-border hidden min-h-header flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2 phone:flex">

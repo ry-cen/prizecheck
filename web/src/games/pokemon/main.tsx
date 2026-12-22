@@ -31,6 +31,15 @@ import {
   Workspace,
 } from "./shell/lazyPages";
 import { PageFrame } from "../../shell/PageFrame";
+import {
+  avatarImage,
+  departedAccount,
+  forgetDepartedAccount,
+  readSession,
+  requestSignOut,
+  watchRestoredAccount,
+  type Session,
+} from "../../shell/session";
 import { askForSettingsSectionAtLoad } from "../../settings/settingsNavigation";
 import { Shell } from "./shell/Shell";
 import { DocumentScrollbar } from "../../ui/ScrollArea";
@@ -72,24 +81,6 @@ import { friendTradeListHandleAt, tradePath } from "./trades/tradeListModel";
 import { workspaceHref } from "./workspace/workspaceLink";
 import "../../tokens.css";
 import "../../tailwind.css";
-
-type Session = {
-  signedIn: boolean;
-  userId: string | null;
-  /** The signed-in email (#162); absent from older or test sessions. */
-  email?: string | null;
-  /** The name and picture from the latest provider sign-in (OAuth spec), for the avatar menu. */
-  name?: string | null;
-  image?: string | null;
-};
-
-/** The provider picture, only as an https URL. The gateway checks its host too (auth/src/sessionView.ts); this
- * second check keeps anything else out of the avatar's <img>, as dev's ProfileBadge did. */
-function avatarImage(image: unknown): string | null {
-  return typeof image === "string" && image.startsWith("https://")
-    ? image
-    : null;
-}
 
 /** An address this app shows. Any other is the not-found page. */
 function isAppAddress(path: string): boolean {
@@ -135,7 +126,8 @@ function visitedPage(): string | null {
 }
 
 function App() {
-  const lastUserId = useRef<string | null>(null);
+  // Starts at an account signed out on Riftbound's page, so the first session read clears its drafts here.
+  const lastUserId = useRef<string | null>(departedAtLoad);
   const { path, address, entry, navigate, closeOverlay, scrollFor, focusFor } =
     useRoute();
   const collectionAddress = useRef("/collection");
@@ -164,16 +156,14 @@ function App() {
         navigate("/catalog", { replace: true, force: true });
     }
     lastUserId.current = next;
+    forgetDepartedAccount();
   }
 
   // The session and whether this user is the owner arrive together, so the shell never shows an owner-only
   // page or menu item before it knows.
-  async function refresh() {
+  async function refresh(known?: Session) {
     try {
-      const response = await fetch("/auth/session", {
-        credentials: "same-origin",
-      });
-      const result = (await response.json()) as Session;
+      const result = known ?? (await readSession());
       let owner: OwnerCatalogStatus | null = null;
       if (result.signedIn) {
         try {
@@ -191,6 +181,14 @@ function App() {
   }
   useEffect(() => {
     void refresh();
+    return watchRestoredAccount(
+      () => lastUserId.current,
+      (next) => {
+        // The other account's page goes at once, however long the owner check takes.
+        setSession(null);
+        void refresh(next);
+      }
+    );
   }, []);
 
   // The public pages (Discover, a Published Deck) open inside the shell (#163) signed in, and so does a Friend's
@@ -286,15 +284,7 @@ function App() {
   }
 
   async function signOut(): Promise<boolean> {
-    try {
-      const response = await fetch("/auth/sign-out", {
-        method: "POST",
-        credentials: "same-origin",
-      });
-      if (!response.ok) return false;
-    } catch {
-      return false;
-    }
+    if (!(await requestSignOut())) return false;
     // Borrow Request drafts (#252) are the account's: none stay in this tab for whoever signs in next.
     transitionAccount(null);
     setSession({ signedIn: false, userId: null });
@@ -525,7 +515,8 @@ function App() {
         : pageDef(id).path;
 
   return (
-    <OpenProposalProvider onNavigate={go}>
+    // Keyed by account: a page restored for another collector keeps nothing the last one's pages had read.
+    <OpenProposalProvider key={userId} onNavigate={go}>
       <Shell
         path={path}
         page={page}
@@ -635,6 +626,8 @@ if (location.pathname !== LANDING_PATH && loadedPath !== location.pathname)
 
 // Starts the first page's code alongside the session read. The bare origin is Collection once signed in.
 preloadInitialPage(loadedPath);
+
+const departedAtLoad = departedAccount();
 
 createRoot(document.getElementById("root")!).render(
   <>

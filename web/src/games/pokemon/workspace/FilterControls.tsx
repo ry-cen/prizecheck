@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, type ReactNode } from "react";
+import React, { useContext, useEffect, useRef, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import type { CollectionSet } from "../collection_generated";
 import { Button } from "../../../ui/Button";
@@ -10,6 +10,8 @@ import {
   DisplayControls,
   SortControl,
 } from "../../../workspace/GalleryControls";
+import { Badge } from "../inbox/Inbox";
+import { RiftboundOn } from "../shell/riftboundOn";
 import type { GalleryPrefs } from "./galleryPrefs";
 import { MOBILE_QUERY } from "../../../workspace/media";
 import {
@@ -27,15 +29,17 @@ const activeName = (name: string, filters: GalleryFilters) => {
 };
 
 /** Phone header control that opens the Filters & display drawer: an icon with the active-filter count, so the
- * header's search keeps its room on a 375 px screen. Its name says it in words. */
+ * header's search keeps its room on a 375 px screen. Its name says it in words. Beside the game switch the count sits
+ * over the button's corner, so the row still fits a 320 px screen. */
 export const FiltersDrawerButton = React.forwardRef<
   HTMLButtonElement,
   { filters: GalleryFilters; open: boolean; onOpen: () => void }
 >(function FiltersDrawerButton({ filters, open, onOpen }, ref) {
+  const Count = useContext(RiftboundOn) ? Badge : ActiveCount;
   return (
     <Button
       ref={ref}
-      className="shrink-0"
+      className="relative shrink-0"
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-label={
@@ -44,7 +48,7 @@ export const FiltersDrawerButton = React.forwardRef<
       onClick={onOpen}
     >
       <Icon icon={SlidersHorizontal} />
-      <ActiveCount count={activeFilterCount(filters)} />
+      <Count count={activeFilterCount(filters)} />
     </Button>
   );
 });

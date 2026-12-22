@@ -14,12 +14,7 @@ it("names the sheet close control without suggesting account deletion", () => {
       email: null,
       name: null,
       image: null,
-      owner: false,
-      current: null,
-      onSettings: vi.fn(),
-      onSignIns: vi.fn(),
-      onOwner: vi.fn(),
-      onReports: vi.fn(),
+      items: [],
       onSignOut: vi.fn(),
       children: null,
     })

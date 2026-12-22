@@ -14,7 +14,9 @@ import { Dialog } from "../../ui/Dialog";
 import { CardArt, CardPopup } from "../../ui/CardPopup";
 import { Icon } from "../../ui/Icon";
 import { ROOT, LINE } from "../../ui/CopyTile";
+import { GameSwitch } from "../../shell/GameSwitch";
 import { PageHeader } from "../../shell/PageHeader";
+import { AccountControls, type Account } from "./AccountControls";
 import { PRIMARY } from "../../public/controls";
 import { SIGN_IN_PATH } from "../../public/publicRoutes";
 import {
@@ -87,6 +89,8 @@ export function RiftboundApp(props: {
   imports?: CollectionImportPort;
   /** The collector's account preferences, for an entry signed in to the Riftbound API. */
   preferences?: PreferencesPort;
+  /** The signed-in collector, for the header's account menu. */
+  account?: Account;
 }) {
   // Keyed by game and owner: the game-scoped hooks inside (the stored Add queue) serve one game for their life.
   const key = `riftbound:${props.collection?.owner ?? "catalog"}`;
@@ -107,6 +111,7 @@ function RiftboundComposition({
   decklists,
   imports,
   preferences,
+  account,
 }: {
   reader: CatalogReader;
   collection?: CollectionReader;
@@ -116,6 +121,7 @@ function RiftboundComposition({
   decklists?: DeckLists;
   imports?: CollectionImportPort;
   preferences?: PreferencesPort;
+  account?: Account;
 }) {
   // The Decks view needs the Collection beside it: the controls, the view and the route all follow this one adapter.
   const decksAdapter = collection && decks ? { collection, decks } : undefined;
@@ -336,18 +342,18 @@ function RiftboundComposition({
       <header className="sticky top-0 z-(--layer-header) box-border flex h-header items-center gap-6 border-b border-border bg-bg px-7 compact:gap-3 compact:px-4 phone:px-3">
         <Button
           variant="quiet"
+          className="min-w-0 phone:-mx-3"
           onClick={() => {
             navigate({ ...view, home: true, edition: "" });
           }}
         >
-          <span className="whitespace-nowrap text-meta font-bold uppercase tracking-[2px]">
+          <span className="min-w-0 truncate text-meta font-bold uppercase tracking-[2px]">
             <span aria-hidden="true" className="mr-2 text-accent">
               ✦
             </span>
             PrizeCheck
           </span>
         </Button>
-        <span className="text-meta font-semibold">Riftbound</span>
         <nav aria-label="Main navigation" className="phone:hidden">
           {collection && (
             <Button
@@ -403,6 +409,10 @@ function RiftboundComposition({
             Catalog
           </Button>
         </nav>
+        <div className="ml-auto flex shrink-0 items-center gap-2 phone:gap-1">
+          <GameSwitch game="riftbound" look="name" />
+          {account && <AccountControls {...account} />}
+        </div>
       </header>
       {view.home && (
         <main className="px-7 py-7 phone:px-4">
