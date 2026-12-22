@@ -46,6 +46,8 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     logging: *logging
+    # Parallel queries share memory through /dev/shm. Docker's 64 MB default ran out while browsing the catalog.
+    shm_size: 1gb
     environment:
       POSTGRES_USER: prizecheck
       POSTGRES_DB: prizecheck
