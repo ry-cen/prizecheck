@@ -102,6 +102,16 @@ class PrintingCandidate:
     flags: Tuple[str, ...] = ()
 
 
+# The narrower Card Types a broad one takes in (owner decision, 2026-12-22, #883). Stored types stay exact, as the source
+# writes them; every read that filters or groups by a broad type goes through this.
+SUBTYPES = {'Unit': ('Champion Unit', 'Signature Unit'), 'Spell': ('Signature Spell',), 'Gear': ('Signature Gear',)}
+
+
+def types_within(card_type: str) -> Tuple[str, ...]:
+    """The stored Card Types that count as `card_type`: itself, and its subtypes when it is a broad one."""
+    return (card_type, *SUBTYPES.get(card_type, ()))
+
+
 @dataclass(frozen=True)
 class CardFacts:
     """What a collector filters by. Values are sorted by code point, without repeats; a cost of None is no known cost."""

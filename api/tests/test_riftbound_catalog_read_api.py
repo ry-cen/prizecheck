@@ -502,6 +502,38 @@ def test_card_type_domain_and_cost_filters(rb, params, expected):
     assert matches(rb, **params) == expected
 
 
+TYPES = ('Battlefield', 'Champion Unit', 'Gear', 'Legend', 'Rune', 'Signature Gear', 'Signature Spell', 'Signature Unit', 'Spell', 'Unit')
+
+
+@pytest.mark.parametrize('chosen,found', [
+    ('Unit', ('Champion Unit', 'Signature Unit', 'Unit')), ('Spell', ('Signature Spell', 'Spell')),
+    ('Gear', ('Gear', 'Signature Gear')),
+    *[(name, (name,)) for name in TYPES if name not in ('Unit', 'Spell', 'Gear')], ('Champion', ()), ('Signature', ())])
+def test_a_broad_card_type_takes_in_its_subtypes_and_a_narrow_one_only_itself(rb, chosen, found):
+    seed(rb.url, [(name, f'{n:03d}', 'syn01', 'Synthetic Set 900', ('normal',), {'types': (name,)}) for n, name in enumerate(TYPES)])
+    listed = rb.get('/api/catalog/editions', type=chosen).json()['editions']
+    assert [(e['name'], e['card_types']) for e in listed] == [(name, [name]) for name in found]
+    assert rb.get('/api/catalog/facets').json()['card_types'] == list(TYPES)
+
+
+def test_a_broad_card_type_works_with_every_other_filter_and_pages(rb):
+    from app.games.riftbound.catalog.browse import PAGE_SIZE
+    kinds = ('Unit', 'Champion Unit', 'Signature Unit', 'Spell')
+    _, made = seed(rb.url, [
+        (f'Synthetic {n:02d}', f'{n:03d}', f'syn0{n % 2}', f'Synthetic Set {n % 2}', ('normal',),
+         {'types': (kinds[n % 4],), 'domains': (('Fury', 'Calm')[n // 4 % 2],), 'energy': n % 4, 'power': n // 4 % 3}) for n in range(40)])
+    pages = [rb.get('/api/catalog/editions', type='Unit', page=page).json() for page in (1, 2)]
+    assert [(p['total'], p['pages'], len(p['editions'])) for p in pages] == [(30, 2, PAGE_SIZE), (30, 2, 30 - PAGE_SIZE)]
+    assert [e['name'] for p in pages for e in p['editions']] == [f'Synthetic {n:02d}' for n in range(40) if n % 4 != 3]
+    names = lambda **params: [name for name, _ in matches(rb, type='Unit', **params)]  # noqa: E731
+    assert names(domain='Fury', energy_min=1, power_max=0) == ['Synthetic 01', 'Synthetic 02', 'Synthetic 25', 'Synthetic 26']
+    assert names(set='syn01', q='synthetic 1') == ['Synthetic 13', 'Synthetic 17']
+    user = str(uuid4())
+    holds(rb.url, user, [made[(f'Synthetic {n:02d}', f'{n:03d}')]['editions'][0] for n in (1, 2, 3)])
+    assert [e['name'] for e in owned_by(rb, user, type='Unit')['editions']] == ['Synthetic 01', 'Synthetic 02']
+    assert [e['name'] for e in owned_by(rb, user, type='Signature Unit')['editions']] == ['Synthetic 02']
+
+
 def test_each_edition_carries_its_cards_facts_in_the_list_and_alone(rb):
     _, made = seed(rb.url, FACT_CARDS)
     facts = ('card_types', 'domains', 'energy_cost', 'power_cost')
@@ -523,8 +555,8 @@ def test_the_card_filters_narrow_the_callers_own_editions_and_page(rb):
     assert [e['id'] for e in owned_by(rb, user, energy_min=3, energy_max=3)['editions']] == [knight, third]
     assert [e['id'] for e in owned_by(rb, user, energy_min=3, domain='Body')['editions']] == [third]
     assert owned_by(rb, user, type='Spell') == {'editions': [], 'total': 0, 'pages': 1, 'catalog_empty': False}
-    first, second = (rb.get('/api/catalog/editions', type='Unit', page=page).json() for page in (1, 2))  # 23 Units, 2 Dragons
-    assert (first['total'], first['pages'], len(first['editions']), len(second['editions'])) == (25, 2, PAGE_SIZE, 1)
+    first, second = (rb.get('/api/catalog/editions', type='Unit', page=page).json() for page in (1, 2))  # 23 Units, 2 Dragons, the Champion Knight
+    assert (first['total'], first['pages'], len(first['editions']), len(second['editions'])) == (26, 2, PAGE_SIZE, 2)
 
 
 def test_facets_are_the_visible_cards_values_and_limits(rb):

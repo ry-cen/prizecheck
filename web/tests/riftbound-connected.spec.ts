@@ -255,6 +255,20 @@ for (const width of [1280, 390]) {
       await filterChoice(page, "Domain", "Any").click();
       await filterChoice(page, "Card Type", "Champion Unit").click();
       await total(1);
+      const knight = results(page).getByRole("button", {
+        name: /^Synthetic Knight,/,
+      });
+      await expect(knight).toBeVisible();
+      await filterChoice(page, "Card Type", "Battlefield").click();
+      await expect(knight).toHaveCount(0);
+      await total(1);
+      await expect(
+        results(page).getByRole("button", { name: /^Synthetic Unit 01,/ })
+      ).toBeVisible();
+      // Unit takes in the Champion Unit.
+      await filterChoice(page, "Card Type", "Unit").click();
+      await total(26, 2);
+      await expect(knight).toBeVisible();
       await filterChoice(page, "Card Type", "Any").click();
       await total(29, 2);
 

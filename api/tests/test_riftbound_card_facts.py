@@ -10,6 +10,7 @@ from test_riftbound_catalog_plan import previous, product, pull, run
 from test_riftbound_catalog_writer import conn, one, rows, url  # noqa: F401
 from test_riftbound_migrate import ROOT
 
+SPACES = ''.join(filter(str.isspace, map(chr, range(0x110000))))
 CASES = {
     'one value each': ({'Domain': 'Fury', 'Energy Cost': '5', 'Power Cost': '2'}, (('Unit',), ('Fury',), 5, 2)),
     'several values': ({'Card Type': 'Unit;Gear', 'Domain': 'Mind;Calm', 'Energy Cost': '12'}, (('Gear', 'Unit'), ('Calm', 'Mind'), 12, 0)),
@@ -23,6 +24,9 @@ CASES = {
     'power without energy': ({'Power Cost': '1'}, (('Unit',), (), None, 1)),
     'padded cost': ({'Energy Cost': ' 3\t', 'Power Cost': '01'}, (('Unit',), (), 3, 1)),
     'cost with a letter v': ({'Energy Cost': '3v', 'Power Cost': '\x0b2'}, (('Unit',), (), None, 2)),
+    'no-break space': ({'Energy Cost': '3\u00a0', 'Power Cost': '\u00a0'}, (('Unit',), (), 3, 0)),
+    'every space': ({'Energy Cost': f'{SPACES}3{SPACES}', 'Power Cost': f'{SPACES}2{SPACES}'}, (('Unit',), (), 3, 2)),
+    'zero-width space': ({'Energy Cost': '3\u200b', 'Power Cost': '1'}, (('Unit',), (), None, 1)),
     'text costs': ({'Energy Cost': 'X', 'Power Cost': '2.5'}, (('Unit',), (), None, None)),
     'text energy, no power': ({'Energy Cost': 'X'}, (('Unit',), (), None, None)),
     'text power on a costed card': ({'Energy Cost': '3', 'Power Cost': '-1'}, (('Unit',), (), 3, None)),

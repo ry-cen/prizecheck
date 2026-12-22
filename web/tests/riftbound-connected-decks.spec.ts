@@ -270,8 +270,28 @@ for (const width of [1280, 390]) {
       await expect(cards).toHaveCount(2);
       await filterChoice(library, "Domain", "Any").click();
       await expect(cards).toHaveCount(24);
+      await expect(
+        filterRow(library, "Card Type").getByRole("radio")
+      ).toHaveText(["Any", "Battlefield", "Champion Unit", "Spell", "Unit"]);
+      const card = (name: string) =>
+        library.getByRole("button", { name: `Add ${name}`, exact: true });
+      const champion = card("Synthetic Knight Unspecified Variant");
       await filterChoice(library, "Card Type", "Spell").click();
       await expect(cards).toHaveCount(1);
+      await filterChoice(library, "Card Type", "Battlefield").click();
+      await expect(card("Synthetic Unit 01 Normal")).toBeVisible();
+      await expect(cards).toHaveCount(1);
+      await filterChoice(library, "Card Type", "Champion Unit").click();
+      await expect(champion).toBeVisible();
+      await expect(cards).toHaveCount(1);
+      // Unit takes in the Champion Unit: 26 cards, on two pages.
+      await filterChoice(library, "Card Type", "Unit").click();
+      await expect(cards).toHaveCount(24);
+      await expect(champion).toBeVisible();
+      await library
+        .getByRole("button", { name: "Next Page", exact: true })
+        .click();
+      await expect(cards).toHaveCount(2);
       await filterChoice(library, "Card Type", "Any").click();
 
       const low = handle(library, "Lowest", "Energy Cost");

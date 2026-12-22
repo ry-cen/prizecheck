@@ -12,6 +12,7 @@ prices, source ids or provenance.
 
 Card Type, Domain, Energy Cost and Power Cost come from ``riftbound_card_facts``, one row per Printing. A visible card
 without a row still lists, with no values and no costs. A cost bound keeps only cards that have that cost.
+``type`` takes in a broad type's subtypes (``model.SUBTYPES``); the types returned are the stored, exact ones.
 
 ``owned`` narrows the Edition list to Editions the caller has a Holding of, in this database only: another owner's
 copies never count, and a Pokémon Holding with the same Edition id is in another database. Riftbound has no Loans, so a
@@ -24,6 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from app.core.catalog.card_facts import number_order
+from app.games.riftbound.catalog.model import types_within
 from app.games.riftbound.db import connect
 from app.games.riftbound.identity import verified_user
 
@@ -97,7 +99,7 @@ EDITIONS = f"""{EDITION}
   AND (%(set)s = '' OR gp.set_id = %(set)s)
   AND (%(q)s = '' OR position(lower(%(q)s) in lower(gp.display_name)) > 0
        OR position(lower(%(q)s) in lower(gp.collector_number)) > 0)
-  AND (%(type)s = '' OR %(type)s = ANY(f.card_types))
+  AND (%(type)s = '' OR f.card_types && %(types)s::text[])
   AND (%(domain)s = '' OR %(domain)s = ANY(f.domains))
   AND (%(energy_min)s::int IS NULL OR f.energy_cost >= %(energy_min)s)
   AND (%(energy_max)s::int IS NULL OR f.energy_cost <= %(energy_max)s)
@@ -175,7 +177,7 @@ def editions(q: str = Query("", max_length=120, pattern=NO_NUL),
     with connect() as conn:
         conn.execute(SNAPSHOT)  # the list and the emptiness check read one snapshot, so total and catalog_empty agree
         params = {"q": q.strip(), "set": set_id, "owned": owned, "user": user_id,
-                  "type": card_type, "domain": domain, "energy_min": energy_min, "energy_max": energy_max,
+                  "type": card_type, "types": list(types_within(card_type)), "domain": domain, "energy_min": energy_min, "energy_max": energy_max,
                   "power_min": power_min, "power_max": power_max}
         rows = sorted(conn.execute(EDITIONS, params).fetchall(), key=order)
         present = conn.execute(ANY_EDITION).fetchone()["present"]

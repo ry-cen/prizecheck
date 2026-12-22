@@ -20,8 +20,11 @@ WITH record AS MATERIALIZED (
   SELECT g.group_id::text AS set_id, r->'key'->>'product_id' AS source_id,
     ARRAY(SELECT DISTINCT v COLLATE "C" FROM jsonb_array_elements_text(r->'card_types') v ORDER BY 1) AS card_types,
     ARRAY(SELECT DISTINCT v COLLATE "C" FROM jsonb_array_elements_text(r->'domains') v ORDER BY 1) AS domains,
-    btrim(r->>'energy_cost', E' \t\n\r\f\x0b') AS energy, btrim(r->>'power_cost', E' \t\n\r\f\x0b') AS power
+    btrim(r->>'energy_cost', space.characters) AS energy, btrim(r->>'power_cost', space.characters) AS power
   FROM riftbound_group_snapshot g CROSS JOIN LATERAL jsonb_array_elements(g.snapshot->'printings') r
+    -- Every character Python's strip() takes off, which is what the loader trims a cost by.
+    CROSS JOIN (VALUES (E'\u0009\u000a\u000b\u000c\u000d\u001c\u001d\u001e\u001f\u0020\u0085\u00a0'
+      '\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000')) AS space(characters)
 ), card AS (
   SELECT *, card_types <> '{}' AND card_types <@ ARRAY['Rune', 'Legend', 'Battlefield'] AS statless FROM record
 )
