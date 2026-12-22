@@ -104,7 +104,14 @@ beforeEach(async () => {
   leaves = [node("binder", "Binder"), node("unsorted", "Unsorted")];
   add = vi.fn<CollectionWriter["add"]>(async (): Promise<AddResult> => ({
     ownerRevision: 2,
-    undo: { id: "undo-1", action: "add", expiresAt: "2099-01-01T00:00:00Z" },
+    undo: {
+      id: "undo-1",
+      action: "add",
+      sourceId: null,
+      sourceCount: 0,
+      destinationId: "1",
+      expiresAt: "2099-01-01T00:00:00Z",
+    },
   }));
   added = vi.fn();
   host = document.createElement("div");
@@ -141,7 +148,14 @@ test("Add N cards sends every queued Edition in one batch to Unsorted, with deci
   expect(added).toHaveBeenCalledWith(
     expect.objectContaining({ ownerRevision: 2 }),
     "Added 3 cards to Unsorted.",
-    { id: "undo-1", action: "add", expiresAt: "2099-01-01T00:00:00Z" },
+    {
+      id: "undo-1",
+      action: "add",
+      sourceId: null,
+      sourceCount: 0,
+      destinationId: "1",
+      expiresAt: "2099-01-01T00:00:00Z",
+    },
     true
   );
   expect(bar()).toBeNull();

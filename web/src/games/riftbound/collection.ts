@@ -157,6 +157,10 @@ export type SelectionItem = {
 export type UndoRecord = {
   id: string;
   action: "move" | "remove" | "add";
+  /** The one Location the copies left, or null when they left several or none. */
+  sourceId: string | null;
+  sourceCount: number;
+  destinationId: string | null;
   expiresAt: string;
 };
 export type WriteResult = { ownerRevision: number };
@@ -214,7 +218,8 @@ export interface CollectionWriter {
     input: { items: SelectionItem[] },
     options: WriteOptions
   ): Promise<SelectionResult>;
-  undoList(options: WriteOptions): Promise<UndoRecord[]>;
+  /** The Undo records left, newest first. */
+  undoList(options: { signal: AbortSignal }): Promise<UndoRecord[]>;
   undo(id: string, options: WriteOptions): Promise<WriteResult>;
   /** Dismissal changes no Holding and no owner revision. */
   dismissUndo(id: string, options: { signal: AbortSignal }): Promise<void>;

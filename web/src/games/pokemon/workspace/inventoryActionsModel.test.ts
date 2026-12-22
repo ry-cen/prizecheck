@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 import { BorrowedMoveError } from "../collection_generated";
 import { MoveError } from "../../../moves_generated";
 import {
-  undoOfferText,
   borrowedUnknownFailure,
   describeBorrowedFailure,
   describeFailure,
@@ -10,6 +9,7 @@ import {
   partialMoveFailure,
   unsupportedUndoFailure,
 } from "./inventoryActionsModel";
+import { undoOfferText } from "../../../inventoryUndoLifecycle";
 const names = { place: () => "Box", card: () => "Iono", edition: () => "Iono" };
 for (const [code, text] of [
   [

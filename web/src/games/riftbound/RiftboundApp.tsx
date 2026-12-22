@@ -142,7 +142,7 @@ function RiftboundComposition({
   const reads = revision + reloads;
   const reload = useCallback(() => setReloads((n) => n + 1), []);
   const [adding, setAdding] = useState<string | null>(null);
-  const feedback = useCollectionFeedback(writer, (next) =>
+  const feedback = useCollectionFeedback(writer, collection, (next) =>
     setRevision((previous) => Math.max(previous, next))
   );
   const addOpener = useRef<HTMLButtonElement>(null);

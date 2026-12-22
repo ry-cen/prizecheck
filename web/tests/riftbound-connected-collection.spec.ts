@@ -344,6 +344,86 @@ for (const width of [1280, 390]) {
       expect(await storage(page)).toEqual(before);
     });
 
+    test(`dismissing a refused Undo offers the earlier one, and a dismissed Undo is never offered again, at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page);
+      const undoIds = async (): Promise<string[]> => {
+        const response = await page.request.get(
+          `${stack.origin}/api/riftbound/moves/undo`
+        );
+        expect(response.status()).toBe(200);
+        return (await response.json()).map((entry: { id: string }) => entry.id);
+      };
+      const press = (name: string) =>
+        notifications(page).getByRole("button", { name, exact: true }).click();
+      const moveOne = async (destination: string) => {
+        await act(page, "Move…");
+        const move = page.getByRole("dialog", { name: "Move 1 Copy" });
+        await move
+          .getByRole("combobox", { name: "Location" })
+          .selectOption({ label: destination });
+        await move.getByRole("button", { name: "Move 1 Copy" }).click();
+        await expect(notifications(page)).toContainText(
+          `Moved 1 copy to ${destination}`
+        );
+      };
+      await add(page, SPRITE, 1);
+      const [added] = await undoIds();
+      await toCollection(page);
+      await createLocation(page, "Binder");
+      await createLocation(page, "Tin");
+      await moveOne("Binder");
+      await moveOne("Tin");
+      const [toTin, toBinder] = await undoIds();
+
+      // The moved copy leaves the Tin, so undoing the second Move is refused. The copy is back in the Binder, so the
+      // first Move can still be undone.
+      await stack.query(
+        `UPDATE holding SET location_id =
+           (SELECT id FROM location WHERE owner_id = $1 AND name = 'Binder')
+         WHERE owner_id = $1`,
+        [owner]
+      );
+      await press("Undo");
+      await expect(notifications(page)).toContainText(
+        "Cards changed since then, so this can't be undone. Dismiss it to reach an earlier action."
+      );
+      await press("Dismiss Undo");
+      await expect(notifications(page)).toContainText(
+        "Dismissed. You can still undo your earlier move from Unsorted to Binder."
+      );
+      expect(await undoIds()).toEqual([toBinder, added]);
+      await press("Undo");
+      await expect(notifications(page)).toContainText("Undone");
+      await expect.poll(held).toEqual(["Unsorted: 1"]);
+
+      // Closing a notice dismisses its Undo too. After a reload, neither dismissed Undo comes back as the earlier one.
+      await moveOne("Tin");
+      const [closed] = await undoIds();
+      await press("Dismiss");
+      await expect.poll(undoIds).toEqual([added]);
+      await page.reload();
+      await moveOne("Binder");
+      expect(await undoIds()).not.toContain(closed);
+      expect(await undoIds()).not.toContain(toTin);
+      await stack.query(
+        `UPDATE holding SET location_id =
+           (SELECT id FROM location WHERE owner_id = $1 AND name = 'Unsorted')
+         WHERE owner_id = $1`,
+        [owner]
+      );
+      await press("Undo");
+      await press("Dismiss Undo");
+      await expect(notifications(page)).toContainText(
+        "Dismissed. You can still undo your earlier add to Unsorted."
+      );
+      await press("Undo");
+      await expect(notifications(page)).toContainText("Undone");
+      await expect.poll(held).toEqual([]);
+    });
+
     test(`select copies across two Locations, Move them and Remove them, each with one Undo, at ${width}`, async ({
       page,
     }) => {

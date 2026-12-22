@@ -318,6 +318,9 @@ describe("connected Collection writes", () => {
       undo: {
         id: "undo-1",
         action: "move",
+        sourceId: UNSORTED,
+        sourceCount: 1,
+        destinationId: BINDER,
         expiresAt: "2026-12-03T12:10:00+00:00",
       },
     });
@@ -577,6 +580,9 @@ describe("connected Collection writes", () => {
       undo: {
         id: "add-1",
         action: "add",
+        sourceId: UNSORTED,
+        sourceCount: 1,
+        destinationId: BINDER,
         expiresAt: "2026-12-03T12:10:00+00:00",
       },
     });

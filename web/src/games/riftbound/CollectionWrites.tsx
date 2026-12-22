@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { keyFor } from "../../commands/attempt";
 import {
+  undoOfferText,
   useUndoExpiry,
   useUndoNotice,
   type UndoNotice,
@@ -10,6 +11,7 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Select } from "../../ui/Select";
 import { Stepper } from "../../ui/Stepper";
+import { useToast } from "../../ui/Toast";
 import { indexLocations } from "../../workspace/locationTree";
 import type { Edition } from "./catalog";
 import {
@@ -48,16 +50,20 @@ type Notice = UndoNotice<UndoRecord>;
 const GONE = new Set(["UNDO_NOT_FOUND", "UNDO_EXPIRED", "UNDO_NOT_NEWEST"]);
 /** Confirmations and their Undo, drawn by the shared Undo lifecycle as Pokémon's Collection draws its own. Undo belongs
  * to the owner/writer, not a Location or page, and keeps one key per record across retries, so a retry after a lost
- * answer applies it once. Late completions change only the notice they started from. */
+ * answer applies it once. Late completions change only the notice they started from. Dismissing a notice deletes the
+ * record it offers, so it is never offered again. */
 export function useCollectionFeedback(
   writer: CollectionWriter | undefined,
+  reader: CollectionReader | undefined,
   refresh: (revision: number) => void
 ) {
+  const kit = useToast();
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const live = useRef(notice);
   live.current = notice;
-  const busyRef = useRef(false);
+  /** The record an Undo or a dismissal is under way for. */
+  const working = useRef<string | null>(null);
   const ids = useRef(0);
   const hostNotice = useRef<number | null>(null);
   const keys = useRef(new Map<string, string>());
@@ -73,8 +79,8 @@ export function useCollectionFeedback(
       run.controller.abort();
     };
   }, [writer]);
-  const show = (next: Omit<Notice, "id">) =>
-    setNotice({ ...next, id: ++ids.current });
+  const show = (next: Omit<Notice, "id" | "since">, since?: number) =>
+    setNotice({ ...next, since, id: ++ids.current });
   // Runs only while this notice is still the one shown: an answer to an older one changes nothing on screen.
   const operate = async (
     work: (
@@ -86,19 +92,58 @@ export function useCollectionFeedback(
   ) => {
     const current = live.current;
     const entry = current?.entry;
-    if (!writer || !current || !entry || busyRef.current) return;
+    if (!writer || !current || !entry || working.current) return;
     const run = lifetime.current;
-    busyRef.current = true;
+    working.current = entry.id;
     setBusy(true);
     try {
       await work(current, entry, run, writer);
     } finally {
-      busyRef.current = false;
+      working.current = null;
       if (run.current) setBusy(false);
     }
   };
   const still = (current: Notice, run: typeof lifetime.current) =>
     run.current && live.current?.id === current.id;
+  /** The newest record left, null when there is none, or undefined when the list couldn't be read. */
+  const newest = (run: typeof lifetime.current, writer: CollectionWriter) =>
+    writer.undoList({ signal: run.controller.signal }).then(
+      ([record]) => record ?? null,
+      () => undefined
+    );
+  const earlierOffer = async (
+    run: typeof lifetime.current,
+    writer: CollectionWriter
+  ) => {
+    const entry = await newest(run, writer);
+    // Locations only make the offer clearer, so it doesn't fail with them.
+    const tree =
+      entry &&
+      (await reader?.locations(run.controller.signal).then(
+        ({ nodes }) => indexLocations(nodes),
+        () => null
+      ));
+    const place = (id: string) => (tree?.byId.has(id) ? tree.path(id) : null);
+    return {
+      message: entry
+        ? `Dismissed. ${undoOfferText(
+            {
+              action: entry.action,
+              source_id: entry.sourceId,
+              destination_id: entry.destinationId,
+              source_count: entry.sourceCount,
+            },
+            place,
+            "earlier"
+          )}`
+        : entry === null
+          ? "Dismissed. There is no earlier action to undo."
+          : "Dismissed.",
+      entry: entry ?? null,
+      unavailable: false,
+      focus: true,
+    };
+  };
   const undo = () =>
     operate(async (current, entry, run, writer) => {
       if (current.unavailable) return;
@@ -125,41 +170,52 @@ export function useCollectionFeedback(
         if (!still(current, run)) return;
         if (code === "UNDO_INCOMPATIBLE")
           show({
-            message: writeError(error),
+            message: `${writeError(error)} Dismiss it to reach an earlier action.`,
             entry,
             unavailable: true,
             focus: true,
           });
-        else if (GONE.has(code))
-          show({
-            message: writeError(error),
-            entry: null,
-            unavailable: false,
-            focus: true,
-            sticky: true,
-          });
+        else if (GONE.has(code)) {
+          const next = await newest(run, writer);
+          if (still(current, run))
+            show({
+              message: next
+                ? `${writeError(error)} The newest action can still be undone.`
+                : writeError(error),
+              entry: next ?? null,
+              unavailable: false,
+              focus: true,
+              sticky: true,
+            });
+        }
         // Anything else may not have reached the API: the same key makes a retry apply once.
         else show({ ...current, message: writeError(error) });
       }
     });
-  const dismiss = () =>
+  /** Deletes the notice's record. Dismiss Undo then offers the next earlier one; closing the notice doesn't. A result
+   * that comes after another app notice has taken this one's place isn't shown. */
+  const dismiss = (offerEarlier: boolean) =>
     operate(async (current, entry, run, writer) => {
-      try {
-        await writer.dismissUndo(entry.id, { signal: run.controller.signal });
-      } catch (error) {
-        // A record the API no longer has is dismissed already.
-        if (!(
-          error instanceof CollectionError && error.code === "UNDO_NOT_FOUND"
-        )) {
-          if (still(current, run))
-            show({
-              ...current,
-              message: "Couldn't dismiss this Undo. Try again.",
-            });
-          return;
-        }
-      }
-      if (still(current, run)) setNotice(null);
+      const since = kit.getVersion();
+      const gone = await writer
+        .dismissUndo(entry.id, { signal: run.controller.signal })
+        .then(
+          () => true,
+          // A record the API no longer has is dismissed already.
+          (error: unknown) =>
+            error instanceof CollectionError && error.code === "UNDO_NOT_FOUND"
+        );
+      let next: Omit<Notice, "id" | "since"> | null = null;
+      if (!gone)
+        next = {
+          ...current,
+          message: "Couldn't dismiss this Undo. Try again.",
+        };
+      else if (offerEarlier && run.current)
+        next = await earlierOffer(run, writer);
+      if (!still(current, run)) return;
+      if (next) show(next, since);
+      else setNotice(null);
     });
   useUndoExpiry(notice?.entry?.id, notice?.entry?.expiresAt, setNotice);
   useUndoNotice({
@@ -170,8 +226,20 @@ export function useCollectionFeedback(
     onSuperseded: (id) =>
       setNotice((current) => (current?.id === id ? null : current)),
     onUndo: () => void undo(),
-    onDismiss: () => void dismiss(),
-    onClose: () => setNotice(null),
+    onDismiss: () => void dismiss(true),
+    onClose: () => {
+      const entry = live.current?.entry;
+      if (entry && (!working.current || working.current === entry.id))
+        return void dismiss(false);
+      // Work on an earlier notice's record doesn't hold up this one's dismissal.
+      if (entry)
+        void writer
+          ?.dismissUndo(entry.id, {
+            signal: lifetime.current.controller.signal,
+          })
+          .catch(() => {});
+      setNotice(null);
+    },
   });
   /** `focus`: the toast takes focus, as after the Catalog's Add N cards, whose bar goes once the queue empties. */
   return (

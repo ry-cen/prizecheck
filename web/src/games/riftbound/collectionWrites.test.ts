@@ -15,7 +15,7 @@ import {
   useCollectionFeedback,
   writeError,
 } from "./CollectionWrites";
-import { TOAST_LIFETIME_MS, ToastProvider } from "../../ui/Toast";
+import { TOAST_LIFETIME_MS, ToastProvider, useToast } from "../../ui/Toast";
 import { CollectionError } from "./collection";
 import { quantity } from "./quantity";
 vi.mock("../../ui/Dialog", () => ({
@@ -526,7 +526,7 @@ describe("write dialog lifetime and duplicate submission", () => {
 });
 
 describe("Undo toast operation", () => {
-  async function mountFeedback() {
+  async function mountFeedback(earlierMove = false) {
     const dom = new JSDOM('<div id="root"></div>', {
       url: "http://localhost/",
     });
@@ -538,23 +538,36 @@ describe("Undo toast operation", () => {
       vi.stubGlobal(name, value);
     const root = createRoot(document.getElementById("root")!);
     const f = fixture();
-    const removed = await settle(
+    // Within the write delay, unlike settle, which runs the clock out.
+    const write = async <T>(promise: Promise<T>) => {
+      await vi.advanceTimersByTimeAsync(2_000);
+      return promise;
+    };
+    if (earlierMove)
+      await write(
+        f.writer.move({ items: [f.item()], destinationId: "3" }, options())
+      );
+    const removed = await write(
       f.writer.remove({ items: [f.item()] }, options())
     );
     const refresh = vi.fn();
     let feedback!: ReturnType<typeof useCollectionFeedback>;
+    let kit!: ReturnType<typeof useToast>;
     function Probe() {
-      feedback = useCollectionFeedback(f.writer, refresh);
+      kit = useToast();
+      feedback = useCollectionFeedback(f.writer, f.reader, refresh);
       return null;
     }
     await act(async () =>
       root.render(createElement(ToastProvider, null, createElement(Probe)))
     );
+    const undoIds = async () =>
+      (await write(f.writer.undoList(options()))).map((record) => record.id);
     await act(async () => feedback(removed, "Removed 1 copy", removed.undo));
     const click = async (label: string) =>
       act(async () => {
         const button = [...document.querySelectorAll("button")].find(
-          (b) => b.textContent === label
+          (b) => b.textContent === label || b.ariaLabel === label
         )!;
         expect(button).toBeDefined();
         button.click();
@@ -574,6 +587,17 @@ describe("Undo toast operation", () => {
       root,
       removed,
       unavailable,
+      undoIds,
+      kit: () => kit,
+      /** Another change, whose own notice offers its Undo. */
+      moveAgain: async () => {
+        await act(async () => {
+          const moved = await write(
+            f.writer.move({ items: [f.item()], destinationId: "3" }, options())
+          );
+          feedback(moved, "Moved 1 copy", moved.undo);
+        });
+      },
       feedback: (message: string) =>
         feedback({ ownerRevision: f.store.revision }, message),
       click,
@@ -676,13 +700,185 @@ describe("Undo toast operation", () => {
       expect(await dismissed()).toBe("UNDO_NOT_FOUND");
       await f.unavailable();
       await f.click("Dismiss Undo");
+      expect(document.body.textContent).toBe(
+        "Dismissed. There is no earlier action to undo."
+      );
+    } finally {
+      await f.cleanup();
+    }
+  });
+  it("offers the earlier Undo after a refused one is dismissed, and it works", async () => {
+    const f = await mountFeedback(true);
+    try {
+      await f.unavailable();
+      expect(document.body.textContent).toContain(
+        "Dismiss it to reach an earlier action."
+      );
+      await f.click("Dismiss Undo");
+      expect(document.body.textContent).toContain(
+        "Dismissed. You can still undo your earlier move from Unsorted to Binders / Blue binder."
+      );
+      expect(await f.undoIds()).toHaveLength(1);
+      expect(await f.undoIds()).not.toContain(f.removed.undo!.id);
+      await f.click("Undo");
+      expect(document.body.textContent).toContain("Undone");
+      // The move's copy is back; the removal's isn't.
+      expect(f.store.rows[0].quantity).toBe(2);
+      expect(await f.undoIds()).toEqual([]);
+    } finally {
+      await f.cleanup();
+    }
+  });
+  it("still offers the earlier Undo when Locations can't be read, and claims nothing when the list can't", async () => {
+    const f = await mountFeedback(true);
+    try {
+      vi.spyOn(f.reader, "locations").mockRejectedValue(new Error("down"));
+      await f.unavailable();
+      await f.click("Dismiss Undo");
+      expect(document.body.textContent).toContain(
+        "You can still undo your earlier move."
+      );
+      vi.spyOn(f.writer, "undoList").mockRejectedValue(new Error("down"));
+      await f.unavailable();
+      await f.click("Dismiss Undo");
+      expect(document.body.textContent).toBe("Dismissed.");
+    } finally {
+      await f.cleanup();
+    }
+  });
+  it.each(["UNDO_EXPIRED", "UNDO_NOT_NEWEST", "UNDO_NOT_FOUND"] as const)(
+    "offers the newest Undo left after %s",
+    async (code) => {
+      const f = await mountFeedback(true);
+      try {
+        // Another tab dismissed the removal, so the move is the newest left.
+        await act(async () => {
+          void f.writer.dismissUndo(f.removed.undo!.id, options());
+          await vi.advanceTimersByTimeAsync(2_000);
+        });
+        vi.spyOn(f.writer, "undo").mockRejectedValueOnce(
+          new CollectionError(code)
+        );
+        await f.click("Undo");
+        expect(document.body.textContent).toContain(
+          "This Undo is no longer available. The newest action can still be undone."
+        );
+        await f.click("Undo");
+        expect(document.body.textContent).toContain("Undone");
+        expect(f.store.rows[0].quantity).toBe(2);
+      } finally {
+        await f.cleanup();
+      }
+    }
+  );
+  it("closing a notice dismisses the Undo it offers, and says so when it can't", async () => {
+    const f = await mountFeedback(true);
+    const dismissal = vi
+      .spyOn(f.writer, "dismissUndo")
+      .mockRejectedValueOnce(new Error("down"));
+    try {
+      await f.click("Dismiss");
+      expect(document.body.textContent).toContain(
+        "Couldn't dismiss this Undo. Try again."
+      );
+      expect(await f.undoIds()).toContain(f.removed.undo!.id);
+      await f.click("Dismiss");
+      expect(document.body.textContent).toBe("");
+      expect(dismissal).toHaveBeenCalledTimes(2);
+      expect(await f.undoIds()).toHaveLength(1);
+      expect(await f.undoIds()).not.toContain(f.removed.undo!.id);
+    } finally {
+      await f.cleanup();
+    }
+  });
+  it("brings a notice closed during its Undo back when the Undo is refused", async () => {
+    const f = await mountFeedback();
+    let refuse!: (error: Error) => void;
+    vi.spyOn(f.writer, "undo").mockReturnValueOnce(
+      new Promise((_, reject) => (refuse = reject))
+    );
+    try {
+      await f.click("Undo");
+      await f.click("Dismiss");
+      expect(document.body.textContent).toBe("");
+      await act(async () => refuse(new CollectionError("UNDO_INCOMPATIBLE")));
+      expect(document.body.textContent).toContain("Dismiss Undo");
+      await f.click("Dismiss Undo");
+      expect(await f.undoIds()).toEqual([]);
+    } finally {
+      await f.cleanup();
+    }
+  });
+  it("dismisses a newer notice's Undo while an older dismissal is still running", async () => {
+    const f = await mountFeedback();
+    const original = f.writer.dismissUndo;
+    let finish!: () => void;
+    const slow = new Promise<void>((resolve) => (finish = resolve));
+    vi.spyOn(f.writer, "dismissUndo").mockImplementationOnce(
+      async (id, options) => {
+        await slow;
+        return original(id, options);
+      }
+    );
+    try {
+      await f.click("Dismiss");
+      await f.moveAgain();
+      expect(await f.undoIds()).toHaveLength(2);
+      await f.click("Dismiss");
+      expect(await f.undoIds()).toEqual([f.removed.undo!.id]);
+      await act(async () => finish());
+      expect(await f.undoIds()).toEqual([]);
       expect(document.body.textContent).toBe("");
     } finally {
       await f.cleanup();
     }
   });
-  it("removes Undo only after a terminal refusal", async () => {
+  it("keeps a newer notice while the newest Undo is read after a refusal, and keeps the refusal up", async () => {
     const f = await mountFeedback();
+    vi.spyOn(f.writer, "undo").mockRejectedValue(
+      new CollectionError("UNDO_EXPIRED")
+    );
+    let answer!: (records: []) => void;
+    vi.spyOn(f.writer, "undoList").mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve))
+    );
+    try {
+      await f.click("Undo");
+      await act(async () => f.feedback("Added newer copies"));
+      await act(async () => answer([]));
+      expect(document.body.textContent).toBe("Added newer copies");
+      vi.spyOn(f.writer, "undoList").mockResolvedValue([]);
+      await f.moveAgain();
+      await f.click("Undo");
+      await act(async () => vi.advanceTimersByTimeAsync(TOAST_LIFETIME_MS * 2));
+      expect(document.body.textContent).toBe(
+        "This Undo is no longer available."
+      );
+    } finally {
+      await f.cleanup();
+    }
+  });
+  it("doesn't put the earlier offer over another notice shown meanwhile", async () => {
+    const f = await mountFeedback(true);
+    try {
+      await f.unavailable();
+      const original = f.writer.undoList;
+      vi.spyOn(f.writer, "undoList").mockImplementation(async (options) => {
+        f.kit().show({ message: "Deck saved", sticky: true });
+        return original(options);
+      });
+      await f.click("Dismiss Undo");
+      expect(document.body.textContent).toBe("Deck saved");
+    } finally {
+      await f.cleanup();
+    }
+  });
+  it("offers nothing after a terminal refusal when no Undo is left", async () => {
+    const f = await mountFeedback();
+    await act(async () => {
+      void f.writer.dismissUndo(f.removed.undo!.id, options());
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
     vi.spyOn(f.writer, "undo").mockRejectedValue(
       new CollectionError("UNDO_EXPIRED")
     );

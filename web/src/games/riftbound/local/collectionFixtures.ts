@@ -638,9 +638,13 @@ export function collectionFixtureWriter(
       if (destinationId) change(destinationId, snapshots[n], i.quantity);
     });
     coverDeckArrivals(store, arrivals);
+    const sources = [...new Set(items.map((i) => i.sourceId))];
     const undo = {
       id: JSON.stringify([owner, id]),
       action,
+      sourceId: sources.length === 1 ? sources[0] : null,
+      sourceCount: sources.length,
+      destinationId,
       expiresAt: new Date(clock() + 600_000).toISOString(),
     };
     records = [
