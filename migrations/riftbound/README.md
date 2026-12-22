@@ -1,9 +1,9 @@
 # Riftbound catalog track
 
-The Riftbound entry applies core first, then these nine files: shared catalog
+The Riftbound entry applies core first, then these ten files: shared catalog
 structure, sixteen restored core references, thirteen verified set codes,
 Riftbound snapshot/evidence state, the fourteenth review kind, card pictures,
-card facts, card review and card details. `008` and `010` are reserved for
+card facts, Riftbound's own Standard, card review and card details. `010` is reserved for
 [#959](https://github.com/ry-cen/prizecheck/issues/959). Nothing here applies to a live database.
 
 The catalog definitions come from PostgreSQL introspection of the Pokémon history.
@@ -29,6 +29,10 @@ and `/large`; every other Printing has no art. No catalog reload is needed.
 `007_card_facts.sql` adds `riftbound_card_facts`: each Printing's card types, domains, energy cost and power cost (#883).
 The migration fills it from the stored group snapshots, so cards already loaded need no reload. After that the catalog
 writer replaces a card's row whenever a load accepts the card.
+
+`008_standard_target_format.sql` narrows the core check on `deck_list.target_format` to `standard`, which in this
+database means Riftbound Standard (#959). It is the only core constraint this track redefines. It changes no rows, and a
+row with any other value stops the migration with nothing changed. The file gives the statement that undoes it.
 
 `009_card_review.sql` adds two tables (#945). `riftbound_held_card` holds the cards held for review now: a load replaces
 the rows of every set it reads. A Printing is held when a row has its `printing_id`. A card that

@@ -89,18 +89,21 @@ def test_riftbound_serves_the_deck_fundamentals_and_no_format_route(entry, game)
         assert call(game, method, path, user, None if method == 'GET' else {}).status_code in (404, 405), path
 
 
-def test_the_target_format_column_is_never_read_written_or_returned(game):
+def test_the_target_format_column_stays_standard_and_is_never_returned(game):
     normal, _, _ = editions(game.url)
     user = str(uuid4())
     deck = ok(create(game, user, 'Dragons'), 201)['location']
-    with psycopg.connect(game.url) as conn:  # the inherited core column, set to a value no command would choose
-        conn.execute("UPDATE deck_list SET target_format='glc' WHERE owner_id=%s AND deck_id=%s", (user, deck['id']))
+    with psycopg.connect(game.url) as conn:  # the inherited core column refuses Pokémon's other Formats here
+        for value in ('expanded', 'glc'):
+            with pytest.raises(psycopg.errors.CheckViolation) as error, conn.transaction():
+                conn.execute('UPDATE deck_list SET target_format=%s WHERE owner_id=%s AND deck_id=%s', (value, user, deck['id']))
+            assert error.value.diag.constraint_name == 'deck_list_target_format_check'
     answers = [ok(change(game, user, deck['id'], 1, [(normal, 2)])), ok(detail(game, user, deck['id'])), index(game, user),
                ok(edit(game, user, deck, name='Wyrms'))]
     for answer in answers:
-        assert 'glc' not in json.dumps(answer) and 'format' not in json.dumps(answer)
+        assert 'standard' not in json.dumps(answer) and 'format' not in json.dumps(answer)
     with psycopg.connect(game.url) as conn:
-        assert conn.execute('SELECT target_format FROM deck_list WHERE owner_id=%s', (user,)).fetchone()[0] == 'glc'
+        assert conn.execute('SELECT target_format FROM deck_list WHERE owner_id=%s', (user,)).fetchone()[0] == 'standard'
 
 
 def test_a_deck_is_created_renamed_listed_read_changed_and_deleted_to_unsorted(game):
