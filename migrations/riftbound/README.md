@@ -1,8 +1,9 @@
 # Riftbound catalog track
 
-The Riftbound entry applies core first, then these six files: shared catalog
+The Riftbound entry applies core first, then these seven files: shared catalog
 structure, sixteen restored core references, thirteen verified set codes,
-Riftbound snapshot/evidence state, the fourteenth review kind and card pictures. Nothing here applies to a live database.
+Riftbound snapshot/evidence state, the fourteenth review kind, card pictures
+and card facts. Nothing here applies to a live database.
 
 The catalog definitions come from PostgreSQL introspection of the Pokémon history.
 The parity test compares all shared objects, including view columns, against that
@@ -23,3 +24,7 @@ product id has at most nine digits gets `/api/riftbound/art/{printing_id}/small`
 and `/large`; every other Printing has no art. No catalog reload is needed.
 `riftbound_picture_setting` holds one row that turns every picture off
 (`scripts/riftbound_pictures.py`).
+
+`007_card_facts.sql` adds `riftbound_card_facts`: each Printing's card types, domains, energy cost and power cost (#883).
+The migration fills it from the stored group snapshots, so cards already loaded need no reload. After that the catalog
+writer replaces a card's row whenever a load accepts the card.

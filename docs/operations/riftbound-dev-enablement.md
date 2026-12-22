@@ -51,6 +51,12 @@ After a load, the job prints `no change` until TCGCSV publishes again. A new rel
 bash $P riftbound-tool /app/scripts/riftbound_catalog_job.py --force
 ```
 
+### Card type, domain and cost filters
+
+The deploy that adds these filters needs no extra step. Its migration, `riftbound/007_card_facts.sql`, reads the values from the cards that are already loaded. Later loads keep them current.
+
+If cards ever show without a type, domain or cost that they should have, run the `--force` load above. It writes the values again for every card it accepts, even when nothing else changed. A card that is held for review keeps the values it had.
+
 ## Turn the card pictures off
 
 Riftbound's card pictures are links to TCGplayer's own files. To stop showing them, for example after a takedown request, run:

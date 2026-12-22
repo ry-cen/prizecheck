@@ -103,6 +103,15 @@ class PrintingCandidate:
 
 
 @dataclass(frozen=True)
+class CardFacts:
+    """What a collector filters by. Values are sorted by code point, without repeats; a cost of None is no known cost."""
+    card_types: Tuple[str, ...]
+    domains: Tuple[str, ...]
+    energy_cost: Optional[int]
+    power_cost: Optional[int]
+
+
+@dataclass(frozen=True)
 class IdentityCandidate:
     """Group-local: `identity_key` is unique only within the group it came from. Matching an identity across
     groups, and conflicts between groups, are the writer's open problem."""
