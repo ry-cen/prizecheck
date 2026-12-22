@@ -10,7 +10,8 @@ import migration_tracks
 
 TABLES = set('catalog_state catalog_run catalog_identity catalog_printing catalog_edition catalog_generation catalog_generation_printing catalog_generation_edition catalog_review catalog_printing_display catalog_attribute_state catalog_public_outbox catalog_set_code'.split())
 # The Riftbound track's own tables, which Pokémon's history does not have.
-RIFTBOUND_TABLES = {'riftbound_group_snapshot', 'riftbound_identity_evidence', 'riftbound_picture_setting', 'riftbound_card_facts'}
+RIFTBOUND_TABLES = {'riftbound_group_snapshot', 'riftbound_identity_evidence', 'riftbound_picture_setting', 'riftbound_card_facts',
+                    'riftbound_held_card', 'riftbound_card_decision'}
 VIEWS = set('catalog_printing_set_code catalog_printing_art catalog_edition_art'.split())
 FUNCTIONS = set('catalog_search_words random_public_reference immutable_catalog_public_reference remember_printing_display immutable_printing_display'.split())
 EXCLUDED = set('merged_into merge_decision_id catalog_identity_merged_into_fkey catalog_identity_merge_decision_id_fkey catalog_identity_merge_recorded catalog_identity_not_merged_into_itself default_printing_metadata default_edition_metadata stamp_format_facts_identity_change stamp_format_facts_identity catalog_printing_surviving_identity pokemon_promo_art_generation_changed'.split())
@@ -56,7 +57,7 @@ def test_entry_applies_core_then_the_riftbound_catalog_track(fresh):
     names = ['core/000_baseline.sql', 'core/001_zip_centroids.sql', 'core/002_collector_preferences.sql',
              'core/003_sort_undo.sql', 'core/004_deck_list_line_position.sql'] + [f'riftbound/{name}' for name in
         ('001_catalog.sql', '002_core_references.sql', '003_set_codes.sql', '004_writer_state.sql', '005_group_pull_review.sql',
-         '006_card_pictures.sql', '007_card_facts.sql')]
+         '006_card_pictures.sql', '007_card_facts.sql', '009_card_review.sql')]
     assert lines == [f'Applied {name}' for name in names]
     assert [row[0] for row in ledger(url)] == sorted(names)
     assert migrate(ROOT, url) == []

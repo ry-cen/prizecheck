@@ -51,6 +51,26 @@ After a load, the job prints `no change` until TCGCSV publishes again. A new rel
 bash $P riftbound-tool /app/scripts/riftbound_catalog_job.py --force
 ```
 
+### Cards held for review
+
+The load doesn't guess about a card it isn't sure of. It holds the card, and the Catalog shows it as it was last accepted, or not at all if it never was. The job prints how many cards it accepted and held:
+
+```text
+riftbound-catalog: cards: 1404 accepted, 379 held for review, 32 left out as tokens, 86 left out as sealed products, 0 retired, 0 missing from the source and kept
+riftbound-catalog: held for review, by first reason: version label not approved, or lacks evidence 309, card details differ 29, number shared with another product 21, rules text differs 11, number or card type missing or unclear 9
+```
+
+After the deploy that adds the rules of [#945](https://github.com/ry-cen/prizecheck/issues/945), run the `--force` load once. It also restates what the database remembers of each card's rules text, so cards that are already loaded stay loaded. If you roll back to an earlier release after that load, don't run a load there: it would hold most cards that have a keyword. They would stay in the Catalog, and the next load with the newer release settles them.
+
+The owner can't settle a held card yet: how they will do it is still to be chosen. Once they can, these rules apply:
+
+- A decision counts from the next load that can read the card's set, and stays until the source changes the card.
+- An accepted card can be held once more if the load finds a difference the owner wasn't shown, for example when two cards accepted together have different rules text. The held card then shows the difference. The same happens to a reprint that loaded because of a decision about another card, if that card changes and is decided again.
+- The owner can change a decision. Rejecting a card that has already loaded doesn't take it out of the Catalog.
+- Accepting a loaded card that changed its name, number or set keeps the ones the Catalog already shows.
+
+Version labels such as "Metal" need the owner's approval; see [version-labels.md](../planning/riftbound/version-labels.md).
+
 ### Card type, domain and cost filters
 
 The deploy that adds these filters needs no extra step. Its migration, `riftbound/007_card_facts.sql`, reads the values from the cards that are already loaded. Later loads keep them current.

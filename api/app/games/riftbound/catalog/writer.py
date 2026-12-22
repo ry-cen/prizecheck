@@ -36,9 +36,10 @@ def load_previous(conn) -> plan.PreviousState:
     with conn.cursor(row_factory=dict_row) as cur:
         snapshots = {r['group_id']: plan.snapshot_from_json(r['snapshot']) for r in cur.execute(
             'SELECT group_id,snapshot FROM riftbound_group_snapshot')}
-        evidence = {r['identity_key']: r['evidence_sha256'] for r in cur.execute('''
-            SELECT i.identity_key,e.evidence_sha256 FROM riftbound_identity_evidence e
-            JOIN catalog_identity i ON i.id=e.identity_id''')}
+        stored = cur.execute('''SELECT i.identity_key,e.evidence_sha256,e.reading FROM riftbound_identity_evidence e
+            JOIN catalog_identity i ON i.id=e.identity_id''').fetchall()
+        evidence = {r['identity_key']: r['evidence_sha256'] for r in stored}
+        readings = {r['identity_key']: r['reading'] for r in stored if r['reading'] is not None}
         editions = {}
         for r in cur.execute('''SELECT e.printing_id,e.descriptor_key,e.descriptor
             FROM catalog_generation_edition ge JOIN catalog_edition e ON e.id=ge.edition_id
@@ -55,7 +56,9 @@ def load_previous(conn) -> plan.PreviousState:
             r['group_id'] = int(r['set_id']) if source == 'tcgcsv' else None
             r['editions'] = tuple(editions.get(r['printing_id'], ()))
             printings[r['source_id']] = plan.ExistingPrinting(**r)
-    return plan.PreviousState(snapshots, printings, evidence)
+        decisions = {(r['source_id'], r['group_id']): plan.Decision(r['decision'], r['card_sha256'], tuple(r['reasons']), r['card'])
+                     for r in cur.execute('SELECT source_id,group_id,decision,card_sha256,reasons,card FROM riftbound_card_decision')}
+    return plan.PreviousState(snapshots, printings, evidence, readings, decisions)
 
 
 def apply_run(conn, pulls: Sequence[plan.GroupPull], *, run_id: Optional[UUID] = None) -> RunReport:
@@ -102,6 +105,8 @@ def apply_run(conn, pulls: Sequence[plan.GroupPull], *, run_id: Optional[UUID] =
                 cur.execute('''INSERT INTO riftbound_identity_evidence(identity_id,evidence_sha256)
                     VALUES (%s,%s) ON CONFLICT (identity_id) DO UPDATE SET evidence_sha256=excluded.evidence_sha256''',
                             (identities[key], sha))
+            for key, reading in result.readings.items():
+                cur.execute('UPDATE riftbound_identity_evidence SET reading=%s WHERE identity_id=%s', (Jsonb(reading), identities[key]))
             for row in result.printings:
                 printing = row.printing_id
                 if printing is None:
@@ -152,6 +157,18 @@ def apply_run(conn, pulls: Sequence[plan.GroupPull], *, run_id: Optional[UUID] =
                 cur.execute('''INSERT INTO catalog_review(printing_id,source_id,kind,source_fingerprint,detail,candidate)
                     VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (source_id,kind,source_fingerprint) DO NOTHING''',
                             (printing, review.source_id, review.kind, review.source_fingerprint, review.detail, Jsonb(review.candidate)))
+            # A card read in one set is no longer held where another set used to list it, even if that set wasn't read.
+            read = [str(p.key.product_id) for pull in pulls if pull.info.group_id in result.snapshots
+                    for p in (*pull.result.printings, *pull.result.excluded)]
+            cur.execute('DELETE FROM riftbound_held_card WHERE group_id=ANY(%s) OR source_id=ANY(%s)',
+                        (list(result.snapshots), read))
+            # Another set's listing of the same card can load in this run; then the Printing is not held.
+            loaded = {p.source_id for p in result.printings if not p.carried}
+            for card in result.held:
+                cur.execute('''INSERT INTO riftbound_held_card(source_id,group_id,printing_id,reasons,card_sha256,card)
+                    VALUES (%s,%s,%s,%s,%s,%s)''', (card.source_id, card.group_id,
+                                                   None if card.source_id in loaded else printings.get(card.source_id),
+                                                   list(card.reasons), card.card_sha256, Jsonb(card.card)))
             for gid, snapshot in result.snapshots.items():
                 data = plan.snapshot_to_json(snapshot)
                 sha = hashlib.sha256(json.dumps(data, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()

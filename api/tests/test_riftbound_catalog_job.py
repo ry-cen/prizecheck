@@ -13,7 +13,7 @@ import httpx
 import psycopg
 import pytest
 
-from app.games.riftbound.catalog import job, tcgcsv, writer
+from app.games.riftbound.catalog import job, review, tcgcsv, writer
 from test_core_baseline import admin, databases  # noqa: F401
 from test_riftbound_catalog_assess import envelope
 from test_riftbound_catalog_plan import price, product
@@ -111,6 +111,25 @@ def test_a_second_run_with_the_same_data_changes_nothing(api, source, migrated, 
     assert job.main(['--force']) == 0
     assert len(source.requests) == 8 and 'Catalog revision 1 (unchanged)' in capsys.readouterr().out
     assert state(migrated) == loaded and api.everything() == shown
+
+
+def test_a_decision_loads_its_card_on_the_next_run_and_then_nothing_is_new(api, source, writer_conn, capsys):  # noqa: F811
+    source.answers['/tcgplayer/89/901/products']['results'] += [
+        product(9000013, '009', 901, 'Synthetic Theta (Mystery Art)'), product(9000014, '010', 901, 'Synthetic Iota (Mystery Art)')]
+    assert job.main([]) == 0 and api.shown() == FIRST
+    held = dict(writer_conn.execute('SELECT source_id,card_sha256 FROM riftbound_held_card').fetchall())
+    writer_conn.commit()
+    review.decide(writer_conn, '9000013', held['9000013'], 'accept', 'A note.')
+    review.decide(writer_conn, '9000014', held['9000014'], 'reject', 'A note.')
+    writer_conn.commit()
+    capsys.readouterr()
+    assert job.main([]) == 0
+    assert api.shown() == sorted([*FIRST, ('Synthetic Theta (Mystery Art)', '901', '009', 'unspecified')])
+    out = capsys.readouterr().out
+    assert 'cards: 4 accepted, 0 held for review' in out
+    assert 'by the owner: 1 of the accepted cards accepted, 1 rejected and not held' in out
+    source.requests.clear()
+    assert job.main([]) == 0 and source.requests == ['/last-updated.txt']
 
 
 def test_a_newer_snapshot_adds_its_cards(api, source, migrated):  # noqa: F811

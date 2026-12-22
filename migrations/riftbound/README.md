@@ -1,9 +1,10 @@
 # Riftbound catalog track
 
-The Riftbound entry applies core first, then these seven files: shared catalog
+The Riftbound entry applies core first, then these eight files: shared catalog
 structure, sixteen restored core references, thirteen verified set codes,
-Riftbound snapshot/evidence state, the fourteenth review kind, card pictures
-and card facts. Nothing here applies to a live database.
+Riftbound snapshot/evidence state, the fourteenth review kind, card pictures,
+card facts and card review. `008` is reserved for
+[#959](https://github.com/ry-cen/prizecheck/issues/959). Nothing here applies to a live database.
 
 The catalog definitions come from PostgreSQL introspection of the Pokémon history.
 The parity test compares all shared objects, including view columns, against that
@@ -28,3 +29,10 @@ and `/large`; every other Printing has no art. No catalog reload is needed.
 `007_card_facts.sql` adds `riftbound_card_facts`: each Printing's card types, domains, energy cost and power cost (#883).
 The migration fills it from the stored group snapshots, so cards already loaded need no reload. After that the catalog
 writer replaces a card's row whenever a load accepts the card.
+
+`009_card_review.sql` adds two tables (#945). `riftbound_held_card` holds the cards held for review now: a load replaces
+the rows of every set it reads. A Printing is held when a row has its `printing_id`. A card that
+the source stops listing is kept and is not held. Don't use pending `catalog_review`
+rows for that, because nothing closes them. `riftbound_identity_evidence.reading` keeps what the accepted card says, so a load can tell what another card has different.
+`riftbound_card_decision` holds the owner's decisions, which every load
+applies. A decision counts only for the card as the owner saw it; if the source changes the card, it is held again.

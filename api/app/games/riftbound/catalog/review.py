@@ -1,0 +1,35 @@
+"""The owner's decision about a card held for review (#945). The next load applies it; see plan.plan_run.
+
+Whatever the owner uses to decide calls `decide`. That tool is not built: the owner has yet to choose between a host command
+and a screen.
+"""
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+DECISIONS = ('accept', 'reject')
+
+
+class NotHeld(LookupError):
+    """The card is not held for review as it was shown: it was settled, or a load has read it differently since."""
+
+
+def decide(conn, source_id: str, card_sha256: str, decision: str, note: str) -> None:
+    """Record a decision about the card exactly as riftbound_held_card shows it, or replace the one made about that card.
+
+    A card that a load already put in the Catalog stays there when an acceptance becomes a rejection."""
+    if decision not in DECISIONS:
+        raise ValueError('a decision is accept or reject')
+    if not note.strip():
+        raise ValueError('a decision needs a note')
+    with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
+        cur.execute('SELECT 1 FROM catalog_state WHERE singleton FOR UPDATE')  # a load holds this while it applies decisions
+        held = None
+        for table in ('riftbound_held_card', 'riftbound_card_decision'):
+            held = held or cur.execute(f'SELECT group_id,reasons,card FROM {table} WHERE source_id=%s AND card_sha256=%s',
+                                       (source_id, card_sha256)).fetchone()
+        if held is None:
+            raise NotHeld(source_id)
+        cur.execute('''INSERT INTO riftbound_card_decision(source_id,group_id,decision,card_sha256,reasons,card,note)
+            VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (source_id,group_id) DO UPDATE SET decision=excluded.decision,
+            card_sha256=excluded.card_sha256,reasons=excluded.reasons,card=excluded.card,note=excluded.note,decided_at=clock_timestamp()''',
+                    (source_id, held['group_id'], decision, card_sha256, held['reasons'], Jsonb(held['card']), note.strip()))

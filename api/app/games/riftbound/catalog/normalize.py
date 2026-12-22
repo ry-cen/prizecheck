@@ -125,28 +125,39 @@ def rules_text(description):
     """The Description as compared for conflicts: exact_rules_text without square brackets and reminder text. It is made
     from that text alone, so two Descriptions that were equal before #945 are still equal. A parenthesis the source never
     opened or closed is not reminder text, so it stays and goes to review."""
-    text = _PARENTHESISED.sub(_without_reminder, exact_rules_text(description)).replace('[', '').replace(']', '')
+    return compared_text(plain_text(description or ''))
+
+
+def compared_text(plain):
+    """rules_text of a Description that plain_text has read. It isn't read again: in `<2 Might or >` that would find a tag."""
+    text = _PARENTHESISED.sub(_without_reminder, fold(plain)).replace('[', '').replace(']', '')
     return _SPACE_BEFORE_MARK.sub('', _SPACE.sub(' ', text)).strip()
 
 
 def split_name(name):
     """(base name, marker or None, bracketed parts): a trailing parenthetical is the marker. Every bracketed part
-    of the name is returned, whether or not it trails."""
+    of the name is returned, whether or not it trails. A name that is only a parenthetical has no marker."""
     parts = tuple(part.strip() for part in _BRACKETED.findall(name))
     found = _MARKER.search(name)
-    if not found:
+    if not found or not name[:found.start()].strip():
         return name.strip(), None, parts
     return name[:found.start()].strip(), found.group(1).strip(), parts
 
 
-def approved_version(name):
-    """(base name, labels as written) of a name that ends in an approved set of labels, or None."""
+def split_labels(name):
+    """(the name before every trailing label, the labels as written). A name that is only labels has no label."""
     base, labels = name.strip(), []
-    while found := _MARKER.search(base):
+    while (found := _MARKER.search(base)) and base[:found.start()].strip():
         labels.insert(0, found.group(1).strip())
         base = base[:found.start()].strip()
-    if base and tuple(fold(label) for label in labels) in APPROVED_LABELS and not _BRACKETED.search(base):
-        return base, tuple(labels)
+    return base, tuple(labels)
+
+
+def approved_version(name):
+    """split_labels of a name that ends in an approved set of labels, or None."""
+    base, labels = split_labels(name)
+    if tuple(fold(label) for label in labels) in APPROVED_LABELS and not _BRACKETED.search(base):
+        return base, labels
     return None
 
 
