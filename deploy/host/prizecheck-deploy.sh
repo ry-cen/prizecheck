@@ -2842,7 +2842,15 @@ cmd_stack_down() {
   local current; current="$(read_state current)"
   PRIZECHECK_IMAGE_TAG="${current:-none}"
   # Compose leaves a disabled profile's containers running.
-  if [[ "$RIFTBOUND" == on ]]; then compose --profile riftbound down; else compose down; fi
+  if [[ "$RIFTBOUND" == on ]]; then
+    compose --profile riftbound down
+  elif [[ -n "$(read_state riftbound-current)" ]]; then
+    # The switch was set to off and no riftbound-apply or deploy has stopped Riftbound since. It is in no compose file now.
+    stop_labelled_and_confirm "$RIFTBOUND_LABEL" || die "Could not stop Riftbound; the rest of the stack is still running"
+    compose down --remove-orphans
+  else
+    compose down
+  fi
 }
 
 # Replaces the active dataset's database with a dump from $BACKUP_DIR: stops the application, recreates the database empty,
@@ -4248,6 +4256,13 @@ cmd_riftbound_tool() {
   compose run --rm --no-deps -T riftbound-tools "$@" </dev/null
 }
 
+# Drops the half-restored copy, then stops the command with the message.
+riftbound_restore_failed() {
+  db_sql >/dev/null 2>&1 <<<"DROP DATABASE IF EXISTS $RIFTBOUND_SCRATCH_DB WITH (FORCE);" \
+    || log "WARNING: could not drop $RIFTBOUND_SCRATCH_DB; the next riftbound-restore drops it"
+  die "$1; the live database is unchanged"
+}
+
 # Restores a Riftbound dump into a database of its own and reads it back. --drill then drops that database. Without it the
 # restored database takes the live one's name; the old one stays under a dated name until the operator drops it.
 cmd_riftbound_restore() {
@@ -4275,13 +4290,13 @@ CREATE DATABASE $RIFTBOUND_SCRATCH_DB OWNER $RIFTBOUND_ROLE TEMPLATE template0 E
 REVOKE ALL ON DATABASE $RIFTBOUND_SCRATCH_DB FROM PUBLIC;
 EOF
   compose exec -T db pg_restore -U prizecheck -d "$RIFTBOUND_SCRATCH_DB" --no-owner --role="$RIFTBOUND_ROLE" --exit-on-error < "$dump" \
-    || die "pg_restore failed; the live database is unchanged"
+    || riftbound_restore_failed "pg_restore failed"
   counts="$(db_sql_in "$RIFTBOUND_SCRATCH_DB" 2>/dev/null <<'SQL'
 SELECT 'ledger head ' || (SELECT max(name) FROM schema_migration WHERE name LIKE 'riftbound/%') || ', ' || count(*) || ' tables, '
        || sum((xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I.%I', schemaname, tablename), false, true, '')))[1]::text::bigint) || ' rows'
   FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema');
 SQL
-)" && [[ -n "$counts" ]] || die "Could not read the restored database back; the live database is unchanged"
+)" && [[ -n "$counts" ]] || riftbound_restore_failed "Could not read the restored database back"
   log "Restored Riftbound: $counts"
   if [[ "$drill" == 1 ]]; then
     db_sql >/dev/null 2>&1 <<<"DROP DATABASE $RIFTBOUND_SCRATCH_DB WITH (FORCE);" || die "Could not drop $RIFTBOUND_SCRATCH_DB"

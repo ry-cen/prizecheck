@@ -36,6 +36,13 @@ def get(origin, path, cookie=None):
         return 0, b''
 
 
+def parsed(body):
+    try:
+        return json.loads(body)
+    except ValueError:
+        return None
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Check Riftbound on a running dev site.')
     parser.add_argument('origin', help='the site, for example https://dev.example.ts.net')
@@ -58,9 +65,14 @@ def main(argv=None):
     failed = False
     for who, path, cookie, expected in checks:
         status, body = get(origin, path, cookie)
-        passed = status == expected
-        note = f', {len(json.loads(body))} sets' if passed and cookie and path == SETS else ''
-        print(f"{'ok  ' if passed else 'FAIL'} {who}: GET {path} returned {status or 'no answer'}, expected {expected}{note}")
+        passed, note = status == expected, f', expected {expected}'
+        if passed and cookie:
+            data = parsed(body)
+            if not isinstance(data, list if path == SETS else dict):
+                passed, note = False, ', but the body is not the expected JSON'
+            elif path == SETS:
+                note += f', {len(data)} sets'
+        print(f"{'ok  ' if passed else 'FAIL'} {who}: GET {path} returned {status or 'no answer'}{note}")
         failed = failed or not passed
     return 1 if failed else 0
 

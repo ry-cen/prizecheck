@@ -5,6 +5,7 @@ import http.server
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -105,6 +106,10 @@ elif sub == 'stop':
         running.pop(name, None)
         if name in state['jobs']: state['jobs'].remove(name)
     save()
+elif sub == 'down':
+    gone = ['api', 'auth', 'web', 'db'] + (['riftbound-api'] if 'riftbound' in profiles or '--remove-orphans' in rest else [])
+    for service in gone: running.pop(service, None)
+    save()
 elif sub == 'up':
     services = [a for a in rest if a in ('db', 'api', 'auth', 'web', 'riftbound-api')]
     if '--remove-orphans' in rest and 'compose.riftbound.yml' not in files: running.pop('riftbound-api', None)
@@ -197,6 +202,27 @@ class RiftboundHost(unittest.TestCase):
         for secret in (KEY, PASSWORD):
             self.assertNotIn(secret, output + self.log.read_text())
         return result.returncode, output
+
+    @staticmethod
+    def runbook(heading):
+        """The deploy script commands under one heading of the runbook, in the order the owner runs them."""
+        text = (ROOT / 'docs/operations/riftbound-dev-enablement.md').read_text()
+        section = text.split(f'\n## {heading}\n')[1].split('\n## ')[0]
+        return [command.split() for command in re.findall(r'bash \$P ([^`\n]+)', section)]
+
+    def systemd(self, *enabled):
+        """A fake systemd that has these timers enabled."""
+        (self.root / 'run-systemd').mkdir()
+        for name, body in (('systemctl', host.FAKE_SYSTEMCTL), ('chown', '#!/bin/sh\n')):
+            (self.bin / name).write_text(body)
+            (self.bin / name).chmod(0o755)
+        host.mark_timers_enabled(self.bin / 'enabled', enabled)
+        return {'PRIZECHECK_SYSTEMD_RUN_DIR': str(self.root / 'run-systemd'), 'PRIZECHECK_SYSTEMD_UNIT_DIR': str(self.root / 'units'),
+                'FAKE_SYSTEMCTL_LOG': str(self.bin / 'systemctl.log'), 'FAKE_SYSTEMCTL_STATE': str(self.bin / 'enabled')}
+
+    def set_switch(self, value):
+        env_file = self.root / 'prizecheck.env'
+        env_file.write_text(re.sub(r'(?m)^PRIZECHECK_RIFTBOUND=.*$', f'PRIZECHECK_RIFTBOUND={value}', env_file.read_text()))
 
     def deploy(self, commit=NEW, **extra):
         digest = self.run_script('bundle-digest')[1].split()[-1]
@@ -402,6 +428,21 @@ class DeployTest(RiftboundHost):
         self.assertEqual(code, 0, output)
         self.assertEqual((self.read('current'), self.read('riftbound-current')), (OLD, OLD))
 
+    def test_the_runbook_turns_it_on_off_and_on_again_on_a_host_that_serves_a_clone(self):
+        self.home([*ON, *CLONE_ON], pointer=host.POINTER, provisioned=False)
+        systemd = self.systemd('prizecheck-clone-prune.timer')
+        self.assertEqual(self.run_script('setup', **systemd)[0], 0)
+        (self.bin / 'enabled.prizecheck-backup.timer').unlink()  # as before the switch was on: the units are installed, the timer is not
+        for heading, switch, serving in (('Turn it on', 'on', OLD), ('Turn it off', 'off', None), ('Turn it on again', 'on', OLD)):
+            self.set_switch(switch)
+            commands = self.runbook(heading)
+            self.assertIn(['riftbound-apply'], commands)
+            for command in commands:
+                code, output = self.run_script(*command, **systemd)
+                self.assertEqual(code, 0, f'{heading}: {command}\n{output}')
+            self.assertEqual((self.read('riftbound-current'), self.containers().get('riftbound-api')), (serving, serving), heading)
+            self.assertEqual((self.bin / 'enabled.prizecheck-backup.timer').exists(), switch == 'on', heading)
+
     def test_the_image_riftbound_can_go_back_to_is_kept(self):
         self.home(riftbound=GOOD, broken=[NEW], images=[GOOD, OLD, NEW, 'dd44' * 10])
         self.deploy()
@@ -412,6 +453,16 @@ class DeployTest(RiftboundHost):
         self.home(riftbound=OLD)
         self.assertEqual(self.run_script('stack-down')[0], 0)
         self.assertEqual([(c['call'], c['profiles']) for c in self.calls()], [('down', ['riftbound'])])
+
+    def test_stack_down_right_after_the_switch_was_set_to_off_still_takes_riftbound(self):
+        self.home([*OFF, 'PRIZECHECK_RIFTBOUND=off'], riftbound=OLD, jobs=['load-1'])
+        code, output = self.run_script('stack-down')
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.containers(), json.loads(self.state.read_text())['jobs']), ({}, []))
+        # Once Riftbound is off for good, stack-down is the one call it always was.
+        self.home([*OFF, 'PRIZECHECK_RIFTBOUND=off'])
+        self.assertEqual(self.run_script('stack-down')[0], 0)
+        self.assertEqual(self.words(), ['down'])
 
 
 class DatabaseCommandsTest(RiftboundHost):
@@ -514,6 +565,7 @@ class DatabaseCommandsTest(RiftboundHost):
         self.assertNotEqual(code, 0)
         self.assertIn('the live database is unchanged', output)
         self.assertFalse([c for c in self.calls() if c['call'].startswith('stop') or 'RENAME' in c['sql']])
+        self.assertEqual(self.calls()[-1]['sql'].strip(), 'DROP DATABASE IF EXISTS prizecheck_riftbound_restore WITH (FORCE);')
 
     def test_the_tool_runs_on_a_clone_with_riftbounds_release_and_waits_for_no_deploy(self):
         self.home([*ON, *CLONE_ON], pointer=host.POINTER, riftbound=GOOD)
@@ -571,7 +623,7 @@ class ComposeTest(unittest.TestCase):
 class SmokeScriptTest(unittest.TestCase):
     """scripts/riftbound_dev_smoke.py against a local site."""
 
-    def site(self, signed_out=401, signed_in=200, location=200):
+    def site(self, signed_out=401, signed_in=200, location=200, sets_body=b'[{"id": 1}, {"id": 2}]', location_body=b'{"locations": []}'):
         class Site(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 cookie = self.headers.get('Cookie')
@@ -580,7 +632,7 @@ class SmokeScriptTest(unittest.TestCase):
                 if status == 302:
                     self.send_header('Location', '/elsewhere')
                 self.end_headers()
-                self.wfile.write(b'[{"id": 1}, {"id": 2}]')
+                self.wfile.write(location_body if self.path.endswith('location-tree') else sets_body)
 
             def log_message(self, *args):
                 pass
@@ -608,6 +660,16 @@ class SmokeScriptTest(unittest.TestCase):
         self.assertIn('2 sets', output)
         for broken in ({'signed_in': 502}, {'location': 500}, {'signed_in': 302}):
             self.assertEqual(self.smoke(self.site(**broken), '--cookie-env', 'SMOKE_COOKIE')[0], 1, broken)
+
+    def test_a_200_without_the_expected_json_is_a_failed_check(self):
+        for body in (b'<!doctype html><title>PrizeCheck</title>', b'', b'\xff\xfe\x00', b'null'):
+            for field, path in (('sets_body', 'catalog/sets'), ('location_body', 'location-tree')):
+                with self.subTest(body=body, path=path):
+                    code, output = self.smoke(self.site(**{field: body}), '--cookie-env', 'SMOKE_COOKIE')
+                    self.assertEqual(code, 1, output)
+                    self.assertRegex(output, rf'FAIL signed in: GET \S+{path} returned 200, but the body is not the expected JSON')
+                    self.assertNotIn('Traceback', output)
+                    self.assertEqual(len(output.splitlines()), 3)  # the other checks still ran
 
     def test_a_missing_cookie_and_a_plain_http_site_are_refused(self):
         self.assertEqual(self.smoke(self.site(), '--cookie-env', 'SMOKE_COOKIE', cookie='')[0], 2)
@@ -650,8 +712,8 @@ class RealPostgresTest(RiftboundHost):
         info.update(dbname=database, **({'user': user, 'password': password} if user else {}))
         return self.psycopg.connect(**info, autocommit=True, connect_timeout=5)
 
-    def ok(self, *command):
-        code, output = self.run_script(*command, FAKE_PG_URL=self.url)
+    def ok(self, *command, **extra):
+        code, output = self.run_script(*command, FAKE_PG_URL=self.url, **extra)
         self.assertEqual(code, 0, output)
         return output
 
@@ -702,6 +764,12 @@ class RealPostgresTest(RiftboundHost):
         self.assertIn('is a dump of Riftbound', self.refused('db-restore', shutil.copy(dump, self.root / 'backups/a.dump')))
         self.assertIn('is not a dump of Riftbound', self.refused('riftbound-restore', shutil.copy(pokemon, self.root / 'backups/riftbound/a.dump')))
 
+        # A dump that breaks off halfway leaves no half-restored copy behind.
+        broken = self.root / 'backups/riftbound/broken.dump'
+        broken.write_bytes(dump.read_bytes()[:-2000])
+        self.assertIn('pg_restore failed; the live database is unchanged', self.refused('riftbound-restore', str(broken)))
+        self.assertEqual(self.admin.execute("SELECT count(*) FROM pg_database WHERE datname = 'prizecheck_riftbound_restore'").fetchone()[0], 0)
+
         # The real restore brings the dumped data back, readable by Riftbound's role, and keeps the database it replaced.
         self.ok('riftbound-restore', str(dump))
         with self.connect('prizecheck_riftbound', 'prizecheck_riftbound', PASSWORD) as live:
@@ -721,6 +789,21 @@ class RealPostgresTest(RiftboundHost):
         with self.connect('prizecheck') as restored:
             self.assertTrue(ledger)
             self.assertEqual(restored.execute('SELECT name FROM schema_migration ORDER BY 1').fetchall(), ledger)
+
+        # A clone made while Riftbound is off lets every role in. The runbook's steps close it before Riftbound starts again.
+        self.set_switch('off')
+        self.ok('riftbound-apply')
+        self.admin.execute(f'DROP DATABASE {clone}')
+        self.admin.execute(f'CREATE DATABASE {clone}')
+        self.connect(clone, 'prizecheck_riftbound', PASSWORD).close()
+        self.set_switch('on')
+        self.assertIn('its role can reach a Pokémon database', self.refused('riftbound-apply'))
+        systemd = self.systemd()
+        for command in self.runbook('Turn it on again'):
+            self.ok(*command, **systemd)
+        self.assertEqual(self.read('riftbound-current'), OLD)
+        with self.assertRaisesRegex(self.psycopg.OperationalError, 'permission denied for database'):
+            self.connect(clone, 'prizecheck_riftbound', PASSWORD)
 
 
 if __name__ == '__main__':

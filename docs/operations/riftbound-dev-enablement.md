@@ -8,7 +8,7 @@ P=/srv/prizecheck-dev/bin/prizecheck-deploy.sh
 
 ## Turn it on
 
-1. Install the host files from the commit you will deploy. See [Updating the host files](../deployment-dev.md#updating-the-host-files). They include `compose.riftbound.yml`.
+1. Install the host files from the commit you will deploy. See [Updating the host files](../deployment-dev.md#updating-the-host-files). They include `compose.riftbound.yml`. That guide writes the host as `ryan-dev-vm`. Use `prizecheck-dev` instead.
 2. Run `openssl rand -hex 32` twice. Add the two values and the switch to `/srv/prizecheck-dev/prizecheck.env`:
 
    ```text
@@ -17,11 +17,11 @@ P=/srv/prizecheck-dev/bin/prizecheck-deploy.sh
    RIFTBOUND_INTERNAL_AUTH_SECRET=<second value>
    ```
 
-3. Check the file, then enable the nightly backup timer. A host that serves a clone runs that timer only while Riftbound is on.
+3. Enable the nightly backup timer, then check the configuration. A host that serves a clone runs that timer only while Riftbound is on, so `check-config` fails until `setup` has enabled it.
 
    ```bash
-   bash $P check-config
    bash $P setup
+   bash $P check-config
    ```
 
 4. Read the SQL that creates Riftbound's role and database, then run it:
@@ -43,25 +43,33 @@ After you change either Riftbound secret, run `riftbound-provision --apply`, the
 bash $P riftbound-tool /app/scripts/riftbound_catalog_job.py
 ```
 
-It exits 0 when the cards are loaded or nothing changed. You can run it again.
+The current release must include `scripts/riftbound_catalog_job.py`. The job exits 0 when the cards are loaded or nothing changed. You can run it again.
+
+After a load, the job prints `no change` until TCGCSV publishes again. A new release does not change that. After a release that changes how cards are read, load them again with `--force`:
+
+```bash
+bash $P riftbound-tool /app/scripts/riftbound_catalog_job.py --force
+```
 
 ## Check it
 
 `bash $P status` prints Riftbound's release. From a checkout on any tailnet machine, check the site itself:
 
 ```bash
-python3 scripts/riftbound_dev_smoke.py https://ryan-dev-vm.tail791645.ts.net
+python3 scripts/riftbound_dev_smoke.py https://prizecheck-dev.tail791645.ts.net
 ```
 
 To check signed-in reads too, copy the `Cookie` request header from a signed-in browser into a variable. `read -rs` keeps it out of your shell history:
 
 ```bash
 read -rs RIFTBOUND_SMOKE_COOKIE && export RIFTBOUND_SMOKE_COOKIE
-python3 scripts/riftbound_dev_smoke.py https://ryan-dev-vm.tail791645.ts.net --cookie-env RIFTBOUND_SMOKE_COOKIE
+python3 scripts/riftbound_dev_smoke.py https://prizecheck-dev.tail791645.ts.net --cookie-env RIFTBOUND_SMOKE_COOKIE
 unset RIFTBOUND_SMOKE_COOKIE
 ```
 
-Riftbound stores data under the signed-in user's ID. Clones share production's user IDs, but the `base` dataset has its own. A collection made on a clone looks empty while dev serves `base`, and it returns with the next clone.
+## If a collection looks empty
+
+Riftbound stores a collection under the signed-in user's ID. Clones share production's user IDs, but the `base` dataset has its own. A collection made on `base` looks empty while dev serves a clone, and a collection made on a clone looks empty while dev serves `base`. Nothing is lost. The `base` collection returns when dev serves `base` again, and the clone collection returns when dev serves any clone.
 
 ## Back up
 
@@ -92,7 +100,18 @@ Run the same command without `--drill`. It stops Riftbound, puts the restored da
 3. From a checkout, confirm that the site answers 404:
 
    ```bash
-   python3 scripts/riftbound_dev_smoke.py https://ryan-dev-vm.tail791645.ts.net --off
+   python3 scripts/riftbound_dev_smoke.py https://prizecheck-dev.tail791645.ts.net --off
    ```
 
-The database and its dumps stay. To turn Riftbound on again, set the switch to `on`, run `setup`, then run `riftbound-apply`.
+The database and its dumps stay.
+
+## Turn it on again
+
+1. Set `PRIZECHECK_RIFTBOUND=on`.
+2. Run these commands. A clone or a `db-restore` that ran while Riftbound was off made a database that Riftbound's role can reach. Riftbound does not start until `riftbound-provision --apply` has closed that database.
+
+   ```bash
+   bash $P setup
+   bash $P riftbound-provision --apply
+   bash $P riftbound-apply
+   ```
