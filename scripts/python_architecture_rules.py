@@ -257,8 +257,10 @@ RULES = {
     'import-aliases-tsv-readers': {
         'pattern': re.compile(r"""['"]import_aliases\.tsv['"]"""),
         'readers': {'api/app/games/pokemon/imports/import_aliases.py'}},
-    # Only the price import talks to the TCGCSV host. A subset: the module may also stop naming it.
-    'tcgcsv-host': {'host': 'tcgcsv.com', 'allowed': {'app.games.pokemon.prices.price_import'}},
+    # Only Pokémon's price import and Riftbound's catalog job (#923) talk to the TCGCSV host. A subset: a module may also
+    # stop naming it.
+    'tcgcsv-host': {'host': 'tcgcsv.com',
+                    'allowed': {'app.games.pokemon.prices.price_import', 'app.games.riftbound.catalog.tcgcsv'}},
     # In the social area only friend_copies (the choke point) and hidden_locations (the rule it calls) may read inventory.
     'social-inventory-readers': {'readers': {'app.core.social.friend_copies', 'app.core.social.hidden_locations'}},
     'social-allowed-imports': {'allowed': ALLOWED_IMPORTS},

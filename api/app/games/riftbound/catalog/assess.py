@@ -20,6 +20,11 @@ def _envelope(payload: object, what: str) -> list:
     return payload['results']
 
 
+def _total_differs(payload: dict) -> bool:
+    return 'totalItems' in payload and (type(payload['totalItems']) is not int or
+                                        payload['totalItems'] != len(payload['results']))
+
+
 def assess_pull(info: GroupInfo, products: object, prices: object, *,
                 fetch_error: Optional[str] = None) -> GroupPull:
     """Accept complete validated responses; retain failures as explicit group holds.
@@ -38,8 +43,7 @@ def assess_pull(info: GroupInfo, products: object, prices: object, *,
         return GroupPull(info, error, 'suspicious', raw,
                          tuple(sorted({'response_not_success'} | set(storage_violations(info, raw, None)))))
     for payload in (products, prices):
-        if 'totalItems' in payload and (type(payload['totalItems']) is not int or
-                                       payload['totalItems'] != len(payload['results'])):
+        if _total_differs(payload):
             reasons.append('total_items_mismatch')
     codes = storage_violations(info, raw, None)
     if codes:
@@ -65,6 +69,8 @@ def assess_pull(info: GroupInfo, products: object, prices: object, *,
 
 def listed_groups(payload: object) -> Tuple[GroupInfo, ...]:
     groups = _envelope(payload, 'groups')
+    if _total_differs(payload):
+        raise SourceResponseError('groups response does not hold every group it counts')
     result = []
     for group in groups:
         try:
@@ -73,4 +79,6 @@ def listed_groups(payload: object) -> Tuple[GroupInfo, ...]:
             result.append(GroupInfo(group.get('groupId'), group.get('name')))
         except ValueError as error:
             raise ValueError('groups response has an invalid group') from error
+    if len({group.group_id for group in result}) != len(result):
+        raise ValueError('groups response lists a group twice')
     return tuple(sorted(result, key=lambda group: group.group_id))
