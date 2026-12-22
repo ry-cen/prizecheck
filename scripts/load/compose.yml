@@ -1,0 +1,70 @@
+# The load-test stack (scripts/load_test.py, docs/operations/performance.md): the deployed images on an isolated project,
+# pinned to CPUs 0 and 1 because production has two. k6 runs on the others, so the load generator never takes the
+# application's CPU. Only the gateway is published, on loopback. Settings that shape performance match compose.deploy.yml,
+# apart from pg_stat_statements, which records the slowest queries.
+name: prizecheck-load
+services:
+  db:
+    image: postgres:16-alpine
+    cpuset: "0,1"
+    command: postgres -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all
+    environment:
+      {
+        POSTGRES_USER: prizecheck,
+        POSTGRES_DB: prizecheck,
+        POSTGRES_PASSWORD: load,
+      }
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U prizecheck -d prizecheck"]
+      interval: 1s
+      retries: 60
+  api:
+    image: ${LOAD_API_IMAGE:-prizecheck-load-api}
+    init: true
+    cpuset: "0,1"
+    environment: &api
+      DATABASE_URL: postgresql://prizecheck:load@db:5432/prizecheck
+      INTERNAL_AUTH_SECRET: load-test-internal-secret-0123456789abcdef
+      PUBLIC_ORIGIN: http://localhost:5199
+      PUBLIC_PROJECTION_ADAPTER: filesystem
+      PUBLIC_PROJECTION_DIR: /var/lib/prizecheck/public
+      ART_STORE_DIR: /var/lib/prizecheck/art
+      ART_FETCH_CONTACT: load@example.test
+      SCANNER_INDEX_CONTACT: load@example.test
+      NODE_ENV: production
+    volumes:
+      ["public:/var/lib/prizecheck/public", "art:/var/lib/prizecheck/art"]
+    networks: [backend]
+  auth:
+    image: ${LOAD_AUTH_IMAGE:-prizecheck-load-auth}
+    cpuset: "0,1"
+    environment:
+      DATABASE_URL: postgresql://prizecheck:load@db:5432/prizecheck
+      BETTER_AUTH_SECRET: load-test-session-secret-0123456789abcdef
+      INTERNAL_AUTH_SECRET: load-test-internal-secret-0123456789abcdef
+      OWNER_EMAIL: load-1@example.test
+      PUBLIC_ORIGIN: http://localhost:5199
+      API_ORIGIN: http://api:8000
+      AUTH_HOST: 0.0.0.0
+      AUTH_PORT: "3001"
+      NODE_ENV: development
+      MAIL_MODE: file
+      MAIL_FILE: /tmp/codes.jsonl
+      EMAIL_SIGN_IN: "on"
+    ports: ["127.0.0.1:3199:3001"]
+    networks: [backend, edge]
+  k6:
+    image: grafana/k6:1.4.0
+    profiles: [k6]
+    cpuset: "2,3"
+    environment:
+      GATEWAY: http://auth:3001
+      SESSION_SECRET: load-test-session-secret-0123456789abcdef
+    networks: [backend]
+networks:
+  backend: { internal: true } # no route out, so a load test can never call TCGdex
+  edge: {}
+volumes:
+  public: {}
+  art: {}

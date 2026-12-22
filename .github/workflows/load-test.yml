@@ -1,0 +1,46 @@
+name: Load test
+# The load test of docs/operations/performance.md on a fresh ARM machine, the CPU family production runs on. It builds
+# this commit's images and drives them with synthetic collectors on the runner itself; it never contacts a deployed host.
+on:
+  workflow_dispatch:
+    inputs:
+      ladder:
+        description: Active collectors at each step
+        default: "5 10 15 20 30 40"
+  pull_request:
+    paths:
+      - scripts/load/**
+      - scripts/load_test.py
+      - .github/workflows/load-test.yml
+permissions:
+  contents: read
+concurrency:
+  group: load-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  load:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2, 3] # three machines, so the result is a range and not one machine's luck
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/load_test.py up
+      - name: Measure
+        env:
+          LADDER: ${{ inputs.ladder || '5 10 15 20 30 40' }}
+        run: |
+          set -o pipefail
+          python3 -u scripts/load_test.py suite --ladder $LADDER --repeat ${{ matrix.repeat }} --report load-report.jsonl | tee load-report.txt
+          { echo '```'; cat load-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: docker compose -f scripts/load/compose.yml logs --no-color --tail 60 api auth db
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: load-report-${{ matrix.repeat }}
+          path: load-report.*
