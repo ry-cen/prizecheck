@@ -113,22 +113,30 @@ NAME_ORDER = ("release_missing", "release_rank", "set_id", "number_missing", "nu
               "descriptor_key", "edition_id")
 NUMBER_ORDER = ("set_id", "number_missing", "number_value", "number_key", "search_name", "descriptor_key", "edition_id")
 
-LISTED = """SELECT ge.edition_id,gp.printing_id,gp.display_name AS name,gp.set_id,gp.set_name,gp.collector_number,
-    e.descriptor,e.descriptor_key,art.low_image_url AS art_source,art.stored_upgrade_url AS art_upgrade,art.reference_only AS art_reference,gp.image_url AS tcgdex_image_url,
-    gp.search_name,ca.card_kind,ca.trainer_type,ca.evolves_from,
-    ca.regulation_mark,
-    substring(gp.collector_number from '^[0-9]+') IS NULL AS number_missing,
-    coalesce(substring(gp.collector_number from '^[0-9]+')::numeric,0) AS number_value,
-    lower(gp.collector_number) AS number_key,
-    coalesce(gs.release_date,rd.released) IS NULL AS release_missing,
-    coalesce(date '9999-12-31'-coalesce(gs.release_date,rd.released),0) AS release_rank
-  FROM catalog_generation_edition ge
-  JOIN catalog_generation_printing gp ON gp.generation_id=ge.generation_id AND gp.printing_id=ge.printing_id
-  JOIN catalog_edition e ON e.id=ge.edition_id
+# The parts of both orders that belong to the set, so whole sets can be put in order before any row is sorted.
+SET_COLUMNS = ("release_missing", "release_rank", "set_id")
+
+# Listed Editions are read in three steps, so a page sorts a few sets and not the whole generation (#932): count the
+# matches of each set (``_matching_sets``), sort the sets that hold the page (``_page_ids``), then read the display data
+# of its rows (``DISPLAY``). The joins below only filter; the wide ones, the art view above all, wait for the last step.
+LISTED = """FROM catalog_generation_edition ge
+  JOIN catalog_generation_printing gp ON gp.generation_id=ge.generation_id AND gp.printing_id=ge.printing_id"""
+# Every import writes an Edition's own Printing into its generation row (no constraint checks it), so comparing the two
+# changes no row. It lets a page go from a set's Printings to their Editions by index; catalog_generation_edition has none
+# by Printing.
+EDITION = " JOIN catalog_edition e ON e.id=ge.edition_id AND e.printing_id=ge.printing_id"
+RELEASE = """coalesce(gs.release_date,rd.released) IS NULL AS release_missing,
+    coalesce(date '9999-12-31'-coalesce(gs.release_date,rd.released),0) AS release_rank"""
+# Three parameters: the generation, then _rules_release_dates().
+RELEASE_JOINS = """LEFT JOIN catalog_generation_set gs ON gs.generation_id=%s AND gs.set_id=found.set_id
+  LEFT JOIN unnest(%s::text[],%s::date[]) AS rd(set_id,released) ON rd.set_id=found.set_id"""
+DISPLAY = f"""SELECT ge.edition_id,gp.printing_id,gp.display_name AS name,gp.set_id,gp.set_name,gp.collector_number,
+    e.descriptor,art.low_image_url AS art_source,art.stored_upgrade_url AS art_upgrade,art.reference_only AS art_reference,
+    gp.image_url AS tcgdex_image_url,ca.card_kind,ca.trainer_type,ca.evolves_from,ca.regulation_mark
+  {LISTED}{EDITION}
   LEFT JOIN catalog_edition_art art ON art.edition_id=e.id
   LEFT JOIN catalog_card_attribute ca ON ca.printing_id=ge.printing_id
-  LEFT JOIN catalog_generation_set gs ON gs.generation_id=ge.generation_id AND gs.set_id=gp.set_id
-  LEFT JOIN unnest(%s::text[],%s::date[]) AS rd(set_id,released) ON rd.set_id=gp.set_id"""
+  WHERE ge.generation_id=%s AND ge.edition_id=ANY(%s)"""
 
 
 class FormatStandingView(BaseModel):
@@ -336,6 +344,8 @@ def browse_editions(q: str = Query(default="", max_length=120),
         with connect() as conn, conn.transaction():
             # One snapshot binds the rows, their standings, the counts and every revision in the cursor.
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            # A parallel worker costs these short reads more CPU than it saves, and shared memory the server can run out of.
+            conn.execute("SET LOCAL max_parallel_workers_per_gather=0")
             keys = format_standing.current_keys(conn)
             if keys is not None:
                 return _page(conn, user_id, keys, _text(q), kind, format_name, set_id.strip(), owned, deck_id,
@@ -344,9 +354,9 @@ def browse_editions(q: str = Query(default="", max_length=120),
 
 
 def _listed(reading: Reading, generation, kind, format_name, set_id, owned, printing_id, identity_id, reprints_of,
-            user_id) -> tuple[str, list]:
-    """The listing query for this search and these filters (every matching row, before paging) and its parameters."""
-    joins, conditions, params = "", "", [*_rules_release_dates()]
+            user_id) -> tuple[str, str, list]:
+    """The joins and conditions that find every Edition this search and these filters match, and their parameters."""
+    joins, conditions, params = "", "", []
     if format_name:
         joins = " LEFT JOIN catalog_format_standing fs ON fs.printing_id=ge.printing_id AND fs.format=%s"
         params.append(format_name)
@@ -378,16 +388,58 @@ def _listed(reading: Reading, generation, kind, format_name, set_id, owned, prin
         conditions += " AND ge.printing_id=ANY(%s)"
         params.append(reprints_of)
     if kind:
+        joins += " LEFT JOIN catalog_card_attribute ca ON ca.printing_id=ge.printing_id"
         column, value = KIND_FILTERS[kind]
-        conditions += f" AND ca.{column}=%s"
+        # A plain comparison with the view's computed column is planned as if almost no card had the kind, which picks a
+        # join that costs twice as much; inside coalesce it is planned as half of them.
+        conditions += f" AND coalesce(ca.{column}=%s,false)"
         params.append(value)
     if owned:
         # Lent copies are still the caller's (#254): a pick handed over to an open Loan.
-        conditions += f""" AND (EXISTS (SELECT 1 FROM holding h WHERE h.owner_id=%s AND h.edition_id=ge.edition_id)
-          OR EXISTS (SELECT 1 FROM loan_pick p JOIN loan o ON o.id=p.loan_id WHERE p.owner_id=%s AND o.lender_id=%s
-            AND p.state='lent' AND p.edition_id=ge.edition_id AND {counts.LENDING}))"""
+        conditions += f""" AND ge.edition_id IN (SELECT h.edition_id FROM holding h WHERE h.owner_id=%s
+          UNION ALL SELECT p.edition_id FROM loan_pick p JOIN loan o ON o.id=p.loan_id
+            WHERE p.owner_id=%s AND o.lender_id=%s AND p.state='lent' AND {counts.LENDING})"""
         params.extend([user_id, user_id, user_id])
-    return f"{LISTED}{joins} WHERE ge.generation_id=%s AND ge.active AND NOT gp.tombstoned{conditions}", params
+    return joins, f" WHERE ge.generation_id=%s AND ge.active AND NOT gp.tombstoned{conditions}", params
+
+
+def _matching_sets(conn, generation, listed, order) -> list[dict]:
+    """Each set with a matching Edition and how many it has (``n``), in the order the listing shows them."""
+    joins, where, params = listed
+    return conn.execute(f"""SELECT found.set_id,found.n,{RELEASE}
+      FROM (SELECT gp.set_id,count(*) AS n {LISTED}{joins}{where} GROUP BY gp.set_id) found
+      {RELEASE_JOINS} ORDER BY {",".join(column for column in order if column in SET_COLUMNS)}""",
+                        [*params, generation, *_rules_release_dates()]).fetchall()
+
+
+def _page_ids(conn, generation, listed, order, sets, anchor) -> list[dict]:
+    """The sort values and Edition ids of the first PAGE_SIZE + 1 matches after ``anchor``, in order. ``sets`` is
+    ``_matching_sets``: only the sets that can hold those rows are read."""
+    wanted = [row["set_id"] for row in sets]
+    reached = anchor[order.index("set_id")] if anchor else None
+    # An anchor whose set no longer matches gives no place to start, so every set is read.
+    if reached is None or reached in wanted:
+        start = 0 if reached is None else wanted.index(reached)  # a set ID can be blank
+        end, rows = start, 0
+        while end < len(sets) and rows <= PAGE_SIZE:
+            # The anchor's set may have no rows left, so it doesn't count towards the page.
+            rows += 0 if wanted[end] == reached else sets[end]["n"]
+            end += 1
+        wanted = wanted[start:end]
+    if not wanted:
+        return []
+    joins, where, params = listed
+    columns = ",".join(order)
+    after = f" WHERE ({columns})>({','.join(['%s'] * len(order))})" if anchor else ""
+    return conn.execute(f"""SELECT {columns} FROM (SELECT found.*,{RELEASE}
+        FROM (SELECT ge.edition_id,gp.set_id,gp.search_name,e.descriptor_key,
+            substring(gp.collector_number from '^[0-9]+') IS NULL AS number_missing,
+            coalesce(substring(gp.collector_number from '^[0-9]+')::numeric,0) AS number_value,
+            lower(gp.collector_number) AS number_key
+          {LISTED}{EDITION}{joins}{where} AND gp.set_id=ANY(%s)) found
+        {RELEASE_JOINS}) listed{after} ORDER BY {columns} LIMIT %s""",
+                        [*params, wanted, generation, *_rules_release_dates(), *(anchor or []),
+                         PAGE_SIZE + 1]).fetchall()
 
 
 def _page(conn, user_id, keys, text, kind, format_name, set_id, owned, deck_id, printing_id, identity_id, reprints_of,
@@ -411,9 +463,10 @@ def _page(conn, user_id, keys, text, kind, format_name, set_id, owned, deck_id, 
         if source:
             printing = source["printing_id"]
             alternatives = [printing, *equivalent_printings(conn, generation, [printing]).get(printing, ())]
-    listed, params = _listed(reading, generation, kind, format_name, set_id, owned, printing_id, identity_id, alternatives, user_id)
-    if reading.search.mode == "fuzzy" and not conn.execute(f"SELECT 1 FROM ({listed}) listed LIMIT 1",
-                                                           params).fetchone():
+    listed = _listed(reading, generation, kind, format_name, set_id, owned, printing_id, identity_id, alternatives, user_id)
+    order = NUMBER_ORDER if set_id or reading.search.mode == "set_number" else NAME_ORDER
+    sets = _matching_sets(conn, generation, listed, order)
+    if reading.search.mode == "fuzzy" and not sets:
         # Close spellings, but none passes these filters: the search reads as a name search, which lists nothing too.
         reading = reading._replace(search=reading.search.model_copy(update={"mode": "name"}))
     search = reading.search
@@ -423,7 +476,6 @@ def _page(conn, user_id, keys, text, kind, format_name, set_id, owned, deck_id, 
                str(deck_id) if deck_id else None, str(printing_id) if printing_id else None,
                str(identity_id) if identity_id else None, str(reprints_of) if reprints_of else None, revision,
                [state["revision"], format_standing.standing_token(keys), set_codes.DIGEST, search.mode]]
-    order = NUMBER_ORDER if set_id or search.mode == "set_number" else NAME_ORDER
     anchor = None
     if cursor:
         carried = cursor_key(cursor, context, secret=POKEMON.cursor_secret)
@@ -438,13 +490,11 @@ def _page(conn, user_id, keys, text, kind, format_name, set_id, owned, deck_id, 
                           last_success=state["last_success"], search=search, editions=[], next_cursor=None,
                           printings=0, matches=0)
 
-    columns = ",".join(order)
-    after = f" WHERE ({columns})>({','.join(['%s'] * len(order))})" if anchor else ""
-    rows = conn.execute(f"SELECT * FROM ({listed}) listed{after} ORDER BY {columns} LIMIT %s",
-                        [*params, *(anchor or []), PAGE_SIZE + 1]).fetchall()
+    rows = _page_ids(conn, generation, listed, order, sets, anchor)
     page = rows[:PAGE_SIZE]
 
     ids = [row["edition_id"] for row in page]
+    display = {row["edition_id"]: row for row in conn.execute(DISPLAY, (generation, ids)).fetchall()} if ids else {}
     copies = {row["edition_id"]: row for row in conn.execute(
         """SELECT edition_id,sum(quantity) AS owned,coalesce(sum(quantity) FILTER (WHERE location_id=%s),0) AS in_deck
           FROM holding WHERE owner_id=%s AND edition_id=ANY(%s) GROUP BY edition_id""",
@@ -453,7 +503,7 @@ def _page(conn, user_id, keys, text, kind, format_name, set_id, owned, deck_id, 
     borrowed = borrowed_in(conn, user_id, [deck_id], ids) if deck_id and ids else {}
     standings = format_standing.read_standings(conn, ids) if ids else {}
     editions = []
-    for row in page:
+    for row in (display[edition_id] for edition_id in ids):
         held = copies.get(row["edition_id"])
         total, here = (int(held["owned"]), int(held["in_deck"])) if held else (0, 0)
         free = total - here
@@ -473,7 +523,7 @@ def _page(conn, user_id, keys, text, kind, format_name, set_id, owned, deck_id, 
     if not cursor:
         printings = conn.execute("""SELECT count(*) AS n FROM catalog_generation_printing
           WHERE generation_id=%s AND NOT tombstoned""", (generation,)).fetchone()["n"]
-        matches = conn.execute(f"SELECT count(*) AS n FROM ({listed}) listed", params).fetchone()["n"]
+        matches = sum(row["n"] for row in sets)
     next_cursor = (encode_cursor(context, [anchor_json(page[-1][column]) for column in order], secret=POKEMON.cursor_secret)
                    if len(rows) > PAGE_SIZE else None)
     return BrowsePage(available=True, catalog_revision=state["revision"], owner_revision=revision,

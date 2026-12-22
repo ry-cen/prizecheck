@@ -683,6 +683,51 @@ def test_keyset_pages_cross_a_set_boundary_and_reach_undated_sets():
     assert (stale.status_code, error(stale)) == (409, "CATALOG_CHANGED")
 
 
+def test_every_page_and_count_is_right_wherever_in_a_set_a_page_ends():
+    reset_catalog()
+    # Pages end on the last card of zzm and of zzx, then inside zze. The dates aren't in set ID order; zzd and zze share
+    # one, so their IDs order them.
+    sizes = {"zzm": 60, "zzb": 2, "zzx": 58, "zzd": 1, "zze": 61}
+    dates = {"zzm": date(2026, 5, 1), "zzb": date(2026, 4, 1), "zzx": date(2026, 3, 1), "zzd": date(2026, 2, 1),
+             "zze": date(2026, 2, 1)}
+    run(DatedRecords(dates, *(record for set_id in reversed(sizes)
+                              for record in numbered(set_id, set_id.upper(), sizes[set_id]))))
+    user = collector()
+
+    def listing(**params):
+        pages = walk(user, **params)
+        rows = [(row["set_id"], int(row["collector_number"])) for page in pages for row in page["editions"]]
+        assert pages[0]["matches"] == len(rows)
+        return [len(page["editions"]) for page in pages], rows
+
+    everything = [(set_id, number) for set_id, size in sizes.items() for number in range(1, size + 1)]
+    assert listing() == ([60, 60, 60, 2], everything)
+    assert listing(kind="pokemon") == ([60, 60, 60, 2], everything)
+    # A name that only some sets have, and owned cards in sets far apart.
+    assert listing(q="card%206") == ([3], [("zzm", 60), ("zze", 60), ("zze", 61)])
+    binder = leaf(user)
+    for number in ("zze-61", "zzb-2", "zzm-60"):
+        assert add(user, binder, edition_of(number), "1").status_code == 200
+    assert listing(owned="true") == ([3], [("zzm", 60), ("zzb", 2), ("zze", 61)])
+
+    # Withdrawn Printings and retired Editions leave the pages and the counts at once.
+    with connect() as conn:
+        conn.execute("UPDATE catalog_generation_printing SET tombstoned=true WHERE set_id='zzb'")
+        conn.execute("""UPDATE catalog_generation_edition ge SET active=false FROM catalog_generation_printing gp
+          WHERE gp.generation_id=ge.generation_id AND gp.printing_id=ge.printing_id AND gp.source_id='zzm-60'""")
+        conn.execute("UPDATE catalog_state SET revision=revision+1")
+    left = [row for row in everything if row[0] != "zzb" and row != ("zzm", 60)]
+    assert listing() == ([60, 60, 59], left)
+    assert browse(user)["printings"] == 180
+    assert listing(owned="true") == ([1], [("zze", 61)])
+
+    # A set ID can be blank. Its cards come last, and a page that ends among them still leads to the rest.
+    with connect() as conn:
+        conn.execute("UPDATE catalog_generation_printing SET set_id='' WHERE set_id='zze'")
+        conn.execute("UPDATE catalog_state SET revision=revision+1")
+    assert listing() == ([60, 60, 59], [("" if set_id == "zze" else set_id, number) for set_id, number in left])
+
+
 def test_tcgdex_set_details_are_best_effort():
     source = TCGdexSource()
 
