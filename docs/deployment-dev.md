@@ -436,7 +436,7 @@ The digest covers `compose.riftbound.yml` whether Riftbound is on or off, becaus
 | Database                  | `bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh compose logs --tail 200 db`                   |
 | Container state           | `bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh status`                                       |
 
-The application logs fixed operational messages, not request URLs, codes or credentials. Use `docker ps` or the script’s `status` command to inspect containers.
+The application logs fixed operational messages and one line per request, named by its route and never its URL. It logs no codes or credentials. [Response times and request logs](operations/request-metrics.md) shows how to read p50, p95 and p99 from them. Use `docker ps` or the script’s `status` command to inspect containers.
 
 ## Troubleshooting
 
