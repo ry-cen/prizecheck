@@ -331,7 +331,7 @@ for (const width of [1280, 375]) {
       page.getByRole("region", { name: "Notifications" })
     ).not.toContainText("Added");
     expect((await inspect(page, "a", "write-slow")).revision).toBe(1);
-    // A previous Undo is intentionally not exposed by the one-toast UI. Exercise its game-owned contract here.
+    // The page offers an earlier Undo only once the newest is dismissed or gone, so the refusal is checked on the writer.
     const code = await page.evaluate(async (path) => {
       const module = await import(path);
       const writer = module.collectionFixtureWriter("a");

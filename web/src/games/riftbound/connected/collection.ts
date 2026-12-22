@@ -225,6 +225,9 @@ async function command<T>(run: () => Promise<T>): Promise<T> {
 const undoRecord = (entry: RiftboundUndoEntry): UndoRecord => ({
   id: entry.id,
   action: entry.action,
+  sourceId: entry.source_id,
+  sourceCount: entry.source_count,
+  destinationId: entry.destination_id,
   expiresAt: entry.expires_at,
 });
 

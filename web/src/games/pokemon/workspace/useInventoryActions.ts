@@ -2,6 +2,7 @@ import { keyFor } from "../../../commands/attempt";
 import { useToast } from "../../../ui/Toast";
 import { noticeTurn, undoDismissals } from "../inventoryUndoNotice";
 import {
+  undoOfferText,
   useUndoExpiry,
   type UndoNotice,
 } from "../../../inventoryUndoLifecycle";
@@ -46,7 +47,6 @@ import {
   partialMoveFailure,
   unsupportedUndoFailure,
   trimOldest,
-  undoOfferText,
   type ActionTarget,
   type CardLabel,
   type LendRow,
