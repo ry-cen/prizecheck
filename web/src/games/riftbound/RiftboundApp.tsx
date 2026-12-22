@@ -19,7 +19,9 @@ import { PageHeader } from "../../shell/PageHeader";
 import { AccountControls, type Account } from "./AccountControls";
 import { PRIMARY } from "../../public/controls";
 import { SIGN_IN_PATH } from "../../public/publicRoutes";
+import { useCardFilters } from "./cardFilters";
 import {
+  emptyQuery,
   failureKind,
   listKey,
   place,
@@ -49,19 +51,6 @@ import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { CollectionImport } from "../../collectionImport/CollectionImport";
 import type { CollectionImportPort } from "../../collectionImport/importPort";
 import type { PreferencesPort } from "../../workspace/accountPreferences";
-
-/** The Catalog's Domain and Card Type choices, "Any" (off) first. */
-const DOMAIN_OPTIONS = [
-  { value: "", label: "Any" },
-  { value: "Fury", label: "Fury" },
-  { value: "Calm", label: "Calm" },
-];
-const TYPE_OPTIONS = [
-  { value: "", label: "Any" },
-  { value: "Unit", label: "Unit" },
-  { value: "Spell", label: "Spell" },
-  { value: "Battlefield", label: "Battlefield" },
-];
 
 /** An entry reached without navigate() (first load, a native link, Back to it) carries no game; never replace another game's state.
  * A link's old Catalog `mode` is dropped from it first. */
@@ -130,13 +119,12 @@ function RiftboundComposition({
   const importer = collection && writer ? imports : undefined;
   const supports = useMemo(
     () => ({
-      facets: reader.facets,
       collection: !!collection,
       imports: !!importer,
       decks: !!decksAdapter,
       wants: !!wantsAdapter,
     }),
-    [reader.facets, collection, importer, decksAdapter, wantsAdapter]
+    [collection, importer, decksAdapter, wantsAdapter]
   );
   const [view, setView] = useState(() =>
     supportedView(parseView(location.hash), supports)
@@ -216,12 +204,19 @@ function RiftboundComposition({
     useCallback((signal) => reader.sets(signal), [reader]),
     active
   );
+  const cards = useCardFilters({
+    catalog: reader,
+    value: view.query,
+    onChange: filter,
+    active,
+  });
+  const query = useMemo(
+    () => ({ ...view.query, ...cards.value }),
+    [view.query, cards.value]
+  );
   const listing = useRead(
-    listKey(view.query),
-    useCallback(
-      (signal) => reader.list(view.query, signal),
-      [reader, view.query]
-    ),
+    listKey(query),
+    useCallback((signal) => reader.list(query, signal), [reader, query]),
     active
   );
   const detail = useRead(
@@ -273,29 +268,12 @@ function RiftboundComposition({
   const chosenSet =
     sets.value?.find((s) => s.id === view.query.set)?.name ??
     (view.query.set ? "Chosen Set" : "Any Set");
-  // Show only for a collector who has a Collection; Domain and Card Type only where the Catalog serves them.
+  // Show only for a collector who has a Collection.
   const catalogFilters: FoldedFilter[] = [
     ...(collection
       ? [showFilter(view.query.owned, (owned) => filter({ owned }))]
       : []),
-    ...(reader.facets === false
-      ? []
-      : [
-          {
-            label: "Domain",
-            options: DOMAIN_OPTIONS,
-            value: view.query.domain,
-            off: "",
-            onChange: (domain: string) => filter({ domain }),
-          },
-          {
-            label: "Card Type",
-            options: TYPE_OPTIONS,
-            value: view.query.type,
-            off: "",
-            onChange: (type: string) => filter({ type }),
-          },
-        ]),
+    ...cards.filters,
     {
       label: "Set",
       value: view.query.set,
@@ -442,6 +420,7 @@ function RiftboundComposition({
           <PinnedControls stick="page" bar={add.bar}>
             <FoldedFilters
               filters={catalogFilters}
+              notice={cards.notice}
               search={
                 <SearchField
                   label="Search cards"
@@ -479,19 +458,7 @@ function RiftboundComposition({
                   ? "No cards you own match."
                   : "No cards match your search."}
               </p>
-              <Button
-                onClick={() =>
-                  filter({
-                    search: "",
-                    set: "",
-                    domain: "",
-                    type: "",
-                    owned: false,
-                  })
-                }
-              >
-                Clear Filters
-              </Button>
+              <Button onClick={() => filter(emptyQuery)}>Clear Filters</Button>
             </div>
           ) : (
             <section
@@ -786,10 +753,8 @@ function RiftboundComposition({
             <p>
               {edition.set.name} · {edition.number}
             </p>
-            {[edition.domain, edition.type].some(Boolean) && (
-              <p>
-                {[edition.domain, edition.type].filter(Boolean).join(" · ")}
-              </p>
+            {edition.domains.length + edition.types.length > 0 && (
+              <p>{[...edition.domains, ...edition.types].join(" · ")}</p>
             )}
             <p>{edition.finish}</p>
           </div>

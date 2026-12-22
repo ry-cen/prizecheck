@@ -22,6 +22,47 @@ it.each([
   expect(withoutMode(hash)).toBeNull();
 });
 
+it("keeps card type, domain and both cost ranges in the address", () => {
+  const view = parseView("#riftbound:type=Unit&domain=Fury&view=catalog");
+  for (const [energy, power] of [
+    [
+      { min: 2, max: 5 },
+      { min: null, max: 0 },
+    ],
+    [
+      { min: 0, max: null },
+      { min: null, max: null },
+    ],
+  ]) {
+    const query = { ...view.query, energy, power };
+    expect(parseView(viewHash({ ...view, query })).query).toEqual({
+      ...query,
+      type: "Unit",
+      domain: "Fury",
+    });
+  }
+});
+
+it.each([
+  ["2-5", 2, 5],
+  ["2-", 2, null],
+  ["-5", null, 5],
+  ["0-0", 0, 0],
+  ["", null, null],
+  ["-", null, null],
+  ["5-2", null, null],
+  ["3", null, null],
+  ["a-b", null, null],
+  ["1.5-3", null, null],
+  ["2-100", null, null],
+])("reads the cost range %j", (text, min, max) => {
+  const { query } = parseView(`#riftbound:energy=${text}&power=${text}`);
+  expect([query.energy, query.power]).toEqual([
+    { min, max },
+    { min, max },
+  ]);
+});
+
 it("keeps a Deck List view in a Decks address, leaving it out until one is picked (#878)", () => {
   const view = parseView("#riftbound:section=decks&deck=d-1&deckTab=deck");
   expect(view.deckLayout).toBeUndefined();

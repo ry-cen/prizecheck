@@ -1,4 +1,11 @@
-import type { CatalogReader, CatalogSet, Edition, Query } from "../catalog";
+import type {
+  CatalogReader,
+  CatalogSet,
+  CostRange,
+  Edition,
+  Facets,
+  Query,
+} from "../catalog";
 const sets: CatalogSet[] = [
   { id: "1", name: "First Light", code: "FL" },
   { id: "2", name: "Distant Shores", code: "DS" },
@@ -12,8 +19,10 @@ export const editions: Edition[] = [
     name: "Ember Scout",
     set: sets[0],
     number: "001",
-    domain: "Fury",
-    type: "Unit",
+    domains: ["Fury"],
+    types: ["Unit"],
+    energy: 2,
+    power: 1,
     finish: "Standard",
     art: null,
     orientation: "portrait",
@@ -24,8 +33,10 @@ export const editions: Edition[] = [
     name: "Ember Scout",
     set: sets[0],
     number: "001",
-    domain: "Fury",
-    type: "Unit",
+    domains: ["Fury"],
+    types: ["Unit"],
+    energy: 2,
+    power: 1,
     finish: "Foil",
     art: null,
     orientation: "portrait",
@@ -36,8 +47,10 @@ export const editions: Edition[] = [
     name: "Quiet Resolve",
     set: sets[0],
     number: "002",
-    domain: "Calm",
-    type: "Spell",
+    domains: ["Calm"],
+    types: ["Spell"],
+    energy: 1,
+    power: 0,
     finish: "Standard",
     art: null,
     orientation: "portrait",
@@ -48,8 +61,10 @@ export const editions: Edition[] = [
     name: "Moonlit Crossing",
     set: sets[0],
     number: "003",
-    domain: null,
-    type: "Battlefield",
+    domains: [],
+    types: ["Battlefield"],
+    energy: null,
+    power: null,
     finish: "Standard",
     art: battlefield,
     orientation: "landscape",
@@ -60,8 +75,10 @@ export const editions: Edition[] = [
     name: "Ember Scout",
     set: sets[1],
     number: "004",
-    domain: "Fury",
-    type: "Unit",
+    domains: ["Calm", "Fury"],
+    types: ["Unit"],
+    energy: 2,
+    power: 1,
     finish: "Showcase",
     art: null,
     orientation: "portrait",
@@ -72,15 +89,31 @@ export const editions: Edition[] = [
     name: `Shore Guardian ${i + 1}`,
     set: sets[1],
     number: String(i + 5).padStart(3, "0"),
-    domain: "Calm",
-    type: "Unit",
+    domains: ["Calm"],
+    types: ["Unit"],
+    energy: i + 1,
+    power: i % 3,
     finish: "Standard",
     art: null,
     orientation: "portrait",
   })),
 ];
+const known = (costs: (number | null)[]) =>
+  costs.filter((cost) => cost !== null);
+const distinct = (values: string[]) => [...new Set(values)].sort();
+const limits = (costs: number[]) =>
+  costs.length ? { min: Math.min(...costs), max: Math.max(...costs) } : null;
+const facetsOf = (rows: Edition[]): Facets => ({
+  types: distinct(rows.flatMap((e) => e.types)),
+  domains: distinct(rows.flatMap((e) => e.domains)),
+  energy: limits(known(rows.map((e) => e.energy))),
+  power: limits(known(rows.map((e) => e.power))),
+});
+const within = (cost: number | null, { min, max }: CostRange) =>
+  (min === null && max === null) ||
+  (cost !== null && cost >= (min ?? cost) && cost <= (max ?? cost));
 export type Scenario =
-  "normal" | "empty" | "failure" | "detail-failure" | "slow";
+  "normal" | "empty" | "failure" | "detail-failure" | "facets-failure" | "slow";
 /** `owned` names the Editions the fixture Collection holds when a list is read, for Owned only. */
 export function fixtureReader(
   scenario: Scenario = "normal",
@@ -110,7 +143,7 @@ export function fixtureReader(
     if (
       !failed &&
       ((scenario === "failure" && operation === "list") ||
-        (scenario === "detail-failure" && operation === "detail"))
+        scenario === `${operation}-failure`)
     ) {
       failed = true;
       throw new Error("Synthetic read failure");
@@ -120,7 +153,7 @@ export function fixtureReader(
   const rows = scenario === "empty" ? [] : editions;
   return {
     scope: "riftbound",
-    facets: true,
+    facets: (signal) => read(facetsOf(rows), signal, "facets"),
     sets: (signal) => read(sets, signal, "sets"),
     list: (q: Query, signal) => {
       const search = q.search.trim().toLowerCase();
@@ -131,8 +164,10 @@ export function fixtureReader(
             e.name.toLowerCase().includes(search) ||
             e.number.toLowerCase().includes(search)) &&
           (!q.set || e.set.id === q.set) &&
-          (!q.domain || e.domain === q.domain) &&
-          (!q.type || e.type === q.type) &&
+          (!q.domain || e.domains.includes(q.domain)) &&
+          (!q.type || e.types.includes(q.type)) &&
+          within(e.energy, q.energy) &&
+          within(e.power, q.power) &&
           (!held || held.has(e.id))
       );
       return read(

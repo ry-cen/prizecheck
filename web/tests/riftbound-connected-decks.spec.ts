@@ -9,6 +9,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { bandBelow } from "./support/dialog-band";
 import {
+  filterChoice,
+  filterRow,
+  openFilters,
+} from "./support/catalog-filters";
+import { drag, handle } from "./support/range-slider";
+import {
   startRiftboundStack,
   type RiftboundStack,
 } from "./support/riftbound-stack";
@@ -230,6 +236,91 @@ for (const width of [1280, 390]) {
   test.describe(`at ${width}`, () => {
     test.beforeEach(async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
+    });
+
+    test(`the Library filters by card type, domain and both cost sliders at ${width}`, async ({
+      page,
+    }) => {
+      const finger = width === 390;
+      await signIn(page);
+      await open(page);
+      const deck = await createDeck(page, "Filtered");
+      await open(page, `#riftbound:section=decks&deck=${deck}&deckTab=library`);
+      const library = page.getByRole("tabpanel", { name: "Library" });
+      const cards = library.getByRole("button", { name: /^Add / });
+      const search = library.getByRole("searchbox", {
+        name: "Search the library",
+      });
+      await expect(cards).toHaveCount(24);
+      await library
+        .getByRole("button", { name: "Next Page", exact: true })
+        .click();
+      await expect(cards).toHaveCount(5);
+      await openFilters(library);
+      await expect(filterRow(library, "Domain").getByRole("radio")).toHaveText([
+        "Any",
+        "Body",
+        "Calm",
+        "Fury",
+        "Mind",
+        "Order",
+      ]);
+      // A filter chosen on page 2 starts again at page 1.
+      await filterChoice(library, "Domain", "Mind").click();
+      await expect(cards).toHaveCount(2);
+      await filterChoice(library, "Domain", "Any").click();
+      await expect(cards).toHaveCount(24);
+      await expect(
+        filterRow(library, "Card Type").getByRole("radio")
+      ).toHaveText(["Any", "Battlefield", "Champion Unit", "Spell", "Unit"]);
+      const card = (name: string) =>
+        library.getByRole("button", { name: `Add ${name}`, exact: true });
+      const champion = card("Synthetic Knight Unspecified Variant");
+      await filterChoice(library, "Card Type", "Spell").click();
+      await expect(cards).toHaveCount(1);
+      await filterChoice(library, "Card Type", "Battlefield").click();
+      await expect(card("Synthetic Unit 01 Normal")).toBeVisible();
+      await expect(cards).toHaveCount(1);
+      await filterChoice(library, "Card Type", "Champion Unit").click();
+      await expect(champion).toBeVisible();
+      await expect(cards).toHaveCount(1);
+      // Unit takes in the Champion Unit: 26 cards, on two pages.
+      await filterChoice(library, "Card Type", "Unit").click();
+      await expect(cards).toHaveCount(24);
+      await expect(champion).toBeVisible();
+      await library
+        .getByRole("button", { name: "Next Page", exact: true })
+        .click();
+      await expect(cards).toHaveCount(2);
+      await filterChoice(library, "Card Type", "Any").click();
+
+      const low = handle(library, "Lowest", "Energy Cost");
+      const high = handle(library, "Highest", "Energy Cost");
+      await low.press("ArrowRight");
+      await low.press("ArrowRight");
+      await high.press("ArrowLeft");
+      await high.press("ArrowLeft");
+      await expect(library.getByText("2–5", { exact: true })).toBeVisible();
+      await expect(cards).toHaveCount(14);
+      await low.press("End");
+      await expect(cards).toHaveCount(5);
+      await drag(low, 2, finger);
+      await expect(cards).toHaveCount(14);
+      await drag(high, 7, finger);
+      await expect(cards).toHaveCount(20);
+      const power = handle(library, "Lowest", "Power Cost");
+      await drag(power, 1, finger);
+      await expect(cards).toHaveCount(2);
+
+      // At full range the sliders hide nothing, a Battlefield with no cost among it.
+      await drag(low, 0, finger);
+      await drag(power, 0, finger);
+      await search.fill("Synthetic Unit 01");
+      await expect(cards).toHaveCount(1);
+      await low.press("ArrowRight");
+      await expect(library.getByText("No cards match.")).toBeVisible();
+      await low.press("Home");
+      await expect(cards).toHaveCount(1);
     });
 
     test(`the copy sheet's −1 and +1 don't move when the card's Locations load at ${width}`, async ({

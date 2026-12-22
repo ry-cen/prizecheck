@@ -8,7 +8,7 @@ import { parseView, viewHash } from "./navigation";
 import { useRead } from "./read";
 
 describe("Riftbound local read contract", () => {
-  it("separates finishes and printings, supports only supplied facets, and pages", async () => {
+  it("separates finishes and printings, filters by set, card type and domain, and pages", async () => {
     vi.useFakeTimers();
     try {
       const reader = fixtureReader();
@@ -37,6 +37,56 @@ describe("Riftbound local read contract", () => {
       expect(
         (await read({ ...emptyQuery, domain: "Fury", set: "2" })).total
       ).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("filters by cost, hiding a card with no cost only while an end is chosen, and reads its choices from its cards", async () => {
+    vi.useFakeTimers();
+    try {
+      const reader = fixtureReader();
+      const settled = async <T>(pending: Promise<T>) => {
+        await vi.runAllTimersAsync();
+        return pending;
+      };
+      const names = async (patch: Partial<typeof emptyQuery>) =>
+        (
+          await settled(
+            reader.list(
+              { ...emptyQuery, ...patch },
+              new AbortController().signal
+            )
+          )
+        ).editions.map((e) => e.name);
+      expect(await names({ set: "1" })).toContain("Moonlit Crossing");
+      expect(await names({ energy: { min: null, max: 1 } })).toEqual([
+        "Quiet Resolve",
+        "Shore Guardian 1",
+      ]);
+      expect(await names({ energy: { min: 8, max: null } })).toEqual([
+        "Shore Guardian 8",
+        "Shore Guardian 9",
+      ]);
+      expect(
+        await names({
+          energy: { min: 2, max: 3 },
+          power: { min: 1, max: 1 },
+          domain: "Calm",
+        })
+      ).toEqual(["Ember Scout", "Shore Guardian 2"]);
+      expect(
+        await settled(reader.facets(new AbortController().signal))
+      ).toEqual({
+        types: ["Battlefield", "Spell", "Unit"],
+        domains: ["Calm", "Fury"],
+        energy: { min: 1, max: 9 },
+        power: { min: 0, max: 2 },
+      });
+      expect(
+        await settled(
+          fixtureReader("empty").facets(new AbortController().signal)
+        )
+      ).toEqual({ types: [], domains: [], energy: null, power: null });
     } finally {
       vi.useRealTimers();
     }
@@ -81,6 +131,10 @@ describe("Riftbound local read contract", () => {
     expect(viewHash(view)).not.toContain("owned");
     expect(parseView(viewHash(owned))).toEqual(owned);
     expect(listKey(owned.query)).not.toBe(listKey(view.query));
+    for (const cost of ["energy", "power"])
+      expect(
+        listKey({ ...view.query, [cost]: { min: 1, max: null } })
+      ).not.toBe(listKey(view.query));
     expect(listKey(emptyQuery)).toContain("riftbound");
     expect(parseView("#pokemon:edition=1").edition).toBe("");
     expect(parseView("#riftbound:page=NaN").query.page).toBe(1);

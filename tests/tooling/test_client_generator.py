@@ -289,7 +289,7 @@ class Emitters(unittest.TestCase):
     def test_riftbound_client_reads_the_riftbound_contract_through_its_prefix(self):
         module = load('generate_riftbound_catalog_client')
         text = (ROOT / module.TARGET).read_text()
-        for needle in ("RIFTBOUND_API_PREFIX = '/api/riftbound'", '/catalog/editions', 'AbortSignal',
+        for needle in ("RIFTBOUND_API_PREFIX = '/api/riftbound'", '/catalog/editions', '/catalog/facets', 'AbortSignal',
                        "credentials: 'same-origin'", "'RIFTBOUND_CATALOG_REQUEST_FAILED'"):
             self.assertIn(needle, text)
         self.assertNotIn("'/api/catalog", text)

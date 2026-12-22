@@ -1,10 +1,15 @@
 // Generated from FastAPI OpenAPI by scripts/generate_riftbound_catalog_client.py. Do not edit.
 export type CatalogSet = { id: string; name: string; code: string };
-export type CatalogEdition = { id: string; printing_id: string; name: string; set: CatalogSet; number: string; finish: string; art: string | null };
+export type CatalogEdition = { id: string; printing_id: string; name: string; set: CatalogSet; number: string; finish: string; art: string | null; card_types: string[]; domains: string[]; energy_cost: number | null; power_cost: number | null };
 export type CatalogEditionPage = { editions: CatalogEdition[]; total: number; pages: number; catalog_empty: boolean };
+export type CostLimits = { min: number; max: number };
+export type CatalogFacets = { card_types: string[]; domains: string[]; energy_cost: CostLimits | null; power_cost: CostLimits | null };
 
 export const RIFTBOUND_API_PREFIX = '/api/riftbound';
-export type RiftboundEditionQuery = { q?: string; set?: string; page?: number; owned?: boolean };
+export type RiftboundEditionQuery = {
+  q?: string; set?: string; page?: number; owned?: boolean; type?: string; domain?: string;
+  energy_min?: number; energy_max?: number; power_min?: number; power_max?: number;
+};
 
 /** A failed Riftbound Catalog request. ``status`` is the HTTP status (401/403 denied, 404 unknown Edition, 422 invalid
  * query); ``code`` is RIFTBOUND_CATALOG_REQUEST_FAILED when the response carried none. */
@@ -26,13 +31,25 @@ export function getRiftboundCatalogSets(signal?: AbortSignal): Promise<CatalogSe
   return catalogRequest<CatalogSet[]>('/catalog/sets', signal);
 }
 
-/** One page of Riftbound Editions (24 per page); ``owned`` keeps only Editions the signed-in collector holds. */
+/** The Card Types, Domains and lowest and highest costs in the active Riftbound catalog, for the filters. */
+export function getRiftboundCatalogFacets(signal?: AbortSignal): Promise<CatalogFacets> {
+  return catalogRequest<CatalogFacets>('/catalog/facets', signal);
+}
+
+/** One page of Riftbound Editions (24 per page); ``owned`` keeps only Editions the signed-in collector holds. A cost bound
+ * hides Editions without that cost. */
 export function listRiftboundEditions(query: RiftboundEditionQuery, signal?: AbortSignal): Promise<CatalogEditionPage> {
   const params = new URLSearchParams();
   if (query.q) params.set('q', query.q);
   if (query.set) params.set('set', query.set);
   if (query.page) params.set('page', String(query.page));
   if (query.owned) params.set('owned', 'true');
+  if (query.type) params.set('type', query.type);
+  if (query.domain) params.set('domain', query.domain);
+  for (const bound of ['energy_min', 'energy_max', 'power_min', 'power_max'] as const) {
+    const value = query[bound];
+    if (value != null) params.set(bound, String(value));
+  }
   const suffix = params.toString() ? '?' + params.toString() : '';
   return catalogRequest<CatalogEditionPage>(`/catalog/editions${suffix}`, signal);
 }

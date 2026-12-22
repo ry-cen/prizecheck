@@ -47,14 +47,14 @@ The gateway sends the Riftbound backend no `x-internal-user`, `x-internal-time`,
 1. Identity propagation (#531, IM-16): how the signed user reaches the Riftbound backend, and what the gateway then signs.
 2. Key provisioning: creating, storing and rotating `RIFTBOUND_INTERNAL_AUTH_SECRET`, with the owner's approval.
 3. A generated web client for the Riftbound OpenAPI and a thin frontend adapter (below).
-4. D4 facets: domain, type and orientation are not served.
+4. Facets: card type, domain, energy cost and power cost are served (#883). Orientation (D4) is not.
 5. Deployment: setting `RIFTBOUND_API_ORIGIN` on a real host, and running the Riftbound entry there.
 
 ## Future web adapter must handle
 
 The adapter turns the real API into the `CatalogReader` shape in `web/src/games/riftbound/catalog.ts` (the #660 frontend branch).
 
-- **Unsupported filter hash fields.** The fixture's `domain` and `type` filters are not served by the real API, which takes only `q`, `set` and `page`. Ignore or drop them rather than send a filter the backend does not apply, which would mislead the collector.
-- **Missing metadata.** `art` is always null, a set `code` can be an empty string, and an Edition has no domain or type. The adapter and screens must render without them.
+- **Unsupported filter hash fields.** Done (#883): the API takes every filter the address holds. A value it would refuse is dropped rather than sent.
+- **Missing metadata.** `art` can be null, a set `code` can be an empty string, and an Edition can have no domain, type or cost. The adapter and screens must render without them.
 - **A stale page position with a positive total.** A page past the end returns no Editions with the real `total`. When `total > 0` and `page > pages`, clamp to the last page, as the fixture view does, and read that page.
 - **Finish key labelling.** `finish` is a raw key (`normal`, `foil`, or `unspecified`). The adapter maps it to a display label; two finishes of one Printing are two Editions with the same `printing_id`.

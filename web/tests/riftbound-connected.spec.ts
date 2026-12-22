@@ -11,12 +11,15 @@ import { randomUUID } from "node:crypto";
 import {
   filterChoice,
   filterRow,
+  filtersButton,
   openFilters,
 } from "./support/catalog-filters";
+import { drag, handle } from "./support/range-slider";
 import {
   startRiftboundStack,
   type RiftboundStack,
 } from "./support/riftbound-stack";
+import { expectTouchTarget } from "./support/touch-target";
 
 test.describe.configure({ mode: "serial", timeout: 90_000 });
 // A trace, screenshot or video would keep cookie headers and the OAuth callback URL (code and state) of the sign-in walk.
@@ -127,11 +130,7 @@ for (const width of [1280, 390]) {
       await open(page);
       await expect(page.getByText("29 Editions · Page 1 of 2")).toBeVisible();
       await expect(items(page)).toHaveCount(24);
-      // This Catalog serves no facets: the panel has no Domain or Card Type row.
       await openFilters(page);
-      for (const row of ["Domain", "Card Type"])
-        await expect(filterRow(page, row)).toHaveCount(0);
-      await expect(page.getByText("Unit", { exact: true })).toHaveCount(0);
       await expect(filterChoice(page, "Set", "Any Set")).toBeVisible();
       const foil = page.getByRole("button", {
         name: "Synthetic Dragon, 001/100, Foil",
@@ -185,6 +184,7 @@ for (const width of [1280, 390]) {
         dialog.getByText("Synthetic Set 900 · 001/100")
       ).toBeVisible();
       await expect(dialog.getByText("Foil", { exact: true })).toBeVisible();
+      await expect(dialog.getByText("Fury · Mind · Unit")).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).not.toBeVisible();
       await expect(foil).toBeFocused();
@@ -195,8 +195,8 @@ for (const width of [1280, 390]) {
       await expect(page.getByText("Page 2 of 2")).toBeVisible();
       await expect(items(page)).toHaveCount(5);
       await open(page, "#riftbound:domain=Fury&type=Unit&view=catalog");
-      await expect(page.getByText("29 Editions")).toBeVisible();
-      await expect(items(page)).toHaveCount(24);
+      await expect(page.getByText("2 Editions · Page 1 of 1")).toBeVisible();
+      await expect(items(page)).toHaveCount(2);
       await open(page, `#riftbound:edition=${randomUUID()}&view=catalog`);
       await expect(
         dialog.getByText("This Edition isn't available.")
@@ -215,6 +215,128 @@ for (const width of [1280, 390]) {
       expect(page.url().includes("#riftbound:")).toBe(true);
       await page.goto(`${stack.origin}/auth/session`);
       expect(await storage(page)).toEqual(before);
+    });
+
+    test(`card type, domain and both cost sliders narrow the Catalog and stay in the address at ${width}`, async ({
+      page,
+    }) => {
+      stack.seed("populated");
+      await signIn(page);
+      await open(page);
+      const finger = width === 390;
+      const total = (editions: number, pages = 1) =>
+        expect(
+          page.getByText(`${editions} Editions · Page 1 of ${pages}`, {
+            exact: true,
+          })
+        ).toBeVisible();
+      await total(29, 2);
+      await openFilters(page);
+
+      // The choices are what the loaded cards have.
+      await expect(filterRow(page, "Domain").getByRole("radio")).toHaveText([
+        "Any",
+        "Body",
+        "Calm",
+        "Fury",
+        "Mind",
+        "Order",
+      ]);
+      await expect(filterRow(page, "Card Type").getByRole("radio")).toHaveText([
+        "Any",
+        "Battlefield",
+        "Champion Unit",
+        "Spell",
+        "Unit",
+      ]);
+      // A card with two domains is found by its second one.
+      await filterChoice(page, "Domain", "Mind").click();
+      await total(2);
+      await filterChoice(page, "Domain", "Any").click();
+      await filterChoice(page, "Card Type", "Champion Unit").click();
+      await total(1);
+      const knight = results(page).getByRole("button", {
+        name: /^Synthetic Knight,/,
+      });
+      await expect(knight).toBeVisible();
+      await filterChoice(page, "Card Type", "Battlefield").click();
+      await expect(knight).toHaveCount(0);
+      await total(1);
+      await expect(
+        results(page).getByRole("button", { name: /^Synthetic Unit 01,/ })
+      ).toBeVisible();
+      // Unit takes in the Champion Unit.
+      await filterChoice(page, "Card Type", "Unit").click();
+      await total(26, 2);
+      await expect(knight).toBeVisible();
+      await filterChoice(page, "Card Type", "Any").click();
+      await total(29, 2);
+
+      const low = handle(page, "Lowest", "Energy Cost");
+      const high = handle(page, "Highest", "Energy Cost");
+      await expect(low).toHaveValue("0");
+      await expect(high).toHaveValue("7");
+      if (finger) for (const end of [low, high]) await expectTouchTarget(end);
+
+      // The keyboard moves both handles, and each stops at the other.
+      await low.press("ArrowRight");
+      await low.press("ArrowRight");
+      await high.press("ArrowLeft");
+      await high.press("ArrowLeft");
+      await expect(low).toHaveValue("2");
+      await expect(high).toHaveValue("5");
+      await expect(page.getByText("2–5", { exact: true })).toBeVisible();
+      await total(14);
+      await low.press("End");
+      await expect(low).toHaveValue("5");
+      await expect(high).toHaveValue("5");
+      await total(5);
+
+      // On one value, in the middle and at either end, each handle can still be taken and pulled away.
+      await drag(low, 2, finger);
+      await total(14);
+      await low.press("End");
+      await drag(high, 7, finger);
+      await drag(low, 7, finger);
+      await total(3);
+      await drag(low, 0, finger);
+      // Both ends open again: the cards with no cost are back.
+      await total(29, 2);
+      await drag(high, 0, finger);
+      await total(3);
+      await drag(high, 7, finger);
+      await total(29, 2);
+
+      await drag(handle(page, "Highest", "Power Cost"), 0, finger);
+      await total(24);
+      await drag(low, 6, finger);
+      await total(6);
+      const { hash } = new URL(page.url());
+      expect(hash).toContain("energy=6-&");
+      expect(hash).toContain("power=-0&");
+      await page.reload();
+      await total(6);
+      await expect(
+        page.getByRole("list", { name: "Filters on" }).getByRole("button")
+      ).toHaveText(["Energy Cost 6+", "Power Cost up to 0"]);
+      await openFilters(page);
+      await expect(low).toHaveValue("6");
+      await expect(handle(page, "Highest", "Power Cost")).toHaveValue("0");
+      await expect(page.locator("body")).toHaveJSProperty("scrollWidth", width);
+
+      await filtersButton(page).click();
+      await page
+        .getByRole("button", { name: "Remove filter: Energy Cost 6+" })
+        .click();
+      await total(24);
+      await page
+        .getByRole("searchbox", { name: "Search cards" })
+        .fill("Alpha Sprite");
+      await page
+        .getByRole("button", { name: "Clear Filters", exact: true })
+        .click();
+      await total(29, 2);
+      await expect(filtersButton(page)).toHaveAccessibleName("Filters");
     });
 
     test(`Owned only narrows the Catalog to this collector's Editions and stays in the address at ${width}`, async ({

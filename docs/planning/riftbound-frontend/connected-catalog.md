@@ -10,7 +10,10 @@ A local proof, not production identity (#531) and not a launch. It builds on `de
 | --- | --- |
 | `finish` `normal`, `foil`, `unspecified` | Normal, Foil, Unspecified Variant; any other key is title-cased |
 | `art: null`, `set.code: ""` | no art ("Artwork unavailable"); tile label drops the empty code |
-| no domain, type or orientation | none invented; the chips and facts line are hidden (`facets: false`), and a facet in the address is ignored |
+| `card_types`, `domains` | the facts line on the card, left out when both are empty |
+| `/catalog/facets` | the Domain and Card Type choices and the reach of the Energy Cost and Power Cost sliders, in the Catalog and the deck builder's Library (`cardFilters.tsx`, #883); a failed read says so in the Filters panel, with Retry |
+| `energy_min`, `energy_max`, `power_min`, `power_max` | sent only for a slider end moved off its limit, so a full slider keeps cards with no cost |
+| no orientation | none invented |
 | `page` past `pages` | one more read of the last page; the view shows the page returned |
 | search over 120 characters | refused before any request |
 | 401, 403 / 422 / 404 on detail / anything else, incl. network | denied / invalid / "not available" / unavailable |

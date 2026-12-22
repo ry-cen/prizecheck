@@ -205,6 +205,19 @@ test("distinct loading, empty, no match and recoverable list/detail failures", a
   await expect(page.getByRole("dialog").getByRole("img")).toHaveAccessibleName(
     "Artwork unavailable for Ember Scout"
   );
+  // The cards still show when only the filters' choices fail; the panel says so.
+  await page.goto(entry + "?scenario=facets-failure");
+  await expect(
+    page.getByRole("region", { name: "Catalog results" }).getByRole("listitem")
+  ).toHaveCount(8);
+  await filtersButton(page).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Some filters couldn't be loaded."
+  );
+  await expect(filterRow(page, "Domain")).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(filterChoice(page, "Domain", "Fury")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 // Compare the real Pokémon Catalog with the local slice at matching breakpoints; no production code is changed.

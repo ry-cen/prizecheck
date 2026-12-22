@@ -18,7 +18,7 @@ Paths below describe the checked-out dependency, not a promised Riftbound HTTP A
 | Owner revision serializes inventory mutations: `api/app/core/inventory/holdings.py:106`, `migrations/core/000_baseline.sql:342`. | Fixture version is 1; no concurrency or revision protocol is simulated. |
 | Same idempotency key/digest replays the stored result; a different digest is refused: `api/app/core/inventory/holdings.py:110`. | No command or replay simulation. |
 | Only Pokémon routers are mounted: `api/app/main.py:12`, `:40`. | No Riftbound HTTP route or generated client is assumed. |
-| D4 facet shape is undecided: `api/tests/test_riftbound_shared_readers.py:165`. | No Collection facets; supplied domain/type appear only in details. |
+| The Collection API serves no card type, domain or cost yet (#948). The Catalog's filters (#883) are ready to reuse. | No Collection facets; supplied domains and types appear only in details. |
 | The core read carries a descriptor: `api/app/core/inventory/holdings.py:77`; fixture finish is game-owned in `web/src/games/riftbound/catalog.ts:13`. | Fixture Edition.finish is a supplied display string; a real adapter must map the descriptor. |
 | Core reads page Holdings: `api/app/core/inventory/collection.py:264`. | Prototype pages 24 copy tiles. Each page row adds `copies: { first, count }`, a zero-based range. HoldingRow.quantity always remains the true quantity, even across pages. Inspector reads exact owner/Edition Holdings separately. This is provisional fixture paging, not a backend paging promise. |
 

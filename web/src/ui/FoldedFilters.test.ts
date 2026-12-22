@@ -3,6 +3,7 @@ import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FoldedFilters, showFilter, type FoldedFilter } from "./FoldedFilters";
+import type { Limits, RangeValue } from "./RangeSlider";
 
 const TYPES = [
   { value: "", label: "Any" },
@@ -223,4 +224,59 @@ it("shows a select filter as a chip with its option's name, and Clear Filters tu
   expect(select.value).toBe("");
   expect(named("Clear Filters")!.disabled).toBe(true);
   expect(document.activeElement).toBe(filtersButton());
+});
+
+it("names a cost range on its chip, whose × opens both ends, and leaves out the row while its limits are unknown", () => {
+  function Costs({ start, limits }: { start: RangeValue; limits: Limits }) {
+    const [range, setRange] = useState(start);
+    return createElement(FoldedFilters, {
+      search: null,
+      filters: [
+        { label: "Energy Cost", limits, range, onChange: setRange },
+        {
+          label: "Power Cost",
+          limits: null,
+          range: start,
+          onChange: () => {},
+        },
+      ],
+    });
+  }
+  const show = (min: number | null, max: number | null) =>
+    act(() =>
+      root.render(
+        createElement(Costs, {
+          key: `${min}-${max}`,
+          start: { min, max },
+          limits: { min: 0, max: 12 },
+        })
+      )
+    );
+  for (const [min, max, name] of [
+    [2, 5, "2–5"],
+    [2, null, "2+"],
+    [null, 5, "up to 5"],
+    [0, 0, "0"],
+  ] as const) {
+    show(min, max);
+    expect(chipsOn()).toEqual([
+      `Remove filter: Energy Cost ${name}`,
+      `Remove filter: Power Cost ${name}`,
+    ]);
+  }
+  click(named("Remove filter: Energy Cost 0"));
+  expect(chipsOn()).toEqual(["Remove filter: Power Cost 0"]);
+  click(filtersButton());
+  expect(
+    Array.from(panel().querySelectorAll<HTMLInputElement>("input")).map((i) => [
+      i.getAttribute("aria-label"),
+      i.value,
+    ])
+  ).toEqual([
+    ["Lowest Energy Cost", "0"],
+    ["Highest Energy Cost", "12"],
+  ]);
+  show(null, null);
+  expect(chipsOn()).toEqual([]);
+  expect(filtersButton().getAttribute("aria-label")).toBeNull();
 });

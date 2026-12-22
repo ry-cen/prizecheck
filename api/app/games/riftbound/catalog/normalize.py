@@ -28,8 +28,8 @@ from dataclasses import replace
 
 from .model import (FLAG_CARD_SCOPE_PENDING, FLAG_DUPLICATE_NUMBER_PENDING, FLAG_EXTENDED_FIELD_REPEATED,
                     FLAG_FINISH_POLICY_PENDING, FLAG_IDENTITY_TEXT_CONFLICT, FLAG_MARKER_GROUPING_PENDING,
-                    FLAG_MULTI_VALUE_UNPARSED, FLAG_PRICE_WITHOUT_PRODUCT, FLAG_PRINTING_DETAILS_DIFFER, CardScope,
-                    EditionCandidate, GroupResult, IdentityCandidate, PriceObservation, PrintingCandidate,
+                    FLAG_MULTI_VALUE_UNPARSED, FLAG_PRICE_WITHOUT_PRODUCT, FLAG_PRINTING_DETAILS_DIFFER, CardFacts,
+                    CardScope, EditionCandidate, GroupResult, IdentityCandidate, PriceObservation, PrintingCandidate,
                     PrintingKey, ReviewItem)
 
 # Verified on categories/89 groups 24343, 24344, 24519 and 24528 (2026-11-10): Domain, Tag and Card Type all
@@ -61,6 +61,8 @@ _BRACKETED = re.compile(r'\(([^()]*)\)')
 # Approved source-identified finishes. Unknown subtypes remain flagged observations, never finish proposals.
 FINISH_BY_SUBTYPE = {'Normal': 'normal', 'Foil': 'foil'}
 
+# No card costs more than two digits; anything else in a cost field is not a cost.
+_COST = re.compile(r'[0-9]{1,2}')
 _TAGS = re.compile(r'<[^>]*>')
 _SPACE = re.compile(r'\s+')
 
@@ -336,6 +338,20 @@ def detail_value(extended, field):
         if card_types and STATLESS_TYPES.issuperset(card_types):
             return None
     return raw
+
+
+def facts_of(p):
+    """The CardFacts of one PrintingCandidate. migrations/riftbound/007_card_facts.sql repeats these rules in SQL for the
+    cards that were loaded before it.
+
+    Some groups write a Power Cost of `0` and others leave the field out, so it is 0 when a card has an Energy Cost. Cards
+    of STATLESS_TYPES have no cost to leave out."""
+    energy, power = (detail_value(p.extended, field) for field in ('Energy Cost', 'Power Cost'))
+    energy_cost, power_cost = (int(raw) if raw and _COST.fullmatch(raw) else None for raw in (energy, power))
+    statless = p.card_types and STATLESS_TYPES.issuperset(p.card_types)
+    if power is None and energy_cost is not None and not statless:
+        power_cost = 0
+    return CardFacts(tuple(sorted(set(p.card_types))), tuple(sorted(set(p.domains))), energy_cost, power_cost)
 
 
 def draft(product, group_id, rows):

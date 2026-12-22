@@ -122,6 +122,16 @@
 @custom-variant wide (@media (min-width: 1550px));
 @custom-variant extra-wide (@media (min-width: 2200px));
 
+/* A range input's handle (RangeSlider): one rule per engine, since a selector the browser doesn't know drops its rule. */
+@custom-variant slider-thumb {
+  &::-webkit-slider-thumb {
+    @slot;
+  }
+  &::-moz-range-thumb {
+    @slot;
+  }
+}
+
 /* A phone tall enough to pin controls (Collection's header, the Catalogs' search and add bar); a shorter one, such as a
    phone on its side, scrolls them away and leaves the room to the content. */
 @custom-variant phone-pinned (@media (max-width: 760px) and (min-height: 481px));

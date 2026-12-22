@@ -419,9 +419,7 @@ export function CollectionView({
         <span className="font-medium">{selected.edition.finish}</span>
       </p>
       <p>
-        {[selected.edition.domain, selected.edition.type]
-          .filter(Boolean)
-          .join(" · ")}
+        {[...selected.edition.domains, ...selected.edition.types].join(" · ")}
       </p>
       <div role="separator" className="my-2 border-t border-border" />
       {holdings.failed ? (

@@ -96,8 +96,10 @@ describe("a saved Replace on the Deck screen", () => {
     number: "1",
     finish: "Normal",
     art: null,
-    domain: null,
-    type: null,
+    domains: [],
+    types: [],
+    energy: null,
+    power: null,
     orientation: null,
   });
   const detail = (revision: number, lines: [string, number][]): DeckDetail => ({

@@ -56,6 +56,13 @@
   [
    "GET"
   ],
+  "/api/catalog/facets",
+  "facets"
+ ],
+ [
+  [
+   "GET"
+  ],
   "/api/catalog/editions/{edition_id}",
   "edition_detail"
  ],

@@ -10,9 +10,10 @@ from uuid import UUID
 from .model import (FLAGS, FLAG_IDENTITY_TEXT_CONFLICT, FLAG_CARD_SCOPE_PENDING,
                     FLAG_MARKER_GROUPING_PENDING, FLAG_DUPLICATE_NUMBER_PENDING,
                     FLAG_EXTENDED_FIELD_REPEATED, FLAG_PRINTING_DETAILS_DIFFER,
-                    GroupResult, GroupSnapshot, PrintingCandidate, PrintingKey, CardScope, EditionCandidate, PriceObservation)
+                    GroupResult, GroupSnapshot, CardFacts, PrintingCandidate, PrintingKey, CardScope, EditionCandidate,
+                    PriceObservation)
 from .lifecycle import PullQuality, compare_group
-from .normalize import SourceResponseError, DETAIL_FIELDS, detail_value, rules_text
+from .normalize import SourceResponseError, DETAIL_FIELDS, detail_value, facts_of, rules_text
 
 MAX_PRODUCT_ID = 9_999_999_999_999_999_999
 MAX_GROUP_ID = 2_147_483_647
@@ -129,6 +130,7 @@ class RunPlan:
                                                 # (row_order(source_id), kind, source_fingerprint)
     snapshots: Mapping[int, GroupSnapshot]      # only groups whose decision status is 'compared'; prices stripped
     evidence: Mapping[str, str]                 # identity_key -> sha for identities first seen in this run
+    facts: Mapping[str, CardFacts]              # source_id -> facts of the rows written in this run; held and carried rows have none
     outcomes: Tuple[GroupOutcome, ...]          # sorted by group_id
     content_sha256: str                         # content_digest(printings)
     compared: int                               # number of groups with status 'compared'
@@ -288,7 +290,7 @@ def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
     by_group = {gid: replace(p, quality='suspicious', reasons=tuple(sorted(set(p.reasons) | set(codes))))
                 if p.quality == 'acceptable' and (codes := storage_violations(p.info, p.raw, p.result)) else p
                 for gid, p in by_group.items()}
-    snapshots, outcomes, reviews, evidence = {}, [], {}, {}
+    snapshots, outcomes, reviews, evidence, facts = {}, [], {}, {}, {}
     decisions, candidates, fingerprints, proposed, seen = {}, {}, {}, {}, {}
     identity_shas = {}
     for gid, pull in sorted(by_group.items()):
@@ -379,6 +381,7 @@ def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
                     str(gid), pull.info.name, p.number, p.name, p.name.casefold(), fingerprints[gid, pid],
                     tuple(editions[k] for k in sorted(editions)), False)
             rows[sid] = row
+            facts[sid] = facts_of(p)
             written += 1
             # A display-change proposal may keep the accepted identity on this row.
             # Its proposed identity's evidence is eligible only when this row uses it.
@@ -401,4 +404,4 @@ def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
         outcomes.append(GroupOutcome(gid, 'compared', written, missing, held))
     ordered = tuple(rows[sid] for sid in sorted(rows, key=row_order))
     return RunPlan(ordered, tuple(reviews[k] for k in sorted(reviews, key=lambda k: (review_order(k[0]), *k[1:]))),
-                   snapshots, evidence, tuple(outcomes), content_digest(ordered), len(snapshots))
+                   snapshots, evidence, facts, tuple(outcomes), content_digest(ordered), len(snapshots))

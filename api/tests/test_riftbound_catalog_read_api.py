@@ -19,7 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from riftbound_counts import counter, process_counter, restore_counter
-from riftbound_catalog_seed import FINISHES, seed, wipe  # noqa: F401
+from riftbound_catalog_seed import FINISHES, POPULATED, seed, wipe  # noqa: F401
 from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401
 
 CONTRACT = Path(__file__).parent / 'riftbound_contract'
@@ -94,7 +94,7 @@ def test_writer_off_restores_the_writer_when_a_wipe_raises(monkeypatch, failing_
 
 
 ABSENT_EDITION = '6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f'  # a fixed synthetic id, so pytest ids match across xdist workers
-PATHS = ['/api/catalog/sets', '/api/catalog/editions', f'/api/catalog/editions/{ABSENT_EDITION}']
+PATHS = ['/api/catalog/sets', '/api/catalog/editions', f'/api/catalog/editions/{ABSENT_EDITION}', '/api/catalog/facets']
 
 
 @pytest.mark.parametrize('path', [*PATHS, f'/api/art/{ABSENT_EDITION}/small'])
@@ -213,7 +213,8 @@ def test_sets_search_filter_and_detail(rb):
     assert one == {'id': made[('Synthetic Knight', '002/100')]['editions'][0], 'printing_id': made[('Synthetic Knight', '002/100')]['printing'],
                    'name': 'Synthetic Knight', 'set': {'id': 'syn01', 'name': 'Synthetic Set 900', 'code': ''},
                    'number': '002/100', 'finish': 'unspecified',
-                   'art': f"/api/riftbound/art/{made[('Synthetic Knight', '002/100')]['printing']}/small"}
+                   'art': f"/api/riftbound/art/{made[('Synthetic Knight', '002/100')]['printing']}/small",
+                   'card_types': [], 'domains': [], 'energy_cost': None, 'power_cost': None}
     assert rb.get('/api/catalog/editions/not-a-uuid').status_code == 404
     assert rb.get(f'/api/catalog/editions/{uuid4()}').status_code == 404
 
@@ -439,8 +440,14 @@ def test_each_read_runs_in_one_repeatable_read_snapshot(rb, monkeypatch):
 
 
 @pytest.mark.parametrize('params', [{'q': '\x00'}, {'q': 'a\x00b'}, {'set': '\x00'}, {'set': 'a\x00b'},
-                                    {'q': 'x' * 121}, {'set': 'x' * 81}, {'page': 100001}, {'page': 0}, {'page': 'x'}],
-                         ids=['q-nul', 'q-nul-inside', 'set-nul', 'set-nul-inside', 'q-long', 'set-long', 'page-huge', 'page-zero', 'page-text'])
+                                    {'q': 'x' * 121}, {'set': 'x' * 81}, {'page': 100001}, {'page': 0}, {'page': 'x'},
+                                    *[{name: value} for name in ('type', 'domain') for value in ('a\x00b', 'x' * 81)],
+                                    *[{name: value} for name in ('energy_min', 'energy_max', 'power_min', 'power_max')
+                                      for value in (-1, 100, '1.5', 'x')]],
+                         ids=['q-nul', 'q-nul-inside', 'set-nul', 'set-nul-inside', 'q-long', 'set-long', 'page-huge', 'page-zero', 'page-text',
+                              *[f'{name}-{case}' for name in ('type', 'domain') for case in ('nul', 'long')],
+                              *[f'{name}-{case}' for name in ('energy-min', 'energy-max', 'power-min', 'power-max')
+                                for case in ('negative', 'huge', 'fraction', 'text')]])
 def test_invalid_filters_are_422_not_500(rb, params):
     seed(rb.url, cards(1))
     assert rb.get('/api/catalog/editions', **params).status_code == 422
@@ -448,16 +455,132 @@ def test_invalid_filters_are_422_not_500(rb, params):
 
 def test_filters_at_exactly_the_maximum_succeed(rb):
     seed(rb.url, cards(1))
-    response = rb.get('/api/catalog/editions', q='x' * 120, set='y' * 80, page=100000)
+    response = rb.get('/api/catalog/editions', q='x' * 120, set='y' * 80, page=100000, type='t' * 80, domain='d' * 80,
+                      energy_min=99, energy_max=99, power_min=99, power_max=99)
     assert response.status_code == 200
     assert response.json() == {'editions': [], 'total': 0, 'pages': 1, 'catalog_empty': False}
+
+
+def matches(rb, **params):
+    """(name, finish) of every matching Edition; the total is checked against what is listed."""
+    response = rb.get('/api/catalog/editions', **params)
+    assert response.status_code == 200, response.text
+    page = response.json()
+    assert page['total'] == len(page['editions']) and page['catalog_empty'] is False
+    return [(e['name'], e['finish']) for e in page['editions']]
+
+
+FACT_CARDS = [
+    ('Synthetic Dragon', '001/100', 'syn01', 'Synthetic Set 900', ('normal', 'foil'),
+     {'types': ('Unit',), 'domains': ('Fury', 'Mind'), 'energy': 5, 'power': 2}),
+    ('Synthetic Knight', '002/100', 'syn01', 'Synthetic Set 900', ('normal',),
+     {'types': ('Gear', 'Unit'), 'domains': ('Order',), 'energy': 3, 'power': 0}),
+    ('Alpha Sprite', 'P-7', '24344', 'Origins Synthetic', ('normal',),
+     {'types': ('Spell',), 'domains': ('Mind',), 'energy': 0, 'power': 1}),
+    ('Synthetic Field', '003/100', 'syn01', 'Synthetic Set 900', ('normal',), {'types': ('Battlefield',)}),
+    ('Synthetic Unknown', '004/100', 'syn01', 'Synthetic Set 900', ('normal',)),
+]
+DRAGON, KNIGHT = [('Synthetic Dragon', 'foil'), ('Synthetic Dragon', 'normal')], [('Synthetic Knight', 'normal')]
+SPRITE, FIELD, UNKNOWN = [('Alpha Sprite', 'normal')], [('Synthetic Field', 'normal')], [('Synthetic Unknown', 'normal')]
+
+
+@pytest.mark.parametrize('params,expected', [
+    ({}, SPRITE + DRAGON + FIELD + KNIGHT + UNKNOWN),
+    ({'type': 'Unit'}, DRAGON + KNIGHT), ({'type': 'Gear'}, KNIGHT), ({'type': 'Battlefield'}, FIELD),
+    ({'type': 'unit'}, []), ({'type': 'Uni'}, []), ({'type': 'Gear;Unit'}, []),
+    ({'domain': 'Mind'}, SPRITE + DRAGON), ({'domain': 'Order'}, KNIGHT), ({'domain': 'Chaos'}, []),
+    ({'energy_min': 0}, SPRITE + DRAGON + KNIGHT), ({'energy_min': 3}, DRAGON + KNIGHT), ({'energy_max': 3}, SPRITE + KNIGHT),
+    ({'energy_max': 0}, SPRITE), ({'energy_max': 99}, SPRITE + DRAGON + KNIGHT),
+    ({'energy_min': 3, 'energy_max': 3}, KNIGHT), ({'energy_min': 4, 'energy_max': 1}, []),
+    ({'power_min': 1}, SPRITE + DRAGON), ({'power_max': 0}, KNIGHT), ({'power_min': 1, 'power_max': 1}, SPRITE),
+    ({'type': 'Unit', 'domain': 'Mind'}, DRAGON), ({'type': 'Unit', 'energy_max': 4, 'power_max': 0}, KNIGHT),
+    ({'domain': 'Mind', 'set': '24344'}, SPRITE), ({'domain': 'Mind', 'q': 'dragon'}, DRAGON),
+    ({'energy_min': 1, 'power_max': 1}, KNIGHT), ({'type': 'Spell', 'q': 'knight'}, []),
+], ids=lambda value: '-'.join(f'{k}={v}' for k, v in value.items()) or 'none' if isinstance(value, dict) else '')
+def test_card_type_domain_and_cost_filters(rb, params, expected):
+    seed(rb.url, FACT_CARDS)
+    assert matches(rb, **params) == expected
+
+
+TYPES = ('Battlefield', 'Champion Unit', 'Gear', 'Legend', 'Rune', 'Signature Gear', 'Signature Spell', 'Signature Unit', 'Spell', 'Unit')
+
+
+@pytest.mark.parametrize('chosen,found', [
+    ('Unit', ('Champion Unit', 'Signature Unit', 'Unit')), ('Spell', ('Signature Spell', 'Spell')),
+    ('Gear', ('Gear', 'Signature Gear')),
+    *[(name, (name,)) for name in TYPES if name not in ('Unit', 'Spell', 'Gear')], ('Champion', ()), ('Signature', ())])
+def test_a_broad_card_type_takes_in_its_subtypes_and_a_narrow_one_only_itself(rb, chosen, found):
+    seed(rb.url, [(name, f'{n:03d}', 'syn01', 'Synthetic Set 900', ('normal',), {'types': (name,)}) for n, name in enumerate(TYPES)])
+    listed = rb.get('/api/catalog/editions', type=chosen).json()['editions']
+    assert [(e['name'], e['card_types']) for e in listed] == [(name, [name]) for name in found]
+    assert rb.get('/api/catalog/facets').json()['card_types'] == list(TYPES)
+
+
+def test_a_broad_card_type_works_with_every_other_filter_and_pages(rb):
+    from app.games.riftbound.catalog.browse import PAGE_SIZE
+    kinds = ('Unit', 'Champion Unit', 'Signature Unit', 'Spell')
+    _, made = seed(rb.url, [
+        (f'Synthetic {n:02d}', f'{n:03d}', f'syn0{n % 2}', f'Synthetic Set {n % 2}', ('normal',),
+         {'types': (kinds[n % 4],), 'domains': (('Fury', 'Calm')[n // 4 % 2],), 'energy': n % 4, 'power': n // 4 % 3}) for n in range(40)])
+    pages = [rb.get('/api/catalog/editions', type='Unit', page=page).json() for page in (1, 2)]
+    assert [(p['total'], p['pages'], len(p['editions'])) for p in pages] == [(30, 2, PAGE_SIZE), (30, 2, 30 - PAGE_SIZE)]
+    assert [e['name'] for p in pages for e in p['editions']] == [f'Synthetic {n:02d}' for n in range(40) if n % 4 != 3]
+    names = lambda **params: [name for name, _ in matches(rb, type='Unit', **params)]  # noqa: E731
+    assert names(domain='Fury', energy_min=1, power_max=0) == ['Synthetic 01', 'Synthetic 02', 'Synthetic 25', 'Synthetic 26']
+    assert names(set='syn01', q='synthetic 1') == ['Synthetic 13', 'Synthetic 17']
+    user = str(uuid4())
+    holds(rb.url, user, [made[(f'Synthetic {n:02d}', f'{n:03d}')]['editions'][0] for n in (1, 2, 3)])
+    assert [e['name'] for e in owned_by(rb, user, type='Unit')['editions']] == ['Synthetic 01', 'Synthetic 02']
+    assert [e['name'] for e in owned_by(rb, user, type='Signature Unit')['editions']] == ['Synthetic 02']
+
+
+def test_each_edition_carries_its_cards_facts_in_the_list_and_alone(rb):
+    _, made = seed(rb.url, FACT_CARDS)
+    facts = ('card_types', 'domains', 'energy_cost', 'power_cost')
+    expected = {'Synthetic Dragon': (['Unit'], ['Fury', 'Mind'], 5, 2), 'Synthetic Knight': (['Gear', 'Unit'], ['Order'], 3, 0),
+                'Alpha Sprite': (['Spell'], ['Mind'], 0, 1), 'Synthetic Field': (['Battlefield'], [], None, None),
+                'Synthetic Unknown': ([], [], None, None)}
+    listed = rb.get('/api/catalog/editions').json()['editions']
+    assert {e['name']: tuple(e[key] for key in facts) for e in listed} == expected
+    for edition in listed:
+        assert rb.get(f"/api/catalog/editions/{edition['id']}").json() == edition
+
+
+def test_the_card_filters_narrow_the_callers_own_editions_and_page(rb):
+    from app.games.riftbound.catalog.browse import PAGE_SIZE
+    _, made = seed(rb.url, POPULATED)
+    [knight], [third] = made[('Synthetic Knight', '002/100')]['editions'], made[('Synthetic Unit 03', '005/100')]['editions']
+    user = str(uuid4())
+    holds(rb.url, user, [knight, third])
+    assert [e['id'] for e in owned_by(rb, user, energy_min=3, energy_max=3)['editions']] == [knight, third]
+    assert [e['id'] for e in owned_by(rb, user, energy_min=3, domain='Body')['editions']] == [third]
+    assert owned_by(rb, user, type='Spell') == {'editions': [], 'total': 0, 'pages': 1, 'catalog_empty': False}
+    first, second = (rb.get('/api/catalog/editions', type='Unit', page=page).json() for page in (1, 2))  # 23 Units, 2 Dragons, the Champion Knight
+    assert (first['total'], first['pages'], len(first['editions']), len(second['editions'])) == (26, 2, PAGE_SIZE, 2)
+
+
+def test_facets_are_the_visible_cards_values_and_limits(rb):
+    nothing = {'card_types': [], 'domains': [], 'energy_cost': None, 'power_cost': None}
+    assert rb.get('/api/catalog/facets').json() == nothing
+    hidden = {'types': ('Hidden',), 'domains': ('Hidden',), 'energy': 12, 'power': 9}
+    seed(rb.url, [('Synthetic Old', '009/100', 'old01', 'Old Synthetic Set', ('normal',), hidden)])
+    seed(rb.url, [*FACT_CARDS,
+                  ('Synthetic Retired', '005/100', 'syn01', 'Synthetic Set 900', ('normal',), {**hidden, 'active': False}),
+                  ('Synthetic Tombstoned', '006/100', 'syn01', 'Synthetic Set 900', ('normal',), {**hidden, 'tombstoned': True})])
+    seed(rb.url, [('Synthetic Pending', '007/100', 'syn01', 'Synthetic Set 900', ('normal',), hidden)], activate=False)
+    assert rb.get('/api/catalog/facets').json() == {
+        'card_types': ['Battlefield', 'Gear', 'Spell', 'Unit'], 'domains': ['Fury', 'Mind', 'Order'],
+        'energy_cost': {'min': 0, 'max': 5}, 'power_cost': {'min': 0, 'max': 2}}
+    seed(rb.url, [('Synthetic Field', '003/100', 'syn01', 'Synthetic Set 900', ('normal',), {'types': ('Battlefield',)})])
+    assert rb.get('/api/catalog/facets').json() == {**nothing, 'card_types': ['Battlefield']}
 
 
 def test_natural_number_order_and_no_leaked_fields(rb):
     seed(rb.url, [(f'Synthetic Same', n, 'syn01', 'Synthetic Set 900', ('normal',)) for n in ('10/100', '2/100', '1/100')])
     rows = rb.get('/api/catalog/editions').json()['editions']
     assert [e['number'] for e in rows] == ['1/100', '2/100', '10/100']
-    assert set(rows[0]) == {'id', 'printing_id', 'name', 'set', 'number', 'finish', 'art'}
+    assert set(rows[0]) == {'id', 'printing_id', 'name', 'set', 'number', 'finish', 'art',
+                            'card_types', 'domains', 'energy_cost', 'power_cost'}
     assert set(rows[0]['set']) == {'id', 'name', 'code'}
 
 
@@ -465,7 +588,8 @@ def test_the_entry_serves_only_health_and_the_riftbound_routes(rb, entry, monkey
     monkeypatch.delenv('DATABASE_URL')
     monkeypatch.delenv('INTERNAL_AUTH_SECRET')
     paths = sorted({row[1] for row in route_table(entry.app) if row[1].startswith('/api/')})
-    assert paths == ['/api/art/{printing_id}/{size}', '/api/catalog/editions', '/api/catalog/editions/{edition_id}', '/api/catalog/sets',
+    assert paths == ['/api/art/{printing_id}/{size}', '/api/catalog/editions', '/api/catalog/editions/{edition_id}', '/api/catalog/facets',
+                     '/api/catalog/sets',
                      '/api/collection-imports', '/api/collection-imports/current',
                      '/api/collection-imports/{import_id}/changes', '/api/collection-imports/{import_id}/left-out.csv',
                      '/api/collection-imports/{import_id}/rows', '/api/collection-imports/{import_id}/save',
@@ -532,6 +656,9 @@ def test_browser_scenarios_match_the_connected_spec(rb):
     assert (first['total'], first['pages'], first['catalog_empty']) == (29, 2, False)
     assert first['editions'][0]['name'] == 'Alpha Sprite' and len(first['editions']) == 24
     assert len(rb.get('/api/catalog/editions', page=2).json()['editions']) == 5
+    assert rb.get('/api/catalog/facets').json() == {
+        'card_types': ['Battlefield', 'Champion Unit', 'Spell', 'Unit'], 'domains': ['Body', 'Calm', 'Fury', 'Mind', 'Order'],
+        'energy_cost': {'min': 0, 'max': 7}, 'power_cost': {'min': 0, 'max': 2}}
     made = scenario(rb.url, 'unaccepted')['editions']
     with psycopg.connect(rb.url) as conn:
         assert conn.execute('SELECT count(*) FROM catalog_generation').fetchone()[0] == 1

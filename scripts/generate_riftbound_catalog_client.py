@@ -2,7 +2,7 @@
 import client_generator as gen
 
 TARGET = "web/src/games/riftbound/catalog_generated.ts"
-NAMES = ("CatalogSet", "CatalogEdition", "CatalogEditionPage")
+NAMES = ("CatalogSet", "CatalogEdition", "CatalogEditionPage", "CostLimits", "CatalogFacets")
 # The routes always serialize every field, so every field is present even where the model has a default.
 STYLE = gen.TypeStyle(optional_marks=False)
 CLASS_DOC = """/** A failed Riftbound Catalog request. ``status`` is the HTTP status (401/403 denied, 404 unknown Edition, 422 invalid
@@ -10,7 +10,10 @@ CLASS_DOC = """/** A failed Riftbound Catalog request. ``status`` is the HTTP st
 
 BODY = """
 export const RIFTBOUND_API_PREFIX = '/api/riftbound';
-export type RiftboundEditionQuery = { q?: string; set?: string; page?: number; owned?: boolean };
+export type RiftboundEditionQuery = {
+  q?: string; set?: string; page?: number; owned?: boolean; type?: string; domain?: string;
+  energy_min?: number; energy_max?: number; power_min?: number; power_max?: number;
+};
 
 %(error)s
 
@@ -25,13 +28,25 @@ export function getRiftboundCatalogSets(signal?: AbortSignal): Promise<CatalogSe
   return catalogRequest<CatalogSet[]>('/catalog/sets', signal);
 }
 
-/** One page of Riftbound Editions (24 per page); ``owned`` keeps only Editions the signed-in collector holds. */
+/** The Card Types, Domains and lowest and highest costs in the active Riftbound catalog, for the filters. */
+export function getRiftboundCatalogFacets(signal?: AbortSignal): Promise<CatalogFacets> {
+  return catalogRequest<CatalogFacets>('/catalog/facets', signal);
+}
+
+/** One page of Riftbound Editions (24 per page); ``owned`` keeps only Editions the signed-in collector holds. A cost bound
+ * hides Editions without that cost. */
 export function listRiftboundEditions(query: RiftboundEditionQuery, signal?: AbortSignal): Promise<CatalogEditionPage> {
   const params = new URLSearchParams();
   if (query.q) params.set('q', query.q);
   if (query.set) params.set('set', query.set);
   if (query.page) params.set('page', String(query.page));
   if (query.owned) params.set('owned', 'true');
+  if (query.type) params.set('type', query.type);
+  if (query.domain) params.set('domain', query.domain);
+  for (const bound of ['energy_min', 'energy_max', 'power_min', 'power_max'] as const) {
+    const value = query[bound];
+    if (value != null) params.set(bound, String(value));
+  }
   const suffix = params.toString() ? '?' + params.toString() : '';
   return catalogRequest<CatalogEditionPage>(`/catalog/editions${suffix}`, signal);
 }
@@ -49,10 +64,11 @@ def load_openapi():
 
 def render(openapi):
     assert openapi["info"]["title"] == "PrizeCheck Riftbound API"
-    for path in ("/api/catalog/sets", "/api/catalog/editions", "/api/catalog/editions/{edition_id}"):
+    for path in ("/api/catalog/sets", "/api/catalog/facets", "/api/catalog/editions", "/api/catalog/editions/{edition_id}"):
         assert path in openapi["paths"], path
     queried = {p["name"] for p in openapi["paths"]["/api/catalog/editions"]["get"]["parameters"] if p["in"] == "query"}
-    assert queried == {"q", "set", "page", "owned"}, queried
+    assert queried == {"q", "set", "page", "owned", "type", "domain",
+                       "energy_min", "energy_max", "power_min", "power_max"}, queried
     schemas = openapi["components"]["schemas"]
     body = BODY % {"error": gen.error_class('RiftboundCatalogError', doc=CLASS_DOC),
                    "f0": gen.failure_block('RiftboundCatalogError', 'RIFTBOUND_CATALOG_REQUEST_FAILED')}
