@@ -31,7 +31,9 @@ def wipe(url):
 
 
 def seed(url, cards, *, activate=True):
-    """Insert one generation of cards [(name, number, set_id, set_name, finishes, flags)]; return (generation, {key: ids})."""
+    """Insert one generation of cards [(name, number, set_id, set_name, finishes, flags)]; return (generation, {key: ids}).
+
+    A card whose flags name none of `types`, `domains`, `energy` and `power` gets no facts row."""
     gen, made = uuid4(), {}
     with psycopg.connect(url) as conn:
         conn.execute('INSERT INTO catalog_generation(id,source_count,raw_gzip,raw_sha256) VALUES (%s,1,%s,%s)',
@@ -48,6 +50,9 @@ def seed(url, cards, *, activate=True):
                 collector_number,display_name,search_name,source_fingerprint,basic_energy,tombstoned)
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'synthetic','not_applicable',%s)''',
                          (gen, printing, source_id, set_id, set_name, number, name, name.lower(), flags.get('tombstoned', False)))
+            if flags.keys() & {'types', 'domains', 'energy', 'power'}:
+                conn.execute('INSERT INTO riftbound_card_facts VALUES (%s,%s,%s,%s,%s)', (
+                    printing, list(flags.get('types', ())), list(flags.get('domains', ())), flags.get('energy'), flags.get('power')))
             ids = []
             for finish in finishes:
                 descriptor = FINISHES[finish]
@@ -63,10 +68,16 @@ def seed(url, cards, *, activate=True):
 
 
 POPULATED = [
-    ('Synthetic Dragon', '001/100', 'syn01', 'Synthetic Set 900', ('normal', 'foil')),
-    ('Synthetic Knight', '002/100', 'syn01', 'Synthetic Set 900', ('unspecified',)),
-    ('Alpha Sprite', 'P-7', '24344', 'Origins Synthetic', ('normal',)),
-    *[(f'Synthetic Unit {n:02d}', f'{n + 2:03d}/100', 'syn01', 'Synthetic Set 900', ('normal',)) for n in range(1, 26)],
+    ('Synthetic Dragon', '001/100', 'syn01', 'Synthetic Set 900', ('normal', 'foil'),
+     {'types': ('Unit',), 'domains': ('Fury', 'Mind'), 'energy': 5, 'power': 2}),
+    ('Synthetic Knight', '002/100', 'syn01', 'Synthetic Set 900', ('unspecified',),
+     {'types': ('Champion Unit',), 'domains': ('Order',), 'energy': 3, 'power': 0}),
+    ('Alpha Sprite', 'P-7', '24344', 'Origins Synthetic', ('normal',),
+     {'types': ('Spell',), 'domains': ('Calm',), 'energy': 1, 'power': 1}),
+    ('Synthetic Unit 01', '003/100', 'syn01', 'Synthetic Set 900', ('normal',), {'types': ('Battlefield',)}),
+    ('Synthetic Unit 02', '004/100', 'syn01', 'Synthetic Set 900', ('normal',)),
+    *[(f'Synthetic Unit {n:02d}', f'{n + 2:03d}/100', 'syn01', 'Synthetic Set 900', ('normal',),
+       {'types': ('Unit',), 'domains': ('Body',), 'energy': n % 8, 'power': 0}) for n in range(3, 26)],
 ]
 SCENARIOS = ('empty', 'unaccepted', 'populated')
 
