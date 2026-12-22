@@ -2853,9 +2853,10 @@ cmd_stack_down() {
   fi
 }
 
-# Replaces the active dataset's database with a dump from $BACKUP_DIR: stops the application, recreates the database empty,
-# restores the dump. The caller starts the matching release afterwards (rollback or deploy). The only operand is the dump,
-# which must be a regular file named *.dump directly inside $BACKUP_DIR; it is never part of an argv.
+# Replaces the active dataset's database with a dump from $BACKUP_DIR: checks that pg_restore can read all of it, stops the
+# application, recreates the database empty, restores the dump. The dump format has no checksum, so altered bytes can pass the
+# check; a dump that was cut short cannot. The caller starts the matching release afterwards (rollback or deploy). The only
+# operand is the dump, which must be a regular file named *.dump directly inside $BACKUP_DIR; it is never part of an argv.
 cmd_db_restore() {
   [[ $# -eq 1 ]] || die "db-restore takes one argument: a dump file in $BACKUP_DIR"
   local dump="$1" dump_dir backup_dir
@@ -2873,6 +2874,8 @@ cmd_db_restore() {
   if [[ -d "$RIFTBOUND_BACKUP_DIR" ]]; then
     ! dump_is_riftbound "$dump" || die "$dump is a dump of Riftbound; use riftbound-restore. Nothing was changed"
   fi
+  compose exec -T db pg_restore -f /dev/null < "$dump" \
+    || die "pg_restore could not read all of $dump: it is cut short or damaged, or the database container is not running. Nothing was changed"
   log "Restoring $dump into the database of dataset $DATASET_ID"
   compose stop "${APP_SERVICES[@]}" || die "Could not stop the application"
   compose exec -T db dropdb -U prizecheck "$PRIZECHECK_DB" </dev/null || die "Could not drop the database"

@@ -525,7 +525,7 @@ Each command runs on one configuration. The script copies the env file once, whe
 **Passing arguments to Compose.** On the `base` dataset `compose` is passed through as before: it is admitted on its first argument and nothing else is parsed. While a clone is the active dataset, `compose` is refused after admission, because a forwarded option or argument could change which files, env file, project or containers a command uses. The first words `ps`, `logs`, `config`, `images`, `top` and `version` still pass unparsed, since they start no container. The workflows that start or change containers are named commands, each with a fixed argument list the script builds itself, usable on `base` and on a clone, admitted and guarded like `tool`:
 
 - `scanner-index-run` runs the scanner's index job once in the current release.
-- `db-restore <dump>` stops the app, recreates the active dataset's database empty and restores a dump from `backups/` into it (the steps under [Restoring the database](#restoring-the-database)).
+- `db-restore <dump>` checks that the dump can be read to its end, stops the app, recreates the active dataset's database empty and restores a dump from `backups/` into it (the steps under [Restoring the database](#restoring-the-database)).
 - `stack-down` stops and removes the stack's containers and networks; the data stays.
 
 Raw `docker` and `docker compose` commands are still not covered.
@@ -559,7 +559,7 @@ These steps restore the `base` dataset only, and no dump exists for a clone. Run
 
 Use this when an old release can't run against the new schema, or after data damage. It replaces the dev database with a dump, and anything written after the dump is lost. Run these on the dev host with `P=/srv/prizecheck-dev/bin/prizecheck-deploy.sh`:
 
-1. Restore the dump taken before the deploy you're undoing (`backups/<time>-pre-<commit>.dump`). The command stops the app, recreates the empty database and restores the dump into it. The dump must be a `.dump` file directly inside `backups/`:
+1. Restore the dump taken before the deploy you're undoing (`backups/<time>-pre-<commit>.dump`). The command stops the app, recreates the empty database and restores the dump into it. Before it stops the app, it refuses a dump that is cut short or that `pg_restore` can't read. The dump must be a `.dump` file directly inside `backups/`:
 
    ```bash
    bash $P db-restore /srv/prizecheck-dev/backups/FILE.dump
