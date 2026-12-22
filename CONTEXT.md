@@ -35,15 +35,56 @@ _Avoid_: Mode, ruleset, legality
 **Reprint Group**:
 The Card Printings within one Card Identity whose rules text is functionally identical. Format legality and bans apply to the whole group; copy limits still count by Card Identity.
 Owner review lists likely reprints: pairs of effective Reprint Groups whose Pokémon Printings have matching structural facts and a known regulation mark. These are suggestions; only owner review merges them. A text-key dismissal hides a suggestion until its text changes or the owner undoes it.
+Reprint Groups are Pokémon's alone. Riftbound's rules match cards by Card Identity: copy limits, bans and set legality all go by name.
 _Avoid_: Gameplay Identity, reprint set, equivalent card
 
 **Format Standing**:
-Whether one Card Printing is in a Format's card pool on a given day: legal, not legal, or unknown when a rule or card fact is missing. It follows the card's Reprint Group and bans, but says nothing about copy limits or deck size; those belong to a Deck List's format result. A Card Edition has its Card Printing's Format Standing.
+Whether one Card Printing is in a Format's card pool on a given day: legal, not legal, or unknown when a rule or card fact is missing. It follows the card's Reprint Group (in Riftbound, its Card Identity) and bans, but says nothing about copy limits or deck size; those belong to a Deck List's format result. A Card Edition has its Card Printing's Format Standing.
 _Avoid_: Card legality, deck result
 
 **Trainer Type**:
 The kind of a Trainer card: Supporter, Item, Pokémon Tool or Stadium. Unknown for a Trainer whose source gives none, as for many printed before Black & White.
 _Avoid_: Trainer subtype, card category
+
+**Legend**:
+The Riftbound card that leads a Deck. Its Domains are the Deck's Domain Identity, and its champion tag decides which Champion Unit can be the Chosen Champion and which Signature Cards fit. A Deck has one, unless a card such as Neeko, Blending In allows extra Legends.
+_Avoid_: Leader, hero, commander
+
+**Domain**:
+One of the six groups a Riftbound card can belong to: Fury, Calm, Mind, Body, Chaos and Order. A card can have one, several or none.
+_Avoid_: Color, type, element
+
+**Domain Identity**:
+The Domains of a Riftbound Deck's Legend. Every Domain on the Deck's other cards must be one of them. Extra Legends are exempt.
+_Avoid_: Color identity
+
+**Champion Unit**:
+A Riftbound Unit card that represents a champion and carries that champion's tag. A Signature Unit is not a Champion Unit.
+_Avoid_: Champion card, hero unit
+
+**Chosen Champion**:
+The Champion Unit with the Legend's champion tag that starts the game beside the Legend. It counts as one of the Main Deck's cards. A Deck List doesn't record which copy it is.
+_Avoid_: Starting champion, champion slot
+
+**Signature Card**:
+A Riftbound Spell, Gear or Unit tied to one champion by its tag. A Deck may have 3 in total, all with its Legend's champion tag.
+_Avoid_: Champion card, signed card
+
+**Rune**:
+A Riftbound card that pays for others. A Deck has 12, kept apart from the Main Deck.
+_Avoid_: Energy, land, resource card
+
+**Battlefield**:
+A Riftbound card for a place the players fight over. A Deck has 3, each with a different name.
+_Avoid_: Location, field, Stadium
+
+**Main Deck**:
+The 40 Units, Gear and Spells of a Riftbound Deck, counting the Chosen Champion. Legends, Runes and Battlefields are not in it.
+_Avoid_: Deck (for this part alone), library
+
+**Sideboard**:
+Up to 10 more Main Deck cards a Riftbound collector may swap in between games. A Deck List has no sections, so its Main Deck cards 41 to 50 count as the sideboard.
+_Avoid_: Side deck, extra deck
 
 **Holding**:
 The current fungible quantity of one Card Edition in one storage leaf.
