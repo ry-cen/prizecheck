@@ -1,9 +1,10 @@
 """PostgreSQL connections for the private API."""
 import os
 
-import psycopg
-from psycopg.rows import dict_row
+from app.core.connection_reuse import ConnectionReuse
+
+reuse = ConnectionReuse(max_idle=20)
 
 
 def connect(**options):
-    return psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row, **options)
+    return reuse.connect(os.environ["DATABASE_URL"], **options)

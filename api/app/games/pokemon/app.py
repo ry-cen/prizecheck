@@ -1,5 +1,6 @@
 """The Pokemon app: the routers FastAPI mounts, in route order, and the startup and shutdown hooks (design D12)."""
 from app.core.art.store import start_warmups, stop_warmups
+from app.db import reuse
 from app.games.pokemon.inventory.borrowed_gallery import router as borrowed_gallery_router
 from app.games.pokemon.art.route import router as art_router, public_router as public_art_router
 from app.games.pokemon.catalog.attribute_corrections import router as attribute_corrections_router
@@ -96,7 +97,7 @@ ROUTERS = (
 )
 
 # Startup hooks, in the order the routers' startup handlers used to run.
-STARTUP_HOOKS = (start_warmups, start_rule_rollout, rebuild_format_standing)
+STARTUP_HOOKS = (reuse.start, start_warmups, start_rule_rollout, rebuild_format_standing)
 # Shutdown hooks run after the app yields, in order: deck art warm-ups stop before their next Printing.
-SHUTDOWN_HOOKS = (stop_warmups,)
+SHUTDOWN_HOOKS = (stop_warmups, reuse.stop)
 LIFESPAN_HOOKS = (STARTUP_HOOKS, SHUTDOWN_HOOKS)
