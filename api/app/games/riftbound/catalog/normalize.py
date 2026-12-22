@@ -59,6 +59,13 @@ STATS = ('Energy Cost', 'Power Cost', 'Might')
 # The one marker that does not require the additional source-evidence check below.
 GROUPED_MARKER = 'alternate art'
 EVIDENCE_MARKERS = ('overnumbered', 'signature')
+
+# Version labels the owner has approved, in lower case. A card with one is another version of the card named before the
+# label: it joins that Card Identity if its rules text and details match, and may share that card's Number. An entry holds
+# every label of the name in order, so approving `Metal` alone would not approve `(Metal) (Best Of)`, which is
+# ('metal', 'best of'). An approved `Overnumbered` or `Signature` no longer needs the evidence check below.
+# Only the owner adds an entry (#945). None is approved yet; docs/planning/riftbound/version-labels.md has the list to decide.
+APPROVED_LABELS: frozenset[tuple[str, ...]] = frozenset()
 _MARKER = re.compile(r'\s*\(([^()]*)\)\s*$')
 _BRACKETED = re.compile(r'\(([^()]*)\)')
 
@@ -130,6 +137,24 @@ def split_name(name):
     if not found:
         return name.strip(), None, parts
     return name[:found.start()].strip(), found.group(1).strip(), parts
+
+
+def approved_version(name):
+    """(base name, labels as written) of a name that ends in an approved set of labels, or None."""
+    base, labels = name.strip(), []
+    while found := _MARKER.search(base):
+        labels.insert(0, found.group(1).strip())
+        base = base[:found.start()].strip()
+    if base and tuple(fold(label) for label in labels) in APPROVED_LABELS and not _BRACKETED.search(base):
+        return base, tuple(labels)
+    return None
+
+
+def told_apart(drafts):
+    """Whether products with one Number are versions of one card that their labels tell apart: at most one without a
+    label, and an approved label, each different, on the rest."""
+    return (len({fold(d['base_name']) for d in drafts}) == 1 and len({d['version'] for d in drafts}) == len(drafts)
+            and all(d['version'] or d['marker'] is None for d in drafts))
 
 
 def split_values(raw):
@@ -242,9 +267,10 @@ def normalise_group(products, prices=()):
     numbers = {}
     for d in drafts:
         if d['number'] is not None:
-            numbers.setdefault(d['number'], []).append(d['key'].product_id)
-    for number, product_ids in numbers.items():
-        if len(product_ids) > 1:
+            numbers.setdefault(d['number'], []).append(d)
+    for number, sharing in numbers.items():
+        product_ids = [d['key'].product_id for d in sharing]
+        if len(product_ids) > 1 and not told_apart(sharing):
             flag(product_ids, FLAG_DUPLICATE_NUMBER_PENDING, f'Number {number} is on {len(product_ids)} products')
 
     # Recognised labels are conditional, not a suffix-stripping rule. Compare against unmarked, review-free
@@ -268,11 +294,30 @@ def normalise_group(products, prices=()):
         else:
             flags[pid].remove(FLAG_MARKER_GROUPING_PENDING)
 
+    # A version with an approved label that conflicts with a card without one is held alone, so approving a label never
+    # puts a loaded card on hold.
+    apart = set()
+    for d in drafts:
+        without = [o for o in drafts if not o['version'] and not o['scope'].exclusion
+                   and fold(o['base_name']) == fold(d['base_name'])
+                   and not set(flags[o['key'].product_id]) & {FLAG_CARD_SCOPE_PENDING, FLAG_MARKER_GROUPING_PENDING}]
+        if not d['version'] or d['scope'].exclusion or not without:
+            continue
+        pid = d['key'].product_id
+        if differing := differing_details([d, *without]):
+            apart.add(pid)
+            flag([pid], FLAG_PRINTING_DETAILS_DIFFER,
+                 f'{d["name"]!r} differs from the card without the label on ' + ', '.join(differing))
+        if any(o['rules_text'] != d['rules_text'] for o in without):
+            apart.add(pid)
+            flag([pid], FLAG_IDENTITY_TEXT_CONFLICT,
+                 f'{d["name"]!r} and the card without the label disagree on rules text')
+
     # Detail conflicts hold the whole apparent identity, even when marker evidence blocks grouping.
     detail_groups = {}
     for d in drafts:
         pid = d['key'].product_id
-        if (not d['scope'].exclusion
+        if (not d['scope'].exclusion and pid not in apart
                 and not (set(flags[pid]) & {FLAG_CARD_SCOPE_PENDING, FLAG_EXTENDED_FIELD_REPEATED})
                 and (not (set(flags[pid]) & {FLAG_MARKER_GROUPING_PENDING}) or d['evidence_marker'])):
             detail_groups.setdefault(fold(d['base_name']), []).append(d)
@@ -290,7 +335,7 @@ def normalise_group(products, prices=()):
     candidates = {}
     for d in drafts:
         pid = d['key'].product_id
-        if not d['scope'].exclusion and not (set(flags[pid]) & {FLAG_CARD_SCOPE_PENDING, FLAG_MARKER_GROUPING_PENDING,
+        if not d['scope'].exclusion and pid not in apart and not (set(flags[pid]) & {FLAG_CARD_SCOPE_PENDING, FLAG_MARKER_GROUPING_PENDING,
                                    FLAG_EXTENDED_FIELD_REPEATED, FLAG_PRINTING_DETAILS_DIFFER}):
             candidates.setdefault(fold(d['base_name']), []).append(d)
     identities, identity_of = [], {}
@@ -381,6 +426,10 @@ def draft(product, group_id, rows):
     extended = extended_fields(entries)
     name = product.get('name') or ''
     base_name, marker, brackets = split_name(name)
+    version = ()
+    if approved := approved_version(name):
+        base_name, labels = approved
+        marker, version, brackets = ', '.join(labels), tuple(fold(label) for label in labels), ()
     number = number_of(extended)
     card_types, card_types_unparsed = split_values(extended.get('Card Type'))
     domains, domains_unparsed = split_values(extended.get('Domain'))
@@ -417,7 +466,7 @@ def draft(product, group_id, rows):
     if unparsed:
         pending.append((FLAG_MULTI_VALUE_UNPARSED, 'kept raw: ' + ', '.join(unparsed)))
     return {'key': PrintingKey(group_id, product['productId']), 'product': product, 'extended': extended, 'entries': entries,
-            'name': name, 'base_name': base_name, 'marker': marker, 'number': number, 'scope': scope,
+            'name': name, 'base_name': base_name, 'marker': marker, 'version': version, 'number': number, 'scope': scope,
             'card_types': card_types, 'domains': domains, 'tags': tags, 'rows': rows, 'subtypes': subtypes,
             'rules_text': rules_text(extended.get('Description')), 'pending': pending, 'flags': (),
             'evidence_marker': len(brackets) == 1 and marker is not None and fold(marker) in EVIDENCE_MARKERS}

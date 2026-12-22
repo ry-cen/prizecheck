@@ -14,7 +14,7 @@ from app.games.riftbound.catalog.model import (
     FLAG_IDENTITY_TEXT_CONFLICT,
     FLAG_MARKER_GROUPING_PENDING, FLAG_MULTI_VALUE_UNPARSED, FLAG_PRICE_WITHOUT_PRODUCT, FLAG_PRINTING_DETAILS_DIFFER,
     FLAGS)
-from app.games.riftbound.catalog import model
+from app.games.riftbound.catalog import model, normalize
 from app.games.riftbound.catalog.normalize import SourceResponseError, normalise_group
 
 NEXT_ID = iter(range(9000001, 9100000))
@@ -709,3 +709,67 @@ def test_text_and_detail_conflicts_both_flag_all_affected_printings(label):
     assert result.identities == ()
     assert all({FLAG_IDENTITY_TEXT_CONFLICT, FLAG_PRINTING_DETAILS_DIFFER} <= set(p.flags)
                for p in result.printings)
+
+
+def test_no_version_label_is_approved_until_the_owner_approves_it():
+    """Adding an entry is the owner's decision (#945). Change this test only with that decision, and name it here."""
+    assert normalize.APPROVED_LABELS == frozenset()
+
+
+@pytest.fixture
+def approve(monkeypatch):
+    """Approves synthetic labels for one test."""
+    return lambda *labels: monkeypatch.setattr(normalize, 'APPROVED_LABELS', frozenset(labels))
+
+
+def test_an_approved_label_joins_the_card_named_before_it_and_may_share_its_number(approve):
+    approve(('label a',), ('label a', 'label b'))
+    names = ['Synthetic Unit 30', 'Synthetic Unit 30 (Label A)', 'Synthetic Unit 30 (LABEL A)  (Label B)']
+    result = normalise_group([product(name) for name in names])
+    [identity] = result.identities
+    assert (identity.identity_key, identity.display_name, len(identity.printings)) == ('synthetic unit 30', names[0], 3)
+    assert result.review == () and [p.name for p in result.printings] == names  # the label stays in the card's own name
+
+
+def test_an_approval_covers_exactly_the_labels_it_names(approve):
+    approve(('label a',), ('label b', 'label a'))
+    for name in ('Synthetic Unit 31 (Label A) (Label B)', 'Synthetic Unit 31 (Label B)', 'Synthetic (Label A) Unit 31',
+                 'Synthetic (271) Unit 31 (Label A)', '(Label A)'):
+        [kept] = normalise_group([product(name)]).printings
+        assert kept.identity_key is None and FLAG_MARKER_GROUPING_PENDING in kept.flags, name
+
+
+@pytest.mark.parametrize('names', [
+    ['Synthetic Unit 32', 'Synthetic Unit 32'], ['Synthetic Unit 32 (Label A)', 'Synthetic Unit 32 (Label A)'],
+    ['Synthetic Unit 32', 'Synthetic Unit 33 (Label A)'], ['Synthetic Unit 32', 'Synthetic Unit 32 (Alternate Art)'],
+    ['Synthetic Unit 32', 'Synthetic Unit 32 (Label A)', 'Synthetic Unit 32 (Label Z)']])
+def test_a_shared_number_still_holds_products_an_approved_label_does_not_tell_apart(approve, names):
+    approve(('label a',))
+    result = normalise_group([product(name) for name in names])
+    assert all(FLAG_DUPLICATE_NUMBER_PENDING in p.flags for p in result.printings)
+
+
+@pytest.mark.parametrize('difference,code', [({'text': 'Other rules.'}, FLAG_IDENTITY_TEXT_CONFLICT),
+                                             ({'Might': '9'}, FLAG_PRINTING_DETAILS_DIFFER)])
+def test_a_version_with_an_approved_label_that_conflicts_is_held_alone(approve, difference, code):
+    approve(('label a',))
+    base, alternate = product('Synthetic Unit 34'), product('Synthetic Unit 34 (Alternate Art)', number='001a/100')
+    labelled = product('Synthetic Unit 34 (Label A)', **difference)
+    result = normalise_group([base, alternate, labelled])
+    printings = by_id(result)
+    assert printings[labelled['productId']].flags == (code,) and printings[labelled['productId']].identity_key is None
+    assert [len(i.printings) for i in result.identities] == [2] and codes(result) == [code]
+
+
+def test_versions_with_approved_labels_and_no_plain_card_must_agree_with_each_other(approve):
+    approve(('label a',), ('label b',))
+    result = normalise_group([product('Synthetic Unit 35 (Label A)'), product('Synthetic Unit 35 (Label B)', text='Other.')])
+    assert result.identities == () and codes(result) == [FLAG_IDENTITY_TEXT_CONFLICT]
+
+
+def test_an_approved_label_no_longer_needs_explicit_evidence(approve, monkeypatch):
+    monkeypatch.setattr(normalize, 'EVIDENCE_MARKERS', ('label a',))
+    over = product('Synthetic Unit 36 (Label A)', number='101/100')
+    assert normalise_group([over]).identities == ()
+    approve(('label a',))
+    assert [i.identity_key for i in normalise_group([over]).identities] == ['synthetic unit 36']
