@@ -43,7 +43,7 @@ The signed-in address, `/api/art/{printing_id}/{size}`, still requires a session
 | A sharper image whose fetch failed      | The API's next try can wait up to a day, because nginx answers in the meantime. This is why copies last one day. |
 | TCGplayer takedown                      | One new last step after the purge: `prizecheck-deploy.sh compose restart web`, which empties the copies.   |
 | Scanner page                            | No change. Images stay on our origin and keep their `Cross-Origin-Resource-Policy` header.                 |
-| Riftbound                               | Its API returns no card art yet (`api/app/games/riftbound/catalog/browse.py:49`). Its images can use the same block later. |
+| Riftbound | No change. Its pictures are links to TCGplayer on a separate address, `/api/riftbound/art/…` (#935). Each one still costs a request to its API, but the browser keeps the link for a day. |
 
 **Hotlinking.** `Cross-Origin-Resource-Policy: same-origin` stops browsers from showing our images on other sites. A direct link works, as public addresses do now.
 
