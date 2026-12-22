@@ -77,6 +77,7 @@ def collectors(folder):
         JOIN catalog_edition e ON e.id=h.edition_id JOIN art_object a ON a.printing_id=e.printing_id AND a.size='small')))
       FROM inventory_owner o WHERE o.user_id LIKE 'load-%'""", capture_output=True, text=True, check=True, cwd=ROOT).stdout
     (Path(folder) / 'collectors.json').write_text(rows)
+    Path(folder).chmod(0o755)  # k6 runs as its own user, and a temporary folder is private to this one
 
 
 def run(args):
