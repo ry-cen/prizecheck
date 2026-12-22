@@ -1,6 +1,7 @@
 # The load-test stack (scripts/load_test.py, docs/operations/performance.md): the deployed images on an isolated project,
 # pinned to CPUs 0 and 1 because production has two. k6 runs on the others, so the load generator never takes the
-# application's CPU. Only the gateway is published, on loopback. Settings that shape performance match compose.deploy.yml.
+# application's CPU. Only the gateway is published, on loopback. Settings that shape performance match compose.deploy.yml,
+# apart from pg_stat_statements, which records the slowest queries.
 name: prizecheck-load
 services:
   db:

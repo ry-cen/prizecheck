@@ -10,6 +10,7 @@ It only ever talks to its own Compose project; there is no option to point it at
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -18,13 +19,21 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPOSE = ['docker', 'compose', '-f', str(ROOT / 'scripts/load/compose.yml')]
+# -p outranks COMPOSE_PROJECT_NAME, so `down -v` can only ever remove this project.
+COMPOSE = ['docker', 'compose', '-p', 'prizecheck-load', '-f', str(ROOT / 'scripts/load/compose.yml')]
 PSQL = [*COMPOSE, 'exec', '-T', 'db', 'psql', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'prizecheck', '-d', 'prizecheck']
 SERVICES = ('db', 'api', 'auth')
 
 
 def sh(*args, **options):
     return subprocess.run(args, check=True, cwd=ROOT, **options)
+
+
+def local_docker_only():
+    host = subprocess.run(['docker', 'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], capture_output=True, text=True, check=True).stdout.strip()
+    host = os.environ.get('DOCKER_HOST') or host
+    if not host.startswith('unix://'):
+        sys.exit('The load test only runs on this computer, and Docker is pointed at another one.')
 
 
 def up(args):
@@ -55,8 +64,15 @@ def cpu_ms():
     used = {}
     for name in SERVICES:
         stat = subprocess.run([*COMPOSE, 'exec', '-T', name, 'cat', '/sys/fs/cgroup/cpu.stat'], capture_output=True, text=True, cwd=ROOT).stdout
+        if not stat:
+            sys.exit(f'The {name} container is not running.')
         used[name] = int(stat.split()[1]) / 1000
     return used
+
+
+def memory_errors():
+    log = subprocess.run([*COMPOSE, 'logs', '--no-color', 'db'], capture_output=True, text=True, cwd=ROOT).stdout
+    return log.count('ERROR:  could not resize shared memory segment')
 
 
 def watch_connections(stop, seen):
@@ -91,9 +107,10 @@ def suite(args):
     with tempfile.TemporaryDirectory(dir=Path.home()) as folder:
         collectors(folder)
         query('CREATE EXTENSION IF NOT EXISTS pg_stat_statements')
-        options = argparse.Namespace(seconds=args.seconds, route=None, label=args.label, top=0, report=args.report)
+        options = argparse.Namespace(seconds=args.seconds, route=None, label=args.label, top=0, report=args.report, repeat=args.repeat)
         measure(argparse.Namespace(**{**vars(options), 'users': 5, 'seconds': 15, 'label': 'warm-up', 'report': None}), folder)
         for users in args.ladder:
+            time.sleep(5)  # let the last step's work drain
             query('SELECT pg_stat_statements_reset()')
             measure(argparse.Namespace(**{**vars(options), 'users': users, 'top': 8}), folder)
         print('Queries behind the last step, by total time: calls | mean ms | JIT ms per call | query')
@@ -110,21 +127,24 @@ def query(sql):
 def measure(args, folder):
     report = {'users': args.users, 'seconds': args.seconds, 'route': args.route, 'label': args.label}
     stop, seen = threading.Event(), []
-    watcher = threading.Thread(target=watch_connections, args=(stop, seen))
+    watcher = threading.Thread(target=watch_connections, args=(stop, seen), daemon=True)
     watcher.start()
-    before = cpu_ms()
-    result = subprocess.run([*COMPOSE, 'run', '--rm', '-T', '-v', f'{ROOT}/scripts/load:/load:ro', '-v', f'{folder}:/data:ro', '-e', f'USERS={args.users}',
-                             '-e', f'SECONDS={args.seconds}', '-e', f'ROUTE={args.route or ""}', 'k6', 'run', '-q', '/load/journeys.js'],
-                            cwd=ROOT, capture_output=True, text=True)
-    after = cpu_ms()
-    stop.set()
-    watcher.join()
+    try:
+        errors, before, started = memory_errors(), cpu_ms(), time.monotonic()
+        result = subprocess.run([*COMPOSE, 'run', '--rm', '-T', '-v', f'{ROOT}/scripts/load:/load:ro', '-v', f'{folder}:/data:ro', '-e', f'USERS={args.users}',
+                                 '-e', f'SECONDS={args.seconds}', '-e', f'ROUTE={args.route or ""}', '-e', f'REPEAT={args.repeat}', 'k6', 'run', '-q', '/load/journeys.js'],
+                                cwd=ROOT, capture_output=True, text=True)
+        after, elapsed = cpu_ms(), time.monotonic() - started
+    finally:
+        stop.set()
+        watcher.join()
     try:
         report.update(json.loads(result.stdout[result.stdout.index('{'):]))
     except ValueError:
         sys.exit(result.stderr[-3000:])
     report['cpu_ms_per_request'] = {name: round((after[name] - before[name]) / max(1, report['requests']), 1) for name in SERVICES}
-    report['cores_used'] = round(sum(after[name] - before[name] for name in SERVICES) / 1000 / args.seconds, 2)
+    report['cores_used'] = round(sum(after[name] - before[name] for name in SERVICES) / 1000 / elapsed, 2)
+    report['shared_memory_errors'] = memory_errors() - errors
     report['max_connections_seen'] = max(seen, default=0)
     report['at'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
     if args.report:
@@ -132,12 +152,13 @@ def measure(args, folder):
             out.write(json.dumps(report) + '\n')
     def times(name):
         value = report.get(name)
-        return f"{value['p50']}/{value['p95']}/{value['p99']}" if value else '-'
+        return f"{value['p50']}/{value['p95']}/{value['p99']} (n={value['count']})" if value else '-'
     print(f"{args.label} {args.route or 'collectors'} x{args.users}: {report['requests_per_second']} req/s, p50/p95/p99 ms: request {times('request')}, "
           f"action {times('action')}, app open {times('open')}; failed {report['failed']}/{report['requests']}, "
           f"cpu ms/request {report['cpu_ms_per_request']}, cores {report['cores_used']}, connections {report['max_connections_seen']}")
-    if result.stderr.strip():
-        print('   ' + '\n   '.join(line[:220] for line in result.stderr.splitlines()[:4]))
+    if any(report[key] for key in ('failed', 'unfinished_requests', 'unstarted_actions', 'shared_memory_errors')):
+        print(f"   failed by route and status {report['failed_by']}; actions hit {report['spoiled_actions']}; unfinished requests {report['unfinished_requests']}; "
+              f"actions never started {report['unstarted_actions']}; database out of shared memory {report['shared_memory_errors']}")
     for name, route in sorted(report['routes'].items(), key=lambda item: -item[1]['p95'])[:args.top]:
         print(f"   {name:34} n={route['count']:<6} p50={route['p50']:<7} p95={route['p95']:<7} p99={route['p99']}")
 
@@ -151,13 +172,15 @@ load = commands.add_parser('run')
 load.add_argument('--users', type=int, default=10, help='collectors active at once')
 load.add_argument('--seconds', type=int, default=45)
 load.add_argument('--route', help='repeat one route of journeys.js with no pauses instead')
+load.add_argument('--repeat', type=int, default=1, help='start the schedule somewhere else')
 load.add_argument('--label', default='', help='a name for this run in the report')
 load.add_argument('--top', type=int, default=0, help='also print the slowest routes')
 load.add_argument('--report', help='append the JSON result to this file')
 load.set_defaults(call=run)
 every = commands.add_parser('suite', help='the whole evaluation, several minutes')
-every.add_argument('--ladder', type=int, nargs='+', default=[10, 20, 40, 80, 160])
-every.add_argument('--seconds', type=int, default=45)
+every.add_argument('--ladder', type=int, nargs='+', default=[5, 10, 15, 20, 30, 40])
+every.add_argument('--seconds', type=int, default=90)
+every.add_argument('--repeat', type=int, default=1, help='start the schedule somewhere else')
 every.add_argument('--routes', nargs='*', default=['health', 'session', 'pulse', 'art', 'holdings', 'collection sets', 'catalog browse', 'catalog search',
                                                     'format checks', 'deck cost', 'deck detail', 'prices', 'add cards', 'location tree', 'trades', 'loans'])
 every.add_argument('--label', default='')
@@ -166,4 +189,5 @@ every.set_defaults(call=suite)
 commands.add_parser('down').set_defaults(call=down)
 if __name__ == '__main__':
     options = parser.parse_args()
+    local_docker_only()
     options.call(options)

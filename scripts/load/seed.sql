@@ -3,7 +3,7 @@
 \set ON_ERROR_STOP on
 SELECT setseed(0.42);
 INSERT INTO "user"(id,name,email,"emailVerified") SELECT 'load-'||n,'Load '||n,'load-'||n||'@example.test',true FROM generate_series(1,500) n;
-INSERT INTO session(id,"expiresAt",token,"updatedAt","userId") SELECT 'load-'||n,now()+interval '6 days','load-token-'||n,now(),'load-'||n FROM generate_series(1,500) n;
+INSERT INTO session(id,"expiresAt",token,"updatedAt","userId") SELECT 'load-'||n,now()+interval '29 days','load-token-'||n,now(),'load-'||n FROM generate_series(1,500) n;
 INSERT INTO owner_binding(singleton,user_id) VALUES(true,'load-1') ON CONFLICT DO NOTHING;
 INSERT INTO location(id,owner_id,name,kind) SELECT gen_random_uuid(),'load-'||n,'Binder '||b,'storage_leaf' FROM generate_series(1,500) n, generate_series(1,6) b;
 INSERT INTO location(id,owner_id,name,kind) SELECT gen_random_uuid(),'load-'||n,'Deck '||b,'deck' FROM generate_series(1,500) n, generate_series(1,4) b;

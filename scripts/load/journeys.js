@@ -1,17 +1,20 @@
-// Collector traffic for scripts/load_test.py. The request lists were recorded from the real web app (docs/operations/
-// performance.md says how). USERS active collectors each repeat: open the app now and then, act every 4 to 12 seconds,
-// and read the conversation pulse. ROUTE instead repeats one request with no pauses, to find that route's cost.
+// Collector traffic for scripts/load_test.py; docs/operations/performance.md explains the model. USERS active collectors
+// each do one thing every 8 seconds. What happens, who does it and which images are already cached follow a fixed
+// schedule, so every step has the same mix and REPEAT only moves its starting point. New actions arrive on time even
+// when earlier ones are slow, so a server that can't keep up shows it. ROUTE instead repeats one request with no pauses.
 import http from "k6/http";
 import crypto from "k6/crypto";
-import { sleep } from "k6";
+import exec from "k6/execution";
+import { randomSeed } from "k6";
+import { SharedArray } from "k6/data";
 import { Counter, Trend } from "k6/metrics";
 
 const GATEWAY = __ENV.GATEWAY;
 const USERS = Number(__ENV.USERS || 10);
 const DURATION = Number(__ENV.SECONDS || 45);
 const ROUTE = __ENV.ROUTE;
-const OPEN_SHARE = 0.05; // one app open for every 19 actions
-const COLD_SHARE = 0.3; // opens with an empty browser cache; the others already hold their card images
+const REPEAT = Number(__ENV.REPEAT || 1);
+const SECONDS_PER_ACTION = 8;
 const TERMS = [
   "pikachu",
   "char",
@@ -26,11 +29,16 @@ const TERMS = [
 ];
 
 // Each collector's Deck, Printing and Edition ids, written by scripts/load_test.py so no timed request has to look them up.
-const COLLECTORS = JSON.parse(open("/data/collectors.json"));
+const COLLECTORS = new SharedArray("collectors", () => {
+  const all = JSON.parse(open("/data/collectors.json"));
+  return Object.keys(all).map((_, i) => all[i + 1]);
+});
 
 const page = new Trend("page_ms", true);
 const opened = new Trend("open_ms", true);
-const failed = new Counter("failed");
+const succeeded = new Trend("ok_ms", true); // rejected requests answer quickly and would flatter the times
+const sent = new Counter("sent");
+const spoiled = new Counter("spoiled_actions"); // actions with at least one failed request
 
 // Every route is its own metric, so the summary has percentiles for each.
 const ROUTES = {
@@ -61,9 +69,17 @@ const ROUTES = {
   "add cards": "/api/holdings/batch",
   health: "/api/health",
 };
+const STATUSES = ["0", "429", "500", "503", "other"]; // 0: no answer, or none within 30 seconds
+const metricName = (name) => name.replace(/ /g, "_");
 const trends = {};
-for (const name in ROUTES)
-  trends[name] = new Trend(`route_${name.replace(/ /g, "_")}`, true);
+const failures = {};
+for (const name in ROUTES) {
+  trends[name] = new Trend(`route_${metricName(name)}`, true);
+  for (const status of STATUSES)
+    failures[`${name} ${status}`] = new Counter(
+      `failed_${metricName(name)}_${status}`
+    );
+}
 
 export const options = {
   scenarios: {
@@ -75,11 +91,14 @@ export const options = {
           exec: "single",
         }
       : {
-          executor: "constant-vus",
-          vus: USERS,
+          executor: "constant-arrival-rate",
+          rate: USERS,
+          timeUnit: `${SECONDS_PER_ACTION}s`,
           duration: `${DURATION}s`,
+          preAllocatedVUs: USERS * 2,
+          maxVUs: USERS * 6,
           exec: "collector",
-          gracefulStop: "15s",
+          gracefulStop: "30s",
         },
   },
   batch: 100,
@@ -104,6 +123,7 @@ function login(n) {
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 function send(user, wanted) {
+  sent.add(wanted.length);
   const responses = http.batch(
     wanted.map(([name, fill, body]) => {
       let url = GATEWAY + ROUTES[name];
@@ -122,7 +142,6 @@ function send(user, wanted) {
   );
   responses.forEach((response, i) => {
     const name = wanted[i][0];
-    trends[name].add(response.timings.duration);
     // 403 is the expected answer to the owner probe; 302 is a linked card image.
     const expected =
       name === "admin probe"
@@ -130,24 +149,21 @@ function send(user, wanted) {
         : response.status === 302 && name === "art"
           ? 302
           : 200;
-    if (response.status !== expected) {
-      failed.add(1, { route: name, status: String(response.status) });
-      if (failures++ < 2)
-        console.error(
-          `${name} ${response.status} ${String(response.body).slice(0, 120)}`
-        );
+    if (response.status === expected) {
+      trends[name].add(response.timings.duration);
+      succeeded.add(response.timings.duration);
+      return;
     }
+    const status = String(response.status);
+    failures[`${name} ${STATUSES.includes(status) ? status : "other"}`].add(1);
+    broken = true;
   });
   return responses;
 }
 
-let failures = 0;
-let user = null;
+let broken = false;
 
-function known(n) {
-  if (!user || user.n !== n) user = { n, headers: login(n), ...COLLECTORS[n] };
-  return user;
-}
+const known = (n) => ({ headers: login(n), ...COLLECTORS[n - 1] });
 
 const art = (u, count) =>
   u.printings.length
@@ -191,44 +207,39 @@ function openApp(u, cold) {
   opened.add(Date.now() - started);
 }
 
-const ACTIONS = [
-  [
-    30,
-    (u) => {
-      send(u, [["catalog search", { term: pick(TERMS) }]]);
-      send(u, [
-        [
-          "prices",
-          null,
-          { edition_ids: [...new Set(u.editions)].slice(0, 50) },
-        ],
-        ...art(u, 20),
-      ]);
-    },
-  ],
-  [15, (u) => send(u, [["catalog browse"], ...art(u, 10)])],
-  [20, (u) => send(u, [["holdings"], ["collection sets"]])],
-  [
-    20,
-    (u) => {
-      const deck = pick(u.decks);
-      send(u, [
-        ["deck detail", { deck }],
-        ["format checks", { deck }],
-        ["deck cost", { deck }],
-        ...art(u, 10),
-      ]);
-    },
-  ],
-  [
-    10,
-    (u) => {
-      send(u, [["add cards", null, addCards(u)]]);
-      send(u, [["holdings"], ["location tree"], ["undo"]]);
-    },
-  ],
-  [5, (u) => send(u, [["trades"], ["loans"], ["inbox"]])],
-];
+// A page's images, less those the browser already holds. An empty cache fetches them all. Otherwise the collector's own
+// cards and the first Catalog page are cached, and half of a search's results are.
+const ACTIONS = {
+  open: openApp,
+  search: (u, cold) => {
+    send(u, [["catalog search", { term: pick(TERMS) }]]);
+    send(u, [
+      ["prices", null, { edition_ids: [...new Set(u.editions)].slice(0, 50) }],
+      ...art(u, cold ? 20 : 10),
+    ]);
+  },
+  browse: (u, cold) => send(u, [["catalog browse"], ...art(u, cold ? 10 : 0)]),
+  collection: (u) => send(u, [["holdings"], ["collection sets"]]),
+  deck: (u, cold) => {
+    const deck = pick(u.decks);
+    send(u, [
+      ["deck detail", { deck }],
+      ["format checks", { deck }],
+      ["deck cost", { deck }],
+      ...art(u, cold ? 10 : 0),
+    ]);
+  },
+  add: (u) => {
+    send(u, [["add cards", null, addCards(u)]]);
+    send(u, [["holdings"], ["location tree"], ["undo"]]);
+  },
+  trade: (u) => send(u, [["trades"], ["loans"], ["inbox"]]),
+};
+// Twenty actions in a fixed order: one app open, six searches, four Collection pages, and so on.
+const SCHEDULE =
+  "search collection deck browse search add open collection search deck browse search collection trade search deck add browse collection search".split(
+    " "
+  );
 
 function addCards(u) {
   const items = [
@@ -245,19 +256,21 @@ function uuid() {
 }
 
 export function collector() {
-  const u = known(1 + ((__VU * 7) % 500));
-  if (__ITER === 0) sleep(Math.random() * 8);
-  if (Math.random() < OPEN_SHARE) openApp(u, Math.random() < COLD_SHARE);
-  else {
-    let roll = Math.random() * 100;
-    const [, act] =
-      ACTIONS.find(([weight]) => (roll -= weight) < 0) || ACTIONS[0];
-    const started = Date.now();
-    act(u);
-    page.add(Date.now() - started);
-  }
-  if (Math.random() < 8 / 60) send(u, [["pulse"]]);
-  sleep(4 + Math.random() * 8);
+  // 40 blocks is every pairing of an action with a kind of collector, twice.
+  const i = exec.scenario.iterationInTest + (REPEAT - 1) * 20 * 13;
+  const block = Math.floor(i / 20);
+  randomSeed(i + 1);
+  // Any 20 actions in a row come from 14 small, 5 medium and 1 large collection (seed.sql). Each block moves them on by 3.
+  const u = known(1 + ((i * 7 + block * 3) % 500));
+  // Three in ten browsers start empty. The slot is mixed in so every kind of action gets its share.
+  const cold = [1, 4, 7].includes((block + i * 3) % 10);
+  broken = false;
+  const name = SCHEDULE[i % 20];
+  const started = Date.now();
+  ACTIONS[name](u, cold);
+  if (name !== "open") page.add(Date.now() - started);
+  if (broken) spoiled.add(1);
+  if ([0, 8].includes(i % 15)) send(u, [["pulse"]]); // about once a minute each
 }
 
 export function single() {
@@ -284,22 +297,32 @@ export function handleSummary({ metrics, state }) {
       p99: Math.round(metric.values["p(99)"]),
     };
   const seconds = state.testRunDurationMs / 1000;
+  const count = (name) => (metrics[name] ? metrics[name].values.count : 0);
+  const failed = {};
   const routes = {};
   let requests = 0;
   for (const name in ROUTES) {
-    const metric = metrics[`route_${name.replace(/ /g, "_")}`];
-    if (!metric || !metric.values.count) continue;
-    routes[name] = shape(metric);
-    requests += metric.values.count;
+    const metric = metrics[`route_${metricName(name)}`];
+    if (metric && metric.values.count) routes[name] = shape(metric);
+    requests += metric ? metric.values.count : 0;
+    for (const status of STATUSES) {
+      const times = count(`failed_${metricName(name)}_${status}`);
+      if (times) failed[`${name} ${status}`] = times;
+      requests += times;
+    }
   }
   return {
     stdout: JSON.stringify({
       action: shape(metrics.page_ms),
       open: shape(metrics.open_ms),
-      request: shape(metrics.http_req_duration),
+      request: shape(metrics.ok_ms),
       requests_per_second: Math.round(requests / seconds),
       requests,
-      failed: metrics.failed ? metrics.failed.values.count : 0,
+      failed: Object.values(failed).reduce((sum, n) => sum + n, 0),
+      failed_by: failed,
+      spoiled_actions: count("spoiled_actions"),
+      unfinished_requests: count("sent") - requests,
+      unstarted_actions: count("dropped_iterations"),
       routes,
     }),
   };

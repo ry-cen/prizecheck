@@ -6,7 +6,7 @@ on:
     inputs:
       ladder:
         description: Active collectors at each step
-        default: "10 20 40 80 160"
+        default: "5 10 15 20 30 40"
   pull_request:
     paths:
       - scripts/load/**
@@ -21,6 +21,10 @@ jobs:
   load:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2, 3] # three machines, so the result is a range and not one machine's luck
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,15 +32,15 @@ jobs:
       - run: python3 scripts/load_test.py up
       - name: Measure
         env:
-          LADDER: ${{ inputs.ladder || '10 20 40 80 160' }}
+          LADDER: ${{ inputs.ladder || '5 10 15 20 30 40' }}
         run: |
           set -o pipefail
-          python3 -u scripts/load_test.py suite --ladder $LADDER --report load-report.jsonl | tee load-report.txt
+          python3 -u scripts/load_test.py suite --ladder $LADDER --repeat ${{ matrix.repeat }} --report load-report.jsonl | tee load-report.txt
           { echo '```'; cat load-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: docker compose -f scripts/load/compose.yml logs --no-color --tail 60 api auth db
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: load-report
+          name: load-report-${{ matrix.repeat }}
           path: load-report.*
