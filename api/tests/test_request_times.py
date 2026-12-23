@@ -73,13 +73,14 @@ def test_percentiles_fall_inside_the_bucket_that_holds_them():
 
 
 def test_counts_become_one_row_per_route_and_bucket_and_old_rows_go():
+    # Both routes are made up: earlier tests' requests leave counts for real routes in this database.
     with connect() as conn:
         conn.execute("INSERT INTO request_latency_hour VALUES(now()-interval '20 days','GET /api/old',1,1,0)")
     writer = DatabaseWriter(connect)
-    quick, slow = Timing('GET /api/decks', 2, False), Timing('GET /api/decks', 9, True)
+    quick, slow = Timing('GET /api/new', 2, False), Timing('GET /api/new', 9, True)
     writer.write(Count(timings=(quick, quick, slow)))
     writer.write(Count(timings=(quick,)))
     with connect() as conn:
         rows = conn.execute("""SELECT route,bucket,sum(requests)::int AS requests,sum(failures)::int AS failures
-          FROM request_latency_hour WHERE route IN ('GET /api/old','GET /api/decks') GROUP BY 1,2 ORDER BY 2""").fetchall()
-    assert [tuple(row.values()) for row in rows] == [('GET /api/decks', 2, 3, 0), ('GET /api/decks', 9, 1, 1)]
+          FROM request_latency_hour WHERE route IN ('GET /api/old','GET /api/new') GROUP BY 1,2 ORDER BY 2""").fetchall()
+    assert [tuple(row.values()) for row in rows] == [('GET /api/new', 2, 3, 0), ('GET /api/new', 9, 1, 1)]
