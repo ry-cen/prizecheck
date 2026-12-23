@@ -19,6 +19,7 @@ import { signInsReturn } from "../navigation";
 import { RiftboundApp } from "../RiftboundApp";
 import { connectedCollection } from "./collection";
 import { connectedDecklists, connectedDecks, connectedWants } from "./decks";
+import { connectedChecks } from "./deckChecks";
 import { riftboundImport } from "./collectionImport";
 import { connectedReader } from "./reader";
 import {
@@ -39,6 +40,7 @@ function signedInAdapters(owner: string) {
     ...adapters,
     decks: connectedDecks(owner),
     wants: connectedWants(owner),
+    checks: connectedChecks(owner),
     decklists: connectedDecklists(owner),
     imports: riftboundImport(adapters.collection, reader),
     preferences: {

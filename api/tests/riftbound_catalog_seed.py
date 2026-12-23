@@ -36,8 +36,9 @@ FACT_FLAGS = {'types', 'domains', 'energy', 'power', 'might', 'rarity', 'rules'}
 def seed(url, cards, *, activate=True):
     """Insert one generation of cards [(name, number, set_id, set_name, finishes, flags)]; return (generation, {key: ids}).
 
-    A card whose flags name none of FACT_FLAGS gets no facts row. Cards with the same `identity` flag are versions of one
-    card; without it each card is its own Card Identity."""
+    A card whose flags name none of FACT_FLAGS gets no facts row. One with `tags` has every fact a Format check needs. Cards
+    with the same `identity` flag are versions of one card; without it each card is its own Card Identity. `key` is its
+    identity key, which the rules name a ban by."""
     gen, made, identities = uuid4(), {}, {}
     with psycopg.connect(url) as conn:
         conn.execute('INSERT INTO catalog_generation(id,source_count,raw_gzip,raw_sha256) VALUES (%s,1,%s,%s)',
@@ -45,7 +46,8 @@ def seed(url, cards, *, activate=True):
         for card in cards:
             name, number, set_id, set_name, finishes, flags = (*card, {})[:6] if len(card) == 5 else card
             identity = identities.get(flags.get('identity')) or conn.execute(
-                'INSERT INTO catalog_identity(identity_key,display_name) VALUES (%s,%s) RETURNING id', (str(uuid4()), name)).fetchone()[0]
+                'INSERT INTO catalog_identity(identity_key,display_name) VALUES (%s,%s) RETURNING id',
+                (flags.get('key', str(uuid4())), name)).fetchone()[0]
             if 'identity' in flags:
                 identities[flags['identity']] = identity
             # A TCGplayer product id: at most nine digits, or the Printing has no picture.
@@ -61,6 +63,9 @@ def seed(url, cards, *, activate=True):
                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s)''', (
                     printing, list(flags.get('types', ())), list(flags.get('domains', ())), flags.get('energy'), flags.get('power'),
                     flags.get('might'), flags.get('rarity'), flags.get('rules')))
+            if 'tags' in flags:
+                conn.execute('''UPDATE riftbound_card_facts SET domains_recorded=true,tags=%s,is_unique=false
+                    WHERE printing_id=%s''', (list(flags['tags']), printing))
             ids = []
             for finish in finishes:
                 descriptor = FINISHES[finish]
@@ -108,7 +113,25 @@ VERSIONS = [
     *[version(f'R{n:02d}{letter}', f'R{n:02d}{letter}', ('normal', 'foil')) for n in range(1, 5) for letter in 'ab'],
     ('Synthetic Lone Card', '102/100', 'syn01', 'Synthetic Set 900', ('normal',)),
 ]
-SCENARIOS = {'empty': (), 'unaccepted': POPULATED, 'populated': POPULATED, 'versions': VERSIONS}
+
+
+def standard_card(number, name, card_type, domains=('Fury',), tags=(), **flags):
+    return (name, f'{number:03d}/167', '24819', 'Radiance Synthetic', ('normal',),
+            {'types': (card_type,), 'domains': domains, 'tags': tags, **flags})
+
+
+# Cards for whole Decks to check against Standard, in a set its rules file has. Called Shot is on its ban list. The
+# Unrecorded cards have no facts, so a check can't tell what they are.
+STANDARD = [
+    standard_card(1, 'Synthetic Legend', 'Legend', ('Fury', 'Chaos'), ('Jinx',)),
+    standard_card(2, 'Synthetic Champion', 'Champion Unit', tags=('Jinx', 'Zaun')),
+    standard_card(3, 'Synthetic Rune', 'Rune'),
+    *[standard_card(3 + n, f'Synthetic Field {n}', 'Battlefield', ()) for n in (1, 2, 3)],
+    *[standard_card(10 + n, f'Synthetic Unit {n:02d}', 'Unit') for n in range(1, 15)],
+    standard_card(30, 'Called Shot', 'Spell', key='called shot'),
+    *[(f'Unrecorded Card {n}', f'{40 + n:03d}/167', '24819', 'Radiance Synthetic', ('normal',)) for n in range(1, 6)],
+]
+SCENARIOS = {'empty': [], 'unaccepted': POPULATED, 'populated': POPULATED, 'versions': VERSIONS, 'standard': STANDARD}
 
 
 def scenario(url: str, name: str) -> dict:

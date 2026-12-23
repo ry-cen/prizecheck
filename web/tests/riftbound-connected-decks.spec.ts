@@ -104,9 +104,12 @@ const toSection = (page: Page, name: "Collection" | "Decks") =>
 const deckTile = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 /** Status lines with something to say, such as a copy sheet's "Saving changes…"; the stale banner's empty status line
- * stays mounted. */
+ * stays mounted, and the Standard result's keeps what it said last. */
 const saying = (page: Page) =>
-  page.getByRole("status").filter({ hasText: /\S/ });
+  page
+    .getByRole("status")
+    .filter({ hasText: /\S/ })
+    .filter({ hasNotText: /^Standard: / });
 /** The save label beside the Deck name: "Saving…", "Saved" or "Not saved". */
 const saveLabel = (page: Page) => page.locator("[data-save-status]");
 /** Waits until every change to the open Deck is saved. */

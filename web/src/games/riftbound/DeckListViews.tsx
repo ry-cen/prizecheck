@@ -1,6 +1,7 @@
 import { useId, type KeyboardEvent, type PointerEvent } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Icon } from "../../ui/Icon";
+import { IssueMark } from "../../ui/IssueMark";
 import { EditionArt } from "../../ui/EditionTile";
 import { ART, CopyMarkers, ROOT, type CopyState } from "../../ui/CopyTile";
 import {
@@ -82,6 +83,8 @@ export function deckGroup(lines: readonly DeckLine[]): ReorderGroup {
   };
 }
 
+const NO_LINES: ReadonlySet<string> = new Set();
+
 /**
  * The Deck List in one of its three views (#878), in the order the lines are given; nothing here sorts them.
  *
@@ -100,6 +103,7 @@ export function DeckListBody({
   quantity,
   onOpen,
   onStep,
+  flagged = NO_LINES,
   reorder,
 }: {
   view: DeckLayout;
@@ -109,154 +113,185 @@ export function DeckListBody({
   /** Opens the copy sheet; `opener` is the control pressed, for focus return. */
   onOpen: (line: DeckLine, opener: HTMLElement) => void;
   onStep: Step;
+  /** Lines (Edition ids) a card-level issue of the Standard result names: each is outlined and marked "!", and its
+   * control is described as having a format issue. */
+  flagged?: ReadonlySet<string>;
   reorder?: LineReorder;
 }) {
   const idBase = useId();
+  const issueId = `${idBase}-issue`;
+  const issueNote = (
+    <span id={issueId} hidden>
+      Has a format issue: see the Standard result.
+    </span>
+  );
   const group = deckGroup(lines);
   const placeOf = (index: number): Place | undefined =>
     reorder && { reorder, group, index };
   if (view === "rows")
     return (
+      <>
+        {issueNote}
+        <ul
+          data-reorder-list={group.key}
+          className="@container/deck-rows m-0 list-none p-0"
+        >
+          {lines.map((l, index) => {
+            const q = quantity(l.edition.id);
+            const tallyId = `${idBase}-${l.edition.id}`;
+            const at = placeOf(index);
+            const issue = flagged.has(l.edition.id);
+            return (
+              <li
+                key={l.edition.id}
+                {...(at && lineAttributes(group, l.edition.id, "y"))}
+                className={`group/line relative grid grid-cols-[0.875rem_minmax(0,1fr)_auto] items-center border border-t-0 border-border bg-surface first:rounded-t-panel first:border-t last:rounded-b-panel hover:bg-surface-raised${
+                  issue
+                    ? " outline -outline-offset-1 outline-danger-border"
+                    : ""
+                }${
+                  at
+                    ? GRIP_ROW_CLASS +
+                      reorderLook(at.reorder.drag, l.edition.id, "y")
+                    : ""
+                }`}
+              >
+                {/* The first column is the row's leading edge, which holds the grip that reorders lines (#880). */}
+                {at && (
+                  <span
+                    aria-hidden="true"
+                    title="Drag to move. Or press Alt+↑ or Alt+↓ on the row."
+                    className={GRIP_CLASS}
+                    onPointerDown={(event) =>
+                      at.reorder.pointerDown(event, group, index, "grip")
+                    }
+                  >
+                    ⋮⋮
+                  </span>
+                )}
+                <button
+                  type="button"
+                  aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
+                  aria-describedby={issue ? `${tallyId} ${issueId}` : tallyId}
+                  {...lineProps(l, onStep, at)}
+                  onClick={(e) => onOpen(l, e.currentTarget)}
+                  className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text rows-narrow:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]"
+                >
+                  <span className="w-8.5 rows-narrow:row-span-2">
+                    <Art edition={l.edition} thumb />
+                  </span>
+                  <span className="whitespace-nowrap text-control font-semibold tabular-nums rows-narrow:row-span-2">
+                    {issue && (
+                      <span className="mr-1 font-bold text-text-muted">!</span>
+                    )}
+                    ×{q}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-body">
+                      {l.edition.name}
+                    </span>
+                    <span className="block truncate text-meta text-text-subtle">
+                      {place(l.edition)} · {l.edition.finish}
+                    </span>
+                  </span>
+                  <span className="min-w-0 text-meta tabular-nums rows-narrow:col-start-3 rows-narrow:row-start-2">
+                    {q <= MARKER_LIMIT ? (
+                      <CopyMarkers
+                        states={copyStates(q, l.inDeck, l.elsewhere)}
+                      />
+                    ) : (
+                      counts(l, q)
+                    )}
+                  </span>
+                  <span id={tallyId} className="sr-only">
+                    {tallyText(l, q)}
+                  </span>
+                </button>
+                <LineSteps
+                  line={l}
+                  onStep={onStep}
+                  place="row"
+                  className="col-start-3 pr-2"
+                />
+              </li>
+            );
+          })}
+        </ul>
+      </>
+    );
+  return (
+    <>
+      {issueNote}
       <ul
         data-reorder-list={group.key}
-        className="@container/deck-rows m-0 list-none p-0"
+        className={`m-0 grid list-none gap-3 p-0 ${
+          view === "spread"
+            ? "grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))]"
+            : "grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] phone:grid-cols-[repeat(auto-fill,minmax(5rem,1fr))]"
+        }`}
       >
         {lines.map((l, index) => {
-          const q = quantity(l.edition.id);
+          const issue = flagged.has(l.edition.id);
           const tallyId = `${idBase}-${l.edition.id}`;
-          const at = placeOf(index);
+          const describedBy = issue ? `${tallyId} ${issueId}` : tallyId;
           return (
             <li
               key={l.edition.id}
-              {...(at && lineAttributes(group, l.edition.id, "y"))}
-              className={`group/line relative grid grid-cols-[0.875rem_minmax(0,1fr)_auto] items-center border border-t-0 border-border bg-surface first:rounded-t-panel first:border-t last:rounded-b-panel hover:bg-surface-raised${
-                at
-                  ? GRIP_ROW_CLASS +
-                    reorderLook(at.reorder.drag, l.edition.id, "y")
-                  : ""
-              }`}
+              {...(reorder && lineAttributes(group, l.edition.id, "x"))}
+              className={`group/line relative rounded-card border${
+                issue ? " border-danger-border" : " border-transparent"
+              }${reorder ? reorderLook(reorder.drag, l.edition.id, "x") : ""}`}
             >
-              {/* The first column is the row's leading edge, which holds the grip that reorders lines (#880). */}
-              {at && (
-                <span
-                  aria-hidden="true"
-                  title="Drag to move. Or press Alt+↑ or Alt+↓ on the row."
-                  className={GRIP_CLASS}
-                  onPointerDown={(event) =>
-                    at.reorder.pointerDown(event, group, index, "grip")
-                  }
+              {issue && <IssueMark />}
+              {view === "spread" ? (
+                <button
+                  type="button"
+                  aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
+                  aria-describedby={describedBy}
+                  {...lineProps(l, onStep, placeOf(index))}
+                  className={`${ROOT} w-full cursor-pointer text-left text-text`}
+                  onClick={(e) => onOpen(l, e.currentTarget)}
                 >
-                  ⋮⋮
-                </span>
+                  <Art edition={l.edition} />
+                  <span className="block p-2 text-caption">
+                    <strong>{l.edition.name}</strong>
+                    <span className="block">
+                      {l.edition.set.code} {l.edition.number} ·{" "}
+                      {l.edition.finish}
+                    </span>
+                    <span className="block">
+                      {quantity(l.edition.id)} on Deck List
+                    </span>
+                    <span className="block">
+                      ✓ {l.inDeck} · ↻ {l.elsewhere} · ○ {l.notOwned}
+                    </span>
+                  </span>
+                  <span id={tallyId} className="sr-only">
+                    {tallyText(l, quantity(l.edition.id))}
+                  </span>
+                </button>
+              ) : (
+                <Pile
+                  line={l}
+                  quantity={quantity(l.edition.id)}
+                  tallyId={tallyId}
+                  describedBy={describedBy}
+                  onOpen={(opener) => onOpen(l, opener)}
+                  onStep={onStep}
+                  place={placeOf(index)}
+                />
               )}
-              <button
-                type="button"
-                aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
-                aria-describedby={tallyId}
-                {...lineProps(l, onStep, at)}
-                onClick={(e) => onOpen(l, e.currentTarget)}
-                className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text rows-narrow:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]"
-              >
-                <span className="w-8.5 rows-narrow:row-span-2">
-                  <Art edition={l.edition} thumb />
-                </span>
-                <span className="whitespace-nowrap text-control font-semibold tabular-nums rows-narrow:row-span-2">
-                  ×{q}
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-body">
-                    {l.edition.name}
-                  </span>
-                  <span className="block truncate text-meta text-text-subtle">
-                    {place(l.edition)} · {l.edition.finish}
-                  </span>
-                </span>
-                <span className="min-w-0 text-meta tabular-nums rows-narrow:col-start-3 rows-narrow:row-start-2">
-                  {q <= MARKER_LIMIT ? (
-                    <CopyMarkers
-                      states={copyStates(q, l.inDeck, l.elsewhere)}
-                    />
-                  ) : (
-                    counts(l, q)
-                  )}
-                </span>
-                <span id={tallyId} className="sr-only">
-                  {tallyText(l, q)}
-                </span>
-              </button>
               <LineSteps
                 line={l}
                 onStep={onStep}
-                place="row"
-                className="col-start-3 pr-2"
+                place="over"
+                className="absolute left-1 top-1 z-1 rounded-control bg-surface-raised p-1"
               />
             </li>
           );
         })}
       </ul>
-    );
-  return (
-    <ul
-      data-reorder-list={group.key}
-      className={`m-0 grid list-none gap-3 p-0 ${
-        view === "spread"
-          ? "grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))]"
-          : "grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] phone:grid-cols-[repeat(auto-fill,minmax(5rem,1fr))]"
-      }`}
-    >
-      {lines.map((l, index) => (
-        <li
-          key={l.edition.id}
-          {...(reorder && lineAttributes(group, l.edition.id, "x"))}
-          className={`group/line relative${
-            reorder ? reorderLook(reorder.drag, l.edition.id, "x") : ""
-          }`}
-        >
-          {view === "spread" ? (
-            <button
-              type="button"
-              aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
-              aria-describedby={`${idBase}-${l.edition.id}`}
-              {...lineProps(l, onStep, placeOf(index))}
-              className={`${ROOT} w-full cursor-pointer text-left text-text`}
-              onClick={(e) => onOpen(l, e.currentTarget)}
-            >
-              <Art edition={l.edition} />
-              <span className="block p-2 text-caption">
-                <strong>{l.edition.name}</strong>
-                <span className="block">
-                  {l.edition.set.code} {l.edition.number} · {l.edition.finish}
-                </span>
-                <span className="block">
-                  {quantity(l.edition.id)} on Deck List
-                </span>
-                <span className="block">
-                  ✓ {l.inDeck} · ↻ {l.elsewhere} · ○ {l.notOwned}
-                </span>
-              </span>
-              <span id={`${idBase}-${l.edition.id}`} className="sr-only">
-                {tallyText(l, quantity(l.edition.id))}
-              </span>
-            </button>
-          ) : (
-            <Pile
-              line={l}
-              quantity={quantity(l.edition.id)}
-              tallyId={`${idBase}-${l.edition.id}`}
-              onOpen={(opener) => onOpen(l, opener)}
-              onStep={onStep}
-              place={placeOf(index)}
-            />
-          )}
-          <LineSteps
-            line={l}
-            onStep={onStep}
-            place="over"
-            className="absolute left-1 top-1 z-1 rounded-control bg-surface-raised p-1"
-          />
-        </li>
-      ))}
-    </ul>
+    </>
   );
 }
 
@@ -326,6 +361,7 @@ function Pile({
   line,
   quantity,
   tallyId,
+  describedBy,
   onOpen,
   onStep,
   place,
@@ -333,6 +369,7 @@ function Pile({
   line: DeckLine;
   quantity: number;
   tallyId: string;
+  describedBy: string;
   onOpen: (opener: HTMLElement) => void;
   onStep: Step;
   place?: Place;
@@ -341,7 +378,7 @@ function Pile({
     <button
       type="button"
       aria-label={`Edit ${line.edition.name} ${line.edition.finish}`}
-      aria-describedby={tallyId}
+      aria-describedby={describedBy}
       {...lineProps(line, onStep, place)}
       onClick={(e) => onOpen(e.currentTarget)}
       className="m-0 box-border flex w-full cursor-pointer flex-col gap-1 rounded-card border-0 bg-transparent p-0 text-left font-sans text-text"
