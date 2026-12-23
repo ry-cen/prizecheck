@@ -1,9 +1,13 @@
-"""The owner's decision about a card held for review (#945). The next load applies it; see plan.plan_run.
+"""Which cards are held for review now, and the owner's decision about one (#945). The next load applies a decision; see
+plan.plan_run.
 
 The owner decides with a command on the host (owner decision, 2026-12-22): scripts/riftbound_held_cards.py, whose settle.py
 checks that the card is still as it was shown and calls `decide`.
 """
-from psycopg.rows import dict_row
+from collections.abc import Iterable
+from uuid import UUID
+
+from psycopg.rows import dict_row, tuple_row
 from psycopg.types.json import Jsonb
 
 DECISIONS = ('accept', 'reject')
@@ -11,6 +15,13 @@ DECISIONS = ('accept', 'reject')
 
 class NotHeld(LookupError):
     """The card is not held for review as it was shown: it was settled, or a load has read it differently since."""
+
+
+def held_now(conn, printing_ids: Iterable[UUID]) -> frozenset[UUID]:
+    """Those of the Printings that are held for review now. Pending catalog_review rows don't say so: nothing closes them."""
+    with conn.cursor(row_factory=tuple_row) as cur:
+        return frozenset(printing_id for printing_id, in cur.execute(
+            'SELECT DISTINCT printing_id FROM riftbound_held_card WHERE printing_id = ANY(%s::uuid[])', (list(printing_ids),)))
 
 
 def decide(conn, source_id: str, card_sha256: str, decision: str, note: str) -> None:

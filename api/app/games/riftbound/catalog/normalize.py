@@ -99,6 +99,8 @@ FINISH_BY_SUBTYPE = {'Normal': 'normal', 'Foil': 'foil'}
 
 # No card costs more than two digits; anything else in a cost field is not a cost.
 _COST = re.compile(r'[0-9]{1,2}')
+# The Unique keyword as the source writes it. The word without brackets may be the keyword or not, so it settles nothing.
+_UNIQUE = re.compile(r'\[unique\]', re.IGNORECASE)
 _TAGS = re.compile(r'<[^>]*>')
 _SPACE = re.compile(r'\s+')
 _PARENTHESISED = re.compile(r'\([^()]*\)')
@@ -415,7 +417,7 @@ def detail_value(extended, field):
 
 
 def facts_of(p):
-    """The CardFacts of one PrintingCandidate. migrations/riftbound/007_card_facts.sql and 011_card_details.sql repeat these
+    """The CardFacts of one PrintingCandidate. migrations/riftbound/007_card_facts.sql, 010_format_facts.sql and 011_card_details.sql repeat these
     rules in SQL for the cards that were loaded before them.
 
     Some groups write a Power Cost of `0` and others leave the field out, so it is 0 when a card has an Energy Cost. Cards
@@ -431,8 +433,20 @@ def facts_of(p):
     if might == 0 and not set(types_within('Unit')).intersection(p.card_types):
         might = None
     rules = p.description_html
+    # A field the source gives twice says nothing to a Format check: nobody knows which value is the card's.
+    names = [name for name, _ in p.extended_entries]
+    domain, tag, description = (p.extended[name] if names.count(name) == 1 else None for name in ('Domain', 'Tag', 'Description'))
+    text = (description or '').strip()
+    unique = True if _UNIQUE.search(text) else None if not text or 'unique' in text.lower() else False
     return CardFacts(tuple(sorted(set(p.card_types))), tuple(sorted(set(p.domains))), energy_cost, power_cost,
-                     might, detail_value(p.extended, 'Rarity'), rules if rules and rules.strip() else None)
+                     might, detail_value(p.extended, 'Rarity'), rules if rules and rules.strip() else None,
+                     _recorded(domain), tuple(sorted(set(p.tags))) if _recorded(tag) else None, unique)
+
+
+def _recorded(raw):
+    """Whether a multi-value field has a value or says that there is none, in a form split_values can read."""
+    values, unrecognised = split_values(raw)
+    return bool(values) and not unrecognised or (raw or '').strip() == NO_VALUE
 
 
 def draft(product, group_id, rows):

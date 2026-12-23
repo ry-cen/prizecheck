@@ -115,8 +115,9 @@ def types_within(card_type: str) -> Tuple[str, ...]:
 
 @dataclass(frozen=True)
 class CardFacts:
-    """What a collector filters by, then what only the card popup shows (#947). Values are sorted by code point, without
-    repeats. None is not known, or nothing the card has."""
+    """What a collector filters by, then what only the card popup shows (#947), then what only a Format check reads (#959).
+    Values are sorted by code point, without repeats. None is not known: the source leaves it out or writes it in a way the
+    loader can't read. For a cost, Might, rarity or rules text it can also mean that the card has none."""
     card_types: Tuple[str, ...]
     domains: Tuple[str, ...]
     energy_cost: Optional[int]
@@ -124,6 +125,9 @@ class CardFacts:
     might: Optional[int]
     rarity: Optional[str]
     rules_source: Optional[str]  # the Description as the source writes it; rules_text.paragraphs makes it readable
+    domains_recorded: bool              # whether `domains` is known; an empty one is then no Domain
+    tags: Optional[Tuple[str, ...]]     # champion and region tags together
+    is_unique: Optional[bool]           # has the Unique keyword
 
 
 @dataclass(frozen=True)

@@ -15,7 +15,7 @@ STANDARD = (RULES_DIR / "standard.toml").read_text(encoding="utf-8")
 
 
 def test_every_rules_file_parses_and_is_pinned():
-    assert sorted(path.stem for path in RULES_DIR.glob("*.toml")) == sorted(FORMATS)
+    assert sorted(path.stem for path in RULES_DIR.glob("*.toml")) == sorted([*FORMATS, "reviewed_facts"])
     for name in FORMATS:
         digest = hashlib.sha256((RULES_DIR / f"{name}.toml").read_bytes()).hexdigest()
         assert (format_rules(name).revision, digest) == PINNED_RULES[name], f"{name}.toml changed: raise and re-pin"

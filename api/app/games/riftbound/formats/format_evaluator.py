@@ -61,7 +61,7 @@ class CardFacts:
     domains: frozenset[str] | None      # empty: the card has no Domain
     tags: frozenset[str] | None         # champion and region tags together
     unique: bool | None
-    printings: tuple[PrintingNumber, ...]   # every accepted Printing with this name; one held now has no number
+    printings: tuple[PrintingNumber, ...]   # every Printing with this name; one held for review now has no number
 
 
 @dataclass(frozen=True)
@@ -122,14 +122,15 @@ def in_normal_numbering(collector_number: str) -> bool:
 
 def set_legality(card: CardFacts, rules: FormatRules, on: date) -> Status:
     """A card is legal when any Printing of its name is in a legal set's normal numbering. It is not legal when its
-    normally numbered Printings are all in sets the rules list and none is legal on the day."""
+    normally numbered Printings are all in sets the rules list and none is legal on the day. A Printing with no known
+    number shows neither, though it could still make the card legal in a set that is."""
     outside, unsettled = False, False
     for printing in card.printings:
         set_rule, number = rules.sets.get(printing.set_id), printing.collector_number
         if number is not None and not in_normal_numbering(number):
             continue
         if set_rule is not None and not set_rule.legal_on(on):
-            outside = True
+            outside = outside or number is not None
         elif set_rule is None or number is None:
             unsettled = True
         else:

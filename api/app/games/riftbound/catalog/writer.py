@@ -126,12 +126,14 @@ def apply_run(conn, pulls: Sequence[plan.GroupPull], *, run_id: Optional[UUID] =
                         WHERE printing_id=%s AND descriptor_key=%s''', (printing, edition.descriptor_key)).fetchone()['id']
             for source_id, facts in result.facts.items():
                 cur.execute('''INSERT INTO riftbound_card_facts(printing_id,card_types,domains,energy_cost,power_cost,
-                        might,rarity,rules_source)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (printing_id) DO UPDATE SET card_types=excluded.card_types,
+                        might,rarity,rules_source,domains_recorded,tags,is_unique)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (printing_id) DO UPDATE SET card_types=excluded.card_types,
                     domains=excluded.domains,energy_cost=excluded.energy_cost,power_cost=excluded.power_cost,
-                    might=excluded.might,rarity=excluded.rarity,rules_source=excluded.rules_source''',
+                    might=excluded.might,rarity=excluded.rarity,rules_source=excluded.rules_source,
+                    domains_recorded=excluded.domains_recorded,tags=excluded.tags,is_unique=excluded.is_unique''',
                             (printings[source_id], list(facts.card_types), list(facts.domains), facts.energy_cost, facts.power_cost,
-                             facts.might, facts.rarity, facts.rules_source))
+                             facts.might, facts.rarity, facts.rules_source,
+                             facts.domains_recorded, None if facts.tags is None else list(facts.tags), facts.is_unique))
             promoted = state['active_generation'] is None or plan.content_digest(previous.printings.values()) != result.content_sha256
             if promoted:
                 raw = gzip.compress(plan.raw_bytes({str(p.info.group_id): p.raw for p in pulls}))

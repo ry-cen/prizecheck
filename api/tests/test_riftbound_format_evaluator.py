@@ -349,6 +349,8 @@ NOT_IN_SET = "This card isn't in a set that's legal in Standard"
     ([(ORIGINS, "1/298"), (RADIANCE, "167a/167")], ROTATED, "legal", None),
     ([(ORIGINS, "1/298"), (RADIANCE, "168/167")], ROTATED, "not_legal", NOT_IN_SET),
     ([(ORIGINS, "1/298"), (RADIANCE, None)], ROTATED, "unknown", SET_GAP),
+    ([(ORIGINS, None)], ROTATED, "unknown", SET_GAP),
+    ([(ORIGINS, None), (ORIGINS, "1/298")], ROTATED, "not_legal", NOT_IN_SET),
     ([(ORIGINS, "1/298"), (UNLISTED, "1/200")], ROTATED, "unknown", SET_GAP),
     ([(UNLISTED, "1/200"), (RADIANCE, "1/167")], TODAY, "legal", None),
     ([(UNLISTED, "1/200")], TODAY, "unknown", SET_GAP),

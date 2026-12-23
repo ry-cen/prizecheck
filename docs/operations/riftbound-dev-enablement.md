@@ -110,6 +110,28 @@ If cards ever show without a type, domain or cost that they should have, run the
 
 The migration behind the card popup's details, `riftbound/011_card_details.sql`, fills most loaded cards. It leaves out a card that was ever held or flagged for review with another version of its record, because the stored text may not be the accepted one. Run the `--force` load above once after the deploy that adds it. Until then the popup leaves out what it doesn't know.
 
+### Facts for the Standard check
+
+The migration `riftbound/010_format_facts.sql` adds the facts the Standard check needs ([#959](https://github.com/ry-cen/prizecheck/issues/959)) to the cards already loaded. After that deploy, run the `--force` load once. It fills in the cards the migration had to leave out, except any that are held, that you rejected or that the source no longer lists. Those stay unknown. No card counts as held until a load has run. If the same deploy adds #945, the load it asks for above is this one.
+
+If you go back to an earlier release, it runs with the new columns and doesn't write them. After you return to this release, run the `--force` load again. Until you do, a card that release changed can check wrongly.
+
+To see what the check still can't tell, run the audit. It writes nothing:
+
+```bash
+bash $P riftbound-tool /app/scripts/riftbound_format_audit.py
+```
+
+It lists:
+
+- bans and the extra-Legend card, if the Catalog has no card with that name;
+- sets that are only in the rules or only in the Catalog;
+- cards held for review in every version;
+- cards with reviewed facts that aren't in the Catalog, which can be because they are held;
+- cards missing a fact the check needs.
+
+It exits 2 if a name or a set in the rules isn't in the Catalog. Missing facts alone don't fail it: those cards check as unknown. The owner's corrections are in `api/app/games/riftbound/formats/rules/reviewed_facts.toml`, which says how to approve one.
+
 ## Turn the card pictures off
 
 Riftbound's card pictures are links to TCGplayer's own files. To stop showing them, for example after a takedown request, run:
