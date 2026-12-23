@@ -1,5 +1,7 @@
 import {
   CatalogReadError,
+  type CardDetail,
+  type CardEdition,
   type CatalogReader,
   type CatalogSet,
   type Edition,
@@ -13,8 +15,11 @@ import {
   getRiftboundEdition,
   listRiftboundEditions,
   RiftboundCatalogError,
+  type CatalogCardEdition,
   type CatalogEdition,
+  type CatalogEditionDetail,
 } from "../catalog_generated";
+import { quantity } from "../quantity";
 import { UNSPECIFIED_VARIANT } from "../../../ui/unspecifiedVariant";
 
 export const MAX_SEARCH = 120;
@@ -55,6 +60,19 @@ export function toEdition(api: CatalogEdition): Edition {
     orientation: null,
   };
 }
+
+const toCardEdition = (api: CatalogCardEdition): CardEdition => ({
+  ...toEdition(api),
+  rarity: api.rarity,
+  owned: quantity(BigInt(api.owned)),
+});
+
+export const toDetail = (api: CatalogEditionDetail): CardDetail => ({
+  ...toCardEdition(api),
+  might: api.might,
+  rulesText: api.rules_text,
+  editions: api.editions.map(toCardEdition),
+});
 
 function failure(error: unknown, signal: AbortSignal): unknown {
   if (
@@ -150,7 +168,7 @@ export function connectedReader(): CatalogReader {
     detail: async (id, signal) => {
       if (!id) return null;
       try {
-        return toEdition(await getRiftboundEdition(id, signal));
+        return toDetail(await getRiftboundEdition(id, signal));
       } catch (error) {
         if (error instanceof RiftboundCatalogError && error.status === 404)
           return null;

@@ -10,6 +10,7 @@ import {
   collectionFixtureWriter,
   type CollectionScenario,
 } from "./collectionFixtures";
+import { add, quantity, ZERO, type Quantity } from "../quantity";
 const params = new URLSearchParams(location.search);
 const scenario = new URLSearchParams(location.search).get(
   "scenario"
@@ -22,16 +23,18 @@ createRoot(document.getElementById("root")!).render(
       (params.get("decks") ?? "normal") as DeckScenario,
       (params.get("collection") ?? "normal") as CollectionScenario
     )}
-    reader={fixtureReader(
-      scenario ?? "normal",
-      () =>
-        new Set(
-          collectionFixtureStore(
-            params.get("owner") === "b" ? "b" : "a",
-            (params.get("collection") ?? "normal") as CollectionScenario
-          ).rows.map((row) => row.edition.id)
-        )
-    )}
+    reader={fixtureReader(scenario ?? "normal", () => {
+      const copies = new Map<string, Quantity>();
+      for (const { edition, quantity: held } of collectionFixtureStore(
+        params.get("owner") === "b" ? "b" : "a",
+        (params.get("collection") ?? "normal") as CollectionScenario
+      ).rows)
+        copies.set(
+          edition.id,
+          add(copies.get(edition.id) ?? ZERO, quantity(held))
+        );
+      return copies;
+    })}
     writer={collectionFixtureWriter(
       params.get("owner") === "b" ? "b" : "a",
       (params.get("collection") ?? "normal") as CollectionScenario

@@ -7,7 +7,8 @@ import { FormatStandings } from "../catalog/FormatStandings";
 import { EditionPrice } from "../EditionPrice";
 import { CardArt, CardPopup } from "../../../ui/CardPopup";
 import { variantLabel } from "../variantLabel";
-import { DeckListStepper, EditFeedbackLine } from "./DeckListStepper";
+import { DeckListStepper } from "../../../ui/DeckListStepper";
+import { EditFeedbackLine } from "./EditFeedbackLine";
 import type { EditFeedback } from "./useDeckListEdits";
 
 const HEADING = "m-0 text-meta font-semibold text-text-muted";

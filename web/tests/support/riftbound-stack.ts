@@ -47,7 +47,9 @@ export type RiftboundStack = Front & {
   signIn(page: Page, next?: string): Promise<string>;
   /** Another gateway and vite in front of the same backend, started without Riftbound's key, which the gateway refuses. */
   withoutKey(): Promise<Front>;
-  seed(name: "empty" | "unaccepted" | "populated"): Record<string, string[]>;
+  seed(
+    name: "empty" | "unaccepted" | "populated" | "versions"
+  ): Record<string, string[]>;
   sql(statement: string): Promise<void>;
   /** Rows a read of the Riftbound database returns, with `$n` parameters. */
   query(

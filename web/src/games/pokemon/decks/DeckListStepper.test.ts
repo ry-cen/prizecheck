@@ -2,7 +2,8 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
-import { DeckListStepper, EditFeedbackLine } from "./DeckListStepper";
+import { DeckListStepper } from "../../../ui/DeckListStepper";
+import { EditFeedbackLine } from "./EditFeedbackLine";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const host = document.createElement("div");

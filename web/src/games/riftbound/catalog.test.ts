@@ -3,6 +3,7 @@ import { createElement, act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { emptyQuery, listKey } from "./catalog";
+import { ONE } from "./quantity";
 import { fixtureReader } from "./local/fixtures";
 import { parseView, viewHash } from "./navigation";
 import { useRead } from "./read";
@@ -94,7 +95,9 @@ describe("Riftbound local read contract", () => {
   it("narrows to the Editions the Collection holds when it is read, and pages them", async () => {
     vi.useFakeTimers();
     try {
-      const held = new Set(["2", "5", "6", "7", "8", "9", "10", "11", "12"]);
+      const held = new Map(
+        ["2", "5", "6", "7", "8", "9", "10", "11", "12"].map((id) => [id, ONE])
+      );
       const reader = fixtureReader("normal", () => held);
       const read = async (q = emptyQuery) => {
         const pending = reader.list(q, new AbortController().signal);

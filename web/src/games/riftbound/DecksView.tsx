@@ -2,6 +2,7 @@ import { Segmented, segmentId } from "../../ui/Segmented";
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -29,12 +30,21 @@ import {
   showFilter,
   type FoldedFilter,
 } from "../../ui/FoldedFilters";
+import { HEADING } from "../../catalog/cardDetails";
 import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { Dialog } from "../../ui/Dialog";
 import { useToast, type ToastInput } from "../../ui/Toast";
 import { ROOT } from "../../ui/CopyTile";
+import { DeckListStepper } from "../../ui/DeckListStepper";
+import { CardDetailsPopup, useShownCard } from "./CardDetailsPopup";
 import { useCardFilters, type CardFilters } from "./cardFilters";
-import { type CatalogReader, type CatalogSet, emptyQuery } from "./catalog";
+import {
+  type CatalogReader,
+  type CatalogSet,
+  type Edition,
+  emptyQuery,
+  place,
+} from "./catalog";
 import { Art, DeckListBody, deckGroup } from "./DeckListViews";
 import { MoveButtons, useLineReorder } from "../../ui/useLineReorder";
 import type { DeckLayout } from "./navigation";
@@ -509,8 +519,21 @@ function Editor({
     setSelected(null);
     setDeleting(null);
     setPicking(false);
+    setCard("");
   }, [tab]);
   const opener = useRef<HTMLElement | null>(null);
+  // The Library's open card, by Edition; "" while the popup is closed.
+  const [card, setCard] = useState("");
+  const libraryTiles = useRef<HTMLUListElement>(null);
+  const shownCard = useShownCard(
+    catalog,
+    card,
+    tab === "library",
+    // Nothing on this page changes copies owned; opening a card reads them.
+    0
+  );
+  // While the popup shows the Deck List steps, what goes wrong is said there: the page behind it can't be reached.
+  const stepsInPopup = !!card && !!shownCard.edition;
   const [gathering, setGathering] = useState(false);
   // Complete deck (#877): its panel, and its button, which the panel and the Pick List give focus back to.
   const [completing, setCompleting] = useState(false);
@@ -831,13 +854,13 @@ function Editor({
           ]}
         />
       </div>
-      {creation.notice && (
+      {creation.notice && !stepsInPopup && (
         <div role="alert" className="mb-4">
           <p>{creation.notice}</p>
           <Button onClick={creation.retry}>Retry</Button>
         </div>
       )}
-      {edits.error && !line && (
+      {edits.error && !line && !stepsInPopup && (
         <div role="alert" className="mb-4">
           <p>{edits.error}</p>
           {edits.canRetry && (
@@ -908,17 +931,28 @@ function Editor({
           ) : (
             <>
               <ul
+                ref={libraryTiles}
                 className={`m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))] gap-3 p-0 ${PINNED_CLEARANCE.panel}`}
               >
                 {library.value.editions.map((e) => (
-                  <li key={e.id} className="min-w-0">
-                    <div className={ROOT}>
-                      <Art edition={e} />
-                    </div>
-                    <strong className="block text-caption">{e.name}</strong>
-                    <p className="m-0 text-micro text-text-muted">
-                      {e.set.code} {e.number} · {e.finish}
-                    </p>
+                  <li key={e.id} data-edition-id={e.id} className="min-w-0">
+                    <button
+                      type="button"
+                      className={`${ROOT} w-full`}
+                      aria-label={`${e.name}, ${place(e)}, ${e.finish}`}
+                      onClick={(event) => {
+                        opener.current = event.currentTarget;
+                        setCard(e.id);
+                      }}
+                    >
+                      <span aria-hidden="true">
+                        <Art edition={e} />
+                        <strong className="block text-caption">{e.name}</strong>
+                        <span className="block text-micro text-text-muted">
+                          {place(e)} · {e.finish}
+                        </span>
+                      </span>
+                    </button>
                     <Button
                       aria-label={`Add ${e.name} ${e.finish}`}
                       disabled={edits.gone}
@@ -948,6 +982,34 @@ function Editor({
                   Next Page
                 </Button>
               </div>
+              <CardDetailsPopup
+                {...shownCard}
+                open={!!card}
+                id={card}
+                rows={library.value.editions}
+                onStep={(id) => {
+                  opener.current =
+                    libraryTiles.current?.querySelector<HTMLElement>(
+                      `[data-edition-id="${CSS.escape(id)}"] button`
+                    ) ?? opener.current;
+                  setCard(id);
+                }}
+                onPick={setCard}
+                onClose={() => setCard("")}
+                returnFocus={opener}
+                collection={collection}
+                revision={0}
+                actions={
+                  shownCard.edition && (
+                    <LibraryDeckList
+                      edits={edits}
+                      creation={creation}
+                      edition={shownCard.edition}
+                      onChange={adjust}
+                    />
+                  )
+                }
+              />
             </>
           )}
         </section>
@@ -1038,23 +1100,7 @@ function Editor({
                 +1
               </Button>
             </div>
-            {/* After the −1/+1 and with its height kept, so its words and Undo never move them. */}
-            <div className="flex min-h-control flex-wrap items-center gap-2 phone:min-h-control-phone">
-              {edits.savingEdits && !edits.error && (
-                <p role="status" className="m-0">
-                  Saving changes…
-                </p>
-              )}
-              <FeedbackLine edits={edits} />
-            </div>
-            {edits.error && (
-              <div role="alert" className="flex flex-col items-start gap-2">
-                <p className="m-0">{edits.error}</p>
-                {edits.canRetry && (
-                  <Button onClick={() => edits.retry()}>Retry</Button>
-                )}
-              </div>
-            )}
+            <EditOutcome edits={edits} />
             <MoveButtons
               reorder={reorder}
               group={deckGroup(edits.lines)}
@@ -1313,6 +1359,68 @@ function FeedbackLine({ edits }: { edits: DeckEdits }) {
         >
           Undo
         </Button>
+      )}
+    </>
+  );
+}
+/** The Library popup's −1 / N on Deck List / +1 for the Edition shown, as in Pokémon's, with what came of each step. */
+function LibraryDeckList({
+  edits,
+  creation,
+  edition,
+  onChange,
+}: {
+  edits: DeckEdits;
+  /** A new Deck that couldn't be created holds every step back. */
+  creation: { notice: string; retry: () => void };
+  edition: Edition;
+  onChange: (id: string, delta: number) => void;
+}) {
+  const headingId = useId();
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col items-start gap-1.5"
+    >
+      <h3 id={headingId} className={HEADING}>
+        Deck List
+      </h3>
+      <DeckListStepper
+        cardName={`${edition.name} ${edition.finish}`}
+        quantity={BigInt(edits.quantity(edition.id))}
+        disabled={edits.gone}
+        onChange={(delta) => onChange(edition.id, Number(delta))}
+      />
+      {creation.notice ? (
+        <div role="alert" className="flex flex-col items-start gap-2">
+          <p className="m-0">{creation.notice}</p>
+          <Button onClick={creation.retry}>Retry</Button>
+        </div>
+      ) : (
+        <EditOutcome edits={edits} />
+      )}
+    </section>
+  );
+}
+/** What came of the last step, inside an open dialog: it comes after the steps, so its words and Undo never move them. */
+function EditOutcome({ edits }: { edits: DeckEdits }) {
+  return (
+    <>
+      <div className="flex min-h-control flex-wrap items-center gap-2 phone:min-h-control-phone">
+        {edits.savingEdits && !edits.error && (
+          <p role="status" className="m-0">
+            Saving changes…
+          </p>
+        )}
+        <FeedbackLine edits={edits} />
+      </div>
+      {edits.error && (
+        <div role="alert" className="flex flex-col items-start gap-2">
+          <p className="m-0">{edits.error}</p>
+          {edits.canRetry && (
+            <Button onClick={() => edits.retry()}>Retry</Button>
+          )}
+        </div>
       )}
     </>
   );

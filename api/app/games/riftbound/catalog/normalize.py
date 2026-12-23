@@ -36,7 +36,7 @@ from .model import (FLAG_CARD_SCOPE_PENDING, FLAG_DUPLICATE_NUMBER_PENDING, FLAG
                     FLAG_FINISH_POLICY_PENDING, FLAG_IDENTITY_TEXT_CONFLICT, FLAG_MARKER_GROUPING_PENDING,
                     FLAG_MULTI_VALUE_UNPARSED, FLAG_PRICE_WITHOUT_PRODUCT, FLAG_PRINTING_DETAILS_DIFFER, CardFacts,
                     CardScope, EditionCandidate, GroupResult, IdentityCandidate, PriceObservation, PrintingCandidate,
-                    PrintingKey, ReviewItem)
+                    PrintingKey, ReviewItem, types_within)
 
 # Verified on categories/89 groups 24343, 24344, 24519 and 24528 (2026-11-10): Domain, Tag and Card Type all
 # join several values with `;`, e.g. `Fury;Mind`, `Noxus;Dragon`, `Unit;Token`.
@@ -415,17 +415,24 @@ def detail_value(extended, field):
 
 
 def facts_of(p):
-    """The CardFacts of one PrintingCandidate. migrations/riftbound/007_card_facts.sql repeats these rules in SQL for the
-    cards that were loaded before it.
+    """The CardFacts of one PrintingCandidate. migrations/riftbound/007_card_facts.sql and 011_card_details.sql repeat these
+    rules in SQL for the cards that were loaded before them.
 
     Some groups write a Power Cost of `0` and others leave the field out, so it is 0 when a card has an Energy Cost. Cards
-    of STATLESS_TYPES have no cost to leave out."""
+    of STATLESS_TYPES have no cost to leave out. Some groups write a Might of `0` on Spells and Gear, which have none, so 0
+    counts only for a Unit."""
     energy, power = (detail_value(p.extended, field) for field in ('Energy Cost', 'Power Cost'))
     energy_cost, power_cost = (int(raw) if raw and _COST.fullmatch(raw) else None for raw in (energy, power))
     statless = p.card_types and STATLESS_TYPES.issuperset(p.card_types)
     if power is None and energy_cost is not None and not statless:
         power_cost = 0
-    return CardFacts(tuple(sorted(set(p.card_types))), tuple(sorted(set(p.domains))), energy_cost, power_cost)
+    raw = detail_value(p.extended, 'Might')
+    might = int(raw) if raw and _COST.fullmatch(raw) else None
+    if might == 0 and not set(types_within('Unit')).intersection(p.card_types):
+        might = None
+    rules = p.description_html
+    return CardFacts(tuple(sorted(set(p.card_types))), tuple(sorted(set(p.domains))), energy_cost, power_cost,
+                     might, detail_value(p.extended, 'Rarity'), rules if rules and rules.strip() else None)
 
 
 def draft(product, group_id, rows):

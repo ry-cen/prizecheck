@@ -1,3 +1,4 @@
+import type { Quantity } from "./quantity";
 import type { Limits, RangeValue } from "../../ui/RangeSlider";
 
 /** Game-owned read seam. #661 can implement this without changing the view or using Pokémon clients. */
@@ -16,6 +17,20 @@ export type Edition = {
   finish: string;
   art: string | null;
   orientation: "portrait" | "landscape" | null;
+};
+/** An Edition in its card's list. */
+export type CardEdition = Edition & {
+  rarity: string | null;
+  /** Copies the signed-in collector owns, in every Location. */
+  owned: Quantity;
+};
+/** One Edition with what the card popup shows about its card; a fact nobody knows is null or empty. */
+export type CardDetail = CardEdition & {
+  might: number | null;
+  /** The rules text's paragraphs, in order. */
+  rulesText: string[];
+  /** Every Edition of the card, this one included, in Catalog order. */
+  editions: CardEdition[];
 };
 /** Where an Edition sits in its set: the set code and collector number, leaving out an empty code. */
 export const place = (e: Edition, between = " ") =>
@@ -53,7 +68,7 @@ export interface CatalogReader {
   facets(signal: AbortSignal): Promise<Facets>;
   sets(signal: AbortSignal): Promise<CatalogSet[]>;
   list(query: Query, signal: AbortSignal): Promise<Page>;
-  detail(id: string, signal: AbortSignal): Promise<Edition | null>;
+  detail(id: string, signal: AbortSignal): Promise<CardDetail | null>;
 }
 export type ReadFailure = "denied" | "invalid" | "unavailable";
 export class CatalogReadError extends Error {

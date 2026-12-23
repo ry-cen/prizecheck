@@ -11,7 +11,6 @@ import {
   type FoldedFilter,
 } from "../../ui/FoldedFilters";
 import { Dialog } from "../../ui/Dialog";
-import { CardArt, CardPopup } from "../../ui/CardPopup";
 import { Icon } from "../../ui/Icon";
 import { ROOT, LINE } from "../../ui/CopyTile";
 import { GameSwitch } from "../../shell/GameSwitch";
@@ -23,6 +22,7 @@ import {
   clearFailureFromAddress,
   failureInAddress,
 } from "../../signInMessages";
+import { CardDetailsPopup, useShownCard } from "./CardDetailsPopup";
 import { useCardFilters } from "./cardFilters";
 import {
   emptyQuery,
@@ -239,17 +239,9 @@ function RiftboundComposition({
     useCallback((signal) => reader.list(query, signal), [reader, query]),
     active
   );
-  const detail = useRead(
-    "riftbound:edition:" + view.edition,
-    useCallback(
-      (signal) => reader.detail(view.edition, signal),
-      [reader, view.edition]
-    ),
-    active && !!view.edition
-  );
+  const shownCard = useShownCard(reader, view.edition, active, reads);
   const rows = listing.value?.editions ?? [];
   const shown = listing.value?.page ?? view.query.page;
-  const index = rows.findIndex((e) => e.id === view.edition);
   function filter(patch: Partial<Query>) {
     navigate(
       { ...view, query: { ...view.query, ...patch, page: 1 }, edition: "" },
@@ -266,6 +258,10 @@ function RiftboundComposition({
     );
     if (tile) opener.current = tile;
     stepped.current = true;
+    show(id);
+  }
+  /** Shows another Edition in the open popup, in place of the one in the address. */
+  function show(id: string) {
     navigate(
       { ...view, edition: id },
       true,
@@ -305,7 +301,7 @@ function RiftboundComposition({
       pickerRef: picker,
     },
   ];
-  const edition = detail.value;
+  const { edition } = shownCard;
   const add = useCatalogAdd({
     catalog: reader,
     collection,
@@ -756,58 +752,26 @@ function RiftboundComposition({
           </div>
         )}
       </Dialog>
-      <CardPopup
+      <CardDetailsPopup
+        {...shownCard}
         open={active && !!view.edition && !adding && !pendingDismissal.current}
-        title={edition?.name ?? "Card Details"}
+        id={view.edition}
+        rows={rows}
+        onStep={step}
+        onPick={show}
         onClose={close}
         returnFocus={opener}
-        cardKey={`riftbound:${view.edition}`}
-        position={index >= 0 ? { index, total: rows.length } : null}
-        canPrevious={index > 0}
-        canNext={index >= 0 && index < rows.length - 1}
-        onPrevious={() => step(rows[index - 1].id)}
-        onNext={() => step(rows[index + 1].id)}
+        collection={collection}
+        revision={reads}
+        signedOut={<SignedOut>Sign in to see this card.</SignedOut>}
         footer={
-          writer && edition ? (
+          writer && (
             <Button ref={addOpener} onClick={() => setAdding(viewHash(view))}>
               Add to Collection
             </Button>
-          ) : undefined
-        }
-        art={
-          edition ? (
-            <CardArt
-              url={edition.art}
-              name={edition.name}
-              landscape={edition.orientation === "landscape"}
-            />
-          ) : null
-        }
-      >
-        {detail.failed ? (
-          failureKind(detail.error) === "denied" ? (
-            <SignedOut>Sign in to see this card.</SignedOut>
-          ) : (
-            <Failure retry={detail.retry}>
-              Card details couldn't be loaded.
-            </Failure>
           )
-        ) : detail.value === undefined ? (
-          <p role="status">Loading card details…</p>
-        ) : !edition ? (
-          <p role="status">This Edition isn't available.</p>
-        ) : (
-          <div className="flex flex-col gap-3 text-body">
-            <p>
-              {edition.set.name} · {edition.number}
-            </p>
-            {edition.domains.length + edition.types.length > 0 && (
-              <p>{[...edition.domains, ...edition.types].join(" · ")}</p>
-            )}
-            <p>{edition.finish}</p>
-          </div>
-        )}
-      </CardPopup>
+        }
+      />
       {writer &&
         collection &&
         edition &&

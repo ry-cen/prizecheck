@@ -107,6 +107,114 @@
     "title": "BatchAddResult",
     "type": "object"
    },
+   "CatalogCardEdition": {
+    "description": "An Edition in its card's list: with its rarity and the copies the caller owns, exact at any size like every count here.",
+    "properties": {
+     "art": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Art"
+     },
+     "card_types": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Card Types",
+      "type": "array"
+     },
+     "domains": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Domains",
+      "type": "array"
+     },
+     "energy_cost": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Energy Cost"
+     },
+     "finish": {
+      "title": "Finish",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "number": {
+      "title": "Number",
+      "type": "string"
+     },
+     "owned": {
+      "title": "Owned",
+      "type": "string"
+     },
+     "power_cost": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Power Cost"
+     },
+     "printing_id": {
+      "format": "uuid",
+      "title": "Printing Id",
+      "type": "string"
+     },
+     "rarity": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rarity"
+     },
+     "set": {
+      "$ref": "#/components/schemas/CatalogSet"
+     }
+    },
+    "required": [
+     "id",
+     "printing_id",
+     "name",
+     "set",
+     "number",
+     "finish",
+     "card_types",
+     "domains",
+     "energy_cost",
+     "power_cost",
+     "rarity",
+     "owned"
+    ],
+    "title": "CatalogCardEdition",
+    "type": "object"
+   },
    "CatalogEdition": {
     "properties": {
      "art": {
@@ -195,6 +303,142 @@
      "power_cost"
     ],
     "title": "CatalogEdition",
+    "type": "object"
+   },
+   "CatalogEditionDetail": {
+    "description": "One Edition as the card popup shows it. `editions` is every visible Edition of its Card Identity, itself included.",
+    "properties": {
+     "art": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Art"
+     },
+     "card_types": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Card Types",
+      "type": "array"
+     },
+     "domains": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Domains",
+      "type": "array"
+     },
+     "editions": {
+      "items": {
+       "$ref": "#/components/schemas/CatalogCardEdition"
+      },
+      "title": "Editions",
+      "type": "array"
+     },
+     "energy_cost": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Energy Cost"
+     },
+     "finish": {
+      "title": "Finish",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "might": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Might"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "number": {
+      "title": "Number",
+      "type": "string"
+     },
+     "owned": {
+      "title": "Owned",
+      "type": "string"
+     },
+     "power_cost": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Power Cost"
+     },
+     "printing_id": {
+      "format": "uuid",
+      "title": "Printing Id",
+      "type": "string"
+     },
+     "rarity": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rarity"
+     },
+     "rules_text": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Rules Text",
+      "type": "array"
+     },
+     "set": {
+      "$ref": "#/components/schemas/CatalogSet"
+     }
+    },
+    "required": [
+     "id",
+     "printing_id",
+     "name",
+     "set",
+     "number",
+     "finish",
+     "card_types",
+     "domains",
+     "energy_cost",
+     "power_cost",
+     "rarity",
+     "owned",
+     "might",
+     "rules_text",
+     "editions"
+    ],
+    "title": "CatalogEditionDetail",
     "type": "object"
    },
    "CatalogEditionPage": {
@@ -4157,7 +4401,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/CatalogEdition"
+         "$ref": "#/components/schemas/CatalogEditionDetail"
         }
        }
       },

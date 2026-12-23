@@ -115,11 +115,15 @@ def types_within(card_type: str) -> Tuple[str, ...]:
 
 @dataclass(frozen=True)
 class CardFacts:
-    """What a collector filters by. Values are sorted by code point, without repeats; a cost of None is no known cost."""
+    """What a collector filters by, then what only the card popup shows (#947). Values are sorted by code point, without
+    repeats. None is not known, or nothing the card has."""
     card_types: Tuple[str, ...]
     domains: Tuple[str, ...]
     energy_cost: Optional[int]
     power_cost: Optional[int]
+    might: Optional[int]
+    rarity: Optional[str]
+    rules_source: Optional[str]  # the Description as the source writes it; rules_text.paragraphs makes it readable
 
 
 @dataclass(frozen=True)

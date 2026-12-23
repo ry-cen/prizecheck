@@ -153,7 +153,8 @@ def test_a_first_accepted_pull_is_listed_searched_filtered_and_found_by_id(api, 
     with psycopg.connect(migrated) as conn:  # the served Printing is the one the writer made for that product
         source = dict(conn.execute('SELECT id::text,source_id FROM catalog_printing').fetchall())
     for edition in listing['editions']:
-        assert api.get(f"/api/catalog/editions/{edition['id']}") == edition
+        detail = api.get(f"/api/catalog/editions/{edition['id']}")
+        assert {field: detail[field] for field in edition} == edition  # the card read adds details to the list's row
         assert source[edition['printing_id']] == {'Synthetic Alpha': '9000001', 'Synthetic Beta': '9000002',
             'Synthetic Gamma': '9000003', 'Synthetic Delta': '9000004', 'Synthetic Epsilon': '9000005',
             'Synthetic Zeta': '9000011'}[edition['name']]

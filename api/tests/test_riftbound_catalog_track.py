@@ -58,7 +58,7 @@ def test_entry_applies_core_then_the_riftbound_catalog_track(fresh):
              'core/003_sort_undo.sql', 'core/004_deck_list_line_position.sql',
              'core/005_request_latency.sql'] + [f'riftbound/{name}' for name in
         ('001_catalog.sql', '002_core_references.sql', '003_set_codes.sql', '004_writer_state.sql', '005_group_pull_review.sql',
-         '006_card_pictures.sql', '007_card_facts.sql', '009_card_review.sql')]
+         '006_card_pictures.sql', '007_card_facts.sql', '009_card_review.sql', '011_card_details.sql')]
     assert lines == [f'Applied {name}' for name in names]
     assert [row[0] for row in ledger(url)] == sorted(names)
     assert migrate(ROOT, url) == []

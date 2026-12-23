@@ -2,7 +2,7 @@
 import client_generator as gen
 
 TARGET = "web/src/games/riftbound/catalog_generated.ts"
-NAMES = ("CatalogSet", "CatalogEdition", "CatalogEditionPage", "CostLimits", "CatalogFacets")
+NAMES = ("CatalogSet", "CatalogEdition", "CatalogCardEdition", "CatalogEditionDetail", "CatalogEditionPage", "CostLimits", "CatalogFacets")
 # The routes always serialize every field, so every field is present even where the model has a default.
 STYLE = gen.TypeStyle(optional_marks=False)
 CLASS_DOC = """/** A failed Riftbound Catalog request. ``status`` is the HTTP status (401/403 denied, 404 unknown Edition, 422 invalid
@@ -51,9 +51,10 @@ export function listRiftboundEditions(query: RiftboundEditionQuery, signal?: Abo
   return catalogRequest<CatalogEditionPage>(`/catalog/editions${suffix}`, signal);
 }
 
-/** One Riftbound Edition by id; a 404 means it is not in the active catalog. */
-export function getRiftboundEdition(id: string, signal?: AbortSignal): Promise<CatalogEdition> {
-  return catalogRequest<CatalogEdition>(`/catalog/editions/${encodeURIComponent(id)}`, signal);
+/** One Riftbound Edition by id, with its card's details and every Edition of that card, each with the copies the signed-in
+ * collector owns; a 404 means it is not in the active catalog. */
+export function getRiftboundEdition(id: string, signal?: AbortSignal): Promise<CatalogEditionDetail> {
+  return catalogRequest<CatalogEditionDetail>(`/catalog/editions/${encodeURIComponent(id)}`, signal);
 }
 """
 
