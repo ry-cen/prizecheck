@@ -1,6 +1,6 @@
 """The Riftbound Format check route (#959, slice 4): what a collector is told about a Deck, that the answer belongs to one Deck
-List revision and gives nothing away, and that it never stops a change. The Catalog is loaded by the real writer. Cards are
-made up, except the names the rules file has.
+List revision and gives nothing away, and that it never stops a change. The Catalog is loaded by the real writer. Cards and
+rules are made up, except in the test of the committed rules.
 """
 import json
 from datetime import datetime, timedelta, timezone
@@ -13,8 +13,10 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from app.games.riftbound.formats import catalog_facts, deck_format_checks
+from app.games.riftbound.formats.format_rules import format_rules
 from app.games.riftbound.formats.reviewed_facts import ReviewedCard
 from riftbound_counts import counter, restore_counter
+from riftbound_format_rules_sample import RULES
 from test_riftbound_catalog_read_api import RB_SECRET, entry  # noqa: F401
 from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401
 from test_riftbound_decklist import import_deck
@@ -63,6 +65,7 @@ def catalog(fresh):  # noqa: F811
 def game(catalog, entry, monkeypatch):  # noqa: F811
     monkeypatch.setenv('RIFTBOUND_DATABASE_URL', catalog.url)
     monkeypatch.setenv('RIFTBOUND_INTERNAL_AUTH_SECRET', RB_SECRET)
+    monkeypatch.setattr(deck_format_checks, 'format_rules', {'standard': RULES}.__getitem__)
     previous = counter.set_writer(None)
     try:
         yield Game(TestClient(entry.app), RB_SECRET, catalog.url)
@@ -121,6 +124,16 @@ def test_a_banned_card_makes_the_deck_not_legal_and_names_its_line(game, user, d
     assert answer['status'] == 'not_legal'
     assert answer['issues'] == [{'code': 'banned', 'reason': 'Banned in Standard since March 31, 2026', 'kind': 'card',
                                  'effect': 'not_legal', 'lines': [catalog.editions['Called Shot']]}]
+
+
+def test_the_committed_rules_are_the_ones_checked(game, user, deck, catalog, monkeypatch):
+    # On a past date, so a later lift or rotation can't change the answers. Entries are never deleted.
+    monkeypatch.setattr(deck_format_checks, 'format_rules', format_rules)
+    assert check(game, user, deck(), as_of='2026-12-22')['status'] == 'legal'
+    answer = check(game, user, deck({UNITS[12]: 0, 'Called Shot': 1}), as_of='2026-12-22')
+    assert answer['status'] == 'not_legal'
+    assert [(issue['reason'], issue['lines']) for issue in answer['issues']] == [
+        ('Banned in Standard since March 31, 2026', [catalog.editions['Called Shot']])]
 
 
 def test_the_check_is_for_the_date_asked_for(game, user, deck):

@@ -93,7 +93,7 @@ Run every command from the root of your own worktree, on a branch from the `dev`
    - To lift a ban, add `lifted_on` to its entry. It is the first day the card is legal again. Keep the entry, so that a check for an earlier date stays right.
    - The file can't hold a second ban of a card whose first ban was lifted. If that happens, stop and tell the owner. It needs a code change.
 
-4. Follow [Raise the revision and update the tests](#raise-the-revision-and-update-the-tests).
+4. Follow [Raise the revision and update the pin](#raise-the-revision-and-update-the-pin).
 5. Follow [Check, merge and deploy](#check-merge-and-deploy). A future date takes effect on its own day, so deploy as soon as you can.
 
 ## A set release
@@ -121,7 +121,7 @@ Do steps 1 to 5 when the Tournament Rules list the set as legal, which can be be
 
    Before `legal_from`, a card that is only in this set checks as Not legal.
 
-4. Follow [Raise the revision and update the tests](#raise-the-revision-and-update-the-tests). Read the Rules Hub's ban list again too, because bans can come with a set.
+4. Follow [Raise the revision and update the pin](#raise-the-revision-and-update-the-pin). Read the Rules Hub's ban list again too, because bans can come with a set.
 5. Follow [Check, merge and deploy](#check-merge-and-deploy).
 6. Once the source has the cards, [load them on the dev site](riftbound-dev-enablement.md#load-the-cards). The load is run by hand.
 7. Run the audit on the dev site and read [what it prints](#what-the-audit-prints). A new set brings held cards and missing facts. The owner [settles the held cards](riftbound-dev-enablement.md#settle-a-held-card). Add [reviewed facts](#add-a-reviewed-fact) for the missing ones.
@@ -145,42 +145,21 @@ Bundles, promos and judge cards have sets of their own. Don't add those to the r
 
    That date is made up. Keep the entry, and don't change `legal_from` or `covers_from`.
 
-3. Follow [Raise the revision and update the tests](#raise-the-revision-and-update-the-tests).
+3. Follow [Raise the revision and update the pin](#raise-the-revision-and-update-the-pin).
 4. Follow [Check, merge and deploy](#check-merge-and-deploy).
 5. Before the rotation day, ask the owner to settle the held cards. A card stays legal if another version of it, with an ordinary number, is in a set that stays. If that version is held, the card reads as unknown from the rotation day.
 
 **Before the first real rotation, tell the owner about promos.** A card from a set that left reads as unknown, not as Not legal, if it also has a promo version with an ordinary number. The promo sets aren't in the rules, so the check can't settle it. In a dry run on 2026-12-22 that took out Origins, 53 cards went from legal to unknown, 43 of them with such a promo. That needs a decision and probably a code change.
 
-## Raise the revision and update the tests
+## Raise the revision and update the pin
 
 Do this for every change to `standard.toml`. A change to `reviewed_facts.toml` doesn't need it.
 
 1. In `standard.toml`, raise `revision` by 1 and set `published` to today.
-2. Get the file's new checksum:
+2. Compare each name and date you changed with the announcement, and each `identity_key` and set ID with what the lookup command printed.
+3. Run the tests that need no database, the first command under [Check, merge and deploy](#check-merge-and-deploy). `test_every_rules_file_parses_and_is_pinned` fails and prints the new revision and checksum. Put them in `PINNED_RULES` in `api/tests/test_riftbound_format_rules.py`. Any later edit to `standard.toml`, even to a comment, needs a new checksum.
 
-   ```bash
-   shasum -a 256 api/app/games/riftbound/formats/rules/standard.toml
-   ```
-
-3. In `api/tests/test_riftbound_format_rules.py`, put the new revision and checksum in `PINNED_RULES`. Any later edit to `standard.toml`, even to a comment, needs a new checksum.
-4. Update the tests that repeat what the rules say. Take the expected values from the announcement, not from your edit.
-
-   In `api/tests/test_riftbound_format_rules.py`:
-
-   - `test_standard_has_the_approved_sizes_limits_and_dates` has the `published` date.
-   - `test_the_loader_stops_on_a_bad_key_date_or_duplicate` quotes `revision = 1` and `published = 2026-12-22` from the file. Change both to the new values wherever they are the text to find. Each replacement line must still have its one mistake.
-   - For a ban, `test_standard_bans_the_approved_15_cards_and_7_battlefields` has the bans by date, their number, which are lifted, and each name that differs from its `identity_key`, such as Dreaming Tree.
-   - For a set release or a rotation, `test_standard_lists_the_six_legal_sets` has the sets with both dates.
-
-   These changes are needed only in some cases:
-
-   - **The first ban with a future date.** `test_every_listed_ban_makes_a_deck_not_legal` in `api/tests/test_riftbound_format_evaluator.py` checks every ban on 2026-12-22, so a later ban fails it. Read `day` first, then pass `on=max(day, RULES.covers_from)` to `check`.
-   - **Legacy.** Tests use its ID, `24832`, as a set that the rules don't list. Set `UNLISTED` in `api/tests/test_riftbound_format_evaluator.py` to `"99999"`. In `api/tests/test_riftbound_format_catalog.py`, change each `24832` to `99999`.
-   - **Lifting the ban on Called Shot.** First use another banned card in `api/tests/test_riftbound_deck_format_checks.py`. Its tests check the Deck for today, so they start to fail on the `lifted_on` day.
-   - **Lifting the ban on Scrapheap, or rotating Radiance.** The loader test finds their entries by exact text. Use another entry for `SCRAPHEAP` or `RADIANCE` there, and change the index and the name in the expected messages.
-   - **Rotating Radiance.** Also use a set that stays legal in place of `RADIANCE` in `api/tests/test_riftbound_deck_format_checks.py`. Its tests check the Deck for today, so they start to fail on the `rotates_on` day. If that day is 2028-01-14 or earlier, do the same in the rotation tests in `api/tests/test_riftbound_format_evaluator.py` and `api/tests/test_riftbound_format_catalog.py`.
-
-   For every new set, also raise the count in `Sets in the rules that the Catalog doesn't have` in `api/tests/test_riftbound_format_catalog.py`.
+For a ban, a lifted ban, a set release or a rotation, that is the only test to change. If another one fails, the edit probably deleted an entry or changed an old date or name. Correct `standard.toml`, not the test. The exception is a deck size, a limit or an entry from 2026-12-22 that really has to change. Get the owner's approval, then update the test that fails.
 
 ## Check, merge and deploy
 

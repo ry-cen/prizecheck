@@ -1,5 +1,5 @@
 """Slice 2 of the Riftbound Standard check (#959) on a loaded Catalog: which cards are held now, the facts the check reads for
-each Card Identity, and the audit. Cards are made up, except the names the rules file has.
+each Card Identity, and the audit. Cards and rules are made up, except where the audit's script reads the committed ones.
 """
 import subprocess
 import sys
@@ -15,13 +15,13 @@ from app.games.riftbound.formats import audit
 from app.games.riftbound.formats.catalog_facts import read_card_facts
 from app.games.riftbound.formats.format_evaluator import CardFacts, DeckLine, PrintingNumber, evaluate_format, set_legality
 from app.games.riftbound.formats.format_rules import format_rules
-from app.games.riftbound.formats.reviewed_facts import ReviewedCard
+from app.games.riftbound.formats.reviewed_facts import ReviewedCard, reviewed_facts
+from riftbound_format_rules_sample import RULES
 from test_core_baseline import admin, databases  # noqa: F401
 from test_riftbound_catalog_plan import product, pull
 from test_riftbound_catalog_writer import conn, one, rows, url  # noqa: F401
 from test_riftbound_migrate import ROOT, data
 
-RULES = format_rules('standard')
 RADIANCE, ORIGINS = 24819, 24344
 TEEMO = {'Card Type': 'Champion Unit', 'Domain': 'Mind', 'Tag': 'Teemo;Yordle'}
 
@@ -137,7 +137,7 @@ def run_audit(url):  # noqa: F811
                           env={'RIFTBOUND_DATABASE_URL': url, 'DATABASE_URL': 'must-not-be-read'})
 
 
-def test_the_audit_lists_what_the_check_cannot_match_and_writes_nothing(conn, url):  # noqa: F811
+def test_the_audit_lists_what_the_check_cannot_match_and_writes_nothing(conn, url, monkeypatch, capsys):  # noqa: F811
     assert (run_audit(url).returncode, run_audit(url).stdout) == (audit.EMPTY, 'The Catalog has no cards\n')
     facts = {'Domain': 'Fury', 'Tag': 'Jinx'}
     load(conn, (1, 'Scrapheap', '001/167', {'Card Type': 'Gear', 'Domain': 'Fury'}),
@@ -154,12 +154,24 @@ def test_the_audit_lists_what_the_check_cannot_match_and_writes_nothing(conn, ur
     done = run_audit(url)
     assert done.returncode == audit.UNMATCHED, done.stdout + done.stderr
     assert data(url) == before
-    out = done.stdout
-    assert f'Names in the rules with no card in the Catalog: {len(RULES.bans)}\n' in out  # Neeko too, and not Scrapheap
+    # The committed rules and facts change, so only their revision, and that both files are read, is checked here.
+    assert done.stdout.startswith(f"Standard, revision {format_rules('standard').revision}: ")
+    uncatalogued = reviewed_facts().keys() - {"doran's blade", 'scrapheap'}
+    assert f"Cards with reviewed facts that aren't in the Catalog: {len(uncatalogued)}\n" in done.stdout
+
+    reviewed = {key: ReviewedCard(key, 'https://example.com', {'domains': frozenset({'Fury'})}, {}, date(2026, 12, 22))
+                for key in ("doran's blade", 'serrated dirk')}
+    monkeypatch.setenv('RIFTBOUND_DATABASE_URL', url)
+    monkeypatch.setattr(audit, 'format_rules', {'standard': RULES}.__getitem__)
+    monkeypatch.setattr(audit, 'reviewed_facts', lambda: reviewed)
+    assert audit.main() == audit.UNMATCHED
+    assert data(url) == before
+    out = capsys.readouterr().out
+    assert 'Names in the rules with no card in the Catalog: 3\n' in out  # Neeko too, and not Scrapheap
     assert '  Dreaming Tree (the dreaming tree)\n' in out and 'scrapheap' not in out
     assert "  Neeko, Blending In (neeko, blending in), which isn't a ban: it allows extra Legends\n" in out
     assert '  serrated dirk\n' in out and "  doran's blade\n" not in out
-    assert "Sets in the rules that the Catalog doesn't have: 5\n" in out
+    assert "Sets in the rules that the Catalog doesn't have: 1\n  Origins (24344)\n" in out
     assert "Sets in the Catalog that the rules don't list: 1\n  Synthetic Set 24832 (24832)\n" in out
     assert 'Cards held for review in every version: 1\n  Synthetic Held\n' in out
     assert out.endswith('''Cards missing a fact the check needs: 5
