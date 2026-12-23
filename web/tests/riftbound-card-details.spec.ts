@@ -1,6 +1,7 @@
 // The Riftbound card popup (#947) in the Catalog and in a deck builder's Library, against a disposable Riftbound database
 // through the real gateway (web/tests/support/riftbound-stack.ts, which says what the stack proves).
 import { expect, test, type Page } from "@playwright/test";
+import { listAnyFormat } from "./support/catalog-filters";
 import {
   startRiftboundStack,
   type RiftboundStack,
@@ -134,7 +135,12 @@ for (const width of [1280, 390]) {
       await expect(picker(page)).toBeVisible();
       await expect.poll(() => facts(page)).toEqual([]);
       await expect(popup(page).getByText("Rules Text")).toHaveCount(0);
-      await expect(popup(page)).not.toContainText(/unknown|null|none/i);
+      // Legality is the one thing it says it doesn't know (#959).
+      const legality = "Standard legality unknown";
+      await expect(popup(page)).toContainText(legality);
+      expect((await popup(page).innerText()).replace(legality, "")).not.toMatch(
+        /unknown|null|none/i
+      );
     });
 
     test(`a card with many versions stays short, and picking one shows it at ${width}`, async ({
@@ -239,6 +245,8 @@ for (const width of [1280, 390]) {
       await hold(me, "Binder", plain, 2);
       await open(page, "#riftbound:section=decks&deck=new&deckTab=library");
       const library = page.getByRole("tabpanel", { name: "Library" });
+      // These cards are in no set the Standard rules have.
+      await listAnyFormat(library);
       await library
         .getByRole("searchbox", { name: "Search the library" })
         .fill("101/100");

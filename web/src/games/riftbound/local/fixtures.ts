@@ -1,5 +1,6 @@
 import type {
   CardDetail,
+  CardStandings,
   CatalogReader,
   CatalogSet,
   CostRange,
@@ -100,6 +101,18 @@ export const editions: Edition[] = [
     orientation: "portrait",
   })),
 ];
+const legal: CardStandings = { standard: { status: "legal", reasons: [] } };
+/** The fixture cards that aren't legal, by name. */
+const standings: Record<string, CardStandings> = {
+  "Moonlit Crossing": {
+    standard: {
+      status: "not_legal",
+      reasons: ["Banned in Standard since November 23, 2026"],
+    },
+  },
+  "Quiet Resolve": { standard: { status: "unknown", reasons: [] } },
+};
+const standingOf = (name: string) => standings[name] ?? legal;
 /** What the card popup adds to each fixture card, by name; the rest have nothing more known. */
 const details: Record<
   string,
@@ -134,7 +147,12 @@ function detailOf(
   };
   const versions = rows
     .filter((e) => e.name === edition.name)
-    .map((e) => ({ ...e, rarity, owned: copies(e.id) }));
+    .map((e) => ({
+      ...e,
+      rarity,
+      owned: copies(e.id),
+      standing: standingOf(e.name),
+    }));
   const own = versions.find((e) => e.id === id)!;
   return { ...own, might, rulesText, editions: versions };
 }
@@ -208,6 +226,7 @@ export function fixtureReader(
           (!q.type || e.types.includes(q.type)) &&
           within(e.energy, q.energy) &&
           within(e.power, q.power) &&
+          (!q.legal || standingOf(e.name).standard.status === "legal") &&
           (!held || held.has(e.id))
       );
       return read(

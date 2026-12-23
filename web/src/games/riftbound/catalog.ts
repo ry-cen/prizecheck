@@ -1,4 +1,5 @@
 import type { Quantity } from "./quantity";
+import type { Standing } from "../../ui/formatResult";
 import type { Limits, RangeValue } from "../../ui/RangeSlider";
 
 /** Game-owned read seam. #661 can implement this without changing the view or using Pokémon clients. */
@@ -18,11 +19,16 @@ export type Edition = {
   art: string | null;
   orientation: "portrait" | "landscape" | null;
 };
+/** Whether a card may be in a Deck today, and why not. Standard is Riftbound's only Format. */
+export type CardStandings = {
+  standard: { status: Standing; reasons: string[] };
+};
 /** An Edition in its card's list. */
 export type CardEdition = Edition & {
   rarity: string | null;
   /** Copies the signed-in collector owns, in every Location. */
   owned: Quantity;
+  standing: CardStandings;
 };
 /** One Edition with what the card popup shows about its card; a fact nobody knows is null or empty. */
 export type CardDetail = CardEdition & {
@@ -44,6 +50,8 @@ export type Query = {
   type: string;
   energy: CostRange;
   power: CostRange;
+  /** Only cards that are legal in Standard today, which leaves out a card nobody can check yet. */
+  legal: boolean;
   /** Only Editions the signed-in collector holds a copy of. */
   owned: boolean;
   page: number;
@@ -88,6 +96,7 @@ export const emptyQuery: Query = {
   type: "",
   energy: anyCost,
   power: anyCost,
+  legal: false,
   owned: false,
   page: 1,
 };
@@ -101,6 +110,7 @@ export function listKey(query: Query): string {
     query.type,
     query.energy,
     query.power,
+    query.legal,
     query.owned,
     query.page,
   ]);

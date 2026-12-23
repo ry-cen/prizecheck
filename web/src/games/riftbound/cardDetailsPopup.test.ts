@@ -32,6 +32,7 @@ const version = (id: string, name = "Card", owned = 0): CardEdition => ({
   orientation: null,
   rarity: null,
   owned: quantity(owned),
+  standing: { standard: { status: "legal", reasons: [] } },
 });
 
 it.each([

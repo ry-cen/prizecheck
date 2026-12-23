@@ -1,6 +1,7 @@
 import {
   Fragment,
   useCallback,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -16,12 +17,14 @@ import {
 } from "../../catalog/cardDetails";
 import { Button } from "../../ui/Button";
 import { CardArt, CardPopup } from "../../ui/CardPopup";
+import { FormatStandings } from "../../ui/FormatStandings";
 import { indexLocations } from "../../workspace/locationTree";
 import {
   failureKind,
   place,
   type CardDetail,
   type CardEdition,
+  type CardStandings,
   type CatalogReader,
   type Edition,
 } from "./catalog";
@@ -211,6 +214,7 @@ export function CardDetailsPopup({
           </div>
           <Facts edition={edition} might={card.might} />
           {card.rulesText.length > 0 && <Rules text={card.rulesText} />}
+          <Legality standing={edition.standing} />
           {actions}
           <Editions
             key={at.row}
@@ -261,6 +265,32 @@ function Facts({
         </div>
       ))}
     </dl>
+  );
+}
+
+const FORMATS = [{ value: "standard", label: "Standard" }] as const;
+
+/** The shown Edition's standing, and why it isn't legal, such as the day a ban began. */
+function Legality({ standing }: { standing: CardStandings }) {
+  const headingId = useId();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <h3 id={headingId} className={HEADING}>
+        Legality
+      </h3>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <FormatStandings
+          formats={FORMATS}
+          standing={standing}
+          labelledBy={headingId}
+        />
+        {standing.standard.reasons.map((reason) => (
+          <p key={reason} className={META}>
+            {reason}
+          </p>
+        ))}
+      </div>
+    </div>
   );
 }
 

@@ -3,6 +3,7 @@ import { test } from "./support/art-upstream";
 import { expectTouchTarget } from "./support/touch-target";
 import { expectTouchRow } from "./support/deck-rows";
 import { expectFlushPinned } from "./support/pinned";
+import { filterChoice, listAnyFormat } from "./support/catalog-filters";
 import { drag, handle } from "./support/range-slider";
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
 const entry = `${origin}/src/games/riftbound/local/index.html`;
@@ -327,6 +328,40 @@ for (const width of [1280, 375]) {
         { length: to - from + 1 },
         (_, i) => `Shore Guardian ${from + i} Standard`
       );
+    // Only legal cards at first: Quiet Resolve is Unknown and Moonlit Crossing is banned.
+    const legal = [
+      "Ember Scout Standard",
+      "Ember Scout Foil",
+      "Ember Scout Showcase",
+      ...guardians(1, 5),
+    ];
+    await expect.poll(listed).toEqual(legal);
+    const filters = library.getByRole("button", { name: /^Filters\b/ });
+    const on = library.getByRole("list", { name: "Filters on" });
+    const show = library.getByRole("radiogroup", { name: "Show", exact: true });
+    const set = library.getByRole("group", { name: "Set", exact: true });
+    // Only the search, Filters and the filter that is on show at first (#876).
+    await expect(filters).toHaveAccessibleName("Filters, 1 active");
+    await expect(on.getByRole("button")).toHaveText(["Legal in Standard"]);
+    await expect(show).toBeHidden();
+
+    // A search for a card that isn't legal finds nothing, with the filter that hides it still in view.
+    const search = library.getByRole("searchbox", {
+      name: "Search the library",
+    });
+    await search.fill("Moonlit");
+    await expect(library.getByText("No cards match.")).toBeVisible();
+    await on
+      .getByRole("button", {
+        name: "Remove filter: Legal in Standard",
+        exact: true,
+      })
+      .click();
+    await expect.poll(listed).toEqual(["Moonlit Crossing Standard"]);
+    await expect(filters).toHaveAccessibleName("Filters");
+    await expect(filters).toBeFocused();
+    await expect(on).toHaveCount(0);
+    await search.fill("");
     await expect
       .poll(listed)
       .toEqual([
@@ -337,16 +372,9 @@ for (const width of [1280, 375]) {
         "Ember Scout Showcase",
         ...guardians(1, 3),
       ]);
-    // Only the search and Filters show at first (#876); no filter is on, so the button counts none.
-    const filters = library.getByRole("button", { name: /^Filters\b/ });
-    const on = library.getByRole("list", { name: "Filters on" });
-    const show = library.getByRole("radiogroup", { name: "Show", exact: true });
-    const set = library.getByRole("group", { name: "Set", exact: true });
-    await expect(filters).toHaveAccessibleName("Filters");
-    await expect(on).toHaveCount(0);
-    await expect(show).toBeHidden();
 
     await filters.click();
+    await expect(filterChoice(library, "Format", "Any")).toBeChecked();
     // The Catalog's own filters (#883): what a card is, and its costs.
     const type = library.getByRole("radiogroup", {
       name: "Card Type",
@@ -439,6 +467,39 @@ for (const width of [1280, 375]) {
       .toBe(true);
     // Flush under the app header, so no scrolled card shows between them (#890).
     await expectFlushPinned(heading, page.getByRole("banner"));
+  });
+  test(`the Library keeps its Format between tabs, and starts on Legal in Standard in another Deck at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(
+      `${entry}#riftbound:section=decks&deck=deck-1&deckTab=library`
+    );
+    const library = page.getByRole("tabpanel", { name: "Library" });
+    const banned = library.getByRole("button", {
+      name: "Add Moonlit Crossing Standard",
+      exact: true,
+    });
+    const legalOnly = library.getByRole("button", {
+      name: "Remove filter: Legal in Standard",
+      exact: true,
+    });
+    await expect(legalOnly).toBeVisible();
+    await listAnyFormat(library);
+    await expect(banned).toBeVisible();
+    await page.getByRole("tab", { name: /^Deck/ }).click();
+    await expect(library).toHaveCount(0);
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await expect(banned).toBeVisible();
+    await expect(legalOnly).toHaveCount(0);
+
+    await page.getByRole("button", { name: "‹ All Decks" }).click();
+    await page.getByRole("button", { name: "New Deck", exact: true }).click();
+    await expect(legalOnly).toBeVisible();
+    await expect(
+      library.getByRole("button", { name: "Add Ember Scout Standard" })
+    ).toBeVisible();
+    await expect(banned).toHaveCount(0);
   });
   test(`removing a retained line preserves its copies and returns focus at ${width}`, async ({
     page,
@@ -775,6 +836,7 @@ for (const width of [1280, 375]) {
     });
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await listAnyFormat(page.getByRole("tabpanel", { name: "Library" }));
     await page
       .getByRole("button", {
         name: "Add Moonlit Crossing Standard",

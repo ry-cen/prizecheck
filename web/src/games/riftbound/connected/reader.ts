@@ -65,6 +65,7 @@ const toCardEdition = (api: CatalogCardEdition): CardEdition => ({
   ...toEdition(api),
   rarity: api.rarity,
   owned: quantity(BigInt(api.owned)),
+  standing: api.standing,
 });
 
 export const toDetail = (api: CatalogEditionDetail): CardDetail => ({
@@ -147,6 +148,7 @@ export function connectedReader(): CatalogReader {
               energy_max: query.energy.max ?? undefined,
               power_min: query.power.min ?? undefined,
               power_max: query.power.max ?? undefined,
+              legal_in: query.legal ? "standard" : undefined,
               page: p,
               owned: query.owned,
             },

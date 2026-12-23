@@ -17,8 +17,11 @@ visible card without a row still lists, with no values and no costs. A cost boun
 ``owned`` narrows the Edition list to Editions the caller has a Holding of, in this database only: another owner's
 copies never count, and a Pokémon Holding with the same Edition id is in another database. Riftbound has no Loans, so a
 Holding is every copy the caller owns. One Edition's read counts copies the same way.
+
+``standing`` and ``legal_in`` come from the Deck check's own card rules for today in UTC (``formats/standings.py``, #959), so a
+card can't read one way here and another in a Deck. ``legal_in`` keeps only cards that are legal: an unknown one is left out.
 """
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -28,6 +31,8 @@ from app.core.catalog.card_facts import number_order
 from app.games.riftbound.catalog.model import types_within
 from app.games.riftbound.catalog.rules_text import paragraphs
 from app.games.riftbound.db import connect
+from app.games.riftbound.formats.deck_format_checks import check_date
+from app.games.riftbound.formats.standings import read_standings
 from app.games.riftbound.identity import verified_user
 
 PAGE_SIZE = 24
@@ -62,10 +67,21 @@ class CatalogEdition(BaseModel):
     power_cost: int | None
 
 
+class FormatStandingView(BaseModel):
+    status: Literal["legal", "not_legal", "unknown"]
+    reasons: list[str]  # why it isn't legal, to show the collector; empty for the other two
+
+
+class CardStandings(BaseModel):
+    standard: FormatStandingView
+
+
 class CatalogCardEdition(CatalogEdition):
-    """An Edition in its card's list: with its rarity and the copies the caller owns, exact at any size like every count here."""
+    """An Edition in its card's list: with its rarity, the copies the caller owns, exact at any size like every count here,
+    and its Format Standing today."""
     rarity: str | None
     owned: str
+    standing: CardStandings
 
 
 class CatalogEditionDetail(CatalogCardEdition):
@@ -158,8 +174,10 @@ def edition_fields(row) -> dict:
                 energy_cost=row["energy_cost"], power_cost=row["power_cost"])
 
 
-def card_edition_fields(row) -> dict:
-    return dict(edition_fields(row), rarity=row["rarity"], owned=str(row["owned"]))
+def card_edition_fields(row, standings) -> dict:
+    standard = standings[row["printing_id"]]
+    return dict(edition_fields(row), rarity=row["rarity"], owned=str(row["owned"]),
+                standing=CardStandings(standard=FormatStandingView(status=standard.status, reasons=list(standard.reasons))))
 
 
 def limits(low, high) -> CostLimits | None:
@@ -197,6 +215,7 @@ def editions(q: str = Query("", max_length=120, pattern=NO_NUL),
              domain: str = Query("", max_length=80, pattern=NO_NUL),
              energy_min: CostBound = None, energy_max: CostBound = None,
              power_min: CostBound = None, power_max: CostBound = None,
+             legal_in: Literal["standard"] | None = None,
              user_id: str = Depends(verified_user)):
     with connect() as conn:
         conn.execute(SNAPSHOT)  # the list and the emptiness check read one snapshot, so total and catalog_empty agree
@@ -204,6 +223,9 @@ def editions(q: str = Query("", max_length=120, pattern=NO_NUL),
                   "type": card_type, "types": list(types_within(card_type)), "domain": domain, "energy_min": energy_min, "energy_max": energy_max,
                   "power_min": power_min, "power_max": power_max}
         rows = sorted(conn.execute(EDITIONS, params).fetchall(), key=order)
+        if legal_in:
+            standings = read_standings(conn, {row["printing_id"] for row in rows}, check_date(None))
+            rows = [row for row in rows if standings[row["printing_id"]].status == "legal"]
         present = conn.execute(ANY_EDITION).fetchone()["present"]
     start = (page - 1) * PAGE_SIZE
     return CatalogEditionPage(editions=[CatalogEdition(**edition_fields(row)) for row in rows[start:start + PAGE_SIZE]], total=len(rows),
@@ -219,8 +241,9 @@ def edition_detail(edition_id: str, user_id: str = Depends(verified_user)):
     with connect() as conn:
         conn.execute(SNAPSHOT)
         rows = sorted(conn.execute(CARD, {"edition": found, "user": user_id}).fetchall(), key=order)
-    row = next((row for row in rows if row["id"] == found), None)
-    if row is None:
-        raise HTTPException(404, "Edition not found")
-    return CatalogEditionDetail(**card_edition_fields(row), might=row["might"], rules_text=paragraphs(row["rules_source"]),
-                                editions=[CatalogCardEdition(**card_edition_fields(version)) for version in rows])
+        row = next((row for row in rows if row["id"] == found), None)
+        if row is None:
+            raise HTTPException(404, "Edition not found")
+        standings = read_standings(conn, {row["printing_id"] for row in rows}, check_date(None))
+    return CatalogEditionDetail(**card_edition_fields(row, standings), might=row["might"], rules_text=paragraphs(row["rules_source"]),
+                                editions=[CatalogCardEdition(**card_edition_fields(version, standings)) for version in rows])

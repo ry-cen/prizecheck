@@ -225,7 +225,7 @@ Do the same for each set release, using TR 601.3.c. Check HUB on each set's rele
 
 Follow AGENTS.md's UI copy rule: no source names, set ids, codes, check times or internal reasons.
 
-**Deck builder.** The Deck's header shows **Standard · Legal**, **Standard · Not legal, 2 issues** or **Standard · Unknown, 1 issue**. "Standard" is plain text, not a menu. The result is a button that opens **Standard Result**, which has an **As Of** date, **Deck Issues**, **Card Issues** and the disclaimer. A card with a problem is marked in the Deck List. Status is said in words, never by colour alone.
+**Deck builder.** The Deck's header shows **Standard · Legal**, **Standard · Not legal** or **Standard · Unknown**. The number of issues is only in the button's accessible name, as in Pokémon. The owner decided this on 2026-12-23; the header used to show the count. "Standard" is plain text, not a menu. The result is a button that opens **Standard Result**, which has an **As Of** date, **Deck Issues**, **Card Issues** and the disclaimer. A card with a problem is marked in the Deck List. Status is said in words, never by colour alone.
 
 | Situation | Text |
 | --- | --- |
@@ -256,6 +256,8 @@ Pokémon's dialog also shows a rules version. Riftbound leaves it out, because i
 
 **Card popup and Catalog.** The popup shows the card's Format Standing: Legal, Not legal or Unknown in Standard, with the date for a ban. The Catalog and the deck builder's Library get a **Legal in Standard** filter, as Pokémon has a Format filter.
 
+The Library starts on **Legal in Standard**, as Pokémon's Library starts on the Deck's Target Format, and the collector can switch it to **Any**. The owner decided this on 2026-12-23. The filter counts in the **Filters** badge and shows as a chip under the search. The choice stays while the collector moves between Library and Deck; opening another Deck starts on Legal in Standard again. The Catalog still starts on Any.
+
 ## Build slices
 
 Each slice is one pull request to `dev` with an independent review. The owner's answers to Q1 to Q5 come first. Slices 1 and 3 can then start at once.
@@ -282,7 +284,7 @@ Extend `riftbound_card_facts` with tags, Unique, and whether the Domain was reco
 - [ ] A reload and the backfill give the same facts for the same record.
 - [ ] One function says whether a Printing is held now. Pending `catalog_review` rows aren't enough, because the writer never closes them.
 - [ ] The audit reads the catalog and lists each ban with no Card Identity, each card missing a needed fact, and each set missing from the rules. It writes nothing.
-- [ ] The owner has reviewed the facts for the cards in [the gaps table](#the-sources-facts-have-gaps-and-errors).
+- [x] The owner has reviewed the facts for the cards in [the gaps table](#the-sources-facts-have-gaps-and-errors), on 2026-12-22.
 - [ ] Rollback: the previous release runs with the new columns in place.
 
 **Depends on:** #883 and #945, which decides how a held card is recorded.
@@ -302,10 +304,13 @@ Add the constraint migration from [The stored Format](#the-stored-format).
 
 ### 4. The check route
 
-Add `GET /api/riftbound/decks/{deck_id}/format-checks?as_of=` and its generated client. It answers with the Deck List revision, `format: "standard"`, the status, issues, notes and disclaimer.
+Add `GET /api/riftbound/decks/{deck_id}/format-checks?as_of=` and its generated client. It answers with `deck_list_revision`, `format` (`"standard"`), `status`, `issues`, `evaluated_on`, `notes` and `disclaimer`. `evaluated_on` is the date the Deck was checked for, as in Pokémon's answer: the `as_of` sent, or today in UTC when none was.
+
+The owner approved this route and its answer on 2026-12-22, including `evaluated_on`.
 
 - [ ] Another collector's Deck answers as a missing one does.
 - [ ] The result and the Deck List revision come from one snapshot.
+- [ ] `evaluated_on` is the date the check used, and the clock is read once per request.
 - [ ] No Deck List edit, Move or import is refused because of a result.
 - [ ] The answer holds no source name, set id or provenance.
 - [ ] Record the time to check a 60-line Deck List.
@@ -328,6 +333,7 @@ Share the game-free parts of `FormatResultsDialog.tsx` and `targetFormat.ts`. Sh
 
 - [ ] The popup shows Legal, Not legal or Unknown, and a ban's date.
 - [ ] **Legal in Standard** shows only cards that are Legal, so it hides Not legal and Unknown ones. It combines with #883's filters.
+- [ ] The deck builder's Library starts on Legal in Standard, and the Catalog on Any.
 - [ ] A promo of a legal card is legal. Every Printing of a banned card is Not legal.
 - [ ] Browser specs cover both at desktop and phone widths.
 

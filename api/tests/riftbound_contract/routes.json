@@ -352,5 +352,12 @@
   ],
   "/api/settings/want-list-counting",
   "set_want_list_counting"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/decks/{deck_id}/format-checks",
+  "deck_format_checks"
  ]
 ]

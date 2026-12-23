@@ -215,7 +215,8 @@ def test_sets_search_filter_and_detail(rb):
                    'number': '002/100', 'finish': 'unspecified',
                    'art': f"/api/riftbound/art/{made[('Synthetic Knight', '002/100')]['printing']}/small",
                    'card_types': [], 'domains': [], 'energy_cost': None, 'power_cost': None,
-                   'rarity': None, 'owned': '0', 'might': None, 'rules_text': [], 'editions': one['editions']}
+                   'rarity': None, 'owned': '0', 'standing': {'standard': {'status': 'unknown', 'reasons': []}},
+                   'might': None, 'rules_text': [], 'editions': one['editions']}
     assert [version['id'] for version in one['editions']] == [one['id']]
     assert rb.get('/api/catalog/editions/not-a-uuid').status_code == 404
     assert rb.get(f'/api/catalog/editions/{uuid4()}').status_code == 404
@@ -648,7 +649,7 @@ def test_the_entry_serves_only_health_and_the_riftbound_routes(rb, entry, monkey
                      '/api/collection-imports/{import_id}/skipped.csv',
                      '/api/collection/editions/{edition_id}', '/api/collection/holdings', '/api/collection/revision',
                      '/api/collection/sets', '/api/decks', '/api/decks/import', '/api/decks/import/review', '/api/decks/{deck_id}',
-                     '/api/decks/{deck_id}/deck-list/changes', '/api/decks/{deck_id}/pick-list',
+                     '/api/decks/{deck_id}/deck-list/changes', '/api/decks/{deck_id}/format-checks', '/api/decks/{deck_id}/pick-list',
                      '/api/decks/{deck_id}/pick-list/confirm', '/api/decks/{deck_id}/text-export',
                      '/api/health', '/api/holdings/batch', '/api/location-tree',
                      '/api/location-tree/{location_id}', '/api/moves/manifests', '/api/moves/manifests/{manifest_id}',
@@ -942,3 +943,81 @@ def test_the_seed_probe_sees_a_real_refusal_and_a_real_acceptance():
         except ConnectionRefusedError:
             pass
         assert seed_module.choose_address(['127.0.0.1', '::1'], port) == '::1'
+
+
+# Format Standing (#959): the Deck check's own rules, which test_riftbound_format_evaluator.py holds to the check itself.
+
+def in_standard(name, number, set_id='24819', **flags):
+    return (name, number, set_id, f'Synthetic Set {set_id}', flags.pop('finishes', ('normal',)),
+            {'types': ('Unit',), 'domains': ('Fury',), 'energy': 2, 'tags': (), **flags})
+
+
+BANNED = {'key': 'called shot', 'identity': 'banned'}
+STANDING_CARDS = [
+    in_standard('Synthetic Legal', '001/167', identity='legal', finishes=('normal', 'foil')),
+    in_standard('Synthetic Legal (Metal)', 'SP1/005', '24832', identity='legal'),  # a promo, in a set the rules don't list
+    in_standard('Called Shot', '002/167', types=('Spell',), **BANNED),
+    in_standard('Called Shot (Overnumbered)', '300/167', types=('Spell',), **BANNED),
+    in_standard('Synthetic Promo', 'SP2/005', '24832'),
+    ('Synthetic Unrecorded', '003/167', '24819', 'Synthetic Set 24819', ('normal',)),
+    in_standard('Synthetic Held', '004/167', identity='held'), in_standard('Synthetic Held (Metal)', 'SP3/005', '24832', identity='held'),
+]
+
+
+@pytest.fixture
+def standing_cards(rb):
+    _, made = seed(rb.url, STANDING_CARDS)
+    with psycopg.connect(rb.url) as conn:
+        conn.execute("""INSERT INTO riftbound_held_card(source_id,group_id,card_sha256,printing_id,reasons,card)
+            SELECT source_id,24819,repeat('a',64),id,'{held}','{}' FROM catalog_printing WHERE id=%s""",
+                     (made[('Synthetic Held', '004/167')]['printing'],))
+    yield made
+    with psycopg.connect(rb.url) as conn:
+        conn.execute('TRUNCATE riftbound_held_card')
+
+
+def test_every_edition_of_a_card_carries_its_standing_and_a_ban_its_date(rb, standing_cards):
+    def standings(name, number):
+        card = alone(rb, standing_cards[(name, number)]['editions'][0])
+        assert card['standing'] == next(e['standing'] for e in card['editions'] if e['id'] == card['id'])
+        assert all(set(e['standing']) == {'standard'} for e in card['editions'])
+        return [(e['name'], e['standing']['standard']['status'], e['standing']['standard']['reasons']) for e in card['editions']]
+    since = standings('Called Shot', '002/167')[0][2]
+    assert len(since) == 1 and since[0].startswith('Banned in Standard since ')
+    assert standings('Called Shot', '002/167') == [('Called Shot', 'not_legal', since), ('Called Shot (Overnumbered)', 'not_legal', since)]
+    assert standings('Synthetic Legal (Metal)', 'SP1/005') == [
+        ('Synthetic Legal', 'legal', []), ('Synthetic Legal', 'legal', []), ('Synthetic Legal (Metal)', 'legal', [])]
+    assert standings('Synthetic Promo', 'SP2/005') == [('Synthetic Promo', 'unknown', [])]
+    assert standings('Synthetic Unrecorded', '003/167') == [('Synthetic Unrecorded', 'unknown', [])]
+
+
+def test_legal_in_standard_lists_only_legal_cards_and_works_with_the_other_filters(rb, standing_cards):
+    def names(**params):
+        page = rb.get('/api/catalog/editions', legal_in='standard', **params).json()
+        assert page['total'] == len(page['editions']) and not page['catalog_empty']
+        return [e['name'] for e in page['editions']]
+    held = alone(rb, standing_cards[('Synthetic Held', '004/167')]['editions'][0])
+    assert held['standing']['standard'] == {'status': 'unknown', 'reasons': []}
+    every = names()
+    assert every == ['Synthetic Legal', 'Synthetic Legal', 'Synthetic Legal (Metal)']
+    assert names(q='metal') == ['Synthetic Legal (Metal)'] and names(set='24819') == ['Synthetic Legal'] * 2
+    assert names(type='Unit', domain='Fury', energy_min=2, energy_max=2) == every
+    assert names(type='Spell') == names(domain='Mind') == names(energy_min=3) == []
+    user, metal, called = str(uuid4()), *(standing_cards[key]['editions'][0] for key in (
+        ('Synthetic Legal (Metal)', 'SP1/005'), ('Called Shot', '002/167')))
+    holds(rb.url, user, [metal, called])
+    assert [e['id'] for e in owned_by(rb, user, legal_in='standard')['editions']] == [metal]
+    assert rb.get('/api/catalog/editions').json()['total'] == 9
+
+
+def test_legal_in_standard_pages_over_the_legal_cards(rb):
+    from app.games.riftbound.catalog.browse import PAGE_SIZE
+    seed(rb.url, [*[in_standard(f'Synthetic Unit {n:02d}', f'{n:03d}/167') for n in range(1, PAGE_SIZE + 2)],
+                  ('Synthetic Aardvark', '100/167', '24819', 'Synthetic Set 24819', ('normal',))])
+    first, second = (rb.get('/api/catalog/editions', legal_in='standard', page=page).json() for page in (1, 2))
+    assert (first['total'], first['pages'], len(first['editions']), len(second['editions'])) == (PAGE_SIZE + 1, 2, PAGE_SIZE, 1)
+
+
+@pytest.mark.parametrize('value', ['', 'expanded', 'Standard', 'true'])
+def test_a_format_riftbound_does_not_have_is_refused(rb, value):
+    assert rb.get('/api/catalog/editions', legal_in=value).status_code == 422

@@ -29,3 +29,10 @@ export const filterChoice = (
     name,
     exact: true,
   });
+
+/** Lists every card in a deck builder's Library, which starts on Legal in Standard, and leaves its Filters closed. */
+export async function listAnyFormat(library: Locator) {
+  await openFilters(library);
+  await filterChoice(library, "Format", "Any").click();
+  await filtersButton(library).click();
+}

@@ -213,3 +213,6 @@ authorized.
 - [Local recovery](docs/operations/local-recovery.md),
   [portable operations jobs](docs/operations/portable-jobs.md), and
   [release tooling](docs/operations/release.md): backups, restores, monitoring, and releases.
+- [Turn Riftbound on for dev](docs/operations/riftbound-dev-enablement.md) and
+  [keep Riftbound's Standard rules up to date](docs/operations/riftbound-format-rules.md): the card
+  load, held cards, bans, set releases, and rotations.

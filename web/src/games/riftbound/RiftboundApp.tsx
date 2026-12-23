@@ -1,4 +1,5 @@
 import { DecksView } from "./DecksView";
+import type { DeckChecks } from "./deckCheck";
 import type { DeckReader, DeckWants, DeckWriter } from "./decks";
 import type { DeckLists } from "./decklist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -78,6 +79,8 @@ export function RiftboundApp(props: {
   decks?: DeckReader & DeckWriter;
   /** The Want List, Pick Lists and Gather; offered only beside the Decks and a Collection writer, whose Undo they use. */
   wants?: DeckWants;
+  /** The Deck's check against Standard; offered only beside the Decks. */
+  checks?: DeckChecks;
   /** Decklist Import and export; offered only beside the Decks. */
   decklists?: DeckLists;
   /** Collection Import, for an entry whose Collection the import routes serve. */
@@ -105,6 +108,7 @@ function RiftboundComposition({
   writer,
   decks,
   wants,
+  checks,
   decklists,
   imports,
   preferences,
@@ -116,6 +120,7 @@ function RiftboundComposition({
   writer?: CollectionWriter;
   decks?: DeckReader & DeckWriter;
   wants?: DeckWants;
+  checks?: DeckChecks;
   decklists?: DeckLists;
   imports?: CollectionImportPort;
   preferences?: PreferencesPort;
@@ -629,6 +634,7 @@ function RiftboundComposition({
           }
           confirmed={(next) => setRevision((n) => Math.max(n, next))}
           wants={wantsAdapter}
+          checks={checks}
           want={view.want}
           onWantList={(scope, replace = false) =>
             navigate({ ...view, deck: "", want: scope ?? "" }, replace)

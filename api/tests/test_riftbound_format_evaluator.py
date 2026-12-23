@@ -1,18 +1,20 @@
 """Riftbound's Standard check against the approved spec (#959): each rule R1 to R13 passing, broken and unknown.
 
-Cards and names are made up, except those the rules file names. No database:
+Cards, names and rules are made up, except in the test that reads the committed bans. No database:
 ``PYTHONPATH=api .venv/bin/pytest api/tests/test_riftbound_format_evaluator.py``.
 """
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
+from itertools import product
 from uuid import NAMESPACE_URL, uuid5
 
 import pytest
 
-from app.games.riftbound.formats.format_evaluator import CardFacts, DeckLine, PrintingNumber, evaluate_format
+from app.games.riftbound.formats.format_evaluator import CardFacts, DeckLine, FormatStanding, PrintingNumber, evaluate_format, format_standing
 from app.games.riftbound.formats.format_rules import format_rules
+from riftbound_format_rules_sample import RULES
 
-RULES = format_rules("standard")
+COMMITTED_BANS = format_rules("standard").bans
 TODAY = date(2026, 12, 22)
 ORIGINS, RADIANCE, UNLISTED = "24344", "24819", "24832"
 NEEKO = "neeko, blending in"
@@ -39,7 +41,7 @@ CARDS = {
     "lux": card("Lux", "Legend", ["Mind", "Order"], ["Lux"]),
     "annie": card("Annie", "Legend", ["Fury", "Chaos"], ["Annie"]),
     "sett": card("Sett", "Legend", ["Body", "Order"], ["Sett"]),
-    "jinx, rebel": card("Jinx, Rebel", "Champion Unit", ["Fury"], ["Jinx", "Zaun"]),
+    "test champion": card("Test Champion", "Champion Unit", ["Fury"], ["Jinx", "Zaun"]),
     "vi, brawler": card("Vi, Brawler", "Champion Unit", ["Fury"], ["Vi", "Zaun"]),
     NEEKO: card("Neeko, Blending In", "Champion Unit", [], ["Neeko", "Ixtal"]),
     "rocket": card("Rocket", "Signature Spell", ["Fury"], ["Jinx"]),
@@ -49,7 +51,7 @@ CARDS = {
     **{f"field {n}": card(f"Field {n}", "Battlefield") for n in range(1, 5)},
     **{f"unit {n}": card(f"Unit {n}", "Unit", ["Fury"]) for n in range(1, 20)},
 }
-LEGAL = {"jinx": 1, "jinx, rebel": 3, **{f"unit {n}": 3 for n in range(1, 13)}, "unit 13": 1,
+LEGAL = {"jinx": 1, "test champion": 3, **{f"unit {n}": 3 for n in range(1, 13)}, "unit 13": 1,
          "fury rune": 7, "chaos rune": 5, "field 1": 1, "field 2": 1, "field 3": 1}
 
 
@@ -79,7 +81,7 @@ def assert_result(result, status, *expected):
 
 def main_deck(size, **more):
     """Quantities that bring the Main Deck to ``size``, with ``more`` cards counted in it."""
-    left = size - LEGAL["jinx, rebel"] - sum(more.values())
+    left = size - LEGAL["test champion"] - sum(more.values())
     counts = dict(more)
     for key in (f"unit {n}" for n in range(1, 20)):
         if key not in more:
@@ -98,12 +100,12 @@ def test_a_deck_that_meets_every_rule_is_legal():
 
 
 def test_a_missing_legend_is_reported_once_and_skips_the_comparisons():
-    result = check({"jinx": 0, "jinx, rebel": 0, "unit 14": 3}, facts("unit 1", domains=None))
+    result = check({"jinx": 0, "test champion": 0, "unit 14": 3}, facts("unit 1", domains=None))
     assert_result(result, "not_legal", "A Standard deck has exactly 1 Legend; this one has none")
 
 
 def test_two_legends_without_neeko_are_reported_once_and_skip_the_comparisons():
-    assert_result(check({"vi": 1, "jinx, rebel": 0, "unit 14": 3}), "not_legal",
+    assert_result(check({"vi": 1, "test champion": 0, "unit 14": 3}), "not_legal",
                   "A Standard deck has exactly 1 Legend; this one has 2")
 
 
@@ -154,33 +156,33 @@ def test_a_card_that_is_both_unit_and_gear_is_a_main_deck_card():
 
 
 def test_a_deck_needs_a_champion_unit_with_its_legends_tag():
-    assert_result(check({"jinx, rebel": 0, "vi, brawler": 3}), "not_legal", NO_CHAMPION)
+    assert_result(check({"test champion": 0, "vi, brawler": 3}), "not_legal", NO_CHAMPION)
 
 
 def test_a_signature_unit_is_not_a_chosen_champion():
-    facts_ = facts("jinx, rebel", card_types=frozenset({"Signature Unit"}))
+    facts_ = facts("test champion", card_types=frozenset({"Signature Unit"}))
     assert_result(check(facts=facts_), "not_legal", NO_CHAMPION)
 
 
 @pytest.mark.parametrize("tags", [None, frozenset()])
 def test_a_champion_unit_without_tags_is_unknown_only_when_no_other_matches(tags):
     unknown = facts("vi, brawler", tags=tags)
-    result = check({"jinx, rebel": 0, "vi, brawler": 3}, unknown)
+    result = check({"test champion": 0, "vi, brawler": 3}, unknown)
     assert_result(result, "unknown", CARD_GAP)
     assert result.issues[0].lines == (edition("vi, brawler"),)
     assert_result(check({"vi, brawler": 1, "unit 13": 0}, unknown), "legal")
 
 
 def test_a_held_champion_unit_could_be_the_chosen_champion():
-    result = check(held={"jinx, rebel"})
+    result = check(held={"test champion"})
     assert result.status == "unknown"
     assert NO_CHAMPION not in reasons(result)
 
 
 def test_a_card_of_unknown_type_could_be_the_chosen_champion_unless_its_tags_rule_it_out():
-    changes = {"jinx, rebel": 0, "vi, brawler": 3}
+    changes = {"test champion": 0, "vi, brawler": 3}
     maybe = check(changes, facts("vi, brawler", card_types=None, tags=None))
-    tagged = check(facts=facts("jinx, rebel", card_types=None))
+    tagged = check(facts=facts("test champion", card_types=None))
     ruled_out = check(changes, facts("vi, brawler", card_types=None))
     assert NO_CHAMPION not in reasons(maybe) and maybe.status == "unknown"
     assert NO_CHAMPION not in reasons(tagged) and tagged.status == "unknown"
@@ -325,7 +327,7 @@ def test_a_legends_known_facts_are_still_compared():
     mind = facts("unit 1", domains=frozenset({"Mind"}))
     assert reasons(check(facts={**facts("jinx", tags=None), **mind})) == {
         LEGEND_GAP, "Mind isn't one of your Legend's Domains"}
-    no_champion = {"jinx, rebel": 0, "vi, brawler": 3}
+    no_champion = {"test champion": 0, "vi, brawler": 3}
     assert reasons(check(no_champion, facts("jinx", domains=None))) == {LEGEND_GAP, NO_CHAMPION}
 
 
@@ -349,6 +351,8 @@ NOT_IN_SET = "This card isn't in a set that's legal in Standard"
     ([(ORIGINS, "1/298"), (RADIANCE, "167a/167")], ROTATED, "legal", None),
     ([(ORIGINS, "1/298"), (RADIANCE, "168/167")], ROTATED, "not_legal", NOT_IN_SET),
     ([(ORIGINS, "1/298"), (RADIANCE, None)], ROTATED, "unknown", SET_GAP),
+    ([(ORIGINS, None)], ROTATED, "unknown", SET_GAP),
+    ([(ORIGINS, None), (ORIGINS, "1/298")], ROTATED, "not_legal", NOT_IN_SET),
     ([(ORIGINS, "1/298"), (UNLISTED, "1/200")], ROTATED, "unknown", SET_GAP),
     ([(UNLISTED, "1/200"), (RADIANCE, "1/167")], TODAY, "legal", None),
     ([(UNLISTED, "1/200")], TODAY, "unknown", SET_GAP),
@@ -388,10 +392,11 @@ def test_a_ban_applies_from_its_first_day_until_it_is_lifted():
     assert_result(check(rules=rules, on=date(2027, 6, 1)), "legal")
 
 
-@pytest.mark.parametrize("key", sorted(RULES.bans))
+@pytest.mark.parametrize("key", sorted(COMMITTED_BANS))
 def test_every_listed_ban_makes_a_deck_not_legal(key):
-    result = check(main_deck(40, **{key: 1}), {key: replace(CARDS["unit 1"], name=key)})
-    day = RULES.bans[key].banned_from
+    day = COMMITTED_BANS[key].banned_from
+    result = check(main_deck(40, **{key: 1}), {key: replace(CARDS["unit 1"], name=key)},
+                   on=max(day, RULES.covers_from), rules=replace(RULES, bans=COMMITTED_BANS))
     assert_result(result, "not_legal", f"Banned in Standard since {day:%B} {day.day}, {day.year}")
     assert result.issues[0].lines == (edition(key),)
 
@@ -515,3 +520,60 @@ def test_an_empty_deck_list_is_not_legal():
     result = evaluate_format([], {}, RULES, TODAY)
     assert result.status == "not_legal"
     assert {issue.kind for issue in result.issues} == {"deck"}
+
+
+# A card's Format Standing, which the Catalog and the card popup show (slice 6)
+
+NOT_YET = "99001"
+STANDING_RULES = replace(RULES, sets={**RULES.sets, NOT_YET: replace(RULES.sets[ORIGINS], legal_from=date(2027, 1, 29))})
+BANNED_KEY, BAN = next(item for item in RULES.bans.items() if item[1].in_force(TODAY))
+STANDING_CASES = list(product(
+    ["Unit", "Champion Unit", "Signature Spell", "Rune", "Battlefield", "Legend", "Token", None],
+    [None, frozenset(), frozenset({"Fury"}), frozenset({"Fury", "Chaos"})],
+    [None, frozenset(), frozenset({"Jinx"})], [None, True, False],
+    [((ORIGINS, "1/298"),), ((NOT_YET, "1/200"),), ((UNLISTED, "1/5"),), ((ORIGINS, "300/298"), (RADIANCE, None))],
+    ["new card", BANNED_KEY], [False, True]))
+
+
+def deck_with_one(key, card_type):
+    """The legal Deck List above with one of its cards of this type given up for one copy of ``key``."""
+    given_up = {"Rune": "chaos rune", "Battlefield": "field 3", "Legend": "jinx"}.get(card_type, "unit 13")
+    return {given_up: LEGAL[given_up] - 1, key: 1}
+
+
+def test_a_cards_standing_is_what_the_deck_check_says_about_one_copy_of_it():
+    seen = set()
+    for card_type, domains, tags, unique, printings, key, held in STANDING_CASES:
+        if card_type == "Legend" and domains == {"Fury"}:
+            continue  # The Deck's Chaos cards would break this Legend's Domain Identity, which says nothing about it.
+        facts_ = CardFacts("New Card", frozenset({card_type}) if card_type else None, domains, tags, unique,
+                           tuple(PrintingNumber(*printing) for printing in printings))
+        standing = format_standing(key, facts_, held, STANDING_RULES, TODAY)
+        result = check(deck_with_one(key, card_type), {key: facts_}, {key} if held else (), rules=STANDING_RULES)
+        case = (card_type, domains, tags, unique, printings, key, held)
+        assert standing.status == result.status, (case, reasons(result))
+        assert set(standing.reasons) == {issue.reason for issue in result.issues if issue.effect == "not_legal"}, case
+        assert bool(standing.reasons) == (standing.status == "not_legal"), case
+        seen.add((card_type, standing.status))
+    assert {status for _, status in seen} == {"legal", "not_legal", "unknown"}
+
+
+def test_a_banned_cards_standing_gives_the_date_and_a_held_one_says_nothing():
+    since = f"Banned in Standard since {BAN.banned_from:%B} {BAN.banned_from.day}, {BAN.banned_from.year}"
+    banned = card("Banned Card", "Unit", ["Fury"])
+    assert format_standing(BANNED_KEY, banned, False, RULES, TODAY) == FormatStanding("not_legal", (since,))
+    assert format_standing(BANNED_KEY, banned, True, RULES, TODAY) == FormatStanding("unknown", ())
+    assert format_standing("gone", None, False, RULES, TODAY) == FormatStanding("unknown", ())
+
+
+def test_a_legends_standing_is_its_standing_as_the_deck_s_leader():
+    untagged = facts("lux", tags=frozenset())
+    assert format_standing("lux", untagged["lux"], False, RULES, TODAY) == FormatStanding("unknown", ())
+    # Neeko allows a second Legend, and then Jinx can lead instead.
+    assert check({**NEEKO_DECK, "lux": 1}, untagged).status == "legal"
+
+
+def test_a_standing_before_the_rules_start_is_unknown():
+    before = RULES.covers_from - timedelta(days=1)
+    assert format_standing("unit 1", CARDS["unit 1"], False, RULES, RULES.covers_from).status == "legal"
+    assert format_standing("unit 1", CARDS["unit 1"], False, RULES, before) == FormatStanding("unknown", ())

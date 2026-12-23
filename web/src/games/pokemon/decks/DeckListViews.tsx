@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Icon } from "../../../ui/Icon";
+import { IssueMark } from "../../../ui/IssueMark";
 import { CopyArt, CopyMarkers, CopyTile } from "../../../ui/CopyTile";
 import {
   lineStepClass,
@@ -116,18 +117,6 @@ type Props = {
 };
 
 const NO_LINES: ReadonlySet<string> = new Set();
-
-/** The outline and the "!" mark on a line with a card-level format issue: the mark, not the colour, says it. */
-function IssueMark() {
-  return (
-    <span
-      aria-hidden="true"
-      className="absolute -left-1.5 -top-1.5 z-1 box-border flex h-4 w-4 items-center justify-center rounded-round border border-border-strong bg-surface text-caption font-bold leading-none text-text-muted"
-    >
-      !
-    </span>
-  );
-}
 
 /**
  * The Deck List in one of its three views (#176, #878), group by group, each under a heading with its copy count. Lines

@@ -1,10 +1,10 @@
 # Riftbound catalog track
 
-The Riftbound entry applies core first, then these ten files: shared catalog
+The Riftbound entry applies core first, then these eleven files: shared catalog
 structure, sixteen restored core references, thirteen verified set codes,
 Riftbound snapshot/evidence state, the fourteenth review kind, card pictures,
-card facts, Riftbound's own Standard, card review and card details. `010` is reserved for
-[#959](https://github.com/ry-cen/prizecheck/issues/959). Nothing here applies to a live database.
+card facts, Riftbound's own Standard, card review, the facts a Format check needs and card details. Nothing here applies to a
+live database.
 
 The catalog definitions come from PostgreSQL introspection of the Pokémon history.
 The parity test compares all shared objects, including view columns, against that
@@ -40,6 +40,13 @@ the source stops listing is kept and is not held. Don't use pending `catalog_rev
 rows for that, because nothing closes them. `riftbound_identity_evidence.reading` keeps what the accepted card says, so a load can tell what another card has different.
 `riftbound_card_decision` holds the owner's decisions, which every load
 applies. A decision counts only for the card as the owner saw it; if the source changes the card, it is held again.
+
+`010_format_facts.sql` adds what a Format check needs to `riftbound_card_facts` (#959): `domains_recorded`, `tags` and
+`is_unique`. Null means not recorded, so a check reads it as unknown. The migration fills them from the stored group
+snapshots, except for a card that a load once read differently from the accepted one or that the owner rejected. The
+catalog writer replaces them with the rest of the row. An earlier release runs with these columns in place and leaves them
+alone. After going back to this release, load the cards with `--force`: until then, a card that release changed can check
+wrongly.
 
 `011_card_details.sql` adds `might`, `rarity` and `rules_source` to `riftbound_card_facts` (#947). It fills them from the
 stored group snapshots. A card that was ever held or flagged for review with another version of its record, or that the

@@ -61,7 +61,7 @@ class CardFacts:
     domains: frozenset[str] | None      # empty: the card has no Domain
     tags: frozenset[str] | None         # champion and region tags together
     unique: bool | None
-    printings: tuple[PrintingNumber, ...]   # every accepted Printing with this name; one held now has no number
+    printings: tuple[PrintingNumber, ...]   # every Printing with this name; one held for review now has no number
 
 
 @dataclass(frozen=True)
@@ -88,6 +88,14 @@ class FormatResult:
     issues: tuple[FormatIssue, ...]
     notes: tuple[str, ...]      # for the collector to know; they don't affect the status
     evaluated_on: date
+
+
+@dataclass(frozen=True)
+class FormatStanding:
+    """Whether a card may be in a Deck at all: what the check says about one copy of it. A Legend is judged as the one that
+    leads the Deck."""
+    status: Status
+    reasons: tuple[str, ...]    # why it isn't legal; empty for the other two
 
 
 class Section(Enum):
@@ -122,14 +130,15 @@ def in_normal_numbering(collector_number: str) -> bool:
 
 def set_legality(card: CardFacts, rules: FormatRules, on: date) -> Status:
     """A card is legal when any Printing of its name is in a legal set's normal numbering. It is not legal when its
-    normally numbered Printings are all in sets the rules list and none is legal on the day."""
+    normally numbered Printings are all in sets the rules list and none is legal on the day. A Printing with no known
+    number shows neither, though it could still make the card legal in a set that is."""
     outside, unsettled = False, False
     for printing in card.printings:
         set_rule, number = rules.sets.get(printing.set_id), printing.collector_number
         if number is not None and not in_normal_numbering(number):
             continue
         if set_rule is not None and not set_rule.legal_on(on):
-            outside = True
+            outside = outside or number is not None
         elif set_rule is None or number is None:
             unsettled = True
         else:
@@ -223,6 +232,10 @@ class _Deck:
         for line, card in entries:
             grouped.setdefault(line.identity_key, (card, []))[1].append(line)
         return grouped.values()
+
+    def check_types(self, issues):
+        if self.untyped_lines:
+            issues.card_unknown(self.untyped_lines)
 
     # R1, R2, R4, R5 and R6: section sizes and repeated names
 
@@ -365,14 +378,17 @@ class _Deck:
 
     def compare_with(self, lead: _Lead) -> _Issues:
         issues = _Issues()
-        if lead.tag is None or lead.domains is None:
-            issues.gap(LEGEND_UNKNOWN, "We can't check cards against your Legend yet", "deck", lead.lines)
+        self.check_lead(issues, lead)
         if lead.tag is not None:
             self._check_chosen_champion(issues, lead.tag)
-            self._check_signatures_match(issues, lead.tag)
+            self.check_signatures_match(issues, lead.tag)
         if lead.domains is not None:
-            self._check_domains(issues, lead.domains)
+            self.check_domains(issues, lead.domains)
         return issues
+
+    def check_lead(self, issues, lead):
+        if lead.tag is None or lead.domains is None:
+            issues.gap(LEGEND_UNKNOWN, "We can't check cards against your Legend yet", "deck", lead.lines)
 
     def _check_chosen_champion(self, issues, tag):
         champions = [(line, card) for line, card in self.sections[Section.MAIN_DECK]
@@ -385,14 +401,14 @@ class _Deck:
         elif not self.held and not any(not card.tags or tag in card.tags for _, card in self.untyped):
             issues.broken(NO_CHOSEN_CHAMPION, "No Champion Unit matches your Legend", "deck", ())
 
-    def _check_signatures_match(self, issues, tag):
+    def check_signatures_match(self, issues, tag):
         for line, card in self.signatures:
             if not card.tags:
                 issues.card_unknown([line])
             elif tag not in card.tags:
                 issues.broken(SIGNATURE_MISMATCH, "This Signature card doesn't match your Legend", "card", [line])
 
-    def _check_domains(self, issues, identity):
+    def check_domains(self, issues, identity):
         for section in (Section.MAIN_DECK, Section.RUNES, Section.BATTLEFIELDS):
             for line, card in self.sections[section]:
                 if card.domains is None:
@@ -411,17 +427,43 @@ class _Deck:
         return (f"{over} {cards.format(sizes.main_deck)} as your sideboard",)
 
 
+def _covered(issues, rules, on) -> bool:
+    if on < rules.covers_from:
+        issues.gap(BEFORE_RULES_COVERAGE, f"We can only check from {_day(rules.covers_from)}", "deck", ())
+        return False
+    return True
+
+
+def format_standing(identity_key: str, card: CardFacts | None, held: bool, rules: FormatRules,
+                    on: date) -> FormatStanding:
+    """The Format Standing of one Printing of ``card``, by the checks a Deck List goes through. Its Legend is taken to fit,
+    so what stays is about the card: legal when a Deck with one copy can be legal, and not legal or unknown when none can
+    be better. ``held`` is whether that Printing is held for review now, and ``card`` is None when the Catalog doesn't have
+    it."""
+    issues = _Issues()
+    if _covered(issues, rules, on):
+        line = DeckLine(UUID(int=0), 1, identity_key, held or card is None)
+        deck = _Deck([line], {identity_key: card}, rules, on)
+        deck.check_types(issues)
+        deck.check_card_pool(issues)
+        if deck.sections[Section.LEGENDS]:
+            deck.check_lead(issues, deck.leads()[0])
+        elif not deck.held:
+            deck.check_signatures_match(issues, next(iter(card.tags or ()), ""))
+            deck.check_domains(issues, card.domains or frozenset())
+    broken = [issue.reason for issue in issues.result(rules, on).issues if issue.effect == "not_legal"]
+    return FormatStanding(issues.status, tuple(broken))
+
+
 def evaluate_format(lines: Sequence[DeckLine], cards: Mapping[str, CardFacts], rules: FormatRules,
                     on: date) -> FormatResult:
     """Check a Deck List's ``lines``, in its order, against ``rules`` on ``on``. ``cards`` has the facts for every line
     that isn't held, by ``identity_key``."""
     issues = _Issues()
-    if on < rules.covers_from:
-        issues.gap(BEFORE_RULES_COVERAGE, f"We can only check from {_day(rules.covers_from)}", "deck", ())
+    if not _covered(issues, rules, on):
         return issues.result(rules, on)
     deck = _Deck(lines, cards, rules, on)
-    if deck.untyped_lines:
-        issues.card_unknown(deck.untyped_lines)
+    deck.check_types(issues)
     deck.check_legends(issues)
     deck.check_counts(issues)
     deck.check_copies(issues)

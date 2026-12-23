@@ -84,6 +84,7 @@ export function parseView(hash: string): View {
       type: p.get("type") ?? "",
       energy: parseCost(p.get("energy")),
       power: parseCost(p.get("power")),
+      legal: p.get("legal") === "1",
       owned: p.get("owned") === "1",
       page: Number.isSafeInteger(raw) && raw > 0 ? raw : 1,
     },
@@ -101,7 +102,7 @@ export function parseView(hash: string): View {
   };
 }
 export function viewHash(view: View): string {
-  const { owned, energy, power, ...query } = view.query;
+  const { owned, legal, energy, power, ...query } = view.query;
   return (
     "#riftbound:" +
     new URLSearchParams({
@@ -128,6 +129,7 @@ export function viewHash(view: View): string {
       ...query,
       energy: costText(energy),
       power: costText(power),
+      ...(legal ? { legal: "1" } : {}),
       ...(owned ? { owned: "1" } : {}),
       page: String(query.page),
       edition: view.edition,

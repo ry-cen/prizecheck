@@ -20,6 +20,7 @@ import { Icon } from "../../ui/Icon";
 import { HeadingField, useRename } from "../../ui/HeadingField";
 import { MORE_BUTTON, Menu, type MenuItem } from "../../ui/Menu";
 import { DRAFT, SAVED, SaveStatus, combineSaves } from "../../ui/SaveStatus";
+import { flaggedLines } from "../../ui/formatResult";
 import { useNewDeck, type CreateOutcome } from "../../ui/useNewDeck";
 import { PageHeader } from "../../shell/PageHeader";
 import { MOBILE_QUERY, useMediaQuery } from "../../workspace/media";
@@ -58,12 +59,15 @@ import {
   type DeckWriter,
   type GatherResult,
 } from "./decks";
+import type { DeckChecks } from "./deckCheck";
 import { DeckEdits, type DeckListFeedback } from "./deckEdits";
 import type { DeckLists } from "./decklist";
 import { DecklistExportDialog, DecklistImportDialog } from "./DecklistDialogs";
 import { GatherDialog } from "./GatherDialog";
 import { copiesText, locationsText } from "./gather";
 import { useRead } from "./read";
+import { StandardResult } from "./StandardResult";
+import { useDeckCheck } from "./useDeckCheck";
 import { WantListView, type SettingsLink } from "./WantListView";
 import { StaleNotice } from "./StaleNotice";
 /** The `deck` a new Deck opens at (#874): the editor on a Deck that doesn't exist until it gets a name or a card. Deck
@@ -101,6 +105,7 @@ export function DecksView({
   navigate,
   confirmed,
   wants,
+  checks,
   want,
   onWantList,
   deckHref,
@@ -124,6 +129,8 @@ export function DecksView({
   confirmed: (revision: number) => void;
   /** The Want List, Pick Lists and Gather, when the entry offers them. */
   wants?: DeckWants;
+  /** The Deck's check against Standard, when the entry offers it. */
+  checks?: DeckChecks;
   /** On the Want List: "" for All Decks or the Deck it is scoped to; undefined on My Decks or a Deck. */
   want?: string;
   onWantList: (scope: string | null, replace?: boolean) => void;
@@ -245,6 +252,7 @@ export function DecksView({
               onLayout={onLayout}
               heading={heading}
               wants={wants}
+              checks={checks}
               onWantList={() => onWantList(id)}
               gathered={gathered}
               decklists={decklists}
@@ -440,6 +448,7 @@ function Editor({
   onLayout,
   heading,
   wants,
+  checks,
   onWantList,
   gathered,
   decklists,
@@ -460,6 +469,7 @@ function Editor({
   onLayout: (layout: DeckLayout) => void;
   heading: React.RefObject<HTMLHeadingElement | null>;
   wants?: DeckWants;
+  checks?: DeckChecks;
   onWantList: () => void;
   gathered: (result: GatherResult, message: string) => void;
   decklists?: DeckLists;
@@ -557,7 +567,11 @@ function Editor({
   const [set, setSet] = useState<CatalogSet | null>(null);
   const [picking, setPicking] = useState(false);
   const picker = useRef<HTMLButtonElement>(null);
-  const [cardFilters, setCardFilters] = useState<CardFilters>(emptyQuery);
+  // Starts on Legal in Standard, as Pokémon's Library starts on the Deck's Target Format; the Catalog starts on Any.
+  const [cardFilters, setCardFilters] = useState<CardFilters>({
+    ...emptyQuery,
+    legal: true,
+  });
   const [page, setPage] = useState(1);
   const cards = useCardFilters({
     catalog,
@@ -676,6 +690,15 @@ function Editor({
       .find((row) => row.editionId === editionId)
       ?.sources.map((source) => source.path)
       .join(", ") ?? "";
+  const checking = useDeckCheck({
+    checks,
+    reader,
+    edits,
+    shown: tab !== "library",
+  });
+  const flagged = flaggedLines(
+    checking.state.kind === "ready" ? checking.state.check.result : null
+  );
   const focusUndo = useDeckListToast(edits);
   // Reordering a line by hand (#880), saved with the next batch, with the Undo toast.
   const reorder = useLineReorder((line, move) =>
@@ -1029,6 +1052,10 @@ function Editor({
         >
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-panel border border-border bg-surface px-3 py-2">
             <p className="m-0 text-heading tabular-nums">{count} cards</p>
+            {/* On its own row on a phone, so the Deck List stays put as the words change with each check. */}
+            <div className="flex max-w-full phone:basis-full empty:hidden">
+              <StandardResult checking={checking} lines={detail.lines} />
+            </div>
             <p className="m-0 text-meta tabular-nums text-text-muted">
               In This Deck {detail.lines.reduce((n, l) => n + l.inDeck, 0)} ·
               Owned Elsewhere {elsewhere} · Not Owned {notOwned}
@@ -1047,6 +1074,7 @@ function Editor({
           <p className="text-meta text-text-muted">
             Solid ✓: in this Deck · Dashed ↻: owned elsewhere · Faded ○: not
             owned
+            {checking.state.kind !== "none" && " · !: format issue"}
           </p>
           {!detail.lines.length ? (
             <p>This Deck is empty. Add cards from the Library.</p>
@@ -1054,6 +1082,7 @@ function Editor({
             <DeckListBody
               view={layout}
               lines={edits.lines}
+              flagged={flagged}
               reorder={reorder}
               quantity={(editionId) => edits.quantity(editionId)}
               onOpen={(l, control) => {

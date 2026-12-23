@@ -11,6 +11,7 @@ import { bandBelow } from "./support/dialog-band";
 import {
   filterChoice,
   filterRow,
+  listAnyFormat,
   openFilters,
 } from "./support/catalog-filters";
 import { drag, handle } from "./support/range-slider";
@@ -104,9 +105,12 @@ const toSection = (page: Page, name: "Collection" | "Decks") =>
 const deckTile = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 /** Status lines with something to say, such as a copy sheet's "Saving changes…"; the stale banner's empty status line
- * stays mounted. */
+ * stays mounted, and the Standard result's keeps what it said last. */
 const saying = (page: Page) =>
-  page.getByRole("status").filter({ hasText: /\S/ });
+  page
+    .getByRole("status")
+    .filter({ hasText: /\S/ })
+    .filter({ hasNotText: /^Standard: / });
 /** The save label beside the Deck name: "Saving…", "Saved" or "Not saved". */
 const saveLabel = (page: Page) => page.locator("[data-save-status]");
 /** Waits until every change to the open Deck is saved. */
@@ -170,6 +174,8 @@ async function add(page: Page, card: string, copies: number) {
 async function addFromLibrary(page: Page, search: string, card: string) {
   await page.getByRole("tab", { name: "Library", exact: true }).click();
   const library = page.getByRole("tabpanel", { name: "Library" });
+  // Whether these cards are legal in Standard is unknown.
+  await listAnyFormat(library);
   await library
     .getByRole("searchbox", { name: "Search the library" })
     .fill(search);
@@ -251,6 +257,8 @@ for (const width of [1280, 390]) {
       const search = library.getByRole("searchbox", {
         name: "Search the library",
       });
+      // Whether these cards are legal in Standard is unknown.
+      await listAnyFormat(library);
       await expect(cards).toHaveCount(24);
       await library
         .getByRole("button", { name: "Next Page", exact: true })
