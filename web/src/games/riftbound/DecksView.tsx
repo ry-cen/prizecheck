@@ -525,6 +525,13 @@ function Editor({
   // The Library's open card, by Edition; "" while the popup is closed.
   const [card, setCard] = useState("");
   const libraryTiles = useRef<HTMLUListElement>(null);
+  // The dialog gives focus back to the card it was opened from; after ‹ or › it belongs on the card shown last.
+  const steppedCard = useRef(false);
+  useEffect(() => {
+    if (card || !steppedCard.current) return;
+    steppedCard.current = false;
+    if (opener.current?.isConnected) opener.current.focus();
+  }, [card]);
   const shownCard = useShownCard(
     catalog,
     card,
@@ -992,6 +999,7 @@ function Editor({
                     libraryTiles.current?.querySelector<HTMLElement>(
                       `[data-edition-id="${CSS.escape(id)}"] button`
                     ) ?? opener.current;
+                  steppedCard.current = true;
                   setCard(id);
                 }}
                 onPick={setCard}

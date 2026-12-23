@@ -112,14 +112,14 @@ for (const width of [1280, 390]) {
       await expect(popup(page).getByText("• Draw 1.")).toBeVisible();
 
       // Foil and Normal are neighbours in the results. Stepping still moves on when the next one is already picked.
-      await expect(steps(page)).toContainText(/1 \/ \d+/);
+      await expect(steps(page)).toContainText(/2 \/ \d+/);
       await picker(page)
         .getByRole("button", { name: /^Normal/ })
         .click();
       await expect(picked(page)).toContainText("Normal");
-      await expect(steps(page)).toContainText(/1 \/ \d+/);
-      await page.keyboard.press("ArrowRight");
       await expect(steps(page)).toContainText(/2 \/ \d+/);
+      await page.keyboard.press("ArrowRight");
+      await expect(steps(page)).toContainText(/3 \/ \d+/);
       await expect(picked(page)).toContainText("Normal");
       await page.keyboard.press("Escape");
       await expect(
