@@ -1,0 +1,211 @@
+# Riftbound's Standard rules, read by api/app/games/riftbound/formats/format_rules.py.
+#
+# Sources, read 2026-12-22 (docs/planning/riftbound-deck-formats/spec.md names each rule's section):
+#   - Rules Hub, "Constructed Format Legality", last updated 2026-11-23: https://playriftbound.com/en-us/rules-hub/
+#   - Core Rules and Tournament Rules, last updated 2026-10-09, effective 2026-10-16. The Rules Hub links both.
+#
+# Maintenance (by commit only):
+#   - Every change raises `revision`, sets `published` to the day of the change, and re-pins the file in
+#     api/tests/test_riftbound_format_rules.py.
+#   - A ban's `banned_from` is its first banned day. To lift a ban, set `lifted_on`, the first day the card is legal
+#     again. Never delete an entry.
+#   - `name` is the publisher's spelling on the Rules Hub. `identity_key` is the catalog's (catalog_identity). They can
+#     differ: the Rules Hub's "Dreaming Tree" is the catalog's "The Dreaming Tree".
+#   - Leave out bans that apply only to 2v2 or to one region.
+#   - A set enters when Tournament Rules 601.3.c lists it. Cards from a set that isn't here check as unknown.
+
+format = "standard"
+name = "Standard"
+revision = 1
+published = 2026-12-22
+covers_from = 2026-11-23  # A check for an earlier date is unknown.
+
+[sizes]
+legends = 1       # exactly
+main_deck = 40    # exactly, counting the Chosen Champion
+sideboard = 10    # at most
+runes = 12        # exactly
+battlefields = 3  # exactly, each with a different name
+
+[limits]
+copies = 3           # of one name, across the Main Deck and sideboard
+unique_copies = 1    # of one name, for a card with the Unique keyword
+signature_cards = 3  # in total, whatever their names
+
+# A Deck with this card may add up to `up_to` more Legends, each with a different name. The Radiance errata's "choose up
+# to 3" replaced "choose 3": https://playriftbound.com/en-us/news/announcements/radiance-errata-updates/
+[extra_legends]
+name = "Neeko, Blending In"
+identity_key = "neeko, blending in"
+up_to = 3
+
+# Every set here was already legal on covers_from, so legal_from is that day. The optional `rotates_on` is the first day
+# a set is no longer legal. The Rules Hub plans no rotation before 2028.
+
+[[sets]]
+id = "24439"
+code = "OGS"
+name = "Origins: Proving Grounds"
+legal_from = 2026-11-23
+
+[[sets]]
+id = "24344"
+code = "OGN"
+name = "Origins"
+legal_from = 2026-11-23
+
+[[sets]]
+id = "24519"
+code = "SFD"
+name = "Spiritforged"
+legal_from = 2026-11-23
+
+[[sets]]
+id = "24560"
+code = "UNL"
+name = "Unleashed"
+legal_from = 2026-11-23
+
+[[sets]]
+id = "24698"
+code = "VEN"
+name = "Vendetta"
+legal_from = 2026-11-23
+
+[[sets]]
+id = "24819"
+code = "RAD"
+name = "Radiance"
+legal_from = 2026-11-23
+
+[[bans]]
+name = "Called Shot"
+identity_key = "called shot"
+banned_from = 2026-03-31
+source = "https://playriftbound.com/en-us/news/announcements/announcing-riftbounds-first-bans/"
+
+[[bans]]
+name = "Draven, Vanquisher"
+identity_key = "draven, vanquisher"
+banned_from = 2026-03-31
+source = "https://playriftbound.com/en-us/news/announcements/announcing-riftbounds-first-bans/"
+
+[[bans]]
+name = "Fight or Flight"
+identity_key = "fight or flight"
+banned_from = 2026-03-31
+source = "https://playriftbound.com/en-us/news/announcements/announcing-riftbounds-first-bans/"
+
+[[bans]]
+name = "Scrapheap"
+identity_key = "scrapheap"
+banned_from = 2026-03-31
+source = "https://playriftbound.com/en-us/news/announcements/announcing-riftbounds-first-bans/"
+
+[[bans]]
+name = "Dreaming Tree"
+identity_key = "the dreaming tree"
+banned_from = 2026-03-31
+source = "https://playriftbound.com/en-us/news/announcements/announcing-riftbounds-first-bans/"
+
+[[bans]]
+name = "Obelisk of Power"
+identity_key = "obelisk of power"
+banned_from = 2026-03-31
+source = "https://playriftbound.com/en-us/news/announcements/announcing-riftbounds-first-bans/"
+
+[[bans]]
+name = "Reaver’s Row"
+identity_key = "reaver's row"
+banned_from = 2026-03-31
+source = "https://playriftbound.com/en-us/news/announcements/announcing-riftbounds-first-bans/"
+
+[[bans]]
+name = "Stealthy Pursuer"
+identity_key = "stealthy pursuer"
+banned_from = 2026-07-24
+source = "https://playriftbound.com/en-us/news/announcements/july-ban-list-updates/"
+
+[[bans]]
+name = "The Arena’s Greatest"
+identity_key = "the arena's greatest"
+banned_from = 2026-07-24
+source = "https://playriftbound.com/en-us/news/announcements/july-ban-list-updates/"
+
+[[bans]]
+name = "Aspirant’s Climb"
+identity_key = "aspirant's climb"
+banned_from = 2026-07-24
+source = "https://playriftbound.com/en-us/news/announcements/july-ban-list-updates/"
+
+[[bans]]
+name = "Ekko, Recurrent"
+identity_key = "ekko, recurrent"
+banned_from = 2026-09-18
+source = "https://playriftbound.com/en-us/news/announcements/september-ban-list-updates-effective-september-18-2026/"
+
+[[bans]]
+name = "Stacked Deck"
+identity_key = "stacked deck"
+banned_from = 2026-09-18
+source = "https://playriftbound.com/en-us/news/announcements/september-ban-list-updates-effective-september-18-2026/"
+
+[[bans]]
+name = "Riven, Broken Blade"
+identity_key = "riven, broken blade"
+banned_from = 2026-11-23
+source = "https://playriftbound.com/en-us/news/announcements/radiance-ban-list-updates-effective-november-23-2026/"
+
+[[bans]]
+name = "Zhonya’s Hourglass"
+identity_key = "zhonya's hourglass"
+banned_from = 2026-11-23
+source = "https://playriftbound.com/en-us/news/announcements/radiance-ban-list-updates-effective-november-23-2026/"
+
+[[bans]]
+name = "Stellacorn Herder"
+identity_key = "stellacorn herder"
+banned_from = 2026-11-23
+source = "https://playriftbound.com/en-us/news/announcements/radiance-ban-list-updates-effective-november-23-2026/"
+
+[[bans]]
+name = "Nocturne, Horrifying"
+identity_key = "nocturne, horrifying"
+banned_from = 2026-11-23
+source = "https://playriftbound.com/en-us/news/announcements/radiance-ban-list-updates-effective-november-23-2026/"
+
+[[bans]]
+name = "Rhasa the Sunderer"
+identity_key = "rhasa the sunderer"
+banned_from = 2026-11-23
+source = "https://playriftbound.com/en-us/news/announcements/radiance-ban-list-updates-effective-november-23-2026/"
+
+[[bans]]
+name = "Brynhir Thundersong"
+identity_key = "brynhir thundersong"
+banned_from = 2026-11-23
+source = "https://playriftbound.com/en-us/news/announcements/radiance-ban-list-updates-effective-november-23-2026/"
+
+[[bans]]
+name = "Dazzling Aurora"
+identity_key = "dazzling aurora"
+banned_from = 2026-11-23
+source = "https://playriftbound.com/en-us/news/announcements/radiance-ban-list-updates-effective-november-23-2026/"
+
+[[bans]]
+name = "Baited Hook"
+identity_key = "baited hook"
+banned_from = 2026-11-23
+source = "https://playriftbound.com/en-us/news/announcements/radiance-ban-list-updates-effective-november-23-2026/"
+
+[[bans]]
+name = "Emperor’s Dais"
+identity_key = "emperor's dais"
+banned_from = 2026-11-23
+source = "https://playriftbound.com/en-us/news/announcements/radiance-ban-list-updates-effective-november-23-2026/"
+
+[[bans]]
+name = "Star Spring"
+identity_key = "star spring"
+banned_from = 2026-11-23
+source = "https://playriftbound.com/en-us/news/announcements/radiance-ban-list-updates-effective-november-23-2026/"
