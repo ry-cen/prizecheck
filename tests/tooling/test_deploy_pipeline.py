@@ -146,6 +146,14 @@ class DeployPipelineTest(unittest.TestCase):
         steps = re.findall(r'(?m)^        run: (npm run guardrails\S*)$', job_body('checks') + job_body('host-deploy-tests'))
         self.assertEqual(steps, ['npm run guardrails:main', 'npm run guardrails:host-deploy'])
 
+    def test_only_the_local_hook_leaves_the_host_deploy_tests_to_what_is_staged(self):
+        self.assertEqual(json.loads((ROOT / 'package.json').read_text())['scripts']['test:fast'],
+                         'npm run guardrails:main && .venv/bin/python scripts/staged_host_deploy.py')
+        self.assertIn('npm run test:fast', (ROOT / '.husky/pre-commit').read_text())
+        for path in (*sorted((ROOT / '.github/workflows').iterdir()), ROOT / 'scripts/ci.sh'):
+            for local_only in ('test:fast', 'staged_host_deploy'):
+                self.assertNotIn(local_only, path.read_text(), path.name)
+
     def test_the_unit_test_script_leaves_out_integration_and_model_tests(self):
         script = json.loads((ROOT / 'package.json').read_text())['scripts']['test:unit']
         self.assertIn('web/src', script)

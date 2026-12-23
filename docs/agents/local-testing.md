@@ -10,12 +10,12 @@ python3 scripts/local_test_db.py doctor     # or: npm run test:db -- doctor, onc
 
 ## Tiers
 
-| Tier       | Commands                                                                                              | Needs                                                                       |
-| ---------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| DB-free    | `npm run check`, `npm run guardrails`, `npm run test:unit`, `npm run build`, `npx prettier --check .` | Node 22 or later, `node_modules`, `.venv`                                   |
-| DB-backed  | `npm run verify:local -- --suite api [-- <pytest selectors>]`, `--suite auth`                         | the above, and a PostgreSQL server (below)                                  |
-| Browser    | `npm run verify:local -- --suite browser [-- <specs>]`                                                | the above, and Playwright's Chromium (`npx playwright install chromium`)    |
-| Operations | `npm run verify:local -- --suite operations`, the full gate `npm run verify:local`                    | the above, `psql` and `pg_dump` on PATH, and full git history (not shallow) |
+| Tier       | Commands                                                                                             | Needs                                                                       |
+| ---------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| DB-free    | `npm run check`, `npm run test:fast`, `npm run test:unit`, `npm run build`, `npx prettier --check .` | Node 22 or later, `node_modules`, `.venv`                                   |
+| DB-backed  | `npm run verify:local -- --suite api [-- <pytest selectors>]`, `--suite auth`                        | the above, and a PostgreSQL server (below)                                  |
+| Browser    | `npm run verify:local -- --suite browser [-- <specs>]`                                               | the above, and Playwright's Chromium (`npx playwright install chromium`)    |
+| Operations | `npm run verify:local -- --suite operations`, the full gate `npm run verify:local`                   | the above, `psql` and `pg_dump` on PATH, and full git history (not shallow) |
 
 The DB-backed and browser tiers use synthetic fixtures only (`api/tests`, `auth/tests`, `web/tests`). They need no provider keys or mail service: `scripts/ci.sh` sends email to a file, signs in through the OAuth fake (`auth/testing/oauth-fake`) and imports the catalog from a fixture. Two scanner checks sit outside these tiers: `npm run test:scanner-models` (the `*.models.test.ts` and `*.local.test.ts` vitest files) needs local model files and runs only locally, and the scanner index image's `test` stage (`deploy/docker/scanner-index.Dockerfile`, `api/tests/test_scanner_index_job.py`) needs ONNX Runtime and runs on CI.
 
@@ -109,7 +109,7 @@ For an exclusive API baseline add `--exclusive` before the selector separator. B
 Use the exclusive wrapper for foreground builds, guardrails, installs, hooks/commits and other heavy commands. It forces this checkout's physical `.scratch/tmp` and refuses dependency-directory symlinks; it does not change global Git configuration. Do not nest an admitted verification command inside the exclusive wrapper (it would wait on itself), and do not wrap daemon/service startup commands:
 
 ```sh
-npm run local:exclusive -- npm run guardrails
+npm run local:exclusive -- npm run test:fast
 npm run local:exclusive -- npm run check
 npm run local:exclusive -- npm run build
 python3 scripts/local_admission.py exec -- env HUSKY=0 npm ci

@@ -1371,7 +1371,7 @@ def report_next(plan):
     print('\nNext:')
     print('  npx prettier --ignore-unknown --write <the touched files>   # lint-staged runs it on commit too')
     print('  npm run check')
-    print('  npm run guardrails')
+    print('  npm run test:fast')
     if web_tests:
         print(f'  npx vitest run {" ".join(web_tests)}')
     if api_tests:

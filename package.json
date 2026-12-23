@@ -23,7 +23,7 @@
     "local:exclusive": "python3 scripts/local_admission.py exec --",
     "local:status": "python3 scripts/local_admission.py status",
     "test:db": "python3 scripts/local_test_db.py",
-    "test:fast": "npm run guardrails",
+    "test:fast": "npm run guardrails:main && .venv/bin/python scripts/staged_host_deploy.py",
     "test:scanner-models": "vitest run web/src/games/pokemon/scanner/recognize/pipeline.models.test.ts web/src/games/pokemon/scanner/recognize/numbers.local.test.ts web/src/games/pokemon/scanner/vision/vision.local.test.ts",
     "build:ios": "tsc -p mobile/tsconfig.json && vite build --config web/vite-ios.config.ts",
     "ios:sync": "npm run build:ios && cap sync ios",

@@ -169,7 +169,8 @@ Useful commands:
 ```sh
 npm run check       # TypeScript and generated-client drift checks
 npm run build       # Checks plus the production frontend build
-npm run guardrails  # Database-free privacy and tooling checks
+npm run test:fast   # Database-free guardrails, plus the host deploy tests when staged changes need them
+npm run guardrails  # The same, always with the host deploy tests (about 18 minutes)
 ```
 
 For the full application, recovery, and release-runtime regression gate, install
