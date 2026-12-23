@@ -222,7 +222,7 @@ export function StatusPanel({
 function SlowestRoutes({ routes }: { routes: RouteResponseTimes[] }) {
   return (
     <details>
-      <summary className="cursor-pointer text-meta font-semibold">
+      <summary className="min-h-control cursor-pointer rounded-control py-1 text-meta font-semibold phone:min-h-tap phone:py-3">
         Slowest Requests, 24 Hours
       </summary>
       <ScrollTable label="Slowest requests">
