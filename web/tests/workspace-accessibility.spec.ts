@@ -921,6 +921,9 @@ collectorTest(
           clientWidth: header.clientWidth,
           avatarLeft: avatar.left,
           avatarRight: avatar.right,
+          contentRight:
+            header.getBoundingClientRect().right -
+            parseFloat(getComputedStyle(header).paddingRight),
           innerWidth: window.innerWidth,
         };
       });
@@ -959,6 +962,10 @@ collectorTest(
     );
     expect(withSwitch.scrollWidth).toBeLessThanOrEqual(withSwitch.clientWidth);
     expect(withSwitch.avatarRight).toBeLessThanOrEqual(withSwitch.innerWidth);
+    // Running into the header's own padding is the first sign of a tight fit: a wider system font would overflow it.
+    expect(withSwitch.avatarRight).toBeLessThanOrEqual(
+      withSwitch.contentRight + 0.5
+    );
   }
 );
 

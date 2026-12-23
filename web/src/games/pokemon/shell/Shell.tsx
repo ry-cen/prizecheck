@@ -396,9 +396,11 @@ function ShellFrame({
             </a>
 
             {/* Desktop header: sticky, so the tabs are in reach wherever the page is scrolled. At compact widths the gaps and
-          the tabs' padding tighten so six tabs, two-digit Loans and Trades badges and the header actions fit down to 761 px
-          (Trading #269 added Trades, #273 its badge). */}
-            <header className="sticky top-0 z-(--layer-header) box-border flex h-header items-center gap-6 border-b border-border bg-bg px-7 compact:gap-3 compact:px-4 phone:hidden">
+          the tabs' padding tighten, and at tight widths again, so six tabs, two-digit Loans and Trades badges and the
+          header actions with the game switch fit down to 761 px, in wide fonts such as Linux's DejaVu Sans too
+          (Trading #269 added Trades, #273 its badge, #943 the switch). A tab's minimum width keeps the short ones a full
+          tap wide in narrow fonts such as Android's Roboto. */}
+            <header className="sticky top-0 z-(--layer-header) box-border flex h-header items-center gap-6 border-b border-border bg-bg px-7 compact:gap-3 compact:px-4 tight:gap-2 tight:px-3 phone:hidden">
               <Wordmark />
               <nav
                 aria-label="Main views"
@@ -415,7 +417,7 @@ function ShellFrame({
                       event.preventDefault();
                       go(id);
                     }}
-                    className="no-underline inline-flex h-control cursor-pointer items-center gap-2 whitespace-nowrap rounded-control border-0 bg-transparent px-3 text-control font-medium text-text-muted hover:text-text compact:gap-1.5 compact:px-1.5 aria-[current=page]:bg-surface-selected aria-[current=page]:text-accent-strong"
+                    className="no-underline inline-flex h-control cursor-pointer items-center gap-2 whitespace-nowrap rounded-control border-0 bg-transparent px-3 text-control font-medium text-text-muted hover:text-text compact:gap-1.5 compact:px-1.5 tight:min-w-tap tight:justify-center tight:px-1 aria-[current=page]:bg-surface-selected aria-[current=page]:text-accent-strong"
                   >
                     {pageDef(id).label}
                     {tabCount(id) > 0 && (
@@ -429,7 +431,7 @@ function ShellFrame({
                   </a>
                 ))}
               </nav>
-              <div className="ml-auto flex items-center gap-2 compact:gap-1.5">
+              <div className="ml-auto flex items-center gap-2 compact:gap-1.5 tight:gap-1">
                 {riftboundOn && (
                   <>
                     <div className="compact:hidden">

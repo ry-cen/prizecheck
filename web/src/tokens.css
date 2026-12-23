@@ -12,6 +12,7 @@
  * - Transitions and animations use --motion-duration, which is 0 ms under prefers-reduced-motion.
  * - Breakpoints cannot be variables in media queries. Use these literals everywhere:
  *     mobile        (max-width: 760px)
+ *     tight         (max-width: 800px)   (the Pokémon desktop header only)
  *     compact       (max-width: 1100px)
  *     wide          (min-width: 1550px)
  *     extra wide    (min-width: 2200px)
