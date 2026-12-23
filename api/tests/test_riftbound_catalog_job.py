@@ -13,7 +13,7 @@ import httpx
 import psycopg
 import pytest
 
-from app.games.riftbound.catalog import job, tcgcsv, writer
+from app.games.riftbound.catalog import job, review, tcgcsv, writer
 from test_core_baseline import admin, databases  # noqa: F401
 from test_riftbound_catalog_assess import envelope
 from test_riftbound_catalog_plan import price, product
@@ -84,7 +84,8 @@ FIRST = [('Synthetic Alpha', '900', '001', 'foil'), ('Synthetic Alpha', '900', '
 def test_a_first_run_shows_the_accepted_editions_in_the_catalog_and_prints_a_summary(api, source, capsys):  # noqa: F811
     source.answers['/tcgplayer/89/901/products']['results'] += [
         product(9000013, '009', 901, 'Synthetic Held A'), product(9000014, '009', 901, 'Synthetic Held B'),
-        product(9000015, 'T01', 901, 'Synthetic Token', **{'Card Type': 'Token'})]
+        product(9000015, 'T01', 901, 'Synthetic Token', **{'Card Type': 'Token'}),
+        {**product(9000016, None, 901, 'Synthetic Booster Pack'), 'extendedData': []}]
     assert job.main([]) == 0
     assert api.shown() == FIRST
     assert source.requests == ['/last-updated.txt', '/tcgplayer/89/groups', '/tcgplayer/89/900/products',
@@ -92,8 +93,9 @@ def test_a_first_run_shows_the_accepted_editions_in_the_catalog_and_prints_a_sum
                                '/last-updated.txt']
     assert source.waits == [0.1] * 7 and source.agents == {f'PrizeCheck-riftbound/1 (+{CONTACT})'}
     assert capsys.readouterr().out.splitlines() == [
-        'riftbound-catalog: cards: 3 accepted, 2 held for review, 1 excluded as tokens, 0 retired, '
-        '0 missing from the source and kept',
+        'riftbound-catalog: cards: 3 accepted, 2 held for review, 1 left out as tokens, '
+        '1 left out as sealed products, 0 retired, 0 missing from the source and kept',
+        'riftbound-catalog: held for review, by first reason: number shared with another product 2',
         'riftbound-catalog: review reasons (a card can have several): duplicate_number_pending 2',
         'riftbound-catalog: Catalog revision 1 (new): 3 cards, 4 Editions; 2 of 2 listed groups accepted']
 
@@ -109,6 +111,25 @@ def test_a_second_run_with_the_same_data_changes_nothing(api, source, migrated, 
     assert job.main(['--force']) == 0
     assert len(source.requests) == 8 and 'Catalog revision 1 (unchanged)' in capsys.readouterr().out
     assert state(migrated) == loaded and api.everything() == shown
+
+
+def test_a_decision_loads_its_card_on_the_next_run_and_then_nothing_is_new(api, source, writer_conn, capsys):  # noqa: F811
+    source.answers['/tcgplayer/89/901/products']['results'] += [
+        product(9000013, '009', 901, 'Synthetic Theta (Mystery Art)'), product(9000014, '010', 901, 'Synthetic Iota (Mystery Art)')]
+    assert job.main([]) == 0 and api.shown() == FIRST
+    held = dict(writer_conn.execute('SELECT source_id,card_sha256 FROM riftbound_held_card').fetchall())
+    writer_conn.commit()
+    review.decide(writer_conn, '9000013', held['9000013'], 'accept', 'A note.')
+    review.decide(writer_conn, '9000014', held['9000014'], 'reject', 'A note.')
+    writer_conn.commit()
+    capsys.readouterr()
+    assert job.main([]) == 0
+    assert api.shown() == sorted([*FIRST, ('Synthetic Theta (Mystery Art)', '901', '009', 'unspecified')])
+    out = capsys.readouterr().out
+    assert 'cards: 4 accepted, 0 held for review' in out
+    assert 'by the owner: 1 of the accepted cards accepted, 1 rejected and not held' in out
+    source.requests.clear()
+    assert job.main([]) == 0 and source.requests == ['/last-updated.txt']
 
 
 def test_a_newer_snapshot_adds_its_cards(api, source, migrated):  # noqa: F811
@@ -137,7 +158,7 @@ def test_a_group_tcgcsv_stops_listing_keeps_its_cards_while_the_rest_loads(api, 
     dropped = ['riftbound-catalog: group 901 (Synthetic Set 901) is no longer listed by TCGCSV; cards kept: 1',
                'riftbound-catalog: group 903 is no longer listed by TCGCSV; cards kept: 0']
     assert capsys.readouterr().out.splitlines() == [
-        'riftbound-catalog: cards: 3 accepted, 0 held for review, 0 excluded as tokens, 0 retired, '
+        'riftbound-catalog: cards: 3 accepted, 0 held for review, 0 left out as tokens, 0 left out as sealed products, 0 retired, '
         '0 missing from the source and kept', *dropped,
         'riftbound-catalog: Catalog revision 2 (new): 4 cards, 5 Editions; 2 of 2 listed groups accepted']
 

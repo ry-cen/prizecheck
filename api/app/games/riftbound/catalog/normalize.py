@@ -7,19 +7,25 @@ Rules and where they come from:
 
 * Owner-approved (2026-11-09): one Card Identity per underlying card; `(Alternate Art)` does not change the
   identity; a different name is a different identity; a same-name pair with conflicting text goes to review.
-  The text comparison is a conservative comparison applying the owner's approved rule that conflicting or
-  uncertain matches go to review: differences other than case, whitespace and HTML tags go to review, so a
-  difference inside the reminder text is a conflict. `(Alternate Art)` groups only as a name's sole bracketed
-  part, by the same rule.
+  `(Alternate Art)` groups only as a name's sole bracketed part, by the rule that conflicting or uncertain matches
+  go to review.
+* Owner-approved (2026-12-22, #945): rules text that differs only in square brackets, reminder text or one of the
+  seller's known notes (SELLER_NOTES) is the same text. Any other difference except case, whitespace and HTML tags still
+  goes to review.
 * Owner-approved (2026-11-11): apparent variants with conflicting details remain unmerged for review. Normal
   and Foil require source subtypes; eligible unpriced cards get one unspecified edition. Unknown finishes are
   retained observations for review. Explicit, unambiguous Token types are excluded; incomplete scope stays in
-  review. Duplicate numbers hold only affected products. Overnumbered and Signature group only with supporting
-  evidence: an unmarked base, nonempty matching rules text and explicit matching DETAIL_FIELDS. This narrow
-  implementation of the approved conditional rule never matches on names or numbers alone.
+  review. Duplicate numbers hold only affected products.
+* Owner-approved (2026-12-22, #945): a card whose labels are in APPROVED_LABELS is a version of the card named before
+  them. If its rules text or details don't match that card, it alone stays held. This covers Overnumbered and Signature
+  without the extra condition of 2026-11-11, which asked for the plain card in the same set and every detail given.
+* Owner-approved (2026-12-22, #945): sealed products never appear as cards. The source gives a sealed product no card
+  data at all, while everything printed as a card has some, so an empty extendedData is what marks one. A product with
+  some data but no number or Card Type (`Buff // Buff`) may be a card and stays in review. Each load decides again, so a
+  card listed before its data arrives loads once it has data.
 * Read off real TCGCSV data (the delimiter, the literal `None`): parsing facts only.
-* Still open: other delimiters, sealed-product confirmation signals, recognition/evidence for other labels,
-  retirement policy, review UI and schema. The lifecycle module supplies comparison only, not persistence.
+* Still open: other delimiters, labels that aren't approved, retirement policy, review UI and schema. The lifecycle
+  module supplies comparison only, not persistence.
 """
 import html
 import re
@@ -52,9 +58,39 @@ MULTI_VALUE_DETAILS = ('Domain', 'Tag', 'Card Type')
 STATLESS_TYPES = frozenset({'Rune', 'Legend', 'Battlefield'})
 STATS = ('Energy Cost', 'Power Cost', 'Might')
 
-# The one marker that does not require the additional source-evidence check below.
+# Approved on 2026-11-09 under its own rule, so it isn't in APPROVED_LABELS: one that conflicts with its card holds both.
 GROUPED_MARKER = 'alternate art'
-EVIDENCE_MARKERS = ('overnumbered', 'signature')
+
+# Version labels the owner has approved, in lower case. A card with one is another version of the card named before the
+# label: it joins that Card Identity if its rules text and details match, and may share that card's Number. An entry holds
+# every label of the name in order, so ('metal', 'best of') covers `(Metal) (Best Of)` and not `(Metal)` alone.
+# Only the owner adds an entry. These are the decision of 2026-12-22 (#945), from the list in
+# docs/planning/riftbound/version-labels.md. Oversized, Fist Bump Promo, 272 and 273 were on that list and not approved.
+APPROVED_LABELS: frozenset[tuple[str, ...]] = frozenset({
+    ('overnumbered',), ('signature',), ('ultimate',),
+    ('heartsteel overnumbered',), ('heartsteel signature',), ('k/da special art card',),
+    ('metal', 'prize wall'), ('metal', 'best of'), ('champion',), ('top 8',),
+    ('starter',), ('launch exclusive',), ('gg ez',),
+    ('t1 worlds champion player bundle',), ('t1 worlds champion signature edition bundle',),
+    ('t1 worlds champion signature edition bundle', 'serial numbered'),
+    # Alternate arts of the six Runes. In later sets the label repeats the card's Number.
+    ('a',), ('b',),
+    ('r01a',), ('r02a',), ('r03a',), ('r04a',), ('r05a',), ('r06a',),
+    ('r01b',), ('r02b',), ('r03b',), ('r04b',), ('r05b',), ('r06b',),
+    ('r01c',), ('r02c',), ('r03c',), ('r04c',), ('r05c',), ('r06c',),
+})
+
+# Notes the seller adds to a card's rules text that are not rules, as the source writes them. The owner's decision of
+# 2026-12-22 (#945) is to ignore these three when rules text is compared: the first two say which printing a Metal card is
+# and its finish, and the third that a serialized card's number varies. Only the owner adds one. The source's note on
+# Oversized cards is not here: that label is not approved, so those cards are held either way.
+SELLER_NOTES = (
+    'Disclaimer: This product page is for the Prize Wall printing of this Metal card. This card is only available as '
+    'non-foil.',
+    'Disclaimer: This product page is for the "Best of" printing of this Metal card. This card is only available as foil.',
+    'Please Note: This card is part of a serialized printing that includes cards stamped from 1 to 2025. The number on the '
+    'card you receive will vary from the number pictured in the listing unless otherwise shown in a Listing with Photo.',
+)
 _MARKER = re.compile(r'\s*\(([^()]*)\)\s*$')
 _BRACKETED = re.compile(r'\(([^()]*)\)')
 
@@ -65,6 +101,10 @@ FINISH_BY_SUBTYPE = {'Normal': 'normal', 'Foil': 'foil'}
 _COST = re.compile(r'[0-9]{1,2}')
 _TAGS = re.compile(r'<[^>]*>')
 _SPACE = re.compile(r'\s+')
+_PARENTHESISED = re.compile(r'\([^()]*\)')
+_WORD = re.compile(r'[^\W\d_]{2,}')
+_COST_WORDS = frozenset('fury calm mind body chaos order rune runes energy power and or any'.split())
+_SPACE_BEFORE_MARK = re.compile(r'\s+(?=[.,;:])')
 
 
 class SourceResponseError(ValueError):
@@ -90,25 +130,83 @@ def fold(text):
     return _SPACE.sub(' ', unicodedata.normalize('NFKC', text)).strip().casefold()
 
 
+_FOLDED_NOTES = tuple(fold(note) for note in SELLER_NOTES)
+
+
 def plain_text(text):
     return _SPACE.sub(' ', html.unescape(_TAGS.sub(' ', text))).strip()
 
 
-def rules_text(description):
-    """The Description as compared for conflicts: a conservative comparison applying the owner's approved rule that
-    conflicting or uncertain matches go to review. Differences other than case, whitespace and HTML tags go to
-    review, so reminder text counts."""
+def exact_rules_text(description):
+    """The Description without case, whitespace and HTML tags. Until #945 this was the whole comparison, so it is what
+    the evidence stored before then was made from."""
     return fold(plain_text(description or ''))
+
+
+def _without_reminder(match):
+    """Reminder text explains a rule in parentheses, so it has words. `(Fury)` and `(1 Fury Rune)` name a cost and stay."""
+    words = _WORD.findall(match.group())
+    return ' ' if len(words) > 1 and not _COST_WORDS.issuperset(words) else match.group()
+
+
+def _without_seller_note(folded):
+    """Folded text without the one note it starts or ends with. A note counts only word for word and set off by a space, so a
+    changed, embedded or second note stays and goes to review."""
+    for note in _FOLDED_NOTES:
+        if folded == note:
+            return ''
+        if folded.startswith(note + ' '):
+            return folded[len(note) + 1:]
+        if folded.endswith(' ' + note):
+            return folded[:-len(note) - 1]
+    return folded
+
+
+def rules_text(description):
+    """The Description as compared for conflicts: exact_rules_text without a seller's note, square brackets and reminder
+    text. It is made from that text alone, so two Descriptions that were equal before #945 are still equal. A parenthesis
+    the source never opened or closed is not reminder text, so it stays and goes to review."""
+    return compared_text(plain_text(description or ''))
+
+
+def compared_text(plain):
+    """rules_text of a Description that plain_text has read. It isn't read again: in `<2 Might or >` that would find a tag."""
+    text = _PARENTHESISED.sub(_without_reminder, _without_seller_note(fold(plain))).replace('[', '').replace(']', '')
+    return _SPACE_BEFORE_MARK.sub('', _SPACE.sub(' ', text)).strip()
 
 
 def split_name(name):
     """(base name, marker or None, bracketed parts): a trailing parenthetical is the marker. Every bracketed part
-    of the name is returned, whether or not it trails."""
+    of the name is returned, whether or not it trails. A name that is only a parenthetical has no marker."""
     parts = tuple(part.strip() for part in _BRACKETED.findall(name))
     found = _MARKER.search(name)
-    if not found:
+    if not found or not name[:found.start()].strip():
         return name.strip(), None, parts
     return name[:found.start()].strip(), found.group(1).strip(), parts
+
+
+def split_labels(name):
+    """(the name before every trailing label, the labels as written). A name that is only labels has no label."""
+    base, labels = name.strip(), []
+    while (found := _MARKER.search(base)) and base[:found.start()].strip():
+        labels.insert(0, found.group(1).strip())
+        base = base[:found.start()].strip()
+    return base, tuple(labels)
+
+
+def approved_version(name):
+    """split_labels of a name that ends in an approved set of labels, or None."""
+    base, labels = split_labels(name)
+    if tuple(fold(label) for label in labels) in APPROVED_LABELS and not _BRACKETED.search(base):
+        return base, labels
+    return None
+
+
+def told_apart(drafts):
+    """Whether products with one Number are versions of one card that their labels tell apart: at most one without a
+    label, and an approved label, each different, on the rest."""
+    return (len({fold(d['base_name']) for d in drafts}) == 1 and len({d['version'] for d in drafts}) == len(drafts)
+            and all(d['version'] or d['marker'] is None for d in drafts))
 
 
 def split_values(raw):
@@ -221,39 +319,38 @@ def normalise_group(products, prices=()):
     numbers = {}
     for d in drafts:
         if d['number'] is not None:
-            numbers.setdefault(d['number'], []).append(d['key'].product_id)
-    for number, product_ids in numbers.items():
-        if len(product_ids) > 1:
+            numbers.setdefault(d['number'], []).append(d)
+    for number, sharing in numbers.items():
+        product_ids = [d['key'].product_id for d in sharing]
+        if len(product_ids) > 1 and not told_apart(sharing):
             flag(product_ids, FLAG_DUPLICATE_NUMBER_PENDING, f'Number {number} is on {len(product_ids)} products')
 
-    # Recognised labels are conditional, not a suffix-stripping rule. Compare against unmarked, review-free
-    # anchors only; labelled products cannot bootstrap evidence for each other.
-    anchors = {}
+    # A version with an approved label that conflicts with a card without one is held alone, so approving a label never
+    # puts a loaded card on hold.
+    apart = set()
     for d in drafts:
-        if d['marker'] is None and not flags[d['key'].product_id] and not d['scope'].exclusion:
-            anchors.setdefault(fold(d['base_name']), []).append(d)
-    for d in drafts:
-        pid = d['key'].product_id
-        if not d['evidence_marker'] or d['scope'].exclusion:
+        without = [o for o in drafts if not o['version'] and not o['scope'].exclusion
+                   and fold(o['base_name']) == fold(d['base_name'])
+                   and not set(flags[o['key'].product_id]) & {FLAG_CARD_SCOPE_PENDING, FLAG_MARKER_GROUPING_PENDING}]
+        if not d['version'] or d['scope'].exclusion or not without:
             continue
-        gap = marker_evidence_gap(d, anchors.get(fold(d['base_name']), []))
-        other_flags = set(flags[pid]) - {FLAG_MARKER_GROUPING_PENDING}
-        if other_flags:
-            gap = 'product has review flags: ' + ', '.join(sorted(other_flags))
-        review = [item for item in review if not (
-            item.code == FLAG_MARKER_GROUPING_PENDING and item.product_ids == (pid,))]
-        if gap:
-            review.append(ReviewItem(FLAG_MARKER_GROUPING_PENDING, (pid,), gap))
-        else:
-            flags[pid].remove(FLAG_MARKER_GROUPING_PENDING)
+        pid = d['key'].product_id
+        if differing := differing_details([d, *without]):
+            apart.add(pid)
+            flag([pid], FLAG_PRINTING_DETAILS_DIFFER,
+                 f'{d["name"]!r} differs from the card without the label on ' + ', '.join(differing))
+        if any(o['rules_text'] != d['rules_text'] for o in without):
+            apart.add(pid)
+            flag([pid], FLAG_IDENTITY_TEXT_CONFLICT,
+                 f'{d["name"]!r} and the card without the label disagree on rules text')
 
-    # Detail conflicts hold the whole apparent identity, even when marker evidence blocks grouping.
+    # Any other detail conflict holds every card of the apparent identity.
     detail_groups = {}
     for d in drafts:
         pid = d['key'].product_id
-        if (not d['scope'].exclusion
-                and not (set(flags[pid]) & {FLAG_CARD_SCOPE_PENDING, FLAG_EXTENDED_FIELD_REPEATED})
-                and (not (set(flags[pid]) & {FLAG_MARKER_GROUPING_PENDING}) or d['evidence_marker'])):
+        if (not d['scope'].exclusion and pid not in apart
+                and not set(flags[pid]) & {FLAG_CARD_SCOPE_PENDING, FLAG_MARKER_GROUPING_PENDING,
+                                           FLAG_EXTENDED_FIELD_REPEATED}):
             detail_groups.setdefault(fold(d['base_name']), []).append(d)
     for members in detail_groups.values():
         differing = differing_details(members)
@@ -269,7 +366,7 @@ def normalise_group(products, prices=()):
     candidates = {}
     for d in drafts:
         pid = d['key'].product_id
-        if not d['scope'].exclusion and not (set(flags[pid]) & {FLAG_CARD_SCOPE_PENDING, FLAG_MARKER_GROUPING_PENDING,
+        if not d['scope'].exclusion and pid not in apart and not (set(flags[pid]) & {FLAG_CARD_SCOPE_PENDING, FLAG_MARKER_GROUPING_PENDING,
                                    FLAG_EXTENDED_FIELD_REPEATED, FLAG_PRINTING_DETAILS_DIFFER}):
             candidates.setdefault(fold(d['base_name']), []).append(d)
     identities, identity_of = [], {}
@@ -295,29 +392,6 @@ def normalise_group(products, prices=()):
                        printings=tuple(p for p in printings if not p.scope.exclusion), review=tuple(review),
                        counts=counts_of(printings, identities, review),
                        excluded=tuple(p for p in printings if p.scope.exclusion))
-
-
-def marker_evidence_gap(labelled, anchors):
-    """Missing or conflicting evidence for the two expressly recognised labels. No collector-number pattern
-    is inferred. Requiring explicit values avoids treating two incomplete records as corroboration.
-    """
-    if not anchors:
-        return 'no review-free unmarked base product in this group'
-    for d in [labelled, *anchors]:
-        missing = [field for field in ('Description', *DETAIL_FIELDS)
-                   if not d['extended'].get(field) or d['extended'][field].strip() in ('', NO_VALUE)
-                   or (field in MULTI_VALUE_DETAILS and not split_values(d['extended'][field])[0])]
-        if missing:
-            return f'product {d["key"].product_id} lacks explicit evidence: ' + ', '.join(missing)
-        if not d['rules_text']:
-            return f'product {d["key"].product_id} has no nonempty rules text'
-    members = [labelled, *anchors]
-    if len({d['rules_text'] for d in members}) > 1:
-        return 'recognised label conflicts with unmarked base rules text'
-    differing = differing_details(members)
-    if differing:
-        return 'recognised label conflicts with unmarked base details: ' + ', '.join(differing)
-    return None
 
 
 def differing_details(members):
@@ -360,6 +434,10 @@ def draft(product, group_id, rows):
     extended = extended_fields(entries)
     name = product.get('name') or ''
     base_name, marker, brackets = split_name(name)
+    version = ()
+    if approved := approved_version(name):
+        base_name, labels = approved
+        marker, version, brackets = ', '.join(labels), tuple(fold(label) for label in labels), ()
     number = number_of(extended)
     card_types, card_types_unparsed = split_values(extended.get('Card Type'))
     domains, domains_unparsed = split_values(extended.get('Domain'))
@@ -368,6 +446,8 @@ def draft(product, group_id, rows):
     repeated_card_type = sum(entry_name == 'Card Type' for entry_name, _ in entries) > 1
     if scope.looks_token and not scope.card_type_unparsed and not repeated_card_type:
         scope = replace(scope, exclusion='token')
+    elif not entries:
+        scope = replace(scope, exclusion='sealed')
     pending = []
     if not scope.exclusion and (not (scope.has_number and scope.has_card_type)
                                 or scope.looks_token or scope.card_type_unparsed or repeated_card_type):
@@ -377,7 +457,7 @@ def draft(product, group_id, rows):
                         'no ' + ' or '.join(missing) if missing else 'Card Type includes Token'
                         if scope.looks_token else 'Card Type appears more than once' if repeated_card_type
                         else 'Card Type has an unrecognised separator'))
-    # Sole Alternate Art is unconditional; sole recognised labels need evidence checked across products.
+    # An approved label left no brackets above. Of the rest, only a sole Alternate Art is a version.
     if brackets and not (len(brackets) == 1 and marker is not None and fold(marker) == GROUPED_MARKER):
         pending.append((FLAG_MARKER_GROUPING_PENDING, 'bracketed parts ' + ', '.join(
             f'({part})' for part in brackets) + f' on proposed base name {base_name!r}'))
@@ -394,10 +474,9 @@ def draft(product, group_id, rows):
     if unparsed:
         pending.append((FLAG_MULTI_VALUE_UNPARSED, 'kept raw: ' + ', '.join(unparsed)))
     return {'key': PrintingKey(group_id, product['productId']), 'product': product, 'extended': extended, 'entries': entries,
-            'name': name, 'base_name': base_name, 'marker': marker, 'number': number, 'scope': scope,
+            'name': name, 'base_name': base_name, 'marker': marker, 'version': version, 'number': number, 'scope': scope,
             'card_types': card_types, 'domains': domains, 'tags': tags, 'rows': rows, 'subtypes': subtypes,
-            'rules_text': rules_text(extended.get('Description')), 'pending': pending, 'flags': (),
-            'evidence_marker': len(brackets) == 1 and marker is not None and fold(marker) in EVIDENCE_MARKERS}
+            'rules_text': rules_text(extended.get('Description')), 'pending': pending, 'flags': ()}
 
 
 def printing(d, identity_key, flags):

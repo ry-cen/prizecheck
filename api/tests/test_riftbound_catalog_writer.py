@@ -11,7 +11,7 @@ import psycopg
 from psycopg.rows import dict_row
 import pytest
 
-from app.games.riftbound.catalog import plan, writer
+from app.games.riftbound.catalog import plan, review, writer
 from app.core.catalog.card_facts import card_facts
 from app.core.trading.trade_wants import AVAILABLE
 from test_core_baseline import admin, databases  # noqa: F401
@@ -503,3 +503,107 @@ def test_vanished_foil_price_preserves_owned_edition_without_adding_unspecified(
     assert one(conn, '''SELECT ge.active FROM catalog_generation_edition ge
         JOIN catalog_state s ON s.active_generation=ge.generation_id WHERE ge.edition_id=%s''',
         (edition,))['active'] is True
+
+
+def test_a_load_after_945_replaces_evidence_stored_before_it(conn):
+    reminded = pull([product(Description='[KEYWORD] <em>(You may pay 1 Resource.)</em> Draw 1.')], [price()])
+    writer.apply_run(conn, [reminded])
+    evidence = one(conn, 'SELECT evidence_sha256,reading FROM riftbound_identity_evidence')
+    with conn.transaction():
+        conn.execute('UPDATE riftbound_identity_evidence SET reading=NULL,evidence_sha256=%s',
+                     (plan._evidence_before_945(reminded.result.printings[0]),))
+    report = writer.apply_run(conn, [reminded, pull([product(9000011, gid=901, name='Synthetic Unit 01',
+                                                             Description='Keyword Draw 1.')], [price(9000011)], gid=901)])
+    assert not report.plan.reviews and len(accepted(conn)) == 2
+    assert one(conn, 'SELECT evidence_sha256,reading FROM riftbound_identity_evidence') == evidence
+    assert evidence['reading']['name'] == 'Synthetic Unit 01'
+
+
+def held(conn):
+    return rows(conn, 'SELECT * FROM riftbound_held_card ORDER BY source_id,group_id')
+
+
+def labelled(**fields):
+    return product(9000002, '002', name='Synthetic Unit 02 (Mystery Art)', **fields)
+
+
+def test_the_held_cards_are_the_ones_the_last_load_held(conn):
+    seed(conn)
+    writer.apply_run(conn, [pull([product(Description='Changed rules.'), labelled()], [price()]),
+                            pull([product(9000011, gid=901, name='Synthetic Unit 11 (Mystery Art)')], gid=901)])
+    printing = one(conn, "SELECT id FROM catalog_printing WHERE source_id='9000001'")['id']
+    assert [(r['source_id'], r['group_id'], r['printing_id'], r['reasons']) for r in held(conn)] == [
+        ('9000001', 900, printing, ['identity_text_conflict']), ('9000002', 900, None, ['marker_grouping_pending']),
+        ('9000011', 901, None, ['marker_grouping_pending'])]
+    # Pending reviews are never closed; the held cards are. A set that isn't read keeps its rows.
+    writer.apply_run(conn, [pull([product(), labelled()], [price()])])
+    assert [r['source_id'] for r in held(conn)] == ['9000002', '9000011']
+    pending = rows(conn, "SELECT source_id, kind FROM catalog_review WHERE status='pending'")
+    assert ('9000001', 'identity_text_conflict') in {(r['source_id'], r['kind']) for r in pending}
+    writer.apply_run(conn, [pull([labelled()], quality='suspicious')])
+    assert [r['source_id'] for r in held(conn)] == ['9000002', '9000011']
+    # A card now read in another set is not held where it used to be listed.
+    writer.apply_run(conn, [pull([product(9000011, gid=902)], gid=902)])
+    assert [r['source_id'] for r in held(conn)] == ['9000002']
+
+
+def test_a_decision_survives_loads_until_the_card_changes(conn):
+    pulls = [pull([product(), labelled(), product(9000003, '003', name='Synthetic Unit 03 (Mystery Art)')], [price()])]
+    writer.apply_run(conn, pulls)
+    second, third = held(conn)
+    review.decide(conn, '9000002', second['card_sha256'], 'accept', 'It is a version of Unit 02.')
+    review.decide(conn, '9000003', third['card_sha256'], 'reject', 'Not a card.')
+    for _ in range(2):
+        report = writer.apply_run(conn, pulls)
+        assert (report.plan.owner_accepted, report.plan.owner_rejected) == (('9000002',), ('9000003',))
+        assert [r['source_id'] for r in accepted(conn)] == ['9000001', '9000002'] and not held(conn)
+    assert not report.promoted
+    before = accepted(conn)
+    writer.apply_run(conn, [pull([product(), labelled(Description='Newer rules.')], [price()])])
+    assert accepted(conn) == before and [r['source_id'] for r in held(conn)] == ['9000002']
+
+
+def test_the_owner_can_change_a_decision_that_a_load_applied(conn):
+    pulls = [pull([product(), labelled()], [price()])]
+    writer.apply_run(conn, pulls)
+    sha = held(conn)[0]['card_sha256']
+    for decision, shown in (('reject', ['9000001']), ('accept', ['9000001', '9000002']), ('reject', ['9000001', '9000002'])):
+        review.decide(conn, '9000002', sha, decision, 'A note.')
+        writer.apply_run(conn, pulls)
+        assert [r['source_id'] for r in accepted(conn)] == shown and not held(conn)
+
+
+def test_a_printing_that_loads_in_one_set_is_not_held_by_its_listing_in_another(conn):
+    pulls = [pull([product()], [price()]), pull([product(gid=901)], [price()], gid=901)]
+    writer.apply_run(conn, pulls)
+    conn.execute("INSERT INTO riftbound_card_decision(source_id,group_id,decision,card_sha256,reasons,card,note) "
+                 "SELECT source_id,group_id,'accept',card_sha256,reasons,card,'A note.' FROM riftbound_held_card WHERE group_id=900")
+    conn.commit()
+    writer.apply_run(conn, pulls)
+    assert [r['source_id'] for r in accepted(conn)] == ['9000001']
+    assert [(r['group_id'], r['printing_id']) for r in held(conn)] == [(901, None)]
+
+
+def test_a_decision_needs_a_card_that_is_held_as_it_was_shown(conn):
+    writer.apply_run(conn, [pull([product(), labelled()], [price()])])
+    [shown] = held(conn)
+    writer.apply_run(conn, [pull([product(), labelled(Description='Newer rules.')], [price()])])
+    for source_id, sha in (('9000002', shown['card_sha256']), ('9000001', shown['card_sha256'])):
+        with pytest.raises(review.NotHeld):
+            review.decide(conn, source_id, sha, 'accept', 'A note.')
+    [now] = held(conn)
+    for decision, note in (('maybe', 'A note.'), ('accept', ' ')):
+        with pytest.raises(ValueError):
+            review.decide(conn, '9000002', now['card_sha256'], decision, note)
+    assert not rows(conn, 'SELECT 1 FROM riftbound_card_decision')
+    review.decide(conn, '9000002', now['card_sha256'], 'reject', 'A note.')
+    review.decide(conn, '9000002', now['card_sha256'], 'accept', 'A better note.')
+    assert one(conn, 'SELECT decision,note FROM riftbound_card_decision') == {'decision': 'accept', 'note': 'A better note.'}
+
+
+def test_an_accepted_card_without_a_number_or_card_type_can_be_stored(conn):
+    pulls = [pull([product(number=None, **{'Card Type': None})])]
+    writer.apply_run(conn, pulls)
+    review.decide(conn, '9000001', held(conn)[0]['card_sha256'], 'accept', 'A note.')
+    writer.apply_run(conn, [pull(pulls[0].raw['products']), pull([product(9000011, gid=901)], gid=901)])
+    assert one(conn, "SELECT collector_number FROM catalog_generation_printing WHERE source_id='9000001'")['collector_number'] == ''

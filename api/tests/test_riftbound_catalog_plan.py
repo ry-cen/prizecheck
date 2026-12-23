@@ -8,7 +8,7 @@ import pytest
 
 from app.games.riftbound.catalog import plan
 from app.games.riftbound.catalog.model import FLAGS, GroupSnapshot
-from app.games.riftbound.catalog.normalize import normalise_group, SourceResponseError
+from app.games.riftbound.catalog.normalize import normalise_group, SELLER_NOTES, SourceResponseError
 
 
 def product(pid=9000001, number='001', gid=900, name=None, **fields):
@@ -34,7 +34,7 @@ def empty():
 def previous(result):
     return plan.PreviousState(result.snapshots, {p.source_id: plan.ExistingPrinting(**{
         **{k: v for k, v in vars(p).items() if k != 'carried'},
-        'printing_id': p.printing_id or UUID(int=int(p.source_id))}) for p in result.printings}, result.evidence)
+        'printing_id': p.printing_id or UUID(int=int(p.source_id))}) for p in result.printings}, result.evidence, result.readings)
 
 
 def run(*pulls):
@@ -227,6 +227,63 @@ def test_cross_group_identity_evidence(conflict):
     assert len(later.printings) == (1 if conflict else 2)
 
 
+def cross_set(*cards):
+    """One pull for each (name, rules text), in sets 900, 901 and so on. The product ids follow that order from 9000001."""
+    return [pull([product(9000001 + n, gid=900 + n, name=name, Description=text)], gid=900 + n)
+            for n, (name, text) in enumerate(cards)]
+
+
+PLAIN, METAL = 'Synthetic Unit 01', 'Synthetic Unit 01 (Metal) (Prize Wall)'
+
+
+@pytest.mark.parametrize('plain_first', [True, False])
+def test_a_version_in_another_set_never_holds_the_plain_card(plain_first):
+    """Owner decision, 2026-12-22 (#945): a version whose text doesn't match its card is held alone, on an empty database too."""
+    cards = [(PLAIN, 'Synthetic rules.'), (METAL, 'Synthetic rules. Seller note.')]
+    pulls = cross_set(*(cards if plain_first else reversed(cards)))
+    result = run(*pulls)
+    assert [p.display_name for p in result.printings] == [PLAIN]
+    assert [(c.card['name'], c.reasons, c.card['differs_from']['name']) for c in result.held] == [
+        (METAL, ('identity_text_conflict',), PLAIN)]
+    assert result.readings['synthetic unit 01']['rules_text'] == 'Synthetic rules.'
+    assert result == run(*reversed(pulls))
+    again = plan.plan_run(previous(result), pulls)
+    assert again.content_sha256 == result.content_sha256 and again.held == result.held
+
+
+def test_a_plain_card_with_a_version_beside_it_still_counts_as_plain():
+    both = [product(name=PLAIN), product(9000002, '002', name=METAL)]
+    result = run(pull(both), pull([product(9000003, gid=901, name=PLAIN, Description='Other rules.')], gid=901))
+    assert not result.printings and [c.source_id for c in result.held] == ['9000001', '9000002', '9000003']
+
+
+@pytest.mark.parametrize('note', SELLER_NOTES)
+def test_a_labelled_card_with_a_sellers_note_joins_its_card_whichever_comes_first(note):
+    """Owner decision, 2026-12-22 (#945)."""
+    plain, metal = cross_set((PLAIN, 'Synthetic rules.'), (METAL, f'{note} Synthetic rules.'))
+    alone = run(plain).evidence
+    for first, second in ((plain, metal), (metal, plain)):
+        before = run(first)
+        later = plan.plan_run(previous(before), [second])
+        for result in (run(first, second), later):
+            assert [p.identity_key for p in result.printings] == ['synthetic unit 01'] * 2 and not result.held
+        assert before.evidence == run(first, second).evidence == alone and not later.evidence
+    # What is stored for the owner to read keeps the note.
+    assert run(metal).readings['synthetic unit 01']['rules_text'] == f'{note} Synthetic rules.'
+
+
+@pytest.mark.parametrize('cards', [
+    [(METAL, 'Synthetic rules.'), ('Synthetic Unit 01 (Champion)', 'Other rules.')],  # no plain card to go by
+    [(PLAIN, 'Synthetic rules.'), (PLAIN, 'Other rules.'), (METAL, 'Synthetic rules.')],  # it sides with one of them
+])
+def test_versions_do_not_settle_a_conflict_between_sets(cards):
+    pulls = cross_set(*cards)
+    result = run(*pulls)
+    assert not result.printings and not result.evidence
+    assert [c.reasons for c in result.held] == [('identity_text_conflict',)] * len(cards)
+    assert result == run(*reversed(pulls))
+
+
 def test_cross_group_duplicate_including_excluded():
     result = run(pull(), pull([product(gid=901, **{'Card Type': 'Token'})], gid=901))
     assert not result.printings and kinds(result) == {'duplicate_product_id'}
@@ -364,7 +421,7 @@ def test_persisted_evidence_conflict_preserves_existing_printing_and_editions():
 def test_same_run_evidence_conflict_preserves_existing_printings_and_editions():
     a = pull(prices=[price(), price(finish='Normal')])
     b = pull([product(9000002, gid=901, name='Synthetic Unit 01')], [price(9000002)], gid=901)
-    old = replace(previous(run(a, b)), evidence={})
+    old = replace(previous(run(a, b)), evidence={}, readings={})
     conflicting_b = pull([product(9000002, gid=901, name='Synthetic Unit 01',
                                   Description='Conflicting rules.')], gid=901)
     result = plan.plan_run(old, [a, conflicting_b])
@@ -465,3 +522,356 @@ def test_group_pull_hold_reason_contract():
         with pytest.raises(ValueError):
             plan.GroupPull(**{**args, 'reasons': reasons})
     assert plan.GroupPull(**{**args, 'reasons': ('invalid_id', 'invalid_value')}).quality == 'suspicious'
+
+
+REMINDED = '[KEYWORD] <em>(You may pay 1 Resource.)</em> Draw 1.'
+
+
+def loaded_before_945(products):
+    """A catalog whose evidence is the hash of the exact rules text, as every load before #945 stored it."""
+    old = previous(run(pull(products)))
+    [group] = old.snapshots.values()
+    return replace(old, readings={}, evidence={p.identity_key: plan._evidence_before_945(p) for p in group.printings})
+
+
+def test_evidence_stored_before_945_is_restated_and_holds_nothing():
+    products = [product(Description=REMINDED), product(9000002, '002', Description='Plain rules.')]
+    old = loaded_before_945(products)
+    other_set = pull([product(9000011, gid=901, name='Synthetic Unit 01', Description='Keyword Draw 1.')], gid=901)
+    result = plan.plan_run(old, [pull(products), other_set])
+    assert [p.source_id for p in result.printings if not p.carried] == ['9000001', '9000002', '9000011']
+    assert not result.reviews
+    assert result.evidence.keys() == {'synthetic unit 01'}  # plain text hashes the same, so it is not written again
+    assert result.readings.keys() == {'synthetic unit 01', 'synthetic unit 02'}
+    settled = replace(old, evidence={**old.evidence, **result.evidence}, readings=result.readings, snapshots=result.snapshots)
+    again = plan.plan_run(settled, [pull(products)])
+    assert not again.evidence and not again.readings
+
+
+def test_evidence_stored_before_945_is_restated_from_the_snapshot_of_a_group_not_pulled():
+    old = loaded_before_945([product(Description=REMINDED)])
+    other_set = pull([product(9000011, gid=901, name='Synthetic Unit 01', Description='Keyword Draw 1.')], gid=901)
+    assert plan.plan_run(old, [other_set]).printings[1].source_id == '9000011'
+
+
+def test_evidence_stored_before_945_still_holds_a_card_whose_rules_differ():
+    old = loaded_before_945([product(Description=REMINDED)])
+    result = plan.plan_run(old, [pull([product(Description=REMINDED.replace('Draw 1', 'Draw 2'))])])
+    assert result.printings[0].carried and kinds(result) == {'identity_text_conflict'}
+    lost = replace(old, snapshots={})  # the accepted text can't be found, so nothing vouches for the new one
+    assert plan.plan_run(lost, [pull([product(Description='Keyword Draw 1.')])]).printings[0].carried
+
+
+def test_a_sealed_product_is_neither_loaded_nor_held():
+    pack = {**product(9000002, name='Synthetic Booster Pack'), 'extendedData': []}
+    result = run(pull([product(), pack], [price(9000002)]))
+    assert [p.source_id for p in result.printings] == ['9000001'] and not result.reviews
+    assert (result.outcomes[0].written, result.outcomes[0].held_review) == (1, 0)
+
+
+def test_a_loaded_card_whose_data_disappears_is_kept_and_reviewed():
+    old = previous(run(pull(prices=[price()])))
+    result = plan.plan_run(old, [pull([{**product(), 'extendedData': []}], [price()])])
+    assert result.printings[0].carried
+    [review] = result.reviews
+    assert (review.kind, review.detail) == ('card_scope_pending', 'previously accepted product is now excluded as a sealed product')
+
+
+def test_every_held_card_is_listed_once_with_its_reasons_in_order():
+    products = [product(), product(9000002, name='Synthetic Unit 02 (Mystery Art)'), product(9000003, None),
+                product(9000004, '004'), product(9000005, '005', name='Synthetic Unit 04 (Alternate Art)', Description='Other.'),
+                product(9000006, '006')]
+    result = run(pull(products, [price(9000006, 'Mystery')]))
+    assert [(c.source_id, c.group_id, c.reasons) for c in result.held] == [
+        ('9000001', 900, ('duplicate_number_pending',)),
+        ('9000002', 900, ('marker_grouping_pending', 'duplicate_number_pending')),
+        ('9000003', 900, ('card_scope_pending',)),
+        ('9000004', 900, ('identity_text_conflict',)), ('9000005', 900, ('identity_text_conflict',)),
+        ('9000006', 900, ('finish_policy_pending',))]
+    assert len(result.held) == sum(o.held_review for o in result.outcomes) and not result.printings
+
+
+def test_a_card_held_by_the_rest_of_the_catalog_has_its_reason():
+    old = previous(run(pull(prices=[price()])))
+    [moved] = plan.plan_run(old, [pull([product(gid=901)], [price()], gid=901)]).held
+    assert moved.reasons == ('group_change',)
+    twice = run(pull(), pull([product(gid=901)], gid=901)).held
+    assert [(c.group_id, c.reasons) for c in twice] == [(900, ('duplicate_product_id',)), (901, ('duplicate_product_id',))]
+    [conflict] = plan.plan_run(old, [pull([product(Description='Changed rules.')], [price()])]).held
+    assert conflict.reasons == ('identity_text_conflict',)
+    assert set(plan.HOLD_REASONS) >= plan.PRODUCT_HOLD_FLAGS
+
+
+def decide(old, result, *rulings):
+    """`old` with the owner's decisions about cards `result` holds."""
+    held = {c.source_id: c for c in result.held}
+    return replace(old, decisions={**old.decisions, **{(sid, held[sid].group_id): plan.Decision(
+        ruling, held[sid].card_sha256, held[sid].reasons, held[sid].card) for sid, ruling in rulings}})
+
+
+HELD = {
+    'scope': [product(number=None)],
+    'no card type': [product(**{'Card Type': None})],
+    'label': [product(name='Synthetic Unit 01 (Mystery Art) (Second Label)')],
+    'repeated': [{**product(), 'extendedData': product()['extendedData'] * 2}],
+    'shared number': [product(), product(9000002)],
+    'text': [product(), product(9000002, '002', name='Synthetic Unit 01 (Alternate Art)', Description='Other rules.')],
+    'details': [product(), product(9000002, '002', name='Synthetic Unit 01 (Alternate Art)', Might='7')],
+}
+
+
+@pytest.mark.parametrize('case', HELD)
+def test_a_held_card_the_owner_accepts_loads_and_stays_loaded(case):
+    held = run(pull(HELD[case]))
+    assert not held.printings
+    old = decide(empty(), held, ('9000001', 'accept'))
+    first = plan.plan_run(old, [pull(HELD[case])])
+    [row] = first.printings
+    assert (row.source_id, row.identity_key, row.identity_display_name) == ('9000001', 'synthetic unit 01', 'Synthetic Unit 01')
+    assert row.editions and row.collector_number == ('' if case == 'scope' else '001')
+    assert first.owner_accepted == ('9000001',) and first.facts.keys() == {'9000001'}
+    assert [c.source_id for c in first.held] == [c.source_id for c in held.held if c.source_id != '9000001']
+    again = plan.plan_run(replace(previous(first), decisions=old.decisions), [pull(HELD[case])])
+    assert not again.printings[0].carried and again.content_sha256 == first.content_sha256 and not again.evidence
+
+
+def test_the_owner_is_shown_the_card_it_would_join():
+    [card] = run(pull(HELD['label'])).held
+    assert card.card == {'name': 'Synthetic Unit 01 (Mystery Art) (Second Label)', 'number': '001', 'set_name': 'Synthetic Set 900',
+                         'rules_text': 'Synthetic rules.', 'joins': 'Synthetic Unit 01',
+                         'details': {'Domain': None, 'Tag': None, 'Card Type': 'Unit', 'Energy Cost': None,
+                                     'Power Cost': None, 'Might': None},
+                         'why': ["bracketed parts (Mystery Art), (Second Label) on proposed base name "
+                                 "'Synthetic Unit 01 (Mystery Art)'"], 'identity_key': 'synthetic unit 01', 'differs_from': None}
+
+
+@pytest.mark.parametrize('loaded', [True, False])
+@pytest.mark.parametrize('change,reasons', [({'Description': 'Other rules.'}, ('identity_text_conflict',)),
+                                            ({'Might': '9'}, ('printing_details_differ',)),
+                                            ({'Description': 'Other rules.', 'Might': '9'},
+                                             ('printing_details_differ', 'identity_text_conflict'))])
+def test_the_owner_is_told_what_differs_from_the_card_it_would_join(loaded, change, reasons):
+    plain, label = product(), product(9000002, '002', name='Synthetic Unit 01 (Mystery Art)', **change)
+    old = previous(run(pull([plain]))) if loaded else empty()
+    held = plan.plan_run(old, [pull([plain, label])])
+    [card] = held.held
+    assert card.reasons == ('marker_grouping_pending', *reasons)
+    assert (card.card['differs_from']['name'], card.card['differs_from']['rules_text']) == ('Synthetic Unit 01', 'Synthetic rules.')
+    # An acceptance given before the difference was known doesn't cover it.
+    unseen = replace(old, decisions={('9000002', 900): plan.Decision('accept', card.card_sha256, ('marker_grouping_pending',), card.card)})
+    assert [c.source_id for c in plan.plan_run(unseen, [pull([plain, label])]).held] == ['9000002']
+    first = plan.plan_run(decide(old, held, ('9000002', 'accept')), [pull([plain, label])])
+    assert {p.source_id: p.identity_key for p in first.printings} == dict.fromkeys(('9000001', '9000002'), 'synthetic unit 01')
+    # Once it has loaded, a change to the plain card doesn't reopen the decision about this one.
+    loaded_both = replace(previous(first), evidence={**old.evidence, **first.evidence},
+                          readings={**old.readings, **first.readings},
+                          decisions=decide(old, held, ('9000002', 'accept')).decisions)
+    later = plan.plan_run(loaded_both, [pull([product(Description='Newer rules.'), label])])
+    assert [c.source_id for c in later.held] == ['9000001']
+
+
+def test_a_plain_card_read_in_the_same_load_speaks_for_the_text_before_an_accepted_label():
+    label = product(name='Synthetic Unit 01 (Mystery Art)', Description='Seller note.')
+    old = decide(empty(), run(pull([label])), ('9000001', 'accept'))
+    result = plan.plan_run(old, [pull([label]), pull([product(9000011, gid=901, name='Synthetic Unit 01')], gid=901)])
+    assert [p.source_id for p in result.printings] == ['9000011']
+    assert [(c.source_id, c.reasons) for c in result.held] == [
+        ('9000001', ('marker_grouping_pending', 'identity_text_conflict'))]
+
+
+def after(old, result):
+    """What the next load finds: `old` with everything `result` stored."""
+    new = previous(result)
+    return replace(new, snapshots={**old.snapshots, **new.snapshots}, evidence={**old.evidence, **new.evidence},
+                   readings={**old.readings, **new.readings}, decisions=old.decisions)
+
+
+@pytest.mark.parametrize('read', ['compared', 'failed', 'gone', 'corrected'])
+@pytest.mark.parametrize('new,third,reason', [({'Description': 'New rules.'}, {'Description': 'Third rules.'}, 'identity_text_conflict'),
+                                              ({'Might': '6'}, {'Might': '7'}, 'printing_details_differ')])
+def test_what_the_owner_accepted_for_a_loaded_card_loads_its_reprints(read, new, third, reason):
+    old = previous(run(pull(prices=[price()])))
+    changed = pull([product(**new)], [price()])
+    held = plan.plan_run(old, [changed])
+    assert [c.reasons for c in held.held] == [(reason,)]
+    old = decide(old, held, ('9000001', 'accept'))
+    old = after(old, plan.plan_run(old, [changed]))
+    now = {'compared': changed, 'failed': pull(quality='suspicious'), 'gone': pull([product(9000003, '003')]),
+           'corrected': pull([product(number='005', **new)])}[read]
+    reprints = [pull([product(9000011 + n, gid=901 + n, name='Synthetic Unit 01', **fields)], gid=901 + n)
+                for n, fields in enumerate((new, {}, third))]
+    for _ in range(2):
+        result = plan.plan_run(old, [now, *reprints])
+        assert {'9000001', '9000011', '9000012'} <= {p.source_id for p in result.printings}
+        assert [(c.source_id, c.reasons) for c in result.held] == [('9000013', (reason,))]
+        old = after(old, result)
+
+
+def test_what_differs_is_still_shown_when_no_card_has_the_accepted_text_any_more():
+    old = previous(run(pull(prices=[price()])))
+    label = product(9000002, '002', name='Synthetic Unit 01 (Mystery Art)', Might='6')
+    changed = [pull([product(Might='6', Description='Synthetic rules.'), label], [price()])]
+    first = plan.plan_run(old, changed)
+    assert [(c.source_id, c.reasons) for c in first.held] == [
+        ('9000001', ('printing_details_differ',)), ('9000002', ('marker_grouping_pending', 'printing_details_differ'))]
+    assert first.held[0].card['differs_from']['details']['Might'] is None
+    next_day = after(old, first)
+    assert plan.plan_run(next_day, changed).held == first.held
+    accepted = decide(next_day, first, ('9000002', 'accept'))
+    for _ in range(3):
+        result = plan.plan_run(accepted, changed)
+        assert [p.source_id for p in result.printings] == ['9000001', '9000002'] and not result.held
+        assert result.owner_accepted == ('9000002',)  # the plain card says the same, so it needs no decision
+        accepted = after(accepted, result)
+
+
+def test_a_loaded_card_the_owner_accepted_is_held_when_it_changes_again():
+    old = previous(run(pull(prices=[price()])))
+    changed = [pull([product(Description='New rules.')], [price()])]
+    old = decide(old, plan.plan_run(old, changed), ('9000001', 'accept'))
+    old = after(old, plan.plan_run(old, changed))
+    result = plan.plan_run(old, [pull([product(Description='Unseen rules.')], [price()])])
+    assert [(c.source_id, c.reasons) for c in result.held] == [('9000001', ('identity_text_conflict',))]
+
+
+def test_a_card_named_only_by_a_variant_marker_does_not_stop_the_load():
+    for name in ('(Alternate Art)', '(Mystery Art)'):
+        result = run(pull([product(name=name), product(9000002, '002')]))
+        assert [p.source_id for p in result.printings] == ['9000002']
+        assert [(c.source_id, c.reasons) for c in result.held] == [('9000001', ('marker_grouping_pending',))]
+
+
+def test_escaped_text_is_compared_whole():
+    old = previous(run(pull([product(Description='Might &lt;2 Might or &gt;6 Might.')], [price()])))
+    other = pull([product(9000011, gid=901, name='Synthetic Unit 01', Description='Might &lt;4 Might or &gt;6 Might.')], gid=901)
+    same = pull([product(9000021, gid=902, name='Synthetic Unit 01', Description='Might &lt;2 Might or &gt;6 Might.')], gid=902)
+    result = plan.plan_run(old, [other, same])
+    assert [(c.source_id, c.reasons) for c in result.held] == [('9000011', ('identity_text_conflict',))]
+    details = pull([product(9000031, gid=903, name='Synthetic Unit 01', Description='Might &lt;2 Might or &gt;6 Might.', Might='9')], gid=903)
+    assert [c.reasons for c in plan.plan_run(old, [details]).held] == [('printing_details_differ',)]
+
+
+def test_a_rejected_card_does_not_set_the_text_of_its_card_identity():
+    label = [product(9000011, gid=901, name='Synthetic Unit 01 (Mystery Art)', Description='Label rules.')]
+    shared = pull([product(), product(9000002)])
+    old = decide(empty(), run(shared, pull(label, gid=901)), ('9000001', 'reject'), ('9000011', 'accept'))
+    result = plan.plan_run(old, [pull(), pull(label, gid=901)])  # nothing but the decision holds back 9000001 now
+    assert result.owner_rejected == ('9000001',) and [p.source_id for p in result.printings] == ['9000011']
+    assert result.readings['synthetic unit 01']['rules_text'] == 'Label rules.'
+
+
+def test_text_the_owner_rejected_vouches_for_nothing():
+    old = previous(run(pull(prices=[price()])))
+    changed = pull([product(Description='Wrong rules.')], [price()])
+    old = decide(old, plan.plan_run(old, [changed]), ('9000001', 'reject'))
+    reprint = pull([product(9000011, gid=901, name='Synthetic Unit 01', Description='Wrong rules.')], gid=901)
+    assert [c.source_id for c in plan.plan_run(old, [changed, reprint]).held] == ['9000011']
+
+
+def test_a_loaded_card_that_gains_a_label_and_another_name_keeps_its_card_identity():
+    old = previous(run(pull(prices=[price()])))
+    renamed = [pull([product(name='Synthetic Unit 09 (Mystery Art)')], [price()])]
+    held = plan.plan_run(old, renamed)
+    assert held.held[0].card['identity_key'] == 'synthetic unit 01'
+    [row] = plan.plan_run(decide(old, held, ('9000001', 'accept')), renamed).printings
+    assert (row.carried, row.identity_key, row.display_name) == (False, 'synthetic unit 01', 'Synthetic Unit 01')
+
+
+def test_a_product_accepted_under_two_names_stores_evidence_only_for_the_one_it_keeps():
+    pulls = [pull(), pull([product(gid=901, name='Synthetic Unit 99')], gid=901)]
+    old = replace(empty(), decisions={(c.source_id, c.group_id): plan.Decision('accept', c.card_sha256, c.reasons, c.card)
+                                  for c in run(*pulls).held})
+    result = plan.plan_run(old, pulls)
+    assert result.evidence.keys() == result.readings.keys() == {p.identity_key for p in result.printings}
+
+
+def test_a_change_to_a_repeated_detail_is_a_changed_card():
+    def twice(second):
+        item = product(Might='5')
+        return {**item, 'extendedData': [*item['extendedData'], {'name': 'Might', 'value': second}]}
+    old = decide(empty(), run(pull([twice('7')])), ('9000001', 'accept'))
+    assert plan.plan_run(old, [pull([twice('7')])]).printings
+    assert not plan.plan_run(old, [pull([twice('99')])]).printings
+
+
+@pytest.mark.parametrize('change', [{'Description': 'Newer rules.'}, {'number': '009'}, {'Might': '9'},
+                                    {'name': 'Synthetic Unit 09 (Mystery Art)'}])
+def test_an_acceptance_covers_only_the_card_the_owner_saw(change):
+    label = {'name': 'Synthetic Unit 01 (Mystery Art)'}
+    old = decide(empty(), run(pull([product(**label)])), ('9000001', 'accept'))
+    result = plan.plan_run(old, [pull([product(**{**label, **change})])])
+    assert not result.printings and [c.source_id for c in result.held] == ['9000001']
+
+
+def test_an_acceptance_covers_only_the_reasons_the_owner_saw():
+    label = product(name='Synthetic Unit 01 (Mystery Art)')
+    old = decide(empty(), run(pull([label])), ('9000001', 'accept'))
+    result = plan.plan_run(old, [pull([label, product(9000002)])])  # now another product has its number
+    assert not result.printings
+    assert result.held[0].reasons == ('marker_grouping_pending', 'duplicate_number_pending')
+
+
+def test_a_rejected_card_is_neither_held_nor_loaded_even_when_nothing_would_hold_it_any_more():
+    old = decide(empty(), run(pull(HELD['shared number'])), ('9000001', 'reject'))
+    result = plan.plan_run(old, [pull(HELD['shared number'])])
+    assert result.owner_rejected == ('9000001',) and [c.source_id for c in result.held] == ['9000002']
+    alone = plan.plan_run(old, [pull([product()])])
+    assert not alone.printings and not alone.held and alone.owner_rejected == ('9000001',)
+
+
+def test_a_rejected_card_that_changes_or_moves_is_held_again_and_never_loads_by_itself():
+    old = decide(empty(), run(pull(HELD['shared number'])), ('9000001', 'reject'))
+    for changed in (pull([product(Description='Newer rules.')]), pull([product(gid=901)], gid=901)):
+        result = plan.plan_run(old, [changed])
+        assert not result.printings and [c.reasons for c in result.held] == [('changed_after_rejection',)]
+
+
+def test_rejecting_a_new_reading_of_a_loaded_card_keeps_the_card_as_it_was():
+    old = previous(run(pull(prices=[price()])))
+    changed = [pull([product(Description='Changed rules.')], [price()])]
+    result = plan.plan_run(decide(old, plan.plan_run(old, changed), ('9000001', 'reject')), changed)
+    assert result.printings[0].carried and not result.held
+
+
+def test_a_loaded_card_the_source_now_excludes_is_held():
+    old = previous(run(pull(prices=[price()])))
+    [card] = plan.plan_run(old, [pull([product(**{'Card Type': 'Token'})])]).held
+    assert card.reasons == ('card_scope_pending',) and 'now excluded as a token' in card.card['why'][0]
+
+
+def test_another_sets_text_is_compared_with_the_card_the_owner_accepted():
+    held = run(pull(HELD['text']))
+    old = decide(empty(), held, ('9000001', 'accept'), ('9000002', 'accept'))
+    pulls = [pull(HELD['text']),
+             pull([product(9000011, gid=901, name='Synthetic Unit 01', Description='Unseen rules.')], gid=901),
+             pull([product(9000021, gid=902, name='Synthetic Unit 01')], gid=902)]
+    first = plan.plan_run(old, pulls)
+    assert [p.source_id for p in first.printings] == ['9000001', '9000002', '9000021']
+    assert [(c.source_id, c.reasons) for c in first.held] == [('9000011', ('identity_text_conflict',))]
+    assert first.evidence.keys() == {'synthetic unit 01'}
+    again = plan.plan_run(replace(previous(first), decisions=old.decisions), pulls)
+    assert again.content_sha256 == first.content_sha256 and again.held == first.held
+
+
+def test_the_card_the_owner_accepts_never_takes_another_card_along():
+    held = run(pull(HELD['text']))
+    result = plan.plan_run(decide(empty(), held, ('9000002', 'accept')), [pull(HELD['text'])])
+    assert [p.source_id for p in result.printings] == ['9000002'] and [c.source_id for c in result.held] == ['9000001']
+
+
+def test_a_product_in_two_sets_is_decided_for_each():
+    pulls = [pull(), pull([product(gid=901)], gid=901)]
+    first, second = run(*pulls).held
+    old = replace(empty(), decisions={('9000001', 900): plan.Decision('accept', first.card_sha256, first.reasons, first.card),
+                                      ('9000001', 901): plan.Decision('reject', second.card_sha256, second.reasons, second.card)})
+    result = plan.plan_run(old, pulls)
+    assert [p.set_id for p in result.printings] == ['900'] and not result.held
+
+
+def test_a_product_accepted_in_two_sets_stays_accepted():
+    pulls = [pull(), pull([product(gid=901)], gid=901)]
+    old = replace(empty(), decisions={(c.source_id, c.group_id): plan.Decision('accept', c.card_sha256, c.reasons, c.card)
+                                      for c in run(*pulls).held})
+    first = plan.plan_run(old, pulls)
+    again = plan.plan_run(replace(previous(first), decisions=old.decisions), pulls)
+    assert not first.held and not again.held and again.content_sha256 == first.content_sha256

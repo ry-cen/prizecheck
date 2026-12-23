@@ -34,12 +34,18 @@ def revision(report):
 
 def summarise(conn, pulls, report):
     planned = report.plan
-    excluded = sum(len(p.result.excluded) for p in pulls if p.quality == 'acceptable')
+    excluded = Counter(p.scope.exclusion for pull in pulls if pull.quality == 'acceptable' for p in pull.result.excluded)
     retired = conn.execute('SELECT count(*) AS n FROM catalog_generation_printing WHERE generation_id = %s AND tombstoned',
                            (report.generation_id,)).fetchone()['n']
     say(f'cards: {sum(o.written for o in planned.outcomes)} accepted, '
-        f'{sum(o.held_review for o in planned.outcomes)} held for review, {excluded} excluded as tokens, {retired} retired, '
+        f'{sum(o.held_review for o in planned.outcomes)} held for review, '
+        f'{excluded["token"]} left out as tokens, {excluded["sealed"]} left out as sealed products, {retired} retired, '
         f'{sum(o.held_missing for o in planned.outcomes)} missing from the source and kept')
+    if held := Counter(card.reasons[0] for card in planned.held):
+        say('held for review, by first reason: ' + ', '.join(f'{plan.HOLD_REASONS[code]} {n}' for code, n in held.most_common()))
+    if planned.owner_accepted or planned.owner_rejected:
+        say(f'by the owner: {len(planned.owner_accepted)} of the accepted cards accepted, '
+            f'{len(planned.owner_rejected)} rejected and not held')
     card_reviews = {(r.source_id, r.kind) for r in planned.reviews if r.kind != plan.GROUP_PULL_HELD}
     if kinds := Counter(kind for _, kind in card_reviews):
         say('review reasons (a card can have several): ' + ', '.join(f'{kind} {n}' for kind, n in kinds.most_common()))
@@ -57,9 +63,10 @@ def summarise(conn, pulls, report):
 
 def load(conn, source, force):
     published = source.last_updated()
-    loaded = conn.execute('SELECT last_success FROM catalog_state').fetchone()['last_success']
-    if not force and loaded and published <= loaded:
-        say('no change: TCGCSV has published nothing since the last load. '
+    loaded, decided = conn.execute('''SELECT last_success, EXISTS (SELECT 1 FROM riftbound_card_decision
+        WHERE decided_at > last_success) AS decided FROM catalog_state''').fetchone().values()
+    if not force and loaded and published <= loaded and not decided:
+        say('no change: TCGCSV has published nothing since the last load, and no held card was decided. '
             'After a release that changes how cards are read, run the job with --force')
         return OK
     pulls = [source.pull(group) for group in source.groups()]

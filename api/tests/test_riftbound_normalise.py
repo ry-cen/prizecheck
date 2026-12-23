@@ -1,6 +1,6 @@
 """Riftbound TCGCSV group normaliser (#534), on synthetic groups only; no database, no network.
 
-Case IDs are from docs/planning/shared-core/riftbound-catalog-acceptance.md. Review cases assert retention under the owner-approved rules. Unsupported evidence remains in review;
+Case IDs are from docs/planning/shared-core/riftbound-catalog-acceptance.md. Review cases assert retention under the owner-approved rules. Unapproved labels remain in review;
 confirmed Token records remain in the separate excluded-source list. No real source records are fixtures.
 """
 import ast
@@ -14,7 +14,7 @@ from app.games.riftbound.catalog.model import (
     FLAG_IDENTITY_TEXT_CONFLICT,
     FLAG_MARKER_GROUPING_PENDING, FLAG_MULTI_VALUE_UNPARSED, FLAG_PRICE_WITHOUT_PRODUCT, FLAG_PRINTING_DETAILS_DIFFER,
     FLAGS)
-from app.games.riftbound.catalog import model
+from app.games.riftbound.catalog import model, normalize
 from app.games.riftbound.catalog.normalize import SourceResponseError, normalise_group
 
 NEXT_ID = iter(range(9000001, 9100000))
@@ -55,20 +55,21 @@ def test_rb_id_01_alternate_art_is_one_identity_with_two_printings():
     assert result.review == ()
 
 
-def test_rb_id_01_unsupported_marker_matches_are_kept_unmerged_for_review():
-    base = product('Synthetic Unit 01')
-    over = product('Synthetic Unit 01 (Overnumbered)', number='101/100')
-    signed = product('Synthetic Unit 01 (Signature)', number='101*/100')
-    result = normalise_group([base, over, signed], [price(p, 'Foil') for p in (base, over, signed)])
-    printings = by_id(result)
-    for item in (over, signed):
-        kept = printings[item['productId']]
-        assert kept.identity_key is None
-        assert kept.base_name == 'Synthetic Unit 01'  # the proposed base name travels with the product
-        assert FLAG_MARKER_GROUPING_PENDING in kept.flags
-    assert [(i.display_name, len(i.printings)) for i in result.identities] == [('Synthetic Unit 01', 1)]
-    assert codes(result) == [FLAG_MARKER_GROUPING_PENDING] * 2
-    assert {pid for item in result.review for pid in item.product_ids} == {over['productId'], signed['productId']}
+@pytest.mark.parametrize('text', ['Synthetic text.', None])
+def test_rb_id_01_overnumbered_and_signature_join_the_card_without_explicit_evidence(text):
+    """Owner decision, 2026-12-22 (#945): no longer only when the source gives every detail. These have no tag or cost."""
+    names = ['Synthetic Unit 01' + label for label in ('', ' (Alternate Art)', ' (Overnumbered)', ' (Signature)')]
+    items = [product(name, number=number, text=text)
+             for name, number in zip(names, ('001/100', '001a/100', '101/100', '101*/100'))]
+    result = normalise_group(items, [price(item, 'Foil') for item in items])
+    assert [(i.display_name, len(i.printings)) for i in result.identities] == [('Synthetic Unit 01', 4)]
+    assert [p.name for p in result.printings] == names and result.review == ()
+
+
+@pytest.mark.parametrize('label', ['Overnumbered', 'Signature'])
+def test_an_overnumbered_or_signature_card_may_share_its_cards_number(label):
+    result = normalise_group([product('Synthetic Unit 01'), product(f'Synthetic Unit 01 ({label})')])
+    assert [len(i.printings) for i in result.identities] == [2] and result.review == ()
 
 
 def test_a_different_name_is_a_different_identity():
@@ -100,7 +101,6 @@ def test_alternate_art_with_conflicting_text_is_also_not_merged():
 
 
 def test_case_whitespace_and_html_tags_alone_are_not_conflicts():
-    """The comparison is conservative comparison: differences other than case, whitespace and HTML tags go to review."""
     base = product('Synthetic Unit 06', text='[KEYWORD]\r\n<br>\r\nDraw  a card.')
     alt = product('Synthetic Unit 06 (Alternate Art)', number='001a/100', text='[keyword] <b>draw a card.</b>')
     result = normalise_group([base, alt])
@@ -108,20 +108,97 @@ def test_case_whitespace_and_html_tags_alone_are_not_conflicts():
     assert FLAG_IDENTITY_TEXT_CONFLICT not in codes(result)
 
 
-@pytest.mark.parametrize('other', [
-    '[KEYWORD] <em>(You may pay 1 Resource as an additional cost.)</em>',   # reminder wording differs
-    '[KEYWORD]',                                                            # reminder text missing
+KEYWORD_TEXT = '[KEYWORD 2] <em>(You may pay 1 and 1 Resource as an additional cost.)</em><br>Draw 1.'
+
+
+def base_and_alternate_art(text, other):
+    base = product('Synthetic Unit 06', text=text)
+    return base, product('Synthetic Unit 06 (Alternate Art)', number='001a/100', text=other)
+
+
+@pytest.mark.parametrize('text,other', [
+    (KEYWORD_TEXT, '[KEYWORD 2] <em>(You may pay 1 Resource as an additional cost.)</em><br>Draw 1.'),  # other wording
+    (KEYWORD_TEXT, '[KEYWORD 2]<br>Draw 1.'),                                                    # none at all
+    (KEYWORD_TEXT, '[KEYWORD 2] (You may pay 1 Resource as an additional cost.) Draw 1.'),       # no <em>
+    (KEYWORD_TEXT, 'Keyword 2<br>Draw 1.'),                                                      # no brackets either
+    ('[KEYWORD] a unit.', 'Keyword a unit.'),
+    ('Play me there <em>(even if you control no unit).</em>', 'Play me there.'),                 # a full stop after it
 ])
-def test_a_difference_inside_the_reminder_text_goes_to_review_unmerged(other):
-    """Regression, from the real shape of a same-name pair: the base card and its Alternate Art differ only inside
-    the `<em>` reminder text. Conservative comparison: that is a conflict, never silently reconciled."""
-    base = product('Synthetic Unit 06', text='[KEYWORD] <em>(You may pay 1 and 1 Resource as an additional cost.)</em>')
-    alt = product('Synthetic Unit 06 (Alternate Art)', number='001a/100', text=other)
+def test_square_brackets_and_reminder_text_alone_are_not_conflicts(text, other):
+    """Owner decision, 2026-12-22 (#945)."""
+    result = normalise_group(base_and_alternate_art(text, other))
+    assert [len(i.printings) for i in result.identities] == [2]
+    assert result.review == ()
+
+
+@pytest.mark.parametrize('text,other', [
+    (KEYWORD_TEXT, '[KEYWORD 3] <em>(You may pay 1 and 1 Resource as an additional cost.)</em><br>Draw 1.'),
+    (KEYWORD_TEXT, '[OTHER 2] <em>(You may pay 1 and 1 Resource as an additional cost.)</em><br>Draw 1.'),
+    (KEYWORD_TEXT, '[KEYWORD 2] <em>(You may pay 1 and 1 Resource as an additional cost.)</em><br>Draw 2.'),
+    (KEYWORD_TEXT, 'You may pay 1 and 1 Resource as an additional cost.<br>Draw 1.'),            # a rule, not a reminder
+    (KEYWORD_TEXT, '[KEYWORD 2] You may pay 1 and 1 Resource as an additional cost.)<br>Draw 1.'),  # never opened
+    (KEYWORD_TEXT, '[KEYWORD 2] <em>(You may pay 1 and 1 Resource as an additional cost.</em><br>Draw 1.'),  # never closed
+    ('Kill an enemy (Fury) unit.', 'Kill an enemy (Calm) unit.'),                                # a symbol, not a reminder
+    ('[EQUIP] (2 Runes)', '[EQUIP] (1 Rune)'),
+    ('Pay (1 Fury Rune): draw 1.', 'Pay (2 Calm Rune): draw 1.'),
+    ('Draw 1.', 'Draw 1'),
+    ('[KEYWORD]', None),
+])
+def test_any_other_difference_in_rules_text_goes_to_review_unmerged(text, other):
+    base, alt = base_and_alternate_art(text, other)
     result = normalise_group([base, alt])
     assert result.identities == ()
     assert [p.identity_key for p in result.printings] == [None, None]
-    [item] = [i for i in result.review if i.code == FLAG_IDENTITY_TEXT_CONFLICT]
-    assert item.product_ids == (base['productId'], alt['productId'])
+    [item] = result.review
+    assert (item.code, item.product_ids) == (FLAG_IDENTITY_TEXT_CONFLICT, (base['productId'], alt['productId']))
+
+
+NOTES = {
+    'prize wall': 'Disclaimer: This product page is for the Prize Wall printing of this Metal card. This card is only '
+                  'available as non-foil.',
+    'best of': 'Disclaimer: This product page is for the "Best of" printing of this Metal card. This card is only available '
+               'as foil.',
+    'serialized': 'Please Note: This card is part of a serialized printing that includes cards stamped from 1 to 2025. The '
+                  'number on the card you receive will vary from the number pictured in the listing unless otherwise shown '
+                  'in a Listing with Photo.',
+}
+WALL, OVERSIZED = NOTES['prize wall'], 'This card is considered oversized - it is not the standard size for Riftbound cards.'
+
+
+@pytest.mark.parametrize('note', NOTES.values(), ids=NOTES)
+@pytest.mark.parametrize('text,noted', [
+    ('Draw 1.', '<strong>{}</strong><br>Draw 1.'),
+    ('Draw 1.', 'Draw 1.<br>\n<em>{}</em>'),
+    (KEYWORD_TEXT, '{} Keyword 2 Draw 1.'),
+    (None, '{}'),
+], ids=['first', 'last', 'first with other approved differences', 'nothing else'])
+def test_a_sellers_note_alone_is_not_a_conflict(note, text, noted):
+    """Owner decision, 2026-12-22 (#945)."""
+    result = normalise_group(base_and_alternate_art(text, noted.format(note)))
+    assert [len(i.printings) for i in result.identities] == [2]
+    assert result.review == ()
+
+
+@pytest.mark.parametrize('noted', [
+    f'Draw 1. {WALL.replace("only", "also")}',      # one word changed
+    f'Draw 1. {WALL} It is new.',                   # more after it
+    f'Draw 1. New {WALL}',                          # more before it
+    f'Draw 1. {WALL[:-1]}',                         # cut short
+    f'Draw {WALL} 1.',                              # in the middle
+    f'{WALL}Draw 1.',                               # no space after it
+    f'Draw 1.{WALL}',                               # no space before it
+    f'{WALL} Draw 1. {NOTES["best of"]}',           # one at each end
+    f'Draw 1. {WALL} {WALL}',                       # twice
+    f'Draw 1. {OVERSIZED}', f'{OVERSIZED} Draw 1.',  # a note the owner didn't include
+])
+def test_any_other_note_goes_to_review(noted):
+    result = normalise_group(base_and_alternate_art('Draw 1.', noted))
+    assert result.identities == () and codes(result) == [FLAG_IDENTITY_TEXT_CONFLICT]
+
+
+def test_a_note_does_not_hide_a_difference_in_the_rules():
+    result = normalise_group(base_and_alternate_art('Draw 1.', f'{WALL} Draw 2.'))
+    assert result.identities == () and codes(result) == [FLAG_IDENTITY_TEXT_CONFLICT]
 
 
 def test_alternate_art_is_grouped_only_as_the_sole_bracketed_part_of_a_name():
@@ -152,7 +229,7 @@ def test_rb_scope_01_a_product_with_number_and_card_type_has_no_scope_flag():
 
 @pytest.mark.parametrize('case, item, expected', [
     # Approved scope rule: incomplete evidence stays in the output for review.
-    ('RB-SCOPE-02 sealed', product('Synthetic Booster Pack', number=None, card_type=None, domain=None, rarity=None),
+    ('RB-SCOPE-02 some data', product('Synthetic Booster Pack', number=None, card_type=None, domain=None, rarity=None),
      (False, False, True, False)),
     ('RB-SCOPE-04 number, no card type', product('Synthetic Unit 07', card_type=None), (True, False, False, False)),
 ])
@@ -246,7 +323,18 @@ def test_rb_promo_01_a_promo_without_rarity_is_not_an_error():
     assert result.review == ()
 
 
-def test_rb_promo_02_an_apparently_sealed_promo_is_kept_for_review():
+@pytest.mark.parametrize('missing', [[], None])
+def test_rb_promo_02_a_product_without_any_card_data_is_sealed_and_never_a_card(missing):
+    """Owner decision, 2026-12-22 (#945)."""
+    pack, card = product('Synthetic Booster Display Case'), product('Synthetic Unit 01')
+    pack['extendedData'] = missing
+    result = normalise_group([pack, card], [price(pack, 'Normal')])
+    assert [p.name for p in result.printings] == ['Synthetic Unit 01'] and result.review == ()
+    [sealed] = result.excluded
+    assert (sealed.name, sealed.scope.exclusion) == ('Synthetic Booster Display Case', 'sealed')
+
+
+def test_a_promo_with_some_card_data_but_no_number_or_card_type_is_kept_for_review():
     pack = product('Synthetic Promo Pack', group=901, number=None, card_type=None, domain=None, rarity=None)
     result = normalise_group([pack], [price(pack, 'Normal')])
     assert len(result.printings) == 1 and FLAG_CARD_SCOPE_PENDING in result.printings[0].flags
@@ -330,8 +418,9 @@ def test_a_synthetic_group_file_round_trips():
     assert result.group_id == 900
     assert result.counts['products'] == len(result.printings) + len(result.excluded) == len(products['results'])
     assert all(p.image_url.startswith('https://example.invalid/') for p in result.printings)
-    assert {FLAG_CARD_SCOPE_PENDING, FLAG_MARKER_GROUPING_PENDING, FLAG_MULTI_VALUE_UNPARSED,
-            FLAG_FINISH_POLICY_PENDING, FLAG_DUPLICATE_NUMBER_PENDING, FLAG_IDENTITY_TEXT_CONFLICT} == set(codes(result))
+    assert 'sealed' in {p.scope.exclusion for p in result.excluded}
+    assert {FLAG_MULTI_VALUE_UNPARSED, FLAG_FINISH_POLICY_PENDING, FLAG_DUPLICATE_NUMBER_PENDING,
+            FLAG_IDENTITY_TEXT_CONFLICT} == set(codes(result))
 
 
 def alternate_pair(**overrides):
@@ -543,25 +632,13 @@ def test_a_conflicting_repeated_token_type_is_not_a_confirmed_exclusion(first, s
                                                    ('001/100', 'Unit,Token')])
 def test_incomplete_or_ambiguous_scope_gets_no_invented_edition(number, card_type):
     result = normalise_group([product('Synthetic Booster Token name alone', number=number, card_type=card_type)])
-    assert result.excluded == ()  # names and missing fields never confirm a sealed product or Token
+    assert result.excluded == ()  # a name or a missing field never confirms a sealed product or Token
     [kept] = result.printings
     assert FLAG_CARD_SCOPE_PENDING in kept.flags and kept.editions == ()
     assert FLAG_FINISH_POLICY_PENDING not in kept.flags
 
 
-@pytest.mark.parametrize('label', ['Overnumbered', 'Signature'])
-def test_recognised_labels_group_with_explicit_matching_details_and_rules_text(label):
-    base, labelled = alternate_pair()
-    labelled['name'] = 'Synthetic Unit 20 (' + label + ')'
-    result = normalise_group([labelled, base])
-    assert [len(i.printings) for i in result.identities] == [2]
-    assert all(p.identity_key == result.identities[0].identity_key for p in result.printings)
-    assert result.review == ()
-    assert len({p.key for p in result.printings}) == 2
-    assert all(p.editions[0].finish == 'unspecified' for p in result.printings)
-
-
-@pytest.mark.parametrize('label', ['Overnumbered', 'Signature', 'Unknown Label', 'Metal', 'Prize Wall'])
+@pytest.mark.parametrize('label', ['Unknown Label', 'Metal', 'Prize Wall'])
 def test_name_and_number_matches_and_suffix_stripping_are_not_version_evidence(label):
     base = product('Synthetic Unit 40', text=None)
     labelled = product('Synthetic Unit 40 (' + label + ')', text=None)
@@ -570,39 +647,6 @@ def test_name_and_number_matches_and_suffix_stripping_are_not_version_evidence(l
     assert kept.identity_key is None and FLAG_MARKER_GROUPING_PENDING in kept.flags
     assert FLAG_DUPLICATE_NUMBER_PENDING in kept.flags
     assert [len(i.printings) for i in result.identities] == [1]
-
-
-@pytest.mark.parametrize('override,missing', [({'text': None}, 'Description'), ({'tag': None}, 'Tag'),
-                                                  ({'domain': '; ;'}, 'Domain'),
-                                                  ({'Might': None}, 'Might')])
-def test_recognised_label_review_names_the_missing_evidence(override, missing):
-    base, labelled = alternate_pair(**override)
-    labelled['name'] = 'Synthetic Unit 20 (Signature)'
-    result = normalise_group([base, labelled])
-    [review] = [i for i in result.review if i.code == FLAG_MARKER_GROUPING_PENDING]
-    assert missing in review.detail and 'lacks explicit evidence' in review.detail
-    assert by_id(result)[labelled['productId']].identity_key is None
-
-
-@pytest.mark.parametrize('override,conflict', [({'text': 'Different synthetic rules.'}, 'rules text'),
-                                                    ({'tag': 'TagC'}, 'Tag')])
-def test_recognised_labels_with_conflicting_evidence_stay_unmerged(override, conflict):
-    base, labelled = alternate_pair(**override)
-    labelled['name'] = 'Synthetic Unit 20 (Overnumbered)'
-    result = normalise_group([base, labelled])
-    [review] = [i for i in result.review if i.code == FLAG_MARKER_GROUPING_PENDING]
-    assert conflict in review.detail
-    assert by_id(result)[labelled['productId']].identity_key is None
-    assert [len(i.printings) for i in result.identities] == ([] if conflict == 'Tag' else [1])
-
-
-def test_labels_cannot_corroborate_each_other_without_an_unmarked_base():
-    base, labelled = alternate_pair()
-    base['name'], labelled['name'] = 'Synthetic Unit 20 (Overnumbered)', 'Synthetic Unit 20 (Signature)'
-    result = normalise_group([base, labelled])
-    assert result.identities == ()
-    assert all(p.identity_key is None and FLAG_MARKER_GROUPING_PENDING in p.flags for p in result.printings)
-    assert all('unmarked base' in i.detail for i in result.review)
 
 
 @pytest.mark.parametrize('case,override', [('fervent-shape', {'tag': 'TagC'}),
@@ -619,40 +663,33 @@ def test_conflicting_detail_shapes_keep_all_source_records_and_prices(case, over
         assert len(kept.editions[0].prices) == 1
 
 
-@pytest.mark.parametrize('label', ['Overnumbered', 'Signature', 'Alternate Art'])
+# Alternate Art conflicts hold both cards (2026-11-09). A label in APPROVED_LABELS is held alone (2026-12-22, #945).
+HELD_ALONE = pytest.mark.parametrize('label,alone', [('Overnumbered', True), ('Signature', True), ('Alternate Art', False)])
+
+
+@HELD_ALONE
 @pytest.mark.parametrize('field,override', [
     ('Domain', {'domain': 'DomainB'}), ('Tag', {'tag': 'TagC'}), ('Card Type', {'card_type': 'Spell'}),
     ('Energy Cost', {'Energy Cost': '4'}), ('Power Cost', {'Power Cost': '1'}), ('Might', {'Might': '3'})])
-def test_label_detail_conflicts_hold_all_products_with_their_data_and_prices(label, field, override):
+def test_a_label_detail_conflict_keeps_all_products_with_their_data_and_prices(label, alone, field, override):
     base, labelled = alternate_pair(**override)
     labelled['name'] = 'Synthetic Unit 20 (' + label + ')'
     result = normalise_group([base, labelled], [price(base, 'Normal'), price(labelled, 'Foil')])
-    assert result.identities == ()
-    [review] = [i for i in result.review if i.code == FLAG_PRINTING_DETAILS_DIFFER]
-    assert review.product_ids == (base['productId'], labelled['productId'])
-    assert review.detail.endswith('differ on ' + field)
+    held = [labelled['productId']] if alone else [base['productId'], labelled['productId']]
+    assert [len(i.printings) for i in result.identities] == ([1] if alone else [])
+    [review] = result.review
+    assert (review.code, review.product_ids) == (FLAG_PRINTING_DETAILS_DIFFER, tuple(held))
+    assert review.detail.endswith(' on ' + field)
     for raw in (base, labelled):
         kept = by_id(result)[raw['productId']]
-        assert kept.identity_key is None and FLAG_PRINTING_DETAILS_DIFFER in kept.flags
+        assert (kept.identity_key is None) == (raw['productId'] in held)
+        assert kept.flags == ((FLAG_PRINTING_DETAILS_DIFFER,) if raw['productId'] in held else ())
         assert kept.extended_entries == tuple((e['name'], e['value']) for e in raw['extendedData'])
         assert kept.editions[0].prices[0].market == 1.5
-    if label != 'Alternate Art':
-        assert FLAG_MARKER_GROUPING_PENDING in by_id(result)[labelled['productId']].flags
 
 
-@pytest.mark.parametrize('label', ['Overnumbered', 'Signature'])
-def test_marker_evidence_must_also_be_present_on_the_base(label):
-    base, labelled = alternate_pair()
-    base['extendedData'] = [e for e in base['extendedData'] if e['name'] != 'Description']
-    labelled['name'] = 'Synthetic Unit 20 (' + label + ')'
-    result = normalise_group([base, labelled])
-    [review] = [i for i in result.review if i.code == FLAG_MARKER_GROUPING_PENDING]
-    assert review.detail == f'product {base["productId"]} lacks explicit evidence: Description'
-    assert by_id(result)[labelled['productId']].identity_key is None
-
-
-@pytest.mark.parametrize('label', ['Unknown Label', 'Metal', 'Prize Wall'])
-def test_unsupported_labels_stay_pending_with_complete_matching_evidence(label):
+@pytest.mark.parametrize('label', ['Unknown Label', 'Metal', 'Prize Wall', 'Oversized'])
+def test_unapproved_labels_stay_pending_with_complete_matching_evidence(label):
     base, labelled = alternate_pair()
     labelled['name'] = 'Synthetic Unit 20 (' + label + ')'
     result = normalise_group([base, labelled])
@@ -661,11 +698,98 @@ def test_unsupported_labels_stay_pending_with_complete_matching_evidence(label):
     assert [len(i.printings) for i in result.identities] == [1]
 
 
-@pytest.mark.parametrize('label', ['Alternate Art', 'Overnumbered', 'Signature'])
-def test_text_and_detail_conflicts_both_flag_all_affected_printings(label):
+@HELD_ALONE
+def test_text_and_detail_conflicts_both_flag_every_held_printing(label, alone):
     base, labelled = alternate_pair(tag='TagC', text='Conflicting synthetic rules.')
     labelled['name'] = 'Synthetic Unit 20 (' + label + ')'
     result = normalise_group([base, labelled])
-    assert result.identities == ()
-    assert all({FLAG_IDENTITY_TEXT_CONFLICT, FLAG_PRINTING_DETAILS_DIFFER} <= set(p.flags)
-               for p in result.printings)
+    printings, both = by_id(result), {FLAG_IDENTITY_TEXT_CONFLICT, FLAG_PRINTING_DETAILS_DIFFER}
+    assert set(printings[labelled['productId']].flags) == both
+    assert set(printings[base['productId']].flags) == (set() if alone else both)
+    assert [i.printings for i in result.identities] == ([(printings[base['productId']].key,)] if alone else [])
+
+
+def test_the_approved_version_labels_are_exactly_those_the_owner_approved():
+    """The owner's decision of 2026-12-22 (#945), which left out Oversized, Fist Bump Promo, 272 and 273. Adding or removing
+    an entry is the owner's decision too. Change this test only with that decision, and name it here."""
+    assert normalize.APPROVED_LABELS == {
+        ('overnumbered',),
+        ('signature',),
+        ('metal', 'prize wall'),
+        ('metal', 'best of'),
+        ('champion',),
+        ('top 8',),
+        ('a',),
+        ('b',),
+        ('r01a',), ('r02a',), ('r03a',), ('r04a',), ('r05a',), ('r06a',),
+        ('r01b',), ('r02b',), ('r03b',), ('r04b',), ('r05b',), ('r06b',),
+        ('r01c',), ('r02c',), ('r03c',), ('r04c',), ('r05c',), ('r06c',),
+        ('heartsteel overnumbered',),
+        ('heartsteel signature',),
+        ('k/da special art card',),
+        ('t1 worlds champion player bundle',),
+        ('t1 worlds champion signature edition bundle',),
+        ('t1 worlds champion signature edition bundle', 'serial numbered'),
+        ('starter',),
+        ('ultimate',),
+        ('launch exclusive',),
+        ('gg ez',),
+    }
+
+
+@pytest.fixture
+def approve(monkeypatch):
+    """Approves synthetic labels for one test."""
+    return lambda *labels: monkeypatch.setattr(normalize, 'APPROVED_LABELS', frozenset(labels))
+
+
+def test_an_approved_label_joins_the_card_named_before_it_and_may_share_its_number(approve):
+    approve(('label a',), ('label a', 'label b'))
+    names = ['Synthetic Unit 30', 'Synthetic Unit 30 (Label A)', 'Synthetic Unit 30 (LABEL A)  (Label B)']
+    result = normalise_group([product(name) for name in names])
+    [identity] = result.identities
+    assert (identity.identity_key, identity.display_name, len(identity.printings)) == ('synthetic unit 30', names[0], 3)
+    assert result.review == () and [p.name for p in result.printings] == names  # the label stays in the card's own name
+
+
+def test_an_approval_covers_exactly_the_labels_it_names(approve):
+    approve(('label a',), ('label b', 'label a'))
+    for name in ('Synthetic Unit 31 (Label A) (Label B)', 'Synthetic Unit 31 (Label B)', 'Synthetic (Label A) Unit 31',
+                 'Synthetic (271) Unit 31 (Label A)', '(Label A)'):
+        [kept] = normalise_group([product(name)]).printings
+        assert kept.identity_key is None and FLAG_MARKER_GROUPING_PENDING in kept.flags, name
+
+
+@pytest.mark.parametrize('names', [
+    ['Synthetic Unit 32', 'Synthetic Unit 32'], ['Synthetic Unit 32 (Label A)', 'Synthetic Unit 32 (Label A)'],
+    ['Synthetic Unit 32', 'Synthetic Unit 33 (Label A)'], ['Synthetic Unit 32', 'Synthetic Unit 32 (Alternate Art)'],
+    ['Synthetic Unit 32', 'Synthetic Unit 32 (Label A)', 'Synthetic Unit 32 (Label Z)']])
+def test_a_shared_number_still_holds_products_an_approved_label_does_not_tell_apart(approve, names):
+    approve(('label a',))
+    result = normalise_group([product(name) for name in names])
+    assert all(FLAG_DUPLICATE_NUMBER_PENDING in p.flags for p in result.printings)
+
+
+@pytest.mark.parametrize('difference,code', [({'text': 'Other rules.'}, FLAG_IDENTITY_TEXT_CONFLICT),
+                                             ({'Might': '9'}, FLAG_PRINTING_DETAILS_DIFFER)])
+def test_a_version_with_an_approved_label_that_conflicts_is_held_alone(approve, difference, code):
+    approve(('label a',))
+    base, alternate = product('Synthetic Unit 34'), product('Synthetic Unit 34 (Alternate Art)', number='001a/100')
+    labelled = product('Synthetic Unit 34 (Label A)', **difference)
+    result = normalise_group([base, alternate, labelled])
+    printings = by_id(result)
+    assert printings[labelled['productId']].flags == (code,) and printings[labelled['productId']].identity_key is None
+    assert [len(i.printings) for i in result.identities] == [2] and codes(result) == [code]
+
+
+def test_versions_with_approved_labels_and_no_plain_card_must_agree_with_each_other(approve):
+    approve(('label a',), ('label b',))
+    result = normalise_group([product('Synthetic Unit 35 (Label A)'), product('Synthetic Unit 35 (Label B)', text='Other.')])
+    assert result.identities == () and codes(result) == [FLAG_IDENTITY_TEXT_CONFLICT]
+
+
+def test_a_version_with_an_approved_label_needs_no_plain_card_in_its_set(approve):
+    over = product('Synthetic Unit 36 (Label A)', number='101/100')
+    assert normalise_group([over]).identities == ()
+    approve(('label a',))
+    assert [i.identity_key for i in normalise_group([over]).identities] == ['synthetic unit 36']
