@@ -23,11 +23,11 @@ on:
 permissions:
   contents: read
 jobs:
-  # The default checks, in one job: no database and no browser. A pull request needs the same npm and Python installs
-  # for every step, so one job pays for them once. Each step is named for the check it runs.
-  # The cap is a hang guard. The tooling tests in the Lint step run one after another, and the host deploy script's tests
-  # (tests/tooling/test_host_deploy_script.py) take most of their time: about 12 to 14 minutes of the job once the staging
-  # clone's tests landed, where the whole job used to take about 5.
+  # The default checks, in two jobs that run at once: no database and no browser. Each step is named for the check it
+  # runs. `npm run guardrails` is too long for one job beside the other checks, so its two halves are split between them:
+  # guardrails:main here, and guardrails:host-deploy (tests/tooling/test_host_deploy_script.py, run one test after
+  # another) in host-deploy-tests. The caps are hang guards. Hosted runners differ in speed by about half for the same
+  # tests: that file took from 11 to 17 minutes, and the rest of the old single job from 5 to 8.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -47,14 +47,33 @@ jobs:
       - run: python -m venv .venv && .venv/bin/pip install -r api/requirements.txt
       - name: Format
         run: npx prettier --check .
-      - name: Lint (guardrails and the tooling tests)
-        run: npm run guardrails
+      - name: Lint (guardrails and the tooling tests, except the host deploy script's)
+        run: npm run guardrails:main
       - name: Compile (TypeScript, scanner models lock, generated clients, Python byte-compile)
         run: npm run check && .venv/bin/python -m compileall -q api scripts
       - name: Build (web boundary and packaged iOS assets)
         run: npx vite build --config web/vite.config.ts && npm run check:bundle && npm run build:ios
       - name: Unit tests
         run: npm run test:unit
+  # The other half of the guardrails, on the same installs: some of these tests need node_modules and skip without it.
+  host-deploy-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: npm ci
+      - run: python -m venv .venv && .venv/bin/pip install -r api/requirements.txt
+      - name: Host deploy script tests
+        run: npm run guardrails:host-deploy
   # Optional (integration: sharded, and every pull request to main). The fast tier of the deep suites, split into legs
   # that run at once, each on its own runner with its own database server and stacks: three shards of api/tests, the
   # auth leg (guardrails, the build and vitest, run once for every leg) and ten shards of the Playwright specs
@@ -364,6 +383,7 @@ jobs:
     needs:
       [
         checks,
+        host-deploy-tests,
         scanner-index-image,
         integration-legs,
         integration-full,
@@ -379,14 +399,16 @@ jobs:
           INTEGRATION: ${{ inputs.integration || 'none' }}
           RELEASE_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && 'true' || 'false' }}
           CHECKS_RESULT: ${{ needs.checks.result }}
+          HOST_DEPLOY_RESULT: ${{ needs.host-deploy-tests.result }}
           SCANNER_INDEX_RESULT: ${{ needs.scanner-index-image.result }}
           LEGS_RESULT: ${{ needs.integration-legs.result }}
           FULL_RESULT: ${{ needs.integration-full.result }}
           OPERATIONS_RESULT: ${{ needs.integration-operations.result }}
           SCANNER_MODEL_RESULT: ${{ needs.integration-scanner-model.result }}
         run: |
-          echo "integration: $INTEGRATION; release pull request: $RELEASE_PR; checks: $CHECKS_RESULT; scanner index image: $SCANNER_INDEX_RESULT; legs: $LEGS_RESULT; full: $FULL_RESULT; operations: $OPERATIONS_RESULT; scanner model: $SCANNER_MODEL_RESULT"
+          echo "integration: $INTEGRATION; release pull request: $RELEASE_PR; checks: $CHECKS_RESULT; host deploy tests: $HOST_DEPLOY_RESULT; scanner index image: $SCANNER_INDEX_RESULT; legs: $LEGS_RESULT; full: $FULL_RESULT; operations: $OPERATIONS_RESULT; scanner model: $SCANNER_MODEL_RESULT"
           test "$CHECKS_RESULT" = success
+          test "$HOST_DEPLOY_RESULT" = success
           test "$SCANNER_INDEX_RESULT" = success
           # A pull request to main (a release) is due the sharded legs even though no input was set.
           if [ "$RELEASE_PR" = true ] && [ "$INTEGRATION" = none ]; then INTEGRATION=sharded; fi
