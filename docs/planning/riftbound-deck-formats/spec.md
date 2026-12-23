@@ -282,7 +282,7 @@ Extend `riftbound_card_facts` with tags, Unique, and whether the Domain was reco
 - [ ] A reload and the backfill give the same facts for the same record.
 - [ ] One function says whether a Printing is held now. Pending `catalog_review` rows aren't enough, because the writer never closes them.
 - [ ] The audit reads the catalog and lists each ban with no Card Identity, each card missing a needed fact, and each set missing from the rules. It writes nothing.
-- [ ] The owner has reviewed the facts for the cards in [the gaps table](#the-sources-facts-have-gaps-and-errors).
+- [x] The owner has reviewed the facts for the cards in [the gaps table](#the-sources-facts-have-gaps-and-errors), on 2026-12-22.
 - [ ] Rollback: the previous release runs with the new columns in place.
 
 **Depends on:** #883 and #945, which decides how a held card is recorded.

@@ -145,7 +145,7 @@ def test_the_audit_lists_what_the_check_cannot_match_and_writes_nothing(conn, ur
          (3, 'Synthetic Champion', '003/167', {**facts, 'Card Type': 'Champion Unit', 'Tag': None}),
          (4, 'Synthetic Unit', '004/167', {'Description': None}),
          (5, 'Synthetic Rune', 'R04a', {'Card Type': 'Rune', 'Domain': 'Fury', 'Description': None}),
-         (6, 'Synthetic Held', '006/167', facts), (7, "Doran's Blade", '007/167', {'Card Type': 'Gear', 'Domain': 'Fury'}),
+         (6, 'Synthetic Held', '006/167', facts), (7, "Doran's Blade", '007/167', {'Card Type': 'Gear'}),
          (8, 'Synthetic Whole', '008/167', facts))
     load(conn, (9, 'Synthetic Promo', '001/010', facts), gid=24832)
     load(conn, (6, 'Synthetic Held', '006/167', {**facts, 'Domain': 'Mind'}),
@@ -162,14 +162,20 @@ def test_the_audit_lists_what_the_check_cannot_match_and_writes_nothing(conn, ur
     assert "Sets in the rules that the Catalog doesn't have: 5\n" in out
     assert "Sets in the Catalog that the rules don't list: 1\n  Synthetic Set 24832 (24832)\n" in out
     assert 'Cards held for review in every version: 1\n  Synthetic Held\n' in out
-    assert out.endswith('''Cards missing a fact the check needs: 6
-  Doran's Blade: Domain (waiting for the owner's review)
+    assert out.endswith('''Cards missing a fact the check needs: 5
   Synthetic Champion: champion tag
   Synthetic Legend: champion tag
   Synthetic Promo: a normal number in a set the rules list
   Synthetic Rune: a normal number in a set the rules list
   Synthetic Unit: Domain, whether it is Unique
-''')
+''')  # not Doran's Blade: the source has no Domain for it, and the owner's reviewed fact does
+
+
+def test_the_audit_says_which_missing_facts_wait_for_the_owner(conn):  # noqa: F811
+    load(conn, (1, 'Synthetic One', '001/167', {'Domain': 'Mind'}))
+    entry = ReviewedCard('synthetic one', 'https://example.com', {}, {'domains': frozenset({'Fury'})}, None)
+    lines, _ = audit.audit(conn, RULES, {'synthetic one': entry})
+    assert lines[-2:] == ['Cards missing a fact the check needs: 1', "  Synthetic One: Domain (waiting for the owner's review)"]
 
 
 def test_the_audit_reports_a_database_it_cannot_read(monkeypatch, capsys):
