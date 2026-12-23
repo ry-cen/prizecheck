@@ -44,7 +44,12 @@ const catalog: CatalogReader = {
   facets: async () => ({ types: [], domains: [], energy: null, power: null }),
   sets: async () => [],
   list: async () => ({ editions, total: 201, pages: 1, catalogEmpty: false }),
-  detail: async (id) => editions.find((e) => e.id === id) ?? null,
+  detail: async (id) => {
+    const found = editions.find((e) => e.id === id);
+    if (!found) return null;
+    const version = { ...found, rarity: null, owned: ZERO };
+    return { ...version, might: null, rulesText: [], editions: [version] };
+  },
 };
 let leaves: LocationNode[];
 const collection = {

@@ -1,4 +1,4 @@
-"""A card's facts (type, domain, energy cost, power cost): the Python rule, what a load stores, and the backfill in SQL."""
+"""A card's facts (type, domain, costs, Might, rarity, rules text): the Python rule, what a load stores, and the backfill in SQL."""
 import psycopg
 import pytest
 
@@ -37,6 +37,21 @@ CASES = {
     'legend with a power cost': ({'Card Type': 'Legend', 'Energy Cost': '0', 'Power Cost': '2'}, (('Legend',), (), None, 2)),
     'legend that is also a unit': ({'Card Type': 'Legend;Unit', 'Energy Cost': '0'}, (('Legend', 'Unit'), (), 0, 0)),
 }
+RULES = 'Synthetic rules.'  # what `product` gives a card that names no Description
+# Might, rarity and rules text (#947), which the cases above leave out.
+DETAIL_CASES = {
+    'every detail': ({'Might': '4', 'Rarity': 'Epic', 'Description': '[TANK]<br>Draw 1.'}, (4, 'Epic', '[TANK]<br>Draw 1.')),
+    'no detail': ({}, (None, None, RULES)),
+    'None is no detail': ({'Might': 'None', 'Rarity': 'None'}, (None, None, RULES)),
+    'blank details': ({'Might': ' ', 'Rarity': '\u00a0', 'Description': SPACES}, (None, None, None)),
+    'an empty description': ({'Description': ''}, (None, None, None)),
+    'padded details': ({'Might': ' 12\t', 'Rarity': f'{SPACES}Rare{SPACES}', 'Description': ' Draw 1.\r\n'}, (12, 'Rare', ' Draw 1.\r\n')),
+    'text might': ({'Might': '+1'}, (None, None, RULES)),
+    'a unit without might': ({'Card Type': 'Champion Unit', 'Might': '0'}, (0, None, RULES)),
+    'a spell with a zero': ({'Card Type': 'Spell', 'Might': '0'}, (None, None, RULES)),
+    'a legend with a zero': ({'Card Type': 'Legend', 'Might': '0'}, (None, None, RULES)),
+    'a gear that gives might': ({'Card Type': 'Gear', 'Might': '2'}, (2, None, RULES)),
+}
 FACTS = 'SELECT card_types,domains,energy_cost,power_cost FROM riftbound_card_facts'
 STORED = '''SELECT p.source_id,f.card_types,f.domains,f.energy_cost,f.power_cost
     FROM riftbound_card_facts f JOIN catalog_printing p ON p.id=f.printing_id ORDER BY p.source_id'''
@@ -45,7 +60,14 @@ STORED = '''SELECT p.source_id,f.card_types,f.domains,f.energy_cost,f.power_cost
 @pytest.mark.parametrize('fields,expected', CASES.values(), ids=CASES)
 def test_facts_of(fields, expected):
     [printing] = normalise_group([product(**fields)]).printings
-    assert facts_of(printing) == CardFacts(*expected)
+    assert facts_of(printing) == CardFacts(*expected, None, None, RULES)
+
+
+@pytest.mark.parametrize('fields,expected', DETAIL_CASES.values(), ids=DETAIL_CASES)
+def test_details_of(fields, expected):
+    [printing] = normalise_group([product(**fields)]).printings
+    facts = facts_of(printing)
+    assert (facts.might, facts.rarity, facts.rules_source) == expected
 
 
 def test_a_plan_has_facts_only_for_the_rows_it_writes():
@@ -75,6 +97,50 @@ def test_the_backfill_stores_what_the_loader_stores(conn):  # noqa: F811
         '9000300': (['Unit'], [], 7, 0)}
     backfill(conn)
     assert rows(conn, STORED) == loaded
+
+
+DETAILS = '''SELECT p.source_id,f.might,f.rarity,f.rules_source
+    FROM riftbound_card_facts f JOIN catalog_printing p ON p.id=f.printing_id ORDER BY p.source_id'''
+
+
+def backfill_details(conn):  # noqa: F811
+    sql = (ROOT / 'migrations/riftbound/011_card_details.sql').read_text()
+    with conn.transaction():
+        conn.execute('UPDATE riftbound_card_facts SET might=NULL,rarity=NULL,rules_source=NULL')
+        conn.execute(sql[sql.index('WITH record'):])
+
+
+def test_the_details_backfill_stores_what_the_loader_stores(conn):  # noqa: F811
+    writer.apply_run(conn, [pull([product(9000100 + n, f'{n:03d}', name=f'Synthetic {name}', **fields)
+                                  for n, (name, (fields, _)) in enumerate(DETAIL_CASES.items())])])
+    loaded = rows(conn, DETAILS)
+    assert [tuple(row.values()) for row in loaded] == [
+        (str(9000100 + n), *expected) for n, (_, expected) in enumerate(DETAIL_CASES.values())]
+    backfill_details(conn)
+    assert rows(conn, DETAILS) == loaded
+
+
+def test_the_details_backfill_leaves_out_a_card_whose_newer_record_is_held(conn):  # noqa: F811
+    cards = [product(Might='4', Rarity='Epic'), product(9000002, '002', Might='2')]
+    writer.apply_run(conn, [pull(cards)])
+    writer.apply_run(conn, [pull([{**product(Might='9', Rarity='Epic')}, cards[1]])])
+    assert [row['might'] for row in rows(conn, DETAILS)] == [4, 2]  # the held change is not what the card says
+    backfill_details(conn)
+    assert [(row['might'], row['rarity']) for row in rows(conn, DETAILS)] == [(None, None), (2, None)]
+
+
+def test_the_details_backfill_leaves_out_a_card_the_owner_rejected(conn):  # noqa: F811
+    writer.apply_run(conn, [pull([product(Might='4')])])
+    writer.apply_run(conn, [pull([product(Might='9')])])
+    with conn.transaction():
+        conn.execute('DELETE FROM catalog_review')  # a card held only because it changed after a rejection has no review
+    backfill_details(conn)
+    assert rows(conn, DETAILS)[0]['might'] == 9  # so only the decision says the stored record isn't the accepted one
+    with conn.transaction():
+        conn.execute("""INSERT INTO riftbound_card_decision(source_id,group_id,decision,card_sha256,reasons,card,note)
+            SELECT source_id,900,'reject',repeat('a',64),'{held}','{}','not this card' FROM catalog_printing""")
+    backfill_details(conn)
+    assert rows(conn, DETAILS)[0]['might'] is None
 
 
 def test_an_unchanged_reload_repairs_missing_and_wrong_facts(conn):  # noqa: F811

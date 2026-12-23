@@ -292,6 +292,27 @@ describe("connected reader", () => {
     }
   });
 
+  it("maps a card's details and every Edition's own copies", async () => {
+    const mine = { ...edition(), rarity: "Epic", owned: "9007199254740993" };
+    const other = { ...edition({ id: "e2" }), rarity: null, owned: "0" };
+    stub(
+      reply({
+        ...mine,
+        might: 4,
+        rules_text: ["Draw 1."],
+        editions: [mine, other],
+      })
+    );
+    expect(await connectedReader().detail("e1", signal())).toMatchObject({
+      id: "e1",
+      rarity: "Epic",
+      owned: "9007199254740993",
+      might: 4,
+      rulesText: ["Draw 1."],
+      editions: [{ id: "e1" }, { id: "e2", rarity: null, owned: "0" }],
+    });
+  });
+
   it("propagates abort", async () => {
     const controller = new AbortController();
     controller.abort();

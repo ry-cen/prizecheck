@@ -30,18 +30,24 @@ def wipe(url):
         conn.execute('UPDATE catalog_state SET active_generation=NULL,revision=0 WHERE singleton')
 
 
+FACT_FLAGS = {'types', 'domains', 'energy', 'power', 'might', 'rarity', 'rules'}
+
+
 def seed(url, cards, *, activate=True):
     """Insert one generation of cards [(name, number, set_id, set_name, finishes, flags)]; return (generation, {key: ids}).
 
-    A card whose flags name none of `types`, `domains`, `energy` and `power` gets no facts row."""
-    gen, made = uuid4(), {}
+    A card whose flags name none of FACT_FLAGS gets no facts row. Cards with the same `identity` flag are versions of one
+    card; without it each card is its own Card Identity."""
+    gen, made, identities = uuid4(), {}, {}
     with psycopg.connect(url) as conn:
         conn.execute('INSERT INTO catalog_generation(id,source_count,raw_gzip,raw_sha256) VALUES (%s,1,%s,%s)',
                      (gen, b'synthetic', 'synthetic'))
         for card in cards:
             name, number, set_id, set_name, finishes, flags = (*card, {})[:6] if len(card) == 5 else card
-            identity = conn.execute('INSERT INTO catalog_identity(identity_key,display_name) VALUES (%s,%s) RETURNING id',
-                                    (str(uuid4()), name)).fetchone()[0]
+            identity = identities.get(flags.get('identity')) or conn.execute(
+                'INSERT INTO catalog_identity(identity_key,display_name) VALUES (%s,%s) RETURNING id', (str(uuid4()), name)).fetchone()[0]
+            if 'identity' in flags:
+                identities[flags['identity']] = identity
             # A TCGplayer product id: at most nine digits, or the Printing has no picture.
             source_id = str(flags.get('product', 9000001 + uuid4().int % 900000000))
             printing = conn.execute("INSERT INTO catalog_printing(source,source_id,identity_id) VALUES ('tcgcsv',%s,%s) RETURNING id",
@@ -50,9 +56,11 @@ def seed(url, cards, *, activate=True):
                 collector_number,display_name,search_name,source_fingerprint,basic_energy,tombstoned)
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'synthetic','not_applicable',%s)''',
                          (gen, printing, source_id, set_id, set_name, number, name, name.lower(), flags.get('tombstoned', False)))
-            if flags.keys() & {'types', 'domains', 'energy', 'power'}:
-                conn.execute('INSERT INTO riftbound_card_facts VALUES (%s,%s,%s,%s,%s)', (
-                    printing, list(flags.get('types', ())), list(flags.get('domains', ())), flags.get('energy'), flags.get('power')))
+            if flags.keys() & FACT_FLAGS:
+                conn.execute('''INSERT INTO riftbound_card_facts(printing_id,card_types,domains,energy_cost,power_cost,might,rarity,rules_source)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s)''', (
+                    printing, list(flags.get('types', ())), list(flags.get('domains', ())), flags.get('energy'), flags.get('power'),
+                    flags.get('might'), flags.get('rarity'), flags.get('rules')))
             ids = []
             for finish in finishes:
                 descriptor = FINISHES[finish]
@@ -69,7 +77,8 @@ def seed(url, cards, *, activate=True):
 
 POPULATED = [
     ('Synthetic Dragon', '001/100', 'syn01', 'Synthetic Set 900', ('normal', 'foil'),
-     {'types': ('Unit',), 'domains': ('Fury', 'Mind'), 'energy': 5, 'power': 2}),
+     {'types': ('Unit',), 'domains': ('Fury', 'Mind'), 'energy': 5, 'power': 2, 'might': 4, 'rarity': 'Epic',
+      'rules': '[TANK] <em>(I must be assigned combat damage first.)</em>\r\n<br>\r\nWhen you play me, choose one ‚Äî<br>‚Ä¢Draw 1.'}),
     ('Synthetic Knight', '002/100', 'syn01', 'Synthetic Set 900', ('unspecified',),
      {'types': ('Champion Unit',), 'domains': ('Order',), 'energy': 3, 'power': 0}),
     ('Alpha Sprite', 'P-7', '24344', 'Origins Synthetic', ('normal',),
@@ -79,7 +88,27 @@ POPULATED = [
     *[(f'Synthetic Unit {n:02d}', f'{n + 2:03d}/100', 'syn01', 'Synthetic Set 900', ('normal',),
        {'types': ('Unit',), 'domains': ('Body',), 'energy': n % 8, 'power': 0}) for n in range(3, 26)],
 ]
-SCENARIOS = ('empty', 'unaccepted', 'populated')
+METAL_NOTE = ('<span style="color: red;">Disclaimer: This product page is for the Prize Wall printing of this Metal card. This card is '
+              'only available as non-foil.</span><br>')
+RULES = 'When you play a [HIDDEN] card, draw 1.<br>[ACTION] Exhaust: Give a friendly unit +2 Might this turn.'
+
+
+def version(label, number, finishes=('foil',), *, rarity='Showcase', note='', name='Synthetic Legend, Keeper of the Long Name'):
+    return (f'{name} ({label})' if label else name, number, 'syn01', 'Synthetic Set 900', finishes,
+            {'types': ('Legend',), 'domains': ('Calm', 'Order'), 'rarity': rarity, 'rules': note + RULES, 'identity': name})
+
+
+# One card in as many versions as the source has of its most printed cards, and one Printing of another card.
+VERSIONS = [
+    version('', '101/100', rarity='Rare'),
+    version('Alternate Art', '101a/100'), version('Overnumbered', '199/100'), version('Signature', '199*/100'),
+    version('Metal) (Prize Wall', '101/100', ('normal',), rarity='Promo', note=METAL_NOTE), version('Metal) (Best Of', '101/100', rarity='Promo'),
+    version('T1 Worlds Champion Signature Edition Bundle) (Serial Numbered', 'T1S 001/005', rarity='Promo'),
+    version('Champion', '101/100', rarity='Promo'), version('Top 8', '101/100', rarity='Promo'),
+    *[version(f'R{n:02d}{letter}', f'R{n:02d}{letter}', ('normal', 'foil')) for n in range(1, 5) for letter in 'ab'],
+    ('Synthetic Lone Card', '102/100', 'syn01', 'Synthetic Set 900', ('normal',)),
+]
+SCENARIOS = {'empty': (), 'unaccepted': POPULATED, 'populated': POPULATED, 'versions': VERSIONS}
 
 
 def scenario(url: str, name: str) -> dict:
@@ -89,7 +118,7 @@ def scenario(url: str, name: str) -> dict:
     wipe(url)
     if name == 'empty':
         return {'editions': {}}
-    _, made = seed(url, POPULATED, activate=name == 'populated')
+    _, made = seed(url, SCENARIOS[name], activate=name != 'unaccepted')
     return {'editions': {f'{card}|{number}': made[(card, number)]['editions'] for card, number in made}}
 
 

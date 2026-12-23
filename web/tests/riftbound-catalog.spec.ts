@@ -54,7 +54,9 @@ for (const width of [1280, 390]) {
     await foil.focus();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText("Foil", { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: /^Foil/, pressed: true })
+    ).toBeVisible();
     // Both dismissals run before the asynchronous Back traversal can settle.
     await dialog.evaluate((element) => {
       element.dispatchEvent(
@@ -81,11 +83,15 @@ for (const width of [1280, 390]) {
       exact: true,
     });
     await standard.click();
-    await expect(dialog.getByText("Standard", { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: /^Standard/, pressed: true })
+    ).toBeVisible();
     await dialog
       .getByRole("button", { name: "Next card", exact: true })
       .click();
-    await expect(dialog.getByText("Foil", { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: /^Foil/, pressed: true })
+    ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).not.toBeVisible();
     await expect(foil).toBeFocused();
@@ -94,22 +100,30 @@ for (const width of [1280, 390]) {
     await expect(dialog).not.toBeVisible();
     await page.goForward();
     await standard.click();
-    await expect(dialog.getByText("Standard", { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: /^Standard/, pressed: true })
+    ).toBeVisible();
     await dialog
       .getByRole("button", { name: "Next card", exact: true })
       .click();
-    await expect(dialog.getByText("Foil", { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: /^Foil/, pressed: true })
+    ).toBeVisible();
     await page.goBack();
     await expect(dialog).not.toBeVisible();
     await expect(foil).toBeFocused();
     await foil.click();
-    await expect(dialog.getByText("Foil", { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: /^Foil/, pressed: true })
+    ).toBeVisible();
     await page.goBack();
     await expect(dialog).not.toBeVisible();
     await expect(search).toHaveValue("001");
     await expect(foil).toBeFocused();
     await page.goForward();
-    await expect(dialog.getByText("Foil", { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: /^Foil/, pressed: true })
+    ).toBeVisible();
     await page.getByRole("button", { name: "Close card details" }).click();
     await expect(dialog).not.toBeVisible();
     await page.getByRole("button", { name: "PrizeCheck", exact: true }).click();
@@ -200,7 +214,7 @@ test("distinct loading, empty, no match and recoverable list/detail failures", a
   );
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(
-    page.getByRole("dialog").getByText("Standard", { exact: true })
+    page.getByRole("dialog").getByText("Standard · Common")
   ).toBeVisible();
   await expect(page.getByRole("dialog").getByRole("img")).toHaveAccessibleName(
     "Artwork unavailable for Ember Scout"

@@ -19,7 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from riftbound_counts import counter, process_counter, restore_counter
-from riftbound_catalog_seed import FINISHES, POPULATED, seed, wipe  # noqa: F401
+from riftbound_catalog_seed import FINISHES, POPULATED, VERSIONS, seed, wipe  # noqa: F401
 from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401
 
 CONTRACT = Path(__file__).parent / 'riftbound_contract'
@@ -214,7 +214,9 @@ def test_sets_search_filter_and_detail(rb):
                    'name': 'Synthetic Knight', 'set': {'id': 'syn01', 'name': 'Synthetic Set 900', 'code': ''},
                    'number': '002/100', 'finish': 'unspecified',
                    'art': f"/api/riftbound/art/{made[('Synthetic Knight', '002/100')]['printing']}/small",
-                   'card_types': [], 'domains': [], 'energy_cost': None, 'power_cost': None}
+                   'card_types': [], 'domains': [], 'energy_cost': None, 'power_cost': None,
+                   'rarity': None, 'owned': '0', 'might': None, 'rules_text': [], 'editions': one['editions']}
+    assert [version['id'] for version in one['editions']] == [one['id']]
     assert rb.get('/api/catalog/editions/not-a-uuid').status_code == 404
     assert rb.get(f'/api/catalog/editions/{uuid4()}').status_code == 404
 
@@ -226,7 +228,7 @@ def test_one_printing_with_two_finishes_is_two_editions(rb):
     assert {e['printing_id'] for e in listed['editions']} == {made[('Synthetic Dragon', '001/100')]['printing']}
     assert sorted(e['finish'] for e in listed['editions']) == ['foil', 'normal']
     for edition in listed['editions']:
-        assert rb.get(f"/api/catalog/editions/{edition['id']}").json() == edition
+        assert rb.get(f"/api/catalog/editions/{edition['id']}").json().items() >= edition.items()
 
 
 def test_paging_boundaries_and_totals(rb):
@@ -543,7 +545,57 @@ def test_each_edition_carries_its_cards_facts_in_the_list_and_alone(rb):
     listed = rb.get('/api/catalog/editions').json()['editions']
     assert {e['name']: tuple(e[key] for key in facts) for e in listed} == expected
     for edition in listed:
-        assert rb.get(f"/api/catalog/editions/{edition['id']}").json() == edition
+        assert rb.get(f"/api/catalog/editions/{edition['id']}").json().items() >= edition.items()
+
+
+BIG = 10 ** 18  # six of these don't fit a bigint or a JavaScript number
+
+
+def alone(rb, edition, user='synthetic-user'):
+    path = f'/api/catalog/editions/{edition}'
+    response = rb.http.get(path, headers=signed('GET', path, user=user))
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_one_edition_carries_might_rarity_and_readable_rules_text(rb):
+    _, made = seed(rb.url, POPULATED)
+    dragon = alone(rb, made[('Synthetic Dragon', '001/100')]['editions'][0])
+    assert (dragon['might'], dragon['rarity']) == (4, 'Epic')
+    assert dragon['rules_text'] == ['[TANK] (I must be assigned combat damage first.)', 'When you play me, choose one —', '• Draw 1.']
+
+
+def test_one_edition_lists_every_visible_version_of_its_card_and_no_other_card(rb):
+    from riftbound_catalog_seed import version
+    old = version('Retired', '104/100')
+    _, made = seed(rb.url, [*VERSIONS, (*old[:5], {**old[5], 'active': False}),
+                            (*version('Gone', '105/100')[:5], {**old[5], 'tombstoned': True})])
+    plain = made[(version('', '101/100')[0], '101/100')]['editions'][0]
+    card = alone(rb, plain)
+    assert len(card['editions']) == 25 and {e['name'].split(' (')[0] for e in card['editions']} == {version('', '')[0]}
+    assert card['editions'][0]['id'] == plain  # the card without a label comes first
+    assert not {'Retired', 'Gone'} & {e['name'].split('(')[-1].rstrip(')') for e in card['editions']}
+    metal = alone(rb, made[(version('Metal) (Prize Wall', '')[0], '101/100')]['editions'][0])
+    assert metal['editions'] == card['editions'] and metal['rarity'] == 'Promo'
+    assert metal['rules_text'] == card['rules_text'] and 'Disclaimer' not in str(metal)
+    path = f"/api/catalog/editions/{made[(old[0], '104/100')]['editions'][0]}"
+    assert rb.get(path).status_code == 404
+
+
+def test_copies_owned_on_one_edition_are_the_callers_own(rb):
+    _, made = seed(rb.url, POPULATED)
+    normal, foil = made[('Synthetic Dragon', '001/100')]['editions']
+    alice, bob = str(uuid4()), str(uuid4())
+    holds(rb.url, alice, [foil], copies=3 * BIG)
+    holds(rb.url, bob, [normal, foil])
+
+    def owned(user):
+        card = alone(rb, normal, user)
+        assert card['owned'] == {e['id']: e['owned'] for e in card['editions']}[normal]
+        return {e['finish']: e['owned'] for e in card['editions']}
+    assert owned(alice) == {'normal': '0', 'foil': str(6 * BIG)}
+    assert owned(bob) == {'normal': '2', 'foil': '2'}
+    assert owned(str(uuid4())) == {'normal': '0', 'foil': '0'}
 
 
 def test_the_card_filters_narrow_the_callers_own_editions_and_page(rb):
@@ -659,6 +711,8 @@ def test_browser_scenarios_match_the_connected_spec(rb):
     assert rb.get('/api/catalog/facets').json() == {
         'card_types': ['Battlefield', 'Champion Unit', 'Spell', 'Unit'], 'domains': ['Body', 'Calm', 'Fury', 'Mind', 'Order'],
         'energy_cost': {'min': 0, 'max': 7}, 'power_cost': {'min': 0, 'max': 2}}
+    versions = scenario(rb.url, 'versions')['editions']
+    assert len(versions) == 18 and rb.get('/api/catalog/editions').json()['total'] == 26
     made = scenario(rb.url, 'unaccepted')['editions']
     with psycopg.connect(rb.url) as conn:
         assert conn.execute('SELECT count(*) FROM catalog_generation').fetchone()[0] == 1

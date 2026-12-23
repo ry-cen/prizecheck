@@ -1,9 +1,9 @@
 # Riftbound catalog track
 
-The Riftbound entry applies core first, then these eight files: shared catalog
+The Riftbound entry applies core first, then these nine files: shared catalog
 structure, sixteen restored core references, thirteen verified set codes,
 Riftbound snapshot/evidence state, the fourteenth review kind, card pictures,
-card facts and card review. `008` is reserved for
+card facts, card review and card details. `008` and `010` are reserved for
 [#959](https://github.com/ry-cen/prizecheck/issues/959). Nothing here applies to a live database.
 
 The catalog definitions come from PostgreSQL introspection of the Pokémon history.
@@ -36,3 +36,8 @@ the source stops listing is kept and is not held. Don't use pending `catalog_rev
 rows for that, because nothing closes them. `riftbound_identity_evidence.reading` keeps what the accepted card says, so a load can tell what another card has different.
 `riftbound_card_decision` holds the owner's decisions, which every load
 applies. A decision counts only for the card as the owner saw it; if the source changes the card, it is held again.
+
+`011_card_details.sql` adds `might`, `rarity` and `rules_source` to `riftbound_card_facts` (#947). It fills them from the
+stored group snapshots. A card that was ever held or flagged for review with another version of its record, or that the
+owner rejected, stays empty until a load accepts it, so run one `--force` load after this migration. `rules_source` is the text as the source wrote it, seller's notes and markup included:
+read it through `catalog/rules_text.py`, never straight to a page.

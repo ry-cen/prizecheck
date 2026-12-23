@@ -1,4 +1,5 @@
 import type {
+  CardDetail,
   CatalogReader,
   CatalogSet,
   CostRange,
@@ -6,6 +7,7 @@ import type {
   Facets,
   Query,
 } from "../catalog";
+import { ZERO, type Quantity } from "../quantity";
 const sets: CatalogSet[] = [
   { id: "1", name: "First Light", code: "FL" },
   { id: "2", name: "Distant Shores", code: "DS" },
@@ -98,6 +100,44 @@ export const editions: Edition[] = [
     orientation: "portrait",
   })),
 ];
+/** What the card popup adds to each fixture card, by name; the rest have nothing more known. */
+const details: Record<
+  string,
+  Pick<CardDetail, "might" | "rarity" | "rulesText">
+> = {
+  "Ember Scout": {
+    might: 2,
+    rarity: "Common",
+    rulesText: [
+      "[ACCELERATE] (You may pay 1 as an additional cost to have me enter ready.)",
+      "When I attack, draw 1.",
+    ],
+  },
+  "Moonlit Crossing": {
+    might: null,
+    rarity: "Uncommon",
+    rulesText: ["Units here have +1 Might."],
+  },
+};
+/** A card's details with every Edition of the same name, as the API gives them. */
+function detailOf(
+  rows: Edition[],
+  id: string,
+  copies: (id: string) => Quantity
+): CardDetail | null {
+  const edition = rows.find((e) => e.id === id);
+  if (!edition) return null;
+  const { might, rarity, rulesText } = details[edition.name] ?? {
+    might: null,
+    rarity: null,
+    rulesText: [],
+  };
+  const versions = rows
+    .filter((e) => e.name === edition.name)
+    .map((e) => ({ ...e, rarity, owned: copies(e.id) }));
+  const own = versions.find((e) => e.id === id)!;
+  return { ...own, might, rulesText, editions: versions };
+}
 const known = (costs: (number | null)[]) =>
   costs.filter((cost) => cost !== null);
 const distinct = (values: string[]) => [...new Set(values)].sort();
@@ -114,10 +154,10 @@ const within = (cost: number | null, { min, max }: CostRange) =>
   (cost !== null && cost >= (min ?? cost) && cost <= (max ?? cost));
 export type Scenario =
   "normal" | "empty" | "failure" | "detail-failure" | "facets-failure" | "slow";
-/** `owned` names the Editions the fixture Collection holds when a list is read, for Owned only. */
+/** `owned` gives the copies the fixture Collection holds of each Edition when a list or a card is read. */
 export function fixtureReader(
   scenario: Scenario = "normal",
-  owned: () => ReadonlySet<string> = () => new Set()
+  owned: () => ReadonlyMap<string, Quantity> = () => new Map()
 ): CatalogReader {
   let failed = false;
   async function read<T>(
@@ -182,6 +222,10 @@ export function fixtureReader(
       );
     },
     detail: (id, signal) =>
-      read(rows.find((e) => e.id === id) ?? null, signal, "detail"),
+      read(
+        detailOf(rows, id, (edition) => owned().get(edition) ?? ZERO),
+        signal,
+        "detail"
+      ),
   };
 }

@@ -106,6 +106,10 @@ The deploy that adds these filters needs no extra step. Its migration, `riftboun
 
 If cards ever show without a type, domain or cost that they should have, run the `--force` load above. It writes the values again for every card it accepts, even when nothing else changed. A card that is held for review keeps the values it had.
 
+### Might, rarity and rules text
+
+The migration behind the card popup's details, `riftbound/011_card_details.sql`, fills most loaded cards. It leaves out a card that was ever held or flagged for review with another version of its record, because the stored text may not be the accepted one. Run the `--force` load above once after the deploy that adds it. Until then the popup leaves out what it doesn't know.
+
 ## Turn the card pictures off
 
 Riftbound's card pictures are links to TCGplayer's own files. To stop showing them, for example after a takedown request, run:

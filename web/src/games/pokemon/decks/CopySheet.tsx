@@ -10,7 +10,8 @@ import {
 import { CopyArt } from "../../../ui/CopyTile";
 import { kindText } from "../deckGroups";
 import { copyStateText, editionText, type DeckLine } from "./deckListModel";
-import { DeckListStepper, EditFeedbackLine } from "./DeckListStepper";
+import { DeckListStepper } from "../../../ui/DeckListStepper";
+import { EditFeedbackLine } from "./EditFeedbackLine";
 import { SwapList } from "./SwapList";
 import type { EditFeedback, EditNotice } from "./useDeckListEdits";
 

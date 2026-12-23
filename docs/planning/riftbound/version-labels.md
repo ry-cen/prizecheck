@@ -68,7 +68,7 @@ Any other sentence, or a changed wording of these, is a difference in the rules 
 
 The source has another such note on four Oversized cards: "This card is considered oversized - it is not the standard size for Riftbound cards." It isn't ignored, because Oversized isn't approved and those cards are held either way. A token, "Bomb // Gold (Full Art)", has a note of its own and is left out as a token.
 
-Collectors don't see these notes: the site doesn't show Riftbound rules text. The database keeps the text as the source wrote it, so a page that shows rules text must leave the notes out.
+Collectors don't see these notes. The database keeps the text as the source wrote it, and the card popup reads it through `catalog/rules_text.py`, which leaves the notes out (#947). It also leaves out "This card is considered oversized - it is not the standard size for Riftbound cards." and any other paragraph that starts "Disclaimer:" or "Please note:". Those are hidden from collectors only: a load still counts them as a difference.
 
 ## Cards that stay held
 

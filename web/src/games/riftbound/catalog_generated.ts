@@ -1,6 +1,8 @@
 // Generated from FastAPI OpenAPI by scripts/generate_riftbound_catalog_client.py. Do not edit.
 export type CatalogSet = { id: string; name: string; code: string };
 export type CatalogEdition = { id: string; printing_id: string; name: string; set: CatalogSet; number: string; finish: string; art: string | null; card_types: string[]; domains: string[]; energy_cost: number | null; power_cost: number | null };
+export type CatalogCardEdition = { id: string; printing_id: string; name: string; set: CatalogSet; number: string; finish: string; art: string | null; card_types: string[]; domains: string[]; energy_cost: number | null; power_cost: number | null; rarity: string | null; owned: string };
+export type CatalogEditionDetail = { id: string; printing_id: string; name: string; set: CatalogSet; number: string; finish: string; art: string | null; card_types: string[]; domains: string[]; energy_cost: number | null; power_cost: number | null; rarity: string | null; owned: string; might: number | null; rules_text: string[]; editions: CatalogCardEdition[] };
 export type CatalogEditionPage = { editions: CatalogEdition[]; total: number; pages: number; catalog_empty: boolean };
 export type CostLimits = { min: number; max: number };
 export type CatalogFacets = { card_types: string[]; domains: string[]; energy_cost: CostLimits | null; power_cost: CostLimits | null };
@@ -54,7 +56,8 @@ export function listRiftboundEditions(query: RiftboundEditionQuery, signal?: Abo
   return catalogRequest<CatalogEditionPage>(`/catalog/editions${suffix}`, signal);
 }
 
-/** One Riftbound Edition by id; a 404 means it is not in the active catalog. */
-export function getRiftboundEdition(id: string, signal?: AbortSignal): Promise<CatalogEdition> {
-  return catalogRequest<CatalogEdition>(`/catalog/editions/${encodeURIComponent(id)}`, signal);
+/** One Riftbound Edition by id, with its card's details and every Edition of that card, each with the copies the signed-in
+ * collector owns; a 404 means it is not in the active catalog. */
+export function getRiftboundEdition(id: string, signal?: AbortSignal): Promise<CatalogEditionDetail> {
+  return catalogRequest<CatalogEditionDetail>(`/catalog/editions/${encodeURIComponent(id)}`, signal);
 }

@@ -183,8 +183,8 @@ for (const width of [1280, 390]) {
       await expect(
         dialog.getByText("Synthetic Set 900 · 001/100")
       ).toBeVisible();
-      await expect(dialog.getByText("Foil", { exact: true })).toBeVisible();
-      await expect(dialog.getByText("Fury · Mind · Unit")).toBeVisible();
+      await expect(dialog.getByText("Foil · Epic")).toBeVisible();
+      await expect(dialog.getByText("Fury, Mind")).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).not.toBeVisible();
       await expect(foil).toBeFocused();
@@ -204,8 +204,7 @@ for (const width of [1280, 390]) {
 
       // Game-scoped state.
       expect(seen.length).toBeGreaterThan(0);
-      const own = (path: string) =>
-        path.startsWith(API) || path.startsWith("/api/riftbound/art/");
+      const own = (path: string) => path.startsWith("/api/riftbound/");
       for (const s of seen) expect(own(s.path), s.path).toBe(true);
       expect(seen.requests.length).toBeGreaterThan(0);
       for (const path of seen.requests) expect(own(path), path).toBe(true);

@@ -1,4 +1,4 @@
-"""Riftbound Catalog read routes: sets, the filter facets, a paged Edition list and one Edition.
+"""Riftbound Catalog read routes: sets, the filter facets, a paged Edition list and one Edition with its card's details.
 
 Internal app paths only. The gateway serves them at /api/riftbound/catalog/... when RIFTBOUND_API_ORIGIN is set (off by
 default; ADR 0023, 2026-11-16 amendment) and signs the collector's user id with Riftbound's own key (amendment 3).
@@ -10,13 +10,13 @@ shared ``AVAILABLE`` reader uses. Held, failed and unapproved pulls never become
 ``art`` is the card picture's address on Riftbound's own route (app.games.riftbound.art), or null. Nothing here returns
 prices, source ids or provenance.
 
-Card Type, Domain, Energy Cost and Power Cost come from ``riftbound_card_facts``, one row per Printing. A visible card
-without a row still lists, with no values and no costs. A cost bound keeps only cards that have that cost.
+Card Type, Domain, both costs, Might, rarity and rules text come from ``riftbound_card_facts``, one row per Printing. A
+visible card without a row still lists, with no values and no costs. A cost bound keeps only cards that have that cost.
 ``type`` takes in a broad type's subtypes (``model.SUBTYPES``); the types returned are the stored, exact ones.
 
 ``owned`` narrows the Edition list to Editions the caller has a Holding of, in this database only: another owner's
 copies never count, and a Pokémon Holding with the same Edition id is in another database. Riftbound has no Loans, so a
-Holding is every copy the caller owns.
+Holding is every copy the caller owns. One Edition's read counts copies the same way.
 """
 from typing import Annotated
 from uuid import UUID
@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from app.core.catalog.card_facts import number_order
 from app.games.riftbound.catalog.model import types_within
+from app.games.riftbound.catalog.rules_text import paragraphs
 from app.games.riftbound.db import connect
 from app.games.riftbound.identity import verified_user
 
@@ -61,6 +62,19 @@ class CatalogEdition(BaseModel):
     power_cost: int | None
 
 
+class CatalogCardEdition(CatalogEdition):
+    """An Edition in its card's list: with its rarity and the copies the caller owns, exact at any size like every count here."""
+    rarity: str | None
+    owned: str
+
+
+class CatalogEditionDetail(CatalogCardEdition):
+    """One Edition as the card popup shows it. `editions` is every visible Edition of its Card Identity, itself included."""
+    might: int | None
+    rules_text: list[str]
+    editions: list[CatalogCardEdition]
+
+
 class CatalogEditionPage(BaseModel):
     editions: list[CatalogEdition]
     total: int
@@ -91,11 +105,11 @@ VISIBLE = """
   LEFT JOIN riftbound_card_facts f ON f.printing_id = gp.printing_id
   WHERE s.singleton"""
 
-EDITION = f"""SELECT e.id, e.printing_id, gp.display_name AS name, gp.set_id, gp.set_name, coalesce(sc.code, '') AS code,
-  gp.collector_number AS number, e.descriptor, art.small_art_url AS art, coalesce(f.card_types, '{{}}') AS card_types,
-  coalesce(f.domains, '{{}}') AS domains, f.energy_cost, f.power_cost {VISIBLE}"""
+COLUMNS = """e.id, e.printing_id, gp.display_name AS name, gp.set_id, gp.set_name, coalesce(sc.code, '') AS code,
+  gp.collector_number AS number, e.descriptor, art.small_art_url AS art, coalesce(f.card_types, '{}') AS card_types,
+  coalesce(f.domains, '{}') AS domains, f.energy_cost, f.power_cost"""
 
-EDITIONS = f"""{EDITION}
+EDITIONS = f"""SELECT {COLUMNS} {VISIBLE}
   AND (%(set)s = '' OR gp.set_id = %(set)s)
   AND (%(q)s = '' OR position(lower(%(q)s) in lower(gp.display_name)) > 0
        OR position(lower(%(q)s) in lower(gp.collector_number)) > 0)
@@ -107,7 +121,13 @@ EDITIONS = f"""{EDITION}
   AND (%(power_max)s::int IS NULL OR f.power_cost <= %(power_max)s)
   AND (NOT %(owned)s OR EXISTS (SELECT 1 FROM holding h WHERE h.owner_id = %(user)s AND h.edition_id = e.id))"""
 
-ONE = f"{EDITION} AND e.id = %s"
+# Every visible Edition of the card that the Edition asked for belongs to; none when that Edition itself isn't visible.
+CARD = f"""WITH card AS (SELECT {COLUMNS}, f.might, f.rarity, f.rules_source,
+    coalesce((SELECT sum(h.quantity) FROM holding h WHERE h.owner_id = %(user)s AND h.edition_id = e.id), 0) AS owned
+    {VISIBLE} AND e.printing_id IN (SELECT version.id FROM catalog_edition asked
+      JOIN catalog_printing printing ON printing.id = asked.printing_id
+      JOIN catalog_printing version ON version.identity_id = printing.identity_id WHERE asked.id = %(edition)s))
+  SELECT * FROM card WHERE EXISTS (SELECT 1 FROM card WHERE id = %(edition)s)"""
 
 FACETS = f"""WITH visible AS (SELECT f.card_types, f.domains, f.energy_cost, f.power_cost {VISIBLE})
   SELECT ARRAY(SELECT DISTINCT v COLLATE "C" FROM visible, unnest(card_types) v ORDER BY 1) AS card_types,
@@ -130,12 +150,16 @@ def finish(descriptor) -> str:
     return value if isinstance(value, str) and value else "unspecified"
 
 
-def edition(row) -> CatalogEdition:
-    return CatalogEdition(id=row["id"], printing_id=row["printing_id"], name=row["name"],
-                          set=CatalogSet(id=row["set_id"], name=row["set_name"], code=row["code"]),
-                          number=row["number"], finish=finish(row["descriptor"]), art=row["art"],
-                          card_types=row["card_types"], domains=row["domains"],
-                          energy_cost=row["energy_cost"], power_cost=row["power_cost"])
+def edition_fields(row) -> dict:
+    return dict(id=row["id"], printing_id=row["printing_id"], name=row["name"],
+                set=CatalogSet(id=row["set_id"], name=row["set_name"], code=row["code"]),
+                number=row["number"], finish=finish(row["descriptor"]), art=row["art"],
+                card_types=row["card_types"], domains=row["domains"],
+                energy_cost=row["energy_cost"], power_cost=row["power_cost"])
+
+
+def card_edition_fields(row) -> dict:
+    return dict(edition_fields(row), rarity=row["rarity"], owned=str(row["owned"]))
 
 
 def limits(low, high) -> CostLimits | None:
@@ -182,19 +206,21 @@ def editions(q: str = Query("", max_length=120, pattern=NO_NUL),
         rows = sorted(conn.execute(EDITIONS, params).fetchall(), key=order)
         present = conn.execute(ANY_EDITION).fetchone()["present"]
     start = (page - 1) * PAGE_SIZE
-    return CatalogEditionPage(editions=[edition(row) for row in rows[start:start + PAGE_SIZE]], total=len(rows),
+    return CatalogEditionPage(editions=[CatalogEdition(**edition_fields(row)) for row in rows[start:start + PAGE_SIZE]], total=len(rows),
                               pages=max(1, -(-len(rows) // PAGE_SIZE)), catalog_empty=not present)
 
 
-@router.get("/editions/{edition_id}", response_model=CatalogEdition)
-def edition_detail(edition_id: str):
+@editions_router.get("/editions/{edition_id}", response_model=CatalogEditionDetail)
+def edition_detail(edition_id: str, user_id: str = Depends(verified_user)):
     try:
         found = UUID(edition_id)
     except ValueError:
         raise HTTPException(404, "Edition not found") from None
     with connect() as conn:
         conn.execute(SNAPSHOT)
-        row = conn.execute(ONE, (found,)).fetchone()
+        rows = sorted(conn.execute(CARD, {"edition": found, "user": user_id}).fetchall(), key=order)
+    row = next((row for row in rows if row["id"] == found), None)
     if row is None:
         raise HTTPException(404, "Edition not found")
-    return edition(row)
+    return CatalogEditionDetail(**card_edition_fields(row), might=row["might"], rules_text=paragraphs(row["rules_source"]),
+                                editions=[CatalogCardEdition(**card_edition_fields(version)) for version in rows])

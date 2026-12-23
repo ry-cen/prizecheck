@@ -43,12 +43,18 @@ import { variantLabel } from "../variantLabel";
 import { TILE_PRICE } from "../workspace/Gallery";
 import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../workspace/legacyContent";
 import type { AddCommand } from "../../../catalog/cardActions";
+import {
+  EditionPicker,
+  HEADING,
+  META,
+  WhereCopiesAre,
+  type CopiesByLocation,
+} from "../../../catalog/cardDetails";
 import { addToCollection } from "./pokemonAdd";
 import {
   addedText,
   addFailed,
   addMayHaveCompletedFor,
-  copies,
   earlierAddFinishedFor,
   MAX_ADD,
 } from "../../../catalog/catalogText";
@@ -127,22 +133,13 @@ type Comeback = {
   said: boolean;
 };
 
-const HEADING = "m-0 text-meta font-semibold text-text-muted";
-const META = "m-0 text-meta text-text-muted";
 const ROW = "flex flex-wrap items-center gap-2";
 const ROW_LABEL =
   "w-20 shrink-0 text-meta font-semibold text-text-muted phone:w-full";
-const EDITION =
-  "box-border m-0 flex min-h-control w-full cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-control border border-solid border-border-strong bg-surface-raised px-2 py-1 text-left font-sans text-meta text-text enabled:hover:border-control-outline aria-pressed:border-accent-border aria-pressed:bg-surface-selected phone:min-h-control-phone";
 const REPORT_TRIGGER =
   "box-border m-0 -ml-2 inline-flex h-control cursor-pointer items-center gap-1.5 rounded-control border-0 bg-transparent px-2 font-sans text-meta font-medium text-text-muted hover:bg-surface-raised hover:text-text aria-expanded:bg-surface-selected aria-expanded:text-accent-strong phone:h-control-phone";
 // The old report forms (MetadataReport, MissingCardReports) keep their markup inside the kit dialog (#166, #173).
 const LEGACY = `flex flex-col gap-3 pt-3 text-body ${OLD_BUTTONS} ${OLD_FIELDS} ${OLD_TEXT} [&_h2]:text-[length:1.5em] [&_h2]:font-bold [&_h3]:text-[length:1.17em] [&_h3]:font-bold [&_h4]:font-bold [&_label]:flex [&_label]:flex-col [&_label]:gap-1 [&_label]:text-meta [&_label]:text-text-muted [&_textarea]:box-border [&_textarea]:rounded-control [&_textarea]:border [&_textarea]:border-solid [&_textarea]:border-control-outline [&_textarea]:bg-bg [&_textarea]:p-2 [&_textarea]:font-sans [&_textarea]:text-control [&_textarea]:text-text [&_form]:flex [&_form]:flex-col [&_form]:gap-3 [&_ul]:m-0 [&_ul]:list-none [&_ul]:p-0`;
-
-const byPath = new Intl.Collator(undefined, {
-  numeric: true,
-  sensitivity: "base",
-});
 
 /** Per card: the Edition picked and the report flow open. A step or a new card starts again from the request. */
 type CardState = {
@@ -465,7 +462,12 @@ export function CatalogCardPopup({
             pending={ready.browse === "pending"}
           />
           <EditionPicker
-            editions={editions}
+            editions={editions.map((edition) => ({
+              id: edition.id,
+              label: variantLabel(edition.descriptor),
+              owned: edition.owned === null ? null : BigInt(edition.owned),
+              extra: <EditionNotes edition={edition} />,
+            }))}
             selectedId={selected?.id ?? null}
             onSelect={(id) =>
               setCard({
@@ -484,7 +486,7 @@ export function CatalogCardPopup({
           {selected && editions.length > 1 && (
             <SelectedEdition edition={selected} />
           )}
-          <Where where={where} places={places} />
+          <WhereCopiesAre where={copiesByLocation(where, places)} />
           <p
             ref={sentNoteRef}
             role="status"
@@ -745,56 +747,18 @@ function Legality({
   );
 }
 
-/** The Printing's Editions as toggle buttons: Variant, copies owned, price, and the badges. */
-function EditionPicker({
-  editions,
-  selectedId,
-  onSelect,
-}: {
-  editions: PopupEdition[];
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-}) {
-  const headingId = useId();
+/** An Edition's price and badges, after its Variant and copies owned in the picker. */
+function EditionNotes({ edition }: { edition: PopupEdition }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <h3 id={headingId} className={HEADING}>
-        Editions
-      </h3>
-      <div
-        role="group"
-        aria-labelledby={headingId}
-        className="flex flex-col gap-1"
-      >
-        {editions.map((edition) => (
-          <button
-            key={edition.id}
-            type="button"
-            aria-pressed={edition.id === selectedId}
-            onClick={() => onSelect(edition.id)}
-            className={EDITION}
-          >
-            <span className="font-semibold">
-              {variantLabel(edition.descriptor)}
-            </span>
-            <span className="text-text-muted tabular-nums">
-              {edition.owned === null
-                ? "Copies owned unknown"
-                : edition.owned > 0
-                  ? `${edition.owned.toLocaleString()} owned`
-                  : "Not owned"}
-            </span>
-            {edition.active && (
-              <span className={`${TILE_PRICE} min-w-0 tabular-nums`}>
-                <EditionPrice editionId={edition.id} />
-              </span>
-            )}
-            {edition.reviewed && <Pill>Owner Reviewed</Pill>}
-            {!edition.active && <Pill tone="unverified">Unavailable</Pill>}
-          </button>
-        ))}
-      </div>
-    </div>
+    <>
+      {edition.active && (
+        <span className={`${TILE_PRICE} min-w-0 tabular-nums`}>
+          <EditionPrice editionId={edition.id} />
+        </span>
+      )}
+      {edition.reviewed && <Pill>Owner Reviewed</Pill>}
+      {!edition.active && <Pill tone="unverified">Unavailable</Pill>}
+    </>
   );
 }
 
@@ -831,57 +795,20 @@ function SelectedEdition({ edition }: { edition: PopupEdition }) {
   );
 }
 
-/** Where the picked Edition's copies are: each Location that holds some, by path. */
-function Where({
-  where,
-  places,
-}: {
-  where: ReturnType<typeof useCopiesWhere>;
-  places: Places;
-}) {
-  const headingId = useId();
-  const leaves =
-    where.state === "ready"
-      ? where.holdings
-          .map((holding) => ({
-            id: holding.location_id,
-            quantity: Number(holding.quantity) || 0,
-            path: places.path(holding.location_id) ?? holding.location_name,
-          }))
-          .sort((a, b) => byPath.compare(a.path, b.path))
-      : [];
-  const total = leaves.reduce((sum, leaf) => sum + leaf.quantity, 0);
-  return (
-    <div className="flex flex-col gap-1">
-      <h3 id={headingId} className={HEADING}>
-        Where Your Copies Are
-      </h3>
-      <p className={`${META} tabular-nums`}>
-        {where.state === "loading"
-          ? "Counting copies owned…"
-          : where.state === "failed"
-            ? "Copies owned unavailable"
-            : total > 0
-              ? `${copies(total.toLocaleString())} owned`
-              : "You don't own this Edition yet."}
-      </p>
-      {leaves.length > 0 && (
-        <ul
-          aria-label="Copies by location"
-          className="m-0 flex list-none flex-col gap-0.5 p-0 text-meta tabular-nums text-text-muted"
-        >
-          {leaves.map((leaf) => (
-            <li key={leaf.id}>
-              <span className="font-semibold text-text">
-                {leaf.quantity.toLocaleString()}
-              </span>{" "}
-              in {leaf.path}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
+/** Where the picked Edition's copies are, each Location named by its path once the tree is read. */
+function copiesByLocation(
+  where: ReturnType<typeof useCopiesWhere>,
+  places: Places
+): CopiesByLocation {
+  if (where.state !== "ready") return where;
+  return {
+    state: "ready",
+    places: where.holdings.map((holding) => ({
+      id: holding.location_id,
+      quantity: BigInt(holding.quantity),
+      path: places.path(holding.location_id) ?? holding.location_name,
+    })),
+  };
 }
 
 /** Whether the browser says the device is offline. A request that fails with no answer while this is true is called
