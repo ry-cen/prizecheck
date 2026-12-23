@@ -6,6 +6,7 @@ import {
   isFresh,
   linkedSignIns,
   sameSiteStart,
+  signInsPage,
   unlinkPlan,
   type AccountRow,
 } from "../src/signIns.js";
@@ -49,6 +50,38 @@ describe("sameSiteStart", () => {
       expect(sameSiteStart({ "sec-fetch-site": site }), String(site)).toBe(
         false
       );
+  });
+});
+
+describe("signInsPage", () => {
+  const page = (query: string, riftboundOn = true) =>
+    signInsPage(new URLSearchParams(query), riftboundOn);
+  const POKEMON = "/settings/sign-ins";
+  it("returns to Riftbound's Settings only for exactly one game=riftbound", () => {
+    expect(page("game=riftbound")).toBe("/riftbound?settings=sign-ins");
+    expect(page("game=riftbound&next=//evil.example")).toBe(
+      "/riftbound?settings=sign-ins"
+    );
+  });
+  it.each([
+    "",
+    "game=",
+    "game=pokemon",
+    "game=RIFTBOUND",
+    "game=riftbound%20",
+    "game=//evil.example",
+    "game=https://evil.example",
+    "game=/settings",
+    "game=__proto__",
+    "game=constructor",
+    "game=riftbound&game=riftbound",
+    "game=riftbound&game=https://evil.example",
+    "Game=riftbound",
+  ])("returns to Pokémon's page for ?%s", (query) => {
+    expect(page(query)).toBe(POKEMON);
+  });
+  it("returns to Pokémon's page while Riftbound is off", () => {
+    expect(page("game=riftbound", false)).toBe(POKEMON);
   });
 });
 
@@ -108,6 +141,11 @@ describe("start failures and the freshness window", () => {
     );
     expect(startFailureUrl("/settings/sign-ins", "provider=discord")).toBe(
       "/settings/sign-ins?provider=discord&error=internal_server_error"
+    );
+    expect(
+      startFailureUrl("/riftbound?settings=sign-ins", "provider=discord")
+    ).toBe(
+      "/riftbound?settings=sign-ins&provider=discord&error=internal_server_error"
     );
   });
   it("derives the millisecond window from the seconds Better Auth is given", () => {

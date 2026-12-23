@@ -90,6 +90,18 @@ it("answers 401 without a session, 404 for an unknown provider, and never expose
   expect(gateway.apiPaths).toEqual([]);
 });
 
+it("returns a link start that names Riftbound to Pokémon's page while Riftbound is off", async () => {
+  const walk = await walkSignIn(
+    gateway.base,
+    "/auth/link/discord?game=riftbound",
+    "cancel",
+    jar
+  );
+  expect(walk.location).toBe(
+    "/settings/sign-ins?provider=discord&error=access_denied"
+  );
+});
+
 it("lists the linked providers with the date linked, and no account ids or emails", async () => {
   const response = await get("/auth/sign-ins");
   expect(response.status).toBe(200);

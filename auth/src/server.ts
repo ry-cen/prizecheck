@@ -37,9 +37,10 @@ import {
   isFresh,
   linkedSignIns,
   sameSiteStart,
-  SIGN_INS_PAGE,
+  signInsPage,
   type AccountRow,
   startFailureUrl,
+  withQuery,
 } from "./signIns.js";
 import {
   identitySignature,
@@ -679,13 +680,17 @@ const server = createServer(async (request, response) => {
     if (linkStart && request.method === "GET") {
       const provider = configuredProvider(linkStart[1]);
       if (!provider) return json(response, 404, { error: "Not found" });
-      const back = `${SIGN_INS_PAGE}?provider=${provider.id}`;
+      const page = signInsPage(requested.searchParams, !!upstreams.riftbound);
+      const back = withQuery(page, `provider=${provider.id}`);
       // A plain link that carries the session cookie: never started from another site.
       if (!sameSiteStart(request.headers))
         return redirect(response, `${back}&error=cross_site_request`);
       const current = await session(request);
       if (!current)
-        return redirect(response, "/sign-in?next=%2Fsettings%2Fsign-ins");
+        return redirect(
+          response,
+          `${SIGN_IN_PAGE}?next=${encodeURIComponent(page)}`
+        );
       // Better Auth checks freshness only for unlinking; the gateway applies the same rule to link starts.
       if (!isFresh(current.session.createdAt))
         return redirect(response, `${back}&error=recent_sign_in_required`);
@@ -699,7 +704,7 @@ const server = createServer(async (request, response) => {
             "/api/auth/link-social",
             JSON.stringify({
               provider: provider.id,
-              callbackURL: SIGN_INS_PAGE,
+              callbackURL: page,
               errorCallbackURL: back,
             }),
             { method: "POST", originHeader: origin }
@@ -716,7 +721,7 @@ const server = createServer(async (request, response) => {
         );
         return redirect(
           response,
-          startFailureUrl(SIGN_INS_PAGE, `provider=${provider.id}`)
+          startFailureUrl(page, `provider=${provider.id}`)
         );
       }
     }

@@ -19,6 +19,10 @@ import { PageHeader } from "../../shell/PageHeader";
 import { AccountControls, type Account } from "./AccountControls";
 import { PRIMARY } from "../../public/controls";
 import { SIGN_IN_PATH } from "../../public/publicRoutes";
+import {
+  clearFailureFromAddress,
+  failureInAddress,
+} from "../../signInMessages";
 import { useCardFilters } from "./cardFilters";
 import {
   emptyQuery,
@@ -194,6 +198,11 @@ function RiftboundComposition({
   const inCollection =
     !view.home && (view.section === "collection" || view.section === "import");
   const inSettings = !view.home && view.section === "settings";
+  // A failed Connect's code in the address belongs to Settings, whose Sign-Ins section reads and removes it. Anywhere
+  // else it is never shown, only removed, so a later visit to Settings doesn't show an old failure.
+  useEffect(() => {
+    if (!inSettings && failureInAddress()) clearFailureFromAddress();
+  }, [view, inSettings]);
   const settingsAt = (section?: View["settings"]): View => ({
     ...view,
     home: false,
@@ -646,6 +655,7 @@ function RiftboundComposition({
         <SettingsPage
           key={view.settings ?? ""}
           settings={settings}
+          email={account?.email ?? null}
           section={view.settings}
         />
       )}

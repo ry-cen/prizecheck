@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
@@ -9,6 +9,7 @@ import {
 } from "./local/collectionFixtures";
 import type { CollectionImportPort } from "../../collectionImport/importPort";
 import { useStorageLeaves } from "../../workspace/useStorageLeaves";
+import { CatalogReadError } from "./catalog";
 import type { CollectionReader } from "./collection";
 import type { DeckWants } from "./decks";
 import { ZERO } from "./quantity";
@@ -344,7 +345,27 @@ describe("Collection Import follows the adapters supplied", () => {
   );
 });
 
+/** The gateway's answers for the Sign-Ins section: Google linked, Discord not. */
+const stubSignIns = () =>
+  vi.stubGlobal("fetch", async (path: string) =>
+    Response.json(
+      path === "/auth/methods"
+        ? {
+            providers: [
+              { id: "google", name: "Google" },
+              { id: "discord", name: "Discord" },
+            ],
+          }
+        : {
+            signIns: [
+              { provider: "google", linkedAt: "2026-10-01T00:00:00.000Z" },
+            ],
+          }
+    )
+  );
+
 describe("Settings follows the port supplied", () => {
+  beforeEach(stubSignIns);
   const settingsHash = "#riftbound:section=settings&settings=decks";
   const wantsHash = "#riftbound:section=decks&deck=&want=";
   const withWants = () => ({
@@ -428,6 +449,64 @@ describe("Settings follows the port supplied", () => {
       await m.unmount();
     }
   });
+  const signIns = () =>
+    document.querySelector<HTMLButtonElement>(
+      "#sign-ins button[aria-expanded]"
+    )!;
+  it("opens at Sign-Ins from a Connect's return address, with the focus on its heading", async () => {
+    const m = await mount(
+      "#riftbound:section=settings&settings=sign-ins",
+      withSettings()
+    );
+    try {
+      await settle();
+      expect(signIns().getAttribute("aria-expanded")).toBe("true");
+      expect(section()!.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(signIns().closest("h2"));
+    } finally {
+      await m.unmount();
+    }
+  });
+  it("shows a failed Connect once, focused, and takes it out of the address", async () => {
+    const hash = "#riftbound:section=settings&settings=sign-ins";
+    const m = await mount(
+      `?provider=discord&error=access_denied${hash}`,
+      withSettings()
+    );
+    try {
+      await settle();
+      const alert = document.querySelector('[role="alert"]');
+      expect(alert?.textContent).toContain("Sign-in was cancelled.");
+      expect(document.activeElement).toBe(alert);
+      expect(m.dom.window.location.search).toBe("");
+      expect(m.dom.window.location.hash).toBe(hash);
+    } finally {
+      await m.unmount();
+    }
+  });
+  it("drops a failed Connect the collector left Settings without seeing", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
+    const m = await mount(
+      "?provider=discord&error=access_denied#riftbound:section=settings&settings=sign-ins",
+      withSettings()
+    );
+    try {
+      await settle();
+      expect(document.body.textContent).toContain(
+        "Sign-ins are temporarily unavailable."
+      );
+      await press(tab("Collection"));
+      expect(m.dom.window.location.search).toBe("");
+      stubSignIns();
+      await popTo(m, "#riftbound:section=settings&settings=sign-ins");
+      await settle();
+      expect(signIns().getAttribute("aria-expanded")).toBe("true");
+      expect(document.body.textContent).toContain("Connected: Google");
+      expect(document.body.textContent).not.toContain("Sign-in was cancelled.");
+    } finally {
+      await m.unmount();
+    }
+  });
   it.each(["Collection", "Decks", "Catalog"])(
     "marks no main tab current, and %s leaves it",
     async (name) => {
@@ -445,6 +524,25 @@ describe("Settings follows the port supplied", () => {
       }
     }
   );
+});
+
+it("offers a signed-out collector a sign-in that comes back without the failed Connect", async () => {
+  const hash = "#riftbound:section=settings&settings=sign-ins";
+  const denied = new CatalogReadError("denied");
+  const m = await mount(`?provider=discord&error=access_denied${hash}`, {
+    reader: { ...fixtureReader(), list: () => Promise.reject(denied) },
+  });
+  try {
+    await settle();
+    const next = `/${hash}`;
+    expect(
+      [...document.querySelectorAll("a")]
+        .find((a) => a.textContent === "Sign In")
+        ?.getAttribute("href")
+    ).toBe(`/sign-in?next=${encodeURIComponent(next)}`);
+  } finally {
+    await m.unmount();
+  }
 });
 
 describe("history entries carry the game", () => {

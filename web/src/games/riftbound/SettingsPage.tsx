@@ -9,16 +9,20 @@ import {
   type WantListCountingPort,
 } from "../../settings/WantListCountingSection";
 import { PageHeader } from "../../shell/PageHeader";
+import { SignInsSection } from "../../shell/SignInsSection";
 
 /**
- * Riftbound's Settings page (#944), opened from the account menu with its section folded, as Pokémon's is. The Want
- * List's "Change it in Settings" names a `section`: it starts open, with the focus on its heading.
+ * Riftbound's Settings page (#944), opened from the account menu with every section folded, as Pokémon's is. The Want
+ * List's "Change it in Settings" and a return from Connect name a `section`: it starts open, with the focus on its
+ * heading.
  */
 export function SettingsPage({
   settings,
+  email,
   section,
 }: {
   settings: WantListCountingPort;
+  email: string | null;
   section?: SettingsSectionId;
 }) {
   const fold = useSettingsFold({ first: section });
@@ -37,6 +41,8 @@ export function SettingsPage({
       >
         <PageHeader title="Settings" headingRef={heading} />
         <WantListCountingSection settings={settings} />
+        {/* The page is mounted only while it is shown. */}
+        <SignInsSection game="riftbound" active email={email} />
       </main>
     </SettingsFoldContext.Provider>
   );

@@ -1,7 +1,7 @@
 // The connected Riftbound Settings page (#944) against a disposable migrated Riftbound database through the real gateway
 // (web/tests/support/riftbound-stack.ts): the account menu opens it, its choice is saved to the collector's account, and
 // Riftbound's Want List follows it while Pokémon's own setting stays as it was. The second device is another browser
-// context, signed in to a session of its own as the same collector.
+// context, signed in to a session of its own as the same collector. riftbound-connected-sign-ins.spec.ts covers Sign-Ins.
 import { expect, test, type Page } from "@playwright/test";
 import { expectPageChecks } from "./support/page-check";
 import {
@@ -133,19 +133,23 @@ for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
     });
 
-    test(`the account menu opens Settings with its section folded, and every main tab leaves it, at ${width}`, async ({
+    test(`the account menu opens Settings with its sections folded, and every main tab leaves it, at ${width}`, async ({
       page,
     }) => {
       await stack.signIn(page);
       await open(page);
       await openFromAccount(page);
       expect(page.url()).toContain("section=settings");
-      await expect(sectionToggle(page, "Decks")).toHaveAttribute(
-        "aria-expanded",
-        "false"
-      );
+      for (const name of ["Decks", "Sign-Ins"])
+        await expect(sectionToggle(page, name)).toHaveAttribute(
+          "aria-expanded",
+          "false"
+        );
       await expect(sectionToggle(page, "Decks")).toHaveAccessibleDescription(
         `Want List counting: ${EVERY_DECK}`
+      );
+      await expect(sectionToggle(page, "Sign-Ins")).toHaveAccessibleDescription(
+        "Connected: Google"
       );
       await expect(counting(page)).toBeHidden();
       await expect(navigation(page).locator("[aria-current]")).toHaveCount(0);

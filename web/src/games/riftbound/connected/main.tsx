@@ -15,6 +15,7 @@ import {
   type Session,
 } from "../../../shell/session";
 import { RestoredPage } from "../../../shell/RestoredPage";
+import { signInsReturn } from "../navigation";
 import { RiftboundApp } from "../RiftboundApp";
 import { connectedCollection } from "./collection";
 import { connectedDecklists, connectedDecks, connectedWants } from "./decks";
@@ -96,6 +97,9 @@ function show(session: Session | null) {
     />
   );
 }
+// Before anything renders, so the app opens at Settings and the return address is never in the history.
+const returned = signInsReturn(location.search);
+if (returned) history.replaceState(null, "", location.pathname + returned);
 // RestoredPage watches from the start: the page may be left before the first read answers.
 draw(null);
 void readSession()

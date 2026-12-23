@@ -2,8 +2,28 @@
 // linked sign-ins, when a session may change them, what removing one does, and which link starts come from another
 // site. The routes in server.ts apply them. Better Auth's own link, unlink and list endpoints stay unreachable.
 
-/** The web Sign-ins page. Link starts return here, with `?provider=<id>&error=<code>` on a failure. */
-export const SIGN_INS_PAGE = "/settings/sign-ins";
+/** Pokémon's Settings at its Sign-Ins section, and where a link start returns unless it names Riftbound. */
+const SIGN_INS_PAGE = "/settings/sign-ins";
+/**
+ * Riftbound's Settings at its Sign-Ins section. A query, not the app's own `#riftbound:` address, because Better Auth
+ * adds a failure's `error` to it; the page turns it into that address (web/src/games/riftbound/navigation.ts).
+ */
+const RIFTBOUND_SIGN_INS_PAGE = "/riftbound?settings=sign-ins";
+
+/**
+ * The page a link start returns to, on success and on failure (a callback whose OAuth state is lost can't name a page,
+ * so it goes to the sign-in page). `game` only names one of the two fixed pages and is
+ * never an address: Riftbound's needs exactly one `game=riftbound` while Riftbound is on. Anything else is Pokémon's.
+ */
+export function signInsPage(
+  query: URLSearchParams,
+  riftboundOn: boolean
+): string {
+  const games = query.getAll("game");
+  return riftboundOn && games.length === 1 && games[0] === "riftbound"
+    ? RIFTBOUND_SIGN_INS_PAGE
+    : SIGN_INS_PAGE;
+}
 
 /**
  * A session may change sign-ins for 24 hours after it was created: auth.ts sets Better Auth's session.freshAge from
@@ -13,9 +33,14 @@ export const SIGN_INS_PAGE = "/settings/sign-ins";
 export const FRESH_AGE_SECONDS = 24 * 60 * 60;
 export const FRESH_AGE_MS = FRESH_AGE_SECONDS * 1000;
 
+/** `page` with `query` added, whether or not the page already has one. */
+export function withQuery(page: string, query: string): string {
+  return `${page}${page.includes("?") ? "&" : "?"}${query}`;
+}
+
 /** Where a failed sign-in or link start sends the browser: the page that shows the error, never the JSON handler. */
 export function startFailureUrl(page: string, query: string): string {
-  return `${page}?${query}&error=internal_server_error`;
+  return withQuery(page, `${query}&error=internal_server_error`);
 }
 
 /** Better Auth's freshness rule: stale once `now - createdAt >= freshAge`. */
