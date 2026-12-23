@@ -417,8 +417,8 @@ def detail_value(extended, field):
 
 
 def facts_of(p):
-    """The CardFacts of one PrintingCandidate. migrations/riftbound/007_card_facts.sql, 010_format_facts.sql and 011_card_details.sql repeat these
-    rules in SQL for the cards that were loaded before them.
+    """The CardFacts of one PrintingCandidate. migrations/riftbound/007_card_facts.sql, 010_format_facts.sql and
+    011_card_details.sql repeat these rules in SQL for the cards that were loaded before them.
 
     Some groups write a Power Cost of `0` and others leave the field out, so it is 0 when a card has an Energy Cost. Cards
     of STATLESS_TYPES have no cost to leave out. Some groups write a Might of `0` on Spells and Gear, which have none, so 0

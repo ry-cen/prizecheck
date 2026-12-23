@@ -54,17 +54,19 @@ def flat(app):
 
 
 def test_the_runtime_declares_what_the_app_serves(entry):  # noqa: F811
+    deck_check = (('GET',), '/api/decks/{deck_id}/format-checks')  # Riftbound's own route beside core's Deck routes
     assert set(capabilities.ROUTES) == set(Capability)
     served = {(tuple(methods or ()), path) for methods, path, _ in route_table(entry.app)}
     declared = {(tuple(sorted(route.methods)), route.path)
                 for capability in RIFTBOUND.capabilities for route in capabilities.ROUTES[capability].routes}
     catalog = {(m, p) for m, p in served if p.startswith('/api/catalog/')}
     assert {(m, p) for m, p in served if p.startswith('/api/')} == declared | catalog | {
-        (('GET',), '/api/art/{printing_id}/{size}'), (('GET',), '/api/health')}
+        deck_check, (('GET',), '/api/art/{printing_id}/{size}'), (('GET',), '/api/health')}
     endpoints = {route.endpoint for capability in RIFTBOUND.capabilities for route in capabilities.ROUTES[capability].routes}
     mounted = {item.endpoint for item in flat(entry.app)
-               if item.path.startswith(('/api/collection', '/api/location', '/api/holdings', '/api/moves', '/api/decks',
-                                        '/api/want-list', '/api/settings'))}
+               if item.path != deck_check[1]
+               and item.path.startswith(('/api/collection', '/api/location', '/api/holdings', '/api/moves', '/api/decks',
+                                         '/api/want-list', '/api/settings'))}
     assert mounted == endpoints  # core's handlers, not copies
     pokemon = {(tuple(methods or ()), path) for methods, path, _ in route_table(pokemon_app)}
     for capability in POKEMON.capabilities:  # Pokémon mounts its own routers; each declared route is among them

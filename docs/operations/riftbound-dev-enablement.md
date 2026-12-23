@@ -112,7 +112,7 @@ The migration behind the card popup's details, `riftbound/011_card_details.sql`,
 
 ### Facts for the Standard check
 
-The migration `riftbound/010_format_facts.sql` adds the facts the Standard check needs ([#959](https://github.com/ry-cen/prizecheck/issues/959)) to the cards already loaded. After that deploy, run the `--force` load once. It fills in the cards the migration had to leave out, except any that are held, that you rejected or that the source no longer lists. Those stay unknown. No card counts as held until a load has run. If the same deploy adds #945, the load it asks for above is this one.
+The migration `riftbound/010_format_facts.sql` adds the facts the Standard check needs ([#959](https://github.com/ry-cen/prizecheck/issues/959)) to the cards already loaded. After that deploy, run the `--force` load once. It fills in the cards the migration had to leave out, except any that are held, that you rejected or that the source no longer lists. Those stay unknown. No card counts as held until a load has run. If the same deploy adds #945 or #947, one load does for all of them.
 
 If you go back to an earlier release, it runs with the new columns and doesn't write them. After you return to this release, run the `--force` load again. Until you do, a card that release changed can check wrongly.
 

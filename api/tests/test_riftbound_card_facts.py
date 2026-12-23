@@ -253,7 +253,7 @@ def test_a_field_the_source_gives_twice_is_not_known(conn):  # noqa: F811
 
 def test_the_previous_release_writes_facts_with_the_new_columns_in_place(conn):  # noqa: F811
     writer.apply_run(conn, [pull([product(Domain='Fury', Tag='Jinx')])])
-    # The statement writer.apply_run ran before #959.
+    # The statement writer.apply_run ran before #947 and #959.
     earlier = '''INSERT INTO riftbound_card_facts(printing_id,card_types,domains,energy_cost,power_cost)
         VALUES (%s,%s,%s,%s,%s) ON CONFLICT (printing_id) DO UPDATE SET card_types=excluded.card_types,
         domains=excluded.domains,energy_cost=excluded.energy_cost,power_cost=excluded.power_cost'''
