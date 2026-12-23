@@ -412,8 +412,8 @@ def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
             first = next((p for p in members if p.marker is None), members[0])
             texts = by_versions if all(approved_version(p.name) for p in members) else proposed
             texts.setdefault(identity.identity_key, {}).setdefault(_evidence(first), _reading(first))
-    # A set may hold only versions with an approved label, such as a Metal promo whose text has a seller's note. They speak
-    # for the Card Identity only when no set read now has a card without one, so they don't put that card on hold (#945).
+    # A set may hold only versions with an approved label, such as Metal promos, and their text may differ. They speak for the
+    # Card Identity only when no set read now proposes it from a card without one, so they don't put that card on hold (#945).
     proposed = {**by_versions, **proposed}
 
     readings = {**previous.readings, **found_readings(previous, [p for group in candidates.values() for p in group.values()])}

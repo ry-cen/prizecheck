@@ -9,8 +9,9 @@ Rules and where they come from:
   identity; a different name is a different identity; a same-name pair with conflicting text goes to review.
   `(Alternate Art)` groups only as a name's sole bracketed part, by the rule that conflicting or uncertain matches
   go to review.
-* Owner-approved (2026-12-22, #945): rules text that differs only in square brackets or reminder text is the same
-  text. Any other difference except case, whitespace and HTML tags still goes to review.
+* Owner-approved (2026-12-22, #945): rules text that differs only in square brackets, reminder text or one of the
+  seller's known notes (SELLER_NOTES) is the same text. Any other difference except case, whitespace and HTML tags still
+  goes to review.
 * Owner-approved (2026-11-11): apparent variants with conflicting details remain unmerged for review. Normal
   and Foil require source subtypes; eligible unpriced cards get one unspecified edition. Unknown finishes are
   retained observations for review. Explicit, unambiguous Token types are excluded; incomplete scope stays in
@@ -78,6 +79,18 @@ APPROVED_LABELS: frozenset[tuple[str, ...]] = frozenset({
     ('r01b',), ('r02b',), ('r03b',), ('r04b',), ('r05b',), ('r06b',),
     ('r01c',), ('r02c',), ('r03c',), ('r04c',), ('r05c',), ('r06c',),
 })
+
+# Notes the seller adds to a card's rules text that are not rules, as the source writes them. The owner's decision of
+# 2026-12-22 (#945) is to ignore these three when rules text is compared: the first two say which printing a Metal card is
+# and its finish, and the third that a serialized card's number varies. Only the owner adds one. The source's note on
+# Oversized cards is not here: that label is not approved, so those cards are held either way.
+SELLER_NOTES = (
+    'Disclaimer: This product page is for the Prize Wall printing of this Metal card. This card is only available as '
+    'non-foil.',
+    'Disclaimer: This product page is for the "Best of" printing of this Metal card. This card is only available as foil.',
+    'Please Note: This card is part of a serialized printing that includes cards stamped from 1 to 2025. The number on the '
+    'card you receive will vary from the number pictured in the listing unless otherwise shown in a Listing with Photo.',
+)
 _MARKER = re.compile(r'\s*\(([^()]*)\)\s*$')
 _BRACKETED = re.compile(r'\(([^()]*)\)')
 
@@ -117,6 +130,9 @@ def fold(text):
     return _SPACE.sub(' ', unicodedata.normalize('NFKC', text)).strip().casefold()
 
 
+_FOLDED_NOTES = tuple(fold(note) for note in SELLER_NOTES)
+
+
 def plain_text(text):
     return _SPACE.sub(' ', html.unescape(_TAGS.sub(' ', text))).strip()
 
@@ -133,16 +149,29 @@ def _without_reminder(match):
     return ' ' if len(words) > 1 and not _COST_WORDS.issuperset(words) else match.group()
 
 
+def _without_seller_note(folded):
+    """Folded text without the one note it starts or ends with. A note counts only word for word and set off by a space, so a
+    changed, embedded or second note stays and goes to review."""
+    for note in _FOLDED_NOTES:
+        if folded == note:
+            return ''
+        if folded.startswith(note + ' '):
+            return folded[len(note) + 1:]
+        if folded.endswith(' ' + note):
+            return folded[:-len(note) - 1]
+    return folded
+
+
 def rules_text(description):
-    """The Description as compared for conflicts: exact_rules_text without square brackets and reminder text. It is made
-    from that text alone, so two Descriptions that were equal before #945 are still equal. A parenthesis the source never
-    opened or closed is not reminder text, so it stays and goes to review."""
+    """The Description as compared for conflicts: exact_rules_text without a seller's note, square brackets and reminder
+    text. It is made from that text alone, so two Descriptions that were equal before #945 are still equal. A parenthesis
+    the source never opened or closed is not reminder text, so it stays and goes to review."""
     return compared_text(plain_text(description or ''))
 
 
 def compared_text(plain):
     """rules_text of a Description that plain_text has read. It isn't read again: in `<2 Might or >` that would find a tag."""
-    text = _PARENTHESISED.sub(_without_reminder, fold(plain)).replace('[', '').replace(']', '')
+    text = _PARENTHESISED.sub(_without_reminder, _without_seller_note(fold(plain))).replace('[', '').replace(']', '')
     return _SPACE_BEFORE_MARK.sub('', _SPACE.sub(' ', text)).strip()
 
 

@@ -8,7 +8,7 @@ import pytest
 
 from app.games.riftbound.catalog import plan
 from app.games.riftbound.catalog.model import FLAGS, GroupSnapshot
-from app.games.riftbound.catalog.normalize import normalise_group, SourceResponseError
+from app.games.riftbound.catalog.normalize import normalise_group, SELLER_NOTES, SourceResponseError
 
 
 def product(pid=9000001, number='001', gid=900, name=None, **fields):
@@ -249,6 +249,27 @@ def test_a_version_in_another_set_never_holds_the_plain_card(plain_first):
     assert result == run(*reversed(pulls))
     again = plan.plan_run(previous(result), pulls)
     assert again.content_sha256 == result.content_sha256 and again.held == result.held
+
+
+def test_a_plain_card_with_a_version_beside_it_still_counts_as_plain():
+    both = [product(name=PLAIN), product(9000002, '002', name=METAL)]
+    result = run(pull(both), pull([product(9000003, gid=901, name=PLAIN, Description='Other rules.')], gid=901))
+    assert not result.printings and [c.source_id for c in result.held] == ['9000001', '9000002', '9000003']
+
+
+@pytest.mark.parametrize('note', SELLER_NOTES)
+def test_a_labelled_card_with_a_sellers_note_joins_its_card_whichever_comes_first(note):
+    """Owner decision, 2026-12-22 (#945)."""
+    plain, metal = cross_set((PLAIN, 'Synthetic rules.'), (METAL, f'{note} Synthetic rules.'))
+    alone = run(plain).evidence
+    for first, second in ((plain, metal), (metal, plain)):
+        before = run(first)
+        later = plan.plan_run(previous(before), [second])
+        for result in (run(first, second), later):
+            assert [p.identity_key for p in result.printings] == ['synthetic unit 01'] * 2 and not result.held
+        assert before.evidence == run(first, second).evidence == alone and not later.evidence
+    # What is stored for the owner to read keeps the note.
+    assert run(metal).readings['synthetic unit 01']['rules_text'] == f'{note} Synthetic rules.'
 
 
 @pytest.mark.parametrize('cards', [

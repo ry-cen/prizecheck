@@ -153,6 +153,54 @@ def test_any_other_difference_in_rules_text_goes_to_review_unmerged(text, other)
     assert (item.code, item.product_ids) == (FLAG_IDENTITY_TEXT_CONFLICT, (base['productId'], alt['productId']))
 
 
+NOTES = {
+    'prize wall': 'Disclaimer: This product page is for the Prize Wall printing of this Metal card. This card is only '
+                  'available as non-foil.',
+    'best of': 'Disclaimer: This product page is for the "Best of" printing of this Metal card. This card is only available '
+               'as foil.',
+    'serialized': 'Please Note: This card is part of a serialized printing that includes cards stamped from 1 to 2025. The '
+                  'number on the card you receive will vary from the number pictured in the listing unless otherwise shown '
+                  'in a Listing with Photo.',
+}
+WALL, OVERSIZED = NOTES['prize wall'], 'This card is considered oversized - it is not the standard size for Riftbound cards.'
+
+
+@pytest.mark.parametrize('note', NOTES.values(), ids=NOTES)
+@pytest.mark.parametrize('text,noted', [
+    ('Draw 1.', '<strong>{}</strong><br>Draw 1.'),
+    ('Draw 1.', 'Draw 1.<br>\n<em>{}</em>'),
+    (KEYWORD_TEXT, '{} Keyword 2 Draw 1.'),
+    (None, '{}'),
+], ids=['first', 'last', 'first with other approved differences', 'nothing else'])
+def test_a_sellers_note_alone_is_not_a_conflict(note, text, noted):
+    """Owner decision, 2026-12-22 (#945)."""
+    result = normalise_group(base_and_alternate_art(text, noted.format(note)))
+    assert [len(i.printings) for i in result.identities] == [2]
+    assert result.review == ()
+
+
+@pytest.mark.parametrize('noted', [
+    f'Draw 1. {WALL.replace("only", "also")}',      # one word changed
+    f'Draw 1. {WALL} It is new.',                   # more after it
+    f'Draw 1. New {WALL}',                          # more before it
+    f'Draw 1. {WALL[:-1]}',                         # cut short
+    f'Draw {WALL} 1.',                              # in the middle
+    f'{WALL}Draw 1.',                               # no space after it
+    f'Draw 1.{WALL}',                               # no space before it
+    f'{WALL} Draw 1. {NOTES["best of"]}',           # one at each end
+    f'Draw 1. {WALL} {WALL}',                       # twice
+    f'Draw 1. {OVERSIZED}', f'{OVERSIZED} Draw 1.',  # a note the owner didn't include
+])
+def test_any_other_note_goes_to_review(noted):
+    result = normalise_group(base_and_alternate_art('Draw 1.', noted))
+    assert result.identities == () and codes(result) == [FLAG_IDENTITY_TEXT_CONFLICT]
+
+
+def test_a_note_does_not_hide_a_difference_in_the_rules():
+    result = normalise_group(base_and_alternate_art('Draw 1.', f'{WALL} Draw 2.'))
+    assert result.identities == () and codes(result) == [FLAG_IDENTITY_TEXT_CONFLICT]
+
+
 def test_alternate_art_is_grouped_only_as_the_sole_bracketed_part_of_a_name():
     plain = product('Synthetic Unit 07 (Alternate Art)', number='001a/100')
     nested = product('Synthetic Unit 08 (Metal) (Alternate Art)', number='002a/100')
