@@ -3,6 +3,7 @@ List revision and gives nothing away, and that it never stops a change. The Cata
 made up, except the names the rules file has.
 """
 import json
+from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 from uuid import uuid4
 
@@ -96,8 +97,9 @@ def reasons(answer):
 
 
 def test_a_complete_deck_is_legal(game, user, deck):
-    assert check(game, user, deck()) == {'deck_list_revision': 2, 'format': 'standard', 'status': 'legal', 'issues': [],
-                                         'notes': [], 'disclaimer': DISCLAIMER}
+    assert check(game, user, deck(), as_of='2026-12-22') == {
+        'deck_list_revision': 2, 'format': 'standard', 'status': 'legal', 'issues': [], 'evaluated_on': '2026-12-22',
+        'notes': [], 'disclaimer': DISCLAIMER}
 
 
 def test_a_new_deck_with_no_cards_is_not_legal(game, user):
@@ -125,7 +127,23 @@ def test_the_check_is_for_the_date_asked_for(game, user, deck):
     made = deck()
     before = check(game, user, made, as_of='2026-11-22')
     assert (before['status'], reasons(before)) == ('unknown', {'We can only check from November 23, 2026'})
-    assert check(game, user, made, as_of='2026-11-23')['status'] == 'legal'
+    first = check(game, user, made, as_of='2026-11-23')
+    assert (before['evaluated_on'], first['evaluated_on'], first['status']) == ('2026-11-22', '2026-11-23', 'legal')
+
+
+def test_with_no_date_the_check_is_for_today_in_utc_read_once(game, user, deck, monkeypatch):
+    # The rules start on November 23. A second look at the clock would land on that day and find the Deck legal.
+    made, midnight, reads = deck(), datetime(2026, 11, 23, tzinfo=timezone.utc), []
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            reads.append(tz)
+            return (midnight - timedelta(seconds=1) if len(reads) == 1 else midnight).astimezone(tz)
+    monkeypatch.setattr(deck_format_checks, 'datetime', Clock)
+    answer = check(game, user, made)
+    assert (answer['evaluated_on'], answer['status']) == ('2026-11-22', 'unknown')
+    assert reads == [timezone.utc]
 
 
 @pytest.mark.parametrize('as_of', ['', 'today', '2026-12-1', '20261222', '2026-02-30', '2026-W52-2', '2026-12-22T00:00:00',
@@ -215,7 +233,7 @@ def test_a_deck_that_is_not_legal_still_takes_edits_moves_and_imports(game, user
 def test_the_answer_holds_no_set_source_or_other_provenance(game, user, deck, catalog):
     answer = check(game, user, deck({'Called Shot': 1, HELD: 1}))
     assert {issue['code'] for issue in answer['issues']} >= {'banned', 'card_unknown'}
-    assert set(answer) == {'deck_list_revision', 'format', 'status', 'issues', 'notes', 'disclaimer'}
+    assert set(answer) == {'deck_list_revision', 'format', 'status', 'issues', 'evaluated_on', 'notes', 'disclaimer'}
     assert all(set(issue) == {'code', 'reason', 'kind', 'effect', 'lines'} for issue in answer['issues'])
     # Random Edition ids can hold any digits, so check them apart from the rest.
     lines = {line for issue in answer['issues'] for line in issue.pop('lines')}

@@ -1,7 +1,7 @@
 // Generated from FastAPI OpenAPI by scripts/generate_riftbound_format_checks_client.py. Do not edit.
 import { RIFTBOUND_API_PREFIX } from './catalog_generated';
 export type FormatIssue = { code: string; reason: string; kind: 'deck' | 'card'; effect: 'not_legal' | 'unknown'; lines: string[] };
-export type DeckFormatCheck = { deck_list_revision: number; format: 'standard'; status: 'legal' | 'not_legal' | 'unknown'; issues: FormatIssue[]; notes: string[]; disclaimer: string };
+export type DeckFormatCheck = { deck_list_revision: number; format: 'standard'; status: 'legal' | 'not_legal' | 'unknown'; issues: FormatIssue[]; evaluated_on: string; notes: string[]; disclaimer: string };
 
 /** A failed Riftbound Format check. ``status`` is the HTTP status (401/403 denied, 404 unknown Deck, 422 invalid date);
  * ``code`` is RIFTBOUND_FORMAT_CHECK_REQUEST_FAILED when the response carried none. */

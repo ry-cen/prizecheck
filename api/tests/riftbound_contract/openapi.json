@@ -1781,6 +1781,11 @@
       "title": "Disclaimer",
       "type": "string"
      },
+     "evaluated_on": {
+      "format": "date",
+      "title": "Evaluated On",
+      "type": "string"
+     },
      "format": {
       "const": "standard",
       "title": "Format",
@@ -1815,6 +1820,7 @@
      "format",
      "status",
      "issues",
+     "evaluated_on",
      "notes",
      "disclaimer"
     ],

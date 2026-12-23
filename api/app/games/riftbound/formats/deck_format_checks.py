@@ -49,6 +49,7 @@ class DeckFormatCheck(BaseModel):
     format: Literal['standard']
     status: Literal['legal', 'not_legal', 'unknown']
     issues: list[FormatIssue]
+    evaluated_on: date
     notes: list[str]
     disclaimer: str
 
@@ -83,5 +84,5 @@ def deck_format_checks(deck_id: UUID, as_of: str | None = Query(default=None), u
                       held=row['printing_id'] in held or row['identity_key'] not in cards) for row in rows]
     result = evaluate_format(lines, cards, format_rules('standard'), on)
     return DeckFormatCheck(deck_list_revision=revision, format='standard', status=result.status,
-                           issues=[FormatIssue(**asdict(issue)) for issue in result.issues], notes=list(result.notes),
-                           disclaimer=DISCLAIMER)
+                           issues=[FormatIssue(**asdict(issue)) for issue in result.issues],
+                           evaluated_on=result.evaluated_on, notes=list(result.notes), disclaimer=DISCLAIMER)

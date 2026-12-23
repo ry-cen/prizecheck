@@ -302,10 +302,13 @@ Add the constraint migration from [The stored Format](#the-stored-format).
 
 ### 4. The check route
 
-Add `GET /api/riftbound/decks/{deck_id}/format-checks?as_of=` and its generated client. It answers with the Deck List revision, `format: "standard"`, the status, issues, notes and disclaimer.
+Add `GET /api/riftbound/decks/{deck_id}/format-checks?as_of=` and its generated client. It answers with `deck_list_revision`, `format` (`"standard"`), `status`, `issues`, `evaluated_on`, `notes` and `disclaimer`. `evaluated_on` is the date the Deck was checked for, as in Pokémon's answer: the `as_of` sent, or today in UTC when none was.
+
+The owner approved this route and its answer on 2026-12-22, including `evaluated_on`.
 
 - [ ] Another collector's Deck answers as a missing one does.
 - [ ] The result and the Deck List revision come from one snapshot.
+- [ ] `evaluated_on` is the date the check used, and the clock is read once per request.
 - [ ] No Deck List edit, Move or import is refused because of a result.
 - [ ] The answer holds no source name, set id or provenance.
 - [ ] Record the time to check a 60-line Deck List.
