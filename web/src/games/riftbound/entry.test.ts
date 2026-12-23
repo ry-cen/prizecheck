@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
@@ -9,7 +9,11 @@ import {
 } from "./local/collectionFixtures";
 import type { CollectionImportPort } from "../../collectionImport/importPort";
 import { useStorageLeaves } from "../../workspace/useStorageLeaves";
+import { CatalogReadError } from "./catalog";
 import type { CollectionReader } from "./collection";
+import type { DeckWants } from "./decks";
+import { ZERO } from "./quantity";
+import type { WantListCountingPort } from "../../settings/WantListCountingSection";
 import { deckFixture } from "./local/deckFixtures";
 import { fixtureReader } from "./local/fixtures";
 
@@ -339,6 +343,206 @@ describe("Collection Import follows the adapters supplied", () => {
       }
     }
   );
+});
+
+/** The gateway's answers for the Sign-Ins section: Google linked, Discord not. */
+const stubSignIns = () =>
+  vi.stubGlobal("fetch", async (path: string) =>
+    Response.json(
+      path === "/auth/methods"
+        ? {
+            providers: [
+              { id: "google", name: "Google" },
+              { id: "discord", name: "Discord" },
+            ],
+          }
+        : {
+            signIns: [
+              { provider: "google", linkedAt: "2026-10-01T00:00:00.000Z" },
+            ],
+          }
+    )
+  );
+
+describe("Settings follows the port supplied", () => {
+  beforeEach(stubSignIns);
+  const settingsHash = "#riftbound:section=settings&settings=decks";
+  const wantsHash = "#riftbound:section=decks&deck=&want=";
+  const withWants = () => ({
+    reader: fixtureReader(),
+    collection: collectionFixtureReader("a"),
+    writer: collectionFixtureWriter("a"),
+    decks: deckFixture("a", "normal", "normal"),
+    wants: {
+      owner: "a",
+      wantList: async () => ({
+        counting: "all_at_once",
+        deckId: null,
+        decks: [{ id: "d-1", name: "First" }],
+        sections: [],
+        combined: [],
+        toGet: ZERO,
+        ownerRevision: 1,
+      }),
+      pickList: async () => ({ listRevision: 1, rows: [] }),
+      gather: () => Promise.reject(new Error("not called")),
+    } satisfies DeckWants,
+  });
+  const withSettings = () => {
+    const answer = { want_list_counting: "all_at_once", revision: 1 } as const;
+    return {
+      ...withWants(),
+      settings: {
+        read: async () => answer,
+        change: async () => answer,
+      } satisfies WantListCountingPort,
+    };
+  };
+  const heading = () =>
+    document.querySelector("[data-settings-content] h1")?.textContent;
+  const section = () =>
+    document.querySelector<HTMLButtonElement>("#decks button[aria-expanded]");
+  const link = () =>
+    [...document.querySelectorAll("a")].find(
+      (a) => a.textContent === "Change it in Settings"
+    );
+  const tab = (name: string) =>
+    [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        'nav[aria-label="Main navigation"] button'
+      ),
+    ].find((b) => b.textContent === name)!;
+  const press = async (element: HTMLElement) => {
+    await act(async () => element.click());
+    await settle();
+  };
+
+  it("shows the Catalog for a Settings address, and no link to it, without the port", async () => {
+    const m = await mount(settingsHash, withWants());
+    try {
+      await loaded(catalogLoaded);
+      expect(catalogLoaded()).toBe(true);
+      expect(heading()).toBeUndefined();
+      await popTo(m, wantsHash);
+      await settle();
+      expect(document.body.textContent).toContain("How It Counts");
+      expect(link()).toBeUndefined();
+    } finally {
+      await m.unmount();
+    }
+  });
+  it("opens at its Decks section from the Want List, and folded at its own address", async () => {
+    const m = await mount(wantsHash, withSettings());
+    try {
+      await settle();
+      const address = link()!.getAttribute("href")!;
+      await press(link()!);
+      expect(m.dom.window.location.hash).toBe(address);
+      expect(heading()).toBe("Settings");
+      expect(section()!.getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).toBe(section()!.closest("h2"));
+      await popTo(m, "#riftbound:section=settings");
+      await settle();
+      expect(section()!.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement?.textContent).toBe("Settings");
+    } finally {
+      await m.unmount();
+    }
+  });
+  const signIns = () =>
+    document.querySelector<HTMLButtonElement>(
+      "#sign-ins button[aria-expanded]"
+    )!;
+  it("opens at Sign-Ins from a Connect's return address, with the focus on its heading", async () => {
+    const m = await mount(
+      "#riftbound:section=settings&settings=sign-ins",
+      withSettings()
+    );
+    try {
+      await settle();
+      expect(signIns().getAttribute("aria-expanded")).toBe("true");
+      expect(section()!.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(signIns().closest("h2"));
+    } finally {
+      await m.unmount();
+    }
+  });
+  it("shows a failed Connect once, focused, and takes it out of the address", async () => {
+    const hash = "#riftbound:section=settings&settings=sign-ins";
+    const m = await mount(
+      `?provider=discord&error=access_denied${hash}`,
+      withSettings()
+    );
+    try {
+      await settle();
+      const alert = document.querySelector('[role="alert"]');
+      expect(alert?.textContent).toContain("Sign-in was cancelled.");
+      expect(document.activeElement).toBe(alert);
+      expect(m.dom.window.location.search).toBe("");
+      expect(m.dom.window.location.hash).toBe(hash);
+    } finally {
+      await m.unmount();
+    }
+  });
+  it("drops a failed Connect the collector left Settings without seeing", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
+    const m = await mount(
+      "?provider=discord&error=access_denied#riftbound:section=settings&settings=sign-ins",
+      withSettings()
+    );
+    try {
+      await settle();
+      expect(document.body.textContent).toContain(
+        "Sign-ins are temporarily unavailable."
+      );
+      await press(tab("Collection"));
+      expect(m.dom.window.location.search).toBe("");
+      stubSignIns();
+      await popTo(m, "#riftbound:section=settings&settings=sign-ins");
+      await settle();
+      expect(signIns().getAttribute("aria-expanded")).toBe("true");
+      expect(document.body.textContent).toContain("Connected: Google");
+      expect(document.body.textContent).not.toContain("Sign-in was cancelled.");
+    } finally {
+      await m.unmount();
+    }
+  });
+  it.each(["Collection", "Decks", "Catalog"])(
+    "marks no main tab current, and %s leaves it",
+    async (name) => {
+      const m = await mount(settingsHash, withSettings());
+      try {
+        await settle();
+        expect(heading()).toBe("Settings");
+        expect(document.querySelector('nav [aria-current="page"]')).toBeNull();
+        await press(tab(name));
+        expect(heading()).toBeUndefined();
+        expect(tab(name).getAttribute("aria-current")).toBe("page");
+        expect(m.dom.window.location.hash).not.toContain("settings");
+      } finally {
+        await m.unmount();
+      }
+    }
+  );
+});
+
+it("offers a signed-out collector a sign-in that comes back without the failed Connect", async () => {
+  const hash = "#riftbound:section=settings&settings=sign-ins";
+  const denied = new CatalogReadError("denied");
+  const m = await mount(`?provider=discord&error=access_denied${hash}`, {
+    reader: { ...fixtureReader(), list: () => Promise.reject(denied) },
+  });
+  try {
+    await settle();
+    const next = `/${hash}`;
+    expect(
+      [...document.querySelectorAll("a")]
+        .find((a) => a.textContent === "Sign In")
+        ?.getAttribute("href")
+    ).toBe(`/sign-in?next=${encodeURIComponent(next)}`);
+  } finally {
+    await m.unmount();
+  }
 });
 
 describe("history entries carry the game", () => {

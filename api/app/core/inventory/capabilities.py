@@ -6,7 +6,7 @@ from app.core.inventory import location_tree
 from app.core.decks import decklist_import, routes as decks, want_list
 from app.core.game_runtime import Capability, GameRuntime
 from app.core.imports import collection_import_routes
-from app.core.inventory import collection_routes, holdings, moves, preferences
+from app.core.inventory import collection_routes, holdings, moves, preferences, settings
 from app.core.routing import only
 
 
@@ -42,6 +42,8 @@ ROUTES: dict[Capability, APIRouter] = {
     Capability.COLLECTION_IMPORT: collection_import_routes.router,
     # The display and sort preferences a collector's devices share.
     Capability.PREFERENCES: preferences.router,
+    # The Want List counting setting.
+    Capability.ACCOUNT_SETTINGS: settings.router,
 }
 
 

@@ -15,6 +15,9 @@ import type {
 } from "./decks";
 import type { Quantity } from "./quantity";
 
+/** Settings at its Decks section, where the counting is changed, when the entry has a Settings page. */
+export type SettingsLink = { href: string; open: () => void };
+
 type Load =
   { kind: "loading" } | { kind: "ready"; list: WantList } | { kind: "failed" };
 
@@ -58,6 +61,7 @@ export function WantListView({
   onScope,
   onOpenDeck,
   deckHref,
+  settings,
 }: {
   wants: DeckWants;
   /** The Deck the address scopes the Want List to, or null for All Decks. */
@@ -69,6 +73,7 @@ export function WantListView({
   onScope: (deckId: string | null) => void;
   onOpenDeck: (deckId: string) => void;
   deckHref: (deckId: string) => string;
+  settings?: SettingsLink;
 }) {
   const idBase = useId();
   const phone = useMediaQuery(MOBILE_QUERY);
@@ -189,7 +194,6 @@ export function WantListView({
           {list.deckId &&
             openDeck(list.sections[0].deckId, list.sections[0].name)}
         </div>
-        {/* Riftbound has no Settings page, so the Want List names its counting and explains it without a link. */}
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-meta text-text-muted">
           <span>
             Counting:{" "}
@@ -198,6 +202,15 @@ export function WantListView({
             </strong>
             .
           </span>
+          {settings && (
+            <a
+              href={settings.href}
+              onClick={(event) => follow(event, settings.open)}
+              className="inline-flex min-h-control max-w-full items-center rounded-control px-2 text-accent-strong underline phone:min-h-tap"
+            >
+              Change it in Settings
+            </a>
+          )}
           <details className="min-w-0 max-w-full">
             <summary className="min-h-control cursor-pointer rounded-control px-2 py-1 text-accent-strong phone:min-h-tap phone:py-3">
               How It Counts

@@ -1,6 +1,6 @@
 # OAuth sign-in for PrizeCheck
 
-**Status:** published 2026-10-12. Implemented on `feature/oauth-sign-in` (tickets #148–#156); #157 is still with the owner. Amended at implementation on 2026-10-13 (see Further Notes).
+**Status:** published 2026-10-12. Implemented on `feature/oauth-sign-in` (tickets #148–#156); #157 is still with the owner. Amended at implementation on 2026-10-13 and again on 2026-12-22 (see Further Notes).
 
 This spec turns the eight resolutions of the [OAuth sign-in decision map](wayfinder/map.md) into one implementation handoff. Details that no resolution settled are listed under "Details settled at publication" in Further Notes.
 
@@ -237,7 +237,7 @@ The browser talks only to gateway routes. The gateway never passes `/api/auth/*`
 | `GET /api/auth/callback/:provider` | Completes sign-in or link | Provider must be configured. Runs inside the IP context. | Relays Better Auth's 302 `Location` and `Set-Cookie`, with the query string intact. | 404 for an unknown provider. Provider and gate errors become a 302 to `/sign-in?provider=<id>&error=<code>` (or, for a link, to `/settings/sign-ins?provider=<id>&error=<code>`). Under `owner-only`, `account_not_linked` is rewritten to `sign_in_unavailable`. |
 | `GET /auth/session` | Session lookup | None | 200 with `signedIn`, `userId`, and for a signed-in collector `name` and `image` (null when absent). `image` is returned only when it is an https URL on a configured provider's image host, and is null otherwise. The collector's email is added for the Sign-ins page. | None |
 | `GET /auth/sign-ins` | Lists the signed-in collector's linked providers | Session required | 200 with the provider id and the date linked for each. No account ids or emails. | 401 without a session |
-| `GET /auth/link/:provider` | Starts linking a provider to the signed-in collector | Session required. Provider must be configured. Fetch Metadata must not mark the request cross-site. Session must be fresh. Start limit applies. | 302 to the provider. Returns through the same callback route to the Sign-ins page. | 302 to `/sign-in?next=%2Fsettings%2Fsign-ins` without a session. 404 for an unknown provider. A cross-site request (a `Sec-Fetch-Site` header that is neither `same-origin` nor `none`) redirects to the Sign-ins page with `error=cross_site_request`. Stale session redirects to the Sign-ins page with `error=recent_sign_in_required`. |
+| `GET /auth/link/:provider?game=riftbound` (`game` optional) | Starts linking a provider to the signed-in collector | Session required. Provider must be configured. Fetch Metadata must not mark the request cross-site. Session must be fresh. Start limit applies. | 302 to the provider. Returns through the same callback route to the Sign-ins page. | 302 to `/sign-in?next=%2Fsettings%2Fsign-ins` without a session. 404 for an unknown provider. A cross-site request (a `Sec-Fetch-Site` header that is neither `same-origin` nor `none`) redirects to the Sign-ins page with `error=cross_site_request`. Stale session redirects to the Sign-ins page with `error=recent_sign_in_required`. With `game=riftbound`, all of these use Riftbound's page instead (amendment of 2026-12-22). |
 | `POST /auth/unlink/:provider` | Removes every linked sign-in of that provider | Origin must match. Session required. Session must be fresh. The removal operation serializes per collector, then revalidates the persisted session and provider eligibility. | 200 after its transaction commits | 403 for a bad origin. 401 without a session. 404 for a configured provider that is not linked. A stale session is refused with the same `recent_sign_in_required` code. Unlinking the last sign-in is refused. |
 | `POST /auth/request-code`, `POST /auth/verify-code` | Email-code sign-in | Unchanged when `EMAIL_SIGN_IN=on` | Unchanged | 404 when `EMAIL_SIGN_IN=off` |
 | `POST /auth/approval-code`, `POST /auth/sign-out` | Owner approval codes and sign-out | Unchanged | Unchanged | Unchanged |
@@ -521,3 +521,12 @@ The sections above describe the design as built. These are the changes from the 
 22. The link-start cross-site check uses Fetch Metadata, which browsers send only to secure origins, so `PUBLIC_ORIGIN` must be https for public signup.
 23. A link start without a session redirects to `/sign-in?next=%2Fsettings%2Fsign-ins` instead of answering 401.
 24. Rate-limit checks use a dedicated small pool with a connect timeout, and the IP key hashes the /64-normalised address.
+
+### Amendment (2026-12-22)
+
+Owner decision (#944): Riftbound's Settings also shows Sign-Ins, and a Connect returns to the Settings of the game it started from.
+
+- `GET /auth/link/:provider` takes an optional `game`. Exactly one `game=riftbound`, while Riftbound is on, returns to `/riftbound?settings=sign-ins`. Anything else returns to `/settings/sign-ins`, as before.
+- `game` picks one of these two fixed pages. It is never read as an address, and no other parameter changes where a link returns.
+- The chosen page is used for success, for every failure (`&provider=<id>&error=<code>` on Riftbound's) and for the `next` of a link start without a session. The exception is unchanged: a callback whose OAuth state is missing or already used can't tell where it started, so it goes to `/sign-in`.
+- "Sign in again" in Riftbound's Settings opens `/sign-in?next=%2Friftbound%3Fsettings%3Dsign-ins`.

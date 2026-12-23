@@ -54,7 +54,7 @@ import { DecklistExportDialog, DecklistImportDialog } from "./DecklistDialogs";
 import { GatherDialog } from "./GatherDialog";
 import { copiesText, locationsText } from "./gather";
 import { useRead } from "./read";
-import { WantListView } from "./WantListView";
+import { WantListView, type SettingsLink } from "./WantListView";
 import { StaleNotice } from "./StaleNotice";
 /** The `deck` a new Deck opens at (#874): the editor on a Deck that doesn't exist until it gets a name or a card. Deck
  * ids are UUIDs, so no Deck has this id. */
@@ -96,6 +96,7 @@ export function DecksView({
   deckHref,
   gathered,
   decklists,
+  settings,
   onReload,
 }: {
   reader: DeckReader;
@@ -121,6 +122,7 @@ export function DecksView({
   gathered: (result: GatherResult, message: string) => void;
   /** Import a list, Replace list… and Export, when the entry offers them. */
   decklists?: DeckLists;
+  settings?: SettingsLink;
   /** Reads every view again, after a change made elsewhere. */
   onReload: () => void;
 }) {
@@ -301,6 +303,7 @@ export function DecksView({
                 onScope={(scope) => onWantList(scope, true)}
                 onOpenDeck={(deck) => navigate(deck, "deck")}
                 deckHref={deckHref}
+                settings={settings}
               />
             </div>
           ) : (

@@ -1,7 +1,13 @@
 // A Riftbound link from before #775 may carry the Catalog's old Browse / Add to a Location `mode`; it opens the same
 // view without it, and any other hash is left alone.
 import { expect, it } from "vitest";
-import { parseView, viewHash, withoutMode } from "./navigation";
+import {
+  parseView,
+  signInsReturn,
+  supportedView,
+  viewHash,
+  withoutMode,
+} from "./navigation";
 
 it.each(["add", "browse"])(
   "drops mode=%s and keeps the rest of the view",
@@ -75,4 +81,53 @@ it("keeps a Deck List view in a Decks address, leaving it out until one is picke
   expect(
     parseView("#riftbound:section=decks&deck=d-1&layout=list").deckLayout
   ).toBeUndefined();
+});
+
+it("keeps the Settings section a link names in the address, and only on Settings (#944)", () => {
+  for (const settings of ["decks", "sign-ins"]) {
+    const at = parseView(`#riftbound:section=settings&settings=${settings}`);
+    expect([at.section, at.settings]).toEqual(["settings", settings]);
+    expect(parseView(viewHash(at))).toEqual(at);
+  }
+  const view = parseView("#riftbound:section=settings&settings=decks");
+  const folded = viewHash({ ...view, settings: undefined });
+  expect([parseView(folded).section, parseView(folded).settings]).toEqual([
+    "settings",
+    undefined,
+  ]);
+  expect(viewHash({ ...view, section: "decks" })).not.toContain("settings");
+  expect(
+    parseView("#riftbound:section=settings&settings=privacy").settings
+  ).toBeUndefined();
+});
+
+it("shows the Catalog for a Settings address when the entry has no settings (#944)", () => {
+  const view = parseView("#riftbound:section=settings&settings=decks");
+  expect(supportedView(view, { settings: true })).toEqual(view);
+  const { section, settings } = supportedView(view, { settings: false });
+  expect([section, settings]).toEqual([undefined, undefined]);
+});
+
+it.each([
+  ["?settings=sign-ins", ""],
+  [
+    "?settings=sign-ins&provider=discord&error=access_denied",
+    "?provider=discord&error=access_denied",
+  ],
+])("opens Settings at Sign-Ins for the return address %s", (search, query) => {
+  const url = new URL(signInsReturn(search)!, "http://localhost/riftbound");
+  expect([url.pathname, url.search]).toEqual(["/riftbound", query]);
+  const { section, settings, home } = parseView(url.hash);
+  expect([section, settings, home]).toEqual(["settings", "sign-ins", false]);
+});
+
+it.each([
+  "",
+  "?provider=discord&error=access_denied",
+  "?settings=",
+  "?settings=decks",
+  "?settings=Sign-Ins",
+  "?settings=sign-ins&settings=decks",
+])("leaves an address with the query %j alone", (search) => {
+  expect(signInsReturn(search)).toBeNull();
 });

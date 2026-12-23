@@ -27,6 +27,7 @@ class Capability(StrEnum):
     COLLECTION_IMPORT = 'collection_import'
     DECKLIST = 'decklist'
     PREFERENCES = 'preferences'
+    ACCOUNT_SETTINGS = 'account_settings'
 
 
 class RootUnsorted(StrEnum):

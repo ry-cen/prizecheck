@@ -4,12 +4,16 @@ import { SORT_OPTIONS } from "../../workspace/galleryModel";
 /** The Deck List's views, as Pokémon's deck builder has them (#878): Rows (the default), Spread and Piles. */
 export const DECK_LAYOUTS = ["rows", "spread", "piles"] as const;
 export type DeckLayout = (typeof DECK_LAYOUTS)[number];
+/** The Settings sections a link can open the page at. */
+const SETTINGS_SECTIONS = ["decks", "sign-ins"] as const;
 export type View = {
   query: Query;
   edition: string;
   home: boolean;
   /** "import" is Collection Import, shown in Collection's place. */
-  section?: "catalog" | "collection" | "import" | "decks";
+  section?: "catalog" | "collection" | "import" | "decks" | "settings";
+  /** The Settings section the page opens at, from a link to it; every section starts folded without one. */
+  settings?: (typeof SETTINGS_SECTIONS)[number];
   deck?: string;
   deckTab?: string;
   /** The Deck List view the collector picked, kept in the address so Back and a reload keep it; Rows until one is. */
@@ -21,6 +25,10 @@ export type View = {
 const layoutOf = (value: string | null): { deckLayout?: DeckLayout } => {
   const layout = DECK_LAYOUTS.find((name) => name === value);
   return layout ? { deckLayout: layout } : {};
+};
+const settingsOf = (value: string | null): Pick<View, "settings"> => {
+  const settings = SETTINGS_SECTIONS.find((name) => name === value);
+  return settings ? { settings } : {};
 };
 /** A cost range in the address: "2-5", "2-", "-5", or "" while it is open. */
 const costText = ({ min, max }: CostRange) =>
@@ -53,7 +61,9 @@ export function parseView(hash: string): View {
                 ? ("collection" as const)
                 : p.get("section") === "import"
                   ? ("import" as const)
-                  : ("catalog" as const),
+                  : p.get("section") === "settings"
+                    ? ("settings" as const)
+                    : ("catalog" as const),
           collection: {
             ...emptyCollectionQuery,
             location: p.get("location") ?? "all",
@@ -85,6 +95,7 @@ export function parseView(hash: string): View {
           ...(p.has("want") ? { want: p.get("want") ?? "" } : {}),
         }
       : {}),
+    ...(p.get("section") === "settings" ? settingsOf(p.get("settings")) : {}),
     edition: p.get("edition") ?? "",
     home: p.get("view") === "home",
   };
@@ -105,6 +116,9 @@ export function viewHash(view: View): string {
                   ...(view.want !== undefined ? { want: view.want } : {}),
                 }
               : {}),
+            ...(view.section === "settings" && view.settings
+              ? { settings: view.settings }
+              : {}),
             location: view.collection?.location ?? "all",
             collectionSearch: view.collection?.search ?? "",
             collectionPage: String(view.collection?.page ?? 1),
@@ -121,6 +135,21 @@ export function viewHash(view: View): string {
     })
   );
 }
+/** The query and hash that open Settings at Sign-Ins, for the address a Connect returns to: `/riftbound?settings=sign-ins`
+ * (auth/src/signIns.ts), with `provider` and `error` when it failed. They stay in the query, where the section reads
+ * them. Null for any other address. */
+export function signInsReturn(search: string): string | null {
+  const p = new URLSearchParams(search);
+  if (p.getAll("settings").join() !== "sign-ins") return null;
+  p.delete("settings");
+  const query = p.toString();
+  const hash = viewHash({
+    ...parseView(""),
+    section: "settings",
+    settings: "sign-ins",
+  });
+  return `${query && `?${query}`}${hash}`;
+}
 /** A link from before #775 may carry the Catalog's old Browse / Add to a Location `mode`: the hash without it, or null
  * when it has none. */
 export function withoutMode(hash: string): string | null {
@@ -136,6 +165,7 @@ export type Supports = {
   imports?: boolean;
   decks?: boolean;
   wants?: boolean;
+  settings?: boolean;
 };
 export function supportedView(view: View, supports: Supports): View {
   let next = view;
@@ -144,7 +174,8 @@ export function supportedView(view: View, supports: Supports): View {
     next = { ...next, section: "collection" };
   if (
     (supports.collection === false && next.section === "collection") ||
-    (supports.decks === false && next.section === "decks")
+    (supports.decks === false && next.section === "decks") ||
+    (supports.settings === false && next.section === "settings")
   ) {
     const {
       section: _s,
@@ -153,6 +184,7 @@ export function supportedView(view: View, supports: Supports): View {
       deckTab: _t,
       deckLayout: _l,
       want: _w,
+      settings: _n,
       ...rest
     } = next;
     next = rest;

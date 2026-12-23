@@ -142,7 +142,7 @@ it("has the account menu only for a signed-in collector, and the switch for ever
   expect(button("Game: Riftbound")).toBeDefined();
   await click("Account");
   expect(host.querySelector("[data-menu-panel]")?.textContent).toBe(
-    "ash@x.testSign Out"
+    "ash@x.testSettingsSign Out"
   );
   who = null;
   await restore();

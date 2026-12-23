@@ -1,5 +1,6 @@
 """Account settings (decklist import #207, spec "Settings"): the Want List counting setting, stored on the account so
-phone and desktop agree.
+phone and desktop agree. Game-free: each game serves them through ``Capability.ACCOUNT_SETTINGS`` from its own database, so
+a setting changed in one game leaves the other's alone.
 
 The setting lives on the owner row (migration 049) with its own revision, ``settings_revision``. Changing it is an
 owner command like a Deck List command: authenticated, idempotent through ``location_command`` and revision-checked
@@ -19,9 +20,7 @@ from pydantic import BaseModel, Field
 
 from .account_settings import read_settings
 from .allocation import WantListCounting
-from ...db import connect
-from ..game_runtime import RootUnsorted
-from ...identity import verified_user
+from ..game_runtime import GameRuntime, game_runtime, verified_user
 from .location_tree import error, owner_and_rows, owner_snapshot, replay
 
 router = APIRouter(prefix='/api/settings', tags=['settings'])
@@ -40,21 +39,22 @@ class SetWantListCounting(BaseModel):
 
 
 @router.get('', response_model=AccountSettings)
-def get_settings(user_id: str = Depends(verified_user)):
+def get_settings(user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
     # owner_snapshot onboards a first-time caller (owner row and Unsorted); a read takes no lock.
-    with owner_snapshot(connect, user_id, RootUnsorted.MANAGEABLE) as (conn, _):
+    with owner_snapshot(game.connect, user_id, game.root_unsorted) as (conn, _):
         settings = read_settings(conn, user_id)
         return AccountSettings(want_list_counting=settings.want_list_counting, revision=settings.revision)
 
 
 @router.put('/want-list-counting', response_model=AccountSettings)
-def set_want_list_counting(command: SetWantListCounting, user_id: str = Depends(verified_user)):
+def set_want_list_counting(command: SetWantListCounting, user_id: str = Depends(verified_user),
+                           game: GameRuntime = Depends(game_runtime)):
     """Change the Want List counting setting. Revision-checked and idempotent; choosing the current value is accepted and
     advances the revision too, as choosing a Deck's current Target Format does."""
     payload = {'action': 'set_want_list_counting', 'want_list_counting': command.want_list_counting,
                'revision': command.revision}
-    with connect() as conn, conn.transaction():
-        owner_and_rows(conn, user_id)
+    with game.connect() as conn, conn.transaction():
+        owner_and_rows(conn, user_id, game.root_unsorted)
         digest, previous = replay(conn, user_id, command.idempotency_key, payload)
         if previous:
             return previous

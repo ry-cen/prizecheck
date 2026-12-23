@@ -1,5 +1,6 @@
 """Generate the Riftbound Collection and Location client (#662, WP-B and WP-C in #683) from the Riftbound API's OpenAPI
-schema: the reads, batch Add, Move and Inventory Removal with Inventory Undo, and the Location commands, and the Collection preferences a collector's devices share (#793).
+schema: the reads, batch Add, Move and Inventory Removal with Inventory Undo, the Location commands, the Collection
+preferences a collector's devices share (#793) and the account's Want List counting setting (#944).
 
 The routes are core's, so their responses also carry the social fields Pokémon shows (lent and borrowed copies, Hidden
 and For-trade Locations). Riftbound has no Friends, Loans or Trades yet and those fields always read empty, so its types
@@ -14,9 +15,11 @@ TARGET = "web/src/games/riftbound/inventory_generated.ts"
 # Every field present in the answer: the routes serialize each one, defaults included.
 ANSWERS = ("HoldingView", "CollectionHoldingView", "CollectionTotals", "CollectionHoldingPage", "Distribution",
            "CollectionSet", "CollectionSetList", "CollectionRevision", "TreeLocation", "TreeResponse", "TreeNode",
-           "LocationCommandResult", "DeleteLocationResult", "BatchAddResult", "MoveManifest", "MoveResult", "Preferences")
+           "LocationCommandResult", "DeleteLocationResult", "BatchAddResult", "MoveManifest", "MoveResult", "Preferences",
+           "AccountSettings")
 # Fields with a default may be left out of a request.
-REQUESTS = ("BatchAddItem", "BatchAdd", "MoveItem", "CreateLocation", "EditLocation", "DeleteLocation", "SetPreferences")
+REQUESTS = ("BatchAddItem", "BatchAdd", "MoveItem", "CreateLocation", "EditLocation", "DeleteLocation", "SetPreferences",
+            "SetWantListCounting")
 SOCIAL = {"CollectionHoldingPage": {"lent"},
           "TreeLocation": {"hidden", "hidden_by", "own_for_trade", "for_trade", "for_trade_by"},
           "TreeResponse": {"lent_copies", "borrowed_copies"}}
@@ -27,7 +30,8 @@ ROUTES = {"/api/collection/holdings": {"get"}, "/api/collection/editions/{editio
           "/api/moves/manifests/{manifest_id}": {"delete"}, "/api/moves/manifests/{manifest_id}/items": {"put"},
           "/api/moves/manifests/{manifest_id}/commit": {"post"}, "/api/moves/manifests/{manifest_id}/remove": {"post"},
           "/api/moves/undo": {"get"}, "/api/moves/undo/{undo_id}": {"post", "delete"},
-          "/api/settings/preferences": {"get", "put"}}
+          "/api/settings/preferences": {"get", "put"}, "/api/settings": {"get"},
+          "/api/settings/want-list-counting": {"put"}}
 STYLE = gen.TypeStyle(optional_marks=False)
 CLASS_DOC = """/** A failed Riftbound Collection or Location request. ``status`` is the HTTP status (401/403 denied, 404 unknown
  * Location, selection or Undo record, 409 a refused change or a cursor from before a change, 410 an expired selection
@@ -166,6 +170,16 @@ export function getRiftboundPreferences(): Promise<Preferences> {
 /** Changes the named preferences, last writer wins per preference; idempotent, and a stale revision merges. */
 export function setRiftboundPreferences(body: SetPreferences): Promise<Preferences> {
   return inventoryRequest<Preferences>('/settings/preferences', { method: 'PUT', body });
+}
+
+/** The account's settings: how the Want List counts Decks, with the settings revision. */
+export function getRiftboundSettings(): Promise<AccountSettings> {
+  return inventoryRequest<AccountSettings>('/settings');
+}
+
+/** Changes how the Want List counts Decks: revision-checked (409 STALE_SETTINGS) and idempotent. */
+export function setRiftboundWantListCounting(body: SetWantListCounting): Promise<AccountSettings> {
+  return inventoryRequest<AccountSettings>('/settings/want-list-counting', { method: 'PUT', body });
 }
 """
 

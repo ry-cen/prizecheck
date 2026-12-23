@@ -32,3 +32,7 @@ Resolved 2026-10-12 for [Decide how the sign-in settings page behaves](https://g
 ## Technical amendment (2026-10-26)
 
 The accepted concurrency and atomicity correction supersedes the historical per-account Better Auth `unlink-account` calls, without changing the owner's page decisions or public responses. The dedicated sign-in removal module is the seam for removal: it uses a bounded PostgreSQL pool and one transaction per request, locks the collector row, re-reads the authoritative session, freshness, and configured-provider state after any wait, then issues one provider-wide delete and commits. A pre-commit failure rolls back every selected-provider row. A lost commit acknowledgement leaves the client outcome uncertain; the gateway does not retry automatically. Better Auth remains the initial-cookie verifier, and its internal link, list, and unlink endpoints remain externally blocked.
+
+## Technical amendment (2026-12-22)
+
+Owner decision (#944): Riftbound's Settings also shows Sign-Ins, with the same list, actions and messages, and a Connect returns to the Settings of the game it started from. Each game has one fixed return page: `/settings/sign-ins` for Pokémon and `/riftbound?settings=sign-ins` for Riftbound. `GET /auth/link/:provider?game=riftbound` picks the second while Riftbound is on; any other value picks the first, and no address is ever taken from the request. This extends decisions 1, 3 and 8, which name only `/settings/sign-ins`.

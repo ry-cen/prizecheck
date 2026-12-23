@@ -20,5 +20,6 @@ web/src/games/pokemon/public/LandingPage.tsx	Bring your cards with you
 # An instruction, or a link that sits inside a sentence.
 web/src/games/pokemon/decks/DeleteDeckDialog.tsx	Type the Deck name to confirm
 web/src/games/pokemon/decks/WantListView.tsx	Change it in Settings
+web/src/games/riftbound/WantListView.tsx	Change it in Settings
 web/src/games/pokemon/catalog/CatalogCardPopup.tsx	Printing details
 web/src/games/pokemon/decks/DecksIndexPage.tsx	Empty: plan a list

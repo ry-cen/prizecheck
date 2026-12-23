@@ -1,16 +1,22 @@
 import { useEffect, useId, useRef, useState } from "react";
-import {
-  SettingsError,
-  type AccountSettings,
-  type WantListCounting,
-} from "../../../settings_generated";
-import { getSettings, setWantListCounting } from "../settings_generated";
-import {
-  COUNTING_OPTIONS,
-  countingLabel,
-} from "../../../settings/wantListCounting";
-import { useSettingsSectionSettled } from "../../../settings/settingsNavigation";
-import { FoldedSection } from "../../../settings/FoldedSection";
+import type {
+  AccountSettings,
+  SetWantListCounting,
+  WantListCounting,
+} from "../settings_generated";
+import { COUNTING_OPTIONS, countingLabel } from "./wantListCounting";
+import { useSettingsSectionSettled } from "./settingsNavigation";
+import { FoldedSection } from "./FoldedSection";
+
+/** One game's account settings: each game reads and changes its own through its own API. */
+export type WantListCountingPort = {
+  read: () => Promise<AccountSettings>;
+  /** Rejects with a `status` of 409 when the settings changed since the revision the command names. */
+  change: (command: SetWantListCounting) => Promise<AccountSettings>;
+};
+
+const isStale = (cause: unknown) =>
+  cause instanceof Error && "status" in cause && cause.status === 409;
 
 type Load =
   | { kind: "loading" }
@@ -24,7 +30,11 @@ type Load =
  * changed somewhere else (409) reads them again and says so; a change that failed for any other reason shows the saved
  * choice again, and choosing the same option at the same revision retries it with the same idempotency key.
  */
-export function WantListCountingSection() {
+export function WantListCountingSection({
+  settings: port,
+}: {
+  settings: WantListCountingPort;
+}) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   useSettingsSectionSettled("want-list-counting", load.kind !== "loading");
   const [pending, setPending] = useState<WantListCounting | null>(null);
@@ -42,7 +52,7 @@ export function WantListCountingSection() {
   async function read() {
     const ticket = ++reads.current;
     try {
-      const settings = await getSettings();
+      const settings = await port.read();
       if (ticket === reads.current) setLoad({ kind: "ready", settings });
     } catch {
       if (ticket === reads.current)
@@ -70,7 +80,7 @@ export function WantListCountingSection() {
     setSaved("");
     reads.current++;
     try {
-      const settings = await setWantListCounting({
+      const settings = await port.change({
         want_list_counting: value,
         revision: current.revision,
         idempotency_key: key,
@@ -80,7 +90,7 @@ export function WantListCountingSection() {
         `Want List counting set to ${countingLabel(settings.want_list_counting)}.`
       );
     } catch (cause) {
-      if (cause instanceof SettingsError && cause.status === 409) {
+      if (isStale(cause)) {
         await read();
         setNotice(
           "Your settings changed somewhere else, so this change wasn't saved. They're up to date now: try again."

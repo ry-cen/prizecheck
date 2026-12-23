@@ -29,7 +29,7 @@ RIFTBOUND = GameRuntime(
     capabilities=frozenset({Capability.COLLECTION_READS, Capability.LOCATION_TREE_READ, Capability.COLLECTION_WRITES,
                             Capability.LOCATION_COMMANDS, Capability.DECKS, Capability.WANT_LIST,
                             Capability.DECK_PICK_LIST, Capability.COLLECTION_IMPORT, Capability.DECKLIST,
-                            Capability.PREFERENCES}),
+                            Capability.PREFERENCES, Capability.ACCOUNT_SETTINGS}),
     # CONTEXT.md "Unsorted", as an implementation hypothesis until the owner decides (#683, O3).
     root_unsorted=RootUnsorted.FIXED,
     collection_import=lambda: RIFTBOUND_IMPORT,

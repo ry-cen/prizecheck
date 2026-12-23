@@ -15,6 +15,7 @@ import {
   type Session,
 } from "../../../shell/session";
 import { RestoredPage } from "../../../shell/RestoredPage";
+import { signInsReturn } from "../navigation";
 import { RiftboundApp } from "../RiftboundApp";
 import { connectedCollection } from "./collection";
 import { connectedDecklists, connectedDecks, connectedWants } from "./decks";
@@ -22,11 +23,13 @@ import { riftboundImport } from "./collectionImport";
 import { connectedReader } from "./reader";
 import {
   getRiftboundPreferences,
+  getRiftboundSettings,
   setRiftboundPreferences,
+  setRiftboundWantListCounting,
 } from "../inventory_generated";
 
 // The module web/riftbound.html loads, served at /riftbound. It reads the real Riftbound API and has no fixture fallback.
-// Signed in, it also offers the collector's Collection, Locations, Decks, Want List and Collection Import, with
+// Signed in, it also offers the collector's Collection, Locations, Decks, Want List, Collection Import and Settings, with
 // Collection's display preferences on the account; signed out, the Catalog alone, whose reads the gateway refuses.
 const root = createRoot(document.getElementById("root")!);
 const reader = connectedReader();
@@ -41,6 +44,10 @@ function signedInAdapters(owner: string) {
     preferences: {
       read: getRiftboundPreferences,
       write: setRiftboundPreferences,
+    },
+    settings: {
+      read: getRiftboundSettings,
+      change: setRiftboundWantListCounting,
     },
   };
 }
@@ -90,6 +97,9 @@ function show(session: Session | null) {
     />
   );
 }
+// Before anything renders, so the app opens at Settings and the return address is never in the history.
+const returned = signInsReturn(location.search);
+if (returned) history.replaceState(null, "", location.pathname + returned);
 // RestoredPage watches from the start: the page may be left before the first read answers.
 draw(null);
 void readSession()

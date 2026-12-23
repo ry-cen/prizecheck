@@ -2,6 +2,7 @@ import { useFirstReadSettled, useReadOnShow } from "./keptRead";
 import { useContext, useEffect, useRef, useState } from "react";
 import { SECONDARY } from "../public/controls";
 import { ProviderMark, SignInAlert } from "../public/SignIn";
+import type { GameId } from "../gameScope";
 import { FoldedSection, SettingsFoldContext } from "../settings/FoldedSection";
 import {
   clearFailureFromAddress,
@@ -10,8 +11,8 @@ import {
   type SignInMessage,
 } from "../signInMessages";
 
-// The Settings page's Sign-ins section (#207; the Sign-ins page of #156, sign-in decision "Sign-ins page", until the
-// Settings page replaced it). It lists every configured provider from GET /auth/methods, so a new provider
+// Each game's Settings page's Sign-ins section (#207; the Sign-ins page of #156, sign-in decision "Sign-ins page", until
+// the Settings page replaced it). It lists every configured provider from GET /auth/methods, so a new provider
 // appears with no change here, with the date it was linked or a Connect link, and offers Remove only while more than
 // one sign-in is linked. Every failure message comes from the allowlist in signInMessages.ts, naming a provider only
 // by its configured display name.
@@ -19,13 +20,24 @@ import {
 type Provider = { id: string; name: string };
 type LinkedSignIn = { provider: string; linkedAt: string };
 
-/** Where a stale session goes: sign in again, then come back here. */
-const SIGN_IN_AGAIN = `/sign-in?next=${encodeURIComponent("/settings")}`;
+/**
+ * How each game's Settings is returned to: what a Connect link adds to name the game (the gateway's signInsPage,
+ * auth/src/signIns.ts), and where a stale session comes back to after signing in again.
+ */
+const RETURNS: Record<GameId, { connect: string; settings: string }> = {
+  pokemon: { connect: "", settings: "/settings" },
+  riftbound: {
+    connect: "?game=riftbound",
+    settings: "/riftbound?settings=sign-ins",
+  },
+};
 
 export function SignInsSection({
+  game,
   email,
   active,
 }: {
+  game: GameId;
   email: string | null;
   active: boolean;
 }) {
@@ -127,7 +139,9 @@ export function SignInsSection({
       method: "POST",
       credentials: "same-origin",
     }).catch(() => undefined);
-    location.assign(SIGN_IN_AGAIN);
+    location.assign(
+      `/sign-in?next=${encodeURIComponent(RETURNS[game].settings)}`
+    );
   }
 
   const connected = providers
@@ -226,7 +240,7 @@ export function SignInsSection({
                     )
                   ) : (
                     <a
-                      href={`/auth/link/${encodeURIComponent(provider.id)}`}
+                      href={`/auth/link/${encodeURIComponent(provider.id)}${RETURNS[game].connect}`}
                       aria-label={`Connect ${provider.name}`}
                       className={SECONDARY}
                     >
