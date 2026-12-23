@@ -148,7 +148,7 @@ for (const viewport of [
       // A fourth copy is one too many.
       await line(page, unit(1)).hover();
       await step(page, "Add", unit(1));
-      await expect(result(page)).toHaveText(/^✕\s*Not legal, 1 issue$/);
+      await expect(result(page)).toHaveText(/^✕\s*Not legal$/);
       await expect(result(page)).toHaveAccessibleName(
         "Not legal, 1 issue. Show the Standard result"
       );
@@ -186,7 +186,10 @@ for (const viewport of [
         .click();
       await expect(replace).toBeHidden();
       await expect(opener).toBeFocused();
-      await expect(result(page)).toHaveText(/^✕\s*Not legal, 3 issues$/);
+      await expect(result(page)).toHaveText(/^✕\s*Not legal$/);
+      await expect(result(page)).toHaveAccessibleName(
+        "Not legal, 3 issues. Show the Standard result"
+      );
       await openResult(page);
       await expect(issues(page, "Deck Issues")).toHaveText([
         /exactly 3 Battlefields; this one has none/,
@@ -200,7 +203,10 @@ for (const viewport of [
       page,
     }) => {
       await openDeck(page, { [unit(13)]: 3, "Called Shot": 1 });
-      await expect(result(page)).toHaveText(/^✕\s*Not legal, 1 issue$/);
+      await expect(result(page)).toHaveText(/^✕\s*Not legal$/);
+      await expect(result(page)).toHaveAccessibleName(
+        "Not legal, 1 issue. Show the Standard result"
+      );
       await expect(line(page, "Called Shot")).toHaveAccessibleDescription(
         /format issue/
       );
@@ -234,7 +240,10 @@ for (const viewport of [
           [1, 2, 3, 4, 5].map((n) => [`Unrecorded Card ${n}`, 1])
         )
       );
-      await expect(result(page)).toHaveText(/^\?\s*Unknown, 2 issues$/);
+      await expect(result(page)).toHaveText(/^\?\s*Unknown$/);
+      await expect(result(page)).toHaveAccessibleName(
+        "Unknown, 2 issues. Show the Standard result"
+      );
       await openResult(page);
       await expect(issues(page, "Deck Issues")).toHaveCount(1);
       await expect(issues(page, "Card Issues")).toHaveCount(1);
@@ -285,7 +294,10 @@ for (const viewport of [
       await page.unroute(failing);
       await result(page).focus();
       await page.keyboard.press("Enter");
-      await expect(result(page)).toHaveText(/^✕\s*Not legal, 1 issue$/);
+      await expect(result(page)).toHaveText(/^✕\s*Not legal$/);
+      await expect(result(page)).toHaveAccessibleName(
+        "Not legal, 1 issue. Show the Standard result"
+      );
       await expect(result(page)).toBeFocused();
       // The same in the dialog, for a date the collector picks.
       await openResult(page);
@@ -359,7 +371,10 @@ for (const viewport of [
       expect(status).toBe(200);
       await page.getByRole("tab", { name: "Library", exact: true }).click();
       await page.getByRole("tab", { name: /^Deck/ }).click();
-      await expect(result(page)).toHaveText(/^✕\s*Not legal, 1 issue$/);
+      await expect(result(page)).toHaveText(/^✕\s*Not legal$/);
+      await expect(result(page)).toHaveAccessibleName(
+        "Not legal, 1 issue. Show the Standard result"
+      );
       await expect(line(page, "Synthetic Legend")).toHaveCount(0);
     });
   });

@@ -174,17 +174,17 @@ const pick = async (day: string) => {
 };
 
 describe("the result in the header", () => {
-  it("says Legal, Not legal or Unknown, with the count of issues in its words and its name", async () => {
+  it("says Legal, Not legal or Unknown, with the count of issues only in its accessible name", async () => {
     for (const [answer, words, name] of [
       [legal(1), "✓Legal", "Legal. Show the Standard result"],
       [
         checked(1, "not_legal", [issue("One", []), issue("Two", ["1"])]),
-        "✕Not legal, 2 issues",
+        "✕Not legal",
         "Not legal, 2 issues. Show the Standard result",
       ],
       [
         checked(1, "unknown", [issue("One", [])]),
-        "?Unknown, 1 issue",
+        "?Unknown",
         "Unknown, 1 issue. Show the Standard result",
       ],
     ] as const) {
@@ -250,7 +250,7 @@ describe("a Deck List that changes", () => {
     await settle();
     expect(asked).toHaveLength(3);
     await last().answer(checked(3, "not_legal", [issue("Banned", ["3"])]));
-    expect(result().textContent).toBe("✕Not legal, 1 issue");
+    expect(result().textContent).toBe("✕Not legal");
   });
 
   it("is checked again after an Import", async () => {
@@ -290,7 +290,7 @@ describe("a Deck List that changes", () => {
     expect(asked).toHaveLength(2);
     expect(result().textContent).toBe("Checking…");
     await last().answer(checked(2, "not_legal", [issue("Too few", [])]));
-    expect(result().textContent).toBe("✕Not legal, 1 issue");
+    expect(result().textContent).toBe("✕Not legal");
   });
 
   it("never shows a late answer about an old revision", async () => {
@@ -301,9 +301,9 @@ describe("a Deck List that changes", () => {
     await first.answer(legal(1));
     expect(result().textContent).toBe("Checking…");
     await last().answer(checked(2, "not_legal", [issue("Too many", [])]));
-    expect(result().textContent).toBe("✕Not legal, 1 issue");
+    expect(result().textContent).toBe("✕Not legal");
     await first.answer(legal(1));
-    expect(result().textContent).toBe("✕Not legal, 1 issue");
+    expect(result().textContent).toBe("✕Not legal");
   });
 
   it("changed elsewhere: an answer about a newer revision reads the Deck again, and that one is checked", async () => {

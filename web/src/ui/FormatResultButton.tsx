@@ -6,7 +6,7 @@ import {
   type Standing,
 } from "./formatResult";
 
-/** ", 2 issues" after a result that isn't legal; nothing after a legal one. */
+/** ", 2 issues" in the button's accessible name, after a result that isn't legal; nothing after a legal one. */
 const words = (result: FormatResult) =>
   result.status === "legal" ? "" : `, ${issueCount(result)}`;
 
@@ -20,14 +20,10 @@ const STATUS_TEXT: Record<Standing, string> = {
 export const RESULT_GROUP =
   "box-border inline-flex max-w-full flex-wrap items-center rounded-round border border-border-strong bg-surface-raised";
 
-// Every box property a browser styles on a button is set in PART or in both sizes, so each button in the group matches
-// the kit's controls.
-const PART =
-  "box-border m-0 cursor-pointer border-0 bg-transparent font-sans text-control font-medium";
+// Every box property a browser styles on a button is set here, so each button in the group matches the kit's controls.
 /** A button in the group: 30 px tall on desktop and 44 px on a phone. */
-export const RESULT_PART = `${PART} h-control phone:h-control-phone`;
-// The same heights, growing when the words don't fit on one line.
-const WRAPPING_PART = `${PART} min-h-control phone:min-h-control-phone`;
+export const RESULT_PART =
+  "box-border m-0 cursor-pointer border-0 bg-transparent font-sans text-control font-medium h-control phone:h-control-phone";
 
 export type ResultState =
   | { kind: "ready"; result: FormatResult }
@@ -48,7 +44,6 @@ export type ResultState =
 export function FormatResultButton({
   label,
   state,
-  counted = false,
   onOpen,
   onRetry,
   buttonRef,
@@ -56,8 +51,6 @@ export function FormatResultButton({
   /** The Format's name. */
   label: string;
   state: ResultState;
-  /** Shows the issue count beside the standing, not only in the button's name. */
-  counted?: boolean;
   onOpen: () => void;
   onRetry?: () => void;
   /** The button, for focus return when the results dialog closes. */
@@ -70,7 +63,7 @@ export function FormatResultButton({
   // result arrives after `result` has been null) or the standing does (an edit made the Deck legal or not legal).
   // Ordinary edits that leave the standing as it was, even ones that change the issue count, and the moments a Deck
   // List edit is on its way, leave the line exactly as it is: it is never blanked and redrawn, so an edit isn't followed
-  // by a second announcement. The count is on the result button (its name and its text), always current.
+  // by a second announcement. The count is in the result button's accessible name, always current.
   // An edit that flips the standing does announce the new one beside the edit's own message: an intentional exception
   // to one announcement per edit (owner decision, m12 s4), since it is the one fact an edit can change about the Deck.
   // A failed check is said each time it fails; the keyed span below makes the same words new again. Changes that can't be
@@ -111,7 +104,7 @@ export function FormatResultButton({
           if (result) onOpen();
           else if (state.kind === "failed") onRetry?.();
         }}
-        className={`${counted ? `${WRAPPING_PART} text-left` : `${RESULT_PART} whitespace-nowrap`} inline-flex items-center gap-1 rounded-r-round pl-1 pr-3 hover:bg-surface-selected disabled:cursor-progress ${
+        className={`${RESULT_PART} whitespace-nowrap inline-flex items-center gap-1 rounded-r-round pl-1 pr-3 hover:bg-surface-selected disabled:cursor-progress ${
           state.kind === "unsaved"
             ? "aria-disabled:cursor-default"
             : "aria-disabled:cursor-progress"
@@ -120,7 +113,7 @@ export function FormatResultButton({
         {result && status ? (
           <>
             <span aria-hidden="true">{status.mark}</span>
-            {counted ? status.text + words(result) : status.text}
+            {status.text}
           </>
         ) : state.kind === "failed" ? (
           "Couldn't check. Retry"

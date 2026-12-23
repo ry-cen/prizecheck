@@ -225,7 +225,7 @@ Do the same for each set release, using TR 601.3.c. Check HUB on each set's rele
 
 Follow AGENTS.md's UI copy rule: no source names, set ids, codes, check times or internal reasons.
 
-**Deck builder.** The Deck's header shows **Standard · Legal**, **Standard · Not legal, 2 issues** or **Standard · Unknown, 1 issue**. "Standard" is plain text, not a menu. The result is a button that opens **Standard Result**, which has an **As Of** date, **Deck Issues**, **Card Issues** and the disclaimer. A card with a problem is marked in the Deck List. Status is said in words, never by colour alone.
+**Deck builder.** The Deck's header shows **Standard · Legal**, **Standard · Not legal** or **Standard · Unknown**. The number of issues is only in the button's accessible name, as in Pokémon. The owner decided this on 2026-12-23; the header used to show the count. "Standard" is plain text, not a menu. The result is a button that opens **Standard Result**, which has an **As Of** date, **Deck Issues**, **Card Issues** and the disclaimer. A card with a problem is marked in the Deck List. Status is said in words, never by colour alone.
 
 | Situation | Text |
 | --- | --- |

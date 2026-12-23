@@ -35,7 +35,6 @@ export function StandardResult({
               ? { kind: "ready", result: state.check.result }
               : state
           }
-          counted
           onOpen={() => setOpen(true)}
           onRetry={retry}
           buttonRef={button}
