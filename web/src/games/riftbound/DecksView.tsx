@@ -567,7 +567,11 @@ function Editor({
   const [set, setSet] = useState<CatalogSet | null>(null);
   const [picking, setPicking] = useState(false);
   const picker = useRef<HTMLButtonElement>(null);
-  const [cardFilters, setCardFilters] = useState<CardFilters>(emptyQuery);
+  // Starts on Legal in Standard, as Pokémon's Library starts on the Deck's Target Format; the Catalog starts on Any.
+  const [cardFilters, setCardFilters] = useState<CardFilters>({
+    ...emptyQuery,
+    legal: true,
+  });
   const [page, setPage] = useState(1);
   const cards = useCardFilters({
     catalog,

@@ -256,6 +256,8 @@ Pokémon's dialog also shows a rules version. Riftbound leaves it out, because i
 
 **Card popup and Catalog.** The popup shows the card's Format Standing: Legal, Not legal or Unknown in Standard, with the date for a ban. The Catalog and the deck builder's Library get a **Legal in Standard** filter, as Pokémon has a Format filter.
 
+The Library starts on **Legal in Standard**, as Pokémon's Library starts on the Deck's Target Format, and the collector can switch it to **Any**. The owner decided this on 2026-12-23. The filter counts in the **Filters** badge and shows as a chip under the search. The choice stays while the collector moves between Library and Deck; opening another Deck starts on Legal in Standard again. The Catalog still starts on Any.
+
 ## Build slices
 
 Each slice is one pull request to `dev` with an independent review. The owner's answers to Q1 to Q5 come first. Slices 1 and 3 can then start at once.
@@ -331,6 +333,7 @@ Share the game-free parts of `FormatResultsDialog.tsx` and `targetFormat.ts`. Sh
 
 - [ ] The popup shows Legal, Not legal or Unknown, and a ban's date.
 - [ ] **Legal in Standard** shows only cards that are Legal, so it hides Not legal and Unknown ones. It combines with #883's filters.
+- [ ] The deck builder's Library starts on Legal in Standard, and the Catalog on Any.
 - [ ] A promo of a legal card is legal. Every Printing of a banned card is Not legal.
 - [ ] Browser specs cover both at desktop and phone widths.
 

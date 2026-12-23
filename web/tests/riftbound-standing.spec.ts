@@ -150,7 +150,7 @@ for (const [width, height] of [
       await expectListed(results(page), EVERY);
     });
 
-    test(`a deck builder's Library has the same filter and popup at ${width}`, async ({
+    test(`a deck builder's Library starts on Legal in Standard and has the same popup at ${width}`, async ({
       page,
     }) => {
       await page.goto("about:blank");
@@ -158,11 +158,12 @@ for (const [width, height] of [
         `${stack.entry}#riftbound:section=decks&deck=new&deckTab=library`
       );
       const library = page.getByRole("tabpanel", { name: "Library" });
-      await expectListed(library, EVERY);
-      await filters(page).click();
-      await choice(page, "Legal in Standard").click();
       await expectListed(library, LEGAL);
+      await expect(filters(page)).toHaveAccessibleName("Filters, 1 active");
+      await filters(page).click();
+      await expect(choice(page, "Legal in Standard")).toBeChecked();
       await choice(page, "Any").click();
+      await expectListed(library, EVERY);
       await library.getByRole("button", { name: BANNED, exact: true }).click();
       await expect(legality(page)).toHaveText("Standard: Not legal");
       await expect(reason(page)).toBeVisible();

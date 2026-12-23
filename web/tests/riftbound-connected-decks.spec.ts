@@ -11,6 +11,7 @@ import { bandBelow } from "./support/dialog-band";
 import {
   filterChoice,
   filterRow,
+  listAnyFormat,
   openFilters,
 } from "./support/catalog-filters";
 import { drag, handle } from "./support/range-slider";
@@ -173,6 +174,8 @@ async function add(page: Page, card: string, copies: number) {
 async function addFromLibrary(page: Page, search: string, card: string) {
   await page.getByRole("tab", { name: "Library", exact: true }).click();
   const library = page.getByRole("tabpanel", { name: "Library" });
+  // Whether these cards are legal in Standard is unknown.
+  await listAnyFormat(library);
   await library
     .getByRole("searchbox", { name: "Search the library" })
     .fill(search);
@@ -254,6 +257,8 @@ for (const width of [1280, 390]) {
       const search = library.getByRole("searchbox", {
         name: "Search the library",
       });
+      // Whether these cards are legal in Standard is unknown.
+      await listAnyFormat(library);
       await expect(cards).toHaveCount(24);
       await library
         .getByRole("button", { name: "Next Page", exact: true })
