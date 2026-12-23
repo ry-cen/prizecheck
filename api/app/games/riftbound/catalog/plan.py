@@ -46,7 +46,7 @@ EXCLUSIONS = {'token': 'a token', 'sealed': 'a sealed product'}  # CardScope.exc
 # Why a card can be held, in words. The first that applies is the reason a load reports for the card.
 HOLD_REASONS = {
     FLAG_CARD_SCOPE_PENDING: 'number or card type missing or unclear',
-    FLAG_MARKER_GROUPING_PENDING: 'version label not approved, or lacks evidence',
+    FLAG_MARKER_GROUPING_PENDING: 'version label not approved',
     'duplicate_product_id': 'listed in two sets',
     'group_change': 'moved to another set',
     FLAG_DUPLICATE_NUMBER_PENDING: 'number shared with another product',

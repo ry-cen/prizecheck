@@ -12,7 +12,7 @@ from typing import Optional, Tuple
 FLAG_IDENTITY_TEXT_CONFLICT = 'identity_text_conflict'
 
 # Stable flag names describe cases held for review under approved policy, not unapproved policies. Incomplete
-# scope evidence and unknown finishes need review; version matching needs supporting evidence; duplicate
+# scope evidence and unknown finishes need review; a version label needs the owner's approval; duplicate
 # numbers hold only the affected products. Other delimiters remain open.
 FLAG_CARD_SCOPE_PENDING = 'card_scope_pending'
 FLAG_FINISH_POLICY_PENDING = 'finish_policy_pending'
