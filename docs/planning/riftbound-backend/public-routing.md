@@ -19,6 +19,7 @@ The gateway (`auth/src/server.ts`) answers `/api/riftbound/<rest>` and forwards 
 | `GET /api/riftbound/moves/undo`; `POST` and `DELETE /api/riftbound/moves/undo/{id}` | the same paths under `/api/moves/` |
 | `POST /api/riftbound/location-tree`; `PATCH` and `DELETE /api/riftbound/location-tree/{id}` | the same paths under `/api/location-tree` |
 | `GET` and `POST /api/riftbound/decks`; `GET`, `PATCH` and `DELETE /api/riftbound/decks/{id}`; `POST /api/riftbound/decks/{id}/deck-list/changes` | the same paths under `/api/decks` |
+| `GET /api/riftbound/decks/{id}/format-checks?as_of=` | `GET /api/decks/{id}/format-checks?as_of=` |
 | `/api/riftbound` and `/api/riftbound/` (bare, with or without the trailing slash) | 404, no upstream call |
 
 The branch runs before the generic `/api/` branch, so a `/api/riftbound` path never reaches the Pokémon upstream.

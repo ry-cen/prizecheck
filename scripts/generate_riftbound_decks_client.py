@@ -2,12 +2,13 @@
 move, the index, the detail, the batch Deck List change and delete to Unsorted, and (M6 in #683) the Want List, a Deck's
 Pick List and its confirmation (Gather), and Decklist Import and the Deck List's text export.
 
-A Riftbound Deck has no Format, cover, cost, publication or marketplace export, so the client has no such call; it covers
-exactly the Deck and Want List routes the Riftbound API serves, and rendering fails when one is added or gone. The ownership and
-Want List lines also carry the copies lent to Friends and the Borrowed Copies, which Riftbound, with no Loans, always
-reads as 0, so their types leave those fields out.
+A Riftbound Deck has no cover, cost, publication or marketplace export, so the client has no such call. It covers exactly the
+Deck and Want List routes the Riftbound API serves, except the Format check, which generate_riftbound_format_checks_client.py
+covers. Rendering fails when a route is added or gone. The ownership and Want List lines also carry the copies lent to
+Friends and the Borrowed Copies, which Riftbound, with no Loans, always reads as 0, so their types leave those fields out.
 """
 import client_generator as gen
+import generate_riftbound_format_checks_client as format_checks
 
 TARGET = "web/src/games/riftbound/decks_generated.ts"
 # Every field present in the answer: the routes serialize each one, defaults included.
@@ -119,7 +120,7 @@ def load_openapi():
 def render(openapi):
     assert openapi["info"]["title"] == "PrizeCheck Riftbound API"
     served = {path: set(operations) for path, operations in openapi["paths"].items()
-              if path.startswith(("/api/decks", "/api/want-list"))}
+              if path.startswith(("/api/decks", "/api/want-list")) and path not in format_checks.ROUTES}
     assert served == ROUTES, served
     schemas = openapi["components"]["schemas"]
     for name, fields in SOCIAL.items():

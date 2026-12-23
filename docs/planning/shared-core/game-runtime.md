@@ -58,7 +58,7 @@ Pokémon keeps its Deck routes in `app.games.pokemon.decks.routes`, because the 
 
 The social parts read empty for a game without Friends: lent and borrowed copies, Loan reservations and Loan picks. Riftbound's client leaves the Want List line's `lent` and `borrowed` out.
 
-Riftbound's Decks client is `web/src/games/riftbound/decks_generated.ts`. `scripts/generate_riftbound_decks_client.py` covers exactly the Deck, Want List and Pick List routes Riftbound serves and leaves `lent` out of the ownership type, as the inventory client leaves out the social fields.
+Riftbound's Decks client is `web/src/games/riftbound/decks_generated.ts`. `scripts/generate_riftbound_decks_client.py` covers exactly the Deck, Want List and Pick List routes Riftbound serves, except the Format check, which has its own client (`format_checks_generated.ts`), and leaves `lent` out of the ownership type, as the inventory client leaves out the social fields.
 
 ## Root Unsorted
 

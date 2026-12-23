@@ -347,6 +347,16 @@ class Emitters(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 module.render({'info': {'title': 'PrizeCheck Riftbound API'}, 'paths': paths})
 
+    def test_riftbound_format_checks_client_goes_through_the_prefix_and_refuses_another_contract(self):
+        module = load('generate_riftbound_format_checks_client')
+        text = (ROOT / module.TARGET).read_text()
+        for needle in ("import { RIFTBOUND_API_PREFIX } from './catalog_generated'", '/format-checks${suffix}`', 'AbortSignal',
+                       "credentials: 'same-origin'", "'RIFTBOUND_FORMAT_CHECK_REQUEST_FAILED'"):
+            self.assertIn(needle, text)
+        self.assertNotIn("'/api/", text)
+        with self.assertRaises(AssertionError):
+            module.render({'info': {'title': 'PrizeCheck Riftbound API'}, 'paths': {}})
+
     def test_no_emitter_carries_its_own_schema_traversal(self):
         for name in everything.emitter_names():
             source = (SCRIPTS / f'{name}.py').read_text()

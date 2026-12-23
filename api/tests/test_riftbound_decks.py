@@ -1,7 +1,8 @@
 """Riftbound Decks (#663, WP-E1 in #683): create, rename or move, the index, the detail, the batch Deck List change and
 delete to Unsorted, served by the game-free core Decks routes against a disposable migrated Riftbound database with
-synthetic rows. A Riftbound Deck carries no Format (interim gate): nothing reads, writes or returns the Deck List's
-Target Format column, and there is no format, legality, cover, cost, publication or export route."""
+synthetic rows. Standard is a Riftbound Deck's only Format, so nothing reads, writes or returns the Deck List's Target
+Format column, and no route sets a Format. There is no cover, cost, publication or marketplace export route either. What the
+Format check answers is tested in test_riftbound_deck_format_checks.py."""
 import json
 from uuid import uuid4
 
@@ -18,7 +19,7 @@ from test_riftbound_inventory_writes import (ABSENT, BEYOND_DOUBLE, LARGEST, add
 
 DECK_ROUTES = [('POST', '/api/decks'), ('GET', '/api/decks'), ('GET', f'/api/decks/{ABSENT}'),
                ('PATCH', f'/api/decks/{ABSENT}'), ('DELETE', f'/api/decks/{ABSENT}'),
-               ('POST', f'/api/decks/{ABSENT}/deck-list/changes')]
+               ('POST', f'/api/decks/{ABSENT}/deck-list/changes'), ('GET', f'/api/decks/{ABSENT}/format-checks')]
 
 
 def create(game, user, name, key=None):
@@ -75,16 +76,17 @@ def test_every_deck_route_requires_a_riftbound_signed_user(rb, method, path, cas
 def test_riftbound_serves_the_deck_fundamentals_and_no_format_route(entry, game):  # noqa: F811
     decks = sorted((tuple(methods), path) for methods, path, _ in route_table(entry.app) if path.startswith('/api/decks'))
     assert decks == [(('DELETE',), '/api/decks/{deck_id}'), (('GET',), '/api/decks'), (('GET',), '/api/decks/{deck_id}'),
-                     (('GET',), '/api/decks/{deck_id}/pick-list'), (('GET',), '/api/decks/{deck_id}/text-export'),
+                     (('GET',), '/api/decks/{deck_id}/format-checks'), (('GET',), '/api/decks/{deck_id}/pick-list'),
+                     (('GET',), '/api/decks/{deck_id}/text-export'),
                      (('PATCH',), '/api/decks/{deck_id}'), (('POST',), '/api/decks'), (('POST',), '/api/decks/import'),
                      (('POST',), '/api/decks/import/review'), (('POST',), '/api/decks/{deck_id}/deck-list/changes'),
                      (('POST',), '/api/decks/{deck_id}/pick-list/confirm')]
     assert 'target_format' not in json.dumps(entry.app.openapi())
     user = str(uuid4())
     deck = ok(create(game, user, 'Dragons'), 201)['location']['id']
-    for method, path in (('PUT', f'/api/decks/{deck}/deck-list/target-format'), ('GET', f'/api/decks/{deck}/format-checks'),
-                         ('PUT', f'/api/decks/{deck}/cover'), ('GET', f'/api/decks/{deck}/cost'),
-                         ('GET', f'/api/decks/{deck}/live-export'), ('POST', f'/api/decks/{deck}/publications'),
+    for method, path in (('PUT', f'/api/decks/{deck}/deck-list/target-format'), ('PUT', f'/api/decks/{deck}/cover'),
+                         ('GET', f'/api/decks/{deck}/cost'), ('GET', f'/api/decks/{deck}/live-export'),
+                         ('POST', f'/api/decks/{deck}/publications'),
                          ('POST', f'/api/decks/{deck}/deck-list/lines')):
         assert call(game, method, path, user, None if method == 'GET' else {}).status_code in (404, 405), path
 
