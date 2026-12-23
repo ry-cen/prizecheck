@@ -1,7 +1,7 @@
 """The owner's decision about a card held for review (#945). The next load applies it; see plan.plan_run.
 
-Whatever the owner uses to decide calls `decide`. That tool is not built: the owner has yet to choose between a host command
-and a screen.
+The owner decides with a command on the host (owner decision, 2026-12-22): scripts/riftbound_held_cards.py, whose settle.py
+checks that the card is still as it was shown and calls `decide`.
 """
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb

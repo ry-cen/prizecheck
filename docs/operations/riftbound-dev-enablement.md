@@ -56,20 +56,49 @@ bash $P riftbound-tool /app/scripts/riftbound_catalog_job.py --force
 The load doesn't guess about a card it isn't sure of. It holds the card, and the Catalog shows it as it was last accepted, or not at all if it never was. The job prints how many cards it accepted and held:
 
 ```text
-riftbound-catalog: cards: 1404 accepted, 379 held for review, 32 left out as tokens, 86 left out as sealed products, 0 retired, 0 missing from the source and kept
-riftbound-catalog: held for review, by first reason: version label not approved, or lacks evidence 309, card details differ 29, number shared with another product 21, rules text differs 11, number or card type missing or unclear 9
+riftbound-catalog: cards: 1700 accepted, 83 held for review, 32 left out as tokens, 86 left out as sealed products, 0 retired, 0 missing from the source and kept
+riftbound-catalog: held for review, by first reason: card details differ 35, rules text differs 27, number or card type missing or unclear 9, version label not approved 7, number shared with another product 5
 ```
 
-After the deploy that adds the rules of [#945](https://github.com/ry-cen/prizecheck/issues/945), run the `--force` load once. It also restates what the database remembers of each card's rules text, so cards that are already loaded stay loaded. If you roll back to an earlier release after that load, don't run a load there: it would hold most cards that have a keyword. They would stay in the Catalog, and the next load with the newer release settles them.
+After the deploy that adds the rules and version labels of [#945](https://github.com/ry-cen/prizecheck/issues/945), run the `--force` load once. It also restates what the database remembers of each card's rules text, so cards that are already loaded stay loaded. If you roll back to an earlier release after that load, don't run a load there: it would hold most cards that have a keyword. They would stay in the Catalog, and the next load with the newer release settles them.
 
-The owner can't settle a held card yet: how they will do it is still to be chosen. Once they can, these rules apply:
+### Settle a held card
+
+The owner accepts or rejects a held card with `riftbound_held_cards.py`. It runs the way the load does. It never asks a question, and it changes nothing on the site by itself.
+
+1. List the held cards. The first column is the card's ID.
+
+   ```bash
+   bash $P riftbound-tool /app/scripts/riftbound_held_cards.py list
+   ```
+
+2. Look at one. It prints why the card is held, what differs from the card it would join, and a code for exactly what it showed.
+
+   ```bash
+   bash $P riftbound-tool /app/scripts/riftbound_held_cards.py show 123456
+   ```
+
+3. Accept or reject it with that code and a note. Without `--apply` the command prints what it would record and records nothing. Add `--apply` to record it.
+
+   ```bash
+   bash $P riftbound-tool /app/scripts/riftbound_held_cards.py accept 123456 1a2b3c4d --note "Same card, older wording" --apply
+   ```
+
+4. Run the card load. The decision counts from then on, and the load doesn't need `--force`.
+
+If the card, or the reason it is held, changed after you looked, the command records nothing and says so. Run `show` again. If it says a card load is saving its cards, try again in a few minutes.
+
+`list --decided` shows every decision. To change one, run `show` and then `accept` or `reject` again, also for a card that is already settled.
+
+How decisions work:
 
 - A decision counts from the next load that can read the card's set, and stays until the source changes the card.
 - An accepted card can be held once more if the load finds a difference the owner wasn't shown, for example when two cards accepted together have different rules text. The held card then shows the difference. The same happens to a reprint that loaded because of a decision about another card, if that card changes and is decided again.
-- The owner can change a decision. Rejecting a card that has already loaded doesn't take it out of the Catalog.
+- A decision about one card can release other held cards of the same name, because it settles what they are compared with. The command names them before it records anything.
+- Rejecting a card that has already loaded, or changing an acceptance to a rejection, doesn't take any card out of the Catalog.
 - Accepting a loaded card that changed its name, number or set keeps the ones the Catalog already shows.
 
-Version labels such as "Metal" need the owner's approval; see [version-labels.md](../planning/riftbound/version-labels.md).
+A version label such as "Metal" needs the owner's approval before any card with it loads by itself; see [version-labels.md](../planning/riftbound/version-labels.md).
 
 ### Card type, domain and cost filters
 
