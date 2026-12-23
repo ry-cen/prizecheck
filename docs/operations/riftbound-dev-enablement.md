@@ -130,7 +130,7 @@ It lists:
 - cards with reviewed facts that aren't in the Catalog, which can be because they are held;
 - cards missing a fact the check needs.
 
-It exits 2 if a name or a set in the rules isn't in the Catalog. Missing facts alone don't fail it: those cards check as unknown. The owner's corrections are in `api/app/games/riftbound/formats/rules/reviewed_facts.toml`, which says how to approve one.
+It exits 2 if a name or a set in the rules isn't in the Catalog. Missing facts alone don't fail it: those cards check as unknown. The owner's corrections are in `api/app/games/riftbound/formats/rules/reviewed_facts.toml`, which says how to approve one. [Keep Riftbound's Standard rules up to date](riftbound-format-rules.md) explains each line of the audit and has the steps for bans, set releases and rotations.
 
 ## Turn the card pictures off
 
