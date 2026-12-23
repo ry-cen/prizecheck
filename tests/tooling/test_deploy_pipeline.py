@@ -3,6 +3,7 @@ checks the commit, builds each architecture natively and joins them, dev deploys
 build or runs the same shared build itself, and the addresses that make
 up the client-IP chain (compose.prod.yml, deploy/docker/nginx.conf, deploy/oracle/Caddyfile) agree. Text and regex only:
 no YAML library is available to the tooling tests."""
+import importlib.util
 import ipaddress
 import json
 import os
@@ -11,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -114,13 +116,35 @@ class DeployPipelineTest(unittest.TestCase):
         self.assertIn("inputs.integration == 'sharded' || inputs.integration == 'full' || (" + RELEASE_PR + ')', job)
 
     def test_the_default_checks_need_no_database_and_no_browser(self):
-        checks = job_body('checks')
-        for required in ('npm ci', 'api/requirements.txt', 'npx prettier --check .', 'npm run guardrails', 'npm run check',
-                         'compileall -q api scripts', 'vite build', 'npm run check:bundle', 'npm run test:unit'):
-            self.assertIn(required, checks)
-        self.assertNotRegex(uncommented(checks), r'(?m)^\s+if:')
-        for forbidden in ('postgres', 'playwright', 'npm run verify', 'TEST_ADMIN_DATABASE_URL', 'services:'):
-            self.assertNotIn(forbidden, checks.lower() if forbidden.islower() else checks)
+        for name, steps in (('checks', ('npx prettier --check .', 'npm run guardrails:main', 'npm run check',
+                                        'compileall -q api scripts', 'vite build', 'npm run check:bundle',
+                                        'npm run test:unit')),
+                            ('host-deploy-tests', ('npm run guardrails:host-deploy',))):
+            job = job_body(name)
+            for required in ('npm ci', 'api/requirements.txt', *steps):
+                self.assertIn(required, job)
+            # GitHub reports a job as success when `if` skips a step or `continue-on-error` hides a failure.
+            self.assertNotRegex(uncommented(job), r'(?m)^\s+(- )?(if|continue-on-error):')
+            for forbidden in ('postgres', 'playwright', 'npm run verify', 'TEST_ADMIN_DATABASE_URL', 'services:'):
+                self.assertNotIn(forbidden, job.lower() if forbidden.islower() else job)
+
+    def test_the_two_default_jobs_split_the_guardrails_with_nothing_left_out_or_run_twice(self):
+        scripts = json.loads((ROOT / 'package.json').read_text())['scripts']
+        self.assertEqual(scripts['guardrails'], 'npm run guardrails:main && npm run guardrails:host-deploy')
+        left_out = one(r'scripts/tooling_tests\.py --except (\S+)', scripts['guardrails:main'])
+        self.assertEqual(one(r'unittest discover -s tests/tooling -p (\S+) -v$', scripts['guardrails:host-deploy']), left_out)
+        for script in ('check_guardrails.py', 'check_python_boundaries.py', 'check_web_boundaries.py', 'title_case_labels.mjs'):
+            self.assertIn(script, scripts['guardrails:main'])
+        spec = importlib.util.spec_from_file_location('tooling_tests', ROOT / 'scripts/tooling_tests.py')
+        tooling_tests = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tooling_tests)
+        # Nested folders too: neither half looks in one, so a test file there fails here.
+        every = sorted(path.name for path in Path(__file__).parent.rglob('test_*.py'))
+        self.assertEqual(sorted([*tooling_tests.files_except(left_out), left_out]), every)
+        with self.assertRaises(SystemExit):
+            tooling_tests.files_except('test_renamed_away.py')
+        steps = re.findall(r'(?m)^        run: (npm run guardrails\S*)$', job_body('checks') + job_body('host-deploy-tests'))
+        self.assertEqual(steps, ['npm run guardrails:main', 'npm run guardrails:host-deploy'])
 
     def test_the_unit_test_script_leaves_out_integration_and_model_tests(self):
         script = json.loads((ROOT / 'package.json').read_text())['scripts']['test:unit']
@@ -140,9 +164,10 @@ class DeployPipelineTest(unittest.TestCase):
         self.assertIn("    if: ${{ inputs.integration == 'full' }}", job_body('integration-full'))
         self.assertNotIn('pull_request', job_body('integration-full'))
         self.assertNotIn('pull_request', job_body('checks'))
+        self.assertNotIn('pull_request', job_body('host-deploy-tests'))
         self.assertNotIn('pull_request', job_body('scanner-index-image'))
         # The deep suites live only in the optional jobs.
-        for name in ('checks', 'scanner-index-image', 'verify'):
+        for name in ('checks', 'host-deploy-tests', 'scanner-index-image', 'verify'):
             body = job_body(name)
             for deep in ('playwright', 'postgres', 'npm run verify'):
                 self.assertNotIn(deep, body.lower(), f'{name} must not run {deep}')
@@ -194,8 +219,8 @@ class DeployPipelineTest(unittest.TestCase):
 
     def test_the_verify_aggregator_requires_the_default_checks_and_every_requested_job(self):
         verify = job_body('verify')
-        jobs = ['checks', 'scanner-index-image', 'integration-legs', 'integration-full', 'integration-operations',
-                'integration-scanner-model']
+        jobs = ['checks', 'host-deploy-tests', 'scanner-index-image', 'integration-legs', 'integration-full',
+                'integration-operations', 'integration-scanner-model']
         needs = re.search(r'needs:\s*\[([^\]]*)\]', verify).group(1)
         self.assertEqual([n.strip() for n in needs.split(',') if n.strip()], jobs)
         # always() keeps it from being skipped with a failed or cancelled job; a skipped check counts as passing.
@@ -203,7 +228,8 @@ class DeployPipelineTest(unittest.TestCase):
         for name in jobs:
             self.assertIn(f'needs.{name}.result', verify)
         script = verify[verify.index('run: |'):]
-        for required in ('test "$CHECKS_RESULT" = success', 'test "$SCANNER_INDEX_RESULT" = success',
+        for required in ('test "$CHECKS_RESULT" = success', 'test "$HOST_DEPLOY_RESULT" = success',
+                         'test "$SCANNER_INDEX_RESULT" = success',
                          'none) legs=skipped; full=skipped; operations=skipped; model=skipped ;;',
                          'sharded) legs=success; full=skipped; operations=skipped; model=success ;;',
                          'full) legs=skipped; full=success; operations=skipped; model=success ;;',
@@ -217,6 +243,23 @@ class DeployPipelineTest(unittest.TestCase):
         self.assertLess(script.index('RELEASE_PR" = true'), script.index('case "$INTEGRATION"'))
         # An unrecognised choice fails instead of passing with everything skipped.
         self.assertIn('exit 1', script)
+
+    def test_the_verify_script_passes_only_when_every_default_job_succeeded(self):
+        step = job_body('verify')
+        script = textwrap.dedent(step[step.index('run: |\n') + len('run: |\n'):])
+        passing = {'PATH': os.environ['PATH'], 'INTEGRATION': 'none', 'RELEASE_PR': 'false', 'CHECKS_RESULT': 'success',
+                   'HOST_DEPLOY_RESULT': 'success', 'SCANNER_INDEX_RESULT': 'success', 'LEGS_RESULT': 'skipped',
+                   'FULL_RESULT': 'skipped', 'OPERATIONS_RESULT': 'skipped', 'SCANNER_MODEL_RESULT': 'skipped'}
+
+        def code(**changed):
+            # GitHub's default shell for a run step is bash -e.
+            return subprocess.run(['bash', '-e', '-c', script], env={**passing, **changed}, capture_output=True).returncode
+
+        self.assertEqual(code(), 0)
+        for name in ('CHECKS_RESULT', 'HOST_DEPLOY_RESULT', 'SCANNER_INDEX_RESULT'):
+            for result in ('failure', 'cancelled', 'skipped', ''):  # a job stopped at its time limit reports cancelled
+                with self.subTest(job=name, result=result):
+                    self.assertNotEqual(code(**{name: result}), 0)
 
     def test_the_shared_build_gates_its_images_on_the_verify_check(self):
         self.assertRegex(between(BUILD, '\n  verify:', '\n  images:'), r'uses: \./\.github/workflows/verify\.yml')
