@@ -10,8 +10,16 @@ import {
 } from "./catalog";
 import { useRead } from "./read";
 
-/** The filters on what a card is and costs. */
-export type CardFilters = Pick<Query, "domain" | "type" | "energy" | "power">;
+/** The filters on whether a card is legal, and on what it is and costs. */
+export type CardFilters = Pick<
+  Query,
+  "legal" | "domain" | "type" | "energy" | "power"
+>;
+
+const FORMAT_OPTIONS = [
+  { value: "", label: "Any" },
+  { value: "standard", label: "Legal in Standard" },
+];
 
 /** "Any" (off) first, then the loaded values. A chosen value the cards don't have keeps its place, so it can be seen and
  * turned off. No row while there is nothing to choose. */
@@ -43,12 +51,12 @@ function onScale(range: CostRange, limits?: Limits | null): CostRange {
 }
 
 /**
- * Domain, Card Type, Energy Cost and Power Cost for a Filters panel, with choices and limits from the loaded cards: the
+ * Format, Domain, Card Type, Energy Cost and Power Cost for a Filters panel, with choices and limits from the loaded cards: the
  * same in the Catalog and a deck builder's Library. The caller keeps `value` and lists cards by the `value` returned.
  */
 export function useCardFilters({
   catalog,
-  value: { domain, type, energy, power },
+  value: { legal, domain, type, energy, power },
   onChange,
   active,
 }: {
@@ -74,14 +82,22 @@ export function useCardFilters({
   // The same object until a filter changes, so the choices arriving doesn't start the list of cards again.
   const value = useMemo(
     (): CardFilters => ({
+      legal,
       domain,
       type,
       energy: energyShown,
       power: powerShown,
     }),
-    [domain, type, energyShown, powerShown]
+    [legal, domain, type, energyShown, powerShown]
   );
   const filters: FoldedFilter[] = [
+    {
+      label: "Format",
+      options: FORMAT_OPTIONS,
+      value: legal ? "standard" : "",
+      off: "",
+      onChange: (value) => onChange({ legal: value === "standard" }),
+    },
     ...choiceFilter("Domain", loaded?.domains, domain, (domain) =>
       onChange({ domain })
     ),

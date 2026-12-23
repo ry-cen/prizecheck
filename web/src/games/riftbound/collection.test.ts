@@ -211,6 +211,7 @@ describe("fixture Collection", () => {
         search: "001",
         page: 2,
         set: "",
+        legal: false,
         domain: "",
         type: "",
         energy: { min: null, max: null },

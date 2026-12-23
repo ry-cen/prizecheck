@@ -4,12 +4,13 @@ Cards, names and rules are made up, except in the test that reads the committed 
 ``PYTHONPATH=api .venv/bin/pytest api/tests/test_riftbound_format_evaluator.py``.
 """
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
+from itertools import product
 from uuid import NAMESPACE_URL, uuid5
 
 import pytest
 
-from app.games.riftbound.formats.format_evaluator import CardFacts, DeckLine, PrintingNumber, evaluate_format
+from app.games.riftbound.formats.format_evaluator import CardFacts, DeckLine, FormatStanding, PrintingNumber, evaluate_format, format_standing
 from app.games.riftbound.formats.format_rules import format_rules
 from riftbound_format_rules_sample import RULES
 
@@ -519,3 +520,60 @@ def test_an_empty_deck_list_is_not_legal():
     result = evaluate_format([], {}, RULES, TODAY)
     assert result.status == "not_legal"
     assert {issue.kind for issue in result.issues} == {"deck"}
+
+
+# A card's Format Standing, which the Catalog and the card popup show (slice 6)
+
+NOT_YET = "99001"
+STANDING_RULES = replace(RULES, sets={**RULES.sets, NOT_YET: replace(RULES.sets[ORIGINS], legal_from=date(2027, 1, 29))})
+BANNED_KEY, BAN = next(item for item in RULES.bans.items() if item[1].in_force(TODAY))
+STANDING_CASES = list(product(
+    ["Unit", "Champion Unit", "Signature Spell", "Rune", "Battlefield", "Legend", "Token", None],
+    [None, frozenset(), frozenset({"Fury"}), frozenset({"Fury", "Chaos"})],
+    [None, frozenset(), frozenset({"Jinx"})], [None, True, False],
+    [((ORIGINS, "1/298"),), ((NOT_YET, "1/200"),), ((UNLISTED, "1/5"),), ((ORIGINS, "300/298"), (RADIANCE, None))],
+    ["new card", BANNED_KEY], [False, True]))
+
+
+def deck_with_one(key, card_type):
+    """The legal Deck List above with one of its cards of this type given up for one copy of ``key``."""
+    given_up = {"Rune": "chaos rune", "Battlefield": "field 3", "Legend": "jinx"}.get(card_type, "unit 13")
+    return {given_up: LEGAL[given_up] - 1, key: 1}
+
+
+def test_a_cards_standing_is_what_the_deck_check_says_about_one_copy_of_it():
+    seen = set()
+    for card_type, domains, tags, unique, printings, key, held in STANDING_CASES:
+        if card_type == "Legend" and domains == {"Fury"}:
+            continue  # The Deck's Chaos cards would break this Legend's Domain Identity, which says nothing about it.
+        facts_ = CardFacts("New Card", frozenset({card_type}) if card_type else None, domains, tags, unique,
+                           tuple(PrintingNumber(*printing) for printing in printings))
+        standing = format_standing(key, facts_, held, STANDING_RULES, TODAY)
+        result = check(deck_with_one(key, card_type), {key: facts_}, {key} if held else (), rules=STANDING_RULES)
+        case = (card_type, domains, tags, unique, printings, key, held)
+        assert standing.status == result.status, (case, reasons(result))
+        assert set(standing.reasons) == {issue.reason for issue in result.issues if issue.effect == "not_legal"}, case
+        assert bool(standing.reasons) == (standing.status == "not_legal"), case
+        seen.add((card_type, standing.status))
+    assert {status for _, status in seen} == {"legal", "not_legal", "unknown"}
+
+
+def test_a_banned_cards_standing_gives_the_date_and_a_held_one_says_nothing():
+    since = f"Banned in Standard since {BAN.banned_from:%B} {BAN.banned_from.day}, {BAN.banned_from.year}"
+    banned = card("Banned Card", "Unit", ["Fury"])
+    assert format_standing(BANNED_KEY, banned, False, RULES, TODAY) == FormatStanding("not_legal", (since,))
+    assert format_standing(BANNED_KEY, banned, True, RULES, TODAY) == FormatStanding("unknown", ())
+    assert format_standing("gone", None, False, RULES, TODAY) == FormatStanding("unknown", ())
+
+
+def test_a_legends_standing_is_its_standing_as_the_deck_s_leader():
+    untagged = facts("lux", tags=frozenset())
+    assert format_standing("lux", untagged["lux"], False, RULES, TODAY) == FormatStanding("unknown", ())
+    # Neeko allows a second Legend, and then Jinx can lead instead.
+    assert check({**NEEKO_DECK, "lux": 1}, untagged).status == "legal"
+
+
+def test_a_standing_before_the_rules_start_is_unknown():
+    before = RULES.covers_from - timedelta(days=1)
+    assert format_standing("unit 1", CARDS["unit 1"], False, RULES, RULES.covers_from).status == "legal"
+    assert format_standing("unit 1", CARDS["unit 1"], False, RULES, before) == FormatStanding("unknown", ())

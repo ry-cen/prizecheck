@@ -118,6 +118,7 @@ describe("connected reader", () => {
         set: "syn01",
         domain: "Fury",
         type: "Unit",
+        legal: true,
         energy: { min: 0, max: 5 },
         power: { min: null, max: 0 },
         owned: true,
@@ -139,6 +140,7 @@ describe("connected reader", () => {
       energy_min: "0",
       energy_max: "5",
       power_max: "0",
+      legal_in: "standard",
       page: "2",
       owned: "true",
     });

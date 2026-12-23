@@ -47,7 +47,12 @@ const catalog: CatalogReader = {
   detail: async (id) => {
     const found = editions.find((e) => e.id === id);
     if (!found) return null;
-    const version = { ...found, rarity: null, owned: ZERO };
+    const version = {
+      ...found,
+      rarity: null,
+      owned: ZERO,
+      standing: { standard: { status: "legal" as const, reasons: [] } },
+    };
     return { ...version, might: null, rulesText: [], editions: [version] };
   },
 };

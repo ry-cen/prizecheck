@@ -107,8 +107,20 @@
     "title": "BatchAddResult",
     "type": "object"
    },
+   "CardStandings": {
+    "properties": {
+     "standard": {
+      "$ref": "#/components/schemas/FormatStandingView"
+     }
+    },
+    "required": [
+     "standard"
+    ],
+    "title": "CardStandings",
+    "type": "object"
+   },
    "CatalogCardEdition": {
-    "description": "An Edition in its card's list: with its rarity and the copies the caller owns, exact at any size like every count here.",
+    "description": "An Edition in its card's list: with its rarity, the copies the caller owns, exact at any size like every count here,\nand its Format Standing today.",
     "properties": {
      "art": {
       "anyOf": [
@@ -196,6 +208,9 @@
      },
      "set": {
       "$ref": "#/components/schemas/CatalogSet"
+     },
+     "standing": {
+      "$ref": "#/components/schemas/CardStandings"
      }
     },
     "required": [
@@ -210,7 +225,8 @@
      "energy_cost",
      "power_cost",
      "rarity",
-     "owned"
+     "owned",
+     "standing"
     ],
     "title": "CatalogCardEdition",
     "type": "object"
@@ -419,6 +435,9 @@
      },
      "set": {
       "$ref": "#/components/schemas/CatalogSet"
+     },
+     "standing": {
+      "$ref": "#/components/schemas/CardStandings"
      }
     },
     "required": [
@@ -434,6 +453,7 @@
      "power_cost",
      "rarity",
      "owned",
+     "standing",
      "might",
      "rules_text",
      "editions"
@@ -2878,6 +2898,32 @@
     "title": "FormatIssue",
     "type": "object"
    },
+   "FormatStandingView": {
+    "properties": {
+     "reasons": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "legal",
+       "not_legal",
+       "unknown"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "reasons"
+    ],
+    "title": "FormatStandingView",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -4359,6 +4405,23 @@
         }
        ],
        "title": "Power Max"
+      }
+     },
+     {
+      "in": "query",
+      "name": "legal_in",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "const": "standard",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Legal In"
       }
      },
      {

@@ -28,6 +28,14 @@ it.each([
   expect(withoutMode(hash)).toBeNull();
 });
 
+it("keeps Legal in Standard in the address only while it is on", () => {
+  const view = parseView("#riftbound:legal=1&view=catalog");
+  expect(view.query.legal).toBe(true);
+  expect(parseView(viewHash(view)).query).toEqual(view.query);
+  const off = { ...view, query: { ...view.query, legal: false } };
+  expect(viewHash(off)).not.toContain("legal");
+});
+
 it("keeps card type, domain and both cost ranges in the address", () => {
   const view = parseView("#riftbound:type=Unit&domain=Fury&view=catalog");
   for (const [energy, power] of [

@@ -21,8 +21,8 @@ const loaded: Facets = {
 };
 let facets: () => Promise<Facets>;
 const catalog = { facets: () => facets() } as unknown as CatalogReader;
-const { domain, type, energy, power } = emptyQuery;
-const none: CardFilters = { domain, type, energy, power };
+const { legal, domain, type, energy, power } = emptyQuery;
+const none: CardFilters = { legal, domain, type, energy, power };
 /** What the cards are listed by. */
 let listedBy: CardFilters;
 
@@ -83,6 +83,7 @@ const chipsOn = () =>
 it("offers Any, then what the loaded cards have, and no slider for a cost no card has", async () => {
   await open();
   expect(choices()).toEqual([
+    ["Any", "Legal in Standard"],
     ["Any", "Body", "Fury"],
     ["Any", "Gear", "Unit"],
   ]);
@@ -91,6 +92,17 @@ it("offers Any, then what the loaded cards have, and no slider for a cost no car
   await click("Unit");
   expect(listedBy).toEqual({ ...none, domain: "Fury", type: "Unit" });
   expect(chipsOn()).toEqual(["Fury", "Unit"]);
+});
+
+it("offers only legal cards even while nothing else can be chosen", async () => {
+  facets = () => new Promise(() => {});
+  await open();
+  expect(choices()).toEqual([["Any", "Legal in Standard"]]);
+  await click("Legal in Standard");
+  expect(listedBy).toEqual({ ...none, legal: true });
+  expect(chipsOn()).toEqual(["Legal in Standard"]);
+  await click("Remove filter: Legal in Standard");
+  expect(listedBy).toEqual(none);
 });
 
 it("keeps chosen values the loaded cards don't have as chips that turn them off", async () => {
@@ -120,7 +132,7 @@ it("lists by the same object when the choices arrive, so the cards aren't read t
   await open({ energy: { min: 2, max: 5 } });
   const before = listedBy;
   await act(async () => arrive(structuredClone(loaded)));
-  expect(choices()).not.toEqual([]);
+  expect(choices()).toHaveLength(3);
   expect(listedBy).toBe(before);
 });
 
@@ -136,7 +148,7 @@ it("says when the choices couldn't be loaded, keeps what is on, and Retry reads 
   facets = async () => loaded;
   await click("Retry");
   expect(host.querySelector('[role="alert"]')).toBeNull();
-  expect(choices()[0]).toEqual(["Any", "Body", "Fury"]);
+  expect(choices()[1]).toEqual(["Any", "Body", "Fury"]);
 });
 
 it("leaves a sign-in refusal to the cards' own notice", async () => {

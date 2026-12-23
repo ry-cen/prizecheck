@@ -134,7 +134,12 @@ for (const width of [1280, 390]) {
       await expect(picker(page)).toBeVisible();
       await expect.poll(() => facts(page)).toEqual([]);
       await expect(popup(page).getByText("Rules Text")).toHaveCount(0);
-      await expect(popup(page)).not.toContainText(/unknown|null|none/i);
+      // Legality is the one thing it says it doesn't know (#959).
+      const legality = "Standard legality unknown";
+      await expect(popup(page)).toContainText(legality);
+      expect((await popup(page).innerText()).replace(legality, "")).not.toMatch(
+        /unknown|null|none/i
+      );
     });
 
     test(`a card with many versions stays short, and picking one shows it at ${width}`, async ({

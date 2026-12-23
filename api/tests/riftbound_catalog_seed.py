@@ -131,7 +131,17 @@ STANDARD = [
     standard_card(30, 'Called Shot', 'Spell', key='called shot'),
     *[(f'Unrecorded Card {n}', f'{40 + n:03d}/167', '24819', 'Radiance Synthetic', ('normal',)) for n in range(1, 6)],
 ]
-SCENARIOS = {'empty': [], 'unaccepted': POPULATED, 'populated': POPULATED, 'versions': VERSIONS, 'standard': STANDARD}
+# One card of each Format Standing, two of them with a promo or an overnumbered version, to browse and open.
+STANDINGS = [
+    standard_card(1, 'Synthetic Keeper', 'Champion Unit', tags=('Jinx',), identity='keeper', energy=3, power=1, might=4, rarity='Rare', rules=RULES),
+    ('Synthetic Keeper (Metal) (Prize Wall)', 'SP1/005', '24832', 'Synthetic Promos', ('foil',),
+     {'types': ('Champion Unit',), 'domains': ('Fury',), 'tags': ('Jinx',), 'identity': 'keeper', 'energy': 3, 'power': 1, 'rarity': 'Promo'}),
+    standard_card(2, 'Called Shot', 'Spell', key='called shot', identity='banned', energy=2, power=0, rarity='Uncommon', rules=RULES),
+    standard_card(300, 'Called Shot (Overnumbered)', 'Spell', key='called shot', identity='banned', energy=2, power=0, rarity='Showcase'),
+    ('Unrecorded Card', '003/167', '24819', 'Radiance Synthetic', ('normal',)),
+    standard_card(4, 'Synthetic Rune', 'Rune'),
+]
+SCENARIOS = {'empty': [], 'unaccepted': POPULATED, 'populated': POPULATED, 'versions': VERSIONS, 'standard': STANDARD, 'standings': STANDINGS}
 
 
 def scenario(url: str, name: str) -> dict:
