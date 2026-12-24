@@ -41,7 +41,8 @@ CLASS_DOC = """/** A failed Riftbound Collection or Location request. ``status``
 
 BODY = """
 export type HoldingSort = %(sort)s;
-export type RiftboundHoldingQuery = { location_id?: string; sort?: HoldingSort; name?: string; set_id?: string };
+export type RiftboundHoldingQuery = { location_id?: string; sort?: HoldingSort; name?: string; set_id?: string;
+  type?: string; domain?: string; energy_min?: number; energy_max?: number; power_min?: number; power_max?: number };
 /** One Undo record, newest first. An "add" has no source: ``destination_id`` is where its copies went. */
 export type RiftboundUndoEntry = { id: string; action: 'move' | 'remove' | 'add'; source_id: string | null; destination_id: string | null; source_count: number; expires_at: string };
 export type RiftboundRefusalDetail = { source_id?: string; edition_id?: string; destination_id?: string };
@@ -62,9 +63,9 @@ async function inventoryRequest<T>(path: string, init: { method?: string; body?:
   return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>);
 }
 
-function withQuery(path: string, values: Record<string, string | undefined>): string {
+function withQuery(path: string, values: Record<string, string | number | undefined>): string {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(values)) if (value) params.set(key, value);
+  for (const [key, value] of Object.entries(values)) if (value || value === 0) params.set(key, String(value));
   const suffix = params.toString();
   return suffix ? `${path}?${suffix}` : path;
 }

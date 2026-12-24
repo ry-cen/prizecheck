@@ -9,6 +9,7 @@ import {
   editRiftboundLocation,
   getRiftboundCollectionHoldings,
   getRiftboundCollectionRevision,
+  getRiftboundCollectionSets,
   getRiftboundEditionDistribution,
   getRiftboundLocationTree,
   listRiftboundUndo,
@@ -42,7 +43,7 @@ import {
   type WriteOptions,
 } from "../collection";
 import { parseQuantity, ZERO, type Quantity } from "../quantity";
-import { finishLabel, picture } from "./reader";
+import { filterValue, finishLabel, picture } from "./reader";
 
 /** An answer that breaks the API's contract, such as a quantity that isn't a whole number: a failed read. */
 export class UnreadableAnswer extends Error {}
@@ -110,6 +111,13 @@ async function readListing(
   const filter: RiftboundHoldingQuery = {
     location_id: query.location === "all" ? undefined : query.location,
     name: search || undefined,
+    set_id: filterValue(query.set),
+    type: filterValue(query.type),
+    domain: filterValue(query.domain),
+    energy_min: query.energy.min ?? undefined,
+    energy_max: query.energy.max ?? undefined,
+    power_min: query.power.min ?? undefined,
+    power_max: query.power.max ?? undefined,
   };
   const listing: RiftboundHoldingQuery = { ...filter, sort: query.sort };
   const everything = () =>
@@ -146,8 +154,7 @@ async function readListing(
     covered += tiles(more);
     cursor = next.next_cursor;
   }
-  const filtered =
-    filter.location_id !== undefined || filter.name !== undefined;
+  const filtered = Object.values(filter).some((value) => value !== undefined);
   return {
     ...cutPage(rows, query, { copies, holdings: first.totals.holdings }),
     totals: { copies, editions: first.totals.editions },
@@ -209,6 +216,10 @@ export function connectedCollectionReader(owner: string): CollectionReader {
       return (
         await getRiftboundEditionDistribution(editionId, signal)
       ).holdings.map(row);
+    },
+    async sets(signal) {
+      const { sets } = await getRiftboundCollectionSets(undefined, signal);
+      return sets.map((s) => ({ id: s.set_id, name: s.set_name }));
     },
     revision: () => getRiftboundCollectionRevision(),
   };

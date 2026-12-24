@@ -341,7 +341,7 @@ def collection_holdings(location_id, sort, name, set_id, cursor, user_id, *, con
             counted = conn.execute(f"""{HOLDING_PATHS} SELECT count(*) AS holdings,
               count(DISTINCT h.edition_id) AS editions,coalesce(sum(h.quantity),0) AS copies
               {source}{conditions}""", base).fetchone()
-            whole = location_id is None and not (name or set_id or any(facet_context))
+            whole = location_id is None and not (name or set_id or facet_conditions)
             lent = str(sum(counts.lent_counts(conn, user_id, None).values()) if whole else 0)
             totals = CollectionTotals(holdings=counted['holdings'], editions=counted['editions'],
                                       copies=str(counted['copies']))

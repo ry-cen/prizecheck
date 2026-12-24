@@ -6,7 +6,11 @@ import {
   STAGE_ITEMS,
   UnreadableAnswer,
 } from "./collection";
-import { CollectionError, emptyCollectionQuery } from "../collection";
+import {
+  CollectionError,
+  emptyCollectionQuery,
+  type CollectionQuery,
+} from "../collection";
 import { quantity, type Quantity } from "../quantity";
 import type { CollectionHoldingView, MoveItem } from "../inventory_generated";
 
@@ -219,7 +223,7 @@ describe("connected Collection reads", () => {
     };
     const reader = connectedCollectionReader("owner-a");
     const filtered = await reader.list(
-      { location: BINDER, search: "  dragon ", page: 1, sort: "name-asc" },
+      { ...emptyCollectionQuery, location: BINDER, search: "  dragon " },
       signal()
     );
     expect(query(calls[0].path).get("location_id")).toBe(BINDER);
@@ -237,6 +241,71 @@ describe("connected Collection reads", () => {
     );
     expect(long.rows).toEqual([]);
     expect(calls.every((c) => !query(c.path).has("name"))).toBe(true);
+  });
+
+  it("sends every filter, a bound of 0 included, and none that is off or that the API would refuse", async () => {
+    const listed = async (patch: Partial<CollectionQuery>) => {
+      calls = [];
+      const { collectionEmpty } = await connectedCollectionReader(
+        "owner-a"
+      ).list({ ...emptyCollectionQuery, ...patch }, signal());
+      return [Object.fromEntries(query(calls[0].path)), collectionEmpty];
+    };
+    // Nothing matches a filter; the Collection itself has a card.
+    route = ({ path }) => {
+      const { sort: _, ...filters } = Object.fromEntries(query(path));
+      const holdings = Object.keys(filters).length ? 0 : 1;
+      return {
+        status: 200,
+        body: page([], null, { holdings, editions: holdings, copies: "0" }),
+      };
+    };
+    const sort = "name-asc";
+    expect(
+      await listed({
+        set: "syn01",
+        type: "Champion Unit",
+        domain: "Fury",
+        energy: { min: 0, max: 5 },
+        power: { min: 1, max: 0 },
+      })
+    ).toEqual([
+      {
+        sort,
+        set_id: "syn01",
+        type: "Champion Unit",
+        domain: "Fury",
+        energy_min: "0",
+        energy_max: "5",
+        power_min: "1",
+        power_max: "0",
+      },
+      false,
+    ]);
+    expect(await listed({ power: { min: null, max: 0 } })).toEqual([
+      { sort, power_max: "0" },
+      false,
+    ]);
+    expect(await listed({ type: "x".repeat(81), domain: "\u0000" })).toEqual([
+      { sort },
+      false,
+    ]);
+  });
+
+  it("reads the sets of the whole Collection", async () => {
+    route = () => ({
+      status: 200,
+      body: {
+        sets: [{ set_id: "syn01", set_name: "Synthetic Set 900" }],
+        owner_revision: 1,
+      },
+    });
+    expect(await connectedCollectionReader("owner-a").sets(signal())).toEqual([
+      { id: "syn01", name: "Synthetic Set 900" },
+    ]);
+    expect(calls.map((c) => c.path)).toEqual([
+      "/api/riftbound/collection/sets",
+    ]);
   });
 
   it("refuses a quantity that isn't a whole number instead of showing it", async () => {

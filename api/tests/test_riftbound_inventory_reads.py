@@ -2,6 +2,7 @@
 against a disposable migrated Riftbound database with synthetic rows inserted directly. The writes are
 test_riftbound_inventory_writes.py."""
 import base64
+import itertools
 import json
 import os
 from uuid import uuid4
@@ -54,17 +55,18 @@ def flat(app):
 
 
 def test_the_runtime_declares_what_the_app_serves(entry):  # noqa: F811
-    deck_check = (('GET',), '/api/decks/{deck_id}/format-checks')  # Riftbound's own route beside core's Deck routes
+    # Riftbound's own routes beside core's Deck and Collection routes.
+    own = {(('GET',), '/api/decks/{deck_id}/format-checks'), (('GET',), '/api/collection/holdings')}
     assert set(capabilities.ROUTES) == set(Capability)
     served = {(tuple(methods or ()), path) for methods, path, _ in route_table(entry.app)}
     declared = {(tuple(sorted(route.methods)), route.path)
                 for capability in RIFTBOUND.capabilities for route in capabilities.ROUTES[capability].routes}
     catalog = {(m, p) for m, p in served if p.startswith('/api/catalog/')}
-    assert {(m, p) for m, p in served if p.startswith('/api/')} == declared | catalog | {
-        deck_check, (('GET',), '/api/art/{printing_id}/{size}'), (('GET',), '/api/health')}
+    assert {(m, p) for m, p in served if p.startswith('/api/')} == declared | catalog | own | {
+        (('GET',), '/api/art/{printing_id}/{size}'), (('GET',), '/api/health')}
     endpoints = {route.endpoint for capability in RIFTBOUND.capabilities for route in capabilities.ROUTES[capability].routes}
     mounted = {item.endpoint for item in flat(entry.app)
-               if item.path != deck_check[1]
+               if item.path not in {path for _, path in own}
                and item.path.startswith(('/api/collection', '/api/location', '/api/holdings', '/api/moves', '/api/decks',
                                          '/api/want-list', '/api/settings'))}
     assert mounted == endpoints  # core's handlers, not copies
@@ -214,6 +216,138 @@ def test_near_misses_page_past_the_first_page_in_the_chosen_sort(rb, sort):  # n
     rows, totals = walk(name='irelai')
     assert rows == [row for row in walk()[0] if row['edition_id'] in held[:2]]
     assert len(rows) == totals['holdings'] == HOLDING_PAGE_SIZE + 2 and totals['editions'] == 2
+
+
+def filter_card(name, number, set_id='syn01', finishes=('normal',), **facts):
+    return name, number, set_id, f'Synthetic Set {set_id}', finishes, facts
+
+
+# Every kind of fact a filter reads: broad and exact Card Types, two Domains, a cost of zero, one cost missing, no facts row.
+FILTERED = [
+    filter_card('Synthetic Dragon', '001/100', finishes=('normal', 'foil'), types=('Unit',), domains=('Fury', 'Mind'), energy=5, power=2),
+    filter_card('Synthetic Knight', '002/100', types=('Champion Unit',), domains=('Order',), energy=3, power=0),
+    filter_card('Synthetic Squire', '003/100', 'syn02', types=('Signature Unit',), domains=('Fury',), energy=0, power=1),
+    filter_card('Synthetic Flare', '004/100', 'syn02', types=('Signature Spell',), domains=('Fury',), energy=0, power=0),
+    filter_card('Synthetic Shield', '005/100', types=('Gear', 'Unit'), domains=(), energy=2),
+    filter_card('Synthetic Field', '006/100', 'syn02', types=('Battlefield',), domains=()),
+    filter_card('Synthetic Blank', '007/100'),
+]
+
+
+def filtered_collection(url):
+    """Two owners' copies of FILTERED, with one card alice doesn't hold: ``(made, alice, bob, shelf, binder)``."""
+    _, made = seed(url, [*FILTERED, filter_card('Synthetic Absent', '008/100', types=('Unit',), domains=('Fury',), energy=1, power=1)])
+    alice, bob = str(uuid4()), str(uuid4())
+    shelf, binder = owner(url, alice, 'Shelf', 'Binder')
+    [box] = owner(url, bob, 'Box')
+    for n, (name, number, *_) in enumerate(FILTERED, 1):
+        for edition in made[(name, number)]['editions']:
+            hold(url, alice, shelf if n % 2 else binder, edition, n)
+    hold(url, alice, binder, made[('Synthetic Dragon', '001/100')]['editions'][0], 10)
+    hold(url, bob, box, made[('Synthetic Absent', '008/100')]['editions'][0], 4)
+    return made, alice, bob, shelf, binder
+
+
+def listing(rb, user, **params):  # noqa: F811
+    response = read(rb, '/api/collection/holdings', user, **params)
+    assert response.status_code == 200, response.text
+    page = response.json()
+    rows = page['holdings']
+    assert page['totals'] == {'holdings': len(rows), 'editions': len({row['edition_id'] for row in rows}),
+                              'copies': str(sum(int(row['quantity']) for row in rows))}
+    return rows
+
+
+def test_each_card_filter_narrows_the_listing_and_its_totals(rb):  # noqa: F811
+    _, alice, bob, shelf, binder = filtered_collection(rb.url)
+
+    def found(user=alice, **params):
+        return ' '.join(sorted({row['printing_name'].removeprefix('Synthetic ') for row in listing(rb, user, **params)}))
+    everything = 'Blank Dragon Field Flare Knight Shield Squire'
+    cases = [
+        ({}, everything), ({'type': '', 'domain': ''}, everything),
+        ({'type': 'Unit'}, 'Dragon Knight Shield Squire'), ({'type': 'Champion Unit'}, 'Knight'), ({'type': 'Spell'}, 'Flare'),
+        ({'type': 'Gear'}, 'Shield'), ({'type': 'Battlefield'}, 'Field'), ({'type': 'unit'}, ''),
+        ({'domain': 'Fury'}, 'Dragon Flare Squire'), ({'domain': 'Mind'}, 'Dragon'), ({'domain': 'Chaos'}, ''),
+        ({'energy_max': 0}, 'Flare Squire'), ({'energy_min': 0}, 'Dragon Flare Knight Shield Squire'),
+        ({'energy_min': 3}, 'Dragon Knight'), ({'energy_min': 2, 'energy_max': 3}, 'Knight Shield'), ({'energy_min': 4, 'energy_max': 3}, ''),
+        ({'power_min': 0}, 'Dragon Flare Knight Squire'), ({'power_max': 0}, 'Flare Knight'), ({'power_min': 1, 'power_max': 2}, 'Dragon Squire'),
+        ({'set_id': 'syn02'}, 'Field Flare Squire'),
+        ({'type': 'Unit', 'domain': 'Fury'}, 'Dragon Squire'), ({'type': 'Unit', 'domain': 'Fury', 'energy_max': 0}, 'Squire'),
+        ({'set_id': 'syn02', 'domain': 'Fury', 'power_max': 0}, 'Flare'), ({'set_id': 'syn01', 'domain': 'Fury', 'energy_max': 4}, ''),
+        ({'name': 'synthetic', 'type': 'Unit', 'power_max': 0}, 'Knight'),
+        # A near miss is still found under a filter, which narrows it.
+        ({'name': 'dragno', 'type': 'Unit'}, 'Dragon'), ({'name': 'dragno', 'type': 'Spell'}, ''),
+        ({'location_id': shelf, 'type': 'Unit'}, 'Dragon Shield Squire'), ({'location_id': binder, 'type': 'Unit'}, 'Dragon Knight'),
+        ({'location_id': binder, 'name': 'synthetic', 'domain': 'Fury', 'energy_max': 0}, 'Flare'),
+    ]
+    assert [(params, found(**params)) for params, _ in cases] == cases
+    # Another owner's cards are never listed, whatever the filters.
+    assert found(bob) == found(bob, type='Unit') == found(bob, domain='Fury', energy_min=1, power_max=1) == 'Absent'
+    assert found(bob, energy_max=0) == ''
+
+
+def test_filtered_rows_keep_the_sort_and_a_quantity_sort_counts_only_them(rb):  # noqa: F811
+    _, alice, _, _, binder = filtered_collection(rb.url)
+    assert [(row['printing_name'], row['location_name'], row['quantity']) for row in
+            listing(rb, alice, domain='Fury', sort='quantity-desc')] == [
+        ('Synthetic Dragon', 'Binder', '10'), ('Synthetic Dragon', 'Shelf', '1'), ('Synthetic Flare', 'Binder', '4'),
+        ('Synthetic Squire', 'Shelf', '3'), ('Synthetic Dragon', 'Shelf', '1')]
+    assert [row['printing_name'] for row in listing(rb, alice, type='Unit', location_id=binder, sort='name-desc')] == [
+        'Synthetic Knight', 'Synthetic Dragon']
+
+
+def test_the_filters_list_the_same_editions_as_the_catalogs_owned_cards(rb):  # noqa: F811
+    _, alice, *_ = filtered_collection(rb.url)
+    compared = 0
+    for set_id, card_type, domain, energy, power in itertools.product(
+            ('', 'syn02'), ('', 'Unit', 'Signature Spell'), ('', 'Fury'),
+            ((None, None), (0, None), (None, 0), (2, 5)), ((None, None), (0, None), (None, 1))):
+        shared = {key: value for key, value in {
+            'type': card_type, 'domain': domain, 'energy_min': energy[0], 'energy_max': energy[1],
+            'power_min': power[0], 'power_max': power[1]}.items() if value not in ('', None)}
+        catalog = read(rb, '/api/catalog/editions', alice, owned='true', set=set_id, **shared).json()
+        assert catalog['pages'] == 1
+        held = {row['edition_id'] for row in listing(rb, alice, set_id=set_id, **shared)}
+        assert held == {edition['id'] for edition in catalog['editions']}, (set_id, shared)
+        compared += bool(held)
+    assert compared > 30
+
+
+def test_filters_page_past_the_first_page_and_bind_the_cursor(rb):  # noqa: F811
+    from app.core.inventory.collection import HOLDING_PAGE_SIZE
+    _, made = seed(rb.url, FILTERED)
+    editions = [made[(name, number)]['editions'][0] for name, number, *_ in FILTERED]
+    dragon, _, squire, flare = editions[:4]
+    user = str(uuid4())
+    with psycopg.connect(rb.url) as conn:
+        conn.execute('INSERT INTO inventory_owner(user_id) VALUES (%s)', (user,))
+        conn.execute("""INSERT INTO location(id,owner_id,name,kind)
+          SELECT gen_random_uuid(),%s,'Leaf '||n,'storage_leaf' FROM generate_series(1,%s) n""", (user, HOLDING_PAGE_SIZE // 2 + 1))
+        conn.execute("""INSERT INTO holding(owner_id,location_id,edition_id,quantity,version)
+          SELECT owner_id,location.id,edition,n,1 FROM location, unnest(%s::uuid[]) WITH ORDINALITY held(edition,n)
+          WHERE owner_id=%s""", (editions, user))
+    filters = {'domain': 'Fury', 'energy_max': 0, 'sort': 'quantity-desc'}
+    first = read(rb, '/api/collection/holdings', user, **filters).json()
+    leaves = HOLDING_PAGE_SIZE // 2 + 1
+    assert first['totals'] == {'holdings': 2 * leaves, 'editions': 2, 'copies': str((3 + 4) * leaves)}
+    cursor = first['next_cursor']
+    second = read(rb, '/api/collection/holdings', user, cursor=cursor, **filters).json()
+    rows = first['holdings'] + second['holdings']
+    assert (len(first['holdings']), second['next_cursor'], second['totals']) == (HOLDING_PAGE_SIZE, None, None)
+    assert [row['edition_id'] for row in rows] == [flare] * leaves + [squire] * leaves
+    assert len({(row['edition_id'], row['location_id']) for row in rows}) == 2 * leaves and dragon not in {row['edition_id'] for row in rows}
+    for changed in ({'domain': 'Mind'}, {'domain': ''}, {'energy_max': 1}, {'energy_min': 0}, {'power_min': 0}, {'power_max': 9}, {'type': 'Unit'},
+                    {'set_id': 'syn02'}):
+        refused = read(rb, '/api/collection/holdings', user, cursor=cursor, **{**filters, **changed})
+        assert (refused.status_code, refused.json()['detail']['code']) == (400, 'INVALID_CURSOR'), changed
+
+
+@pytest.mark.parametrize('params', [
+    {'type': 'x' * 81}, {'domain': 'x' * 81}, {'type': 'Unit\x00'}, {'domain': '\x00'},
+    *[{bound: value} for bound in ('energy_min', 'energy_max', 'power_min', 'power_max') for value in ('-1', '100', '1.5', 'two')]], ids=str)
+def test_a_filter_the_catalog_would_refuse_is_refused(rb, params):  # noqa: F811
+    assert read(rb, '/api/collection/holdings', str(uuid4()), **params).status_code == 422
 
 
 def test_colliding_ids_stay_in_their_game(fresh, entry, monkeypatch):  # noqa: F811

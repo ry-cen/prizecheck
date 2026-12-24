@@ -26,7 +26,9 @@ import {
   collectionFixtureWriter,
   resetCollectionFixtures,
 } from "./local/collectionFixtures";
+import { fixtureReader } from "./local/fixtures";
 
+const catalog = fixtureReader();
 let host: HTMLDivElement;
 let root: Root;
 let phone: boolean;
@@ -95,6 +97,7 @@ function Page({ active }: { active: boolean }) {
   );
   return createElement(CollectionView, {
     reader,
+    catalog,
     writer,
     revision,
     onConfirmed,

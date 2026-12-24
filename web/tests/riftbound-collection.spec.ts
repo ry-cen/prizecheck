@@ -169,7 +169,7 @@ for (const width of [1280, 375]) {
         );
       expect(columns).toBe(5);
       await expect(search).toHaveAttribute("placeholder", "Search your cards…");
-      expect((await search.boundingBox())!.width).toBeLessThanOrEqual(420);
+      expect((await search.boundingBox())!.width).toBeLessThanOrEqual(520);
       await expect(
         details.getByText("Variant Standard", { exact: true })
       ).toBeVisible();

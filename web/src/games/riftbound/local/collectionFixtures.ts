@@ -9,7 +9,7 @@ import type {
 import { cutPage } from "../collection";
 import { parseQuantity, quantity, sum, type Quantity } from "../quantity";
 import { locationCommands } from "./locationCommands";
-import { editions } from "./fixtures";
+import { editions, within } from "./fixtures";
 export type CollectionScenario =
   | "normal"
   | "empty"
@@ -172,6 +172,16 @@ export function collectionFixtureReader(
         signal,
         "holdings"
       ),
+    sets: (signal) =>
+      read(
+        [
+          ...new Map(
+            store.rows.map(({ edition: { set } }) => [set.id, set])
+          ).values(),
+        ],
+        signal,
+        "sets"
+      ),
     list: (q, signal) => {
       const search = q.search.trim().toLowerCase();
       const matches = store.rows
@@ -180,7 +190,12 @@ export function collectionFixtureReader(
             (q.location === "all" || q.location === r.locationId) &&
             (!search ||
               r.edition.name.toLowerCase().includes(search) ||
-              r.edition.number.toLowerCase().includes(search))
+              r.edition.number.toLowerCase().includes(search)) &&
+            (!q.set || r.edition.set.id === q.set) &&
+            (!q.domain || r.edition.domains.includes(q.domain)) &&
+            (!q.type || r.edition.types.includes(q.type)) &&
+            within(r.edition.energy, q.energy) &&
+            within(r.edition.power, q.power)
         )
         .map(holdingRow);
       matches.sort(listingOrder(q.sort, matches));

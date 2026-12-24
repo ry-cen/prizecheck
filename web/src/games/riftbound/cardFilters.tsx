@@ -10,11 +10,10 @@ import {
 } from "./catalog";
 import { useRead } from "./read";
 
-/** The filters on whether a card is legal, and on what it is and costs. */
-export type CardFilters = Pick<
-  Query,
-  "legal" | "domain" | "type" | "energy" | "power"
->;
+/** The filters on whether a card is legal, and on what it is and costs. A list that can't ask for legal cards leaves
+ * `legal` out, and with it the Format row. */
+export type CardFilters = Pick<Query, "domain" | "type" | "energy" | "power"> &
+  Partial<Pick<Query, "legal">>;
 
 const FORMAT_OPTIONS = [
   { value: "", label: "Any" },
@@ -52,7 +51,8 @@ function onScale(range: CostRange, limits?: Limits | null): CostRange {
 
 /**
  * Format, Domain, Card Type, Energy Cost and Power Cost for a Filters panel, with choices and limits from the loaded cards: the
- * same in the Catalog and a deck builder's Library. The caller keeps `value` and lists cards by the `value` returned.
+ * same in the Catalog, a deck builder's Library and, without Format, the Collection. The caller keeps `value` and lists
+ * cards by the `value` returned.
  */
 export function useCardFilters({
   catalog,
@@ -91,13 +91,18 @@ export function useCardFilters({
     [legal, domain, type, energyShown, powerShown]
   );
   const filters: FoldedFilter[] = [
-    {
-      label: "Format",
-      options: FORMAT_OPTIONS,
-      value: legal ? "standard" : "",
-      off: "",
-      onChange: (value) => onChange({ legal: value === "standard" }),
-    },
+    ...(legal === undefined
+      ? []
+      : [
+          {
+            label: "Format",
+            options: FORMAT_OPTIONS,
+            value: legal ? "standard" : "",
+            off: "",
+            onChange: (value: string) =>
+              onChange({ legal: value === "standard" }),
+          },
+        ]),
     ...choiceFilter("Domain", loaded?.domains, domain, (domain) =>
       onChange({ domain })
     ),

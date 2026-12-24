@@ -11,7 +11,7 @@ The gateway (`auth/src/server.ts`) answers `/api/riftbound/<rest>` and forwards 
 | `GET /api/riftbound/catalog/sets` | `GET /api/catalog/sets` |
 | `GET /api/riftbound/catalog/editions?q=&set=&page=` | `GET /api/catalog/editions?q=&set=&page=` |
 | `GET /api/riftbound/catalog/editions/{id}` | `GET /api/catalog/editions/{id}` |
-| `GET /api/riftbound/collection/holdings?location_id=&sort=&name=&set_id=&cursor=` | `GET /api/collection/holdings?…` |
+| `GET /api/riftbound/collection/holdings?location_id=&sort=&name=&set_id=&type=&domain=&energy_min=&energy_max=&power_min=&power_max=&cursor=` | `GET /api/collection/holdings?…` |
 | `GET /api/riftbound/collection/editions/{id}`, `/collection/sets?location_id=`, `/collection/revision` | the same paths under `/api/collection/` |
 | `GET /api/riftbound/location-tree` | `GET /api/location-tree` |
 | `POST /api/riftbound/holdings/batch` | `POST /api/holdings/batch` |

@@ -45,6 +45,7 @@ import {
 import { DeckListStepper } from "../../ui/DeckListStepper";
 import { CardDetailsPopup, useShownCard } from "./CardDetailsPopup";
 import { useCardFilters, type CardFilters } from "./cardFilters";
+import { SetPicker } from "./SetPicker";
 import {
   type CatalogReader,
   type CatalogSet,
@@ -985,36 +986,14 @@ function Editor({
               }
             />
           </PinnedControls>
-          <Dialog
+          <SetPicker
             open={picking}
-            title="Choose a Set"
+            sets={sets}
+            chosen={set?.id ?? ""}
+            onChoose={chooseSet}
             onClose={() => setPicking(false)}
             returnFocus={picker}
-          >
-            {sets.failed ? (
-              <div role="alert" className="flex flex-col items-start gap-3">
-                <p className="m-0">Sets couldn't be loaded.</p>
-                <Button onClick={sets.retry}>Retry</Button>
-              </div>
-            ) : !sets.value ? (
-              <p role="status">Loading sets…</p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <Button aria-pressed={!set} onClick={() => chooseSet(null)}>
-                  Any Set
-                </Button>
-                {sets.value.map((s) => (
-                  <Button
-                    key={s.id}
-                    aria-pressed={set?.id === s.id}
-                    onClick={() => chooseSet(s)}
-                  >
-                    {s.name}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </Dialog>
+          />
           {library.failed ? (
             <Failure retry={library.retry} />
           ) : !library.value ? (

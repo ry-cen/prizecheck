@@ -277,10 +277,10 @@ Run the audit and find the card's line.
 - **The card isn't in the audit, or not in the Catalog at all.** Every version may be held. Look for it with the same command.
 - **Any other fact, or a wrong one.** [Add a reviewed fact](#add-a-reviewed-fact).
 
-On 2026-12-22 there were two examples, both waiting for the owner:
+Two examples from 2026-12-22. The owner accepted the held versions of both on dev on 2026-12-23, so neither is waiting there. Before that, they read like this:
 
-- **Irelia, Fervent.** Its four Spiritforged versions are held. The Catalog has only 174/166 from Vendetta, which is numbered above the set's size, so the card reads as unknown.
-- **Kai'Sa, Survivor.** Its two Origins versions, 039/298 and 039a/298, are held, and so is SP1/006 from Vendetta. In a Catalog loaded from nothing, the card is missing, and the audit doesn't list it. A Catalog that accepted SP1/006 in an earlier load still has it, and it reads as unknown.
+- **Irelia, Fervent.** Its four Spiritforged versions were held. The Catalog had only 174/166 from Vendetta, which is numbered above the set's size, so the card read as unknown.
+- **Kai'Sa, Survivor.** Its two Origins versions, 039/298 and 039a/298, were held, and so was SP1/006 from Vendetta. In a Catalog loaded from nothing, the card was missing, and the audit didn't list it. A Catalog that had accepted SP1/006 in an earlier load still had it, and it read as unknown.
 
 ### Add a reviewed fact
 

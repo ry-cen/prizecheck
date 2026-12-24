@@ -108,6 +108,7 @@ function collection(reader: CollectionReader) {
       root.render(
         createElement(CollectionView, {
           reader,
+          catalog: fixtureReader(),
           revision: view.revision,
           active,
           query,

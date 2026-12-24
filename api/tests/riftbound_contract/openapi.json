@@ -5846,6 +5846,102 @@
      },
      {
       "in": "query",
+      "name": "type",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 80,
+       "pattern": "^[^\\x00]*$",
+       "title": "Type",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "domain",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 80,
+       "pattern": "^[^\\x00]*$",
+       "title": "Domain",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "energy_min",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 99,
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Energy Min"
+      }
+     },
+     {
+      "in": "query",
+      "name": "energy_max",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 99,
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Energy Max"
+      }
+     },
+     {
+      "in": "query",
+      "name": "power_min",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 99,
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Power Min"
+      }
+     },
+     {
+      "in": "query",
+      "name": "power_max",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 99,
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Power Max"
+      }
+     },
+     {
+      "in": "query",
       "name": "cursor",
       "required": false,
       "schema": {

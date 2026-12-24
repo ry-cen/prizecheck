@@ -11,7 +11,6 @@ import {
   showFilter,
   type FoldedFilter,
 } from "../../ui/FoldedFilters";
-import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
 import { ROOT, LINE } from "../../ui/CopyTile";
 import { GameSwitch } from "../../shell/GameSwitch";
@@ -58,6 +57,7 @@ import type { CollectionImportPort } from "../../collectionImport/importPort";
 import type { PreferencesPort } from "../../workspace/accountPreferences";
 import type { WantListCountingPort } from "../../settings/WantListCountingSection";
 import { SettingsPage } from "./SettingsPage";
+import { SetPicker } from "./SetPicker";
 
 /** An entry reached without navigate() (first load, a native link, Back to it) carries no game; never replace another game's state.
  * A link's old Catalog `mode` is dropped from it first. */
@@ -573,6 +573,7 @@ function RiftboundComposition({
         <CollectionView
           key={collection.owner}
           reader={collection}
+          catalog={reader}
           writer={writer}
           preferences={preferences}
           revision={reads}
@@ -605,11 +606,11 @@ function RiftboundComposition({
                 {
                   ...view,
                   section: "collection",
+                  // Without the search and filters, so the new cards show.
                   collection: {
-                    ...(view.collection ?? emptyCollectionQuery),
+                    ...emptyCollectionQuery,
+                    sort: view.collection?.sort ?? emptyCollectionQuery.sort,
                     location,
-                    search: "",
-                    page: 1,
                   },
                 },
                 true
@@ -724,45 +725,18 @@ function RiftboundComposition({
           Catalog
         </button>
       </nav>
-      <Dialog
+      <SetPicker
         open={picking && active}
-        title="Choose a Set"
+        sets={sets}
+        chosen={view.query.set}
+        onChoose={(set) => {
+          filter({ set: set?.id ?? "" });
+          setPicking(false);
+        }}
         onClose={() => setPicking(false)}
         returnFocus={picker}
-      >
-        {sets.failed ? (
-          failureKind(sets.error) === "denied" ? (
-            <SignedOut>Sign in to see sets.</SignedOut>
-          ) : (
-            <Failure retry={sets.retry}>Sets couldn't be loaded.</Failure>
-          )
-        ) : !sets.value ? (
-          <p role="status">Loading sets…</p>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <Button
-              onClick={() => {
-                filter({ set: "" });
-                setPicking(false);
-              }}
-            >
-              Any Set
-            </Button>
-            {sets.value.map((s) => (
-              <Button
-                key={s.id}
-                aria-pressed={view.query.set === s.id}
-                onClick={() => {
-                  filter({ set: s.id });
-                  setPicking(false);
-                }}
-              >
-                {s.name}
-              </Button>
-            ))}
-          </div>
-        )}
-      </Dialog>
+        signedOut={<SignedOut>Sign in to see sets.</SignedOut>}
+      />
       <CardDetailsPopup
         {...shownCard}
         open={active && !!view.edition && !adding && !pendingDismissal.current}
