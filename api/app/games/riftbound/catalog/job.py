@@ -3,6 +3,9 @@
 Everything is downloaded before anything is written, so a failed or partial download changes nothing. The source
 publishes once a day: a run that finds nothing newer than the last load stops after one small request.
 
+Prices (prices.py) are stored after the Catalog, in a transaction of their own, so a price problem never costs a card. It
+ends the run with PRICES_NOT_STORED, and the next run downloads again.
+
 TCGCSV stops listing old groups. The writer keeps such a group's cards and the summary names it. A group list without a
 `totalItems` count is accepted, as product and price answers without one are: a group missing from it by mistake is
 treated the same way, so it loses no card and is read again once it is listed.
@@ -17,10 +20,10 @@ import psycopg
 
 from app.games.riftbound import db
 
-from . import plan, tcgcsv, writer
+from . import plan, prices, tcgcsv, writer
 
 ADVISORY_LOCK = 914923
-OK, UNREACHABLE, FAILED, BUSY, BROKEN = range(5)
+OK, UNREACHABLE, FAILED, BUSY, BROKEN, PRICES_NOT_STORED = range(6)
 
 
 def say(message):
@@ -61,11 +64,33 @@ def summarise(conn, pulls, report):
         f'{planned.compared} of {len(pulls)} listed groups accepted')
 
 
-def load(conn, source, force):
+def store_prices(conn, pulls, report, published, missing_ok):
+    """The Catalog has committed, so nothing that goes wrong here may end as a Catalog failure."""
+    try:
+        decision = prices.store(conn, pulls, report.plan.snapshots, published, missing_ok)
+    except Exception as error:
+        hint = ''
+        if not isinstance(error, psycopg.Error):
+            with suppress(OSError):
+                traceback.print_exc()
+            hint = '; the traceback names the error'
+        say(f'the cards loaded, but the prices were not stored ({type(error).__name__}{hint})')
+        return PRICES_NOT_STORED
+    for line in decision.lines:
+        say(line)
+    if decision.not_stored:
+        say(f'the cards loaded, but {decision.not_stored}')
+        return PRICES_NOT_STORED
+    return OK
+
+
+def load(conn, source, force, missing_ok):
     published = source.last_updated()
-    loaded, decided = conn.execute('''SELECT last_success, EXISTS (SELECT 1 FROM riftbound_card_decision
-        WHERE decided_at > last_success) AS decided FROM catalog_state''').fetchone().values()
-    if not force and loaded and published <= loaded and not decided:
+    loaded, decided, priced = conn.execute('''SELECT last_success, EXISTS (SELECT 1 FROM riftbound_card_decision
+        WHERE decided_at > last_success) AS decided, (SELECT source_updated_at FROM riftbound_price_state) AS priced
+        FROM catalog_state''').fetchone().values()
+    current = loaded and priced and published <= min(loaded, priced)
+    if current and not force and not decided and not missing_ok:
         say('no change: TCGCSV has published nothing since the last load, and no held card was decided. '
             'After a release that changes how cards are read, run the job with --force')
         return OK
@@ -77,7 +102,9 @@ def load(conn, source, force):
         summarise(conn, pulls, report)
     except Exception as error:  # the load is already committed, so its result stands
         say(f'{revision(report)} is in place, but the summary failed ({type(error).__name__})')
-    return OK if report.plan.compared else FAILED
+    if not report.plan.compared:
+        return FAILED
+    return store_prices(conn, pulls, report, published, missing_ok)
 
 
 def main(argv=None):
@@ -85,6 +112,9 @@ def main(argv=None):
     parser.add_argument('--force', action='store_true',
                         help='download and read every card again even when TCGCSV has published nothing new; '
                              'use it after a release that changes how cards are read')
+    parser.add_argument('--accept-missing-prices', type=int, action='append', default=[], metavar='GROUP_ID',
+                        help="empty the prices the source no longer gives for this group's cards, when the job kept them "
+                             'because most went missing at once; it can be repeated')
     args = parser.parse_args(argv)
     contact = os.environ.get('SCANNER_INDEX_CONTACT')
     if not contact:
@@ -98,7 +128,7 @@ def main(argv=None):
             if not conn.execute('SELECT pg_try_advisory_lock(%s) AS got', (ADVISORY_LOCK,)).fetchone()['got']:
                 say('nothing was changed: another run is loading the catalog')
                 return BUSY
-            return load(conn, tcgcsv.Source(client), args.force)
+            return load(conn, tcgcsv.Source(client), args.force, args.accept_missing_prices)
     except tcgcsv.DownloadError as error:
         say(f'nothing was changed: {error}')
         return FAILED

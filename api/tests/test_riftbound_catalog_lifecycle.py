@@ -17,7 +17,7 @@ def product(pid=9000001, number='001/100', card_type='Unit'):
 
 
 def price(pid=9000001, subtype='Normal', market=1.5):
-    return {'productId': pid, 'subTypeName': subtype, 'market': market}
+    return {'productId': pid, 'subTypeName': subtype, 'marketPrice': market}
 
 
 def snapshot(products=None, prices=None):

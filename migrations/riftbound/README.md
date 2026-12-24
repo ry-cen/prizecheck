@@ -1,9 +1,9 @@
 # Riftbound catalog track
 
-The Riftbound entry applies core first, then these eleven files: shared catalog
+The Riftbound entry applies core first, then these twelve files: shared catalog
 structure, sixteen restored core references, thirteen verified set codes,
 Riftbound snapshot/evidence state, the fourteenth review kind, card pictures,
-card facts, Riftbound's own Standard, card review, the facts a Format check needs and card details. Nothing here applies to a
+card facts, Riftbound's own Standard, card review, the facts a Format check needs, card details and prices. Nothing here applies to a
 live database.
 
 The catalog definitions come from PostgreSQL introspection of the Pokémon history.
@@ -52,3 +52,10 @@ wrongly.
 stored group snapshots. A card that was ever held or flagged for review with another version of its record, or that the
 owner rejected, stays empty until a load accepts it, so run one `--force` load after this migration. `rules_source` is the text as the source wrote it, seller's notes and markup included:
 read it through `catalog/rules_text.py`, never straight to a page.
+
+`012_prices.sql` adds two tables (#1006, [ADR 0030](../../docs/adr/0030-riftbound-prices-by-product-and-finish.md)).
+`riftbound_price` holds TCGplayer's market price for each product and finish, held cards included. `finish` is the one the
+source's price row names, which is only ever `normal` or `foil`, so it is not always the finish of the Card Edition. A null
+`market_price` means the source lists the product without a market price. `riftbound_price_state` holds one row: the publish
+time of the last load whose price step did not end with exit code 5, and the switch that `scripts/riftbound_prices.py` sets. The daily
+card load fills both tables, so no reload is needed. An earlier release ignores them.

@@ -4,6 +4,8 @@ Prices are TCGplayer market prices for one exact reviewed Edition, imported once
 PostgreSQL ([ADR 0019](adr/0019-tcgcsv-daily-prices.md)). No read fetches a source, waits for one, or writes anything.
 There is no refresh or force route, and no collector screen shows a price's age, source or check time (AGENTS.md).
 
+Everything below is about Pokémon, except [Riftbound](#riftbound).
+
 ## Import
 
 `scripts/price_import_job.py` (`app.games.pokemon.prices.price_import`) runs as a step of the daily catalog refresh
@@ -299,6 +301,31 @@ Every `status: quote` row is a price, whatever its provider or check age; everyt
 ## Client
 
 `EditionPrice` is mounted for rendered rows only: card detail Editions and catalog result rows, leaf and Deck Holdings rows (including pages added by "More cards"), and Collection rows. A slot asks for its price once, when it first comes within two viewport heights of the visible area (one shared `IntersectionObserver` with `rootMargin: 200% 0px`; where there is none, at mount). Slots that come near together are batched into requests of at most 64 ids, at most two in flight. It shows "Checking prices…" only in the price slot, and gives up after about 3.5 s with a labelled fallback. It renders `display_amount` as given and never shows an amount for a non-quote status.
+
+## Riftbound
+
+Riftbound's prices are TCGplayer market prices from TCGCSV too, stored in Riftbound's own database
+([ADR 0030](adr/0030-riftbound-prices-by-product-and-finish.md)). No route or screen reads them yet. The spec is
+[planning/riftbound-prices/spec.md](planning/riftbound-prices/spec.md).
+
+`scripts/riftbound_catalog_job.py` loads the cards, then `app.games.riftbound.catalog.prices` stores the prices from the same
+download in a transaction of its own. `riftbound_price` has one row for each TCGplayer product and finish. There is no
+mapping or binding: `catalog_printing.source_id` is the product id. A load updates rows and never deletes one.
+
+- An amount that isn't a price keeps the stored one: a value that isn't a number, a negative one, one of 10^12 or more, one
+  with more than six decimals, or a row without `marketPrice`. Null and zero are stored as null, "no market price".
+- Different prices for one product and finish keep the stored one.
+- A group keeps all its stored prices when more than half of them, of at least four, would become null at once. The owner can
+  accept that with `--accept-missing-prices GROUP_ID`.
+- A group keeps all its stored prices when its answer has no amount that could be stored: it is empty, or its rows for
+  cards with a stored price are unreadable or contradict each other, and no other group prices those cards.
+- A card that no group lists any more keeps its price, even when a row for it says that it has none.
+- A download with no such amount in any group stores nothing.
+
+These whole-group and whole-download cases, and any error while prices are stored, end the job with exit code 5: the
+cards loaded, and the prices it names did not. `riftbound_price_state.source_updated_at` then stays, so every run tries
+again. `scripts/riftbound_prices.py` turns the prices off and on and prints what is stored. The steps are in [Turn
+Riftbound on for dev](operations/riftbound-dev-enablement.md#prices).
 
 ## Known limits
 

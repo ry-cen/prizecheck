@@ -198,7 +198,7 @@ The number of copies in a Deck with an included price estimate compared with the
 _Avoid_: Priced Editions count, price accuracy
 
 **Marketplace Mapping**:
-A proposed or verified correspondence between a Card Edition and a marketplace product, including the relevant physical finish. It supports pricing and marketplace exports without defining the Card Edition's physical identity.
+A proposed or verified correspondence between a Card Edition and a marketplace product, including the relevant physical finish. It supports pricing and marketplace exports without defining the Card Edition's physical identity. In Riftbound a Card Printing is itself a TCGplayer product, so no mapping is needed.
 _Avoid_: Card Edition ID, physical equivalence
 
 **Friend**:
