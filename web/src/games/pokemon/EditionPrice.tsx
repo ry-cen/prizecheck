@@ -152,7 +152,7 @@ function whenNear(element: Element | null, onNear: () => void): () => void {
 
 /** A price slot's words: the amount alone, or a short state. It never shows $0 for a missing quote, and leaves out
  * the quote's source, age, last check and refresh state: the collector only needs the price. */
-function priceContent(settled: Settled | null) {
+function priceContent(settled: Settled | null, each: boolean) {
   if (!settled) return "Checking prices…";
   if (settled.kind === "timeout") return "Price check timed out";
   if (settled.kind === "error") return "Price unavailable";
@@ -161,7 +161,12 @@ function priceContent(settled: Settled | null) {
   if (row.reason === "deadline" || row.reason === "validation_unavailable")
     return "Price check timed out";
   if (row.status !== "quote" || !row.display_amount) return "Price unavailable";
-  return <strong>{row.display_amount}</strong>;
+  return (
+    <>
+      <strong>{row.display_amount}</strong>
+      {each && " each"}
+    </>
+  );
 }
 
 /** What a price slot settles to: the Edition's price row, a client timeout, or an error. */
@@ -204,8 +209,15 @@ export function useEditionPriceRow(
       : null;
 }
 
-/** The cached price of one Card Edition, requested through the shared batched queue. */
-export function EditionPrice({ editionId }: { editionId: string }) {
+/** The cached price of one Card Edition, requested through the shared batched queue. `each` marks it as one card's
+ * price beside several copies: "$1.23 each". */
+export function EditionPrice({
+  editionId,
+  each = false,
+}: {
+  editionId: string;
+  each?: boolean;
+}) {
   const slot = useRef<HTMLSpanElement>(null);
   const settled = useEditionPriceRow(editionId, slot);
   return (
@@ -220,7 +232,7 @@ export function EditionPrice({ editionId }: { editionId: string }) {
             : settled.kind
       }
     >
-      {priceContent(settled)}
+      {priceContent(settled, each)}
     </span>
   );
 }

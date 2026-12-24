@@ -16,9 +16,15 @@ import { plural } from "../../../workspace/galleryModel";
 import {
   CATEGORY_LABELS,
   TRAINER_TYPE_LABELS,
+  tileLabel,
+  tileTitle,
   type GalleryHolding,
 } from "./collectionModel";
-import type { Inspected } from "../../../workspace/useSelection";
+import { PileCopies } from "../../../workspace/PileCopies";
+import type {
+  Inspected,
+  SelectionState,
+} from "../../../workspace/useSelection";
 
 /** Range and marquee selection can change focus rapidly; debounce distribution reads. */
 const TOTAL_DELAY_MS = 150;
@@ -361,37 +367,67 @@ export function Inspector({
 type SheetProps = Omit<DetailsProps, "sheet" | "actions"> & {
   onClose: () => void;
   notice?: string;
+  /** In Piles: the page's selection and its setter, so the sheet offers the pile's copies to choose from. */
+  copies?: Pick<SelectionState<GalleryHolding>, "selected" | "setCopies">;
   onMove: (opener: HTMLButtonElement) => void;
   onRemove: (opener: HTMLButtonElement) => void;
   actionsDisabled?: boolean;
 };
 
-/** The mobile details sheet: the kit Dialog, a bottom sheet on a phone (#164). Escape, Close or a tap on
+/** The details sheet, on a phone and for a pile at every width: the kit Dialog, a bottom sheet on a phone (#164). Escape, Close or a tap on
  * the dimmed page closes it, Tab stays inside, and focus returns to the tile or button that opened it.
  * The card's name is the sheet's title. */
 export function DetailsSheet({
   onClose,
   notice,
+  copies,
   onMove,
   onRemove,
   actionsDisabled,
   ...rest
 }: SheetProps) {
+  const entry = rest.card.holding;
+  const { holding, borrowed } = entry;
+  const path = rest.locationPath(holding.location_id) ?? holding.location_name;
   return (
     <Dialog
       open
       onClose={onClose}
-      title={rest.card.holding.holding.printing_name}
+      title={holding.printing_name}
       closeLabel="Close details"
+      // A pile's copies sit above details that load after the sheet opens: keep them still.
+      size={copies ? "steady" : undefined}
     >
       {notice && <p role="status">{notice}</p>}
-      <div className="mb-4 flex flex-wrap gap-2">
-        <CardActions
-          card={rest.card}
-          onMove={onMove}
-          onRemove={onRemove}
-          disabled={actionsDisabled}
-        />
+      <div className={copies ? "mb-6" : "mb-4 flex flex-wrap gap-2"}>
+        {copies ? (
+          <PileCopies
+            key={entry.key}
+            holding={entry}
+            quantity={String(entry.copies)}
+            selected={copies.selected}
+            onSelect={copies.setCopies}
+            tile={(ordinal) => ({
+              label: tileLabel(holding, ordinal, path, borrowed?.lender),
+              title: tileTitle(holding, ordinal, path, borrowed?.lender),
+              name: holding.printing_name,
+              setName: holding.set_name,
+              collectorNumber: holding.collector_number,
+              variant: variantLabel(holding.descriptor),
+              imageUrl: holding.image_url,
+            })}
+            onMove={onMove}
+            onRemove={borrowed ? undefined : onRemove}
+            disabled={actionsDisabled}
+          />
+        ) : (
+          <CardActions
+            card={rest.card}
+            onMove={onMove}
+            onRemove={onRemove}
+            disabled={actionsDisabled}
+          />
+        )}
       </div>
       <CardDetails sheet {...rest} />
     </Dialog>

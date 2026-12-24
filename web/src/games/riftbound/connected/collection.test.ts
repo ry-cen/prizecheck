@@ -77,6 +77,38 @@ const page = (
 const query = (path: string) => new URL(path, "http://x").searchParams;
 
 describe("connected Collection reads", () => {
+  it("in Piles reads Holdings until there are 24 to a page, and counts pages by Holdings", async () => {
+    const names = Array.from({ length: 40 }, (_, index) => `Card ${index}`);
+    route = ({ path }) => {
+      const from = Number(query(path).get("cursor") ?? 0);
+      const rows = names
+        .slice(from, from + 20)
+        .map((name) => holding(name, "30"));
+      const next = from + 20 < names.length ? String(from + 20) : null;
+      return {
+        status: 200,
+        body: page(
+          rows,
+          next,
+          from ? null : { holdings: 40, editions: 40, copies: "1200" }
+        ),
+      };
+    };
+    const reader = connectedCollectionReader("owner-a");
+    const piles = { ...emptyCollectionQuery, layout: "piles" as const };
+    const first = await reader.list(piles, signal());
+    expect(calls).toHaveLength(2);
+    expect(first.pages).toBe(2);
+    expect(first.totals).toEqual({ copies: "1200", editions: 40 });
+    expect(first.rows.map((row) => row.edition.name)).toEqual(
+      names.slice(0, 24)
+    );
+    expect(first.rows[0].copies).toEqual({ first: 0, count: 30 });
+    const second = await reader.list({ ...piles, page: 2 }, signal());
+    expect(second.rows.map((row) => row.edition.name)).toEqual(names.slice(24));
+    // The same listing in Spread is 1,200 copies, 24 to a page.
+    expect((await reader.list(emptyCollectionQuery, signal())).pages).toBe(50);
+  });
   it("reads Holdings only until they cover the page, exactly above 2^53, and shows each card's picture", async () => {
     const big = "9007199254740993";
     route = ({ path }) => {

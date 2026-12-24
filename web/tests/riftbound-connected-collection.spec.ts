@@ -4,7 +4,7 @@
 //
 // Each test signs a new collector in, so it starts with an empty Collection; the two-owner test signs a second one in, in
 // its own browser context. What this proves: Collection and Location reads and writes, Undo and idempotent retries, that
-// each collector sees only their own, with the user id the gateway signs, and that Card size and Names follow the
+// each collector sees only their own, with the user id the gateway signs, and that Layout, Card size and Names follow the
 // collector's account to a second device (#793).
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openQueue } from "./support/add-bar";
@@ -795,7 +795,7 @@ for (const width of [1280, 390]) {
       await expect(names).toHaveAttribute("aria-pressed", "true");
       await expect(tile).toContainText("OGN · P-7 · Normal");
       expect(await accountPreferences(page)).toEqual({
-        preferences: { card_size: "medium", names: true },
+        preferences: { layout: "spread", card_size: "medium", names: true },
         revision: expect.any(Number),
       });
       // Two Riftbound keys hold the choice and its sync state; the Pokémon preferences and the session storage are
@@ -815,6 +815,7 @@ for (const width of [1280, 390]) {
         unsent: {},
       });
       expect(JSON.parse(after.local[added[1]])).toEqual({
+        layout: "spread",
         size: "medium",
         names: true,
       });
@@ -1249,7 +1250,7 @@ for (const width of [1280, 390]) {
   });
 }
 
-test("Card size and Names chosen on one device are where a second signed-in device starts, and two devices keep different changes", async ({
+test("Layout, Card size and Names chosen on one device are where a second signed-in device starts, and two devices keep different changes", async ({
   page,
   browser,
 }) => {
@@ -1266,7 +1267,11 @@ test("Card size and Names chosen on one device are where a second signed-in devi
     on.getByRole("combobox", { name: "Card Size", exact: true });
   const names = (on: Page) =>
     on.getByRole("button", { name: "Names", exact: true });
+  const piles = (on: Page) =>
+    on.getByRole("radio", { name: "Piles", exact: true });
   await openView(page);
+  await piles(page).click();
+  await accountSettled(page);
   await size(page).selectOption("medium");
   await accountSettled(page);
 
@@ -1280,6 +1285,8 @@ test("Card size and Names chosen on one device are where a second signed-in devi
     await open(other, COLLECTION);
     await expect(copyTiles(other)).toHaveCount(1);
     await openView(other);
+    await expect(piles(other)).toBeChecked();
+    await expect(copyTiles(other)).toContainText("×1");
     await expect(size(other)).toHaveValue("medium");
     await expect(names(other)).toHaveAttribute("aria-pressed", "false");
 
@@ -1303,8 +1310,8 @@ test("Card size and Names chosen on one device are where a second signed-in devi
       ).toHaveCount(0);
     }
     expect(await accountPreferences(page)).toEqual({
-      preferences: { card_size: "small", names: true },
-      revision: 3,
+      preferences: { layout: "piles", card_size: "small", names: true },
+      revision: 4,
     });
     // Preferences are not an inventory change.
     expect(

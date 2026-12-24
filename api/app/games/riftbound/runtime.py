@@ -12,7 +12,7 @@ import hmac
 import os
 
 from app.core.game_runtime import Capability, GameRuntime, RootUnsorted
-from app.core.inventory.preference_rules import CARD_SIZE, ON_OFF
+from app.core.inventory.preference_rules import CARD_SIZE, LAYOUT, ON_OFF
 from app.core.ops.operation_counts import OperationCounter
 from app.games.riftbound import db as rb_db, identity as rb_identity
 from app.games.riftbound.imports.collection_import import RIFTBOUND_IMPORT
@@ -35,5 +35,5 @@ RIFTBOUND = GameRuntime(
     collection_import=lambda: RIFTBOUND_IMPORT,
     decklist=lambda: RIFTBOUND_DECKLIST_RULES,
     # Collection's display choices (#793). Its sort lives in the address.
-    preferences={'card_size': CARD_SIZE, 'names': ON_OFF},
+    preferences={'layout': LAYOUT, 'card_size': CARD_SIZE, 'names': ON_OFF},
 )

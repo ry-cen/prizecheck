@@ -548,4 +548,38 @@ test.describe("mobile", () => {
     await expect(link).toBeVisible();
     await expectTouchTarget(link, ["height"]);
   });
+
+  test("a pile's price is one card's: it says each when the pile holds more than one, and nothing without an amount", async ({
+    page,
+  }) => {
+    const ids = priceWorld();
+    await signIn(page);
+    await hold(await createLeaf(page, `Pile ${randomUUID().slice(0, 6)}`), [
+      ids.normal,
+      ids["reverse-holofoil"],
+      ids.unspecified,
+    ]);
+    await pool.query(
+      "UPDATE holding SET quantity=3 WHERE owner_id=$1 AND edition_id = ANY($2)",
+      [await owner(), [ids.normal, ids.unspecified]]
+    );
+    await page.reload();
+    await expect(tiles(page)).toHaveCount(7);
+    await page.getByRole("button", { name: /^Filters & Display/ }).click();
+    const drawer = page.getByRole("dialog", { name: "Filters & Display" });
+    await drawer.getByRole("radio", { name: "Piles", exact: true }).click();
+    await drawer.getByRole("button", { name: "Prices", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(tiles(page)).toHaveCount(3);
+    await expect(
+      tiles(page).filter({ hasText: "$0.25" })
+    ).toHaveAccessibleDescription("$0.25 each");
+    await expect(
+      tiles(page).filter({ hasText: "$0.43" })
+    ).toHaveAccessibleDescription("$0.43");
+    await expect(
+      tile(page, "Furret, Darkness Ablaze 2, ")
+    ).toHaveAccessibleDescription("Price unavailable");
+  });
 });

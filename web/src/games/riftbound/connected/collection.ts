@@ -26,7 +26,8 @@ import type { Edition } from "../catalog";
 import {
   CollectionError,
   isCollectionErrorCode,
-  pageHoldings,
+  PAGE_TILES,
+  cutPage,
   type CollectionPage,
   type CollectionQuery,
   type CollectionReader,
@@ -49,7 +50,6 @@ export class UnreadableAnswer extends Error {}
 export const MAX_SEARCH = 120;
 /** Staged Move items per request. The gateway refuses bodies over 16 KiB; the largest item is under 180 bytes. */
 export const STAGE_ITEMS = 80;
-const TILES_PER_PAGE = 24n;
 
 function count(text: string): Quantity {
   const parsed = parseQuantity(text);
@@ -100,7 +100,7 @@ const row = (holding: HoldingView): HoldingRow => ({
 
 const codePoints = (text: string) => [...text].length;
 
-/** One page of copy tiles: the Holdings are read page by page only until they cover it. */
+/** One page of copy tiles, or of piles: the Holdings are read page by page only until they cover it. */
 async function readListing(
   query: CollectionQuery,
   signal: AbortSignal
@@ -131,22 +131,25 @@ async function readListing(
   if (!first.totals) throw new UnreadableAnswer();
   const copies = count(first.totals.copies);
   const rows = first.holdings.map(row);
-  const wanted = BigInt(query.page) * TILES_PER_PAGE;
-  let covered = rows.reduce((total, r) => total + BigInt(r.quantity), 0n);
+  const wanted = BigInt(query.page) * BigInt(PAGE_TILES);
+  const tiles = (read: HoldingRow[]) =>
+    query.layout === "piles"
+      ? BigInt(read.length)
+      : read.reduce((total, r) => total + BigInt(r.quantity), 0n);
+  let covered = tiles(rows);
   let cursor = first.next_cursor;
   while (cursor && covered < wanted) {
     const next = await getRiftboundCollectionHoldings(listing, cursor, signal);
     const more = next.holdings.map(row);
     rows.push(...more);
-    covered += more.reduce((total, r) => total + BigInt(r.quantity), 0n);
+    covered += tiles(more);
     cursor = next.next_cursor;
   }
   const filtered =
     filter.location_id !== undefined || filter.name !== undefined;
   return {
-    rows: pageHoldings(rows, query.page),
+    ...cutPage(rows, query, { copies, holdings: first.totals.holdings }),
     totals: { copies, editions: first.totals.editions },
-    pages: Math.max(1, Number((BigInt(copies) + 23n) / TILES_PER_PAGE)),
     collectionEmpty:
       first.totals.holdings === 0 &&
       (!filtered || (await everything()).totals?.holdings === 0),

@@ -303,6 +303,10 @@ test.describe("desktop", () => {
     await sort.selectOption({ label: "Quantity ↓" });
     await page.keyboard.press("Tab");
     await expect(
+      page.getByRole("radio", { name: "Spread", exact: true })
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
       page.getByRole("combobox", { name: "Card Size", exact: true })
     ).toBeFocused();
     await expectPageChecks(page, "Collection, View open (desktop)");

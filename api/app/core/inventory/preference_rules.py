@@ -19,6 +19,7 @@ PreferenceRules = Mapping[str, Choice]
 
 ON_OFF = Choice(False, (False, True))
 CARD_SIZE = Choice('small', ('small', 'medium'))
+LAYOUT = Choice('spread', ('spread', 'piles'))
 
 
 def read_preferences(rules: PreferenceRules, stored: Mapping[str, object]) -> dict[str, str | bool]:

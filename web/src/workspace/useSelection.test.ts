@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import { useSelection, type SelectionState } from "./useSelection";
 import type { GalleryHolding } from "../games/pokemon/workspace/collectionModel";
+import { pileTile } from "./piles";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -335,3 +336,149 @@ for (const changed of [false, true]) {
     }
   );
 }
+
+/** Piles of 4, 1 and 3 copies, and a hook over them. */
+function pileHost(mobile = false) {
+  const quantities = { a: 4, b: 1, c: 3 };
+  let start = 0;
+  const holdings = Object.entries(quantities).map(([name, copies]) => {
+    const entry = {
+      key: name,
+      start,
+      copies,
+      holding: { location_id: "leaf", edition_id: name, version: 1 },
+      borrowed: null,
+    } as unknown as GalleryHolding;
+    start += copies;
+    return entry;
+  });
+  const byKey = new Map(holdings.map((entry) => [entry.key, entry]));
+  let state!: SelectionState<GalleryHolding>;
+  const root = createRoot(document.createElement("div"));
+  function Host() {
+    state = useSelection({
+      holdings,
+      byKey,
+      status: "ready",
+      scope: "all",
+      mobile,
+      piles: true,
+    });
+    return null;
+  }
+  act(() => root.render(React.createElement(Host)));
+  const press = (name: string, toggle = false, range = false) =>
+    act(() =>
+      state.activate(pileTile(byKey.get(name)!), {
+        kind: "click",
+        toggle,
+        range,
+      })
+    );
+  return {
+    get state() {
+      return state;
+    },
+    holding: (name: string) => byKey.get(name)!,
+    press,
+    space: (name: string) =>
+      act(() => state.activate(pileTile(byKey.get(name)!), { kind: "space" })),
+    counts: () =>
+      Object.fromEntries(
+        Array.from(state.selected.values(), (entry) => [entry.key, entry.count])
+      ),
+    close: () => act(() => root.unmount()),
+  };
+}
+
+test("Space and Ctrl-click select a whole pile, finish a partly selected one, then clear it", () => {
+  const host = pileHost();
+  try {
+    host.space("a");
+    host.press("c", true);
+    expect(host.counts()).toEqual({ a: 4, c: 3 });
+    host.space("c");
+    expect(host.counts()).toEqual({ a: 4 });
+    act(() => host.state.setCopies(host.holding("a"), 1, 1, false));
+    expect(host.counts()).toEqual({ a: 3 });
+    host.press("a", true);
+    expect(host.counts()).toEqual({ a: 4 });
+    host.press("a", true);
+    expect(host.counts()).toEqual({});
+  } finally {
+    host.close();
+  }
+});
+
+test("a Shift range between piles takes both ends whole, in either direction and from a single copy", () => {
+  const host = pileHost();
+  try {
+    host.press("a", true);
+    host.press("b", false, true);
+    expect(host.counts()).toEqual({ a: 4, b: 1 });
+    act(() => host.state.clear());
+    host.press("c", true);
+    host.press("a", false, true);
+    expect(host.counts()).toEqual({ a: 4, b: 1, c: 3 });
+    // The range starts at a copy picked in Spread, before the layout changed.
+    act(() =>
+      host.state.activate(
+        { holding: host.holding("a"), ordinal: 2, index: 2 },
+        { kind: "click", toggle: false, range: false }
+      )
+    );
+    expect(host.counts()).toEqual({ a: 1 });
+    host.press("b", false, true);
+    expect(host.counts()).toEqual({ a: 4, b: 1 });
+  } finally {
+    host.close();
+  }
+});
+
+test("a Shift range starts at the pile whose copies were last chosen in its sheet", () => {
+  const host = pileHost();
+  try {
+    act(() => host.state.setCopies(host.holding("a"), 1, 1, true));
+    host.press("b", false, true);
+    expect(host.counts()).toEqual({ a: 4, b: 1 });
+  } finally {
+    host.close();
+  }
+});
+
+test.each([false, true])(
+  "a plain press on a pile opens its details and leaves the selection alone (mobile: %s)",
+  (mobile) => {
+    const host = pileHost(mobile);
+    try {
+      act(() => host.state.setCopies(host.holding("c"), 0, 2, true));
+      host.press("a");
+      expect(host.state.details?.holding.key).toBe("a");
+      expect(host.counts()).toEqual({ c: 2 });
+      act(() => host.state.closeDetails());
+      expect(host.state.details).toBeNull();
+    } finally {
+      host.close();
+    }
+  }
+);
+
+test("an action from a pile's details takes that pile's selected copies alone, and Cancel restores the rest", () => {
+  const host = pileHost();
+  try {
+    act(() => host.state.setCopies(host.holding("a"), 1, 2, true));
+    host.space("c");
+    let restore!: () => void;
+    act(() => {
+      restore = host.state.selectForAction({
+        holding: host.holding("a"),
+        ordinal: 0,
+      });
+    });
+    expect(host.counts()).toEqual({ a: 2 });
+    act(() => restore());
+    expect(host.counts()).toEqual({ a: 2, c: 3 });
+  } finally {
+    host.close();
+  }
+});

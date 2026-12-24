@@ -17,6 +17,7 @@ import {
 } from "./collectionModel";
 import {
   CARD_SIZE,
+  LAYOUT,
   ON_OFF,
   accountPreferencesKey,
   changedFields,
@@ -86,6 +87,7 @@ export function parsePrefs(raw: string | null): GalleryPrefs {
         : "",
     },
     display: {
+      layout: display.layout === "piles" ? "piles" : "spread",
       size: display.size === "medium" ? "medium" : "small",
       names: display.names === true,
       prices: display.prices === true,
@@ -126,6 +128,7 @@ const ACCOUNT_RULES: PreferenceRules = {
     default: DEFAULT_SORT,
     values: SORT_OPTIONS.map((option) => option.value),
   },
+  layout: LAYOUT,
   card_size: CARD_SIZE,
   names: ON_OFF,
   prices: ON_OFF,
@@ -139,6 +142,7 @@ export const POKEMON_PREFERENCES: PreferencesPort = {
 
 const accountFields = (prefs: GalleryPrefs): Fields => ({
   sort: prefs.sort,
+  layout: prefs.display.layout,
   card_size: prefs.display.size,
   names: prefs.display.names,
   prices: prefs.display.prices,
@@ -170,6 +174,7 @@ export function useGalleryPrefs(
       sort: fields.sort as GallerySort,
       filters,
       display: {
+        layout: fields.layout as DisplayPrefs["layout"],
         size: fields.card_size as DisplayPrefs["size"],
         names: fields.names as boolean,
         prices: fields.prices as boolean,

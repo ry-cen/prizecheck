@@ -3,7 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import type { CompetitionWarning, SurplusHolding } from "../decks_generated";
 import { Button } from "../../../ui/Button";
 import { MOBILE_QUERY, useMediaQuery } from "../../../workspace/media";
-import { CopyArt, CopyTile } from "../../../ui/CopyTile";
+import { CopyArt, CopyTile, PileArt } from "../../../ui/CopyTile";
 import { Icon } from "../../../ui/Icon";
 import type { DeckLine, DeckView } from "./deckListModel";
 import {
@@ -142,15 +142,9 @@ function SurplusPile({
       onClick={onPress}
       className="m-0 box-border flex w-16 cursor-pointer flex-col gap-1 rounded-card border-0 bg-transparent p-0 text-left font-sans text-text phone:w-14"
     >
-      <span aria-hidden="true" className="relative block pb-2 pr-2">
-        {card.quantity > 2n && (
-          <span className="absolute bottom-0 left-2 right-0 top-2 rounded-card border border-border-strong bg-surface-raised" />
-        )}
-        {card.quantity > 1n && (
-          <span className="absolute bottom-1 left-1 right-1 top-1 rounded-card border border-border-strong bg-surface-raised" />
-        )}
+      <PileArt copies={card.quantity}>
         <CopyArt name={card.name} imageUrl={card.imageUrl} />
-      </span>
+      </PileArt>
       <span
         aria-hidden="true"
         className="block whitespace-nowrap text-caption font-semibold tabular-nums"

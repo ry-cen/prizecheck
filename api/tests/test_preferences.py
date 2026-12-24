@@ -20,7 +20,7 @@ from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401
 from test_riftbound_inventory_writes import call as game_call, games, ok  # noqa: F401
 
 PATH = '/api/settings/preferences'
-DEFAULTS = {'sort': 'name-asc', 'card_size': 'small', 'names': False, 'prices': False}
+DEFAULTS = {'sort': 'name-asc', 'layout': 'spread', 'card_size': 'small', 'names': False, 'prices': False}
 
 
 def new_owner():
@@ -131,7 +131,7 @@ def test_the_write_is_idempotent_and_a_replay_answers_as_it_did_then():
 
 
 @pytest.mark.parametrize('changes', [
-    {'sort': 'price-desc'}, {'card_size': 'large'}, {'names': 'true'}, {'names': 1}, {'prices': None}, {'sort': True},
+    {'sort': 'price-desc'}, {'card_size': 'large'}, {'layout': 'stacked'}, {'names': 'true'}, {'names': 1}, {'prices': None}, {'sort': True},
     {'card_size': 'm' * 41}, {'': True},
 ])
 def test_a_value_the_preference_never_takes_is_refused_and_changes_nothing(changes):
@@ -194,20 +194,22 @@ def test_a_preference_write_never_touches_the_owner_row():
 
 
 def test_each_game_keeps_its_own_preferences_on_its_own_database(games):  # noqa: F811
-    """Riftbound keeps card size and Names; Pokémon also sort and Prices. One user id in both games: a write in one never
+    """Riftbound keeps layout, card size and Names; Pokémon also sort and Prices. One user id in both games: a write in one never
     reaches the other."""
     rb, pk = games['riftbound'], games['pokemon']
     user = str(uuid4())
-    assert ok(game_call(rb, 'GET', PATH, user)) == {'preferences': {'card_size': 'small', 'names': False}, 'revision': 0}
-    command = {'changes': {'card_size': 'medium', 'sort': 'set-asc', 'prices': True}, 'revision': 0,
+    assert ok(game_call(rb, 'GET', PATH, user)) == {
+        'preferences': {'layout': 'spread', 'card_size': 'small', 'names': False}, 'revision': 0}
+    command = {'changes': {'layout': 'piles', 'card_size': 'medium', 'sort': 'set-asc', 'prices': True}, 'revision': 0,
                'idempotency_key': str(uuid4())}
     assert ok(game_call(rb, 'PUT', PATH, user, command)) == {
-        'preferences': {'card_size': 'medium', 'names': False}, 'revision': 1}
+        'preferences': {'layout': 'piles', 'card_size': 'medium', 'names': False}, 'revision': 1}
     assert ok(game_call(pk, 'GET', PATH, user)) == {'preferences': DEFAULTS, 'revision': 0}
     # The same key in the other game's database is that game's own command.
     assert ok(game_call(pk, 'PUT', PATH, user, command))['preferences'] == {
-        **DEFAULTS, 'card_size': 'medium', 'sort': 'set-asc', 'prices': True}
-    assert ok(game_call(rb, 'GET', PATH, user))['preferences'] == {'card_size': 'medium', 'names': False}
+        **DEFAULTS, 'layout': 'piles', 'card_size': 'medium', 'sort': 'set-asc', 'prices': True}
+    assert ok(game_call(rb, 'GET', PATH, user))['preferences'] == {
+        'layout': 'piles', 'card_size': 'medium', 'names': False}
     for game, url in ((rb, rb.url), (pk, pk.url)):
         with psycopg.connect(url) as conn:
             assert conn.execute('SELECT game FROM collector_preferences WHERE owner_id=%s', (user,)).fetchall() == [
