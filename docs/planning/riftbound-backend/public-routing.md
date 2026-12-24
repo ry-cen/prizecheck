@@ -58,4 +58,4 @@ The adapter turns the real API into the `CatalogReader` shape in `web/src/games/
 - **Unsupported filter hash fields.** Done (#883): the API takes every filter the address holds. A value it would refuse is dropped rather than sent.
 - **Missing metadata.** `art` can be null, a set `code` can be an empty string, and an Edition can have no domain, type or cost. The adapter and screens must render without them.
 - **A stale page position with a positive total.** A page past the end returns no Editions with the real `total`. When `total > 0` and `page > pages`, clamp to the last page, as the fixture view does, and read that page.
-- **Finish key labelling.** `finish` is a raw key (`normal`, `foil`, or `unspecified`). The adapter maps it to a display label; two finishes of one Printing are two Editions with the same `printing_id`.
+- **Finish key labelling.** `finish` is a raw key (`normal`, `foil`, `metal`, or `unspecified`). The adapter maps it to a display label; two finishes of one Printing are two Editions with the same `printing_id`.

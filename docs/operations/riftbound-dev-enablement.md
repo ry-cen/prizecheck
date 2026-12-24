@@ -143,6 +143,14 @@ How decisions work:
 
 A version label such as "Metal" needs the owner's approval before any card with it loads by itself; see [version-labels.md](../planning/riftbound/version-labels.md).
 
+### The Metal finish
+
+Labels set the finish of Metal prize cards and of the serial-numbered T1 bundle cards; see [version-labels.md](../planning/riftbound/version-labels.md#labels-that-set-the-finish). After the deploy that adds this ([#1006](https://github.com/ry-cen/prizecheck/issues/1006)), run the `--force` load once. It corrects the cards that are already loaded, and copies stay where they are. The Catalog revision goes up by one. Another `--force` load then prints `unchanged`.
+
+If you go back to an earlier release, it shows the corrected finishes and keeps them. A load there can add a Normal or Foil Edition beside a corrected one. No copy is lost. After you return to this release, run the `--force` load again. It corrects any card the earlier release added.
+
+If a load prints `cards with more than one Edition although their labels name one finish`, it kept them all, so no copy is lost. Nothing removes the extra Edition by itself. Tell the owner which cards it names.
+
 ### Card type, domain and cost filters
 
 The deploy that adds these filters needs no extra step. Its migration, `riftbound/007_card_facts.sql`, reads the values from the cards that are already loaded. Later loads keep them current.

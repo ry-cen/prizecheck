@@ -19,6 +19,8 @@ Rules and where they come from:
 * Owner-approved (2026-12-22, #945): a card whose labels are in APPROVED_LABELS is a version of the card named before
   them. If its rules text or details don't match that card, it alone stays held. This covers Overnumbered and Signature
   without the extra condition of 2026-11-11, which asked for the plain card in the same set and every detail given.
+* Owner-approved (2026-12-24, #1006): the labels in FINISH_BY_LABELS set the card's finish, whatever finish the source
+  names or doesn't. The plan applies this; the finishes proposed here are the source's.
 * Owner-approved (2026-12-22, #945): sealed products never appear as cards. The source gives a sealed product no card
   data at all, while everything printed as a card has some, so an empty extendedData is what marks one. A product with
   some data but no number or Card Type (`Buff // Buff`) may be a card and stays in review. Each load decides again, so a
@@ -79,6 +81,14 @@ APPROVED_LABELS: frozenset[tuple[str, ...]] = frozenset({
     ('r01b',), ('r02b',), ('r03b',), ('r04b',), ('r05b',), ('r06b',),
     ('r01c',), ('r02c',), ('r03c',), ('r04c',), ('r05c',), ('r06c',),
 })
+
+# The finish of a card whose labels tell it better than the source, which has only Normal and Foil and often no price row
+# for these. Each key is an entry of APPROVED_LABELS. Only the owner adds one (2026-12-24, #1006).
+FINISH_BY_LABELS: dict[tuple[str, ...], str] = {
+    ('metal', 'prize wall'): 'metal',
+    ('metal', 'best of'): 'metal',
+    ('t1 worlds champion signature edition bundle', 'serial numbered'): 'foil',
+}
 
 # Notes the seller adds to a card's rules text that are not rules, as the source writes them. The owner's decision of
 # 2026-12-22 (#945) is to ignore these three when rules text is compared: the first two say which printing a Metal card is
@@ -202,6 +212,12 @@ def approved_version(name):
     if tuple(fold(label) for label in labels) in APPROVED_LABELS and not _BRACKETED.search(base):
         return base, labels
     return None
+
+
+def label_finish(name):
+    """The finish the labels of a card's name set (FINISH_BY_LABELS), or None when the source's finish counts."""
+    version = approved_version(name)
+    return FINISH_BY_LABELS.get(tuple(fold(label) for label in version[1])) if version else None
 
 
 def told_apart(drafts):

@@ -875,3 +875,137 @@ def test_a_product_accepted_in_two_sets_stays_accepted():
     first = plan.plan_run(old, pulls)
     again = plan.plan_run(replace(previous(first), decisions=old.decisions), pulls)
     assert not first.held and not again.held and again.content_sha256 == first.content_sha256
+
+
+BEST_OF = 'Synthetic Unit 01 (Metal) (Best Of)'
+BUNDLE = 'Synthetic Unit 01 (T1 Worlds Champion Signature Edition Bundle)'
+SERIAL = f'{BUNDLE} (Serial Numbered)'
+SOURCE_FINISHES = [(), ('Normal',), ('Foil',), ('Normal', 'Foil')]
+
+
+def named(name, finishes=(), **fields):
+    """A pull of one card with that name and a price row for each finish."""
+    return pull([product(name=name, **fields)], [price(finish=finish) for finish in finishes])
+
+
+def shown(result):
+    """{the finish an Edition was created with: the finish it shows} of the only card."""
+    [row] = result.printings
+    return {json.loads(e.descriptor_key).get('finish', 'unspecified'): e.descriptor.get('finish', 'unspecified') for e in row.editions}
+
+
+def in_catalog(name, **editions):
+    """A Catalog with one card that has these Editions, as shown() gives them, and its rules text read before."""
+    old = previous(run(named(name)))
+    descriptors = {'unspecified': plan.UNSPECIFIED, **{finish: {'finish': finish} for finish in ('normal', 'foil', 'metal')}}
+    rows = tuple(plan.EditionRow(plan.descriptor_key(descriptors[key]), descriptors[finish]) for key, finish in editions.items())
+    return replace(old, printings={sid: replace(e, editions=tuple(sorted(rows, key=lambda row: row.descriptor_key)))
+                                   for sid, e in old.printings.items()})
+
+
+LABELLED = [
+    # One Edition shows the finish its labels set and keeps the key it was created with.
+    (METAL, {'normal': 'normal'}, {'normal': 'metal'}),
+    (METAL, {'unspecified': 'unspecified'}, {'unspecified': 'metal'}),
+    (BEST_OF, {'foil': 'foil'}, {'foil': 'metal'}),
+    (BEST_OF, {'metal': 'metal'}, {'metal': 'metal'}),
+    (SERIAL, {'unspecified': 'unspecified'}, {'unspecified': 'foil'}),
+    (SERIAL, {'normal': 'normal'}, {'normal': 'foil'}),
+    (SERIAL, {'foil': 'foil'}, {'foil': 'foil'}),
+    # Of several, one already shows it: nothing changes.
+    (METAL, {'normal': 'metal', 'foil': 'foil'}, {'normal': 'metal', 'foil': 'foil'}),
+    (METAL, {'metal': 'metal', 'unspecified': 'unspecified'}, {'metal': 'metal', 'unspecified': 'unspecified'}),
+    (SERIAL, {'foil': 'foil', 'unspecified': 'unspecified'}, {'foil': 'foil', 'unspecified': 'unspecified'}),
+    # None does: only an unspecified one changes.
+    (METAL, {'normal': 'normal', 'unspecified': 'unspecified'}, {'normal': 'normal', 'unspecified': 'metal'}),
+    (METAL, {'normal': 'normal', 'foil': 'foil'}, {'normal': 'normal', 'foil': 'foil'}),
+    (SERIAL, {'normal': 'normal', 'unspecified': 'unspecified'}, {'normal': 'normal', 'unspecified': 'foil'}),
+]
+
+
+@pytest.mark.parametrize('name,before,after_load', LABELLED)
+@pytest.mark.parametrize('finishes', SOURCE_FINISHES)
+def test_labels_set_the_finish_of_a_loaded_card_whatever_the_source_says(name, before, after_load, finishes):
+    old = in_catalog(name, **before)
+    result = plan.plan_run(old, [named(name, finishes)])
+    assert shown(result) == after_load and not result.printings[0].carried and not result.held
+    # The next load has nothing to change, whichever finish the source names then.
+    for later in SOURCE_FINISHES:
+        again = plan.plan_run(after(old, result), [named(name, later)])
+        assert shown(again) == after_load
+    assert plan.plan_run(after(old, result), [named(name, finishes)]).content_sha256 == result.content_sha256
+
+
+def refused(old, name):
+    return old, [replace(named(name, ['Normal']), quality='suspicious'), pull([product(9000011, gid=901)], gid=901)]
+
+
+def not_listed(old, name):
+    return old, [pull([])]
+
+
+def held_for_its_number(old, name):
+    return old, [named(name, ['Normal'], Number=None)]
+
+
+def finish_unknown(old, name):
+    return old, [named(name, ['Mystery'])]
+
+
+def rejected(old, name):
+    changed = [named(name, ['Normal'], Description='Other rules.')]
+    return decide(old, plan.plan_run(old, changed), ('9000001', 'reject')), changed
+
+
+@pytest.mark.parametrize('case', [refused, not_listed, held_for_its_number, finish_unknown, rejected])
+def test_a_card_the_load_does_not_write_gets_the_finish_its_labels_set_too(case):
+    old, pulls = case(in_catalog(METAL, normal='normal'), METAL)
+    result = plan.plan_run(old, pulls)
+    row = result.printings[0]
+    assert row.carried and [(e.descriptor_key, e.descriptor) for e in row.editions] == [
+        ('{"finish": "normal"}', {'finish': 'metal'})]
+
+
+@pytest.mark.parametrize('finishes', SOURCE_FINISHES)
+@pytest.mark.parametrize('name,finish', [(METAL, 'metal'), (BEST_OF, 'metal'), (SERIAL, 'foil')])
+def test_a_new_card_loads_with_the_finish_its_labels_set(name, finish, finishes):
+    assert shown(run(named(name, finishes))) == {finish: finish}
+
+
+def test_a_new_labelled_card_with_an_unknown_finish_is_held_and_takes_its_labels_finish_once_accepted():
+    for finishes, reasons in ((['Mystery'], ('finish_policy_pending',)), ([], ('card_scope_pending',))):
+        read = named(METAL, finishes, **({} if finishes else {'Number': None}))
+        held = run(read)
+        assert not held.printings and [c.reasons for c in held.held] == [reasons]
+        assert shown(plan.plan_run(decide(empty(), held, ('9000001', 'accept')), [read])) == {'metal': 'metal'}
+
+
+@pytest.mark.parametrize('name', ['Synthetic Unit 01 (Metal)', 'Synthetic Unit 01 (Metal) (Champion)'])
+def test_a_metal_label_the_owner_has_not_approved_still_holds_the_card(name):
+    read = named(name, ['Foil'])
+    held = run(read)
+    assert not held.printings and [c.reasons for c in held.held] == [('marker_grouping_pending',)]
+    assert shown(plan.plan_run(decide(empty(), held, ('9000001', 'accept')), [read])) == {'foil': 'foil'}
+
+
+@pytest.mark.parametrize('name', [PLAIN, BUNDLE, 'Synthetic Unit 01 (Champion)'])
+def test_every_other_card_takes_the_sources_finish(name):
+    assert shown(run(named(name))) == {'unspecified': 'unspecified'}
+    old = in_catalog(name, unspecified='unspecified')
+    assert shown(plan.plan_run(old, [named(name)])) == {'unspecified': 'unspecified'}
+    assert shown(plan.plan_run(old, [named(name, ['Foil'])])) == {'foil': 'foil', 'unspecified': 'unspecified'}
+
+
+def test_the_label_is_read_from_the_name_the_catalog_shows():
+    metal = plan.plan_run(in_catalog(METAL, normal='normal'), [named(BUNDLE, ['Normal'])])
+    assert metal.printings[0].display_name == METAL and shown(metal) == {'normal': 'metal'}
+    plain = plan.plan_run(in_catalog(PLAIN, normal='normal'), [named(METAL, ['Normal', 'Foil'])])
+    assert plain.printings[0].display_name == PLAIN and shown(plain) == {'normal': 'normal', 'foil': 'foil'}
+
+
+@pytest.mark.parametrize('before,finishes,after_load', [
+    ({'normal': 'metal'}, ['Normal', 'Foil'], {'normal': 'metal', 'foil': 'foil'}),
+    ({'unspecified': 'foil'}, ['Foil'], {'unspecified': 'foil'})])
+def test_a_finish_an_edition_shows_or_was_created_with_is_never_added_again(before, finishes, after_load):
+    """Whatever the card is called, for example if a label stops setting its finish."""
+    assert shown(plan.plan_run(in_catalog(PLAIN, **before), [named(PLAIN, finishes)])) == after_load

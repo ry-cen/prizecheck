@@ -477,22 +477,22 @@ def test_a_catalog_loaded_before_prices_existed_gets_them_from_one_ordinary_run(
     assert run()[1][0].startswith('no change')
 
 
-def test_a_card_whose_finish_becomes_metal_finds_the_price_its_product_gets_later(source, store, run):  # noqa: F811
+def test_a_metal_card_finds_the_price_its_product_gets_later(source, store, run):  # noqa: F811
     """The source prices a Metal card as Normal or Foil, so its row is found by product and keeps the source's finish."""
     def found():
-        return store.run('''SELECT DISTINCT p.source_id,r.finish,r.market_price FROM catalog_edition e
+        return store.run('''SELECT p.source_id,e.descriptor->>'finish',r.finish,r.market_price FROM catalog_edition e
             JOIN catalog_printing p ON p.id=e.printing_id LEFT JOIN riftbound_price r ON r.source_id=p.source_id
-            WHERE e.descriptor='{"finish":"metal"}' ORDER BY 1,2''')
+            WHERE p.source_id>='9000011' ORDER BY 1,3''')
 
-    listed = cards(901, 3)
+    listed = [product(9000011 + n, f'{n + 1:03}', 901, f'Synthetic Card {n} (Metal) (Prize Wall)') for n in range(3)]
     source.group(901, listed, [])
     assert run()[0] == 0
-    store.run("""UPDATE catalog_edition SET descriptor='{"finish":"metal"}' WHERE descriptor->>'kind'='unspecified'""")
-    assert found() == [('9000011', None, None), ('9000012', None, None), ('9000013', None, None)]
+    assert found() == [('9000011', 'metal', None, None), ('9000012', 'metal', None, None), ('9000013', 'metal', None, None)]
     source.publish(NEXT)
-    source.group(901, listed, [price(9000011, 'Normal', 40), price(9000012, 'Foil', 60.5)])
+    source.group(901, listed, [price(9000011, 'Normal', 40), price(9000012, 'Foil', 60.5), price(9000012, 'Normal', 50)])
     assert run()[0] == 0
-    assert found() == [('9000011', 'normal', 40), ('9000012', 'foil', Decimal('60.5')), ('9000013', None, None)]
+    assert found() == [('9000011', 'metal', 'normal', 40), ('9000012', 'metal', 'foil', Decimal('60.5')),
+                       ('9000012', 'metal', 'normal', 50), ('9000013', 'metal', None, None)]
 
 
 @pytest.fixture

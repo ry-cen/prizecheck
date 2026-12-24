@@ -607,3 +607,66 @@ def test_an_accepted_card_without_a_number_or_card_type_can_be_stored(conn):
     review.decide(conn, '9000001', held(conn)[0]['card_sha256'], 'accept', 'A note.')
     writer.apply_run(conn, [pull(pulls[0].raw['products']), pull([product(9000011, gid=901)], gid=901)])
     assert one(conn, "SELECT collector_number FROM catalog_generation_printing WHERE source_id='9000001'")['collector_number'] == ''
+
+
+@pytest.fixture
+def before_labels(conn, monkeypatch):
+    """Loads as a release did before labels set a finish (#1006)."""
+    def load(pulls):
+        with monkeypatch.context() as earlier:
+            earlier.setattr(plan, 'label_finish', lambda name: None)
+            return writer.apply_run(conn, pulls)
+    return load
+
+
+def test_a_card_whose_labels_set_its_finish_is_corrected_in_place_once(conn, before_labels):
+    metal, best_of = 'Synthetic Unit 01 (Metal) (Prize Wall)', 'Synthetic Unit 02 (Metal) (Best Of)'
+    serial = 'Synthetic Unit 03 (T1 Worlds Champion Signature Edition Bundle) (Serial Numbered)'
+    cards = [product(name=metal), product(9000002, '002', name=best_of), product(9000003, '003', name=serial), product(9000004, '004')]
+    other_set = pull([product(9000011, gid=901, name='Synthetic Unit 11 (Metal) (Best Of)')], [price(9000011)], gid=901)
+    before_labels([pull(cards, [price(finish='Normal'), price(9000004, 'Normal')]), other_set])
+
+    def finishes():
+        return {r['source_id']: r['descriptor'].get('finish') for r in rows(conn, """SELECT p.source_id,e.descriptor
+            FROM catalog_state s JOIN catalog_generation_edition ge ON ge.generation_id=s.active_generation AND ge.active
+            JOIN catalog_edition e ON e.id=ge.edition_id JOIN catalog_printing p ON p.id=e.printing_id""")}
+
+    def kept():
+        """Everything about the Editions but what they show, and all that points at them."""
+        return [rows(conn, query) for query in (
+            'SELECT id,printing_id,descriptor_key,public_ref,created_at FROM catalog_edition ORDER BY id',
+            'SELECT * FROM holding ORDER BY edition_id', 'SELECT * FROM deck_list_line ORDER BY edition_id')]
+
+    assert finishes() == {'9000001': 'normal', '9000002': None, '9000003': None, '9000004': 'normal', '9000011': 'foil'}
+    for edition in rows(conn, 'SELECT id FROM catalog_edition'):
+        with conn.transaction():
+            owner, _ = holding(conn, edition['id'])
+            deck = conn.execute("INSERT INTO location(id,owner_id,name,kind) VALUES (%s,%s,'Deck','deck') RETURNING id",
+                                (uuid4(), owner)).fetchone()['id']
+            conn.execute('INSERT INTO deck_list_line(owner_id,deck_id,edition_id,quantity) VALUES (%s,%s,%s,2)',
+                         (owner, deck, edition['id']))
+    before, revision = kept(), state(conn)['revision']
+    assert [len(found) for found in before] == [5, 5, 5]
+
+    # The other set is refused in this load, so its card is not written, and is corrected all the same.
+    report = writer.apply_run(conn, [pull(cards, [price(finish='Normal'), price(9000004, 'Normal')]), replace(other_set, quality='suspicious')])
+    corrected = {'9000001': 'metal', '9000002': 'metal', '9000003': 'foil', '9000004': 'normal', '9000011': 'metal'}
+    assert report.promoted and report.revision == revision + 1
+    assert finishes() == corrected and kept() == before
+    for named in ((), ('Normal',), ('Foil',), ('Normal', 'Foil')):
+        prices = [price(pid, finish) for pid in (9000001, 9000002, 9000003) for finish in named]
+        again = writer.apply_run(conn, [pull(cards, [*prices, price(9000004, 'Normal')]), other_set])
+        assert not again.promoted and again.revision == revision + 1
+        assert finishes() == corrected and kept() == before
+
+
+def test_a_correction_that_fails_leaves_the_finish_as_it_was(conn, before_labels, monkeypatch):
+    pulls = [pull([product(name='Synthetic Unit 01 (Metal) (Prize Wall)')], [price()])]
+    before_labels(pulls)
+
+    def failing(snapshot):
+        raise RuntimeError('synthetic failure after the Editions are written')
+    monkeypatch.setattr(plan, 'snapshot_to_json', failing)
+    with pytest.raises(RuntimeError, match='synthetic'):
+        writer.apply_run(conn, pulls)
+    assert one(conn, 'SELECT descriptor FROM catalog_edition')['descriptor'] == {'finish': 'foil'} and state(conn)['revision'] == 1

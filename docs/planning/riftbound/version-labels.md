@@ -10,7 +10,25 @@ Some card names end in a label in parentheses, such as "Sivir, Battle Mistress (
 - Its rules text and card details must still match that card. If they don't, it alone stays held, even when that card is in another set.
 - It may share a collector number with that card. Without the approval a shared number holds both, so approving some labels also released ordinary cards.
 
-An approval covers a name's exact set of labels: "Metal, Prize Wall" is approved, and "Metal" alone is not. Only the owner approves a label. To add one, add its entry to `APPROVED_LABELS` in `api/app/games/riftbound/catalog/normalize.py`, update the test that pins the list, deploy, and run the load with `--force`.
+An approval covers a name's exact set of labels: "Metal, Prize Wall" is approved, and "Metal" alone is not. Only the owner approves a label, and decides with it whether the label [sets the finish](#labels-that-set-the-finish). To add one, add its entry to `APPROVED_LABELS` in `api/app/games/riftbound/catalog/normalize.py`, update the test that pins the list, deploy, and run the load with `--force`.
+
+## Labels that set the finish
+
+The source has only Normal and Foil, and often no price row for a prize card, so it can't say what finish these cards have. On 2026-12-24 the owner decided that their labels do ([#1006](https://github.com/ry-cen/prizecheck/issues/1006)):
+
+| Labels | Finish |
+| --- | --- |
+| Metal, Prize Wall | Metal |
+| Metal, Best Of | Metal |
+| T1 Worlds Champion Signature Edition Bundle, Serial Numbered | Foil |
+
+Every other label, the other T1 bundle labels included, takes the source's finish. The table is `FINISH_BY_LABELS`, next to `APPROVED_LABELS`, and only the owner adds to it.
+
+- A new card with one of these label sets loads with that finish. A price row never adds another one.
+- A card that is already in the Catalog is corrected by the next load, even if that load can't read the card. Its Card Edition stays the same one, so copies and Deck List lines stay where they are.
+- If a card has several Editions, none is removed and no copy is moved. When none of them shows the finish yet, the Unspecified Variant gets it, if there is one. Every load names these cards.
+
+## Alternate Art, Overnumbered and Signature
 
 **Alternate Art** was approved earlier (2026-11-09) under its own rule and isn't in that list. If its details differ from the plain card, both are held. **Overnumbered** and **Signature** were approved on 2026-11-11 only when the same set had the plain card and both gave every detail explicitly. The approval of 2026-12-22 removed that condition.
 

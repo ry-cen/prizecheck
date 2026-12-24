@@ -114,7 +114,7 @@ const undo = (page: Page) =>
   toast(page).getByRole("button", { name: "Undo", exact: true });
 const OVERNUMBERED = `${LEGEND} (Overnumbered), Synthetic Set 900 · 199/100 · Foil`;
 const SIGNATURE = `${LEGEND} (Signature), Synthetic Set 900 · 199*/100 · Foil`;
-const METAL = `${LEGEND} (Metal) (Prize Wall), Synthetic Set 900 · 101/100 · Normal`;
+const METAL = `${LEGEND} (Metal) (Prize Wall), Synthetic Set 900 · 101/100 · Metal`;
 
 /** Opens a Deck that lists 2 of the plain Synthetic Legend, then 1 Synthetic Lone Card, and holds neither. A Shelf has 3
  * Overnumbered, 1 Signature and 1 Metal version of the Legend, and the Metal one is held for review. */

@@ -13,7 +13,7 @@ from .model import (FLAGS, FLAG_IDENTITY_TEXT_CONFLICT, FLAG_CARD_SCOPE_PENDING,
                     GroupResult, GroupSnapshot, CardFacts, PrintingCandidate, PrintingKey, CardScope, EditionCandidate,
                     PriceObservation)
 from .lifecycle import PullQuality, compare_group
-from .normalize import SourceResponseError, DETAIL_FIELDS, approved_version, compared_text, detail_value, exact_rules_text, facts_of, fold, plain_text, rules_text, split_labels
+from .normalize import SourceResponseError, DETAIL_FIELDS, approved_version, compared_text, detail_value, exact_rules_text, facts_of, fold, label_finish, plain_text, rules_text, split_labels
 
 MAX_PRODUCT_ID = 9_999_999_999_999_999_999
 MAX_GROUP_ID = 2_147_483_647
@@ -280,7 +280,7 @@ def review_order(source_id: str) -> Tuple[int, int, str]:
 def content_digest(printings: Iterable[PrintingRow]) -> str:
     entries = [[p.source_id, p.identity_key, p.set_id, p.set_name, p.collector_number,
                 p.display_name, p.search_name, p.source_fingerprint,
-                sorted(e.descriptor_key for e in p.editions)]
+                [[e.descriptor_key, e.descriptor] for e in sorted(p.editions, key=lambda e: e.descriptor_key)]]
                for p in sorted(printings, key=lambda p: row_order(p.source_id))]
     return _sha(entries, ensure_ascii=False)
 
@@ -346,6 +346,18 @@ def _differences(p, other):
     return found
 
 
+def _with_label_finish(e: ExistingPrinting) -> ExistingPrinting:
+    """The Printing with the finish its labels set. Only what an Edition shows changes. Its descriptor_key is its identity and
+    stays (ADR 0007, ADR 0027), so every copy stays where it is. Of several Editions only an unspecified one can change, and
+    only while none shows the finish: nothing says which of the others is the card."""
+    finish = label_finish(e.display_name)
+    if finish is None or any(v.descriptor.get('finish') == finish for v in e.editions):
+        return e
+    return replace(e, editions=tuple(
+        replace(v, descriptor={'finish': finish}) if len(e.editions) == 1 or v.descriptor.get('kind') == 'unspecified' else v
+        for v in e.editions))
+
+
 def _card_name(p):
     """The Card Identity a held card joins when the owner accepts it: its name without the labels at the end."""
     return split_labels(p.name)[0]
@@ -367,6 +379,7 @@ def found_readings(previous: PreviousState, candidates: Iterable[PrintingCandida
 
 
 def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
+    previous = replace(previous, printings={sid: _with_label_finish(e) for sid, e in previous.printings.items()})
     rows = {sid: PrintingRow(**vars(e), carried=True) for sid, e in previous.printings.items()}
     by_group = {p.info.group_id: p for p in pulls}
     if len(by_group) != len(pulls):
@@ -505,13 +518,18 @@ def plan_run(previous: PreviousState, pulls: Sequence[GroupPull]) -> RunPlan:
             if moved:
                 review(gid, pid, 'group_change', 'product moved to another group')
             editions = {v.descriptor_key: v for v in e.editions} if e else {}
+            # A finish is added only when no Edition shows it or has its key. An Edition's descriptor is never written over
+            # here: its key can name the finish the source gives while it shows the one its labels set.
             finishes = {v.finish for v in p.editions if v.finish in DESCRIPTOR_BY_FINISH}
-            for finish in sorted(finishes - {'unspecified'}):
-                d = dict(DESCRIPTOR_BY_FINISH[finish])
-                editions[descriptor_key(d)] = EditionRow(descriptor_key(d), d)
-            if 'unspecified' in finishes and not editions:
-                d = dict(UNSPECIFIED)
-                editions[descriptor_key(d)] = EditionRow(descriptor_key(d), d)
+            if by_label := label_finish(e.display_name if e else p.name):
+                added = [] if editions else [{'finish': by_label}]
+            else:
+                shown = {v.descriptor.get('finish') for v in editions.values()}
+                added = [DESCRIPTOR_BY_FINISH[finish] for finish in sorted(finishes - {'unspecified'} - shown)]
+                if 'unspecified' in finishes and not editions and not added:
+                    added = [UNSPECIFIED]
+            for d in added:
+                editions.setdefault(descriptor_key(d), EditionRow(descriptor_key(d), dict(d)))
             holds = set(p.flags) & PRODUCT_HOLD_FLAGS
             holds |= differ | {code for code, applies in (('duplicate_product_id', duplicate), ('group_change', moved)) if applies}
             if p.scope.exclusion:

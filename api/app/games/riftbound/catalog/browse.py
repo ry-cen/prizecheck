@@ -170,7 +170,7 @@ ANY_EDITION = f"SELECT EXISTS (SELECT 1 {VISIBLE}) AS present"
 
 
 def finish(descriptor) -> str:
-    """The Edition's finish key from its descriptor ('normal', 'foil'), or 'unspecified'."""
+    """The Edition's finish key from its descriptor ('normal', 'foil', 'metal'), or 'unspecified'."""
     value = descriptor.get("finish") if isinstance(descriptor, dict) else None
     return value if isinstance(value, str) and value else "unspecified"
 

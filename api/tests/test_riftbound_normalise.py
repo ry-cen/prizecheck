@@ -745,6 +745,25 @@ def test_the_approved_version_labels_are_exactly_those_the_owner_approved():
     }
 
 
+def test_the_labels_that_set_a_finish_are_exactly_those_the_owner_chose():
+    """The owner's decision of 2026-12-24 (#1006). Change this test only with another decision, and name it here."""
+    assert normalize.FINISH_BY_LABELS == {
+        ('metal', 'prize wall'): 'metal', ('metal', 'best of'): 'metal',
+        ('t1 worlds champion signature edition bundle', 'serial numbered'): 'foil'}
+    assert normalize.FINISH_BY_LABELS.keys() <= normalize.APPROVED_LABELS
+
+
+@pytest.mark.parametrize('name,finish', [
+    ('Synthetic Unit 30 (Metal) (Prize Wall)', 'metal'), ('Synthetic Unit 30 (METAL)  (Best  of)', 'metal'),
+    ('Synthetic Unit 30 (T1 Worlds Champion Signature Edition Bundle) (Serial Numbered)', 'foil'),
+    ('Synthetic Unit 30 (T1 Worlds Champion Signature Edition Bundle)', None),
+    ('Synthetic Unit 30 (T1 Worlds Champion Player Bundle)', None), ('Synthetic Unit 30 (Metal)', None),
+    ('Synthetic Unit 30 (Best Of) (Metal)', None), ('Synthetic Unit 30 (Metal) (Best Of) (Signature)', None),
+    ('Synthetic Unit 30', None)])
+def test_only_a_whole_set_of_labels_sets_a_finish(name, finish):
+    assert normalize.label_finish(name) == finish
+
+
 @pytest.fixture
 def approve(monkeypatch):
     """Approves synthetic labels for one test."""

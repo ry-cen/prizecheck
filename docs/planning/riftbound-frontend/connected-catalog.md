@@ -8,7 +8,7 @@ A local proof, not production identity (#531) and not a launch. It builds on `de
 
 | API | Page |
 | --- | --- |
-| `finish` `normal`, `foil`, `unspecified` | Normal, Foil, Unspecified Variant; any other key is title-cased |
+| `finish` `normal`, `foil`, `metal`, `unspecified` | Normal, Foil, Metal, Unspecified Variant; any other key is title-cased |
 | `art: null`, `set.code: ""` | no art ("Artwork unavailable"); tile label drops the empty code |
 | `card_types`, `domains` | the facts line on the card, left out when both are empty |
 | `/catalog/facets` | the Domain and Card Type choices and the reach of the Energy Cost and Power Cost sliders, in the Catalog and the deck builder's Library (`cardFilters.tsx`, #883); a failed read says so in the Filters panel, with Retry |

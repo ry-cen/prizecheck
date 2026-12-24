@@ -77,16 +77,17 @@ export function useShownCard(
   };
 }
 
-/** The labels a version's name ends in ("Metal, Prize Wall"), then its finish; the plain card has only its finish. */
+/**
+ * The labels a version's name ends in ("Signature"), then its finish unless a label already says it ("Metal, Prize
+ * Wall"); the plain card has only its finish.
+ */
 export function versionLabel(edition: Edition): string {
-  const labels = /(?:\s*\([^()]*\))+$/.exec(edition.name)?.[0] ?? "";
-  return [
-    labels
-      .trim()
-      .replace(/^\(|\)$/g, "")
-      .replace(/\)\s*\(/g, ", "),
-    edition.finish,
-  ]
+  const ending = /(?:\s*\([^()]*\))+$/.exec(edition.name)?.[0] ?? "";
+  const labels = [...ending.matchAll(/\(([^()]*)\)/g)].map((m) => m[1]);
+  const told = labels.some(
+    (l) => l.toLowerCase() === edition.finish.toLowerCase()
+  );
+  return [labels.join(", "), told ? "" : edition.finish]
     .filter(Boolean)
     .join(" · ");
 }

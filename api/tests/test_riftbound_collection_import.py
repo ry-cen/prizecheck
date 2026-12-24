@@ -131,6 +131,19 @@ def test_a_file_is_matched_reviewed_and_saved_with_one_owner_revision(game, monk
     assert opened and set(opened) == {game.url}  # never Pokémon's database
 
 
+def test_a_metal_card_is_matched_whatever_finish_a_file_names_and_metal_picks_one_of_two(game):
+    single, double = 'Jinx (Metal) (Best Of)', 'Zed (Metal) (Prize Wall)'
+    _, made = seed(game.url, [(single, '251/298', '24344', 'Origins Synthetic', ('metal',)),
+                              (double, '252/298', '24344', 'Origins Synthetic', ('normal', 'metal'))])
+    [jinx], [normal, metal] = made[(single, '251/298')]['editions'], made[(double, '252/298')]['editions']
+    user = str(uuid4())
+    draft = ok(start(game, user, tree(game, user)['Unsorted']['id'], '\n'.join([
+        'Card Name,Set,Card Number,Qty,Foil', 'Jinx,OGN,251,1,Foil', 'Jinx,OGN,251,1,', 'Zed,OGN,252,1,Metal', 'Zed,OGN,252,1,Normal',
+        'Zed,OGN,252,1,Foil']).encode()), 201)
+    assert [(row['status'], row['edition'] and row['edition']['edition_id']) for _, row in sorted(rows(game, user, draft['id']).items())] == [
+        ('matched', jinx), ('matched', jinx), ('matched', metal), ('matched', normal), ('ambiguous', None)]
+
+
 def test_a_pasted_card_list_reads_lines_and_downloads_them_back(game):
     cards = catalog(game.url)
     user = str(uuid4())
