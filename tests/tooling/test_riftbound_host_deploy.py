@@ -1,6 +1,7 @@
 """Riftbound on the dev host (#772, #786): deploy/host/prizecheck-deploy.sh with PRIZECHECK_RIFTBOUND on and off, and
 compose.riftbound.yml. The script runs whole, in a scratch PRIZECHECK_HOME, against a fake Docker that keeps the stack's
 state. The last class runs the database commands against a real, disposable PostgreSQL."""
+from datetime import datetime, timedelta, timezone
 import http.server
 import json
 import os
@@ -26,7 +27,7 @@ CLONE_ON = ['STAGING_CLONE=on', *host.PULL_SETTINGS]
 LEDGER = 'riftbound/008_standard_target_format.sql'
 
 # $FAKE_STATE holds {containers: {service: {tag, riftbound}}, pending: [Riftbound migrations], schema, provisioned, broken: [tags whose
-# Riftbound does not start], fail: words of a command that fails, jobs: [running riftbound-tools container ids]}. Every call that
+# Riftbound does not start], fail: words of a command that fails, load: [exit status, output] of the card job, jobs: [running riftbound-tools container ids]}. Every call that
 # is not a version probe or a render is logged. With FAKE_PG_URL, database tools and Riftbound's own scripts run for real there.
 FAKE_DOCKER = r'''#!PYTHON
 import json, os, re, subprocess, sys
@@ -138,6 +139,9 @@ elif '/app/scripts/migrate_riftbound.py' in rest:
     state.update(pending=[], schema=True); save()
 elif '/app/scripts/migrate.py' in rest:
     state['pokemon_pending'] = []; save()
+elif '/app/scripts/riftbound_catalog_job.py' in rest:
+    status, output = state.get('load', [0, 'riftbound-catalog: no change'])
+    print(output); sys.exit(status)
 '''.replace('#!PYTHON', '#!' + sys.executable).replace('#RENDER', host.RENDER).replace('LEDGER', LEDGER).replace('NEWEST', NEW)
 FAKE_CURL = r'''#!PYTHON
 import json, os, sys
@@ -187,7 +191,7 @@ class RiftboundHost(unittest.TestCase):
                                           'pending': [] if riftbound else ['core/000_baseline.sql', LEDGER], **state}))
         (self.bin / 'index.html').write_text('<script src="/assets/app.js"></script>\n')
         for name, body in (('docker', FAKE_DOCKER), ('curl', FAKE_CURL), ('find', FAKE_FIND), ('sha256sum', host.FAKE_SHA256SUM),
-                           ('flock', '#!/bin/sh\nexit ${FAKE_FLOCK_EXIT:-0}\n'), ('sleep', '#!/bin/sh\n'), ('sync', '#!/bin/sh\n')):
+                           ('flock', '#!/bin/sh\n[ -z "$FAKE_FLOCK_HELD" ] || case "$*" in *"$FAKE_FLOCK_HELD"*) exit 1 ;; esac\nexit ${FAKE_FLOCK_EXIT:-0}\n'), ('sleep', '#!/bin/sh\n'), ('sync', '#!/bin/sh\n')):
             (self.bin / name).write_text(body)
             (self.bin / name).chmod(0o755)
         self.root = home
@@ -444,7 +448,8 @@ class DeployTest(RiftboundHost):
                 code, output = self.run_script(*command, **systemd)
                 self.assertEqual(code, 0, f'{heading}: {command}\n{output}')
             self.assertEqual((self.read('riftbound-current'), self.containers().get('riftbound-api')), (serving, serving), heading)
-            self.assertEqual((self.bin / 'enabled.prizecheck-backup.timer').exists(), switch == 'on', heading)
+            for timer in ('backup', 'riftbound-refresh'):
+                self.assertEqual((self.bin / f'enabled.prizecheck-{timer}.timer').exists(), switch == 'on', (heading, timer))
 
     def test_the_image_riftbound_can_go_back_to_is_kept(self):
         self.home(riftbound=GOOD, broken=[NEW], images=[GOOD, OLD, NEW, 'dd44' * 10])
@@ -466,6 +471,186 @@ class DeployTest(RiftboundHost):
         self.home([*OFF, 'PRIZECHECK_RIFTBOUND=off'])
         self.assertEqual(self.run_script('stack-down')[0], 0)
         self.assertEqual(self.words(), ['down'])
+
+
+class DailyCardLoadTest(RiftboundHost):
+    """`riftbound-refresh`, which prizecheck-riftbound-refresh.timer runs once a day (#946)."""
+    LOAD = 'run --rm --no-deps -T riftbound-tools /app/scripts/riftbound_catalog_job.py'
+
+    def host(self, lines=ON, **state):
+        home = self.home(lines, riftbound=OLD, **state)
+        (home / 'state/history.log').write_text(f'2026-12-01T00:00:00Z deploy {OLD}\n')
+        return home
+
+    def record(self, at, last_ok, result):
+        (self.root / 'state/riftbound-refresh').write_text(f'{at} {last_ok} {result}\n')
+
+    @staticmethod
+    def ago(hours):
+        return (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+    def set_load(self, status, output):
+        self.state.write_text(json.dumps({**json.loads(self.state.read_text()), 'load': [status, output]}))
+
+    def loads(self):
+        return [call['tag'] for call in self.calls() if 'riftbound_catalog_job.py' in call['call']]
+
+    def test_it_runs_the_card_job_once_without_force_and_touches_nothing_else(self):
+        self.host(load=[0, 'Container x Creating\nriftbound-catalog: cards: 1700 accepted, 83 held for review\nriftbound-catalog: group 9 held: incomplete'])
+        code, output = self.run_script('riftbound-refresh')
+        self.assertEqual(code, 0, output)
+        self.assertEqual([(c['call'], c['tag']) for c in self.calls()], [(self.LOAD, OLD)])
+        self.assertRegex(self.read('riftbound-refresh'), r'^\S+Z \S+Z ok$')
+        # What the job said about held cards and unreadable groups is in the log and in `status`; neither is a failure.
+        self.assertIn('83 held for review', output)
+        code, output = self.run_script('status')
+        self.assertIn('  cards: 1700 accepted, 83 held for review\n  group 9 held: incomplete\n', output)
+        self.assertNotIn('WARNING', output)
+        self.assertNotIn('Creating', output)
+
+    def test_it_takes_no_arguments(self):
+        self.host()
+        code, _ = self.run_script('riftbound-refresh', '--force')
+        self.assertNotEqual(code, 0)
+        self.assertEqual(self.words(), [])
+
+    def test_a_failed_load_fails_the_unit_and_warns_until_a_load_succeeds(self):
+        for status, said, shown in ((2, 'riftbound-catalog: nothing was changed: the download failed', 'exit 2, nothing was changed: the download failed'),
+                                    (3, 'riftbound-catalog: nothing was changed: another run is loading the catalog', 'exit 3, nothing was changed: another run'),
+                                    (143, 'riftbound-catalog: half a line', 'exit 143, it was stopped'), (137, '', 'exit 137'), (1, '', 'exit 1')):
+            with self.subTest(status=status):
+                self.host()
+                success = self.ago(20)
+                self.record(success, success, 'ok')
+                self.set_load(status, said)
+                code, output = self.run_script('riftbound-refresh')
+                self.assertNotEqual(code, 0, output)
+                self.assertIn(f'ERROR: The daily card load failed (exit {status})', output)
+                self.assertIn(f' {success} failed: {shown}', self.read('riftbound-refresh'))
+                self.assertEqual('it was stopped' in output, status == 143)
+                for command in ('status', 'readiness'):
+                    self.assertRegex(self.run_script(command)[1], f"(?i)warning.*Riftbound's daily card load of \\S+ failed: {re.escape(shown)}")
+                code, output = self.deploy()
+                self.assertEqual(code, 0, output)
+                self.assertIn("WARNING: Riftbound's daily card load of", output)
+                self.set_load(0, 'riftbound-catalog: no change')
+                self.assertEqual(self.run_script('riftbound-refresh')[0], 0)
+                self.assertNotIn('WARNING', self.run_script('status')[1])
+
+    def test_a_load_that_was_killed_or_stopped_happening_is_not_silent(self):
+        self.host()
+        self.assertIn('daily card load: has not run yet', self.run_script('status')[1])
+        self.record(self.ago(2), self.ago(26), 'running')
+        self.assertIn('did not finish', self.run_script('status')[1])
+        self.assertNotIn('WARNING', self.run_script('status', FAKE_FLOCK_HELD='riftbound-refresh.lock')[1])
+        self.record(self.ago(37), self.ago(38), 'running')
+        self.assertIn('is still running', self.run_script('status', FAKE_FLOCK_HELD='riftbound-refresh.lock')[1])
+        self.record(self.ago(37), self.ago(37), 'ok')
+        self.assertIn('WARNING: No daily Riftbound card load has succeeded for over 36 h', self.run_script('status')[1])
+        self.record(self.ago(1), self.ago(35), 'skipped: a deployment')
+        self.assertNotIn('WARNING', self.run_script('status')[1])
+        self.record(self.ago(1), '-', 'skipped: a deployment')
+        self.assertIn('WARNING: No daily Riftbound card load has succeeded yet', self.run_script('status')[1])
+
+    def test_it_never_loads_with_an_older_release_than_the_newest_deployed(self):
+        self.host()
+        self.assertEqual(self.deploy(GOOD)[0], 0)
+        self.assertEqual(self.deploy(NEW)[0], 0)
+        # A rollback, then the same older release deployed by hand.
+        for back in (lambda: self.run_script('rollback'), lambda: self.deploy(GOOD)):
+            code, output = back()
+            self.assertEqual(code, 0, output)
+            self.assertEqual(self.read('riftbound-current'), GOOD)
+            code, output = self.run_script('riftbound-refresh')
+            self.assertEqual((code, self.loads()), (0, []), output)
+            self.assertIn(f'skipped: Riftbound runs {GOOD}, older than the newest deployed release {NEW}', self.read('riftbound-refresh'))
+        # Forward again.
+        self.assertEqual(self.deploy(NEW)[0], 0)
+        self.assertEqual(self.run_script('riftbound-refresh')[0], 0)
+        self.assertEqual(self.loads(), [NEW])
+
+    def test_it_does_not_load_when_riftbound_fell_back_behind_pokemon(self):
+        self.host(broken=[NEW])
+        self.assertNotEqual(self.deploy()[0], 0)
+        self.assertEqual((self.read('current'), self.read('riftbound-current')), (NEW, OLD))
+        code, output = self.run_script('riftbound-refresh')
+        self.assertEqual((code, self.loads()), (0, []), output)
+
+    def test_without_a_deploy_history_it_fails_instead_of_guessing(self):
+        self.host()
+        (self.root / 'state/history.log').unlink()
+        code, output = self.run_script('riftbound-refresh')
+        self.assertNotEqual(code, 0, output)
+        self.assertEqual(self.loads(), [])
+        self.assertIn('failed', self.read('riftbound-refresh'))
+
+    def test_a_deploy_or_another_daily_load_in_progress_skips_it(self):
+        self.host()
+        code, output = self.run_script('riftbound-refresh', FAKE_FLOCK_HELD='deploy.lock')
+        self.assertEqual((code, self.words()), (0, []), output)
+        self.assertIn('skipped: a deployment', self.read('riftbound-refresh'))
+        (self.root / 'state/riftbound-refresh.out').write_text('riftbound-catalog: cards: 5 accepted\n')
+        self.assertIn('  from the last load that ran:\n  cards: 5 accepted\n', self.run_script('status')[1])
+        before = self.read('riftbound-refresh')
+        code, output = self.run_script('riftbound-refresh', FAKE_FLOCK_HELD='-n 8')
+        self.assertEqual((code, self.words()), (0, []), output)
+        self.assertEqual(self.read('riftbound-refresh'), before)
+
+    def test_a_skipped_run_does_not_hide_an_earlier_failure(self):
+        for result, warning in (('failed: exit 2, the download failed', 'failed: exit 2, the download failed'), ('running', 'did not finish')):
+            self.host()
+            self.record(self.ago(1), self.ago(25), result)
+            code, output = self.run_script('riftbound-refresh', FAKE_FLOCK_HELD='deploy.lock')
+            self.assertEqual((code, self.words()), (0, []), output)
+            self.assertRegex(self.run_script('status')[1], f'WARNING: .*{warning}')
+
+    def test_a_deploy_that_migrates_riftbound_stops_a_running_load_first(self):
+        self.host(jobs=['load-1'], pending=['riftbound/099_new.sql'])
+        code, output = self.deploy()
+        self.assertEqual(code, 0, output)
+        stop = next(n for n, words in enumerate(self.words()) if words.startswith('stop') and 'load-1' in words)
+        self.assertLess(stop, self.first('migrate_riftbound.py'))
+
+    def test_off_or_paused_it_starts_nothing_and_says_so(self):
+        for lines, reason in (([*OFF, 'PRIZECHECK_RIFTBOUND=off'], 'Riftbound is off'), ([*ON, 'RIFTBOUND_REFRESH=off'], 'paused (RIFTBOUND_REFRESH=off)')):
+            self.host(lines)
+            self.record(self.ago(90), self.ago(90), 'failed: exit 2')
+            code, output = self.run_script('riftbound-refresh')
+            self.assertEqual((code, self.words()), (0, []), output)
+            self.assertIn(reason, output)
+            self.assertNotIn('WARNING', self.run_script('status')[1])
+        for value in ('', 'no'):
+            self.host([*ON, f'RIFTBOUND_REFRESH={value}'])
+            self.assertIn('RIFTBOUND_REFRESH must be on or off', self.run_script('check-config')[1])
+
+    def test_pausing_and_resuming_with_setup_moves_only_this_timer(self):
+        self.host()
+        systemd = self.systemd()
+        env_file = self.root / 'prizecheck.env'
+        plain = env_file.read_text()
+        others = ('catalog-refresh', 'backup')
+        for extra, enabled in (('', True), ('RIFTBOUND_REFRESH=off\n', False), ('', True)):
+            env_file.write_text(plain + extra)
+            code, output = self.run_script('setup', **systemd)
+            self.assertEqual(code, 0, output)
+            self.assertEqual((self.bin / 'enabled.prizecheck-riftbound-refresh.timer').exists(), enabled)
+            self.assertTrue(all((self.bin / f'enabled.prizecheck-{timer}.timer').exists() for timer in others))
+
+    def test_the_pokemon_refresh_never_runs_or_waits_for_it(self):
+        self.host()
+        self.record(self.ago(1), '-', 'failed: exit 2')
+        before = self.read('riftbound-refresh')
+        self.run_script('catalog-refresh', FAKE_FLOCK_HELD='riftbound-refresh.lock')
+        self.assertTrue(self.words())
+        self.assertFalse([words for words in self.words() if 'riftbound' in words])
+        self.assertEqual(self.read('riftbound-refresh'), before)
+
+    def test_the_timer_fires_once_a_day_and_catches_up_after_downtime(self):
+        timer = (ROOT / 'deploy/host/prizecheck-riftbound-refresh.timer').read_text()
+        self.assertEqual(re.findall(r'(?m)^(On\w+|Persistent)=(.*)$', timer), [('OnCalendar', '*-*-* 05:00:00 UTC'), ('Persistent', 'true')])
+        service = (ROOT / 'deploy/host/prizecheck-riftbound-refresh.service').read_text()
+        self.assertIn('ExecStart=/bin/bash /opt/prizecheck-prod/bin/prizecheck-deploy.sh riftbound-refresh\n', service)
+        self.assertNotRegex(service, r'(?m)^(Restart=|\[Install\])')
 
 
 class DatabaseCommandsTest(RiftboundHost):

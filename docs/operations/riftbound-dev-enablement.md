@@ -17,7 +17,7 @@ P=/srv/prizecheck-dev/bin/prizecheck-deploy.sh
    RIFTBOUND_INTERNAL_AUTH_SECRET=<second value>
    ```
 
-3. Enable the nightly backup timer, then check the configuration. A host that serves a clone runs that timer only while Riftbound is on, so `check-config` fails until `setup` has enabled it.
+3. Enable the nightly backup and [daily card load](#the-daily-card-load) timers, then check the configuration. `check-config` fails until `setup` has enabled both.
 
    ```bash
    bash $P setup
@@ -50,6 +50,48 @@ After a load, the job prints `no change` until TCGCSV publishes again. A new rel
 ```bash
 bash $P riftbound-tool /app/scripts/riftbound_catalog_job.py --force
 ```
+
+### The daily card load
+
+`prizecheck-riftbound-refresh.timer` runs the job above once a day, between 05:00 and 05:30 UTC, and never with `--force`. A day with nothing new costs one small request. A run missed while the host was off runs once after the next start.
+
+`setup` enables the timer while `PRIZECHECK_RIFTBOUND=on`. Production refuses that setting, so its copy of the timer stays disabled. Both hosts run systemd, dev in its Linux VM, so the same files would work on production.
+
+**Run it now**, for example to try again after a failure:
+
+```bash
+systemctl start prizecheck-riftbound-refresh
+```
+
+**Pause it.** Set `RIFTBOUND_REFRESH=off` in the env file, then run `bash $P setup`. The setting alone already stops the next run; `setup` turns the timer off so that `check-config` passes. To resume, remove the line and run `setup` again, which starts a run soon after if one was missed. Loads by hand still work while it is paused.
+
+**Check it:**
+
+```bash
+bash $P status
+systemctl list-timers prizecheck-riftbound-refresh.timer
+journalctl -u prizecheck-riftbound-refresh
+```
+
+`status` shows the last run, the last success and what the job printed about the cards.
+
+**When a run fails**, the unit shows as failed, and `status`, `readiness` and the log of every deploy print a warning with the reason until a daily run succeeds. Once the first daily run has happened, they also warn when none has succeeded for 36 hours, whatever the cause. Nothing is mailed. The Catalog stays as it was: the job downloads everything first and saves it in one step. The one exception is a database connection lost, or a run stopped, just as the save ends: the new cards can then be in place, complete, although the run reports a failure. Running it again is safe.
+
+**What counts as a success.** The daily run follows the job's own rules. These runs succeed, so they give no warning, and `status` shows the counts:
+
+- New cards were held for review, however many. See [Cards held for review](#cards-held-for-review).
+- The source stopped listing cards or a whole group. The Catalog keeps them.
+- Some groups couldn't be accepted. Each keeps its old cards and is named as held.
+
+A download that breaks off, or one in which no group can be accepted, fails.
+
+**When it doesn't load:**
+
+- **A deploy is running**, or another command that takes the deploy lock, such as a backup or a restore. It skips that day. A deploy with a Riftbound migration, a restore and turning Riftbound off each stop a load that is already running, which then counts as failed.
+- **Riftbound is on an older release than the newest one deployed here**, after a rollback or because the newest one didn't start. It skips every day until a deploy brings Riftbound to the newest release, because the older one would hold most cards ([why](#cards-held-for-review)). It compares with `state/history.log`, so it can't recognise an old commit that this host never deployed before. Pause the daily load before you deploy one of those.
+- **A load by hand is running.** The daily run fails with "another run is loading the catalog" and changes nothing. If the load by hand succeeded, run the daily one again to clear the warning.
+
+`riftbound_held_cards.py` can run at any time. While a load is saving its cards, a decision waits up to 10 seconds, then records nothing and asks you to try again.
 
 ### Cards held for review
 
@@ -144,7 +186,7 @@ Every card then says "Artwork unavailable" from its next load. Nothing restarts.
 
 ## Check it
 
-`bash $P status` prints Riftbound's release. From a checkout on any tailnet machine, check the site itself:
+`bash $P status` prints Riftbound's release and the last [daily card load](#the-daily-card-load). From a checkout on any tailnet machine, check the site itself:
 
 ```bash
 python3 scripts/riftbound_dev_smoke.py https://prizecheck-dev.tail791645.ts.net

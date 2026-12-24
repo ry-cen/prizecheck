@@ -348,8 +348,9 @@ class DeployPipelineTest(unittest.TestCase):
 
     def test_digest_lists_follow_host_units(self):
         units = self.host_units()
-        self.assertEqual(len(units), 10)
-        self.assertEqual(units, [f'prizecheck-{job}.{kind}' for job in ('catalog-refresh', 'backup', 'clone-export', 'clone-import', 'clone-prune')
+        self.assertEqual(len(units), 12)
+        self.assertEqual(units, [f'prizecheck-{job}.{kind}' for job in ('catalog-refresh', 'backup', 'clone-export', 'clone-import', 'clone-prune',
+                                                                   'riftbound-refresh')
                                  for kind in ('service', 'timer')])
         paths = [f'deploy/host/{unit}' for unit in units]
         recipe = ' '.join(paths)
