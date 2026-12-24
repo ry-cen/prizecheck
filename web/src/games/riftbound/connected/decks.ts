@@ -20,7 +20,16 @@ import {
   type LineOwnership,
   type WantListLine,
 } from "../decks_generated";
-import type { LocationCommandResult } from "../inventory_generated";
+import {
+  getRiftboundCollectionHoldings,
+  putAwayRiftboundCopies,
+  RiftboundInventoryError,
+  type HoldingView,
+  type LocationCommandResult,
+} from "../inventory_generated";
+import { MoveError } from "../../../moves_generated";
+import { surplusOrder, type PutAwayItem } from "../../../workspace/surplus";
+import type { WriteOptions } from "../collection";
 import {
   DeckError,
   GatherRefused,
@@ -30,6 +39,8 @@ import {
   type DeckWants,
   type DeckWriter,
   type WantCard,
+  type PutAwayInput,
+  type PutAwayResult,
 } from "../decks";
 import {
   BODY_TOO_LARGE,
@@ -38,8 +49,16 @@ import {
   type DecklistEntry,
   type DeckLists,
 } from "../decklist";
-import { parseQuantity, quantity, type Quantity } from "../quantity";
-import { edition, offered, restarting, UnreadableAnswer } from "./collection";
+import { parseQuantity, quantity, ZERO, type Quantity } from "../quantity";
+import {
+  edition,
+  offered,
+  restartable,
+  restarting,
+  stagedSelections,
+  UnreadableAnswer,
+} from "./collection";
+import { place } from "../catalog";
 import { finishLabel, picture } from "./reader";
 
 // The Decks screen counts Deck List copies as JavaScript numbers, and the API sends them as exact decimal strings of up
@@ -253,9 +272,113 @@ function card(
   };
 }
 
-/** The signed-in collector's Want List, Pick Lists and Gather, through the Riftbound API. Riftbound has no Loans, so
+/** The Holdings in one Deck, by Edition. */
+const deckHoldings = (
+  deckId: string,
+  signal: AbortSignal
+): Promise<Map<string, HoldingView>> =>
+  restarting(async () => {
+    const held = new Map<string, HoldingView>();
+    let cursor: string | undefined;
+    do {
+      const page = await getRiftboundCollectionHoldings(
+        { location_id: deckId },
+        cursor,
+        signal
+      );
+      for (const row of page.holdings) held.set(row.edition_id, row);
+      cursor = page.next_cursor ?? undefined;
+    } while (cursor);
+    return held;
+  }, restartable);
+
+/** The Deck's copies changed between its Pick List and its Holdings. */
+class SurplusChanged extends Error {}
+
+/** Refuses a Put Away of copies the Deck List needs now. The API moves whatever is staged, and a Deck List change leaves
+ * a Holding's version alone, so only the Pick List says it. An item whose version changed is still sent: either an
+ * earlier attempt whose answer was lost moved it, which the API replays, or the API refuses it as stale. So is one whose
+ * Deck is gone. A read that fails here leaves the outcome unknown, since an earlier attempt may have moved the copies. */
+async function refuseNeeded(
+  deckId: string,
+  items: readonly PutAwayItem[],
+  signal: AbortSignal
+) {
+  const list = await getRiftboundPickList(deckId, signal).catch(
+    (error: unknown) => {
+      if (
+        error instanceof RiftboundDeckError &&
+        error.code === "DECK_NOT_FOUND"
+      )
+        return null;
+      throw error;
+    }
+  );
+  if (!list) return;
+  const surplus = new Map(list.put_away.map((row) => [row.edition_id, row]));
+  const changed = items.filter((item) => {
+    const row = surplus.get(item.edition_id);
+    return (
+      row?.version !== item.expected_version ||
+      BigInt(row.quantity) < BigInt(item.quantity)
+    );
+  });
+  if (!changed.length) return;
+  const held = await deckHoldings(deckId, signal).catch((cause: unknown) => {
+    throw new Error("The Deck's copies couldn't be read", { cause });
+  });
+  const needed = changed.find(
+    (item) => held.get(item.edition_id)?.version === item.expected_version
+  );
+  if (needed)
+    throw new MoveError(409, "STALE_HOLDING", {
+      source_id: deckId,
+      edition_id: needed.edition_id,
+    });
+}
+
+/** The signed-in collector's Want List, Pick Lists, Gather and Put Away, through the Riftbound API. Riftbound has no Loans, so
  * nothing is lent or borrowed, and no setting route, so the Want List counts with the default setting. */
 export function connectedWants(owner: string): DeckWants {
+  const selection = stagedSelections();
+  async function sendPutAway(
+    { deckId, items, destinationId }: PutAwayInput,
+    options: WriteOptions,
+    check?: () => Promise<void>
+  ): Promise<PutAwayResult> {
+    let copies = ZERO;
+    try {
+      const confirmed = await selection(
+        items.map((item) => ({
+          editionId: item.edition_id,
+          sourceId: item.source_id,
+          quantity: exact(item.quantity),
+          expectedVersion: item.expected_version,
+        })),
+        options,
+        async (manifestId) => {
+          await check?.();
+          const result = await putAwayRiftboundCopies(
+            manifestId,
+            destinationId,
+            options.idempotencyKey
+          );
+          copies = exact(result.copy_count);
+          return result;
+        }
+      );
+      return { ...confirmed, copies };
+    } catch (error) {
+      // Signed out or asked to slow down, the API never looked at the Move, so it can't say what an earlier send did.
+      if (
+        error instanceof RiftboundInventoryError &&
+        error.status < 500 &&
+        ![401, 403, 429].includes(error.status)
+      )
+        throw new MoveError(error.status, error.code, error.detail);
+      throw error;
+    }
+  }
   return {
     owner,
     async wantList(deckId, signal) {
@@ -350,6 +473,64 @@ export function connectedWants(owner: string): DeckWants {
         // A refusal moved nothing; any other failure leaves the outcome unknown, and the same key retries it safely.
         if (error instanceof RiftboundDeckError && error.status < 500)
           throw new GatherRefused(error.code);
+        throw error;
+      }
+    },
+    surplus: (deckId, signal) =>
+      restarting(
+        async () => {
+          const { put_away: rows } = await getRiftboundPickList(deckId, signal);
+          if (!rows.length) return [];
+          const held = await deckHoldings(deckId, signal);
+          const surplus = rows.map((row) => {
+            const holding = held.get(row.edition_id);
+            if (holding?.version !== row.version) throw new SurplusChanged();
+            return { card: edition(holding), row };
+          });
+          return surplusOrder(surplus, ({ card }) => ({
+            name: card.name,
+            set: card.set.name,
+            number: card.number,
+            editionId: card.id,
+          })).map(({ card, row }) => ({
+            editionId: card.id,
+            name: card.name,
+            edition: `${place(card)} · ${card.finish}`,
+            imageUrl: card.art,
+            quantity: BigInt(exact(row.quantity)),
+            version: row.version,
+          }));
+        },
+        (error) => error instanceof SurplusChanged
+      ),
+    putAway: (input, options) =>
+      sendPutAway(input, options, () =>
+        refuseNeeded(input.deckId, input.items, options.signal)
+      ),
+    async earlierPutAway(input, options) {
+      // Every Put Away that applied changed all its Holdings' versions, so one left as it was says none has applied yet. Past
+      // that, sending it again can't move anything: the API replays what it did, or refuses the versions as stale.
+      const held = await deckHoldings(input.deckId, options.signal).catch(
+        (error: unknown) => {
+          if (error instanceof RiftboundInventoryError && error.status === 404)
+            return new Map<string, HoldingView>();
+          throw error;
+        }
+      );
+      if (
+        input.items.some(
+          (item) => held.get(item.edition_id)?.version === item.expected_version
+        )
+      )
+        return null;
+      try {
+        return await sendPutAway(input, options);
+      } catch (error) {
+        if (
+          error instanceof MoveError &&
+          error.code !== "REPLAY_OUTCOME_UNAVAILABLE"
+        )
+          return null;
         throw error;
       }
     },

@@ -5,7 +5,6 @@ import {
   borrowedUnknownFailure,
   describeBorrowedFailure,
   describeFailure,
-  movePreview,
   partialMoveFailure,
   unsupportedUndoFailure,
 } from "./inventoryActionsModel";
@@ -69,30 +68,6 @@ test("owned-only refusal still says nothing moved", () => {
     ).text
   ).toContain("Nothing moved.");
 });
-test("Move preview includes stayed borrowed copies", () => {
-  expect(
-    movePreview(
-      [
-        {
-          source_id: "other",
-          edition_id: "edition",
-          quantity: "2",
-          expected_version: 1,
-        },
-      ],
-      "box",
-      [
-        {
-          loan_id: "loan",
-          edition_id: "edition",
-          from_location_id: "box",
-          quantity: "3",
-        },
-      ]
-    )
-  ).toEqual({ moving: 2, alreadyThere: 3 });
-});
-
 for (const code of ["MOVE_MANIFEST_NOT_FOUND", "REPLAY_OUTCOME_UNAVAILABLE"])
   test(`unknown ${code} never claims the owned copies did not move`, () => {
     const failure = describeFailure(

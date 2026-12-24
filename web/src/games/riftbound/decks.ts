@@ -1,5 +1,6 @@
 import type { TreeNode } from "../../location_generated";
 import type { LineMove } from "../../deckListOrder";
+import type { PutAwayItem, SurplusCard } from "../../workspace/surplus";
 import type { Edition } from "./catalog";
 import type { SelectionResult, WriteOptions } from "./collection";
 import type { Quantity } from "./quantity";
@@ -187,6 +188,13 @@ export type GatherResult = SelectionResult & {
   copies: Quantity;
   sources: number;
 };
+export type PutAwayInput = {
+  deckId: string;
+  items: readonly PutAwayItem[];
+  destinationId: string;
+};
+/** A confirmed Put Away: one Move, with its Undo record while Undo can reach it. */
+export type PutAwayResult = SelectionResult & { copies: Quantity };
 /** The API refused a Gather and moved nothing: the cards or the Deck List changed since the Pick List was read, or
  * the outcome of an earlier attempt under the same key can no longer be told. */
 export class GatherRefused extends Error {
@@ -194,7 +202,7 @@ export class GatherRefused extends Error {
     super(code);
   }
 }
-/** The Want List, a Deck's Pick List and Gather. */
+/** The Want List, a Deck's Pick List and Gather, and its surplus copies and Put Away. */
 export interface DeckWants {
   readonly owner: string;
   /** Null when the Deck it is scoped to doesn't exist. */
@@ -207,4 +215,15 @@ export interface DeckWants {
     input: { deckId: string; listRevision: number; items: GatherItem[] },
     options: WriteOptions
   ): Promise<GatherResult>;
+  /** The copies the Deck holds beyond its Deck List, one card per Edition, in the order they are listed. */
+  surplus(deckId: string, signal: AbortSignal): Promise<SurplusCard[]>;
+  /** Moves surplus copies out of the Deck. Copies its Deck List needs by now don't move. A refusal is a MoveError; after
+   * any other failure the outcome is unknown, and the same key retries it safely. */
+  putAway(input: PutAwayInput, options: WriteOptions): Promise<PutAwayResult>;
+  /** What became of a Put Away whose answer never came, sent under its own key: its result, or null when it moved
+   * nothing. It moves nothing itself. */
+  earlierPutAway(
+    input: PutAwayInput,
+    options: WriteOptions
+  ): Promise<PutAwayResult | null>;
 }

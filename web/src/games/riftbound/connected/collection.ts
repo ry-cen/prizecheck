@@ -175,7 +175,7 @@ export async function restarting<T>(
 }
 
 /** Holdings come 500 to a page; INVENTORY_CHANGED or CATALOG_CHANGED means the Collection or the Catalog changed. */
-const restartable = (error: unknown) =>
+export const restartable = (error: unknown) =>
   error instanceof RiftboundInventoryError &&
   error.status === 409 &&
   (error.code === "INVENTORY_CHANGED" || error.code === "CATALOG_CHANGED");
@@ -261,14 +261,14 @@ const manifestGone = (error: unknown) =>
   (error.code === "MOVE_MANIFEST_NOT_FOUND" ||
     error.code === "MOVE_MANIFEST_EXPIRED");
 
-/** Changes to the same collector's Collection and Locations, through the Riftbound API. */
-export function connectedCollectionWriter(owner: string): CollectionWriter {
-  // A Move or Removal stages its copies as one selection, then commits it under the attempt's key. The commit's replay
-  // record names the selection, so a retry of the same attempt commits the selection it staged: an answer lost on the
-  // way back replays instead of applying twice. The selection is staged again only when the API no longer has it, which
-  // also means no commit under this key applied (a replay is answered before the selection is looked up).
+/** Stages copies as one selection, then commits it under the attempt's key: a Move, a Removal or a Deck's Put Away. The
+ * commit's replay record names the selection, so a retry of the same attempt commits the selection it staged: an answer
+ * lost on the way back replays instead of applying twice. The selection is staged again only when the API no longer has
+ * it, which also means no commit under this key applied (a replay is answered before the selection is looked up). Each
+ * writer keeps one of these, which remembers the selection each key staged. */
+export function stagedSelections() {
   const staged = new Map<string, string>();
-  async function selection(
+  return async function selection(
     items: SelectionItem[],
     { signal, idempotencyKey }: WriteOptions,
     commit: (manifestId: string) => Promise<MoveResult>
@@ -307,7 +307,12 @@ export function connectedCollectionWriter(owner: string): CollectionWriter {
     staged.set(idempotencyKey, manifest.id);
     signal.throwIfAborted();
     return settle(manifest.id);
-  }
+  };
+}
+
+/** Changes to the same collector's Collection and Locations, through the Riftbound API. */
+export function connectedCollectionWriter(owner: string): CollectionWriter {
+  const selection = stagedSelections();
   return {
     owner,
     add: (input, { signal, idempotencyKey }) =>

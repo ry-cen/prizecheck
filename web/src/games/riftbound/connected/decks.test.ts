@@ -8,6 +8,8 @@ import {
 import { DecklistRefused, reviewErrorText } from "../decklist";
 import { UnreadableAnswer } from "./collection";
 import { DeckError, GatherRefused } from "../decks";
+import { MoveError } from "../../../moves_generated";
+import { copiesText, putAwayItems } from "../../../workspace/surplus";
 import type { Quantity } from "../quantity";
 import {
   RiftboundDeckError,
@@ -884,6 +886,404 @@ describe("connected Want List, Pick List and Gather", () => {
     await expect(gather()).rejects.not.toBeInstanceOf(GatherRefused);
     route = () => "network";
     await expect(gather()).rejects.toBeInstanceOf(TypeError);
+  });
+});
+
+describe("connected surplus and Put Away", () => {
+  const BOX = "00000000-0000-4000-8000-0000000000c4";
+  type Held = { quantity: number; version: number; name: string; set: string };
+  /** The Deck as the API holds it: each Edition's copies, what the Deck List needs of them, and the staged selection. */
+  let held: Map<string, Held>;
+  let listed: Map<string, number>;
+  let applied: Map<string, object>;
+  let manifest: { id: string; items: Record<string, unknown>[] } | null;
+  let started: number;
+  let deckGone: boolean;
+  /** Answers one request instead of the API: before it applies, or after, as a lost answer. */
+  let intercept: (call: Call, answer: () => Reply) => Reply;
+
+  const holding = (id: string, card: Held) => ({
+    edition_id: id,
+    quantity: String(card.quantity),
+    version: card.version,
+    printing_id: `printing-${id}`,
+    printing_name: card.name,
+    set_id: card.set,
+    set_name: card.set,
+    set_code: card.set.slice(0, 3).toUpperCase(),
+    collector_number: "001",
+    descriptor: { finish: "foil" },
+    image_url: "/api/riftbound/art/printing-1/small",
+    location_id: DECK,
+    location_name: "Deck",
+    location_path: "Deck",
+  });
+  const refusal = (status: number, code: string, detail = {}): Reply => ({
+    status,
+    body: { detail: { code, ...detail } },
+  });
+  function commit(id: string, body: Record<string, unknown>): Reply {
+    const key = body.idempotency_key as string;
+    const before = applied.get(key);
+    if (before) return { status: 200, body: before };
+    if (manifest?.id !== id) return refusal(404, "MOVE_MANIFEST_NOT_FOUND");
+    const { items } = manifest;
+    const stale = items.find(
+      (item) =>
+        held.get(item.edition_id as string)?.version !== item.expected_version
+    );
+    if (stale)
+      return refusal(409, "STALE_HOLDING", {
+        source_id: DECK,
+        edition_id: stale.edition_id,
+      });
+    let copies = 0;
+    for (const item of items) {
+      const card = held.get(item.edition_id as string)!;
+      copies += Number(item.quantity);
+      card.quantity -= Number(item.quantity);
+      card.version = 20;
+      if (!card.quantity) held.delete(item.edition_id as string);
+    }
+    manifest = null;
+    const result = {
+      edition_count: items.length,
+      copy_count: String(copies),
+      owner_revision: 20,
+      source_count: 1,
+      already_at_destination_count: "0",
+      undo_id: "undo-1",
+    };
+    applied.set(key, result);
+    return { status: 200, body: result };
+  }
+  function answer({ method, path, body }: Call): Reply {
+    const sent = body as Record<string, unknown>;
+    if (path.endsWith("/pick-list")) {
+      if (deckGone) return refusal(404, "DECK_NOT_FOUND");
+      return {
+        status: 200,
+        body: {
+          rows: [],
+          put_away: [...held].flatMap(([edition_id, card]) => {
+            const quantity = card.quantity - (listed.get(edition_id) ?? 0);
+            return quantity > 0
+              ? [
+                  {
+                    edition_id,
+                    quantity: String(quantity),
+                    version: card.version,
+                  },
+                ]
+              : [];
+          }),
+        },
+      };
+    }
+    if (path.includes("/collection/holdings")) {
+      // One Holding to a page.
+      const rows = [...held].map(([id, card]) => holding(id, card));
+      const at = Number(new URL(path, "http://x").searchParams.get("cursor"));
+      return {
+        status: 200,
+        body: {
+          holdings: rows.slice(at, at + 1),
+          next_cursor: at + 1 < rows.length ? String(at + 1) : null,
+        },
+      };
+    }
+    if (method === "POST" && path.endsWith("/moves/manifests")) {
+      manifest = { id: `manifest-${++started}`, items: [] };
+      return { status: 201, body: { id: manifest.id } };
+    }
+    if (method === "PUT") {
+      manifest!.items.push(...(sent.items as Record<string, unknown>[]));
+      return { status: 200, body: {} };
+    }
+    if (path.endsWith("/commit")) return commit(path.split("/").at(-2)!, sent);
+    if (path.endsWith("/moves/undo"))
+      return {
+        status: 200,
+        body: [
+          {
+            id: "undo-1",
+            action: "move",
+            source_id: DECK,
+            source_count: 1,
+            destination_id: BOX,
+            expires_at: "2026-12-24T00:10:00Z",
+          },
+        ],
+      };
+    throw new Error(`${method} ${path}`);
+  }
+  beforeEach(() => {
+    held = new Map([
+      [KNIGHT, { quantity: 2, version: 6, name: "Knight", set: "Beta" }],
+      [DRAGON, { quantity: 5, version: 7, name: "Dragon", set: "Alpha" }],
+    ]);
+    listed = new Map([[DRAGON, 2]]);
+    applied = new Map();
+    manifest = null;
+    started = 0;
+    deckGone = false;
+    intercept = (_call, api) => api();
+    route = (call) => intercept(call, () => answer(call));
+  });
+  const commits = () =>
+    calls
+      .filter((call) => call.path.endsWith("/commit"))
+      .map((call) => [call.path.split("/").at(-2), call.body]);
+  const reads = (part: string) =>
+    calls.filter((call) => call.path.includes(part)).length;
+  /** A put away of the surplus as it is now, which can be sent again. */
+  async function surplusPutAway() {
+    const wants = connectedWants("owner-a");
+    const items = putAwayItems(DECK, await wants.surplus(DECK, signal()));
+    const key = crypto.randomUUID();
+    calls = [];
+    return {
+      key,
+      send: () =>
+        wants.putAway(
+          { deckId: DECK, items, destinationId: BOX },
+          options(key)
+        ),
+      settle: () =>
+        wants.earlierPutAway(
+          { deckId: DECK, items, destinationId: BOX },
+          options(key)
+        ),
+    };
+  }
+  const code = (error: unknown) =>
+    error instanceof MoveError ? error.code : "unknown outcome";
+  const outcome = (sent: Promise<unknown>) => sent.then(() => "moved", code);
+
+  it("names each surplus card from the Deck's Holdings, in listed order", async () => {
+    const cards = await connectedWants("owner-a").surplus(DECK, signal());
+    expect(
+      cards.map((card) => [
+        card.name,
+        card.edition,
+        copiesText(card.quantity),
+        card.version,
+        card.imageUrl,
+      ])
+    ).toEqual([
+      [
+        "Dragon",
+        "ALP 001 · Foil",
+        "3 copies",
+        7,
+        "/api/riftbound/art/printing-1/small",
+      ],
+      [
+        "Knight",
+        "BET 001 · Foil",
+        "2 copies",
+        6,
+        "/api/riftbound/art/printing-1/small",
+      ],
+    ]);
+  });
+
+  it("reads no Holdings for a Deck with no surplus", async () => {
+    listed = new Map([
+      [DRAGON, 5],
+      [KNIGHT, 2],
+    ]);
+    expect(await connectedWants("owner-a").surplus(DECK, signal())).toEqual([]);
+    expect(reads("/collection/holdings")).toBe(0);
+  });
+
+  it("reads again when the copies change between its two reads, and gives up after three", async () => {
+    let changes = 1;
+    intercept = (call, api) => {
+      if (call.path.includes("/collection/holdings") && changes-- > 0)
+        held.get(DRAGON)!.version++;
+      return api();
+    };
+    const [dragon] = await connectedWants("owner-a").surplus(DECK, signal());
+    expect(dragon.version).toBe(8);
+    changes = Infinity;
+    calls = [];
+    await expect(
+      connectedWants("owner-a").surplus(DECK, signal())
+    ).rejects.toThrow();
+    expect(reads("/pick-list")).toBe(3);
+  });
+
+  it("puts the copies away as one Put Away, with its Undo", async () => {
+    const { key, send } = await surplusPutAway();
+    expect(await send()).toEqual({
+      ownerRevision: 20,
+      copies: "5",
+      undo: expect.objectContaining({ id: "undo-1", destinationId: BOX }),
+    });
+    expect(commits()).toEqual([
+      [
+        "manifest-1",
+        { destination_id: BOX, idempotency_key: key, put_away: true },
+      ],
+    ]);
+    expect([...held].map(([id, card]) => [id, card.quantity])).toEqual([
+      [DRAGON, 2],
+    ]);
+  });
+
+  it.each([
+    ["one copy more of a card it kept", DRAGON, 3],
+    ["a card it had cut", KNIGHT, 1],
+  ])(
+    "moves nothing once the Deck List needs %s",
+    async (_what, edition, quantity) => {
+      const { send } = await surplusPutAway();
+      listed.set(edition, quantity);
+      await expect(send()).rejects.toMatchObject({
+        status: 409,
+        code: "STALE_HOLDING",
+        detail: { source_id: DECK, edition_id: edition },
+      });
+      expect(commits()).toEqual([]);
+    }
+  );
+
+  it("moves what it was asked to when the Deck List needs fewer copies by now", async () => {
+    const { send } = await surplusPutAway();
+    listed.clear();
+    expect(await send()).toMatchObject({ copies: "5" });
+    expect(held.get(DRAGON)?.quantity).toBe(2);
+  });
+
+  it("answers a retry after a lost answer with the first Move, though the copies are gone", async () => {
+    const { key, send } = await surplusPutAway();
+    let lost = false;
+    intercept = (call, api) => {
+      const reply = api();
+      if (!call.path.endsWith("/commit") || lost) return reply;
+      lost = true;
+      return "network";
+    };
+    expect(await outcome(send())).toBe("unknown outcome");
+    expect(await send()).toMatchObject({ copies: "5" });
+    expect(commits().map(([id]) => id)).toEqual(["manifest-1", "manifest-1"]);
+    expect([...applied.keys()]).toEqual([key]);
+  });
+
+  it("refuses a retry of a request that never arrived once the Deck List needs its copies", async () => {
+    const { send } = await surplusPutAway();
+    intercept = (call, api) =>
+      call.path.endsWith("/commit") ? "network" : api();
+    expect(await outcome(send())).toBe("unknown outcome");
+    intercept = (_call, api) => api();
+    listed.set(DRAGON, 5);
+    expect(await outcome(send())).toBe("STALE_HOLDING");
+    expect(applied.size).toBe(0);
+  });
+
+  it("leaves copies that moved elsewhere to the API, which refuses them", async () => {
+    const { send } = await surplusPutAway();
+    held.delete(KNIGHT);
+    held.get(DRAGON)!.version = 9;
+    expect(await outcome(send())).toBe("STALE_HOLDING");
+    expect(commits()).toHaveLength(1);
+    expect(held.get(DRAGON)?.quantity).toBe(5);
+  });
+
+  it("asks the API about a Deck that is gone, so an earlier Put Away still answers", async () => {
+    const { send } = await surplusPutAway();
+    intercept = (call, api) => {
+      const reply = api();
+      return call.path.endsWith("/commit") ? "network" : reply;
+    };
+    expect(await outcome(send())).toBe("unknown outcome");
+    intercept = (_call, api) => api();
+    deckGone = true;
+    expect(await send()).toMatchObject({ copies: "5" });
+  });
+
+  it.each([
+    ["/pick-list", 401],
+    ["/pick-list", 503],
+    ["/collection/holdings", 404],
+  ])(
+    "claims nothing about the outcome when %s answers %i",
+    async (path, status) => {
+      const { send } = await surplusPutAway();
+      listed.set(DRAGON, 5);
+      intercept = (call, api) =>
+        call.path.includes(path)
+          ? refusal(status, "LOCATION_NOT_FOUND")
+          : api();
+      expect(await outcome(send())).toBe("unknown outcome");
+      expect(commits()).toEqual([]);
+    }
+  );
+
+  it.each([true, false])(
+    "tells what became of a Put Away with no answer (it applied: %s) and moves nothing",
+    async (applies) => {
+      const { send, settle } = await surplusPutAway();
+      intercept = (call, api) => {
+        if (!call.path.endsWith("/commit")) return api();
+        if (applies) api();
+        return "network";
+      };
+      expect(await outcome(send())).toBe("unknown outcome");
+      intercept = (_call, api) => api();
+      const before = [...held].map(([id, { quantity }]) => [id, quantity]);
+      const settled = await settle();
+      if (applies)
+        expect(settled).toMatchObject({ copies: "5", undo: { id: "undo-1" } });
+      else expect(settled).toBeNull();
+      expect([...held].map(([id, { quantity }]) => [id, quantity])).toEqual(
+        before
+      );
+    }
+  );
+
+  it("settles as not applied when the copies changed some other way", async () => {
+    const { send, settle } = await surplusPutAway();
+    intercept = (call, api) =>
+      call.path.endsWith("/commit") ? "network" : api();
+    expect(await outcome(send())).toBe("unknown outcome");
+    intercept = (_call, api) => api();
+    held.delete(KNIGHT);
+    held.get(DRAGON)!.version = 9;
+    expect(await settle()).toBeNull();
+    expect(held.get(DRAGON)?.quantity).toBe(5);
+  });
+
+  it.each([401, 403, 429, 503])(
+    "claims nothing about an earlier send when the commit answers %i",
+    async (status) => {
+      const { send, settle } = await surplusPutAway();
+      let first = true;
+      intercept = (call, api) => {
+        if (!call.path.endsWith("/commit")) return api();
+        if (!first) return refusal(status, "REFUSED");
+        first = false;
+        api();
+        return "network";
+      };
+      expect(await outcome(send())).toBe("unknown outcome");
+      expect(await outcome(send())).toBe("unknown outcome");
+      await expect(settle()).rejects.not.toBeInstanceOf(MoveError);
+    }
+  );
+
+  it("names the destination a refused Put Away names", async () => {
+    const { send } = await surplusPutAway();
+    intercept = (call, api) =>
+      call.path.endsWith("/commit")
+        ? refusal(404, "LOCATION_NOT_FOUND", { destination_id: BOX })
+        : api();
+    await expect(send()).rejects.toMatchObject({
+      status: 404,
+      code: "LOCATION_NOT_FOUND",
+      detail: { destination_id: BOX },
+    });
   });
 });
 

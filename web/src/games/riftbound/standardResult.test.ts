@@ -112,6 +112,7 @@ async function show(next: Partial<typeof props> = {}, checked = true) {
           onWantList: () => {},
           deckHref: () => "#",
           gathered: () => {},
+          onPutAway: () => {},
           onReload: () => {},
         })
       )

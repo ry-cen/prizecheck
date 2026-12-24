@@ -386,6 +386,9 @@ describe("Settings follows the port supplied", () => {
       }),
       pickList: async () => ({ listRevision: 1, rows: [] }),
       gather: () => Promise.reject(new Error("not called")),
+      surplus: async () => [],
+      putAway: () => Promise.reject(new Error("not called")),
+      earlierPutAway: () => Promise.reject(new Error("not called")),
     } satisfies DeckWants,
   });
   const withSettings = () => {

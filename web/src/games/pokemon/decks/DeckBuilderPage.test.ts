@@ -152,7 +152,7 @@ vi.mock("../../../ui/Toast", async (original) => ({
 }));
 vi.mock("./Surplus", () => ({
   CompetitionNotice: () => null,
-  SurplusGroup: () => null,
+  DeckSurplus: () => null,
 }));
 
 function detail(quantity: string, toGet = quantity): DeckDetail {

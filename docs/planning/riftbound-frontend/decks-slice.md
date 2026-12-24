@@ -31,13 +31,13 @@ Each stays outside this slice:
 - Legality and readiness, formats.
 - Prices, “to complete”, Buy missing.
 - Publishing, Discover, Published Decks.
-- Want List, Pick List, Gather, Put away.
+- Want List, Pick List, Gather, Put Away (the connected entry has them; see the parity map).
 - Printing-only add, which needs Printing→Edition selection.
 - Import, export, Replace list.
 - Cover policy.
 - Lent presentation.
 - Spread/List view switching (M9 presentation omitted in WP1).
-- Surplus presentation is omitted: core computes owned copies held beyond the list with `beyond_list` (`api/app/core/decks/ownership.py:129`). These copies remain visible in Collection, including after a line is removed at zero; WP1's Deck tab only displays listed Editions.
+- Surplus is shown in the connected entry only (#951): the Pick List's `put_away`, which core computes with `beyond_list` (`api/app/core/decks/ownership.py:129`), in a group under the whole Deck List in every view, with Put Away and its Undo. The fixture entry has none, so there these copies show only in Collection.
 - Competition warning (“Other Decks count the same spare copies”, M9 `j4-phone-deck.png`) is omitted. Core compares other Decks' counted copies with spare copies (`api/app/core/decks/ownership.py:180-186`). WP1 makes no exclusive allocation claim and adds no competition UI.
 
 ## Composition and edit lifecycle

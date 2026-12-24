@@ -645,6 +645,9 @@ function RiftboundComposition({
           gathered={(result, message) =>
             feedback(result, message, result.undo, !!result.undo)
           }
+          onPutAway={(result, message, undone) =>
+            feedback(result, message, result.undo, true, undone)
+          }
           decklists={decklists}
           settings={
             settings && {

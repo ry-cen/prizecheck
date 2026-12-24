@@ -210,6 +210,9 @@ function decks() {
     },
     pickList: async () => ({ listRevision: 1, rows: [] }),
     gather: () => Promise.reject(new Error("not used")),
+    surplus: async () => [],
+    putAway: () => Promise.reject(new Error("not used")),
+    earlierPutAway: () => Promise.reject(new Error("not used")),
   };
   const { reader: collection } = sharedCollection();
   return (id: string, inventoryRevision: number, want?: string) =>
@@ -235,6 +238,7 @@ function decks() {
             onWantList: () => {},
             deckHref: () => "#",
             gathered: () => {},
+            onPutAway: () => {},
             onReload: () => {},
           })
         )
