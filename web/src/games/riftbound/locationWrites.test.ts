@@ -76,6 +76,65 @@ describe("ordinary fixture Locations", () => {
     );
     expect(await settle(writer.undoList(options()))).toEqual([]);
   });
+  it("creates a set of Locations at the top level, using the ones already there, and again creates nothing", async () => {
+    const { writer, store } = fixture();
+    const before = structuredClone(store);
+    const input = {
+      locations: [
+        { key: "empty", name: "EMPTY BINDER" },
+        { key: "blue", name: " Blue binder " }, // One of that name is inside Binders, not at the top level.
+        { key: "runes", name: "Runes" },
+      ],
+    };
+    const key = options();
+    const first = await settle(writer.createLocations(input, key));
+    expect(
+      first.locations.map((l) => [l.key, l.location.name, l.existed])
+    ).toEqual([
+      ["empty", "Empty binder", true],
+      ["blue", "Blue binder", false],
+      ["runes", "Runes", false],
+    ]);
+    expect(first.ownerRevision).toBe(before.revision + 1);
+    expect(store.locations.slice(0, before.locations.length)).toEqual(
+      before.locations
+    );
+    expect(store.locations).toHaveLength(before.locations.length + 2);
+    const made = structuredClone(store);
+    expect(await settle(writer.createLocations(input, key))).toEqual(first);
+    const again = await settle(writer.createLocations(input, options()));
+    expect(again.locations.every((l) => l.existed)).toBe(true);
+    expect(again.ownerRevision).toBe(made.revision);
+    expect(store).toEqual(made);
+    await expect(
+      settle(
+        writer.createLocations({ locations: [{ key: "x", name: "X" }] }, key)
+      )
+    ).rejects.toMatchObject({ code: "IDEMPOTENCY_KEY_REUSED" });
+  });
+  it("refuses a whole set for a Deck's name, a bad name or two alike, and creates none of it", async () => {
+    const { writer, store } = fixture();
+    store.locations.push({
+      id: "deck",
+      name: "Fury",
+      parent_id: null,
+      kind: "deck",
+      version: 1,
+      depth: 1,
+    });
+    const before = structuredClone(store);
+    const good = { key: "good", name: "Good" };
+    for (const [bad, code] of [
+      [{ key: "bad", name: "FURY" }, "LOCATION_NAME_CONFLICT"],
+      [{ key: "bad", name: " " }, "INVALID_LOCATION_NAME"],
+      [{ key: "bad", name: "good" }, "INVALID_LOCATION_BATCH"],
+      [{ key: "good", name: "Bad" }, "INVALID_LOCATION_BATCH"],
+    ] as const)
+      await expect(
+        settle(writer.createLocations({ locations: [good, bad] }, options()))
+      ).rejects.toMatchObject({ code });
+    expect(store).toEqual(before);
+  });
   it("checks sibling uniqueness across create, rename and move without partial mutations", async () => {
     const { writer, store } = fixture();
     await expect(

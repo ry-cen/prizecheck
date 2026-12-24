@@ -15,17 +15,18 @@ TARGET = "web/src/games/riftbound/inventory_generated.ts"
 # Every field present in the answer: the routes serialize each one, defaults included.
 ANSWERS = ("HoldingView", "CollectionHoldingView", "CollectionTotals", "CollectionHoldingPage", "Distribution",
            "CollectionSet", "CollectionSetList", "CollectionRevision", "TreeLocation", "TreeResponse", "TreeNode",
-           "LocationCommandResult", "DeleteLocationResult", "BatchAddResult", "MoveManifest", "MoveResult", "Preferences",
-           "AccountSettings")
+           "LocationCommandResult", "BatchLocation", "CreateLocationsResult", "DeleteLocationResult", "BatchAddResult",
+           "MoveManifest", "MoveResult", "Preferences", "AccountSettings")
 # Fields with a default may be left out of a request.
-REQUESTS = ("BatchAddItem", "BatchAdd", "MoveItem", "CreateLocation", "EditLocation", "DeleteLocation", "SetPreferences",
-            "SetWantListCounting")
+REQUESTS = ("BatchAddItem", "BatchAdd", "MoveItem", "CreateLocation", "NewLocation", "CreateLocations", "EditLocation",
+            "DeleteLocation", "SetPreferences", "SetWantListCounting")
 SOCIAL = {"CollectionHoldingPage": {"lent"},
           "TreeLocation": {"hidden", "hidden_by", "own_for_trade", "for_trade", "for_trade_by"},
-          "TreeResponse": {"lent_copies", "borrowed_copies"}}
+          "TreeResponse": {"lent_copies", "borrowed_copies"}, "NewLocation": {"for_trade"}, "BatchLocation": {"for_trade"}}
 ROUTES = {"/api/collection/holdings": {"get"}, "/api/collection/editions/{edition_id}": {"get"},
           "/api/collection/sets": {"get"}, "/api/collection/revision": {"get"},
-          "/api/location-tree": {"get", "post"}, "/api/location-tree/{location_id}": {"patch", "delete"},
+          "/api/location-tree": {"get", "post"}, "/api/location-tree/batch": {"post"},
+          "/api/location-tree/{location_id}": {"patch", "delete"},
           "/api/holdings/batch": {"post"}, "/api/moves/manifests": {"post"},
           "/api/moves/manifests/{manifest_id}": {"delete"}, "/api/moves/manifests/{manifest_id}/items": {"put"},
           "/api/moves/manifests/{manifest_id}/commit": {"post"}, "/api/moves/manifests/{manifest_id}/remove": {"post"},
@@ -152,6 +153,12 @@ export function createRiftboundLocation(body: CreateLocation): Promise<LocationC
   return inventoryRequest<LocationCommandResult>('/location-tree', { method: 'POST', body });
 }
 
+/** Creates up to 100 Locations, all or none. A name an existing sibling has, ignoring case, uses that Location, so sending
+ * a set again creates nothing and leaves the owner revision; a Deck's name is refused. */
+export function createRiftboundLocations(body: CreateLocations): Promise<CreateLocationsResult> {
+  return inventoryRequest<CreateLocationsResult>('/location-tree/batch', { method: 'POST', body });
+}
+
 /** Renames a Location, moves it under another parent, or both; the root Unsorted is never changed. */
 export function editRiftboundLocation(locationId: string, body: EditLocation): Promise<LocationCommandResult> {
   return inventoryRequest<LocationCommandResult>(`/location-tree/${at(locationId)}`, { method: 'PATCH', body });
@@ -198,9 +205,8 @@ def render(openapi):
     schemas = openapi["components"]["schemas"]
     for name, fields in SOCIAL.items():
         assert fields <= set(schemas[name]["properties"]), (name, fields)  # a renamed field must not slip through
-    types = [STYLE.alias(name, schemas[name], only=lambda field, name=name: field not in SOCIAL.get(name, ()))
-             for name in ANSWERS]
-    types += gen.SINGLE.aliases(schemas, REQUESTS)
+    types = [style.alias(name, schemas[name], only=lambda field, name=name: field not in SOCIAL.get(name, ()))
+             for style, names in ((STYLE, ANSWERS), (gen.SINGLE, REQUESTS)) for name in names]
     sort = next(parameter for parameter in openapi["paths"]["/api/collection/holdings"]["get"]["parameters"]
                 if parameter["name"] == "sort")
     body = BODY % {"sort": STYLE.ts_type(sort["schema"]),

@@ -38,7 +38,7 @@ export function locationCommands(
   command: Command
 ): Pick<
   CollectionWriter,
-  "createLocation" | "editLocation" | "deleteLocation"
+  "createLocation" | "createLocations" | "editLocation" | "deleteLocation"
 > {
   function get(id: string) {
     return (
@@ -128,6 +128,35 @@ export function locationCommands(
               r.version = store.revision + 1;
             }
         return result(node);
+      });
+    },
+    createLocations: async (input, options) => {
+      const names = input.locations.map(({ name }) => cleanLocationName(name));
+      if (new Set(input.locations.map(({ key }) => key)).size !== names.length)
+        fail("INVALID_LOCATION_BATCH");
+      return command("createLocations", input, options, () => {
+        if (new Set(names.map(casefold)).size !== names.length)
+          fail("INVALID_LOCATION_BATCH");
+        const locations = input.locations.map(({ key }, at) => {
+          const existing = store.locations.find(
+            (n) =>
+              n.parent_id === null && casefold(n.name) === casefold(names[at])
+          );
+          if (existing?.kind === "deck") fail("LOCATION_NAME_CONFLICT");
+          const location: TreeNode = existing ?? {
+            id: crypto.randomUUID(),
+            name: names[at],
+            parent_id: null,
+            kind: "storage_leaf",
+            version: 1,
+            depth: 1,
+          };
+          return { key, location, existed: !!existing };
+        });
+        const created = locations.filter(({ existed }) => !existed);
+        store.locations.push(...created.map(({ location }) => location));
+        if (created.length) store.revision++;
+        return structuredClone({ locations, ownerRevision: store.revision });
       });
     },
     editLocation: async (input, options) => {

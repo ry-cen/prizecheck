@@ -300,3 +300,12 @@ const folds: Record<string, string> = {
 };
 export const casefold = (value: string): string =>
   [...value].map((c) => folds[c] ?? c.toLowerCase()).join("");
+
+/** The trimmed name, or null when it breaks the server's rule: 1–120 characters, no control characters. */
+export function cleanLocationName(raw: string): string | null {
+  const value = raw.trim();
+  const length = [...value].length;
+  if (length < 1 || length > 120) return null;
+  for (const char of value) if (char.charCodeAt(0) < 32) return null;
+  return value;
+}

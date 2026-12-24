@@ -220,6 +220,13 @@ The collector can change any Pile's condition, number or Location before sorting
 | Binder and bulk | **Binder**, **Bulk box**, **Trade binder** (For trade), **Deck staging**, **Valuable** |
 | Simple | **Keep**, **Trade binder** (For trade), **Bulk box** |
 
+Riftbound has its own sets ([#953](https://github.com/ry-cen/prizecheck/issues/953)), without the trade binder and **Valuable**, since it has no Trades and no prices:
+
+| Set | Tree |
+| --- | --- |
+| Binder and bulk | **Binder**, **Bulk box**, **Runes**, **Deck staging** |
+| Simple | **Keep**, **Bulk box** |
+
 Unsorted stays the root Storage Leaf in every set. **Binder** is created empty, so a set Pile can add set Locations under it later.
 
 ### Where Sorting Setups live
@@ -256,7 +263,7 @@ Tests assert what a collector sees: which Pile a copy goes to, where cards land 
 - Decks as Pile destinations. The Pick List puts cards into Decks.
 - Changing the Pick List's suggested sources.
 - Conditions on rarity, condition, grade or language. The Collection listing has no rarity today.
-- Riftbound. It has no scanner and no prices. Stage 2 can follow for Riftbound with set and type conditions once Pokémon ships.
+- Riftbound beyond Stage 1. It has Starter Locations with sets of its own, but no scanner and no prices. Stage 2 can follow for Riftbound with set and type conditions once Pokémon ships.
 - Binder pages and slot positions.
 - Undo for a scanner save.
 - Sorting without a review step.

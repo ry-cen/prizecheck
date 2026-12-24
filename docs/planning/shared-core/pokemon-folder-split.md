@@ -262,7 +262,8 @@ The rows in `shell/` and `ui/` that are not shared:
 
 | Path | Class | Why |
 | --- | --- | --- |
-| `workspace/**` (41 files) | pokemon | rest of workspace/: Pokémon's Collection page and its Location, Move, Sort Unsorted and Starter Locations dialogs (Riftbound reaches none of the new ones) |
+| `workspace/**` (41 files) | pokemon | rest of workspace/: Pokémon's Collection page and its Location, Move and Sort Unsorted dialogs (Riftbound reaches none of the new ones) |
+| `workspace/StarterLocationsDialog.tsx`, `workspace/starterLocations.ts` | shared | both games' Starter Locations since #953; each game's sets are in its own folder |
 | `workspace/GalleryControls.tsx` | mixed | Riftbound uses it; typed on Pokémon's CollectionSet: take the set type in |
 | `workspace/KitLayer.tsx` | shared | Riftbound reaches it |
 | `workspace/LocationNav.tsx` | shared | Riftbound uses it |

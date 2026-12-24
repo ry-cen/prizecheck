@@ -6,13 +6,13 @@ import {
   type CopyStanding,
   type ReadyMadeSetup,
 } from "../sorting/setup";
-import { casefold } from "../../../workspace/locationNames";
+import { casefold, cleanLocationName } from "../../../workspace/locationNames";
 import {
   inTreeOrder,
   isFolder,
   type LocationIndex,
 } from "../../../workspace/locationTree";
-import { cleanLocationName, isStockedLeaf } from "./manageLocationsModel";
+import { isStockedLeaf } from "./manageLocationsModel";
 
 /** Sort Unsorted (scan sorting spec, "Sort Unsorted on the web"): which Pile each copy in one Location goes to under a
  * ready-made Sorting Setup, where each Pile's copies land, and the one sort command that moves them. */

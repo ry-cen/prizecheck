@@ -26,7 +26,7 @@ WRITES = [('POST', '/api/holdings/batch'), ('POST', '/api/moves/manifests'), ('P
           ('DELETE', f'/api/moves/manifests/{ABSENT}'), ('POST', f'/api/moves/manifests/{ABSENT}/commit'),
           ('POST', f'/api/moves/manifests/{ABSENT}/remove'), ('GET', '/api/moves/undo'),
           ('DELETE', f'/api/moves/undo/{ABSENT}'), ('POST', f'/api/moves/undo/{ABSENT}'), ('POST', '/api/location-tree'),
-          ('PATCH', f'/api/location-tree/{ABSENT}'), ('DELETE', f'/api/location-tree/{ABSENT}')]
+          ('POST', '/api/location-tree/batch'), ('PATCH', f'/api/location-tree/{ABSENT}'), ('DELETE', f'/api/location-tree/{ABSENT}')]
 
 
 class Game(NamedTuple):
@@ -143,6 +143,11 @@ def create(game, user, name, parent=None, **extra):
     if parent is not None:
         body |= {'parent_id': parent['id'], 'parent_version': parent['version']}
     return call(game, 'POST', '/api/location-tree', user, body)
+
+
+def create_set(game, user, locations, key=None):
+    return call(game, 'POST', '/api/location-tree/batch', user,
+                {'locations': locations, 'idempotency_key': str(key or uuid4())})
 
 
 def edit(game, user, location, **fields):
@@ -278,6 +283,121 @@ def test_location_commands_and_a_fixed_root_unsorted(game):
     child = ok(create(game, user, 'Top shelf', parent=tree(game, user)['Shelf'], conversion='move_holdings_to_child'),
                201)['location']
     assert counts(game, user, normal) == {root['id']: '2', child['id']: '1'}
+
+
+STARTER = [{'key': 'binder', 'name': 'Binder'}, {'key': 'bulk-box', 'name': 'Bulk box'}, {'key': 'runes', 'name': 'Runes'},
+           {'key': 'deck-staging', 'name': 'Deck staging'}]
+
+
+def test_a_set_of_locations_is_created_once_and_again_creates_nothing(game):
+    user = str(uuid4())
+    root = tree(game, user)['Unsorted']
+    before = revision(game, user)
+    key = uuid4()
+    made = ok(create_set(game, user, STARTER, key), 201)
+    assert [(entry['key'], entry['location']['name'], entry['existed']) for entry in made['locations']] == [
+        ('binder', 'Binder', False), ('bulk-box', 'Bulk box', False), ('runes', 'Runes', False),
+        ('deck-staging', 'Deck staging', False)]
+    assert made['owner_revision'] == revision(game, user) == before + 1
+    after = tree(game, user)
+    assert sorted(after) == ['Binder', 'Bulk box', 'Deck staging', 'Runes', 'Unsorted']
+    assert {(row['kind'], row['parent_id'], row['copy_count']) for row in after.values()} == {('storage_leaf', None, '0')}
+    assert node(after['Unsorted']) == node(root) and undo_records(game, user) == []
+
+    # The same key answers the first answer; another body under it is refused.
+    assert ok(create_set(game, user, STARTER, key), 201) == made
+    assert refused(create_set(game, user, STARTER[:1], key)) == (409, 'IDEMPOTENCY_KEY_REUSED')
+    # A new key finds every Location already there and changes nothing, the owner revision included.
+    again = ok(create_set(game, user, STARTER), 201)
+    assert [(entry['existed'], entry['location']) for entry in again['locations']] == [
+        (True, entry['location']) for entry in made['locations']]
+    assert again['owner_revision'] == revision(game, user) == before + 1
+    assert tree(game, user) == after
+
+
+def test_a_set_uses_top_level_locations_by_name_and_leaves_them_as_they_are(game):
+    normal, _, _ = editions(game.url)
+    user = str(uuid4())
+    binder = ok(create(game, user, 'BINDER'), 201)['location']
+    shelf = ok(create(game, user, 'Shelf'), 201)['location']
+    inside = ok(create(game, user, 'Runes', parent=shelf), 201)['location']
+    ok(add(game, user, binder['id'], [(normal, 3)]))
+    before, cards = {row['id']: row for row in tree(game, user).values()}, held(game, user, normal)
+    after = revision(game, user)
+
+    made = {entry['key']: entry for entry in ok(create_set(game, user, STARTER), 201)['locations']}
+    assert made['binder']['existed'] and node(made['binder']['location']) == node(before[binder['id']])
+    # A Runes inside another Location is not the top-level one.
+    assert not made['runes']['existed'] and made['runes']['location']['id'] != inside['id']
+    rows = {row['id']: row for row in ok(call(game, 'GET', '/api/location-tree', user))['locations']}
+    assert {row_id: rows[row_id] for row_id in before} == before and len(rows) == len(before) + 3
+    assert held(game, user, normal) == cards and revision(game, user) == after + 1
+
+
+def test_a_refused_set_of_locations_creates_none_of_it(game):
+    normal, _, _ = editions(game.url)
+    user, other = str(uuid4()), str(uuid4())
+    root = tree(game, user)['Unsorted']
+    ok(create(game, user, 'Shelf'), 201)
+    box = ok(create(game, user, 'Box'), 201)['location']
+    ok(add(game, user, box['id'], [(normal, 1)]))
+    ok(call(game, 'POST', '/api/decks', user, {'name': 'Fury Deck', 'idempotency_key': str(uuid4())}), 201)
+    theirs = ok(create(game, other, 'Shelf'), 201)['location']
+    before, after, cards = tree(game, user), revision(game, user), held(game, user, normal)
+    others = tree(game, other), revision(game, other)
+
+    def inside(parent):
+        return {'key': 'in', 'name': 'Inside', 'parent_id': parent['id'], 'parent_version': parent['version']}
+    new = {'key': 'new', 'name': 'New'}
+    stocked = create_set(game, user, [new, inside(before['Box'])])
+    assert (stocked.status_code, stocked.json()['detail']) == (
+        409, {'code': 'STOCKED_LOCATION_REQUIRES_CONVERSION', 'location_id': box['id']})
+    for locations, refusal in (
+            ([new, inside(root)], (409, 'UNSORTED_FIXED')),
+            ([new, {'key': 'root', 'name': 'unsorted'}, {'key': 'in', 'name': 'Inside', 'parent_key': 'root'}],
+             (409, 'UNSORTED_FIXED')),
+            ([new, {'key': 'deck', 'name': 'FURY DECK'}], (409, 'LOCATION_NAME_CONFLICT')),
+            ([new, inside(theirs)], (404, 'LOCATION_NOT_FOUND')),
+            ([new, inside({**before['Shelf'], 'version': 99})], (409, 'STALE_LOCATION')),
+            ([new, {'key': 'twin', 'name': ' NEW '}], (422, 'INVALID_LOCATION_BATCH')),
+            ([new, {'key': 'blank', 'name': '  '}], (422, 'INVALID_LOCATION_NAME')),
+            ([new, {'key': 'long', 'name': 'x' * 121}], (422, 'INVALID_LOCATION_NAME'))):
+        assert refused(create_set(game, user, locations)) == refusal
+    assert (tree(game, user), revision(game, user), held(game, user, normal)) == (before, after, cards)
+    assert (tree(game, other), revision(game, other)) == others
+
+
+def test_a_set_of_locations_stops_at_12_levels_and_100_entries(game):
+    user = str(uuid4())
+    before = tree(game, user)
+    chain = [{'key': '1', 'name': 'x' * 120},
+             *({'key': str(n), 'name': f'Level {n}', 'parent_key': str(n - 1)} for n in range(2, 14))]
+    boxes = [{'key': str(n), 'name': f'Box {n}'} for n in range(101)]
+    assert refused(create_set(game, user, chain)) == (409, 'LOCATION_DEPTH_LIMIT')
+    assert create_set(game, user, boxes).status_code == 422
+    assert create_set(game, user, []).status_code == 422
+    assert tree(game, user) == before
+    assert ok(create_set(game, user, chain[:12]), 201)['locations'][-1]['location']['depth'] == 12
+    assert len(ok(create_set(game, user, boxes[:100]), 201)['locations']) == 100
+
+
+def test_two_devices_creating_the_same_set_at_once_end_with_one_of_each(game):
+    user = str(uuid4())
+    tree(game, user)
+    before = revision(game, user)
+    start = threading.Barrier(2)
+
+    def send(_):
+        start.wait()
+        return create_set(game, user, STARTER)
+    with ThreadPoolExecutor(2) as pool:
+        answers = [ok(response, 201) for response in pool.map(send, range(2))]
+    first, second = ([entry['existed'] for entry in answer['locations']] for answer in answers)
+    assert sorted([first, second]) == [[False] * 4, [True] * 4]
+    assert [entry['location'] for entry in answers[0]['locations']] == [entry['location'] for entry in answers[1]['locations']]
+    names = sorted(row['name'] for row in ok(call(game, 'GET', '/api/location-tree', user))['locations'])
+    assert names == ['Binder', 'Bulk box', 'Deck staging', 'Runes', 'Unsorted']
+    assert revision(game, user) == before + 1
 
 
 def test_a_first_write_before_any_tree_read_still_leaves_a_root_unsorted(game):

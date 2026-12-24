@@ -1,56 +1,20 @@
-import type { BatchLocation, NewLocation } from "../../../location_generated";
-import type { LocationIndex } from "../../../workspace/locationTree";
-import { casefold } from "../../../workspace/locationNames";
-import { cleanLocationName } from "./manageLocationsModel";
+import type { BatchLocation, NewLocation } from "../location_generated";
+import { casefold, cleanLocationName } from "./locationNames";
+import type { LocationIndex } from "./locationTree";
 
 /** Starter Locations (Scan sorting spec, Starter Locations sets): ready-made Locations a collector creates in one
- * step. Every set is top level, beside Unsorted. */
-export type StarterSetId = "binder-and-bulk" | "simple";
+ * step. Every set is top level, beside Unsorted. Each game has its own sets. */
 export type StarterLocation = Readonly<{
   /** Names the entry in the batch; stable when the collector renames it. */
   key: string;
   name: string;
-  forTrade: boolean;
+  forTrade?: boolean;
 }>;
 export type StarterSet = Readonly<{
-  id: StarterSetId;
+  id: string;
   label: string;
   locations: readonly StarterLocation[];
 }>;
-
-const TRADE_BINDER: StarterLocation = {
-  key: "trade-binder",
-  name: "Trade binder",
-  forTrade: true,
-};
-const BULK_BOX: StarterLocation = {
-  key: "bulk-box",
-  name: "Bulk box",
-  forTrade: false,
-};
-
-export const STARTER_SETS: readonly StarterSet[] = [
-  {
-    id: "binder-and-bulk",
-    label: "Binder and Bulk",
-    locations: [
-      { key: "binder", name: "Binder", forTrade: false },
-      BULK_BOX,
-      TRADE_BINDER,
-      { key: "deck-staging", name: "Deck staging", forTrade: false },
-      { key: "valuable", name: "Valuable", forTrade: false },
-    ],
-  },
-  {
-    id: "simple",
-    label: "Simple",
-    locations: [
-      { key: "keep", name: "Keep", forTrade: false },
-      TRADE_BINDER,
-      BULK_BOX,
-    ],
-  },
-];
 
 /** One row of the review: a starter Location as the collector has renamed and ticked it. */
 export type StarterDraft = StarterLocation & { picked: boolean };
@@ -100,7 +64,7 @@ export function reviewStarter(
     return {
       kind: "exists",
       notForTrade:
-        draft.forTrade && index.forTrade(existing.id).kind === "none",
+        !!draft.forTrade && index.forTrade(existing.id).kind === "none",
     };
   });
   const ready =
@@ -114,7 +78,7 @@ export function reviewStarter(
           .map((draft) => ({
             key: draft.key,
             name: draft.name.trim(),
-            for_trade: draft.forTrade,
+            for_trade: !!draft.forTrade,
           }))
       : null,
   };
@@ -124,7 +88,9 @@ const locations = (count: number) =>
   count === 1 ? "1 Location" : `${count} Locations`;
 
 /** The line Collection shows once a batch is answered. */
-export function starterNotice(answer: readonly BatchLocation[]): string {
+export function starterNotice(
+  answer: readonly Pick<BatchLocation, "existed">[]
+): string {
   const created = answer.filter((entry) => !entry.existed).length;
   const existed = answer.length - created;
   if (created === 0)

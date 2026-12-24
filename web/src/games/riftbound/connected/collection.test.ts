@@ -649,4 +649,76 @@ describe("connected Collection writes", () => {
       ["DELETE", { name: "Box", version: 3, idempotency_key: key }],
     ]);
   });
+
+  it("creates several Locations in one request, by name alone, and answers which existed", async () => {
+    const location = (id: string, name: string) => ({
+      id,
+      name,
+      kind: "storage_leaf",
+      parent_id: null,
+      version: 1,
+      depth: 1,
+    });
+    const answer = [
+      { key: "binder", location: location(BINDER, "BINDER"), existed: true },
+      { key: "runes", location: location("runes-id", "Runes"), existed: false },
+    ];
+    route = () => ({
+      status: 201,
+      body: { locations: answer, owner_revision: 4 },
+    });
+    const key = crypto.randomUUID();
+    // The review's rows carry Pokémon's For trade mark, which Riftbound never sends.
+    const locations = [
+      { key: "binder", name: "Binder", for_trade: false },
+      { key: "runes", name: "Runes", for_trade: false },
+    ];
+    expect(
+      await connectedCollectionWriter("owner-a").createLocations(
+        { locations },
+        options(key)
+      )
+    ).toEqual({ ownerRevision: 4, locations: answer });
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        path: "/api/riftbound/location-tree/batch",
+        body: {
+          locations: [
+            { key: "binder", name: "Binder" },
+            { key: "runes", name: "Runes" },
+          ],
+          idempotency_key: key,
+        },
+      },
+    ]);
+  });
+
+  it("tells a refused set of Locations, which created nothing, from an answer that never came", async () => {
+    let reply: Reply = "network";
+    route = () => reply;
+    const writer = connectedCollectionWriter("owner-a");
+    const create = () =>
+      writer.createLocations(
+        { locations: [{ key: "a", name: "A" }] },
+        options()
+      );
+    for (const lost of ["network", { status: 502 }] as Reply[]) {
+      reply = lost;
+      await expect(create()).rejects.not.toBeInstanceOf(CollectionError);
+    }
+    for (const [status, code] of [
+      [409, "LOCATION_NAME_CONFLICT"],
+      [422, "INVALID_LOCATION_BATCH"],
+      [422, "INVALID_LOCATION_NAME"],
+    ] as const) {
+      reply = { status, body: { detail: { code } } };
+      await expect(create()).rejects.toEqual(new CollectionError(code));
+    }
+    // Signed out, or refused by validation: no code the Collection names, and still nothing created.
+    for (const status of [401, 422]) {
+      reply = { status, body: { detail: [] } };
+      await expect(create()).rejects.toEqual(new CollectionError("REFUSED"));
+    }
+  });
 });

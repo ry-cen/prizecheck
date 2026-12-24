@@ -12,6 +12,8 @@ export type TreeLocation = { id: string; name: string; kind: string; parent_id: 
 export type TreeResponse = { locations: TreeLocation[]; owner_revision: number };
 export type TreeNode = { id: string; name: string; kind: string; parent_id: string | null; version: number; depth: number };
 export type LocationCommandResult = { location: TreeNode; owner_revision: number };
+export type BatchLocation = { key: string; location: TreeNode; existed: boolean };
+export type CreateLocationsResult = { locations: BatchLocation[]; owner_revision: number };
 export type DeleteLocationResult = { deleted_id: string; owner_revision: number };
 export type BatchAddResult = { location_id: string; edition_count: number; copy_count: string; owner_revision: number; undo_id: string };
 export type MoveManifest = { id: string; source_id: string | null; expires_at: string; item_count: number };
@@ -22,6 +24,8 @@ export type BatchAddItem = { edition_id: string; quantity: string };
 export type BatchAdd = { location_id: string; idempotency_key: string; items: BatchAddItem[] };
 export type MoveItem = { edition_id: string; quantity: string; expected_version: number; source_id?: string | null };
 export type CreateLocation = { name: string; parent_id?: string | null; parent_version?: number | null; conversion?: string | null; idempotency_key: string };
+export type NewLocation = { key: string; name: string; parent_id?: string | null; parent_key?: string | null; parent_version?: number | null };
+export type CreateLocations = { locations: NewLocation[]; idempotency_key: string };
 export type EditLocation = { name?: string | null; parent_id?: string | null; parent_version?: number | null; conversion?: string | null; version: number; idempotency_key: string };
 export type DeleteLocation = { name: string; version: number; idempotency_key: string };
 export type SetPreferences = { changes: Record<string, unknown>; first_upload?: boolean; revision: number; idempotency_key: string };
@@ -144,6 +148,12 @@ export function dismissRiftboundUndo(undoId: string): Promise<void> {
 /** Creates a Location; the root Unsorted is never a parent. */
 export function createRiftboundLocation(body: CreateLocation): Promise<LocationCommandResult> {
   return inventoryRequest<LocationCommandResult>('/location-tree', { method: 'POST', body });
+}
+
+/** Creates up to 100 Locations, all or none. A name an existing sibling has, ignoring case, uses that Location, so sending
+ * a set again creates nothing and leaves the owner revision; a Deck's name is refused. */
+export function createRiftboundLocations(body: CreateLocations): Promise<CreateLocationsResult> {
+  return inventoryRequest<CreateLocationsResult>('/location-tree/batch', { method: 'POST', body });
 }
 
 /** Renames a Location, moves it under another parent, or both; the root Unsorted is never changed. */

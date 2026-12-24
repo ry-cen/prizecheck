@@ -8,9 +8,9 @@ import {
 import { deleteLocation, editLocation } from "../location_generated";
 import { Button } from "../../../ui/Button";
 import { TextField } from "../../../ui/TextField";
+import { cleanLocationName } from "../../../workspace/locationNames";
 import { branchOf } from "../../../workspace/locationTree";
 import {
-  cleanLocationName,
   copiesLabel,
   isDeck,
   isStockedLeaf,
