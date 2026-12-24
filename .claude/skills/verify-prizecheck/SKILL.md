@@ -112,7 +112,7 @@ npm run verify:local -- --suite api --pytest-workers 2 -- api/tests/test_holding
 
 A new behaviour gets a new or extended spec under `web/tests` or test under `api/tests`, then the run above. Specs sign in with `signInAsOwner(page, "/collection")` from `web/tests/support/sign-in.ts`; a spec that needs more than one collector uses `web/tests/support/collectors.ts`. Workspace specs start each test as a new owner (`startAsNewOwner` in `web/tests/support/owner.ts`). Prefer ARIA roles and accessible names (`getByRole("searchbox", { name: "Search the catalog" })`) over CSS. `--repeat N` reruns selected browser tests to show a flake fix holds. One browser run per host at a time; four stacks in parallel can fail the health check on a loaded host.
 
-`npm run check`, `npm run guardrails` and `npm run test:unit` run without a database. Under Node 26, `npm run test:unit` needs `NODE_OPTIONS=--no-experimental-webstorage` (CI uses Node 22).
+`npm run check`, `npm run test:fast` and `npm run test:unit` run without a database. `test:fast` runs the 18-minute host deploy tests only when staged content needs them, so stage the change first; `npm run guardrails` always runs them. Under Node 26, `npm run test:unit` needs `NODE_OPTIONS=--no-experimental-webstorage` (CI uses Node 22).
 
 ## Evidence
 

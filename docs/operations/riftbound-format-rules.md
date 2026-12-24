@@ -180,7 +180,7 @@ For a ban, a lifted ban, a set release or a rotation, that is the only test to c
    ```bash
    python3 scripts/local_test_db.py run --local -- npm run verify -- --suite api --pytest-workers 1 -- api/tests/test_riftbound_format_catalog.py api/tests/test_riftbound_deck_format_checks.py
    npm run check
-   npm run guardrails
+   npm run test:fast
    ```
 
    The first command prints no test count. Exit code 0 means that all the tests passed. The count is on the `pytest total` line of `verification.log`, in the artifacts folder that the command names.
