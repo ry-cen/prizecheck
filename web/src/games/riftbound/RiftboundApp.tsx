@@ -642,7 +642,9 @@ function RiftboundComposition({
           deckHref={(deck) =>
             viewHash({ ...view, deck, deckTab: "deck", want: undefined })
           }
-          gathered={(result, message) => feedback(result, message, result.undo)}
+          gathered={(result, message) =>
+            feedback(result, message, result.undo, !!result.undo)
+          }
           decklists={decklists}
           settings={
             settings && {

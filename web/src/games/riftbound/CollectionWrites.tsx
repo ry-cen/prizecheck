@@ -241,7 +241,8 @@ export function useCollectionFeedback(
       setNotice(null);
     },
   });
-  /** `focus`: the toast takes focus, as after the Catalog's Add N cards, whose bar goes once the queue empties. */
+  /** `focus`: the toast takes focus, as after a Gather with an Undo and the Catalog's Add N cards, whose bar
+   * goes once the queue empties. */
   return (
     result: WriteResult,
     message: string,

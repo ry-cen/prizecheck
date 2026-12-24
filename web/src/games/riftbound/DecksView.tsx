@@ -551,8 +551,12 @@ function Editor({
   );
   // While the popup shows the Deck List steps, what goes wrong is said there: the page behind it can't be reached.
   const stepsInPopup = !!card && !!shownCard.edition;
-  const [gathering, setGathering] = useState(false);
-  // Complete deck (#877): its panel, and its button, which the panel and the Pick List give focus back to.
+  // The Pick List dialog: open with the copy sheet's card (edition), or with none from Complete deck's Gather All.
+  const [gathering, setGathering] = useState<{ edition: string | null } | null>(
+    null
+  );
+  const gatherOpener = useRef<HTMLElement | null>(null);
+  // Complete deck (#877): its panel, and its button, which the panel and its Pick List give focus back to.
   const [completing, setCompleting] = useState(false);
   const completeButton = useRef<HTMLButtonElement>(null);
   const [decklist, setDecklist] = useState<"replace" | "export" | null>(null);
@@ -1144,6 +1148,21 @@ function Editor({
               id={line.edition.id}
               disabled={edits.gone || !edits.quantity(line.edition.id)}
             />
+            {wants && line.elsewhere > 0 && (
+              <Button
+                variant="primary"
+                className="self-start"
+                disabled={edits.gone}
+                onClick={() => {
+                  // The sheet closes and the Pick List opens on its card; closing that returns focus to the card's row.
+                  gatherOpener.current = opener.current;
+                  setSelected(null);
+                  setGathering({ edition: line.edition.id });
+                }}
+              >
+                Gather
+              </Button>
+            )}
           </div>
           <strong>{edits.quantity(line.edition.id)} on the Deck List</strong>
           <p>{line.inDeck} in this Deck</p>
@@ -1183,7 +1202,8 @@ function Editor({
                   onClick={() => {
                     // The panel closes first, so the Pick List's toast and Undo can be reached.
                     setCompleting(false);
-                    setGathering(true);
+                    gatherOpener.current = completeButton.current;
+                    setGathering({ edition: null });
                   }}
                 >
                   Gather All
@@ -1217,14 +1237,15 @@ function Editor({
       )}
       {wants && (
         <GatherDialog
-          open={gathering}
+          open={gathering !== null}
           wants={wants}
           deckId={detail.location.id}
           lines={detail.lines}
-          returnFocus={completeButton}
-          onClose={() => setGathering(false)}
+          focusEdition={gathering?.edition ?? null}
+          returnFocus={gatherOpener}
+          onClose={() => setGathering(null)}
           onConfirmed={(result) => {
-            setGathering(false);
+            setGathering(null);
             gathered(
               result,
               `Moved ${copiesText(result.copies)} from ${locationsText(result.sources)} into ${detail.location.name}.`
