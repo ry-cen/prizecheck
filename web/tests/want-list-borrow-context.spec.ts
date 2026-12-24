@@ -158,8 +158,61 @@ async function askAgain(page: Page, collectors: Parameters<typeof setup>[1]) {
   return { draft, a, iono };
 }
 
+/** Keep Draft and the dialog stay where they are when the availability check ends, whatever it finds. */
+async function keepsItsPlace(
+  page: Page,
+  collectors: Parameters<typeof setup>[1]
+) {
+  const { iono } = await setup(page, collectors, { iono: 1 });
+  await deckWith(page, "Charizard ex", [[iono, 1]]);
+  await openAllDecks(page);
+  await friendsView(page);
+  await askCard(page, "Iono");
+  const checking = "Checking what's available…";
+  const failed = "Couldn't check what's available.";
+  const matches = "**/api/social/want-list-matches*";
+  for (const outcome of ["available", "unavailable", "error"]) {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(matches, async (route) => {
+      await held;
+      if (outcome === "error") return route.fulfill({ status: 500 });
+      const response = await route.fetch();
+      const found = await response.json();
+      if (outcome === "unavailable") found.cards = [];
+      await route.fulfill({ response, json: found });
+    });
+    await page.reload();
+    const draft = await review(page);
+    await expect(draft.getByLabel("For Deck")).toContainText("Charizard ex");
+    await expect(draft.getByText(checking)).toBeVisible();
+    const keep = draft.getByRole("button", { name: "Keep Draft" });
+    const places = async () => [
+      await draft.boundingBox(),
+      await keep.boundingBox(),
+    ];
+    const before = await places();
+    release();
+    await expect(draft.getByText(checking)).toHaveCount(0);
+    await expect(draft.getByText(failed)).toHaveCount(
+      outcome === "error" ? 1 : 0
+    );
+    expect(await places(), outcome).toEqual(before);
+    await keep.click();
+    await layerEntryGone(page);
+    await page.unroute(matches);
+  }
+}
+
 test.describe("desktop", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("Keep Draft stays put when the check of what is available ends", async ({
+    page,
+    collectors,
+  }) => {
+    await keepsItsPlace(page, collectors);
+  });
 
   test("All Decks shows each Deck's own requests under its section and offers only the remainder", async ({
     page,
@@ -449,6 +502,13 @@ test.describe("desktop", () => {
 
 test.describe("phone", () => {
   test.use({ viewport: { width: 375, height: 812 } });
+
+  test("Keep Draft stays put when the check of what is available ends", async ({
+    page,
+    collectors,
+  }) => {
+    await keepsItsPlace(page, collectors);
+  });
 
   test("a card several Decks need leaves the draft with No Deck", async ({
     page,

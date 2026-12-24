@@ -1055,28 +1055,31 @@ function BorrowComposer({
         <p role="alert" className="m-0 text-meta text-danger empty:hidden">
           {message}
         </p>
-        {!current && (
-          <div className="flex flex-wrap items-center gap-2">
-            <p role="status" className="m-0 text-meta text-text-muted">
-              {failed
-                ? "Couldn't check what's available."
-                : "Checking what's available…"}
-            </p>
-            {failed && (
-              <Button
-                variant="quiet"
-                onClick={(event) => {
-                  const held = event.currentTarget;
-                  onRetry();
-                  // Keep the collector's place when the check starting again removes the Retry they hold.
-                  if (document.activeElement === held) intro.current?.focus();
-                }}
-              >
-                Retry
-              </Button>
-            )}
-          </div>
-        )}
+        {/* The row keeps its height when the check ends, so the buttons below it never move under a press. */}
+        <div className="flex min-h-control items-center gap-2 phone:min-h-control-phone">
+          {!current && (
+            <>
+              <p role="status" className="m-0 text-meta text-text-muted">
+                {failed
+                  ? "Couldn't check what's available."
+                  : "Checking what's available…"}
+              </p>
+              {failed && (
+                <Button
+                  variant="quiet"
+                  onClick={(event) => {
+                    const held = event.currentTarget;
+                    onRetry();
+                    // Keep the collector's place when the check starting again removes the Retry they hold.
+                    if (document.activeElement === held) intro.current?.focus();
+                  }}
+                >
+                  Retry
+                </Button>
+              )}
+            </>
+          )}
+        </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Button
             variant="quiet"
