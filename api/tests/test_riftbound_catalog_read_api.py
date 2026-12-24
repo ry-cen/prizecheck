@@ -19,7 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from riftbound_counts import counter, process_counter, restore_counter
-from riftbound_catalog_seed import FINISHES, POPULATED, VERSIONS, seed, wipe  # noqa: F401
+from riftbound_catalog_seed import FINISHES, NAMES, POPULATED, VERSIONS, seed, wipe  # noqa: F401
 from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401
 
 CONTRACT = Path(__file__).parent / 'riftbound_contract'
@@ -440,6 +440,10 @@ def test_each_read_runs_in_one_repeatable_read_snapshot(rb, monkeypatch):
     seen.clear()
     rb.get('/api/catalog/editions')
     assert len([x for x in seen if isinstance(x, tuple)]) == 2  # the list and the emptiness check share the snapshot
+    seed(rb.url, NAMES)
+    seen.clear()
+    assert rb.get('/api/catalog/editions', q='kasia').json()['total'] == 2
+    assert seen[0] == browse.SNAPSHOT and set(seen[1:]) == {('repeatable read', TransactionStatus.INTRANS)}
 
 
 @pytest.mark.parametrize('params', [{'q': '\x00'}, {'q': 'a\x00b'}, {'set': '\x00'}, {'set': 'a\x00b'},
@@ -503,6 +507,67 @@ SPRITE, FIELD, UNKNOWN = [('Alpha Sprite', 'normal')], [('Synthetic Field', 'nor
 def test_card_type_domain_and_cost_filters(rb, params, expected):
     seed(rb.url, FACT_CARDS)
     assert matches(rb, **params) == expected
+
+
+def found(rb, q, **params):
+    return [name for name, _ in matches(rb, q=q, **params)]
+
+
+KAISA, SURVIVOR, IRELIA, REKSAI, MECH = (["Kai'Sa, Evolutionary", "Kai'Sa, Survivor"], ["Kai'Sa, Survivor"], ['Irelia, Fervent'],
+                                         ["Rek'Sai, Void Burrower"], ['Mega-Mech'])
+
+
+@pytest.mark.parametrize('expected,typed', [
+    (KAISA, ("Kai'Sa", 'Kai’Sa', 'KAISA', 'kai sa', 'kai-sa')),
+    (SURVIVOR, ("Kai'Sa, Survivor", 'kaisa survivor', 'KAI’SA SURVIVOR')),
+    (IRELIA, ('Irelia, Fervent', 'irelia fervent')), (REKSAI, ("Rek'Sai", 'reksai')),
+    (MECH, ('Mega-Mech', 'mega mech', 'MEGAMECH')),
+    # A letter missing, then two swapped.
+    (KAISA, ('kasia',)), (SURVIVOR, ('kaisa survivr', "Kai'Sa, Survivro")), (IRELIA, ('irela', 'IRELAI')),
+    (REKSAI, ("Re'Sai", 'reskai')), (MECH, ('megmech', 'megamehc')),
+    # Under five letters and digits, too far from every name, or no letters or digits at all.
+    ([], ('kasi', 'blitzcrank', '!!!', '%', '_', '♀')),
+    # A collector number holds the text as typed, punctuation too.
+    (SURVIVOR, ('001', '001/167')), (MECH, ('p-7',)), (KAISA[:1], ('199*', '*')),
+], ids=lambda value: value[0] if isinstance(value, tuple) else '')
+def test_a_search_ignores_punctuation_and_finds_near_misses(rb, expected, typed):
+    seed(rb.url, NAMES)
+    assert {q: found(rb, q) for q in typed} == dict.fromkeys(typed, expected)
+
+
+def test_a_visible_name_or_number_that_matches_lists_no_near_miss(rb):
+    seed(rb.url, [('Irelia, Fervent', '009/100', 'old01', 'Old Synthetic Set', ('normal',))])  # not in the next generation
+    near = ('Irelua, Synthetic', '001/100', 'syn01', 'Synthetic Set 900', ('normal',))
+    seed(rb.url, [near])
+    assert found(rb, 'irelia') == ['Irelua, Synthetic']
+    seed(rb.url, [near, *NAMES])
+    assert found(rb, 'irelia') == IRELIA and found(rb, 'irelka') == ['Irelia, Fervent', 'Irelua, Synthetic']
+    seed(rb.url, [near, ('Synthetic Promo', 'IRELIA1', 'syn02', 'Synthetic Set 901', ('normal',))])
+    assert found(rb, 'irelia') == ['Synthetic Promo'] and found(rb, 'irelia', set='syn01') == []
+
+
+def test_filters_narrow_near_misses_and_never_cause_them(rb):
+    _, made = seed(rb.url, [*NAMES, ('Irelua, Synthetic', '001/100', 'syn01', 'Synthetic Set 900', ('normal',))])
+    assert found(rb, 'kasia', set='24344') == KAISA[:1]
+    for params in ({'type': 'Unit'}, {'domain': 'Fury'}, {'legal_in': 'standard'}):
+        assert found(rb, 'kasia', **params) == SURVIVOR, params
+    assert found(rb, 'kasia', domain='Calm') == found(rb, 'kasia', energy_max=9) == []
+    user = str(uuid4())
+    holds(rb.url, user, [made[key]['editions'][0] for key in (("Kai'Sa, Evolutionary", '199*/298'), ('Irelua, Synthetic', '001/100'))])
+    assert [e['name'] for e in owned_by(rb, user, q='kasia')['editions']] == KAISA[:1]
+    assert owned_by(rb, user, q='kasia', legal_in='standard')['total'] == owned_by(rb, str(uuid4()), q='kasia')['total'] == 0
+    # Irelia is spelled right, whatever this collector owns or filters, so it never finds Irelua.
+    assert owned_by(rb, user, q='irelia')['total'] == 0 and owned_by(rb, user, q='irelka')['total'] == 1
+    assert found(rb, 'irelia', set='syn01') == found(rb, 'irelia', legal_in='standard') == []
+
+
+def test_near_misses_page_like_any_other_matches(rb):
+    from app.games.riftbound.catalog.browse import PAGE_SIZE
+    seed(rb.url, [*NAMES, *[(f'Irelia, Synthetic {n:02d}', f'{n:03d}/100', 'syn01', 'Synthetic Set 900', ('normal',))
+                            for n in range(1, PAGE_SIZE + 2)]])
+    near, exact = ([rb.get('/api/catalog/editions', q=q, page=page).json() for page in (1, 2, 3)] for q in ('irelai', 'irelia'))
+    assert near == exact
+    assert [(p['total'], p['pages'], len(p['editions'])) for p in near] == [(PAGE_SIZE + 2, 2, n) for n in (PAGE_SIZE, 2, 0)]
 
 
 TYPES = ('Battlefield', 'Champion Unit', 'Gear', 'Legend', 'Rune', 'Signature Gear', 'Signature Spell', 'Signature Unit', 'Spell', 'Unit')
@@ -714,6 +779,7 @@ def test_browser_scenarios_match_the_connected_spec(rb):
         'energy_cost': {'min': 0, 'max': 7}, 'power_cost': {'min': 0, 'max': 2}}
     versions = scenario(rb.url, 'versions')['editions']
     assert len(versions) == 18 and rb.get('/api/catalog/editions').json()['total'] == 26
+    assert len(scenario(rb.url, 'names')['editions']) == rb.get('/api/catalog/editions').json()['total'] == 5
     made = scenario(rb.url, 'unaccepted')['editions']
     with psycopg.connect(rb.url) as conn:
         assert conn.execute('SELECT count(*) FROM catalog_generation').fetchone()[0] == 1

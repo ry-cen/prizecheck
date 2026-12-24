@@ -86,6 +86,7 @@ def listing(conn, monkeypatch, owner, *, domains=(), requested=None, cursor=None
             return conn.transaction()
     return inventory.collection_holdings(None, 'name-asc', '', '', cursor, owner,
         connect=lambda: nullcontext(Connection()), cursor_secret=lambda: b'synthetic-riftbound-cursor',
+        name_conditions=inventory.spelled_name,
         facet_columns=("ARRAY['DomainA','DomainB']::text[] AS domains" if domains else
                        "ARRAY[]::text[] AS domains"), facet_joins='',
         facet_conditions='' if requested is None else ' AND %s=ANY(%s::text[])',

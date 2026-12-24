@@ -27,6 +27,7 @@ def collection_holdings(location_id: UUID | None = None,
                         game: GameRuntime = Depends(game_runtime)):
     page = reads.collection_holdings(location_id, sort, name, set_id, cursor, user_id,
                                      connect=game.connect, cursor_secret=game.cursor_secret,
+                                     name_conditions=reads.spelled_name,
                                      facet_columns='', facet_joins='', facet_conditions='', facet_params=[],
                                      facet_context=[])
     return CollectionHoldingPage(**{**page, 'holdings': views(page['holdings'], CollectionHoldingView)})

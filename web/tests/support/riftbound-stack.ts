@@ -55,6 +55,7 @@ export type RiftboundStack = Front & {
       | "versions"
       | "standard"
       | "standings"
+      | "names"
   ): Record<string, string[]>;
   sql(statement: string): Promise<void>;
   /** Rows a read of the Riftbound database returns, with `$n` parameters. */

@@ -99,6 +99,9 @@ def test_listing_filters_by_name_set_category_trainer_type_and_elemental_type():
     assert editions(listing(owner, name='  CHAR ')) == ['Charmander']
     assert editions(listing(owner, name='e')) == ['Charmander', 'Fire Energy', 'Mew']
     assert editions(listing(owner, name='%')) == [] and editions(listing(owner, name='_')) == []
+    # The text as typed: the space matters, and a close spelling finds nothing.
+    assert editions(listing(owner, name='fire e')) == ['Fire Energy'] and editions(listing(owner, name='firee')) == []
+    assert editions(listing(owner, name='charmandr')) == []
     assert editions(listing(owner, set_id='jungle')) == ['Fire Energy', 'Mew']
     assert editions(listing(owner, category='Pokemon')) == ['Abra', 'Charmander', 'Mew']
     assert editions(listing(owner, category='Trainer')) == ['Potion']

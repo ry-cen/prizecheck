@@ -62,8 +62,9 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from ..formats import format_evaluator as evaluator
-from . import name_search, set_codes
+from . import set_codes
 from ..formats import format_standing
+from app.core.catalog import name_search
 from app.core.inventory.cursors import anchor_json, anchor_value, cursor_key, encode_cursor
 from app.games.pokemon.runtime import POKEMON
 from app.core.inventory.holdings import fail
@@ -93,19 +94,6 @@ KIND_FILTERS = {"pokemon": ("card_kind", "pokemon"), "energy": ("card_kind", "en
 SET_AND_NUMBER = re.compile(r"^(\S+)\s+#?(\S+)$")
 # A collector number with the zeros after its letters dropped: "001" -> "1", "sv001" -> "sv1", "tg01" -> "tg1".
 NUMBER_KEY = "regexp_replace(lower({}),'^([a-z]*)0*([0-9])','\\1\\2')"
-# A name search: the name's letters and digits contain q's, with or without the name's possessive 's (migration 048).
-NAME_MATCH = "(gp.search_key LIKE %s ESCAPE '\\' OR gp.search_key_bare LIKE %s ESCAPE '\\')"
-# Whether a listed Edition of the active catalog has such a name, whatever the request's other filters: a spelling is
-# right or wrong whatever the collector owns or filters.
-NAME_LISTED = f"""SELECT 1 FROM catalog_generation_edition ge JOIN catalog_generation_printing gp
-  ON gp.generation_id=ge.generation_id AND gp.printing_id=ge.printing_id
-  WHERE ge.generation_id=%s AND ge.active AND NOT gp.tombstoned AND {NAME_MATCH} LIMIT 1"""
-# Every name a listed Edition of the active catalog has, normalized: what a close-spelling search compares q with.
-LISTED_NAMES = """SELECT DISTINCT gp.search_words FROM catalog_generation_printing gp
-  WHERE gp.generation_id=%s AND NOT gp.tombstoned AND gp.search_words<>'' AND EXISTS (
-    SELECT 1 FROM catalog_generation_edition ge
-    WHERE ge.generation_id=gp.generation_id AND ge.printing_id=gp.printing_id AND ge.active)
-  ORDER BY gp.search_words"""
 
 # Sort keys, all ascending and NOT NULL, so a row comparison finds the rows after the cursor's anchor.
 # release_rank is days before 9999-12-31, so ascending is latest first; undated sets have release_missing true and go last.
@@ -240,10 +228,6 @@ def _text(value: str) -> str:
     return " ".join(unicodedata.normalize("NFC", value).split()).casefold()
 
 
-def _escape_like(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
 def _search(conn, generation, text: str) -> Reading:
     """What ``q`` asks for. A first word that is a printed set code with a set in the active generation, or else a
     TCGdex set ID there, then one more word, is a set and collector number search. Anything else is a name search,
@@ -273,19 +257,9 @@ def _search(conn, generation, text: str) -> Reading:
                 return Reading(BrowseSearch(mode="set_number", text=text, set_id=main["set_id"],
                                             set_name=main["set_name"], set_code=set_codes.code_for(main["set_id"]),
                                             number=number), [row["set_id"] for row in found], "", [])
-    words = conn.execute("SELECT catalog_search_words(%s) AS words", (text,)).fetchone()["words"]
-    key = words.replace(" ", "")
-    search = BrowseSearch(mode="name", text=text, set_id=None, set_name=None, set_code=None, number=None)
-    if not generation or len(key) < name_search.FUZZY_MIN_LENGTH:
-        return Reading(search, [], key, [])
-    pattern = "%" + _escape_like(key) + "%"
-    if conn.execute(NAME_LISTED, (generation, pattern, pattern)).fetchone():
-        return Reading(search, [], key, [])
-    names = [row["search_words"] for row in conn.execute(LISTED_NAMES, (generation,)).fetchall()]
-    close = name_search.close_names(words, names)
-    if not close:
-        return Reading(search, [], key, [])
-    return Reading(search.model_copy(update={"mode": "fuzzy"}), [], key, close)
+    key, close = name_search.read_query(conn, generation, text)
+    return Reading(BrowseSearch(mode="fuzzy" if close else "name", text=text, set_id=None, set_name=None, set_code=None,
+                                number=None), [], key, close)
 
 
 def _standing(found) -> FormatStandingView:
@@ -364,8 +338,8 @@ def _listed(reading: Reading, generation, kind, format_name, set_id, owned, prin
     params.append(generation)
     mode = reading.search.mode
     if mode == "name" and reading.key:
-        conditions += " AND " + NAME_MATCH
-        pattern = "%" + _escape_like(reading.key) + "%"
+        conditions += " AND " + name_search.name_match()
+        pattern = name_search.containing(reading.key)
         params.extend([pattern, pattern])
     elif mode == "name":  # q has no letters or digits ("!!!", "♀"): no name contains it.
         conditions += " AND false"

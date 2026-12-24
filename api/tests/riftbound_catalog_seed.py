@@ -141,7 +141,15 @@ STANDINGS = [
     ('Unrecorded Card', '003/167', '24819', 'Radiance Synthetic', ('normal',)),
     standard_card(4, 'Synthetic Rune', 'Rune'),
 ]
-SCENARIOS = {'empty': [], 'unaccepted': POPULATED, 'populated': POPULATED, 'versions': VERSIONS, 'standard': STANDARD, 'standings': STANDINGS}
+# Names with punctuation in them, to search with and without it. Only Kai'Sa, Survivor is known to be legal in Standard.
+NAMES = [
+    standard_card(1, "Kai'Sa, Survivor", 'Champion Unit', tags=("Kai'Sa",)),
+    ("Kai'Sa, Evolutionary", '199*/298', '24344', 'Origins Synthetic', ('normal',)),
+    ('Irelia, Fervent', '002/298', '24344', 'Origins Synthetic', ('normal',)),
+    ("Rek'Sai, Void Burrower", '003/298', '24344', 'Origins Synthetic', ('normal',)),
+    ('Mega-Mech', 'P-7', '24344', 'Origins Synthetic', ('normal',)),
+]
+SCENARIOS = {'empty': [], 'unaccepted': POPULATED, 'populated': POPULATED, 'versions': VERSIONS, 'standard': STANDARD, 'standings': STANDINGS, 'names': NAMES}
 
 
 def scenario(url: str, name: str) -> dict:
