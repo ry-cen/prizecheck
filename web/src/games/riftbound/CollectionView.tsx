@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type RefObject,
 } from "react";
 import { PageHeader } from "../../shell/PageHeader";
 import { Button } from "../../ui/Button";
@@ -16,9 +17,13 @@ import { Dialog } from "../../ui/Dialog";
 import { CardArt } from "../../ui/CardPopup";
 import { CopyTile } from "../../ui/CopyTile";
 import { LocationNav } from "../../workspace/LocationNav";
+import { StarterLocationsDialog } from "../../workspace/StarterLocationsDialog";
+import { starterNotice } from "../../workspace/starterLocations";
+import { STARTER_SETS } from "./starterSets";
 import { indexLocations } from "../../workspace/locationTree";
 import { MOBILE_QUERY, useMediaQuery } from "../../workspace/media";
 import {
+  CollectionError,
   collectionKey,
   pageTiles,
   plural,
@@ -166,6 +171,12 @@ export function CollectionView({
   const [locationAction, setLocationAction] = useState<LocationAction | null>(
     null
   );
+  // The Starter Locations review while it is open: the button focus returns to.
+  const [starter, setStarter] =
+    useState<RefObject<HTMLButtonElement | null> | null>(null);
+  const starterFocus = useRef(starter);
+  const emptyStarter = useRef<HTMLButtonElement>(null);
+  const sidebarStarter = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<HTMLElement | null>(null);
   // The pile sheet's button that opened the action, for focus return.
   const sheetAction = useRef<HTMLElement | null>(null);
@@ -252,6 +263,7 @@ export function CollectionView({
   );
   const sheet = active && piles ? selection.details : null;
   const occupied = !!(
+    starter ||
     action ||
     locationAction ||
     selection.details ||
@@ -288,6 +300,18 @@ export function CollectionView({
     !!selected
   );
   const index = useMemo(() => indexLocations(nodes ?? []), [nodes]);
+  // `nodes` goes while a change is read back. The buttons stay for it, and an open review keeps the tree it showed; one
+  // opened meanwhile waits for the new tree, so it never calls a Location just created new.
+  const treeRead = useRef(false);
+  if (nodes) treeRead.current = true;
+  const starterReady = !!writer && !trees.failed && treeRead.current;
+  const reviewIndex = useRef<typeof index | null>(null);
+  if (!starter) reviewIndex.current = null;
+  else if (nodes) reviewIndex.current = index;
+  // One that waited for a tree that couldn't be read is dropped, so a later Retry never opens it unasked.
+  useEffect(() => {
+    if (starter && trees.failed && !reviewIndex.current) setStarter(null);
+  }, [starter, trees.failed]);
   useEffect(() => {
     const pending = pendingLocationFocus.current;
     if (!pending || !nodes) return;
@@ -303,6 +327,21 @@ export function CollectionView({
     if (target?.getClientRects().length) target.focus();
     else heading.current?.focus();
   }, [nodes, active, viewKey]);
+  // The empty Collection's button goes while the listing is read again, so focus waits for it. A collector who has moved
+  // on meanwhile keeps their place.
+  const settled =
+    !!(listing.value || listing.failed) && !!(nodes || trees.failed);
+  useEffect(() => {
+    if (starter) starterFocus.current = starter;
+    if (!active) starterFocus.current = null;
+    const button = starterFocus.current;
+    if (starter || !button || !settled) return;
+    starterFocus.current = null;
+    const focused = document.activeElement;
+    if (focused !== document.body && focused !== heading.current) return;
+    if (button.current?.getClientRects().length) button.current.focus();
+    else heading.current?.focus();
+  }, [starter, active, settled]);
   useEffect(() => {
     if (active)
       setExpanded(
@@ -347,6 +386,7 @@ export function CollectionView({
       selection.clear();
       selection.closeDetails();
       setDrawer(false);
+      setStarter(null);
       setAction(null);
       setLocationAction(null);
     }
@@ -361,6 +401,7 @@ export function CollectionView({
     selection.clear();
     onQuery({ ...query, location, page: 1 });
     setDrawer(false);
+    starterFocus.current = null;
   }
   /** `pile`: only this pile's selected copies, from its sheet. */
   function beginAction(
@@ -405,6 +446,23 @@ export function CollectionView({
       />
     </div>
   );
+  /** Below the tree, in the sidebar and the drawer. The drawer closes first, and gives focus back to its own opener. */
+  const addStarter = (touch = false) =>
+    starterReady && (
+      <Button
+        ref={touch ? undefined : sidebarStarter}
+        variant="quiet"
+        icon={Plus}
+        className="mt-3 ml-1"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setDrawer(false);
+          setStarter(touch ? opener : sidebarStarter);
+        }}
+      >
+        Add Starter Locations
+      </Button>
+    );
   const nav = (touch = false) =>
     trees.failed ? (
       <Failure retry={trees.retry}>Locations couldn't be loaded.</Failure>
@@ -518,6 +576,7 @@ export function CollectionView({
             {locationTools}
           </div>
           {nav()}
+          {addStarter()}
         </aside>
         <main
           data-collection-content
@@ -644,6 +703,15 @@ export function CollectionView({
                 <div role="status">
                   <p>No cards in your Collection yet.</p>
                   <div className="flex flex-wrap gap-2">
+                    {starterReady && query.location === "all" && (
+                      <Button
+                        ref={emptyStarter}
+                        aria-haspopup="dialog"
+                        onClick={() => setStarter(emptyStarter)}
+                      >
+                        Set Up Locations
+                      </Button>
+                    )}
                     <Button onClick={onCatalog}>Browse Catalog</Button>
                     {onImport && (
                       <Button onClick={onImport}>
@@ -812,6 +880,7 @@ export function CollectionView({
       >
         <div className="mb-4 flex justify-end">{locationTools}</div>
         {nav(true)}
+        {addStarter(true)}
       </Dialog>
       {active && writer && locationAction?.viewKey === viewKey && nodes && (
         <LocationWriteDialog
@@ -841,6 +910,29 @@ export function CollectionView({
             }
             onConfirmed?.(result, message);
           }}
+        />
+      )}
+      {active && writer && starter && reviewIndex.current && (
+        <StarterLocationsDialog
+          sets={STARTER_SETS}
+          index={reviewIndex.current}
+          create={(locations, idempotencyKey) =>
+            // Never aborted: once sent it is confirmed even if the review has closed.
+            writer.createLocations(
+              { locations },
+              { signal: new AbortController().signal, idempotencyKey }
+            )
+          }
+          refusalCode={(cause) =>
+            cause instanceof CollectionError ? cause.code : null
+          }
+          onCreated={(result) => {
+            setStarter(null);
+            onConfirmed?.(result, starterNotice(result.locations));
+          }}
+          onCancel={() => setStarter(null)}
+          onTreeChanged={trees.retry}
+          returnFocus={starter}
         />
       )}
       {/* A pile's card sheet, at every width. It stays open under Move and Remove. */}

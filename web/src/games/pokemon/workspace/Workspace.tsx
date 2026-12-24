@@ -79,9 +79,14 @@ import { selectedGroups } from "../../../workspace/selectionModel";
 import { selectedBorrowed, selectionScope } from "./collectionSelection";
 import { isCollectionIdle } from "../../../workspace/collectionIdle";
 import { StaleBanner } from "../../../workspace/StaleBanner";
-import { StarterLocationsDialog } from "./StarterLocationsDialog";
+import { StarterLocationsDialog } from "../../../workspace/StarterLocationsDialog";
 import { SortLocationDialog, type Sorted } from "./SortLocationDialog";
-import { starterNotice } from "./starterLocations";
+import { starterNotice } from "../../../workspace/starterLocations";
+import {
+  createStarterLocations,
+  STARTER_SETS,
+  starterRefusal,
+} from "./starterSets";
 import { DragBadge, useTileDrag } from "./tileDrag";
 import { useUndoNotice } from "../../../inventoryUndoLifecycle";
 import { useDebouncedValue } from "../../../workspace/useDebouncedValue";
@@ -1320,7 +1325,10 @@ export function Workspace({
       )}
       {active && starterOpen && (
         <StarterLocationsDialog
+          sets={STARTER_SETS}
           index={index}
+          create={createStarterLocations}
+          refusalCode={starterRefusal}
           onCreated={starterCreated}
           onCancel={() => setStarterOpen(false)}
           onTreeChanged={loadTree}

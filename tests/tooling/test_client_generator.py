@@ -299,7 +299,8 @@ class Emitters(unittest.TestCase):
         module = load('generate_riftbound_inventory_client')
         text = (ROOT / module.TARGET).read_text()
         for needle in ("import { RIFTBOUND_API_PREFIX } from './catalog_generated'", "'/collection/revision'",
-                       "'/location-tree'", 'AbortSignal', "credentials: 'same-origin'", "'RIFTBOUND_INVENTORY_REQUEST_FAILED'",
+                       "'/location-tree'", "'/location-tree/batch'", 'AbortSignal', "credentials: 'same-origin'",
+                       "'RIFTBOUND_INVENTORY_REQUEST_FAILED'",
                        "'/holdings/batch'", '/moves/manifests/${at(manifestId)}/commit`', '/moves/manifests/${at(manifestId)}/remove`',
                        '/moves/undo/${at(undoId)}`', '/location-tree/${at(locationId)}`', 'response.status === 204',
                        'put_away: true'):

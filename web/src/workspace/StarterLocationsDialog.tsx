@@ -1,36 +1,38 @@
 import React, { useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
-import { attemptFor, type Attempt } from "../../../commands/attempt";
-import {
-  LocationError,
-  type CreateLocationsResult,
-  type NewLocation,
-} from "../../../location_generated";
-import { createLocations } from "../location_generated";
-import { Button } from "../../../ui/Button";
-import { Checkbox } from "../../../ui/Checkbox";
-import { CONTROL } from "../../../ui/control";
-import { Dialog } from "../../../ui/Dialog";
-import { Icon } from "../../../ui/Icon";
-import { Segmented } from "../../../ui/Segmented";
-import { KitLayer } from "../../../workspace/KitLayer";
-import type { LocationIndex } from "../../../workspace/locationTree";
+import { attemptFor, type Attempt } from "../commands/attempt";
+import type { NewLocation } from "../location_generated";
+import { Button } from "../ui/Button";
+import { Checkbox } from "../ui/Checkbox";
+import { CONTROL } from "../ui/control";
+import { Dialog } from "../ui/Dialog";
+import { Icon } from "../ui/Icon";
+import { Segmented } from "../ui/Segmented";
+import { KitLayer } from "./KitLayer";
+import type { LocationIndex } from "./locationTree";
 import {
   draftsFor,
   reviewStarter,
-  STARTER_SETS,
   type StarterDraft,
   type StarterRowReview,
-  type StarterSetId,
+  type StarterSet,
 } from "./starterLocations";
 
-type Props = {
+type Props<Result> = {
+  /** The game's sets; the first is chosen to start with. */
+  sets: readonly StarterSet[];
   index: LocationIndex;
+  /** Creates the batch, all or none, once per key. */
+  create: (locations: NewLocation[], idempotencyKey: string) => Promise<Result>;
+  /** The code of a refusal, which created nothing; null when no answer came, so the Locations may or may not exist. */
+  refusalCode: (cause: unknown) => string | null;
   /** Called with the answer. The dialog stays busy until it settles. */
-  onCreated: (result: CreateLocationsResult) => void | Promise<void>;
+  onCreated: (result: Result) => void | Promise<void>;
   onCancel: () => void;
   /** Reloads the Location tree after a refusal, so the rows show what is there now. */
   onTreeChanged: () => void | Promise<void>;
+  /** Where focus goes when it closes; without it, the element that had focus when it opened. */
+  returnFocus?: React.RefObject<HTMLElement | null>;
 };
 
 const INVALID = {
@@ -65,22 +67,23 @@ const NO_ANSWER =
   "Creating may not have finished. Press Create Locations again to check safely.";
 const FALLBACK = "Unable to create the Locations. Please retry.";
 
-/** Starter Locations (#807): choose a set, rename or untick its Locations, and create them in one batch. Each row
+/** Starter Locations (#807, #953): choose a set, rename or untick its Locations, and create them in one batch. Each row
  * says whether it is new or already exists, from the tree on screen; the server makes the same call when it creates.
  * A bottom sheet on a phone. Cancel creates nothing. */
-export function StarterLocationsDialog({
+export function StarterLocationsDialog<Result>({
+  sets,
   index,
+  create,
+  refusalCode,
   onCreated,
   onCancel,
   onTreeChanged,
-}: Props) {
-  const [setId, setSetId] = useState<StarterSetId>(STARTER_SETS[0].id);
+  returnFocus,
+}: Props<Result>) {
+  const [setId, setSetId] = useState(sets[0].id);
   // Each set keeps its own edits while the collector switches between them.
-  const [drafts, setDrafts] = useState(
-    () =>
-      Object.fromEntries(
-        STARTER_SETS.map((set) => [set.id, draftsFor(set)])
-      ) as Record<StarterSetId, StarterDraft[]>
+  const [drafts, setDrafts] = useState<Record<string, StarterDraft[]>>(() =>
+    Object.fromEntries(sets.map((set) => [set.id, draftsFor(set)]))
   );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -117,19 +120,17 @@ export function StarterLocationsDialog({
     setBusy(true);
     setError("");
     try {
-      const result = await createLocations({
-        locations: command,
-        idempotency_key: key,
-      });
+      const result = await create(command, key);
       retry.current = null;
       await onCreated(result);
     } catch (cause) {
-      if (!(cause instanceof LocationError) || cause.status >= 500) {
+      const code = refusalCode(cause);
+      if (code === null) {
         // No answer: the Locations may or may not exist. The same key makes pressing again apply it once.
         setError(NO_ANSWER);
       } else {
         retry.current = null;
-        setError(REFUSED[cause.code] ?? FALLBACK);
+        setError(REFUSED[code] ?? FALLBACK);
         await onTreeChanged();
       }
     } finally {
@@ -145,12 +146,13 @@ export function StarterLocationsDialog({
           if (!busy) onCancel();
         }}
         title="Starter Locations"
+        returnFocus={returnFocus}
       >
         <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
-          <Segmented<StarterSetId>
+          <Segmented
             mode="choice"
             label="Starter set"
-            options={STARTER_SETS.map((set) => ({
+            options={sets.map((set) => ({
               value: set.id,
               label: set.label,
             }))}

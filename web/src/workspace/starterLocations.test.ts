@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { BatchLocation, TreeLocation } from "../../../location_generated";
-import { indexLocations } from "../../../workspace/locationTree";
+import type { BatchLocation, TreeLocation } from "../location_generated";
+import { STARTER_SETS } from "../games/pokemon/workspace/starterSets";
+import { STARTER_SETS as RIFTBOUND_SETS } from "../games/riftbound/starterSets";
+import { indexLocations } from "./locationTree";
 import {
   draftsFor,
   reviewStarter,
-  STARTER_SETS,
   starterNotice,
   type StarterDraft,
 } from "./starterLocations";
@@ -58,6 +59,24 @@ describe("STARTER_SETS", () => {
       ["Simple", ["Keep", "Trade binder (For trade)", "Bulk box"]],
     ]);
   });
+
+  it("gives Riftbound its own two sets, with nothing For trade", () => {
+    expect(
+      RIFTBOUND_SETS.map((set) => [set.label, set.locations.map((l) => l.name)])
+    ).toEqual([
+      ["Binder and Bulk", ["Binder", "Bulk box", "Runes", "Deck staging"]],
+      ["Simple", ["Keep", "Bulk box"]],
+    ]);
+    const drafts = RIFTBOUND_SETS.flatMap(draftsFor);
+    expect(drafts.some((draft) => draft.forTrade)).toBe(false);
+  });
+
+  it("names each Location of a set once, for its row and its batch entry", () => {
+    for (const set of [...STARTER_SETS, ...RIFTBOUND_SETS]) {
+      const keys = set.locations.map((location) => location.key);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
+  });
 });
 
 describe("reviewStarter", () => {
@@ -71,6 +90,26 @@ describe("reviewStarter", () => {
       { key: "deck-staging", name: "Deck staging", for_trade: false },
       { key: "valuable", name: "Valuable", for_trade: false },
     ]);
+  });
+
+  it("reviews Riftbound's set against its own Locations and Decks", () => {
+    const drafts = draftsFor(RIFTBOUND_SETS[0]);
+    const tree = [unsorted, node("bulk", "BULK BOX")];
+    const review = reviewStarter(drafts, indexLocations(tree));
+    expect(review.rows).toEqual([
+      { kind: "new" },
+      { kind: "exists", notForTrade: false },
+      { kind: "new" },
+      { kind: "new" },
+    ]);
+    expect(review.batch).toEqual([
+      { key: "binder", name: "Binder", for_trade: false },
+      { key: "bulk-box", name: "Bulk box", for_trade: false },
+      { key: "runes", name: "Runes", for_trade: false },
+      { key: "deck-staging", name: "Deck staging", for_trade: false },
+    ]);
+    const deck = [...tree, node("deck", "runes", { kind: "deck" })];
+    expect(kinds(drafts, deck)).toEqual(["new", "exists", "invalid", "new"]);
   });
 
   it("leaves unticked rows out of the batch", () => {

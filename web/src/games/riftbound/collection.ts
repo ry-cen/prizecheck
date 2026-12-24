@@ -233,11 +233,25 @@ export type DeleteLocationInput = {
   version: number;
 };
 export type LocationResult = WriteResult & { location: TreeNode };
+/** Top-level Locations to create in one step. `key` names each one in the answer. */
+export type CreateLocationsInput = {
+  locations: readonly { key: string; name: string }[];
+};
+/** The Location each key stands for. `existed`: it was already there and is used as it is. */
+export type LocationsResult = WriteResult & {
+  locations: { key: string; location: TreeNode; existed: boolean }[];
+};
 export interface CollectionWriter {
   createLocation(
     input: CreateLocationInput,
     options: WriteOptions
   ): Promise<LocationResult>;
+  /** Creates up to 100 Locations, all or none. A name an existing Location has, ignoring case, uses that one, and a
+   * Deck's name is refused. Every refusal is a CollectionError; any other failure leaves the outcome unknown. */
+  createLocations(
+    input: CreateLocationsInput,
+    options: WriteOptions
+  ): Promise<LocationsResult>;
   editLocation(
     input: EditLocationInput,
     options: WriteOptions
@@ -268,6 +282,7 @@ export interface CollectionWriter {
 }
 const COLLECTION_ERROR_CODES = [
   "INVALID_LOCATION_NAME",
+  "INVALID_LOCATION_BATCH",
   "LOCATION_NAME_CONFLICT",
   "LOCATION_DEPTH_LIMIT",
   "STOCKED_LOCATION_REQUIRES_CONVERSION",
@@ -297,6 +312,8 @@ const COLLECTION_ERROR_CODES = [
   "INVALID_QUANTITY",
   // The add under this key may have happened, and the API can no longer say.
   "REPLAY_OUTCOME_UNAVAILABLE",
+  // A refusal with no code named here, as createLocations reports it: nothing was created.
+  "REFUSED",
 ] as const;
 export type CollectionErrorCode = (typeof COLLECTION_ERROR_CODES)[number];
 export const isCollectionErrorCode = (

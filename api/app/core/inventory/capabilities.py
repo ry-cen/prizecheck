@@ -27,8 +27,10 @@ ROUTES: dict[Capability, APIRouter] = {
         only(holdings.router, 'add_holdings'),
         only(moves.router, 'start_move', 'stage_items', 'cancel_move', 'commit_move', 'remove_inventory',
              'list_undo', 'dismiss_undo', 'undo_inventory')),
-    # Not Hidden or For trade: those need Friends and Trading.
-    Capability.LOCATION_COMMANDS: only(location_tree.router, 'create_location', 'edit_location', 'delete_location'),
+    # Not the Hidden or For trade routes: those need Friends and Trading. ``create_locations`` still stores a For trade
+    # mark sent to it; no Riftbound screen sends one.
+    Capability.LOCATION_COMMANDS: only(location_tree.router, 'create_location', 'create_locations', 'edit_location',
+                                         'delete_location'),
     # Create, rename or move, index, detail, batch Deck List change, cover and delete to Unsorted. No Format, legality,
     # cost, publication or export route.
     Capability.DECKS: joined(decks.router, only(deck_deletion.router, 'delete_deck')),

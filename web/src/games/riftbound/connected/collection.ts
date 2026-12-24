@@ -3,6 +3,7 @@ import {
   batchAddRiftboundHoldings,
   commitRiftboundMove,
   createRiftboundLocation,
+  createRiftboundLocations,
   deleteRiftboundLocation,
   dismissRiftboundUndo,
   editRiftboundLocation,
@@ -362,6 +363,27 @@ export function connectedCollectionWriter(owner: string): CollectionWriter {
           })
         )
       ),
+    createLocations: ({ locations }, { idempotencyKey }) =>
+      command(async () => {
+        try {
+          const created = await createRiftboundLocations({
+            locations: locations.map(({ key, name }) => ({ key, name })),
+            idempotency_key: idempotencyKey,
+          });
+          return {
+            ownerRevision: created.owner_revision,
+            locations: created.locations,
+          };
+        } catch (error) {
+          if (
+            error instanceof RiftboundInventoryError &&
+            error.status < 500 &&
+            !isCollectionErrorCode(error.code)
+          )
+            throw new CollectionError("REFUSED");
+          throw error;
+        }
+      }),
     editLocation: (input, { idempotencyKey }) =>
       command(async () =>
         located(

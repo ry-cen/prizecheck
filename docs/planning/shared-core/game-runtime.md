@@ -35,7 +35,7 @@ A `Capability` names a group of core routes, and `app.core.inventory.capabilitie
 | `COLLECTION_READS` | `GET /api/collection/holdings`, `/editions/{id}`, `/sets`, `/revision` (`app.core.inventory.collection_routes`) |
 | `LOCATION_TREE_READ` | `GET /api/location-tree` (the `tree` route of `app.core.inventory.location_tree`) |
 | `COLLECTION_WRITES` | `POST /api/holdings/batch` (batch Add), and the selection, Move, Inventory Removal and Undo routes of `app.core.inventory.moves`: `POST /api/moves/manifests`, `PUT …/{id}/items`, `DELETE …/{id}`, `POST …/{id}/commit`, `POST …/{id}/remove`, `GET /api/moves/undo`, `POST` and `DELETE /api/moves/undo/{id}` |
-| `LOCATION_COMMANDS` | `POST /api/location-tree`, `PATCH` and `DELETE /api/location-tree/{id}` (create, rename and move, delete) |
+| `LOCATION_COMMANDS` | `POST /api/location-tree`, `POST /api/location-tree/batch`, `PATCH` and `DELETE /api/location-tree/{id}` (create, create several, rename and move, delete) |
 | `DECKS` | `POST` and `GET /api/decks`, `GET` and `PATCH /api/decks/{id}`, `POST /api/decks/{id}/deck-list/changes`, `PUT /api/decks/{id}/cover` (`app.core.decks.routes`), and `DELETE /api/decks/{id}` (the `delete_deck` route of `app.core.decks.deck_deletion`): create, rename and move, the index, the detail, the batch Deck List change, the cover and delete to Unsorted |
 | `WANT_LIST` | `GET /api/want-list` (`app.core.decks.want_list`): what the Decks still need from outside the Collection, all Decks or one |
 | `DECK_PICK_LIST` | `GET /api/decks/{id}/pick-list` and `POST /api/decks/{id}/pick-list/confirm` (`app.core.decks.deck_pick_list`): a Deck's Pick List and Gather |
