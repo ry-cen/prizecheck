@@ -121,6 +121,13 @@ export type WantCard = {
   place: string;
   art: string | null;
 };
+/** Another version of a Deck List line's card, with copies the Deck can count. */
+export type OwnedVersion = WantCard & {
+  /** The copies a switch moves onto it. */
+  count: Quantity;
+  /** Its quantity on the Deck List now; zero when a switch adds its line. */
+  listed: Quantity;
+};
 /** A Deck List line that still needs copies from outside the Collection. Counts are exact: Want List lines never
  * pass through a JavaScript number. */
 export type WantLine = WantCard & {
@@ -131,10 +138,14 @@ export type WantLine = WantCard & {
   spare: Quantity;
   countedFrom: { deckId: string; quantity: Quantity }[];
   owned: Quantity;
+  /** The versions of the card the line can switch to, most copies first. */
+  versions: OwnedVersion[];
 };
 export type WantSection = {
   deckId: string;
   name: string;
+  /** The Deck List revision the section was read at. */
+  listRevision: number;
   toGet: Quantity;
   lines: WantLine[];
 };

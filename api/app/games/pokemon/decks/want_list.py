@@ -7,8 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from app.core.catalog.card_facts import number_order
-from app.core.decks.swap_hints import GroupEdition, hints, swap_hint
+from app.core.decks.swap_hints import edition_order, hints, swap_hint
 from app.core.decks.want_list import card_order, want_list_answer
 from app.db import connect
 from app.games.pokemon.decks.line_display import read_line_display
@@ -28,10 +27,7 @@ def want_list(deck: UUID | None = None, user_id: str = Depends(verified_user)):
         lines.sort(key=card_order(display))
 
     # The Swap hints (#211), handed out in the same card order over every Deck, oldest first.
-    def group_order(edition: GroupEdition):
-        return edition.name.casefold(), edition.set_name, number_order(edition.collector_number), edition.edition_id
-
-    offered = hints(capture.extra, [captured.id for captured in capture.decks], group_order)
+    offered = hints(capture.extra, [captured.id for captured in capture.decks], edition_order)
     return want_list_answer(capture, needs, display, line=WantListLine, section=WantListSection, answer=WantList,
                             line_extra=lambda deck_id, edition: {
                                 'swap': swap_hint(offered.get((deck_id, edition)), capture.extra)})

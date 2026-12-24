@@ -3,9 +3,9 @@
 ``GET /api/want-list`` answers what the collector's Decks still need from outside the Collection under the account's
 Want List counting setting: one section per Deck, oldest Deck first, and a combined total listing each card once with
 the Decks that need it. ``?deck=<id>`` scopes the answer to one Deck: its section only, and a combined total of that
-Deck's needs. It is derived only; nothing here is stored. A game serves the route here through its
-``Capability.WANT_LIST``; Pokémon serves the same path from ``app.games.pokemon.decks.want_list``, whose lines add the
-Swap hint (``app.games.pokemon.decks.want_list_capture``).
+Deck's needs. It is derived only; nothing here is stored. Each game serves the route itself, with its own line display and
+what its lines offer to switch to: ``app.games.pokemon.decks.want_list`` (the Swap hint) and
+``app.games.riftbound.decks.want_list`` (every owned version).
 
 Every count comes from ``copy_allocation.allocate``, the one allocation behind the Deck detail's ``to_get``, the cost
 to complete and Buy missing, so a Deck's section needs exactly what its builder says it does. Counting is per Card
@@ -29,20 +29,16 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.core.decks.copy_allocation import Allocation, LineCount, allocate, deck_order
 from app.core.catalog.card_facts import number_order
-from app.core.game_runtime import GameRuntime, RootUnsorted, game_runtime, verified_user
+from app.core.game_runtime import RootUnsorted
 from app.core.inventory.account_settings import read_settings
 from app.core.inventory.allocation import WantListCounting
-from app.core.inventory.collection import edition_display
 from app.core.inventory.location_tree import error, owner_and_rows
 
 DISPLAY_FIELDS = ('name', 'set_id', 'set_name', 'collector_number', 'descriptor', 'image_url')
-
-router = APIRouter(prefix='/api/want-list', tags=['want-list'])
 
 
 class WantListDeck(BaseModel):
@@ -241,16 +237,3 @@ def want_list_answer(capture: WantListCapture, needs: dict[UUID, list[LineCount]
                   owner_revision=capture.owner_revision, deck_lists_digest=capture.deck_lists_digest,
                   deck_id=capture.scope, decks=[WantListDeck(id=shown.id, name=shown.name) for shown in capture.decks],
                   sections=sections, combined=rows, to_get=str(sum(need for _, need, _ in total)))
-
-
-@router.get('', response_model=WantList)
-def want_list(deck: UUID | None = None, user_id: str = Depends(verified_user), game: GameRuntime = Depends(game_runtime)):
-    """Each line shows its card with the display fields a Holding of the Edition carries (``edition_display``)."""
-    capture = capture_want_list(user_id, deck, connect=game.connect, root_unsorted=game.root_unsorted)
-    needs = {shown.id: capture.needs(shown.id) for shown in capture.shown()}
-    with game.connect() as conn:
-        found = edition_display(conn, {line.edition_id for lines in needs.values() for line in lines})
-    display = {edition: {**fields, 'name': fields['printing_name']} for edition, fields in found.items()}
-    for lines in needs.values():
-        lines.sort(key=card_order(display))
-    return want_list_answer(capture, needs, display)

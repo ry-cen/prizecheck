@@ -394,6 +394,7 @@ export function connectedWants(owner: string): DeckWants {
           sections: list.sections.map((section) => ({
             deckId: section.deck_id,
             name: section.name,
+            listRevision: section.deck_list_revision,
             toGet: exact(section.to_get),
             lines: section.lines.map((line) => ({
               ...card(line),
@@ -405,6 +406,11 @@ export function connectedWants(owner: string): DeckWants {
               countedFrom: line.counted_from.map((from) => ({
                 deckId: from.deck_id,
                 quantity: exact(from.quantity),
+              })),
+              versions: line.versions.map((version) => ({
+                ...card(version),
+                count: exact(version.count),
+                listed: exact(version.listed),
               })),
             })),
           })),

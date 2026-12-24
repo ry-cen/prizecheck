@@ -55,20 +55,21 @@ def flat(app):
 
 
 def test_the_runtime_declares_what_the_app_serves(entry):  # noqa: F811
-    # Riftbound's own routes beside core's Deck and Collection routes.
-    own = {(('GET',), '/api/decks/{deck_id}/format-checks'), (('GET',), '/api/collection/holdings')}
+    # Riftbound's own routes beside core's
+    own = {(('GET',), '/api/decks/{deck_id}/format-checks'), (('GET',), '/api/want-list'),
+           (('GET',), '/api/collection/holdings'),
+           (('GET',), '/api/art/{printing_id}/{size}'), (('GET',), '/api/health')}
     assert set(capabilities.ROUTES) == set(Capability)
     served = {(tuple(methods or ()), path) for methods, path, _ in route_table(entry.app)}
     declared = {(tuple(sorted(route.methods)), route.path)
                 for capability in RIFTBOUND.capabilities for route in capabilities.ROUTES[capability].routes}
     catalog = {(m, p) for m, p in served if p.startswith('/api/catalog/')}
-    assert {(m, p) for m, p in served if p.startswith('/api/')} == declared | catalog | own | {
-        (('GET',), '/api/art/{printing_id}/{size}'), (('GET',), '/api/health')}
+    assert {(m, p) for m, p in served if p.startswith('/api/')} == declared | catalog | own
     endpoints = {route.endpoint for capability in RIFTBOUND.capabilities for route in capabilities.ROUTES[capability].routes}
     mounted = {item.endpoint for item in flat(entry.app)
                if item.path not in {path for _, path in own}
                and item.path.startswith(('/api/collection', '/api/location', '/api/holdings', '/api/moves', '/api/decks',
-                                         '/api/want-list', '/api/settings'))}
+                                         '/api/settings'))}
     assert mounted == endpoints  # core's handlers, not copies
     pokemon = {(tuple(methods or ()), path) for methods, path, _ in route_table(pokemon_app)}
     for capability in POKEMON.capabilities:  # Pokémon mounts its own routers; each declared route is among them

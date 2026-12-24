@@ -12,13 +12,13 @@ ALLOWED = {
     ('core/decks/deck_pick_list.py', 'pick_list'),
     ('core/decks/decklist_import.py', 'export_decklist'),
     ('core/decks/routes.py', 'deck_detail'),
-    ('core/decks/want_list.py', 'want_list'),
     ('core/loans/loan_inventory.py', 'loan_side'),
     ('core/social/profile.py', 'get_profile'),
     ('core/social/trade_matches.py', 'own_trade_needs'),
     ('games/pokemon/decks/routes.py', 'deck_contents'),
     ('games/pokemon/decks/routes.py', 'deck_detail'),
     ('games/pokemon/decks/want_list.py', 'want_list'),
+    ('games/riftbound/decks/want_list.py', 'want_list'),
 }
 
 

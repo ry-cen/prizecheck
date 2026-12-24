@@ -25,7 +25,9 @@ One Deck at a time each Deck starts again, because that setting counts every cop
 copy is still offered to one line. The pass covers every Deck that lists an Edition of the groups involved, so a scoped
 read offers exactly what the All Decks read offers that Deck.
 
-**One Edition per hint:** the one with the most copies available, then the card order the page reads in. Only an
+**One Edition per hint:** the one with the most copies available, then the card order the page reads in. ``options`` ranks
+every Edition a line may be offered that way, for a game that lists them all; the first is the line's hint, and only its
+copies are held back, since a line moves onto one Edition at a time. Only an
 Edition that may start a new Deck List line is offered (active in the active catalog generation, of a Printing that
 isn't withdrawn, as the batch route checks), unless D already lists it.
 
@@ -54,6 +56,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.core.catalog.card_facts import number_order
 from app.core.decks.copy_allocation import Allocation, LineCount, allocate
 from app.core.inventory.allocation import WantListCounting
 from app.core.trading.card_accepts import accepts
@@ -146,10 +149,22 @@ def has_rules(conn, user_id: str) -> bool:
     return conn.execute(ANY_RULE, (user_id,)).fetchone()['found']
 
 
+def edition_order(edition: GroupEdition) -> tuple:
+    """The Want List page's card order (``want_list.card_order``) for an Edition a line may be offered."""
+    return edition.name.casefold(), edition.set_name, number_order(edition.collector_number), edition.edition_id
+
+
 def hints(capture: SwapCapture, decks: Sequence[UUID],
           order: Callable[[GroupEdition], tuple]) -> dict[tuple[UUID, UUID], Hint]:
-    """Each hinted line's hint, by (Deck id, Edition id). ``decks`` is every Deck of the owner, oldest first
-    (``copy_allocation.deck_order``); ``order`` is the page's card order for an Edition. Pure."""
+    """Each hinted line's hint, by (Deck id, Edition id): the first of its ``options``."""
+    return {line: found[0] for line, found in options(capture, decks, order).items()}
+
+
+def options(capture: SwapCapture, decks: Sequence[UUID],
+            order: Callable[[GroupEdition], tuple]) -> dict[tuple[UUID, UUID], tuple[Hint, ...]]:
+    """Every Edition each line may be offered, best first, by (Deck id, Edition id); a line with none is left out. ``decks``
+    is every Deck of the owner, oldest first (``copy_allocation.deck_order``); ``order`` is the page's card order for an
+    Edition. Pure."""
     allocation = capture.allocation
     if allocation is None:
         return {}
@@ -187,7 +202,11 @@ def hints(capture: SwapCapture, decks: Sequence[UUID],
         spare = rule.spare if rule else 0
         return spare - sum(line.spare for line in lines if rank[line.deck_id] <= rank[deck])
 
-    found: dict[tuple[UUID, UUID], Hint] = {}
+    def listed(deck: UUID, edition: UUID) -> int:
+        line = allocation.lines.get((deck, edition))
+        return line.quantity if line else 0
+
+    found: dict[tuple[UUID, UUID], tuple[Hint, ...]] = {}
     held_back: dict[UUID, int] = {}
     for deck in decks:
         if allocation.counting == 'one_at_a_time':
@@ -195,23 +214,23 @@ def hints(capture: SwapCapture, decks: Sequence[UUID],
         short = sorted((line for line in by_deck.get(deck, []) if line.need > 0),
                        key=lambda line: order(capture.editions[line.edition_id]))
         for line in short:
-            best: tuple[int, GroupEdition] | None = None
+            ranked: list[tuple[int, GroupEdition]] = []
             for other in candidates(line.edition_id):
                 if other.edition_id == line.edition_id:
                     continue
                 if not other.available and (deck, other.edition_id) not in allocation.lines:
                     continue
                 free = available(deck, other.edition_id) - held_back.get(other.edition_id, 0)
-                if free > 0 and (best is None or (-free, order(other)) < (-best[0], order(best[1]))):
-                    best = (free, other)
-            if best is None:
+                if free > 0:
+                    ranked.append((free, other))
+            if not ranked:
                 continue
-            free, other = best
-            count = min(line.need, free)
-            held_back[other.edition_id] = held_back.get(other.edition_id, 0) + count
-            listed = allocation.lines.get((deck, other.edition_id))
-            found[(deck, line.edition_id)] = Hint(edition_id=other.edition_id, count=count,
-                                                  listed=listed.quantity if listed else 0)
+            ranked.sort(key=lambda option: (-option[0], order(option[1])))
+            offered = tuple(Hint(edition_id=other.edition_id, count=min(line.need, free),
+                                 listed=listed(deck, other.edition_id)) for free, other in ranked)
+            best = offered[0]
+            held_back[best.edition_id] = held_back.get(best.edition_id, 0) + best.count
+            found[(deck, line.edition_id)] = offered
     return found
 
 

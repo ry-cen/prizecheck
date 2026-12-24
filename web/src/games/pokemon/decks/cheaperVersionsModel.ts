@@ -1,6 +1,6 @@
 import { keepPlace } from "../../../deckListOrder";
 import type { DeckListMove } from "../decks_generated";
-import type { SwapBatch } from "./useWantListSwap";
+import type { SwapBatch } from "../../../deckListSwap";
 import type { CheaperLine, CheaperSaving } from "../prices_generated";
 
 /**
