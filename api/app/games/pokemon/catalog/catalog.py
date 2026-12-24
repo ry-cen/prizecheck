@@ -17,6 +17,7 @@ import httpx
 import psycopg
 from psycopg.rows import dict_row
 
+from app.core.catalog.generation_statistics import refresh_generation_statistics
 from .review_settlement import AUTO_STATUSES, reopen_review, settle_source_reviews
 from .card_attributes import refresh_card_attributes
 from .card_identity import card_identity_key
@@ -937,6 +938,7 @@ def _promote(conn, run_id: UUID, first, records, normalized, set_details, raw, b
             database_bytes = conn.execute("SELECT pg_database_size(current_database()) AS size").fetchone()["size"]
             if database_bytes > int(db_limit):
                 raise CatalogError("Catalog exceeds configured database capacity gate")
+        refresh_generation_statistics(conn)
 
 
 def _publish_after_commit(conn, run_id: UUID, source) -> None:
