@@ -24,6 +24,8 @@ import {
   type LineReorder,
   type ReorderGroup,
 } from "../../ui/useLineReorder";
+import { surplusPileLabel, type SurplusCard } from "../../workspace/surplus";
+import type { OpenPutAway } from "../../workspace/SurplusGroup";
 import { place, type Edition } from "./catalog";
 import { reorderGroup, type DeckGroup } from "./deckGroups";
 import type { DeckLine } from "./decks";
@@ -77,6 +79,12 @@ export function copyStates(
 
 /** Rows draw a line's copies as marks up to this many; a longer line gives its counts in figures. */
 const MARKER_LIMIT = 12;
+
+const TILE_GRID = {
+  spread: "grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))]",
+  piles:
+    "grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] phone:grid-cols-[repeat(auto-fill,minmax(5rem,1fr))]",
+};
 
 const NO_LINES: ReadonlySet<string> = new Set();
 
@@ -253,11 +261,7 @@ function GroupLines({
   return (
     <ul
       data-reorder-list={group.key}
-      className={`m-0 grid list-none gap-3 p-0 ${
-        view === "spread"
-          ? "grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))]"
-          : "grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] phone:grid-cols-[repeat(auto-fill,minmax(5rem,1fr))]"
-      }`}
+      className={`m-0 grid list-none gap-3 p-0 ${TILE_GRID[view]}`}
     >
       {lines.map((l, index) => {
         const issue = flagged.has(l.edition.id);
@@ -318,6 +322,87 @@ function GroupLines({
           </li>
         );
       })}
+    </ul>
+  );
+}
+
+/** The surplus cards, drawn as the Deck List's own view draws its lines: one row, tile or pile per card, each opening Put
+ * Away for that card. */
+export function SurplusCards({
+  cards,
+  view,
+  onPutAway,
+}: {
+  cards: readonly SurplusCard[];
+  view: DeckLayout;
+  onPutAway: OpenPutAway;
+}) {
+  const control = (card: SurplusCard) => ({
+    type: "button" as const,
+    "aria-label": surplusPileLabel(card),
+    onClick: () => onPutAway([card.editionId]),
+  });
+  const art = (card: SurplusCard, thumb = false) => (
+    <Art edition={{ name: card.name, art: card.imageUrl }} thumb={thumb} />
+  );
+  if (view === "rows")
+    return (
+      <ul className="m-0 list-none p-0">
+        {cards.map((card) => (
+          <li
+            key={card.editionId}
+            className="border border-t-0 border-border bg-surface first:rounded-t-panel first:border-t last:rounded-b-panel hover:bg-surface-raised"
+          >
+            <button
+              {...control(card)}
+              className="m-0 box-border grid w-full cursor-pointer grid-cols-[2.125rem_minmax(2.25rem,auto)_minmax(0,1fr)] items-center gap-x-2.5 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-3.5 text-left font-sans text-text"
+            >
+              {art(card, true)}
+              <span className="whitespace-nowrap text-control font-semibold tabular-nums">
+                ×{card.quantity.toString()}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-body">{card.name}</span>
+                <span className="block truncate text-meta text-text-subtle">
+                  {card.edition}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    );
+  return (
+    <ul className={`m-0 grid list-none gap-3 p-0 ${TILE_GRID[view]}`}>
+      {cards.map((card) => (
+        <li key={card.editionId} className="min-w-0">
+          {view === "spread" ? (
+            <button
+              {...control(card)}
+              className={`${ROOT} w-full cursor-pointer text-left text-text`}
+            >
+              {art(card)}
+              <span className="block p-2 text-caption">
+                <strong>{card.name}</strong>
+                <span className="block">{card.edition}</span>
+                <span className="block">
+                  {card.quantity.toString()} surplus
+                </span>
+              </span>
+            </button>
+          ) : (
+            <button
+              {...control(card)}
+              className="m-0 box-border flex w-full cursor-pointer flex-col gap-1 rounded-card border-0 bg-transparent p-0 text-left font-sans text-text"
+            >
+              <PileArt copies={card.quantity}>{art(card)}</PileArt>
+              <span className="text-meta font-semibold tabular-nums">
+                ×{card.quantity.toString()}
+              </span>
+            </button>
+          )}
+        </li>
+      ))}
     </ul>
   );
 }

@@ -67,6 +67,8 @@ export function useCollectionFeedback(
   const ids = useRef(0);
   const hostNotice = useRef<number | null>(null);
   const keys = useRef(new Map<string, string>());
+  /** What a record's Undo says once done, where the action has its own words for it. */
+  const undoneTexts = useRef(new Map<string, () => string>());
   const lifetime = useRef<{ current: boolean; controller: AbortController }>({
     current: false,
     controller: new AbortController(),
@@ -158,7 +160,7 @@ export function useCollectionFeedback(
         refresh(confirmed.ownerRevision);
         if (still(current, run))
           show({
-            message: "Undone",
+            message: undoneTexts.current.get(entry.id)?.() ?? "Undone",
             entry: null,
             unavailable: false,
             focus: true,
@@ -241,14 +243,16 @@ export function useCollectionFeedback(
       setNotice(null);
     },
   });
-  /** `focus`: the toast takes focus, as after a Gather with an Undo and the Catalog's Add N cards, whose bar
-   * goes once the queue empties. */
+  /** `focus`: the toast takes focus, as after a Gather with an Undo, a Put Away and the Catalog's Add N cards, whose bar
+   * goes once the queue empties. `undone`: what this record's Undo says instead of "Undone". */
   return (
     result: WriteResult,
     message: string,
     undo?: UndoRecord,
-    focus = false
+    focus = false,
+    undone?: () => string
   ) => {
+    if (undo && undone) undoneTexts.current.set(undo.id, undone);
     refresh(result.ownerRevision);
     show({
       message,

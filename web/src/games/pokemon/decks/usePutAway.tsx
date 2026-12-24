@@ -5,21 +5,20 @@ import { getLocationTree } from "../location_generated";
 import { MoveError, type MoveResult } from "../../../moves_generated";
 import { commitMove, stageMove, startMove } from "../moves_generated";
 import { useToast, type ToastInput } from "../../../ui/Toast";
-import { MoveDialog } from "../workspace/InventoryDialogs";
+import { MoveDialog } from "../../../workspace/MoveDialog";
 import { STAGE_BATCH } from "../workspace/inventoryActionsModel";
 import {
   indexLocations,
   type LocationIndex,
 } from "../../../workspace/locationTree";
-import type { OpenPutAway } from "./Surplus";
+import type { OpenPutAway } from "../../../workspace/SurplusGroup";
 import {
   copiesText,
   putAwayFailure,
   putAwayItems,
-  stagedText,
-  surplusCards,
   surplusTotal,
-} from "./surplusModel";
+} from "../../../workspace/surplus";
+import { stagedText, surplusCards } from "./surplusModel";
 
 type Options = {
   deckId: string;

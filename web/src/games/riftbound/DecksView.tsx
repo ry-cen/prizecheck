@@ -75,6 +75,7 @@ import { copiesText, locationsText } from "./gather";
 import { useRead } from "./read";
 import { StandardResult } from "./StandardResult";
 import { useDeckCheck } from "./useDeckCheck";
+import { usePutAway, type SayPutAway } from "./usePutAway";
 import { WantListView, type SettingsLink } from "./WantListView";
 import { StaleNotice } from "./StaleNotice";
 /** The `deck` a new Deck opens at (#874): the editor on a Deck that doesn't exist until it gets a name or a card. Deck
@@ -118,6 +119,7 @@ export function DecksView({
   onWantList,
   deckHref,
   gathered,
+  onPutAway,
   decklists,
   settings,
   onReload,
@@ -145,6 +147,7 @@ export function DecksView({
   deckHref: (id: string) => string;
   /** A Gather was confirmed: say what moved, with its inventory Undo. */
   gathered: (result: GatherResult, message: string) => void;
+  onPutAway: SayPutAway;
   /** Import a list, Replace list… and Export, when the entry offers them. */
   decklists?: DeckLists;
   settings?: SettingsLink;
@@ -272,6 +275,7 @@ export function DecksView({
               checks={checks}
               onWantList={() => onWantList(id)}
               gathered={gathered}
+              onPutAway={onPutAway}
               decklists={decklists}
               onStale={() => restamp((n) => n + 1)}
               onCoverSettled={() => {
@@ -471,6 +475,7 @@ function Editor({
   checks,
   onWantList,
   gathered,
+  onPutAway,
   decklists,
   onStale,
   onCoverSettled,
@@ -493,6 +498,7 @@ function Editor({
   checks?: DeckChecks;
   onWantList: () => void;
   gathered: (result: GatherResult, message: string) => void;
+  onPutAway: SayPutAway;
   decklists?: DeckLists;
   onStale: () => void;
   /** A cover change was answered, so a Deck read on its way may be out of date. */
@@ -723,6 +729,17 @@ function Editor({
     reader,
     edits,
     shown: tab !== "library",
+  });
+  const putAway = usePutAway({
+    wants,
+    collection,
+    detail,
+    ownerRevision: initial.ownerRevision,
+    shown: tab !== "library",
+    layout,
+    unsaved: edits.busy,
+    onStale,
+    onPutAway,
   });
   const flagged = flaggedLines(
     checking.state.kind === "ready" ? checking.state.check.result : null
@@ -1140,9 +1157,11 @@ function Editor({
               }}
             />
           )}
+          {putAway.group}
           {reorder.announcer}
         </section>
       )}
+      {putAway.dialog}
       {line && (
         <Dialog
           open

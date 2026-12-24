@@ -1,7 +1,11 @@
 import { useId, useMemo } from "react";
 import { TriangleAlert } from "lucide-react";
 import type { CompetitionWarning, SurplusHolding } from "../decks_generated";
-import { Button } from "../../../ui/Button";
+import {
+  SurplusGroup,
+  type OpenPutAway,
+} from "../../../workspace/SurplusGroup";
+import { surplusPileLabel, type SurplusCard } from "../../../workspace/surplus";
 import { MOBILE_QUERY, useMediaQuery } from "../../../workspace/media";
 import { CopyArt, CopyTile, PileArt } from "../../../ui/CopyTile";
 import { Icon } from "../../../ui/Icon";
@@ -13,21 +17,10 @@ import {
   SURPLUS_SPREAD_LIMIT,
   surplusCards,
   surplusCopyLabel,
-  surplusPileLabel,
-  surplusTotal,
-  type SurplusCard,
 } from "./surplusModel";
 
-/** Opens Put away for these cards' surplus copies: every surplus card, or the one that was pressed. */
-export type OpenPutAway = (editionIds: readonly string[] | "all") => void;
-
-/**
- * The surplus group (#180): copies physically in the Deck but cut from its Deck List, under the Deck List in every
- * view. **Put away all** opens one Move of every surplus copy to a Location the collector picks; pressing a card's
- * tile, pile or row opens it for that card's surplus copies only. Surplus never counts toward N/60. Nothing renders
- * when the Deck holds no surplus.
- */
-export function SurplusGroup({
+/** The deck builder's surplus group (#180): each surplus card as the Deck List's own view draws a line. */
+export function DeckSurplus({
   rows,
   view,
   onPutAway,
@@ -36,35 +29,10 @@ export function SurplusGroup({
   view: DeckView;
   onPutAway: OpenPutAway;
 }) {
-  const headingId = useId();
   const cards = useMemo(() => surplusCards(rows), [rows]);
-  if (!cards.length) return null;
-  const total = surplusTotal(cards);
   const one = (card: SurplusCard) => () => onPutAway([card.editionId]);
   return (
-    <section
-      aria-labelledby={headingId}
-      className="flex flex-col gap-2 border-t border-border pt-4"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3
-          id={headingId}
-          aria-label={`Surplus, ${total.toString()} ${total === 1n ? "card" : "cards"}`}
-          className="m-0 flex items-baseline gap-2 text-meta font-semibold text-text-muted"
-        >
-          Surplus
-          <span className="tabular-nums text-text-subtle">
-            <span className="sr-only">, </span>
-            {total.toString()}
-            <span className="sr-only">{total === 1n ? " card" : " cards"}</span>
-          </span>
-        </h3>
-        <Button onClick={() => onPutAway("all")}>Put Away All</Button>
-      </div>
-      <p className="m-0 text-caption text-text-subtle">
-        In this Deck but cut from its Deck List. Put them all away, or press a
-        card to put away just that card.
-      </p>
+    <SurplusGroup cards={cards} onPutAway={onPutAway}>
       {view === "rows" ? (
         <ul className="m-0 list-none p-0">
           {cards.map((card) => (
@@ -120,7 +88,7 @@ export function SurplusGroup({
           ))}
         </ul>
       )}
-    </section>
+    </SurplusGroup>
   );
 }
 

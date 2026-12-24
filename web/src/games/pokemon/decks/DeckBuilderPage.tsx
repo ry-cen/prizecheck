@@ -38,7 +38,7 @@ import {
 import { useNewDeck, type CreateOutcome } from "../../../ui/useNewDeck";
 import { Segmented, segmentId } from "../../../ui/Segmented";
 import { MOBILE_QUERY, useMediaQuery } from "../../../workspace/media";
-import { CompetitionNotice, SurplusGroup } from "./Surplus";
+import { CompetitionNotice, DeckSurplus } from "./Surplus";
 import { usePutAway } from "./usePutAway";
 import { CheaperVersionsDialog, CheaperVersionsOffer } from "./CheaperVersions";
 import { CompleteDeck } from "./CompleteDeck";
@@ -942,11 +942,7 @@ export function DeckBuilderPage({
           Solid ✓: in this Deck · Dashed ↻: owned elsewhere · Faded $: not owned
         </p>
       )}
-      <SurplusGroup
-        rows={detail.surplus}
-        view={view}
-        onPutAway={putAway.open}
-      />
+      <DeckSurplus rows={detail.surplus} view={view} onPutAway={putAway.open} />
       {putAway.dialog}
     </section>
   );

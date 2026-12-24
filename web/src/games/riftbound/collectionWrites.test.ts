@@ -598,6 +598,11 @@ describe("Undo toast operation", () => {
           feedback(moved, "Moved 1 copy", moved.undo);
         });
       },
+      /** The removal said again with its own words for its Undo, as a Put Away says itself. */
+      sayUndone: (undone: () => string) =>
+        act(async () =>
+          feedback(removed, "Removed 1 copy", removed.undo, true, undone)
+        ),
       feedback: (message: string) =>
         feedback({ ownerRevision: f.store.revision }, message),
       click,
@@ -641,6 +646,23 @@ describe("Undo toast operation", () => {
       }
     }
   );
+  it("says a record's own words once undone, also when it was offered again after a newer action", async () => {
+    const f = await mountFeedback();
+    try {
+      await f.sayUndone(() => "Undo returned 1 copy.");
+      await f.moveAgain();
+      await f.click("Undo");
+      expect(document.body.textContent).toBe("Undone");
+      await f.sayUndone(() => "Undo returned 1 copy.");
+      await f.moveAgain();
+      await f.unavailable();
+      await f.click("Dismiss Undo");
+      await f.click("Undo");
+      expect(document.body.textContent).toBe("Undo returned 1 copy.");
+    } finally {
+      await f.cleanup();
+    }
+  });
   it.each(["undo", "dismiss"])(
     "preserves a newer toast after a late %s completion",
     async (operation) => {

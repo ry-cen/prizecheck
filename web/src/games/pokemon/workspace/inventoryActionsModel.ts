@@ -1,7 +1,4 @@
-import {
-  BorrowedMoveError,
-  type BorrowedMoveItem,
-} from "../collection_generated";
+import { BorrowedMoveError } from "../collection_generated";
 import { MoveError } from "../../../moves_generated";
 import type { CollectionHoldingView } from "../collection_generated";
 import { plural } from "../../../workspace/galleryModel";
@@ -43,28 +40,6 @@ export function countText(decimal: string, one: string, many: string) {
     return `${decimal} ${many}`;
   }
   return `${value.toLocaleString("en-US")} ${value === 1n ? one : many}`;
-}
-
-/** The spec's MovePreview: copies that move, and copies already at the destination that stay. */
-export function movePreview(
-  groups: SelectedGroup[],
-  destinationId: string,
-  borrowed: readonly BorrowedMoveItem[] = []
-) {
-  let moving = 0;
-  let alreadyThere = 0;
-  for (const group of [
-    ...groups,
-    ...borrowed.map((item) => ({
-      source_id: item.from_location_id,
-      quantity: item.quantity,
-    })),
-  ]) {
-    const copies = Number(group.quantity);
-    if (group.source_id === destinationId) alreadyThere += copies;
-    else moving += copies;
-  }
-  return { moving, alreadyThere };
 }
 
 /** "3 copies · 2 editions": the drag badge. */

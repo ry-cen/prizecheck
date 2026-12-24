@@ -60,7 +60,8 @@ import {
 } from "./galleryPrefs";
 import { DetailsSheet, Inspector } from "./Inspector";
 import type { LendRow } from "./inventoryActionsModel";
-import { MoveDialog, RemovalDialog } from "./InventoryDialogs";
+import { RemovalDialog } from "./InventoryDialogs";
+import { MoveDialog } from "../../../workspace/MoveDialog";
 import {
   LocationNav,
   type DropTargets,

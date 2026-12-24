@@ -10,6 +10,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { bandBelow } from "./support/dialog-band";
 import { animationsFinished } from "./support/motion";
 import { expectPageChecks } from "./support/page-check";
+import { expectNothingCutOff, useWideFont } from "./support/wide-font";
 import {
   filterChoice,
   filterRow,
@@ -1345,28 +1346,6 @@ async function takeElsewhere(
     to ? { destination_id: to } : {}
   );
 }
-
-/** Draws the app in the wide font CI's Linux uses, DejaVu Sans, or Verdana, which is as wide, where it isn't installed. */
-const useWideFont = (page: Page) =>
-  page.addStyleTag({
-    content: `:root { --font-sans: "DejaVu Sans", Verdana, sans-serif !important; }`,
-  });
-
-/** Nothing in the dialog reaches past its sides. */
-const expectNothingCutOff = async (dialog: Locator) =>
-  expect(
-    await dialog.evaluate((element) => {
-      const { left, right } = element.getBoundingClientRect();
-      return Array.from(element.querySelectorAll("*"))
-        .filter((child) => {
-          const box = child.getBoundingClientRect();
-          return (
-            box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5)
-          );
-        })
-        .map((child) => `${child.tagName} ${child.textContent}`);
-    })
-  ).toEqual([]);
 
 for (const width of [1280, 390, 320]) {
   test.describe(`gathering one card at ${width}`, () => {
