@@ -257,6 +257,7 @@ describe("fixture Collection", () => {
       ...old,
       section: "collection" as const,
       collection: {
+        ...emptyCollectionQuery,
         location: "2",
         search: "001",
         page: 2,
@@ -264,9 +265,31 @@ describe("fixture Collection", () => {
       },
     };
     expect(parseView(viewHash(view))).toEqual(view);
+    // A filter that is off is left out of the address.
+    expect(viewHash(view)).not.toMatch(
+      /collection(Set|Type|Domain|Energy|Power)/
+    );
+    const filtered = {
+      ...view,
+      collection: {
+        ...view.collection,
+        set: "1",
+        type: "Champion Unit",
+        domain: "Fury",
+        energy: { min: 0, max: 5 },
+        power: { min: null, max: 0 },
+      },
+    };
+    expect(parseView(viewHash(filtered))).toEqual(filtered);
     for (const patch of [
       { location: "2" },
       { search: "x" },
+      { set: "1" },
+      { type: "Unit" },
+      { domain: "Fury" },
+      { energy: { min: 0, max: null } },
+      { energy: { min: null, max: 0 } },
+      { power: { min: 0, max: null } },
       { page: 2 },
       { sort: "set-asc" as const },
     ])
@@ -532,6 +555,7 @@ describe("fixture Collection", () => {
           createElement(CollectionView, {
             key: reader.revision ? "shared" : "fixture",
             reader,
+            catalog: fixtureReader(),
             active: true,
             query: emptyCollectionQuery,
             onQuery: () => {},
@@ -609,6 +633,7 @@ describe("fixture Collection", () => {
         root.render(
           createElement(CollectionView, {
             reader,
+            catalog: fixtureReader(),
             active,
             query: emptyCollectionQuery,
             onQuery: noop,

@@ -17,6 +17,7 @@ import {
   collectionFixtureWriter,
   resetCollectionFixtures,
 } from "./local/collectionFixtures";
+import { fixtureReader } from "./local/fixtures";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -84,6 +85,7 @@ async function open(start: Partial<CollectionQuery> = {}) {
         null,
         createElement(CollectionView, {
           reader,
+          catalog: fixtureReader(),
           writer,
           preferences,
           active: true,
@@ -129,6 +131,20 @@ it("waits for an open Location dialog to close", async () => {
   expect(drawnAsPiles()).toBe(false);
   await press(button("Cancel"));
   await settle();
+  expect(drawnAsPiles()).toBe(true);
+});
+
+it("waits for the open set picker to close", async () => {
+  await open();
+  await press(button("Filters"));
+  await press(button("Any Set"));
+  await answer("piles");
+  const picker = document.querySelector("dialog[open]");
+  expect(picker?.textContent).toContain("Distant Shores");
+  expect(drawnAsPiles()).toBe(false);
+  await press(picker!.querySelector<HTMLElement>('[aria-pressed="true"]')!);
+  await settle();
+  expect(document.querySelector("dialog[open]")).toBeNull();
   expect(drawnAsPiles()).toBe(true);
 });
 

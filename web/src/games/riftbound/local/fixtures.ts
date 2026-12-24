@@ -167,7 +167,7 @@ const facetsOf = (rows: Edition[]): Facets => ({
   energy: limits(known(rows.map((e) => e.energy))),
   power: limits(known(rows.map((e) => e.power))),
 });
-const within = (cost: number | null, { min, max }: CostRange) =>
+export const within = (cost: number | null, { min, max }: CostRange) =>
   (min === null && max === null) ||
   (cost !== null && cost >= (min ?? cost) && cost <= (max ?? cost));
 export type Scenario =

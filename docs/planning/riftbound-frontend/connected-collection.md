@@ -14,7 +14,8 @@ A local proof on the same chain as the connected Catalog ([connected-catalog.md]
 | 409 `INVENTORY_CHANGED` or `CATALOG_CHANGED` | the listing starts again, three tries in all |
 | `quantity`, `copy_count`, `copies` (decimal strings) | parsed once with `parseQuantity`; a value that isn't a whole number fails the read |
 | `location_id`, `name` | the chosen Storage Leaf and the search; a search over 120 characters matches nothing and sends no `name` |
-| an empty filtered listing | one unfiltered read tells "No cards in your Collection yet." from "No cards match your search." |
+| `set_id`, `type`, `domain`, `energy_min`, `energy_max`, `power_min`, `power_max` | the Filters (#948), sent only when on; a bound of 0 is sent. `GET /collection/sets` fills the set picker |
+| an empty filtered listing | one unfiltered read tells "No cards in your Collection yet." from no matches, where the page offers Clear Filters or Clear Search |
 | `descriptor.finish` | the Catalog's finish labels; `image_url` is not shown (no Riftbound art route) |
 | `GET /location-tree` (depth, then name) | tree order (`inTreeOrder`), only the tree fields and `copyCount` |
 | batch Add, one Edition | Add with its Undo record |

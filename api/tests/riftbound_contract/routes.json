@@ -77,15 +77,15 @@
   [
    "GET"
   ],
-  "/api/collection/editions/{edition_id}",
-  "distribution"
+  "/api/collection/holdings",
+  "collection_holdings"
  ],
  [
   [
    "GET"
   ],
-  "/api/collection/holdings",
-  "collection_holdings"
+  "/api/collection/editions/{edition_id}",
+  "distribution"
  ],
  [
   [

@@ -5,14 +5,16 @@
 // Each test signs a new collector in, so it starts with an empty Collection; the two-owner test signs a second one in, in
 // its own browser context. What this proves: Collection and Location reads and writes, Undo and idempotent retries, that
 // each collector sees only their own, with the user id the gateway signs, and that Layout, Card size and Names follow the
-// collector's account to a second device (#793).
+// collector's account to a second device (#793), and that the filters (#948) list and act on the same cards.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openQueue } from "./support/add-bar";
 import {
   startRiftboundStack,
   type RiftboundStack,
 } from "./support/riftbound-stack";
-import { openView } from "./support/collection-controls";
+import { filterChoice, openFilters } from "./support/catalog-filters";
+import { openView, withView } from "./support/collection-controls";
+import { drag, handle } from "./support/range-slider";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 // A trace, screenshot or video would keep cookie headers and the OAuth callback URL (code and state) of the sign-in walk.
@@ -751,6 +753,112 @@ for (const width of [1280, 390]) {
       await expect(
         results(page).locator('li button[aria-pressed="true"]')
       ).toHaveCount(0);
+    });
+
+    test(`filters a near-miss search in both layouts, and Move takes only the cards they show, at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page, COLLECTION);
+      await createLocation(page, "Binder");
+      const cards = {
+        "Synthetic Dragon": 2,
+        "Synthetic Knight": 1,
+        "Alpha Sprite": 1,
+        // A Battlefield, which has no cost, and a card with nothing recorded.
+        "Synthetic Unit 01": 1,
+        "Synthetic Unit 02": 1,
+        "Synthetic Unit 08": 3,
+      };
+      await stack.query(
+        `INSERT INTO holding (owner_id, location_id, edition_id, quantity, version)
+         SELECT DISTINCT ON (ci.display_name) l.owner_id, l.id, e.id, held.quantity::bigint, 1
+         FROM json_each_text($2::json) held(name, quantity)
+         JOIN catalog_identity ci ON ci.display_name = held.name
+         JOIN catalog_printing p ON p.identity_id = ci.id JOIN catalog_edition e ON e.printing_id = p.id
+         JOIN location l ON l.owner_id = $1 AND l.name = 'Unsorted'
+         ORDER BY ci.display_name, e.descriptor_key DESC`,
+        [owner, JSON.stringify(cards)]
+      );
+      const places = async () =>
+        Object.fromEntries(
+          (
+            await stack.query(
+              `SELECT ci.display_name AS name, l.name || ': ' || h.quantity AS place FROM holding h
+               JOIN location l ON l.owner_id = h.owner_id AND l.id = h.location_id
+               JOIN catalog_edition e ON e.id = h.edition_id JOIN catalog_printing p ON p.id = e.printing_id
+               JOIN catalog_identity ci ON ci.id = p.identity_id WHERE h.owner_id = $1`,
+              [owner]
+            )
+          ).map((row) => [row.name, row.place])
+        );
+      const unsorted = Object.fromEntries(
+        Object.entries(cards).map(([name, n]) => [name, `Unsorted: ${n}`])
+      );
+      expect(await places()).toEqual(unsorted);
+      await page.reload();
+      const totals = (text: string) =>
+        expect(page.getByText(text, { exact: true })).toBeVisible();
+      await totals("9 copies · 6 editions");
+
+      await page
+        .getByRole("searchbox", { name: "Search your cards" })
+        .fill("synthetci");
+      await totals("8 copies · 5 editions");
+      await openFilters(page);
+      await filterChoice(page, "Set", "Any Set").click();
+      await page
+        .getByRole("dialog", { name: "Choose a Set" })
+        .getByRole("button", { name: "Synthetic Set 900", exact: true })
+        .click();
+      // Unit takes in the Champion Unit.
+      await filterChoice(page, "Card Type", "Unit").click();
+      await totals("6 copies · 3 editions");
+      await filterChoice(page, "Domain", "Mind").click();
+      await totals("2 copies · 1 edition");
+      await filterChoice(page, "Domain", "Any").click();
+      const power = handle(page, "Highest", "Power Cost");
+      await drag(power, 0, phone(page));
+      await totals("4 copies · 2 editions");
+      await drag(power, 2, phone(page));
+      await totals("6 copies · 3 editions");
+      await drag(handle(page, "Highest", "Energy Cost"), 3, phone(page));
+      await totals("4 copies · 2 editions");
+      await expect(copyTiles(page)).toHaveCount(4);
+      const layout = (name: string) =>
+        withView(page, () =>
+          page.getByRole("radio", { name, exact: true }).click()
+        );
+      await layout("Piles");
+      await expect(copyTiles(page)).toHaveCount(2);
+      await totals("4 copies · 2 editions");
+      await expect(page.getByText("Page 1 of 1")).toBeVisible();
+      await layout("Spread");
+      await expect(copyTiles(page)).toHaveCount(4);
+      await page.reload();
+      await totals("4 copies · 2 editions");
+
+      if (phone(page))
+        await page.getByRole("button", { name: "Select", exact: true }).click();
+      for (const [n, tile] of (await copyTiles(page).all()).entries())
+        await tile.click(
+          n && !phone(page) ? { modifiers: ["ControlOrMeta"] } : {}
+        );
+      await selectionAction(page, "Move…");
+      const move = page.getByRole("dialog", { name: "Move 4 Copies" });
+      await move
+        .getByRole("combobox", { name: "Location" })
+        .selectOption({ label: "Binder" });
+      await move.getByRole("button", { name: "Move 4 Copies" }).click();
+      await expect(notifications(page)).toContainText(
+        "Moved 4 copies to Binder"
+      );
+      expect(await places()).toEqual({
+        ...unsorted,
+        "Synthetic Knight": "Binder: 1",
+        "Synthetic Unit 08": "Binder: 3",
+      });
+      await totals("4 copies · 2 editions");
     });
 
     test(`Card size and Names apply and are remembered for this collector on the account and in Riftbound's own storage at ${width}`, async ({

@@ -1,5 +1,10 @@
 import type { TreeNode } from "../../location_generated";
-import type { Edition } from "./catalog";
+import {
+  emptyQuery,
+  type CatalogSet,
+  type Edition,
+  type Query,
+} from "./catalog";
 import type {
   Selection,
   SelectableHolding,
@@ -18,7 +23,10 @@ export type HoldingRow = {
 };
 /** The listing's order, a key and a direction, as the Riftbound API reads it. Name A–Z is the default. */
 export type CollectionSort = HoldingSort;
-export type CollectionQuery = {
+export type CollectionQuery = Pick<
+  Query,
+  "set" | "domain" | "type" | "energy" | "power"
+> & {
   location: string;
   search: string;
   page: number;
@@ -40,6 +48,8 @@ export interface CollectionReader {
   locations(signal: AbortSignal): Promise<LocationTree>;
   list(query: CollectionQuery, signal: AbortSignal): Promise<CollectionPage>;
   holdings(editionId: string, signal: AbortSignal): Promise<HoldingRow[]>;
+  /** The sets of the cards in the whole Collection, whatever the Location, search and filters. */
+  sets(signal: AbortSignal): Promise<Pick<CatalogSet, "id" | "name">[]>;
   /** The owner revision alone. Only an entry whose tabs share one Collection has it, and with it the Collection and
    * the Decks notice changes made in another tab, window or device. */
   revision?: ReadRevision;
@@ -47,6 +57,11 @@ export interface CollectionReader {
 export const emptyCollectionQuery: CollectionQuery = {
   location: "all",
   search: "",
+  set: emptyQuery.set,
+  domain: emptyQuery.domain,
+  type: emptyQuery.type,
+  energy: emptyQuery.energy,
+  power: emptyQuery.power,
   page: 1,
   sort: "name-asc",
 };
@@ -57,6 +72,11 @@ export function collectionKey(owner: string, query: CollectionQuery): string {
     owner,
     query.location,
     query.search,
+    query.set,
+    query.domain,
+    query.type,
+    query.energy,
+    query.power,
     query.page,
     query.sort,
     query.layout ?? "spread",

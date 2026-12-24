@@ -14,6 +14,8 @@ import { Button } from "../../ui/Button";
 import { ScrollArea } from "../../ui/ScrollArea";
 import { SearchField } from "../../ui/SearchField";
 import { Dialog } from "../../ui/Dialog";
+import { FoldedFilters, type FoldedFilter } from "../../ui/FoldedFilters";
+import { isOpen } from "../../ui/RangeSlider";
 import { CardArt } from "../../ui/CardPopup";
 import { CopyTile } from "../../ui/CopyTile";
 import { LocationNav } from "../../workspace/LocationNav";
@@ -25,6 +27,7 @@ import { MOBILE_QUERY, useMediaQuery } from "../../workspace/media";
 import {
   CollectionError,
   collectionKey,
+  emptyCollectionQuery,
   pageTiles,
   plural,
   selectedCopies,
@@ -46,7 +49,9 @@ import { CollectionWriteDialog } from "./CollectionWrites";
 import { StaleNotice } from "./StaleNotice";
 import type { CollectionWriter, WriteResult, UndoRecord } from "./collection";
 import { useRead } from "./read";
-import { place } from "./catalog";
+import { place, type CatalogReader } from "./catalog";
+import { useCardFilters } from "./cardFilters";
+import { SetPicker } from "./SetPicker";
 import { scopedPrefix } from "../../gameScope";
 import { ViewButton } from "../../workspace/GalleryControls";
 import {
@@ -128,6 +133,7 @@ function useDisplay(
 }
 export function CollectionView({
   reader,
+  catalog,
   writer,
   preferences,
   revision = 1,
@@ -141,6 +147,8 @@ export function CollectionView({
   onImport,
 }: {
   reader: CollectionReader;
+  /** What the filters offer comes from the loaded cards, as in the Catalog. */
+  catalog: CatalogReader;
   writer?: CollectionWriter;
   /** The collector's account preferences, when signed in to the Riftbound API. */
   preferences?: PreferencesPort;
@@ -198,7 +206,16 @@ export function CollectionView({
   // the pages anew closes dialogs and clears the selection.
   const [layout, setLayout] = useState(display.layout);
   const piles = layout === "piles";
-  const viewKey = collectionKey(reader.owner, { ...query, layout });
+  const cards = useCardFilters({
+    catalog,
+    value: query,
+    onChange: changeFilter,
+    active,
+  });
+  const listed = { ...query, ...cards.value, layout };
+  const viewKey = collectionKey(reader.owner, listed);
+  // What the collector chose, which stays the same when the costs' limits arrive and bring an old link's range to them.
+  const askedKey = collectionKey(reader.owner, query);
   const key = JSON.stringify([viewKey, revision]);
   const trees = useRead(
     JSON.stringify(["riftbound", "locations", reader.owner, revision]),
@@ -208,11 +225,44 @@ export function CollectionView({
   const listing = useRead(
     key,
     useCallback(
-      (s) => reader.list({ ...query, layout }, s),
-      [reader, query.location, query.search, query.page, query.sort, layout]
+      (s) => reader.list(listed, s),
+      // The key names everything in `listed`.
+      [reader, viewKey]
     ),
     active
   );
+  const [picking, setPicking] = useState(false);
+  const picker = useRef<HTMLButtonElement>(null);
+  const sets = useRead(
+    JSON.stringify(["riftbound", "collection-sets", reader.owner]),
+    // Read again after a change.
+    useCallback((s) => reader.sets(s), [reader, revision]),
+    active && (picking || !!query.set)
+  );
+  // Kept by name, since the set leaves the list with its last copy.
+  const namedSet = useRef<{ id: string; name: string } | null>(null);
+  namedSet.current =
+    sets.value?.find((s) => s.id === query.set) ?? namedSet.current;
+  const filters: FoldedFilter[] = [
+    ...cards.filters,
+    {
+      label: "Set",
+      value: query.set,
+      off: "",
+      chosen: !query.set
+        ? "Any Set"
+        : namedSet.current?.id === query.set
+          ? namedSet.current.name
+          : "Chosen Set",
+      onChange: () => changeFilter({ set: "" }),
+      pick: () => setPicking(true),
+      pickerRef: picker,
+    },
+  ];
+  const filtered =
+    !!(listed.set || listed.domain || listed.type) ||
+    !isOpen(listed.energy) ||
+    !isOpen(listed.power);
   const nodes = trees.value?.nodes;
   const pageOutOfRange =
     !!listing.value && query.page > Math.max(1, listing.value.pages);
@@ -266,6 +316,7 @@ export function CollectionView({
     starter ||
     action ||
     locationAction ||
+    picking ||
     selection.details ||
     selection.selected.size
   );
@@ -360,8 +411,11 @@ export function CollectionView({
   }, [active, nodes, query, onQuery]);
   const skipHeadingFocus = useRef(false);
   const lastKey = useRef(viewKey);
+  const lastAsked = useRef(askedKey);
   const lastLayout = useRef(layout);
   useEffect(() => {
+    const asked = askedKey !== lastAsked.current;
+    lastAsked.current = askedKey;
     if (viewKey !== lastKey.current) {
       lastKey.current = viewKey;
       if (layout !== lastLayout.current) {
@@ -374,13 +428,14 @@ export function CollectionView({
       }
       if (
         active &&
+        asked &&
         !skipHeadingFocus.current &&
         document.activeElement?.tagName !== "INPUT"
       )
         heading.current?.focus();
       skipHeadingFocus.current = false;
     }
-  }, [viewKey, active]);
+  }, [viewKey, askedKey, active]);
   useEffect(() => {
     if (!active) {
       selection.clear();
@@ -389,12 +444,20 @@ export function CollectionView({
       setStarter(null);
       setAction(null);
       setLocationAction(null);
+      setPicking(false);
     }
   }, [active, selection.clear, selection.closeDetails]);
   useEffect(() => {
     setAction(null);
     setLocationAction(null);
+    setPicking(false);
   }, [viewKey]);
+  function changeFilter(patch: Partial<CollectionQuery>) {
+    const next = { ...query, ...patch, page: 1 };
+    // Focus stays on the control, as after a new order; the same choice again lists nothing anew.
+    skipHeadingFocus.current = collectionKey(reader.owner, next) !== askedKey;
+    onQuery(next, true);
+  }
   function choose(location: string) {
     skipHeadingFocus.current =
       phone && (location !== query.location || query.page !== 1);
@@ -521,6 +584,35 @@ export function CollectionView({
         />
       </div>
     );
+  /** Beside the search, or on a phone, where the search needs the width, above it. */
+  const viewControls = (
+    <div className="ml-auto flex items-center gap-2">
+      <ViewButton
+        sort={query.sort}
+        onSortChange={(sort) => {
+          // Focus stays on the control, so the collector can try the next order.
+          skipHeadingFocus.current = true;
+          onQuery({ ...query, sort, page: 1 });
+        }}
+        display={{ ...display, layout }}
+        onDisplayChange={(next) => {
+          // A layout chosen here applies at once; another choice leaves a waiting one as the account has it.
+          const chosen = next.layout !== layout;
+          if (chosen) setLayout(next.layout);
+          setDisplay(chosen ? next : { ...next, layout: display.layout });
+        }}
+        prices={false}
+      />
+      {onImport && (
+        <Menu
+          label="More Collection Actions"
+          trigger={<Icon icon={Ellipsis} />}
+          triggerClassName={MORE_BUTTON}
+          items={[{ label: "Import…", onSelect: onImport }]}
+        />
+      )}
+    </div>
+  );
   /** Tiles of a listed Holding: one per copy, or one pile. */
   const drawn = (holding: PageHolding) => (piles ? 1 : holding.copies);
   const copyLabel = (row: PageHolding["row"]) =>
@@ -582,7 +674,7 @@ export function CollectionView({
           data-collection-content
           className="min-w-0 flex-1 p-7 phone:p-4 phone:[&_h1]:text-heading"
         >
-          <div className="mb-4 hidden gap-2 phone:flex">
+          <div className="mb-4 hidden flex-wrap gap-2 phone:flex">
             <Button ref={opener} onClick={() => setDrawer(true)}>
               Locations
             </Button>
@@ -595,6 +687,7 @@ export function CollectionView({
                 Select
               </Button>
             )}
+            {phone && viewControls}
           </div>
           <div className="mb-5 flex items-baseline gap-4 phone:flex-wrap phone:gap-y-2 [&>div]:mb-0">
             <PageHeader
@@ -612,45 +705,27 @@ export function CollectionView({
               </p>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="max-w-105 min-w-0 flex-[1_1_180px]">
-              <SearchField
-                label="Search your cards"
-                placeholder="Search your cards…"
-                value={query.search}
-                onChange={(e) => {
-                  onQuery({ ...query, search: e.target.value, page: 1 }, true);
-                }}
+          <div className="flex items-start gap-2">
+            <div className="max-w-130 min-w-0 flex-1">
+              <FoldedFilters
+                filters={filters}
+                notice={cards.notice}
+                search={
+                  <SearchField
+                    label="Search your cards"
+                    placeholder="Search your cards…"
+                    value={query.search}
+                    onChange={(e) => {
+                      onQuery(
+                        { ...query, search: e.target.value, page: 1 },
+                        true
+                      );
+                    }}
+                  />
+                }
               />
             </div>
-            <div className="ml-auto flex items-center gap-2">
-              <ViewButton
-                sort={query.sort}
-                onSortChange={(sort) => {
-                  // Focus stays on the control, so the collector can try the next order.
-                  skipHeadingFocus.current = true;
-                  onQuery({ ...query, sort, page: 1 });
-                }}
-                display={{ ...display, layout }}
-                onDisplayChange={(next) => {
-                  // A layout chosen here applies at once; another choice leaves a waiting one as the account has it.
-                  const chosen = next.layout !== layout;
-                  if (chosen) setLayout(next.layout);
-                  setDisplay(
-                    chosen ? next : { ...next, layout: display.layout }
-                  );
-                }}
-                prices={false}
-              />
-              {onImport && (
-                <Menu
-                  label="More Collection Actions"
-                  trigger={<Icon icon={Ellipsis} />}
-                  triggerClassName={MORE_BUTTON}
-                  items={[{ label: "Import…", onSelect: onImport }]}
-                />
-              )}
-            </div>
+            {!phone && viewControls}
           </div>
           {reader.revision && (
             <StaleNotice
@@ -723,17 +798,24 @@ export function CollectionView({
               ) : !listing.value.rows.length ? (
                 <div role="status">
                   <p>
-                    {query.search
+                    {query.search || filtered
                       ? "No cards match your search."
                       : "No cards in this Location."}
                   </p>
-                  {query.search && (
+                  {(query.search || filtered) && (
                     <Button
                       onClick={() =>
-                        onQuery({ ...query, search: "", page: 1 }, true)
+                        onQuery(
+                          {
+                            ...emptyCollectionQuery,
+                            location: query.location,
+                            sort: query.sort,
+                          },
+                          true
+                        )
                       }
                     >
-                      Clear Search
+                      {filtered ? "Clear Filters" : "Clear Search"}
                     </Button>
                   )}
                 </div>
@@ -871,6 +953,17 @@ export function CollectionView({
           </div>
         </main>
       </div>
+      <SetPicker
+        open={active && picking}
+        sets={sets}
+        chosen={query.set}
+        onChoose={(set) => {
+          changeFilter({ set: set?.id ?? "" });
+          setPicking(false);
+        }}
+        onClose={() => setPicking(false)}
+        returnFocus={picker}
+      />
       <Dialog
         open={active && drawer && phone}
         title="Locations"

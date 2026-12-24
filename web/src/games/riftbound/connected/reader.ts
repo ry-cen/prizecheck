@@ -107,7 +107,7 @@ const length = (value: string) => {
 };
 
 /** A filter value the API would take, or undefined, which filters by nothing. */
-const filterValue = (value: string) =>
+export const filterValue = (value: string) =>
   value && length(value) <= MAX_FILTER && !hasNul(value) ? value : undefined;
 
 export function connectedReader(): CatalogReader {

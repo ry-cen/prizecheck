@@ -68,6 +68,11 @@ export function parseView(hash: string): View {
             ...emptyCollectionQuery,
             location: p.get("location") ?? "all",
             search: p.get("collectionSearch") ?? "",
+            set: p.get("collectionSet") ?? "",
+            domain: p.get("collectionDomain") ?? "",
+            type: p.get("collectionType") ?? "",
+            energy: parseCost(p.get("collectionEnergy")),
+            power: parseCost(p.get("collectionPower")),
             page:
               Number.isSafeInteger(collectionPage) && collectionPage > 0
                 ? collectionPage
@@ -101,6 +106,19 @@ export function parseView(hash: string): View {
     home: p.get("view") === "home",
   };
 }
+/** The Collection's filters that are on, for the address. */
+function collectionFilters(query: CollectionQuery) {
+  const filters = {
+    collectionSet: query.set,
+    collectionDomain: query.domain,
+    collectionType: query.type,
+    collectionEnergy: costText(query.energy),
+    collectionPower: costText(query.power),
+  };
+  return Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => value)
+  );
+}
 export function viewHash(view: View): string {
   const { owned, legal, energy, power, ...query } = view.query;
   return (
@@ -124,6 +142,7 @@ export function viewHash(view: View): string {
             collectionSearch: view.collection?.search ?? "",
             collectionPage: String(view.collection?.page ?? 1),
             collectionSort: view.collection?.sort ?? emptyCollectionQuery.sort,
+            ...(view.collection ? collectionFilters(view.collection) : {}),
           }
         : {}),
       ...query,

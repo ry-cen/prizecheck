@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The filters the Catalog and a deck builder's Library share, in a real Filters panel over a reader that answers as each
-// test sets it.
+// The filters the Catalog, a deck builder's Library and the Collection share, in a real Filters panel over a reader that
+// answers as each test sets it.
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -103,6 +103,16 @@ it("offers only legal cards even while nothing else can be chosen", async () => 
   expect(chipsOn()).toEqual(["Legal in Standard"]);
   await click("Remove filter: Legal in Standard");
   expect(listedBy).toEqual(none);
+});
+
+it("offers no Format to a list that can't ask for legal cards", async () => {
+  await open({ legal: undefined });
+  expect(choices()).toEqual([
+    ["Any", "Body", "Fury"],
+    ["Any", "Gear", "Unit"],
+  ]);
+  await click("Fury");
+  expect(listedBy).toEqual({ ...none, legal: undefined, domain: "Fury" });
 });
 
 it("keeps chosen values the loaded cards don't have as chips that turn them off", async () => {
