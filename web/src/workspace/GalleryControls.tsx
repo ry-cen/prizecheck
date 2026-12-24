@@ -1,9 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../ui/Button";
+import { FIELD_LABEL } from "../ui/control";
+import { Segmented } from "../ui/Segmented";
 import { Select } from "../ui/Select";
 import {
   SORT_OPTIONS,
   type DisplayPrefs,
+  type GalleryLayout,
   type GallerySort,
 } from "./galleryModel";
 
@@ -32,7 +35,12 @@ export function SortControl({
   );
 }
 
-/** Card size, Names and Prices (ticket 111). Names and Prices are toggle buttons (aria-pressed). A game with no prices
+const LAYOUT_OPTIONS: readonly { value: GalleryLayout; label: string }[] = [
+  { value: "spread", label: "Spread" },
+  { value: "piles", label: "Piles" },
+];
+
+/** Layout (#999), card size, Names and Prices (ticket 111). Names and Prices are toggle buttons (aria-pressed). A game with no prices
  * passes `prices={false}` and gets no Prices toggle. */
 export function DisplayControls({
   display,
@@ -43,8 +51,21 @@ export function DisplayControls({
   onChange: (next: DisplayPrefs) => void;
   prices?: boolean;
 }) {
+  const layoutLabel = useId();
   return (
     <>
+      {/* The Segmented row keeps room for a scroll rail it never needs here. */}
+      <div className={`${FIELD_LABEL} -mb-(--scroll-rail-size)`}>
+        <span id={layoutLabel}>Layout</span>
+        <Segmented
+          mode="choice"
+          label="Layout"
+          labelledBy={layoutLabel}
+          options={LAYOUT_OPTIONS}
+          value={display.layout}
+          onChange={(layout) => onChange({ ...display, layout })}
+        />
+      </div>
       <Select
         label="Card Size"
         aria-label="Card Size"

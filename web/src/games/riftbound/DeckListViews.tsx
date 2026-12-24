@@ -3,7 +3,13 @@ import { Minus, Plus } from "lucide-react";
 import { Icon } from "../../ui/Icon";
 import { IssueMark } from "../../ui/IssueMark";
 import { EditionArt } from "../../ui/EditionTile";
-import { ART, CopyMarkers, ROOT, type CopyState } from "../../ui/CopyTile";
+import {
+  ART,
+  CopyMarkers,
+  PileArt,
+  ROOT,
+  type CopyState,
+} from "../../ui/CopyTile";
 import {
   lineStepClass,
   lineStepsClass,
@@ -383,15 +389,9 @@ function Pile({
       onClick={(e) => onOpen(e.currentTarget)}
       className="m-0 box-border flex w-full cursor-pointer flex-col gap-1 rounded-card border-0 bg-transparent p-0 text-left font-sans text-text"
     >
-      <span aria-hidden="true" className="relative block pb-2 pr-2">
-        {quantity > 2 && (
-          <span className="absolute bottom-0 left-2 right-0 top-2 rounded-card border border-border-strong bg-surface-raised" />
-        )}
-        {quantity > 1 && (
-          <span className="absolute bottom-1 left-1 right-1 top-1 rounded-card border border-border-strong bg-surface-raised" />
-        )}
+      <PileArt copies={quantity}>
         <Art edition={line.edition} />
-      </span>
+      </PileArt>
       <span className="flex flex-wrap gap-x-1 text-meta font-semibold tabular-nums">
         {pileParts(line, quantity).map((part) => (
           <span key={part} className="whitespace-nowrap">

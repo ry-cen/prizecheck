@@ -33,6 +33,10 @@ async function secondDevice(browser: Browser) {
 
 const sort = (page: Page) =>
   page.getByRole("combobox", { name: "Sort", exact: true });
+const layout = (page: Page, name: "Spread" | "Piles") =>
+  page
+    .getByRole("radiogroup", { name: "Layout" })
+    .getByRole("radio", { name, exact: true });
 const size = (page: Page) =>
   page.getByRole("combobox", { name: "Card Size", exact: true });
 const names = (page: Page) =>
@@ -42,9 +46,16 @@ const prices = (page: Page) =>
 
 async function expectChoices(
   page: Page,
-  choices: { sort: string; size: string; names: boolean; prices: boolean }
+  choices: {
+    sort: string;
+    size: string;
+    names: boolean;
+    prices: boolean;
+    layout?: "Spread" | "Piles";
+  }
 ) {
   await withView(page, async () => {
+    await expect(layout(page, choices.layout ?? "Spread")).toBeChecked();
     await expect(sort(page)).toHaveValue(choices.sort);
     await expect(size(page)).toHaveValue(choices.size);
     await expect(names(page)).toHaveAttribute(
@@ -115,6 +126,7 @@ test("sort and display chosen on one device are where a second signed-in device 
   );
   await withView(page, async () => {
     await sort(page).selectOption("set-asc");
+    await layout(page, "Piles").click();
     await size(page).selectOption("medium");
     await names(page).click();
     await prices(page).click();
@@ -125,6 +137,7 @@ test("sort and display chosen on one device are where a second signed-in device 
   try {
     await expectChoices(phone.page, {
       sort: "set-asc",
+      layout: "Piles",
       size: "medium",
       names: true,
       prices: true,
@@ -141,6 +154,7 @@ test("sort and display chosen on one device are where a second signed-in device 
       await device.reload();
       await expectChoices(device, {
         sort: "quantity-desc",
+        layout: "Piles",
         size: "small",
         names: true,
         prices: true,
@@ -149,6 +163,7 @@ test("sort and display chosen on one device are where a second signed-in device 
     expect(await accountPreferences(page)).toEqual({
       preferences: {
         sort: "quantity-desc",
+        layout: "piles",
         card_size: "small",
         names: true,
         prices: true,
@@ -194,6 +209,7 @@ test("a device's choices from before carry over to the account once, and another
   expect(await accountPreferences(page)).toEqual({
     preferences: {
       sort: "set-desc",
+      layout: "spread",
       card_size: "small",
       names: true,
       prices: false,
@@ -272,6 +288,7 @@ test("without a reachable preferences route, Collection uses this device's choic
   await settled(page);
   expect((await accountPreferences(page)).preferences).toEqual({
     sort: "set-asc",
+    layout: "spread",
     card_size: "small",
     names: true,
     prices: true,

@@ -168,36 +168,61 @@ export function isTileSelected(
   return !!entry && runsHave(entry.runs, ordinal);
 }
 
-/** True when exactly one copy is selected and it is this tile. */
+// A tile stands for `copies` copies from `ordinal` on: one, or a pile's whole Holding.
+
+/** True when this tile's copies are all selected and nothing else is. */
 export function isOnlyTile(
   selection: Selection,
   key: string,
-  ordinal: number
+  ordinal: number,
+  copies = 1
 ): boolean {
   if (selection.size !== 1) return false;
   const entry = selection.get(key);
-  return !!entry && entry.count === 1 && runsHave(entry.runs, ordinal);
+  return !!entry && entry.count === copies && runsHave(entry.runs, ordinal);
 }
 
 export function onlyTile(
   holding: SelectableHolding,
-  ordinal: number
+  ordinal: number,
+  copies = 1
 ): Selection {
   const draft = new Draft(EMPTY_SELECTION);
-  draft.add(holding, ordinal, ordinal + 1);
+  draft.add(holding, ordinal, ordinal + copies);
   return draft.done();
 }
 
+/** Puts the tile's copies in the selection, or takes them out. */
+export function setTile(
+  selection: Selection,
+  holding: SelectableHolding,
+  ordinal: number,
+  copies: number,
+  selected: boolean
+): Selection {
+  const draft = new Draft(selection);
+  draft[selected ? "add" : "remove"](holding, ordinal, ordinal + copies);
+  return draft.done();
+}
+
+/** Selects the tile's copies, or takes them all out when every one is selected already. */
 export function toggleTile(
   selection: Selection,
   holding: SelectableHolding,
-  ordinal: number
+  ordinal: number,
+  copies = 1
 ): Selection {
-  const draft = new Draft(selection);
-  if (isTileSelected(selection, holding.key, ordinal))
-    draft.remove(holding, ordinal, ordinal + 1);
-  else draft.add(holding, ordinal, ordinal + 1);
-  return draft.done();
+  // Runs never touch, so copies that are all selected lie in one.
+  const all = selection
+    .get(holding.key)
+    ?.runs.some(([from, to]) => from <= ordinal && ordinal + copies <= to);
+  return setTile(selection, holding, ordinal, copies, !all);
+}
+
+/** Only this Holding's part of the selection. */
+export function onlyHolding(selection: Selection, key: string): Selection {
+  const entry = selection.get(key);
+  return entry ? new Map([[key, entry]]) : EMPTY_SELECTION;
 }
 
 /** Index in `holdings` of the Holding that holds display index `index`, or -1. */

@@ -17,6 +17,10 @@ export const CARD_SIZE = {
   default: "small",
   values: ["small", "medium"],
 } as const;
+export const LAYOUT = {
+  default: "spread",
+  values: ["spread", "piles"],
+} as const;
 
 /** The account's preferences as the API answers them, and the command that changes some of them. */
 export type AccountPreferences = {

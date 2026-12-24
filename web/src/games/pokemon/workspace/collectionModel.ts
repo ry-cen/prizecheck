@@ -8,11 +8,13 @@ import type {
 } from "../collection_generated";
 import type { HoldingView } from "../../../holdings_generated";
 import { variantLabel } from "../variantLabel";
-import type {
-  GallerySort,
-  GalleryStatus,
-  TileRef,
+import {
+  plural,
+  type GallerySort,
+  type GalleryStatus,
+  type TileRef,
 } from "../../../workspace/galleryModel";
+import { pilePressed } from "../../../workspace/piles";
 import type { WorkspaceView } from "../../../workspace/LocationNav";
 
 /** Each card kind's name, as the inspector shows it. */
@@ -286,6 +288,21 @@ export function tileAt(
   return null;
 }
 
+/** A tile's facts in order: the card, set and number, Variant, which copies, any lender, and the Location. */
+const tileFacts = (
+  holding: HoldingView,
+  which: string,
+  path: string,
+  lender?: string
+) => [
+  holding.printing_name,
+  `${holding.set_name} ${holding.collector_number}`,
+  variantLabel(holding.descriptor),
+  which,
+  ...(lender ? [`borrowed from ${lender}`] : []),
+  path,
+];
+
 /** "Pikachu, Base Set 25, Reverse Holo, copy 2, Shelf / Binder 2". The Variant Descriptor (or "Unspecified
  * Variant") is always in the name, whether or not the Names line is drawn (#164). */
 export const tileLabel = (
@@ -293,8 +310,7 @@ export const tileLabel = (
   ordinal: number,
   path: string,
   lender?: string
-) =>
-  `${holding.printing_name}, ${holding.set_name} ${holding.collector_number}, ${variantLabel(holding.descriptor)}, copy ${ordinal + 1}, ${lender ? `borrowed from ${lender}, ` : ""}${path}`;
+) => tileFacts(holding, `copy ${ordinal + 1}`, path, lender).join(", ");
 
 /** "Pikachu · Base Set 25 · Reverse Holo · copy 2 · Shelf / Binder 2" */
 export const tileTitle = (
@@ -302,5 +318,22 @@ export const tileTitle = (
   ordinal: number,
   path: string,
   lender?: string
-) =>
-  `${holding.printing_name} · ${holding.set_name} ${holding.collector_number} · ${variantLabel(holding.descriptor)} · copy ${ordinal + 1} · ${lender ? `borrowed from ${lender} · ` : ""}${path}`;
+) => tileFacts(holding, `copy ${ordinal + 1}`, path, lender).join(" · ");
+
+/** "Pikachu, Base Set 25, Reverse Holo, 4 copies, Shelf / Binder 2", with ", 2 selected" while only some are. */
+export function pileFacts(
+  entry: GalleryHolding,
+  picked: number,
+  path: string
+): string[] {
+  const { holding, copies, borrowed } = entry;
+  return [
+    ...tileFacts(
+      holding,
+      plural(copies, "copy", "copies"),
+      path,
+      borrowed?.lender
+    ),
+    ...(pilePressed(picked, copies) === "mixed" ? [`${picked} selected`] : []),
+  ];
+}

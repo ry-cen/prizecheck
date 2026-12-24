@@ -6,8 +6,10 @@ import {
   EMPTY_SELECTION,
   isOnlyTile,
   isTileSelected,
+  onlyHolding,
   onlyTile,
   reconcileSelection,
+  setTile,
   summarizeSelection,
   toggleTile,
   type IndexSpans,
@@ -42,6 +44,8 @@ type Options<H extends SelectableHolding> = {
   scope: string;
   /** The mobile layout: a tap opens details unless Select mode is on. */
   mobile: boolean;
+  /** The Piles layout: a plain press on a pile opens its details at every width. */
+  piles?: boolean;
   /** False while the app shell shows another page: Escape there leaves this selection alone. */
   active?: boolean;
   routeDetails?: { key: string; ordinal: number } | null;
@@ -50,18 +54,28 @@ type Options<H extends SelectableHolding> = {
 
 export type SelectionState<H extends SelectableHolding> = {
   selected: Selection;
-  /** Select one viewed tile through the same selection model; returns a cancellation restore. */
+  /** Narrow the selection to what a viewed card's action takes: that one copy, or in Piles the pile's selected copies.
+   * Returns a cancellation restore. */
   selectForAction: (card: Inspected<H>) => () => void;
   summary: SelectionSummary;
   /** The inspector's card: the last clicked selected Holding, or nothing without a selection. */
   inspected: Inspected<H> | null;
-  /** The mobile details sheet's card, or null while it is closed. */
+  /** The details sheet's card (mobile, and Piles at every width), or null while it is closed. */
   details: Inspected<H> | null;
   selectMode: boolean;
   setSelectMode: (on: boolean) => void;
   clear: () => void;
   dropBorrowed: () => void;
   activate: (tile: TileRef<H>, gesture: TileGesture) => void;
+  /** Selects this tile and nothing else. */
+  selectOnly: (tile: TileRef<H>) => void;
+  /** Selects or deselects `copies` of a Holding from `ordinal` on; the rest of the selection stays. */
+  setCopies: (
+    holding: H,
+    ordinal: number,
+    copies: number,
+    selected: boolean
+  ) => void;
   marquee: (event: MarqueeEvent) => void;
   /** Opens the details sheet for the inspected card (the mobile strip's Details). */
   openDetails: () => void;
@@ -77,6 +91,7 @@ export function useSelection<H extends SelectableHolding>({
   status,
   scope,
   mobile,
+  piles = false,
   active = true,
   routeDetails,
   onDetails,
@@ -152,6 +167,23 @@ export function useSelection<H extends SelectableHolding>({
     commit(EMPTY_SELECTION);
   }, [commit]);
 
+  const selectOnly = useCallback(
+    (tile: TileRef<H>) => {
+      const { holding, ordinal, copies } = tile;
+      anchor.current = { key: holding.key, ordinal };
+      commit(onlyTile(holding, ordinal, copies), { holding, ordinal });
+    },
+    [commit]
+  );
+  const setCopies = useCallback(
+    (holding: H, ordinal: number, copies: number, on: boolean) =>
+      commit(setTile(latest.current.selected, holding, ordinal, copies, on), {
+        holding,
+        ordinal,
+      }),
+    [commit]
+  );
+
   const activate = useCallback(
     (tile: TileRef<H>, gesture: TileGesture) => {
       const {
@@ -161,23 +193,34 @@ export function useSelection<H extends SelectableHolding>({
       } = latest.current;
       const clicked = { holding: tile.holding, ordinal: tile.ordinal };
       const key = tile.holding.key;
-      if (onMobile && !selecting) {
+      const pile = tile.copies !== undefined;
+      const plain =
+        gesture.kind === "click" && !gesture.toggle && !gesture.range;
+      if (onMobile ? !selecting : pile && plain) {
         showDetails(clicked);
         return;
       }
       if (gesture.kind === "space" || onMobile) {
         anchor.current = { key, ordinal: tile.ordinal };
-        commit(toggleTile(current, tile.holding, tile.ordinal), clicked);
+        commit(
+          toggleTile(current, tile.holding, tile.ordinal, tile.copies),
+          clicked
+        );
         return;
       }
       if (gesture.range && anchor.current) {
         const from = latest.current.byKey.get(anchor.current.key);
         if (from && anchor.current.ordinal < from.copies) {
-          const start = from.start + anchor.current.ordinal;
+          // Between piles a range takes both ends whole, also when it starts at a copy picked in Spread.
+          const start = from.start + (pile ? 0 : anchor.current.ordinal);
+          const end = pile ? start + from.copies - 1 : start;
           const base = gesture.toggle ? current : EMPTY_SELECTION;
           commit(
             addSpans(base, latest.current.holdings, [
-              [Math.min(start, tile.index), Math.max(start, tile.index)],
+              [
+                Math.min(start, tile.index),
+                Math.max(end, tile.index + (tile.copies ?? 1) - 1),
+              ],
             ]),
             clicked
           );
@@ -186,11 +229,15 @@ export function useSelection<H extends SelectableHolding>({
       }
       anchor.current = { key, ordinal: tile.ordinal };
       if (gesture.toggle)
-        commit(toggleTile(current, tile.holding, tile.ordinal), clicked);
-      else if (isOnlyTile(current, key, tile.ordinal)) commit(EMPTY_SELECTION);
-      else commit(onlyTile(tile.holding, tile.ordinal), clicked);
+        commit(
+          toggleTile(current, tile.holding, tile.ordinal, tile.copies),
+          clicked
+        );
+      else if (isOnlyTile(current, key, tile.ordinal, tile.copies))
+        commit(EMPTY_SELECTION);
+      else selectOnly(tile);
     },
-    [commit]
+    [commit, selectOnly]
   );
 
   const marquee = useCallback(
@@ -236,10 +283,11 @@ export function useSelection<H extends SelectableHolding>({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [clear]);
 
-  // The details sheet is mobile only.
+  // On desktop Spread shows details in the inspector instead of a sheet.
+  const sheet = mobile || piles;
   useEffect(() => {
-    if (!mobile) setDetails(null);
-  }, [mobile]);
+    if (!sheet) setDetails(null);
+  }, [sheet]);
 
   // Show the current listing's copy of a Holding (its quantity may have changed since it was picked).
   const fresh = (card: Inspected<H> | null): Inspected<H> | null =>
@@ -272,7 +320,12 @@ export function useSelection<H extends SelectableHolding>({
     selectForAction: (card) => {
       const previous = latest.current.selected;
       const previousFocus = latest.current.focus;
-      commit(toggleTile(EMPTY_SELECTION, card.holding, card.ordinal), card);
+      commit(
+        piles
+          ? onlyHolding(previous, card.holding.key)
+          : onlyTile(card.holding, card.ordinal),
+        card
+      );
       return () => {
         // An incomplete walk cannot disprove saved copies, even if an older complete
         // map exists. Restore exactly now; the ready-state effect reconciles once this walk finishes.
@@ -286,17 +339,15 @@ export function useSelection<H extends SelectableHolding>({
     dropBorrowed: () => commit(dropBorrowedSelection(latest.current.selected)),
     summary,
     inspected:
-      fresh(selected.size ? focus : null) ?? (!mobile ? routedCard : null),
+      fresh(selected.size ? focus : null) ?? (!sheet ? routedCard : null),
     details:
-      routeDetails !== undefined
-        ? mobile
-          ? routedCard
-          : null
-        : fresh(details),
+      routeDetails !== undefined ? (sheet ? routedCard : null) : fresh(details),
     selectMode,
     setSelectMode,
     clear,
     activate,
+    selectOnly,
+    setCopies,
     marquee,
     openDetails,
     closeDetails,

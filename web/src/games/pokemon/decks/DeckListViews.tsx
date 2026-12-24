@@ -10,7 +10,7 @@ import {
 import { Minus, Plus } from "lucide-react";
 import { Icon } from "../../../ui/Icon";
 import { IssueMark } from "../../../ui/IssueMark";
-import { CopyArt, CopyMarkers, CopyTile } from "../../../ui/CopyTile";
+import { CopyArt, CopyMarkers, CopyTile, PileArt } from "../../../ui/CopyTile";
 import {
   lineStepClass,
   lineStepsClass,
@@ -422,19 +422,13 @@ function Pile({
       onClick={(event) => onOpen(line, null, event.currentTarget)}
       className="m-0 box-border flex w-24 cursor-pointer flex-col gap-1 rounded-card border-0 bg-transparent p-0 text-left font-sans text-text phone:w-20"
     >
-      <span aria-hidden="true" className="relative block pb-2 pr-2">
-        {line.quantity > 2n && (
-          <span className="absolute bottom-0 left-2 right-0 top-2 rounded-card border border-border-strong bg-surface-raised" />
-        )}
-        {line.quantity > 1n && (
-          <span className="absolute bottom-1 left-1 right-1 top-1 rounded-card border border-border-strong bg-surface-raised" />
-        )}
+      <PileArt copies={line.quantity}>
         <CopyArt
           name={line.line.name}
           imageUrl={line.line.image_url}
           state={top}
         />
-      </span>
+      </PileArt>
       {/* Each part whole, wrapping between parts: "×4 1↻ 1 lent 1$" is wider than a phone's tile. The spaces keep the
           text "×4 1↻ 1 lent 1$"; the gap draws them. */}
       <span

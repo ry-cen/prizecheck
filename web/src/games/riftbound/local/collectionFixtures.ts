@@ -6,7 +6,7 @@ import type {
   CollectionSort,
   HoldingRow,
 } from "../collection";
-import { pageHoldings } from "../collection";
+import { cutPage } from "../collection";
 import { parseQuantity, quantity, sum, type Quantity } from "../quantity";
 import { locationCommands } from "./locationCommands";
 import { editions } from "./fixtures";
@@ -185,12 +185,11 @@ export function collectionFixtureReader(
       const copies = sum(matches.map((r) => r.quantity));
       return read(
         {
-          rows: pageHoldings(matches, q.page),
+          ...cutPage(matches, q, { copies, holdings: matches.length }),
           totals: {
             copies,
             editions: new Set(matches.map((r) => r.edition.id)).size,
           },
-          pages: Math.max(1, Number((BigInt(copies) + 23n) / 24n)),
           collectionEmpty: store.rows.length === 0,
           ownerRevision: store.revision,
         },

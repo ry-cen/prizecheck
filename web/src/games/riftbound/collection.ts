@@ -6,7 +6,10 @@ import type {
 } from "../../workspace/selectionModel";
 import { quantity, type Quantity } from "./quantity";
 import type { HoldingSort } from "./inventory_generated";
+import type { GalleryLayout } from "../../workspace/galleryModel";
 import type { ReadRevision } from "../../workspace/useStaleCollection";
+/** Tiles to a Collection page: copies, or in Piles whole Holdings. */
+export const PAGE_TILES = 24;
 export type HoldingRow = {
   edition: Edition;
   locationId: string;
@@ -20,6 +23,8 @@ export type CollectionQuery = {
   search: string;
   page: number;
   sort: CollectionSort;
+  /** Piles pages whole Holdings, 24 to a page; without it a page is 24 copies. A display choice, never in the address. */
+  layout?: GalleryLayout;
 };
 export type CollectionPage = {
   rows: (HoldingRow & { copies: { first: number; count: number } })[];
@@ -54,11 +59,12 @@ export function collectionKey(owner: string, query: CollectionQuery): string {
     query.search,
     query.page,
     query.sort,
+    query.layout ?? "spread",
   ]);
 }
 /** One Holding's copy tiles on a Collection page, in the shape the shared selection reads (workspace/selectionModel).
  * `copies` counts this page's tiles of the Holding (at most a page's 24), never its quantity, and `start` is the
- * display index of its first tile on the page. */
+ * display index of its first tile on the page. In Piles the page has the whole Holding, so `copies` is its quantity. */
 export type PageHolding = SelectableHolding & {
   row: CollectionPage["rows"][number];
 };
@@ -88,7 +94,7 @@ export function pageTiles(rows: CollectionPage["rows"]): PageHolding[] {
 export type SelectedCopies = SelectionItem & { edition: Edition };
 
 /** The selected copies, one item per selected Holding the page lists. A selected count is a count of tiles on one
- * page, so it is a small whole number. */
+ * page, or of piles' copies, which pilePage keeps a safe whole number. */
 export function selectedCopies(
   selection: Selection,
   byKey: ReadonlyMap<string, PageHolding>
@@ -134,6 +140,42 @@ export function pageHoldings(
     skip = 0n;
   }
   return page;
+}
+
+/** The copies of one pile the selection can count. A page's piles together stay a safe whole number, so every copy
+ * index on the page is exact; the count shown is the Holding's own Quantity. */
+const MAX_PILE = BigInt(Math.floor(Number.MAX_SAFE_INTEGER / PAGE_TILES));
+
+/** One page of whole Holdings, for Piles. */
+function pilePage(
+  rows: HoldingRow[],
+  pageNumber: number
+): CollectionPage["rows"] {
+  const first = (pageNumber - 1) * PAGE_TILES;
+  return rows.slice(first, first + PAGE_TILES).map((row) => {
+    const held = BigInt(row.quantity);
+    return {
+      ...row,
+      copies: { first: 0, count: Number(held < MAX_PILE ? held : MAX_PILE) },
+    };
+  });
+}
+
+/** The page `query` asks for, cut from the listing's Holdings, and how many pages the whole listing makes. */
+export function cutPage(
+  rows: HoldingRow[],
+  query: CollectionQuery,
+  totals: { copies: Quantity; holdings: number }
+): Pick<CollectionPage, "rows" | "pages"> {
+  const piles = query.layout === "piles";
+  const tiles = piles ? BigInt(totals.holdings) : BigInt(totals.copies);
+  return {
+    rows: piles ? pilePage(rows, query.page) : pageHoldings(rows, query.page),
+    pages: Math.max(
+      1,
+      Number((tiles + BigInt(PAGE_TILES - 1)) / BigInt(PAGE_TILES))
+    ),
+  };
 }
 
 /** Takes a Quantity as well as a number; the shared one (workspace/galleryModel) takes only a number. */

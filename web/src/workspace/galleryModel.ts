@@ -1,10 +1,20 @@
 /** Card size choice, remembered with the other preferences (accountPreferences.ts). */
 export type CardSize = "small" | "medium";
 
-/** Display preferences: presentation only (size, names and prices). Sort, search and filters belong in the game's
- * listing query. `prices` shows each mounted tile's Card Edition price under it (ticket 111); it is off by default. */
-export type DisplayPrefs = { size: CardSize; names: boolean; prices: boolean };
+/** Spread: one tile per copy. Piles: one pile per listed Holding, with its copy count (#999). */
+export type GalleryLayout = "spread" | "piles";
+
+/** Display preferences: presentation only (layout, size, names and prices). Sort, search and filters belong in the
+ * game's listing query. `prices` shows each mounted tile's Card Edition price under it (ticket 111); it is off by
+ * default. */
+export type DisplayPrefs = {
+  layout: GalleryLayout;
+  size: CardSize;
+  names: boolean;
+  prices: boolean;
+};
 export const DEFAULT_DISPLAY: DisplayPrefs = {
+  layout: "spread",
   size: "small",
   names: false,
   prices: false,
@@ -35,12 +45,17 @@ export type TileRef<H> = {
   holding: H;
   /** 0-based ordinal within the Holding; the label shows ordinal + 1. */
   ordinal: number;
-  /** Display index. */
+  /** The copy's place among every listed copy; in Spread, its display index. */
   index: number;
+  /** Set on a pile's tile: it stands for this many copies, from `ordinal` on (piles.ts). */
+  copies?: number;
 };
 
 /** Card art height divided by width; matches --tile-aspect (245 / 342) in tokens.css. */
 export const ART_RATIO = 342 / 245;
+
+/** Room right of and below a pile's top card for the edges of the cards under it (CopyTile's PileArt, pr-2 pb-2). */
+const PILE_EDGES = 8;
 
 /** Tile sizes and gaps, read from the CSS variables in tokens.css (they change on mobile). */
 export type TileMetrics = {
@@ -51,6 +66,7 @@ export type TileMetrics = {
   namesHeight: number;
   captionHeight: number;
   priceHeight: number;
+  countHeight: number;
 };
 
 export function readTileMetrics(element: Element): TileMetrics {
@@ -67,6 +83,7 @@ export function readTileMetrics(element: Element): TileMetrics {
     namesHeight: px("--tile-names-height", 34),
     captionHeight: px("--tile-caption-height", 18),
     priceHeight: px("--tile-price-height", 18),
+    countHeight: px("--tile-count-height", 20),
   };
 }
 
@@ -96,9 +113,13 @@ export function computeLayout(
   const gap = metrics.gapColumn;
   const columns = Math.max(1, Math.floor((width + gap) / (minimum + gap)));
   const tileWidth = Math.max(minimum, (width - gap * (columns - 1)) / columns);
-  const artHeight = tileWidth * ART_RATIO;
+  const piles = display.layout === "piles";
+  const artHeight = piles
+    ? (tileWidth - PILE_EDGES) * ART_RATIO + PILE_EDGES
+    : tileWidth * ART_RATIO;
   const tileHeight =
     artHeight +
+    (piles ? metrics.countHeight : 0) +
     (display.names ? metrics.namesHeight : 0) +
     (display.prices ? metrics.priceHeight : 0) +
     (caption ? metrics.captionHeight : 0);

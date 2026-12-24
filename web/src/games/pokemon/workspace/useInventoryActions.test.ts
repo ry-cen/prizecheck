@@ -236,6 +236,8 @@ function options(userId = "A"): Parameters<typeof useInventoryActions>[0] {
       selectForAction: vi.fn(),
       setSelectMode: vi.fn(),
       activate: vi.fn(),
+      selectOnly: vi.fn(),
+      setCopies: vi.fn(),
       marquee: vi.fn(),
       openDetails: vi.fn(),
       closeDetails: vi.fn(),

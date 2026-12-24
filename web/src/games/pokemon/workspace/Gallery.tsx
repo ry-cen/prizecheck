@@ -24,15 +24,18 @@ import {
   type TileRef,
 } from "../../../workspace/galleryModel";
 import {
+  pileFacts,
   tileAt,
   tileLabel,
   tileTitle,
   type GalleryData,
   type GalleryHolding,
 } from "./collectionModel";
+import { pilePressed, pileSpans, pileTile } from "../../../workspace/piles";
 import {
   isTileSelected,
   marqueeSpans,
+  type IndexSpans,
   type Selection,
 } from "../../../workspace/selectionModel";
 import type {
@@ -87,7 +90,7 @@ const AUTOSCROLL_MAX_STEP_PX = 24;
 const NO_MARQUEE =
   "button, a, input, select, textarea, label, [data-no-marquee]";
 
-/** The card gallery: one tile per copy, virtualized against the window's scroll position.
+/** The card gallery: one tile per copy, or in Piles one per listed Holding, virtualized against the window's scroll position.
  * Only rows near the viewport are mounted; positions come from the layout model. */
 export function Gallery({
   marqueeArea,
@@ -159,6 +162,29 @@ export function Gallery({
   }, []);
 
   const loading = data.status === "loading";
+  // Display indexes: one per copy, or in Piles one per listed Holding. Placeholders hold the owned ones still to load;
+  // Borrowed Copies' piles come with the last page.
+  const piles = display.layout === "piles";
+  const { tiles, loadedTiles } = useMemo(() => {
+    if (!piles)
+      return {
+        tiles: (data.totals?.copies ?? 0) + (data.totals?.borrowed ?? 0),
+        loadedTiles: data.loadedCopies,
+      };
+    const owned = data.holdings.filter((entry) => !entry.borrowed).length;
+    return {
+      tiles:
+        data.holdings.length +
+        Math.max(0, (data.totals?.holdings ?? 0) - owned),
+      loadedTiles: data.holdings.length,
+    };
+  }, [piles, data.holdings, data.loadedCopies, data.totals]);
+  const tileFor = (index: number): TileRef<GalleryHolding> | null => {
+    if (index >= loadedTiles) return null;
+    return piles
+      ? pileTile(data.holdings[index])
+      : tileAt(data.holdings, index);
+  };
   // Ticket 121: the grid's height when it last showed a listing (0 after an error). While the next one
   // loads, the grid keeps at least that height, so the page doesn't shrink to one viewport of
   // placeholders and grow back; it changes once, when the new totals arrive.
@@ -167,12 +193,12 @@ export function Gallery({
     if (!metrics || width <= 0) return null;
     const base = computeLayout(width, 0, display, caption, metrics);
     // Before the first page: enough placeholder rows to fill the viewport.
-    const tiles = loading
+    const cells = loading
       ? base.columns *
         Math.max(2, Math.ceil(window.innerHeight / base.rowHeight))
-      : (data.totals?.copies ?? 0) + (data.totals?.borrowed ?? 0);
-    return computeLayout(width, tiles, display, caption, metrics);
-  }, [metrics, width, display, caption, loading, data.totals]);
+      : tiles;
+    return computeLayout(width, cells, display, caption, metrics);
+  }, [metrics, width, display, caption, loading, tiles]);
   useEffect(() => {
     if (layout && !loading)
       settledHeight.current = data.status === "error" ? 0 : layout.height;
@@ -243,14 +269,22 @@ export function Gallery({
     frame: number;
     stop: () => void;
   } | null>(null);
-  const live = useRef({ layout, loadedCopies: data.loadedCopies, onMarquee });
-  live.current = { layout, loadedCopies: data.loadedCopies, onMarquee };
+  const hitTest = {
+    layout,
+    loadedTiles,
+    // Piles under the marquee, as the copies in them.
+    toCopies: (spans: IndexSpans) =>
+      piles ? pileSpans(data.holdings, spans) : spans,
+    onMarquee,
+  };
+  const live = useRef(hitTest);
+  live.current = hitTest;
 
   function updateMarquee() {
     const active = marquee.current;
     const grid = gridRef.current;
     const section = sectionRef.current;
-    const { layout: model, loadedCopies } = live.current;
+    const { layout: model, loadedTiles, toCopies } = live.current;
     if (!active || !grid || !section || !model) return;
     const gridBox = grid.getBoundingClientRect();
     const mainBox = marqueeArea.current?.getBoundingClientRect();
@@ -296,7 +330,7 @@ export function Gallery({
     live.current.onMarquee({
       phase: "move",
       additive: active.additive,
-      spans: marqueeSpans(model, rect, loadedCopies),
+      spans: toCopies(marqueeSpans(model, rect, loadedTiles)),
     });
   }
 
@@ -445,14 +479,12 @@ export function Gallery({
     []
   );
   const focusedTile =
-    focused && layout && !loading && focused.index < data.loadedCopies
-      ? tileAt(data.holdings, focused.index)
-      : null;
+    focused && layout && !loading ? tileFor(focused.index) : null;
   const focusRenderable =
     !!focused &&
     !!focusedTile &&
     focusedTile.holding.key === focused.key &&
-    focused.index < (data.totals?.copies ?? 0) + (data.totals?.borrowed ?? 0);
+    focused.index < tiles;
   // A reload or view change can remove the focused copy; the browser doesn't blur an unmounted tile.
   useEffect(() => {
     if (focused && !focusRenderable) {
@@ -462,8 +494,7 @@ export function Gallery({
 
   const renderCell = (index: number, layout: GridLayout) => {
     const rect = tileRect(layout, index);
-    const tile =
-      index < data.loadedCopies ? tileAt(data.holdings, index) : null;
+    const tile = tileFor(index);
     if (!tile) {
       return (
         <div
@@ -480,13 +511,19 @@ export function Gallery({
       );
     }
     const { holding } = tile.holding;
+    const picked = piles
+      ? (selected.get(tile.holding.key)?.count ?? 0)
+      : Number(isTileSelected(selected, tile.holding.key, tile.ordinal));
     return (
-      <React.Fragment key={`${tile.holding.key}:${tile.ordinal}`}>
+      <React.Fragment
+        key={`${tile.holding.key}:${piles ? "pile" : tile.ordinal}`}
+      >
         <Tile
           entry={tile.holding}
           ordinal={tile.ordinal}
           index={index}
-          selected={isTileSelected(selected, tile.holding.key, tile.ordinal)}
+          pile={piles}
+          picked={picked}
           onTile={onTile}
           onPointerDown={onTilePointerDown}
           onFocusTile={focusTile}
@@ -504,22 +541,20 @@ export function Gallery({
           path={holding.location_path}
           selectMode={selectMode}
         />
-        {onSelectionActions &&
-          focused?.index === index &&
-          isTileSelected(selected, tile.holding.key, tile.ordinal) && (
-            <a
-              data-selection-jump=""
-              href="#ws-dock"
-              className="fixed top-2 left-2 z-(--layer-modal) box-border inline-flex min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 py-2 text-body font-semibold text-text no-underline focus:translate-y-0"
-              onBlur={() => blurTile(index)}
-              onClick={(event) => {
-                event.preventDefault();
-                onSelectionActions();
-              }}
-            >
-              Go to Selection Actions
-            </a>
-          )}
+        {onSelectionActions && focused?.index === index && picked > 0 && (
+          <a
+            data-selection-jump=""
+            href="#ws-dock"
+            className="fixed top-2 left-2 z-(--layer-modal) box-border inline-flex min-h-tap -translate-y-[calc(100%+var(--space-4))] items-center rounded-control border border-control-outline bg-surface-raised px-3 py-2 text-body font-semibold text-text no-underline focus:translate-y-0"
+            onBlur={() => blurTile(index)}
+            onClick={(event) => {
+              event.preventDefault();
+              onSelectionActions();
+            }}
+          >
+            Go to Selection Actions
+          </a>
+        )}
       </React.Fragment>
     );
   };
@@ -527,10 +562,7 @@ export function Gallery({
   const cells: React.ReactNode[] = [];
   if (layout && !loading) {
     const start = rows.first * layout.columns;
-    const end = Math.min(
-      (data.totals?.copies ?? 0) + (data.totals?.borrowed ?? 0),
-      (rows.last + 1) * layout.columns
-    );
+    const end = Math.min(tiles, (rows.last + 1) * layout.columns);
     const pinned = focusRenderable ? focused.index : -1;
     if (pinned >= 0 && pinned < start) cells.push(renderCell(pinned, layout));
     for (let index = start; index < end; index++)
@@ -642,7 +674,10 @@ type TileProps = {
   ordinal: number;
   /** Display index. */
   index: number;
-  selected: boolean;
+  /** Draw the whole Holding as one pile. */
+  pile: boolean;
+  /** How many of the tile's copies are selected. */
+  picked: number;
   onTile: (tile: TileRef<GalleryHolding>, gesture: TileGesture) => void;
   onPointerDown?: (
     tile: TileRef<GalleryHolding>,
@@ -664,13 +699,14 @@ type TileProps = {
   selectMode: boolean;
 };
 
-/** One copy: the kit's CopyTile as a toggle button (#164). Selected tiles show a dark gap, an accent ring
- * and a check badge. */
+/** One copy, or one pile: the kit's CopyTile as a toggle button (#164). Selected tiles show a dark gap, an accent
+ * ring and a check badge. */
 const Tile = memo(function Tile({
   entry,
   ordinal,
   index,
-  selected,
+  pile,
+  picked,
   onTile,
   onPointerDown,
   onFocusTile,
@@ -686,11 +722,9 @@ const Tile = memo(function Tile({
 }: TileProps) {
   const { holding } = entry;
   const priceId = useId();
-  const ref = (): TileRef<GalleryHolding> => ({
-    holding: entry,
-    ordinal,
-    index,
-  });
+  const ref = (): TileRef<GalleryHolding> =>
+    pile ? pileTile(entry) : { holding: entry, ordinal, index };
+  const facts = pile ? pileFacts(entry, picked, path) : null;
   return (
     <CopyTile
       absolute
@@ -702,8 +736,14 @@ const Tile = memo(function Tile({
       }
       style={{ left, top, width }}
       borrowedFrom={entry.borrowed?.lender}
-      label={tileLabel(holding, ordinal, path, entry.borrowed?.lender)}
-      title={tileTitle(holding, ordinal, path, entry.borrowed?.lender)}
+      label={
+        facts?.join(", ") ??
+        tileLabel(holding, ordinal, path, entry.borrowed?.lender)
+      }
+      title={
+        facts?.join(" · ") ??
+        tileTitle(holding, ordinal, path, entry.borrowed?.lender)
+      }
       name={holding.printing_name}
       setName={holding.set_name}
       setCode={holding.set_code}
@@ -711,24 +751,35 @@ const Tile = memo(function Tile({
       variant={variantLabel(holding.descriptor)}
       imageUrl={holding.image_url}
       names={names}
-      selected={selected}
+      selected={pile ? pilePressed(picked, entry.copies) : picked > 0}
+      pile={
+        pile
+          ? { copies: entry.copies, quantity: String(entry.copies), picked }
+          : undefined
+      }
+      aria-haspopup={pile ? "dialog" : undefined}
       price={
         prices ? (
           <span className={TILE_PRICE}>
-            <EditionPrice editionId={holding.edition_id} />
+            <EditionPrice
+              editionId={holding.edition_id}
+              each={pile && entry.copies > 1}
+            />
           </span>
         ) : undefined
       }
       priceId={priceId}
       caption={caption}
       aria-describedby={prices ? priceId : undefined}
-      onClick={(event) =>
+      onClick={(event) => {
+        // WebKit doesn't focus a clicked button, and focus returns here from the pile's sheet.
+        if (pile) event.currentTarget.focus({ preventScroll: true });
         onTile(ref(), {
           kind: "click",
           toggle: event.ctrlKey || event.metaKey,
           range: event.shiftKey,
-        })
-      }
+        });
+      }}
       onKeyDown={(event) => {
         // Space toggles; stop the button's own Space click, which would select this tile only.
         if (event.key !== " ") return;

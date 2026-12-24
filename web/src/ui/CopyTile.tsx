@@ -27,9 +27,12 @@ type Props = Omit<
   imageUrl: string | null;
   /** Draw the Names line: the name, then "Set · Number · Variant", each cut with an ellipsis. */
   names: boolean;
-  /** Pressed (selected): a dark gap and an accent ring around the art, and a check badge. Leave
-   * undefined for a tile that isn't a toggle. */
-  selected?: boolean;
+  /** Pressed (selected): a dark gap and an accent ring around the art, and a check badge. "mixed": a pile with only
+   * some of its copies selected. Leave undefined for a tile that isn't a toggle. */
+  selected?: boolean | "mixed";
+  /** Draw a pile of a Holding's copies instead of one copy (Collection's Piles layout, #999): card edges under the
+   * art, and under it "×4", or "×4 · 2 selected" while only some are. `quantity` is the count as shown. */
+  pile?: { copies: number; quantity: string; picked: number };
   state?: CopyState;
   /** Content for the price line under the art (fixed height), or undefined for none. */
   price?: ReactNode;
@@ -43,7 +46,7 @@ type Props = Omit<
 };
 
 // The tile's height is fixed by the page's layout model (tokens.css: the art's aspect ratio and
-// --tile-names-height, --tile-price-height and --tile-caption-height), so every line here has a fixed
+// --tile-count-height, --tile-names-height, --tile-price-height and --tile-caption-height), so every line here has a fixed
 // height and cuts its text with an ellipsis instead of wrapping. The phone lender mark wraps inside the art,
 // absolutely positioned so it cannot change the tile height. Those heights include each line's top padding
 // (box-border), set here rather than left to Preflight's reset.
@@ -70,6 +73,33 @@ export const LINE = "block truncate";
 const BADGE =
   "pointer-events-none absolute top-1 box-content flex size-6 items-center justify-center rounded-round border-2 border-solid border-bg shadow-[0_1px_var(--space-1)_var(--color-shadow-strong)]";
 
+/** The edges of the cards under a pile's top card, drawn around that card's art: one edge for two copies, two for more.
+ * The deck builder's Piles and Collection's share it. */
+export function PileArt({
+  copies,
+  className = "",
+  children,
+}: {
+  copies: number | bigint;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative block pb-2 pr-2 ${className}`}
+    >
+      {copies > 2 && (
+        <span className="absolute bottom-0 left-2 right-0 top-2 rounded-card border border-border-strong bg-surface-raised" />
+      )}
+      {copies > 1 && (
+        <span className="absolute bottom-1 left-1 right-1 top-1 rounded-card border border-border-strong bg-surface-raised" />
+      )}
+      {children}
+    </span>
+  );
+}
+
 /**
  * One copy of a Card Edition as a card tile (decide-component-kit: CopyTile). Collection's gallery and
  * the deck builder's Spread view use it; EditionTile shares its art, badges, states and Names line.
@@ -89,6 +119,7 @@ export function CopyTile({
   borrowedFrom,
   names,
   selected,
+  pile,
   state = "here",
   price,
   priceId,
@@ -97,6 +128,22 @@ export function CopyTile({
   className,
   ...button
 }: Props) {
+  const art = (
+    <span
+      aria-hidden="true"
+      className={`relative ${ART} ${pile ? "" : ART_SELECTED} ${ART_STATE[state]}`}
+    >
+      <TileArt name={name} imageUrl={imageUrl} />
+      {borrowedFrom && (
+        <span
+          aria-hidden="true"
+          className="absolute bottom-1 left-1 max-w-[calc(100%-var(--space-2))] truncate rounded-round phone:px-1 phone:line-clamp-2 phone:rounded-control phone:whitespace-normal phone:text-clip phone:wrap-anywhere border-2 border-solid border-bg bg-surface-raised px-2 text-caption leading-5 text-text shadow-[0_1px_var(--space-1)_var(--color-shadow-strong)]"
+        >
+          From {borrowedFrom}
+        </span>
+      )}
+    </span>
+  );
   return (
     <button
       {...button}
@@ -108,20 +155,34 @@ export function CopyTile({
       title={title}
       aria-pressed={selected}
     >
-      <span
-        aria-hidden="true"
-        className={`relative ${ART} ${ART_SELECTED} ${ART_STATE[state]}`}
-      >
-        <TileArt name={name} imageUrl={imageUrl} />
-        {borrowedFrom && (
-          <span
-            aria-hidden="true"
-            className="absolute bottom-1 left-1 max-w-[calc(100%-var(--space-2))] truncate rounded-round phone:px-1 phone:line-clamp-2 phone:rounded-control phone:whitespace-normal phone:text-clip phone:wrap-anywhere border-2 border-solid border-bg bg-surface-raised px-2 text-caption leading-5 text-text shadow-[0_1px_var(--space-1)_var(--color-shadow-strong)]"
+      {pile ? (
+        <>
+          <PileArt
+            copies={pile.copies}
+            className={`rounded-card ${ART_SELECTED}`}
           >
-            From {borrowedFrom}
+            {art}
+          </PileArt>
+          <span className="@container box-border block h-(--tile-count-height) overflow-hidden pt-1.5 text-caption leading-3.5 font-semibold whitespace-nowrap tabular-nums">
+            ×{pile.quantity}
+            {selected === "mixed" && (
+              <span className="text-accent-strong">
+                {" · "}
+                {pile.picked}{" "}
+                {/* A phone's small tile has no room for the word: the selected tile's check stands in. */}
+                <span className="@max-[7rem]:hidden">selected</span>
+                <Icon
+                  icon={Check}
+                  size={12}
+                  className="hidden align-[-2px] @max-[7rem]:inline"
+                />
+              </span>
+            )}
           </span>
-        )}
-      </span>
+        </>
+      ) : (
+        art
+      )}
       {names && (
         <span className="box-border block h-(--tile-names-height) overflow-hidden pt-1">
           <span className={`${LINE} text-caption leading-4`}>{name}</span>
@@ -163,10 +224,10 @@ export function CopyTile({
           <Icon icon={DollarSign} size={12} />
         </span>
       )}
-      {selected && (
+      {selected === true && (
         <span
           aria-hidden="true"
-          className={`${BADGE} right-1 bg-accent text-on-accent`}
+          className={`${BADGE} ${pile ? "right-3" : "right-1"} bg-accent text-on-accent`}
         >
           <Icon icon={Check} size={14} />
         </span>

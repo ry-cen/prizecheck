@@ -180,14 +180,16 @@ export function Workspace({
   const changePrefs = (next: GalleryPrefs) => {
     if (
       next.sort !== prefs.sort ||
+      next.display.layout !== prefs.display.layout ||
       JSON.stringify(next.filters) !== JSON.stringify(prefs.filters)
     )
       resetListingScroll();
     setPrefs(next);
   };
   const display = prefs.display;
+  const piles = display.layout === "piles";
   const setDisplay = (next: DisplayPrefs) =>
-    setPrefs((previous) => ({ ...previous, display: next }));
+    changePrefs({ ...prefs, display: next });
   const setFilters = (next: GalleryFilters) =>
     changePrefs({ ...prefs, filters: next });
   const [filtersDrawerOpen, setFiltersDrawerOpen] = useState(false);
@@ -330,6 +332,7 @@ export function Workspace({
     },
     scope: selectionScope({ ...galleryQuery, search: searchText.trim() }),
     mobile,
+    piles,
     active,
   });
   useEffect(() => {
@@ -473,7 +476,7 @@ export function Workspace({
   // Back and breakpoint changes still remove the sheet immediately.
   const sheetCard =
     selection.details ??
-    (mobile &&
+    ((mobile || piles) &&
     actions.dialog &&
     sheetAction.current &&
     route.card === sheetActionCard.current?.holding.key
@@ -1375,6 +1378,7 @@ export function Workspace({
         <DetailsSheet
           card={sheetCard}
           notice={cardNotice}
+          copies={piles ? selection : undefined}
           onMove={(opener) => openSheetAction("move", opener)}
           onRemove={(opener) => openSheetAction("remove", opener)}
           actionsDisabled={actions.busy}

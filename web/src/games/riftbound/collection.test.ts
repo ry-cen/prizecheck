@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import {
   collectionKey,
+  cutPage,
   emptyCollectionQuery,
   pageHoldings,
   pageTiles,
@@ -123,6 +124,37 @@ describe("fixture Collection", () => {
     expect(pageHoldings([huge, next], 3)).toEqual([
       { ...huge, copies: { first: 48, count: 24 } },
     ]);
+  });
+  it("pages whole Holdings in Piles, however many copies each holds", () => {
+    const rows = Array.from({ length: 30 }, (_, index) => ({
+      edition: { ...editions[0], id: `edition-${index}` },
+      locationId: "1",
+      quantity: index === 1 ? parseQuantity("9007199254740993")! : quantity(5),
+      version: 1,
+    }));
+    const page = (number: number) =>
+      cutPage(
+        rows,
+        { ...emptyCollectionQuery, page: number, layout: "piles" },
+        { copies: parseQuantity("9007199254741138")!, holdings: 30 }
+      );
+    const first = page(1);
+    expect(first.pages).toBe(2);
+    expect(first.rows).toHaveLength(24);
+    expect(first.rows[1].quantity).toBe("9007199254740993");
+    expect(page(2).rows.map((row) => row.edition.id)).toEqual(
+      [24, 25, 26, 27, 28, 29].map((index) => `edition-${index}`)
+    );
+    // A pile after a huge one still has exact copy indexes, so a range ending on it takes its five copies.
+    const tiles = pageTiles(first.rows);
+    const last = tiles[23];
+    expect(Number.isSafeInteger(last.start + last.copies)).toBe(true);
+    const selection = addSpans(new Map(), tiles, [
+      [last.start, last.start + last.copies - 1],
+    ]);
+    expect(
+      [...selection.values()].map(({ key, count }) => [key, count])
+    ).toEqual([[last.key, 5]]);
   });
   it("expands copies, searches, pages, includes retained snapshots", async () => {
     vi.useFakeTimers();

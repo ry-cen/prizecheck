@@ -28,7 +28,9 @@ import {
   type PageHolding,
   type SelectedCopies,
 } from "./collection";
-import { isTileSelected } from "../../workspace/selectionModel";
+import { PileCopies } from "../../workspace/PileCopies";
+import { pilePressed, pileSpans, pileTile } from "../../workspace/piles";
+import { isTileSelected, onlyHolding } from "../../workspace/selectionModel";
 import type { SelectionSummary } from "../../workspace/selectionModel";
 import { useSelection, type TileGesture } from "../../workspace/useSelection";
 import { useTileMarquee } from "./tileMarquee";
@@ -45,9 +47,11 @@ import { ViewButton } from "../../workspace/GalleryControls";
 import {
   DEFAULT_DISPLAY,
   type DisplayPrefs,
+  type TileRef,
 } from "../../workspace/galleryModel";
 import {
   CARD_SIZE,
+  LAYOUT,
   ON_OFF,
   accountPreferencesKey,
   useAccountPreferences,
@@ -55,11 +59,15 @@ import {
   type PreferencesPort,
 } from "../../workspace/accountPreferences";
 
-/** Card size and Names, Riftbound's Collection preferences on the account (#793), as Pokémon keeps its display
+/** Layout, card size and Names, Riftbound's Collection preferences on the account (#793), as Pokémon keeps its display
  * choices. This browser keeps the last ones under a Riftbound key, written when they change, so the page draws them at
  * once; signed in to the Riftbound API, they follow the account once Collection is first shown. Riftbound has no
  * prices, so Prices stays off. */
-const DISPLAY_RULES: PreferenceRules = { card_size: CARD_SIZE, names: ON_OFF };
+const DISPLAY_RULES: PreferenceRules = {
+  layout: LAYOUT,
+  card_size: CARD_SIZE,
+  names: ON_OFF,
+};
 
 function useDisplay(
   owner: string,
@@ -74,7 +82,11 @@ function useDisplay(
     () => {
       try {
         const stored = JSON.parse(localStorage.getItem(key) ?? "null");
-        return { card_size: stored?.size, names: stored?.names };
+        return {
+          layout: stored?.layout,
+          card_size: stored?.size,
+          names: stored?.names,
+        };
       } catch {
         return {};
       }
@@ -84,6 +96,7 @@ function useDisplay(
   const [first] = useState(fields);
   const display: DisplayPrefs = {
     ...DEFAULT_DISPLAY,
+    layout: fields.layout as DisplayPrefs["layout"],
     size: fields.card_size as DisplayPrefs["size"],
     names: fields.names as boolean,
   };
@@ -92,7 +105,11 @@ function useDisplay(
     try {
       localStorage.setItem(
         key,
-        JSON.stringify({ size: fields.card_size, names: fields.names })
+        JSON.stringify({
+          layout: fields.layout,
+          size: fields.card_size,
+          names: fields.names,
+        })
       );
     } catch {
       /* The choice lasts for this visit. */
@@ -100,7 +117,8 @@ function useDisplay(
   }, [key, fields, first]);
   return [
     display,
-    (next: DisplayPrefs) => change({ card_size: next.size, names: next.names }),
+    (next: DisplayPrefs) =>
+      change({ layout: next.layout, card_size: next.size, names: next.names }),
   ] as const;
 }
 export function CollectionView({
@@ -149,6 +167,8 @@ export function CollectionView({
     null
   );
   const actionsRef = useRef<HTMLElement | null>(null);
+  // The pile sheet's button that opened the action, for focus return.
+  const sheetAction = useRef<HTMLElement | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(true);
   const [action, setAction] = useState<{
     mode: "move" | "remove";
@@ -163,7 +183,9 @@ export function CollectionView({
   const heading = useRef<HTMLHeadingElement>(null);
   const focusAfterWrite = useRef(false);
   const [display, setDisplay] = useDisplay(reader.owner, preferences, active);
-  const viewKey = collectionKey(reader.owner, query);
+  const { layout } = display;
+  const piles = layout === "piles";
+  const viewKey = collectionKey(reader.owner, { ...query, layout });
   const key = JSON.stringify([viewKey, revision]);
   const trees = useRead(
     JSON.stringify(["riftbound", "locations", reader.owner, revision]),
@@ -173,8 +195,8 @@ export function CollectionView({
   const listing = useRead(
     key,
     useCallback(
-      (s) => reader.list(query, s),
-      [reader, query.location, query.search, query.page, query.sort]
+      (s) => reader.list({ ...query, layout }, s),
+      [reader, query.location, query.search, query.page, query.sort, layout]
     ),
     active
   );
@@ -197,13 +219,15 @@ export function CollectionView({
     return { holdings, byKey: new Map(holdings.map((h) => [h.key, h])) };
   }, [page]);
   // Riftbound's phone keeps its own tap: it selects the copy and shows its details. So the shared hook runs its
-  // desktop gestures at every width, and a Select mode tap is sent as a toggle (`gesture`).
+  // desktop gestures at every width, and a Select mode tap is sent as a toggle (`gesture`). A pile's press opens its
+  // sheet instead (`selection.details`).
   const selection = useSelection<PageHolding>({
     holdings: tiles.holdings,
     byKey: tiles.byKey,
     status: page ? "ready" : listing.failed ? "error" : "loading",
     scope: viewKey,
     mobile: false,
+    piles,
     active,
   });
   // In Select mode a phone tap toggles its copy; otherwise Ctrl or Cmd toggles and Shift selects a range.
@@ -217,8 +241,15 @@ export function CollectionView({
         };
   const marqueeArea = useRef<HTMLElement>(null);
   const grid = useRef<HTMLUListElement>(null);
-  const band = useTileMarquee(marqueeArea, grid, selection.marquee);
-  const inspected = active ? selection.inspected : null;
+  const band = useTileMarquee(marqueeArea, grid, (event) =>
+    selection.marquee(
+      piles
+        ? { ...event, spans: pileSpans(tiles.holdings, event.spans) }
+        : event
+    )
+  );
+  const sheet = active && piles ? selection.details : null;
+  const inspected = sheet ?? (active ? selection.inspected : null);
   const selected = inspected?.holding.row ?? null;
   const anySelected = active && selection.summary.copies > 0;
   const inspector = useRef<HTMLDivElement>(null);
@@ -279,9 +310,18 @@ export function CollectionView({
   }, [active, nodes, query, onQuery]);
   const skipHeadingFocus = useRef(false);
   const lastKey = useRef(viewKey);
+  const lastLayout = useRef(layout);
   useEffect(() => {
     if (viewKey !== lastKey.current) {
       lastKey.current = viewKey;
+      if (layout !== lastLayout.current) {
+        lastLayout.current = layout;
+        // Chosen here or on another device, the layout cuts the pages anew, so the listing starts over; focus stays on
+        // the control.
+        skipHeadingFocus.current = query.page !== 1;
+        if (query.page !== 1) onQuery({ ...query, page: 1 }, true);
+        return;
+      }
       if (
         active &&
         !skipHeadingFocus.current &&
@@ -294,11 +334,12 @@ export function CollectionView({
   useEffect(() => {
     if (!active) {
       selection.clear();
+      selection.closeDetails();
       setDrawer(false);
       setAction(null);
       setLocationAction(null);
     }
-  }, [active, selection.clear]);
+  }, [active, selection.clear, selection.closeDetails]);
   useEffect(() => {
     setAction(null);
     setLocationAction(null);
@@ -310,9 +351,17 @@ export function CollectionView({
     onQuery({ ...query, location, page: 1 });
     setDrawer(false);
   }
-  function beginAction(mode: "move" | "remove") {
-    const copies = selectedCopies(selection.selected, tiles.byKey);
+  /** `pile`: only this pile's selected copies, from its sheet. */
+  function beginAction(
+    mode: "move" | "remove",
+    pile?: { key: string; opener: HTMLElement }
+  ) {
+    const copies = selectedCopies(
+      pile ? onlyHolding(selection.selected, pile.key) : selection.selected,
+      tiles.byKey
+    );
     if (!copies.length) return;
+    sheetAction.current = pile?.opener ?? null;
     setDetailsOpen(false);
     setAction({ mode, copies });
   }
@@ -403,38 +452,50 @@ export function CollectionView({
         />
       </div>
     );
-  const details = selected && (
-    <div className="flex min-w-0 flex-col gap-2 [&_p]:m-0 [&_p]:text-meta">
-      <CardArt
-        url={selected.edition.art}
-        name={selected.edition.name}
-        landscape={selected.edition.orientation === "landscape"}
-      />
-      <h2 className="m-0 text-heading font-semibold">
-        {selected.edition.name}
-      </h2>
-      <p>{place(selected.edition, " · ")}</p>
-      <p>
-        <span className="text-text-muted">Variant</span>{" "}
-        <span className="font-medium">{selected.edition.finish}</span>
-      </p>
-      <p>
-        {[...selected.edition.domains, ...selected.edition.types].join(" · ")}
-      </p>
-      <div role="separator" className="my-2 border-t border-border" />
-      {holdings.failed ? (
-        <Failure retry={holdings.retry}>Locations couldn't be loaded.</Failure>
-      ) : !holdings.value ? (
-        <p role="status">Loading quantities…</p>
-      ) : (
-        holdings.value.map((row) => (
-          <p key={row.locationId}>
-            {index.path(row.locationId)} · {row.quantity}
-          </p>
-        ))
-      )}
-    </div>
-  );
+  /** Tiles of a listed Holding: one per copy, or one pile. */
+  const drawn = (holding: PageHolding) => (piles ? 1 : holding.copies);
+  const copyLabel = (row: PageHolding["row"]) =>
+    `${row.edition.name}, ${place(row.edition)}, ${row.edition.finish}, ${index.byId.get(row.locationId)?.name ?? "Location"}`;
+  /** A pile's sheet shows its copies above and the name as its title, so there the art is narrower. */
+  const details = (pile = false) =>
+    selected && (
+      <div className="flex min-w-0 flex-col gap-2 [&_p]:m-0 [&_p]:text-meta">
+        <div className={pile ? "mx-auto w-1/2" : undefined}>
+          <CardArt
+            url={selected.edition.art}
+            name={selected.edition.name}
+            landscape={selected.edition.orientation === "landscape"}
+          />
+        </div>
+        {!pile && (
+          <h2 className="m-0 text-heading font-semibold">
+            {selected.edition.name}
+          </h2>
+        )}
+        <p>{place(selected.edition, " · ")}</p>
+        <p>
+          <span className="text-text-muted">Variant</span>{" "}
+          <span className="font-medium">{selected.edition.finish}</span>
+        </p>
+        <p>
+          {[...selected.edition.domains, ...selected.edition.types].join(" · ")}
+        </p>
+        <div role="separator" className="my-2 border-t border-border" />
+        {holdings.failed ? (
+          <Failure retry={holdings.retry}>
+            Locations couldn't be loaded.
+          </Failure>
+        ) : !holdings.value ? (
+          <p role="status">Loading quantities…</p>
+        ) : (
+          holdings.value.map((row) => (
+            <p key={row.locationId}>
+              {index.path(row.locationId)} · {row.quantity}
+            </p>
+          ))
+        )}
+      </div>
+    );
   return (
     <div hidden={!active}>
       <div className="flex min-w-0">
@@ -597,40 +658,53 @@ export function CollectionView({
                     className={`m-0 grid list-none ${display.size === "medium" ? "grid-cols-[repeat(auto-fill,minmax(var(--tile-medium),1fr))]" : "grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))]"} gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0`}
                   >
                     {tiles.holdings.flatMap((holding) =>
-                      Array.from({ length: holding.copies }, (_, ordinal) => {
+                      Array.from({ length: drawn(holding) }, (_, ordinal) => {
                         const { row } = holding;
-                        const tile = {
-                          holding,
-                          ordinal,
-                          index: holding.start + ordinal,
-                        };
+                        const tile: TileRef<PageHolding> = piles
+                          ? pileTile(holding)
+                          : {
+                              holding,
+                              ordinal,
+                              index: holding.start + ordinal,
+                            };
+                        const picked =
+                          selection.selected.get(holding.key)?.count ?? 0;
+                        const pressed = piles
+                          ? pilePressed(picked, holding.copies)
+                          : isTileSelected(
+                              selection.selected,
+                              holding.key,
+                              ordinal
+                            );
                         return (
                           <li
                             key={JSON.stringify([
                               row.locationId,
                               row.edition.id,
-                              row.copies.first + ordinal,
+                              piles ? "pile" : row.copies.first + ordinal,
                             ])}
                             className="min-w-0"
                           >
                             <CopyTile
-                              className="w-full [&_img]:object-contain"
-                              label={`${row.edition.name}, ${place(row.edition)}, ${row.edition.finish}, ${index.byId.get(row.locationId)?.name ?? "Location"}`}
-                              title={row.edition.name}
-                              name={row.edition.name}
-                              setName={row.edition.set.name}
-                              // A set with no printed code shows its name on the Names line.
-                              setCode={row.edition.set.code || undefined}
-                              collectorNumber={row.edition.number}
-                              variant={row.edition.finish}
-                              imageUrl={row.edition.art}
+                              {...copyTile(row)}
+                              label={
+                                piles
+                                  ? `${copyLabel(row)}, ${plural(row.quantity, "copy", "copies")}${pressed === "mixed" ? `, ${picked} selected` : ""}`
+                                  : copyLabel(row)
+                              }
                               names={display.names}
                               caption={index.byId.get(row.locationId)?.name}
-                              selected={isTileSelected(
-                                selection.selected,
-                                holding.key,
-                                ordinal
-                              )}
+                              selected={pressed}
+                              pile={
+                                piles
+                                  ? {
+                                      copies: holding.copies,
+                                      quantity: row.quantity,
+                                      picked,
+                                    }
+                                  : undefined
+                              }
+                              aria-haspopup={piles ? "dialog" : undefined}
                               onClick={(e) => {
                                 selectedOpener.current = e.currentTarget;
                                 setDetailsOpen(
@@ -639,7 +713,7 @@ export function CollectionView({
                                 selection.activate(tile, gesture(e));
                               }}
                               onKeyDown={(event) => {
-                                // Space toggles this copy; Enter selects only it.
+                                // Space toggles this copy; Enter selects only it, or opens the pile.
                                 if (event.key !== " ") return;
                                 event.preventDefault();
                                 if (!event.repeat)
@@ -700,7 +774,7 @@ export function CollectionView({
                   viewportRef={inspector}
                   viewportClassName="overscroll-contain"
                 >
-                  {details ?? (
+                  {details() ?? (
                     <div className="flex aspect-(--tile-aspect) items-center justify-center rounded-card border border-dashed border-border p-4 text-meta text-text-muted">
                       Select a card to see its details.
                     </div>
@@ -751,15 +825,50 @@ export function CollectionView({
           }}
         />
       )}
+      {/* A pile's card sheet, at every width. It stays open under Move and Remove. */}
       <Dialog
-        open={!!selected && phone && !action && detailsOpen}
+        open={sheet !== null}
+        title={sheet?.holding.row.edition.name ?? "Card Details"}
+        onClose={selection.closeDetails}
+        returnFocus={selectedOpener}
+        size="steady"
+      >
+        {sheet && (
+          <div className="flex flex-col gap-6">
+            <PileCopies
+              key={sheet.holding.key}
+              holding={sheet.holding}
+              quantity={sheet.holding.row.quantity}
+              selected={selection.selected}
+              onSelect={selection.setCopies}
+              tile={(ordinal) => ({
+                ...copyTile(sheet.holding.row),
+                label: `${copyLabel(sheet.holding.row)}, copy ${ordinal + 1}`,
+              })}
+              onMove={
+                writer &&
+                ((opener) =>
+                  beginAction("move", { key: sheet.holding.key, opener }))
+              }
+              onRemove={
+                writer &&
+                ((opener) =>
+                  beginAction("remove", { key: sheet.holding.key, opener }))
+              }
+            />
+            {details(true)}
+          </div>
+        )}
+      </Dialog>
+      <Dialog
+        open={!piles && !!selected && phone && !action && detailsOpen}
         title={selected?.edition.name ?? "Card Details"}
         onClose={() =>
           selection.selectMode ? setDetailsOpen(false) : selection.clear()
         }
         returnFocus={selectedOpener}
       >
-        {details}
+        {details()}
         {/* Many selected copies move together from the selection bar's Actions. */}
         {writer && selection.summary.copies === 1 && (
           <div className="mt-4 flex gap-2">
@@ -774,7 +883,13 @@ export function CollectionView({
           actionsRef={actionsRef}
           onMove={() => beginAction("move")}
           onRemove={() => beginAction("remove")}
-          onDetails={() => setDetailsOpen(true)}
+          onDetails={() => {
+            if (piles) {
+              // Focus returns to the bar's own Details button.
+              selectedOpener.current = null;
+              selection.openDetails();
+            } else setDetailsOpen(true);
+          }}
           onClear={() => {
             selection.clear();
             heading.current?.focus();
@@ -788,18 +903,31 @@ export function CollectionView({
           reader={reader}
           mode={action.mode}
           copies={action.copies}
-          returnFocus={actionsRef}
+          returnFocus={sheetAction.current ? sheetAction : actionsRef}
           onClose={() => setAction(null)}
           onConfirmed={(result, message, undo) => {
             focusAfterWrite.current = true;
             onConfirmed?.(result, message, undo);
             selection.clear();
+            selection.closeDetails();
           }}
         />
       )}
     </div>
   );
 }
+/** What every tile of a Holding's Card Edition draws. */
+const copyTile = ({ edition }: PageHolding["row"]) => ({
+  className: "w-full [&_img]:object-contain",
+  title: edition.name,
+  name: edition.name,
+  setName: edition.set.name,
+  // A set with no printed code shows its name on the Names line.
+  setCode: edition.set.code || undefined,
+  collectorNumber: edition.number,
+  variant: edition.finish,
+  imageUrl: edition.art,
+});
 function Failure({
   retry,
   children,

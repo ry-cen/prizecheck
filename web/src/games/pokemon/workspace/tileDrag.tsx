@@ -61,7 +61,7 @@ function swallowNextClick() {
 }
 
 /** Desktop tile drag with pointer events (resolution 29). A selected tile carries the whole selection;
- * an unselected tile replaces the selection with itself and carries only that copy. A count badge
+ * an unselected tile replaces the selection with itself and carries only its copy, or a pile's copies. A count badge
  * follows the pointer, valid sidebar Storage Leaves are highlighted, and a drop on one moves at once.
  * Listeners sit on window, so a tile that the virtualized gallery unmounts mid-drag doesn't end it.
  * Escape cancels. */
@@ -110,22 +110,23 @@ export function useTileDrag({ enabled, index, selection, onDrop }: Options) {
       const begin = () => {
         const { selection: current, index: tree } = live.current;
         const { holding } = tile.holding;
-        if (isTileSelected(current.selected, tile.holding.key, tile.ordinal)) {
+        // A pile stands for its whole Holding, so any selected copy makes it a selected tile.
+        const picked = tile.copies
+          ? current.selected.has(tile.holding.key)
+          : isTileSelected(current.selected, tile.holding.key, tile.ordinal);
+        const quantity = String(tile.copies ?? 1);
+        if (picked) {
           groups = selectedGroups(current.selected);
           borrowed = selectedBorrowed(current.selected);
         } else {
-          current.activate(tile, {
-            kind: "click",
-            toggle: false,
-            range: false,
-          });
+          current.selectOnly(tile);
           groups = tile.holding.borrowed
             ? []
             : [
                 {
                   source_id: holding.location_id,
                   edition_id: holding.edition_id,
-                  quantity: "1",
+                  quantity,
                   expected_version: holding.version,
                 },
               ];
@@ -136,7 +137,7 @@ export function useTileDrag({ enabled, index, selection, onDrop }: Options) {
               loan_id: tile.holding.borrowed.loanId,
               edition_id: holding.edition_id,
               from_location_id: holding.location_id,
-              quantity: "1",
+              quantity,
             },
           ];
         const carried = [
