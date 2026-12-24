@@ -435,6 +435,17 @@ test("a Shift range between piles takes both ends whole, in either direction and
   }
 });
 
+test("a Shift range starts at the pile whose copies were last chosen in its sheet", () => {
+  const host = pileHost();
+  try {
+    act(() => host.state.setCopies(host.holding("a"), 1, 1, true));
+    host.press("b", false, true);
+    expect(host.counts()).toEqual({ a: 4, b: 1 });
+  } finally {
+    host.close();
+  }
+});
+
 test.each([false, true])(
   "a plain press on a pile opens its details and leaves the selection alone (mobile: %s)",
   (mobile) => {

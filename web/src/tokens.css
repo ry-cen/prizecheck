@@ -105,7 +105,7 @@
   --tile-gap-column: 12px;
   /* Fixed heights under the art, so the gallery's layout model matches the DOM:
      Names block = 4 px gap + 16 px name line + 14 px set line; caption = 4 px gap + 14 px line;
-     price line (#111) = 4 px gap + 14 px line; a pile's count (#999) the same. */
+     price line (#111) = 4 px gap + 14 px line; a pile's count (#999) is 2 px taller. */
   --tile-names-height: 34px;
   --tile-caption-height: 18px;
   --tile-price-height: 18px;

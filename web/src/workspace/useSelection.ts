@@ -176,11 +176,13 @@ export function useSelection<H extends SelectableHolding>({
     [commit]
   );
   const setCopies = useCallback(
-    (holding: H, ordinal: number, copies: number, on: boolean) =>
+    (holding: H, ordinal: number, copies: number, on: boolean) => {
+      anchor.current = { key: holding.key, ordinal };
       commit(setTile(latest.current.selected, holding, ordinal, copies, on), {
         holding,
         ordinal,
-      }),
+      });
+    },
     [commit]
   );
 

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../ui/Button";
 import { FIELD_LABEL } from "../ui/control";
+import { useOverlayScrollbars } from "../ui/overlayScrollPolicy";
 import { Segmented } from "../ui/Segmented";
 import { Select } from "../ui/Select";
 import {
@@ -52,10 +53,13 @@ export function DisplayControls({
   prices?: boolean;
 }) {
   const layoutLabel = useId();
+  const rail = useOverlayScrollbars();
   return (
     <>
-      {/* The Segmented row keeps room for a scroll rail it never needs here. */}
-      <div className={`${FIELD_LABEL} -mb-(--scroll-rail-size)`}>
+      {/* With a mouse the Segmented row keeps room for a scroll rail it never needs here. */}
+      <div
+        className={`${FIELD_LABEL} ${rail ? "-mb-(--scroll-rail-size)" : ""}`}
+      >
         <span id={layoutLabel}>Layout</span>
         <Segmented
           mode="choice"

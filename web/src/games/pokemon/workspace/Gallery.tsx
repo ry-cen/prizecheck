@@ -24,6 +24,7 @@ import {
   type TileRef,
 } from "../../../workspace/galleryModel";
 import {
+  pileCount,
   pileFacts,
   tileAt,
   tileLabel,
@@ -162,8 +163,7 @@ export function Gallery({
   }, []);
 
   const loading = data.status === "loading";
-  // Display indexes: one per copy, or in Piles one per listed Holding. Placeholders hold the owned ones still to load;
-  // Borrowed Copies' piles come with the last page.
+  // Display indexes: one per copy, or in Piles one per listed Holding.
   const piles = display.layout === "piles";
   const { tiles, loadedTiles } = useMemo(() => {
     if (!piles)
@@ -171,13 +171,7 @@ export function Gallery({
         tiles: (data.totals?.copies ?? 0) + (data.totals?.borrowed ?? 0),
         loadedTiles: data.loadedCopies,
       };
-    const owned = data.holdings.filter((entry) => !entry.borrowed).length;
-    return {
-      tiles:
-        data.holdings.length +
-        Math.max(0, (data.totals?.holdings ?? 0) - owned),
-      loadedTiles: data.holdings.length,
-    };
+    return { tiles: pileCount(data), loadedTiles: data.holdings.length };
   }, [piles, data.holdings, data.loadedCopies, data.totals]);
   const tileFor = (index: number): TileRef<GalleryHolding> | null => {
     if (index >= loadedTiles) return null;

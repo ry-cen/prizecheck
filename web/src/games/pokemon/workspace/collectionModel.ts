@@ -271,6 +271,16 @@ export function appendedFrom(
     : 0;
 }
 
+/** How many piles the whole listing makes, right from its first page: the loaded ones and the owned Holdings still to
+ * load. Borrowed Copies' piles come with the last page. */
+export function pileCount({
+  holdings,
+  totals,
+}: Pick<GalleryData, "holdings" | "totals">): number {
+  const owned = holdings.filter((entry) => !entry.borrowed).length;
+  return holdings.length + Math.max(0, (totals?.holdings ?? 0) - owned);
+}
+
 /** The tile at a display index, or null past the loaded tiles. Binary search over Holdings. */
 export function tileAt(
   holdings: GalleryHolding[],

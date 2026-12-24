@@ -168,6 +168,9 @@ test("Piles puts 24 piles on a page, and a range or a marquee takes whole piles"
   await page.goto(entry + hash);
   await expect(tiles(page)).toHaveCount(24);
   const { length } = await store(page, 30);
+  // From page 2, in a listing that has a second page of piles too: Piles still starts at the first.
+  await page.getByRole("button", { name: "Next Page", exact: true }).click();
+  await expect(page.getByText(/^Page 2 of/)).toBeVisible();
   await choose(page, "Piles");
   await expect(tiles(page)).toHaveCount(24);
   await expect(

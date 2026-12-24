@@ -183,7 +183,9 @@ export function CollectionView({
   const heading = useRef<HTMLHeadingElement>(null);
   const focusAfterWrite = useRef(false);
   const [display, setDisplay] = useDisplay(reader.owner, preferences, active);
-  const { layout } = display;
+  // The layout drawn. One the account answers with later waits until nothing is open or selected (below), since cutting
+  // the pages anew closes dialogs and clears the selection.
+  const [layout, setLayout] = useState(display.layout);
   const piles = layout === "piles";
   const viewKey = collectionKey(reader.owner, { ...query, layout });
   const key = JSON.stringify([viewKey, revision]);
@@ -249,6 +251,15 @@ export function CollectionView({
     )
   );
   const sheet = active && piles ? selection.details : null;
+  const occupied = !!(
+    action ||
+    locationAction ||
+    selection.details ||
+    selection.selected.size
+  );
+  useEffect(() => {
+    if (!occupied) setLayout(display.layout);
+  }, [occupied, display.layout]);
   const inspected = sheet ?? (active ? selection.inspected : null);
   const selected = inspected?.holding.row ?? null;
   const anySelected = active && selection.summary.copies > 0;
@@ -561,8 +572,15 @@ export function CollectionView({
                   skipHeadingFocus.current = true;
                   onQuery({ ...query, sort, page: 1 });
                 }}
-                display={display}
-                onDisplayChange={setDisplay}
+                display={{ ...display, layout }}
+                onDisplayChange={(next) => {
+                  // A layout chosen here applies at once; another choice leaves a waiting one as the account has it.
+                  const chosen = next.layout !== layout;
+                  if (chosen) setLayout(next.layout);
+                  setDisplay(
+                    chosen ? next : { ...next, layout: display.layout }
+                  );
+                }}
                 prices={false}
               />
               {onImport && (

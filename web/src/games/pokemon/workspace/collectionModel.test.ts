@@ -3,6 +3,7 @@ import {
   appendBorrowed,
   appendHoldings,
   EMPTY_GALLERY,
+  pileCount,
   sameListing,
   tileAt,
   tileLabel,
@@ -76,4 +77,20 @@ test("listing equality covers borrowed counts, lender and snapshot", () => {
       ],
     })
   ).toBe(false);
+});
+test("the pile count is whole from the first page, and Borrowed Copies' piles join with the last", () => {
+  const totals = { copies: 9, holdings: 3, editions: 3, lent: 0, borrowed: 0 };
+  const first = appendHoldings([], 0, [row]);
+  expect(pileCount({ holdings: [], totals: null })).toBe(0);
+  expect(pileCount({ holdings: first.holdings, totals })).toBe(3);
+  const owned = appendHoldings(first.holdings, first.loadedCopies, [
+    { ...row, edition_id: "b" },
+    { ...row, edition_id: "c" },
+  ]);
+  const all = appendBorrowed(owned.holdings, owned.loadedCopies, [
+    { ...row, loan_id: "one", lender: "Misty" },
+  ]);
+  expect(
+    pileCount({ holdings: all.holdings, totals: { ...totals, borrowed: 2 } })
+  ).toBe(4);
 });
