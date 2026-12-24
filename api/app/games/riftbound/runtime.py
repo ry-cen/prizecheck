@@ -15,6 +15,7 @@ from app.core.game_runtime import Capability, GameRuntime, RootUnsorted
 from app.core.inventory.preference_rules import CARD_SIZE, LAYOUT, ON_OFF
 from app.core.ops.operation_counts import OperationCounter
 from app.games.riftbound import db as rb_db, identity as rb_identity
+from app.games.riftbound.deck_rules import RIFTBOUND_DECK_RULES
 from app.games.riftbound.imports.collection_import import RIFTBOUND_IMPORT
 from app.games.riftbound.imports.decklist import RIFTBOUND_DECKLIST_RULES
 
@@ -33,6 +34,7 @@ RIFTBOUND = GameRuntime(
     # CONTEXT.md "Unsorted", as an implementation hypothesis until the owner decides (#683, O3).
     root_unsorted=RootUnsorted.FIXED,
     collection_import=lambda: RIFTBOUND_IMPORT,
+    deck_rules=RIFTBOUND_DECK_RULES,
     decklist=lambda: RIFTBOUND_DECKLIST_RULES,
     # Collection's display choices (#793). Its sort lives in the address.
     preferences={'layout': LAYOUT, 'card_size': CARD_SIZE, 'names': ON_OFF},

@@ -18,6 +18,8 @@ lines are read by primary-key range and paired here, as ``deck_ownership.read_ow
 from typing import Literal
 from uuid import UUID
 
+from app.core.decks.deck_rules import DeckRules
+
 CardKind = Literal['pokemon', 'trainer', 'energy']
 TrainerType = Literal['supporter', 'item', 'tool', 'stadium']
 
@@ -50,6 +52,14 @@ def read_line_display(conn, edition_ids) -> dict[UUID, dict]:
         fields = {key: value for key, value in row.items() if key != 'edition_id'}
         found[row['edition_id']] = fields
     return found
+
+
+def card_types(conn, edition_ids) -> dict[UUID, list[str]]:
+    return {edition: [row['card_kind']] for edition, row in read_line_display(conn, edition_ids).items() if row['card_kind']}
+
+
+# Pokémon's own Decks routes read a line's kind with the rest of its display, so only a core Decks route would read these.
+POKEMON_DECK_RULES = DeckRules(card_types=card_types, cover_type=None)
 
 
 def with_line_display(conn, response: dict) -> dict:

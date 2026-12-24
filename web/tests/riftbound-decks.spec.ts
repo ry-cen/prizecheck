@@ -37,6 +37,68 @@ async function openDelete(page: Page) {
     .click();
   return page.getByRole("dialog", { name: "Delete Deck", exact: true });
 }
+const deckPanel = (page: Page) =>
+  page.getByRole("tabpanel", { name: /^Deck / });
+const editLine = (page: Page, card: string) =>
+  deckPanel(page).getByRole("button", { name: `Edit ${card}`, exact: true });
+/** The Deck List as it is drawn: each card-type group's heading (#950) and its lines, in order. */
+const deckGroups = (page: Page) =>
+  deckPanel(page)
+    .locator("section", { has: page.locator("[data-reorder-list]") })
+    .evaluateAll((sections) =>
+      sections.map((section) => [
+        section.querySelector("h3")!.getAttribute("aria-label"),
+        ...Array.from(
+          section.querySelectorAll('button[aria-label^="Edit "]'),
+          (button) => button.getAttribute("aria-label")!.slice(5)
+        ),
+      ])
+    );
+/** First Light's lines as the Deck List holds them, whatever group each is drawn in. */
+const savedOrder = (page: Page) =>
+  page.evaluate(async (path) => {
+    const { collectionFixtureStore } = await import(path);
+    const { deckListHeaders } =
+      await import("/src/games/riftbound/local/deckListFixtures.ts");
+    return deckListHeaders(collectionFixtureStore("a"))
+      .get("deck-1")!
+      .lines.map((line) => `${line.edition.name} ${line.edition.finish}`);
+  }, storePath);
+/** Adds one copy of a card to the open Deck's Deck List from the Library, and goes back to the Deck List. */
+async function addFromLibrary(page: Page, card: string) {
+  await page.getByRole("tab", { name: "Library", exact: true }).click();
+  const library = page.getByRole("tabpanel", { name: "Library" });
+  await library
+    .getByRole("button", { name: `Add ${card}`, exact: true })
+    .click();
+  await expect(saveLabel(page)).toHaveText("Saved");
+  await page.getByRole("tab", { name: /^Deck / }).click();
+}
+/** Drags the line `from` with the mouse onto the first quarter of `to`: its top in Rows, its left in Spread. */
+async function dragOnto(
+  page: Page,
+  from: Locator,
+  to: Locator,
+  axis: "x" | "y" = "y"
+) {
+  for (const each of [from, to])
+    await each.evaluate((element) =>
+      element.scrollIntoView({ block: "center" })
+    );
+  const start = (await from.boundingBox())!;
+  const end = (await to.boundingBox())!;
+  const x = start.x + start.width / 2;
+  const y = start.y + start.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 8, y - 8, { steps: 2 });
+  await page.mouse.move(
+    end.x + end.width * (axis === "x" ? 0.2 : 0.5),
+    end.y + end.height * (axis === "x" ? 0.5 : 0.25),
+    { steps: 8 }
+  );
+  await page.mouse.up();
+}
 for (const width of [1280, 375]) {
   const height = width === 375 ? 812 : 800;
   test(`Deck fixture journeys, history, copy edits and isolation at ${width}`, async ({
@@ -1649,49 +1711,48 @@ for (const width of [1280, 375]) {
       ).toHaveCount(0);
     }
   });
-  // #880: a line moves within the Deck List by drag (a row by its grip, with a finger on a phone) and by Alt+↑ and
-  // Alt+↓, with the Undo toast.
+  // #880, #950: a line moves within its card-type group by drag (a row by its grip, with a finger on a phone) and by
+  // Alt+↑ and Alt+↓, with the Undo toast.
   test(`a line moves by drag and by Alt+↑ and Alt+↓, says where it went, and Undo puts it back at ${width}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await page.goto(`${entry}#riftbound:section=decks&deck=deck-1`);
-    const panel = page.getByRole("tabpanel");
-    const row = (name: string) =>
-      panel.getByRole("button", { name: `Edit ${name}`, exact: true });
-    const shown = () =>
-      panel
-        .getByRole("button", { name: /^Edit (Ember Scout|Quiet Resolve) / })
-        .evaluateAll((buttons) =>
-          buttons.map((button) =>
-            button.getAttribute("aria-label")!.replace("Edit ", "")
-          )
-        );
+    const panel = deckPanel(page);
+    const row = (name: string) => editLine(page, name);
+    /** The Units as drawn. */
+    const shown = async () =>
+      (await deckGroups(page))
+        .find(([heading]) => heading?.startsWith("Units, "))
+        ?.slice(1);
     const toast = page.getByRole("region", {
       name: "Notifications",
       exact: true,
     });
     const STANDARD = "Ember Scout Standard";
     const FOIL = "Ember Scout Foil";
+    const SHORE = "Shore Guardian 1 Standard";
     const QUIET = "Quiet Resolve Standard";
-    await expect.poll(shown).toEqual([STANDARD, FOIL, QUIET]);
-    const grip = (name: string) =>
-      row(name).locator("xpath=..").getByText("⋮⋮");
-    for (const name of [QUIET, STANDARD])
-      await row(name).evaluate((element) =>
-        element.scrollIntoView({ block: "center" })
-      );
-    const from = (await (
-      width === 375 ? grip(QUIET) : row(QUIET)
-    ).boundingBox())!;
-    const to = (await row(STANDARD).boundingBox())!;
-    const x0 = from.x + from.width / 2;
-    const y0 = from.y + from.height / 2;
-    const y1 = to.y + to.height / 4;
+    const SENTINEL = "Forgotten Sentinel Standard";
+    // A third Unit, saved after the Spell and the card of no known type.
+    await addFromLibrary(page, SHORE);
+    await expect.poll(shown).toEqual([STANDARD, FOIL, SHORE]);
+    const saved = [STANDARD, FOIL, QUIET, SENTINEL, SHORE];
+    expect(await savedOrder(page)).toEqual(saved);
     if (width === 375) {
+      const grip = row(SHORE).locator("xpath=..").getByText("⋮⋮");
+      for (const name of [SHORE, STANDARD])
+        await row(name).evaluate((element) =>
+          element.scrollIntoView({ block: "center" })
+        );
       // A finger, on the grip: the grip is always shown without hover.
-      await expect(grip(QUIET)).toHaveCSS("opacity", "1");
-      await expectTouchTarget(grip(QUIET));
+      await expect(grip).toHaveCSS("opacity", "1");
+      await expectTouchTarget(grip);
+      const from = (await grip.boundingBox())!;
+      const to = (await row(STANDARD).boundingBox())!;
+      const x0 = from.x + from.width / 2;
+      const y0 = from.y + from.height / 2;
+      const y1 = to.y + to.height / 4;
       const cdp = await page.context().newCDPSession(page);
       await cdp.send("Input.dispatchTouchEvent", {
         type: "touchStart",
@@ -1706,20 +1767,23 @@ for (const width of [1280, 375]) {
         type: "touchEnd",
         touchPoints: [],
       });
-    } else {
-      await page.mouse.move(x0, y0);
-      await page.mouse.down();
-      await page.mouse.move(x0 + 8, y0 - 8, { steps: 2 });
-      await page.mouse.move(x0, y1, { steps: 8 });
-      await page.mouse.up();
-    }
-    await expect.poll(shown).toEqual([QUIET, STANDARD, FOIL]);
-    await expect(toast).toContainText("Moved Quiet Resolve.");
+    } else await dragOnto(page, row(SHORE), row(STANDARD));
+    await expect.poll(shown).toEqual([SHORE, STANDARD, FOIL]);
+    await expect(toast).toContainText("Moved Shore Guardian 1.");
     await expect(saveLabel(page)).toHaveText("Saved");
+    expect(await savedOrder(page)).toEqual([
+      SHORE,
+      STANDARD,
+      FOIL,
+      QUIET,
+      SENTINEL,
+    ]);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await toast.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect(toast).toContainText("Undone: Moved Quiet Resolve.");
-    await expect.poll(shown).toEqual([STANDARD, FOIL, QUIET]);
+    await expect(toast).toContainText("Undone: Moved Shore Guardian 1.");
+    await expect.poll(shown).toEqual([STANDARD, FOIL, SHORE]);
+    // The exact saved order, with the other groups' lines between the Units again.
+    expect(await savedOrder(page)).toEqual(saved);
 
     // The keyboard: the focused row moves one place, keeps focus, and the move is said.
     const said = panel.getByRole("status").filter({ hasText: /Moved|already/ });
@@ -1729,7 +1793,7 @@ for (const width of [1280, 375]) {
       /^Moved Ember Scout Foil before Ember Scout Standard\.\s?$/
     );
     await expect(row(FOIL)).toBeFocused();
-    await expect.poll(shown).toEqual([FOIL, STANDARD, QUIET]);
+    await expect.poll(shown).toEqual([FOIL, STANDARD, SHORE]);
     await page.keyboard.press("Alt+ArrowUp");
     await expect(said).toHaveText(/^Ember Scout Foil is already first\.\s?$/);
     await page.keyboard.press("Alt+ArrowDown");
@@ -1737,7 +1801,7 @@ for (const width of [1280, 375]) {
       /^Moved Ember Scout Foil after Ember Scout Standard\.\s?$/
     );
     await expect(row(FOIL)).toBeFocused();
-    await expect.poll(shown).toEqual([STANDARD, FOIL, QUIET]);
+    await expect.poll(shown).toEqual([STANDARD, FOIL, SHORE]);
     await expect(saveLabel(page)).toHaveText("Saved");
 
     if (width === 1280) {
@@ -1746,28 +1810,9 @@ for (const width of [1280, 375]) {
         .getByRole("radiogroup", { name: "Deck List view" })
         .getByRole("radio", { name: "Spread" })
         .click();
-      const quiet = (await row(QUIET).boundingBox())!;
-      const standard = (await row(STANDARD).boundingBox())!;
-      await page.mouse.move(
-        quiet.x + quiet.width / 2,
-        quiet.y + quiet.height / 2
-      );
-      await page.mouse.down();
-      await page.mouse.move(
-        quiet.x + quiet.width / 2 - 8,
-        quiet.y + quiet.height / 2,
-        {
-          steps: 2,
-        }
-      );
-      await page.mouse.move(
-        standard.x + standard.width * 0.2,
-        standard.y + standard.height / 2,
-        { steps: 8 }
-      );
-      await page.mouse.up();
-      await expect.poll(shown).toEqual([QUIET, STANDARD, FOIL]);
-      await expect(toast).toContainText("Moved Quiet Resolve.");
+      await dragOnto(page, row(SHORE), row(STANDARD), "x");
+      await expect.poll(shown).toEqual([SHORE, STANDARD, FOIL]);
+      await expect(toast).toContainText("Moved Shore Guardian 1.");
     }
   });
   test(`New Deck opens an unnamed Deck: leaving creates nothing, a name or a first card creates it, and a taken name says so at ${width}`, async ({
@@ -1899,6 +1944,320 @@ for (const width of [1280, 375]) {
     expect((await changes())[0]).toMatchObject({
       listRevision: 1,
       changes: [{ quantity: 2 }],
+    });
+  });
+}
+
+// #950: the card that leads a Deck's tile, and the Deck List's card-type groups.
+for (const width of [1280, 390, 320]) {
+  test.describe(`covers and card-type groups at ${width}`, () => {
+    test.use({ viewport: { width, height: 844 } });
+    const hooks = "/src/games/riftbound/local/deckTestHooks.ts";
+    const COVER = "This is the Deck's cover on My Decks.";
+    /** A Deck's tile on My Decks, named by the Deck and its count: the cover is decoration. */
+    const tile = (page: Page, name: string) =>
+      page.getByRole("button", {
+        name: new RegExp(`^${name} \\d+ cards in this Deck$`),
+      });
+    /** The tile's picture, or the card's name in its place. */
+    const cover = (page: Page, name: string) =>
+      tile(page, name).locator('[aria-hidden="true"]').first();
+    const toDecks = (page: Page) =>
+      page.getByRole("button", { name: "‹ All Decks", exact: true }).click();
+    const sheet = (page: Page, name: string) =>
+      page.getByRole("dialog", { name, exact: true });
+    const fits = (page: Page) =>
+      page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth
+      );
+
+    test(`a card set as the cover leads the Deck's tile until it is removed as the cover or leaves the Deck List at ${width}`, async ({
+      page,
+    }) => {
+      await page.goto(`${entry}#riftbound:section=decks`);
+      // Nobody picked, and no Legend: the card with the most copies. An empty Deck's tile is a plain card.
+      await expect(cover(page, "First Light")).toHaveText("Ember Scout");
+      await expect(cover(page, "New ideas")).toBeVisible();
+      await expect(cover(page, "New ideas")).toHaveText("");
+      await expect(tile(page, "New ideas").locator("img")).toHaveCount(0);
+      expect(await fits(page)).toBe(true);
+
+      await tile(page, "First Light").click();
+      await editLine(page, "Quiet Resolve Standard").click();
+      const quiet = sheet(page, "Quiet Resolve");
+      const set = quiet.getByRole("button", {
+        name: "Set as Cover",
+        exact: true,
+      });
+      const remove = quiet.getByRole("button", {
+        name: "Remove as Cover",
+        exact: true,
+      });
+      await expect(quiet).not.toContainText(COVER);
+      if (width !== 1280) await expectTouchTarget(set);
+      await set.click();
+      await expect(
+        quiet.getByText("This card is now the Deck's cover.")
+      ).toBeVisible();
+      await expect(quiet).toContainText(COVER);
+      await expect(remove).toBeVisible();
+      // The cover is no Deck List change: nothing to undo, and the list stays saved.
+      await expect(quiet.getByRole("button", { name: "Undo" })).toHaveCount(0);
+      await expect(saveLabel(page)).toHaveText("Saved");
+      await page.keyboard.press("Escape");
+      await toDecks(page);
+      await expect(cover(page, "First Light")).toHaveText("Quiet Resolve");
+
+      // Another card's sheet offers to set it; the cover's own takes it back.
+      await tile(page, "First Light").click();
+      await editLine(page, "Ember Scout Foil").click();
+      await expect(sheet(page, "Ember Scout")).not.toContainText(COVER);
+      await expect(
+        sheet(page, "Ember Scout").getByRole("button", { name: "Set as Cover" })
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await editLine(page, "Quiet Resolve Standard").click();
+      await remove.click();
+      await expect(
+        quiet.getByText("This card is no longer the Deck's cover.")
+      ).toBeVisible();
+      await expect(quiet).not.toContainText(COVER);
+      await page.keyboard.press("Escape");
+      await toDecks(page);
+      await expect(cover(page, "First Light")).toHaveText("Ember Scout");
+
+      // The cover's line leaves the Deck List, and the automatic cover is back.
+      await tile(page, "First Light").click();
+      await editLine(page, "Quiet Resolve Standard").click();
+      await set.click();
+      await expect(remove).toBeVisible();
+      const fewer = quiet.getByRole("button", {
+        name: "Decrease quantity",
+        exact: true,
+      });
+      await fewer.click();
+      await expect(quiet.getByText("1 on Deck List")).toBeVisible();
+      await expect(remove).toBeVisible();
+      await fewer.click();
+      await expect(quiet).toBeHidden();
+      await expect(saveLabel(page)).toHaveText("Saved");
+      await toDecks(page);
+      await expect(cover(page, "First Light")).toHaveText("Ember Scout");
+    });
+
+    test(`a cover changed somewhere else is said and kept until the collector tries again at ${width}`, async ({
+      page,
+    }) => {
+      await page.goto(`${entry}#riftbound:section=decks&deck=deck-1`);
+      await editLine(page, "Quiet Resolve Standard").click();
+      const quiet = sheet(page, "Quiet Resolve");
+      const set = quiet.getByRole("button", {
+        name: "Set as Cover",
+        exact: true,
+      });
+      await expect(set).toBeVisible();
+      await page.evaluate(
+        async (path) =>
+          (await import(path)).changeFixtureDeckCover("a", "deck-1", "1"),
+        hooks
+      );
+      await set.click();
+      await expect(
+        quiet.getByText(
+          "This Deck's cover changed somewhere else, so nothing changed. It's up to date now: try again."
+        )
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await editLine(page, "Ember Scout Standard").click();
+      await expect(sheet(page, "Ember Scout")).toContainText(COVER);
+      await page.keyboard.press("Escape");
+      await editLine(page, "Quiet Resolve Standard").click();
+      await set.click();
+      await expect(
+        quiet.getByText("This card is now the Deck's cover.")
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await toDecks(page);
+      await expect(cover(page, "First Light")).toHaveText("Quiet Resolve");
+    });
+
+    test(`a landscape cover shows whole, and a picture that fails gives way to the card's name at ${width}`, async ({
+      page,
+    }) => {
+      await page.goto(
+        `${entry}#riftbound:section=decks&deck=deck-1&deckTab=library`
+      );
+      await listAnyFormat(page.getByRole("tabpanel", { name: "Library" }));
+      await addFromLibrary(page, "Moonlit Crossing Standard");
+      await editLine(page, "Moonlit Crossing Standard").click();
+      const crossing = sheet(page, "Moonlit Crossing");
+      await crossing
+        .getByRole("button", { name: "Set as Cover", exact: true })
+        .click();
+      await expect(crossing).toContainText(COVER);
+      await page.keyboard.press("Escape");
+      await toDecks(page);
+      const picture = tile(page, "First Light").locator("img");
+      await expect
+        .poll(() =>
+          picture.evaluate((img: HTMLImageElement) => [
+            img.complete,
+            img.naturalWidth > img.naturalHeight,
+          ])
+        )
+        .toEqual([true, true]);
+      await expect(picture).toHaveCSS("object-fit", "contain");
+      expect(await fits(page)).toBe(true);
+
+      await page.route("**/no-such-picture.png", (route) => route.abort());
+      await page.evaluate(async (path) => {
+        const { collectionFixtureStore } = await import(path);
+        const { deckListHeaders } =
+          await import("/src/games/riftbound/local/deckListFixtures.ts");
+        const { lines } = deckListHeaders(collectionFixtureStore("a")).get(
+          "deck-1"
+        )!;
+        const line = lines.find((l) => l.edition.name === "Moonlit Crossing")!;
+        line.edition = { ...line.edition, art: "/no-such-picture.png" };
+      }, storePath);
+      await tile(page, "First Light").click();
+      await toDecks(page);
+      // It is asked for again after 1.5 and 5 seconds before the name takes its place.
+      await expect(cover(page, "First Light")).toHaveText("Moonlit Crossing", {
+        timeout: 15_000,
+      });
+      await expect(picture).toHaveCount(0);
+    });
+
+    test(`the Deck List groups its cards by card type, and an added or removed card changes only its group at ${width}`, async ({
+      page,
+    }) => {
+      await page.goto(`${entry}#riftbound:section=decks&deck=deck-1`);
+      const EMBERS = ["Ember Scout Standard", "Ember Scout Foil"];
+      await expect
+        .poll(() => deckGroups(page))
+        .toEqual([
+          ["Units, 6 cards", ...EMBERS],
+          ["Spells, 2 cards", "Quiet Resolve Standard"],
+          ["Card Type Unknown, 1 card", "Forgotten Sentinel Standard"],
+        ]);
+      await expect(
+        deckPanel(page).getByRole("region", { name: "Units, 6 cards" })
+      ).toBeVisible();
+
+      await page.getByRole("tab", { name: "Library", exact: true }).click();
+      await listAnyFormat(page.getByRole("tabpanel", { name: "Library" }));
+      await addFromLibrary(page, "Moonlit Crossing Standard");
+      await addFromLibrary(page, "Shore Guardian 1 Standard");
+      const added = [
+        ["Units, 7 cards", ...EMBERS, "Shore Guardian 1 Standard"],
+        ["Spells, 2 cards", "Quiet Resolve Standard"],
+        ["Battlefields, 1 card", "Moonlit Crossing Standard"],
+        ["Card Type Unknown, 1 card", "Forgotten Sentinel Standard"],
+      ];
+      const views = page.getByRole("radiogroup", { name: "Deck List view" });
+      for (const view of ["Spread", "Piles", "Rows"]) {
+        await views.getByRole("radio", { name: view, exact: true }).click();
+        await expect.poll(() => deckGroups(page)).toEqual(added);
+        expect(await fits(page)).toBe(true);
+      }
+
+      // Its last line gone, a group goes with its heading.
+      await editLine(page, "Moonlit Crossing Standard").focus();
+      await page.keyboard.press("Delete");
+      await expect(editLine(page, "Moonlit Crossing Standard")).toHaveCount(0);
+      await expect(
+        page
+          .getByRole("region", { name: "Notifications", exact: true })
+          .getByRole("button", { name: "Undo", exact: true })
+      ).toBeFocused();
+      await editLine(page, "Ember Scout Foil").focus();
+      await page.keyboard.press("Delete");
+      await expect
+        .poll(() => deckGroups(page))
+        .toEqual([
+          ["Units, 6 cards", ...EMBERS, "Shore Guardian 1 Standard"],
+          ["Spells, 2 cards", "Quiet Resolve Standard"],
+          ["Card Type Unknown, 1 card", "Forgotten Sentinel Standard"],
+        ]);
+      await expect(saveLabel(page)).toHaveText("Saved");
+    });
+
+    test(`a line moves only within its group, and Undo in the sheet restores the saved order at ${width}`, async ({
+      page,
+    }) => {
+      await page.goto(`${entry}#riftbound:section=decks&deck=deck-1`);
+      const [STANDARD, FOIL, SHORE, QUIET, SENTINEL] = [
+        "Ember Scout Standard",
+        "Ember Scout Foil",
+        "Shore Guardian 1 Standard",
+        "Quiet Resolve Standard",
+        "Forgotten Sentinel Standard",
+      ];
+      await addFromLibrary(page, SHORE);
+      const drawn = [
+        ["Units, 7 cards", STANDARD, FOIL, SHORE],
+        ["Spells, 2 cards", QUIET],
+        ["Card Type Unknown, 1 card", SENTINEL],
+      ];
+      await expect.poll(() => deckGroups(page)).toEqual(drawn);
+      const saved = [STANDARD, FOIL, QUIET, SENTINEL, SHORE];
+      expect(await savedOrder(page)).toEqual(saved);
+      const toast = page.getByRole("region", {
+        name: "Notifications",
+        exact: true,
+      });
+
+      // Dropped on another group, or alone in its own, a line stays where it was.
+      await dragOnto(page, editLine(page, QUIET), editLine(page, STANDARD));
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      const said = deckPanel(page)
+        .getByRole("status")
+        .filter({ hasText: /Moved|already/ });
+      await expect(said).toHaveCount(0);
+      await editLine(page, QUIET).focus();
+      await page.keyboard.press("Alt+ArrowUp");
+      await expect(said).toHaveText(
+        /^Quiet Resolve Standard is already first\.\s?$/
+      );
+      await expect(saveLabel(page)).toHaveText("Saved");
+      await expect(toast.getByText(/Moved/)).toHaveCount(0);
+      expect(await deckGroups(page)).toEqual(drawn);
+      expect(await savedOrder(page)).toEqual(saved);
+      await page.keyboard.press("Enter");
+      await expect(sheet(page, "Quiet Resolve")).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: /^Move (earlier|later)$/ })
+      ).toHaveCount(0);
+      await page.keyboard.press("Escape");
+
+      // One place earlier among the Units, though a Spell is saved between them.
+      await editLine(page, SHORE).click();
+      const shore = sheet(page, "Shore Guardian 1");
+      const earlier = shore.getByRole("button", {
+        name: "Move earlier",
+        exact: true,
+      });
+      const later = shore.getByRole("button", {
+        name: "Move later",
+        exact: true,
+      });
+      await expect(later).toBeDisabled();
+      await earlier.click();
+      await expect(
+        shore.getByRole("status").filter({ hasText: /Moved/ })
+      ).toHaveText(`Moved ${SHORE} after ${STANDARD}.`);
+      await expect(saveLabel(page)).toHaveText("Saved");
+      await expect
+        .poll(() => savedOrder(page))
+        .toEqual([STANDARD, SHORE, FOIL, QUIET, SENTINEL]);
+      await shore.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect.poll(() => savedOrder(page)).toEqual(saved);
+      await expect(later).toBeDisabled();
+      await page.keyboard.press("Escape");
+      expect(await deckGroups(page)).toEqual(drawn);
     });
   });
 }

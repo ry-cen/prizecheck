@@ -10,6 +10,10 @@ import {
 import { CopyArt } from "../../../ui/CopyTile";
 import { kindText } from "../deckGroups";
 import { copyStateText, editionText, type DeckLine } from "./deckListModel";
+import {
+  DeckCoverControl,
+  type DeckCoverControlProps,
+} from "../../../ui/DeckCoverControl";
 import { DeckListStepper } from "../../../ui/DeckListStepper";
 import { EditFeedbackLine } from "./EditFeedbackLine";
 import { SwapList } from "./SwapList";
@@ -47,12 +51,7 @@ type Props = {
     order?: { reorder: LineReorder; group: ReorderGroup };
   };
   /** Set as cover (#291), offered while editing. */
-  cover?: {
-    isCover: boolean;
-    busy: boolean;
-    message: string;
-    onToggle: () => void;
-  };
+  cover?: DeckCoverControlProps;
 };
 
 /**
@@ -217,25 +216,7 @@ export function CopySheet({
               Gather
             </Button>
           )}
-          {cover && (
-            <div className="flex flex-col gap-1">
-              {cover.isCover && (
-                <p className="m-0 text-meta text-text-muted">
-                  This is the Deck's cover on My Decks.
-                </p>
-              )}
-              <Button
-                className="self-start"
-                aria-disabled={cover.busy || undefined}
-                onClick={cover.onToggle}
-              >
-                {cover.isCover ? "Remove as Cover" : "Set as Cover"}
-              </Button>
-              <p role="status" className="m-0 text-meta text-text-muted">
-                {cover.message}
-              </p>
-            </div>
-          )}
+          {cover && <DeckCoverControl {...cover} />}
           {editing && (
             <SwapList
               key={line.line.edition_id}

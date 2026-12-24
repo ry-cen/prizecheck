@@ -126,6 +126,7 @@ def read_addresses(rb):  # noqa: F811
         'collection': [h['image_url'] for h in read(rb, '/api/collection/holdings', user).json()['holdings']],
         'collection edition': [h['image_url'] for h in read(rb, f'/api/collection/editions/{normal}', user).json()['holdings']],
         'deck': [line['image_url'] for line in read(rb, f'/api/decks/{deck}', user).json()['deck_list']['lines']],
+        'deck cover': [row['cover']['image_url'] for row in read(rb, '/api/decks', user).json()['decks']],
         'want list': [line['image_url'] for section in want['sections'] for line in section['lines']],
         'want list total': [row['image_url'] for row in want['combined']],
         'card facts': [fact.image_url for fact in facts.values()],

@@ -1,8 +1,9 @@
 """Riftbound Decks (#663, WP-E1 in #683): create, rename or move, the index, the detail, the batch Deck List change and
 delete to Unsorted, served by the game-free core Decks routes against a disposable migrated Riftbound database with
 synthetic rows. Standard is a Riftbound Deck's only Format, so nothing reads, writes or returns the Deck List's Target
-Format column, and no route sets a Format. There is no cover, cost, publication or marketplace export route either. What the
-Format check answers is tested in test_riftbound_deck_format_checks.py."""
+Format column, and no route sets a Format. There is no cost, publication or marketplace export route either. What the
+Format check answers is tested in test_riftbound_deck_format_checks.py, and the cover and the lines' Card Types in
+test_riftbound_deck_cover.py."""
 import json
 from uuid import uuid4
 
@@ -19,7 +20,8 @@ from test_riftbound_inventory_writes import (ABSENT, BEYOND_DOUBLE, LARGEST, add
 
 DECK_ROUTES = [('POST', '/api/decks'), ('GET', '/api/decks'), ('GET', f'/api/decks/{ABSENT}'),
                ('PATCH', f'/api/decks/{ABSENT}'), ('DELETE', f'/api/decks/{ABSENT}'),
-               ('POST', f'/api/decks/{ABSENT}/deck-list/changes'), ('GET', f'/api/decks/{ABSENT}/format-checks')]
+               ('POST', f'/api/decks/{ABSENT}/deck-list/changes'), ('PUT', f'/api/decks/{ABSENT}/cover'),
+               ('GET', f'/api/decks/{ABSENT}/format-checks')]
 
 
 def create(game, user, name, key=None):
@@ -80,12 +82,11 @@ def test_riftbound_serves_the_deck_fundamentals_and_no_format_route(entry, game)
                      (('GET',), '/api/decks/{deck_id}/text-export'),
                      (('PATCH',), '/api/decks/{deck_id}'), (('POST',), '/api/decks'), (('POST',), '/api/decks/import'),
                      (('POST',), '/api/decks/import/review'), (('POST',), '/api/decks/{deck_id}/deck-list/changes'),
-                     (('POST',), '/api/decks/{deck_id}/pick-list/confirm')]
+                     (('POST',), '/api/decks/{deck_id}/pick-list/confirm'), (('PUT',), '/api/decks/{deck_id}/cover')]
     assert 'target_format' not in json.dumps(entry.app.openapi())
     user = str(uuid4())
     deck = ok(create(game, user, 'Dragons'), 201)['location']['id']
-    for method, path in (('PUT', f'/api/decks/{deck}/deck-list/target-format'), ('PUT', f'/api/decks/{deck}/cover'),
-                         ('GET', f'/api/decks/{deck}/cost'), ('GET', f'/api/decks/{deck}/live-export'),
+    for method, path in (('PUT', f'/api/decks/{deck}/deck-list/target-format'), ('GET', f'/api/decks/{deck}/cost'), ('GET', f'/api/decks/{deck}/live-export'),
                          ('POST', f'/api/decks/{deck}/publications'),
                          ('POST', f'/api/decks/{deck}/deck-list/lines')):
         assert call(game, method, path, user, None if method == 'GET' else {}).status_code in (404, 405), path
@@ -124,10 +125,11 @@ def test_a_deck_is_created_renamed_listed_read_changed_and_deleted_to_unsorted(g
     assert refused(create(game, user, 'unsorted')) == (409, 'LOCATION_NAME_CONFLICT')
     assert refused(create(game, user, 'dragons')) == (409, 'LOCATION_NAME_CONFLICT')
     assert refused(create(game, user, '   ')) == (422, 'INVALID_LOCATION_NAME')
-    assert index(game, user) == {'decks': [{**deck, 'deck_list_total': '0', 'in_deck': '0'}],
+    assert index(game, user) == {'decks': [{**deck, 'deck_list_total': '0', 'in_deck': '0', 'cover': None}],
                                  'owner_revision': before + 1, 'next_cursor': None}
     empty = ok(detail(game, user, deck['id']))
-    assert empty == {'deck': deck, 'owner_revision': before + 1, 'deck_list': {'revision': 1, 'lines': []}, 'ownership': []}
+    assert empty == {'deck': deck, 'owner_revision': before + 1, 'deck_list': {'revision': 1, 'lines': []}, 'ownership': [],
+                     'cover_edition_id': None}
 
     # One batch sets several lines; a Deck List change moves neither the owner revision nor any Holding.
     changed = ok(change(game, user, deck['id'], 1, [(normal, 3), (sprite, 1)]))
@@ -145,7 +147,8 @@ def test_a_deck_is_created_renamed_listed_read_changed_and_deleted_to_unsorted(g
     [holding] = [row for row in ok(call(game, 'GET', f'/api/collection/editions/{normal}', user))['holdings']
                  if row['location_id'] == deck['id']]
     [line] = [line for line in read['deck_list']['lines'] if line['edition_id'] == normal]
-    assert line == {**{key: holding[key] for key in line if key not in ('quantity', 'in_deck')}, 'quantity': '3', 'in_deck': '2'}
+    assert line == {**{key: holding[key] for key in line if key not in ('quantity', 'in_deck', 'card_types')},
+                    'quantity': '3', 'in_deck': '2', 'card_types': []}
     assert (line['printing_name'], line['descriptor']) == ('Synthetic Dragon', {'finish': 'normal'})
     assert summaries(game, user) == {'Dragons': ('4', '2')}
     # 0 removes a line; a 0 for an Edition the list doesn't have changes nothing.

@@ -1,6 +1,6 @@
 // The Standard result in Riftbound's deck builder (#959) against a disposable migrated Riftbound database: page -> the
 // real gateway -> the Riftbound backend and its rules file -> database. The file starts its own stack
-// (web/tests/support/riftbound-stack.ts). The cards are made up, apart from Called Shot, which the rules file bans.
+// (web/tests/support/riftbound-stack.ts). Its whole Decks also show the Legend as the Deck's automatic cover (#950). The cards are made up, apart from Called Shot, which the rules file bans.
 import { expect, test, type Page } from "@playwright/test";
 import { headerAction } from "./support/deck-builder";
 import { expectPageChecks } from "./support/page-check";
@@ -115,6 +115,67 @@ for (const viewport of [
 ]) {
   test.describe(`at ${viewport.width}`, () => {
     test.use({ viewport });
+
+    test(`a Deck's tile shows its Legend until the collector picks a cover or the Legend leaves, at ${viewport.width}`, async ({
+      page,
+    }) => {
+      const id = await openDeck(page);
+      const picture = page
+        .getByRole("button", { name: /^Ember Deck \d+ cards in this Deck$/ })
+        .locator("img");
+      const toDecks = () =>
+        page.getByRole("button", { name: "‹ All Decks", exact: true }).click();
+      const showsCover = async (card: string) => {
+        const [{ printing }] = await stack.query(
+          `SELECT printing_id::text AS printing FROM catalog_edition WHERE id = $1`,
+          [editions[card]]
+        );
+        await expect(picture).toHaveAttribute(
+          "src",
+          `/api/riftbound/art/${printing}/small`
+        );
+        await expect(picture).toBeVisible();
+      };
+      const cover = async (card: string, press: string) => {
+        await line(page, card).click();
+        const sheet = page.getByRole("dialog", { name: card, exact: true });
+        await sheet.getByRole("button", { name: press, exact: true }).click();
+        await expect(
+          sheet.getByText(/^This card is (now|no longer) the Deck's cover\.$/)
+        ).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(sheet).toBeHidden();
+      };
+      // One Legend against 12 Runes.
+      await toDecks();
+      await showsCover("Synthetic Legend");
+      await openAgain(page, id);
+      await cover("Synthetic Champion", "Set as Cover");
+      await toDecks();
+      await showsCover("Synthetic Champion");
+      await openAgain(page, id);
+      await cover("Synthetic Champion", "Remove as Cover");
+
+      // The Legend leaves and Undo brings it back: it is the cover again. Once it is gone, the card with the most copies is.
+      const removeLegend = async () => {
+        await line(page, "Synthetic Legend").hover();
+        await step(page, "Remove", "Synthetic Legend");
+        await expect(line(page, "Synthetic Legend")).toHaveCount(0);
+        await expect(page.locator("[data-save-status]")).toHaveText("Saved");
+      };
+      await removeLegend();
+      await toast(page)
+        .getByRole("button", { name: "Undo", exact: true })
+        .click();
+      await expect(line(page, "Synthetic Legend")).toBeVisible();
+      await expect(page.locator("[data-save-status]")).toHaveText("Saved");
+      await toDecks();
+      await showsCover("Synthetic Legend");
+      await openAgain(page, id);
+      await removeLegend();
+      await toDecks();
+      await showsCover("Synthetic Rune");
+    });
 
     test(`the result follows an edit, its Undo and an import at ${viewport.width}`, async ({
       page,

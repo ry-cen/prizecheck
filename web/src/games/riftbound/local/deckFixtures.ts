@@ -6,6 +6,7 @@ import {
   ownership,
   type DeckDetail,
   type DeckReader,
+  type DeckSummary,
   type DeckWriter,
 } from "../decks";
 import {
@@ -141,8 +142,22 @@ export function deckFixture(
             .reduce((n, r) => n + r.quantity, 0)
         ),
       })),
+      coverId: header.coverId ?? null,
       ownerRevision: store.revision,
     });
+  }
+  /** The core's `deck_covers`: the pick, else of the Legends, or with none of every line, the one with the most copies,
+   * the first name, the lowest id. */
+  function cover(id: string): DeckSummary["cover"] {
+    const { lines, coverId } = headers.get(id)!;
+    const legends = lines.filter((l) => l.edition.types.includes("Legend"));
+    const leading = coverId || !legends.length ? lines : legends;
+    const most = Math.max(...leading.map((l) => l.quantity));
+    const [lead] = leading
+      .filter((l) => (coverId ? l.edition.id === coverId : l.quantity === most))
+      .map((l) => l.edition)
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    return lead ? { name: lead.name, art: lead.art } : null;
   }
   function name(raw: string, except?: string) {
     let value: string;
@@ -211,6 +226,7 @@ export function deckFixture(
             cardCount: headers
               .get(n.id)!
               .lines.reduce((n, l) => n + l.quantity, 0),
+            cover: cover(n.id),
           })),
         ownerRevision: store.revision,
       };
@@ -379,8 +395,24 @@ export function deckFixture(
         header.lines = order.map((id) =>
           header.lines.find((l) => l.edition.id === id)!
         );
+        if (!order.includes(header.coverId ?? "")) header.coverId = null;
         header.revision++;
         return detail(input.deckId)!;
+      });
+    },
+    async setDeckCover(input, options) {
+      return command("cover", input, options, () => {
+        get(input.deckId);
+        const header = headers.get(input.deckId)!;
+        if ((header.coverId ?? null) !== input.expectedEditionId)
+          fail("STALE_DECK_COVER");
+        if (
+          input.editionId &&
+          !header.lines.some((l) => l.edition.id === input.editionId)
+        )
+          fail("COVER_NOT_ON_DECK_LIST");
+        header.coverId = input.editionId;
+        return { coverId: input.editionId };
       });
     },
   };

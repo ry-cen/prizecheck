@@ -178,10 +178,23 @@ for (const width of [1280, 390]) {
       ).toBeVisible(settles);
     });
 
-    test(`a Deck, its copy sheet and the Want List show pictures at ${width}`, async ({
+    test(`a Deck's tile, its Deck List, a copy sheet and the Want List show pictures at ${width}`, async ({
       page,
     }) => {
       const deck = await stock(owner);
+      const tile = page.getByRole("button", {
+        name: /^Morning deck \d+ cards in this Deck$/,
+      });
+      await open(page, "#riftbound:section=decks");
+      // Each card has two copies, so the first by name leads: its picture is refused, and its name takes the place.
+      await expect(tile).toContainText("Alpha Sprite", settles);
+      await expect(tile.locator("img")).toHaveCount(0);
+      await stack.query(
+        "INSERT INTO deck_cover(owner_id, deck_id, edition_id) VALUES ($1, $2, $3)",
+        [owner, deck, editions[PICTURED][0]]
+      );
+      await open(page, "#riftbound:section=decks");
+      await showsPicture(tile.locator("img"), 200);
       const line = (name: string) =>
         page.getByRole("button", { name: `Edit ${name} Normal`, exact: true });
       const unspecified = page.getByRole("button", {

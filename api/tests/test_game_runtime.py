@@ -126,7 +126,7 @@ def test_core_seam_modules_name_no_entry_globals():
     seam += [API / 'app/core/inventory/location_tree.py', API / 'app/core/decks/deck_deletion.py', API / 'app/core/decks/deck_pick_list.py',
              API / 'app/core/decks/index.py', API / 'app/core/decks/store.py', API / 'app/core/decks/routes.py',
              API / 'app/core/decks/want_list.py', API / 'app/core/decks/decklist_import.py',
-             API / 'app/core/decks/decklist_rules.py']
+             API / 'app/core/decks/decklist_rules.py', API / 'app/core/decks/deck_rules.py']
     seam += [API / 'app/core/imports' / name for name in ('collection_draft.py', 'collection_file.py',
                                                            'collection_import_routes.py')]
     entry_globals = {'app.db', 'app.identity', 'db', 'identity'}
@@ -352,6 +352,16 @@ def test_a_game_serves_collection_import_exactly_when_it_supplies_its_rules(game
     with pytest.raises(ValueError, match='Collection Import'):
         replace(game, capabilities=without_capability)  # rules for routes it doesn't serve
     assert replace(game, capabilities=without_capability, collection_import=None).collection_import is None
+
+
+@pytest.mark.parametrize('game', [POKEMON, RIFTBOUND], ids=['pokemon', 'riftbound'])
+def test_a_game_serves_decks_exactly_when_it_supplies_its_rules(game):
+    without_capability = game.capabilities - {core_runtime.Capability.DECKS}
+    with pytest.raises(ValueError, match='Decks'):
+        replace(game, deck_rules=None)  # serves the routes with no Card Types to read
+    with pytest.raises(ValueError, match='Decks'):
+        replace(game, capabilities=without_capability)  # rules for routes it doesn't serve
+    assert replace(game, capabilities=without_capability, deck_rules=None).deck_rules is None
 
 
 def test_a_game_serves_decklist_import_exactly_when_it_supplies_its_rules():

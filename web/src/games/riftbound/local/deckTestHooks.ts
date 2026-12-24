@@ -12,6 +12,14 @@ export function changeFixtureDeckLine(
   line.quantity = quantity;
   header.revision++;
 }
+/** Test-only cover change made elsewhere. */
+export function changeFixtureDeckCover(
+  owner: "a" | "b",
+  deck: string,
+  edition: string | null
+) {
+  deckListHeaders(collectionFixtureStore(owner)).get(deck)!.coverId = edition;
+}
 /**
  * Test-only lost response: the next rename applies on the fixture server, then
  * fails as if the response never arrived. An optional gate holds the failure

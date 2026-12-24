@@ -11,6 +11,7 @@ from app.core.game_runtime import Capability, GameRuntime, RootUnsorted
 from app.core.inventory.collection import HoldingSort
 from app.core.inventory.preference_rules import CARD_SIZE, LAYOUT, ON_OFF, Choice
 from app.core.ops import operation_counts
+from app.games.pokemon.decks.line_display import POKEMON_DECK_RULES
 
 
 def collection_import():
@@ -30,6 +31,7 @@ POKEMON = GameRuntime(
     capabilities=frozenset(Capability) - {Capability.DECKLIST},
     root_unsorted=RootUnsorted.MANAGEABLE,
     collection_import=collection_import,
+    deck_rules=POKEMON_DECK_RULES,
     # Collection's sort and display choices (#793). Its filters stay on each device.
     preferences={'sort': Choice('name-asc', get_args(HoldingSort)), 'layout': LAYOUT, 'card_size': CARD_SIZE,
                  'names': ON_OFF, 'prices': ON_OFF},

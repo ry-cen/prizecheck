@@ -5,6 +5,9 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import UUID
+from pydantic import BaseModel
+from app.core.decks.deck_rules import DeckRules
+from app.core.inventory.collection import edition_display
 from app.core.inventory.location_tree import TreeNode, error
 from app.core.inventory.borrowed_copies import borrowed_in
 from app.core.decks.copy_allocation import held_for_line
@@ -81,6 +84,36 @@ def index_counts(conn, user_id: str, deck_ids: list[UUID]) -> dict[UUID, IndexCo
         total[1] += held_for_line(row['quantity'], held.get((row['deck_id'], row['edition_id']), 0))
     return {deck_id: IndexCounts(totals[deck_id][0], totals[deck_id][1], lines[deck_id], picks.get(deck_id))
             for deck_id in deck_ids}
+
+
+class DeckCover(BaseModel):
+    """The card a Deck's tile is led by: the collector's pick, or else the one ``deck_covers`` chooses."""
+    edition_id: UUID
+    name: str
+    image_url: str | None
+
+
+def deck_covers(conn, counted: dict[UUID, IndexCounts], rules: DeckRules) -> dict[UUID, DeckCover | None]:
+    """Each Deck's cover, for one index page: the collector's pick, or else a line of the game's ``cover_type`` when the
+    Deck List has one, or else any line. Of several, the one with the most copies leads (``cover_candidates``), then the
+    first name, then the lowest Edition id. A picture plays no part, so a cover doesn't change when one is missing.
+
+    The whole automatic rule is here. The page's Card Types and its covers' display data are one read each, however many
+    Decks it has."""
+    unpicked = {edition for count in counted.values() if count.pick is None for edition, _ in count.lines}
+    types = rules.card_types(conn, unpicked) if rules.cover_type and unpicked else {}
+
+    def candidates(count: IndexCounts) -> list[UUID]:
+        leading = [line for line in count.lines if rules.cover_type in types.get(line[0], ())]
+        return cover_candidates(leading or count.lines, count.pick)
+
+    found = {deck_id: candidates(count) for deck_id, count in counted.items()}
+    display = edition_display(conn, {edition for editions in found.values() for edition in editions})
+    covers = {deck_id: min(editions, key=lambda edition: (display[edition]['printing_name'].casefold(), str(edition)),
+                           default=None) for deck_id, editions in found.items()}
+    return {deck_id: edition and DeckCover(edition_id=edition, name=display[edition]['printing_name'],
+                                           image_url=display[edition]['image_url'])
+            for deck_id, edition in covers.items()}
 
 
 class DeckIndexRow(TreeNode):

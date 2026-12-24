@@ -1,14 +1,16 @@
 // Generated from FastAPI OpenAPI by scripts/generate_riftbound_decks_client.py. Do not edit.
 import { RIFTBOUND_API_PREFIX } from './catalog_generated';
 import type { LocationCommandResult, TreeNode } from './inventory_generated';
-export type DeckIndexRow = { id: string; name: string; kind: string; parent_id: string | null; version: number; depth: number; deck_list_total: string; in_deck: string };
-export type DeckIndexPage = { decks: DeckIndexRow[]; owner_revision: number; next_cursor: string | null };
-export type DeckListLineView = { edition_id: string; quantity: string; in_deck: string; printing_id: string; printing_name: string; set_id: string; set_name: string; set_code: string; collector_number: string; descriptor: Record<string, unknown>; image_url: string | null };
+export type DeckCover = { edition_id: string; name: string; image_url: string | null };
+export type DeckIndexEntry = { id: string; name: string; kind: string; parent_id: string | null; version: number; depth: number; deck_list_total: string; in_deck: string; cover: DeckCover | null };
+export type DeckIndexPage = { decks: DeckIndexEntry[]; owner_revision: number; next_cursor: string | null };
+export type DeckListLineView = { edition_id: string; quantity: string; in_deck: string; printing_id: string; printing_name: string; set_id: string; set_name: string; set_code: string; collector_number: string; descriptor: Record<string, unknown>; image_url: string | null; card_types: string[] };
 export type DeckListView = { revision: number; lines: DeckListLineView[] };
 export type ElsewhereLocation = { location_id: string; name: string; kind: string; quantity: string };
 export type LineOwnership = { edition_id: string; quantity: string; in_deck: string; elsewhere: string; not_owned: string; locations: ElsewhereLocation[] };
-export type DeckView = { deck: TreeNode; owner_revision: number; deck_list: DeckListView; ownership: LineOwnership[] };
+export type DeckView = { deck: TreeNode; owner_revision: number; deck_list: DeckListView; ownership: LineOwnership[]; cover_edition_id: string | null };
 export type DeckListChangeResult = { deck_id: string; deck_list: DeckListView; ownership: LineOwnership[] };
+export type DeckCoverResult = { deck_id: string; cover_edition_id: string | null };
 export type DeleteDeckResult = { deleted_id: string; unsorted_id: string | null; edition_count: number; copy_count: string; owner_revision: number };
 export type WantListDeck = { id: string; name: string };
 export type CountedFromDeck = { deck_id: string; quantity: string };
@@ -40,6 +42,7 @@ export type EditDeck = { name?: string | null; parent_id?: string | null; parent
 export type DeckListChange = { edition_id: string; quantity: string };
 export type DeckListMove = { edition_id: string; side: 'before' | 'after'; anchor_edition_id: string };
 export type ChangeDeckList = { revision: number; idempotency_key: string; changes: DeckListChange[]; moves?: DeckListMove[] };
+export type SetDeckCover = { edition_id: string | null; expected_edition_id: string | null; idempotency_key: string };
 export type DeleteDeck = { name: string; version: number; idempotency_key: string };
 export type PickItem = { source_id: string; edition_id: string; quantity: string; expected_version: number };
 export type ConfirmPicks = { items: PickItem[]; deck_list_revision: number; idempotency_key: string };
@@ -90,6 +93,11 @@ export function editRiftboundDeck(deckId: string, body: EditDeck, signal?: Abort
 /** Sets several Deck List lines at once, all or none, at the Deck List revision the collector saw; 0 removes a line. */
 export function changeRiftboundDeckList(deckId: string, body: ChangeDeckList, signal?: AbortSignal): Promise<DeckListChangeResult> {
   return deckRequest<DeckListChangeResult>(`/decks/${at(deckId)}/deck-list/changes`, { method: 'POST', body, signal });
+}
+
+/** Sets the Deck's cover card, or clears the pick with a null ``edition_id``, checked against the pick the collector saw. */
+export function setRiftboundDeckCover(deckId: string, body: SetDeckCover, signal?: AbortSignal): Promise<DeckCoverResult> {
+  return deckRequest<DeckCoverResult>(`/decks/${at(deckId)}/cover`, { method: 'PUT', body, signal });
 }
 
 /** Deletes a Deck, confirmed by its name; the cards in it go to the root Unsorted. */

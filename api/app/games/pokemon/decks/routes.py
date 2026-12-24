@@ -12,8 +12,8 @@ from app.core.decks.loans import read_deck_loans
 from app.core.decks.index import IndexCounts, cover_candidates, deck_page
 from app.core.decks.contents import DeckContents, capture_deck_contents
 from app.core.decks.store import (CreateDeck, EditDeck, AddDeckListLine, ChangeDeckListLine, RemoveDeckListLine,
-    SetDeckCover, DeckCoverResult, ChangeDeckList, require_deck, read_cover, check_revision, line_exists,
-    keep_response, new_deck, apply_deck_list_changes)
+    SetDeckCover, DeckCoverResult, ChangeDeckList, require_deck, read_cover, change_cover, check_revision, line_exists,
+    new_deck, apply_deck_list_changes)
 from app.games.pokemon.decks.models import (DeckIndex, DeckIndexEntry, DeckIndexCover, DeckDetail,
     DeckListCommandResult, SetTargetFormat)
 from app.games.pokemon.decks.commands import (read_deck_list, read_target_format, surplus_with_display,
@@ -185,27 +185,7 @@ def set_target_format(deck_id: UUID, command: SetTargetFormat, user_id: str = De
 def set_deck_cover(deck_id: UUID, command: SetDeckCover, user_id: str = Depends(verified_user)):
     """Set or clear the Deck's cover card (#291). Idempotent and checked against the pick the client last read, not the
     Deck List revision, so Deck List edits and Rename are never made stale by it, and nothing is re-evaluated."""
-    payload = {'action': 'set_deck_cover', 'deck_id': str(deck_id),
-               'edition_id': str(command.edition_id) if command.edition_id else None,
-               'expected_edition_id': str(command.expected_edition_id) if command.expected_edition_id else None}
-    with connect() as conn, conn.transaction():
-        _, rows = owner_and_rows(conn, user_id)
-        digest, previous = replay(conn, user_id, command.idempotency_key, payload)
-        if previous:
-            return previous
-        require_deck(rows, deck_id)
-        if read_cover(conn, user_id, deck_id) != command.expected_edition_id:
-            error(409, 'STALE_DECK_COVER')
-        if command.edition_id is None:
-            conn.execute('DELETE FROM deck_cover WHERE owner_id=%s AND deck_id=%s', (user_id, deck_id))
-        else:
-            if not line_exists(conn, user_id, deck_id, command.edition_id):
-                error(409, 'COVER_NOT_ON_DECK_LIST')
-            conn.execute("""INSERT INTO deck_cover(owner_id,deck_id,edition_id) VALUES (%s,%s,%s)
-              ON CONFLICT (owner_id,deck_id) DO UPDATE SET edition_id=EXCLUDED.edition_id""",
-                         (user_id, deck_id, command.edition_id))
-        return keep_response(conn, user_id, command.idempotency_key, digest,
-                             DeckCoverResult(deck_id=deck_id, cover_edition_id=command.edition_id))
+    return change_cover(deck_id, command, user_id, connect=connect, root_unsorted=POKEMON.root_unsorted)
 
 
 @router.post('/{deck_id}/deck-list/changes', response_model=DeckListCommandResult)

@@ -329,7 +329,8 @@ def import_decklist(command: ImportDecklist, user_id: str = Depends(verified_use
         revision = conn.execute('UPDATE inventory_owner SET revision=revision+1 WHERE user_id=%s RETURNING revision',
                                 (user_id,)).fetchone()['revision']
         return keep_response(conn, user_id, command.idempotency_key, digest, DecklistImportResult(
-            location=node_model(row, rows), owner_revision=revision, **deck_list_parts(conn, user_id, row['id'])))
+            location=node_model(row, rows), owner_revision=revision,
+            **deck_list_parts(conn, user_id, row['id'], game.deck_rules)))
 
 
 # --- the text export ---------------------------------------------------------------------------------------------

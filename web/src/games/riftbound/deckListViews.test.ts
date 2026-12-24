@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { deckGroups } from "./deckGroups";
 import { copyStates, DeckListBody } from "./DeckListViews";
 import type { DeckLine } from "./decks";
 import type { Edition } from "./catalog";
@@ -24,6 +25,7 @@ const edition = {
   number: "001",
   finish: "Normal",
   art: null as string | null,
+  types: ["Unit"],
 } as unknown as Edition;
 const line: DeckLine = {
   edition,
@@ -33,7 +35,7 @@ const line: DeckLine = {
   notOwned: 2,
 };
 
-function render(view: DeckLayout, quantity = 5) {
+function render(view: DeckLayout, quantity = 5, lines = [line]) {
   unmount();
   root = createRoot(host);
   const onOpen = vi.fn();
@@ -42,7 +44,7 @@ function render(view: DeckLayout, quantity = 5) {
     root!.render(
       createElement(DeckListBody, {
         view,
-        lines: [line],
+        groups: deckGroups(lines),
         quantity: () => quantity,
         onOpen,
         onStep,
@@ -80,6 +82,31 @@ it("Rows draw one row per line with its quantity, its Edition and a mark per cop
   ).toEqual(["here", "elsewhere", "elsewhere", "missing", "missing"]);
   act(() => edit.click());
   expect(onOpen).toHaveBeenCalledWith(line, edit);
+});
+
+it("every view draws each card-type group under a heading that counts its copies, edits still saving included", () => {
+  const spell = {
+    ...line,
+    edition: { ...edition, id: "e-2", name: "Bolt", types: ["Spell"] },
+  };
+  const other = { ...line, edition: { ...edition, id: "e-3", name: "Beta" } };
+  for (const view of ["rows", "spread", "piles"] as const) {
+    render(view, 7, [line, spell, other]);
+    const groups = [...host.querySelectorAll("section")].map((section) => [
+      section.querySelector("h3")!.getAttribute("aria-label"),
+      [...section.querySelectorAll('button[aria-label^="Edit "]')].map((b) =>
+        b.getAttribute("aria-label")
+      ),
+    ]);
+    expect(groups).toEqual([
+      ["Units, 14 cards", ["Edit Alpha Sprite Normal", "Edit Beta Normal"]],
+      ["Spells, 7 cards", ["Edit Bolt Normal"]],
+    ]);
+  }
+  render("rows", 1);
+  expect(host.querySelector("h3")!.getAttribute("aria-label")).toBe(
+    "Units, 1 card"
+  );
 });
 
 it("a Rows line longer than a row's marks gives its counts in figures", () => {

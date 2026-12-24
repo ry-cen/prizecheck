@@ -229,6 +229,13 @@
  ],
  [
   [
+   "PUT"
+  ],
+  "/api/decks/{deck_id}/cover",
+  "set_deck_cover"
+ ],
+ [
+  [
    "DELETE"
   ],
   "/api/decks/{deck_id}",

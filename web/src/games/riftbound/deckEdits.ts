@@ -29,6 +29,8 @@ export type DeckListFeedback = {
   /** A reorder alone, which the Deck List said as it was made (useLineReorder): shown without being said again. */
   quiet?: boolean;
 };
+const listedCover = (id: string | null, lines: DeckDetail["lines"]) =>
+  lines.some((l) => l.edition.id === id) ? id : null;
 const copies = (n: number) => `${n} ${n === 1 ? "copy" : "copies"}`;
 type Listed = { editionId: string; quantity: number };
 const listedOf = (detail: Pick<DeckDetail, "lines">): Listed[] =>
@@ -129,6 +131,8 @@ export class DeckEdits {
   private needsReload = false;
   private refused = false;
   private isolate = new Set<string>();
+  /** Saved cover picks, which date a read by whether one was saved while it was on its way. */
+  private coverSaves = 0;
   private reconcile(fresh: DeckDetail, refusal = false) {
     let dropped = false;
     for (const id of this.totals.keys()) {
@@ -197,11 +201,39 @@ export class DeckEdits {
         ? { ...detail, location }
         : { ...this.detail, location };
   }
+  /** A Deck List change's answer. The change moves no owner revision, and clears a cover whose line it took off. */
+  private installAnswer(after: DeckListState) {
+    this.installDetail({
+      ...after,
+      location: after.location ?? this.detail.location,
+      ownerRevision: this.detail.ownerRevision,
+      coverId: listedCover(this.detail.coverId, after.lines),
+    });
+  }
+  /** While a change is on its way, only the Location and the cover are taken from a read: the change's answer brings
+   * the Deck List. */
   acceptRead(detail: DeckDetail) {
     if (!this.alive || this.detail === detail) return;
     this.acceptLocation(detail.location);
-    if (this.busy) return;
-    this.installDetail(detail);
+    if (!this.busy) this.installDetail(detail);
+    else if (detail.listRevision >= this.detail.listRevision)
+      this.detail = { ...this.detail, coverId: detail.coverId };
+    this.changed();
+  }
+  /** A saved cover pick, null when cleared. If its line has left the list since, the server has cleared the pick. */
+  acceptCover(coverId: string | null) {
+    if (!this.alive) return;
+    this.coverSaves++;
+    this.detail = {
+      ...this.detail,
+      coverId: listedCover(coverId, this.detail.lines),
+    };
+    this.changed();
+  }
+  /** Another command found the Deck deleted. */
+  missing() {
+    if (!this.alive) return;
+    this.deckDeleted();
     this.changed();
   }
   /** The Deck List's lines in the order the collector expects (#880): as read, then the moves on their way and queued,
@@ -287,12 +319,7 @@ export class DeckEdits {
     this.attempt = undefined;
     this.paused = this.needsReload = this.refused = false;
     this.error = "";
-    this.installDetail({
-      ...after,
-      location: after.location ?? this.detail.location,
-      // A Deck List change moves no owner revision.
-      ownerRevision: this.detail.ownerRevision,
-    });
+    this.installAnswer(after);
     const undo = undoFor(input, before, after, this.detail.lines);
     const message = `Replaced ${name}'s Deck List.`;
     this.say(
@@ -319,12 +346,7 @@ export class DeckEdits {
         idempotencyKey: undo.idempotencyKey,
       });
       if (!this.alive) return;
-      this.installDetail({
-        ...result,
-        location: result.location ?? this.detail.location,
-        // A Deck List change moves no owner revision.
-        ownerRevision: this.detail.ownerRevision,
-      });
+      this.installAnswer(result);
       this.say(undo.undone ?? `Undone: ${undo.message}`, null);
     } catch (e) {
       if (!this.alive) return;
@@ -398,12 +420,7 @@ export class DeckEdits {
         idempotencyKey: sent.key,
       });
       if (!this.alive) return;
-      this.installDetail({
-        ...result,
-        location: result.location ?? this.detail.location,
-        // A Deck List change moves no owner revision.
-        ownerRevision: this.detail.ownerRevision,
-      });
+      this.installAnswer(result);
       const undo = undoFor(
         sent.input,
         listedOf(sent.before),
@@ -548,8 +565,17 @@ export class DeckEdits {
   }
   // Reader is attached explicitly; no generated client or network access.
   reload?: (signal: AbortSignal) => Promise<DeckDetail | null>;
-  private writerRead() {
-    if (!this.reload) return Promise.reject(new Error("No reader"));
-    return this.reload(this.controller.signal);
+  private async writerRead(): Promise<DeckDetail | null> {
+    if (!this.reload) throw new Error("No reader");
+    return this.withCover(this.reload(this.controller.signal));
+  }
+  /** A Deck read just begun, with the cover saved while it was on its way, which it may have missed. */
+  async withCover(
+    read: Promise<DeckDetail | null>
+  ): Promise<DeckDetail | null> {
+    const saves = this.coverSaves;
+    const fresh = await read;
+    if (!fresh || saves === this.coverSaves) return fresh;
+    return { ...fresh, coverId: listedCover(this.detail.coverId, fresh.lines) };
   }
 }

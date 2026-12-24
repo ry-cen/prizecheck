@@ -12,7 +12,8 @@ import {
   listRiftboundDecks,
   reviewRiftboundDecklist,
   RiftboundDeckError,
-  type DeckIndexRow,
+  setRiftboundDeckCover,
+  type DeckIndexEntry,
   type DecklistCard as DecklistCardView,
   type DecklistEntry as DecklistEntryView,
   type DeckListView,
@@ -72,7 +73,8 @@ function deckList(
       const counts = owned.get(line.edition_id);
       if (!counts) throw new UnreadableAnswer();
       return {
-        edition: edition(line),
+        // A change's answer replayed from before lines had Card Types has none.
+        edition: { ...edition(line), types: line.card_types ?? [] },
         quantity: count(line.quantity),
         inDeck: count(counts.in_deck),
         elsewhere: count(counts.elsewhere),
@@ -115,7 +117,7 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
     decks: (signal) =>
       call(() =>
         restarting(async () => {
-          const rows: DeckIndexRow[] = [];
+          const rows: DeckIndexEntry[] = [];
           let cursor: string | null = null;
           let ownerRevision = 0;
           do {
@@ -131,6 +133,10 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
               name: row.name,
               version: row.version,
               cardCount: count(row.deck_list_total),
+              cover: row.cover && {
+                name: row.cover.name,
+                art: picture(row.cover.image_url),
+              },
             })),
             ownerRevision,
           };
@@ -144,6 +150,7 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
           return {
             location: view.deck,
             ...deckList(view.deck_list, view.ownership),
+            coverId: view.cover_edition_id,
             ownerRevision: view.owner_revision,
           };
         });
@@ -197,6 +204,22 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
           options.signal
         );
         return deckList(changed.deck_list, changed.ownership);
+      }),
+    setDeckCover: (
+      { deckId, editionId, expectedEditionId },
+      { signal, idempotencyKey }
+    ) =>
+      call(async () => {
+        const saved = await setRiftboundDeckCover(
+          deckId,
+          {
+            edition_id: editionId,
+            expected_edition_id: expectedEditionId,
+            idempotency_key: idempotencyKey,
+          },
+          signal
+        );
+        return { coverId: saved.cover_edition_id };
       }),
   };
 }

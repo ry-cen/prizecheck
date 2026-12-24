@@ -1791,6 +1791,65 @@
     "title": "CreateLocation",
     "type": "object"
    },
+   "DeckCover": {
+    "description": "The card a Deck's tile is led by: the collector's pick, or else the one ``deck_covers`` chooses.",
+    "properties": {
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "image_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Url"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "name",
+     "image_url"
+    ],
+    "title": "DeckCover",
+    "type": "object"
+   },
+   "DeckCoverResult": {
+    "properties": {
+     "cover_edition_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cover Edition Id"
+     },
+     "deck_id": {
+      "format": "uuid",
+      "title": "Deck Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "deck_id",
+     "cover_edition_id"
+    ],
+    "title": "DeckCoverResult",
+    "type": "object"
+   },
    "DeckFormatCheck": {
     "properties": {
      "deck_list_revision": {
@@ -1847,42 +1906,18 @@
     "title": "DeckFormatCheck",
     "type": "object"
    },
-   "DeckIndexPage": {
+   "DeckIndexEntry": {
     "properties": {
-     "decks": {
-      "items": {
-       "$ref": "#/components/schemas/DeckIndexRow"
-      },
-      "title": "Decks",
-      "type": "array"
-     },
-     "next_cursor": {
+     "cover": {
       "anyOf": [
        {
-        "type": "string"
+        "$ref": "#/components/schemas/DeckCover"
        },
        {
         "type": "null"
        }
-      ],
-      "title": "Next Cursor"
+      ]
      },
-     "owner_revision": {
-      "title": "Owner Revision",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "decks",
-     "owner_revision",
-     "next_cursor"
-    ],
-    "title": "DeckIndexPage",
-    "type": "object"
-   },
-   "DeckIndexRow": {
-    "description": "One Deck on the Decks index: its place in the Location tree, the copies on its Deck List (``deck_list_total``)\nand how many of those it holds (``in_deck``: per line, the lesser of the line and the Deck's copies).",
-    "properties": {
      "deck_list_total": {
       "title": "Deck List Total",
       "type": "string"
@@ -1933,9 +1968,43 @@
      "version",
      "depth",
      "deck_list_total",
-     "in_deck"
+     "in_deck",
+     "cover"
     ],
-    "title": "DeckIndexRow",
+    "title": "DeckIndexEntry",
+    "type": "object"
+   },
+   "DeckIndexPage": {
+    "properties": {
+     "decks": {
+      "items": {
+       "$ref": "#/components/schemas/DeckIndexEntry"
+      },
+      "title": "Decks",
+      "type": "array"
+     },
+     "next_cursor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Cursor"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "decks",
+     "owner_revision",
+     "next_cursor"
+    ],
+    "title": "DeckIndexPage",
     "type": "object"
    },
    "DeckListChange": {
@@ -1985,8 +2054,16 @@
     "type": "object"
    },
    "DeckListLineView": {
-    "description": "A Deck List line with its card's display fields, as a Holding of the Edition shows them.",
+    "description": "A Deck List line with its card's display fields, as a Holding of the Edition shows them, and its Card Types.",
     "properties": {
+     "card_types": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Card Types",
+      "type": "array"
+     },
      "collector_number": {
       "title": "Collector Number",
       "type": "string"
@@ -2111,6 +2188,18 @@
    },
    "DeckView": {
     "properties": {
+     "cover_edition_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cover Edition Id"
+     },
      "deck": {
       "$ref": "#/components/schemas/TreeNode"
      },
@@ -2133,7 +2222,8 @@
      "deck",
      "owner_revision",
      "deck_list",
-     "ownership"
+     "ownership",
+     "cover_edition_id"
     ],
     "title": "DeckView",
     "type": "object"
@@ -3588,6 +3678,46 @@
      "idempotency_key"
     ],
     "title": "SaveCollectionImport",
+    "type": "object"
+   },
+   "SetDeckCover": {
+    "properties": {
+     "edition_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Edition Id"
+     },
+     "expected_edition_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Edition Id"
+     },
+     "idempotency_key": {
+      "format": "uuid",
+      "title": "Idempotency Key",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "expected_edition_id",
+     "idempotency_key"
+    ],
+    "title": "SetDeckCover",
     "type": "object"
    },
    "SetPreferences": {
@@ -6508,6 +6638,108 @@
      }
     },
     "summary": "Edit Deck",
+    "tags": [
+     "decks"
+    ]
+   }
+  },
+  "/api/decks/{deck_id}/cover": {
+   "put": {
+    "description": "Set the Deck's cover card to one of its Deck List lines, or clear the pick with a null ``edition_id``. A pick other\nthan ``expected_edition_id`` answers 409 STALE_DECK_COVER; a card not on the Deck List, 409 COVER_NOT_ON_DECK_LIST.",
+    "operationId": "set_deck_cover_api_decks__deck_id__cover_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "deck_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Deck Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetDeckCover"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeckCoverResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set Deck Cover",
     "tags": [
      "decks"
     ]
