@@ -8,6 +8,8 @@ export type DeckSummary = {
   name: string;
   version: number;
   cardCount: number;
+  /** The card that leads the Deck's tile: the collector's pick, or else one chosen for them. Null for an empty Deck. */
+  cover: { name: string; art: string | null } | null;
 };
 export type DeckLine = {
   edition: Edition;
@@ -22,12 +24,18 @@ export type DeckDetail = {
   location: TreeNode;
   listRevision: number;
   lines: DeckLine[];
+  /** The Edition the collector picked as the Deck's cover, or null while the cover is automatic. */
+  coverId: string | null;
   /** The owner revision the Deck and its ownership were read at. A Deck List change never moves it. */
   ownerRevision: number;
 };
 /** A Deck List change's answer. The change never moves or renames the Deck, so `location` is only the Deck as the
- * answer saw it, when it did: the fixtures send it, and the Riftbound API's answer has none. */
-export type DeckListState = Omit<DeckDetail, "location" | "ownerRevision"> & {
+ * answer saw it, when it did: the fixtures send it, and the Riftbound API's answer has none. It never says the cover,
+ * which clears when its line leaves the list. */
+export type DeckListState = Omit<
+  DeckDetail,
+  "location" | "ownerRevision" | "coverId"
+> & {
   location?: TreeNode;
 };
 export interface DeckReader {
@@ -60,6 +68,15 @@ export interface DeckWriter {
     input: DeckChange,
     options: WriteOptions
   ): Promise<DeckListState>;
+  /** Picks the Deck's cover card, or clears the pick with a null `editionId`. It moves no revision. */
+  setDeckCover(
+    input: {
+      deckId: string;
+      editionId: string | null;
+      expectedEditionId: string | null;
+    },
+    options: WriteOptions
+  ): Promise<{ coverId: string | null }>;
 }
 const DECK_ERROR_CODES = [
   "STALE_DECK_LIST",
@@ -77,6 +94,8 @@ const DECK_ERROR_CODES = [
   "INVALID_QUANTITY",
   "MOVE_ONTO_ITSELF",
   "LINE_NOT_ON_DECK_LIST",
+  "STALE_DECK_COVER",
+  "COVER_NOT_ON_DECK_LIST",
 ] as const;
 export type DeckErrorCode = (typeof DECK_ERROR_CODES)[number];
 export const isDeckErrorCode = (code: string): code is DeckErrorCode =>

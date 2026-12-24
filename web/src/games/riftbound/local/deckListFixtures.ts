@@ -4,6 +4,8 @@ import type { FixtureStore } from "./collectionFixtures";
 type Header = {
   revision: number;
   lines: { edition: Edition; quantity: number }[];
+  /** The picked cover's Edition id. */
+  coverId?: string | null;
 };
 const lists = new WeakMap<FixtureStore, Map<string, Header>>();
 /** Deck metadata belongs to the same owner-scoped store without making inventory snapshots non-cloneable. */

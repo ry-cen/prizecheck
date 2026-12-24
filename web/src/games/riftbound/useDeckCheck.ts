@@ -51,7 +51,7 @@ export function useDeckCheck({
       const check = await checks!.check(deckId, asOf, signal);
       // The Deck List changed elsewhere. Reading the Deck brings the page to the new revision, which is checked anew.
       if (check.listRevision > revision && !edits.busy) {
-        const fresh = await reader.deck(deckId, signal);
+        const fresh = await edits.withCover(reader.deck(deckId, signal));
         if (fresh && !signal.aborted) edits.acceptRead(fresh);
       }
       if (check.listRevision !== revision)

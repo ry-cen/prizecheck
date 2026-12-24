@@ -11,7 +11,7 @@ import { DeckError, GatherRefused } from "../decks";
 import type { Quantity } from "../quantity";
 import {
   RiftboundDeckError,
-  type DeckIndexRow,
+  type DeckIndexEntry,
   type DeckListLineView,
   type LineOwnership,
 } from "../decks_generated";
@@ -77,6 +77,7 @@ const line = (
   collector_number: "001/100",
   descriptor: { finish: "foil" },
   image_url: `/api/riftbound/art/printing-${name}/small`,
+  card_types: ["Unit"],
 });
 const owned = (
   editionId: string,
@@ -92,13 +93,19 @@ const owned = (
   not_owned: notOwned,
   locations: [],
 });
-const indexRow = (id: string, name: string, total: string): DeckIndexRow => ({
+const indexRow = (
+  id: string,
+  name: string,
+  total: string,
+  cover: DeckIndexEntry["cover"] = null
+): DeckIndexEntry => ({
   ...location,
   id,
   name,
   version: 1,
   deck_list_total: total,
   in_deck: "0",
+  cover,
 });
 
 describe("connected Deck reads", () => {
@@ -116,7 +123,13 @@ describe("connected Deck reads", () => {
         : {
             status: 200,
             body: {
-              decks: [indexRow(DECK, "Morning deck", "12")],
+              decks: [
+                indexRow(DECK, "Morning deck", "12", {
+                  edition_id: DRAGON,
+                  name: "Dragon",
+                  image_url: "/api/riftbound/art/printing-Dragon/small",
+                }),
+              ],
               owner_revision: 4,
               next_cursor: "c1",
             },
@@ -128,12 +141,22 @@ describe("connected Deck reads", () => {
     ]);
     expect(decks).toEqual({
       decks: [
-        { id: DECK, name: "Morning deck", version: 1, cardCount: 12 },
+        {
+          id: DECK,
+          name: "Morning deck",
+          version: 1,
+          cardCount: 12,
+          cover: {
+            name: "Dragon",
+            art: "/api/riftbound/art/printing-Dragon/small",
+          },
+        },
         {
           id: KNIGHT,
           name: "Night deck",
           version: 1,
           cardCount: 9007199254740991,
+          cover: null,
         },
       ],
       ownerRevision: 4,
@@ -170,7 +193,15 @@ describe("connected Deck reads", () => {
     ]);
     // The index says the revision of the read that finished, so a stale banner compares against it.
     expect(decks).toEqual({
-      decks: [{ id: DECK, name: "Morning deck", version: 1, cardCount: 11 }],
+      decks: [
+        {
+          id: DECK,
+          name: "Morning deck",
+          version: 1,
+          cardCount: 11,
+          cover: null,
+        },
+      ],
       ownerRevision: 5,
     });
   });
@@ -209,6 +240,7 @@ describe("connected Deck reads", () => {
           owned(DRAGON, "3", "1", "2", "0"),
           owned(KNIGHT, "4", "0", "1", "3"),
         ],
+        cover_edition_id: KNIGHT,
       },
     });
     const deck = await connectedDecks("owner-a").deck(DECK, signal());
@@ -216,6 +248,7 @@ describe("connected Deck reads", () => {
     expect(deck?.location).toEqual(location);
     expect(deck?.listRevision).toBe(5);
     expect(deck?.ownerRevision).toBe(7);
+    expect(deck?.coverId).toBe(KNIGHT);
     expect(
       deck?.lines.map((l) => [
         l.edition.name,
@@ -234,7 +267,27 @@ describe("connected Deck reads", () => {
       set: { code: "SYN" },
       number: "001/100",
       art: "/api/riftbound/art/printing-Dragon/small",
+      types: ["Unit"],
     });
+  });
+
+  it("reads a cover's picture from another route as no picture", async () => {
+    route = () => ({
+      status: 200,
+      body: {
+        decks: [
+          indexRow(DECK, "Morning deck", "12", {
+            edition_id: DRAGON,
+            name: "Dragon",
+            image_url: "/api/art/printing-Dragon/small?v=1",
+          }),
+        ],
+        owner_revision: 4,
+        next_cursor: null,
+      },
+    });
+    const { decks } = await connectedDecks("owner-a").decks(signal());
+    expect(decks[0].cover).toEqual({ name: "Dragon", art: null });
   });
 
   it("refuses a Deck List line with no ownership instead of inventing its counts", async () => {
@@ -410,6 +463,79 @@ describe("connected Deck commands", () => {
         body: { name: "Evening deck", version: 3, idempotency_key: keys[3] },
       },
     ]);
+  });
+
+  it("sets and clears the cover at the pick the collector saw, and names each refusal", async () => {
+    const decks = connectedDecks("owner-a");
+    const picks = [DRAGON, null];
+    route = () => ({
+      status: 200,
+      body: { deck_id: DECK, cover_edition_id: picks[calls.length - 1] },
+    });
+    const keys = [crypto.randomUUID(), crypto.randomUUID()];
+    const input = { deckId: DECK, editionId: DRAGON, expectedEditionId: null };
+    expect(await decks.setDeckCover(input, options(keys[0]))).toEqual({
+      coverId: DRAGON,
+    });
+    expect(
+      await decks.setDeckCover(
+        { deckId: DECK, editionId: null, expectedEditionId: DRAGON },
+        options(keys[1])
+      )
+    ).toEqual({ coverId: null });
+    expect(calls).toEqual([
+      {
+        method: "PUT",
+        path: `/api/riftbound/decks/${DECK}/cover`,
+        body: {
+          edition_id: DRAGON,
+          expected_edition_id: null,
+          idempotency_key: keys[0],
+        },
+      },
+      {
+        method: "PUT",
+        path: `/api/riftbound/decks/${DECK}/cover`,
+        body: {
+          edition_id: null,
+          expected_edition_id: DRAGON,
+          idempotency_key: keys[1],
+        },
+      },
+    ]);
+    for (const [status, code] of [
+      [409, "STALE_DECK_COVER"],
+      [409, "COVER_NOT_ON_DECK_LIST"],
+      [404, "DECK_NOT_FOUND"],
+    ] as const) {
+      route = () => refused(status, code);
+      const error = await decks
+        .setDeckCover(input, options())
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(DeckError);
+      expect(error).toMatchObject({ code });
+    }
+  });
+
+  it("reads a change stored before lines had Card Types as cards of unknown type", async () => {
+    const { card_types: _types, ...before } = line(DRAGON, "Dragon", "3");
+    route = () => ({
+      status: 200,
+      body: {
+        deck_id: DECK,
+        deck_list: { revision: 6, lines: [before] },
+        ownership: [owned(DRAGON, "3", "1", "1", "1")],
+      },
+    });
+    const changed = await connectedDecks("owner-a").changeDeckList(
+      {
+        deckId: DECK,
+        listRevision: 5,
+        changes: [{ editionId: DRAGON, quantity: 3 }],
+      },
+      options()
+    );
+    expect(changed.lines[0].edition.types).toEqual([]);
   });
 
   it("sends a Deck List change's moves as they are, after its changes (#880)", async () => {

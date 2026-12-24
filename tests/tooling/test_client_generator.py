@@ -327,11 +327,11 @@ class Emitters(unittest.TestCase):
         for needle in ("import { RIFTBOUND_API_PREFIX } from './catalog_generated'",
                        "import type { LocationCommandResult, TreeNode } from './inventory_generated'",
                        "'/decks'", '/decks/${at(deckId)}`', '/decks/${at(deckId)}/deck-list/changes`', 'AbortSignal',
-                       '/decks/${at(deckId)}/pick-list`', '/decks/${at(deckId)}/pick-list/confirm`', "'/want-list'",
+                       '/decks/${at(deckId)}/cover`', '/decks/${at(deckId)}/pick-list`', '/decks/${at(deckId)}/pick-list/confirm`', "'/want-list'",
                        "credentials: 'same-origin'", "'RIFTBOUND_DECK_REQUEST_FAILED'"):
             self.assertIn(needle, text)
         self.assertNotIn("'/api/", text)
-        for withheld in ('target', 'format', 'cover', '/cost', 'publication', 'live-export', 'mass-entry', '/deck-list/lines',
+        for withheld in ('target', 'format', '/cost', 'publication', 'live-export', 'mass-entry', '/deck-list/lines',
                          'swap', '/exports'):
             self.assertNotIn(withheld, text.lower())
         types = text.split('\n/** A failed', 1)[0]

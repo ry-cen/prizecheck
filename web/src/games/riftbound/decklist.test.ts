@@ -112,6 +112,7 @@ describe("a saved Replace on the Deck screen", () => {
       version: 1,
     },
     listRevision: revision,
+    coverId: null,
     ownerRevision: 1,
     lines: lines.map(([id, quantity]) => ({
       edition: edition(id),

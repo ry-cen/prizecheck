@@ -35,7 +35,13 @@ import { HEADING } from "../../catalog/cardDetails";
 import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { Dialog } from "../../ui/Dialog";
 import { useToast, type ToastInput } from "../../ui/Toast";
-import { ROOT } from "../../ui/CopyTile";
+import { CopyArt, ROOT } from "../../ui/CopyTile";
+import { DeckCoverControl } from "../../ui/DeckCoverControl";
+import {
+  useDeckCover,
+  type CoverChange,
+  type CoverOutcome,
+} from "../../ui/useDeckCover";
 import { DeckListStepper } from "../../ui/DeckListStepper";
 import { CardDetailsPopup, useShownCard } from "./CardDetailsPopup";
 import { useCardFilters, type CardFilters } from "./cardFilters";
@@ -46,7 +52,8 @@ import {
   emptyQuery,
   place,
 } from "./catalog";
-import { Art, DeckListBody, deckGroup } from "./DeckListViews";
+import { Art, DeckListBody } from "./DeckListViews";
+import { deckGroups, reorderGroup } from "./deckGroups";
 import { MoveButtons, useLineReorder } from "../../ui/useLineReorder";
 import type { DeckLayout } from "./navigation";
 import type { CollectionReader } from "./collection";
@@ -85,6 +92,7 @@ const NEW_DECK_DETAIL: DeckDetail = {
   },
   listRevision: 1,
   lines: [],
+  coverId: null,
   ownerRevision: 0,
 };
 const LAYOUTS = [
@@ -144,7 +152,7 @@ export function DecksView({
   onReload: () => void;
 }) {
   const [epoch, bump] = useState(0);
-  // A refused Gather reads the Deck again, keeping the Deck on screen while it does.
+  // A refused Gather, or a cover saved during a read, reads again, keeping the Deck on screen while it does.
   const [stamp, restamp] = useState(0);
   const onWantPage = !id && !!wants && want !== undefined;
   const [importing, setImporting] = useState(false);
@@ -169,7 +177,10 @@ export function DecksView({
   const adopted = made && made.id === id ? made : null;
   const listing = useRead(
     deckKey(reader.owner) + epoch,
-    useCallback((s) => reader.decks(s), [reader, epoch, inventoryRevision]),
+    useCallback(
+      (s) => reader.decks(s),
+      [reader, epoch, inventoryRevision, stamp]
+    ),
     !id && !onWantPage
   );
   const detail = useRead(
@@ -185,13 +196,19 @@ export function DecksView({
     : detail.value === undefined && adopted
       ? adopted.detail
       : detail.value;
+  const current = id ? detail : listing;
+  // A read of the Deck on its way may have left before a cover was saved, so it is asked again; so is My Decks, when the
+  // collector went back to it first.
+  const outdated = useRef(false);
+  outdated.current =
+    !id ||
+    (!detail.failed && (detail.value === undefined || detail.refreshing));
   // The Want List reads its own answer and says which revision it was read at, null while it reads.
   const [wantRevision, setWantRevision] = useState<number | null>(null);
-  const read = id ? detail : listing;
   const shown = onWantPage
     ? wantRevision
-    : read.value && !read.refreshing
-      ? read.value.ownerRevision
+    : current.value && !current.refreshing
+      ? current.value.ownerRevision
       : null;
   // A new Deck's name field has focus instead, and its editor going on under the Deck's id is no new page.
   const page = isNew || adopted ? `new-${adopted?.draft ?? drafts}` : id;
@@ -201,7 +218,7 @@ export function DecksView({
   return (
     <main
       data-decks-content
-      className="mx-auto box-border w-full max-w-7xl px-7 py-7 phone:px-4 phone:pb-24"
+      className="mx-auto box-border w-full max-w-7xl px-7 pt-7 pb-24 phone:px-4"
     >
       {collection.revision && (
         <StaleNotice
@@ -257,6 +274,9 @@ export function DecksView({
               gathered={gathered}
               decklists={decklists}
               onStale={() => restamp((n) => n + 1)}
+              onCoverSettled={() => {
+                if (outdated.current) restamp((n) => n + 1);
+              }}
               onChanged={(revision) => {
                 confirmed(revision);
               }}
@@ -387,12 +407,12 @@ export function DecksView({
                         className="flex w-full cursor-pointer gap-3 overflow-hidden rounded-card border border-border bg-surface p-3 text-left text-text phone:flex-col"
                         onClick={() => navigate(deck.id, "deck")}
                       >
-                        <span
-                          aria-hidden="true"
-                          className="flex h-24 w-16 shrink-0 items-center justify-center rounded-card bg-surface-raised text-text-muted phone:aspect-[5/7] phone:h-auto phone:w-full"
-                        >
-                          ◇
-                        </span>
+                        {/* A Battlefield's picture is landscape: it shows whole, on the artwork's plain surface. */}
+                        <CopyArt
+                          name={deck.cover?.name ?? ""}
+                          imageUrl={deck.cover?.art ?? null}
+                          className="w-16 shrink-0 self-start phone:w-full [&_img]:object-contain"
+                        />
                         <span className="block min-w-0">
                           <strong className="block text-body">
                             {deck.name}
@@ -453,6 +473,7 @@ function Editor({
   gathered,
   decklists,
   onStale,
+  onCoverSettled,
   onChanged,
   onCreated,
   onDeleted,
@@ -474,6 +495,8 @@ function Editor({
   gathered: (result: GatherResult, message: string) => void;
   decklists?: DeckLists;
   onStale: () => void;
+  /** A cover change was answered, so a Deck read on its way may be out of date. */
+  onCoverSettled: () => void;
   onChanged: (revision: number) => void;
   /** A new Deck was created: its id replaces NEW_DECK in the address, and this editor goes on. */
   onCreated: (location: DeckDetail["location"], revision: number) => void;
@@ -667,6 +690,7 @@ function Editor({
       heading.current?.focus();
     }
   }, [selected, detail.lines, heading]);
+  const groups = deckGroups(edits.lines);
   const count = detail.lines.reduce(
     (n, l) => n + edits.quantity(l.edition.id),
     0
@@ -708,6 +732,22 @@ function Editor({
   const reorder = useLineReorder((line, move) =>
     edits.move(line.id, move.side, move.anchor)
   );
+  const cover = useDeckCover({
+    coverId: detail.coverId,
+    save: (change) => saveCover(writer, detail.location.id, change),
+    beginCommand: () => onCoverSettled,
+    onCover: (id) => edits.acceptCover(id),
+    reread: async () => {
+      const fresh = await reader
+        .deck(detail.location.id, new AbortController().signal)
+        .catch(() => undefined);
+      if (fresh === null) edits.missing();
+      if (fresh) edits.acceptRead(fresh);
+      onCoverSettled();
+      return fresh;
+    },
+    onMissing: () => edits.missing(),
+  });
   // A step that takes its line off the list moves focus to the toast's Undo, which brings it back.
   const stepped = useFocusWhenPressedLeaves(() => {
     if (!focusUndo()) heading.current?.focus();
@@ -1075,7 +1115,7 @@ function Editor({
               onChange={onLayout}
             />
           </div>
-          <p className="text-meta text-text-muted">
+          <p className="mb-4 text-meta text-text-muted">
             Solid ✓: in this Deck · Dashed ↻: owned elsewhere · Faded ○: not
             owned
             {checking.state.kind !== "none" && " · !: format issue"}
@@ -1085,12 +1125,13 @@ function Editor({
           ) : (
             <DeckListBody
               view={layout}
-              lines={edits.lines}
+              groups={groups}
               flagged={flagged}
               reorder={reorder}
               quantity={(editionId) => edits.quantity(editionId)}
               onOpen={(l, control) => {
                 opener.current = control;
+                cover.reset();
                 setSelected(l.edition.id);
               }}
               onStep={(l, delta, control) => {
@@ -1144,7 +1185,9 @@ function Editor({
             <EditOutcome edits={edits} />
             <MoveButtons
               reorder={reorder}
-              group={deckGroup(edits.lines)}
+              group={reorderGroup(
+                groups.find((group) => group.lines.includes(line))!
+              )}
               id={line.edition.id}
               disabled={edits.gone || !edits.quantity(line.edition.id)}
             />
@@ -1163,6 +1206,14 @@ function Editor({
                 Gather
               </Button>
             )}
+            <DeckCoverControl
+              isCover={line.edition.id === detail.coverId}
+              busy={cover.busy || edits.gone}
+              message={cover.messageFor(line.edition.id)}
+              onToggle={() => {
+                if (!edits.gone) void cover.toggle(line.edition.id);
+              }}
+            />
           </div>
           <strong>{edits.quantity(line.edition.id)} on the Deck List</strong>
           <p>{line.inDeck} in this Deck</p>
@@ -1482,6 +1533,32 @@ function EditOutcome({ edits }: { edits: DeckEdits }) {
       )}
     </>
   );
+}
+/** Sends a cover change, with the server's refusals as outcomes. */
+async function saveCover(
+  writer: DeckWriter,
+  deckId: string,
+  { editionId, expectedEditionId, idempotencyKey }: CoverChange
+): Promise<CoverOutcome> {
+  try {
+    const { coverId } = await writer.setDeckCover(
+      { deckId, editionId, expectedEditionId },
+      { signal: new AbortController().signal, idempotencyKey }
+    );
+    return { kind: "saved", coverId };
+  } catch (e) {
+    switch (e instanceof DeckError ? e.code : null) {
+      case "STALE_DECK_COVER":
+      case "IDEMPOTENCY_KEY_REUSED":
+        return { kind: "changed" };
+      case "COVER_NOT_ON_DECK_LIST":
+        return { kind: "unlisted" };
+      case "DECK_NOT_FOUND":
+        return { kind: "missing" };
+      default:
+        return { kind: "unknown" };
+    }
+  }
 }
 /** Refusals the server returns without applying anything. Any other failure leaves the outcome unknown. */
 function definitive(e: unknown) {

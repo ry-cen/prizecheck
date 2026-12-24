@@ -124,11 +124,11 @@ Reference: frozen M9 `0d22c23cea23277a1a43d86efadc60043c8ff99c`, saved PNGs only
 | M9 surface | Riftbound file | Status |
 | --- | --- | --- |
 | Desktop/phone navigation | RiftboundApp.tsx | Collection, Decks, Catalog; Layers icon; aria-current. |
-| Desktop/phone Decks index | DecksView.tsx | Your Decks, name/create, neutral cover cards and counts without target. |
+| Desktop/phone Decks index | DecksView.tsx | Your Decks, name/create, each Deck's cover card (#950) and counts without target. |
 | Deck header and bottom actions | DecksView.tsx | All Decks, rename, confirmed delete to Unsorted; unsupported bottom actions omitted. |
-| Deck tab | DecksView.tsx | Flat Deck List and three ownership counts; no game section policy. |
+| Deck tab | DecksView.tsx | Deck List under card-type headings, in the collector's order within each (#950), and three ownership counts; no game section policy. |
 | Library / builder | DecksView.tsx | Exact Edition search/add through CatalogReader; no Printing-only add. |
-| Copy sheet | DecksView.tsx | Quantity −/+ and actual per-Location Holdings; no price, cover, swap or Gather (the connected entry has Gather since #747). |
+| Copy sheet | DecksView.tsx | Quantity −/+ and actual per-Location Holdings; the Deck's cover (#950); no price, swap or Gather (the connected entry has Gather since #747). |
 | Stale/save lifecycle | deckEdits.ts | Serialized/coalesced writes, same-key transient retry, stale reload/review, unmount guard. |
 | Collection Deck integration | CollectionWrites.tsx, LocationWrites.tsx, local/deckFixtures.ts | Move destination, shared Holdings, deletion merge; no ordinary Location management for Decks. |
 

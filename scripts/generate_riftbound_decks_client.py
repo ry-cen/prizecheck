@@ -1,8 +1,8 @@
 """Generate the Riftbound Decks client (#663, WP-E1 in #683) from the Riftbound API's OpenAPI schema: create, rename or
-move, the index, the detail, the batch Deck List change and delete to Unsorted, and (M6 in #683) the Want List, a Deck's
+move, the index, the detail, the batch Deck List change, the cover and delete to Unsorted, and (M6 in #683) the Want List, a Deck's
 Pick List and its confirmation (Gather), and Decklist Import and the Deck List's text export.
 
-A Riftbound Deck has no cover, cost, publication or marketplace export, so the client has no such call. It covers exactly the
+A Riftbound Deck has no cost, publication or marketplace export, so the client has no such call. It covers exactly the
 Deck and Want List routes the Riftbound API serves, except the Format check, which generate_riftbound_format_checks_client.py
 covers. Rendering fails when a route is added or gone. The ownership and Want List lines also carry the copies lent to
 Friends and the Borrowed Copies, which Riftbound, with no Loans, always reads as 0, so their types leave those fields out.
@@ -12,18 +12,19 @@ import generate_riftbound_format_checks_client as format_checks
 
 TARGET = "web/src/games/riftbound/decks_generated.ts"
 # Every field present in the answer: the routes serialize each one, defaults included.
-ANSWERS = ("DeckIndexRow", "DeckIndexPage", "DeckListLineView", "DeckListView", "ElsewhereLocation", "LineOwnership",
-           "DeckView", "DeckListChangeResult", "DeleteDeckResult", "WantListDeck", "CountedFromDeck", "WantListLine",
+ANSWERS = ("DeckCover", "DeckIndexEntry", "DeckIndexPage", "DeckListLineView", "DeckListView", "ElsewhereLocation", "LineOwnership",
+           "DeckView", "DeckListChangeResult", "DeckCoverResult", "DeleteDeckResult", "WantListDeck", "CountedFromDeck", "WantListLine",
            "WantListSection", "CombinedDeckNeed", "CombinedRow", "WantList", "PickWarning", "PickSource", "PickRow",
            "PutAwayHolding", "CompetingDeck", "CompetitionWarning", "PickList", "PickConfirmResult", "DecklistCard",
            "DecklistEdition", "DecklistLine", "DecklistIgnoredLine", "DecklistEntry", "DecklistTotals", "DecklistReplace",
            "DecklistReview", "DecklistImportResult", "DecklistExport")
 # Fields with a default may be left out of a request.
-REQUESTS = ("CreateDeck", "EditDeck", "DeckListChange", "DeckListMove", "ChangeDeckList", "DeleteDeck", "PickItem", "ConfirmPicks",
+REQUESTS = ("CreateDeck", "EditDeck", "DeckListChange", "DeckListMove", "ChangeDeckList", "SetDeckCover", "DeleteDeck", "PickItem", "ConfirmPicks",
             "DecklistFix", "ReviewDecklist", "ImportDecklist")
 SOCIAL = {"LineOwnership": {"lent"}, "WantListLine": {"lent", "borrowed"}}
 ROUTES = {"/api/decks": {"get", "post"}, "/api/decks/{deck_id}": {"get", "patch", "delete"},
-          "/api/decks/{deck_id}/deck-list/changes": {"post"}, "/api/decks/{deck_id}/pick-list": {"get"},
+          "/api/decks/{deck_id}/deck-list/changes": {"post"}, "/api/decks/{deck_id}/cover": {"put"},
+          "/api/decks/{deck_id}/pick-list": {"get"},
           "/api/decks/{deck_id}/pick-list/confirm": {"post"}, "/api/want-list": {"get"},
           "/api/decks/import/review": {"post"}, "/api/decks/import": {"post"}, "/api/decks/{deck_id}/text-export": {"get"}}
 STYLE = gen.TypeStyle(optional_marks=False)
@@ -70,6 +71,11 @@ export function editRiftboundDeck(deckId: string, body: EditDeck, signal?: Abort
 /** Sets several Deck List lines at once, all or none, at the Deck List revision the collector saw; 0 removes a line. */
 export function changeRiftboundDeckList(deckId: string, body: ChangeDeckList, signal?: AbortSignal): Promise<DeckListChangeResult> {
   return deckRequest<DeckListChangeResult>(`/decks/${at(deckId)}/deck-list/changes`, { method: 'POST', body, signal });
+}
+
+/** Sets the Deck's cover card, or clears the pick with a null ``edition_id``, checked against the pick the collector saw. */
+export function setRiftboundDeckCover(deckId: string, body: SetDeckCover, signal?: AbortSignal): Promise<DeckCoverResult> {
+  return deckRequest<DeckCoverResult>(`/decks/${at(deckId)}/cover`, { method: 'PUT', body, signal });
 }
 
 /** Deletes a Deck, confirmed by its name; the cards in it go to the root Unsorted. */

@@ -5,6 +5,7 @@ import {
   collectionFixtureWriter,
   resetCollectionFixtures,
 } from "./local/collectionFixtures";
+import { deckListHeaders } from "./local/deckListFixtures";
 import { DeckEdits } from "./deckEdits";
 import { ONE } from "./quantity";
 import { parseView, supportedView, viewHash } from "./navigation";
@@ -12,6 +13,7 @@ import {
   DeckError,
   ownership,
   type DeckDetail,
+  type DeckListState,
   type DeckWriter,
 } from "./decks";
 const signal = new AbortController().signal;
@@ -213,6 +215,7 @@ describe("serialized Deck edits", () => {
     },
     listRevision: 1,
     lines: [],
+    coverId: null,
     ownerRevision: 1,
   };
   it("holds a new Deck's steps until it is created, then sends them as one change at revision 1, first card first (#874)", async () => {
@@ -889,7 +892,12 @@ it("forgets isolated additions when a stale Deck List clears the pending edits",
 });
 it("keeps the Deck's Location when a Deck List change answers without one, as the Riftbound API does", async () => {
   const initial = (await deckFixture("a").deck("deck-1", signal))!;
-  const { location: _location, ownerRevision: _revision, ...list } = initial;
+  const {
+    location: _location,
+    ownerRevision: _revision,
+    coverId: _cover,
+    ...list
+  } = initial;
   const id = initial.lines[0].edition.id;
   let resolve!: (answer: typeof list) => void;
   const change = vi.fn(
@@ -925,6 +933,217 @@ it("keeps the Deck's Location when a Deck List change answers without one, as th
     expect.anything()
   );
   edits.dispose();
+});
+describe("a Deck's cover", () => {
+  /** First Light, whose lines are Editions 1, 2, 3 and "retained", with `coverId` picked. Its writer answers each
+   * change when told to, with the Deck List and no cover, as the Riftbound API does. */
+  async function open(coverId: string | null) {
+    const initial = {
+      ...(await deckFixture("a").deck("deck-1", signal))!,
+      coverId,
+    };
+    const answers: {
+      answer: (state: DeckListState) => void;
+      refuse: (error: Error) => void;
+    }[] = [];
+    const change = vi.fn<DeckWriter["changeDeckList"]>(
+      () =>
+        new Promise((answer, refuse) => {
+          answers.push({ answer, refuse });
+        })
+    );
+    const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
+    /** The Deck List at `listRevision`, without the lines `gone`. */
+    const list = (listRevision: number, ...gone: string[]) => ({
+      listRevision,
+      lines: initial.lines.filter((l) => !gone.includes(l.edition.id)),
+    });
+    return { initial, edits, change, answers, list };
+  }
+  const settled = (edits: DeckEdits) =>
+    vi.waitFor(() => expect(edits.busy).toBe(false));
+
+  it("stays while its line is listed, and clears for good when the line leaves", async () => {
+    const { edits, answers, list } = await open("3");
+    edits.adjust("1", 1);
+    answers[0].answer(list(2));
+    await settled(edits);
+    expect(edits.detail.coverId).toBe("3");
+    edits.adjust("3", -2);
+    answers[1].answer(list(3, "3"));
+    await settled(edits);
+    expect(edits.detail.coverId).toBeNull();
+    // Undo lists the card again; the server doesn't bring its pick back.
+    edits.undo();
+    answers[2].answer(list(4));
+    await settled(edits);
+    expect(edits.detail.lines.some((l) => l.edition.id === "3")).toBe(true);
+    expect(edits.detail.coverId).toBeNull();
+  });
+
+  it("a Replace keeps the pick when its card is on the new list, and clears it otherwise", async () => {
+    for (const [picked, kept] of [
+      ["1", "1"],
+      ["3", null],
+    ] as const) {
+      const { initial, edits, list } = await open(picked);
+      edits.replaced(
+        {
+          deckId: "deck-1",
+          listRevision: 1,
+          changes: [{ editionId: "3", quantity: 0 }],
+        },
+        initial.lines.map((l) => ({
+          editionId: l.edition.id,
+          quantity: l.quantity,
+        })),
+        list(2, "3"),
+        "First Light"
+      );
+      expect(edits.detail.coverId).toBe(kept);
+    }
+  });
+
+  it("is accepted while edits are on their way, and leaves them, the queued ones and the revision alone", async () => {
+    const { edits, change, answers, list } = await open(null);
+    edits.adjust("1", 1);
+    edits.adjust("2", 1);
+    edits.move("3", "before", "1");
+    edits.acceptCover("2");
+    expect(edits.detail).toMatchObject({ coverId: "2", listRevision: 1 });
+    expect([edits.quantity("1"), edits.quantity("2")]).toEqual([3, 5]);
+    expect(edits.lines[0].edition.id).toBe("3");
+    answers[0].answer(list(2));
+    await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(2));
+    expect(change.mock.calls[1][0]).toMatchObject({
+      listRevision: 2,
+      changes: [{ editionId: "2", quantity: 5 }],
+      moves: [{ edition_id: "3", side: "before", anchor_edition_id: "1" }],
+    });
+    expect(edits.detail.coverId).toBe("2");
+    edits.dispose();
+  });
+
+  it("leaves a pending Undo as it was", async () => {
+    const { edits, change, answers, list } = await open(null);
+    edits.adjust("1", 1);
+    answers[0].answer(list(2));
+    await settled(edits);
+    const feedback = edits.feedback;
+    edits.acceptCover("2");
+    expect(edits.feedback).toBe(feedback);
+    edits.undo();
+    expect(change.mock.calls[1][0]).toMatchObject({
+      listRevision: 2,
+      changes: [{ editionId: "1", quantity: 2 }],
+    });
+    edits.dispose();
+  });
+
+  it("saved for a line that has left since is no pick, as the server cleared it with the line", async () => {
+    const { edits, answers, list } = await open("1");
+    edits.adjust("3", -2);
+    answers[0].answer(list(2, "3"));
+    await settled(edits);
+    edits.acceptCover("3");
+    expect(edits.detail.coverId).toBeNull();
+  });
+
+  it("changed elsewhere is taken from a read, even while an edit is on its way", async () => {
+    const { initial, edits, answers, list } = await open("1");
+    edits.acceptRead({ ...initial, coverId: "2" });
+    expect(edits.detail.coverId).toBe("2");
+    edits.adjust("1", 1);
+    edits.acceptRead({ ...initial, coverId: "3", listRevision: 9, lines: [] });
+    expect(edits.detail).toMatchObject({ coverId: "3", listRevision: 1 });
+    expect(edits.quantity("1")).toBe(3);
+    answers[0].answer(list(2));
+    await settled(edits);
+    expect(edits.detail.coverId).toBe("3");
+    // A read from before that change is late in every way.
+    edits.acceptRead(initial);
+    expect(edits.detail.coverId).toBe("3");
+  });
+
+  it("saved while the Deck is read again for a stale change outlives that read", async () => {
+    const { initial, edits, answers } = await open("1");
+    let read!: (deck: DeckDetail) => void;
+    edits.reload = () => new Promise((resolve) => (read = resolve));
+    edits.adjust("1", 1);
+    answers[0].refuse(new DeckError("STALE_DECK_LIST"));
+    await vi.waitFor(() => expect(read).toBeDefined());
+    edits.acceptCover("2");
+    read({ ...initial, listRevision: 5 });
+    await vi.waitFor(() => expect(edits.detail.listRevision).toBe(5));
+    expect(edits.detail.coverId).toBe("2");
+    edits.dispose();
+  });
+
+  it("saved while the page's own Deck read is on its way outlives that read", async () => {
+    const { initial, edits } = await open("1");
+    let read!: (deck: DeckDetail) => void;
+    const reading = edits.withCover(new Promise((resolve) => (read = resolve)));
+    edits.acceptCover("2");
+    read({ ...initial, listRevision: 5 });
+    edits.acceptRead((await reading)!);
+    expect(edits.detail).toMatchObject({ coverId: "2", listRevision: 5 });
+  });
+
+  it("command that finds the Deck deleted ends its edits", async () => {
+    const { edits, change } = await open(null);
+    edits.missing();
+    expect(edits.gone).toBe(true);
+    expect(edits.error).toContain("This Deck isn't available any more");
+    edits.adjust("1", 1);
+    expect(change).not.toHaveBeenCalled();
+  });
+});
+describe("a fixture Deck's cover", () => {
+  it("is the pick, checked as the API checks it, else the Legend, else the line with the most copies", async () => {
+    const api = deckFixture("a");
+    const cover = async () =>
+      (await api.decks(signal)).decks.map((deck) => deck.cover?.name ?? null);
+    // Edition 2 has the most copies; New ideas is empty.
+    expect(await cover()).toEqual(["Ember Scout", null]);
+    const pick = (editionId: string | null, expectedEditionId: string | null) =>
+      api.setDeckCover(
+        { deckId: "deck-1", editionId, expectedEditionId },
+        options()
+      );
+    expect(await pick("3", null)).toEqual({ coverId: "3" });
+    expect(await cover()).toEqual(["Quiet Resolve", null]);
+    expect((await api.deck("deck-1", signal))?.coverId).toBe("3");
+    await expect(pick("1", null)).rejects.toMatchObject({
+      code: "STALE_DECK_COVER",
+    });
+    await expect(pick("4", "3")).rejects.toMatchObject({
+      code: "COVER_NOT_ON_DECK_LIST",
+    });
+    await api.changeDeckList(
+      {
+        deckId: "deck-1",
+        listRevision: 1,
+        changes: [{ editionId: "3", quantity: 0 }],
+      },
+      options()
+    );
+    expect((await api.deck("deck-1", signal))?.coverId).toBeNull();
+    expect(await cover()).toEqual(["Ember Scout", null]);
+
+    const { lines } = deckListHeaders(collectionFixtureStore("a")).get(
+      "deck-1"
+    )!;
+    const legend = (name: string, id: string, quantity: number) => ({
+      edition: { ...lines[0].edition, id, name, types: ["Legend"] },
+      quantity,
+    });
+    lines.push(legend("Zed", "z", 1));
+    expect(await cover()).toEqual(["Zed", null]);
+    lines.push(legend("Yara", "y", 1));
+    expect(await cover()).toEqual(["Yara", null]);
+    expect(await pick("2", null)).toEqual({ coverId: "2" });
+    expect(await cover()).toEqual(["Ember Scout", null]);
+  });
 });
 describe("a Deck deleted elsewhere", () => {
   const gone =

@@ -104,6 +104,8 @@ export function collectionFixtureReader(
                 id: "retained",
                 printingId: "retained-printing",
                 name: "Forgotten Sentinel",
+                // Nobody recorded its Card Type.
+                types: [],
               },
               "4",
               1

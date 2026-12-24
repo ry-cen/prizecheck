@@ -29,7 +29,7 @@ ROUTES: dict[Capability, APIRouter] = {
              'list_undo', 'dismiss_undo', 'undo_inventory')),
     # Not Hidden or For trade: those need Friends and Trading.
     Capability.LOCATION_COMMANDS: only(location_tree.router, 'create_location', 'edit_location', 'delete_location'),
-    # Create, rename or move, index, detail, batch Deck List change and delete to Unsorted. No Format, legality, cover,
+    # Create, rename or move, index, detail, batch Deck List change, cover and delete to Unsorted. No Format, legality,
     # cost, publication or export route.
     Capability.DECKS: joined(decks.router, only(deck_deletion.router, 'delete_deck')),
     # Review a pasted list, create a Deck from it, and the Deck List as text. Replace saves through the Deck List batch.

@@ -3,11 +3,12 @@
 // stack (web/tests/support/riftbound-stack.ts), so it is not tagged @slow.
 //
 // Each test signs a new collector in, so it starts with no Decks and an empty Collection. What this proves: Deck create,
-// rename and delete, Deck List changes, ownership read from Holdings, a stale Deck List revision, and the Want List, Pick
-// List and Complete deck's Gather with its Undo, for collectors whose user ids the gateway signs; another collector sees
-// none of them.
+// rename and delete, its cover, Deck List changes, ownership read from Holdings, a stale Deck List revision, and the Want
+// List, Pick List and Complete deck's Gather with its Undo, for collectors whose user ids the gateway signs; another
+// collector sees none of them.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { bandBelow } from "./support/dialog-band";
+import { animationsFinished } from "./support/motion";
 import { expectPageChecks } from "./support/page-check";
 import {
   filterChoice,
@@ -65,6 +66,11 @@ let owner: string;
 const SPRITE = "Alpha Sprite, OGN P-7, Normal";
 const sprite = () => editions["Alpha Sprite|P-7"][0];
 const knight = () => editions["Synthetic Knight|002/100"][0];
+const dragon = (finish: "normal" | "foil" = "normal") =>
+  editions["Synthetic Dragon|001/100"][finish === "normal" ? 0 : 1];
+const battlefield = () => editions["Synthetic Unit 01|003/100"][0];
+/** A card with no facts row, so its Card Type is unknown. */
+const unrecorded = () => editions["Synthetic Unit 02|004/100"][0];
 
 async function signIn(page: Page) {
   owner = await stack.signIn(page);
@@ -95,6 +101,23 @@ const listed = async () =>
       )
     ).map((row) => [row.edition, row.quantity])
   );
+/** The one Deck's lines in the database, in the order its Deck List holds them. */
+const storedOrder = async () =>
+  (
+    await stack.query(
+      `SELECT edition_id::text AS edition FROM deck_list_line
+       WHERE owner_id = $1 ORDER BY position`,
+      [owner]
+    )
+  ).map((row) => row.edition);
+/** The covers this test's collector picked, as Edition ids. */
+const picked = async () =>
+  (
+    await stack.query(
+      `SELECT edition_id::text AS edition FROM deck_cover WHERE owner_id = $1`,
+      [owner]
+    )
+  ).map((row) => row.edition);
 const phone = (page: Page) => page.viewportSize()!.width < 640;
 const notifications = (page: Page) =>
   page.getByRole("region", { name: "Notifications" });
@@ -106,6 +129,19 @@ const toSection = (page: Page, name: "Collection" | "Decks") =>
   navigation(page).getByRole("button", { name, exact: true }).click();
 const deckTile = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
+/** My Decks shows the Edition's own picture on this Deck's tile. */
+async function showsCover(page: Page, tile: string, edition: string) {
+  const [{ printing }] = await stack.query(
+    `SELECT printing_id::text AS printing FROM catalog_edition WHERE id = $1`,
+    [edition]
+  );
+  const picture = deckTile(page, tile).locator("img");
+  await expect(picture).toHaveAttribute(
+    "src",
+    `/api/riftbound/art/${printing}/small`
+  );
+  await expect(picture).toBeVisible();
+}
 /** Status lines with something to say, such as a copy sheet's "Saving changes…"; the stale banner's empty status line
  * stays mounted, and the Standard result's keeps what it said last. */
 const saying = (page: Page) =>
@@ -122,6 +158,19 @@ async function settled(page: Page) {
 }
 const deckPanel = (page: Page) =>
   page.getByRole("tabpanel", { name: /^Deck / });
+/** The Deck List as it is drawn: each card-type group's heading (#950) and its lines, in order. */
+const deckGroups = (page: Page) =>
+  deckPanel(page)
+    .locator("section", { has: page.locator("[data-reorder-list]") })
+    .evaluateAll((sections) =>
+      sections.map((section) => [
+        section.querySelector("h3")!.getAttribute("aria-label"),
+        ...Array.from(
+          section.querySelectorAll('button[aria-label^="Edit "]'),
+          (button) => button.getAttribute("aria-label")!.slice(5)
+        ),
+      ])
+    );
 /** The open Deck's name: a field inside the page's h1. */
 const deckName = (page: Page) =>
   page.locator("h1").getByRole("textbox", { name: "Deck name", exact: true });
@@ -731,7 +780,8 @@ for (const width of [1280, 390]) {
       expect(await listed()).toEqual({ [sprite()]: "7", [knight()]: "1" });
     });
 
-    // #880: the copy sheet's Move earlier and Move later reorder the Deck List, and the order is the Deck's own.
+    // #880: the copy sheet's Move earlier and Move later reorder a card-type group (#950), and the order is the Deck's
+    // own: a Spell saved between two Units is where it was after Undo.
     test(`the copy sheet's Move later and Move earlier reorder the Deck List, with Undo, and a reload keeps the order at ${width}`, async ({
       page,
     }) => {
@@ -739,36 +789,28 @@ for (const width of [1280, 390]) {
       await open(page);
       const deckId = await createDeck(page, "Ordered deck");
       await changeElsewhere(page, deckId, [
+        { edition_id: dragon(), quantity: "2" },
         { edition_id: sprite(), quantity: "2" },
-        { edition_id: knight(), quantity: "1" },
+        { edition_id: dragon("foil"), quantity: "1" },
       ]);
       await open(page, `#riftbound:section=decks&deck=${deckId}`);
+      const NORMAL_LINE = "Synthetic Dragon Normal";
+      const FOIL_LINE = "Synthetic Dragon Foil";
       const SPRITE_LINE = "Alpha Sprite Normal";
-      const KNIGHT_LINE = "Synthetic Knight Unspecified Variant";
-      const shown = () =>
-        page
-          .getByRole("button", {
-            name: /^Edit (Alpha Sprite|Synthetic Knight) /,
-          })
-          .evaluateAll((buttons) =>
-            buttons.map((button) =>
-              button.getAttribute("aria-label")!.replace("Edit ", "")
-            )
-          );
-      const stored = async () =>
-        (
-          await stack.query(
-            `SELECT edition_id::text AS edition FROM deck_list_line
-             WHERE owner_id = $1 ORDER BY position`,
-            [owner]
-          )
-        ).map((row) => row.edition);
-      await expect.poll(shown).toEqual([SPRITE_LINE, KNIGHT_LINE]);
+      const first = [
+        ["Units, 3 cards", NORMAL_LINE, FOIL_LINE],
+        ["Spells, 2 cards", SPRITE_LINE],
+      ];
+      const moved = [
+        ["Units, 3 cards", FOIL_LINE, NORMAL_LINE],
+        ["Spells, 2 cards", SPRITE_LINE],
+      ];
+      await expect.poll(() => deckGroups(page)).toEqual(first);
       await page
-        .getByRole("button", { name: `Edit ${SPRITE_LINE}`, exact: true })
+        .getByRole("button", { name: `Edit ${NORMAL_LINE}`, exact: true })
         .click();
       const sheet = page.getByRole("dialog", {
-        name: "Alpha Sprite",
+        name: "Synthetic Dragon",
         exact: true,
       });
       const earlier = sheet.getByRole("button", {
@@ -787,21 +829,160 @@ for (const width of [1280, 390]) {
       await later.click();
       await expect(
         sheet.getByRole("status").filter({ hasText: /Moved/ })
-      ).toHaveText(`Moved ${SPRITE_LINE} after ${KNIGHT_LINE}.`);
+      ).toHaveText(`Moved ${NORMAL_LINE} after ${FOIL_LINE}.`);
       await expect(later).toBeDisabled();
       await expect(earlier).toBeFocused();
       await expect(saveLabel(page)).toHaveText("Saved");
-      await expect.poll(stored).toEqual([knight(), sprite()]);
+      await expect
+        .poll(storedOrder)
+        .toEqual([sprite(), dragon("foil"), dragon()]);
       // Undo in the sheet puts it back; Move later again keeps it.
       await sheet.getByRole("button", { name: "Undo", exact: true }).click();
-      await expect.poll(stored).toEqual([sprite(), knight()]);
+      await expect
+        .poll(storedOrder)
+        .toEqual([dragon(), sprite(), dragon("foil")]);
       await expect(earlier).toBeDisabled();
       await later.click();
-      await expect.poll(stored).toEqual([knight(), sprite()]);
+      await expect
+        .poll(storedOrder)
+        .toEqual([sprite(), dragon("foil"), dragon()]);
       await page.keyboard.press("Escape");
-      await expect.poll(shown).toEqual([KNIGHT_LINE, SPRITE_LINE]);
+      await expect.poll(() => deckGroups(page)).toEqual(moved);
       await page.reload();
-      await expect.poll(shown).toEqual([KNIGHT_LINE, SPRITE_LINE]);
+      await expect.poll(() => deckGroups(page)).toEqual(moved);
+    });
+
+    test(`the Deck List groups cards by the Catalog's Card Types, and a cover set in a card's sheet leads the Deck's tile at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page);
+      const deckId = await createDeck(page, "Covered deck");
+      await createDeck(page, "Empty deck");
+      await changeElsewhere(page, deckId, [
+        { edition_id: unrecorded(), quantity: "1" },
+        { edition_id: battlefield(), quantity: "1" },
+        { edition_id: sprite(), quantity: "3" },
+        { edition_id: dragon(), quantity: "1" },
+        { edition_id: knight(), quantity: "1" },
+      ]);
+      const covered = "Covered deck 7 cards in this Deck";
+      const smallerName = "Covered deck 6 cards in this Deck";
+      await open(page, "#riftbound:section=decks");
+      // Nobody picked, and no Legend: the card with the most copies. An empty Deck's tile has no picture.
+      await showsCover(page, covered, sprite());
+      const empty = deckTile(page, "Empty deck 0 cards in this Deck");
+      await expect(empty).toBeVisible();
+      await expect(empty.locator("img")).toHaveCount(0);
+
+      await deckTile(page, covered).click();
+      await expect
+        .poll(() => deckGroups(page))
+        .toEqual([
+          ["Champion Units, 1 card", "Synthetic Knight Unspecified Variant"],
+          ["Units, 1 card", "Synthetic Dragon Normal"],
+          ["Spells, 3 cards", "Alpha Sprite Normal"],
+          ["Battlefields, 1 card", "Synthetic Unit 01 Normal"],
+          ["Card Type Unknown, 1 card", "Synthetic Unit 02 Normal"],
+        ]);
+      const line = page.getByRole("button", {
+        name: "Edit Synthetic Dragon Normal",
+        exact: true,
+      });
+      await line.click();
+      const sheet = page.getByRole("dialog", {
+        name: "Synthetic Dragon",
+        exact: true,
+      });
+      const set = sheet.getByRole("button", {
+        name: "Set as Cover",
+        exact: true,
+      });
+      // Another device picks a cover first: this pick is refused, and saved when tried again.
+      await expect(set).toBeVisible();
+      await api(page, "PUT", `/decks/${deckId}/cover`, {
+        edition_id: knight(),
+        expected_edition_id: null,
+      });
+      await set.click();
+      await expect(
+        sheet.getByText(
+          "This Deck's cover changed somewhere else, so nothing changed. It's up to date now: try again."
+        )
+      ).toBeVisible();
+      expect(await picked()).toEqual([knight()]);
+      await set.click();
+      await expect(
+        sheet.getByText("This card is now the Deck's cover.")
+      ).toBeVisible();
+      expect(await picked()).toEqual([dragon()]);
+      await page.keyboard.press("Escape");
+      const allDecks = page.getByRole("button", {
+        name: "‹ All Decks",
+        exact: true,
+      });
+      await allDecks.click();
+      await showsCover(page, covered, dragon());
+
+      // The pick outlives a reload; its own sheet takes it back.
+      await page.reload();
+      await showsCover(page, covered, dragon());
+      await deckTile(page, covered).click();
+      await line.click();
+      await sheet
+        .getByRole("button", { name: "Remove as Cover", exact: true })
+        .click();
+      await expect(
+        sheet.getByText("This card is no longer the Deck's cover.")
+      ).toBeVisible();
+      expect(await picked()).toEqual([]);
+      await set.click();
+      await expect(
+        sheet.getByText("This card is now the Deck's cover.")
+      ).toBeVisible();
+
+      // The cover's line leaves the Deck List with its group, and the tile goes back to the automatic cover.
+      await sheet
+        .getByRole("button", { name: "Decrease quantity", exact: true })
+        .click();
+      await expect(sheet).toBeHidden();
+      await settled(page);
+      await expect
+        .poll(() => deckGroups(page))
+        .toEqual([
+          ["Champion Units, 1 card", "Synthetic Knight Unspecified Variant"],
+          ["Spells, 3 cards", "Alpha Sprite Normal"],
+          ["Battlefields, 1 card", "Synthetic Unit 01 Normal"],
+          ["Card Type Unknown, 1 card", "Synthetic Unit 02 Normal"],
+        ]);
+      expect(await picked()).toEqual([]);
+      await allDecks.click();
+      await showsCover(page, smallerName, sprite());
+
+      // Back on My Decks before a slow save is answered: the tile still takes the new cover.
+      const smaller = deckTile(page, smallerName);
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(`**/decks/${deckId}/cover`, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await smaller.click();
+      await page
+        .getByRole("button", {
+          name: "Edit Synthetic Knight Unspecified Variant",
+          exact: true,
+        })
+        .click();
+      await page
+        .getByRole("dialog", { name: "Synthetic Knight", exact: true })
+        .getByRole("button", { name: "Set as Cover", exact: true })
+        .click();
+      await page.keyboard.press("Escape");
+      await allDecks.click();
+      await showsCover(page, smallerName, sprite());
+      release();
+      await showsCover(page, smallerName, knight());
     });
 
     test(`hover −/+ and Deck List Undo restore counts, refuse a stale Undo, and leave Holdings to inventory Undo at ${width}`, async ({
@@ -1131,9 +1312,6 @@ for (const width of [1280, 390]) {
   });
 }
 
-const dragon = (finish: "normal" | "foil") =>
-  editions["Synthetic Dragon|001/100"][finish === "normal" ? 0 : 1];
-
 /** Moves copies to another Location, or removes them with `to` null, as another device would. */
 async function takeElsewhere(
   page: Page,
@@ -1337,6 +1515,147 @@ for (const width of [1280, 390, 320]) {
         sheet.getByText("2 owned elsewhere", { exact: true })
       ).toBeVisible();
       await expect(gatherIn(sheet)).toBeVisible();
+    });
+
+    test(`the copy sheet's Gather and cover button stay put as Locations load, follow each other by keyboard, and leave each other's work alone at ${width}`, async ({
+      page,
+    }) => {
+      await openGatherDeck(page);
+      const sheet = sheetOf(page, "Synthetic Knight");
+      const cover = (name: "Set as Cover" | "Remove as Cover") =>
+        sheet.getByRole("button", { name, exact: true });
+      const tile = "Gather deck 8 cards in this Deck";
+      const grouped = [
+        ["Champion Units, 1 card", "Synthetic Knight Unspecified Variant"],
+        ["Units, 2 cards", "Synthetic Dragon Foil", "Synthetic Dragon Normal"],
+        ["Spells, 5 cards", "Alpha Sprite Normal"],
+      ];
+      await expect.poll(() => deckGroups(page)).toEqual(grouped);
+      const order = await storedOrder();
+
+      // The sheet's Location rows arrive late: neither button moves.
+      let release = () => {};
+      const answered = new Promise<void>((resolve) => (release = resolve));
+      await page.route(
+        `**/api/riftbound/collection/editions/${knight()}*`,
+        async (route) => {
+          await answered;
+          await route.continue();
+        }
+      );
+      await row(page, "Synthetic Knight Unspecified Variant").click();
+      await expect(sheet.getByText("Loading Locations…")).toBeVisible();
+      await animationsFinished(page);
+      const boxes = async () => [
+        await gatherIn(sheet).boundingBox(),
+        await cover("Set as Cover").boundingBox(),
+      ];
+      const [gather, set] = await boxes();
+      expect(set!.y).toBeGreaterThanOrEqual(gather!.y + gather!.height + 8);
+      release();
+      await expect(
+        sheet.getByText("1 in Unsorted", { exact: true })
+      ).toBeVisible();
+      expect(await boxes()).toEqual([gather, set]);
+
+      // By keyboard: +1, the move buttons this one-card group has no use for, Gather, then the cover.
+      await sheet
+        .getByRole("button", { name: "Increase quantity", exact: true })
+        .focus();
+      await page.keyboard.press("Tab");
+      await expect(gatherIn(sheet)).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(cover("Set as Cover")).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(
+        sheet.getByText("This card is now the Deck's cover.")
+      ).toBeVisible();
+      await expect(cover("Remove as Cover")).toBeFocused();
+      await expectPageChecks(page, `the sheet with both buttons at ${width}`);
+      await expectNothingCutOff(sheet);
+      expect(await picked()).toEqual([knight()]);
+      await page.keyboard.press("Shift+Tab");
+      await expect(gatherIn(sheet)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(pick(page, "Synthetic Knight")).toBeFocused();
+      await expect(pick(page, "Synthetic Knight")).toBeChecked();
+      await expect(pick(page, "Alpha Sprite")).not.toBeChecked();
+      await confirmPicked(page).click();
+      await expect(undo(page)).toBeFocused();
+      expect(await held(knight())).toEqual(["Gather deck: 1"]);
+      expect(await held(sprite())).toEqual(["Shelf: 1", "Unsorted: 2"]);
+
+      // The Gather changed no cover, group or saved order, and the page scrolls its last row clear of the toast.
+      expect(await picked()).toEqual([knight()]);
+      expect(await deckGroups(page)).toEqual(grouped);
+      expect(await storedOrder()).toEqual(order);
+      await page.setViewportSize({ width, height: 500 });
+      await page.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight)
+      );
+      await expect(undo(page)).toBeFocused();
+      const last = (await row(page, "Alpha Sprite Normal").boundingBox())!;
+      const toast = (await notifications(page).boundingBox())!;
+      expect(last.y + last.height).toBeLessThanOrEqual(toast.y);
+      await page.setViewportSize({ width, height: 844 });
+      await page.keyboard.press("Enter");
+      await expect(notifications(page)).toContainText("Undone");
+      expect(await held(knight())).toEqual(["Unsorted: 1"]);
+      expect(await picked()).toEqual([knight()]);
+      await expect.poll(() => deckGroups(page)).toEqual(grouped);
+
+      // Gather pressed while the cover is still saving: both changes land, though the Gather's own read of the Deck saw the
+      // old cover and arrives last.
+      let save = () => {};
+      const saving = new Promise<void>((resolve) => (save = resolve));
+      await page.route("**/api/riftbound/decks/*/cover", async (route) => {
+        await saving;
+        await route.continue();
+      });
+      await row(page, "Synthetic Knight Unspecified Variant").click();
+      await cover("Remove as Cover").click();
+      await gatherIn(sheet).click();
+      await expect(pick(page, "Synthetic Knight")).toBeChecked();
+      let early = true;
+      let earlyReads = 0;
+      let deliver = () => {};
+      const delivered = new Promise<void>((resolve) => (deliver = resolve));
+      await page.route(
+        /\/api\/riftbound\/decks\/[0-9a-f-]+$/,
+        async (route) => {
+          const old = early;
+          const response = await route.fetch();
+          if (old) {
+            earlyReads += 1;
+            await delivered;
+          }
+          // A read the page gave up on has nobody left to answer.
+          await route.fulfill({ response }).catch(() => {});
+        }
+      );
+      await confirmPicked(page).click();
+      await expect(undo(page)).toBeFocused();
+      await expect.poll(() => earlyReads).toBeGreaterThan(0);
+      early = false;
+      const saved = page.waitForResponse("**/api/riftbound/decks/*/cover");
+      save();
+      await (await saved).finished();
+      deliver();
+      await expect.poll(picked).toEqual([]);
+      expect(await held(knight())).toEqual(["Gather deck: 1"]);
+      await row(page, "Synthetic Knight Unspecified Variant").click();
+      await expect(
+        sheet.getByText("1 in this Deck", { exact: true })
+      ).toBeVisible();
+      await expect(cover("Set as Cover")).toBeVisible();
+      await expect(gatherIn(sheet)).toHaveCount(0);
+      await cover("Set as Cover").click();
+      await expect.poll(picked).toEqual([knight()]);
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: "‹ All Decks", exact: true })
+        .click();
+      await showsCover(page, tile, knight());
     });
 
     test(`gathering one card after its copies moved on another device moves nothing and reads the list again at ${width}`, async ({
