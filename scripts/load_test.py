@@ -3,6 +3,8 @@
   up      build the images, start the stack, and seed a synthetic catalog and collectors
   run     drive active collectors with k6 and print latency, errors and CPU
   suite   the whole evaluation: rising numbers of collectors, each route's cost and the slowest queries
+  routes  compare two commits route by route, for both games, on a stack of its own
+  report  merge the files `routes` wrote on several machines into one table
   down    remove the stack and its volumes
 
 It only ever talks to its own Compose project; there is no option to point it at another host.
@@ -11,6 +13,8 @@ import argparse
 import hashlib
 import json
 import os
+import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -19,11 +23,18 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts/load'))
+import route_report  # noqa: E402
+
 # -p outranks COMPOSE_PROJECT_NAME, so `down -v` can only ever remove this project.
 COMPOSE = ['docker', 'compose', '-p', 'prizecheck-load', '-f', str(ROOT / 'scripts/load/compose.yml')]
 PSQL = [*COMPOSE, 'exec', '-T', 'db', 'psql', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'prizecheck', '-d', 'prizecheck']
 SERVICES = ('db', 'api', 'auth', 'web')
-NGINX = ROOT / '.scratch/load/nginx.conf'
+SCRATCH = ROOT / '.scratch/load'
+NGINX = SCRATCH / 'nginx.conf'
+# `routes` compares two commits: side a is --base, side b is --head or the files here.
+COMPARE = [*COMPOSE, '-f', str(ROOT / 'scripts/load/compose.routes.yml')]
+SIDES = {'a': ('api', 'riftbound-api', 'auth', 'web'), 'b': ('api-b', 'riftbound-api-b', 'auth-b', 'web-b')}
 
 
 def sh(*args, **options):
@@ -37,34 +48,118 @@ def local_docker_only():
         sys.exit('The load test only runs on this computer, and Docker is pointed at another one.')
 
 
-def write_nginx_conf():
+def write_nginx_conf(tree=ROOT, file=NGINX, compare=False):
     """The deployed nginx.conf with one addition: a line per card image saying whether nginx answered it itself."""
-    deployed = (ROOT / 'deploy/docker/nginx.conf').read_text()
+    deployed = (tree / 'deploy/docker/nginx.conf').read_text()
     if deployed.count('    access_log off;\n') != 1:
         sys.exit('deploy/docker/nginx.conf no longer has exactly one "access_log off;", which the load test replaces.')
-    NGINX.parent.mkdir(parents=True, exist_ok=True)
-    NGINX.write_text('map $uri $load_image { default 0; ~^/api/art/ 1; }\nlog_format load_image "$upstream_cache_status";\n'
-                     + deployed.replace('    access_log off;\n', '    access_log /tmp/images.log load_image if=$load_image;\n'))
+    if compare:  # trust the driver's X-Real-IP, as production trusts its edge proxy's
+        deployed, found = re.subn(r'set_real_ip_from [\d.]+;', 'set_real_ip_from 10.214.80.13;', deployed)
+        if found != 1 or 'http://auth:3001' not in deployed:
+            sys.exit('deploy/docker/nginx.conf no longer names one trusted proxy and http://auth:3001, which the comparison replaces.')
+    if file != NGINX:
+        deployed = deployed.replace('http://auth:3001', 'http://auth-b:3001')
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    file.write_text('map $uri $load_image { default 0; ~^/api/art/ 1; }\nlog_format load_image "$upstream_cache_status";\n'
+                    + deployed.replace('    access_log off;\n', '    access_log /tmp/images.log load_image if=$load_image;\n'))
+
+
+def commit(ref):
+    for name in (ref, f'origin/{ref}'):
+        found = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', '--end-of-options', f'{name}^{{commit}}'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        if found:
+            return found
+    sys.exit(f'No commit or branch is called {ref}.')
+
+
+def build(tree, tag=''):
+    for name in ('api', 'auth'):
+        sh('docker', 'build', '-q', '-f', str(tree / f'deploy/docker/{name}.Dockerfile'), '-t', f'prizecheck-load-{name}{tag}', str(tree))
+
+
+def build_sides(args):
+    """Build both commits. Side b is the files here when no head is named."""
+    commits = {'a': commit(args.base), 'b': commit(args.head) if args.head else commit('HEAD')}
+    migrations = {}
+    with tempfile.TemporaryDirectory(dir=Path.home()) as folder:
+        for side, file in (('a', NGINX), ('b', SCRATCH / 'nginx-b.conf')):
+            tree = ROOT
+            if side == 'a' or args.head:
+                tree = Path(folder) / side
+                tree.mkdir()
+                archive = subprocess.Popen(['git', 'archive', commits[side]], cwd=ROOT, stdout=subprocess.PIPE)
+                sh('tar', '-x', '-C', str(tree), stdin=archive.stdout)
+            build(tree, f':{side}')
+            write_nginx_conf(tree, file, compare=True)
+            migrations[side] = {path.relative_to(tree): path.read_bytes() for path in (tree / 'migrations').rglob('*.sql')}
+    if migrations['a'] != migrations['b']:
+        print('The commits have different migrations. Both sides use a database migrated by the head, so check that the base can.')
+    (SCRATCH / 'sides.json').write_text(json.dumps(commits))
 
 
 def up(args):
-    if not args.no_build:
-        for name in ('api', 'auth'):
-            sh('docker', 'build', '-q', '-f', f'deploy/docker/{name}.Dockerfile', '-t', f'prizecheck-load-{name}', '.')
+    compose, api = (COMPARE, 'api-b') if args.base else (COMPOSE, 'api')  # the head's own migrations
+    if args.base:
+        build_sides(args)
+    elif not args.no_build:
+        build(ROOT)
     down(args)
-    write_nginx_conf()
-    sh(*COMPOSE, 'up', '-d', '--wait', 'db')
-    tools = [*COMPOSE, 'run', '--rm', '-T', '--no-deps', '--user', '0']
-    sh(*tools, 'api', 'python', '/app/scripts/migrate.py', stdout=subprocess.DEVNULL)
+    if not args.base:
+        write_nginx_conf()
+    sh(*compose, 'up', '-d', '--wait', 'db')
+    tools = [*compose, 'run', '--rm', '-T', '--no-deps', '--user', '0']
+    sh(*tools, api, 'python', '/app/scripts/migrate.py', stdout=subprocess.DEVNULL)
     sh(*PSQL, '-1', input=(ROOT / 'scripts/load/catalog.sql').read_bytes(), stdout=subprocess.DEVNULL)
     art = b'RIFF' + b'\0' * 4 + b'WEBPVP8 ' + b'\7' * (16384 - 16)
-    sh(*tools, 'api', 'sh', '-c', 'mkdir -p /var/lib/prizecheck/art/load && cat > /var/lib/prizecheck/art/load/card && '
+    sh(*tools, api, 'sh', '-c', 'mkdir -p /var/lib/prizecheck/art/load && cat > /var/lib/prizecheck/art/load/card && '
        'chown -R 10001:10001 /var/lib/prizecheck', input=art)
-    sh(*COMPOSE, 'run', '--rm', '-T', '--no-deps', 'api', 'python', '/app/scripts/init_public_projection.py', stdout=subprocess.DEVNULL)
+    sh(*compose, 'run', '--rm', '-T', '--no-deps', api, 'python', '/app/scripts/init_public_projection.py', stdout=subprocess.DEVNULL)
     sh(*PSQL, '-v', f'art_sha={hashlib.sha256(art).hexdigest()}', input=(ROOT / 'scripts/load/seed.sql').read_bytes(), stdout=subprocess.DEVNULL)
-    sh(*COMPOSE, 'run', '--rm', '-T', '--no-deps', 'api', 'python', '/app/scripts/format_standing_job.py', stdout=subprocess.DEVNULL)
-    sh(*COMPOSE, 'up', '-d', '--wait', '--no-deps', 'api', 'auth', 'web')
+    if args.base:
+        sh(*PSQL, input=(ROOT / 'scripts/load/routes.sql').read_bytes(), stdout=subprocess.DEVNULL)
+    sh(*compose, 'run', '--rm', '-T', '--no-deps', api, 'python', '/app/scripts/format_standing_job.py', stdout=subprocess.DEVNULL)
+    if args.base:
+        query('CREATE DATABASE prizecheck_riftbound')
+        sh(*tools, 'riftbound-api-b', 'python', '/app/scripts/migrate_riftbound.py', stdout=subprocess.DEVNULL)
+        sh(*PSQL, '-d', 'prizecheck_riftbound', input=(ROOT / 'scripts/load/riftbound.sql').read_bytes(), stdout=subprocess.DEVNULL)
+    sh(*compose, 'up', '-d', '--wait', '--no-deps', *(SIDES['a'] + SIDES['b'] if args.base else SERVICES[1:]))
+    if args.base:
+        sh(*driver('seed'))
+        sh(*compose, 'run', '--rm', '-T', '--no-deps', api, 'python', '-c', 'from app.games.pokemon.catalog.public_catalog import connect, drain_to_completion\n'
+           'with connect() as conn: print(drain_to_completion(conn))')  # the public records routes.sql queued
     print('Load stack ready: http://127.0.0.1:3199')
+
+
+def driver(*command):
+    """The command that starts the driver, told which containers' CPU to read."""
+    containers = {}
+    for side, services in SIDES.items():
+        containers[side] = {}
+        for name, service in zip(('api', 'riftbound-api', 'auth', 'web', 'db'), (*services, 'db')):
+            found = subprocess.run([*COMPARE, 'ps', '-q', '--no-trunc', service], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+            if not found:
+                sys.exit(f'The {service} container is not running; start the stack with: load_test.py up --base <commit>')
+            containers[side][name] = found
+    return [*COMPARE, 'run', '--rm', '-T', '--no-deps', '-e', f'CONTAINERS={json.dumps(containers)}', 'driver', *command]
+
+
+def routes(args):
+    shard, shards = args.shard.split('/')
+    command = driver('check' if args.check else 'measure', '--users', str(args.users), '--rounds', str(args.rounds), '--seconds', str(args.seconds),
+                     '--only', args.only, '--shard', shard, '--shards', shards)
+    about = {'machine': args.machine, 'commit': json.loads((SCRATCH / 'sides.json').read_text())}
+    lines = []
+    with open(args.report or os.devnull, 'a') as out, subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, text=True) as process:
+        for line in process.stdout:
+            lines.append({**json.loads(line), **about})
+            out.write(json.dumps(lines[-1]) + '\n')
+    print(route_report.table(lines))
+    if process.returncode or route_report.failed(lines):
+        sys.exit('Some requests failed or some answers differ; see above.')
+
+
+def report(args):
+    print(route_report.table(route_report.read(args.files)))
 
 
 def down(_args):
@@ -200,6 +295,8 @@ parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.R
 commands = parser.add_subparsers(required=True)
 start = commands.add_parser('up')
 start.add_argument('--no-build', action='store_true')
+start.add_argument('--base', help='for `routes`: also start this commit or branch, beside --head')
+start.add_argument('--head', help='the commit or branch to compare with --base (default: the files here)')
 start.set_defaults(call=up)
 load = commands.add_parser('run')
 load.add_argument('--users', type=int, default=10, help='collectors active at once')
@@ -220,6 +317,19 @@ every.add_argument('--routes', nargs='*', default=['health', 'session', 'pulse',
 every.add_argument('--label', default='')
 every.add_argument('--report')
 every.set_defaults(call=suite)
+compare = commands.add_parser('routes', help='time every route on both commits of `up --base`')
+compare.add_argument('--users', type=int, default=2, help='collectors sending at once')
+compare.add_argument('--rounds', type=int, default=5, help='times each side is measured, alternately')
+compare.add_argument('--seconds', type=float, default=1, help='aim for this long per route, side and round')
+compare.add_argument('--only', default='', metavar='REGEX', help='only flows with a route like this')
+compare.add_argument('--shard', default='1/1', metavar='N/OF', help='only this share of the flows')
+compare.add_argument('--machine', default=platform.node(), help='a name for this machine in the report')
+compare.add_argument('--check', action='store_true', help='compare the answers of both sides instead of timing them')
+compare.add_argument('--report', help='append the JSON lines to this file')
+compare.set_defaults(call=routes)
+merged = commands.add_parser('report', help='one Markdown table from the files of several `routes --report` runs')
+merged.add_argument('files', nargs='+')
+merged.set_defaults(call=report)
 commands.add_parser('down').set_defaults(call=down)
 if __name__ == '__main__':
     options = parser.parse_args()

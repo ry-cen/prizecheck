@@ -1,12 +1,17 @@
 name: Load test
 # The load test of docs/operations/performance.md on a fresh ARM machine, the CPU family production runs on. It builds
 # this commit's images and drives them with synthetic collectors on the runner itself; it never contacts a deployed host.
+# Started with `base`, it compares two commits route by route instead.
 on:
   workflow_dispatch:
     inputs:
       ladder:
         description: Active collectors at each step
         default: "5 10 15 20 30 40"
+      base:
+        description: Compare each route with this commit or branch, instead of the ladder
+      head:
+        description: The commit or branch to compare with base (default, this one)
   pull_request:
     paths:
       - scripts/load/**
@@ -16,10 +21,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: load-test-${{ github.ref }}
+  group: load-test-${{ github.ref }}-${{ inputs.base }}-${{ inputs.head }}
   cancel-in-progress: true
 jobs:
   load:
+    if: ${{ !inputs.base }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
@@ -45,3 +51,57 @@ jobs:
         with:
           name: load-report-${{ matrix.repeat }}
           path: load-report.*
+  routes:
+    if: ${{ inputs.base }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+        repeat: [1, 2, 3]
+    env:
+      MACHINE: ${{ matrix.shard }}-${{ matrix.repeat }}
+      SHARD: ${{ matrix.shard }}/6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # both commits
+      - name: Start both sides
+        env:
+          BASE: ${{ inputs.base }}
+          HEAD: ${{ inputs.head || github.sha }}
+        run: python3 scripts/load_test.py up --base="$BASE" --head="$HEAD"
+      - name: Compare the answers
+        if: matrix.repeat == 1
+        run: python3 -u scripts/load_test.py routes --check --shard "$SHARD" --machine "$MACHINE" --report routes.jsonl
+      - name: Measure
+        if: ${{ !cancelled() }}
+        run: python3 -u scripts/load_test.py routes --shard "$SHARD" --machine "$MACHINE" --report routes.jsonl
+      - if: failure()
+        run: docker compose -p prizecheck-load logs --no-color --tail 60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: routes-${{ matrix.shard }}-${{ matrix.repeat }}
+          path: routes.jsonl
+  routes-report:
+    needs: routes
+    if: ${{ inputs.base && !cancelled() }}
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: routes-*
+          path: found
+      - run: |
+          set -o pipefail
+          python3 scripts/load_test.py report found/*/routes.jsonl | tee routes.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: routes
+          path: routes.md

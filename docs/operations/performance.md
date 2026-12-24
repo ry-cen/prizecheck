@@ -20,7 +20,36 @@ python3 scripts/load_test.py down
 
 On a busy computer, compare `cpu ms/request` and ignore the latencies: other work slows requests but doesn't change the CPU time they use.
 
-## What it models
+## Compare two commits, route by route
+
+`routes` answers a different question: did a change make each route faster, and does it still answer the same? It covers both games. It starts two copies of the app, side A from one commit and side B from another, on the same database and the same two CPUs. It then sends both the same requests from the same collectors.
+
+On GitHub, start the `Load test` workflow with `base`, and `head` if it isn't the branch you start it from. Six shards run on three machines each, and the run's summary has one table for all of them.
+
+```sh
+gh workflow run load-test.yml --ref <branch> -f base=dev -f head=<branch>
+```
+
+Locally:
+
+```sh
+python3 scripts/load_test.py up --base origin/dev                       # side B is the files here; or name a --head
+python3 scripts/load_test.py routes --only 'decks' --report .scratch/routes.jsonl
+python3 scripts/load_test.py routes --only 'decks' --check              # compare the answers instead
+python3 scripts/load_test.py report .scratch/routes.jsonl               # merges files from several machines
+python3 scripts/load_test.py down
+```
+
+- **Load.** Two collectors send at once, each waiting for its answer. Each route is measured in rounds of 20 to 100 requests, A then B, then B then A. Every round uses the same mix of small, medium and large collectors.
+- **Writes** come in flows that put everything back, such as add and undo. Every step with a route name is measured by itself. All the collectors of a round take one step before any takes the next, so its CPU can be told apart.
+- **CPU** is read from each container's cgroup before and after a round, once the database and API are quiet. The API counts a request in the database just after answering it, and that work belongs to the route that caused it.
+- **Errors.** A wrong status is counted and left out of the times. The command fails if there was one, or if an answer differed.
+- **Noise.** Compare a commit with itself to see how much a route moves by chance: `up --base HEAD`. "p50 by machine" and "p50 by round" show the range within a run. CPU per request moves less than times do.
+- **Answers.** `--check` sends every read, filter, sort, page and refusal to both sides, as small, medium, large and empty collectors, and compares status, content type and body byte for byte.
+
+Both sides use a database migrated by the head, so the base must be able to run on it. `up` says when the migrations differ. `scripts/load/flows.py` lists the requests, and the report ends with the routes left out and why. When you add a route that a screen uses, add it there.
+
+## What the ladder models
 
 - nginx, the gateway, the API and the database share CPUs 0 and 1, because production has two. k6 uses CPUs 2 and 3.
 - An active collector does one thing every 8 seconds: searches, browses the Catalog, looks through the Collection, opens a Deck, adds cards, checks Trades, or opens the app. New actions arrive on time even when earlier ones are slow.
