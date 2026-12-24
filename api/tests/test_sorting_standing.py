@@ -13,6 +13,7 @@ import pytest
 
 from app.main import connect  # noqa: F401
 from app.core.decks.deck_need import TRAY, read_standing
+from app.core.prices import quotes
 from app.games.pokemon.prices import prices
 from app.games.pokemon.sorting import standing as sorting
 from test_borrowed_copies import lend
@@ -259,7 +260,7 @@ def test_a_price_is_whole_cents_and_an_unpriced_or_unread_quote_is_null_without_
 
     def failing_reverse(ids, *args, **kwargs):
         views = real_quotes(ids, *args, **kwargs)
-        views[found["reverse-holofoil"]["id"]] = prices._failed([found["reverse-holofoil"]["id"]],
+        views[found["reverse-holofoil"]["id"]] = quotes.failed([found["reverse-holofoil"]["id"]],
                                                                 "validation_unavailable")[found["reverse-holofoil"]["id"]]
         return views
     monkeypatch.setattr(prices, "private_edition_quotes", failing_reverse)

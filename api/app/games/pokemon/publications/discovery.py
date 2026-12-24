@@ -44,7 +44,7 @@ from app.games.pokemon.catalog import card_attributes
 
 from app.games.pokemon.formats import deck_format_checks
 
-from app.games.pokemon.prices import prices
+from app.core.prices import quotes
 
 from app.games.pokemon.catalog import public_catalog
 
@@ -132,7 +132,7 @@ def cost(active, states) -> DiscoverCost:
         quantities[key] = quantities.get(key, 0) + row.quantity
         if row.edition_ref is not None:
             frozen[key] = row.printing_ref if frozen.get(key, row.printing_ref) == row.printing_ref else None
-    views = {key: prices._unavailable('not_found') for key in quantities if key not in frozen or states is None}
+    views = {key: quotes.unavailable('not_found') for key in quantities if key not in frozen or states is None}
     for key, printing_ref in frozen.items():
         if states is not None:
             views[key] = _view(states[key], printing_ref)

@@ -17,8 +17,8 @@ from uuid import UUID
 
 from app.core.inventory.borrowed_copies import borrowed_at, physical
 from app.core.decks.copy_allocation import deck_lines
+from app.core.game_runtime import RootUnsorted
 from app.core.inventory.location_tree import error, owner_and_rows
-from app.db import connect
 from app.core.inventory.account_settings import read_settings
 from app.core.inventory.allocation import WantListCounting
 
@@ -41,14 +41,15 @@ class DeckListCapture:
     settings_revision: int                # The settings revision it was read at.
 
 
-def capture_deck_list(deck_id: UUID, user_id: str, timeout_ms: int | None = None) -> DeckListCapture:
+def capture_deck_list(deck_id: UUID, user_id: str, *, connect, root_unsorted: RootUnsorted,
+                      timeout_ms: int | None = None) -> DeckListCapture:
     """Raises 404 ``DECK_NOT_FOUND`` for a missing, foreign or non-Deck Location. ``timeout_ms`` bounds every statement
     and lock wait (the budgeted Deck cost route passes what is left of its three seconds)."""
     with connect() as conn, conn.transaction():
         if timeout_ms is not None:
             conn.execute(f'SET LOCAL statement_timeout = {max(1, int(timeout_ms))}')
             conn.execute(f'SET LOCAL lock_timeout = {max(1, int(timeout_ms))}')
-        revision, rows = owner_and_rows(conn, user_id)
+        revision, rows = owner_and_rows(conn, user_id, root_unsorted)
         deck = rows.get(deck_id)
         if not deck or deck['kind'] != 'deck':
             error(404, 'DECK_NOT_FOUND')

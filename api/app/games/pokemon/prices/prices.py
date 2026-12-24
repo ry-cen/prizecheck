@@ -4,74 +4,35 @@ One REPEATABLE READ query joins the reviewed Edition state, its price binding an
 market price is ever shown (``chosen_amount``). This module never writes PostgreSQL, never fetches a source and never
 touches the record store. ``PRICE_READS=off`` (``price_reads.price_reads_enabled``) answers every row
 unavailable/no_price without a query.
+
+The bounded read and the quote itself are game-free (``app.core.prices.quotes``); this module gives them Pokémon's
+database, query, row labels and lane.
 """
-from datetime import datetime, timedelta, timezone
-from decimal import ROUND_HALF_UP, Decimal, localcontext
-from typing import Literal
+from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
-import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.inventory.bounded_work import Lane, Late
 from .catalog_targets import is_unspecified
-from app.core.prices import quote_contract
+from app.core.prices import quotes
 from app.core.prices.price_reads import price_reads_enabled
 from app.db import connect
 from app.identity import verified_user
 from app.core.prices.price_budget import MAX_BODY_BYTES, Budget, trusted_budget
+from app.core.prices.quotes import QuoteView
 from app.core.prices.quote_contract import parse_amount  # noqa: F401  (moved; re-exported so `prices.parse_amount` keeps working)
 
 router = APIRouter(prefix='/api/prices', tags=['prices'])
 
-STALE_AFTER = timedelta(hours=48)
 MAX_EDITIONS = 64
-
-Status = Literal['quote', 'unavailable', 'failed', 'pending']
-Reason = Literal['not_found', 'no_price', 'unverified', 'quarantined', 'unspecified_variant', 'deadline', 'store_unavailable',
-                 'validation_unavailable']
-
-_CENT = Decimal('0.01')
-
-
-def _now() -> datetime:
-    """Module clock for provider-age arithmetic; tests patch this."""
-    return datetime.fromtimestamp(quote_contract.wall_ms() / 1000, timezone.utc)
-
-
-class QuoteView(BaseModel):
-    status: Status
-    reason: Reason | None = None
-    amount: str | None = None            # Exact decimal text from the record; never a float.
-    display_amount: str | None = None    # The only rounded form ("$0.44" or "<$0.01").
-    currency: Literal['USD'] = 'USD'
-    provider_updated_at: str | None = None
-    checked_at: str | None = None
-    age: Literal['known', 'unknown'] = 'unknown'
-    stale: bool | None = None            # True only when the quote is strictly more than 48 h old.
-
-
-def format_usd(amount: Decimal) -> str:
-    """Display rounding, and the only place it happens: half-up to cents; positive sub-cent amounts show '<$0.01'."""
-    with localcontext() as context:
-        context.prec = 40
-        if 0 < amount < _CENT:
-            return '<$0.01'
-        return f'${amount.quantize(_CENT, rounding=ROUND_HALF_UP):,.2f}'
-
-
-def _text(moment: datetime) -> str:
-    return moment.isoformat().replace('+00:00', 'Z')
-
-
-def _unavailable(reason: Reason, status: Status = 'unavailable') -> QuoteView:
-    return QuoteView(status=status, reason=reason)
 
 
 # --- Reading ---------------------------------------------------------------------------------------------------
-_Late = Late  # Kept for deck_cost, want_list_cost: the same class as bounded_work.Late.
+_Late = Late  # Kept for cheaper_versions, standing: the same class as bounded_work.Late.
 POSTGRES_LANE = Lane('price-postgres', 16)  # under anyio's 40 threads and PostgreSQL's connection limit; caps stall growth
 
 
@@ -95,12 +56,7 @@ WHERE e.id = ANY(%s)"""
 
 def _read_rows(ids: list[UUID], timeout_ms: int) -> dict:
     """One REPEATABLE READ snapshot: reviewed state, binding and price per Edition. Nothing else is read."""
-    with connect(connect_timeout=2) as conn:
-        conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
-        with conn.transaction():
-            conn.execute(f'SET LOCAL statement_timeout = {int(timeout_ms)}')
-            conn.execute(f'SET LOCAL lock_timeout = {int(timeout_ms)}')
-            return {row['id']: row for row in conn.execute(PRICE_QUERY, (ids,))}
+    return quotes.read_rows(connect, PRICE_QUERY, ids, timeout_ms)
 
 
 def chosen_amount(row) -> Decimal | None:
@@ -112,51 +68,28 @@ def chosen_amount(row) -> Decimal | None:
 
 def _row_view(row, now: datetime) -> QuoteView:
     if row is None:
-        return _unavailable('not_found')
+        return quotes.unavailable('not_found')
     if is_unspecified(row['descriptor']):
-        return _unavailable('unspecified_variant')
+        return quotes.unavailable('unspecified_variant')
     state = row['mapping_state']
     if state == 'quarantined':
-        return _unavailable('quarantined')
+        return quotes.unavailable('quarantined')
     if state != 'verified':
-        return _unavailable('unspecified_variant' if row['mapping_reason'] == 'unspecified_variant' else 'unverified')
+        return quotes.unavailable('unspecified_variant' if row['mapping_reason'] == 'unspecified_variant' else 'unverified')
     amount = chosen_amount(row) if row['sub_type_name'] and not row['bind_reason'] else None
-    if amount is None:
-        return _unavailable('no_price')
-    text = format(amount.normalize(), 'f')
-    if parse_amount(text) is None:
-        return _unavailable('no_price')
-    provider = row['source_updated_at']
-    return QuoteView(status='quote', amount=text, display_amount=format_usd(amount),
-                     provider_updated_at=_text(provider.astimezone(timezone.utc)) if provider else None,
-                     checked_at=_text(row['seen_at'].astimezone(timezone.utc)) if row['seen_at'] else None,
-                     age='known' if provider else 'unknown',
-                     stale=(now - provider) > STALE_AFTER if provider else None)
+    return quotes.quote(amount, row['source_updated_at'], row['seen_at'], now)
 
 
-def _failed(ids, reason: Reason) -> dict[UUID, QuoteView]:
-    return {edition_id: _unavailable(reason, 'failed') for edition_id in ids}
+def _off(edition_ids) -> dict[UUID, QuoteView]:
+    return {edition_id: quotes.unavailable('no_price') for edition_id in edition_ids}
 
 
 def private_edition_quotes(edition_ids, budget: Budget, releases: list | None = None) -> dict[UUID, QuoteView]:
     """Price view per Edition id, in request order, within ``budget``. Reads PostgreSQL only: it never writes, never
     fetches a source and never touches the record store. ``releases`` is accepted for the callers' signature and unused."""
-    ids = list(dict.fromkeys(edition_ids))
     if not price_reads_enabled():
-        return {edition_id: _unavailable('no_price') for edition_id in ids}
-    if budget.wait_remaining() <= 0:
-        return _failed(ids, 'deadline')
-    try:
-        found = _bounded(lambda: _read_rows(ids, budget.pg_timeout_ms()), budget.wait_remaining())
-    except _Late:
-        return _failed(ids, 'deadline')
-    except (psycopg.Error, OSError, KeyError):
-        return _failed(ids, 'deadline' if budget.wait_remaining() <= 0 else 'validation_unavailable')
-    now = _now()
-    views = {edition_id: _row_view(found.get(edition_id), now) for edition_id in ids}
-    if budget.expired():
-        return _failed(ids, 'deadline')
-    return views
+        return _off(edition_ids)
+    return quotes.edition_quotes(edition_ids, budget, read=_read_rows, view=_row_view, lane=POSTGRES_LANE)
 
 
 # --- Stored prices on write paths --------------------------------------------------------------------------------
@@ -167,17 +100,9 @@ def stored_edition_quotes(edition_ids, wait_seconds: float = STORED_READ_SECONDS
     """What PostgreSQL holds now for each Edition, for write paths that choose by price but display none. The same rows and
     labels as ``private_edition_quotes``. Returns None when PostgreSQL could not answer inside ``wait_seconds``: the caller
     cannot tell "unpriced" from "unread" then."""
-    ids = list(dict.fromkeys(edition_ids))
-    if not ids:
-        return {}
     if not price_reads_enabled():
-        return {edition_id: _unavailable('no_price') for edition_id in ids}
-    try:
-        found = _bounded(lambda: _read_rows(ids, max(1, int(wait_seconds * 1000))), wait_seconds)
-    except (_Late, psycopg.Error, OSError, KeyError):
-        return None
-    now = _now()
-    return {edition_id: _row_view(found.get(edition_id), now) for edition_id in ids}
+        return _off(edition_ids)
+    return quotes.stored_quotes(edition_ids, wait_seconds, read=_read_rows, view=_row_view, lane=POSTGRES_LANE)
 
 
 # --- HTTP ------------------------------------------------------------------------------------------------------
@@ -216,9 +141,9 @@ def edition_prices(body: bytes = Depends(bounded_body), user_id: str = Depends(v
         command = PriceRequest.model_validate_json(body)
     except ValidationError:
         raise HTTPException(422, {'code': 'INVALID_REQUEST'}) from None
-    quotes = private_edition_quotes(command.edition_ids, budget)
-    rows = [PriceRow(edition_id=edition_id, **view.model_dump()) for edition_id, view in quotes.items()]
-    withheld = any(view.reason in ('deadline', 'validation_unavailable') for view in quotes.values())
+    views = private_edition_quotes(command.edition_ids, budget)
+    rows = [PriceRow(edition_id=edition_id, **view.model_dump()) for edition_id, view in views.items()]
+    withheld = any(view.reason in ('deadline', 'validation_unavailable') for view in views.values())
     return JSONResponse(PricesResponse(prices=rows, withheld=withheld).model_dump(mode='json'),
                         headers={'cache-control': 'no-store'})
 

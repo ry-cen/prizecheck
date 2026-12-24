@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 from app.main import connect  # noqa: F401
 from app.core.decks.copy_allocation import allocate, available_to
 from app.core.decks.deck_list_capture import capture_deck_list
+from app.core.game_runtime import RootUnsorted
 from app.games.pokemon.imports.import_replace import read_replaced, replacement
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import body_of, cost, store  # noqa: F401  (autouse fixtures)
@@ -83,7 +84,7 @@ def test_borrowed_copies_fill_the_lines_of_the_deck_they_are_in_and_no_other_und
     assert (index[charizard]['deck_list_total'], index[charizard]['in_deck']) == ('3', '3')
     contents = ok(call('GET', f'/api/decks/{charizard}/contents', ash))['editions']
     assert sorted((entry['edition_id'], entry['quantity']) for entry in contents) == sorted([(iono, '2'), (arven, '1')])
-    captured = capture_deck_list(UUID(charizard), ash)
+    captured = capture_deck_list(UUID(charizard), ash, connect=connect, root_unsorted=RootUnsorted.MANAGEABLE)
     assert ({str(edition): count for edition, count in captured.holdings.items()},
             [line.need for line in captured.lines]) == ({iono: 2, arven: 1}, [0, 0])
     # The Estimated Deck Cost counts them, and nothing is left to complete.

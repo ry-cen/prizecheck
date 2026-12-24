@@ -19,6 +19,7 @@ from app.core.decks.deck_list_capture import capture_deck_list
 from .live_export import LiveExport, LiveInputRow, format_live, iter_live_text
 from app.core.inventory.location_tree import error
 from app.db import connect
+from app.games.pokemon.runtime import POKEMON
 from app.identity import verified_user
 
 router = APIRouter(prefix='/api/decks', tags=['deck-live-export'])
@@ -76,7 +77,7 @@ def live_rows(editions) -> list[LiveInputRow]:
 
 
 def capture_export(deck_id: UUID, user_id: str):
-    captured = capture_deck_list(deck_id, user_id)
+    captured = capture_deck_list(deck_id, user_id, connect=connect, root_unsorted=POKEMON.root_unsorted)
     return captured, format_live(live_rows(captured.lines))
 
 

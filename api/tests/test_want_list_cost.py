@@ -19,6 +19,7 @@ import psycopg
 import pytest
 
 from app.main import connect  # noqa: F401
+from app.core.prices import quotes
 from app.games.pokemon.prices import prices
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import EMPTY, cost as deck_cost, store  # noqa: F401  (a fixture)
@@ -184,7 +185,7 @@ def test_a_failed_row_makes_only_the_figures_containing_it_incomplete(store, mon
     def failing_reverse(ids, *args, **kwargs):
         calls.append(list(ids))
         views = real_quotes(ids, *args, **kwargs)
-        views[reverse["id"]] = prices._failed([reverse["id"]], "validation_unavailable")[reverse["id"]]
+        views[reverse["id"]] = quotes.failed([reverse["id"]], "validation_unavailable")[reverse["id"]]
         return views
     monkeypatch.setattr(prices, "private_edition_quotes", failing_reverse)
     owner, _ = new_owner()

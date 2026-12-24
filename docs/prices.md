@@ -74,7 +74,9 @@ REPEATABLE READ transaction (`PRICE_QUERY`): the Edition, its reviewed metadata,
 product and mapping revision match the verified mapping) and the imported price row. Only the market price is ever shown
 (`chosen_amount`); there is no fallback to mid or low, and a null or non-positive market price is no price. A stale
 binding therefore leaves an Edition unpriced and never prices it from the wrong product. The read never touches the
-record store. `stored_edition_quotes` answers from the same query for write paths (below).
+record store. `stored_edition_quotes` answers from the same query for write paths (below). The bounded read, the quote and
+its display amount are game-free (`app.core.prices.quotes`): a game passes in its own database, query, row labels, lane and
+time limit, so it can never answer with another game's prices.
 
 ## Public price records
 
@@ -173,11 +175,11 @@ For any `/api/` response whose `content-disposition` starts with `attachment`, t
 
 ## Deck cost (ticket 09)
 
-`GET /api/decks/{deck_id}/cost` (`app.games.pokemon.decks.cost`) answers Estimated Deck Cost and Pricing Coverage for every copy of one private Deck. It is budgeted like the Edition route (same gateway signing, same three seconds from receipt) and takes no body and no options; query parameters and cache headers change nothing.
+`GET /api/decks/{deck_id}/cost` (`app.games.pokemon.decks.cost`, over the game-free `app.core.decks.deck_cost`) answers Estimated Deck Cost and Pricing Coverage for every copy of one private Deck. It is budgeted like the Edition route (same gateway signing, same three seconds from receipt) and takes no body and no options; query parameters and cache headers change nothing.
 
 One access:
 
-1. Captures the complete Deck, its Holdings and its Deck List with each line's ownership states, with `deck_list_capture.capture_deck_list` under the budget (`statement_timeout`/`lock_timeout` from `pg_timeout_ms()`, run under `_bounded`). The capture locks the owner row and commits before any store I/O, so no inventory lock or connection is held while prices are read or awaited.
+1. Captures the complete Deck, its Holdings and its Deck List with each line's ownership states, with `deck_list_capture.capture_deck_list` under the budget (`statement_timeout`/`lock_timeout` from `pg_timeout_ms()`, run under `quotes.capture_within`). The capture locks the owner row and commits before any store I/O, so no inventory lock or connection is held while prices are read or awaited.
 2. Calls `private_edition_quotes` **once** with every distinct Edition the Deck holds or lists: one PostgreSQL read. The Deck is never split into 64-id requests.
 3. Folds the views with the captured quantities. Quantities are Python integers and amounts are integer micro-dollars, so the subtotal is exact for any bigint quantity; the only rounding is the final display (half-up to cents, `<$0.01` for a positive sub-cent subtotal).
 
@@ -202,7 +204,7 @@ The answer also carries `deck_list_revision`, `deck_list_cost` and `cost_to_comp
 - `deck_list_cost` covers every Deck List line at its full quantity, owned or not.
 - `cost_to_complete` covers only the copies each line still needs under the account's Want List counting setting (decklist import #208), exactly the Deck detail's `to_get` and the Buy missing export. Under **Every Deck built at once** (the default) each Deck counts the copies it holds for its line, then Spare Copies go to Decks oldest first (creation time, the Deck id breaking ties); copies another Deck holds for its own line are needed. Under **One Deck at a time** every copy outside the Deck counts, which is the Deck detail's `not_owned`. Copies the setting counts cost nothing here: they would be moved in rather than bought.
 - The answer names `want_list_counting` and `settings_revision` (both null when nothing was captured). The setting moves neither `owner_revision` nor `deck_list_revision`, so the deck builder also discards an answer for another settings revision.
-- Each is a `DeckCostFigures` object: `status, reason, total_copies, priced_copies, stale_copies, unknown_age_copies, fallback_copies, amount, display_amount, currency`, with the statuses, counts, labels and arithmetic of the table above (`deck_cost.summarize`). An unknown price is never $0: an unpriced not-owned copy leaves the cost to complete `no_quotes` or partly covered.
+- Each is a `DeckCostFigures` object: `status, reason, total_copies, priced_copies, stale_copies, unknown_age_copies, fallback_copies, amount, display_amount, currency`, with the statuses, counts, labels and arithmetic of the table above (`app.core.prices.cost.summarize`). An unknown price is never $0: an unpriced not-owned copy leaves the cost to complete `no_quotes` or partly covered.
 - `cost_to_complete` is `empty` (`$0.00`, every count `"0"`) when no copy needs buying, a real zero. `deck_list_cost` is `empty` when the Deck List has no lines.
 - The three figures share the one price read, and each is folded from its own rows only: a failed row makes incomplete only the figures that contain it.
 - When nothing was captured (an exhausted budget or a failed capture), both objects are `incomplete` with the top-level reason and no total, and `deck_list_revision` is null.
@@ -212,13 +214,13 @@ The client (`web/src/games/pokemon/DeckCost.tsx`) asks once per Deck and invento
 
 ## Want List cost and Buy on TCGplayer (decklist import #210)
 
-`GET /api/want-list/cost` (`app.games.pokemon.decks.want_list_cost`, optional `deck=<id>`) prices what `GET /api/want-list` shows for the same scope. It is a separate request so the page draws before prices arrive, and it is budgeted like Deck cost (same gateway signing, same three seconds from receipt). The budget signs the path, not the query: `deck` is the caller's own scope, and a Deck that isn't one of theirs (or isn't a Deck) is 404 `DECK_NOT_FOUND` once the capture runs.
+`GET /api/want-list/cost` (`app.games.pokemon.decks.want_list_cost`, over the game-free `app.core.decks.want_list_cost`, optional `deck=<id>`) prices what `GET /api/want-list` shows for the same scope. It is a separate request so the page draws before prices arrive, and it is budgeted like Deck cost (same gateway signing, same three seconds from receipt). The budget signs the path, not the query: `deck` is the caller's own scope, and a Deck that isn't one of theirs (or isn't a Deck) is 404 `DECK_NOT_FOUND` once the capture runs.
 
 One access:
 
-1. One Want List capture (`want_list_capture.capture_want_list`) under the budget's statement and lock timeouts, run under `_bounded`. It holds the owner row lock and commits before any store I/O.
+1. One Want List capture (`want_list_capture.capture_want_list`) under the budget's statement and lock timeouts, run under `quotes.capture_within`. It holds the owner row lock and commits before any store I/O.
 2. One `private_edition_quotes` call over every distinct Edition the scope still needs (need > 0): one PostgreSQL read. Editions the Collection already covers are not read. Nothing to get means no price read.
-3. Each figure is `deck_cost.summarize` over its own copies (`DeckCostFigures`, with the statuses, counts and labels of Deck cost): `total` (the combined total, or the scoped Deck's needs), each section's `cost`, each section line's `cost` with `price_each` (the per-copy display price of a priced Edition, else null), and each combined row's `cost`. An unpriced copy is never $0, and a failed row makes only the figures containing it `incomplete`.
+3. Each figure is `app.core.prices.cost.summarize` over its own copies (`DeckCostFigures`, with the statuses, counts and labels of Deck cost): `total` (the combined total, or the scoped Deck's needs), each section's `cost`, each section line's `cost` with `price_each` (the per-copy display price of a priced Edition, else null), and each combined row's `cost`. An unpriced copy is never $0, and a failed row makes only the figures containing it `incomplete`.
 
 The answer names `want_list_counting`, `settings_revision`, `owner_revision` and `deck_lists_digest`, exactly as `GET /api/want-list` does (each section also carries its `deck_list_revision`). `deck_lists_digest` covers every Deck's id and Deck List revision, whatever the scope, because a Deck List edit moves neither other revision and an older Deck's list changes a newer Deck's need under Every Deck built at once. The client shows a cost only for the Want List answer with the same scope and those four values; when nothing was captured (an exhausted budget or a failed capture), all four are null, `total` is `incomplete` with the reason, and `sections` and `combined` are empty.
 
@@ -244,7 +246,7 @@ When asked, the route makes one more read before its price read: `cheaper_versio
 
 `POST /api/trades/value` (`app.games.pokemon.trading.trade_value`) estimates each side of a Trade Proposal while it is built in the proposal builder, and of a received proposal still waiting for an answer. The body is `{lines: [{side: 'you_give'|'you_get', edition_id, quantity}]}`, read as a declared request model with extra fields refused (so cash can never be sent to it). It is budgeted like Deck cost (same gateway signing, same three seconds from receipt), and the caller check and `trusted_budget` answer 401 before the body is validated or any price is read. The gateway's 16 KiB budgeted-body limit bounds the size.
 
-Refusals, in order: 422 `INVALID_QUANTITY`, 422 `DUPLICATE_EDITION` for a repeat on one side, 422 `TOO_MANY_LINES` for more than 100 lines in all. One Edition on both sides is allowed and read once: a single `private_edition_quotes` call covers every distinct Edition, and each side is folded with `deck_cost.summarize`.
+Refusals, in order: 422 `INVALID_QUANTITY`, 422 `DUPLICATE_EDITION` for a repeat on one side, 422 `TOO_MANY_LINES` for more than 100 lines in all. One Edition on both sides is allowed and read once: a single `private_edition_quotes` call covers every distinct Edition, and each side is folded with `app.core.prices.cost.summarize`.
 
 Each side answers only `status` (`priced`, `empty`, `no_quotes`, `incomplete`), `display_total` (for `priced` and `empty`), `priced_copies` (null only for `incomplete`) and `total_copies`. A partial estimate is `priced` with `priced_copies` below `total_copies`; `incomplete` means the read failed. No provider, check time, refresh state, reason or exact amount is returned, and nothing compares or subtracts the two sides.
 
@@ -270,7 +272,7 @@ The only inputs are the token and the version in the path. The version sits in t
 
 Every error body is `{"detail": {"code": ...}}` with `cache-control: no-store` and `x-robots-tag: noindex, nofollow`. POST is 405.
 
-Answer (`PublishedDeckCost`): `version, digest, status, reason, total_copies, priced_copies, amount, display_amount, currency, editions`. `status`, `reason`, `total_copies`, `priced_copies`, `amount`, `display_amount` and the labels are those of the private Deck cost, but the public route leaves out its two price-age counts (`stale_copies`, `unknown_age_copies`) and its count of copies shown from the labelled cache (`fallback_copies`): no price age is sent. `deck_cost.summarize` is the one fold behind both routes (an empty snapshot is `$0.00` with every count `"0"`; `no_quotes` is `0/N`; `incomplete` carries a reason and no coverage).
+Answer (`PublishedDeckCost`): `version, digest, status, reason, total_copies, priced_copies, amount, display_amount, currency, editions`. `status`, `reason`, `total_copies`, `priced_copies`, `amount`, `display_amount` and the labels are those of the private Deck cost, but the public route leaves out its two price-age counts (`stale_copies`, `unknown_age_copies`) and its count of copies shown from the labelled cache (`fallback_copies`): no price age is sent. `app.core.prices.cost.summarize` is the one fold behind both routes (an empty snapshot is `$0.00` with every count `"0"`; `no_quotes` is `0/N`; `incomplete` carries a reason and no coverage).
 
 `editions` (app redesign #183) lists each frozen Edition's own price for the Published Deck page: one `{edition_ref, amount}` per distinct public Edition reference, in snapshot order, where `amount` is the exact per-copy amount of a priced row (`status: quote`, stale quotes included) and null otherwise. It comes from the same views as the totals, so it adds no store read, and it carries no price age. Legacy rows have no reference and no entry. A withheld or `incomplete` answer has `editions: []`.
 
