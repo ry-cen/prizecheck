@@ -8,6 +8,7 @@
 // none of them.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { bandBelow } from "./support/dialog-band";
+import { expectPageChecks } from "./support/page-check";
 import {
   filterChoice,
   filterRow,
@@ -72,14 +73,15 @@ const open = async (page: Page, hash = "") => {
   await page.goto("about:blank");
   await page.goto(stack.entry + hash);
 };
-/** This test's Holdings in the database, as "<Location name>: <quantity>". */
-const held = async () =>
+/** This test's Holdings in the database, all of them or one Edition's, as "<Location name>: <quantity>". */
+const held = async (edition: string | null = null) =>
   (
     await stack.query(
       `SELECT l.name || ': ' || h.quantity::text AS line FROM holding h
        JOIN location l ON l.owner_id = h.owner_id AND l.id = h.location_id
-       WHERE h.owner_id = $1 ORDER BY l.name`,
-      [owner]
+       WHERE h.owner_id = $1 AND ($2::uuid IS NULL OR h.edition_id = $2)
+       ORDER BY l.name`,
+      [owner, edition]
     )
   ).map((row) => row.line);
 /** This test's Deck List lines in the database, as Edition id to quantity. */
@@ -331,7 +333,7 @@ for (const width of [1280, 390]) {
       await expect(cards).toHaveCount(1);
     });
 
-    test(`the copy sheet's −1 and +1 don't move when the card's Locations load at ${width}`, async ({
+    test(`the copy sheet's −1, +1 and Gather don't move when the card's Locations load at ${width}`, async ({
       page,
     }) => {
       // A centred desktop sheet moves what it holds as it grows. A phone sheet hangs from the bottom, where rows added
@@ -374,8 +376,8 @@ for (const width of [1280, 390]) {
         name: "Alpha Sprite",
         exact: true,
       });
-      const buttons = ["Decrease quantity", "Increase quantity"].map((name) =>
-        sheet.getByRole("button", { name, exact: true })
+      const buttons = ["Decrease quantity", "Increase quantity", "Gather"].map(
+        (name) => sheet.getByRole("button", { name, exact: true })
       );
       await expect(sheet.getByText("Loading Locations…")).toBeVisible();
       const before = await Promise.all(
@@ -1131,6 +1133,376 @@ for (const width of [1280, 390]) {
 
 const dragon = (finish: "normal" | "foil") =>
   editions["Synthetic Dragon|001/100"][finish === "normal" ? 0 : 1];
+
+/** Moves copies to another Location, or removes them with `to` null, as another device would. */
+async function takeElsewhere(
+  page: Page,
+  edition: string,
+  copies: number,
+  from: string,
+  to: string | null
+) {
+  const [source] = await stack.query(
+    `SELECT h.location_id::text AS id, h.version::int AS version FROM holding h
+     JOIN location l ON l.owner_id = h.owner_id AND l.id = h.location_id
+     WHERE h.owner_id = $1 AND h.edition_id = $2 AND l.name = $3`,
+    [owner, edition, from]
+  );
+  const { id } = await api(page, "POST", "/moves/manifests", {
+    source_id: source.id,
+  });
+  await api(page, "PUT", `/moves/manifests/${id}/items`, {
+    items: [
+      {
+        edition_id: edition,
+        quantity: String(copies),
+        expected_version: source.version,
+      },
+    ],
+  });
+  await api(
+    page,
+    "POST",
+    `/moves/manifests/${id}/${to ? "commit" : "remove"}`,
+    to ? { destination_id: to } : {}
+  );
+}
+
+/** Draws the app in the wide font CI's Linux uses, DejaVu Sans, or Verdana, which is as wide, where it isn't installed. */
+const useWideFont = (page: Page) =>
+  page.addStyleTag({
+    content: `:root { --font-sans: "DejaVu Sans", Verdana, sans-serif !important; }`,
+  });
+
+/** Nothing in the dialog reaches past its sides. */
+const expectNothingCutOff = async (dialog: Locator) =>
+  expect(
+    await dialog.evaluate((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return Array.from(element.querySelectorAll("*"))
+        .filter((child) => {
+          const box = child.getBoundingClientRect();
+          return (
+            box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5)
+          );
+        })
+        .map((child) => `${child.tagName} ${child.textContent}`);
+    })
+  ).toEqual([]);
+
+for (const width of [1280, 390, 320]) {
+  test.describe(`gathering one card at ${width}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+    });
+
+    /**
+     * Opens a Deck that lists 5 Alpha Sprite (2 in Unsorted, 1 in Shelf, 2 not owned), 1 Synthetic Knight (in Unsorted),
+     * 1 foil Synthetic Dragon (in the Deck) and 1 normal one (not owned).
+     */
+    async function openGatherDeck(page: Page) {
+      await signIn(page);
+      await open(page);
+      const deck = await createDeck(page, "Gather deck");
+      const shelf = await createShelf(page);
+      const [unsorted] = await stack.query(
+        "SELECT id::text AS id FROM location WHERE owner_id = $1 AND name = 'Unsorted'",
+        [owner]
+      );
+      await addTo(page, unsorted.id as string, sprite(), 2);
+      await addTo(page, unsorted.id as string, knight(), 1);
+      await addTo(page, shelf, sprite(), 1);
+      await addTo(page, deck, dragon("foil"), 1);
+      await changeElsewhere(page, deck, [
+        { edition_id: sprite(), quantity: "5" },
+        { edition_id: knight(), quantity: "1" },
+        { edition_id: dragon("normal"), quantity: "1" },
+      ]);
+      await open(page);
+      await useWideFont(page);
+      await toSection(page, "Decks");
+      await page.getByRole("button", { name: /^Gather deck / }).click();
+      return { shelf };
+    }
+    const row = (page: Page, card: string) =>
+      page.getByRole("button", { name: `Edit ${card}`, exact: true });
+    const sheetOf = (page: Page, name: string) =>
+      page.getByRole("dialog", { name, exact: true });
+    const gatherIn = (sheet: Locator) =>
+      sheet.getByRole("button", { name: "Gather", exact: true });
+    const pickList = (page: Page) =>
+      page.getByRole("dialog", { name: "Gather Cards You Own", exact: true });
+    const pick = (page: Page, name: string) =>
+      pickList(page).getByRole("checkbox", { name: `Pick ${name}, ` });
+    const confirmPicked = (page: Page) =>
+      pickList(page).getByRole("button", { name: /^Confirm (\d+ )?Picked$/ });
+    const undo = (page: Page) =>
+      notifications(page).getByRole("button", { name: "Undo", exact: true });
+    /** Opens the Pick List from Alpha Sprite's copy sheet. */
+    async function gatherSprite(page: Page) {
+      await row(page, "Alpha Sprite Normal").click();
+      await gatherIn(sheetOf(page, "Alpha Sprite")).click();
+      await expect(pick(page, "Alpha Sprite")).toBeChecked();
+    }
+
+    test(`the copy sheet's Gather opens the Pick List on its card and moves only that card, with one Undo at ${width}`, async ({
+      page,
+    }) => {
+      await openGatherDeck(page);
+
+      // Nothing to gather: every copy is in this Deck, or none is owned.
+      for (const [card, name, counts] of [
+        ["Synthetic Dragon Foil", "Synthetic Dragon", "1 in this Deck"],
+        ["Synthetic Dragon Normal", "Synthetic Dragon", "1 not owned"],
+      ]) {
+        await row(page, card).click();
+        const sheet = sheetOf(page, name);
+        await expect(sheet.getByText(counts, { exact: true })).toBeVisible();
+        await expect(gatherIn(sheet)).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(sheet).toBeHidden();
+      }
+
+      // By keyboard: the sheet, its Gather, and the Pick List with only this card ticked. Escape goes back to the row.
+      const sheet = sheetOf(page, "Alpha Sprite");
+      await row(page, "Alpha Sprite Normal").focus();
+      await page.keyboard.press("Enter");
+      await expect(
+        sheet.getByText("2 in Unsorted", { exact: true })
+      ).toBeVisible();
+      await expect(
+        sheet.getByText("2 not owned", { exact: true })
+      ).toBeVisible();
+      await gatherIn(sheet).scrollIntoViewIfNeeded();
+      await expectPageChecks(page, `the copy sheet at ${width}`);
+      await expectNothingCutOff(sheet);
+      await gatherIn(sheet).focus();
+      await page.keyboard.press("Enter");
+      await expect(sheet).toBeHidden();
+      await expect(pick(page, "Alpha Sprite")).toBeChecked();
+      await expect(pick(page, "Alpha Sprite")).toBeFocused();
+      await expect(pick(page, "Alpha Sprite")).toBeInViewport();
+      await expect(pick(page, "Synthetic Knight")).not.toBeChecked();
+      await expect(confirmPicked(page)).toHaveText("Confirm 1 Picked");
+      await expectPageChecks(page, `the Pick List at ${width}`);
+      await expectNothingCutOff(pickList(page));
+      await page.keyboard.press("Escape");
+      await expect(pickList(page)).toBeHidden();
+      await expect(row(page, "Alpha Sprite Normal")).toBeFocused();
+      expect(await held(sprite())).toEqual(["Shelf: 1", "Unsorted: 2"]);
+
+      // Gather All still starts with nothing ticked, and closing it goes back to Complete Deck.
+      const panel = await openCompleteDeck(page, "Gather from Your Collection");
+      await panel.getByRole("button", { name: "Gather All" }).click();
+      await expect(pick(page, "Alpha Sprite")).not.toBeChecked();
+      await expect(confirmPicked(page)).toBeDisabled();
+      await page.keyboard.press("Escape");
+      await expect(pickList(page)).toBeHidden();
+      await expect(completeDeckButton(page)).toBeFocused();
+
+      // The suggestion takes the copies from both Locations, as one Move that one Undo puts back.
+      await gatherSprite(page);
+      await expect(
+        pickList(page).getByText("3 copies: 2 from Unsorted · 1 from Shelf")
+      ).toBeVisible();
+      await confirmPicked(page).click();
+      await expect(pickList(page)).toBeHidden();
+      await expect(notifications(page)).toContainText(
+        "Moved 3 copies from 2 Locations into Gather deck."
+      );
+      await expect(undo(page)).toBeFocused();
+      await expectPageChecks(page, `the toast after a Gather at ${width}`);
+      expect(await held(sprite())).toEqual(["Gather deck: 3"]);
+      expect(await held(knight())).toEqual(["Unsorted: 1"]);
+      await page.keyboard.press("Enter");
+      await expect(notifications(page)).toContainText("Undone");
+      expect(await held(sprite())).toEqual(["Shelf: 1", "Unsorted: 2"]);
+
+      // One Location chosen: only its copy moves, and the rest can still be gathered.
+      await gatherSprite(page);
+      await pickList(page)
+        .getByRole("combobox", { name: "Source for Alpha Sprite", exact: true })
+        .selectOption({ label: "Shelf: 1 here" });
+      await expect(
+        pickList(page).getByText("1 copy: 1 from Shelf")
+      ).toBeVisible();
+      await confirmPicked(page).click();
+      await expect(notifications(page)).toContainText(
+        "Moved 1 copy from 1 Location into Gather deck."
+      );
+      expect(await held(sprite())).toEqual(["Gather deck: 1", "Unsorted: 2"]);
+      expect(await held(knight())).toEqual(["Unsorted: 1"]);
+      await row(page, "Alpha Sprite Normal").click();
+      await expect(
+        sheet.getByText("2 owned elsewhere", { exact: true })
+      ).toBeVisible();
+      await expect(gatherIn(sheet)).toBeVisible();
+    });
+
+    test(`gathering one card after its copies moved on another device moves nothing and reads the list again at ${width}`, async ({
+      page,
+    }) => {
+      const { shelf } = await openGatherDeck(page);
+
+      // One copy goes to the Shelf while the Pick List is open.
+      await gatherSprite(page);
+      await takeElsewhere(page, sprite(), 1, "Unsorted", shelf);
+      await confirmPicked(page).click();
+      const refusal = pickList(page).getByRole("alert");
+      await expect(refusal).toHaveText(
+        "Your cards or this Deck List changed since this list was read, so nothing was moved. The list is up to date again: check it and confirm once more."
+      );
+      await expect(
+        pickList(page).getByText("3 copies: 2 from Shelf · 1 from Unsorted")
+      ).toBeVisible();
+      await expect(pick(page, "Alpha Sprite")).toBeChecked();
+      expect(await held(sprite())).toEqual(["Shelf: 2", "Unsorted: 1"]);
+      await page.keyboard.press("Escape");
+
+      // Every copy goes while the copy sheet is open: the Pick List has no row for the card, so nothing is ticked.
+      await row(page, "Alpha Sprite Normal").click();
+      const sheet = sheetOf(page, "Alpha Sprite");
+      await expect(gatherIn(sheet)).toBeVisible();
+      await takeElsewhere(page, sprite(), 2, "Shelf", null);
+      await takeElsewhere(page, sprite(), 1, "Unsorted", null);
+      await gatherIn(sheet).click();
+      await expect(pick(page, "Synthetic Knight")).not.toBeChecked();
+      await expect(pick(page, "Alpha Sprite")).toHaveCount(0);
+      await expect(confirmPicked(page)).toBeDisabled();
+
+      // The last card goes too: the refusal reads an empty list.
+      await pick(page, "Synthetic Knight").check();
+      await takeElsewhere(page, knight(), 1, "Unsorted", null);
+      await confirmPicked(page).click();
+      await expect(
+        pickList(page).getByText(
+          "Every copy you own for this Deck List is already in this Deck."
+        )
+      ).toBeVisible();
+      await expect(refusal).toContainText("nothing was moved");
+      expect(await held()).toEqual(["Gather deck: 1"]);
+    });
+
+    test(`a long Pick List scrolls to the gathered card, clear of its Confirm buttons, at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await signIn(page);
+      await open(page);
+      const units = Object.entries(editions).filter(([card]) =>
+        /^Synthetic Unit 0[3-9]\|/.test(card)
+      );
+      const deck = await createDeck(page, "Long deck");
+      const shelf = await createShelf(page);
+      for (const [, [unit]] of units) await addTo(page, shelf, unit, 1);
+      await changeElsewhere(
+        page,
+        deck,
+        units.map(([, [unit]]) => ({ edition_id: unit, quantity: "1" }))
+      );
+      await open(page);
+      await useWideFont(page);
+      await toSection(page, "Decks");
+      await page.getByRole("button", { name: /^Long deck / }).click();
+      expect(units).toHaveLength(7);
+      for (const [card] of units) {
+        const name = card.split("|")[0];
+        await row(page, `${name} Normal`).click();
+        await gatherIn(sheetOf(page, name)).click();
+        await expect(pick(page, name)).toBeFocused();
+        // Its checkbox and its last line, where a "Leaves … short" warning would be.
+        expect(
+          await pickList(page)
+            .getByRole("listitem")
+            .filter({
+              has: page.getByRole("checkbox", { name: `Pick ${name}, ` }),
+            })
+            .evaluate((item) =>
+              [
+                item.querySelector("input")!,
+                item.lastElementChild!.lastElementChild!,
+              ].map((part) => {
+                const { x, y, height } = part.getBoundingClientRect();
+                return [y + 1, y + height - 1].every(
+                  (at) => document.elementFromPoint(x + 4, at) === part
+                );
+              })
+            ),
+          `${name}'s row is uncovered`
+        ).toEqual([true, true]);
+        await page.keyboard.press("Escape");
+        await expect(pickList(page)).toBeHidden();
+      }
+    });
+
+    test(`a double press and a retry after a failed request each gather one card once at ${width}`, async ({
+      page,
+    }) => {
+      await openGatherDeck(page);
+
+      // A double press on the sheet's Gather opens the Pick List and leaves it open, with only that card ticked.
+      await row(page, "Alpha Sprite Normal").click();
+      await gatherIn(sheetOf(page, "Alpha Sprite")).dblclick();
+      await expect(pick(page, "Alpha Sprite")).toBeChecked();
+      await expect(confirmPicked(page)).toHaveText("Confirm 1 Picked");
+      await page.keyboard.press("Escape");
+      await expect(pickList(page)).toBeHidden();
+      const confirmation = "**/api/riftbound/decks/*/pick-list/confirm";
+
+      // A request that never arrives moves nothing.
+      await page.route(confirmation, (route) => route.abort(), { times: 1 });
+      await gatherSprite(page);
+      await confirmPicked(page).click();
+      const unsure = pickList(page).getByRole("alert");
+      await expect(unsure).toHaveText(
+        "Gathering may not have finished. Press the same button again to check safely."
+      );
+      expect(await held(sprite())).toEqual(["Shelf: 1", "Unsorted: 2"]);
+
+      // One whose answer is lost has moved the copies; the retry finds that out and moves none again.
+      await page.route(
+        confirmation,
+        async (route) => {
+          await route.fetch();
+          await route.abort();
+        },
+        { times: 1 }
+      );
+      await confirmPicked(page).click();
+      await expect.poll(() => held(sprite())).toEqual(["Gather deck: 3"]);
+      await expect(unsure).toBeVisible();
+      await confirmPicked(page).click();
+      await expect(pickList(page)).toBeHidden();
+      await expect(notifications(page)).toContainText(
+        "Moved 3 copies from 2 Locations into Gather deck."
+      );
+      expect(await held(sprite())).toEqual(["Gather deck: 3"]);
+      expect(await held(knight())).toEqual(["Unsorted: 1"]);
+      await undo(page).click();
+      await expect(notifications(page)).toContainText("Undone");
+      expect(await held(sprite())).toEqual(["Shelf: 1", "Unsorted: 2"]);
+
+      // The answer waits until both presses are in.
+      let sent = 0;
+      let release!: () => void;
+      const pressed = new Promise<void>((resolve) => (release = resolve));
+      await page.route(confirmation, async (route) => {
+        sent += 1;
+        await pressed;
+        await route.continue();
+      });
+      await gatherSprite(page);
+      await confirmPicked(page).dblclick();
+      release();
+      await expect(notifications(page)).toContainText(
+        "Moved 3 copies from 2 Locations into Gather deck."
+      );
+      expect(sent).toBe(1);
+      expect(await held(sprite())).toEqual(["Gather deck: 3"]);
+      expect(await held(knight())).toEqual(["Unsorted: 1"]);
+    });
+  });
+}
 
 for (const width of [1280, 390]) {
   test.describe(`decklists at ${width}`, () => {

@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { TriangleAlert } from "lucide-react";
 import { attemptFor, type Attempt } from "../../commands/attempt";
 import { Button } from "../../ui/Button";
@@ -46,6 +53,7 @@ export function GatherDialog({
   wants,
   deckId,
   lines,
+  focusEdition,
   returnFocus,
   onClose,
   onConfirmed,
@@ -56,6 +64,8 @@ export function GatherDialog({
   deckId: string;
   /** The Deck's lines, for each card's name and Edition. */
   lines: readonly DeckLine[];
+  /** The copy sheet's card: its row starts picked and takes focus. Null from Gather All. */
+  focusEdition: string | null;
   returnFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
   /** A confirmation succeeded. The Deck closes the dialog, reads itself again and says what moved with its Undo. */
@@ -73,6 +83,7 @@ export function GatherDialog({
   const [error, setError] = useState("");
   const reads = useRef(0);
   const retry = useRef<Attempt<unknown> | null>(null);
+  const focused = useRef(false);
   const lifetime = useRef(new AbortController());
   useEffect(() => {
     const controller = new AbortController();
@@ -105,16 +116,33 @@ export function GatherDialog({
     }
   }
 
-  // Each opening reads the Pick List afresh, with nothing picked.
+  // Each opening reads the Pick List afresh and starts with only the copy sheet's card picked.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      // The next opening must not draw, or focus a row of, the list this one read or is still reading.
+      reads.current += 1;
+      setLoad({ kind: "loading" });
+      return;
+    }
     retry.current = null;
+    focused.current = false;
     setError("");
     setChoices(new Map());
-    setPicked(new Set());
+    setPicked(new Set(focusEdition ? [focusEdition] : []));
     setLoad({ kind: "loading" });
     void read();
   }, [open]);
+
+  // Opened from the copy sheet: once the rows are drawn, that card's row takes focus. The row's scroll margin
+  // keeps it above the Confirm buttons, which stick to the bottom of the list.
+  useLayoutEffect(() => {
+    if (!open || !focusEdition || focused.current || load.kind !== "ready")
+      return;
+    focused.current = true;
+    const box = document.getElementById(`${idBase}-pick-${focusEdition}`);
+    box?.focus();
+    box?.closest("li")?.scrollIntoView({ block: "nearest" });
+  }, [open, focusEdition, load]);
 
   const rows = load.kind === "ready" ? load.list.rows : [];
   const allItems = gatherItems(rows, choices);
@@ -216,7 +244,7 @@ export function GatherDialog({
                   return (
                     <li
                       key={row.editionId}
-                      className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 border-b border-border py-3 last:border-b-0"
+                      className="grid scroll-mb-24 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 border-b border-border py-3 last:border-b-0"
                     >
                       <label className="inline-flex size-control cursor-pointer items-center justify-center phone:size-tap">
                         <input
