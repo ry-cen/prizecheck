@@ -1,6 +1,6 @@
 # Riftbound prices, Estimated Deck Cost and Buy
 
-**Status:** the owner answered this spec's five decisions on 2026-12-24, and slices 1 and 2 have started. [Two questions about finishes](#open-questions) are open. Neither blocks a slice.
+**Status:** the owner answered this spec's five decisions on 2026-12-24, and the two questions about finishes that followed from them. Nothing is open. Slices 1 and 2 have started.
 
 **Tracking:** [#958](https://github.com/ry-cen/prizecheck/issues/958), part of [#683](https://github.com/ry-cen/prizecheck/issues/683).
 
@@ -91,7 +91,7 @@ The 67 Editions without a price:
 | 44 | The source has no price row, so the load has no finish for it | 42 Metal tournament prizes ("Best Of", "Prize Wall") and 2 serial-numbered bundle cards |
 | 23 | A price row, but no market price | 13 Metal "Prize Wall" Legends, 6 Foil Runes, 3 serial-numbered bundle cards, and the promo Poppy, Defender of the Meek (Alternate Art) |
 
-Apart from the six Foil Runes, every one is a rare prize, promo or bundle card. A Deck without those should be fully priced. The 42 Metal prizes get a [Metal finish](#the-metal-finish). Another 70 cards are held for review and are not in the Catalog.
+Apart from the six Foil Runes, every one is a rare prize, promo or bundle card. A Deck without those should be fully priced. All 86 Metal cards get a [Metal finish](#the-metal-finish) and the 2 bundle cards become Foil. The Editions are then 1,577 Foil, 659 Normal and 86 Metal, with none unspecified, and the same 2,255 have a price. Another 70 cards are held for review and are not in the Catalog.
 
 Foil costs at least twice as much as Normal on 553 of the 603 cards that have both prices, so a price from the wrong finish would mislead.
 
@@ -111,7 +111,7 @@ A Riftbound Card Printing is one TCGplayer product. `catalog_printing.source_id`
 
 - `Normal` prices the normal Edition and `Foil` prices the foil Edition. Neither ever prices the other.
 - A Metal Edition uses its product's row whichever finish the source names. See [The Metal finish](#the-metal-finish).
-- An Unspecified Variant has no price, even when its product has price rows. Only the 2 serial-numbered bundle cards are left with one ([question 2](#open-questions)).
+- An Unspecified Variant has no price, even when its product has price rows. After the [finish correction](#the-metal-finish), no card on the dev site has one.
 - Any other descriptor has no price until a rule is written for it.
 - A manual Printing has no product id, so it has no price.
 
@@ -119,28 +119,60 @@ No mapping, binding table or review step is needed. A Marketplace Mapping exists
 
 ### The Metal finish
 
-The owner decided on 2026-12-24 that the 42 Metal tournament prizes have a **Metal** finish. They say **Price unavailable** until the source has a price for them.
+The owner decided on 2026-12-24 that every Metal prize card has a **Metal** finish, and that every card of the serial-numbered T1 bundle is **Foil**.
 
-**Which cards.** The rule reads the approved version labels, never a list of names. A card qualifies when its labels are exactly "Metal, Prize Wall" or "Metal, Best Of" and the load has no finish for it: it has an Unspecified Edition, or it is new and the source has no Normal or Foil row for it. On the dev site that is 36 Best Of and 6 Prize Wall cards. A new Metal label needs the owner's approval, as every label does ([version-labels.md](../riftbound/version-labels.md)). The other 44 Metal cards keep the finish the source gives them until the owner answers [question 1](#open-questions).
+**Which cards.** The rule reads the approved version labels, never a list of names. It compares a name's exact set of labels, as `approved_version` in `normalize.py` reads them:
 
-**Copies already recorded.** The load corrects the finish of the existing Unspecified Edition. This is the kind of owner-approved correction that [ADR 0027](../../adr/0027-owner-corrected-finish.md) describes for Pokémon: `descriptor` becomes `{"finish": "metal"}`, while the Edition's id, `descriptor_key` and public reference stay. Copies, Deck List lines, Deck covers, unfinished imports and Undo all point at that id, and the Want List is worked out from Deck Lists. So nothing moves, no copy can be lost, and no card appears twice. No collector on the dev site holds a Metal card today.
+| Labels, in lower case | Finish | Cards | Their finish today |
+| --- | --- | --- | --- |
+| `metal`, `prize wall` | Metal | 49 | 43 Normal (30 priced), 6 with none |
+| `metal`, `best of` | Metal | 37 | 1 Foil (priced), 36 with none |
+| `t1 worlds champion signature edition bundle`, `serial numbered` | Foil | 5 | 3 Foil, 2 with none (Xin Zhao, Vigilant and Seraphine, Not Alone) |
 
-- It happens in the first load after the deploy, in the Catalog's own transaction. It covers every Printing in the active Catalog, including those that load doesn't write, such as a held card or a set the source no longer lists. The label is read from the name the Catalog shows.
-- Run the job once with `--force` after the Metal deploy. Otherwise the correction waits for the source's next publish.
+So 88 Editions change: 86 become Metal and 2 become Foil. The 3 bundle cards that are Foil don't change. For these labels the source's finish decides nothing. It says Normal for one Metal card and nothing for another, depending on whether it had a price row that day. A card with any other label takes the source's finish, as today. A new label needs the owner's approval, as every label does ([version-labels.md](../riftbound/version-labels.md)), and its finish with it if it should have a set one.
+
+**What a load does.** For a card with one of these labels:
+
+| The card has | The load |
+| --- | --- |
+| No Edition: it is new, or held until now | Creates one Edition with the label's finish |
+| One Edition with another finish or none | Corrects it to the label's finish, in place |
+| One Edition with the label's finish | Changes nothing |
+| Two or more, at least one with the label's finish | Changes nothing, and names the card |
+| Two or more, none with the label's finish | Corrects the Unspecified Edition if there is one, leaves the rest, and names the card |
+
+- **It never adds an Edition to a labelled card that has one**, whatever finish the source names. When the source still says Normal or Foil on the next day, that row only updates the stored price.
+- **It never removes an Edition or moves a copy.** Two Editions both stay, and every load names the card in the job's output until the owner decides. No labelled card has two today. The source could cause it before this ships, by naming a finish the card doesn't have, and so could a [rollback](#what-a-rollback-does-to-finishes).
+- **It covers every Printing in the active Catalog**, including those that load doesn't write, such as a held card or a set the source no longer lists. The label is read from the name the Catalog shows.
+- **A finish the job doesn't know still holds the card**, as today. An Edition the card already has stays.
+- **A card whose label stops setting a finish keeps the finish it has.** Only a change to the approved rules can do that: a rename at the source doesn't change the name the Catalog shows. For any card, a load adds a finish only when no Edition has that finish's key or shows that finish. It never writes the source's finish over an Edition it has.
+
+**Copies already recorded.** This is the kind of owner-approved correction that [ADR 0027](../../adr/0027-owner-corrected-finish.md) describes for Pokémon. Only `descriptor` changes, to `{"finish": "metal"}` or `{"finish": "foil"}`. The Edition's id, `descriptor_key` and public reference stay, so a corrected Normal Edition keeps the key `{"finish": "normal"}`. Every reader takes the finish from `descriptor`, never from `descriptor_key`. Copies, Deck List lines, Deck covers, unfinished imports and Undo all point at the id, and the Want List is worked out from Deck Lists. So nothing moves, no copy can be lost, and no card appears twice. No collector on the dev site has one of these cards in a Location, a Deck List or an import today.
+
+- The correction happens in the Catalog's own transaction. A second load changes nothing.
 - `content_digest` hashes only `descriptor_key` today. It must cover `descriptor` too, so that the correction makes a new Catalog version and open pages reload.
-- A new Metal card is created with the Metal descriptor.
-- A load never adds a second Edition to a Printing with a Metal Edition, whatever finish the source names. The only Metal Editions with another beside them are the ones below. The 44 Metal cards that are Normal or Foil load like any other card.
+- Run the job once with `--force` after the Metal deploy, and after any later return to it from an older release. Otherwise the correction waits for the source's next publish.
 
-**A card that already has two Editions.** None does today. An older release could make one, by loading a new price row for a Metal card before this ships or after a rollback. The next load then corrects the Unspecified Edition to Metal if there is one. Both Editions stay, no copy is moved, and the job names the card for the owner. Slice 1 never removes an Edition.
+If removing an Edition is ever wanted, it needs its own ticket. It would have to check that nothing refers to the Edition: every table outside the Catalog that holds an Edition's id, with or without a foreign key, and Undo records that haven't expired, which hold Edition ids inside JSON.
 
-If removal is ever wanted, it needs its own ticket. It would have to check that nothing refers to the Edition: every table outside the Catalog that holds an Edition's id, with or without a foreign key, and Undo records that haven't expired, which hold Edition ids inside JSON.
+**Prices.** `riftbound_price` keeps the source's own finish names, so the correction touches no price. The 31 priced Metal cards show the same amount before and after it. The other 55 say **Price unavailable** until the source has a price. The match to a Metal Edition is made when a price is read:
 
-**Prices.** `riftbound_price` keeps the source's own finish names. The match to a Metal Edition is made when a price is read:
+1. Take the product's stored rows, and keep those with the newest publish time among them. If the source renames the finish, the old row stays stored but no longer counts. A delisted product keeps its last row, and so its price.
+2. Leave out a row with no market price.
+3. One row left, Normal or Foil: that is the price. None: no price. Two: no price, because nothing says which one is right.
 
-- One row, Normal or Foil: the Metal Edition uses it.
-- The source later renames the finish: the old row stays stored, and the row from the newest publish counts.
-- Two rows stored from the newest publish: no price, because nothing says which one is right. This has not happened: no Metal product has two rows today.
-- A row with a finish other than Normal and Foil, even "Metal", is skipped, and the card goes to review as today. A Metal Edition that exists stays.
+No Metal product has two rows today. A bundle card is an ordinary Foil Edition: the Foil row prices it, and a Normal row never does. The 5 have no price yet.
+
+#### What a rollback does to finishes
+
+The previous release shows a corrected card as it is stored, "Metal" or "Foil", and nothing changes back. No release before this one shows Riftbound prices. The daily load doesn't run after a rollback, but a load by hand there follows the source's finish:
+
+- **The 44 Metal cards corrected from Normal or Foil** keep the key of the finish the source names today, so that load adds nothing. Only a finish the source newly names would add a second Edition.
+- **The 42 Metal cards and 2 bundle cards corrected from no finish** get a second Edition if the source has a Normal or Foil row for them by then. A bundle card could then have two Foil Editions.
+- **A Metal card this release created** has the key `{"finish": "metal"}`, so it gets a second Edition if the source names Normal or Foil.
+- **A new card** gets the source's finish.
+
+After the return to this release, the next load corrects the new cards. It leaves any second Edition in place and names the card.
 
 **What else it touches**
 
@@ -150,12 +182,11 @@ If removal is ever wanted, it needs its own ticket. It would have to check that 
 | Filters | None. Riftbound has no finish filter |
 | Imports | None. A card with one Edition matches whatever finish the file names. An import row already marked "Finish Unknown" keeps that mark until the import is saved |
 | Decklist export | None. It writes no finish |
-| Buy | By product id. Metal copies always go in the main list |
-| Labels | Every screen says "Metal". The popup's Edition list says "Metal, Best Of", not "Metal, Best Of · Metal" |
-| Held cards | Decisions stand: they don't record a finish. A Metal card accepted later follows the same rule as a new one |
+| Buy | By product id. Metal copies always go in the main list. The bundle cards follow the ordinary Foil rule |
+| Labels | Every screen says "Metal". The popup's Edition list says "Metal, Best Of", not "Metal, Best Of · Metal". A bundle card adds "· Foil", like any other Foil |
+| Held cards | Decisions stand: they don't record a finish. A labelled card accepted later follows the same rule as a new one |
 | API | The `finish` and `descriptor` fields that exist gain the value `metal`. No new route, parameter or field |
 | Database | No schema change beyond the two approved tables |
-| Rollback | The previous release shows "Metal" and keeps the Edition. A load by hand there could add a second Edition. Both would then stay, as above. The daily load doesn't run after a rollback |
 
 ### Storage
 
@@ -229,7 +260,7 @@ LEFT JOIN riftbound_price r ON p.source = 'tcgcsv' AND r.source_id = p.source_id
        OR e.descriptor = '{"finish": "metal"}')
 ```
 
-A Metal Edition can join two rows. Keep those with the newest `source_updated_at`: one row is its price, and two mean no price. Every load therefore sets `source_updated_at` on each row it stores, even when the amount is unchanged.
+A Metal Edition can join two rows. Keep those with the newest `source_updated_at`, then leave out any with no market price: one row left is its price, and two mean no price. Every load therefore sets `source_updated_at` on each row it stores, even when the amount is unchanged.
 
 It answers Pokémon's shape. The reasons Riftbound uses are `not_found`, `unspecified_variant`, `no_price`, `deadline` and `validation_unavailable`. It has no `unverified` or `quarantined`, because nothing maps an Edition to a product.
 
@@ -395,13 +426,16 @@ The migration, the job's price step, the exit code, the `on`/`off` script and th
 - [ ] A load that changes only prices leaves the Catalog revision alone.
 - [ ] A Catalog loaded before the migration gets its prices from one ordinary run.
 - [ ] A failed price write keeps the new Catalog and every old price, exits 5, and is tried again on the next run. Each other row of the exit-code table has a test.
-- [ ] The first load corrects each qualifying Unspecified Edition to Metal, on cards it doesn't write too. The Edition's id, key and public reference, and a Holding and a Deck List line on it, are unchanged. The Catalog revision moves once, and a second load changes nothing.
-- [ ] A later Normal row, Foil row or both still leave one Metal Edition, and are stored under the source's finish.
-- [ ] A card with a qualifying label that has a Metal or Unspecified Edition beside a Normal or Foil one keeps both. The Unspecified one becomes Metal, and each load names the card. A serial-numbered bundle card with two Editions stays unchanged.
-- [ ] A new Metal card, or a held one the owner accepts, loads as Metal when it has no Normal or Foil row. A Metal card that is Normal or Foil stays so, and the serial-numbered bundle cards stay unspecified.
-- [ ] The popup lists "Metal, Best Of".
+- [ ] The first load corrects each labelled Edition to its label's finish: Unspecified, Normal and Foil to Metal, and an Unspecified serial-numbered bundle card to Foil. It includes cards it doesn't write. Each Edition's id, key and public reference, and a Holding and a Deck List line on it, are unchanged. The Catalog revision moves once.
+- [ ] A second load changes nothing, whether the source still says Normal or Foil, names the other finish, names both, or has no row. The card still has one Edition, and the rows are stored under the source's finish.
+- [ ] A serial-numbered bundle card that is already Foil doesn't change. Nor does a card with any other label, including the T1 bundle labels without "Serial Numbered".
+- [ ] A labelled card with two Editions keeps both, and each load names it. If either has the label's finish, neither changes. If none has, the Unspecified one is corrected. A Normal and Foil pair stays as it is.
+- [ ] A new labelled card, or a held one the owner accepts, loads with one Edition in the label's finish, whether the source says Normal, Foil or nothing.
+- [ ] A card whose label no longer sets a finish keeps its corrected finish, and gains no Edition with a finish it already shows.
+- [ ] The previous release's job, run after the correction, leaves a corrected finish as it is. After it has added a second Edition to a card, this release's job keeps both and names the card.
+- [ ] The popup lists "Metal, Best Of" and "Metal, Prize Wall", with no second "Metal".
 - [ ] The previous release's job and API run on the new schema.
-- [ ] The dev runbook says how to load, check and turn off prices. It says today that a failed run leaves the Catalog as it was, which code 5 makes untrue.
+- [ ] The dev runbook says how to load, check and turn off prices. It says today that a failed run leaves the Catalog as it was, which code 5 makes untrue. It also says to run the job once with `--force` after the Metal deploy, and after a return to it from an older release.
 
 **Tests:** `test_riftbound_catalog_job.py`, `test_riftbound_catalog_plan.py`, `test_riftbound_catalog_writer.py`, `test_riftbound_held_cards.py`, `test_riftbound_normalise.py`, `test_riftbound_catalog_track.py`, `test_riftbound_migrate.py`, `cardDetailsPopup.test.ts`, and the tooling tests that pin the migration list.
 
@@ -418,7 +452,8 @@ Move the quote, cost and Deck List capture parts listed in [What has to move to 
 `POST /api/riftbound/prices/editions`, its generated client and the `prices` preference. No screen changes.
 
 - [ ] The Normal and Foil Editions of one card answer with their own prices. An Edition with no price answers `no_price` beside one that has it.
-- [ ] A Metal Edition answers with its product's one row, Normal or Foil; with the newest row after the source renames the finish; and with `no_price` for no row or two rows from the same publish.
+- [ ] A Metal Edition answers with its product's one row, Normal or Foil; with the newest row after the source renames the finish; with the priced row when the other from the same publish has no market price; and with `no_price` for no row or two priced rows from the same publish.
+- [ ] A bundle card corrected to Foil answers with the Foil row, and with `no_price` when only a Normal row exists.
 - [ ] A Metal Edition beside a Normal or Foil one: each answers by its own rule, so both can show the same price.
 - [ ] An unknown Edition id and an Unspecified Variant answer as unavailable. A 65th id and an unknown field are refused.
 - [ ] A slow or stopped database answers within the limit.
@@ -470,6 +505,7 @@ The Deck and Want List exports, their downloads and the dialog, opened from the 
 - [ ] The link uses the full product line name. A test pins it.
 - [ ] Text lines carry the set code and number. A card from a set with no code has its name only.
 - [ ] A Deck missing a Normal card, a Foil of a card that also comes in Normal, and a Foil-only card gives two lists. Only the second card is in the Foil list, and the two lists together hold every missing copy once.
+- [ ] A Metal copy is in the main list, even when its Edition's key says Normal or Foil.
 - [ ] A manual card, a list too long for a link and a count over 999 each give complete text.
 - [ ] A changed Deck List, Collection or counting setting refuses an old download.
 - [ ] Both downloads reach the browser as files through the gateway. An empty list is refused with 422.
@@ -485,7 +521,7 @@ Until slice 6 ships, leave the Want List dialog's sentence about estimated costs
 
 - ADR 0019's market-price, never-delete and no-refresh rules apply to Riftbound;
 - a Riftbound Printing is its TCGplayer product, so ADR 0007's reviewed mapping doesn't apply;
-- a Metal Edition takes its product's price whichever finish the source names, and a load never adds a second Edition beside it. An Edition recorded without a finish is corrected as in ADR 0027, by its approved label. If a card already has two Editions, both stay;
+- a Metal Edition takes its product's price whichever finish the source names, and a load never adds a second Edition beside it. The finish of a Metal or serial-numbered bundle card comes from its approved label, not from the source, and an existing Edition is corrected in place as in ADR 0027. If a card already has two Editions, both stay;
 - prices load in the Catalog job, in their own transaction, with an off switch in the database;
 - Riftbound's price routes set their own time limit.
 
@@ -493,31 +529,18 @@ Nothing here conflicts with an accepted ADR. [ADR 0020](../../adr/0020-card-art-
 
 **`CONTEXT.md`** needs one line under Marketplace Mapping: in Riftbound, a Card Printing is itself a TCGplayer product. Estimated Deck Cost and Pricing Coverage need no change.
 
-**`docs/prices.md`** gets a Riftbound section in slice 1. The pages that list Riftbound's finishes gain Metal: `catalog-read-api.md`, `public-routing.md`, `connected-catalog.md` and `version-labels.md`.
-
-## Open questions
-
-1. **Should the other 44 Metal cards say Metal too?** The dev site has 86 Metal cards. The owner's decision covers the 42 without a finish. The other 44 have a price row, so they carry the source's finish:
-
-   | | Normal | Foil | Metal (decided) | All |
-   | --- | --- | --- | --- | --- |
-   | Prize Wall | 43: 30 priced, 13 not | 0 | 6 | 49 |
-   | Best Of | 0 | 1, priced | 36 | 37 |
-
-   *Recommended: yes.* They are the same kind of card. Without it, Jinx's Prize Wall card says Normal while Lillia's says Metal, and a future card's finish depends on whether the source had a price row on the day it first loaded.
-
-   What a yes changes: those 44 cards say Metal instead of Normal or Foil, by the same correction, so copies stay put. If the card already has an Edition with that finish, the load leaves both as they are and names the card. The finish word is lost, but the label still tells the two kinds apart: the source's text says Prize Wall cards are non-foil and Best Of cards are foil, apart from two Prize Wall cards (Shen's text says foil, Pyke's says nothing). Their prices don't change: 31 have one and 13 don't. It would be a small change to slice 1, or a follow-up if that has merged.
-2. **What finish do the 2 serial-numbered bundle cards have?** They are Xin Zhao, Vigilant and Seraphine, Not Alone, both "T1 Worlds Champion Signature Edition Bundle, Serial Numbered". *Recommended: Foil.* The source lists the other 3 cards with that label as Foil, and all 10 T1 bundle cards without a serial number too. Their Editions would be changed in place, by the label, as for Metal. If the card already has an Edition with that finish, the load leaves both as they are and names the card. They would show a price once the source has one in Foil, and that row would not add a second Foil Edition. Until the owner answers, they stay an Unspecified Variant with no price. If the source named a finish before the answer, the load would add a second Edition beside it.
+**`docs/prices.md`** gets a Riftbound section in slice 1. The pages that list Riftbound's finishes gain Metal: `catalog-read-api.md`, `public-routing.md`, `connected-catalog.md` and `version-labels.md`. `version-labels.md` also says which labels set a finish, and that approving a label includes deciding whether it does. The rule at the top of `normalize.py`, that finishes come from the source, gets the same exception.
 
 ## Owner's decisions
 
 ### Answered on 2026-12-24
 
 1. **The API is approved:** the seven routes, the `prices` preference and the two tables.
-2. **Metal prize cards get a Metal finish.** See [The Metal finish](#the-metal-finish). This replaces the spec's proposal to leave them without a finish.
+2. **Metal prize cards get a Metal finish.** See [The Metal finish](#the-metal-finish). This replaces the spec's proposal to leave them without a finish. The owner first decided it for the 42 with no finish, then for the other 44 too: "Yes, the other 44 Metal cards should say Metal too."
 3. **Price sorts and Location totals stay out of #958.** Pokémon has no price sort, and shows a total only for a Deck.
 4. **TCGCSV is accepted as the source.** The owner relies on its statement that permission is implicit, and needs no formal licence. If it stops, the last prices stay on screen until the owner turns them off.
 5. **The eight slices are filed** as #1006 to #1013.
+6. **The 2 serial-numbered bundle cards without a finish are Foil**, like the other 3 with their label: "Yes, the 2 serial-numbered bundle cards should be Foil."
 
 ### Answered on 2026-12-22
 
