@@ -314,7 +314,7 @@ export function Dialog({
         >
           <h2
             id={titleId}
-            className={`m-0 text-heading font-semibold ${size === "card-steps" ? "phone:flex phone:min-h-tap phone:items-center" : ""}`}
+            className={`m-0 min-w-0 text-heading font-semibold wrap-anywhere ${size === "card-steps" ? "phone:flex phone:min-h-tap phone:items-center" : ""}`}
           >
             {title}
           </h2>
