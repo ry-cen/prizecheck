@@ -496,10 +496,13 @@ def db_state():
         return json.load(open(env['FAKE_DB']))
     return {'role': None, 'sessions': 0}
 # Each write goes through a temporary file of its own: the export's close and a deploy's fence run psql at the same time.
-def save_json(path, data):
+def save_text(path, text):
     tmp = '%s.%d.tmp' % (path, os.getpid())
-    json.dump(data, open(tmp, 'w'))
+    with open(tmp, 'w') as f:
+        f.write(text)
     os.replace(tmp, path)
+def save_json(path, data):
+    save_text(path, json.dumps(data))
 def db_save(db):
     save_json(env['FAKE_DB'], db)
 def import_cfg():
@@ -566,7 +569,7 @@ if sub == 'exec' and 'psql' in args:
     def clock_add(n):
         if env.get('FAKE_CLOCK'):
             moved = clock_now() + n
-            open(env['FAKE_CLOCK'], 'w').write('%d 0\n' % moved)
+            save_text(env['FAKE_CLOCK'], '%d 0\n' % moved)
     limit = int(''.join(c for c in env.get('FAKE_CALL_LIMIT', '') if c.isdigit()) or 0)
     with open(env['FAKE_SQL_LOG'], 'a') as f:
         f.write(json.dumps({'sql': sql, 'clock': clock_now(), 'limit': limit}) + '\n')
@@ -3521,10 +3524,12 @@ class HostDeployScriptTest(unittest.TestCase):
 
     # ---- clone-export (slice 3) -------------------------------------------------------------------------------------------------
     # With FAKE_CLOCK naming a file (`<seconds> 0`, the script's EXPORT_CLOCK), a sleep advances that clock by its whole seconds.
+    # The new time is renamed into place: the export's own `timeout`, in the background, reads the clock while the script sleeps.
+    # Nothing advances the clock in the background, so no advance is lost. (/bin/mv: the `mv` on the PATH is a fake that logs.)
     EXPORT_SLEEP = '''#!/bin/sh
 if [ -n "${FAKE_CLOCK:-}" ]; then
   read now rest < "$FAKE_CLOCK"; n="${1%%.*}"; [ -n "$n" ] || n=0
-  printf '%s 0\\n' $((now + n)) > "$FAKE_CLOCK"
+  printf '%s 0\\n' $((now + n)) > "$FAKE_CLOCK.$$.tmp" && /bin/mv -f "$FAKE_CLOCK.$$.tmp" "$FAKE_CLOCK"
 fi
 exec REALSLEEP 0.03
 '''
