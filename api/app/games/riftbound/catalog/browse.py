@@ -14,6 +14,10 @@ Card Type, Domain, both costs, Might, rarity and rules text come from ``riftboun
 visible card without a row still lists, with no values and no costs. A cost bound keeps only cards that have that cost.
 ``type`` takes in a broad type's subtypes (``model.SUBTYPES``); the types returned are the stored, exact ones.
 
+``q`` finds a card by name as Pokémon's Catalog does (``app.core.catalog.name_search``), or by a collector number that
+contains the text as typed. When no visible Edition matches either way, whatever the other filters, the names spelled close
+to it are listed instead, and the filters narrow those.
+
 ``owned`` narrows the Edition list to Editions the caller has a Holding of, in this database only: another owner's
 copies never count, and a Pokémon Holding with the same Edition id is in another database. Riftbound has no Loans, so a
 Holding is every copy the caller owns. One Edition's read counts copies the same way.
@@ -27,6 +31,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from app.core.catalog import name_search
 from app.core.catalog.card_facts import number_order
 from app.games.riftbound.catalog.model import types_within
 from app.games.riftbound.catalog.rules_text import paragraphs
@@ -125,10 +130,14 @@ COLUMNS = """e.id, e.printing_id, gp.display_name AS name, gp.set_id, gp.set_nam
   gp.collector_number AS number, e.descriptor, art.small_art_url AS art, coalesce(f.card_types, '{}') AS card_types,
   coalesce(f.domains, '{}') AS domains, f.energy_cost, f.power_cost"""
 
+NUMBER_MATCH = "position(lower(%(q)s) in lower(gp.collector_number)) > 0"
+NUMBER_LISTED = f"SELECT 1 {VISIBLE} AND {NUMBER_MATCH} LIMIT 1"
+
+# An empty key is in every name, so a q with no letters or digits can only match a number.
 EDITIONS = f"""SELECT {COLUMNS} {VISIBLE}
   AND (%(set)s = '' OR gp.set_id = %(set)s)
-  AND (%(q)s = '' OR position(lower(%(q)s) in lower(gp.display_name)) > 0
-       OR position(lower(%(q)s) in lower(gp.collector_number)) > 0)
+  AND (%(q)s = '' OR (%(key)s <> '' AND {name_search.name_match("%(pattern)s")}) OR {NUMBER_MATCH}
+       OR gp.search_words = ANY(%(close)s::text[]))
   AND (%(type)s = '' OR f.card_types && %(types)s::text[])
   AND (%(domain)s = '' OR %(domain)s = ANY(f.domains))
   AND (%(energy_min)s::int IS NULL OR f.energy_cost >= %(energy_min)s)
@@ -180,6 +189,17 @@ def card_edition_fields(row, standings) -> dict:
                 standing=CardStandings(standard=FormatStandingView(status=standard.status, reasons=list(standard.reasons))))
 
 
+def read_name(conn, q: str) -> dict:
+    """What EDITIONS needs to find ``q``."""
+    key, close = "", []
+    if q:
+        state = conn.execute("SELECT active_generation FROM catalog_state WHERE singleton").fetchone()
+        key, close = name_search.read_query(conn, state["active_generation"], q)
+        if close and conn.execute(NUMBER_LISTED, {"q": q}).fetchone():
+            close = []
+    return {"q": q, "key": key, "pattern": name_search.containing(key), "close": close}
+
+
 def limits(low, high) -> CostLimits | None:
     return None if low is None else CostLimits(min=low, max=high)
 
@@ -219,7 +239,7 @@ def editions(q: str = Query("", max_length=120, pattern=NO_NUL),
              user_id: str = Depends(verified_user)):
     with connect() as conn:
         conn.execute(SNAPSHOT)  # the list and the emptiness check read one snapshot, so total and catalog_empty agree
-        params = {"q": q.strip(), "set": set_id, "owned": owned, "user": user_id,
+        params = {**read_name(conn, q.strip()), "set": set_id, "owned": owned, "user": user_id,
                   "type": card_type, "types": list(types_within(card_type)), "domain": domain, "energy_min": energy_min, "energy_max": energy_max,
                   "power_min": power_min, "power_max": power_max}
         rows = sorted(conn.execute(EDITIONS, params).fetchall(), key=order)

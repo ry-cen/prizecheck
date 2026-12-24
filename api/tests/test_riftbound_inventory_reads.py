@@ -16,7 +16,7 @@ from app.core.inventory.cursors import encode_cursor
 from app.games.pokemon.runtime import POKEMON
 from app.games.riftbound.runtime import RIFTBOUND
 from app.main import app as pokemon_app
-from riftbound_catalog_seed import seed
+from riftbound_catalog_seed import NAMES, seed
 from test_riftbound_catalog_read_api import POKEMON_SECRET, RB_SECRET, entry, rb, route_table, signed, writer_off  # noqa: F401
 from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401
 
@@ -152,6 +152,68 @@ def test_an_edition_no_longer_in_the_catalog_stays_in_the_collection(rb):  # noq
     assert (row['printing_name'], row['set_name'], row['collector_number'], row['quantity'], row['image_url']) == (
         'Synthetic Retired Hero', 'Old Synthetic Set', '009/100', '3',
         f"/api/riftbound/art/{old[('Synthetic Retired Hero', '009/100')]['printing']}/small")
+
+
+def test_a_search_ignores_punctuation_and_finds_near_misses_among_the_owners_cards(rb):  # noqa: F811
+    def card(name, number='001/100'):
+        return name, number, 'syn01', 'Synthetic Set 900', ('normal',)
+    _, old = seed(rb.url, [card('Irelja, Retired')])
+    _, made = seed(rb.url, [*NAMES, card('Irelua, Synthetic')])  # a newer generation without Irelja
+    editions = {name: ids['editions'][0] for (name, _), ids in (old | made).items()}
+    alice, bob = str(uuid4()), str(uuid4())
+    shelf, binder = owner(rb.url, alice, 'Shelf', 'Binder')
+    [box] = owner(rb.url, bob, 'Box')
+    for user, leaf, name in ((alice, shelf, "Kai'Sa, Survivor"), (alice, binder, "Kai'Sa, Survivor"), (alice, binder, 'Mega-Mech'),
+                             (alice, shelf, 'Irelja, Retired'), (alice, binder, 'Irelua, Synthetic'), (bob, box, "Kai'Sa, Evolutionary")):
+        hold(rb.url, user, leaf, editions[name], 1)
+
+    def found(name, user=alice, **params):
+        response = read(rb, '/api/collection/holdings', user, name=name, **params)
+        assert response.status_code == 200, response.text
+        page = response.json()
+        assert page['totals']['holdings'] == len(page['holdings'])
+        return sorted({row['printing_name'] for row in page['holdings']})
+    survivor, retired, irelua = ["Kai'Sa, Survivor"], ['Irelja, Retired'], ['Irelua, Synthetic']
+    typed = {**dict.fromkeys(("Kai'Sa, Survivor", 'Kai’Sa', 'KAISA', 'kai sa', 'kasia', 'kaisa survivr'), survivor),
+             **dict.fromkeys(('Mega-Mech', 'mega mech', 'megmech', 'MEGAMEHC'), ['Mega-Mech']),
+             **dict.fromkeys(('irelja', 'irejla'), retired), 'irelka': [*retired, *irelua],
+             # Under five letters, too far, or no letters or digits; Rek'Sai is a card alice doesn't hold.
+             **dict.fromkeys(('kasi', 'blitzcrank', '!!!', '%', '_', "Rek'Sai", 'reskai'), [])}
+    assert {name: found(name) for name in typed} == typed
+    # Another owner's cards are never listed, exact or near.
+    assert found('kaisa', bob) == found('kasia', bob) == ["Kai'Sa, Evolutionary"] and found('irelja', bob) == found('megmech', bob) == []
+    # A name in the Catalog, or on a card in another Location, is spelled right.
+    assert found('irelia') == found('irelja', location_id=binder) == []
+    # The Location and the set narrow near misses.
+    assert found('irelka', location_id=binder) == irelua and found('irelka', location_id=shelf) == retired
+    assert found('kasia', set_id='24819') == survivor and found('kasia', set_id='24344') == []
+
+
+@pytest.mark.parametrize('sort', ['name-desc', 'set-asc', 'quantity-desc'])
+def test_near_misses_page_past_the_first_page_in_the_chosen_sort(rb, sort):  # noqa: F811
+    from app.core.inventory.collection import HOLDING_PAGE_SIZE
+    _, made = seed(rb.url, NAMES + [('Irelia, Synthetic', '001/100', 'syn01', 'Synthetic Set 900', ('normal',))])
+    held = [made[key]['editions'][0] for key in (('Irelia, Fervent', '002/298'), ('Irelia, Synthetic', '001/100'), ('Mega-Mech', 'P-7'))]
+    user = str(uuid4())
+    with psycopg.connect(rb.url) as conn:
+        conn.execute('INSERT INTO inventory_owner(user_id) VALUES (%s)', (user,))
+        conn.execute("""INSERT INTO location(id,owner_id,name,kind)
+          SELECT gen_random_uuid(),%s,'Leaf '||n,'storage_leaf' FROM generate_series(1,%s) n""", (user, HOLDING_PAGE_SIZE // 2 + 1))
+        conn.execute("""INSERT INTO holding(owner_id,location_id,edition_id,quantity,version)
+          SELECT owner_id,location.id,edition,n,1 FROM location, unnest(%s::uuid[]) WITH ORDINALITY held(edition,n)
+          WHERE owner_id=%s""", (held, user))
+
+    def walk(**params):
+        rows, page = [], read(rb, '/api/collection/holdings', user, sort=sort, **params).json()
+        totals = page['totals']
+        while True:
+            rows += page['holdings']
+            if not page['next_cursor']:
+                return rows, totals
+            page = read(rb, '/api/collection/holdings', user, sort=sort, cursor=page['next_cursor'], **params).json()
+    rows, totals = walk(name='irelai')
+    assert rows == [row for row in walk()[0] if row['edition_id'] in held[:2]]
+    assert len(rows) == totals['holdings'] == HOLDING_PAGE_SIZE + 2 and totals['editions'] == 2
 
 
 def test_colliding_ids_stay_in_their_game(fresh, entry, monkeypatch):  # noqa: F811

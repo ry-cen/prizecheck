@@ -65,7 +65,7 @@ def test_old_cursor_keeps_context_and_revision_errors(monkeypatch, slot, value, 
 
 def test_core_requires_explicit_keyword_only_facet_composition():
     for function, names in (
-        (reads.collection_holdings, ('facet_columns', 'facet_joins', 'facet_conditions', 'facet_params', 'facet_context')),
+        (reads.collection_holdings, ('name_conditions', 'facet_columns', 'facet_joins', 'facet_conditions', 'facet_params', 'facet_context')),
         (reads.holding_columns, ('facet_columns',)),
         (reads.card_joins, ('facet_joins',)),
         (reads.holding_from, ('facet_joins',)),
@@ -98,6 +98,7 @@ def test_core_executes_supplied_sql_without_an_implicit_facet_join():
     # A SQL probe, not a game implementation: no ca relation or Pokémon response fields are supplied.
     page = reads.collection_holdings(None, 'quantity-desc', ' PIKA ', ' base ', None, owner, connect=POKEMON.connect,
                                      cursor_secret=POKEMON.cursor_secret,
+                                     name_conditions=reads.typed_text,
                                      facet_columns='42 AS facet_probe', facet_joins='',
                                      facet_conditions=' AND h.quantity=%s', facet_params=[3],
                                      facet_context=[None, None, None])

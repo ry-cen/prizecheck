@@ -1,6 +1,7 @@
 """Game-free Collection reads, keyset paging, totals and revision snapshots.
 
-The game supplies facet columns, joins, predicates and cursor context at each listing call.
+The game supplies facet columns, joins, predicates and cursor context at each listing call, and how a name is searched
+(``typed_text`` or ``spelled_name``).
 Catalog relation shapes follow docs/planning/shared-core/catalog-data-contract.md.
 """
 from collections.abc import Callable
@@ -11,6 +12,7 @@ from pydantic import BaseModel
 
 from app.core.ops.api_errors import api_error as fail
 from app.core.art.urls import route_address
+from app.core.catalog import name_search
 from app.core.inventory.holdings import HoldingView
 from app.core.inventory.location_paths import LOCATION_PATHS
 from app.core.social import counts
@@ -214,6 +216,40 @@ def listing_conditions(name, set_id):
     return conditions, condition_params
 
 
+def typed_text(conn, user_id, name):
+    """Holdings whose card's name contains the text as typed, ignoring case."""
+    return listing_conditions(name, '')
+
+
+# The cards the owner holds anywhere, whether or not the active catalog still lists them, with each name normalized as a
+# catalog generation's is (migration 048), and whether it contains q's key.
+HELD_NAMES = f"""SELECT gp.printing_id,gp.search_words,{name_search.name_match()} AS contains_key FROM (
+  SELECT printing_id,catalog_search_words(name) AS search_words,replace(catalog_search_words(name),' ','') AS search_key,
+    replace(catalog_search_words(regexp_replace(name,'[''’‘ʼ][sS]\\M','','g')),' ','') AS search_key_bare
+  FROM (SELECT DISTINCT p.id AS printing_id,coalesce(pd.display_name,ci.display_name) AS name FROM holding h
+    JOIN catalog_edition e ON e.id=h.edition_id JOIN catalog_printing p ON p.id=e.printing_id
+    JOIN catalog_identity ci ON ci.id=p.identity_id LEFT JOIN catalog_printing_display pd ON pd.printing_id=p.id
+    WHERE h.owner_id=%s) held) gp"""
+
+
+def spelled_name(conn, user_id, name):
+    """Holdings whose card's name matches as Catalog's name search does (``name_search``). A name in the active catalog
+    or on any held card, wherever it is, is spelled right, so only a text in neither finds the held names close to it."""
+    words = name_search.normalized(conn, name)
+    key = words.replace(' ', '')
+    found = []
+    if key:
+        pattern = name_search.containing(key)
+        held = conn.execute(HELD_NAMES, (pattern, pattern, user_id)).fetchall()
+        found = [row['printing_id'] for row in held if row['contains_key']]
+        if not found and len(key) >= name_search.FUZZY_MIN_LENGTH:
+            state = conn.execute('SELECT active_generation FROM catalog_state WHERE singleton').fetchone()
+            if not name_search.name_listed(conn, state['active_generation'], key):
+                close = set(name_search.close_names(words, {row['search_words'] for row in held}))
+                found = [row['printing_id'] for row in held if row['search_words'] in close]
+    return ' AND p.id=ANY(%s::uuid[])', [found]
+
+
 def listing_snapshot(owner_revision, catalog_revision, attribute_revision):
     return f"{owner_revision}.{catalog_revision}.{attribute_revision}"
 
@@ -243,7 +279,7 @@ class CollectionHoldingPage(BaseModel):
 
 
 def collection_holdings(location_id, sort, name, set_id, cursor, user_id, *, connect, cursor_secret: Callable[[], bytes],
-                        facet_columns, facet_joins, facet_conditions, facet_params, facet_context):
+                        name_conditions: Callable, facet_columns, facet_joins, facet_conditions, facet_params, facet_context):
     with connect() as conn, conn.transaction():
         # One repeatable snapshot binds rows, totals and both revisions.
         conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
@@ -267,9 +303,10 @@ def collection_holdings(location_id, sort, name, set_id, cursor, user_id, *, con
         conditions, condition_params = '', []
         if location_id:
             conditions += ' AND h.location_id=%s'; condition_params.append(location_id)
-        filtered, values = listing_conditions(name, set_id)
-        conditions += filtered + facet_conditions
-        condition_params.extend([*values, *facet_params])
+        named, name_params = name_conditions(conn, user_id, name) if name else ('', [])
+        filtered, values = listing_conditions('', set_id)
+        conditions += named + filtered + facet_conditions
+        condition_params.extend([*name_params, *values, *facet_params])
         base = [user_id, user_id, user_id, *condition_params]
         # Filters apply inside, so edition_total counts only the listed rows; anchors and pages filter outside.
         source = holding_from(facet_joins=facet_joins)

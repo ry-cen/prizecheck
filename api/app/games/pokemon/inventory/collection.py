@@ -87,6 +87,7 @@ def collection_holdings(location_id: UUID | None = None,
     conditions, params = facet_conditions(category, trainer_type, elemental_type)
     page = reads.collection_holdings(location_id, sort, name, set_id, cursor, user_id,
                                      connect=game.connect, cursor_secret=game.cursor_secret,
+                                     name_conditions=reads.typed_text,
                                      facet_columns=FACET_COLUMNS, facet_joins=FACET_JOINS,
                                      facet_conditions=conditions, facet_params=params,
                                      facet_context=[category, trainer_type, elemental_type])

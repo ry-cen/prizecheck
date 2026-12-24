@@ -12,6 +12,7 @@ import {
   filterChoice,
   filterRow,
   filtersButton,
+  listAnyFormat,
   openFilters,
 } from "./support/catalog-filters";
 import { drag, handle } from "./support/range-slider";
@@ -585,6 +586,82 @@ for (const width of [1280, 390]) {
     });
   });
 }
+
+test.describe("a search finds a card without its punctuation or slightly misspelled", () => {
+  const SEARCHES = ["kaisa survivor", "Kai'Sa, Survivro"];
+  let made: Record<string, string[]>;
+  test.beforeEach(() => {
+    made = stack.seed("names");
+  });
+
+  test("in the Catalog", async ({ page }) => {
+    await signIn(page);
+    await open(page);
+    const search = page.getByRole("searchbox", { name: "Search cards" });
+    for (const text of SEARCHES) {
+      await search.fill("");
+      await expect(items(page)).toHaveCount(5);
+      await search.fill(text);
+      await expect(items(page)).toHaveCount(1);
+      await expect(
+        results(page).getByRole("button", { name: /^Kai'Sa, Survivor,/ })
+      ).toBeVisible();
+    }
+  });
+
+  test("in the Collection", async ({ page }) => {
+    const { user } = await signIn(page);
+    await hold(user, [
+      made["Kai'Sa, Survivor|001/167"][0],
+      made["Mega-Mech|P-7"][0],
+    ]);
+    await open(page, "#riftbound:section=collection");
+    const copies = page
+      .getByRole("region", { name: "Collection results" })
+      .getByRole("listitem");
+    const search = page.getByRole("searchbox", { name: "Search your cards" });
+    for (const text of SEARCHES) {
+      await search.fill("");
+      await expect(copies).toHaveCount(2);
+      await search.fill(text);
+      await expect(copies).toHaveCount(1);
+      await expect(
+        copies.getByRole("button", { name: /^Kai'Sa, Survivor,/ })
+      ).toBeVisible();
+    }
+  });
+
+  test("in the deck builder's Library", async ({ page }) => {
+    await signIn(page);
+    await open(page, "#riftbound:section=decks");
+    const deck = await page.evaluate(async () => {
+      const response = await fetch("/api/riftbound/decks", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "Searched",
+          idempotency_key: crypto.randomUUID(),
+        }),
+      });
+      return (await response.json()).location.id;
+    });
+    await open(page, `#riftbound:section=decks&deck=${deck}&deckTab=library`);
+    const library = page.getByRole("tabpanel", { name: "Library" });
+    // Whether the other cards are legal in Standard is unknown.
+    await listAnyFormat(library);
+    const cards = library.getByRole("button", { name: /^Add / });
+    const search = library.getByRole("searchbox", {
+      name: "Search the library",
+    });
+    for (const text of SEARCHES) {
+      await search.fill("");
+      await expect(cards).toHaveCount(5);
+      await search.fill(text);
+      await expect(cards).toHaveCount(1);
+      await expect(cards).toHaveAccessibleName("Add Kai'Sa, Survivor Normal");
+    }
+  });
+});
 
 test("with Riftbound off the page, its file name and its API all answer 404", async ({
   request,
