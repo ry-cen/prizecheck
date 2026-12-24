@@ -500,7 +500,7 @@ The script finds its home as the parent of its `bin/` directory, so keep that la
 From your workstation, in a checkout of the commit you're going to deploy (step 14), copy the host files to the `ubuntu` user's home. Use the tailnet address:
 
 ```bash
-scp compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-clone-export.service deploy/host/prizecheck-clone-export.timer deploy/host/prizecheck-clone-import.service deploy/host/prizecheck-clone-import.timer deploy/host/prizecheck-clone-prune.service deploy/host/prizecheck-clone-prune.timer deploy/host/prizecheck-export-pull.sh deploy/host/prizecheck-prod.env.example ubuntu@100.x.y.z:
+scp compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-clone-export.service deploy/host/prizecheck-clone-export.timer deploy/host/prizecheck-clone-import.service deploy/host/prizecheck-clone-import.timer deploy/host/prizecheck-clone-prune.service deploy/host/prizecheck-clone-prune.timer deploy/host/prizecheck-riftbound-refresh.service deploy/host/prizecheck-riftbound-refresh.timer deploy/host/prizecheck-export-pull.sh deploy/host/prizecheck-prod.env.example ubuntu@100.x.y.z:
 ```
 
 On the instance, install them as root:
@@ -514,7 +514,7 @@ sudo install -m 0755 prizecheck-deploy.sh /opt/prizecheck-prod/bin/prizecheck-de
 ```
 
 ```bash
-sudo install -m 0644 prizecheck-catalog-refresh.service prizecheck-catalog-refresh.timer prizecheck-backup.service prizecheck-backup.timer prizecheck-clone-export.service prizecheck-clone-export.timer prizecheck-clone-import.service prizecheck-clone-import.timer prizecheck-clone-prune.service prizecheck-clone-prune.timer prizecheck-prod.env.example /opt/prizecheck-prod/bin/
+sudo install -m 0644 prizecheck-catalog-refresh.service prizecheck-catalog-refresh.timer prizecheck-backup.service prizecheck-backup.timer prizecheck-clone-export.service prizecheck-clone-export.timer prizecheck-clone-import.service prizecheck-clone-import.timer prizecheck-clone-prune.service prizecheck-clone-prune.timer prizecheck-riftbound-refresh.service prizecheck-riftbound-refresh.timer prizecheck-prod.env.example /opt/prizecheck-prod/bin/
 sudo install -m 0755 prizecheck-export-pull.sh /opt/prizecheck-prod/bin/
 ```
 
@@ -527,7 +527,7 @@ sudo bash /opt/prizecheck-prod/bin/prizecheck-deploy.sh setup
 `setup` stops with an error if the env file (step 6) or a unit file is missing. Otherwise it:
 
 - creates `data/` (PostgreSQL, the public projection store, mail, card art), `state/`, `backups/`, `signup/` and `signup-active/`, with the owners the containers need. `data/art/` holds the card pictures the API fetched from TCGdex on first request (ADR 0020); it is regenerable, so `backup` leaves it out on purpose, and deploys refuse to run without it;
-- installs all ten unit files (the refresh, the backup and the three staging-clone jobs, each a service and a timer) into `/etc/systemd/system/` (rewriting each service's `ExecStart` to the installed script's own path), reloads systemd and enables exactly the timers this host's settings select: the catalog refresh and the nightly backup, plus `prizecheck-clone-export.timer` when `STAGING_EXPORT=on` and `STAGING_EXPORT_TIMER=on`; every other timer is disabled. A unit is written only when its content differs, and a directory or symlink where a unit file belongs stops `setup`. [The daily jobs](#the-daily-jobs) describe what they run;
+- installs all twelve unit files (the refresh, the backup, the three staging-clone jobs and Riftbound's card load, each a service and a timer) into `/etc/systemd/system/` (rewriting each service's `ExecStart` to the installed script's own path), reloads systemd and enables exactly the timers this host's settings select: the catalog refresh and the nightly backup, plus `prizecheck-clone-export.timer` when `STAGING_EXPORT=on` and `STAGING_EXPORT_TIMER=on`; every other timer is disabled. A unit is written only when its content differs, and a directory or symlink where a unit file belongs stops `setup`. [The daily jobs](#the-daily-jobs) describe what they run;
 - removes `/etc/cron.d/prizecheck-backup` if an earlier version of this guide made it, and logs that, so the backup never runs twice;
 - ends with the readiness report, which `setup` also runs for you. Run it alone with `sudo bash /opt/prizecheck-prod/bin/prizecheck-deploy.sh readiness`.
 
@@ -592,7 +592,7 @@ Every release (this one included) starts with the [export fence](#exporting-a-sa
    On your workstation, in the same commit:
 
    ```bash
-   cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-clone-export.service deploy/host/prizecheck-clone-export.timer deploy/host/prizecheck-clone-import.service deploy/host/prizecheck-clone-import.timer deploy/host/prizecheck-clone-prune.service deploy/host/prizecheck-clone-prune.timer | sha256sum
+   cat compose.deploy.yml compose.prod.yml deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-clone-export.service deploy/host/prizecheck-clone-export.timer deploy/host/prizecheck-clone-import.service deploy/host/prizecheck-clone-import.timer deploy/host/prizecheck-clone-prune.service deploy/host/prizecheck-clone-prune.timer deploy/host/prizecheck-riftbound-refresh.service deploy/host/prizecheck-riftbound-refresh.timer | sha256sum
    ```
 
 2. Choose the commit. It must be a `dev` commit that includes the change that introduced production. It doesn't need a dev deploy: Deploy prod builds the images when they're missing. `main` is fast-forwarded, never merged:
@@ -847,13 +847,13 @@ restrict,from="<dev-host-tailnet-address>",command="/opt/prizecheck-prod/bin/pri
 
 ## Updating the host files
 
-`compose.deploy.yml`, `compose.prod.yml`, `prizecheck-deploy.sh` and the ten systemd units (the catalog refresh, the nightly backup and the three staging-clone jobs) run on the instance as root, so CI never ships them. A stolen deploy key can only deploy images from GHCR with the files you installed. CI sends the digest of the commit's copies, and the host refuses to deploy if its own differ:
+`compose.deploy.yml`, `compose.prod.yml`, `prizecheck-deploy.sh` and the twelve systemd units (the catalog refresh, the nightly backup, the three staging-clone jobs and Riftbound's card load) run on the instance as root, so CI never ships them. A stolen deploy key can only deploy images from GHCR with the files you installed. CI sends the digest of the commit's copies, and the host refuses to deploy if its own differ:
 
 ```text
 ERROR: Host deployment files differ from commit ...; reinstall compose.deploy.yml compose.prod.yml prizecheck-deploy.sh and the host units (docs/deployment-oracle.md, 'Updating the host files')
 ```
 
-When a commit changes any of these files, repeat the `scp` and `install` commands in step 12 from that commit, run `setup` (it installs a changed unit into systemd and reloads it, and does nothing else when nothing changed), then re-run the failed workflow run. A deploy and a rollback also run the export fence (see [Exporting a sanitized copy for dev](#exporting-a-sanitized-copy-for-dev)); reinstalling the host files changes nothing about it. The digest covers only those thirteen files (the digest order is the compose files, the script, then the refresh, backup, clone-export, clone-import and clone-prune units, each service before its timer). `prizecheck-export-pull.sh` is not in the digest: the deploy never runs it, and it runs without root: `deploy/oracle/Caddyfile` isn't checked, and the deploy never touches `/etc/caddy/Caddyfile`. Reinstall and reload it yourself (step 7) when a commit changes it. The release that ships catalog rule rollout (ADR 0021, #377) changes the bundle digest: reinstall before the first deploy of it.
+When a commit changes any of these files, repeat the `scp` and `install` commands in step 12 from that commit, run `setup` (it installs a changed unit into systemd and reloads it, and does nothing else when nothing changed), then re-run the failed workflow run. A deploy and a rollback also run the export fence (see [Exporting a sanitized copy for dev](#exporting-a-sanitized-copy-for-dev)); reinstalling the host files changes nothing about it. The digest covers only those fifteen files (the digest order is the compose files, the script, then the refresh, backup, clone-export, clone-import, clone-prune and riftbound-refresh units, each service before its timer). `prizecheck-export-pull.sh` is not in the digest: the deploy never runs it, and it runs without root: `deploy/oracle/Caddyfile` isn't checked, and the deploy never touches `/etc/caddy/Caddyfile`. Reinstall and reload it yourself (step 7) when a commit changes it. The release that ships catalog rule rollout (ADR 0021, #377) changes the bundle digest: reinstall before the first deploy of it.
 
 ## Viewing logs
 

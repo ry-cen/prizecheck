@@ -1,0 +1,18 @@
+[Unit]
+Description=PrizeCheck daily Riftbound card load (dev only, while Riftbound is on)
+Wants=docker.service network-online.target
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+# Runs as root with a bash invocation, as the nightly backup does (prizecheck-backup.service).
+User=root
+Environment=HOME=/root
+ExecStart=/bin/bash /opt/prizecheck-prod/bin/prizecheck-deploy.sh riftbound-refresh
+# Output goes to the journal: journalctl -u prizecheck-riftbound-refresh
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=1h
+# No Restart: a failed load waits for the next day or for the owner. Stopping the unit ends the script, not always the container it
+# started; the card job's own database lock keeps a second load out until that one ends.
+KillMode=control-group

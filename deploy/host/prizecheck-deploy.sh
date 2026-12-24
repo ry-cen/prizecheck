@@ -18,8 +18,8 @@ umask 077
 SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 PRIZECHECK_HOME="$(dirname "$(dirname "$SCRIPT_PATH")")"
 # The host's systemd units travel with this script in bin/, are part of the bundle digest (in this order), and are installed
-# by `setup`: the daily catalog refresh (ADR 0018), the nightly backup and the three staging-clone jobs (the export on production,
-# the import and the prune on dev). The directories and the old backup cron file can be overridden so tests need no systemd;
+# by `setup`: the daily catalog refresh (ADR 0018), the nightly backup, the three staging-clone jobs (the export on production,
+# the import and the prune on dev) and Riftbound's daily card load. The directories and the old backup cron file can be overridden so tests need no systemd;
 # production uses the defaults.
 UNIT_SOURCE_DIR="$(dirname "$SCRIPT_PATH")"
 REFRESH_SERVICE=prizecheck-catalog-refresh.service
@@ -32,10 +32,14 @@ CLONE_IMPORT_SERVICE=prizecheck-clone-import.service
 CLONE_IMPORT_TIMER=prizecheck-clone-import.timer
 CLONE_PRUNE_SERVICE=prizecheck-clone-prune.service
 CLONE_PRUNE_TIMER=prizecheck-clone-prune.timer
+RIFTBOUND_REFRESH_SERVICE=prizecheck-riftbound-refresh.service
+RIFTBOUND_REFRESH_TIMER=prizecheck-riftbound-refresh.timer
 # This order is the digest order (bundle_digest, both deploy workflows and both guides).
 HOST_UNITS=("$REFRESH_SERVICE" "$REFRESH_TIMER" "$BACKUP_SERVICE" "$BACKUP_TIMER" "$CLONE_EXPORT_SERVICE" "$CLONE_EXPORT_TIMER"
-  "$CLONE_IMPORT_SERVICE" "$CLONE_IMPORT_TIMER" "$CLONE_PRUNE_SERVICE" "$CLONE_PRUNE_TIMER")
-HOST_TIMERS=("$REFRESH_TIMER" "$BACKUP_TIMER" "$CLONE_EXPORT_TIMER" "$CLONE_IMPORT_TIMER" "$CLONE_PRUNE_TIMER")
+  "$CLONE_IMPORT_SERVICE" "$CLONE_IMPORT_TIMER" "$CLONE_PRUNE_SERVICE" "$CLONE_PRUNE_TIMER"
+  "$RIFTBOUND_REFRESH_SERVICE" "$RIFTBOUND_REFRESH_TIMER")
+HOST_TIMERS=("$REFRESH_TIMER" "$BACKUP_TIMER" "$CLONE_EXPORT_TIMER" "$CLONE_IMPORT_TIMER" "$CLONE_PRUNE_TIMER"
+  "$RIFTBOUND_REFRESH_TIMER")
 SYSTEMD_RUN_DIR="${PRIZECHECK_SYSTEMD_RUN_DIR:-/run/systemd/system}"
 SYSTEMD_UNIT_DIR="${PRIZECHECK_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
 # The nightly backup used to be a cron entry made by hand (docs/deployment-oracle.md); `setup` removes it once the timer is on.
@@ -71,6 +75,8 @@ STAGING_PROBLEM=""
 # PRIZECHECK_RIFTBOUND, read by read_environment: on or off (absent is off).
 RIFTBOUND=off
 RIFTBOUND_PROBLEM=""
+# RIFTBOUND_REFRESH, read with it: off pauses the daily card load (absent is on). It counts only while Riftbound is on.
+RIFTBOUND_REFRESH=on
 WEB_BIND=127.0.0.1
 WEB_PORT=8088
 REGISTRY=ghcr.io/ry-cen
@@ -443,6 +449,10 @@ read_environment() {
   if [[ -n "$SNAP_ENV_FILE" ]] && grep -q '^PRIZECHECK_RIFTBOUND=' "$SNAP_ENV_FILE"; then
     RIFTBOUND="$(env_value PRIZECHECK_RIFTBOUND)"
   fi
+  RIFTBOUND_REFRESH=on
+  if [[ -n "$SNAP_ENV_FILE" ]] && grep -q '^RIFTBOUND_REFRESH=' "$SNAP_ENV_FILE"; then
+    RIFTBOUND_REFRESH="$(env_value RIFTBOUND_REFRESH)"
+  fi
   # BUNDLE_FILES are the compose files the digest covers. CI cannot see the switch, so a dev host always has Riftbound's.
   case "$ENVIRONMENT" in
     dev)
@@ -685,6 +695,9 @@ riftbound_settings_problem() {
   esac
   if [[ "$ENVIRONMENT" == prod ]]; then
     RIFTBOUND_PROBLEM="PRIZECHECK_RIFTBOUND=on is for the dev host only"; return 1
+  fi
+  if [[ "$RIFTBOUND_REFRESH" != on && "$RIFTBOUND_REFRESH" != off ]]; then
+    RIFTBOUND_PROBLEM="RIFTBOUND_REFRESH must be on or off"; return 1
   fi
   for key in RIFTBOUND_POSTGRES_PASSWORD RIFTBOUND_INTERNAL_AUTH_SECRET; do
     value="$(env_value "$key")"
@@ -1363,7 +1376,7 @@ unit_installed_current() {
   [[ -f "$SYSTEMD_UNIT_DIR/$1" && ! -L "$SYSTEMD_UNIT_DIR/$1" ]] && prepared_unit "$1" && cmp -s "$PREPARED_UNIT" "$SYSTEMD_UNIT_DIR/$1"
 }
 
-# Everything install_host_units would refuse, found before setup writes anything: the ten sources exist and render, the unit directory
+# Everything install_host_units would refuse, found before setup writes anything: the sources exist and render, the unit directory
 # and each destination are absent or what a unit file is (not a directory or a symlink). The rendered files stay in $SNAP_DIR/units.
 # Does nothing without systemd.
 prepare_host_units() {
@@ -1391,6 +1404,7 @@ prepare_host_units() {
 #   dev, STAGING_CLONE off: refresh and backup
 #   dev, STAGING_CLONE on: clone-prune, plus clone-import when STAGING_CLONE_TIMER is on, plus backup when Riftbound is on
 #     (its data is in no clone, so nothing else could bring it back)
+#   any host: riftbound-refresh when PRIZECHECK_RIFTBOUND is on (validate_config allows that on dev only) and RIFTBOUND_REFRESH is not off
 # Every other timer is disabled by install_host_units and reported by host_units_problem when it is enabled.
 selected_timers() {
   if [[ "$ENVIRONMENT" == prod ]]; then
@@ -1403,6 +1417,7 @@ selected_timers() {
   else
     printf '%s\n' "$REFRESH_TIMER" "$BACKUP_TIMER"
   fi
+  if [[ "$RIFTBOUND" == on && "$RIFTBOUND_REFRESH" == on ]]; then printf '%s\n' "$RIFTBOUND_REFRESH_TIMER"; fi
 }
 timer_selected() { selected_timers | grep -qxF -- "$1"; }
 
@@ -1424,6 +1439,7 @@ user_script_entry() {
     "$CLONE_PRUNE_TIMER") printf 'clone prune, daily at the time in your private runbook:  bash %s clone-prune' "$SCRIPT_PATH" ;;
     "$CLONE_IMPORT_TIMER") printf 'clone import, at the time in your private runbook:       bash %s clone-import' "$SCRIPT_PATH" ;;
     "$CLONE_EXPORT_TIMER") printf 'clone export, at the time in your private runbook:       bash %s clone-export' "$SCRIPT_PATH" ;;
+    "$RIFTBOUND_REFRESH_TIMER") printf "daily Riftbound card load, schedule '0 5 * * *':  bash %s riftbound-refresh" "$SCRIPT_PATH" ;;
   esac
 }
 
@@ -1434,6 +1450,7 @@ timer_label() {
     "$CLONE_EXPORT_TIMER") printf 'clone export' ;;
     "$CLONE_IMPORT_TIMER") printf 'clone import' ;;
     "$CLONE_PRUNE_TIMER") printf 'clone prune' ;;
+    "$RIFTBOUND_REFRESH_TIMER") printf 'Riftbound card load' ;;
   esac
 }
 
@@ -2113,6 +2130,7 @@ cmd_deploy() {
   dataset_guard "$DATASET_ID"
   prune_old_dumps || log "WARNING: the dump pruning failed"
   if ! clone_stale_problem; then log "WARNING: $CLONE_STALE_NOTE"; fi
+  if ! riftbound_refresh_problem; then log "WARNING: $RIFTBOUND_REFRESH_NOTE"; fi
   begin_marked_run
   registry_login_from_stdin
   local current; current="$(read_state current)"
@@ -2264,6 +2282,7 @@ cmd_status() {
   if [[ "$RIFTBOUND" == on ]]; then
     local riftbound; riftbound="$(read_state riftbound-current)"
     printf 'riftbound: on, last good release %s\n' "${riftbound:-none}"
+    riftbound_refresh_status
   fi
 }
 
@@ -2565,6 +2584,9 @@ readiness_deployed() {
   fi
   if ! clone_stale_problem; then
     readiness_warning "$CLONE_STALE_NOTE" "$(readiness_sudo)bash $SCRIPT_PATH clone-status"
+  fi
+  if ! riftbound_refresh_problem; then
+    readiness_warning "$RIFTBOUND_REFRESH_NOTE" "$(readiness_sudo)bash $SCRIPT_PATH status"
   fi
   compose run --rm --no-deps -T -l prizecheck.job=readiness \
     -e "READINESS_SIGNUP_MODE=$SIGNUP_CONFIG" -e "READINESS_SCRIPT=$(readiness_sudo)bash $SCRIPT_PATH" -e "READINESS_GUIDE=$GUIDE" \
@@ -4259,6 +4281,128 @@ cmd_riftbound_tool() {
   compose run --rm --no-deps -T riftbound-tools "$@" </dev/null
 }
 
+# The daily card load, run by prizecheck-riftbound-refresh.timer or by hand. It runs the card job once, never with --force; the job
+# downloads everything before it writes and commits in one transaction, so a failed run leaves the Catalog as it was.
+#
+# state/riftbound-refresh is one line, "<last attempt> <last success or -> <result>", where the result starts with running, ok,
+# failed or skipped. It is written before the job starts too, so a run that was killed shows. state/riftbound-refresh.out is the
+# output of the last job that started. No mail is sent (ADR 0018): a failed run fails the unit, and riftbound_refresh_problem makes
+# `status`, `readiness` and every deploy warn.
+RIFTBOUND_REFRESH_LOCK="$STATE_DIR/riftbound-refresh.lock"
+RIFTBOUND_REFRESH_STALE_HOURS=36
+RIFTBOUND_REFRESH_NOTE=""
+
+# The release that was first deployed last. A rollback, or deploying a release again, does not change it.
+newest_deployed() {
+  [[ -f "$STATE_DIR/history.log" ]] || return 0
+  awk '$2 == "deploy" && !seen[$3]++ { newest = $3 } END { print newest }' "$STATE_DIR/history.log"
+}
+
+cmd_riftbound_refresh() {
+  [[ $# -eq 0 ]] || die "riftbound-refresh takes no arguments"
+  load_config
+  # Between a change of the settings and the next setup the timer can still fire.
+  if [[ "$RIFTBOUND" != on ]]; then log "Riftbound is off; no daily card load"; return 0; fi
+  if [[ "$RIFTBOUND_REFRESH" != on ]]; then log "The daily card load is paused (RIFTBOUND_REFRESH=off)"; return 0; fi
+  exec 8>"$RIFTBOUND_REFRESH_LOCK"
+  local rc=0
+  flock -n 8 || rc=$?
+  case "$rc" in
+    0) ;;
+    1) log "Another daily card load holds $RIFTBOUND_REFRESH_LOCK; nothing to do"; return 0 ;;
+    *) die "Could not take $RIFTBOUND_REFRESH_LOCK (flock exited $rc)" ;;
+  esac
+  local started last_ok last_result good newest skip="" reason
+  started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  read -r _ last_ok last_result <<<"$(read_state riftbound-refresh)" || true
+  valid_utc_time "${last_ok:-}" || last_ok=-
+  # deploy.lock is only probed: a load can outlast the time a deploy waits for it. A command that takes the lock after this point
+  # and migrates or replaces Riftbound's database stops the running load first (stop_labelled_and_confirm). It does that only after
+  # starting or checking other containers, so the container started below is there to be found.
+  if deploy_lock_held; then
+    skip="a deployment holds $STATE_DIR/deploy.lock"
+  else
+    good="$(read_state riftbound-current)"; newest="$(newest_deployed)"
+    if [[ -z "$good" ]]; then
+      skip="Riftbound has no good release yet"
+    elif [[ -z "$newest" ]]; then
+      write_state riftbound-refresh "$started $last_ok failed: $STATE_DIR/history.log names no deployed release"
+      die "$STATE_DIR/history.log names no deployed release, so a rollback cannot be ruled out; no cards were loaded"
+    elif [[ "$good" != "$newest" ]]; then
+      # An older release would read the cards by older rules and hold most of them (docs/operations/riftbound-dev-enablement.md).
+      skip="Riftbound runs $good, older than the newest deployed release $newest"
+    fi
+  fi
+  if [[ -n "$skip" ]]; then
+    # Only a load that succeeds clears an earlier failure (or a run that was killed), so a skip leaves that record as it is.
+    case "$last_result" in
+      failed*|running) ;;
+      *) write_state riftbound-refresh "$started $last_ok skipped: $skip" ;;
+    esac
+    log "Skipping the daily card load: $skip"
+    return 0
+  fi
+  write_state riftbound-refresh "$started $last_ok running"
+  PRIZECHECK_IMAGE_TAG="$good"
+  local output="$STATE_DIR/riftbound-refresh.out"
+  compose run --rm --no-deps -T riftbound-tools /app/scripts/riftbound_catalog_job.py </dev/null 2>&1 | tee "$output" || rc="${PIPESTATUS[0]}"
+  if [[ "$rc" != 0 ]]; then
+    reason="$(sed -n 's/^riftbound-catalog: //p' "$output" | tail -n 1)"
+    if (( rc == 143 )); then reason="it was stopped, as a deploy that migrates Riftbound does"; fi
+    write_state riftbound-refresh "$started $last_ok failed: exit $rc${reason:+, $reason}"
+    die "The daily card load failed (exit $rc)${reason:+: $reason}"
+  fi
+  write_state riftbound-refresh "$started $(date -u +%Y-%m-%dT%H:%M:%SZ) ok"
+  log "Daily card load finished"
+}
+
+# True (0) unless the daily card load needs the owner; then 1 with RIFTBOUND_REFRESH_NOTE set.
+riftbound_refresh_problem() {
+  RIFTBOUND_REFRESH_NOTE=""
+  [[ "$RIFTBOUND" == on && "$RIFTBOUND_REFRESH" == on && -f "$STATE_DIR/riftbound-refresh" ]] || return 0
+  local at last_ok result ok_epoch at_epoch
+  read -r at last_ok result <<<"$(read_state riftbound-refresh)" || true
+  case "$result" in
+    failed*) RIFTBOUND_REFRESH_NOTE="Riftbound's daily card load of $at $result"; return 1 ;;
+    running)
+      if ! lock_held "$RIFTBOUND_REFRESH_LOCK"; then
+        RIFTBOUND_REFRESH_NOTE="Riftbound's daily card load of $at did not finish"; return 1
+      fi
+      # A run that hangs keeps every later one out, so it needs the owner too.
+      if ! at_epoch="$(utc_epoch "$at")" || (( $(date -u +%s) - at_epoch > RIFTBOUND_REFRESH_STALE_HOURS * 3600 )); then
+        RIFTBOUND_REFRESH_NOTE="Riftbound's daily card load of $at is still running"; return 1
+      fi
+      return 0 ;;
+  esac
+  if ! valid_utc_time "$last_ok" || ! ok_epoch="$(utc_epoch "$last_ok")"; then
+    RIFTBOUND_REFRESH_NOTE="No daily Riftbound card load has succeeded yet (last result: ${result:-unknown})"; return 1
+  fi
+  if (( $(date -u +%s) - ok_epoch > RIFTBOUND_REFRESH_STALE_HOURS * 3600 )); then
+    RIFTBOUND_REFRESH_NOTE="No daily Riftbound card load has succeeded for over $RIFTBOUND_REFRESH_STALE_HOURS h (last result: $result)"; return 1
+  fi
+}
+
+# The daily card load's part of `status`: the last result, then what the last job said about the cards.
+riftbound_refresh_status() {
+  if [[ "$RIFTBOUND_REFRESH" != on ]]; then
+    printf 'daily card load: paused (RIFTBOUND_REFRESH=off)\n'
+    return 0
+  fi
+  local at last_ok result
+  read -r at last_ok result <<<"$(read_state riftbound-refresh)" || true
+  if [[ -z "$at" ]]; then
+    printf 'daily card load: has not run yet\n'
+    return 0
+  fi
+  printf 'daily card load: %s %s (last success: %s)\n' "$at" "$result" "$last_ok"
+  if [[ -f "$STATE_DIR/riftbound-refresh.out" ]]; then
+    # A skipped run leaves the output of the load before it.
+    [[ "$result" != skipped* ]] || printf '  from the last load that ran:\n'
+    sed -n 's/^riftbound-catalog: /  /p' "$STATE_DIR/riftbound-refresh.out"
+  fi
+  if ! riftbound_refresh_problem; then printf 'WARNING: %s\n' "$RIFTBOUND_REFRESH_NOTE"; fi
+}
+
 # Drops the half-restored copy, then stops the command with the message.
 riftbound_restore_failed() {
   db_sql >/dev/null 2>&1 <<<"DROP DATABASE IF EXISTS $RIFTBOUND_SCRATCH_DB WITH (FORCE);" \
@@ -4343,6 +4487,7 @@ Usage: $SCRIPT_PATH <command>
   riftbound-provision [--apply]    Dev only (PRIZECHECK_RIFTBOUND=on): print the SQL that makes Riftbound's role and database; --apply runs it
   riftbound-apply                  Dev only: restart the current release after the env file's Riftbound settings changed
   riftbound-tool <script> [args]   Dev only (PRIZECHECK_RIFTBOUND=on): run a Python script against Riftbound's database, on any dataset
+  riftbound-refresh                Dev only: load Riftbound's cards once, as the daily timer does; skipped after a rollback, while paused or during a deploy
   riftbound-restore [--drill] <dump>  Dev only (PRIZECHECK_RIFTBOUND=on): put a Riftbound dump back; --drill only proves that it restores
   clone-recover                    Dev only: if a dataset switch left state/clone-closed, restart the recorded dataset
   clone-export                     Production only (STAGING_EXPORT=on): write a sanitized copy of the data for dev into the export directory
@@ -4411,6 +4556,7 @@ main() {
     riftbound-provision) cmd_riftbound_provision "$@" ;;
     riftbound-apply) cmd_riftbound_apply "$@" ;;
     riftbound-tool) cmd_riftbound_tool "$@" ;;
+    riftbound-refresh) cmd_riftbound_refresh "$@" ;;
     riftbound-restore) cmd_riftbound_restore "$@" ;;
     clone-recover) cmd_clone_recover ;;
     clone-export) cmd_clone_export "$@" ;;

@@ -26,10 +26,11 @@ SCRIPT = ROOT / 'deploy/host/prizecheck-deploy.sh'
 UNITS = ('prizecheck-catalog-refresh.service', 'prizecheck-catalog-refresh.timer', 'prizecheck-backup.service',
          'prizecheck-backup.timer', 'prizecheck-clone-export.service', 'prizecheck-clone-export.timer',
          'prizecheck-clone-import.service', 'prizecheck-clone-import.timer', 'prizecheck-clone-prune.service',
-         'prizecheck-clone-prune.timer')
+         'prizecheck-clone-prune.timer', 'prizecheck-riftbound-refresh.service', 'prizecheck-riftbound-refresh.timer')
 TIMERS = tuple(unit for unit in UNITS if unit.endswith('.timer'))
 REFRESH_BACKUP = ('prizecheck-catalog-refresh.timer', 'prizecheck-backup.timer')
 EXPORT_TIMER, IMPORT_TIMER, PRUNE_TIMER = ('prizecheck-clone-export.timer', 'prizecheck-clone-import.timer', 'prizecheck-clone-prune.timer')
+CARD_LOAD_TIMER = 'prizecheck-riftbound-refresh.timer'
 
 
 # The export path and the pull helper trust only root; a test copy of either script trusts the user running the tests as well (one
@@ -4661,10 +4662,12 @@ exec REALSTAT "$@"
             ('prod', ['STAGING_EXPORT=on', 'STAGING_EXPORT_TIMER=on', 'STAGING_EXPORT_AT=03:25'], (*REFRESH_BACKUP, EXPORT_TIMER), PROD),
             ('dev', [], REFRESH_BACKUP, DEV), ('dev', ['STAGING_CLONE=on', *PULL_SETTINGS], (PRUNE_TIMER,), DEV),
             ('dev', ['STAGING_CLONE=on', *PULL_SETTINGS, 'STAGING_CLONE_TIMER=on', 'STAGING_CLONE_AT=04:40'], (PRUNE_TIMER, IMPORT_TIMER), DEV),
-            # No clone holds Riftbound's data, so with it on the nightly backup runs beside the clone's timers.
-            ('dev', ['STAGING_CLONE=on', *PULL_SETTINGS, *RIFTBOUND_ON], (PRUNE_TIMER, REFRESH_BACKUP[1]), DEV)]
+            # No clone holds Riftbound's data, so with it on the nightly backup and the card load run beside the clone's timers.
+            ('dev', ['STAGING_CLONE=on', *PULL_SETTINGS, *RIFTBOUND_ON], (PRUNE_TIMER, REFRESH_BACKUP[1], CARD_LOAD_TIMER), DEV),
+            ('dev', RIFTBOUND_ON, (*REFRESH_BACKUP, CARD_LOAD_TIMER), DEV),
+            ('dev', [*RIFTBOUND_ON, 'RIFTBOUND_REFRESH=off'], REFRESH_BACKUP, DEV)]
 
-    def test_ten_units_and_timer_rows(self):
+    def test_units_and_timer_rows(self):
         for name, extra, selected, base in self.ROWS:
             home = self.rows_home([*base, *extra])
             env = self.row_env(home)

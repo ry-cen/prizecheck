@@ -267,10 +267,10 @@ scp compose.deploy.yml compose.riftbound.yml root@ryan-dev-vm:/srv/prizecheck-de
 ```
 
 ```bash
-scp deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-clone-export.service deploy/host/prizecheck-clone-export.timer deploy/host/prizecheck-clone-import.service deploy/host/prizecheck-clone-import.timer deploy/host/prizecheck-clone-prune.service deploy/host/prizecheck-clone-prune.timer deploy/host/prizecheck-dev.env.example root@ryan-dev-vm:/srv/prizecheck-dev/bin/
+scp deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-clone-export.service deploy/host/prizecheck-clone-export.timer deploy/host/prizecheck-clone-import.service deploy/host/prizecheck-clone-import.timer deploy/host/prizecheck-clone-prune.service deploy/host/prizecheck-clone-prune.timer deploy/host/prizecheck-riftbound-refresh.service deploy/host/prizecheck-riftbound-refresh.timer deploy/host/prizecheck-dev.env.example root@ryan-dev-vm:/srv/prizecheck-dev/bin/
 ```
 
-The script finds its home as the parent of its `bin/` directory, so keep that layout. The ten unit files go in `bin/` too; they are part of the digest CI checks, and `setup` renders their service paths for this install and installs them in systemd.
+The script finds its home as the parent of its `bin/` directory, so keep that layout. The twelve unit files go in `bin/` too; they are part of the digest CI checks, and `setup` renders their service paths for this install and installs them in systemd.
 
 Run `setup` on the dev host:
 
@@ -346,7 +346,7 @@ Before the first deploy it lists only the host items. Fix every `missing` line (
    On your workstation, in the same commit:
 
    ```bash
-   cat compose.deploy.yml compose.riftbound.yml deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-clone-export.service deploy/host/prizecheck-clone-export.timer deploy/host/prizecheck-clone-import.service deploy/host/prizecheck-clone-import.timer deploy/host/prizecheck-clone-prune.service deploy/host/prizecheck-clone-prune.timer | sha256sum
+   cat compose.deploy.yml compose.riftbound.yml deploy/host/prizecheck-deploy.sh deploy/host/prizecheck-catalog-refresh.service deploy/host/prizecheck-catalog-refresh.timer deploy/host/prizecheck-backup.service deploy/host/prizecheck-backup.timer deploy/host/prizecheck-clone-export.service deploy/host/prizecheck-clone-export.timer deploy/host/prizecheck-clone-import.service deploy/host/prizecheck-clone-import.timer deploy/host/prizecheck-clone-prune.service deploy/host/prizecheck-clone-prune.timer deploy/host/prizecheck-riftbound-refresh.service deploy/host/prizecheck-riftbound-refresh.timer | sha256sum
    ```
 
 2. Run the workflow: **Actions → Deploy dev → Run workflow → branch `dev`, operation `deploy`** (or `gh workflow run .github/workflows/deploy-dev.yml --ref dev`). Pushing to `dev` doesn't start it. The default checks run first (formatting, lint, compilation, build and unit tests), then the images are built and the deploy runs. The deep integration suites do not gate the deploy; run them on demand from **Actions → Verify → Run workflow** with an **integration** choice, or run the full gate locally with `npm run verify`.
@@ -417,7 +417,7 @@ bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh tool /app/scripts/price_import
 
 ## Updating the host files
 
-`compose.deploy.yml`, `compose.riftbound.yml`, `prizecheck-deploy.sh` and the ten unit files (the catalog refresh, the nightly backup and the three staging-clone jobs) run on the dev host as root, so CI never ships them. A stolen deploy key can only deploy images from GHCR with the files you installed. CI sends the digest of the commit's copies, and the host refuses to deploy if its own files differ:
+`compose.deploy.yml`, `compose.riftbound.yml`, `prizecheck-deploy.sh` and the twelve unit files (the catalog refresh, the nightly backup, the three staging-clone jobs and Riftbound's card load) run on the dev host as root, so CI never ships them. A stolen deploy key can only deploy images from GHCR with the files you installed. CI sends the digest of the commit's copies, and the host refuses to deploy if its own files differ:
 
 ```text
 ERROR: Host deployment files differ from commit ...; reinstall compose.deploy.yml compose.riftbound.yml, prizecheck-deploy.sh and the host units (docs/deployment-unraid.md, 'Updating the host files')
@@ -461,14 +461,14 @@ The application logs fixed operational messages and one line per request, named 
 
 Dev can serve one recorded dataset copied from production's sanitized export. The settings are `STAGING_CLONE`, `STAGING_CLONE_TIMER` and `STAGING_CLONE_AT` in the env file (each flag `on`, `off` or absent; the time is UTC `HH:MM`); the dev host refuses `STAGING_EXPORT*` set to `on`. The time, the addresses, the account names and the export directory's path live in your private runbook and the env file, not in this repository.
 
-`setup` installs all ten unit files and then enables exactly the timers this host's settings select and disables the rest:
+`setup` installs all twelve unit files and then enables exactly the timers this host's settings select and disables the rest:
 
-| Settings                                        | Timers enabled                                                  |
-| ----------------------------------------------- | --------------------------------------------------------------- |
-| `STAGING_CLONE` off                             | `prizecheck-catalog-refresh.timer`, `prizecheck-backup.timer`   |
-| `STAGING_CLONE=on` alone                        | `prizecheck-clone-prune.timer`                                  |
-| `STAGING_CLONE=on` and `STAGING_CLONE_TIMER=on` | `prizecheck-clone-prune.timer`, `prizecheck-clone-import.timer` |
-| `PRIZECHECK_RIFTBOUND=on`, with any row above   | That row's timers and `prizecheck-backup.timer`                 |
+| Settings                                        | Timers enabled                                                                                                           |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `STAGING_CLONE` off                             | `prizecheck-catalog-refresh.timer`, `prizecheck-backup.timer`                                                            |
+| `STAGING_CLONE=on` alone                        | `prizecheck-clone-prune.timer`                                                                                           |
+| `STAGING_CLONE=on` and `STAGING_CLONE_TIMER=on` | `prizecheck-clone-prune.timer`, `prizecheck-clone-import.timer`                                                          |
+| `PRIZECHECK_RIFTBOUND=on`, with any row above   | That row's timers, `prizecheck-backup.timer` and `prizecheck-riftbound-refresh.timer` (not with `RIFTBOUND_REFRESH=off`) |
 
 `STAGING_CLONE_TIMER=on` needs `STAGING_CLONE=on` and `STAGING_CLONE_AT`. After changing any of them, run `setup`; `check-config` reports an installed timer that is stale, or one that is enabled although the settings do not select it. On a host without systemd (Unraid User Scripts), `setup` prints only the entries the settings select; the clone entries say "at the time in your private runbook".
 
@@ -490,7 +490,7 @@ A switch builds the new database and store beside the active ones, checks them, 
 
 A clone older than 36 hours shows a WARNING in `clone-status`, `status`, `readiness` and the deploy log. Nothing is dumped for a clone: `backup` and the pre-deploy dump are skipped while a clone is active, since `clone-now` and `clone-rollback` recreate its data. Base keeps both. Riftbound's database is in no clone, so its dumps run whichever dataset is active.
 
-Reinstall the ten unit files with the other host files whenever a commit changes one (see "Updating the host files"); the digest covers all ten.
+Reinstall the twelve unit files with the other host files whenever a commit changes one (see "Updating the host files"); the digest covers all twelve.
 
 ## Datasets, the closed marker and `clone-recover`
 
@@ -595,7 +595,7 @@ The release gate and launch checks in [release](operations/release.md) and [depl
 
 Use a cold copy of the whole install, not a logical backup alone: this preserves the PostgreSQL cluster, public store, `state/` release pointers, backups, `signup/`, `signup-active/` and `prizecheck.env`. Use the same PostgreSQL major version and a compatible architecture for the physical cluster. If changing architecture, plan a logical restore separately.
 
-1. Set the repository variable `DEV_DEPLOY_ENABLED=false`. Wait for any in-flight deploy to finish. On the old host disable schedules: stop and disable `prizecheck-backup.timer` and `prizecheck-catalog-refresh.timer` on systemd; on Unraid disable both User Scripts entries. Stop running service jobs or wait for them to finish. Inspect `docker ps` for this Compose project's one-off tools, scanner-index, backup and catalog-refresh containers; wait for them to finish or stop them explicitly. No process may still write the install or data directories.
+1. Set the repository variable `DEV_DEPLOY_ENABLED=false`. Wait for any in-flight deploy to finish. On the old host disable schedules: stop and disable every `prizecheck-*.timer` on systemd; on Unraid disable both User Scripts entries. Stop running service jobs or wait for them to finish. Inspect `docker ps` for this Compose project's one-off tools, scanner-index, backup and catalog-refresh containers; wait for them to finish or stop them explicitly. No process may still write the install or data directories.
 2. On the old host, run the following as root. Keep the old host stopped for the rest of the migration and afterwards.
 
    ```bash
@@ -611,7 +611,7 @@ Use a cold copy of the whole install, not a logical backup alone: this preserves
    Replace `/OLD/PRIZECHECK_HOME` with the old absolute directory. Check both pipeline exits (use `set -o pipefail`) and compare the source and destination trees before proceeding. Do not start from a partial copy.
 
 4. On the new host edit the copied `prizecheck.env`: set `PRIZECHECK_DATA_DIR=/srv/prizecheck-dev/data`, `PUBLIC_ORIGIN=https://ryan-dev-vm.tail791645.ts.net` and `PRIZECHECK_WEB_PORT=18088`. Preserve all secrets and persistent state. Remove stale `*.bak` files from the copied install after inspecting them; they can contain old secrets or obsolete paths. Do not remove PostgreSQL files, runner locks or release state.
-5. From the checkout matching `state/current`, reinstall all twelve digest-protected host files as in step 9. Run `setup`, `check-config` and `readiness`. `setup` enables the timers, so immediately stop both timers until verification is complete; stop any catch-up service they started and wait for it to exit. Install the new forced-command deploy key and verify the new host key (step 7).
+5. From the checkout matching `state/current`, reinstall all fifteen digest-protected host files as in step 9. Run `setup`, `check-config` and `readiness`. `setup` enables the timers, so immediately stop them all until verification is complete; stop any catch-up service they started and wait for it to exit. Install the new forced-command deploy key and verify the new host key (step 7).
 6. Start the recorded current release using the script, preserving its release and signup state:
 
    ```bash
