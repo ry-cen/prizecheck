@@ -78,7 +78,8 @@ product and mapping revision match the verified mapping) and the imported price 
 binding therefore leaves an Edition unpriced and never prices it from the wrong product. The read never touches the
 record store. `stored_edition_quotes` answers from the same query for write paths (below). The bounded read, the quote and
 its display amount are game-free (`app.core.prices.quotes`): a game passes in its own database, query, row labels, lane and
-time limit, so it can never answer with another game's prices.
+time limit, so it can never answer with another game's prices. The route's request, its limits and its answer are shared
+too (`app.core.prices.edition_prices`).
 
 ## Public price records
 
@@ -307,8 +308,10 @@ Every `status: quote` row is a price, whatever its provider or check age; everyt
 ## Riftbound
 
 Riftbound's prices are TCGplayer market prices from TCGCSV too, stored in Riftbound's own database
-([ADR 0030](adr/0030-riftbound-prices-by-product-and-finish.md)). No route or screen reads them yet. The spec is
+([ADR 0030](adr/0030-riftbound-prices-by-product-and-finish.md)). No screen shows them yet. The spec is
 [planning/riftbound-prices/spec.md](planning/riftbound-prices/spec.md).
+
+### Loading
 
 `scripts/riftbound_catalog_job.py` loads the cards, then `app.games.riftbound.catalog.prices` stores the prices from the same
 download in a transaction of its own. `riftbound_price` has one row for each TCGplayer product and finish. There is no
@@ -328,6 +331,28 @@ These whole-group and whole-download cases, and any error while prices are store
 cards loaded, and the prices it names did not. `riftbound_price_state.source_updated_at` then stays, so every run tries
 again. `scripts/riftbound_prices.py` turns the prices off and on and prints what is stored. The steps are in [Turn
 Riftbound on for dev](operations/riftbound-dev-enablement.md#prices).
+
+### Reading
+
+`POST /api/riftbound/prices/editions` (`app.games.riftbound.prices`) takes the same request and gives the same answer as
+[Pokémon's route](#http). One query reads the Editions, their stored prices and the off switch:
+
+- A Normal or Foil Edition shows its product's row of that finish. Neither ever shows the other's price.
+- A Metal Edition shows its product's price whichever finish the source names. Only the rows with the product's newest
+  publish time count, and those without an amount are left out. If two amounts are left, there is no price.
+- The finish is the one in `descriptor`. `descriptor_key` keeps the old finish of a corrected Edition.
+- A card that left the Catalog, or that the source no longer lists, keeps its price.
+
+The reasons are `not_found`, `unspecified_variant`, `no_price`, `deadline` and `validation_unavailable`. Nothing maps an
+Edition to a product, so there is no `unverified` or `quarantined`.
+
+**Time limit.** The route sets its own three seconds when its handler starts. The gateway's [budget](#budget) is signed with
+Pokémon's key, which Riftbound's API never holds, so the time a request spends in the gateway isn't counted. The gateway
+doesn't cut this route off after three seconds either, so there is no 504 `PRICE_DEADLINE`, and a page needs its own limit.
+Reads run in a lane of 16 of their own.
+
+**The switch.** After `scripts/riftbound_prices.py off`, every row answers `no_price` from the next read, with no restart. A
+missing `riftbound_price_state` row means off too. `PRICE_READS` is Pokémon's alone.
 
 ## Known limits
 

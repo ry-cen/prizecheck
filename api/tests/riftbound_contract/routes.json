@@ -380,5 +380,12 @@
   ],
   "/api/decks/{deck_id}/format-checks",
   "deck_format_checks"
+ ],
+ [
+  [
+   "POST"
+  ],
+  "/api/prices/editions",
+  "edition_prices"
  ]
 ]

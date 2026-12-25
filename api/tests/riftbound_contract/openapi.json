@@ -3795,6 +3795,143 @@
     "title": "Preferences",
     "type": "object"
    },
+   "PriceRow": {
+    "properties": {
+     "age": {
+      "default": "unknown",
+      "enum": [
+       "known",
+       "unknown"
+      ],
+      "title": "Age",
+      "type": "string"
+     },
+     "amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "checked_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Checked At"
+     },
+     "currency": {
+      "const": "USD",
+      "default": "USD",
+      "title": "Currency",
+      "type": "string"
+     },
+     "display_amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Display Amount"
+     },
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "provider_updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider Updated At"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "enum": [
+         "not_found",
+         "no_price",
+         "unverified",
+         "quarantined",
+         "unspecified_variant",
+         "deadline",
+         "store_unavailable",
+         "validation_unavailable"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "stale": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stale"
+     },
+     "status": {
+      "enum": [
+       "quote",
+       "unavailable",
+       "failed",
+       "pending"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "edition_id"
+    ],
+    "title": "PriceRow",
+    "type": "object"
+   },
+   "PricesResponse": {
+    "properties": {
+     "prices": {
+      "items": {
+       "$ref": "#/components/schemas/PriceRow"
+      },
+      "title": "Prices",
+      "type": "array"
+     },
+     "withheld": {
+      "title": "Withheld",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "prices",
+     "withheld"
+    ],
+    "title": "PricesResponse",
+    "type": "object"
+   },
    "PutAwayHolding": {
     "properties": {
      "edition_id": {
@@ -8997,6 +9134,87 @@
     "summary": "Undo Inventory",
     "tags": [
      "moves"
+    ]
+   }
+  },
+  "/api/prices/editions": {
+   "post": {
+    "operationId": "edition_prices_api_prices_editions_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PricesResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Edition Prices",
+    "tags": [
+     "prices"
     ]
    }
   },

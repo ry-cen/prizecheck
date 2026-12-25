@@ -5,16 +5,14 @@ market price is ever shown (``chosen_amount``). This module never writes Postgre
 touches the record store. ``PRICE_READS=off`` (``price_reads.price_reads_enabled``) answers every row
 unavailable/no_price without a query.
 
-The bounded read and the quote itself are game-free (``app.core.prices.quotes``); this module gives them Pokémon's
-database, query, row labels and lane.
+The bounded read, the quote and the answer are game-free (``app.core.prices.quotes`` and ``edition_prices``); this module
+gives them Pokémon's database, query, row labels, lane and time limit.
 """
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.inventory.bounded_work import Lane, Late
 from .catalog_targets import is_unspecified
@@ -22,13 +20,12 @@ from app.core.prices import quotes
 from app.core.prices.price_reads import price_reads_enabled
 from app.db import connect
 from app.identity import verified_user
-from app.core.prices.price_budget import MAX_BODY_BYTES, Budget, trusted_budget
+from app.core.prices.edition_prices import PricesResponse, bounded_body, edition_prices_answer
+from app.core.prices.price_budget import Budget, trusted_budget
 from app.core.prices.quotes import QuoteView
 from app.core.prices.quote_contract import parse_amount  # noqa: F401  (moved; re-exported so `prices.parse_amount` keeps working)
 
 router = APIRouter(prefix='/api/prices', tags=['prices'])
-
-MAX_EDITIONS = 64
 
 
 # --- Reading ---------------------------------------------------------------------------------------------------
@@ -106,46 +103,13 @@ def stored_edition_quotes(edition_ids, wait_seconds: float = STORED_READ_SECONDS
 
 
 # --- HTTP ------------------------------------------------------------------------------------------------------
-class PriceRequest(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-    edition_ids: list[UUID] = Field(min_length=1, max_length=MAX_EDITIONS)
-
-
-class PriceRow(QuoteView):
-    edition_id: UUID
-
-
-class PricesResponse(BaseModel):
-    prices: list[PriceRow]
-    withheld: bool
-
-
-async def bounded_body(request: Request) -> bytes:
-    """413 by byte length, ahead of JSON and schema validation."""
-    declared = request.headers.get('content-length')
-    if declared and declared.isdigit() and int(declared) > MAX_BODY_BYTES:
-        raise HTTPException(413, {'code': 'PAYLOAD_TOO_LARGE'})
-    body = await request.body()
-    if len(body) > MAX_BODY_BYTES:
-        raise HTTPException(413, {'code': 'PAYLOAD_TOO_LARGE'})
-    return body
-
-
 @router.post('/editions', response_model=PricesResponse)
 def edition_prices(body: bytes = Depends(bounded_body), user_id: str = Depends(verified_user),
                    budget: Budget = Depends(trusted_budget)):
     # A synchronous route on purpose: the HTTP record-store adapter refuses to run on an event loop.
     if budget.caller != f'user:{user_id}':
         raise HTTPException(401, 'Authentication required')
-    try:
-        command = PriceRequest.model_validate_json(body)
-    except ValidationError:
-        raise HTTPException(422, {'code': 'INVALID_REQUEST'}) from None
-    views = private_edition_quotes(command.edition_ids, budget)
-    rows = [PriceRow(edition_id=edition_id, **view.model_dump()) for edition_id, view in views.items()]
-    withheld = any(view.reason in ('deadline', 'validation_unavailable') for view in views.values())
-    return JSONResponse(PricesResponse(prices=rows, withheld=withheld).model_dump(mode='json'),
-                        headers={'cache-control': 'no-store'})
+    return edition_prices_answer(body, lambda edition_ids: private_edition_quotes(edition_ids, budget))
 
 
 

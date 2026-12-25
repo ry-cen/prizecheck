@@ -236,6 +236,7 @@ RIFTBOUND_READS = [
     read(f'{RIFTBOUND}/art/{{id}}/small', lambda t: f'{RIFTBOUND}/art/{t.printing}/small', status=302),
     read(f'{RIFTBOUND}/art/{{id}}/large', lambda t: f'{RIFTBOUND}/art/{t.printing}/large', status=302),
     read(f'{RIFTBOUND}/decks/{{id}}/text-export', lambda t: f'{RIFTBOUND}/decks/{t.deck}/text-export'),
+    [post(f'POST {RIFTBOUND}/prices/editions', lambda t: (f'{RIFTBOUND}/prices/editions', {'edition_ids': t.editions[:50]}))],
     [post(f'POST {RIFTBOUND}/decks/import/review', lambda t: (f'{RIFTBOUND}/decks/import/review', {
         'text': '\n'.join(f'{1 + i % 3} {name}' for i, name in enumerate(t.names[:20]))}))],
 ]
