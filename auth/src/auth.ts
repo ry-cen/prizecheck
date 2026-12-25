@@ -19,7 +19,7 @@ export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 // never the shared pool that sign-in and every other route use. 3000 is BUDGET_MS in server.ts, so the gateway's own
 // 504, at 2.9 s, always comes first.
 const BUDGETED_LOOKUP_TIMEOUT_MS = 3_000;
-const budgetedLookupPool = new Pool({
+export const budgetedLookupPool = new Pool({
   connectionString: process.env.DATABASE_URL,
   max: 4,
   connectionTimeoutMillis: BUDGETED_LOOKUP_TIMEOUT_MS,

@@ -9,6 +9,7 @@ import { pipeline } from "node:stream/promises";
 import {
   auth,
   budgetedAuth,
+  budgetedLookupPool,
   emailSignIn,
   pool,
   providers,
@@ -33,6 +34,7 @@ import { safeNext } from "./nextPath.js";
 import { pokemonUpstream } from "./pokemonRoutes.js";
 import { PublicReadLimiter } from "./publicReads.js";
 import { sessionBody } from "./sessionView.js";
+import { signedInUser } from "./signedInUser.js";
 import {
   logRequest,
   REQUEST_ID_HEADER,
@@ -396,6 +398,17 @@ function redirect(
     ...(cookies.length ? { "set-cookie": cookies } : {}),
   });
   response.end();
+}
+
+// Who sends an /api/ request: the quick check first, and Better Auth for whatever it leaves open (auth/src/signedInUser.ts).
+async function caller(request: IncomingMessage, budgeted: boolean) {
+  return (
+    (await signedInUser(
+      await (budgeted ? budgetedAuth : auth).$context,
+      budgeted ? budgetedLookupPool : pool,
+      request.headers.cookie || ""
+    )) ?? (budgeted ? budgetedSession(request) : session(request))
+  );
 }
 
 async function session(request: IncomingMessage) {
@@ -821,8 +834,8 @@ const server = createServer(async (request, response) => {
           ? null
           : await timed(
               budgeted
-                ? withinBudget(budgetedSession(request), left())
-                : session(request),
+                ? withinBudget(caller(request, true), left())
+                : caller(request, false),
               (milliseconds) => (notes.sessionMs = milliseconds)
             );
       if (!current && !publicPath && !healthPath)

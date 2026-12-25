@@ -16,10 +16,12 @@ export const auth = {api: {getSession: async ({headers}) => {
   console.error('session-lookup');
   return headers.get('cookie') === 'session=fixture' ? {user:{id:'stream-reader'}} : null;
 }}};
+auth.$context = Promise.resolve({authCookies: {sessionToken: {name: 'session'}}});
 export const budgetedAuth = auth;
 export const emailSignIn = true;
 export const providers = [];
 export const pool = {query: async () => ({rows:[]})};
+export const budgetedLookupPool = pool;
 export const rateLimits = {};
 export const publicSignup = {};
 export const removeSignIn = {};
