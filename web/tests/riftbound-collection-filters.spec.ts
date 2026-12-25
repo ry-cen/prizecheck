@@ -11,6 +11,7 @@ import {
 import { withView } from "./support/collection-controls";
 import { expectPageChecks } from "./support/page-check";
 import { drag, handle } from "./support/range-slider";
+import { scrollToEnd } from "./support/riftbound-gallery";
 
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
 const entry = `${origin}/src/games/riftbound/local/index.html`;
@@ -53,10 +54,10 @@ const chips = (page: Page) =>
   page.getByRole("list", { name: "Filters on" }).getByRole("button");
 const press = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
-/** The totals line, and the pages under the tiles. */
-async function listed(page: Page, totals: string, pages = 1, shown = 1) {
+/** The totals line, over a listing that is done loading. */
+async function listed(page: Page, totals: string) {
   await expect(page.getByText(totals, { exact: true })).toBeVisible();
-  await expect(page.getByText(`Page ${shown} of ${pages}`)).toBeVisible();
+  await expect(tiles(page).first()).toBeVisible();
 }
 const everything = "38 copies · 13 editions";
 
@@ -70,13 +71,11 @@ for (const viewport of [
   test.describe(`at ${viewport.width} px`, () => {
     test.use({ viewport, hasTouch: phone });
 
-    test("each filter narrows the cards, the totals and the pages, and keeps focus", async ({
+    test("each filter narrows the cards and the totals, and keeps focus", async ({
       page,
     }) => {
       await page.goto(entry + hash);
-      await listed(page, everything, 2);
-      await press(page, "Next Page").click();
-      await listed(page, everything, 2, 2);
+      await listed(page, everything);
       await expect(filtersButton(page)).toHaveAccessibleName("Filters");
       await use(filtersButton(page));
       // A Collection has no Format to filter by.
@@ -98,7 +97,7 @@ for (const viewport of [
       const low = handle(page, "Lowest", "Energy Cost");
       const high = handle(page, "Highest", "Energy Cost");
       await low.press("ArrowRight");
-      await listed(page, "33 copies · 10 editions", 2);
+      await listed(page, "33 copies · 10 editions");
       await expect(low).toBeFocused();
       await expect(low).toMatchAriaSnapshot(
         `- slider "Lowest Energy Cost": "2"`
@@ -112,7 +111,7 @@ for (const viewport of [
       // A full slider hides nothing, a card with no cost among them.
       await drag(low, 1, phone);
       await drag(high, 9, phone);
-      await listed(page, everything, 2);
+      await listed(page, everything);
       await expect(filtersButton(page)).toHaveAccessibleName("Filters");
       const power = handle(page, "Highest", "Power Cost");
       await drag(power, 0, phone);
@@ -132,7 +131,7 @@ for (const viewport of [
       await use(anySet);
       await use(picker.getByRole("button", { name: "Distant Shores" }));
       await expect(picker).toHaveCount(0);
-      await listed(page, "27 copies · 9 editions", 2);
+      await listed(page, "27 copies · 9 editions");
       await expect(filterChoice(page, "Set", "Distant Shores")).toBeFocused();
 
       // No card has them all: Clear Filters brings every card back.
@@ -141,7 +140,7 @@ for (const viewport of [
         "No cards match your search."
       );
       await use(press(page, "Clear Filters"));
-      await listed(page, everything, 2);
+      await listed(page, everything);
       await expect(chips(page)).toHaveCount(0);
       expect(new URL(page.url()).hash).not.toMatch(
         /collection(Set|Type|Domain|Energy|Power)/
@@ -217,11 +216,8 @@ for (const viewport of [
       await use(press(page, "Remove filter: Distant Shores"));
       await expect(chips(page)).toHaveCount(3);
       await use(press(page, "Remove filter: Power Cost up to 1"));
-      await listed(page, "27 copies · 9 editions", 2);
-      await press(page, "Next Page").click();
-      await expect(tiles(page)).toHaveCount(3);
-      await page.goBack();
-      await expect(tiles(page)).toHaveCount(24);
+      await listed(page, "27 copies · 9 editions");
+      await scrollToEnd(page, tiles(page), 27);
       await expect(chips(page)).toHaveText(["Calm", "Unit"]);
     });
 
@@ -230,7 +226,7 @@ for (const viewport of [
     }) => {
       const scenario = "slow";
       await page.goto(`${entry}?collection=${scenario}${hash}`);
-      await expect(tiles(page)).toHaveCount(24);
+      await scrollToEnd(page, tiles(page), 38);
       await openFilters(page);
       if (phone) await use(press(page, "Select"));
       await use(tiles(page).last());
@@ -269,9 +265,9 @@ for (const viewport of [
       ]);
     });
 
-    test("Piles pages the filtered piles", async ({ page }) => {
+    test("Piles lists the filtered piles to their end", async ({ page }) => {
       await page.goto(entry + hash);
-      await listed(page, everything, 2);
+      await listed(page, everything);
       await withView(page, () =>
         page.getByRole("radio", { name: "Piles", exact: true }).click()
       );
@@ -282,10 +278,8 @@ for (const viewport of [
       await expect(tiles(page)).toHaveCount(4);
       await store(page, { extra: 30 });
       await use(filterChoice(page, "Card Type", "Unit"));
-      await listed(page, "39 copies · 32 editions", 2);
-      await press(page, "Next Page").click();
-      await listed(page, "39 copies · 32 editions", 2, 2);
-      await expect(tiles(page)).toHaveCount(10);
+      await listed(page, "39 copies · 32 editions");
+      await scrollToEnd(page, tiles(page), 34);
       await handle(page, "Lowest", "Energy Cost").press("End");
       await expect(results(page).getByRole("status")).toContainText(
         "No cards match your search."

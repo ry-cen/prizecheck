@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FormatIssue, Standing } from "../../ui/formatResult";
 import { ToastProvider } from "../../ui/Toast";
+import { freshLibrary } from "./catalog";
 import type { DeckCheck, DeckChecks } from "./deckCheck";
 import type { DeckLists } from "./decklist";
 import { DecksView, NEW_DECK } from "./DecksView";
@@ -101,6 +102,8 @@ async function show(next: Partial<typeof props> = {}, checked = true) {
           reader: decks,
           writer: decks,
           catalog,
+          library: freshLibrary,
+          onLibrary: () => {},
           collection,
           inventoryRevision,
           ...props,

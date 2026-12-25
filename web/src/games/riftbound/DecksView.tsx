@@ -44,15 +44,19 @@ import {
 } from "../../ui/useDeckCover";
 import { DeckListStepper } from "../../ui/DeckListStepper";
 import { CardDetailsPopup, useShownCard } from "./CardDetailsPopup";
-import { useCardFilters, type CardFilters } from "./cardFilters";
+import { useCardFilters } from "./cardFilters";
 import { SetPicker } from "./SetPicker";
 import {
   type CatalogReader,
   type CatalogSet,
   type Edition,
-  emptyQuery,
+  type LibraryFilters,
   place,
 } from "./catalog";
+import { useCatalogListing } from "./catalogListing";
+import type { ListingCache } from "./listing";
+import { ListingEnd, ListingNotice, showing, toStartOf } from "./ListingParts";
+import { useScrollAhead } from "../../ui/scrollAhead";
 import { Art, DeckListBody } from "./DeckListViews";
 import { deckGroups, reorderGroup } from "./deckGroups";
 import { MoveButtons, useLineReorder } from "../../ui/useLineReorder";
@@ -102,10 +106,15 @@ const LAYOUTS = [
   { value: "spread", label: "Spread" },
   { value: "piles", label: "Piles" },
 ] as const satisfies readonly { value: DeckLayout; label: string }[];
+/** The Library's next cards load while its last one is still this far below the window. */
+const SCROLL_AHEAD = "0px 0px 600px 0px";
 export function DecksView({
   reader,
   writer,
   catalog,
+  listings,
+  library,
+  onLibrary,
   collection,
   inventoryRevision,
   id,
@@ -128,6 +137,11 @@ export function DecksView({
   reader: DeckReader;
   writer: DeckWriter;
   catalog: CatalogReader;
+  /** The listings this visit has read. */
+  listings?: ListingCache;
+  /** The Library's search and filters, kept with the page's history entry. */
+  library: LibraryFilters;
+  onLibrary: (library: LibraryFilters) => void;
   collection: CollectionReader;
   inventoryRevision: number;
   id: string;
@@ -217,7 +231,8 @@ export function DecksView({
   // A new Deck's name field has focus instead, and its editor going on under the Deck's id is no new page.
   const page = isNew || adopted ? `new-${adopted?.draft ?? drafts}` : id;
   useEffect(() => {
-    if (!isNew) heading.current?.focus();
+    // Without scrolling: Back puts the page where it was.
+    if (!isNew) heading.current?.focus({ preventScroll: true });
   }, [page, tab, shownDetail !== undefined]);
   return (
     <main
@@ -257,7 +272,9 @@ export function DecksView({
               </a>
             </>
           ) : !shownDetail ? (
-            <p role="status">Loading Deck…</p>
+            <p role="status" data-page-loading="">
+              Loading Deck…
+            </p>
           ) : (
             <Editor
               key={page}
@@ -265,6 +282,10 @@ export function DecksView({
               reader={reader}
               writer={writer}
               catalog={catalog}
+              listings={listings}
+              library={library}
+              onLibrary={onLibrary}
+              inventoryRevision={inventoryRevision}
               collection={collection}
               tab={tab}
               // A new Deck's tabs replace its entry: once created, no entry is left at NEW_DECK for Back to find.
@@ -392,7 +413,9 @@ export function DecksView({
               {listing.failed ? (
                 <Failure retry={listing.retry} />
               ) : !listing.value ? (
-                <p role="status">Loading Decks…</p>
+                <p role="status" data-page-loading="">
+                  Loading Decks…
+                </p>
               ) : !listing.value.decks.length ? (
                 <div className="flex flex-col items-start gap-3">
                   <p className="m-0">No Decks yet. Create your first Deck.</p>
@@ -466,6 +489,10 @@ function Editor({
   reader,
   writer,
   catalog,
+  listings,
+  library,
+  onLibrary,
+  inventoryRevision,
   collection,
   tab,
   onTab,
@@ -489,6 +516,10 @@ function Editor({
   reader: DeckReader;
   writer: DeckWriter;
   catalog: CatalogReader;
+  listings?: ListingCache;
+  library: LibraryFilters;
+  onLibrary: (library: LibraryFilters) => void;
+  inventoryRevision: number;
   collection: CollectionReader;
   tab: string;
   onTab: (tab: string) => void;
@@ -564,6 +595,7 @@ function Editor({
   const opener = useRef<HTMLElement | null>(null);
   // The Library's open card, by Edition; "" while the popup is closed.
   const [card, setCard] = useState("");
+  const librarySection = useRef<HTMLElement>(null);
   const libraryTiles = useRef<HTMLUListElement>(null);
   // The dialog gives focus back to the card it was opened from; after ‹ or › it belongs on the card shown last.
   const steppedCard = useRef(false);
@@ -595,55 +627,35 @@ function Editor({
   const replaceOpener = useRef<HTMLElement | null>(null);
   const exportOpener = useRef<HTMLElement | null>(null);
   const phone = useMediaQuery(MOBILE_QUERY);
-  const [search, setSearch] = useState("");
-  const [owned, setOwned] = useState(false);
-  // The chosen set with its name, so its chip reads right even when the set list can't be read.
-  const [set, setSet] = useState<CatalogSet | null>(null);
+  const { search, owned, set } = library;
+  const filterLibrary = (patch: Partial<LibraryFilters>) => {
+    toStartOf(librarySection.current);
+    onLibrary({ ...library, ...patch });
+  };
   const [picking, setPicking] = useState(false);
   const picker = useRef<HTMLButtonElement>(null);
-  // Starts on Legal in Standard, as Pokémon's Library starts on the Deck's Target Format; the Catalog starts on Any.
-  const [cardFilters, setCardFilters] = useState<CardFilters>({
-    ...emptyQuery,
-    legal: true,
-  });
-  const [page, setPage] = useState(1);
   const cards = useCardFilters({
     catalog,
-    value: cardFilters,
-    onChange: (patch) => {
-      setCardFilters((current) => ({ ...current, ...patch }));
-      setPage(1);
-    },
+    value: library,
+    onChange: filterLibrary,
     active: tab === "library",
   });
-  const library = useRead(
-    JSON.stringify([
-      "riftbound",
-      reader.owner,
-      "library",
-      search,
-      owned,
-      set?.id ?? "",
-      cards.value,
-      page,
-    ]),
-    useCallback(
-      (s) =>
-        catalog.list(
-          {
-            ...emptyQuery,
-            ...cards.value,
-            search,
-            owned,
-            set: set?.id ?? "",
-            page,
-          },
-          s
-        ),
-      [catalog, search, owned, set, cards.value, page]
-    ),
-    tab === "library"
-  );
+  const listing = useCatalogListing({
+    name: "library",
+    reader: catalog,
+    query: { ...library, ...cards.value, set: set?.id ?? "" },
+    active: tab === "library",
+    reads: inventoryRevision,
+    cache: listings,
+  });
+  const ahead = useScrollAhead({
+    canLoad: listing.canLoad,
+    loadMore: listing.loadMore,
+    loading: listing.loadingMore,
+    count: listing.rows.length,
+    margin: SCROLL_AHEAD,
+    active: tab === "library",
+  });
   // Read only while the set picker is open: the chip names the chosen set from state, not from this list.
   const sets = useRead(
     "riftbound:library-sets",
@@ -651,15 +663,11 @@ function Editor({
     picking && tab === "library"
   );
   const chooseSet = (next: CatalogSet | null) => {
-    setSet(next);
-    setPage(1);
+    filterLibrary({ set: next });
     setPicking(false);
   };
   const filters: FoldedFilter[] = [
-    showFilter(owned, (next) => {
-      setOwned(next);
-      setPage(1);
-    }),
+    showFilter(owned, (next) => filterLibrary({ owned: next })),
     ...cards.filters,
     {
       label: "Set",
@@ -966,22 +974,22 @@ function Editor({
           id="riftbound-editor-panel"
           aria-labelledby={segmentId("riftbound-editor", "library")}
           // Riftbound's header sticks at every width, so the Library's top pins under it.
-          className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 [--layout-sticky-top:var(--spacing-header)]"
+          ref={librarySection}
+          className="flex scroll-mt-header flex-col gap-3 rounded-card border border-border bg-surface p-4 [--layout-sticky-top:var(--spacing-header)]"
         >
           <PinnedControls stick="panel">
             <h2 className="m-0 text-heading font-semibold">Library</h2>
             <FoldedFilters
               filters={filters}
               notice={cards.notice}
+              open={library.panel}
+              onOpen={(panel) => onLibrary({ ...library, panel })}
               search={
                 <SearchField
                   label="Search the library"
                   placeholder="Card name or collector number"
                   value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
+                  onChange={(e) => filterLibrary({ search: e.target.value })}
                 />
               }
             />
@@ -994,18 +1002,35 @@ function Editor({
             onClose={() => setPicking(false)}
             returnFocus={picker}
           />
-          {library.failed ? (
-            <Failure retry={library.retry} />
-          ) : !library.value ? (
-            <p role="status">Loading cards…</p>
+          {listing.failed ? (
+            <Failure retry={listing.retry} />
+          ) : !listing.head ? (
+            <p role="status" data-page-loading="">
+              Loading cards…
+            </p>
           ) : (
             <>
+              {!!listing.rows.length && (
+                <>
+                  <ListingNotice listing={listing} />
+                  <p className="m-0 text-meta text-text-subtle">
+                    {showing(listing.rows.length, listing.head.total)}
+                  </p>
+                </>
+              )}
               <ul
                 ref={libraryTiles}
+                aria-busy={listing.busy}
+                data-page-loading={listing.busy ? "" : undefined}
                 className={`m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))] gap-3 p-0 ${PINNED_CLEARANCE.panel}`}
               >
-                {library.value.editions.map((e) => (
-                  <li key={e.id} data-edition-id={e.id} className="min-w-0">
+                {listing.rows.map((e, index) => (
+                  <li
+                    key={e.id}
+                    data-edition-id={e.id}
+                    className="min-w-0"
+                    onFocus={ahead.onTileFocus(index)}
+                  >
                     <button
                       type="button"
                       className={`${ROOT} w-full`}
@@ -1033,30 +1058,23 @@ function Editor({
                   </li>
                 ))}
               </ul>
-              {!library.value.editions.length && (
+              {!listing.rows.length && (
                 <p className="m-0">
                   {owned ? "No cards you own match." : "No cards match."}
                 </p>
               )}
-              <div className="flex gap-2">
-                <Button
-                  disabled={page <= 1}
-                  onClick={() => setPage((n) => n - 1)}
-                >
-                  Previous Page
-                </Button>
-                <Button
-                  disabled={page >= library.value.pages}
-                  onClick={() => setPage((n) => n + 1)}
-                >
-                  Next Page
-                </Button>
-              </div>
+              <ListingEnd
+                listing={listing}
+                sentinel={ahead.sentinel}
+                all={`All ${listing.head.total.toLocaleString()} cards shown`}
+              />
               <CardDetailsPopup
                 {...shownCard}
                 open={!!card}
                 id={card}
-                rows={library.value.editions}
+                rows={listing.rows}
+                total={listing.head.total}
+                listing={listing}
                 onStep={(id) => {
                   opener.current =
                     libraryTiles.current?.querySelector<HTMLElement>(

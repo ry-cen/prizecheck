@@ -18,6 +18,7 @@ import { FoldedFilters, type FoldedFilter } from "../../ui/FoldedFilters";
 import { isOpen } from "../../ui/RangeSlider";
 import { CardArt } from "../../ui/CardPopup";
 import { CopyTile } from "../../ui/CopyTile";
+import { useScrollAhead } from "../../ui/scrollAhead";
 import { LocationNav } from "../../workspace/LocationNav";
 import { StarterLocationsDialog } from "../../workspace/StarterLocationsDialog";
 import { starterNotice } from "../../workspace/starterLocations";
@@ -28,17 +29,25 @@ import {
   CollectionError,
   collectionKey,
   emptyCollectionQuery,
-  pageTiles,
+  loadedTiles,
   plural,
   selectedCopies,
   type CollectionQuery,
   type CollectionReader,
-  type PageHolding,
+  type CollectionStep,
+  type ListedHolding,
+  type LoadedHolding,
   type SelectedCopies,
 } from "./collection";
+import { useListing, type ListingCache, type Step } from "./listing";
+import { ListingEnd, ListingNotice, toStartOf } from "./ListingParts";
 import { PileCopies } from "../../workspace/PileCopies";
 import { pilePressed, pileSpans, pileTile } from "../../workspace/piles";
-import { isTileSelected, onlyHolding } from "../../workspace/selectionModel";
+import {
+  isTileSelected,
+  onlyHolding,
+  reconcileSelection,
+} from "../../workspace/selectionModel";
 import type { SelectionSummary } from "../../workspace/selectionModel";
 import { useSelection, type TileGesture } from "../../workspace/useSelection";
 import { useTileMarquee } from "./tileMarquee";
@@ -131,9 +140,20 @@ function useDisplay(
       change({ layout: next.layout, card_size: next.size, names: next.names }),
   ] as const;
 }
+/** `pile`: only this pile's selected copies, from its sheet. */
+type ActionRequest = {
+  mode: "move" | "remove";
+  pile?: { key: string; opener: HTMLElement };
+};
+/** What a listing's first step says of all of it. */
+type Head = Omit<CollectionStep, "rows" | "next">;
+/** The next tiles load while the last one is still this far below the window. */
+const SCROLL_AHEAD = "0px 0px 800px 0px";
+
 export function CollectionView({
   reader,
   catalog,
+  listings,
   writer,
   preferences,
   revision = 1,
@@ -149,6 +169,8 @@ export function CollectionView({
   reader: CollectionReader;
   /** What the filters offer comes from the loaded cards, as in the Catalog. */
   catalog: CatalogReader;
+  /** The listings this visit has read. */
+  listings?: ListingCache;
   writer?: CollectionWriter;
   /** The collector's account preferences, when signed in to the Riftbound API. */
   preferences?: PreferencesPort;
@@ -193,6 +215,8 @@ export function CollectionView({
     mode: "move" | "remove";
     copies: SelectedCopies[];
   } | null>(null);
+  // An action asked for while the cards are read again, which opens on their answer: the ones shown may be out of date.
+  const [wanted, setWanted] = useState<ActionRequest | null>(null);
   const phone = useMediaQuery(MOBILE_QUERY);
   const selectionLift = useLift("selection");
   const [drawer, setDrawer] = useState(false);
@@ -200,10 +224,13 @@ export function CollectionView({
   const opener = useRef<HTMLButtonElement>(null);
   const selectedOpener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  // Without scrolling: the collector keeps their place in the gallery.
+  const focusHeading = () => heading.current?.focus({ preventScroll: true });
+  const results = useRef<HTMLDivElement>(null);
   const focusAfterWrite = useRef(false);
   const [display, setDisplay] = useDisplay(reader.owner, preferences, active);
-  // The layout drawn. One the account answers with later waits until nothing is open or selected (below), since cutting
-  // the pages anew closes dialogs and clears the selection.
+  // The layout drawn. One the account answers with later waits until nothing is open or selected (below), since listing
+  // the tiles anew closes dialogs and clears the selection.
   const [layout, setLayout] = useState(display.layout);
   const piles = layout === "piles";
   const cards = useCardFilters({
@@ -216,21 +243,34 @@ export function CollectionView({
   const viewKey = collectionKey(reader.owner, listed);
   // What the collector chose, which stays the same when the costs' limits arrive and bring an old link's range to them.
   const askedKey = collectionKey(reader.owner, query);
-  const key = JSON.stringify([viewKey, revision]);
   const trees = useRead(
     JSON.stringify(["riftbound", "locations", reader.owner, revision]),
     useCallback((s) => reader.locations(s), [reader]),
     active
   );
-  const listing = useRead(
-    key,
-    useCallback(
-      (s) => reader.list(listed, s),
+  const listing = useListing<Head, ListedHolding>({
+    key: viewKey,
+    read: useCallback(
+      async (signal, after): Promise<Step<Head, ListedHolding>> => {
+        const { rows, next, ...head } = await reader.list(
+          listed,
+          signal,
+          after
+        );
+        return { head, rows, next };
+      },
       // The key names everything in `listed`.
       [reader, viewKey]
     ),
-    active
-  );
+    active,
+    refreshOn: revision,
+    cache: listings,
+  });
+  const { head, rows } = listing;
+  // A change found while loading more is in the Locations' counts too.
+  useEffect(() => {
+    if (listing.changed) trees.retry();
+  }, [listing.changed, head]);
   const [picking, setPicking] = useState(false);
   const picker = useRef<HTMLButtonElement>(null);
   const sets = useRead(
@@ -264,30 +304,31 @@ export function CollectionView({
     !isOpen(listed.energy) ||
     !isOpen(listed.power);
   const nodes = trees.value?.nodes;
-  const pageOutOfRange =
-    !!listing.value && query.page > Math.max(1, listing.value.pages);
-  useEffect(() => {
-    if (
-      active &&
-      listing.value &&
-      query.page > Math.max(1, listing.value.pages)
-    ) {
-      skipHeadingFocus.current = true;
-      onQuery({ ...query, page: Math.max(1, listing.value.pages) }, true);
-    }
-  }, [active, listing.value, query, onQuery]);
-  const page = listing.value && !pageOutOfRange ? listing.value : null;
   const tiles = useMemo(() => {
-    const holdings = pageTiles(page?.rows ?? []);
-    return { holdings, byKey: new Map(holdings.map((h) => [h.key, h])) };
-  }, [page]);
+    const holdings = loadedTiles(rows);
+    return {
+      holdings,
+      byKey: new Map(holdings.map((h) => [h.key, h])),
+      count: piles
+        ? holdings.length
+        : holdings.reduce((total, h) => total + h.copies, 0),
+    };
+  }, [rows, piles]);
+  const ahead = useScrollAhead({
+    canLoad: listing.canLoad,
+    loadMore: listing.loadMore,
+    loading: listing.loadingMore,
+    count: tiles.count,
+    margin: SCROLL_AHEAD,
+    active,
+  });
   // Riftbound's phone keeps its own tap: it selects the copy and shows its details. So the shared hook runs its
   // desktop gestures at every width, and a Select mode tap is sent as a toggle (`gesture`). A pile's press opens its
   // sheet instead (`selection.details`).
-  const selection = useSelection<PageHolding>({
+  const selection = useSelection<LoadedHolding>({
     holdings: tiles.holdings,
     byKey: tiles.byKey,
-    status: page ? "ready" : listing.failed ? "error" : "loading",
+    status: head ? "ready" : listing.failed ? "error" : "loading",
     scope: viewKey,
     mobile: false,
     piles,
@@ -333,7 +374,7 @@ export function CollectionView({
   useEffect(() => {
     if (focusAfterWrite.current && !anySelected) {
       focusAfterWrite.current = false;
-      heading.current?.focus();
+      focusHeading();
     }
   }, [anySelected]);
   const holdings = useRead(
@@ -351,6 +392,11 @@ export function CollectionView({
     !!selected
   );
   const index = useMemo(() => indexLocations(nodes ?? []), [nodes]);
+  // The tiles stay while a change is read back, and so do the names of their Locations.
+  const lastNames = useRef(index.byId);
+  if (nodes) lastNames.current = index.byId;
+  const locationName = (id: string) =>
+    lastNames.current.get(id)?.name ?? "Location";
   // `nodes` goes while a change is read back. The buttons stay for it, and an open review keeps the tree it showed; one
   // opened meanwhile waits for the new tree, so it never calls a Location just created new.
   const treeRead = useRef(false);
@@ -376,12 +422,13 @@ export function CollectionView({
             button.getClientRects().length > 0
         );
     if (target?.getClientRects().length) target.focus();
-    else heading.current?.focus();
+    else focusHeading();
   }, [nodes, active, viewKey]);
   // The empty Collection's button goes while the listing is read again, so focus waits for it. A collector who has moved
   // on meanwhile keeps their place.
   const settled =
-    !!(listing.value || listing.failed) && !!(nodes || trees.failed);
+    ((!!head && !listing.refreshing) || listing.failed) &&
+    !!(nodes || trees.failed);
   useEffect(() => {
     if (starter) starterFocus.current = starter;
     if (!active) starterFocus.current = null;
@@ -391,7 +438,7 @@ export function CollectionView({
     const focused = document.activeElement;
     if (focused !== document.body && focused !== heading.current) return;
     if (button.current?.getClientRects().length) button.current.focus();
-    else heading.current?.focus();
+    else focusHeading();
   }, [starter, active, settled]);
   useEffect(() => {
     if (active)
@@ -404,7 +451,8 @@ export function CollectionView({
       const current = nodes.find((n) => n.id === query.location);
       if (!current || current.kind === "organization") {
         setDrawer(false);
-        onQuery({ ...query, location: "all", page: 1 }, true);
+        toStartOf(results.current);
+        onQuery({ ...query, location: "all" }, true);
         // The view-key effect focuses the heading after the drawer has closed.
       }
     }
@@ -419,11 +467,8 @@ export function CollectionView({
     if (viewKey !== lastKey.current) {
       lastKey.current = viewKey;
       if (layout !== lastLayout.current) {
+        // Focus stays on the control that chose the layout.
         lastLayout.current = layout;
-        // Chosen here or on another device, the layout cuts the pages anew, so the listing starts over; focus stays on
-        // the control.
-        skipHeadingFocus.current = query.page !== 1;
-        if (query.page !== 1) onQuery({ ...query, page: 1 }, true);
         return;
       }
       if (
@@ -432,7 +477,7 @@ export function CollectionView({
         !skipHeadingFocus.current &&
         document.activeElement?.tagName !== "INPUT"
       )
-        heading.current?.focus();
+        focusHeading();
       skipHeadingFocus.current = false;
     }
   }, [viewKey, askedKey, active]);
@@ -443,36 +488,38 @@ export function CollectionView({
       setDrawer(false);
       setStarter(null);
       setAction(null);
+      setWanted(null);
       setLocationAction(null);
       setPicking(false);
     }
   }, [active, selection.clear, selection.closeDetails]);
   useEffect(() => {
     setAction(null);
+    setWanted(null);
     setLocationAction(null);
     setPicking(false);
   }, [viewKey]);
   function changeFilter(patch: Partial<CollectionQuery>) {
-    const next = { ...query, ...patch, page: 1 };
+    const next = { ...query, ...patch };
     // Focus stays on the control, as after a new order; the same choice again lists nothing anew.
     skipHeadingFocus.current = collectionKey(reader.owner, next) !== askedKey;
+    toStartOf(results.current);
     onQuery(next, true);
   }
   function choose(location: string) {
-    skipHeadingFocus.current =
-      phone && (location !== query.location || query.page !== 1);
+    skipHeadingFocus.current = phone && location !== query.location;
     selection.clear();
-    onQuery({ ...query, location, page: 1 });
+    onQuery({ ...query, location });
     setDrawer(false);
     starterFocus.current = null;
   }
-  /** `pile`: only this pile's selected copies, from its sheet. */
-  function beginAction(
-    mode: "move" | "remove",
-    pile?: { key: string; opener: HTMLElement }
-  ) {
+  function beginAction(request: ActionRequest) {
+    const { mode, pile } = request;
+    setWanted(listing.refreshing ? request : null);
+    if (listing.refreshing) return;
+    const chosen = reconcileSelection(selection.selected, tiles.byKey);
     const copies = selectedCopies(
-      pile ? onlyHolding(selection.selected, pile.key) : selection.selected,
+      pile ? onlyHolding(chosen, pile.key) : chosen,
       tiles.byKey
     );
     if (!copies.length) return;
@@ -480,6 +527,9 @@ export function CollectionView({
     setDetailsOpen(false);
     setAction({ mode, copies });
   }
+  useEffect(() => {
+    if (wanted && !listing.refreshing) beginAction(wanted);
+  }, [wanted, listing.refreshing]);
   function openLocation(
     mode: LocationAction["mode"],
     id?: string,
@@ -551,7 +601,7 @@ export function CollectionView({
               return next;
             });
           }}
-          hrefFor={(location) => hrefFor({ ...query, location, page: 1 })}
+          hrefFor={(location) => hrefFor({ ...query, location })}
           onChoose={choose}
           idPrefix={touch ? "riftbound-drawer" : "riftbound-sidebar"}
           touch={touch}
@@ -592,13 +642,16 @@ export function CollectionView({
         onSortChange={(sort) => {
           // Focus stays on the control, so the collector can try the next order.
           skipHeadingFocus.current = true;
-          onQuery({ ...query, sort, page: 1 });
+          onQuery({ ...query, sort });
         }}
         display={{ ...display, layout }}
         onDisplayChange={(next) => {
           // A layout chosen here applies at once; another choice leaves a waiting one as the account has it.
           const chosen = next.layout !== layout;
-          if (chosen) setLayout(next.layout);
+          if (chosen) {
+            toStartOf(results.current);
+            setLayout(next.layout);
+          }
           setDisplay(chosen ? next : { ...next, layout: display.layout });
         }}
         prices={false}
@@ -614,9 +667,9 @@ export function CollectionView({
     </div>
   );
   /** Tiles of a listed Holding: one per copy, or one pile. */
-  const drawn = (holding: PageHolding) => (piles ? 1 : holding.copies);
-  const copyLabel = (row: PageHolding["row"]) =>
-    `${row.edition.name}, ${place(row.edition)}, ${row.edition.finish}, ${index.byId.get(row.locationId)?.name ?? "Location"}`;
+  const drawn = (holding: LoadedHolding) => (piles ? 1 : holding.copies);
+  const copyLabel = (row: LoadedHolding["row"]) =>
+    `${row.edition.name}, ${place(row.edition)}, ${row.edition.finish}, ${locationName(row.locationId)}`;
   /** A pile's sheet shows its copies above and the name as its title, so there the art is narrower. */
   const details = (pile = false) =>
     selected && (
@@ -695,17 +748,20 @@ export function CollectionView({
               title={
                 query.location === "all"
                   ? "All Owned"
-                  : (index.byId.get(query.location)?.name ?? "Location")
+                  : locationName(query.location)
               }
             />
-            {listing.value && (
+            {head && (
               <p className="m-0 text-meta text-text-subtle tabular-nums">
-                {plural(listing.value.totals.copies, "copy", "copies")} ·{" "}
-                {plural(listing.value.totals.editions, "edition", "editions")}
+                {plural(head.totals.copies, "copy", "copies")} ·{" "}
+                {plural(head.totals.editions, "edition", "editions")}
               </p>
             )}
           </div>
-          <div className="flex items-start gap-2">
+          <div
+            ref={results}
+            className="flex scroll-mt-[calc(var(--spacing-header)+var(--space-4))] items-start gap-2"
+          >
             <div className="max-w-130 min-w-0 flex-1">
               <FoldedFilters
                 filters={filters}
@@ -716,10 +772,8 @@ export function CollectionView({
                     placeholder="Search your cards…"
                     value={query.search}
                     onChange={(e) => {
-                      onQuery(
-                        { ...query, search: e.target.value, page: 1 },
-                        true
-                      );
+                      toStartOf(results.current);
+                      onQuery({ ...query, search: e.target.value }, true);
                     }}
                   />
                 }
@@ -731,7 +785,7 @@ export function CollectionView({
             <StaleNotice
               owner={reader.owner}
               readRevision={reader.revision}
-              shown={page && !listing.refreshing ? page.ownerRevision : null}
+              shown={head && !listing.refreshing ? head.ownerRevision : null}
               tree={
                 trees.value && !trees.refreshing
                   ? trees.value.ownerRevision
@@ -772,9 +826,11 @@ export function CollectionView({
                 >
                   Cards couldn't be loaded.
                 </Failure>
-              ) : !listing.value || pageOutOfRange ? (
-                <p role="status">Loading Collection…</p>
-              ) : listing.value.collectionEmpty ? (
+              ) : !head ? (
+                <p role="status" data-page-loading="">
+                  Loading Collection…
+                </p>
+              ) : head.collectionEmpty ? (
                 <div role="status">
                   <p>No cards in your Collection yet.</p>
                   <div className="flex flex-wrap gap-2">
@@ -795,7 +851,7 @@ export function CollectionView({
                     )}
                   </div>
                 </div>
-              ) : !listing.value.rows.length ? (
+              ) : !rows.length ? (
                 <div role="status">
                   <p>
                     {query.search || filtered
@@ -821,20 +877,26 @@ export function CollectionView({
                 </div>
               ) : (
                 <>
+                  <ListingNotice listing={listing} />
                   <ul
                     ref={grid}
+                    aria-busy={listing.busy}
+                    data-page-loading={listing.busy ? "" : undefined}
                     className={`m-0 grid list-none ${display.size === "medium" ? "grid-cols-[repeat(auto-fill,minmax(var(--tile-medium),1fr))]" : "grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))]"} gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0`}
                   >
                     {tiles.holdings.flatMap((holding) =>
                       Array.from({ length: drawn(holding) }, (_, ordinal) => {
                         const { row } = holding;
-                        const tile: TileRef<PageHolding> = piles
+                        const tile: TileRef<LoadedHolding> = piles
                           ? pileTile(holding)
                           : {
                               holding,
                               ordinal,
                               index: holding.start + ordinal,
                             };
+                        const last =
+                          holding === tiles.holdings.at(-1) &&
+                          ordinal === drawn(holding) - 1;
                         const picked =
                           selection.selected.get(holding.key)?.count ?? 0;
                         const pressed = piles
@@ -849,9 +911,14 @@ export function CollectionView({
                             key={JSON.stringify([
                               row.locationId,
                               row.edition.id,
-                              piles ? "pile" : row.copies.first + ordinal,
+                              piles ? "pile" : ordinal,
                             ])}
                             className="min-w-0"
+                            onFocus={
+                              last
+                                ? ahead.onTileFocus(tiles.count - 1)
+                                : undefined
+                            }
                           >
                             <CopyTile
                               {...copyTile(row)}
@@ -861,7 +928,9 @@ export function CollectionView({
                                   : copyLabel(row)
                               }
                               names={display.names}
-                              caption={index.byId.get(row.locationId)?.name}
+                              caption={
+                                lastNames.current.get(row.locationId)?.name
+                              }
                               selected={pressed}
                               pile={
                                 piles
@@ -896,26 +965,12 @@ export function CollectionView({
                       })
                     )}
                   </ul>
-                  <div className="mt-5 flex flex-wrap items-center gap-3">
-                    <Button
-                      disabled={query.page <= 1}
-                      onClick={() =>
-                        onQuery({ ...query, page: query.page - 1 })
-                      }
-                    >
-                      Previous Page
-                    </Button>
-                    <span>
-                      Page {query.page} of {listing.value.pages}
-                    </span>
-                    <Button
-                      disabled={query.page >= listing.value.pages}
-                      onClick={() =>
-                        onQuery({ ...query, page: query.page + 1 })
-                      }
-                    >
-                      Next Page
-                    </Button>
+                  <div className="mt-5 flex flex-col gap-3">
+                    <ListingEnd
+                      listing={listing}
+                      sentinel={ahead.sentinel}
+                      all={`All ${head.totals.copies} copies shown`}
+                    />
                   </div>
                 </>
               )}
@@ -998,7 +1053,8 @@ export function CollectionView({
                   : { viewKey, label: "Manage Locations" };
             if ("deletedId" in result && result.deletedId === query.location) {
               setDrawer(false);
-              onQuery({ ...query, location: "all", page: 1 }, true);
+              toStartOf(results.current);
+              onQuery({ ...query, location: "all" }, true);
               locationOpener.current = phone ? opener.current : heading.current;
             }
             onConfirmed?.(result, message);
@@ -1051,12 +1107,18 @@ export function CollectionView({
               onMove={
                 writer &&
                 ((opener) =>
-                  beginAction("move", { key: sheet.holding.key, opener }))
+                  beginAction({
+                    mode: "move",
+                    pile: { key: sheet.holding.key, opener },
+                  }))
               }
               onRemove={
                 writer &&
                 ((opener) =>
-                  beginAction("remove", { key: sheet.holding.key, opener }))
+                  beginAction({
+                    mode: "remove",
+                    pile: { key: sheet.holding.key, opener },
+                  }))
               }
             />
             {details(true)}
@@ -1075,8 +1137,10 @@ export function CollectionView({
         {/* Many selected copies move together from the selection bar's Actions. */}
         {writer && selection.summary.copies === 1 && (
           <div className="mt-4 flex gap-2">
-            <Button onClick={() => beginAction("move")}>Move…</Button>
-            <Button onClick={() => beginAction("remove")}>Remove…</Button>
+            <Button onClick={() => beginAction({ mode: "move" })}>Move…</Button>
+            <Button onClick={() => beginAction({ mode: "remove" })}>
+              Remove…
+            </Button>
           </div>
         )}
       </Dialog>
@@ -1084,8 +1148,8 @@ export function CollectionView({
         <SelectionActions
           summary={selection.summary}
           actionsRef={actionsRef}
-          onMove={() => beginAction("move")}
-          onRemove={() => beginAction("remove")}
+          onMove={() => beginAction({ mode: "move" })}
+          onRemove={() => beginAction({ mode: "remove" })}
           onDetails={() => {
             if (piles) {
               // Focus returns to the bar's own Details button.
@@ -1095,7 +1159,7 @@ export function CollectionView({
           }}
           onClear={() => {
             selection.clear();
-            heading.current?.focus();
+            focusHeading();
           }}
         />
       )}
@@ -1120,7 +1184,7 @@ export function CollectionView({
   );
 }
 /** What every tile of a Holding's Card Edition draws. */
-const copyTile = ({ edition }: PageHolding["row"]) => ({
+const copyTile = ({ edition }: LoadedHolding["row"]) => ({
   className: "w-full [&_img]:object-contain",
   title: edition.name,
   name: edition.name,

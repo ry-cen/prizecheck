@@ -18,9 +18,9 @@ import { deckFixture } from "./local/deckFixtures";
 import { fixtureReader } from "./local/fixtures";
 
 const collectionHash =
-  "#riftbound:section=collection&location=all&collectionSearch=&collectionPage=1&view=catalog&edition=&page=1";
+  "#riftbound:section=collection&location=all&collectionSearch=&view=catalog&edition=";
 const decksHash =
-  "#riftbound:section=decks&deck=&deckTab=deck&location=all&collectionSearch=&collectionPage=1&view=catalog&edition=&page=1";
+  "#riftbound:section=decks&deck=&deckTab=deck&location=all&collectionSearch=&view=catalog&edition=";
 const decksContent = () => document.querySelector("[data-decks-content]");
 const catalogSearch = () =>
   document.querySelector('[aria-label="Search cards"]');
@@ -74,7 +74,7 @@ async function mount(
   };
 }
 const catalogLoaded = () =>
-  /Editions · Page/.test(document.body.textContent ?? "");
+  /Showing \d+ of \d+ cards/.test(document.body.textContent ?? "");
 const loaded = async (done: () => boolean) => {
   for (let i = 0; i < 40 && !done(); i++) await settle();
 };
@@ -232,7 +232,7 @@ describe("the Decks controls follow the same adapters as the route", () => {
 
 describe("Collection Import follows the adapters supplied", () => {
   const importHash =
-    "#riftbound:section=import&location=all&collectionSearch=&collectionPage=1&view=catalog&edition=&page=1";
+    "#riftbound:section=import&location=all&collectionSearch=&view=catalog&edition=";
   const noDraft = Object.assign(new Error("IMPORT_NOT_FOUND"), {
     status: 404,
     code: "IMPORT_NOT_FOUND",
@@ -549,6 +549,8 @@ it("offers a signed-out collector a sign-in that comes back without the failed C
 });
 
 describe("history entries carry the game", () => {
+  /** Every entry has an id, by which its place on the page is remembered. */
+  const ID = expect.any(String);
   const props = () => ({ reader: fixtureReader() });
   it("stamps a direct load, such as a Location opened in a new tab", async () => {
     const m = await mount(collectionHash, {
@@ -556,7 +558,10 @@ describe("history entries carry the game", () => {
       collection: collectionFixtureReader("a"),
     });
     try {
-      expect(m.dom.window.history.state).toEqual({ game: "riftbound" });
+      expect(m.dom.window.history.state).toEqual({
+        game: "riftbound",
+        entry: ID,
+      });
     } finally {
       await m.unmount();
     }
@@ -564,14 +569,23 @@ describe("history entries carry the game", () => {
   it("stamps entries reached by native hash navigation and Back", async () => {
     const m = await mount("#riftbound:view=catalog", props());
     try {
-      expect(m.dom.window.history.state).toEqual({ game: "riftbound" });
+      expect(m.dom.window.history.state).toEqual({
+        game: "riftbound",
+        entry: ID,
+      });
       m.dom.window.location.hash = "#riftbound:view=catalog&search=a";
       await settle();
-      expect(m.dom.window.history.state).toEqual({ game: "riftbound" });
+      expect(m.dom.window.history.state).toEqual({
+        game: "riftbound",
+        entry: ID,
+      });
       m.dom.window.history.back();
       await settle();
       expect(m.dom.window.location.hash).toBe("#riftbound:view=catalog");
-      expect(m.dom.window.history.state).toEqual({ game: "riftbound" });
+      expect(m.dom.window.history.state).toEqual({
+        game: "riftbound",
+        entry: ID,
+      });
     } finally {
       await m.unmount();
     }
@@ -585,6 +599,7 @@ describe("history entries carry the game", () => {
       expect(detail.dom.window.history.state).toEqual({
         game: "riftbound",
         detail: true,
+        entry: ID,
       });
     } finally {
       await detail.unmount();
@@ -604,6 +619,7 @@ describe("history entries carry the game", () => {
       expect(bare.dom.window.history.state).toEqual({
         detail: true,
         game: "riftbound",
+        entry: ID,
       });
     } finally {
       await bare.unmount();

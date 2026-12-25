@@ -74,11 +74,11 @@ export function StaleNotice({
       onReload={() => {
         if (busy) return;
         staleness.reload();
-        heading.current?.focus();
+        heading.current?.focus({ preventScroll: true });
       }}
       onDismissNote={() => {
         staleness.dismissNote();
-        heading.current?.focus();
+        heading.current?.focus({ preventScroll: true });
       }}
     />
   );

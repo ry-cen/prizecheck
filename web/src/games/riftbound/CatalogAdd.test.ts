@@ -43,7 +43,7 @@ const catalog: CatalogReader = {
   scope: "riftbound",
   facets: async () => ({ types: [], domains: [], energy: null, power: null }),
   sets: async () => [],
-  list: async () => ({ editions, total: 201, pages: 1, catalogEmpty: false }),
+  list: async () => ({ editions, total: 201, catalogEmpty: false, next: null }),
   detail: async (id) => {
     const found = editions.find((e) => e.id === id);
     if (!found) return null;

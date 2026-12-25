@@ -86,6 +86,11 @@ const open = async (page: Page, hash = "") => {
 const results = (page: Page) =>
   page.getByRole("region", { name: "Catalog results" });
 const items = (page: Page) => results(page).getByRole("listitem");
+/** The Catalog lists `cards` cards, however many of them are loaded. */
+const listed = (page: Page, cards: number) =>
+  expect(results(page).getByText(/^Showing /)).toHaveText(
+    new RegExp(`^Showing \\d+ of ${cards} cards$`)
+  );
 const editionRequests = (seen: Seen[]) =>
   seen.filter((s) => s.path === API + "editions");
 const asked = (seen: Observed) => seen.requests.includes(API + "editions");
@@ -122,15 +127,14 @@ for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
     });
 
-    test(`populated Catalog for a signed-in collector: browse, paging, search, set and detail at ${width}`, async ({
+    test(`populated Catalog for a signed-in collector: browse, scrolling, search, set and detail at ${width}`, async ({
       page,
     }) => {
       const made = stack.seed("populated");
       const { stored: before } = await signIn(page);
       const seen = observe(page);
       await open(page);
-      await expect(page.getByText("29 Editions · Page 1 of 2")).toBeVisible();
-      await expect(items(page)).toHaveCount(24);
+      await listed(page, 29);
       await openFilters(page);
       await expect(filterChoice(page, "Set", "Any Set")).toBeVisible();
       const foil = page.getByRole("button", {
@@ -153,21 +157,29 @@ for (const width of [1280, 390]) {
       // Tile art sits in an aria-hidden span, so look it up by its element.
       await expect(items(page).first().locator("img")).toBeVisible();
 
-      await page
-        .getByRole("button", { name: "Next Page", exact: true })
-        .click();
-      // In-app navigation: the entry this click pushed is already game-scoped, read before anything else settles.
+      // 24 cards to a step: the end takes two, with no card twice.
+      await scrollToEnd(page, items(page), 29);
+      await expect(page.getByText("All 29 cards shown")).toBeVisible();
+      const all = await items(page).evaluateAll((cards) =>
+        cards.map((card) => card.getAttribute("data-edition-id"))
+      );
+      expect(new Set(all).size).toBe(29);
+      // In-app navigation: the entry a card pushes is game-scoped, and Back finds the card where it was.
+      const last = items(page).last().getByRole("button").first();
+      const before = await last.boundingBox();
+      await last.click();
       expect(await page.evaluate(() => history.state?.game)).toBe("riftbound");
-      await expect(items(page)).toHaveCount(5);
-      await expect(page.getByText("Page 2 of 2")).toBeVisible();
+      await expect(page.getByRole("dialog")).toBeVisible();
       await page.goBack();
-      await expect(items(page)).toHaveCount(24);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(items(page)).toHaveCount(29);
+      expect((await last.boundingBox())!.y).toBeCloseTo(before!.y, 0);
 
       const search = page.getByRole("searchbox", { name: "Search cards" });
       await search.fill("knight");
       await expect(items(page)).toHaveCount(1);
       await search.fill("");
-      await expect(items(page)).toHaveCount(24);
+      await listed(page, 29);
       await filterChoice(page, "Set", "Any Set").click();
       const dialog = page.getByRole("dialog");
       await dialog
@@ -178,7 +190,7 @@ for (const width of [1280, 390]) {
       await dialog
         .getByRole("button", { name: "Any Set", exact: true })
         .click();
-      await expect(items(page)).toHaveCount(24);
+      await listed(page, 29);
 
       await foil.click();
       await expect(
@@ -192,11 +204,12 @@ for (const width of [1280, 390]) {
       const foilId = made["Synthetic Dragon|001/100"][1];
       expect(seen.map((s) => s.path)).toContain(API + "editions/" + foilId);
 
+      // A link from when the Catalog had pages opens it from its start.
       await open(page, "#riftbound:page=9&view=catalog");
-      await expect(page.getByText("Page 2 of 2")).toBeVisible();
-      await expect(items(page)).toHaveCount(5);
+      await listed(page, 29);
+      await expect(foil).toBeVisible();
       await open(page, "#riftbound:domain=Fury&type=Unit&view=catalog");
-      await expect(page.getByText("2 Editions · Page 1 of 1")).toBeVisible();
+      await listed(page, 2);
       await expect(items(page)).toHaveCount(2);
       await open(page, `#riftbound:edition=${randomUUID()}&view=catalog`);
       await expect(
@@ -224,13 +237,8 @@ for (const width of [1280, 390]) {
       await signIn(page);
       await open(page);
       const finger = width === 390;
-      const total = (editions: number, pages = 1) =>
-        expect(
-          page.getByText(`${editions} Editions · Page 1 of ${pages}`, {
-            exact: true,
-          })
-        ).toBeVisible();
-      await total(29, 2);
+      const total = (editions: number) => listed(page, editions);
+      await total(29);
       await openFilters(page);
 
       // The choices are what the loaded cards have.
@@ -267,10 +275,10 @@ for (const width of [1280, 390]) {
       ).toBeVisible();
       // Unit takes in the Champion Unit.
       await filterChoice(page, "Card Type", "Unit").click();
-      await total(26, 2);
+      await total(26);
       await expect(knight).toBeVisible();
       await filterChoice(page, "Card Type", "Any").click();
-      await total(29, 2);
+      await total(29);
 
       const low = handle(page, "Lowest", "Energy Cost");
       const high = handle(page, "Highest", "Energy Cost");
@@ -301,11 +309,11 @@ for (const width of [1280, 390]) {
       await total(3);
       await drag(low, 0, finger);
       // Both ends open again: the cards with no cost are back.
-      await total(29, 2);
+      await total(29);
       await drag(high, 0, finger);
       await total(3);
       await drag(high, 7, finger);
-      await total(29, 2);
+      await total(29);
 
       await drag(handle(page, "Highest", "Power Cost"), 0, finger);
       await total(24);
@@ -335,7 +343,7 @@ for (const width of [1280, 390]) {
       await page
         .getByRole("button", { name: "Clear Filters", exact: true })
         .click();
-      await total(29, 2);
+      await total(29);
       await expect(filtersButton(page)).toHaveAccessibleName("Filters");
     });
 
@@ -352,7 +360,7 @@ for (const width of [1280, 390]) {
         const otherPage = await context.newPage();
         const other = await stack.signIn(otherPage);
         await open(page);
-        await expect(items(page)).toHaveCount(24);
+        await listed(page, 29);
         await openFilters(page);
         const ownedOnly = filterChoice(page, "Show", "Owned");
         await expect(ownedOnly).toHaveAttribute("aria-checked", "false");
@@ -367,7 +375,7 @@ for (const width of [1280, 390]) {
         await page
           .getByRole("button", { name: "Clear Filters", exact: true })
           .click();
-        await expect(items(page)).toHaveCount(24);
+        await listed(page, 29);
         await expect(ownedOnly).toHaveAttribute("aria-checked", "false");
         expect(new URL(page.url()).hash).not.toContain("owned");
 
@@ -378,7 +386,7 @@ for (const width of [1280, 390]) {
         ]);
         await hold(other, [made["Synthetic Knight|002/100"][0]]);
         await ownedOnly.click();
-        await expect(page.getByText("2 Editions · Page 1 of 1")).toBeVisible();
+        await listed(page, 2);
         await expect(items(page)).toHaveCount(2);
         for (const name of [
           "Alpha Sprite, OGN P-7, Normal",
@@ -458,7 +466,7 @@ for (const width of [1280, 390]) {
       stack.seed("populated");
       await signIn(page);
       await open(page);
-      await expect(items(page)).toHaveCount(24);
+      await listed(page, 29);
       await page
         .getByRole("searchbox", { name: "Search cards" })
         .fill("zzzz absent");
@@ -482,7 +490,7 @@ for (const width of [1280, 390]) {
       await page
         .getByRole("button", { name: "Clear Search", exact: true })
         .click();
-      await expect(items(page)).toHaveCount(24);
+      await listed(page, 29);
     });
 
     test(`signed out is denied by the gateway before the backend at ${width}`, async ({
@@ -536,7 +544,7 @@ for (const width of [1280, 390]) {
       await signIn(page);
       const seen = observe(page);
       await open(page);
-      await expect(items(page)).toHaveCount(24);
+      await listed(page, 29);
       let renamed = false;
       try {
         await stack.sql(
@@ -553,7 +561,7 @@ for (const width of [1280, 390]) {
         );
         renamed = false;
         await page.getByRole("button", { name: "Retry", exact: true }).click();
-        await expect(items(page)).toHaveCount(24);
+        await listed(page, 29);
       } finally {
         if (renamed)
           await stack.sql(
@@ -569,7 +577,7 @@ for (const width of [1280, 390]) {
       await signIn(page);
       const seen = observe(page);
       await open(page);
-      await expect(items(page)).toHaveCount(24);
+      await listed(page, 29);
       seen.length = 0; // from here only the reload under the abort counts
       seen.requests.length = 0;
       const pattern = "**/api/riftbound/catalog/editions**";
@@ -582,7 +590,7 @@ for (const width of [1280, 390]) {
       expect(editionRequests(seen)).toEqual([]);
       await page.unroute(pattern);
       await page.getByRole("button", { name: "Retry", exact: true }).click();
-      await expect(items(page)).toHaveCount(24);
+      await listed(page, 29);
     });
   });
 }

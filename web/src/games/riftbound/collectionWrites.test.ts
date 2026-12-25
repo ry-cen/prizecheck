@@ -523,6 +523,63 @@ describe("write dialog lifetime and duplicate submission", () => {
       }
     }
   );
+  it("reads a long selection's Holdings again a few at a time, then sends it as one change", async () => {
+    const f = await mount("long");
+    try {
+      const rows = f.store.rows.slice(0, 40);
+      const stale = rows.map((row) => ({
+        edition: row.edition,
+        editionId: row.edition.id,
+        sourceId: row.locationId,
+        quantity: quantity(1),
+        expectedVersion: 99,
+      }));
+      let reading = 0;
+      let most = 0;
+      const holdings = f.reader.holdings.bind(f.reader);
+      const read = vi
+        .spyOn(f.reader, "holdings")
+        .mockImplementation(async (id, signal) => {
+          most = Math.max(most, ++reading);
+          return holdings(id, signal).finally(() => reading--);
+        });
+      const remove = vi.spyOn(f.writer, "remove");
+      await act(async () =>
+        f.root.render(
+          createElement(CollectionWriteDialog, {
+            key: "remove",
+            mode: "remove",
+            writer: f.writer,
+            reader: f.reader,
+            copies: stale,
+            returnFocus: { current: null },
+            onClose: vi.fn(),
+            onConfirmed: f.confirmed,
+          })
+        )
+      );
+      await act(async () => {
+        f.submit();
+        await vi.runAllTimersAsync();
+      });
+      const retry = [...document.querySelectorAll("button")].find(
+        (button) => button.textContent === "Reload and Retry"
+      )!;
+      await act(async () => {
+        retry.click();
+        await vi.runAllTimersAsync();
+      });
+      const cards = new Set(rows.map((row) => row.edition.id)).size;
+      expect(read).toHaveBeenCalledTimes(cards);
+      expect(most).toBe(6);
+      expect(remove).toHaveBeenCalledTimes(2);
+      expect(remove.mock.calls[1][0].items).toHaveLength(40);
+      expect(f.confirmed).toHaveBeenCalledTimes(1);
+      expect(f.store.revision).toBe(2);
+    } finally {
+      await f.cleanup();
+    }
+  });
 });
 
 describe("Undo toast operation", () => {

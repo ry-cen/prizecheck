@@ -13,6 +13,7 @@ import {
   collectionFixtureReader,
   resetCollectionFixtures,
 } from "./local/collectionFixtures";
+import { freshLibrary } from "./catalog";
 import { CollectionView } from "./CollectionView";
 import { DecksView } from "./DecksView";
 import { ToastProvider } from "../../ui/Toast";
@@ -226,6 +227,8 @@ function decks() {
             reader,
             writer: reader,
             catalog: fixtureReader(),
+            library: freshLibrary,
+            onLibrary: () => {},
             collection,
             wants,
             want,

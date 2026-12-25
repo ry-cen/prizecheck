@@ -13,8 +13,9 @@ import { quantity, type Quantity } from "./quantity";
 import type { HoldingSort } from "./inventory_generated";
 import type { GalleryLayout } from "../../workspace/galleryModel";
 import type { ReadRevision } from "../../workspace/useStaleCollection";
-/** Tiles to a Collection page: copies, or in Piles whole Holdings. */
-export const PAGE_TILES = 24;
+import type { Cursor } from "./listing";
+/** Tiles to a step of the Collection: copies, or in Piles whole Holdings. */
+export const STEP_TILES = 24;
 export type HoldingRow = {
   edition: Edition;
   locationId: string;
@@ -29,24 +30,34 @@ export type CollectionQuery = Pick<
 > & {
   location: string;
   search: string;
-  page: number;
   sort: CollectionSort;
-  /** Piles pages whole Holdings, 24 to a page; without it a page is 24 copies. A display choice, never in the address. */
+  /** Piles steps through whole Holdings; without it a step is copies. A display choice, never in the address. */
   layout?: GalleryLayout;
 };
-export type CollectionPage = {
-  rows: (HoldingRow & { copies: { first: number; count: number } })[];
+/** A Holding with the copies of it one step shows, or in Piles all of them. */
+export type ListedHolding = HoldingRow & {
+  copies: { first: number; count: number };
+};
+/** The next tiles of a Collection listing. */
+export type CollectionStep = {
+  /** A Holding with copies left over continues in the next step. */
+  rows: ListedHolding[];
   totals: { copies: Quantity; editions: number };
-  pages: number;
   collectionEmpty: boolean;
-  /** The owner revision the page was read at. */
+  /** The owner revision the listing was read at. */
   ownerRevision: number;
+  next: Cursor | null;
 };
 export interface CollectionReader {
   readonly scope: "riftbound";
   readonly owner: string;
   locations(signal: AbortSignal): Promise<LocationTree>;
-  list(query: CollectionQuery, signal: AbortSignal): Promise<CollectionPage>;
+  /** The step after `after`, or the first. Throws ListingChanged when it doesn't continue the same listing. */
+  list(
+    query: CollectionQuery,
+    signal: AbortSignal,
+    after?: Cursor
+  ): Promise<CollectionStep>;
   holdings(editionId: string, signal: AbortSignal): Promise<HoldingRow[]>;
   /** The sets of the cards in the whole Collection, whatever the Location, search and filters. */
   sets(signal: AbortSignal): Promise<Pick<CatalogSet, "id" | "name">[]>;
@@ -62,7 +73,6 @@ export const emptyCollectionQuery: CollectionQuery = {
   type: emptyQuery.type,
   energy: emptyQuery.energy,
   power: emptyQuery.power,
-  page: 1,
   sort: "name-asc",
 };
 export function collectionKey(owner: string, query: CollectionQuery): string {
@@ -77,47 +87,51 @@ export function collectionKey(owner: string, query: CollectionQuery): string {
     query.type,
     query.energy,
     query.power,
-    query.page,
     query.sort,
     query.layout ?? "spread",
   ]);
 }
-/** One Holding's copy tiles on a Collection page, in the shape the shared selection reads (workspace/selectionModel).
- * `copies` counts this page's tiles of the Holding (at most a page's 24), never its quantity, and `start` is the
- * display index of its first tile on the page. In Piles the page has the whole Holding, so `copies` is its quantity. */
-export type PageHolding = SelectableHolding & {
-  row: CollectionPage["rows"][number];
-};
+/** One Holding's tiles in the gallery, in the shape the shared selection reads (workspace/selectionModel). `copies` counts
+ * the tiles loaded of the Holding, never its quantity, and `start` is the display index of its first. In Piles the
+ * whole Holding is loaded, so `copies` is its quantity. */
+export type LoadedHolding = SelectableHolding & { row: ListedHolding };
 
-/** A page's Holdings as selectable tiles, in display order. */
-export function pageTiles(rows: CollectionPage["rows"]): PageHolding[] {
+/** The loaded Holdings as selectable tiles, in display order. A Holding that goes on from one step to the next is one
+ * entry, so its tiles keep their places as it grows. */
+export function loadedTiles(rows: ListedHolding[]): LoadedHolding[] {
   let start = 0;
-  return rows.map((row) => {
-    const tiles = {
-      key: JSON.stringify([row.locationId, row.edition.id]),
-      copies: row.copies.count,
-      start,
-      holding: {
-        location_id: row.locationId,
-        edition_id: row.edition.id,
-        version: row.version,
-      },
-      borrowed: null,
-      row,
-    };
-    start += row.copies.count;
-    return tiles;
-  });
+  const loaded: LoadedHolding[] = [];
+  for (const row of rows) {
+    const key = JSON.stringify([row.locationId, row.edition.id]);
+    const { count } = row.copies;
+    const last = loaded[loaded.length - 1];
+    if (last?.key === key) last.copies += count;
+    else
+      loaded.push({
+        key,
+        copies: count,
+        start,
+        holding: {
+          location_id: row.locationId,
+          edition_id: row.edition.id,
+          version: row.version,
+        },
+        borrowed: null,
+        row,
+      });
+    start += count;
+  }
+  return loaded;
 }
 
 /** Selected copies of one Holding, as a Move or Removal item with the Card Edition the dialog names. */
 export type SelectedCopies = SelectionItem & { edition: Edition };
 
-/** The selected copies, one item per selected Holding the page lists. A selected count is a count of tiles on one
- * page, or of piles' copies, which pilePage keeps a safe whole number. */
+/** The selected copies, one item per selected Holding the gallery lists. A selected count is a count of tiles, or of
+ * piles' copies, which takeTiles keeps a safe whole number. */
 export function selectedCopies(
   selection: Selection,
-  byKey: ReadonlyMap<string, PageHolding>
+  byKey: ReadonlyMap<string, LoadedHolding>
 ): SelectedCopies[] {
   return Array.from(selection.values()).flatMap((entry) => {
     const listed = byKey.get(entry.key);
@@ -135,67 +149,56 @@ export function selectedCopies(
   });
 }
 
-/** The copy tiles of one page, as a window over each Holding's copies, so a Holding of any size is never expanded. */
-export function pageHoldings(
-  rows: HoldingRow[],
-  pageNumber: number
-): CollectionPage["rows"] {
-  let skip = BigInt(pageNumber - 1) * 24n;
-  let room = 24n;
-  const page: CollectionPage["rows"] = [];
-  for (const row of rows) {
-    if (!room) break;
-    const held = BigInt(row.quantity);
-    if (skip >= held) {
-      skip -= held;
-      continue;
-    }
-    const count = held - skip < room ? held - skip : room;
-    // Both fit a number: skip is at most this page's offset and count at most 24.
-    page.push({
-      ...row,
-      copies: { first: Number(skip), count: Number(count) },
+/** The copies of one pile the selection can count, so that every copy index stays a safe whole number past more piles
+ * than anyone scrolls through. The count shown is the Holding's own Quantity. */
+const MAX_PILE = BigInt(Math.floor(Number.MAX_SAFE_INTEGER / 2 ** 16));
+
+/** Holdings read and not all shown yet, with how many copies of the first already are. */
+export type Unshown = { rows: HoldingRow[]; shown: bigint };
+
+/** The tiles `unshown` still has. */
+export const tilesLeft = (
+  { rows, shown }: Unshown,
+  layout: GalleryLayout | undefined
+): bigint =>
+  layout === "piles"
+    ? BigInt(rows.length)
+    : rows.reduce((total, row) => total + BigInt(row.quantity), -shown);
+
+/** One step's tiles from the front of `unshown`, and what is left: a window over each Holding's copies, so a Holding of
+ * any size is never expanded. */
+export function takeTiles(
+  { rows, shown }: Unshown,
+  layout: GalleryLayout | undefined
+): { rows: ListedHolding[]; rest: Unshown } {
+  if (layout === "piles")
+    return {
+      rows: rows.slice(0, STEP_TILES).map((row) => {
+        const held = BigInt(row.quantity);
+        const count = Number(held < MAX_PILE ? held : MAX_PILE);
+        return { ...row, copies: { first: 0, count } };
+      }),
+      rest: { rows: rows.slice(STEP_TILES), shown: 0n },
+    };
+  const taken: ListedHolding[] = [];
+  let room = BigInt(STEP_TILES);
+  let at = 0;
+  for (; room && at < rows.length; at++) {
+    const left = BigInt(rows[at].quantity) - shown;
+    const count = left < room ? left : room;
+    // `shown` counts tiles already drawn and `count` is at most a step's, so both fit a number.
+    taken.push({
+      ...rows[at],
+      copies: { first: Number(shown), count: Number(count) },
     });
     room -= count;
-    skip = 0n;
+    if (count < left) {
+      shown += count;
+      break;
+    }
+    shown = 0n;
   }
-  return page;
-}
-
-/** The copies of one pile the selection can count. A page's piles together stay a safe whole number, so every copy
- * index on the page is exact; the count shown is the Holding's own Quantity. */
-const MAX_PILE = BigInt(Math.floor(Number.MAX_SAFE_INTEGER / PAGE_TILES));
-
-/** One page of whole Holdings, for Piles. */
-function pilePage(
-  rows: HoldingRow[],
-  pageNumber: number
-): CollectionPage["rows"] {
-  const first = (pageNumber - 1) * PAGE_TILES;
-  return rows.slice(first, first + PAGE_TILES).map((row) => {
-    const held = BigInt(row.quantity);
-    return {
-      ...row,
-      copies: { first: 0, count: Number(held < MAX_PILE ? held : MAX_PILE) },
-    };
-  });
-}
-
-/** The page `query` asks for, cut from the listing's Holdings, and how many pages the whole listing makes. */
-export function cutPage(
-  rows: HoldingRow[],
-  query: CollectionQuery,
-  totals: { copies: Quantity; holdings: number }
-): Pick<CollectionPage, "rows" | "pages"> {
-  const piles = query.layout === "piles";
-  const tiles = piles ? BigInt(totals.holdings) : BigInt(totals.copies);
-  return {
-    rows: piles ? pilePage(rows, query.page) : pageHoldings(rows, query.page),
-    pages: Math.max(
-      1,
-      Number((tiles + BigInt(PAGE_TILES - 1)) / BigInt(PAGE_TILES))
-    ),
-  };
+  return { rows: taken, rest: { rows: rows.slice(at), shown } };
 }
 
 /** Takes a Quantity as well as a number; the shared one (workspace/galleryModel) takes only a number. */

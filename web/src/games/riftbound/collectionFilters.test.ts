@@ -162,8 +162,8 @@ const bar = () => document.querySelector('[aria-label="Selected copies"]');
 const dialogs = () => document.querySelectorAll("dialog[open]").length;
 const heading = () => document.querySelector("[data-collection-content] h1");
 
-it("clears the selection at once, starts at page 1 and leaves focus on the filter", async () => {
-  await open({ page: 2 });
+it("clears the selection at once, lists from the start and leaves focus on the filter", async () => {
+  await open();
   await press(button("Filters"));
   await press(tiles()[0]);
   expect(bar()).not.toBeNull();
@@ -201,7 +201,7 @@ it("closes a pile's sheet and its Remove dialog when the filters change under th
   expect(dialogs()).toBe(0);
 });
 
-it("keeps focus on the chip that opened the set picker, and moves it to the heading on the next page", async () => {
+it("keeps focus on the chip that opened the set picker, and moves it to the heading in another Location", async () => {
   await open();
   await press(button("Filters"));
   await press(button("Any Set"));
@@ -209,14 +209,18 @@ it("keeps focus on the chip that opened the set picker, and moves it to the head
   // Choosing what is already chosen lists nothing anew.
   await press(button("Any Set"));
   expect(dialogs()).toBe(0);
-  await press(button("Next Page"));
+  await back({ location: "3" });
   expect(document.activeElement).toBe(heading());
   await settle();
   await press(button("Any Set"));
   await settle();
   await press(button("Distant Shores"));
   await settle();
-  expect(query).toEqual({ ...emptyCollectionQuery, set: "2" });
+  expect(query).toEqual({
+    ...emptyCollectionQuery,
+    location: "3",
+    set: "2",
+  });
   expect(document.activeElement).toBe(button("Distant Shores"));
   expect(dialogs()).toBe(0);
 });

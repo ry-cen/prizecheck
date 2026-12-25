@@ -15,7 +15,7 @@ export type MarqueeBand = {
   height: number;
 };
 
-/** The grid's children a viewport rectangle touches, as inclusive display-index spans. A page mounts every tile, so
+/** The grid's children a viewport rectangle touches, as inclusive display-index spans. Every loaded tile is mounted, so
  * this hit-tests the tiles themselves; gaps between them are misses. */
 function touched(
   grid: HTMLElement,
@@ -38,7 +38,7 @@ function touched(
   return spans;
 }
 
-/** A desktop marquee over a Collection page: a mouse or pen drag from empty space in `area` selects the tiles in
+/** A desktop marquee over the Collection's tiles: a mouse or pen drag from empty space in `area` selects the tiles in
  * `grid` its band touches, Ctrl or Cmd adding to the selection. Returns the band to draw while a drag is on. */
 export function useTileMarquee(
   area: RefObject<HTMLElement | null>,

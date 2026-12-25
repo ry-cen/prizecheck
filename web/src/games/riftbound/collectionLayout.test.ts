@@ -163,7 +163,7 @@ it("waits for a selection, and another display choice made meanwhile leaves the 
   expect(drawnAsPiles()).toBe(true);
 });
 
-it("starts the listing over at page 1, also when that page of piles exists", async () => {
+it("starts the listing over when the account's layout arrives", async () => {
   await open();
   const { rows } = collectionFixtureStore("a");
   for (let n = 0; n < 30; n++)
@@ -173,9 +173,9 @@ it("starts the listing over at page 1, also when that page of piles exists", asy
     });
   await act(async () => root.unmount());
   root = createRoot(host);
-  await open({ page: 2 });
+  await open();
+  expect(tiles()).toHaveLength(24);
   await answer("piles");
-  expect(query.page).toBe(1);
   expect(tiles()).toHaveLength(24);
   expect(drawnAsPiles()).toBe(true);
 });

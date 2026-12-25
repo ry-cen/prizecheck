@@ -6,12 +6,15 @@ import type {
   CollectionSort,
   HoldingRow,
 } from "../collection";
-import { cutPage } from "../collection";
+import { takeTiles, type Unshown } from "../collection";
+import { ListingChanged } from "../listing";
 import { parseQuantity, quantity, sum, type Quantity } from "../quantity";
 import { locationCommands } from "./locationCommands";
-import { editions, within } from "./fixtures";
+import { editions, longEditions, within } from "./fixtures";
+import { laterStep } from "./laterSteps";
 export type CollectionScenario =
   | "normal"
+  | "long"
   | "empty"
   | "failure"
   | "slow"
@@ -48,6 +51,8 @@ export function queueLocationFixtureChange(
 ) {
   pendingLocationChanges.set(storeKey(owner, scenario), change);
 }
+/** Where the next step starts, and the Holdings the steps before it were cut from. */
+type FixtureCursor = { unshown: Unshown; listed: string };
 const stores = new Map<string, FixtureStore>();
 const storeKey = (owner: string, scenario: CollectionScenario) =>
   JSON.stringify([owner, scenario]);
@@ -110,7 +115,9 @@ export function collectionFixtureReader(
               "4",
               1
             ),
-            ...editions.slice(5).map((e) => holding(e, "3", 3)),
+            ...(scenario === "long" ? longEditions : editions)
+              .slice(5)
+              .map((e) => holding(e, "3", 3)),
           ];
   const key = storeKey(owner, scenario);
   if (!stores.has(key))
@@ -182,7 +189,7 @@ export function collectionFixtureReader(
         signal,
         "sets"
       ),
-    list: (q, signal) => {
+    list: async (q, signal, after) => {
       const search = q.search.trim().toLowerCase();
       const matches = store.rows
         .filter(
@@ -199,20 +206,32 @@ export function collectionFixtureReader(
         )
         .map(holdingRow);
       matches.sort(listingOrder(q.sort, matches));
-      const copies = sum(matches.map((r) => r.quantity));
-      return read(
+      const listed = JSON.stringify(
+        matches.map((r) => [r.locationId, r.edition.id, r.quantity, r.version])
+      );
+      const from = (after as FixtureCursor | undefined) ?? {
+        unshown: { rows: matches, shown: 0n },
+        listed,
+      };
+      const { rows, rest } = takeTiles(from.unshown, q.layout);
+      const next: FixtureCursor = { unshown: rest, listed };
+      const step = await read(
         {
-          ...cutPage(matches, q, { copies, holdings: matches.length }),
+          rows,
           totals: {
-            copies,
+            copies: sum(matches.map((r) => r.quantity)),
             editions: new Set(matches.map((r) => r.edition.id)).size,
           },
           collectionEmpty: store.rows.length === 0,
           ownerRevision: store.revision,
+          next: rest.rows.length ? next : null,
         },
         signal,
         "list"
       );
+      if (after) await laterStep();
+      if (listed !== from.listed) throw new ListingChanged("collection");
+      return step;
     },
   };
 }

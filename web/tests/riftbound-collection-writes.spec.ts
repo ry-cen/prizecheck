@@ -1,5 +1,6 @@
 import { expect, type Page, type Locator } from "@playwright/test";
 import { test } from "./support/art-upstream";
+import { scrollToEnd } from "./support/riftbound-gallery";
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
 const entry = `${origin}/src/games/riftbound/local/index.html`;
 const fixturePath = "/src/games/riftbound/local/collectionFixtures.ts";
@@ -94,7 +95,6 @@ for (const width of [1280, 375]) {
     });
     await nav.getByRole("button", { name: "Collection", exact: true }).click();
     const results = page.getByRole("region", { name: "Collection results" });
-    await expect(results.getByRole("listitem")).toHaveCount(24);
     await expect(
       results.getByRole("button", {
         name: "Ember Scout, FL 001, Standard, Unsorted",
@@ -158,7 +158,6 @@ for (const width of [1280, 375]) {
       page.getByRole("heading", { name: "All Owned", exact: true })
     ).toBeFocused();
     if (width === 375) {
-      await expect(results.getByRole("listitem")).toHaveCount(24);
       const path = info.outputPath("undo-phone.png");
       await page.screenshot({ path });
       await info.attach("Undo toast", { path, contentType: "image/png" });
@@ -324,7 +323,8 @@ for (const width of [1280, 375]) {
       page
         .getByRole("region", { name: "Collection results" })
         .getByRole("listitem")
-    ).toHaveCount(24);
+        .first()
+    ).toBeVisible();
     await page.clock.install();
     await page.clock.fastForward(3000);
     await expect(
@@ -508,44 +508,39 @@ for (const width of [1280, 375]) {
   });
 }
 
-test("desktop pagination clears the selection pill at the bottom", async ({
+test("the end of the list clears the selection pill at the bottom", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${entry}${collectionHash}`);
   const results = page.getByRole("region", { name: "Collection results" });
-  await expect(results.getByRole("listitem")).toHaveCount(24);
   await results.getByRole("button").first().click();
   const pill = page.locator('[aria-label="Selected copies"]');
   await expect(pill).toBeVisible();
-  await expect(results).toContainText("Page 1 of 2");
-  await page.evaluate(() =>
-    window.scrollTo(0, document.documentElement.scrollHeight)
-  );
-  const next = results.getByRole("button", { name: "Next Page", exact: true });
-  await expect(next).toBeInViewport();
-  const nextBox = await next.boundingBox();
+  await scrollToEnd(page, results.getByRole("listitem"), 38);
+  // More cards loaded with the copy still selected.
+  await expect(pill).toContainText("1 copy selected");
+  const end = results.getByText("All 38 copies shown", { exact: true });
+  await expect(end).toBeInViewport();
+  const endBox = await end.boundingBox();
   const pillBox = await pill.boundingBox();
   expect(
-    nextBox &&
+    endBox &&
       pillBox &&
-      (nextBox.y + nextBox.height <= pillBox.y ||
-        nextBox.y >= pillBox.y + pillBox.height ||
-        nextBox.x + nextBox.width <= pillBox.x ||
-        nextBox.x >= pillBox.x + pillBox.width)
+      (endBox.y + endBox.height <= pillBox.y ||
+        endBox.y >= pillBox.y + pillBox.height ||
+        endBox.x + endBox.width <= pillBox.x ||
+        endBox.x >= pillBox.x + pillBox.width)
   ).toBe(true);
-  const path = info.outputPath("desktop-pagination-selection.png");
+  const path = info.outputPath("desktop-end-selection.png");
   await page.screenshot({ path });
-  await info.attach("Desktop pagination with selection", {
+  await info.attach("End of the list with a selection", {
     path,
     contentType: "image/png",
   });
-  await next.click();
-  await expect(results).toContainText("Page 2 of 2");
-  await expect(results.getByRole("listitem")).toHaveCount(14);
 });
 
-test("Shift and Space select many copies, and Escape or another page clears them", async ({
+test("Shift and Space select many copies, and Escape or another Location clears them", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -565,8 +560,8 @@ test("Shift and Space select many copies, and Escape or another page clears them
   await tiles.nth(2).focus();
   await page.keyboard.press(" ");
   await expect(pill).toContainText("2 copies selected");
-  await results.getByRole("button", { name: "Next Page", exact: true }).click();
-  await expect(results).toContainText("Page 2 of 2");
+  await page.getByRole("link", { name: "Empty binder", exact: true }).click();
+  await expect(results).toContainText("No cards in this Location.");
   await expect(pill).toHaveCount(0);
   await expect(results.locator('li button[aria-pressed="true"]')).toHaveCount(
     0

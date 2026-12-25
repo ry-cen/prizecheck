@@ -150,10 +150,10 @@ it("creates the set from the empty Collection, shows it in the tree and returns 
   await press("Set Up Locations");
   expect(rows()).toEqual(NEW_SET);
   await press("Create Locations");
-  // The answer, then the read of the Collection it starts: the empty Collection's button is gone meanwhile.
+  // The answer, then the read of the Collection it starts: the empty Collection stays on screen meanwhile.
   await wait(130);
   expect(review()).toBeUndefined();
-  expect(button("Set Up Locations")).toBeUndefined();
+  expect(button("Set Up Locations")).toBeDefined();
   await settle();
   expect(host.textContent).toContain("Created 4 Locations.");
   expect(document.querySelector("nav")!.textContent).toContain("Runes");

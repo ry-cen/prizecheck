@@ -1,3 +1,4 @@
+import type { Cursor } from "./listing";
 import type { Quantity } from "./quantity";
 import type { Standing } from "../../ui/formatResult";
 import type { Limits, RangeValue } from "../../ui/RangeSlider";
@@ -54,15 +55,16 @@ export type Query = {
   legal: boolean;
   /** Only Editions the signed-in collector holds a copy of. */
   owned: boolean;
-  page: number;
 };
-export type Page = {
+/** Some of the cards a query lists, in the Catalog's order. */
+export type CatalogStep = {
   editions: Edition[];
+  /** Every card the query lists. */
   total: number;
-  pages: number;
   catalogEmpty: boolean;
-  /** The page actually returned; when absent the view uses the query page. */
-  page?: number;
+  /** Under `owned`, the owner revision the listing was started at. */
+  ownerRevision?: number;
+  next: Cursor | null;
 };
 /** What the loaded cards can be filtered by; a cost is null when no card has one. */
 export type Facets = {
@@ -75,7 +77,8 @@ export interface CatalogReader {
   readonly scope: "riftbound";
   facets(signal: AbortSignal): Promise<Facets>;
   sets(signal: AbortSignal): Promise<CatalogSet[]>;
-  list(query: Query, signal: AbortSignal): Promise<Page>;
+  /** The step after `after`, or the first. Throws ListingChanged when it doesn't continue the same listing. */
+  list(query: Query, signal: AbortSignal, after?: Cursor): Promise<CatalogStep>;
   detail(id: string, signal: AbortSignal): Promise<CardDetail | null>;
 }
 export type ReadFailure = "denied" | "invalid" | "unavailable";
@@ -98,7 +101,19 @@ export const emptyQuery: Query = {
   power: anyCost,
   legal: false,
   owned: false,
-  page: 1,
+};
+/** A deck builder's Library filters. The chosen set keeps its name, so its chip reads right even when the set list can't
+ * be read. `panel`: whether the Filters panel is open, since the cards' place on the page depends on it. */
+export type LibraryFilters = Omit<Query, "set"> & {
+  set: CatalogSet | null;
+  panel: boolean;
+};
+/** Starts on Legal in Standard, as Pokémon's Library starts on the Deck's Target Format; the Catalog starts on Any. */
+export const freshLibrary: LibraryFilters = {
+  ...emptyQuery,
+  set: null,
+  legal: true,
+  panel: false,
 };
 export function listKey(query: Query): string {
   return JSON.stringify([
@@ -112,6 +127,5 @@ export function listKey(query: Query): string {
     query.power,
     query.legal,
     query.owned,
-    query.page,
   ]);
 }

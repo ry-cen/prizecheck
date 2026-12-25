@@ -4,15 +4,16 @@ import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import {
   collectionKey,
-  cutPage,
   emptyCollectionQuery,
-  pageHoldings,
-  pageTiles,
+  loadedTiles,
   plural,
   selectedCopies,
-  type CollectionPage,
+  takeTiles,
+  tilesLeft,
   type CollectionReader,
   type CollectionSort,
+  type HoldingRow,
+  type ListedHolding,
 } from "./collection";
 import { addSpans, toggleTile } from "../../workspace/selectionModel";
 import {
@@ -20,6 +21,7 @@ import {
   collectionFixtureStore,
   resetCollectionFixtures,
 } from "./local/collectionFixtures";
+import type { Cursor } from "./listing";
 import { parseQuantity, quantity } from "./quantity";
 import { editions } from "./local/fixtures";
 import { parseView, viewHash } from "./navigation";
@@ -28,9 +30,18 @@ import { RiftboundApp } from "./RiftboundApp";
 import { fixtureReader } from "./local/fixtures";
 import { useRead } from "./read";
 const signal = () => new AbortController().signal;
-/** The copy tiles a page shows. */
-const tileCount = (rows: CollectionPage["rows"]) =>
-  pageTiles(rows).reduce((tiles, holding) => tiles + holding.copies, 0);
+/** The copy tiles of some rows. */
+const tileCount = (rows: ListedHolding[]) =>
+  loadedTiles(rows).reduce((tiles, holding) => tiles + holding.copies, 0);
+/** The first steps of `rows`, each cut from what the one before left. */
+function steps(rows: HoldingRow[], count: number, layout?: "piles") {
+  let unshown = { rows, shown: 0n };
+  return Array.from({ length: count }, () => {
+    const taken = takeTiles(unshown, layout);
+    unshown = taken.rest;
+    return taken.rows;
+  });
+}
 async function flush<T>(pending: Promise<T>) {
   await vi.runAllTimersAsync();
   return pending;
@@ -45,7 +56,7 @@ describe("fixture Collection", () => {
     expect(plural(1, "edition", "editions")).toBe("1 edition");
     expect(plural(2, "edition", "editions")).toBe("2 editions");
   });
-  it("pages copy ranges without changing Holding quantities", () => {
+  it("cuts steps of copies without changing Holding quantities", () => {
     const before = {
       edition: editions[0],
       locationId: "1",
@@ -58,15 +69,39 @@ describe("fixture Collection", () => {
       quantity: quantity(3),
       version: 1,
     };
-    const first = pageHoldings([before, split], 1);
-    const second = pageHoldings([before, split], 2);
+    const [first, second] = steps([before, split], 2);
     expect(first[1]).toEqual({ ...split, copies: { first: 0, count: 1 } });
     expect(second[0]).toEqual({ ...split, copies: { first: 1, count: 2 } });
     expect(tileCount(first)).toBe(24);
-    // Page 2 opens on the split Holding's second copy: its tiles are display indexes 0 and 1.
     expect(
-      pageTiles(second).map((h) => [h.start, h.copies, h.row.copies.first])
-    ).toEqual([[0, 2, 1]]);
+      tilesLeft({ rows: [before, split], shown: 5n }, undefined).toString()
+    ).toBe("21");
+  });
+  it("draws a Holding split between steps as one, so its tiles keep their places as it grows", () => {
+    const rows = [30, 4].map((held, index) => ({
+      edition: editions[index],
+      locationId: "1",
+      quantity: quantity(held),
+      version: 1,
+    }));
+    const [first, second] = steps(rows, 2);
+    const alone = loadedTiles(first);
+    const both = loadedTiles([...first, ...second]);
+    expect(alone.map((h) => [h.start, h.copies])).toEqual([[0, 24]]);
+    expect(both.map((h) => [h.start, h.copies])).toEqual([
+      [0, 30],
+      [30, 4],
+    ]);
+    // Loading more changes no selection: its Holdings keep their keys.
+    const selection = addSpans(new Map(), alone, [[20, 23]]);
+    const grown = toggleTile(selection, both[0], 25);
+    expect(
+      selectedCopies(grown, new Map(both.map((h) => [h.key, h]))).map(
+        (item) => item.quantity
+      )
+    ).toEqual(["5"]);
+    // The rows themselves are left as they were read.
+    expect(first[0].copies).toEqual({ first: 0, count: 24 });
   });
   it("turns selected tiles from two Locations into one item per Holding, with exact quantities", () => {
     const binder = {
@@ -81,7 +116,7 @@ describe("fixture Collection", () => {
       quantity: parseQuantity("9007199254740993")!,
       version: 7,
     };
-    const tiles = pageTiles(pageHoldings([binder, box], 1));
+    const tiles = loadedTiles(steps([binder, box], 1)[0]);
     expect(tiles.map((h) => [h.start, h.copies])).toEqual([
       [0, 3],
       [3, 21],
@@ -110,7 +145,7 @@ describe("fixture Collection", () => {
       },
     ]);
   });
-  it("pages a Holding above 2^53 copies without expanding it", () => {
+  it("steps through a Holding above 2^53 copies without expanding it", () => {
     const huge = {
       edition: editions[0],
       locationId: "1",
@@ -118,36 +153,26 @@ describe("fixture Collection", () => {
       version: 1,
     };
     const next = { ...huge, edition: editions[1], quantity: quantity(2) };
-    expect(pageHoldings([huge, next], 1)).toEqual([
-      { ...huge, copies: { first: 0, count: 24 } },
-    ]);
-    expect(pageHoldings([huge, next], 3)).toEqual([
-      { ...huge, copies: { first: 48, count: 24 } },
-    ]);
+    const [first, , third] = steps([huge, next], 3);
+    expect(first).toEqual([{ ...huge, copies: { first: 0, count: 24 } }]);
+    expect(third).toEqual([{ ...huge, copies: { first: 48, count: 24 } }]);
   });
-  it("pages whole Holdings in Piles, however many copies each holds", () => {
+  it("steps through whole Holdings in Piles, however many copies each holds", () => {
     const rows = Array.from({ length: 30 }, (_, index) => ({
       edition: { ...editions[0], id: `edition-${index}` },
       locationId: "1",
       quantity: index === 1 ? parseQuantity("9007199254740993")! : quantity(5),
       version: 1,
     }));
-    const page = (number: number) =>
-      cutPage(
-        rows,
-        { ...emptyCollectionQuery, page: number, layout: "piles" },
-        { copies: parseQuantity("9007199254741138")!, holdings: 30 }
-      );
-    const first = page(1);
-    expect(first.pages).toBe(2);
-    expect(first.rows).toHaveLength(24);
-    expect(first.rows[1].quantity).toBe("9007199254740993");
-    expect(page(2).rows.map((row) => row.edition.id)).toEqual(
+    const [first, second] = steps(rows, 2, "piles");
+    expect(first).toHaveLength(24);
+    expect(first[1].quantity).toBe("9007199254740993");
+    expect(second.map((row) => row.edition.id)).toEqual(
       [24, 25, 26, 27, 28, 29].map((index) => `edition-${index}`)
     );
     // A pile after a huge one still has exact copy indexes, so a range ending on it takes its five copies.
-    const tiles = pageTiles(first.rows);
-    const last = tiles[23];
+    const tiles = loadedTiles([...first, ...second]);
+    const last = tiles[29];
     expect(Number.isSafeInteger(last.start + last.copies)).toBe(true);
     const selection = addSpans(new Map(), tiles, [
       [last.start, last.start + last.copies - 1],
@@ -156,16 +181,20 @@ describe("fixture Collection", () => {
       [...selection.values()].map(({ key, count }) => [key, count])
     ).toEqual([[last.key, 5]]);
   });
-  it("expands copies, searches, pages, includes retained snapshots", async () => {
+  it("expands copies, searches, goes on from a step, includes retained snapshots", async () => {
     vi.useFakeTimers();
     try {
       const reader = collectionFixtureReader("a");
-      const read = (patch = {}) =>
-        flush(reader.list({ ...emptyCollectionQuery, ...patch }, signal()));
+      const read = (patch = {}, after?: Cursor) =>
+        flush(
+          reader.list({ ...emptyCollectionQuery, ...patch }, signal(), after)
+        );
       const all = await read();
       expect(tileCount(all.rows)).toBe(24);
       expect(all.totals).toEqual({ copies: "36", editions: 13 });
-      expect(tileCount((await read({ page: 2 })).rows)).toBe(12);
+      const rest = await read({}, all.next!);
+      expect(tileCount(rest.rows)).toBe(12);
+      expect(rest.next).toBeNull();
       const scouts = await read({ search: "001" });
       expect(scouts.totals).toEqual({ copies: "7", editions: 2 });
       expect(new Set(scouts.rows.map((r) => r.edition.finish))).toEqual(
@@ -241,7 +270,6 @@ describe("fixture Collection", () => {
     expect(old).toEqual({
       query: {
         search: "001",
-        page: 2,
         set: "",
         legal: false,
         domain: "",
@@ -260,7 +288,6 @@ describe("fixture Collection", () => {
         ...emptyCollectionQuery,
         location: "2",
         search: "001",
-        page: 2,
         sort: "quantity-desc" as const,
       },
     };
@@ -290,12 +317,16 @@ describe("fixture Collection", () => {
       { energy: { min: 0, max: null } },
       { energy: { min: null, max: 0 } },
       { power: { min: 0, max: null } },
-      { page: 2 },
       { sort: "set-asc" as const },
     ])
       expect(
         collectionKey("a", { ...emptyCollectionQuery, ...patch })
       ).not.toBe(collectionKey("a", emptyCollectionQuery));
+    // One from when the Collection had pages lists from the start.
+    expect(
+      parseView("#riftbound:section=collection&location=2&collectionPage=3")
+        .collection
+    ).toEqual({ ...emptyCollectionQuery, location: "2" });
     // An address from before sorting, or with an order the listing doesn't know, lists Name A–Z.
     for (const hash of [
       "#riftbound:section=collection&location=all&collectionPage=1",
@@ -423,11 +454,11 @@ describe("fixture Collection", () => {
     }
   });
   it.each([1, 2])(
-    "rekeys reads and selection when the owner changes on page %s",
-    async (pageNumber) => {
+    "rekeys reads and selection when the owner changes with %s steps loaded",
+    async (loaded) => {
       vi.useFakeTimers();
       const dom = new JSDOM('<div id="root"></div>', {
-        url: `http://localhost/#riftbound:section=collection&collectionPage=${pageNumber}`,
+        url: "http://localhost/#riftbound:section=collection",
       });
       Object.defineProperty(dom.window, "matchMedia", {
         value: () => ({
@@ -459,12 +490,18 @@ describe("fixture Collection", () => {
         await act(async () => {
           await vi.runAllTimersAsync();
         });
-        const tile = document.querySelector<HTMLButtonElement>(
-          'section[aria-label="Collection results"] li button'
-        )!;
-        expect(tile.getAttribute("aria-label")).toContain(
-          pageNumber === 1 ? "Ember Scout" : "Shore Guardian"
-        );
+        const drawn = () => [
+          ...document.querySelectorAll<HTMLButtonElement>(
+            'section[aria-label="Collection results"] li button'
+          ),
+        ];
+        if (loaded === 2)
+          await act(async () => {
+            drawn().at(-1)!.focus();
+            await vi.runAllTimersAsync();
+          });
+        expect(drawn()).toHaveLength(loaded === 2 ? 36 : 24);
+        const tile = loaded === 2 ? drawn().at(-1)! : drawn()[0];
         await act(async () => tile.click());
         expect(
           document.querySelectorAll('li button[aria-pressed="true"]')
@@ -484,13 +521,6 @@ describe("fixture Collection", () => {
         expect(document.body.textContent).not.toContain(
           "No cards in this Location."
         );
-        // A smaller owner's invalid page resolves first; its replacement page is a second read.
-        expect(
-          new URLSearchParams(location.hash.slice(11)).get("collectionPage")
-        ).toBe("1");
-        await act(async () => {
-          await vi.runAllTimersAsync();
-        });
         const labels = [
           ...document.querySelectorAll(
             'section[aria-label="Collection results"] li button'
@@ -503,9 +533,6 @@ describe("fixture Collection", () => {
         expect(
           document.querySelectorAll('li button[aria-pressed="true"]')
         ).toHaveLength(0);
-        expect(
-          new URLSearchParams(location.hash.slice(11)).get("collectionPage")
-        ).toBe("1");
         expect(document.body.textContent).not.toContain(
           "No cards in this Location."
         );

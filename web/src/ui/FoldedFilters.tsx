@@ -118,6 +118,8 @@ export function FoldedFilters({
   filters,
   notice,
   onClear,
+  open: held,
+  onOpen,
 }: {
   search: ReactNode;
   filters: readonly FoldedFilter[];
@@ -125,8 +127,12 @@ export function FoldedFilters({
   notice?: ReactNode;
   /** Adds Clear Filters to the panel, which turns every filter off at once. */
   onClear?: () => void;
+  /** Whether the panel is open, for a caller that brings it back as it was; without it the panel starts closed. */
+  open?: boolean;
+  onOpen?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = held ?? own;
   const panelId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
   const chips = useRef<HTMLUListElement>(null);
@@ -153,7 +159,7 @@ export function FoldedFilters({
           aria-expanded={open}
           aria-controls={panelId}
           aria-label={on.length ? `Filters, ${on.length} active` : undefined}
-          onClick={() => setOpen((shown) => !shown)}
+          onClick={() => (onOpen ?? setOwn)(!open)}
         >
           Filters
           <ActiveCount count={on.length} />

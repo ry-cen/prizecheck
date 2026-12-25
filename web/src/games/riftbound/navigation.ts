@@ -42,12 +42,11 @@ function parseCost(text: string | null): CostRange {
     ? { min: null, max: null }
     : { min, max };
 }
+/** An older link's `page` and `collectionPage` open the same listing from its start. */
 export function parseView(hash: string): View {
   const p = new URLSearchParams(
     hash.startsWith("#riftbound:") ? hash.slice(11) : ""
   );
-  const raw = Number(p.get("page"));
-  const collectionPage = Number(p.get("collectionPage"));
   const sort = SORT_OPTIONS.find(
     (option) => option.value === p.get("collectionSort")
   );
@@ -73,10 +72,6 @@ export function parseView(hash: string): View {
             type: p.get("collectionType") ?? "",
             energy: parseCost(p.get("collectionEnergy")),
             power: parseCost(p.get("collectionPower")),
-            page:
-              Number.isSafeInteger(collectionPage) && collectionPage > 0
-                ? collectionPage
-                : 1,
             sort: sort?.value ?? emptyCollectionQuery.sort,
           },
         }
@@ -91,7 +86,6 @@ export function parseView(hash: string): View {
       power: parseCost(p.get("power")),
       legal: p.get("legal") === "1",
       owned: p.get("owned") === "1",
-      page: Number.isSafeInteger(raw) && raw > 0 ? raw : 1,
     },
     ...(p.get("section") === "decks"
       ? {
@@ -140,7 +134,6 @@ export function viewHash(view: View): string {
               : {}),
             location: view.collection?.location ?? "all",
             collectionSearch: view.collection?.search ?? "",
-            collectionPage: String(view.collection?.page ?? 1),
             collectionSort: view.collection?.sort ?? emptyCollectionQuery.sort,
             ...(view.collection ? collectionFilters(view.collection) : {}),
           }
@@ -150,7 +143,6 @@ export function viewHash(view: View): string {
       power: costText(power),
       ...(legal ? { legal: "1" } : {}),
       ...(owned ? { owned: "1" } : {}),
-      page: String(query.page),
       edition: view.edition,
       view: view.home ? "home" : "catalog",
     })
