@@ -26,7 +26,7 @@ from types import SimpleNamespace
 import psycopg
 
 from flows import CARD_FILTERS, CARDS, FLOWS, REFUSED, SEED, TERMS
-from steady import steady
+from steady import GAVE_UP, steady
 
 HOSTS = {'a': 'web', 'b': 'web-b'}
 API = {'pokemon': 'api', 'riftbound': 'riftbound-api'}
@@ -187,7 +187,9 @@ def send(step, side, ready, users):
             connection.request(*call)
             answer = connection.getresponse()
             body = answer.read()
-            answers.append((turn, answer.status, body, (time.perf_counter() - started) * 1000))
+            ms = (time.perf_counter() - started) * 1000
+            address = answer.getheader('location') or ''
+            answers.append((turn, answer.status if address.startswith(step.goes) else f'{answer.status} to {address[:80]}', body, ms))
         connection.close()
 
     started, busy = time.monotonic(), time.process_time()
@@ -218,7 +220,7 @@ def block(step, side, game, ready, users):
     answers.sort(key=lambda answer: answer[0].i)
     times = [(turn, round(ms, 2)) for turn, status, _, ms in answers if status == step.status]
     return {'n': len(answers), 'ms': [ms for _, ms in times], 'large_ms': [ms for turn, ms in times if turn.n % 20 == 0], 'settled': calm and done,
-            'errors': received(step, side, answers), 'bytes': sum(len(body) for _, _, body, _ in answers), 'seconds': round(seconds, 3),
+            'errors': received(step, side, answers), 'gave_up': sum(GAVE_UP in body for _, _, body, _ in answers), 'bytes': sum(len(body) for _, _, body, _ in answers), 'seconds': round(seconds, 3),
             'driver_ms': round(busy * 1000, 1), 'cpu': {role: round(after[role] - before[role], 1) for role in after}}
 
 
@@ -291,7 +293,7 @@ def measure(options):
                 play_once(options, flow, side, count)
             for number in range(options.rounds):
                 for order, side in enumerate('ab' if number % 2 == 0 else 'ba'):
-                    if options.warm:
+                    if WARM:
                         play_once(options, flow, side, count)
                     play_once(options, flow, side, count, round=number + 1, second=order)
             print(f'{named([flow])[0]} x{count}', file=sys.stderr)
@@ -312,28 +314,47 @@ def seed(options):
 
 # ---------------------------------------------------------------- comparing answers
 
+WARM = False  # the sides differ in code that Format results are saved under, so neither uses what the other saved
+TRIES = 3
 PARTS = 'status', 'content-type', 'location', 'cache-control', 'content-disposition', 'body'
 
 
+def own_cursors(path):
+    """Whether each side needs its own cursors here: a Catalog cursor names the Format code that made it."""
+    return WARM and path.split('?')[0] == '/api/pokemon/catalog/editions'
+
+
 def ask(side, call):
-    answer, body = fetch(HOSTS[side], 8080, *call)
-    return answer.status, *(answer.getheader(name) for name in PARTS[1:-1]), body
+    """One side's answer, and how many before it gave up on a price read. A busy machine makes either side do that, so ask again,
+    but the report counts them: a side that does it more often is slower."""
+    if WARM and 'cheaper=true' in call[1]:  # leaves out what only a Catalog page brings up to date, after the other side's code saved its own
+        fetch(HOSTS[side], 8080, 'GET', '/api/pokemon/catalog/editions', None, call[3])
+    for gave_up in range(TRIES):
+        answer, body = fetch(HOSTS[side], 8080, *call)
+        if GAVE_UP not in body:
+            break
+    else:
+        gave_up = TRIES
+    return (answer.status, *(answer.getheader(name) for name in PARTS[1:-1]), body), gave_up
 
 
 def same(name, step, turn, path=None, expected=None):
-    """Send one request to both sides, say whether they answer alike, and return A's answer. `expected` is the status it must have,
-    for the requests that show something only when they succeed."""
+    """Send one request to both sides, say whether they answer alike, and return both answers. `path` may hold one for each
+    side. `expected` is the status A's must have, for the requests that show something only when they succeed."""
     method, was, body, headers = request(step, turn, 'identity')
-    a, b = (ask(side, (method, path or was, body, headers)) for side in 'ab')
-    line = {'check': name, 'path': path or was, 'collector': turn.id, 'expected': expected, 'status': a[0], 'differs': [part for part, x, y in zip(PARTS, (*a[:-1], steady(a[-1])), (*b[:-1], steady(b[-1]))) if x != y]}
+    paths = path if isinstance(path, dict) else dict.fromkeys('ab', path or was)
+    answers, gave_up = zip(*(ask(side, (method, paths[side], body, headers)) for side in 'ab'))
+    a, b = ((*answer[:-1], steady(answer[-1], own_cursors(paths['a']))) for answer in answers)
+    line = {'check': name, 'path': paths['a'], 'collector': turn.id, 'expected': expected, 'status': a[0], 'differs': [part for part, x, y in zip(PARTS, a, b) if x != y], 'gave_up': dict(zip('ab', gave_up))}
     if a[0] >= 400:
         line['answer'] = a[-1][:160].decode('utf8', 'replace')
     if line['differs']:
-        a, b = ((*side[:-1], steady(side[-1])) for side in (a, b))
         at = next((i for i, (x, y) in enumerate(zip(a[-1], b[-1])) if x != y), min(len(a[-1]), len(b[-1])))
         line['a'], line['b'] = ([str(part) for part in side[:-1]] + [side[-1][max(0, at - 80):at + 80].decode('utf8', 'replace')] for side in (a, b))
     say(**line)
-    return a
+    if min(gave_up) == TRIES:
+        say(skipped=f"{paths['a']} as {turn.id} in full: both sides ran out of time every time")
+    return answers
 
 
 def check(options):
@@ -358,20 +379,20 @@ def check(options):
                     if real:  # an empty collector is refused the earlier step, as it should be
                         say(check=step.name, path='', collector=turn.id, expected=step.status, status=None, differs=[], answer=f'not asked: {error!r}')
                     break
-                answer = same(step.name, step, turn, expected=step.status if real else None)
-                if step.to and answer[0] == step.status:
-                    setattr(turn, step.to, json.loads(answer[-1]))
+                answers = same(step.name, step, turn, expected=step.status if real else None)
+                if step.to and answers[0][0] == step.status:
+                    setattr(turn, step.to, json.loads(answers[0][-1]))
                 follow = step.follow and turn.n in (1, 20) and real  # who own 2,000 and 10,000 Editions
                 if follow:
-                    pages(step, turn, base, answer)
+                    pages(step, turn, base, answers)
                 for other in step.check:
                     if other in skipped:
                         continue
                     other = other(turn) if callable(other) else other
                     path = other[1:] if other[0] == '!' else base.split('?')[0] + other
-                    answer = same(step.name, step, turn, path)
+                    answers = same(step.name, step, turn, path)
                     if follow and '/collection/holdings' in path:
-                        pages(step, turn, path, answer)
+                        pages(step, turn, path, answers)
     if skipped:
         say(skipped=f"{len(skipped)} variations of Riftbound's Collection filters (type, domain, energy and power): a side does not have them")
     if options.shard == 1:
@@ -386,20 +407,27 @@ def knows_card_filters(side):
     return 'energy_min' in {parameter['name'] for parameter in route['parameters']}
 
 
-def pages(step, turn, path, answer, most=60):
+def next_page(answer):
+    body = json.loads(answer[-1]) if answer[0] == 200 else {}
+    found = body.items() if isinstance(body, dict) else ()  # Loans and Trades are plain lists, without pages
+    return next(((key[5:], str(value)) for key, value in found if key.startswith('next_') and value), None)
+
+
+def pages(step, turn, path, answers, most=60):
+    """Ask both sides for every further page with A's cursor, or each with its own where neither takes the other's."""
     for page in range(most + 1):
-        body = json.loads(answer[-1]) if answer[0] == 200 else {}
-        found = body.items() if isinstance(body, dict) else ()  # Loans and Trades are plain lists, without pages
-        more = next(((key[5:], value) for key, value in found if key.startswith('next_') and value), None)
-        if not more:
+        more = [next_page(answer) for answer in (answers if own_cursors(path) else answers[:1])]
+        if not all(more):  # if only one side has a next page, `same` has said so
             return
         if page == most:
             return say(skipped=f'{path} as {turn.id} after its first {most} pages')
-        base = re.sub(rf'[?&]{more[0]}=[^&]*', '', path)
-        answer = same(step.name, step, turn, f'{base}{"&" if "?" in base else "?"}{more[0]}={urllib.parse.quote(str(more[1]))}')
+        base = re.sub(rf'[?&]{more[0][0]}=[^&]*', '', path)
+        paths = [f'{base}{"&" if "?" in base else "?"}{name}={urllib.parse.quote(cursor)}' for name, cursor in more]
+        answers = same(step.name, step, turn, {'a': paths[0], 'b': paths[-1]}, expected=200)
 
 
 def main():
+    global WARM
     parser = argparse.ArgumentParser()
     parser.add_argument('command', choices=('seed', 'measure', 'check'))
     parser.add_argument('--users', type=int, default=2)
@@ -410,6 +438,7 @@ def main():
     parser.add_argument('--only', default='')
     parser.add_argument('--warm', action='store_true')
     options = parser.parse_args()
+    WARM = options.warm
     options.flows = shard_of([flow for flow in FLOWS if any(step.name and re.search(options.only, step.name) for step in flow.steps)], options.shard, options.shards)
     if not options.flows:
         sys.exit('No route matches, or fewer flows match than there are shards.')

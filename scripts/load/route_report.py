@@ -75,6 +75,9 @@ def merge(lines):
         late = sum(not line['settled'] for line in found)
         if late:
             notes.append(f'background work still running around {late} of {len(found)} blocks')
+        gave_up = {side: sum(line.get('gave_up', 0) for line in found if line['side'] == side) for side in 'ab'}
+        if max(gave_up.values()) > .01 * sum(line['n'] for line in found) / 2:  # an answer cut short looks fast
+            notes.append(f"answers that ran out of time and left something out: A {gave_up['a']}, B {gave_up['b']}")
         row = {'game': game, 'route': route, 'machines': len(machines), 'n': {side: sum(line['n'] for line in found if line['side'] == side) for side in 'ab'}, 'notes': notes}
         machines, rounds = ([(figures(pair['a']), figures(pair['b'])) for pair in group] for group in (machines, rounds))
         done = [pair for pair in machines if all(pair)]
@@ -163,6 +166,9 @@ def table(lines, missing=()):
         statuses = Counter(str(line['status']) for line in checks)
         out += ['', f"Answers: {len(checks)} requests sent to both sides ({', '.join(f'{status} x{count}' for status, count in sorted(statuses.items()))}), "
                     f"{sum(bool(line['differs']) for line in checks)} answered differently, {sum(map(unsound, checks))} not answered as they should be. Only reads are compared; writes are checked by status.", '']
+        gave_up = {side: sum(line.get('gave_up', {}).get(side, 0) for line in checks) for side in 'ab'}
+        if any(gave_up.values()):
+            out += [f"Price reads that ran out of time and were asked again: A {gave_up['a']}, B {gave_up['b']}. More on one side may mean that side is slower.", '']
         seen = Counter()
         for line in wrong:
             seen[line['check']] += 1

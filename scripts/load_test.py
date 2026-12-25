@@ -38,6 +38,10 @@ COMPARE = [*COMPOSE, '-f', str(ROOT / 'scripts/load/compose.routes.yml')]
 # The app saves Format results in the database under a hash of the code that made them. Both sides share the database, so when this
 # code differs each side replaces what the other saved, and would start every round without its own.
 SAVED_BY = re.compile(r'api/app/games/pokemon/(formats|publications)/|(card_attributes|public_catalog)\.py$')
+# The files that make or hash saved results. If one moves, SAVED_BY may no longer cover it.
+HASHED = [f'api/app/games/pokemon/{name}.py' for name in (
+    'formats/format_evaluator', 'formats/format_standing', 'formats/deck_format_checks', 'formats/published_format_checks',
+    'publications/discovery', 'catalog/card_attributes', 'catalog/public_catalog')]
 SIDES = {'a': ('api', 'riftbound-api', 'auth', 'web'), 'b': ('api-b', 'riftbound-api-b', 'auth-b', 'web-b')}
 
 
@@ -98,6 +102,9 @@ def build_sides(args):
             migrations[side] = {path.relative_to(tree): path.read_bytes() for path in (tree / 'migrations').rglob('*.sql')}
             code = {str(path.relative_to(tree)): path.read_bytes() for path in (tree / 'api/app').rglob('*') if path.is_file()}
             saves[side] = {name: text for name, text in code.items() if SAVED_BY.search(name) and '__pycache__' not in name}
+            missing = [name for name in HASHED if name not in saves[side]]
+            if missing:
+                sys.exit(f"Commit {commits[side][:8]} has no {', '.join(missing)}. Correct HASHED and SAVED_BY.")
     differ = sorted(str(path) for path in {*migrations['a'], *migrations['b']} if migrations['a'].get(path) != migrations['b'].get(path))
     if differ:
         notes.append(f"The commits have different migrations ({', '.join(differ)}). Both sides use a database migrated by B, so A runs on a schema it was not written for.")
