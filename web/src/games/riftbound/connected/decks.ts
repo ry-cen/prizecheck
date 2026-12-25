@@ -6,11 +6,15 @@ import {
   exportRiftboundDecklist,
   gatherRiftboundPicks,
   getRiftboundDeck,
+  getRiftboundDeckMassEntry,
   getRiftboundPickList,
   getRiftboundWantList,
+  getRiftboundWantListMassEntry,
   importRiftboundDecklist,
   listRiftboundDecks,
   reviewRiftboundDecklist,
+  riftboundDeckMassEntryHref,
+  riftboundWantListMassEntryHref,
   RiftboundDeckError,
   setRiftboundDeckCover,
   type DeckIndexEntry,
@@ -18,6 +22,8 @@ import {
   type DecklistEntry as DecklistEntryView,
   type DeckListView,
   type LineOwnership,
+  type MassEntryBuyList,
+  type MassEntryListView,
   type WantListLine,
 } from "../decks_generated";
 import {
@@ -319,6 +325,17 @@ async function refuseNeeded(
     });
 }
 
+/** Both lists of an answer, each with its own text file. */
+function buyLists(
+  view: MassEntryListView & { foil: MassEntryListView | null },
+  href: (list: MassEntryBuyList) => string
+) {
+  return {
+    main: { view, downloadHref: href("main") },
+    foil: view.foil && { view: view.foil, downloadHref: href("foil") },
+  };
+}
+
 /** The signed-in collector's Want List, Pick Lists, Gather and Put Away, through the Riftbound API. Riftbound has no Loans, so
  * nothing is lent or borrowed, and no setting route, so the Want List counts with the default setting. */
 export function connectedWants(owner: string): DeckWants {
@@ -373,6 +390,8 @@ export function connectedWants(owner: string): DeckWants {
           decks: list.decks,
           toGet: exact(list.to_get),
           ownerRevision: list.owner_revision,
+          settingsRevision: list.settings_revision,
+          listsDigest: list.deck_lists_digest,
           sections: list.sections.map((section) => ({
             deckId: section.deck_id,
             name: section.name,
@@ -414,6 +433,27 @@ export function connectedWants(owner: string): DeckWants {
           return null;
         throw error;
       }
+    },
+    async buyDeck(deckId, scope, signal) {
+      const view = await getRiftboundDeckMassEntry(deckId, scope, signal);
+      return {
+        ...buyLists(view, (list) =>
+          riftboundDeckMassEntryHref(deckId, view, list)
+        ),
+        ownerRevision: view.owner_revision,
+        settingsRevision: view.settings_revision,
+        listRevision: view.deck_list_revision,
+      };
+    },
+    async buyWantList(deckId, signal) {
+      const view = await getRiftboundWantListMassEntry(deckId, signal);
+      return {
+        ...buyLists(view, (list) => riftboundWantListMassEntryHref(view, list)),
+        deckId: view.deck_id,
+        ownerRevision: view.owner_revision,
+        settingsRevision: view.settings_revision,
+        listsDigest: view.deck_lists_digest,
+      };
     },
     async pickList(deckId, signal) {
       const list = await getRiftboundPickList(deckId, signal);

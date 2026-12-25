@@ -58,6 +58,7 @@ def test_the_runtime_declares_what_the_app_serves(entry):  # noqa: F811
     # Riftbound's own routes beside core's
     own = {(('GET',), '/api/decks/{deck_id}/format-checks'), (('GET',), '/api/want-list'),
            (('GET',), '/api/collection/holdings'), (('POST',), '/api/prices/editions'),
+           *((('GET',), f'/api/{of}/exports/tcgplayer{form}') for of in ('decks/{deck_id}', 'want-list') for form in ('', '.txt')),
            (('GET',), '/api/art/{printing_id}/{size}'), (('GET',), '/api/health')}
     assert set(capabilities.ROUTES) == set(Capability)
     served = {(tuple(methods or ()), path) for methods, path, _ in route_table(entry.app)}

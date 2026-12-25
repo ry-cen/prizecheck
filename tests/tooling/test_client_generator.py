@@ -329,11 +329,14 @@ class Emitters(unittest.TestCase):
                        "import type { LocationCommandResult, TreeNode } from './inventory_generated'",
                        "'/decks'", '/decks/${at(deckId)}`', '/decks/${at(deckId)}/deck-list/changes`', 'AbortSignal',
                        '/decks/${at(deckId)}/cover`', '/decks/${at(deckId)}/pick-list`', '/decks/${at(deckId)}/pick-list/confirm`', "'/want-list'",
+                       '/decks/${at(deckId)}/exports/tcgplayer?scope=${scope}`', '/want-list/exports/tcgplayer${',
+                       '${RIFTBOUND_API_PREFIX}/decks/${at(deckId)}/exports/tcgplayer.txt?',
+                       '${RIFTBOUND_API_PREFIX}/want-list/exports/tcgplayer.txt?',
                        "credentials: 'same-origin'", "'RIFTBOUND_DECK_REQUEST_FAILED'"):
             self.assertIn(needle, text)
         self.assertNotIn("'/api/", text)
-        for withheld in ('target', 'format', '/cost', 'publication', 'live-export', 'mass-entry', '/deck-list/lines',
-                         'swap', '/exports'):
+        for withheld in ('target', 'format', '/cost', 'publication', '/exports/live', '/deck-list/lines',
+                         'swap'):
             self.assertNotIn(withheld, text.lower())
         types = text.split('\n/** A failed', 1)[0]
         self.assertNotRegex(types, r'\blent:')

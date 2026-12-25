@@ -38,6 +38,10 @@ export type DecklistReplace = { deck_id: string; name: string; deck_list_revisio
 export type DecklistReview = { lines: DecklistLine[]; ignored: DecklistIgnoredLine[]; deck_list: DecklistEntry[]; totals: DecklistTotals; catalog_revision: number; replace: DecklistReplace | null };
 export type DecklistImportResult = { location: TreeNode; owner_revision: number; deck_list: DeckListView; ownership: LineOwnership[] };
 export type DecklistExport = { text: string; total_copies: string; deck_list_revision: number };
+export type MassEntryLineView = { quantity: string; text: string; less_specific: boolean };
+export type MassEntryListView = { status: 'link' | 'text' | 'empty'; url: string | null; fallback_reason: 'missing_mapping' | 'encoded_length' | 'quantity_unsupported' | null; text: string | null; inline: boolean; byte_length: number; lines: MassEntryLineView[]; line_count: number; less_specific_count: number; total_copies: string };
+export type MassEntryView = { status: 'link' | 'text' | 'empty'; url: string | null; fallback_reason: 'missing_mapping' | 'encoded_length' | 'quantity_unsupported' | null; text: string | null; inline: boolean; byte_length: number; lines: MassEntryLineView[]; line_count: number; less_specific_count: number; total_copies: string; scope: 'not_owned' | 'deck_list'; owner_revision: number; deck_list_revision: number | null; catalog_revision: number; want_list_counting: 'all_at_once' | 'one_at_a_time' | null; settings_revision: number | null; foil: MassEntryListView | null };
+export type WantListMassEntryView = { status: 'link' | 'text' | 'empty'; url: string | null; fallback_reason: 'missing_mapping' | 'encoded_length' | 'quantity_unsupported' | null; text: string | null; inline: boolean; byte_length: number; lines: MassEntryLineView[]; line_count: number; less_specific_count: number; total_copies: string; deck_id: string | null; want_list_counting: 'all_at_once' | 'one_at_a_time'; settings_revision: number; owner_revision: number; deck_lists_digest: string; foil: MassEntryListView | null };
 export type CreateDeck = { name: string; idempotency_key: string };
 export type EditDeck = { name?: string | null; parent_id?: string | null; parent_version?: number | null; conversion?: string | null; version: number; idempotency_key: string };
 export type DeckListChange = { edition_id: string; quantity: string };
@@ -139,3 +143,24 @@ export function importRiftboundDecklist(body: ImportDecklist, signal?: AbortSign
 export function exportRiftboundDecklist(deckId: string, signal?: AbortSignal): Promise<DecklistExport> {
   return deckRequest<DecklistExport>(`/decks/${at(deckId)}/text-export`, { signal });
 }
+
+/** Which list a text download is: the main one, or the Foil copies of cards that also come in Normal. */
+export type MassEntryBuyList = 'main' | 'foil';
+
+/** A Deck's TCGplayer Mass Entry lists: the copies it still needs, or its whole Deck List. */
+export function getRiftboundDeckMassEntry(deckId: string, scope: MassEntryView['scope'], signal?: AbortSignal): Promise<MassEntryView> {
+  return deckRequest<MassEntryView>(`/decks/${at(deckId)}/exports/tcgplayer?scope=${scope}`, { signal });
+}
+
+/** One of those lists as a text file, pinned to the answer it was prepared with (409 once a revision has moved). */
+export const riftboundDeckMassEntryHref = (deckId: string, view: MassEntryView, list: MassEntryBuyList) =>
+  `${RIFTBOUND_API_PREFIX}/decks/${at(deckId)}/exports/tcgplayer.txt?owner_revision=${view.owner_revision}&scope=${view.scope}&deck_list_revision=${view.deck_list_revision}&settings_revision=${view.settings_revision}&list=${list}`;
+
+/** The TCGplayer Mass Entry lists of exactly what the Want List shows; ``deckId`` scopes them to one Deck. */
+export function getRiftboundWantListMassEntry(deckId?: string | null, signal?: AbortSignal): Promise<WantListMassEntryView> {
+  return deckRequest<WantListMassEntryView>(`/want-list/exports/tcgplayer${deckId ? `?deck=${at(deckId)}` : ''}`, { signal });
+}
+
+/** One of those lists as a text file, pinned to the Want List answer it was prepared with. */
+export const riftboundWantListMassEntryHref = (view: WantListMassEntryView, list: MassEntryBuyList) =>
+  `${RIFTBOUND_API_PREFIX}/want-list/exports/tcgplayer.txt?${view.deck_id ? `deck=${at(view.deck_id)}&` : ''}owner_revision=${view.owner_revision}&settings_revision=${view.settings_revision}&deck_lists=${view.deck_lists_digest}&list=${list}`;

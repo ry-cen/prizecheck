@@ -13,6 +13,7 @@ import {
   CompleteDeckButton,
   CompleteDeckPanel,
   CompleteDeckWay,
+  DeckNeedStatus,
   WAY_ITEM,
   WAY_LIST,
 } from "../../ui/CompleteDeck";
@@ -74,7 +75,10 @@ import {
 import type { DeckChecks } from "./deckCheck";
 import { DeckEdits, type DeckListFeedback } from "./deckEdits";
 import type { DeckLists } from "./decklist";
-import { DecklistExportDialog, DecklistImportDialog } from "./DecklistDialogs";
+import { BuyTheRest } from "./BuyTheRest";
+import { DecklistImportDialog } from "./DecklistDialogs";
+import { useDeckNeeds } from "./deckNeeds";
+import { ExportDialog, type ExportKind } from "./ExportDialog";
 import { GatherDialog } from "./GatherDialog";
 import { copiesText, locationsText } from "./gather";
 import { add, sum, ZERO } from "./quantity";
@@ -623,7 +627,8 @@ function Editor({
   // Complete deck (#877): its panel, and its button, which the panel and its Pick List give focus back to.
   const [completing, setCompleting] = useState(false);
   const completeButton = useRef<HTMLButtonElement>(null);
-  const [decklist, setDecklist] = useState<"replace" | "export" | null>(null);
+  const [replacing, setReplacing] = useState(false);
+  const [exporting, setExporting] = useState<ExportKind | null>(null);
   // A saved Replace starts the next one empty.
   const [replaces, replaced] = useState(0);
   const replaceOpener = useRef<HTMLElement | null>(null);
@@ -737,6 +742,20 @@ function Editor({
       .find((row) => row.editionId === editionId)
       ?.sources.map((source) => source.path)
       .join(", ") ?? "";
+  // One event closes the panel and opens the export on Buy Missing, so the read goes on.
+  const needs = useDeckNeeds(
+    wants,
+    detail,
+    (completing || exporting !== null) && toGo > 0n
+  );
+  const toGet =
+    edits.busy || edits.gone
+      ? null
+      : toGo === 0n
+        ? ZERO
+        : needs.refreshing
+          ? null
+          : (needs.section?.toGet ?? null);
   const checking = useDeckCheck({
     checks,
     reader,
@@ -840,11 +859,11 @@ function Editor({
   const importBlocked = edits.gone || (edits.busy && !edits.canRetry);
   const openImport = (opener: HTMLElement | null) => {
     replaceOpener.current = opener;
-    setDecklist("replace");
+    setReplacing(true);
   };
-  const openExport = (opener: HTMLElement | null) => {
+  const openExport = (opener: HTMLElement | null, kind: ExportKind) => {
     exportOpener.current = opener;
-    setDecklist("export");
+    setExporting(kind);
   };
   // Menu items run with focus back on the ⋯ trigger, which their dialogs return to.
   const menuItems: MenuItem[] = [
@@ -857,7 +876,8 @@ function Editor({
           },
           {
             label: "Export",
-            onSelect: () => openExport(document.activeElement as HTMLElement),
+            onSelect: () =>
+              openExport(document.activeElement as HTMLElement, "text"),
           },
         ]
       : []),
@@ -927,7 +947,9 @@ function Editor({
                       </Button>
                       <Button
                         className="phone:hidden"
-                        onClick={(event) => openExport(event.currentTarget)}
+                        onClick={(event) =>
+                          openExport(event.currentTarget, "text")
+                        }
                       >
                         Export
                       </Button>
@@ -1304,17 +1326,31 @@ function Editor({
               </ul>
             </CompleteDeckWay>
           )}
-          <SwitchVersions
-            wants={wants}
-            detail={detail}
-            active={completing && toGo > 0n}
-            disabled={!edits.canSwitch}
-            onSwitch={(offer) => {
-              // The panel closes first, so the toast and its Undo can take the focus.
-              setCompleting(false);
-              edits.switchVersion(offer);
-            }}
-          />
+          {(needs.loading || needs.failed) && (
+            <DeckNeedStatus failed={needs.failed} onRetry={needs.retry} />
+          )}
+          {needs.list && needs.section && (
+            <>
+              <SwitchVersions
+                section={needs.section}
+                disabled={!edits.canSwitch}
+                onSwitch={(offer) => {
+                  // The panel closes first, so the toast and its Undo can take the focus.
+                  setCompleting(false);
+                  edits.switchVersion(offer);
+                }}
+              />
+              <BuyTheRest
+                section={needs.section}
+                counting={needs.list.counting}
+                ready={toGet !== null}
+                onBuy={() => {
+                  setCompleting(false);
+                  openExport(completeButton.current, "mass");
+                }}
+              />
+            </>
+          )}
         </CompleteDeckPanel>
       )}
       {wants && (
@@ -1337,32 +1373,36 @@ function Editor({
         />
       )}
       {decklists && (
-        <>
-          <DecklistImportDialog
-            key={replaces}
-            open={decklist === "replace"}
-            decklists={decklists}
-            target={{ deckId: detail.location.id, name: detail.location.name }}
-            replace={(input, options) => writer.changeDeckList(input, options)}
-            returnFocus={replaceOpener}
-            onClose={() => setDecklist(null)}
-            onReplaced={(input, before, result) => {
-              setDecklist(null);
-              replaced((n) => n + 1);
-              edits.replaced(input, before, result, detail.location.name);
-            }}
-            onStale={onStale}
-          />
-          <DecklistExportDialog
-            open={decklist === "export"}
-            decklists={decklists}
-            deckId={detail.location.id}
-            name={detail.location.name}
-            returnFocus={exportOpener}
-            onClose={() => setDecklist(null)}
-          />
-        </>
+        <DecklistImportDialog
+          key={replaces}
+          open={replacing}
+          decklists={decklists}
+          target={{ deckId: detail.location.id, name: detail.location.name }}
+          replace={(input, options) => writer.changeDeckList(input, options)}
+          returnFocus={replaceOpener}
+          onClose={() => setReplacing(false)}
+          onReplaced={(input, before, result) => {
+            setReplacing(false);
+            replaced((n) => n + 1);
+            edits.replaced(input, before, result, detail.location.name);
+          }}
+          onStale={onStale}
+        />
       )}
+      <ExportDialog
+        start={exporting}
+        onClose={() => setExporting(null)}
+        returnFocus={exportOpener}
+        detail={detail}
+        decklists={decklists}
+        wants={wants}
+        needs={needs}
+        toGet={toGet}
+        onStale={() => {
+          needs.retry();
+          onStale();
+        }}
+      />
       {deleting === tab && (
         <DeckCommand
           version={detail.location.version}

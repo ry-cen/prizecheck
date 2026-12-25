@@ -208,8 +208,12 @@ function decks() {
         combined: [],
         toGet: ZERO,
         ownerRevision: revision,
+        settingsRevision: 1,
+        listsDigest: "d",
       };
     },
+    buyDeck: () => Promise.reject(new Error("not used")),
+    buyWantList: () => Promise.reject(new Error("not used")),
     pickList: async () => ({ listRevision: 1, rows: [] }),
     gather: () => Promise.reject(new Error("not used")),
     surplus: async () => [],

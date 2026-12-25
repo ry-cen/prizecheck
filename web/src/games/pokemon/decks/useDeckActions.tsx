@@ -1,8 +1,9 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Ellipsis } from "lucide-react";
 import type { DeckDetail } from "../decks_generated";
 import type { FormatCheck } from "../format_checks_generated";
 import { Button } from "../../../ui/Button";
+import { BuyMissingButton } from "../../../ui/CompleteDeck";
 import { Icon } from "../../../ui/Icon";
 import { MORE_BUTTON, Menu, type MenuItem } from "../../../ui/Menu";
 import { useToast } from "../../../ui/Toast";
@@ -65,7 +66,6 @@ export function useDeckActions({
   phone,
   onBuy,
 }: Options) {
-  const idBase = useId();
   const kit = useToast();
   const { read: publication, reload } = usePublication(deckId);
   const [exporting, setExporting] = useState<ExportStart | null>(null);
@@ -84,7 +84,6 @@ export function useDeckActions({
     publication.kind === "ready" && publication.status.token
       ? publication.status
       : null;
-  const countReasonId = `${idBase}-missing-count-reason`;
   // The copies Buy missing sends: the Deck's need under the Want List counting setting (#208), not `not_owned`.
   const toGet = detail ? BigInt(detail.to_get) : 0n;
 
@@ -144,26 +143,14 @@ export function useDeckActions({
   );
 
   const buyMissing: ReactNode = (
-    <>
-      <Button
-        disabled={!countReady || toGet === 0n}
-        aria-describedby={!countReady ? countReasonId : undefined}
-        onClick={(event) => {
-          exportOpener.current = onBuy?.() ?? event.currentTarget;
-          setExporting({ kind: "mass", scope: "not_owned" });
-        }}
-      >
-        Buy Missing
-      </Button>
-      {!countReady && (
-        <span
-          id={countReasonId}
-          className="order-last basis-full text-meta text-text-muted"
-        >
-          Wait for this Deck's missing count.
-        </span>
-      )}
-    </>
+    <BuyMissingButton
+      ready={countReady}
+      toGet={toGet}
+      onBuy={(button) => {
+        exportOpener.current = onBuy?.() ?? button;
+        setExporting({ kind: "mass", scope: "not_owned" });
+      }}
+    />
   );
 
   const dialogs: ReactNode = detail && (

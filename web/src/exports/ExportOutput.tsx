@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { OverlayScrollbarFor } from "../../ui/ScrollArea";
+import { OverlayScrollbarFor } from "../ui/ScrollArea";
 
 export const INLINE_EXPORT_LIMIT_BYTES = 256 * 1024;
 
@@ -85,7 +85,7 @@ export function ExportOutput({
           <button type="button" onClick={() => void copy()}>
             {copyLabel}
           </button>
-          {/* The textarea or <pre> scrolls itself (ExportDialog's styles); the box gives its overlay bar a place. */}
+          {/* The textarea or <pre> scrolls itself (ExportContent's styles); the box gives its overlay bar a place. */}
           <div className="relative">
             {copyFailed ? (
               <textarea

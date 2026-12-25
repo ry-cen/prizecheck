@@ -1,11 +1,15 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { DeckLiveExport } from "../DeckLiveExport";
 import { DeckMassEntryExport } from "../DeckMassEntryExport";
 import type { DeckDetail } from "../decks_generated";
 import type { MassEntryScope } from "../mass_entry_generated";
+import { ExportContent } from "../../../exports/ExportContent";
+import {
+  MassEntryScopeChoice,
+  WaitForCount,
+} from "../../../exports/MassEntryScopeChoice";
 import { Dialog } from "../../../ui/Dialog";
 import { Segmented } from "../../../ui/Segmented";
-import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../workspace/legacyContent";
 
 export type ExportKind = "live" | "mass";
 export type ExportStart = { kind: ExportKind; scope: MassEntryScope };
@@ -14,14 +18,6 @@ const KINDS = [
   { value: "live", label: "Pokémon TCG Live" },
   { value: "mass", label: "TCGplayer Mass Entry" },
 ] as const;
-
-// The existing export panels' plain elements (DeckLiveExport, DeckMassEntryExport, ExportOutput), styled from here so
-// their markup stays shared with the Published Deck page (moved from Collection's old Deck heading, #166), whose export
-// dialogs use the same classes (#183).
-export const EXPORT_CONTENT = `${OLD_BUTTONS} ${OLD_FIELDS} ${OLD_TEXT} [&_section]:flex [&_section]:min-w-0 [&_section]:flex-col [&_section]:items-stretch [&_section]:gap-3 [&_section>button]:self-start [&_section>a]:self-start [&_h3]:text-body [&_h3]:font-semibold [&_p]:text-meta [&_p]:text-text-muted [&_li]:text-meta [&_li]:text-text-muted [&_ul]:m-0 [&_ul]:list-disc [&_ul]:pl-5 [&_pre]:m-0 [&_pre]:box-border [&_pre]:block [&_pre]:max-h-[40dvh] [&_pre]:w-full [&_pre]:overflow-auto [&_pre]:rounded-control [&_pre]:border [&_pre]:border-solid [&_pre]:border-border [&_pre]:bg-bg [&_pre]:p-3 [&_pre]:text-meta [&_pre]:whitespace-pre-wrap [&_pre]:text-text [&_pre]:tabular-nums [&_pre]:wrap-anywhere [&_textarea]:m-0 [&_textarea]:box-border [&_textarea]:block [&_textarea]:max-h-[40dvh] [&_textarea]:w-full [&_textarea]:resize-y [&_textarea]:overflow-auto [&_textarea]:rounded-control [&_textarea]:border [&_textarea]:border-solid [&_textarea]:border-border [&_textarea]:bg-bg [&_textarea]:p-3 [&_textarea]:text-meta [&_textarea]:whitespace-pre-wrap [&_textarea]:text-text [&_textarea]:tabular-nums [&_textarea]:wrap-anywhere [&_[role=dialog]]:mt-3 [&_[role=dialog]]:box-border [&_[role=dialog]]:flex [&_[role=dialog]]:flex-wrap [&_[role=dialog]]:items-center [&_[role=dialog]]:gap-3 [&_[role=dialog]]:rounded-panel [&_[role=dialog]]:border [&_[role=dialog]]:border-solid [&_[role=dialog]]:border-accent-border [&_[role=dialog]]:bg-surface-raised [&_[role=dialog]]:p-4 [&_[role=dialog]_p]:basis-full phone:[&_a]:inline-flex phone:[&_a]:min-h-tap phone:[&_a]:items-center`;
-
-const RADIO_ROW =
-  "flex min-h-control cursor-pointer items-center gap-2 text-body text-text phone:min-h-tap";
 
 type Props = {
   /** Where the dialog opens, or null while it is closed: Export opens on Live, Buy missing on Mass Entry with
@@ -51,7 +47,6 @@ export function ExportDialog({
   countReady,
   onStale,
 }: Props) {
-  const idBase = useId();
   const [kind, setKind] = useState<ExportKind>("live");
   const [scope, setScope] = useState<MassEntryScope>("not_owned");
   useEffect(() => {
@@ -92,52 +87,18 @@ export function ExportDialog({
         onChange={setKind}
       />
       {kind === "mass" && (
-        <fieldset className="m-0 flex min-w-0 flex-col border-0 p-0">
-          <legend className="mb-1 p-0 text-meta font-medium text-text-muted">
-            Send to TCGplayer
-          </legend>
-          <label className={RADIO_ROW}>
-            <input
-              type="radio"
-              name={`${idBase}-scope`}
-              className="m-0 size-4 accent-accent"
-              disabled={!countReady}
-              checked={scope === "not_owned"}
-              onChange={() => setScope("not_owned")}
-            />
-            Cards You Don't Own{countReady ? ` (${toGet})` : ""}
-          </label>
-          <label className={RADIO_ROW}>
-            <input
-              type="radio"
-              name={`${idBase}-scope`}
-              className="m-0 size-4 accent-accent"
-              checked={scope === "deck_list"}
-              onChange={() => setScope("deck_list")}
-            />
-            The Whole Deck List ({listChecks.total})
-          </label>
-        </fieldset>
+        <MassEntryScopeChoice
+          scope={scope}
+          onScope={setScope}
+          notOwned={countReady ? toGet : null}
+          total={listChecks.total}
+        />
       )}
-      <div
-        className={EXPORT_CONTENT}
-        onKeyDown={(event) => {
-          // Escape inside the TCGplayer confirmation closes only that confirmation (its own handler runs first); a
-          // cancelled keydown keeps the Dialog open.
-          if (
-            event.key === "Escape" &&
-            event.target instanceof Element &&
-            event.target.closest('div[role="dialog"]')
-          )
-            event.preventDefault();
-        }}
-      >
+      <ExportContent>
         {kind === "live" ? (
           <DeckLiveExport {...revisions} checks={listChecks} />
         ) : scope === "not_owned" && !countReady ? (
-          <p role="status">
-            Wait for this Deck's missing count before exporting cards.
-          </p>
+          <WaitForCount />
         ) : scope === "not_owned" ? (
           <DeckMassEntryExport
             key="not_owned"
@@ -162,7 +123,7 @@ export function ExportDialog({
             checks={listChecks}
           />
         )}
-      </div>
+      </ExportContent>
     </Dialog>
   );
 }

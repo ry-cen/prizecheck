@@ -50,7 +50,7 @@ class MassEntryListView(BaseModel):
 class MassEntryView(MassEntryListView):
     """A private Deck's export."""
     # Deck Lists 08. Always filled; the defaults only keep both optional in the generated client, whose panel type
-    # (``MassEntryResult``) is shared with the Published Deck view that has neither.
+    # (``MassEntryList``) is shared with the Published Deck view that has neither.
     scope: MassEntryScope = 'not_owned'
     owner_revision: int
     deck_list_revision: int | None = None

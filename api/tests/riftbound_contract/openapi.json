@@ -3289,6 +3289,281 @@
     "title": "LocationCommandResult",
     "type": "object"
    },
+   "MassEntryLineView": {
+    "properties": {
+     "less_specific": {
+      "title": "Less Specific",
+      "type": "boolean"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "quantity",
+     "text",
+     "less_specific"
+    ],
+    "title": "MassEntryLineView",
+    "type": "object"
+   },
+   "MassEntryListView": {
+    "description": "One list to buy: the fields ``view_fields`` fills.",
+    "properties": {
+     "byte_length": {
+      "title": "Byte Length",
+      "type": "integer"
+     },
+     "fallback_reason": {
+      "anyOf": [
+       {
+        "enum": [
+         "missing_mapping",
+         "encoded_length",
+         "quantity_unsupported"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fallback Reason"
+     },
+     "inline": {
+      "title": "Inline",
+      "type": "boolean"
+     },
+     "less_specific_count": {
+      "title": "Less Specific Count",
+      "type": "integer"
+     },
+     "line_count": {
+      "title": "Line Count",
+      "type": "integer"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/MassEntryLineView"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "link",
+       "text",
+       "empty"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Text"
+     },
+     "total_copies": {
+      "title": "Total Copies",
+      "type": "string"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     }
+    },
+    "required": [
+     "status",
+     "url",
+     "fallback_reason",
+     "text",
+     "inline",
+     "byte_length",
+     "lines",
+     "line_count",
+     "less_specific_count",
+     "total_copies"
+    ],
+    "title": "MassEntryListView",
+    "type": "object"
+   },
+   "MassEntryView": {
+    "properties": {
+     "byte_length": {
+      "title": "Byte Length",
+      "type": "integer"
+     },
+     "catalog_revision": {
+      "title": "Catalog Revision",
+      "type": "integer"
+     },
+     "deck_list_revision": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deck List Revision"
+     },
+     "fallback_reason": {
+      "anyOf": [
+       {
+        "enum": [
+         "missing_mapping",
+         "encoded_length",
+         "quantity_unsupported"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fallback Reason"
+     },
+     "foil": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MassEntryListView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "inline": {
+      "title": "Inline",
+      "type": "boolean"
+     },
+     "less_specific_count": {
+      "title": "Less Specific Count",
+      "type": "integer"
+     },
+     "line_count": {
+      "title": "Line Count",
+      "type": "integer"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/MassEntryLineView"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     },
+     "scope": {
+      "default": "not_owned",
+      "enum": [
+       "not_owned",
+       "deck_list"
+      ],
+      "title": "Scope",
+      "type": "string"
+     },
+     "settings_revision": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Settings Revision"
+     },
+     "status": {
+      "enum": [
+       "link",
+       "text",
+       "empty"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Text"
+     },
+     "total_copies": {
+      "title": "Total Copies",
+      "type": "string"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     },
+     "want_list_counting": {
+      "anyOf": [
+       {
+        "enum": [
+         "all_at_once",
+         "one_at_a_time"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Want List Counting"
+     }
+    },
+    "required": [
+     "status",
+     "url",
+     "fallback_reason",
+     "text",
+     "inline",
+     "byte_length",
+     "lines",
+     "line_count",
+     "less_specific_count",
+     "total_copies",
+     "owner_revision",
+     "catalog_revision",
+     "foil"
+    ],
+    "title": "MassEntryView",
+    "type": "object"
+   },
    "MoveItem": {
     "properties": {
      "edition_id": {
@@ -4648,6 +4923,146 @@
      "versions"
     ],
     "title": "WantListLine",
+    "type": "object"
+   },
+   "WantListMassEntryView": {
+    "properties": {
+     "byte_length": {
+      "title": "Byte Length",
+      "type": "integer"
+     },
+     "deck_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deck Id"
+     },
+     "deck_lists_digest": {
+      "title": "Deck Lists Digest",
+      "type": "string"
+     },
+     "fallback_reason": {
+      "anyOf": [
+       {
+        "enum": [
+         "missing_mapping",
+         "encoded_length",
+         "quantity_unsupported"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fallback Reason"
+     },
+     "foil": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MassEntryListView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "inline": {
+      "title": "Inline",
+      "type": "boolean"
+     },
+     "less_specific_count": {
+      "title": "Less Specific Count",
+      "type": "integer"
+     },
+     "line_count": {
+      "title": "Line Count",
+      "type": "integer"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/MassEntryLineView"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "owner_revision": {
+      "title": "Owner Revision",
+      "type": "integer"
+     },
+     "settings_revision": {
+      "title": "Settings Revision",
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "link",
+       "text",
+       "empty"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Text"
+     },
+     "total_copies": {
+      "title": "Total Copies",
+      "type": "string"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     },
+     "want_list_counting": {
+      "enum": [
+       "all_at_once",
+       "one_at_a_time"
+      ],
+      "title": "Want List Counting",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "url",
+     "fallback_reason",
+     "text",
+     "inline",
+     "byte_length",
+     "lines",
+     "line_count",
+     "less_specific_count",
+     "total_copies",
+     "deck_id",
+     "want_list_counting",
+     "settings_revision",
+     "owner_revision",
+     "deck_lists_digest",
+     "foil"
+    ],
+    "title": "WantListMassEntryView",
     "type": "object"
    },
    "WantListSection": {
@@ -7341,6 +7756,272 @@
     ]
    }
   },
+  "/api/decks/{deck_id}/exports/tcgplayer": {
+   "get": {
+    "operationId": "tcgplayer_export_api_decks__deck_id__exports_tcgplayer_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "deck_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Deck Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "not_owned",
+       "enum": [
+        "not_owned",
+        "deck_list"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MassEntryView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Tcgplayer Export",
+    "tags": [
+     "deck-exports"
+    ]
+   }
+  },
+  "/api/decks/{deck_id}/exports/tcgplayer.txt": {
+   "get": {
+    "operationId": "tcgplayer_download_api_decks__deck_id__exports_tcgplayer_txt_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "deck_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Deck Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "owner_revision",
+      "required": true,
+      "schema": {
+       "minimum": 0,
+       "title": "Owner Revision",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "not_owned",
+       "enum": [
+        "not_owned",
+        "deck_list"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "deck_list_revision",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Deck List Revision"
+      }
+     },
+     {
+      "in": "query",
+      "name": "settings_revision",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Settings Revision"
+      }
+     },
+     {
+      "in": "query",
+      "name": "list",
+      "required": false,
+      "schema": {
+       "default": "main",
+       "enum": [
+        "main",
+        "foil"
+       ],
+       "title": "List",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Tcgplayer Download",
+    "tags": [
+     "deck-exports"
+    ]
+   }
+  },
   "/api/decks/{deck_id}/format-checks": {
    "get": {
     "description": "Whether the Deck List is legal in Standard on ``as_of`` (YYYY-MM-DD), or today in UTC.",
@@ -9655,6 +10336,244 @@
      }
     },
     "summary": "Want List",
+    "tags": [
+     "want-list"
+    ]
+   }
+  },
+  "/api/want-list/exports/tcgplayer": {
+   "get": {
+    "operationId": "want_list_tcgplayer_export_api_want_list_exports_tcgplayer_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "deck",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Deck"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WantListMassEntryView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Want List Tcgplayer Export",
+    "tags": [
+     "want-list"
+    ]
+   }
+  },
+  "/api/want-list/exports/tcgplayer.txt": {
+   "get": {
+    "operationId": "want_list_tcgplayer_download_api_want_list_exports_tcgplayer_txt_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "owner_revision",
+      "required": true,
+      "schema": {
+       "minimum": 0,
+       "title": "Owner Revision",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "settings_revision",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Settings Revision",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "deck_lists",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{32}$",
+       "title": "Deck Lists",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "deck",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Deck"
+      }
+     },
+     {
+      "in": "query",
+      "name": "list",
+      "required": false,
+      "schema": {
+       "default": "main",
+       "enum": [
+        "main",
+        "foil"
+       ],
+       "title": "List",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Want List Tcgplayer Download",
     "tags": [
      "want-list"
     ]

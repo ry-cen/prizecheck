@@ -1,8 +1,8 @@
 import { useRef, type RefObject } from "react";
-import { EXPORT_CONTENT } from "../decks/ExportDialog";
 import { PublishedLiveExport } from "../PublishedLiveExport";
 import { PublishedMassEntryExport } from "../PublishedMassEntryExport";
 import type { PublicSnapshot } from "../publications_generated";
+import { ExportContent } from "../../../exports/ExportContent";
 import { Dialog } from "../../../ui/Dialog";
 
 export type PublishedExport = "live" | "mass";
@@ -60,18 +60,7 @@ export function PublishedExportDialog({
       <p className="m-0 text-meta text-text-muted wrap-anywhere">
         {snapshot.title}
       </p>
-      <div
-        className={EXPORT_CONTENT}
-        onKeyDown={(event) => {
-          // The TCGplayer confirmation's own handler closes it first; a cancelled keydown keeps the Dialog open.
-          if (
-            event.key === "Escape" &&
-            event.target instanceof Element &&
-            event.target.closest('div[role="dialog"]')
-          )
-            event.preventDefault();
-        }}
-      >
+      <ExportContent>
         {open === "live" && (
           <PublishedLiveExport
             token={token}
@@ -90,7 +79,7 @@ export function PublishedExportDialog({
             autoPrepare
           />
         )}
-      </div>
+      </ExportContent>
     </Dialog>
   );
 }

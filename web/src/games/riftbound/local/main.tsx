@@ -11,6 +11,7 @@ import {
   type CollectionScenario,
 } from "./collectionFixtures";
 import { add, quantity, ZERO, type Quantity } from "../quantity";
+import { wantsFixture } from "./wantFixtures";
 const params = new URLSearchParams(location.search);
 const scenario = new URLSearchParams(location.search).get(
   "scenario"
@@ -23,6 +24,15 @@ createRoot(document.getElementById("root")!).render(
       (params.get("decks") ?? "normal") as DeckScenario,
       (params.get("collection") ?? "normal") as CollectionScenario
     )}
+    // ?wants=1 adds the Want List, Complete Deck and Buy; the page has none of them without it.
+    wants={
+      params.has("wants")
+        ? wantsFixture(
+            params.get("owner") === "b" ? "b" : "a",
+            (params.get("collection") ?? "normal") as CollectionScenario
+          )
+        : undefined
+    }
     reader={fixtureReader(scenario ?? "normal", () => {
       const copies = new Map<string, Quantity>();
       for (const { edition, quantity: held } of collectionFixtureStore(

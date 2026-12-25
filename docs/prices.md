@@ -354,6 +354,20 @@ Reads run in a lane of 16 of their own.
 **The switch.** After `scripts/riftbound_prices.py off`, every row answers `no_price` from the next read, with no restart. A
 missing `riftbound_price_state` row means off too. `PRICE_READS` is Pokémon's alone.
 
+### Buy on TCGplayer
+
+`GET /api/riftbound/decks/{deck_id}/exports/tcgplayer` and `GET /api/riftbound/want-list/exports/tcgplayer`, each with a
+pinned `.txt` download, are Pokémon's Mass Entry exports ([Private Deck exports](#private-deck-exports-read-the-deck-list-deck-lists-08)) with
+Riftbound's product line, `Riftbound League of Legends Trading Card Game`. They read no prices.
+
+A Riftbound card is one TCGplayer product in every finish, and TCGplayer picks one finish for a whole list. So the Foils of
+cards that also come in Normal are a second list, `foil`, null when there are none; every other copy is in the main list.
+The download takes `list=main` (the default) or `list=foil`. The finish is the one in `descriptor`, never in
+`descriptor_key`, which keeps the finish an owner's correction replaced.
+
+One card with no product id turns its own list from a link into text. In that text a card goes by its name alone when it has
+no product id, or its set has no code.
+
 ## Known limits
 
 - API thread-pool queueing before the handler is not counted; the gateway abort is the hard gate.

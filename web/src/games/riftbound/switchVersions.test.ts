@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { DeckDetail, DeckWants, OwnedVersion, WantLine } from "./decks";
+import type { OwnedVersion, WantLine } from "./decks";
 import type { Quantity } from "./quantity";
 import { SwitchVersions } from "./SwitchVersions";
 
@@ -30,46 +30,21 @@ const line = (over: Partial<WantLine>): WantLine => ({
   versions: [],
   ...over,
 });
-const detail: DeckDetail = {
-  location: {
-    id: "deck",
-    name: "Dragons",
-    kind: "deck",
-    parent_id: null,
-    version: 1,
-    depth: 1,
-  },
-  listRevision: 7,
-  lines: [],
-  coverId: null,
-  ownerRevision: 1,
-};
-let lines: WantLine[] | Error;
-const wantList = vi.fn(async () => {
-  if (lines instanceof Error) throw lines;
-  return {
-    sections: [
-      {
-        deckId: "deck",
-        name: "Dragons",
-        listRevision: 7,
-        toGet: count("2"),
-        lines,
-      },
-    ],
-  };
-});
-const wants = { owner: "owner", wantList } as unknown as DeckWants;
+let lines: WantLine[];
 const onSwitch = vi.fn();
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
-const render = (props: { active?: boolean; disabled?: boolean } = {}) =>
+const render = (props: { disabled?: boolean } = {}) =>
   act(async () =>
     root.render(
       createElement(SwitchVersions, {
-        wants,
-        detail,
-        active: true,
+        section: {
+          deckId: "deck",
+          name: "Dragons",
+          listRevision: 7,
+          toGet: count("2"),
+          lines,
+        },
         disabled: false,
         onSwitch,
         ...props,
@@ -89,7 +64,6 @@ const press = (name: string) =>
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  wantList.mockClear();
   onSwitch.mockReset();
   host = document.createElement("div");
   document.body.append(host);
@@ -181,23 +155,8 @@ it("ignores presses while the Deck List can't take a switch", async () => {
   expect(onSwitch).not.toHaveBeenCalled();
 });
 
-it("shows nothing with no version to switch to, and reads nothing while the panel is closed", async () => {
+it("shows nothing with no version to switch to", async () => {
   lines = [line({})];
-  await render({ active: false });
-  expect(wantList).not.toHaveBeenCalled();
   await render();
-  expect(wantList).toHaveBeenCalledTimes(1);
   expect(host.textContent).toBe("");
-});
-
-it("says when the versions couldn't be read, and reads them again on Retry", async () => {
-  lines = new TypeError("Failed to fetch");
-  await render();
-  expect(host.querySelector('[role="status"]')!.textContent).toBe(
-    "The versions you own couldn't be loaded."
-  );
-  lines = [line({ versions: [version({})] })];
-  await press("Retry");
-  expect(switches()).toHaveLength(1);
-  expect(host.querySelector('[role="status"]')).toBeNull();
 });
