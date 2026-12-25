@@ -360,7 +360,8 @@ def loan(action, name=None, who='me', **body):
     def call(t):
         extra = {key: value(t) if callable(value) else value for key, value in body.items()}
         return f'/api/loans/{t.loan_now["thread_id"]}/{action}', keyed(loan_id=t.loan_now['loan_id'], revision=t.loan_now['revision'], **extra)
-    return post(name and f'POST /api/loans/{{id}}/{action}', call, to='loan_now', who=who)
+    variant = name if isinstance(name, str) else ''
+    return post(name and f'POST /api/loans/{{id}}/{action}{variant}', call, to='loan_now', who=who)
 
 
 def trade(action, name=None, who='me', **body):
@@ -404,6 +405,7 @@ accept_lines = lambda t: [{'edition_id': line['edition_id'], 'promised': '1'} fo
 one_each = lambda t: [{'edition_id': line['edition_id'], 'quantity': '1'} for line in t.loan_now['lines']]
 borrowed_place = get(None, '/api/loans/borrowed', to='borrowed')
 mine = lambda t: next(card for card in t.borrowed['cards'] if card['loan_id'] == t.loan_now['loan_id'])
+kept_or_gone = lambda t: [{key: place[key] for key in ('location_id', 'edition_id', 'copies')} for place in t.side['awaiting_choice']]
 handed_over = [loan('accept', who='friend', lines=accept_lines), loan('handover', who='friend'), loan('handover')]
 
 
@@ -498,7 +500,21 @@ POKEMON_WRITES = [
     [borrow(at=13), loan('accept', who='friend', lines=accept_lines), loan('handover', who='friend'), loan('take-back', True, who='friend'), *forget('loan')],
     [borrow(at=14), *handed_over, loan('write-off', True, who='friend', lines=one_each), *forget('loan'),
      sql(lambda t: ('UPDATE holding SET quantity=quantity+1 WHERE location_id=%s AND edition_id=%s', [t.friend.place['Binder 2'], t.friend.held[14][0]]))],
+    *[[borrow(at=15), *handed_over, loan('write-off', who='friend', lines=one_each),
+       get(None, lambda t: f'/api/loans/{t.loan_now["thread_id"]}/side', to='side'),
+       loan('written-off', f', {choice}', choice=choice, places=kept_or_gone), *forget('loan'),
+       *([take_one(lambda t: (t.side['awaiting_choice'][0]['location_id'], t.friend.held[15][0]))] if choice == 'keep' else []),
+       sql(lambda t: ('UPDATE holding SET quantity=quantity+1 WHERE location_id=%s AND edition_id=%s', [t.friend.place['Binder 2'], t.friend.held[15][0]]))]
+      for choice in ('keep', 'remove')],
     [post('POST /api/loans/command-keys/void', lambda t: ('/api/loans/command-keys/void', keyed(account_id=t.id)))],
+    # Sign-ins
+    [post('POST /auth/sign-out', lambda t: ('/auth/sign-out', {})),
+     sql(lambda t: ("""INSERT INTO session(id,"expiresAt",token,"updatedAt","userId") SELECT 'load-'||n,now()+interval '30 days','load-token-'||n,now(),'load-'||n
+       FROM (SELECT %s::int AS n) one ON CONFLICT DO NOTHING""", [t.n]))],
+    [sql(lambda t: ("DELETE FROM auth_rate_event WHERE kind='start'", [])),
+     get('GET /auth/link/{provider}', '/auth/link/google', status=302), sql(lambda t: ('DELETE FROM verification', []))],
+    [sql(lambda t: ("""INSERT INTO account(id,"accountId","providerId","userId","updatedAt") SELECT %s||p,%s||p,p,%s,now() FROM unnest(ARRAY['google','discord']) p""", [t.id] * 3)),
+     post('POST /auth/unlink/{provider}', lambda t: ('/auth/unlink/google', {})), sql(lambda t: ('DELETE FROM account WHERE "userId"=%s', [t.id]))],
     # People
     [post('POST /api/social/lookup', lambda t: ('/api/social/lookup', {'handle': t.friend.handle}))],
     [ask('POST /api/social/friend-requests'), friendly('friend-requests/{id}/withdraw', 'friend-requests/{id}/withdraw')],

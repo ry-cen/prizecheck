@@ -26,6 +26,7 @@ from types import SimpleNamespace
 import psycopg
 
 from flows import CARD_FILTERS, CARDS, FLOWS, REFUSED, SEED, TERMS
+from steady import steady
 
 HOSTS = {'a': 'web', 'b': 'web-b'}
 API = {'pokemon': 'api', 'riftbound': 'riftbound-api'}
@@ -290,6 +291,8 @@ def measure(options):
                 play_once(options, flow, side, count)
             for number in range(options.rounds):
                 for order, side in enumerate('ab' if number % 2 == 0 else 'ba'):
+                    if options.warm:
+                        play_once(options, flow, side, count)
                     play_once(options, flow, side, count, round=number + 1, second=order)
             print(f'{named([flow])[0]} x{count}', file=sys.stderr)
 
@@ -315,15 +318,6 @@ PARTS = 'status', 'content-type', 'location', 'cache-control', 'content-disposit
 def ask(side, call):
     answer, body = fetch(HOSTS[side], 8080, *call)
     return answer.status, *(answer.getheader(name) for name in PARTS[1:-1]), body
-
-
-def steady(body):
-    """An answer without what differs every time it is made: the random ids that tie the lines of one need together, numbered here in
-    the order they appear, and when a Format check ran."""
-    if b'"need_groups"' in body:
-        ids = {}
-        body = re.sub(rb'"[0-9a-f]{32}"', lambda found: b'"%d"' % ids.setdefault(found[0], len(ids)), body)
-    return re.sub(rb'"computed_at":"[^"]*"', b'"computed_at":""', body)
 
 
 def same(name, step, turn, path=None, expected=None):
@@ -414,6 +408,7 @@ def main():
     parser.add_argument('--shard', type=int, default=1)
     parser.add_argument('--shards', type=int, default=1)
     parser.add_argument('--only', default='')
+    parser.add_argument('--warm', action='store_true')
     options = parser.parse_args()
     options.flows = shard_of([flow for flow in FLOWS if any(step.name and re.search(options.only, step.name) for step in flow.steps)], options.shard, options.shards)
     if not options.flows:

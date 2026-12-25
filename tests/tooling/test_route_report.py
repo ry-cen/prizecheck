@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('route_report', ROOT/'scripts/load/route_report.py')
 report = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(report)
+sys.path.insert(0, str(ROOT/'scripts/load'))
+from steady import steady  # noqa: E402
 
 COMMITS = {'commit': {'a': 'a' * 40, 'b': 'b' * 40}, 'notes': []}
 
@@ -26,6 +28,23 @@ def plan(kind, routes, machine='1', rounds=1):
 
 def answer(path='/a', status=200, expected=200, **more):
     return {'check': 'GET /a', 'path': path, 'collector': 'load-1', 'expected': expected, 'status': status, 'differs': [], 'machine': '1', **COMMITS, **more}
+
+
+class Steady(unittest.TestCase):
+    """What the answer comparison ignores, and nothing more."""
+    def test_random_ids_are_ignored_but_not_which_cards_share_one(self):
+        cards = lambda *ids: ('{"need_groups":[' + ','.join(f'"{one * 32}"' for one in ids) + ']}').encode()
+        self.assertEqual(steady(cards('a', 'b', 'a')), steady(cards('c', 'd', 'c')))
+        self.assertNotEqual(steady(cards('a', 'b', 'a')), steady(cards('c', 'd', 'd')))
+        self.assertNotEqual(steady(cards('a')), steady(b'{"need_groups":["0"]}'))
+        self.assertNotEqual(steady(b'{"id":"' + b'a' * 32 + b'"}'), steady(b'{"id":"' + b'b' * 32 + b'"}'))
+
+    def test_a_check_time_may_differ_but_not_the_way_it_is_written(self):
+        at = lambda time: b'{"computed_at":' + time + b'}'
+        first = steady(at(b'"2026-12-24T18:00:01.123456Z"'))
+        self.assertEqual(first, steady(at(b'"2026-12-25T09:30:59.654321Z"')))
+        for other in (b'"2026-12-25T09:30:59.654321+00:00"', b'"2026-12-25T09:30:59Z"', b'""', b'null'):
+            self.assertNotEqual(first, steady(at(other)))
 
 
 class RouteReport(unittest.TestCase):

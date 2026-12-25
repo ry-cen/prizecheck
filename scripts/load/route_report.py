@@ -6,13 +6,12 @@ from statistics import median
 ROLES = ('db', 'api', 'auth', 'web')
 # What the comparison does not measure, and why. The report ends with this list.
 LEFT_OUT = {
-    'sign-in, sign-out, codes and linking (/auth/* except session, methods, sign-ins and riftbound)': 'limited and slowed down on purpose',
+    'signing in, email codes and what a provider sends back (the rest of /auth/*)': 'needs a real provider or an inbox, and is limited on purpose',
     'owner and admin routes, except the catalog-runs request every collector sends': "not a collector's",
     'GET /api/scanner/fingerprints/{sha256}': 'only sends a stored file',
     'GET /api/collection, /api/locations*, /api/holdings/{location_id}, POST /api/holdings, /api/decks/{id}/contents, deck-list/lines, '
     'deck-list/printings, attribute-reports, single reports, DELETE /api/moves/manifests/{id}, traders/{id}/unblock; Riftbound collection/sets and left-out.csv': 'no web screen calls them',
     'the older addresses without /pokemon (/api/catalog/*, /api/want-list, /api/collection-imports and so on)': 'the same code as the ones measured',
-    'POST /api/loans/{id}/written-off': 'needs a written-off Loan both collectors still hold; the write-off itself is measured',
 }
 
 
@@ -138,7 +137,7 @@ def table(lines, missing=()):
     percent = lambda row, key: f"{row['change'][key]:+.0f}%" if key in row.get('change', ()) else '-'
     number = lambda row, side, key, scale=1: f'{row[side][key] / scale:.1f}' if key in row.get(side, ()) else '-'
     if times:
-        out += ['', f'{len(good)} of {len(rows)} routes can be compared. Times are ms at the client; db, api, auth and web are CPU ms per request; a minus means B is faster or cheaper. p95 takes the median of the rounds for each request first; raw p95 is over every request. CPU includes the one extra request that ends each block, on both sides, so it slightly understates a change.', '',
+        out += ['', f'{len(good)} of {len(rows)} routes can be compared. Times are ms at the client; db, api, auth and web are CPU ms per request; a minus means B is faster or cheaper. p95 takes the median of the rounds for each request first; raw p95 is over every request. CPU includes the one extra request that ends each block, on both sides, which can shift a change slightly.', '',
                 *head_of(['Game', 'Route', *(f'{side} {name}' for side in 'AB' for name in ('n', 'kB', 'p50', 'p95', *ROLES)),
                           'p50 change', 'p95 change', 'raw p95 change', 'CPU change', 'p50 by machine', 'p50 by round', 'Notes'], (2, 1))]
         for row in rows:

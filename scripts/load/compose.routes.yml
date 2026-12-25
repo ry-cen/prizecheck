@@ -29,6 +29,10 @@ services:
     image: prizecheck-load-auth:a
     environment: &gateway
       OWNER_EMAIL: load-500@example.test
+      GOOGLE_CLIENT_ID: load # linking builds the provider's address and never contacts it
+      GOOGLE_CLIENT_SECRET: load
+      DISCORD_CLIENT_ID: load
+      DISCORD_CLIENT_SECRET: load
       RIFTBOUND_API_ORIGIN: http://riftbound-api:8000
       RIFTBOUND_INTERNAL_AUTH_SECRET: load-test-riftbound-secret-0123456789abcdef
       TRUSTED_PROXY_IPS: 10.214.80.11

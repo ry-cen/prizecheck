@@ -35,6 +35,9 @@ SCRATCH = ROOT / '.scratch/load'
 NGINX = SCRATCH / 'nginx.conf'
 # `routes` compares two commits: side a is --base, side b is --head or the files here.
 COMPARE = [*COMPOSE, '-f', str(ROOT / 'scripts/load/compose.routes.yml')]
+# The app saves Format results in the database under a hash of the code that made them. Both sides share the database, so when this
+# code differs each side replaces what the other saved, and would start every round without its own.
+SAVED_BY = re.compile(r'api/app/games/pokemon/(formats|publications)/|(card_attributes|public_catalog)\.py$')
 SIDES = {'a': ('api', 'riftbound-api', 'auth', 'web'), 'b': ('api-b', 'riftbound-api-b', 'auth-b', 'web-b')}
 
 
@@ -81,7 +84,7 @@ def build(tree, tag=''):
 def build_sides(args):
     """Build both commits. Side b is the files here when no head is named."""
     commits = {'a': commit(args.base), 'b': commit(args.head) if args.head else commit('HEAD')}
-    migrations, notes = {}, []
+    migrations, saves, notes = {}, {}, []
     with tempfile.TemporaryDirectory(dir=Path.home()) as folder:
         for side, file in (('a', NGINX), ('b', SCRATCH / 'nginx-b.conf')):
             tree = ROOT
@@ -93,13 +96,18 @@ def build_sides(args):
             build(tree, f':{side}')
             write_nginx_conf(tree, file, compare=True)
             migrations[side] = {path.relative_to(tree): path.read_bytes() for path in (tree / 'migrations').rglob('*.sql')}
+            code = {str(path.relative_to(tree)): path.read_bytes() for path in (tree / 'api/app').rglob('*') if path.is_file()}
+            saves[side] = {name: text for name, text in code.items() if SAVED_BY.search(name) and '__pycache__' not in name}
     differ = sorted(str(path) for path in {*migrations['a'], *migrations['b']} if migrations['a'].get(path) != migrations['b'].get(path))
     if differ:
         notes.append(f"The commits have different migrations ({', '.join(differ)}). Both sides use a database migrated by B, so A runs on a schema it was not written for.")
     if not args.head and subprocess.run(['git', 'status', '--porcelain'], cwd=ROOT, capture_output=True, text=True, check=True).stdout:
         notes.append('B has changes that are not in its commit.')
+    warm = saves['a'] != saves['b']
+    if warm:
+        notes.append('The commits differ in code whose results are saved in the database, so each side played every flow once, unmeasured, before each round.')
     print('\n'.join(notes))
-    (SCRATCH / 'sides.json').write_text(json.dumps({'commit': commits, 'notes': notes}))
+    (SCRATCH / 'sides.json').write_text(json.dumps({'commit': commits, 'notes': notes, 'warm': warm}))
 
 
 def up(args):
@@ -150,9 +158,10 @@ def driver(*command):
 
 def routes(args):
     shard, shards = args.shard.split('/')
-    command = driver('check' if args.check else 'measure', '--users', str(args.users), '--rounds', str(args.rounds), '--seconds', str(args.seconds),
-                     '--only', args.only, '--shard', shard, '--shards', shards)
     about = {'machine': args.machine, **json.loads((SCRATCH / 'sides.json').read_text())}
+    warm = ['--warm'] if about.pop('warm', False) else []
+    command = driver('check' if args.check else 'measure', '--users', str(args.users), '--rounds', str(args.rounds), '--seconds', str(args.seconds),
+                     '--only', args.only, '--shard', shard, '--shards', shards, *warm)
     lines = []
     with open(args.report or os.devnull, 'a') as out, subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, text=True) as process:
         for line in process.stdout:
