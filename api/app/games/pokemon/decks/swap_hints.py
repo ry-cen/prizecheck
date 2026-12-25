@@ -7,7 +7,7 @@ Energy grouping (spec "Allocation and Edition choice") does not apply here."""
 from collections.abc import Iterable
 from uuid import UUID
 
-from app.core.connection_reuse import keep_plan
+from app.core.connection_reuse import keep_plan, kept
 from app.core.decks.copy_allocation import allocate
 from app.core.decks.swap_hints import IN_PLAY, GroupEdition, SwapCapture, capture_swaps, has_rules
 from app.core.inventory.allocation import WantListCounting
@@ -33,6 +33,7 @@ MEMBERS = """SELECT e.id AS edition_id,g.group_id,coalesce(pd.display_name,ci.di
   JOIN catalog_edition e ON e.printing_id=p.id
   LEFT JOIN catalog_printing_display pd ON pd.printing_id=p.id
   WHERE g.group_id=ANY(%s) AND """ + IN_PLAY
+MEMBERS_KEPT = kept(MEMBERS)
 
 
 def group_editions(conn, user_id: str, needed: Iterable[UUID]) -> list[GroupEdition]:
@@ -40,8 +41,11 @@ def group_editions(conn, user_id: str, needed: Iterable[UUID]) -> list[GroupEdit
     Edition whose Printing is in no group brings none, not even itself."""
     wanted = sorted(set(needed))
     groups = [row['group_id'] for row in conn.execute(GROUPS, (wanted,))] if wanted else []
-    return [GroupEdition(**row) for row in conn.execute(MEMBERS, (groups, user_id, user_id),
-                                                        prepare=keep_plan(groups))] if groups else []
+    if not groups:
+        return []
+    keep = keep_plan(groups)
+    return [GroupEdition(**row) for row in conn.execute(MEMBERS_KEPT if keep else MEMBERS, (groups, user_id, user_id),
+                                                        prepare=keep)]
 
 
 def read_swaps(conn, user_id: str, deck_id: UUID | None, needed: set[UUID], counting: WantListCounting) -> SwapCapture:

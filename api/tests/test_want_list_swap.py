@@ -290,6 +290,25 @@ def test_only_the_versions_the_collector_owns_or_lists_are_read(store):
     assert read() == {ids["PAL 185"], ids["PAL 254"], ids["PAF 80"]}
 
 
+def test_only_a_short_list_of_groups_hides_its_length():
+    from app.core.connection_reuse import KEPT_IDS
+    from app.games.pokemon.decks.swap_hints import GROUPS, MEMBERS, MEMBERS_KEPT, group_editions
+    asked = []
+
+    class Conn:
+        def execute(self, query, params, prepare=None):
+            if query == GROUPS:
+                return [{"group_id": uuid4()} for _ in range(groups)]
+            asked.append((query, prepare))
+            return []
+
+    for groups in (0, 1, KEPT_IDS, KEPT_IDS + 1):
+        assert group_editions(Conn(), "ann", [uuid4()]) == []
+    assert asked == [(MEMBERS_KEPT, True), (MEMBERS_KEPT, True), (MEMBERS, False)]
+    # Only the list of groups: what the collector owns and lists is asked for as before.
+    assert MEMBERS_KEPT == MEMBERS.replace("g.group_id=ANY(%s)", "g.group_id=ANY(ARRAY(SELECT unnest(%s::uuid[])))") != MEMBERS
+
+
 def test_the_scoped_read_carries_the_same_hints_as_all_decks(store):
     ids = seed_swap_catalog()
     owner, unsorted = new_owner()
