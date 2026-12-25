@@ -52,5 +52,8 @@ INSERT INTO deck_list_line(owner_id,deck_id,edition_id,quantity)
 -- Half of each first Deck's cards are in it, with one copy of two of them too many.
 INSERT INTO holding(owner_id,location_id,edition_id,quantity,version) SELECT owner_id,deck_id,edition_id,quantity+(n<3)::int,1 FROM
   (SELECT d.*,row_number() OVER (PARTITION BY d.deck_id ORDER BY d.edition_id) AS n FROM deck_list_line d JOIN location l ON l.id=d.deck_id AND l.name='Deck 1') d WHERE n<12;
+-- The largest collectors own every Edition. More copies of one Normal card than anyone owns give everybody something to buy.
+UPDATE deck_list_line d SET quantity=40 FROM (SELECT DISTINCT ON (deck_id) deck_id,edition_id FROM deck_list_line JOIN location l ON l.id=deck_id AND l.name='Deck 1'
+  JOIN catalog_edition e ON e.id=edition_id AND e.descriptor->>'finish'='normal' ORDER BY deck_id,edition_id DESC) one WHERE d.deck_id=one.deck_id AND d.edition_id=one.edition_id;
 RESET session_replication_role;
 VACUUM ANALYZE;
