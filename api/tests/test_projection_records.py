@@ -1,14 +1,18 @@
-"""FilePublicProjection.read_record: one parse per installed manifest, fresh objects, and every replacement seen (#77)."""
+"""FilePublicProjection.read_record and derived: one parse per installed manifest, fresh records, and every replacement
+seen (#77)."""
 import codecs
 import json
 import os
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
 import pytest
+from fastapi import HTTPException
 
 from app.main import app  # noqa: F401
-from app.core.publications import public_projection
+from app.core.publications import discovery, public_projection
 from app.core.publications.public_projection import FilePublicProjection, ProjectionUnavailable
 
 A, B = 'A' * 32, 'B' * 32
@@ -138,3 +142,118 @@ def test_two_projection_directories_do_not_share_records(tmp_path, monkeypatch):
     for name, value in (('one', 1), ('two', 2), ('one', 1)):
         monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path / name))
         assert FilePublicProjection().read_record(A) == record(value)
+
+
+def counted(result=lambda decks, revision: (sorted(decks), revision)):
+    calls = []
+
+    def build(decks, revision):
+        calls.append(revision)
+        return result(decks, revision)
+    return build, calls
+
+
+def test_a_derived_value_is_worked_out_once_until_the_manifest_is_replaced(store):
+    projection, _ = store
+    projection.apply(A, record(1))
+    build, calls = counted()
+    first = projection.derived(build)
+    assert first == ([A], 1) and projection.derived(build) is first and FilePublicProjection().derived(build) is first
+    projection.apply(B, record(2))
+    assert projection.derived(build) == ([A, B], 2) and calls == [1, 2]
+    swap(projection, lambda decks: decks.pop(A))  # keeps the revision
+    assert projection.derived(build) == ([B], 2) and calls == [1, 2, 2]
+
+
+def test_each_build_has_its_own_value_and_cannot_change_a_record(store):
+    projection, _ = store
+    projection.apply(A, record(1))
+    names, _ = counted()
+    emptied, _ = counted(lambda decks, revision: decks[A]['snapshot'].clear())
+    assert projection.derived(emptied) is None and projection.derived(names) == ([A], 1)
+    assert projection.read_record(A) == record(1)
+
+
+def test_a_build_that_fails_is_tried_again(store):
+    projection, _ = store
+
+    def failing(decks, revision):
+        raise ProjectionUnavailable()
+    build, calls = counted(failing)
+    for _ in range(2):
+        with pytest.raises(ProjectionUnavailable):
+            projection.derived(build)
+    assert calls == [0, 0]
+
+
+def test_a_removed_or_broken_manifest_is_unavailable_even_after_a_derived_value(store):
+    projection, _ = store
+    build, _ = counted()
+    projection.derived(build)
+    good = projection.path.read_bytes()
+    projection.path.write_bytes(good + b'x')
+    with pytest.raises(ProjectionUnavailable):
+        projection.derived(build)
+    projection.path.unlink()
+    with pytest.raises(ProjectionUnavailable):
+        projection.derived(build)
+
+
+def test_listed_snapshots_are_parsed_once_and_a_malformed_record_is_503_every_time(store):
+    projection, _ = store
+    parsed = []
+
+    def parse(token, value):
+        parsed.append(token)
+        return value['snapshot']['n']
+    projection.apply(A, {**record(1), 'visibility': 'listed'})
+    projection.apply(B, record(2))
+    for _ in range(3):
+        assert discovery.listed_snapshots(parse=parse) == (((A, 1),), 2)
+    assert parsed == [A]
+    swap(projection, lambda decks: decks[B].update(visibility='secret'))
+    for _ in range(2):
+        with pytest.raises(HTTPException) as refused:
+            discovery.listed_snapshots(parse=parse)
+        assert refused.value.status_code == 503
+
+
+ANOTHER_PROCESS = """
+import sys
+from app.main import app
+from app.core.publications import discovery
+def parse(token, record):  # one function for every read, so the second read is answered from the kept Decks
+    return token
+for _ in sys.stdin:
+    listed, revision = discovery.listed_snapshots(parse=parse)
+    print(revision, *[token[0] for token, _ in listed], flush=True)
+"""
+
+
+@pytest.mark.slow(reason='process: starts three API processes')
+def test_every_process_stops_listing_a_deck_on_its_next_read_and_so_does_a_restarted_one(store):
+    projection, _ = store
+
+    def start():
+        return subprocess.Popen([sys.executable, '-c', ANOTHER_PROCESS], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                text=True, cwd=Path(__file__).parents[1])
+
+    def listed(process):
+        process.stdin.write('\n')
+        process.stdin.flush()
+        return process.stdout.readline().split()
+    for token in (A, B):
+        projection.apply(token, {**record(1), 'visibility': 'listed'})
+    workers = [start(), start()]
+    try:
+        for _ in range(2):
+            assert [listed(worker) for worker in workers] == [['2', 'A', 'B']] * 2
+        projection.apply(A, None)  # revoked
+        assert [listed(worker) for worker in workers] == [['3', 'B']] * 2
+        projection.apply(B, record(1))  # unlisted
+        workers.append(start())
+        assert [listed(worker) for worker in workers] == [['4']] * 3
+    finally:
+        for worker in workers:
+            worker.kill()
+            worker.communicate()

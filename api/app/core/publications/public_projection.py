@@ -37,7 +37,8 @@ def _identity(path, stat) -> tuple:
 
 
 _records_lock = threading.Lock()  # misses open and parse under it, so a newer entry is never replaced by an older one
-_file_records = None  # (identity, open file of that manifest, {token: record JSON}); the open file pins the inode
+_file_records = None  # (identity, open file of that manifest, {token: record JSON}, revision, what was derived from it);
+#                       the open file pins the inode
 _http_records = None  # ((url, bearer token), strong ETag, {token: record JSON})
 
 
@@ -59,30 +60,40 @@ class FilePublicProjection:
     def read_record(self, token, timeout=None):
         """One Deck's record as a fresh object, or None. Every reader in this process shares one parse of each manifest
         the writer installs; any replacement, the writer's or an out-of-band os.replace, is seen by the next read."""
-        text = self._records().get(token)
+        text = self._records()[2].get(token)
         return None if text is None else json.loads(text)
+
+    def derived(self, build):
+        """``build(decks, revision)`` of the manifest now installed, worked out once for each manifest: like
+        ``read_record``, a replacement is seen by the next call. Callers share the value, so they must not change it. A
+        ``build`` that raises keeps nothing."""
+        _, _, records, revision, derived = self._records()
+        if build not in derived:
+            derived[build] = build({token: json.loads(text) for token, text in records.items()}, revision)
+        return derived[build]
 
     def _records(self):
         global _file_records
         try:
             cached = _file_records
             if cached and cached[0] == _identity(self.path, os.stat(self.path)) and _file_records is cached:
-                return cached[2]
+                return cached
             with _records_lock:
                 cached = _file_records
                 if cached and cached[0] == _identity(self.path, os.stat(self.path)):
-                    return cached[2]
+                    return cached
                 stream = self.path.open('rb')
                 try:
                     identity = _identity(self.path, os.fstat(stream.fileno()))
-                    records = _record_texts(_manifest(json.loads(stream.read().decode('utf-8')))[0])
+                    decks, revision = _manifest(json.loads(stream.read().decode('utf-8')))
+                    records = _record_texts(decks)
                 except BaseException:
                     stream.close()
                     raise
-                _file_records = (identity, stream, records)
+                _file_records = found = (identity, stream, records, revision, {})
                 if cached:
                     cached[1].close()
-                return records
+                return found
         except (OSError, ValueError) as exc:
             raise ProjectionUnavailable() from exc
 
@@ -202,6 +213,10 @@ class HttpPublicProjection:
             _http_records = (scope, etag, records)
         text = records.get(token)
         return None if text is None else json.loads(text)
+
+    def derived(self, build):
+        """``build(decks, revision)`` of the relay's manifest, asked for and worked out on every call."""
+        return build(*self.read_state())
 
     def _replace(self, decks, revision, etag):
         response = self._request('PUT',headers={'If-Match':etag} if etag else {'If-None-Match':'*'},
