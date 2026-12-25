@@ -13,11 +13,43 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .game_runtime import GameRuntime
 from .ops.operation_counts import Count, DatabaseWriter, Timing, counter as operation_counter
 from .ops import request_times
 from .prices.price_budget import is_budgeted
+
+
+class _Timed:
+    """Calls ``finished`` once per request: when its answer starts, with the message that starts it, or when the app raises before
+    that. A plain ASGI wrapper, because ``@app.middleware`` runs every request in a task of its own and hands its answer over
+    piece by piece, which costs more than the rest of FastAPI's work on a small one."""
+    def __init__(self, app: ASGIApp, finished: Callable):
+        self.app, self.finished = app, finished
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope['type'] != 'http' or scope['path'] == '/api/health':
+            return await self.app(scope, receive, send)
+        request, started, answered = Request(scope), time.perf_counter(), False
+
+        def milliseconds():
+            return (time.perf_counter()-started)*1000
+
+        async def timed(message: Message) -> None:
+            nonlocal answered
+            if message['type'] == 'http.response.start' and not answered:
+                answered = True
+                self.finished(request, message, None, milliseconds())
+            await send(message)
+
+        try:
+            await self.app(scope, receive, timed)
+        except Exception as error:  # an unhandled error: Starlette answers 500 above this middleware
+            if not answered:
+                self.finished(request, None, error, milliseconds())
+            raise
 
 
 def build_app(*, title: str, version: str, routers: Sequence[APIRouter],
@@ -57,26 +89,12 @@ def build_app(*, title: str, version: str, routers: Sequence[APIRouter],
     elif connect is not None:
         counter.set_writer(DatabaseWriter(connect))
 
-    @app.middleware('http')
-    async def bounded_operational_counts(request: Request,call_next):
-        started = time.perf_counter()
-        response, error = None, None
-        try:
-            response = await call_next(request)
-            return response
-        except Exception as raised:  # an unhandled error: Starlette answers 500 above this middleware
-            error = raised
-            raise
-        finally:
-            if request.url.path != '/api/health' and (response is not None or error is not None):
-                finished(request, response, error, (time.perf_counter()-started)*1000)
-
-    def finished(request: Request, response, error, elapsed: float) -> None:
-        status = response.status_code if response is not None else 500
+    def finished(request: Request, start: Message | None, error: Exception | None, elapsed: float) -> None:
+        status = start['status'] if start is not None else 500
         route = request_times.route_of(request)
         request_times.write_line(request, route, status, elapsed, error)
-        if response is not None:
-            response.headers[request_times.ROUTE_HEADER] = route
+        if start is not None:
+            MutableHeaders(scope=start)[request_times.ROUTE_HEADER] = route
         # Anonymous projection requests must never wake the private database.
         # Budgeted routes (prices) are exempt: a count is a read route writing, and their three seconds are spent.
         # The count is only handed to the background writer (app/core/ops/operation_counts.py); nothing here waits on PostgreSQL.
@@ -89,4 +107,5 @@ def build_app(*, title: str, version: str, routers: Sequence[APIRouter],
                 projection_failures=int(status>=500 and '/publication' in request.url.path),
                 timings=(Timing(route, request_times.bucket(elapsed), status>=500),)))
 
+    app.add_middleware(_Timed, finished=finished)
     return app
