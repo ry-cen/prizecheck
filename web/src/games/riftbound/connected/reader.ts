@@ -5,8 +5,8 @@ import {
   type CatalogReader,
   type CatalogSet,
   type Edition,
+  type CatalogStep,
   type Facets,
-  type Page,
   type Query,
 } from "../catalog";
 import {
@@ -19,6 +19,11 @@ import {
   type CatalogEdition,
   type CatalogEditionDetail,
 } from "../catalog_generated";
+import {
+  getRiftboundCollectionRevision,
+  RiftboundInventoryError,
+} from "../inventory_generated";
+import { ListingChanged } from "../listing";
 import { quantity } from "../quantity";
 import { UNSPECIFIED_VARIANT } from "../../../ui/unspecifiedVariant";
 
@@ -81,8 +86,12 @@ function failure(error: unknown, signal: AbortSignal): unknown {
     (error as { name?: string } | null)?.name === "AbortError"
   )
     return error;
-  if (error instanceof CatalogReadError) return error;
-  if (error instanceof RiftboundCatalogError) {
+  if (error instanceof CatalogReadError || error instanceof ListingChanged)
+    return error;
+  if (
+    error instanceof RiftboundCatalogError ||
+    error instanceof RiftboundInventoryError
+  ) {
     if (error.status === 401 || error.status === 403)
       return new CatalogReadError("denied");
     if (error.status === 422) return new CatalogReadError("invalid");
@@ -110,6 +119,11 @@ const length = (value: string) => {
 export const filterValue = (value: string) =>
   value && length(value) <= MAX_FILTER && !hasNul(value) ? value : undefined;
 
+/** The next page, and what the pages before it were cut from. */
+type PageCursor = Pick<CatalogStep, "total" | "ownerRevision"> & {
+  page: number;
+};
+
 export function connectedReader(): CatalogReader {
   return {
     scope: "riftbound",
@@ -132,39 +146,46 @@ export function connectedReader(): CatalogReader {
           code: s.code,
         }));
       }, signal),
-    list: (query: Query, signal): Promise<Page> =>
+    list: (query: Query, signal, after): Promise<CatalogStep> =>
       guarded(async () => {
         const search = query.search.replaceAll("\u0000", "").trim();
         if (length(search) > MAX_SEARCH) throw new CatalogReadError("invalid");
-        let page = Math.min(Math.max(1, query.page), MAX_PAGE);
-        const read = (p: number) =>
-          listRiftboundEditions(
-            {
-              q: search,
-              set: filterValue(query.set),
-              type: filterValue(query.type),
-              domain: filterValue(query.domain),
-              energy_min: query.energy.min ?? undefined,
-              energy_max: query.energy.max ?? undefined,
-              power_min: query.power.min ?? undefined,
-              power_max: query.power.max ?? undefined,
-              legal_in: query.legal ? "standard" : undefined,
-              page: p,
-              owned: query.owned,
-            },
-            signal
-          );
-        let result = await read(page);
-        if (result.total > 0 && page > result.pages) {
-          page = result.pages;
-          result = await read(page);
-        }
+        const from = after as PageCursor | undefined;
+        const page = from?.page ?? 1;
+        // Pages are cut by position and name no revision. Owned cards follow the Collection, so its revision is read
+        // before the first page and after each later one: a change between any two of them shows.
+        const collection = async () =>
+          query.owned
+            ? (await getRiftboundCollectionRevision(signal)).owner_revision
+            : undefined;
+        const ownerRevision = from ? from.ownerRevision : await collection();
+        const result = await listRiftboundEditions(
+          {
+            q: search,
+            set: filterValue(query.set),
+            type: filterValue(query.type),
+            domain: filterValue(query.domain),
+            energy_min: query.energy.min ?? undefined,
+            energy_max: query.energy.max ?? undefined,
+            power_min: query.power.min ?? undefined,
+            power_max: query.power.max ?? undefined,
+            legal_in: query.legal ? "standard" : undefined,
+            page,
+            owned: query.owned,
+          },
+          signal
+        );
+        const { total } = result;
+        if (from && (await collection()) !== ownerRevision)
+          throw new ListingChanged("collection");
+        if (from && total !== from.total) throw new ListingChanged("catalog");
+        const next: PageCursor = { page: page + 1, total, ownerRevision };
         return {
           editions: result.editions.map(toEdition),
-          total: result.total,
-          pages: result.pages,
+          total,
           catalogEmpty: result.catalog_empty,
-          page,
+          ownerRevision,
+          next: page < Math.min(result.pages, MAX_PAGE) ? next : null,
         };
       }, signal),
     detail: async (id, signal) => {

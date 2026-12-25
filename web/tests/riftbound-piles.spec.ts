@@ -1,9 +1,10 @@
 // Riftbound Collection's Piles layout (#999) in the fixture app: one pile for each Card Edition in each Location, 24 to
-// a page. Its choice on the collector's account is in riftbound-connected-collection.spec.ts.
+// a step. Its choice on the collector's account is in riftbound-connected-collection.spec.ts.
 import { expect, type Page } from "@playwright/test";
 import { test } from "./support/art-upstream";
 import { openView, withView } from "./support/collection-controls";
 import { expectPageChecks } from "./support/page-check";
+import { laterSteps, scrollToEnd } from "./support/riftbound-gallery";
 
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
 const entry = `${origin}/src/games/riftbound/local/index.html`;
@@ -58,12 +59,11 @@ for (const viewport of [
     const phone = viewport.width < 640;
     await page.setViewportSize(viewport);
     await page.goto(entry + hash);
-    await expect(tiles(page)).toHaveCount(24);
+    await expect(tiles(page).first()).toBeVisible();
     const before = await store(page);
-    // Page 2 of the copies, with one selected: Piles cuts its own pages, so it starts over with nothing selected.
-    await page.getByRole("button", { name: "Next Page", exact: true }).click();
+    // Every copy loaded, with one selected: Piles lists its own tiles, so it starts over with nothing selected.
     const copies = before.reduce((sum, [, , quantity]) => sum + quantity, 0);
-    await expect(tiles(page)).toHaveCount(copies - 24);
+    await scrollToEnd(page, tiles(page), copies);
     // On a phone a copy opens its details outside Select mode.
     const select = page.getByRole("button", { name: "Select", exact: true });
     if (phone) await select.click();
@@ -76,7 +76,6 @@ for (const viewport of [
     await expect(tiles(page)).toHaveCount(before.length);
     await expect(layout(page, "Piles")).toBeFocused();
     await expect(bar(page)).toHaveCount(0);
-    await expect(page.getByText("Page 1 of 1")).toBeVisible();
     await expectPageChecks(page, "View with Layout");
     await withView(page, async () => {});
 
@@ -157,30 +156,25 @@ for (const viewport of [
     await page.reload();
     await expect(tiles(page)).toHaveCount(before.length);
     await choose(page, "Spread");
-    await expect(tiles(page)).toHaveCount(24);
+    await scrollToEnd(page, tiles(page), copies);
   });
 }
 
-test("Piles puts 24 piles on a page, and a range or a marquee takes whole piles", async ({
+test("Piles loads 24 piles at a time, and a range or a marquee takes whole piles", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto(entry + hash);
-  await expect(tiles(page)).toHaveCount(24);
-  const { length } = await store(page, 30);
-  // From page 2, in a listing that has a second page of piles too: Piles still starts at the first.
-  await page.getByRole("button", { name: "Next Page", exact: true }).click();
-  await expect(page.getByText(/^Page 2 of/)).toBeVisible();
+  await scrollToEnd(page, tiles(page), 38);
+  const { length } = await store(page, 31);
+  await laterSteps.hold(page);
+  // From the end of the copies: Piles starts at its first pile, at the top of the results.
   await choose(page, "Piles");
   await expect(tiles(page)).toHaveCount(24);
-  await expect(
-    page.getByText(`Page 1 of ${Math.ceil(length / 24)}`)
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Next Page", exact: true }).click();
-  await expect(tiles(page)).toHaveCount(Math.min(24, length - 24));
-  await page
-    .getByRole("button", { name: "Previous Page", exact: true })
-    .click();
+  await expect(tiles(page).first()).toBeInViewport();
+  await laterSteps.release(page);
+  await scrollToEnd(page, tiles(page), length);
+  await page.evaluate(() => window.scrollTo(0, 0));
 
   const first = pile(page, `${EMBER}, Blue binder, 2 copies`);
   await expect(first).toBeVisible();
@@ -205,6 +199,8 @@ test("Piles puts 24 piles on a page, and a range or a marquee takes whole piles"
   await page.mouse.down();
   await page.mouse.move(last.x + 8, last.y + last.height - 8, { steps: 8 });
   await page.mouse.up();
-  await expect(bar(page)).toContainText("1 copy selected");
+  await expect(bar(page)).toContainText(
+    `${copies(length - 1, length)} copies selected`
+  );
   await expect(tiles(page).last()).toHaveAttribute("aria-pressed", "true");
 });

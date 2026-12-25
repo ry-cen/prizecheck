@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { CatalogReadError, emptyQuery, failureKind } from "../catalog";
 import { supportedView } from "../navigation";
 import { parseView } from "../navigation";
-import { connectedReader, finishLabel, toEdition } from "./reader";
+import { connectedReader, finishLabel, MAX_PAGE, toEdition } from "./reader";
 
 const signal = () => new AbortController().signal;
 const edition = (over = {}) => ({
@@ -91,7 +91,7 @@ describe("connected reader", () => {
       power: null,
     });
     expect(first.printingId).toBe("p1");
-    expect(page).toMatchObject({ catalogEmpty: false, page: 1, total: 3 });
+    expect(page).toMatchObject({ catalogEmpty: false, total: 3, next: null });
     expect(finishLabel("")).toBe("Unspecified Variant");
     expect(toEdition(edition()).finish).toBe("Normal");
   });
@@ -121,8 +121,7 @@ describe("connected reader", () => {
         legal: true,
         energy: { min: 0, max: 5 },
         power: { min: null, max: 0 },
-        owned: true,
-        page: 2,
+        owned: false,
       },
       signal()
     );
@@ -141,40 +140,92 @@ describe("connected reader", () => {
       energy_max: "5",
       power_max: "0",
       legal_in: "standard",
-      page: "2",
-      owned: "true",
+      page: "1",
     });
     expect(b).toBe("/api/riftbound/catalog/editions?page=1");
     expect(c).toBe("/api/riftbound/catalog/editions?page=1");
     expect(d).toBe("/api/riftbound/catalog/editions?page=1");
   });
 
-  it("clamps a stale page against a positive total", async () => {
-    const fn = stub(
-      reply(body({ editions: [], total: 30, pages: 2 })),
-      reply(body({ total: 30, pages: 2 }))
+  it("goes on page by page from where a step ended", async () => {
+    const at = (id: string) =>
+      reply(body({ editions: [edition({ id })], total: 50, pages: 3 }));
+    const fn = stub(at("e1"), at("e2"), at("e3"), at("e2"));
+    const reader = connectedReader();
+    const first = await reader.list(emptyQuery, signal());
+    const second = await reader.list(emptyQuery, signal(), first.next!);
+    const third = await reader.list(emptyQuery, signal(), second.next!);
+    expect(third.next).toBeNull();
+    // The same step can be read again, as Retry does.
+    expect(await reader.list(emptyQuery, signal(), first.next!)).toEqual(
+      second
     );
-    const page = await connectedReader().list(
-      { ...emptyQuery, page: 9 },
-      signal()
-    );
-    expect(urls(fn)[1]).toContain("page=2");
-    expect(page.page).toBe(2);
-    const empty = stub(
-      reply(body({ editions: [], total: 0, pages: 0, catalog_empty: true }))
-    );
-    const result = await connectedReader().list(
-      { ...emptyQuery, page: 9 },
-      signal()
-    );
-    expect(empty).toHaveBeenCalledTimes(1);
-    expect(result.catalogEmpty).toBe(true);
+    expect(urls(fn).map((url) => url.split("?")[1])).toEqual([
+      "page=1",
+      "page=2",
+      "page=3",
+      "page=2",
+    ]);
   });
 
-  it("caps the page at 100000", async () => {
-    const fn = stub(reply(body({ total: 9, pages: 200000 })));
-    await connectedReader().list({ ...emptyQuery, page: 10_000_000 }, signal());
-    expect(urls(fn)[0]).toContain("page=100000");
+  it("ends at the last page the API serves", async () => {
+    const wide = Array.from({ length: 2 }, () =>
+      reply(body({ total: 9_000_000, pages: 200_000 }))
+    );
+    const fn = stub(...wide);
+    const reader = connectedReader();
+    const { next } = await reader.list(emptyQuery, signal());
+    const last = await reader.list(emptyQuery, signal(), {
+      ...next!,
+      page: MAX_PAGE,
+    });
+    expect(urls(fn)[1]).toContain(`page=${MAX_PAGE}`);
+    expect(last.next).toBeNull();
+  });
+
+  it("notices a Catalog whose card count changed between steps", async () => {
+    stub(
+      reply(body({ total: 50, pages: 3 })),
+      reply(body({ total: 51, pages: 3 }))
+    );
+    const reader = connectedReader();
+    const { next } = await reader.list(emptyQuery, signal());
+    await expect(
+      reader.list(emptyQuery, signal(), next!)
+    ).rejects.toMatchObject({ name: "ListingChanged", what: "catalog" });
+  });
+
+  it("notices a Collection that changed between steps of Owned cards, though their count is the same", async () => {
+    const at = (owner_revision: number) => reply({ owner_revision });
+    const cards = () => reply(body({ total: 50, pages: 3 }));
+    const fn = stub(at(7), cards(), cards(), at(7), cards(), at(8));
+    const reader = connectedReader();
+    const owned = { ...emptyQuery, owned: true };
+    const first = await reader.list(owned, signal());
+    expect(first.ownerRevision).toBe(7);
+    const second = await reader.list(owned, signal(), first.next!);
+    await expect(
+      reader.list(owned, signal(), second.next!)
+    ).rejects.toMatchObject({ name: "ListingChanged", what: "collection" });
+    // The revision is read before the first page and after each later one.
+    expect(urls(fn).map((url) => url.split("?")[0].split("/").at(-1))).toEqual([
+      "revision",
+      "editions",
+      "editions",
+      "revision",
+      "editions",
+      "revision",
+    ]);
+    expect(urls(fn)[1]).toContain("owned=true");
+  });
+
+  it("says that a signed-out Owned listing needs a sign-in", async () => {
+    stub(reply({ detail: "Not signed in" }, 401));
+    expect(
+      await kind(() =>
+        connectedReader().list({ ...emptyQuery, owned: true }, signal())
+      )
+    ).toBe("denied");
   });
 
   it("refuses an over-long search without a request", async () => {

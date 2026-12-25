@@ -1,6 +1,7 @@
 import {
   Fragment,
   useCallback,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -29,6 +30,7 @@ import {
   type Edition,
 } from "./catalog";
 import type { CollectionReader } from "./collection";
+import type { ListingState } from "./listing";
 import { ZERO } from "./quantity";
 import { useRead } from "./read";
 
@@ -89,6 +91,9 @@ export function versionLabel(edition: Edition): string {
     .join(" · ");
 }
 
+/** Cards from the last loaded one at which ‹ › asks for the next step ahead of time. */
+const STEP_AHEAD = 5;
+
 /** A card with more Editions than this opens with only some of them listed. */
 export const MANY_EDITIONS = 6;
 
@@ -108,8 +113,13 @@ type Props = ShownCard & {
   open: boolean;
   /** The Edition shown. */
   id: string;
-  /** The cards ‹ › steps through. */
+  /** The cards ‹ › steps through: the ones loaded of `total`, the rest loading as the collector nears them. */
   rows: readonly Edition[];
+  total: number;
+  listing: Pick<
+    ListingState,
+    "canLoad" | "unfinished" | "failedMore" | "loadMore"
+  >;
   /** ‹ or › chose the card of this row. */
   onStep: (id: string) => void;
   /** Another Edition of the same card was picked; stepping still starts from the row that was opened. */
@@ -138,6 +148,8 @@ export function CardDetailsPopup({
   failure,
   retry,
   rows,
+  total,
+  listing: { canLoad, unfinished, failedMore, loadMore },
   onStep,
   onPick,
   onClose,
@@ -157,6 +169,20 @@ export function CardDetailsPopup({
     setAt({ row, id: row });
     onStep(row);
   }
+  const lastLoaded = index === rows.length - 1;
+  // › on the last loaded card steps once the next ones arrive, unless ‹ or a pick has moved on from it by then.
+  const [waitingAt, setWaitingAt] = useState<string | null>(null);
+  const waiting = waitingAt === at.row;
+  const near = open && index >= 0 && index >= rows.length - STEP_AHEAD;
+  useEffect(() => {
+    if (near && canLoad) loadMore();
+  }, [near, canLoad, loadMore]);
+  useEffect(() => {
+    if (!waiting) return setWaitingAt(null);
+    if (open && index >= 0 && !lastLoaded) step(rows[index + 1].id);
+    if (!open || index < 0 || !lastLoaded || !unfinished || failedMore)
+      setWaitingAt(null);
+  }, [waiting, open, index, lastLoaded, unfinished, failedMore]);
   const name = edition?.name ?? "Card Details";
   return (
     <CardPopup
@@ -165,15 +191,17 @@ export function CardDetailsPopup({
       onClose={onClose}
       returnFocus={returnFocus}
       cardKey={`riftbound:${at.row}`}
-      position={index >= 0 ? { index, total: rows.length } : null}
+      position={index >= 0 ? { index, total } : null}
       canPrevious={index > 0}
-      canNext={index >= 0 && index < rows.length - 1}
+      canNext={
+        index >= 0 && !waiting && (!lastLoaded || (unfinished && !failedMore))
+      }
       onPrevious={() => step(rows[index - 1].id)}
-      onNext={() => step(rows[index + 1].id)}
+      onNext={() =>
+        lastLoaded ? setWaitingAt(at.row) : step(rows[index + 1].id)
+      }
       announcement={
-        index >= 0
-          ? `Card ${index + 1} of ${rows.length}: ${rows[index].name}`
-          : ""
+        index >= 0 ? `Card ${index + 1} of ${total}: ${rows[index].name}` : ""
       }
       footer={edition ? footer : undefined}
       art={
@@ -223,6 +251,7 @@ export function CardDetailsPopup({
             opened={at.row}
             showOwned={!!collection}
             onPick={(next) => {
+              setWaitingAt(null);
               setAt({ row: at.row, id: next });
               onPick(next);
             }}

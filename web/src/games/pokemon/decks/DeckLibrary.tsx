@@ -31,6 +31,7 @@ import {
   showFilter,
   type FoldedFilter,
 } from "../../../ui/FoldedFilters";
+import { GalleryEnd, useScrollAhead } from "../../../ui/scrollAhead";
 import { ScrollArea } from "../../../ui/ScrollArea";
 import { SearchField } from "../../../ui/SearchField";
 import { variantLabel } from "../variantLabel";
@@ -110,11 +111,19 @@ export function DeckLibrary({
   );
   const opener = useRef<HTMLElement | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const sentinel = useRef<HTMLDivElement>(null);
   const countId = useId();
   const closeId = useId();
   const { loadMore } = browse;
   const canLoad = browse.nextCursor !== null && !browse.errorMore;
+  // Scrolling on, toward the column's bottom edge or, on a phone, the window's.
+  const { sentinel, onTileFocus } = useScrollAhead({
+    canLoad,
+    loadMore,
+    loading: browse.loadingMore,
+    count: rows.length,
+    margin: SCROLL_AHEAD,
+    root: ownScroll ? scroller : null,
+  });
   const index = open
     ? rows.findIndex((row) => row.edition_id === open.editionId)
     : -1;
@@ -141,22 +150,6 @@ export function DeckLibrary({
   useEffect(() => {
     if (open && index < 0 && !browse.loading) setOpen(null);
   }, [open, index, browse.loading]);
-
-  // Scrolling on: a sentinel after the last tile asks for the next page as it nears the column's (or, on a phone,
-  // the window's) bottom edge.
-  useEffect(() => {
-    const element = sentinel.current;
-    if (!element || !canLoad || typeof IntersectionObserver === "undefined")
-      return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMore();
-      },
-      { root: ownScroll ? scroller.current : null, rootMargin: SCROLL_AHEAD }
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [canLoad, ownScroll, rows.length, browse.loadingMore, loadMore]);
 
   const filters: FoldedFilter[] = [
     showFilter(owned, setOwned),
@@ -263,10 +256,7 @@ export function DeckLibrary({
               <li
                 key={edition.edition_id}
                 className="min-w-0"
-                // A keyboard path past the loaded rows: focus reaching the last tile loads the next page.
-                onFocus={
-                  position === rows.length - 1 && canLoad ? loadMore : undefined
-                }
+                onFocus={onTileFocus(position)}
               >
                 <LibraryTile
                   edition={edition}
@@ -284,10 +274,11 @@ export function DeckLibrary({
             ))}
           </ul>
         )}
-        {canLoad && <div ref={sentinel} aria-hidden="true" className="h-px" />}
-        <p aria-live="polite" className="m-0 text-meta text-text-subtle">
-          {browse.loadingMore ? "Loading more cards…" : ""}
-        </p>
+        <GalleryEnd
+          sentinel={sentinel}
+          canLoad={canLoad}
+          loading={browse.loadingMore}
+        />
         <LibraryCardPopup
           row={row}
           onClose={() => setOpen(null)}

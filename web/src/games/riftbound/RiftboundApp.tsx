@@ -13,6 +13,7 @@ import {
 } from "../../ui/FoldedFilters";
 import { Icon } from "../../ui/Icon";
 import { ROOT, LINE } from "../../ui/CopyTile";
+import { useScrollAhead } from "../../ui/scrollAhead";
 import { GameSwitch } from "../../shell/GameSwitch";
 import { PageHeader } from "../../shell/PageHeader";
 import { AccountControls, type Account } from "./AccountControls";
@@ -27,11 +28,13 @@ import { useCardFilters } from "./cardFilters";
 import {
   emptyQuery,
   failureKind,
-  listKey,
+  freshLibrary,
   place,
   type CatalogReader,
+  type LibraryFilters,
   type Query,
 } from "./catalog";
+import { useCatalogListing } from "./catalogListing";
 import {
   parseView,
   supportedView,
@@ -40,6 +43,9 @@ import {
   type View,
 } from "./navigation";
 import { CollectionView } from "./CollectionView";
+import { useHistoryEntries } from "./historyEntries";
+import { ListingCache } from "./listing";
+import { ListingEnd, ListingNotice, showing, toStartOf } from "./ListingParts";
 import { Art } from "./DeckListViews";
 import { emptyCollectionQuery, type CollectionReader } from "./collection";
 import { ToastProvider } from "../../ui/Toast";
@@ -59,18 +65,16 @@ import type { WantListCountingPort } from "../../settings/WantListCountingSectio
 import { SettingsPage } from "./SettingsPage";
 import { SetPicker } from "./SetPicker";
 
-/** An entry reached without navigate() (first load, a native link, Back to it) carries no game; never replace another game's state.
- * A link's old Catalog `mode` is dropped from it first. */
-function stampGame(game: string) {
+/** A link's old Catalog `mode` leaves the address before the entry is read. */
+function dropMode() {
   const bare = withoutMode(location.hash);
   if (bare) history.replaceState(history.state, "", bare);
-  const state = history.state;
-  if (state && typeof state === "object" && "game" in state) return;
-  history.replaceState(
-    { ...(state && typeof state === "object" ? state : {}), game },
-    ""
-  );
 }
+/** The same page, with or without its card popup. */
+const samePage = (a: View, b: View) =>
+  viewHash({ ...a, edition: "" }) === viewHash({ ...b, edition: "" });
+/** The next Catalog step loads while the last tile is still this far below the window. */
+const SCROLL_AHEAD = "0px 0px 800px 0px";
 
 export function RiftboundApp(props: {
   reader: CatalogReader;
@@ -145,6 +149,11 @@ function RiftboundComposition({
   const [view, setView] = useState(() =>
     supportedView(parseView(location.hash), supports)
   );
+  const page = useRef<HTMLDivElement>(null);
+  const entries = useHistoryEntries(reader.scope, page);
+  const [library, setLibrary] = useState(freshLibrary);
+  // The listings read during this visit, the Library's too, which outlive the views that show them.
+  const [listings] = useState(() => new ListingCache());
   const [revision, setRevision] = useState(1);
   const [reloads, setReloads] = useState(0);
   // The views read again whenever this changes: a write confirmed here raises `revision`, a Reload after a change
@@ -175,12 +184,22 @@ function RiftboundComposition({
     if (opener.current?.isConnected) opener.current.focus();
   }, [view.edition]);
 
+  const { arrive, push, replace: rewrite, keep, left, goTo } = entries;
+  const shownView = useRef(view);
+  shownView.current = view;
   useEffect(() => {
-    stampGame(reader.scope);
+    dropMode();
+    arrive();
     const update = () => {
       pendingDismissal.current = false;
-      stampGame(reader.scope);
-      setView(supportedView(parseView(location.hash), supports));
+      dropMode();
+      const next = supportedView(parseView(location.hash), supports);
+      if (arrive()) {
+        const memory = left();
+        setLibrary(memory?.library ?? freshLibrary);
+        if (!samePage(shownView.current, next)) goTo(memory?.scroll);
+      }
+      setView(next);
     };
     window.addEventListener("popstate", update);
     window.addEventListener("hashchange", update);
@@ -188,14 +207,23 @@ function RiftboundComposition({
       window.removeEventListener("popstate", update);
       window.removeEventListener("hashchange", update);
     };
-  }, [reader.scope, supports]);
+  }, [arrive, supports]);
   function navigate(next: View, replace = false, detail = false) {
     if (viewHash(next) === viewHash(view)) return;
-    history[replace ? "replaceState" : "pushState"](
-      { game: reader.scope, ...(detail ? { detail: true } : {}) },
-      "",
-      viewHash(next)
-    );
+    if (replace) rewrite(viewHash(next), detail);
+    else {
+      push(viewHash(next), detail);
+      // The Library keeps its filters while the collector stays on its Deck; a Deck opened anew starts afresh.
+      const stays =
+        !view.home &&
+        view.section === "decks" &&
+        next.section === "decks" &&
+        !!next.deck &&
+        next.deck === view.deck;
+      if (stays) keep({ library });
+      else setLibrary(freshLibrary);
+    }
+    if (replace ? next.section !== view.section : !samePage(view, next)) goTo();
     setView(next);
   }
   const active = !view.home && (view.section ?? "catalog") === "catalog";
@@ -239,17 +267,29 @@ function RiftboundComposition({
     () => ({ ...view.query, ...cards.value }),
     [view.query, cards.value]
   );
-  const listing = useRead(
-    listKey(query),
-    useCallback((signal) => reader.list(query, signal), [reader, query]),
-    active
-  );
+  const listing = useCatalogListing({
+    name: "catalog",
+    reader,
+    query,
+    active,
+    reads,
+    cache: listings,
+  });
+  const { head, rows } = listing;
+  const ahead = useScrollAhead({
+    canLoad: listing.canLoad,
+    loadMore: listing.loadMore,
+    loading: listing.loadingMore,
+    count: rows.length,
+    margin: SCROLL_AHEAD,
+    active,
+  });
+  const results = useRef<HTMLDivElement>(null);
   const shownCard = useShownCard(reader, view.edition, active, reads);
-  const rows = listing.value?.editions ?? [];
-  const shown = listing.value?.page ?? view.query.page;
   function filter(patch: Partial<Query>) {
+    toStartOf(results.current);
     navigate(
-      { ...view, query: { ...view.query, ...patch, page: 1 }, edition: "" },
+      { ...view, query: { ...view.query, ...patch }, edition: "" },
       true
     );
   }
@@ -315,7 +355,10 @@ function RiftboundComposition({
     onAdded: feedback,
   });
   return (
-    <div className="min-h-dvh bg-bg font-sans text-text phone:pb-[calc(var(--layout-tabbar-height)+var(--target-touch))]">
+    <div
+      ref={page}
+      className="min-h-dvh bg-bg font-sans text-text phone:pb-[calc(var(--layout-tabbar-height)+var(--target-touch))]"
+    >
       <a
         href="#content"
         onClick={(event) => {
@@ -450,7 +493,10 @@ function RiftboundComposition({
       >
         <PageHeader title="Catalog" headingRef={catalogHeading} />
         {/* Riftbound's header sticks at every width, so the pinned controls and the tiles' clearance sit under it. */}
-        <div className="flex min-w-0 flex-col gap-4 [--layout-sticky-top:var(--spacing-header)]">
+        <div
+          ref={results}
+          className="flex min-w-0 scroll-mt-header flex-col gap-4 [--layout-sticky-top:var(--spacing-header)]"
+        >
           {add.notices}
           <PinnedControls stick="page" bar={add.bar}>
             <FoldedFilters
@@ -482,9 +528,11 @@ function RiftboundComposition({
             ) : (
               <Failure retry={listing.retry}>Cards couldn't be loaded.</Failure>
             )
-          ) : !listing.value ? (
-            <p role="status">Loading cards…</p>
-          ) : listing.value.catalogEmpty ? (
+          ) : !head ? (
+            <p role="status" data-page-loading="">
+              Loading cards…
+            </p>
+          ) : head.catalogEmpty ? (
             <p role="status">No cards in this catalog yet.</p>
           ) : !rows.length ? (
             <div role="status">
@@ -500,19 +548,22 @@ function RiftboundComposition({
               aria-label="Catalog results"
               className="flex flex-col gap-3"
             >
+              <ListingNotice listing={listing} />
               <p className="m-0 text-meta text-text-subtle">
-                {listing.value.total} Editions · Page {shown} of{" "}
-                {listing.value.pages}
+                {showing(rows.length, head.total)}
               </p>
               <ul
                 ref={tiles}
+                aria-busy={listing.busy}
+                data-page-loading={listing.busy ? "" : undefined}
                 className={`m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(var(--tile-medium),1fr))] gap-x-(--tile-gap-column) gap-y-(--tile-gap-row) p-0 ${PINNED_CLEARANCE.page}`}
               >
-                {rows.map((e) => (
+                {rows.map((e, index) => (
                   <li
                     key={`riftbound:edition:${e.id}`}
                     data-edition-id={e.id}
                     className="relative min-w-0"
+                    onFocus={ahead.onTileFocus(index)}
                   >
                     <button
                       type="button"
@@ -541,30 +592,11 @@ function RiftboundComposition({
                   </li>
                 ))}
               </ul>
-              <div className="flex items-center gap-3">
-                <Button
-                  disabled={shown <= 1}
-                  onClick={() =>
-                    navigate({
-                      ...view,
-                      query: { ...view.query, page: shown - 1 },
-                    })
-                  }
-                >
-                  Previous Page
-                </Button>
-                <Button
-                  disabled={shown >= listing.value.pages}
-                  onClick={() =>
-                    navigate({
-                      ...view,
-                      query: { ...view.query, page: shown + 1 },
-                    })
-                  }
-                >
-                  Next Page
-                </Button>
-              </div>
+              <ListingEnd
+                listing={listing}
+                sentinel={ahead.sentinel}
+                all={`All ${head.total.toLocaleString()} cards shown`}
+              />
             </section>
           )}
         </div>
@@ -574,6 +606,7 @@ function RiftboundComposition({
           key={collection.owner}
           reader={collection}
           catalog={reader}
+          listings={listings}
           writer={writer}
           preferences={preferences}
           revision={reads}
@@ -625,6 +658,12 @@ function RiftboundComposition({
           writer={decksAdapter.decks}
           inventoryRevision={reads}
           catalog={reader}
+          listings={listings}
+          library={library}
+          onLibrary={(next: LibraryFilters) => {
+            setLibrary(next);
+            keep({ library: next });
+          }}
           collection={decksAdapter.collection}
           id={view.deck ?? ""}
           tab={view.deckTab ?? "deck"}
@@ -742,6 +781,8 @@ function RiftboundComposition({
         open={active && !!view.edition && !adding && !pendingDismissal.current}
         id={view.edition}
         rows={rows}
+        total={head?.total ?? 0}
+        listing={listing}
         onStep={step}
         onPick={show}
         onClose={close}

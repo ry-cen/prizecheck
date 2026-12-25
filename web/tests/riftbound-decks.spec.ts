@@ -378,7 +378,7 @@ for (const width of [1280, 375]) {
       `${entry}#riftbound:section=decks&deck=deck-1&deckTab=library`
     );
     const library = page.getByRole("tabpanel", { name: "Library" });
-    // The cards listed, by their Add buttons, in order: 8 to a page.
+    // The cards listed, by their Add buttons, in order.
     const listed = () =>
       library
         .getByRole("button", { name: /^Add / })
@@ -395,7 +395,7 @@ for (const width of [1280, 375]) {
       "Ember Scout Standard",
       "Ember Scout Foil",
       "Ember Scout Showcase",
-      ...guardians(1, 5),
+      ...guardians(1, 9),
     ];
     await expect.poll(listed).toEqual(legal);
     const filters = library.getByRole("button", { name: /^Filters\b/ });
@@ -432,7 +432,7 @@ for (const width of [1280, 375]) {
         "Quiet Resolve Standard",
         "Moonlit Crossing Standard",
         "Ember Scout Showcase",
-        ...guardians(1, 3),
+        ...guardians(1, 9),
       ]);
 
     await filters.click();
@@ -461,7 +461,7 @@ for (const width of [1280, 375]) {
         "Ember Scout Standard",
         "Ember Scout Foil",
         "Moonlit Crossing Standard",
-        ...guardians(1, 5),
+        ...guardians(1, 9),
       ]);
     // Set is one chip naming the choice, which opens the Catalog's set picker, so a long set list never grows the
     // pinned panel.
@@ -477,7 +477,7 @@ for (const width of [1280, 375]) {
       set.getByRole("button", { name: "Distant Shores", exact: true })
     ).toBeFocused();
     await expect(filters).toHaveAccessibleName("Filters, 2 active");
-    await expect.poll(listed).toEqual(guardians(1, 8));
+    await expect.poll(listed).toEqual(guardians(1, 9));
 
     // Closed, each filter on is a chip under the search, and its × turns it off.
     await filters.click();
@@ -492,7 +492,7 @@ for (const width of [1280, 375]) {
     await expect(filters).toHaveAccessibleName("Filters, 1 active");
     await expect
       .poll(listed)
-      .toEqual(["Ember Scout Showcase", ...guardians(1, 7)]);
+      .toEqual(["Ember Scout Showcase", ...guardians(1, 9)]);
     await expect(
       on.getByRole("button", { name: "Remove filter: Distant Shores" })
     ).toBeFocused();

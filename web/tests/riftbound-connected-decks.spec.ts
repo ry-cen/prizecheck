@@ -18,6 +18,7 @@ import {
   openFilters,
 } from "./support/catalog-filters";
 import { drag, handle } from "./support/range-slider";
+import { scrollToEnd } from "./support/riftbound-gallery";
 import {
   startRiftboundStack,
   type RiftboundStack,
@@ -311,11 +312,8 @@ for (const width of [1280, 390]) {
       });
       // Whether these cards are legal in Standard is unknown.
       await listAnyFormat(library);
-      await expect(cards).toHaveCount(24);
-      await library
-        .getByRole("button", { name: "Next Page", exact: true })
-        .click();
-      await expect(cards).toHaveCount(5);
+      await expect(library).toContainText("of 29 cards");
+      await scrollToEnd(page, cards, 29);
       await openFilters(library);
       await expect(filterRow(library, "Domain").getByRole("radio")).toHaveText([
         "Any",
@@ -325,11 +323,11 @@ for (const width of [1280, 390]) {
         "Mind",
         "Order",
       ]);
-      // A filter chosen on page 2 starts again at page 1.
+      // A filter chosen at the end of the cards starts at the first of its own.
       await filterChoice(library, "Domain", "Mind").click();
       await expect(cards).toHaveCount(2);
       await filterChoice(library, "Domain", "Any").click();
-      await expect(cards).toHaveCount(24);
+      await expect(library).toContainText("of 29 cards");
       await expect(
         filterRow(library, "Card Type").getByRole("radio")
       ).toHaveText(["Any", "Battlefield", "Champion Unit", "Spell", "Unit"]);
@@ -344,14 +342,11 @@ for (const width of [1280, 390]) {
       await filterChoice(library, "Card Type", "Champion Unit").click();
       await expect(champion).toBeVisible();
       await expect(cards).toHaveCount(1);
-      // Unit takes in the Champion Unit: 26 cards, on two pages.
+      // Unit takes in the Champion Unit: 26 cards, in two steps.
       await filterChoice(library, "Card Type", "Unit").click();
-      await expect(cards).toHaveCount(24);
+      await expect(library).toContainText("of 26 cards");
       await expect(champion).toBeVisible();
-      await library
-        .getByRole("button", { name: "Next Page", exact: true })
-        .click();
-      await expect(cards).toHaveCount(2);
+      await scrollToEnd(page, cards, 26);
       await filterChoice(library, "Card Type", "Any").click();
 
       const low = handle(library, "Lowest", "Energy Cost");

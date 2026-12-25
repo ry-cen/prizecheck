@@ -5,10 +5,11 @@ import {
   filtersButton,
 } from "./support/catalog-filters";
 import { test, artUpstream } from "./support/art-upstream";
+import { scrollToEnd } from "./support/riftbound-gallery";
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
 const entry = `${origin}/src/games/riftbound/local/index.html`;
 for (const width of [1280, 390]) {
-  test(`Riftbound catalog search, paging, history, keyboard and layout at ${width}`, async ({
+  test(`Riftbound catalog search, scrolling, history, keyboard and layout at ${width}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -28,11 +29,9 @@ for (const width of [1280, 390]) {
       page.getByRole("heading", { name: "Catalog", exact: true })
     ).toBeVisible();
     const results = page.getByRole("region", { name: "Catalog results" });
-    await expect(results.getByRole("listitem")).toHaveCount(8);
-    await page.getByRole("button", { name: "Next Page", exact: true }).click();
-    await expect(results.getByRole("listitem")).toHaveCount(6);
-    await page.goBack();
-    await expect(results.getByRole("listitem")).toHaveCount(8);
+    await scrollToEnd(page, results.getByRole("listitem"), 14);
+    await expect(results).toContainText("Showing 14 of 14 cards");
+    await expect(results).toContainText("All 14 cards shown");
     const search = page.getByRole("searchbox", { name: "Search cards" });
     await search.fill("001");
     await expect(results.getByRole("listitem")).toHaveCount(2);
@@ -166,7 +165,7 @@ for (const width of [1280, 390]) {
     await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 active");
     const on = page.getByRole("list", { name: "Filters on" });
     await expect(on.getByRole("button")).toHaveText(["Distant Shores"]);
-    await expect(results.getByRole("listitem")).toHaveCount(8);
+    await expect(results).toContainText("of 10 cards");
     await expect(page.locator("body")).toHaveJSProperty("scrollWidth", width);
     await expect
       .poll(() =>
@@ -203,8 +202,8 @@ test("distinct loading, empty, no match and recoverable list/detail failures", a
   );
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(
-    page.getByRole("region", { name: "Catalog results" }).getByRole("listitem")
-  ).toHaveCount(8);
+    page.getByRole("region", { name: "Catalog results" })
+  ).toContainText("of 14 cards");
   await page.goto(entry + "?scenario=detail-failure");
   await page
     .getByRole("button", { name: "Ember Scout, FL 001, Standard", exact: true })
@@ -222,8 +221,8 @@ test("distinct loading, empty, no match and recoverable list/detail failures", a
   // The cards still show when only the filters' choices fail; the panel says so.
   await page.goto(entry + "?scenario=facets-failure");
   await expect(
-    page.getByRole("region", { name: "Catalog results" }).getByRole("listitem")
-  ).toHaveCount(8);
+    page.getByRole("region", { name: "Catalog results" })
+  ).toContainText("of 14 cards");
   await filtersButton(page).click();
   await expect(page.getByRole("alert")).toContainText(
     "Some filters couldn't be loaded."

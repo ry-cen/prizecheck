@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "./support/art-upstream";
+import { scrollToEnd } from "./support/riftbound-gallery";
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
 const entry = `${origin}/src/games/riftbound/local/index.html`;
 const hash = "#riftbound:section=collection";
@@ -32,7 +33,7 @@ for (const width of [1280, 375]) {
       .getByRole("button", { name: "Collection", exact: true })
       .click();
     const results = page.getByRole("region", { name: "Collection results" });
-    await expect(results.getByRole("listitem")).toHaveCount(24);
+    await scrollToEnd(page, results.getByRole("listitem"), 38);
     await navigation
       .getByRole("button", { name: "Catalog", exact: true })
       .click();
@@ -40,7 +41,8 @@ for (const width of [1280, 375]) {
     await navigation
       .getByRole("button", { name: "Collection", exact: true })
       .click();
-    await expect(results.getByRole("listitem")).toHaveCount(24);
+    // The cards loaded before are still loaded.
+    await expect(results.getByRole("listitem")).toHaveCount(38);
     const shot = async (name: string) => {
       const path = info.outputPath(`${name}.png`);
       await page.screenshot({ path });
@@ -132,29 +134,24 @@ for (const width of [1280, 375]) {
       await expect(tile).toBeFocused();
     } else await shot("desktop-location-inspector");
     await search.fill("");
-    await expect(results.getByRole("listitem")).toHaveCount(24);
-    const next = page.getByRole("button", { name: "Next Page", exact: true });
-    await next.focus();
+    await scrollToEnd(page, results.getByRole("listitem"), 30);
+    const end = results.getByText("All 30 copies shown", { exact: true });
+    await expect(end).toBeInViewport();
     if (width === 375) {
-      const box = await next.boundingBox();
+      // The fixed tab bar never covers the end of the list.
+      const box = await end.boundingBox();
       const bar = await navigation.boundingBox();
       expect(box!.y + box!.height).toBeLessThanOrEqual(bar!.y);
     }
-    await page.keyboard.press("Enter");
-    await expect(results.getByRole("listitem")).toHaveCount(6);
-    await page.goBack();
-    await expect(results.getByRole("listitem")).toHaveCount(24);
-    await page.goForward();
-    await expect(results.getByRole("listitem")).toHaveCount(6);
     await search.fill("nothing matches");
     await expect(
       page.getByText("No cards match your search.", { exact: true })
     ).toBeVisible();
     await page.getByRole("button", { name: "Clear Search" }).click();
-    await expect(results.getByRole("listitem")).toHaveCount(24);
+    await scrollToEnd(page, results.getByRole("listitem"), 30);
     if (width === 1280) {
       await tree.getByRole("link", { name: "All Owned", exact: true }).click();
-      await expect(results.getByRole("listitem")).toHaveCount(24);
+      await scrollToEnd(page, results.getByRole("listitem"), 38);
       await results.getByRole("button").first().click();
       await expect(
         details.getByText("Unsorted · 3", { exact: true })
@@ -190,18 +187,17 @@ for (const width of [1280, 375]) {
       )
     ).toBe("collection-sentinel");
     expect(calls).toEqual([]);
-    // Catalog's last paging control must also clear the same fixed tab bar.
+    // The end of the Catalog must also clear the same fixed tab bar.
     if (width === 375) {
       await navigation
         .getByRole("button", { name: "Catalog", exact: true })
         .click();
       await catalogSearch.fill("");
-      const catalogNext = page.getByRole("button", {
-        name: "Next Page",
-        exact: true,
-      });
-      await catalogNext.focus();
-      const box = await catalogNext.boundingBox();
+      const cards = page.getByRole("region", { name: "Catalog results" });
+      await scrollToEnd(page, cards.getByRole("listitem"), 14);
+      const catalogEnd = cards.getByText("All 14 cards shown");
+      await expect(catalogEnd).toBeInViewport();
+      const box = await catalogEnd.boundingBox();
       const bar = await navigation.boundingBox();
       expect(box!.y + box!.height).toBeLessThanOrEqual(bar!.y);
     }
@@ -245,11 +241,13 @@ for (const width of [1280, 375]) {
       .filter({ hasText: "Cards couldn't" })
       .getByRole("button", { name: "Retry" })
       .click();
-    await expect(
+    await scrollToEnd(
+      page,
       page
         .getByRole("region", { name: "Collection results" })
-        .getByRole("listitem")
-    ).toHaveCount(24);
+        .getByRole("listitem"),
+      38
+    );
     await page.goto(`${entry}?collection=slow${hash}`);
     await expect(
       page.getByText("Loading Collection…", { exact: true })
@@ -291,31 +289,20 @@ for (const width of [1280, 375]) {
   });
 }
 
-for (const [owner, pageNumber, expectedPage, tiles] of [
-  ["b", 2, 1, 4],
-  ["a", 9, 2, 14],
+for (const [owner, copies] of [
+  ["b", 4],
+  ["a", 38],
 ] as const) {
-  test(`clamps owner ${owner} Collection page ${pageNumber}`, async ({
+  test(`opens owner ${owner}'s Collection from its start by a link to one of its old pages`, async ({
     page,
   }) => {
-    await page.goto(
-      `${entry}?owner=${owner}${hash}&collectionPage=${pageNumber}`
+    await page.goto(`${entry}?owner=${owner}${hash}&collectionPage=2`);
+    const tiles = page
+      .getByRole("region", { name: "Collection results" })
+      .getByRole("listitem");
+    await expect(tiles.first().getByRole("button")).toHaveAccessibleName(
+      /001, Standard, Unsorted$/
     );
-    await expect(
-      page
-        .getByRole("region", { name: "Collection results" })
-        .getByRole("listitem")
-    ).toHaveCount(tiles);
-    await expect(page).toHaveURL(
-      (url) =>
-        new URLSearchParams(url.hash.slice(11)).get("collectionPage") ===
-        String(expectedPage)
-    );
-    await expect(
-      page.getByText("No cards in this Location.", { exact: true })
-    ).toHaveCount(0);
-    await expect(
-      page.getByText(`Page ${expectedPage} of ${expectedPage}`, { exact: true })
-    ).toBeVisible();
+    await scrollToEnd(page, tiles, copies);
   });
 }

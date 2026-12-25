@@ -3,25 +3,31 @@ import { createElement, act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { emptyQuery, listKey } from "./catalog";
+import type { Cursor } from "./listing";
 import { ONE } from "./quantity";
 import { fixtureReader } from "./local/fixtures";
 import { parseView, viewHash } from "./navigation";
 import { useRead } from "./read";
 
 describe("Riftbound local read contract", () => {
-  it("separates finishes and printings, filters by set, card type and domain, and pages", async () => {
+  it("separates finishes and printings, filters by set, card type and domain, and goes on from a step", async () => {
     vi.useFakeTimers();
     try {
       const reader = fixtureReader();
-      const read = async (q = emptyQuery) => {
-        const pending = reader.list(q, new AbortController().signal);
+      const read = async (q = emptyQuery, after?: Cursor) => {
+        const pending = reader.list(q, new AbortController().signal, after);
         await vi.runAllTimersAsync();
         return pending;
       };
       const first = await read();
       expect(first.editions).toHaveLength(8);
       expect(first.total).toBe(14);
-      expect((await read({ ...emptyQuery, page: 2 })).editions).toHaveLength(6);
+      const second = await read(emptyQuery, first.next!);
+      expect(second.editions).toHaveLength(6);
+      expect(second.next).toBeNull();
+      expect(
+        new Set([...first.editions, ...second.editions].map((e) => e.id)).size
+      ).toBe(14);
       const scout = await read({ ...emptyQuery, search: "ember" });
       expect(scout.editions.map((e) => [e.printingId, e.finish])).toEqual([
         ["1", "Standard"],
@@ -92,25 +98,24 @@ describe("Riftbound local read contract", () => {
       vi.useRealTimers();
     }
   });
-  it("narrows to the Editions the Collection holds when it is read, and pages them", async () => {
+  it("narrows to the Editions the Collection holds when it is read, and goes on from a step", async () => {
     vi.useFakeTimers();
     try {
       const held = new Map(
         ["2", "5", "6", "7", "8", "9", "10", "11", "12"].map((id) => [id, ONE])
       );
       const reader = fixtureReader("normal", () => held);
-      const read = async (q = emptyQuery) => {
-        const pending = reader.list(q, new AbortController().signal);
+      const read = async (q = emptyQuery, after?: Cursor) => {
+        const pending = reader.list(q, new AbortController().signal, after);
         await vi.runAllTimersAsync();
         return pending;
       };
       const owned = { ...emptyQuery, owned: true };
       const first = await read(owned);
-      expect([first.total, first.pages, first.editions.length]).toEqual([
-        9, 2, 8,
-      ]);
-      const second = await read({ ...owned, page: 2 });
+      expect([first.total, first.editions.length]).toEqual([9, 8]);
+      const second = await read(owned, first.next!);
       expect(second.editions.map((e) => e.id)).toEqual(["12"]);
+      expect(second.next).toBeNull();
       expect(
         (await read({ ...owned, search: "ember" })).editions.map((e) => e.id)
       ).toEqual(["2", "5"]);
@@ -124,7 +129,7 @@ describe("Riftbound local read contract", () => {
   });
   it("round trips game-owned history with overlapping IDs and no preference writes", () => {
     const view = {
-      query: { ...emptyQuery, search: "001", page: 2 },
+      query: { ...emptyQuery, search: "001" },
       edition: "1",
       home: false,
     };
@@ -140,7 +145,11 @@ describe("Riftbound local read contract", () => {
       ).not.toBe(listKey(view.query));
     expect(listKey(emptyQuery)).toContain("riftbound");
     expect(parseView("#pokemon:edition=1").edition).toBe("");
-    expect(parseView("#riftbound:page=NaN").query.page).toBe(1);
+    // A link from when the Catalog had pages opens it from the start.
+    expect(parseView("#riftbound:search=001&page=2").query).toEqual({
+      ...emptyQuery,
+      search: "001",
+    });
   });
   it.each(["success", "failure"] as const)(
     "ignores late %s after selection changes and leaving and returning, even when abort is ignored",

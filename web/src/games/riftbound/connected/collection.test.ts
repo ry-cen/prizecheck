@@ -11,6 +11,7 @@ import {
   emptyCollectionQuery,
   type CollectionQuery,
 } from "../collection";
+import { ListingChanged } from "../listing";
 import { quantity, type Quantity } from "../quantity";
 import type { CollectionHoldingView, MoveItem } from "../inventory_generated";
 
@@ -81,7 +82,7 @@ const page = (
 const query = (path: string) => new URL(path, "http://x").searchParams;
 
 describe("connected Collection reads", () => {
-  it("in Piles reads Holdings until there are 24 to a page, and counts pages by Holdings", async () => {
+  it("in Piles reads Holdings until there are 24 to a step, and goes on from the ones read ahead", async () => {
     const names = Array.from({ length: 40 }, (_, index) => `Card ${index}`);
     route = ({ path }) => {
       const from = Number(query(path).get("cursor") ?? 0);
@@ -102,18 +103,22 @@ describe("connected Collection reads", () => {
     const piles = { ...emptyCollectionQuery, layout: "piles" as const };
     const first = await reader.list(piles, signal());
     expect(calls).toHaveLength(2);
-    expect(first.pages).toBe(2);
     expect(first.totals).toEqual({ copies: "1200", editions: 40 });
     expect(first.rows.map((row) => row.edition.name)).toEqual(
       names.slice(0, 24)
     );
     expect(first.rows[0].copies).toEqual({ first: 0, count: 30 });
-    const second = await reader.list({ ...piles, page: 2 }, signal());
+    const second = await reader.list(piles, signal(), first.next!);
     expect(second.rows.map((row) => row.edition.name)).toEqual(names.slice(24));
-    // The same listing in Spread is 1,200 copies, 24 to a page.
-    expect((await reader.list(emptyCollectionQuery, signal())).pages).toBe(50);
+    expect(second.next).toBeNull();
+    expect(calls).toHaveLength(2);
+    // The same listing in Spread is copies, 24 to a step.
+    const copies = await reader.list(emptyCollectionQuery, signal());
+    expect(copies.rows.map((row) => row.copies)).toEqual([
+      { first: 0, count: 24 },
+    ]);
   });
-  it("reads Holdings only until they cover the page, exactly above 2^53, and shows each card's picture", async () => {
+  it("reads Holdings only until they cover the step, exactly above 2^53, and shows each card's picture", async () => {
     const big = "9007199254740993";
     route = ({ path }) => {
       const cursor = query(path).get("cursor");
@@ -134,10 +139,10 @@ describe("connected Collection reads", () => {
       return { status: 200, body: page([holding("Unit", "10")], null, null) };
     };
     const reader = connectedCollectionReader("owner-a");
-    const first = await reader.list(emptyCollectionQuery, signal());
+    const sorted = { ...emptyCollectionQuery, sort: "quantity-desc" as const };
+    const first = await reader.list(sorted, signal());
     expect(calls.map((c) => query(c.path).get("cursor"))).toEqual([null]);
     expect(first.totals).toEqual({ copies: "9007199254741033", editions: 3 });
-    expect(first.pages).toBe(375299968947544);
     expect(first.collectionEmpty).toBe(false);
     expect(first.ownerRevision).toBe(1);
     expect(first.rows).toHaveLength(1);
@@ -147,13 +152,10 @@ describe("connected Collection reads", () => {
       finish: "Foil",
       art: "/api/riftbound/art/printing-Dragon/small",
     });
-    calls = [];
-    const second = await reader.list(
-      { ...emptyCollectionQuery, page: 2, sort: "quantity-desc" },
-      signal()
-    );
+    const second = await reader.list(sorted, signal(), first.next!);
+    // Only the Holdings not read yet are asked for.
     expect(calls.map((c) => query(c.path).get("cursor"))).toEqual([null, "c1"]);
-    // The API orders the Holdings; every page of the listing asks for the same order.
+    // The API orders the Holdings; every read of the listing asks for the same order.
     expect(calls.map((c) => query(c.path).get("sort"))).toEqual([
       "quantity-desc",
       "quantity-desc",
@@ -164,7 +166,49 @@ describe("connected Collection reads", () => {
       ["Dragon", "30", { first: 24, count: 6 }],
       ["Knight", big, { first: 0, count: 18 }],
     ]);
+    expect([second.totals, second.ownerRevision]).toEqual([first.totals, 1]);
+    // A pile of any size goes on step by step from what is already here.
+    const third = await reader.list(sorted, signal(), second.next!);
+    expect(third.rows.map((r) => r.copies)).toEqual([{ first: 18, count: 24 }]);
+    expect(calls).toHaveLength(2);
+    // The same step can be read again, as Retry does.
+    expect(await reader.list(sorted, signal(), first.next!)).toEqual(second);
   });
+
+  it.each([
+    ["INVENTORY_CHANGED", "collection"],
+    ["CATALOG_CHANGED", "catalog"],
+  ])(
+    "says that a later step no longer continues the listing on %s",
+    async (code, what) => {
+      let changed = false;
+      route = ({ path }) =>
+        !query(path).get("cursor")
+          ? {
+              status: 200,
+              body: page([holding("Dragon", "24")], "c1", {
+                holdings: 2,
+                editions: 2,
+                copies: "34",
+              }),
+            }
+          : changed
+            ? { status: 409, body: { detail: { code } } }
+            : { status: 500 };
+      const reader = connectedCollectionReader("owner-a");
+      const { next } = await reader.list(emptyCollectionQuery, signal());
+      const later = () => reader.list(emptyCollectionQuery, signal(), next!);
+      // Any other failure is only a failed step.
+      await expect(later()).rejects.not.toBeInstanceOf(ListingChanged);
+      changed = true;
+      await expect(later()).rejects.toMatchObject({
+        name: "ListingChanged",
+        what,
+      });
+      // The walk starts over, not this reader.
+      expect(calls).toHaveLength(3);
+    }
+  );
 
   it("reads the owner revision alone, for the stale banner's checks", async () => {
     route = () => ({ status: 200, body: { owner_revision: 12 } });

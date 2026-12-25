@@ -9,6 +9,7 @@ import {
 } from "../../inventoryUndoLifecycle";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
+import { ScrollArea } from "../../ui/ScrollArea";
 import { Select } from "../../ui/Select";
 import { Stepper } from "../../ui/Stepper";
 import { useToast } from "../../ui/Toast";
@@ -263,6 +264,31 @@ export function useCollectionFeedback(
   };
 }
 
+/** Editions read at once, since a selection can name hundreds. */
+const READS_AT_ONCE = 6;
+async function holdingsOf(
+  reader: CollectionReader,
+  editionIds: string[],
+  signal: AbortSignal
+) {
+  const left = [...new Set(editionIds)];
+  const found = new Map<
+    string,
+    Awaited<ReturnType<CollectionReader["holdings"]>>
+  >();
+  const readOn = async () => {
+    try {
+      for (let id = left.shift(); id !== undefined; id = left.shift())
+        found.set(id, await reader.holdings(id, signal));
+    } catch (error) {
+      left.length = 0;
+      throw error;
+    }
+  };
+  await Promise.all(Array.from({ length: READS_AT_ONCE }, readOn));
+  return found;
+}
+
 type Props = {
   writer: CollectionWriter;
   reader: CollectionReader;
@@ -350,15 +376,16 @@ export function CollectionWriteDialog(props: Props) {
     try {
       let current = copies;
       if (reload && copies.length) {
-        const editionIds = [...new Set(copies.map((c) => c.editionId))];
-        const holdings = await Promise.all(
-          editionIds.map((id) => reader.holdings(id, run.controller.signal))
+        const holdings = await holdingsOf(
+          reader,
+          copies.map((c) => c.editionId),
+          run.controller.signal
         );
         if (!run.current) return;
         current = copies.map((c) => {
-          const row = holdings[editionIds.indexOf(c.editionId)].find(
-            (r) => r.locationId === c.sourceId
-          );
+          const row = holdings
+            .get(c.editionId)
+            ?.find((r) => r.locationId === c.sourceId);
           if (!row) throw new CollectionError("STALE_HOLDING");
           return { ...c, expectedVersion: row.version };
         });
@@ -426,21 +453,31 @@ export function CollectionWriteDialog(props: Props) {
         {props.mode === "add" ? (
           <p className="m-0">{props.edition.name}</p>
         ) : (
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {copies.map((c) => (
-              <li key={`${c.sourceId}:${c.editionId}`}>
-                <p className="m-0">
-                  {c.edition.name}
-                  {c.quantity === ONE
-                    ? ""
-                    : ` · ${plural(c.quantity, "copy", "copies")}`}
-                </p>
-                <p className="m-0 text-text-muted">
-                  From {index.path(c.sourceId)}
-                </p>
-              </li>
-            ))}
-          </ul>
+          // It scrolls in its own box, so the choices below stay in reach however many copies are selected.
+          <ScrollArea
+            className="max-h-[40dvh]"
+            viewportProps={{
+              role: "group",
+              "aria-label": "Selected copies",
+              tabIndex: 0,
+            }}
+          >
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {copies.map((c) => (
+                <li key={`${c.sourceId}:${c.editionId}`}>
+                  <p className="m-0">
+                    {c.edition.name}
+                    {c.quantity === ONE
+                      ? ""
+                      : ` · ${plural(c.quantity, "copy", "copies")}`}
+                  </p>
+                  <p className="m-0 text-text-muted">
+                    From {index.path(c.sourceId)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </ScrollArea>
         )}
         {mode !== "remove" &&
           (tree.failed ? (

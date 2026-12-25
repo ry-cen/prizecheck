@@ -29,6 +29,7 @@ import { EditionPrice } from "../EditionPrice";
 import { useToast, useShownToastId } from "../../../ui/Toast";
 import { Button } from "../../../ui/Button";
 import { EditionTile } from "../../../ui/EditionTile";
+import { GalleryEnd, useScrollAhead } from "../../../ui/scrollAhead";
 import { SearchField } from "../../../ui/SearchField";
 import { variantLabel } from "../variantLabel";
 import { TILE_PRICE } from "../workspace/Gallery";
@@ -244,8 +245,17 @@ export function CatalogGallery({
   const closedByUser = useRef(false);
   const closeScrolls = useRef(true);
   const hintId = useId();
-  const sentinel = useRef<HTMLDivElement>(null);
   const canLoad = browse.nextCursor !== null && !browse.errorMore;
+  // Infinite scroll, toward the window's bottom edge or the dialog body's.
+  const { sentinel, onTileFocus } = useScrollAhead({
+    canLoad,
+    loadMore,
+    loading: browse.loadingMore,
+    count: browse.editions.length,
+    margin: SCROLL_AHEAD,
+    root: scrollRoot,
+    active,
+  });
   const editionsShown = browse.editions;
 
   // The add queue, where its copies go, and the last Add N cards.
@@ -636,34 +646,6 @@ export function CatalogGallery({
       tile.focus(scrolls ? undefined : { preventScroll: true });
   }, [card]);
 
-  // Infinite scroll: a sentinel after the last tile asks for the next page as it nears the window (or the dialog's
-  // body). Observing again after each page (the length changes) asks once more while the sentinel is still in reach.
-  useEffect(() => {
-    const element = sentinel.current;
-    if (
-      !element ||
-      !canLoad ||
-      !active ||
-      typeof IntersectionObserver === "undefined"
-    )
-      return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMore();
-      },
-      { root: scrollRoot?.current ?? null, rootMargin: SCROLL_AHEAD }
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [
-    canLoad,
-    active,
-    browse.editions.length,
-    browse.loadingMore,
-    loadMore,
-    scrollRoot,
-  ]);
-
   // A card asked for from outside (the inspector's report link) opens at once.
   useEffect(() => {
     if (routed || !link) return;
@@ -1023,12 +1005,7 @@ export function CatalogGallery({
                     key={edition.edition_id}
                     data-edition-id={edition.edition_id}
                     className="relative min-w-0"
-                    // A keyboard path past the loaded rows: focus reaching the last tile loads the next page.
-                    onFocus={
-                      index === browse.editions.length - 1 && canLoad
-                        ? loadMore
-                        : undefined
-                    }
+                    onFocus={onTileFocus(index)}
                   >
                     <CatalogTile
                       edition={edition}
@@ -1051,31 +1028,21 @@ export function CatalogGallery({
               })}
             </ul>
           )}
-          {canLoad && (
-            <div ref={sentinel} aria-hidden="true" className="h-px" />
-          )}
-          {browse.error && browse.errorMore && (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center gap-3 text-body text-danger"
-            >
-              <p className="m-0">{browse.error}</p>
-              <Button onClick={browse.retry}>Retry</Button>
-            </div>
-          )}
-          {/* The list is marked busy while a page loads; only the end of the list is announced. */}
-          <p className="m-0 text-meta text-text-subtle empty:hidden">
-            {browse.loadingMore ? "Loading more cards…" : ""}
-          </p>
-          {/* Always in the page, so a screen reader is watching it before its text arrives. */}
-          <p aria-live="polite" className="m-0 text-meta text-text-subtle">
-            {!browse.loadingMore &&
-            !browse.loading &&
-            browse.editions.length > 0 &&
-            browse.nextCursor === null
-              ? `All ${browse.editions.length.toLocaleString()} cards shown`
-              : ""}
-          </p>
+          <GalleryEnd
+            sentinel={sentinel}
+            canLoad={canLoad}
+            loading={browse.loadingMore}
+            failure={browse.errorMore ? browse.error : ""}
+            onRetry={browse.retry}
+            end={
+              !browse.loadingMore &&
+              !browse.loading &&
+              browse.editions.length > 0 &&
+              browse.nextCursor === null
+                ? `All ${browse.editions.length.toLocaleString()} cards shown`
+                : ""
+            }
+          />
         </section>
       )}
       <CatalogCardPopup

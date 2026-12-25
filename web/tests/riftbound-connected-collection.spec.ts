@@ -15,6 +15,7 @@ import {
 import { filterChoice, openFilters } from "./support/catalog-filters";
 import { openView, withView } from "./support/collection-controls";
 import { drag, handle } from "./support/range-slider";
+import { scrollToEnd } from "./support/riftbound-gallery";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 // A trace, screenshot or video would keep cookie headers and the OAuth callback URL (code and state) of the sign-in walk.
@@ -172,7 +173,7 @@ async function act(page: Page, action: "Move…" | "Remove…") {
   }
 }
 
-/** The copy tiles on the Collection page (not its paging buttons). */
+/** The copy tiles on the Collection page (not the end's Retry). */
 const copyTiles = (page: Page) =>
   results(page).getByRole("listitem").getByRole("button");
 /** The selection bar's Actions, then one of its items. */
@@ -642,8 +643,12 @@ for (const width of [1280, 390]) {
       await expect(
         page.getByText("9007199254740993 copies · 1 edition")
       ).toBeVisible();
-      await expect(page.getByText("Page 1 of 375299968947542")).toBeVisible();
-      await expect(results(page).getByRole("listitem")).toHaveCount(24);
+      // A pile of any size loads a step at a time.
+      await expect(copyTiles(page).first()).toBeVisible();
+      const loaded = await copyTiles(page).count();
+      await copyTiles(page).last().scrollIntoViewIfNeeded();
+      await expect.poll(() => copyTiles(page).count()).toBeGreaterThan(loaded);
+      await page.evaluate(() => window.scrollTo(0, 0));
       await createLocation(page, "Binder");
       await act(page, "Move…");
       const move = page.getByRole("dialog", { name: "Move 1 Copy" });
@@ -692,7 +697,7 @@ for (const width of [1280, 390]) {
         page.getByText("18014398509481990 copies · 3 editions")
       ).toBeVisible();
       const sort = page.getByRole("combobox", { name: "Sort", exact: true });
-      // Each Holding fills page 1 or more, so the first copy names the card the order puts first.
+      // The first copy names the card the order puts first.
       const first = (card: string) =>
         expect(copyTiles(page).first()).toHaveAccessibleName(
           new RegExp(`^${card}, `)
@@ -713,7 +718,6 @@ for (const width of [1280, 390]) {
         await first(card);
         expect(new Set(asked)).toEqual(new Set([value]));
       }
-      await expect(page.getByText("Page 1 of 750599937895083")).toBeVisible();
 
       await page.goBack();
       await openView(page);
@@ -735,20 +739,18 @@ for (const width of [1280, 390]) {
       await expect(sort).toHaveValue("quantity-desc");
       await first("Synthetic Knight");
 
-      // A new order starts at page 1 and clears the selection.
-      await page
-        .getByRole("button", { name: "Next Page", exact: true })
-        .click();
-      await expect(page.getByText("Page 2 of 750599937895083")).toBeVisible();
+      // A new order starts at the first card and clears the selection.
+      await copyTiles(page).nth(23).scrollIntoViewIfNeeded();
+      await expect.poll(() => copyTiles(page).count()).toBeGreaterThan(24);
       if (phone(page))
         await page.getByRole("button", { name: "Select", exact: true }).click();
-      await copyTiles(page).first().click();
+      await copyTiles(page).nth(24).click();
       const bar = page.locator('[aria-label="Selected copies"]');
       await expect(bar).toContainText("1 copy selected");
       await openView(page);
       await sort.selectOption("name-asc");
-      await expect(page.getByText("Page 1 of 750599937895083")).toBeVisible();
       await first("Alpha Sprite");
+      await expect(copyTiles(page).first()).toBeInViewport();
       await expect(bar).toHaveCount(0);
       await expect(
         results(page).locator('li button[aria-pressed="true"]')
@@ -832,7 +834,6 @@ for (const width of [1280, 390]) {
       await layout("Piles");
       await expect(copyTiles(page)).toHaveCount(2);
       await totals("4 copies · 2 editions");
-      await expect(page.getByText("Page 1 of 1")).toBeVisible();
       await layout("Spread");
       await expect(copyTiles(page)).toHaveCount(4);
       await page.reload();
@@ -1431,4 +1432,101 @@ test("Layout, Card size and Names chosen on one device are where a second signed
   } finally {
     await context.close();
   }
+});
+
+test("copies selected over several steps move with one Undo, and a change elsewhere between two reads of a long Collection skips and repeats nothing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await signIn(page);
+  await open(page, COLLECTION);
+  await createLocation(page, "Binder");
+  await createLocation(page, "Away");
+  // One copy of every card in each of 24 boxes: 696 Holdings, more than the API answers at once.
+  await stack.query(
+    `INSERT INTO location(id, owner_id, name, kind)
+     SELECT gen_random_uuid(), $1, 'Box ' || lpad(n::text, 2, '0'), 'storage_leaf' FROM generate_series(1, 24) n`,
+    [owner]
+  );
+  const editions = await stack.query(
+    `INSERT INTO holding(owner_id, location_id, edition_id, quantity, version)
+     SELECT l.owner_id, l.id, e.id, 1, 1 FROM location l CROSS JOIN catalog_edition e
+     WHERE l.owner_id = $1 AND l.name LIKE 'Box %' RETURNING edition_id`,
+    [owner]
+  );
+  const everything = editions.length;
+  expect(everything).toBeGreaterThan(500);
+  const reads: (string | null)[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/riftbound/collection/holdings")
+      reads.push(url.searchParams.get("cursor"));
+  });
+  await page.reload();
+  await expect(copyTiles(page).first()).toBeVisible();
+
+  const before = await held();
+  await copyTiles(page).first().click();
+  await expect(async () => {
+    await copyTiles(page).last().scrollIntoViewIfNeeded();
+    await expect(copyTiles(page).nth(60)).toBeAttached({ timeout: 200 });
+  }).toPass();
+  await copyTiles(page)
+    .nth(59)
+    .click({ modifiers: ["Shift"] });
+  const bar = page.locator('[aria-label="Selected copies"]');
+  await expect(bar).toContainText("60 copies selected");
+  // Every step so far came from one read.
+  expect(reads).toEqual([null]);
+  await selectionAction(page, "Move…");
+  const move = page.getByRole("dialog", { name: "Move 60 Copies" });
+  await move
+    .getByRole("combobox", { name: "Location" })
+    .selectOption({ label: "Binder" });
+  await move.getByRole("button", { name: "Move 60 Copies" }).click();
+  await expect(notifications(page)).toContainText("Moved 60 copies to Binder");
+  await expect.poll(held).not.toEqual(before);
+  await notifications(page)
+    .getByRole("button", { name: "Undo", exact: true })
+    .click();
+  await expect(notifications(page)).toContainText("Undone");
+  await expect.poll(held).toEqual(before);
+
+  // Another device adds a copy before the second read, whose cursor names the revision of the first.
+  await expect(
+    results(page).getByRole("list", { includeHidden: true })
+  ).toHaveAttribute("aria-busy", "false");
+  const status = await page.evaluate(async () => {
+    const tree = await (await fetch("/api/riftbound/location-tree")).json();
+    const away = tree.locations.find(
+      (l: { name: string }) => l.name === "Away"
+    );
+    const { editions } = await (
+      await fetch("/api/riftbound/catalog/editions?page=1")
+    ).json();
+    const answer = await fetch("/api/riftbound/holdings/batch", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        location_id: away.id,
+        items: [{ edition_id: editions[0].id, quantity: "1" }],
+        idempotency_key: crypto.randomUUID(),
+      }),
+    });
+    return answer.status;
+  });
+  expect(status).toBeLessThan(300);
+  await scrollToEnd(page, copyTiles(page), everything + 1);
+  await expect(
+    results(page)
+      .getByRole("status")
+      .filter({ hasText: /changed/ })
+  ).toBeVisible();
+  const labels = await copyTiles(page).evaluateAll((tiles) =>
+    tiles.map((tile) => tile.getAttribute("aria-label"))
+  );
+  expect(new Set(labels).size).toBe(everything + 1);
+  await expect(
+    page.getByText(`All ${(everything + 1).toLocaleString()} copies shown`)
+  ).toBeInViewport();
 });

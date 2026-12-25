@@ -28,11 +28,12 @@ import type { Edition } from "../catalog";
 import {
   CollectionError,
   isCollectionErrorCode,
-  PAGE_TILES,
-  cutPage,
-  type CollectionPage,
+  STEP_TILES,
+  takeTiles,
+  tilesLeft,
   type CollectionQuery,
   type CollectionReader,
+  type CollectionStep,
   type CollectionWriter,
   type HoldingRow,
   type LocationNode,
@@ -40,8 +41,10 @@ import {
   type SelectionItem,
   type SelectionResult,
   type UndoRecord,
+  type Unshown,
   type WriteOptions,
 } from "../collection";
+import { ListingChanged } from "../listing";
 import { parseQuantity, ZERO, type Quantity } from "../quantity";
 import { filterValue, finishLabel, picture } from "./reader";
 
@@ -102,11 +105,20 @@ const row = (holding: HoldingView): HoldingRow => ({
 
 const codePoints = (text: string) => [...text].length;
 
-/** One page of copy tiles, or of piles: the Holdings are read page by page only until they cover it. */
-async function readListing(
+/** Where a step left off: the Holdings read ahead of the tiles shown, where the API's next page starts, and what the
+ * first page said of the whole listing. */
+type HoldingCursor = {
+  unshown: Unshown;
+  page: string | null;
+  head: Omit<CollectionStep, "rows" | "next">;
+};
+
+/** The listing's next tiles, reading Holdings page by page only until they cover the step. */
+async function readStep(
   query: CollectionQuery,
-  signal: AbortSignal
-): Promise<CollectionPage> {
+  signal: AbortSignal,
+  after?: HoldingCursor
+): Promise<CollectionStep> {
   const search = query.search.replaceAll("\u0000", "").trim();
   const filter: RiftboundHoldingQuery = {
     location_id: query.location === "all" ? undefined : query.location,
@@ -119,7 +131,12 @@ async function readListing(
     power_min: query.power.min ?? undefined,
     power_max: query.power.max ?? undefined,
   };
-  const listing: RiftboundHoldingQuery = { ...filter, sort: query.sort };
+  const page = (cursor?: string) =>
+    getRiftboundCollectionHoldings(
+      { ...filter, sort: query.sort },
+      cursor,
+      signal
+    );
   const everything = () =>
     getRiftboundCollectionHoldings({}, undefined, signal);
   if (codePoints(search) > MAX_SEARCH) {
@@ -127,43 +144,43 @@ async function readListing(
     return {
       rows: [],
       totals: { copies: ZERO, editions: 0 },
-      pages: 1,
       collectionEmpty: all.totals?.holdings === 0,
       ownerRevision: all.owner_revision,
+      next: null,
     };
   }
-  const first = await getRiftboundCollectionHoldings(
-    listing,
-    undefined,
-    signal
-  );
-  if (!first.totals) throw new UnreadableAnswer();
-  const copies = count(first.totals.copies);
-  const rows = first.holdings.map(row);
-  const wanted = BigInt(query.page) * BigInt(PAGE_TILES);
-  const tiles = (read: HoldingRow[]) =>
-    query.layout === "piles"
-      ? BigInt(read.length)
-      : read.reduce((total, r) => total + BigInt(r.quantity), 0n);
-  let covered = tiles(rows);
-  let cursor = first.next_cursor;
-  while (cursor && covered < wanted) {
-    const next = await getRiftboundCollectionHoldings(listing, cursor, signal);
-    const more = next.holdings.map(row);
-    rows.push(...more);
-    covered += tiles(more);
-    cursor = next.next_cursor;
-  }
-  const filtered = Object.values(filter).some((value) => value !== undefined);
-  return {
-    ...cutPage(rows, query, { copies, holdings: first.totals.holdings }),
-    totals: { copies, editions: first.totals.editions },
-    collectionEmpty:
-      first.totals.holdings === 0 &&
-      (!filtered || (await everything()).totals?.holdings === 0),
-    // The cursor binds the revision, so every page was read at the first page's.
-    ownerRevision: first.owner_revision,
+  const start = async (): Promise<HoldingCursor> => {
+    const first = await page();
+    if (!first.totals) throw new UnreadableAnswer();
+    const filtered = Object.values(filter).some((value) => value !== undefined);
+    return {
+      unshown: { rows: first.holdings.map(row), shown: 0n },
+      page: first.next_cursor,
+      head: {
+        totals: {
+          copies: count(first.totals.copies),
+          editions: first.totals.editions,
+        },
+        collectionEmpty:
+          first.totals.holdings === 0 &&
+          (!filtered || (await everything()).totals?.holdings === 0),
+        // The cursor binds the revision, so every page is read at the first page's.
+        ownerRevision: first.owner_revision,
+      },
+    };
   };
+  let { unshown, page: cursor, head } = after ?? (await start());
+  while (cursor && tilesLeft(unshown, query.layout) < STEP_TILES) {
+    const more = await page(cursor);
+    unshown = {
+      ...unshown,
+      rows: [...unshown.rows, ...more.holdings.map(row)],
+    };
+    cursor = more.next_cursor;
+  }
+  const { rows, rest } = takeTiles(unshown, query.layout);
+  const next: HoldingCursor = { unshown: rest, page: cursor, head };
+  return { ...head, rows, next: rest.rows.length || cursor ? next : null };
 }
 
 /** Reads a listing page by page from its first page. A listing whose cursor binds the owner's revision answers 409 when
@@ -183,7 +200,7 @@ export async function restarting<T>(
 }
 
 /** Holdings come 500 to a page; INVENTORY_CHANGED or CATALOG_CHANGED means the Collection or the Catalog changed. */
-export const restartable = (error: unknown) =>
+export const restartable = (error: unknown): error is RiftboundInventoryError =>
   error instanceof RiftboundInventoryError &&
   error.status === 409 &&
   (error.code === "INVENTORY_CHANGED" || error.code === "CATALOG_CHANGED");
@@ -210,8 +227,17 @@ export function connectedCollectionReader(owner: string): CollectionReader {
         ownerRevision: tree.owner_revision,
       };
     },
-    list: (query, signal) =>
-      restarting(() => readListing(query, signal), restartable),
+    list: async (query, signal, after) => {
+      if (!after) return restarting(() => readStep(query, signal), restartable);
+      try {
+        return await readStep(query, signal, after as HoldingCursor);
+      } catch (error) {
+        if (!restartable(error)) throw error;
+        throw new ListingChanged(
+          error.code === "CATALOG_CHANGED" ? "catalog" : "collection"
+        );
+      }
+    },
     async holdings(editionId, signal) {
       return (
         await getRiftboundEditionDistribution(editionId, signal)

@@ -8,7 +8,9 @@ import type {
   Facets,
   Query,
 } from "../catalog";
+import { ListingChanged } from "../listing";
 import { ZERO, type Quantity } from "../quantity";
+import { laterStep } from "./laterSteps";
 const sets: CatalogSet[] = [
   { id: "1", name: "First Light", code: "FL" },
   { id: "2", name: "Distant Shores", code: "DS" },
@@ -101,6 +103,18 @@ export const editions: Edition[] = [
     orientation: "portrait",
   })),
 ];
+/** Enough cards for a gallery that scrolls. */
+export const longEditions: Edition[] = [
+  ...editions,
+  ...Array.from({ length: 106 }, (_, i): Edition => ({
+    ...editions[5],
+    id: `long-${i + 1}`,
+    printingId: `long-${i + 1}`,
+    name: `Tide Caller ${String(i + 1).padStart(3, "0")}`,
+    number: String(i + 100),
+    domains: [i % 2 ? "Calm" : "Fury"],
+  })),
+];
 const legal: CardStandings = { standard: { status: "legal", reasons: [] } };
 /** The fixture cards that aren't legal, by name. */
 const standings: Record<string, CardStandings> = {
@@ -171,7 +185,17 @@ export const within = (cost: number | null, { min, max }: CostRange) =>
   (min === null && max === null) ||
   (cost !== null && cost >= (min ?? cost) && cost <= (max ?? cost));
 export type Scenario =
-  "normal" | "empty" | "failure" | "detail-failure" | "facets-failure" | "slow";
+  | "normal"
+  | "long"
+  | "empty"
+  | "failure"
+  | "detail-failure"
+  | "facets-failure"
+  | "slow";
+/** Tiles to a step: fewer than the Riftbound API's 24, so the usual fixture cards take two. */
+const STEP = 8;
+/** Where the next step starts, and the ids of the cards the steps before it were cut from. */
+type FixtureCursor = { from: number; ids: string };
 /** `owned` gives the copies the fixture Collection holds of each Edition when a list or a card is read. */
 export function fixtureReader(
   scenario: Scenario = "normal",
@@ -208,12 +232,13 @@ export function fixtureReader(
     }
     return value;
   }
-  const rows = scenario === "empty" ? [] : editions;
+  const rows =
+    scenario === "empty" ? [] : scenario === "long" ? longEditions : editions;
   return {
     scope: "riftbound",
     facets: (signal) => read(facetsOf(rows), signal, "facets"),
     sets: (signal) => read(sets, signal, "sets"),
-    list: (q: Query, signal) => {
+    list: async (q: Query, signal, after) => {
       const search = q.search.trim().toLowerCase();
       const held = q.owned ? owned() : null;
       const matches = rows.filter(
@@ -229,16 +254,26 @@ export function fixtureReader(
           (!q.legal || standingOf(e.name).standard.status === "legal") &&
           (!held || held.has(e.id))
       );
-      return read(
+      const ids = matches.map((e) => e.id).join();
+      const { from, ids: earlier } = (after as FixtureCursor | undefined) ?? {
+        from: 0,
+        ids,
+      };
+      const next: FixtureCursor = { from: from + STEP, ids };
+      const step = await read(
         {
-          editions: matches.slice((q.page - 1) * 8, q.page * 8),
+          editions: matches.slice(from, next.from),
           total: matches.length,
-          pages: Math.max(1, Math.ceil(matches.length / 8)),
           catalogEmpty: rows.length === 0,
+          next: next.from < matches.length ? next : null,
         },
         signal,
         "list"
       );
+      if (after) await laterStep();
+      if (ids !== earlier)
+        throw new ListingChanged(q.owned ? "collection" : "catalog");
+      return step;
     },
     detail: (id, signal) =>
       read(
