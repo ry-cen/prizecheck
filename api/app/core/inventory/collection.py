@@ -46,12 +46,12 @@ class Distribution(BaseModel):
 COLUMNS = """e.id AS edition_id,e.printing_id,coalesce(pd.display_name,ci.display_name) AS printing_name,
  coalesce(pd.set_id,'') AS set_id,psc.set_code AS set_code,coalesce(pd.set_name,'') AS set_name,
  coalesce(pd.collector_number,'') AS collector_number,e.descriptor,art.low_image_url AS art_source,art.stored_upgrade_url AS art_upgrade,art.reference_only AS art_reference"""
-JOINS = """JOIN catalog_edition e ON e.id=h.edition_id
+CARD_JOINS = """JOIN catalog_edition e ON e.id=h.edition_id
  JOIN catalog_printing p ON p.id=e.printing_id JOIN catalog_identity ci ON ci.id=p.identity_id
  JOIN catalog_printing_set_code psc ON psc.printing_id=p.id
  LEFT JOIN catalog_printing_display pd ON pd.printing_id=p.id
- LEFT JOIN catalog_edition_art art ON art.edition_id=e.id
- LEFT JOIN catalog_generation_printing gp ON gp.printing_id=p.id AND gp.generation_id=%s"""
+ LEFT JOIN catalog_edition_art art ON art.edition_id=e.id"""
+JOINS = CARD_JOINS + "\n LEFT JOIN catalog_generation_printing gp ON gp.printing_id=p.id AND gp.generation_id=%s"
 
 
 def displayed(row) -> dict:
@@ -72,7 +72,7 @@ def edition_display(conn, edition_ids) -> dict[UUID, dict]:
     ids = list(edition_ids)
     if not ids:
         return {}
-    rows = conn.execute(f"SELECT {COLUMNS} FROM unnest(%s::uuid[]) AS h(edition_id) {card_joins(facet_joins='')}",
+    rows = conn.execute(f"SELECT {COLUMNS} FROM unnest(%s::uuid[]) AS h(edition_id) {CARD_JOINS}",
                         (ids,), prepare=keep_plan(ids)).fetchall()
     return {row['edition_id']: {key: value for key, value in displayed(row).items() if key != 'edition_id'} for row in rows}
 
@@ -140,39 +140,51 @@ HOLDING_PATHS = LOCATION_PATHS
 # edition_total is the Card Edition's copies within the listed rows (the view after search and filters).
 
 
-def holding_columns(*, facet_columns):
-    """Listing display and sort columns, extended by the game's facet expressions ('' for a game with no facets)."""
+def holding_columns(*, facet_columns, sort):
+    """Listing display and sort columns, extended by the game's facet expressions ('' for a game with no facets). The page's
+    rows get the rest of a card from ``with_card``."""
     facets = f'{facet_columns},' if facet_columns else ''
+    # Counting every card's copies sorts the whole Collection once more, so only the sorts that need it do.
+    total = ',sum(h.quantity) OVER (PARTITION BY h.edition_id) AS edition_total' if sort.startswith('quantity') else ''
     return f"""h.edition_id,h.location_id,l.name AS location_name,coalesce(lp.path,l.name) AS location_path,h.quantity,h.version,
       p.id AS printing_id,coalesce(pd.display_name,ci.display_name) AS printing_name,
-      coalesce(pd.set_id,'') AS set_id,psc.set_code AS set_code,coalesce(pd.set_name,'') AS set_name,
-      coalesce(pd.collector_number,'') AS collector_number,e.descriptor,art.low_image_url AS art_source,art.stored_upgrade_url AS art_upgrade,art.reference_only AS art_reference,
+      coalesce(pd.set_id,'') AS set_id,coalesce(pd.set_name,'') AS set_name,
+      coalesce(pd.collector_number,'') AS collector_number,e.descriptor,
       {facets}
       coalesce(lower(pd.display_name),lower(ci.display_name)) AS search_name,
       lower(coalesce(lp.path,l.name)) AS location_key,
       lower(coalesce(pd.set_name,'')) AS set_key,
       substring(coalesce(pd.collector_number,'') from '^[0-9]+') IS NULL AS number_missing,
       coalesce(substring(pd.collector_number from '^[0-9]+')::numeric,0) AS number_value,
-      lower(coalesce(pd.collector_number,'')) AS number_key,
-      sum(h.quantity) OVER (PARTITION BY h.edition_id) AS edition_total"""
+      lower(coalesce(pd.collector_number,'')) AS number_key
+      {total}"""
 
 
-def card_joins(*, facet_joins):
-    """Retained display/art/set-code joins plus the game's facet relation."""
+def listing_joins(*, facet_joins):
+    """What a listing filters and sorts its cards by: the display facts and the game's facet relation."""
     return f"""  JOIN catalog_edition e ON e.id=h.edition_id
       JOIN catalog_printing p ON p.id=e.printing_id
       JOIN catalog_identity ci ON ci.id=p.identity_id
-      JOIN catalog_printing_set_code psc ON psc.printing_id=p.id
       LEFT JOIN catalog_printing_display pd ON pd.printing_id=p.id
-      LEFT JOIN catalog_edition_art art ON art.edition_id=e.id
     {facet_joins}"""
 
 
-def holding_from(*, facet_joins):
-    return f"""FROM holding h JOIN location l ON l.id=h.location_id AND l.owner_id=h.owner_id
-  LEFT JOIN paths lp ON lp.id=h.location_id
-{card_joins(facet_joins=facet_joins)}
-  WHERE h.owner_id=%s"""
+# No listing filters or sorts by these, and the art of a whole Collection costs more than the rest of the listing.
+PAGE_CARDS = """SELECT e.id AS edition_id,psc.set_code,art.low_image_url AS art_source,art.stored_upgrade_url AS art_upgrade,
+    art.reference_only AS art_reference
+  FROM catalog_edition e JOIN catalog_printing_set_code psc ON psc.printing_id=e.printing_id
+  LEFT JOIN (SELECT * FROM catalog_edition_art WHERE edition_id=ANY(%(editions)s::uuid[])) art ON art.edition_id=e.id
+  WHERE e.id=ANY(%(editions)s::uuid[])"""
+
+
+def with_card(conn, rows) -> list[dict]:
+    """A listing's page with each card's set code and art. Call it in the listing's own snapshot."""
+    editions = list(dict.fromkeys(row['edition_id'] for row in rows))
+    if not editions:
+        return []
+    cards = {card['edition_id']: card for card in conn.execute(PAGE_CARDS, {'editions': editions},
+                                                                   prepare=keep_plan(editions))}
+    return [{**row, **cards[row['edition_id']]} for row in rows]
 
 
 HoldingSort = Literal['name-asc', 'name-desc', 'set-asc', 'set-desc', 'quantity-asc', 'quantity-desc']
@@ -308,10 +320,11 @@ def collection_holdings(location_id, sort, name, set_id, cursor, user_id, *, con
         filtered, values = listing_conditions('', set_id)
         conditions += named + filtered + facet_conditions
         condition_params.extend([*name_params, *values, *facet_params])
-        base = [user_id, user_id, user_id, *condition_params]
         # Filters apply inside, so edition_total counts only the listed rows; anchors and pages filter outside.
-        source = holding_from(facet_joins=facet_joins)
-        listed = f'SELECT {holding_columns(facet_columns=facet_columns)} {source}{conditions}'
+        cards, owned = listing_joins(facet_joins=facet_joins), f'WHERE h.owner_id=%s{conditions}'
+        listed = f"""SELECT {holding_columns(facet_columns=facet_columns, sort=sort)}
+          FROM holding h JOIN location l ON l.id=h.location_id AND l.owner_id=h.owner_id
+          LEFT JOIN paths lp ON lp.id=h.location_id {cards} {owned}"""
         keys = holding_keys(sort)
         order = ','.join(f"{column} {'DESC' if descending else 'ASC'}" for column, descending in keys)
         after, after_params = '', []
@@ -335,13 +348,19 @@ def collection_holdings(location_id, sort, name, set_id, cursor, user_id, *, con
             after, columns = keyset_after(keys)
             after_params = [anchor[column] for column in columns]
         rows = conn.execute(f"""{HOLDING_PATHS} SELECT * FROM ({listed}) listed
-          {after} ORDER BY {order} LIMIT %s""", [*base, *after_params, HOLDING_PAGE_SIZE + 1]).fetchall()
-        page = rows[:HOLDING_PAGE_SIZE]
+          {after} ORDER BY {order} LIMIT %s""",
+                            [user_id, user_id, user_id, *condition_params, *after_params, HOLDING_PAGE_SIZE + 1]).fetchall()
+        page = with_card(conn, rows[:HOLDING_PAGE_SIZE])
         totals, lent = None, None
         if not cursor:
-            counted = conn.execute(f"""{HOLDING_PATHS} SELECT count(*) AS holdings,
-              count(DISTINCT h.edition_id) AS editions,coalesce(sum(h.quantity),0) AS copies
-              {source}{conditions}""", base).fetchone()
+            if len(rows) <= HOLDING_PAGE_SIZE:  # the page is the whole listing
+                counted = dict(holdings=len(rows), editions=len({row['edition_id'] for row in rows}),
+                               copies=sum(row['quantity'] for row in rows))
+            else:
+                # Every Holding has a Location and a card, so only a filter needs to look at either.
+                counted = conn.execute(f"""SELECT count(*) AS holdings,
+                  count(DISTINCT h.edition_id) AS editions,sum(h.quantity) AS copies
+                  FROM holding h {cards if conditions else ''} {owned}""", [user_id, *condition_params]).fetchone()
             whole = location_id is None and not (name or set_id or facet_conditions)
             lent = str(sum(counts.lent_counts(conn, user_id, None).values()) if whole else 0)
             totals = CollectionTotals(holdings=counted['holdings'], editions=counted['editions'],
