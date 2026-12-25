@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from app.core.ops.api_errors import api_error as fail
 from app.core.art.urls import route_address
 from app.core.catalog import name_search
+from app.core.connection_reuse import keep_plan
 from app.core.inventory.holdings import HoldingView
 from app.core.inventory.location_paths import LOCATION_PATHS
 from app.core.social import counts
@@ -72,7 +73,7 @@ def edition_display(conn, edition_ids) -> dict[UUID, dict]:
     if not ids:
         return {}
     rows = conn.execute(f"SELECT {COLUMNS} FROM unnest(%s::uuid[]) AS h(edition_id) {card_joins(facet_joins='')}",
-                        (ids,)).fetchall()
+                        (ids,), prepare=keep_plan(ids)).fetchall()
     return {row['edition_id']: {key: value for key, value in displayed(row).items() if key != 'edition_id'} for row in rows}
 
 
@@ -126,7 +127,7 @@ def distribution(edition_id, user_id, *, connect):
         rows=conn.execute(f"""SELECT {COLUMNS},h.quantity,h.version,h.location_id,l.name AS location_name
          FROM holding h JOIN location l ON l.id=h.location_id AND l.owner_id=h.owner_id {JOINS}
          WHERE h.owner_id=%s AND h.edition_id=%s ORDER BY l.name,l.id""",
-         (state['active_generation'],user_id,edition_id)).fetchall()
+         (state['active_generation'],user_id,edition_id),prepare=True).fetchall()
         return Distribution(holdings=views(rows))
 
 

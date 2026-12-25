@@ -60,9 +60,9 @@ class Recording:
     def __init__(self, conn, log):
         self._conn, self._log = conn, log
 
-    def execute(self, query, params=None):
+    def execute(self, query, params=None, **options):
         self._log.append(str(query))
-        return self._conn.execute(query, params)
+        return self._conn.execute(query, params, **options)
 
     def __getattr__(self, name):
         return getattr(self._conn, name)

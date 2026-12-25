@@ -71,10 +71,10 @@ def listing(conn, monkeypatch, owner, *, domains=(), requested=None, cursor=None
     # The outer fixture transaction already owns the synthetic rows. A nested reader
     # cannot SET TRANSACTION after those inserts, so omit that one setup statement.
     class Connection:
-        def execute(self, sql, params=None):
+        def execute(self, sql, params=None, **options):
             if sql == 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ':
                 return None
-            return conn.execute(sql, params)
+            return conn.execute(sql, params, **options)
 
         def transaction(self):
             return conn.transaction()

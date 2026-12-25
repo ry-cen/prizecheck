@@ -282,8 +282,8 @@ class CountingConnection:
     def transaction(self):
         return self.conn.transaction()
 
-    def execute(self, query, params=None):
-        cursor = self.conn.execute(query, params)
+    def execute(self, query, params=None, **options):
+        cursor = self.conn.execute(query, params, **options)
         if cursor.description is not None:
             self.seen.append(cursor.rowcount)
         return cursor

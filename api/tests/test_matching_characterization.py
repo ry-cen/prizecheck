@@ -44,9 +44,9 @@ def test_widened_acceptance_is_one_sorted_batch_and_keeps_unknown_editions(store
             WHERE printing_id=(SELECT printing_id FROM catalog_edition WHERE id=%s)''', (ids['SVE 5'],))
 
         class Counted:
-            def execute(self, query, params):
+            def execute(self, query, params, **options):
                 reads.append(params)
-                return conn.execute(query, params)
+                return conn.execute(query, params, **options)
 
         found = accepts(Counted(), rules)
     widened = sorted((edition, rule) for edition, rule in rules.items() if rule != 'edition')

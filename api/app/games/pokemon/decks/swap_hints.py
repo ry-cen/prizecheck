@@ -7,6 +7,7 @@ Energy grouping (spec "Allocation and Edition choice") does not apply here."""
 from collections.abc import Iterable
 from uuid import UUID
 
+from app.core.connection_reuse import keep_plan
 from app.core.decks.copy_allocation import allocate
 from app.core.decks.swap_hints import GroupEdition, SwapCapture, capture_swaps, has_rules
 from app.core.inventory.allocation import WantListCounting
@@ -39,7 +40,7 @@ def group_editions(conn, needed: Iterable[UUID]) -> list[GroupEdition]:
     group brings none, not even itself."""
     wanted = sorted(set(needed))
     groups = [row['group_id'] for row in conn.execute(GROUPS, (wanted,))] if wanted else []
-    return [GroupEdition(**row) for row in conn.execute(MEMBERS, (groups,))] if groups else []
+    return [GroupEdition(**row) for row in conn.execute(MEMBERS, (groups,), prepare=keep_plan(groups))] if groups else []
 
 
 def read_swaps(conn, user_id: str, deck_id: UUID | None, needed: set[UUID], counting: WantListCounting) -> SwapCapture:

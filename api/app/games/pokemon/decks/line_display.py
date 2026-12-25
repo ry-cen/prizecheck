@@ -18,6 +18,7 @@ lines are read by primary-key range and paired here, as ``deck_ownership.read_ow
 from typing import Literal
 from uuid import UUID
 
+from app.core.connection_reuse import keep_plan
 from app.core.decks.deck_rules import DeckRules
 
 CardKind = Literal['pokemon', 'trainer', 'energy']
@@ -48,7 +49,7 @@ def read_line_display(conn, edition_ids) -> dict[UUID, dict]:
     if not ids:
         return {}
     found = {}
-    for row in conn.execute(DISPLAY_QUERY, (ids,)).fetchall():
+    for row in conn.execute(DISPLAY_QUERY, (ids,), prepare=keep_plan(ids)).fetchall():
         fields = {key: value for key, value in row.items() if key != 'edition_id'}
         found[row['edition_id']] = fields
     return found

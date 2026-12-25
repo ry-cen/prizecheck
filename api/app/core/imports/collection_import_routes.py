@@ -168,7 +168,7 @@ def summary(conn, user_id: str, import_id: UUID, rules: CollectionImportRules) -
       LEFT JOIN collection_import_row r ON r.import_id=ci.id
       LEFT JOIN held ON held.edition_id=r.edition_id
       WHERE ci.owner_id=%s AND ci.id=%s AND {OPEN_DRAFT}
-      GROUP BY ci.id,l.name""", (user_id, user_id, import_id)).fetchone()
+      GROUP BY ci.id,l.name""", (user_id, user_id, import_id), prepare=True).fetchone()
     if row is None:
         refuse(404, "IMPORT_NOT_FOUND")
     return CollectionImportSummary(
