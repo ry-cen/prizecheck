@@ -1077,6 +1077,27 @@ def test_legal_in_standard_lists_only_legal_cards_and_works_with_the_other_filte
     assert rb.get('/api/catalog/editions').json()['total'] == 9
 
 
+def test_legal_in_standard_follows_a_hold_and_a_changed_fact_on_the_next_request(rb, standing_cards):
+    def names():
+        return [e['name'] for e in rb.get('/api/catalog/editions', legal_in='standard').json()['editions']]
+
+    def change(sql, *params):
+        with psycopg.connect(rb.url) as conn:
+            assert conn.execute(sql, params).rowcount == 1
+    plain, metal = (standing_cards[key]['printing'] for key in (('Synthetic Legal', '001/167'), ('Synthetic Legal (Metal)', 'SP1/005')))
+    every = ['Synthetic Legal', 'Synthetic Legal', 'Synthetic Legal (Metal)']
+    assert names() == every
+    change("""INSERT INTO riftbound_held_card(source_id,group_id,card_sha256,printing_id,reasons,card)
+        SELECT source_id,24832,repeat('b',64),id,'{held}','{}' FROM catalog_printing WHERE id=%s""", metal)
+    assert names() == every[:2]
+    change('DELETE FROM riftbound_held_card WHERE printing_id=%s', metal)
+    assert names() == every
+    change("UPDATE riftbound_card_facts SET card_types='{Spell}' WHERE printing_id=%s", plain)  # its two Printings disagree
+    assert names() == []
+    change("UPDATE riftbound_card_facts SET card_types='{Unit}' WHERE printing_id=%s", plain)
+    assert names() == every
+
+
 def test_legal_in_standard_pages_over_the_legal_cards(rb):
     from app.games.riftbound.catalog.browse import PAGE_SIZE
     seed(rb.url, [*[in_standard(f'Synthetic Unit {n:02d}', f'{n:03d}/167') for n in range(1, PAGE_SIZE + 2)],
