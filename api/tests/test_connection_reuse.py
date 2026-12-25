@@ -3,10 +3,11 @@ import os
 import re
 import threading
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
+from psycopg.adapt import PyFormat, Transformer
 from fastapi.testclient import TestClient
 
 from app import db as pokemon_db
@@ -596,3 +597,27 @@ def test_an_old_connection_is_replaced(serving, monkeypatch):
     with serving() as conn:
         monkeypatch.setattr(connection_reuse, 'MAX_AGE_SECONDS', 0.0)
     assert conn.closed
+
+
+# ------------------------------------------------------------------ lists of ids
+
+
+class _OtherId(UUID):
+    pass
+
+
+ONE, TWO = UUID(int=1), UUID('ffffffff-ffff-4fff-bfff-ffffffffffff')
+
+
+@pytest.mark.parametrize('items', [[ONE], [TWO, ONE, ONE], [uuid4() for _ in range(3000)], [], [None], [ONE, None], [None, TWO],
+                                   [[ONE, TWO], [TWO, ONE]], [_OtherId(int=5)], ['a', 'b"c,', '', 'NULL'], [1, 2], [2**40], [True]])
+def test_lists_are_sent_as_psycopg_sends_them(serving, outside, items):
+    def sent(conn, form):
+        adapted = Transformer(conn)
+        return adapted.dump_sequence([items], [form]), adapted.types, adapted.formats
+    with serving() as conn:
+        assert type(Transformer(conn).get_dumper(items, PyFormat.AUTO)) is connection_reuse._IdListDumper
+        for form in (PyFormat.AUTO, PyFormat.TEXT):
+            assert sent(conn, form) == sent(outside, form)
+        assert conn.execute('SELECT %s::text[] AS found', (items,)).fetchone()['found'] == outside.execute(
+            'SELECT %s::text[]', (items,)).fetchone()[0]
