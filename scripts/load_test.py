@@ -25,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts/load'))
 import route_report  # noqa: E402
+from flows import FLOWS  # noqa: E402
 
 # -p outranks COMPOSE_PROJECT_NAME, so `down -v` can only ever remove this project.
 COMPOSE = ['docker', 'compose', '-p', 'prizecheck-load', '-f', str(ROOT / 'scripts/load/compose.yml')]
@@ -65,11 +66,11 @@ def write_nginx_conf(tree=ROOT, file=NGINX, compare=False):
 
 
 def commit(ref):
-    for name in (ref, f'origin/{ref}'):
-        found = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', '--end-of-options', f'{name}^{{commit}}'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-        if found:
-            return found
-    sys.exit(f'No commit or branch is called {ref}.')
+    here, local, remote = (subprocess.run(['git', 'rev-parse', '--verify', '--quiet', '--end-of-options', f'{name}^{{commit}}'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+                           for name in (ref, f'refs/heads/{ref}', f'refs/remotes/origin/{ref}'))
+    if local and remote and local != remote:
+        sys.exit(f'Your {ref} is not the same commit as origin/{ref}. Name origin/{ref} or a commit.')
+    return here or remote or sys.exit(f'No commit or branch is called {ref}.')
 
 
 def build(tree, tag=''):
@@ -80,7 +81,7 @@ def build(tree, tag=''):
 def build_sides(args):
     """Build both commits. Side b is the files here when no head is named."""
     commits = {'a': commit(args.base), 'b': commit(args.head) if args.head else commit('HEAD')}
-    migrations = {}
+    migrations, notes = {}, []
     with tempfile.TemporaryDirectory(dir=Path.home()) as folder:
         for side, file in (('a', NGINX), ('b', SCRATCH / 'nginx-b.conf')):
             tree = ROOT
@@ -92,9 +93,13 @@ def build_sides(args):
             build(tree, f':{side}')
             write_nginx_conf(tree, file, compare=True)
             migrations[side] = {path.relative_to(tree): path.read_bytes() for path in (tree / 'migrations').rglob('*.sql')}
-    if migrations['a'] != migrations['b']:
-        print('The commits have different migrations. Both sides use a database migrated by the head, so check that the base can.')
-    (SCRATCH / 'sides.json').write_text(json.dumps(commits))
+    differ = sorted(str(path) for path in {*migrations['a'], *migrations['b']} if migrations['a'].get(path) != migrations['b'].get(path))
+    if differ:
+        notes.append(f"The commits have different migrations ({', '.join(differ)}). Both sides use a database migrated by B, so A runs on a schema it was not written for.")
+    if not args.head and subprocess.run(['git', 'status', '--porcelain'], cwd=ROOT, capture_output=True, text=True, check=True).stdout:
+        notes.append('B has changes that are not in its commit.')
+    print('\n'.join(notes))
+    (SCRATCH / 'sides.json').write_text(json.dumps({'commit': commits, 'notes': notes}))
 
 
 def up(args):
@@ -147,19 +152,28 @@ def routes(args):
     shard, shards = args.shard.split('/')
     command = driver('check' if args.check else 'measure', '--users', str(args.users), '--rounds', str(args.rounds), '--seconds', str(args.seconds),
                      '--only', args.only, '--shard', shard, '--shards', shards)
-    about = {'machine': args.machine, 'commit': json.loads((SCRATCH / 'sides.json').read_text())}
+    about = {'machine': args.machine, **json.loads((SCRATCH / 'sides.json').read_text())}
     lines = []
     with open(args.report or os.devnull, 'a') as out, subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, text=True) as process:
         for line in process.stdout:
             lines.append({**json.loads(line), **about})
             out.write(json.dumps(lines[-1]) + '\n')
-    print(route_report.table(lines))
-    if process.returncode or route_report.failed(lines):
-        sys.exit('Some requests failed or some answers differ; see above.')
+    finish(lines, route_report.lost(lines), process.returncode)
+
+
+def finish(lines, missing, stopped=0):
+    print(route_report.table(lines, missing), flush=True)
+    if stopped or missing or route_report.failed(lines):
+        sys.exit('Some requests failed, some answers differ or something is missing; see above.')
 
 
 def report(args):
-    print(route_report.table(route_report.read(args.files)))
+    lines = route_report.read(args.files)
+    if len({json.dumps(line['commit'], sort_keys=True) for line in lines}) != 1:
+        sys.exit('These files do not all compare the same two commits.')
+    names = [[step.name for flow in FLOWS if flow.reads or not reads for step in flow.steps if step.name] for reads in (False, True)]
+    everything = (names[0], [*names[1], 'refused']) if args.repeats else None
+    finish(lines, route_report.lost(lines, everything, args.repeats or 1))
 
 
 def down(_args):
@@ -204,6 +218,8 @@ def watch_connections(stop, seen):
 
 def collectors(folder):
     """Write the ids each collector's requests name, so nothing is looked up inside the timed run."""
+    if subprocess.run([*COMPARE, 'ps', '-q', 'api-b'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip():
+        sys.exit('This stack holds two commits, for `routes`. Start one with a plain `up` first.')
     rows = subprocess.run([*PSQL, '-At'], input="""SELECT json_object_agg(substr(o.user_id,6), json_build_object(
       'leaf',(SELECT id FROM location WHERE owner_id=o.user_id AND name='Binder 1'),
       'decks',(SELECT json_agg(id) FROM location WHERE owner_id=o.user_id AND kind='deck'),
@@ -319,7 +335,7 @@ every.add_argument('--report')
 every.set_defaults(call=suite)
 compare = commands.add_parser('routes', help='time every route on both commits of `up --base`')
 compare.add_argument('--users', type=int, default=2, help='collectors sending at once')
-compare.add_argument('--rounds', type=int, default=5, help='times each side is measured, alternately')
+compare.add_argument('--rounds', type=int, default=6, choices=range(2, 21, 2), metavar='EVEN', help='times each side is measured; even, so each goes first as often')
 compare.add_argument('--seconds', type=float, default=1, help='aim for this long per route, side and round')
 compare.add_argument('--only', default='', metavar='REGEX', help='only flows with a route like this')
 compare.add_argument('--shard', default='1/1', metavar='N/OF', help='only this share of the flows')
@@ -329,6 +345,7 @@ compare.add_argument('--report', help='append the JSON lines to this file')
 compare.set_defaults(call=routes)
 merged = commands.add_parser('report', help='one Markdown table from the files of several `routes --report` runs')
 merged.add_argument('files', nargs='+')
+merged.add_argument('--repeats', type=int, help='expect the whole comparison, each route on this many machines, and name what is missing')
 merged.set_defaults(call=report)
 commands.add_parser('down').set_defaults(call=down)
 if __name__ == '__main__':

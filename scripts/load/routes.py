@@ -118,7 +118,7 @@ def turns(game, count):
     made = []
     for i, n in enumerate(ORDER[:count]):
         turn = copy.copy(everyone[f'load-{n}'])
-        turn.i, turn.term = i, (TERMS if game == 'pokemon' else CARDS)[i % 10]
+        turn.i, turn.term = i, urllib.parse.quote((TERMS if game == 'pokemon' else CARDS)[i % 10])
         turn.friend, turn.stranger = everyone[f'load-{1 + n % 100}'], everyone[f'load-{1 + (n + 49) % 100}']
         turn.me, turn.failed = turn, False
         made.append(turn)
@@ -135,22 +135,48 @@ def cpu(side, game):
     return used
 
 
-def settled(side, game):
-    """The CPU counters once the database and API are quiet: the API counts a request in the database after answering it."""
-    before, calm, end = cpu(side, game), 0, time.monotonic() + 2
+def fetch(host, port, *call):
+    connection = http.client.HTTPConnection(host, port, timeout=60)
+    connection.request(*call)
+    answer = connection.getresponse()
+    body = answer.read()
+    connection.close()
+    return answer, body
+
+
+def api_of(side, game):
+    return API[game] + ('-b' if side == 'b' else '')
+
+
+def quiet(side, game, end):
+    """The CPU counters once the database and API have nothing left to do, and whether that was before `end`."""
+    before, calm = cpu(side, game), 0
     while calm < 3 and time.monotonic() < end:
         time.sleep(.02)
         now = cpu(side, game)
         calm = calm + 1 if now['db'] + now['api'] - before['db'] - before['api'] < .5 else 0
         before = now
-    return before
+    return before, calm == 3
 
 
-def block(step, side, game, ready, users):
-    """Send one step for every turn, `users` at a time. Returns its results in the order of the turns."""
-    calls = [(turn, request(step, turn)) for turn in ready]
-    waiting = iter(calls)
-    results = []
+def settled(side, game):
+    """The CPU counters once a block's background work is done too, and whether it was. An API counts its requests in the database
+    after answering them, in order, and may collect them first. So one last request goes straight to it, for an address no flow
+    asks for: when that one is in the database, so are the others."""
+    counted = lambda: SQL[game].execute("SELECT coalesce(sum(requests),0) FROM request_latency_hour WHERE route='(no route)'").fetchone()[0]
+    seen, end = counted(), time.monotonic() + 5
+    fetch(api_of(side, game), 8000, 'GET', '/api/nothing')
+    while counted() == seen:
+        if time.monotonic() > end:
+            return cpu(side, game), False
+        time.sleep(.05)
+    return quiet(side, game, end)
+
+
+def send(step, side, ready, users):
+    """Send one step for every turn, `users` at a time. Returns how long it took, the driver's own CPU seconds and each answer."""
+    waiting = iter([(turn, request(step, turn)) for turn in ready])
+    answers = []
 
     def collector(_):
         connection = http.client.HTTPConnection(HOSTS[side], 8080, timeout=60)
@@ -160,26 +186,37 @@ def block(step, side, game, ready, users):
             connection.request(*call)
             answer = connection.getresponse()
             body = answer.read()
-            results.append((turn, answer, body, (time.perf_counter() - started) * 1000))
+            answers.append((turn, answer.status, body, (time.perf_counter() - started) * 1000))
         connection.close()
 
-    before, busy, started = settled(side, game), time.process_time(), time.monotonic()
+    started, busy = time.monotonic(), time.process_time()
     with ThreadPoolExecutor(users) as pool:
         list(pool.map(collector, range(users)))
-    seconds, busy = time.monotonic() - started, time.process_time() - busy
-    after = settled(side, game)
-    times, errors = [], Counter()
-    for turn, answer, body, ms in results:
-        if answer.status == step.status:
-            times.append(round(ms, 2))
-            if step.to:
-                setattr(turn, step.to, json.loads(body))
-        else:
+    return time.monotonic() - started, time.process_time() - busy, answers
+
+
+def received(step, side, answers):
+    """Keep what later steps need. Returns how many answers had each wrong status; those turns take no further step."""
+    errors = Counter()
+    for turn, status, body, _ in answers:
+        if status != step.status:
             turn.failed = True
-            errors[str(answer.status)] += 1
-            if sum(errors.values()) == 1:
-                print(f'  {side} {step.method} {step.name}: {answer.status} for load-{turn.n}: {body[:300]!r}', file=sys.stderr)
-    return {'n': len(results), 'ms': times, 'errors': errors, 'bytes': sum(len(body) for _, _, body, _ in results), 'seconds': round(seconds, 3),
+            errors[str(status)] += 1
+            if errors.total() == 1:
+                print(f'  {side} {step.method} {step.name}: {status} for load-{turn.n}: {body[:300]!r}', file=sys.stderr)
+        elif step.to:
+            setattr(turn, step.to, json.loads(body))
+    return errors
+
+
+def block(step, side, game, ready, users):
+    """Send one step for every turn and measure it."""
+    before, _ = quiet(side, game, time.monotonic() + 2)
+    seconds, busy, answers = send(step, side, ready, users)
+    after, done = settled(side, game)
+    times = [(turn, round(ms, 2)) for turn, status, _, ms in answers if status == step.status]
+    return {'n': len(answers), 'ms': [ms for _, ms in times], 'large_ms': [ms for turn, ms in times if turn.n % 20 == 0], 'settled': done,
+            'errors': received(step, side, answers), 'bytes': sum(len(body) for _, _, body, _ in answers), 'seconds': round(seconds, 3),
             'driver_ms': round(busy * 1000, 1), 'cpu': {role: round(after[role] - before[role], 1) for role in after}}
 
 
@@ -195,8 +232,11 @@ def play(flow, side, count, users):
         if step.method == 'SQL':
             for turn in ready:
                 db.execute(*step.call(turn))
-        elif ready:
-            yield step, block(step, side, flow.game, ready, users)
+        else:
+            found = block(step, side, flow.game, ready, users)
+            if len(ready) < count:  # so the other side sent more than this one
+                found['errors']['not sent'] = count - len(ready)
+            yield step, found
 
 
 def shard_of(flows, shard, shards):
@@ -209,21 +249,48 @@ def shard_of(flows, shard, shards):
     return [flow for flow in flows if flow in share[shard - 1][1]]
 
 
+def say(**line):
+    print(json.dumps(line), flush=True)
+
+
+def named(flows):
+    return [step.name for flow in flows for step in flow.steps if step.name]
+
+
+def play_once(options, flow, side, count, **about):
+    """Play a flow and say what was measured if this is a round; otherwise only what went wrong. Returns its slowest seconds per request."""
+    slowest = 0
+    for step, found in play(flow, side, count, options.users):
+        if step.name:
+            slowest = max(slowest, found['seconds'] / max(1, found['n']))
+        if step.name and about:
+            say(route=step.name, game=flow.game, side=side, **about, **found)
+        elif found['errors']:
+            say(outside=f'{"warming up" if step.name else "preparing"} {step.name or named([flow])[0]}', side=side, errors=found['errors'])
+    return slowest
+
+
 def measure(options):
-    # Reads come first, while the tables hold only what the seed wrote.
-    for flow in sorted(options.flows, key=lambda flow: not flow.reads):
-        slowest = 0
-        for side in 'ab':
-            for step, found in play(flow, side, 20, options.users):
-                slowest = max(slowest, found['seconds'] / found['n'] if step.name else 0)
-        # Within a write flow a collector and the stranger 50 further on change the same rows, so it never holds both.
-        count = max(20, min(100 if flow.reads else 40, int(options.seconds / slowest)))
-        for number in range(options.rounds):
-            for order, side in enumerate('ab' if number % 2 == 0 else 'ba'):
-                for step, found in play(flow, side, count, options.users):
-                    if step.name:
-                        print(json.dumps({'route': step.name, 'game': flow.game, 'side': side, 'round': number + 1, 'second': order, **found}), flush=True)
-        print(f'{next(step.name for step in flow.steps if step.name)} x{count}', file=sys.stderr)
+    say(plan='measure', routes=named(options.flows), rounds=options.rounds)
+    for side in 'ab':
+        for game in API:
+            if not settled(side, game)[1]:
+                sys.exit(f'{api_of(side, game)} never counted a request in the database, so its background work cannot be told apart.')
+    # Reads come first, while the tables hold only what the seed wrote. All are asked once before any is measured: a new process
+    # gets faster over its first thousands of requests, and the side that always starts would look slower.
+    for reads in (True, False):
+        flows = [flow for flow in options.flows if flow.reads == reads]
+        slowest = [min(play_once(options, flow, side, 20) for side in 'ab') for flow in flows]
+        for flow, seconds in zip(flows, slowest):
+            # Whole twenties, so every block holds the same mix of collectors. Within a write flow a collector and the stranger
+            # 50 further on change the same rows, so it never holds both.
+            count = 20 * max(1, min(5 if reads else 2, round(options.seconds / seconds / 20)))
+            for side in 'ab':  # what a block asks for, both sides have been asked before
+                play_once(options, flow, side, count)
+            for number in range(options.rounds):
+                for order, side in enumerate('ab' if number % 2 == 0 else 'ba'):
+                    play_once(options, flow, side, count, round=number + 1, second=order)
+            print(f'{named([flow])[0]} x{count}', file=sys.stderr)
 
 
 def seed(options):
@@ -232,44 +299,45 @@ def seed(options):
             for start in range(0, 100, 20):  # Friends lend to each other, so not everyone at once
                 everyone = turns(game, 100)[start:start + 20]
                 for step in steps:
-                    found = block(step, 'b', game, everyone, 2)
-                    if found['errors']:
-                        sys.exit(f'The seed failed: {found["errors"]}')
+                    errors = received(step, 'b', send(step, 'b', everyone, 2)[-1])
+                    if errors:
+                        sys.exit(f'The seed failed: {errors}')
         PEOPLE[game] = people(game)
         SQL[game].execute('VACUUM ANALYZE')
 
 
 # ---------------------------------------------------------------- comparing answers
 
+PARTS = 'status', 'content-type', 'location', 'cache-control', 'content-disposition', 'body'
+
+
 def ask(side, call):
-    connection = http.client.HTTPConnection(HOSTS[side], 8080, timeout=60)
-    connection.request(*call)
-    answer = connection.getresponse()
-    found = answer.status, answer.getheader('content-type'), answer.read()
-    connection.close()
-    return found
+    answer, body = fetch(HOSTS[side], 8080, *call)
+    return answer.status, *(answer.getheader(name) for name in PARTS[1:-1]), body
 
 
-def same(name, step, turn, path=None):
-    """Send one request to both sides. Returns the answer, or None when they differ."""
+def same(name, step, turn, path=None, expected=None):
+    """Send one request to both sides, say whether they answer alike, and return A's answer. `expected` is the status it must have,
+    for the requests that show something only when they succeed."""
     method, was, body, headers = request(step, turn, 'identity')
     a, b = (ask(side, (method, path or was, body, headers)) for side in 'ab')
-    differs = [part for part, x, y in zip(('status', 'content-type', 'body'), a, b) if x != y]
-    line = {'check': name, 'path': path or was, 'collector': turn.id, 'status': a[0], 'differs': differs}
-    if differs:
-        at = next((i for i, (x, y) in enumerate(zip(a[2], b[2])) if x != y), min(len(a[2]), len(b[2])))
-        line['a'], line['b'] = ([str(part) for part in side[:2]] + [side[2][max(0, at - 80):at + 80].decode('utf8', 'replace')] for side in (a, b))
-        print(f'  differs: {line}', file=sys.stderr)
-    print(json.dumps(line), flush=True)
-    return None if differs else a
+    line = {'check': name, 'path': path or was, 'collector': turn.id, 'expected': expected, 'status': a[0], 'differs': [part for part, x, y in zip(PARTS, a, b) if x != y]}
+    if a[0] >= 400:
+        line['answer'] = a[-1][:160].decode('utf8', 'replace')
+    if line['differs']:
+        at = next((i for i, (x, y) in enumerate(zip(a[-1], b[-1])) if x != y), min(len(a[-1]), len(b[-1])))
+        line['a'], line['b'] = ([str(part) for part in side[:-1]] + [side[-1][max(0, at - 80):at + 80].decode('utf8', 'replace')] for side in (a, b))
+    say(**line)
+    return a
 
 
 def check(options):
+    say(plan='check', routes=named(flow for flow in options.flows if flow.reads) + ['refused'] * (options.shard == 1))
     for game, path in (('pokemon', '/api/health'), ('riftbound', '/api/riftbound/settings')):
         for side in 'ab':
             ask(side, ('GET', path, None, {'Cookie': cookie(1)}))
     everyone = turns('pokemon', 20), turns('riftbound', 20)
-    skipped = set() if all(knows_card_filters(host) for host in ('riftbound-api', 'riftbound-api-b')) else set(CARD_FILTERS)
+    skipped = set() if all(knows_card_filters(side) for side in 'ab') else set(CARD_FILTERS)
     for flow in options.flows:
         if not flow.reads:
             continue
@@ -277,16 +345,18 @@ def check(options):
         empty = copy.copy(chosen[0])  # asks for the first collector's things with an account that has none
         empty.id, empty.cookie = 'load-501', cookie(501)
         for turn in map(copy.copy, [*chosen, empty]):
-            turn.me = turn
+            turn.me, real = turn, turn.id != empty.id
             for step in flow.steps:
                 try:
                     base = request(step, turn)[1]
-                    answer = same(step.name, step, turn)
-                except (KeyError, AttributeError, TypeError, IndexError):  # an earlier step was refused, as it should be for an empty collector
+                except (KeyError, AttributeError, TypeError, IndexError) as error:  # something this step needs is not there
+                    if real:  # an empty collector is refused the earlier step, as it should be
+                        say(check=step.name, path='', collector=turn.id, expected=step.status, status=None, differs=[], answer=f'not asked: {error!r}')
                     break
-                if answer and step.to and answer[0] == step.status:
-                    setattr(turn, step.to, json.loads(answer[2]))
-                follow = step.follow and turn.n in (1, 20) and turn.id != empty.id  # who own 2,000 and 10,000 Editions
+                answer = same(step.name, step, turn, expected=step.status if real else None)
+                if step.to and answer[0] == step.status:
+                    setattr(turn, step.to, json.loads(answer[-1]))
+                follow = step.follow and turn.n in (1, 20) and real  # who own 2,000 and 10,000 Editions
                 if follow:
                     pages(step, turn, base, answer)
                 for other in step.check:
@@ -298,7 +368,7 @@ def check(options):
                     if follow and '/collection/holdings' in path:
                         pages(step, turn, path, answer)
     if skipped:
-        print(json.dumps({'skipped': f"{len(skipped)} variations of Riftbound's Collection filters (type, domain, energy and power): a side does not have them"}), flush=True)
+        say(skipped=f"{len(skipped)} variations of Riftbound's Collection filters (type, domain, energy and power): a side does not have them")
     if options.shard == 1:
         for method, path, body, n, origin in REFUSED:
             step = SimpleNamespace(method=method, who='me' if n else None, origin=origin, call=lambda t, path=path, body=body: (path, body))
@@ -306,20 +376,20 @@ def check(options):
             same('refused', step, turn)
 
 
-def knows_card_filters(host):
-    connection = http.client.HTTPConnection(host, 8000, timeout=60)
-    connection.request('GET', '/openapi.json')
-    route = json.loads(connection.getresponse().read())['paths']['/api/collection/holdings']['get']
-    connection.close()
+def knows_card_filters(side):
+    route = json.loads(fetch(api_of(side, 'riftbound'), 8000, 'GET', '/openapi.json')[1])['paths']['/api/collection/holdings']['get']
     return 'energy_min' in {parameter['name'] for parameter in route['parameters']}
 
 
-def pages(step, turn, path, answer):
-    for _ in range(60):
-        body = json.loads(answer[2]) if answer and answer[0] == 200 else {}
-        more = next(((key[5:], value) for key, value in body.items() if key.startswith('next_') and value), None)
+def pages(step, turn, path, answer, most=60):
+    for page in range(most + 1):
+        body = json.loads(answer[-1]) if answer[0] == 200 else {}
+        found = body.items() if isinstance(body, dict) else ()  # Loans and Trades are plain lists, without pages
+        more = next(((key[5:], value) for key, value in found if key.startswith('next_') and value), None)
         if not more:
             return
+        if page == most:
+            return say(skipped=f'{path} as {turn.id} after its first {most} pages')
         base = re.sub(rf'[?&]{more[0]}=[^&]*', '', path)
         answer = same(step.name, step, turn, f'{base}{"&" if "?" in base else "?"}{more[0]}={urllib.parse.quote(str(more[1]))}')
 
@@ -328,13 +398,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('command', choices=('seed', 'measure', 'check'))
     parser.add_argument('--users', type=int, default=2)
-    parser.add_argument('--rounds', type=int, default=5)
+    parser.add_argument('--rounds', type=int, default=6)
     parser.add_argument('--seconds', type=float, default=1)
     parser.add_argument('--shard', type=int, default=1)
     parser.add_argument('--shards', type=int, default=1)
     parser.add_argument('--only', default='')
     options = parser.parse_args()
     options.flows = shard_of([flow for flow in FLOWS if any(step.name and re.search(options.only, step.name) for step in flow.steps)], options.shard, options.shards)
+    if not options.flows:
+        sys.exit('No route matches, or fewer flows match than there are shards.')
     {'seed': seed, 'measure': measure, 'check': check}[options.command](options)
 
 

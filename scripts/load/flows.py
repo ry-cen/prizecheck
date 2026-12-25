@@ -5,6 +5,8 @@ name only prepares or tidies up. A step's `call` turns the collector's turn (rou
 for SQL a statement. `to` keeps the JSON answer on the turn for later steps. A write flow leaves the data as it found it, so
 every round and both sides measure the same thing.
 """
+from __future__ import annotations
+
 from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import uuid4

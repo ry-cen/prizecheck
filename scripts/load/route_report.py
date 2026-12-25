@@ -1,6 +1,6 @@
 """Merge the JSON lines of `load_test.py routes`, from one machine or several, into one Markdown table."""
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from statistics import median
 
 ROLES = ('db', 'api', 'auth', 'web')
@@ -24,22 +24,25 @@ def percentile(values, share):
 
 def figures(lines):
     """One side's times and CPU per request over several blocks, or None when nothing succeeded."""
-    times = [ms for line in lines for ms in line['ms']]
+    times, large = ([ms for line in lines for ms in line[key]] for key in ('ms', 'large_ms'))
     if not times:
         return None
     sent = sum(line['n'] for line in lines)
     found = {'p50': percentile(times, .5), 'p95': percentile(times, .95), 'bytes': sum(line['bytes'] for line in lines) / sent}
+    if large:
+        found.update(large_p50=percentile(large, .5), large_p95=percentile(large, .95))
     found.update({role: sum(line['cpu'][role] for line in lines) / sent for role in ROLES})
     found['cpu'] = sum(found[role] for role in ROLES)
     return found
 
 
 def change(a, b, key):
-    return 100 * (b[key] / a[key] - 1) if a and b and a[key] else None
+    return 100 * (b[key] / a[key] - 1) if a[key] else 0
 
 
 def merge(lines):
-    """One row per route. Each machine is compared with itself first; a row gives the median machine and the range."""
+    """One row per route. Each machine is compared with itself first; a row gives the median machine and the range. A row whose
+    sides did not do the same work has no `change`, only the reason in `notes`."""
     routes = defaultdict(list)
     for line in lines:
         if 'route' in line:
@@ -50,58 +53,119 @@ def merge(lines):
             groups = defaultdict(lambda: {'a': [], 'b': []})
             for line in found:
                 groups[key(line)][line['side']].append(line)
-            return [pair for pair in ((figures(group['a']), figures(group['b'])) for group in groups.values()) if all(pair)]
+            return list(groups.values())
         machines, rounds = pairs(lambda line: line['machine']), pairs(lambda line: (line['machine'], line['round']))
-        errors = {side: defaultdict(int) for side in 'ab'}
-        for line in found:
-            for status, count in line['errors'].items():
-                errors[line['side']][status] += count
-        row = {'game': game, 'route': route, 'machines': len(machines), 'n': sum(line['n'] for line in found if line['side'] == 'a'),
-               'errors': {side: dict(count) for side, count in errors.items() if count}}
-        if machines:
-            row.update({side: {key: median(pair[i][key] for pair in machines) for key in machines[0][0]} for i, side in enumerate('ab')})
-            row['change'] = {key: median(change(*pair, key) for pair in machines) for key in ('p50', 'p95', 'cpu')}
+        notes = []
+        for side in 'ab':
+            errors = defaultdict(int)
+            for line in found:
+                for status, count in line['errors'].items() if line['side'] == side else ():
+                    errors[status] += count
+            if errors:
+                notes.append(f"{side.upper()} failed: {', '.join(f'{status} x{count}' for status, count in sorted(errors.items()))}")
+        if any(sum(line['n'] for line in pair['a']) != sum(line['n'] for line in pair['b']) for pair in rounds):
+            notes.append('the sides sent different numbers of requests')
+        row = {'game': game, 'route': route, 'machines': len(machines), 'n': {side: sum(line['n'] for line in found if line['side'] == side) for side in 'ab'}, 'notes': notes}
+        machines, rounds = ([(figures(pair['a']), figures(pair['b'])) for pair in group] for group in (machines, rounds))
+        done = [pair for pair in machines if all(pair)]
+        if done:
+            row.update({side: {key: median(pair[i][key] for pair in done) for key in done[0][0]} for i, side in enumerate('ab')})
+        if not notes:
+            row['change'] = {key: median(change(*pair, key) for pair in machines) for key in ('p50', 'p95', 'cpu', *(['large_p50', 'large_p95'] if 'large_p50' in row['a'] else []))}
             row['spread'] = {name: (min(values), max(values)) for name, values in (
                 ('machines', [change(*pair, 'p50') for pair in machines]), ('rounds', [change(*pair, 'p50') for pair in rounds]))}
+            if abs(change(row['a'], row['b'], 'bytes')) > 1:
+                notes.append('the answers differ in size')
+        late = sum(not line['settled'] for line in found)
+        if late:
+            notes.append(f'background work still running after {late} of {len(found)} blocks')
+        if median(line['driver_ms'] / 1000 / max(line['seconds'], .001) for line in found) > .5:
+            notes.append("over half of these times is the driver's own work")
         rows.append(row)
     return rows
 
 
-def table(lines):
+def unsound(line):
+    """Whether an answer shows nothing, even when both sides gave it: a wrong status, or a server error where any other will do."""
+    return line['status'] != line['expected'] if line['expected'] else line['status'] >= 500
+
+
+def lost(lines, everything=None, repeats=1):
+    """What should have been measured or compared and was not. `everything` is the names of (all routes, all reads) when the lines
+    should hold the whole comparison; otherwise it is what each machine set out to do."""
+    planned, blocks, wanted = {'measure': [], 'check': []}, defaultdict(int), defaultdict(int)
+    for line in lines:
+        if 'plan' in line:
+            planned[line['plan']] += line['routes']
+            for route in line['routes'] if line['plan'] == 'measure' else ():
+                wanted[route, line['machine']] += line['rounds']
+        elif 'route' in line:
+            blocks[line['route'], line['machine'], line['side']] += 1
+    routes, reads = everything or (planned['measure'], planned['check'])
+    whole = Counter(route for (route, machine), rounds in wanted.items() if all(blocks[route, machine, side] == rounds for side in 'ab'))
+    compared = {line['check'] for line in lines if 'check' in line and (line['expected'] or line['check'] == 'refused') and not unsound(line)}
+    return [f'{route}: measured in full on {whole[route]} of {repeats} machine(s)' for route in dict.fromkeys(routes) if whole[route] < repeats] + [
+        f'{read}: answers never compared' for read in dict.fromkeys(reads) if read not in compared]
+
+
+def row_of(*cells):
+    return '| ' + ' | '.join(str(cell) for cell in cells) + ' |'
+
+
+def head_of(names, words):
+    """A table's first two lines; the first and last `words` columns hold text and the others numbers."""
+    return [row_of(*names), '|' + ''.join('---|' if i < words[0] or i >= len(names) - words[1] else '---:|' for i in range(len(names)))]
+
+
+def table(lines, missing=()):
     rows = merge(lines)
     good = [row for row in rows if 'change' in row]
     times = [line for line in lines if 'route' in line]
     checks = [line for line in lines if 'check' in line]
-    out = []
+    commits = next((line['commit'] for line in lines), {'a': '-', 'b': '-'})
+    out = [f"A is {commits['a'][:8]} and B is {commits['b'][:8]}. {len({line['machine'] for line in lines})} machine(s)."]
+    out += [f'**{note}**' for note in sorted({note for line in lines for note in line['notes']})]
+    if missing:
+        out += ['', f'**Missing ({len(missing)}). This is not the whole comparison:**', '', *(f'- {name}' for name in missing)]
+    percent = lambda row, key: f"{row['change'][key]:+.0f}%" if key in row.get('change', ()) else '-'
+    number = lambda row, side, key, scale=1: f'{row[side][key] / scale:.1f}' if key in row.get(side, ()) else '-'
     if times:
-        sides = {side: sorted({line['commit'][side][:8] for line in times}) for side in 'ab'}
-        out += [f"A is {', '.join(sides['a'])} and B is {', '.join(sides['b'])}. {len({line['machine'] for line in times})} machine(s), {len(good)} routes. "
-                'Times are ms at the client; db, api, auth and web are CPU ms per request; a minus means B is faster or cheaper.', '',
-                '| Game | Route | n | kB | A p50 | A p95 | A db | A api | A auth | A web | B p50 | B p95 | B db | B api | B auth | B web '
-                '| p50 change | p95 change | CPU change | p50 by machine | p50 by round | Errors |', '|---|---|' + '---:|' * 19 + '---|']
+        out += ['', f'{len(good)} of {len(rows)} routes can be compared. Times are ms at the client; db, api, auth and web are CPU ms per request; a minus means B is faster or cheaper.', '',
+                *head_of(['Game', 'Route', *(f'{side} {name}' for side in 'AB' for name in ('n', 'kB', 'p50', 'p95', *ROLES)),
+                          'p50 change', 'p95 change', 'CPU change', 'p50 by machine', 'p50 by round', 'Notes'], (2, 1))]
         for row in rows:
-            if 'change' not in row:
-                out.append(f"| {row['game']} | {row['route']} | {row['n']} |" + ' |' * 18 + f" {row['errors']} |")
-                continue
-            sides = [f"{row[side][key]:.1f}" for side in 'ab' for key in ('p50', 'p95', *ROLES)]
-            changes = [f"{row['change'][key]:+.0f}%" for key in ('p50', 'p95', 'cpu')]
-            spreads = ['{:+.0f} to {:+.0f}'.format(*row['spread'][key]) for key in ('machines', 'rounds')]
-            out.append('| ' + ' | '.join([row['game'], row['route'], str(row['n']), f"{row['a']['bytes'] / 1024:.1f}", *sides, *changes, *spreads, str(row['errors'] or '')]) + ' |')
+            sides = [cell for side in 'ab' for cell in (row['n'][side], number(row, side, 'bytes', 1024), *(number(row, side, key) for key in ('p50', 'p95', *ROLES)))]
+            spreads = ['{:+.0f} to {:+.0f}'.format(*row['spread'][key]) if 'spread' in row else '-' for key in ('machines', 'rounds')]
+            out.append(row_of(row['game'], row['route'], *sides, *(percent(row, key) for key in ('p50', 'p95', 'cpu')), *spreads, '; '.join(row['notes'])))
+        out += ['', 'Collectors with 10,000 Editions are one in twenty above, so p95 can miss them. On their own:', '',
+                *head_of(['Game', 'Route', 'A p50', 'A p95', 'B p50', 'B p95', 'p50 change', 'p95 change'], (2, 0))]
+        out += [row_of(row['game'], row['route'], *(number(row, side, key) for side in 'ab' for key in ('large_p50', 'large_p95')),
+                       *(percent(row, key) for key in ('large_p50', 'large_p95'))) for row in rows]
         out.append('')
-        for key, name in (('p50', 'p50'), ('p95', 'p95'), ('cpu', 'CPU per request')):
-            values = [row['change'][key] for row in good]
+        for key, name in (('p50', 'p50'), ('p95', 'p95'), ('cpu', 'CPU per request'), ('large_p50', "p50 of the 10,000-Edition collectors")):
+            values = [row['change'][key] for row in good if key in row['change']]
             if values:
                 sizes = [abs(value) for value in values]
                 out.append(f'- {name}: the median route changed {median(values):+.1f}%; half the routes changed by {median(sizes):.1f}% or less, 90% by {percentile(sizes, .9):.1f}% or less.')
         busy = [line['driver_ms'] / 1000 / line['seconds'] for line in times if line['seconds']]
-        out.append(f'- The driver used {100 * median(busy):.0f}% of one CPU in the median block and {100 * max(busy):.0f}% at most; it has two.')
-        out.append(f"- Requests with a wrong status: {sum(sum(line['errors'].values()) for line in times)}. They are not in the times.")
+        out.append(f'- The driver can use one CPU. It used {100 * median(busy):.0f}% of it in the median block and {100 * max(busy):.0f}% at most. A route where that is over 50% says so.')
+        out.append(f"- Requests that failed: {sum(sum(line['errors'].values()) for line in times)}. They are not in the times, and their routes have no change.")
+    out += [f"- {line['side'].upper()} failed while {line['outside']}: {line['errors']}" for line in lines if 'outside' in line]
     if checks:
-        wrong = [line for line in checks if line['differs']]
-        out += ['', f'Answers: {len(checks)} requests sent to both sides, {len(wrong)} answered differently.']
-        out += [f"- {line['check']}: `{line['path']}` as {line['collector']}, {', '.join(line['differs'])}\n  - A `{line['a']}`\n  - B `{line['b']}`" for line in wrong[:40]]
-    out += [f'Not compared: {text}.' for text in sorted({line['skipped'] for line in lines if 'skipped' in line})]
-    out += ['', 'Not measured:', *(f'- {name}: {why}' for name, why in LEFT_OUT.items())]
+        wrong = [line for line in checks if line['differs'] or unsound(line)]
+        statuses = Counter(str(line['status']) for line in checks)
+        out += ['', f"Answers: {len(checks)} requests sent to both sides ({', '.join(f'{status} x{count}' for status, count in sorted(statuses.items()))}), "
+                    f"{sum(bool(line['differs']) for line in checks)} answered differently, {sum(map(unsound, checks))} not answered as they should be.", '']
+        seen = Counter()
+        for line in wrong:
+            seen[line['check']] += 1
+            if seen[line['check']] > 3:
+                continue
+            out.append(f"- {line['check']}: `{line['path']}` as {line['collector']}, {line['status']}. {', '.join(line['differs']) or 'The same on both sides'}")
+            out += [f'  - {name} `{text}`' for name, text in (('A', line.get('a')), ('B', line.get('b')), ('Answer', line.get('answer'))) if text]
+        out += [f'- {name}: {count - 3} more like these.' for name, count in seen.items() if count > 3]
+    out += [f'- Not compared: {text}.' for text in sorted({line['skipped'] for line in lines if 'skipped' in line})]
+    out += ['', 'Not measured:', '', *(f'- {name}: {why}' for name, why in LEFT_OUT.items())]
     return '\n'.join(out)
 
 
@@ -110,5 +174,5 @@ def read(paths):
 
 
 def failed(lines):
-    """Whether any request got a wrong status or any two answers differed."""
-    return any(line.get('errors') or line.get('differs') for line in lines)
+    """Whether any request failed or any two answers differed."""
+    return any(line.get('errors') or line.get('differs') or 'check' in line and unsound(line) for line in lines)
