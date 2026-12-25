@@ -9,17 +9,18 @@ what its lines offer to switch to: ``app.games.pokemon.decks.want_list`` (the Sw
 
 Every count comes from ``copy_allocation.allocate``, the one allocation behind the Deck detail's ``to_get``, the cost
 to complete and Buy missing, so a Deck's section needs exactly what its builder says it does. Counting is per Card
-Edition, so the scoped read allocates only that Deck's Editions and still counts every older Deck that lists them.
+Edition, so the scoped read allocates only that Deck's Editions and still counts every older Deck that lists them. A game
+may have other Editions counted too (``BesideRead``), such as the versions a Riftbound collector owns.
 
 - **Every Deck built at once:** the combined total of a card is the sum of the sections' needs.
 - **One Deck at a time:** it is the largest need any one Deck has.
 
 ``capture_want_list`` is one capture under the owner row lock (``owner_and_rows``) that every Holding, Deck List and
 settings writer takes, so the setting, the Holdings and the Deck Lists belong to one committed state. Its reads are
-range reads paired in memory, never a join: the owner's Locations (the lock read), its Decks' creation times and Deck
-List revisions, the Deck List lines, and the Holdings of the Editions those lines name. The work grows with the
+range reads paired in memory: the owner's Locations (the lock read), its Decks' creation times and Deck List revisions
+(``deck_order``, one small join), the Deck List lines, and the Holdings of the Editions those lines name. The work grows with the
 collector's Decks and Deck List lines, never with the rest of the Collection. The catalog display read runs after the
-capture commits, for the lines that still need copies only.
+capture commits, for the lines that still need copies and any Editions counted beside them.
 
 This is not a price access (ADR 0006): it reads no quote, admits no refresh and waits for no runner.
 """
