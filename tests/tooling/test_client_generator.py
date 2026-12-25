@@ -358,6 +358,18 @@ class Emitters(unittest.TestCase):
         with self.assertRaises(AssertionError):
             module.render({'info': {'title': 'PrizeCheck Riftbound API'}, 'paths': {}})
 
+    def test_riftbound_prices_client_goes_through_the_prefix_and_refuses_another_contract(self):
+        module = load('generate_riftbound_prices_client')
+        text = (ROOT / module.TARGET).read_text()
+        for needle in ("import { RIFTBOUND_API_PREFIX } from './catalog_generated'", '${RIFTBOUND_API_PREFIX}/prices/editions`',
+                       'MAX_PRICE_EDITIONS = 64;', 'AbortSignal', "credentials: 'same-origin'", "'RIFTBOUND_PRICE_REQUEST_FAILED'"):
+            self.assertIn(needle, text)
+        self.assertNotIn("'/api/", text)
+        self.assertNotRegex(text.split('\n\n')[0], r'\w\?:')  # the answer always carries every field
+        for paths in ({}, {**{path: {'post': {}} for path in module.ROUTES}, '/api/prices/refresh': {'post': {}}}):
+            with self.assertRaises(AssertionError):
+                module.render({'info': {'title': 'PrizeCheck Riftbound API'}, 'paths': paths})
+
     def test_no_emitter_carries_its_own_schema_traversal(self):
         for name in everything.emitter_names():
             source = (SCRIPTS / f'{name}.py').read_text()

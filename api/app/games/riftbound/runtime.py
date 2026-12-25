@@ -37,5 +37,5 @@ RIFTBOUND = GameRuntime(
     deck_rules=RIFTBOUND_DECK_RULES,
     decklist=lambda: RIFTBOUND_DECKLIST_RULES,
     # Collection's display choices (#793). Its sort lives in the address.
-    preferences={'layout': LAYOUT, 'card_size': CARD_SIZE, 'names': ON_OFF},
+    preferences={'layout': LAYOUT, 'card_size': CARD_SIZE, 'names': ON_OFF, 'prices': ON_OFF},
 )

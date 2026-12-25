@@ -5,6 +5,7 @@ from decimal import Decimal
 import pytest
 
 from app.main import app, connect, operation_counter  # noqa: F401
+from app.core.prices.edition_prices import PriceRequest
 from app.core.prices.price_budget import Budget
 from app.core.prices.quotes import format_usd
 from app.games.pokemon.prices.prices import parse_amount
@@ -642,7 +643,7 @@ def test_no_api_route_can_refresh_or_force_a_price():
     import re
     for path in app.openapi()["paths"]:
         assert not re.search(r"refresh|force|reload|revalidate|max.?age|no.?cache", path, re.I), path
-    assert not any(re.search(r"refresh|force", name, re.I) for name in prices.PriceRequest.model_fields)
+    assert not any(re.search(r"refresh|force", name, re.I) for name in PriceRequest.model_fields)
     for extra in ({"force": True}, {"refresh": True}, {"max_age": 0}, {"no_cache": True}):
         assert post({**ids(uuid4()), **extra}).status_code == 422
 

@@ -949,7 +949,7 @@
     "edition_prices",
     "app.games.pokemon.prices.prices",
     "edition_prices",
-    "<class 'app.games.pokemon.prices.prices.PricesResponse'>"
+    "<class 'app.core.prices.edition_prices.PricesResponse'>"
   ],
   [
     "/api/decks/{deck_id}/exports/live",
