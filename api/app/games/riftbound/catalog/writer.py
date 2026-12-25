@@ -11,6 +11,8 @@ from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from app.core.catalog.generation_statistics import refresh_generation_statistics
+
 from . import plan
 
 
@@ -186,6 +188,8 @@ def apply_run(conn, pulls: Sequence[plan.GroupPull], *, run_id: Optional[UUID] =
                         (len(pulls), sum(isinstance(p.result, plan.GroupResult) for p in pulls), result.compared, run_id))
             if cur.rowcount != 1:
                 raise RunExpired('Riftbound catalog run was finalized during promotion')
+            if promoted:
+                refresh_generation_statistics(conn)
             return RunReport(run_id, promoted, run_id if promoted else state['active_generation'],
                              state['revision'] + int(promoted), result)
     except Exception:
