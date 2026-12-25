@@ -131,7 +131,7 @@ for (const viewport of [
       await expectPageChecks(page, "the whole Catalog");
       // One step has no end to say.
       await search.fill("Quiet");
-      await expect(results).toContainText("Showing 1 of 1 cards");
+      await expect(results).toContainText("Showing 1 of 1 card");
       await expect(results.getByText(/^All/)).toHaveCount(0);
     });
 
@@ -156,6 +156,12 @@ for (const viewport of [
       await expectPageChecks(page, "a failed step");
       await use(alert.getByRole("button", { name: "Retry" }));
       await expect(alert).toHaveCount(0);
+      // The keyboard stays at the end of the gallery, not back at the top of the page.
+      await expect
+        .poll(() =>
+          results.evaluate((region) => region.contains(document.activeElement))
+        )
+        .toBe(true);
       await scrollToEnd(page, cards(results), 356);
       await expect(results.getByText("All 356 copies shown")).toBeVisible();
     });

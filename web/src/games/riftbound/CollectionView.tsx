@@ -969,7 +969,7 @@ export function CollectionView({
                     <ListingEnd
                       listing={listing}
                       sentinel={ahead.sentinel}
-                      all={`All ${head.totals.copies} copies shown`}
+                      all={`All ${BigInt(head.totals.copies).toLocaleString()} copies shown`}
                     />
                   </div>
                 </>

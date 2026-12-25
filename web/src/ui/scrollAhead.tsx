@@ -55,7 +55,7 @@ export function useScrollAhead({
   };
 }
 
-const LINE = "m-0 text-meta text-text-subtle";
+const LINE = "m-0 text-meta text-text-subtle outline-none";
 
 /** What follows a gallery's last tile: the sentinel, a failed step with its Retry, and what is loading or shown. */
 export function GalleryEnd({
@@ -75,6 +75,12 @@ export function GalleryEnd({
   /** Says that every card is shown, "" until it is. A gallery without it announces its loading instead. */
   end?: string;
 }) {
+  const place = useRef<HTMLParagraphElement>(null);
+  const retry = () => {
+    // Retry goes away once pressed: the keyboard stays at the end of the gallery.
+    place.current?.focus({ preventScroll: true });
+    onRetry?.();
+  };
   const progress = loading ? "Loading more cards…" : "";
   return (
     <>
@@ -85,11 +91,11 @@ export function GalleryEnd({
           className="flex flex-wrap items-center gap-3 text-body text-danger"
         >
           <p className="m-0">{failure}</p>
-          <Button onClick={onRetry}>Retry</Button>
+          <Button onClick={retry}>Retry</Button>
         </div>
       )}
       {end === undefined ? (
-        <p aria-live="polite" className={LINE}>
+        <p ref={place} tabIndex={-1} aria-live="polite" className={LINE}>
           {progress}
         </p>
       ) : (
@@ -97,7 +103,7 @@ export function GalleryEnd({
           {/* The list is marked busy while a step loads; only the end of the list is announced. */}
           <p className={`${LINE} empty:hidden`}>{progress}</p>
           {/* Always in the page, so a screen reader is watching it before its text arrives. */}
-          <p aria-live="polite" className={LINE}>
+          <p ref={place} tabIndex={-1} aria-live="polite" className={LINE}>
             {end}
           </p>
         </>

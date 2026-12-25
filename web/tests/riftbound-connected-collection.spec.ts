@@ -1527,6 +1527,6 @@ test("copies selected over several steps move with one Undo, and a change elsewh
   );
   expect(new Set(labels).size).toBe(everything + 1);
   await expect(
-    page.getByText(`All ${everything + 1} copies shown`)
+    page.getByText(`All ${(everything + 1).toLocaleString()} copies shown`)
   ).toBeInViewport();
 });

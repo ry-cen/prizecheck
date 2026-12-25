@@ -166,14 +166,14 @@ for (const width of [1280, 390]) {
       expect(new Set(all).size).toBe(29);
       // In-app navigation: the entry a card pushes is game-scoped, and Back finds the card where it was.
       const last = items(page).last().getByRole("button").first();
-      const before = await last.boundingBox();
+      const place = await last.boundingBox();
       await last.click();
       expect(await page.evaluate(() => history.state?.game)).toBe("riftbound");
       await expect(page.getByRole("dialog")).toBeVisible();
       await page.goBack();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(items(page)).toHaveCount(29);
-      expect((await last.boundingBox())!.y).toBeCloseTo(before!.y, 0);
+      expect((await last.boundingBox())!.y).toBeCloseTo(place!.y, 0);
 
       const search = page.getByRole("searchbox", { name: "Search cards" });
       await search.fill("knight");

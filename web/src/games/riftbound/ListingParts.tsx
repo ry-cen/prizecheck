@@ -1,14 +1,10 @@
 import type { RefObject } from "react";
-import {
-  CATALOG_REFRESHED,
-  COLLECTION_REFRESHED,
-} from "../../catalog/catalogText";
 import { GalleryEnd } from "../../ui/scrollAhead";
 import type { ListingState } from "./listing";
 
 const CHANGED = {
-  collection: COLLECTION_REFRESHED,
-  catalog: CATALOG_REFRESHED,
+  collection: "Your Collection changed, so these cards were updated.",
+  catalog: "The Catalog changed, so these cards were updated.",
 };
 
 /** Says that the cards shown were read again after a change made elsewhere. Always there beside the cards, so it is
@@ -30,7 +26,7 @@ export function ListingNotice({
 
 /** How much of a Catalog listing is on screen. */
 export const showing = (loaded: number, total: number) =>
-  `Showing ${loaded.toLocaleString()} of ${total.toLocaleString()} cards`;
+  `Showing ${loaded.toLocaleString()} of ${total.toLocaleString()} ${total === 1 ? "card" : "cards"}`;
 
 /** The end of a gallery's loaded tiles. `all` says that every card is shown, once a gallery that grew has. */
 export function ListingEnd({

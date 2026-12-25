@@ -170,17 +170,18 @@ export function CardDetailsPopup({
     onStep(row);
   }
   const lastLoaded = index === rows.length - 1;
-  // › on the last loaded card steps once the next ones arrive.
-  const [waiting, setWaiting] = useState(false);
+  // › on the last loaded card steps once the next ones arrive, unless ‹ or a pick has moved on from it by then.
+  const [waitingAt, setWaitingAt] = useState<string | null>(null);
+  const waiting = waitingAt === at.row;
   const near = open && index >= 0 && index >= rows.length - STEP_AHEAD;
   useEffect(() => {
     if (near && canLoad) loadMore();
   }, [near, canLoad, loadMore]);
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting) return setWaitingAt(null);
     if (open && index >= 0 && !lastLoaded) step(rows[index + 1].id);
     if (!open || index < 0 || !lastLoaded || !unfinished || failedMore)
-      setWaiting(false);
+      setWaitingAt(null);
   }, [waiting, open, index, lastLoaded, unfinished, failedMore]);
   const name = edition?.name ?? "Card Details";
   return (
@@ -196,7 +197,9 @@ export function CardDetailsPopup({
         index >= 0 && !waiting && (!lastLoaded || (unfinished && !failedMore))
       }
       onPrevious={() => step(rows[index - 1].id)}
-      onNext={() => (lastLoaded ? setWaiting(true) : step(rows[index + 1].id))}
+      onNext={() =>
+        lastLoaded ? setWaitingAt(at.row) : step(rows[index + 1].id)
+      }
       announcement={
         index >= 0 ? `Card ${index + 1} of ${total}: ${rows[index].name}` : ""
       }

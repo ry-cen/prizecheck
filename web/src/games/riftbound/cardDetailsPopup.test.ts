@@ -9,6 +9,7 @@ import {
   type CatalogReader,
 } from "./catalog";
 import {
+  CardDetailsPopup,
   firstEditions,
   useShownCard,
   versionLabel,
@@ -122,4 +123,81 @@ it("never shows one card's details for another card", async () => {
   expect([shown.card, shown.edition]).toEqual([undefined, null]);
   await show("8");
   expect([shown.failure, shown.edition]).toEqual(["denied", null]);
+});
+
+it("steps on from the last loaded card once more arrive, unless ‹ went back meanwhile", async () => {
+  HTMLDialogElement.prototype.showModal ??= function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close ??= function () {
+    this.open = false;
+  };
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const host = document.body.appendChild(document.createElement("div"));
+  const popup = createRoot(host);
+  let id = "";
+  let count = 8;
+  const draw = () =>
+    act(async () =>
+      popup.render(
+        createElement(CardDetailsPopup, {
+          open: true,
+          id,
+          edition: version(id),
+          card: undefined,
+          failure: null,
+          retry() {},
+          rows: Array.from({ length: count }, (_, n) => version(String(n + 1))),
+          total: 20,
+          listing: {
+            canLoad: false,
+            unfinished: true,
+            failedMore: false,
+            loadMore() {},
+          },
+          onStep: (next: string) => (id = next),
+          onPick() {},
+          onClose() {},
+          returnFocus: { current: null },
+          revision: 1,
+        } as unknown as Parameters<typeof CardDetailsPopup>[0])
+      )
+    );
+  const press = async (name: RegExp) => {
+    const button = [...document.querySelectorAll("button")].find((b) =>
+      name.test(b.getAttribute("aria-label") ?? "")
+    )!;
+    await act(async () => button.click());
+    await draw();
+  };
+  const arrive = async () => {
+    count = 16;
+    await draw();
+    await draw();
+  };
+  try {
+    id = "8";
+    await draw();
+    await press(/next/i);
+    expect(id).toBe("8");
+    await press(/previous/i);
+    expect(id).toBe("7");
+    await arrive();
+    expect(id).toBe("7");
+
+    count = 8;
+    id = "8";
+    await draw();
+    await press(/next/i);
+    await arrive();
+    expect(id).toBe("9");
+  } finally {
+    await act(async () => popup.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
 });
