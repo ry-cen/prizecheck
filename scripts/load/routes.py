@@ -16,7 +16,6 @@ import itertools
 import json
 import os
 import re
-import statistics
 import sys
 import time
 import urllib.parse
@@ -128,9 +127,6 @@ def turns(game, count):
 
 # ---------------------------------------------------------------- sending
 
-SETTLING = {}  # by side and game: what `empty_blocks` found
-
-
 def cpu(side, game):
     used = {}
     for role, name in (('db', 'db'), ('api', API[game]), ('auth', 'auth'), ('web', 'web')):
@@ -173,7 +169,7 @@ def settled(side, game):
     while counted() == seen:
         if time.monotonic() > end:
             return cpu(side, game), False
-        time.sleep(.05)
+        time.sleep(.25)  # few enough looks that a side which counts later isn't charged for being watched longer
     return quiet(side, game, end)
 
 
@@ -213,27 +209,16 @@ def received(step, side, answers):
     return errors
 
 
-def empty_blocks(side, game):
-    """The CPU `settled` itself uses, so a block can leave it out."""
-    used = []
-    for _ in range(10):
-        before, _ = quiet(side, game, time.monotonic() + 2)
-        after, _ = settled(side, game)
-        used.append({role: after[role] - before[role] for role in after})
-    return {role: round(statistics.median(found[role] for found in used), 1) for role in used[0]}
-
-
 def block(step, side, game, ready, users):
     """Send one step for every turn and measure it. Times are in the order of the turns, which is the same in every round."""
     before, calm = quiet(side, game, time.monotonic() + 2)
     seconds, busy, answers = send(step, side, ready, users)
     after, done = settled(side, game)
-    done, own = calm and done, SETTLING.get((side, game), {})
     answers.sort(key=lambda answer: answer[0].i)
     times = [(turn, round(ms, 2)) for turn, status, _, ms in answers if status == step.status]
-    return {'n': len(answers), 'ms': [ms for _, ms in times], 'large_ms': [ms for turn, ms in times if turn.n % 20 == 0], 'settled': done,
+    return {'n': len(answers), 'ms': [ms for _, ms in times], 'large_ms': [ms for turn, ms in times if turn.n % 20 == 0], 'settled': calm and done,
             'errors': received(step, side, answers), 'bytes': sum(len(body) for _, _, body, _ in answers), 'seconds': round(seconds, 3),
-            'driver_ms': round(busy * 1000, 1), 'cpu': {role: round(max(0, after[role] - before[role] - own.get(role, 0)), 1) for role in after}}
+            'driver_ms': round(busy * 1000, 1), 'cpu': {role: round(after[role] - before[role], 1) for role in after}}
 
 
 def play(flow, side, count, users):
@@ -297,10 +282,6 @@ def measure(options):
     for reads in (True, False):
         flows = [flow for flow in options.flows if flow.reads == reads]
         slowest = [min(play_once(options, flow, side, 20) for side in 'ab') for flow in flows]
-        for side in 'ab':
-            for game in API:
-                SETTLING[side, game] = empty_blocks(side, game)
-                say(settling=SETTLING[side, game], side=side, game=game)
         for flow, seconds in zip(flows, slowest):
             # Whole twenties, so every block holds the same mix of collectors. Within a write flow a collector and the stranger
             # 50 further on change the same rows, so it never holds both.
@@ -336,15 +317,25 @@ def ask(side, call):
     return answer.status, *(answer.getheader(name) for name in PARTS[1:-1]), body
 
 
+def steady(body):
+    """An answer without what differs every time it is made: the random ids that tie the lines of one need together, numbered here in
+    the order they appear, and when a Format check ran."""
+    if b'"need_groups"' in body:
+        ids = {}
+        body = re.sub(rb'"[0-9a-f]{32}"', lambda found: b'"%d"' % ids.setdefault(found[0], len(ids)), body)
+    return re.sub(rb'"computed_at":"[^"]*"', b'"computed_at":""', body)
+
+
 def same(name, step, turn, path=None, expected=None):
     """Send one request to both sides, say whether they answer alike, and return A's answer. `expected` is the status it must have,
     for the requests that show something only when they succeed."""
     method, was, body, headers = request(step, turn, 'identity')
     a, b = (ask(side, (method, path or was, body, headers)) for side in 'ab')
-    line = {'check': name, 'path': path or was, 'collector': turn.id, 'expected': expected, 'status': a[0], 'differs': [part for part, x, y in zip(PARTS, a, b) if x != y]}
+    line = {'check': name, 'path': path or was, 'collector': turn.id, 'expected': expected, 'status': a[0], 'differs': [part for part, x, y in zip(PARTS, (*a[:-1], steady(a[-1])), (*b[:-1], steady(b[-1]))) if x != y]}
     if a[0] >= 400:
         line['answer'] = a[-1][:160].decode('utf8', 'replace')
     if line['differs']:
+        a, b = ((*side[:-1], steady(side[-1])) for side in (a, b))
         at = next((i for i, (x, y) in enumerate(zip(a[-1], b[-1])) if x != y), min(len(a[-1]), len(b[-1])))
         line['a'], line['b'] = ([str(part) for part in side[:-1]] + [side[-1][max(0, at - 80):at + 80].decode('utf8', 'replace')] for side in (a, b))
     say(**line)

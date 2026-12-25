@@ -138,7 +138,7 @@ def table(lines, missing=()):
     percent = lambda row, key: f"{row['change'][key]:+.0f}%" if key in row.get('change', ()) else '-'
     number = lambda row, side, key, scale=1: f'{row[side][key] / scale:.1f}' if key in row.get(side, ()) else '-'
     if times:
-        out += ['', f'{len(good)} of {len(rows)} routes can be compared. Times are ms at the client; db, api, auth and web are CPU ms per request; a minus means B is faster or cheaper. p95 takes the median of the rounds for each request first; raw p95 is over every request.', '',
+        out += ['', f'{len(good)} of {len(rows)} routes can be compared. Times are ms at the client; db, api, auth and web are CPU ms per request; a minus means B is faster or cheaper. p95 takes the median of the rounds for each request first; raw p95 is over every request. CPU includes the one extra request that ends each block, on both sides, so it slightly understates a change.', '',
                 *head_of(['Game', 'Route', *(f'{side} {name}' for side in 'AB' for name in ('n', 'kB', 'p50', 'p95', *ROLES)),
                           'p50 change', 'p95 change', 'raw p95 change', 'CPU change', 'p50 by machine', 'p50 by round', 'Notes'], (2, 1))]
         for row in rows:
