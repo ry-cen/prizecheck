@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MassEntryPanel } from "./DeckMassEntryExport";
+import { MassEntryPanel } from "../../exports/MassEntryPanel";
 import type { DeckChecks } from "./decks_generated";
 import {
   MassEntryError,

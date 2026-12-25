@@ -41,7 +41,7 @@ import { AskToTrade } from "../trades/AskToTrade";
 import { Stepper } from "../../../ui/Stepper";
 import { variantLabel } from "../variantLabel";
 import { TILE_PRICE } from "../workspace/Gallery";
-import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../workspace/legacyContent";
+import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../../../ui/legacyContent";
 import type { AddCommand } from "../../../catalog/cardActions";
 import {
   EditionPicker,

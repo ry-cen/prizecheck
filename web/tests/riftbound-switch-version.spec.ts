@@ -264,7 +264,7 @@ for (const width of [1280, 390]) {
       ).toBeVisible();
     });
 
-    test(`versions that couldn't be read can be read again at ${width}`, async ({
+    test(`what the Deck needs can be read again when it couldn't be at ${width}`, async ({
       page,
     }) => {
       await openShortDeck(page);
@@ -273,7 +273,7 @@ for (const width of [1280, 390]) {
       );
       await openPanel(page);
       await expect(panel(page).getByRole("status")).toHaveText(
-        "The versions you own couldn't be loaded."
+        "What this Deck needs couldn't be loaded."
       );
       await expectPageChecks(page, `failed read at ${width}`);
       await page.unroute("**/api/riftbound/want-list?*");

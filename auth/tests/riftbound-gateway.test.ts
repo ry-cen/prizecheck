@@ -890,7 +890,8 @@ describe("Riftbound prefix, no Pokémon route features", () => {
 
 describe("Riftbound prefix, sort and Collection Import limits, and downloads", () => {
   // Riftbound's own table entries (#787), matched on the path its backend reads: the start route takes a file up to
-  // 5 MiB and the changes route 64 KiB, as Pokémon's do, and the skipped and left-out rows stream as attachments.
+  // 5 MiB and the changes route 64 KiB, as Pokémon's do, and the skipped and left-out rows and the TCGplayer text lists
+  // stream as attachments.
   const FIVE_MIB = 5 * 1024 * 1024;
   /** `size` bytes holding every byte value in turn: NUL, invalid UTF-8 and all. */
   const binary = (size: number) => {
@@ -1052,6 +1053,60 @@ describe("Riftbound prefix, sort and Collection Import limits, and downloads", (
         "/api/collection-imports/x/skipped.csv",
         "/api/collection-imports/x/left-out.csv",
       ]);
+    } finally {
+      riftboundBehaviour = (_, response) => {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ from: "riftbound" }));
+      };
+    }
+  });
+
+  it("streams both TCGplayer text lists as files, and no path beside them", async () => {
+    const base = await start("on");
+    const text = "3 Synthetic Dragon [OGN] 001/298\n1 Kai\u2019Sa";
+    const disposition = 'attachment; filename="tcgplayer-mass-entry.txt"';
+    riftboundBehaviour = (_, response) => {
+      response.writeHead(200, {
+        "content-type": "text/plain; charset=utf-8",
+        "content-disposition": disposition,
+      });
+      response.end(text);
+    };
+    const read = (path: string) =>
+      fetch(base + "/api/riftbound" + path, { headers: { cookie } });
+    try {
+      for (const path of [
+        "/decks/x/exports/tcgplayer.txt?owner_revision=3&scope=deck_list&list=foil",
+        "/want-list/exports/tcgplayer.txt?owner_revision=3&settings_revision=1&deck_lists=d&list=main",
+      ]) {
+        riftboundSeen.length = 0;
+        const response = await read(path);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toBe(
+          "text/plain; charset=utf-8"
+        );
+        expect(response.headers.get("content-disposition")).toBe(disposition);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.text()).toBe(text);
+        expect(riftboundSeen.map((r) => r.url)).toEqual(["/api" + path]);
+      }
+      for (const path of [
+        "/decks/x/exports/tcgplayer",
+        "/decks/x/exports/tcgplayer.txt/more",
+        "/decks/x/y/exports/tcgplayer.txt",
+        "/decks/exports/tcgplayer.txt",
+        "/want-list/exports/tcgplayer",
+        "/want-list/x/exports/tcgplayer.txt",
+        "/want-list/exports/tcgplayer-txt",
+      ]) {
+        const response = await read(path);
+        expect([path, response.headers.get("content-disposition")]).toEqual([
+          path,
+          null,
+        ]);
+        await response.text();
+      }
+      expect(pokemonSeen).toEqual([]);
     } finally {
       riftboundBehaviour = (_, response) => {
         response.writeHead(200, { "content-type": "application/json" });

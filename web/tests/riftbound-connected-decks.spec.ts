@@ -2188,7 +2188,7 @@ for (const width of [1280, 390]) {
       // back in its place after the Replace's Undo.
       await decklistAction(page, "Export");
       const exported = page.getByRole("dialog", {
-        name: "Export Deck List",
+        name: "Export",
         exact: true,
       });
       await expect(

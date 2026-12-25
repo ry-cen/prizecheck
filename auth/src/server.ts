@@ -182,7 +182,7 @@ function importLimit(
 // The game backends behind /api/ (ADR 0023, amendment 3), each signed with its own key. /api/riftbound/<rest> goes to
 // Riftbound and every other /api/ path to Pokémon. Pokémon's route features match Pokémon paths only. Each backend's
 // import limits and download routes are its own: Pokémon streams an attachment from any route (Deck exports, the
-// scanner's files, Collection Import's rows), Riftbound from its Collection Import rows only.
+// scanner's files, Collection Import's rows), Riftbound from its Collection Import rows and its TCGplayer text lists only.
 // A redirect is never followed to Riftbound: the signature covers the path, so the backend would refuse the request at
 // its new address, and the signed headers would go wherever the redirect points. The gateway answers 503 instead, except
 // on Riftbound's picture path, where it passes a linked picture's redirect (ART_LINK) to the browser unfollowed.
@@ -204,7 +204,7 @@ const upstreams: { pokemon: Upstream; riftbound: Upstream | null } = {
         routeFeatures: false,
         importRoutes: RIFTBOUND_IMPORT_ROUTES,
         downloads:
-          /^\/api\/collection-imports\/[^/]+\/(?:skipped|left-out)\.csv$/,
+          /^\/api\/(?:collection-imports\/[^/]+\/(?:skipped|left-out)\.csv|(?:decks\/[^/]+|want-list)\/exports\/tcgplayer\.txt)$/,
         redirect: "error",
       }
     : null,

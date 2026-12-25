@@ -755,7 +755,11 @@ describe("connected Want List, Pick List and Gather", () => {
     expect(calls.map((c) => c.path)).toEqual([
       `/api/riftbound/want-list?deck=${DECK}`,
     ]);
-    expect(list?.ownerRevision).toBe(4);
+    expect(list).toMatchObject({
+      ownerRevision: 4,
+      settingsRevision: 0,
+      listsDigest: "d",
+    });
     expect(list?.sections[0].lines[0]).toEqual({
       editionId: DRAGON,
       name: "Synthetic Dragon",
@@ -782,6 +786,82 @@ describe("connected Want List, Pick List and Gather", () => {
     expect(await wants.wantList(KNIGHT, signal())).toBeNull();
     expect(await wants.wantList("not-a-deck", signal())).toBeNull();
     expect(calls).toHaveLength(2);
+  });
+
+  it("reads both lists to buy with exact totals, each with a download pinned to its answer", async () => {
+    const buyList = (total: string) => ({
+      status: "text",
+      url: null,
+      fallback_reason: "quantity_unsupported",
+      text: `${total} Synthetic Dragon`,
+      inline: true,
+      byte_length: 33,
+      lines: [],
+      line_count: 1,
+      less_specific_count: 0,
+      total_copies: total,
+    });
+    const state = {
+      want_list_counting: "all_at_once",
+      settings_revision: 3,
+      owner_revision: 4,
+    };
+    route = ({ path }) => ({
+      status: 200,
+      body: path.includes("/want-list/")
+        ? {
+            ...buyList("9007199254740993"),
+            ...state,
+            deck_id: path.includes("?deck=") ? DECK : null,
+            deck_lists_digest: "d1",
+            foil: buyList("1000"),
+          }
+        : {
+            ...buyList("9007199254740993"),
+            ...state,
+            scope: path.endsWith("deck_list") ? "deck_list" : "not_owned",
+            deck_list_revision: 5,
+            catalog_revision: 6,
+            foil: path.endsWith("deck_list") ? null : buyList("1000"),
+          },
+    });
+    const wants = connectedWants("owner-a");
+    const missing = await wants.buyDeck(DECK, "not_owned", signal());
+    const pins = "owner_revision=4&scope=not_owned&deck_list_revision=5";
+    expect(missing).toMatchObject({
+      ownerRevision: 4,
+      listRevision: 5,
+      settingsRevision: 3,
+      main: {
+        view: { total_copies: "9007199254740993" },
+        downloadHref: `/api/riftbound/decks/${DECK}/exports/tcgplayer.txt?${pins}&settings_revision=3&list=main`,
+      },
+      foil: {
+        view: { total_copies: "1000" },
+        downloadHref: `/api/riftbound/decks/${DECK}/exports/tcgplayer.txt?${pins}&settings_revision=3&list=foil`,
+      },
+    });
+    expect((await wants.buyDeck(DECK, "deck_list", signal())).foil).toBeNull();
+
+    const file = "/api/riftbound/want-list/exports/tcgplayer.txt";
+    expect(await wants.buyWantList(DECK, signal())).toMatchObject({
+      deckId: DECK,
+      ownerRevision: 4,
+      settingsRevision: 3,
+      listsDigest: "d1",
+      main: {
+        downloadHref: `${file}?deck=${DECK}&owner_revision=4&settings_revision=3&deck_lists=d1&list=main`,
+      },
+    });
+    expect((await wants.buyWantList(null, signal())).foil?.downloadHref).toBe(
+      `${file}?owner_revision=4&settings_revision=3&deck_lists=d1&list=foil`
+    );
+    expect(calls.map((call) => call.path)).toEqual([
+      `/api/riftbound/decks/${DECK}/exports/tcgplayer?scope=not_owned`,
+      `/api/riftbound/decks/${DECK}/exports/tcgplayer?scope=deck_list`,
+      `/api/riftbound/want-list/exports/tcgplayer?deck=${DECK}`,
+      "/api/riftbound/want-list/exports/tcgplayer",
+    ]);
   });
 
   it("reads a Pick List's sources and gathers the chosen copies, with the Undo record while it is the newest", async () => {

@@ -6,7 +6,7 @@ import {
 } from "../reconciliation_generated";
 import type { GalleryStatus } from "../../../workspace/galleryModel";
 import type { GalleryHolding } from "./collectionModel";
-import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "./legacyContent";
+import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../../../ui/legacyContent";
 
 // The existing Correction component (EditionCorrections.tsx), styled from here so its markup stays unchanged:
 // each correction wraps its controls on one line under a full-width heading and paragraphs.

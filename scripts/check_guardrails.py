@@ -343,7 +343,7 @@ SCROLL_AREA_MODULE = 'web/src/ui/ScrollArea.tsx'
 # Files that may name the class, each with why. A native <pre> or <textarea> that styles itself from a parent's
 # class list can scroll by itself, with OverlayScrollbarFor drawing its bar.
 SCROLL_CLASS_ALLOWED = {
-    'web/src/games/pokemon/decks/ExportDialog.tsx': 'the export <pre> and <textarea> scroll themselves; ExportOutput gives them an OverlayScrollbarFor',
+    'web/src/exports/ExportContent.tsx': 'the export <pre> and <textarea> scroll themselves; ExportOutput gives them an OverlayScrollbarFor',
 }
 
 
@@ -359,7 +359,7 @@ def scroll_class_violations(source, filename):
 # A bare <textarea> scrolls with no overlay bar (its browser bar is hidden on desktop). The kit's TextArea
 # (web/src/ui/TextField.tsx) draws one, and so does ExportOutput's read-only copy of an export.
 BARE_TEXTAREA = re.compile(r'<textarea\b')
-TEXTAREA_ALLOWED = ('web/src/ui/TextField.tsx', 'web/src/games/pokemon/ExportOutput.tsx')
+TEXTAREA_ALLOWED = ('web/src/ui/TextField.tsx', 'web/src/exports/ExportOutput.tsx')
 
 
 def bare_textarea_violations(source, filename):

@@ -594,27 +594,20 @@ type Exported =
   | { kind: "ready"; text: string; copies: string }
   | { kind: "failed" };
 
-/** The Deck List as text to copy, read afresh each time the dialog opens. */
-export function DecklistExportDialog({
-  open,
+/** The Deck List as text to copy, in the deck builder's Export dialog; read afresh each time it is shown. */
+export function DecklistText({
   decklists,
   deckId,
   name,
-  returnFocus,
-  onClose,
 }: {
-  open: boolean;
   decklists: DeckLists;
   deckId: string;
   name: string;
-  returnFocus: RefObject<HTMLElement | null>;
-  onClose: () => void;
 }) {
   const [load, setLoad] = useState<Exported>({ kind: "loading" });
   const [copied, setCopied] = useState("");
   const [reads, reread] = useState(0);
   useEffect(() => {
-    if (!open) return;
     const controller = new AbortController();
     setLoad({ kind: "loading" });
     setCopied("");
@@ -623,68 +616,59 @@ export function DecklistExportDialog({
       () => !controller.signal.aborted && setLoad({ kind: "failed" })
     );
     return () => controller.abort();
-  }, [open, decklists, deckId, reads]);
+  }, [decklists, deckId, reads]);
+  if (load.kind === "loading")
+    return (
+      <p role="status" className="m-0 text-body text-text-muted">
+        Writing out the list…
+      </p>
+    );
+  if (load.kind === "failed")
+    return (
+      <div role="alert" className="flex flex-col items-start gap-2">
+        <p className="m-0 text-body">
+          The list couldn't be read. Check your connection and try again.
+        </p>
+        <Button onClick={() => reread((n) => n + 1)}>Retry</Button>
+      </div>
+    );
+  if (!load.text)
+    return <p className="m-0 text-body">{name}'s Deck List is empty.</p>;
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Export Deck List"
-      closeLabel="Close Export Deck List"
-      size="wide"
-      returnFocus={returnFocus}
-      bodyClassName="flex flex-col gap-3"
-    >
-      {open &&
-        (load.kind === "loading" ? (
-          <p role="status" className="m-0 text-body text-text-muted">
-            Writing out the list…
-          </p>
-        ) : load.kind === "failed" ? (
-          <div role="alert" className="flex flex-col items-start gap-2">
-            <p className="m-0 text-body">
-              The list couldn't be read. Check your connection and try again.
-            </p>
-            <Button onClick={() => reread((n) => n + 1)}>Retry</Button>
-          </div>
-        ) : !load.text ? (
-          <p className="m-0 text-body">{name}'s Deck List is empty.</p>
-        ) : (
-          <>
-            <p className="m-0 text-body">
-              {load.copies} {load.copies === "1" ? "card" : "cards"}, one line
-              per card.
-            </p>
-            <TextArea
-              label="Deck List Text"
-              rows={12}
-              readOnly
-              spellCheck={false}
-              value={load.text}
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="primary"
-                onClick={() =>
-                  void (
-                    navigator.clipboard?.writeText(load.text) ??
-                    Promise.reject(new Error("No clipboard"))
-                  ).then(
-                    () => setCopied("Copied."),
-                    () =>
-                      setCopied(
-                        "Couldn't copy. Select the text and copy it yourself."
-                      )
-                  )
-                }
-              >
-                Copy Text
-              </Button>
-              <p role="status" className="m-0 text-meta">
-                {copied}
-              </p>
-            </div>
-          </>
-        ))}
-    </Dialog>
+    <div className="flex min-w-0 flex-col gap-3">
+      <p className="m-0 text-body">
+        {load.copies} {load.copies === "1" ? "card" : "cards"}, one line per
+        card.
+      </p>
+      <TextArea
+        label="Deck List Text"
+        rows={12}
+        readOnly
+        spellCheck={false}
+        value={load.text}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="primary"
+          onClick={() =>
+            void (
+              navigator.clipboard?.writeText(load.text) ??
+              Promise.reject(new Error("No clipboard"))
+            ).then(
+              () => setCopied("Copied."),
+              () =>
+                setCopied(
+                  "Couldn't copy. Select the text and copy it yourself."
+                )
+            )
+          }
+        >
+          Copy Text
+        </Button>
+        <p role="status" className="m-0 text-meta">
+          {copied}
+        </p>
+      </div>
+    </div>
   );
 }

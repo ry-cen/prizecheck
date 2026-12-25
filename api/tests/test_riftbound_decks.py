@@ -1,9 +1,9 @@
 """Riftbound Decks (#663, WP-E1 in #683): create, rename or move, the index, the detail, the batch Deck List change and
 delete to Unsorted, served by the game-free core Decks routes against a disposable migrated Riftbound database with
 synthetic rows. Standard is a Riftbound Deck's only Format, so nothing reads, writes or returns the Deck List's Target
-Format column, and no route sets a Format. There is no cost, publication or marketplace export route either. What the
-Format check answers is tested in test_riftbound_deck_format_checks.py, and the cover and the lines' Card Types in
-test_riftbound_deck_cover.py."""
+Format column, and no route sets a Format. There is no cost or publication route either. What the Format check answers is
+tested in test_riftbound_deck_format_checks.py, the TCGplayer exports in test_riftbound_mass_entry.py, and the cover and
+the lines' Card Types in test_riftbound_deck_cover.py."""
 import json
 from uuid import uuid4
 
@@ -78,6 +78,7 @@ def test_every_deck_route_requires_a_riftbound_signed_user(rb, method, path, cas
 def test_riftbound_serves_the_deck_fundamentals_and_no_format_route(entry, game):  # noqa: F811
     decks = sorted((tuple(methods), path) for methods, path, _ in route_table(entry.app) if path.startswith('/api/decks'))
     assert decks == [(('DELETE',), '/api/decks/{deck_id}'), (('GET',), '/api/decks'), (('GET',), '/api/decks/{deck_id}'),
+                     (('GET',), '/api/decks/{deck_id}/exports/tcgplayer'), (('GET',), '/api/decks/{deck_id}/exports/tcgplayer.txt'),
                      (('GET',), '/api/decks/{deck_id}/format-checks'), (('GET',), '/api/decks/{deck_id}/pick-list'),
                      (('GET',), '/api/decks/{deck_id}/text-export'),
                      (('PATCH',), '/api/decks/{deck_id}'), (('POST',), '/api/decks'), (('POST',), '/api/decks/import'),

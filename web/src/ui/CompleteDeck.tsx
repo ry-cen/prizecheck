@@ -6,6 +6,8 @@ import {
   type RefObject,
 } from "react";
 import { ChevronDown } from "lucide-react";
+import { COUNTING_OPTIONS } from "../settings/wantListCounting";
+import type { WantListCounting } from "../settings_generated";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
@@ -158,5 +160,73 @@ export function CompleteDeckWay({
         {children}
       </div>
     </section>
+  );
+}
+
+/** Buy the Rest's action (#181): opens the TCGplayer export of what the Deck needs. It waits while that count is unknown,
+ * as it is until a Deck List edit is saved and read again. */
+export function BuyMissingButton({
+  ready,
+  toGet,
+  onBuy,
+}: {
+  ready: boolean;
+  toGet: bigint;
+  onBuy: (button: HTMLButtonElement) => void;
+}) {
+  const reasonId = useId();
+  return (
+    <>
+      <Button
+        disabled={!ready || toGet === 0n}
+        aria-describedby={!ready ? reasonId : undefined}
+        onClick={(event) => onBuy(event.currentTarget)}
+      >
+        Buy Missing
+      </Button>
+      {!ready && (
+        <span
+          id={reasonId}
+          className="order-last basis-full text-meta text-text-muted"
+        >
+          Wait for this Deck's missing count.
+        </span>
+      )}
+    </>
+  );
+}
+
+/** How Buy the Rest counts, over its cards. */
+export function CountedAs({ counting }: { counting: WantListCounting }) {
+  const { label, explainer } = COUNTING_OPTIONS.find(
+    (option) => option.value === counting
+  )!;
+  return (
+    <p className="m-0 py-2 text-meta text-text-muted">
+      Counted as <strong className="font-semibold text-text">{label}</strong>.{" "}
+      {explainer}
+    </p>
+  );
+}
+
+/** In place of what the Deck needs, while it is read or after it couldn't be. */
+export function DeckNeedStatus({
+  failed,
+  onRetry,
+}: {
+  failed: boolean;
+  onRetry: () => void;
+}) {
+  return failed ? (
+    <div className="flex flex-wrap items-center gap-3 py-2">
+      <p role="status" className="m-0 text-body text-text-muted">
+        What this Deck needs couldn't be loaded.
+      </p>
+      <Button onClick={onRetry}>Retry</Button>
+    </div>
+  ) : (
+    <p role="status" className="m-0 py-2 text-body text-text-muted">
+      Loading what this Deck needs…
+    </p>
   );
 }

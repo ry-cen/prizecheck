@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
-import { COUNTING_OPTIONS } from "../../../settings/wantListCounting";
 import { Button } from "../../../ui/Button";
 import {
   CompleteDeckPanel,
   CompleteDeckWay,
+  CountedAs,
+  DeckNeedStatus,
   WAY_ITEM,
   WAY_LIST,
 } from "../../../ui/CompleteDeck";
@@ -232,17 +233,8 @@ function WantListWays({
   }, [deckId, pins, attempt]);
 
   if (toGet === 0n) return null;
-  const status = list ? null : load.kind === "failed" ? (
-    <div className="flex flex-wrap items-center gap-3 py-2">
-      <p role="status" className="m-0 text-body text-text-muted">
-        What this Deck needs couldn't be loaded.
-      </p>
-      <Button onClick={reload}>Retry</Button>
-    </div>
-  ) : (
-    <p role="status" className="m-0 py-2 text-body text-text-muted">
-      Loading what this Deck needs…
-    </p>
+  const status = list ? null : (
+    <DeckNeedStatus failed={load.kind === "failed"} onRetry={reload} />
   );
   const section = list?.sections.find((each) => each.deck_id === deckId);
   const needed = section?.lines ?? [];
@@ -303,11 +295,6 @@ function WantListWays({
       ))}
     </ul>
   );
-  const counting = list
-    ? COUNTING_OPTIONS.find(
-        (option) => option.value === list.want_list_counting
-      )
-    : undefined;
   return (
     <WantListCostContext.Provider value={cost}>
       {status}
@@ -404,15 +391,7 @@ function WantListWays({
           action={buy}
           offer={cheaper}
         >
-          {counting && (
-            <p className="m-0 py-2 text-meta text-text-muted">
-              Counted as{" "}
-              <strong className="font-semibold text-text">
-                {counting.label}
-              </strong>
-              . {counting.explainer}
-            </p>
-          )}
+          {list && <CountedAs counting={list.want_list_counting} />}
           {list && (
             <ul aria-label="Cards to buy" className={WAY_LIST}>
               {needed.map((line) => (

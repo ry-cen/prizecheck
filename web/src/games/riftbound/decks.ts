@@ -1,5 +1,7 @@
 import type { TreeNode } from "../../location_generated";
 import type { LineMove } from "../../deckListOrder";
+import type { PreparedList } from "../../exports/MassEntryPanel";
+import type { MassEntryScope } from "../../exports/MassEntryScopeChoice";
 import type { PutAwayItem, SurplusCard } from "../../workspace/surplus";
 import type { Edition } from "./catalog";
 import type { SelectionResult, WriteOptions } from "./collection";
@@ -168,7 +170,20 @@ export type WantList = {
   toGet: Quantity;
   /** The owner revision the Want List was read at. */
   ownerRevision: number;
+  /** The settings revision its counting was read at, and which Deck Lists it covers, at which revisions. */
+  settingsRevision: number;
+  listsDigest: string;
 };
+/** TCGplayer Mass Entry lists, with the state they were prepared for. One link can't name a finish for each card, so the
+ * Foils of cards that also come in Normal are a list of their own, null when there are none. */
+type BuyLists = {
+  main: PreparedList;
+  foil: PreparedList | null;
+  ownerRevision: number;
+  settingsRevision: number | null;
+};
+export type DeckBuy = BuyLists & { listRevision: number | null };
+export type WantListBuy = BuyLists & Pick<WantList, "deckId" | "listsDigest">;
 /** A Location that holds copies of a Deck List line's card outside the Deck. */
 export type PickSource = {
   locationId: string;
@@ -217,7 +232,8 @@ export class GatherRefused extends Error {
     super(code);
   }
 }
-/** The Want List, a Deck's Pick List and Gather, and its surplus copies and Put Away. */
+/** The Want List, what it and a Deck would buy on TCGplayer, a Deck's Pick List and Gather, and its surplus copies and
+ * Put Away. */
 export interface DeckWants {
   readonly owner: string;
   /** Null when the Deck it is scoped to doesn't exist. */
@@ -225,6 +241,14 @@ export interface DeckWants {
     deckId: string | null,
     signal: AbortSignal
   ): Promise<WantList | null>;
+  /** The copies the Deck still needs, or its whole Deck List. */
+  buyDeck(
+    deckId: string,
+    scope: MassEntryScope,
+    signal: AbortSignal
+  ): Promise<DeckBuy>;
+  /** What the Want List shows for the same Deck, or for every Deck. */
+  buyWantList(deckId: string | null, signal: AbortSignal): Promise<WantListBuy>;
   pickList(deckId: string, signal: AbortSignal): Promise<PickList>;
   gather(
     input: { deckId: string; listRevision: number; items: GatherItem[] },
