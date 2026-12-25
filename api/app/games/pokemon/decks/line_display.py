@@ -18,7 +18,7 @@ lines are read by primary-key range and paired here, as ``deck_ownership.read_ow
 from typing import Literal
 from uuid import UUID
 
-from app.core.connection_reuse import keep_plan
+from app.core.connection_reuse import keep_plan, kept
 from app.core.decks.deck_rules import DeckRules
 
 CardKind = Literal['pokemon', 'trainer', 'energy']
@@ -36,6 +36,7 @@ DISPLAY_QUERY = """SELECT e.id AS edition_id,coalesce(pd.display_name,ci.display
   LEFT JOIN catalog_card_attribute ca ON ca.printing_id=p.id
   LEFT JOIN catalog_evolution_root er ON er.identity_key=ci.identity_key AND ca.card_kind='pokemon'
   WHERE e.id=ANY(%s)"""
+DISPLAY_KEPT = kept(DISPLAY_QUERY)
 # Every display field a line carries; a stored response missing any of them is enriched on replay.
 DISPLAY_KEYS = frozenset(('name', 'set_id', 'set_name', 'collector_number', 'descriptor', 'image_url', 'card_kind',
                           'trainer_type', 'evolves_from', 'identity_id', 'identity_name', 'evolution_root',
@@ -49,7 +50,8 @@ def read_line_display(conn, edition_ids) -> dict[UUID, dict]:
     if not ids:
         return {}
     found = {}
-    for row in conn.execute(DISPLAY_QUERY, (ids,), prepare=keep_plan(ids)).fetchall():
+    keep = keep_plan(ids)
+    for row in conn.execute(DISPLAY_KEPT if keep else DISPLAY_QUERY, (ids,), prepare=keep).fetchall():
         fields = {key: value for key, value in row.items() if key != 'edition_id'}
         found[row['edition_id']] = fields
     return found

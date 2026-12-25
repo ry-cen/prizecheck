@@ -12,6 +12,8 @@ from fastapi.testclient import TestClient
 from app import db as pokemon_db
 from app import main, riftbound_main
 from app.core import connection_reuse
+from app.core.catalog.card_facts import CARD_FACTS, CARD_FACTS_KEPT, card_facts
+from app.games.pokemon.decks.line_display import DISPLAY_KEPT, DISPLAY_QUERY, read_line_display
 from app.games.riftbound import db as riftbound_db
 from test_game_runtime import signed
 from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401  (fixtures)
@@ -322,6 +324,46 @@ def test_only_a_query_that_asks_for_it_keeps_its_plan(serving):
 def test_a_long_list_of_ids_is_planned_each_time():
     limit = connection_reuse.KEPT_IDS
     assert [connection_reuse.keep_plan(ids) for ids in (None, [1], [1] * limit, [1] * (limit + 1))] == [False, True, True, False]
+
+
+def test_a_kept_plan_is_used_for_a_single_card(serving, outside):
+    """PostgreSQL tries five new plans first. It goes on planning for one card if it can tell how short the list is."""
+    outside.execute('DROP TABLE IF EXISTS reuse_cards')
+    outside.execute("""CREATE TABLE reuse_cards(id uuid PRIMARY KEY);
+        INSERT INTO reuse_cards SELECT gen_random_uuid() FROM generate_series(1,5000); ANALYZE reuse_cards""")
+    query = 'SELECT a.id FROM reuse_cards a JOIN reuse_cards b ON b.id=a.id JOIN reuse_cards c ON c.id=b.id WHERE a.id=ANY(%s)'
+    try:
+        card = outside.execute('SELECT id FROM reuse_cards LIMIT 1').fetchone()[0]
+        for text, shared in ((query, 0), (connection_reuse.kept(query), 3)):
+            for _ in range(8):
+                with serving() as conn:
+                    assert conn.execute(text, ([card],), prepare=True).fetchall() == [{'id': card}]
+            with serving() as conn:
+                plans = conn.execute('SELECT generic_plans FROM pg_prepared_statements ORDER BY prepare_time DESC LIMIT 1', prepare=False).fetchone()
+                assert plans == {'generic_plans': shared}
+    finally:
+        outside.execute('DROP TABLE reuse_cards')
+
+
+@pytest.mark.parametrize('read,long,short', [(card_facts, CARD_FACTS, CARD_FACTS_KEPT), (read_line_display, DISPLAY_QUERY, DISPLAY_KEPT)],
+                         ids=['card', 'deck line'])
+def test_only_a_short_list_of_cards_hides_its_length(read, long, short):
+    asked = []
+
+    class Conn:
+        def execute(self, query, params, prepare):
+            asked.append((query, prepare))
+            return self
+
+        def fetchall(self):
+            return []
+
+        def __iter__(self):
+            return iter(())
+
+    for cards in (1, connection_reuse.KEPT_IDS, connection_reuse.KEPT_IDS + 1):
+        assert read(Conn(), [uuid4() for _ in range(cards)]) == {}
+    assert asked == [(short, True), (short, True), (long, False)] and short != long
 
 
 def test_a_temporary_table_made_again_is_read_afresh(serving):

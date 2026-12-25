@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from uuid import UUID
 
-from app.core.connection_reuse import keep_plan
+from app.core.connection_reuse import keep_plan, kept
 
 # What a card shows, its Printing and Card Identity, and its name as Catalog's name search compares it.
 CARD_FACTS = """SELECT e.id AS edition_id, e.printing_id, p.identity_id,
@@ -23,6 +23,7 @@ CARD_FACTS = """SELECT e.id AS edition_id, e.printing_id, p.identity_id,
   LEFT JOIN catalog_printing_display pd ON pd.printing_id = p.id
   LEFT JOIN catalog_edition_art art ON art.edition_id = e.id
   WHERE e.id = ANY(%s)"""
+CARD_FACTS_KEPT = kept(CARD_FACTS)
 
 NUMBER_PARTS = re.compile(r'^([a-z]*)(\d*)(.*)$', re.DOTALL)
 
@@ -60,9 +61,10 @@ def card_facts(conn, edition_ids) -> dict[UUID, Card]:
     ids = sorted(set(edition_ids))
     if not ids:
         return {}
+    keep = keep_plan(ids)
     return {row['edition_id']: Card(
         edition_id=row['edition_id'], printing_id=row['printing_id'], identity_id=row['identity_id'], name=row['name'],
         set_code=row['set_code'], set_name=row['set_name'],
         collector_number=row['collector_number'], descriptor=row['descriptor'],
         image_url=row['image_url'], search_key=row['search_key'] or '')
-        for row in conn.execute(CARD_FACTS, (ids,), prepare=keep_plan(ids))}
+        for row in conn.execute(CARD_FACTS_KEPT if keep else CARD_FACTS, (ids,), prepare=keep)}

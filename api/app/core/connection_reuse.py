@@ -49,6 +49,13 @@ def keep_plan(ids) -> bool:
     return ids is not None and len(ids) <= KEPT_IDS
 
 
+def kept(query: str) -> str:
+    """``query`` for when it keeps its plan, with its ``ANY(%s)`` written so that every list looks equally long to PostgreSQL.
+    It uses a kept plan only while a new one looks no cheaper. For one to three cards a new one can, because it sees how short
+    the list is, and then it plans the query on every request. Not for a long list, which is read faster knowing its length."""
+    return query.replace('ANY(%s)', 'ANY(ARRAY(SELECT unnest(%s::uuid[])))')
+
+
 class _KeptConnection(psycopg.Connection):
     """A connection whose ``with`` block hands it back instead of closing it. ``close`` still closes it."""
     _stock: 'ConnectionReuse'
