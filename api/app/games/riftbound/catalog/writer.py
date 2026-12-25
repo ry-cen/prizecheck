@@ -98,6 +98,7 @@ def apply_run(conn, pulls: Sequence[plan.GroupPull], *, run_id: Optional[UUID] =
                     error='No group pull was accepted; the previous catalog is kept' WHERE id=%s""", (run_id,))
                 return RunReport(run_id, False, state['active_generation'], state['revision'], result)
             identities, printings, editions = {}, {}, {}
+            shown = {(p.printing_id, e.descriptor_key): e.descriptor for p in previous.printings.values() for e in p.editions}
             for row in result.printings:
                 cur.execute('''INSERT INTO catalog_identity(identity_key,display_name) VALUES (%s,%s)
                     ON CONFLICT (identity_key) DO NOTHING''', (row.identity_key, row.identity_display_name))
@@ -124,6 +125,9 @@ def apply_run(conn, pulls: Sequence[plan.GroupPull], *, run_id: Optional[UUID] =
                         cur.execute('''INSERT INTO catalog_edition(printing_id,descriptor_key,descriptor)
                             VALUES (%s,%s,%s) ON CONFLICT (printing_id,descriptor_key) DO NOTHING''',
                                     (printing, edition.descriptor_key, Jsonb(edition.descriptor)))
+                    if shown.get((printing, edition.descriptor_key), edition.descriptor) != edition.descriptor:
+                        cur.execute('UPDATE catalog_edition SET descriptor=%s WHERE printing_id=%s AND descriptor_key=%s',
+                                    (Jsonb(edition.descriptor), printing, edition.descriptor_key))
                     editions[printing, edition.descriptor_key] = cur.execute('''SELECT id FROM catalog_edition
                         WHERE printing_id=%s AND descriptor_key=%s''', (printing, edition.descriptor_key)).fetchone()['id']
             for source_id, facts in result.facts.items():

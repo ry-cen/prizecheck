@@ -42,7 +42,7 @@ PRINTINGS = """SELECT gp.printing_id,gp.display_name,gp.set_id,gp.set_name,coale
     WHERE ge.generation_id=gp.generation_id AND ge.printing_id=gp.printing_id AND ge.active)"""
 # A finish column's words, as finish_key reads them, to the finish of an Edition's descriptor.
 FINISH_WORDS = {"normal": "normal", "non foil": "normal", "nonfoil": "normal", "regular": "normal",
-                "standard": "normal", "foil": "foil", "foiled": "foil"}
+                "standard": "normal", "foil": "foil", "foiled": "foil", "metal": "metal"}
 UNSPECIFIED = "unspecified"
 # The descriptor keys that describe the physical card, and the Unspecified Variant's own keys.
 PUBLIC_KEYS = ("finish", "kind", "label")
@@ -169,8 +169,8 @@ def unspecified(descriptor) -> bool:
 
 
 def finish_of(descriptor) -> str | None:
-    """An Edition's finish ("normal", "foil"), UNSPECIFIED for the Unspecified Variant, or None when it says none. A
-    collector's finish reads the same way."""
+    """An Edition's finish ("normal", "foil", "metal"), UNSPECIFIED for the Unspecified Variant, or None when it says
+    none. A collector's finish reads the same way."""
     if unspecified(descriptor):
         return UNSPECIFIED
     value = descriptor.get("finish") if isinstance(descriptor, dict) else None

@@ -16,7 +16,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 LOOPBACK = ('127.0.0.1', 'localhost', '::1')
 
-FINISHES = {'normal': {'finish': 'normal'}, 'foil': {'finish': 'foil'},
+FINISHES = {'normal': {'finish': 'normal'}, 'foil': {'finish': 'foil'}, 'metal': {'finish': 'metal'},
             'unspecified': {'kind': 'unspecified', 'label': 'Unspecified Variant'}}
 
 
@@ -107,7 +107,8 @@ def version(label, number, finishes=('foil',), *, rarity='Showcase', note='', na
 VERSIONS = [
     version('', '101/100', rarity='Rare'),
     version('Alternate Art', '101a/100'), version('Overnumbered', '199/100'), version('Signature', '199*/100'),
-    version('Metal) (Prize Wall', '101/100', ('normal',), rarity='Promo', note=METAL_NOTE), version('Metal) (Best Of', '101/100', rarity='Promo'),
+    version('Metal) (Prize Wall', '101/100', ('metal',), rarity='Promo', note=METAL_NOTE),
+    version('Metal) (Best Of', '101/100', ('metal',), rarity='Promo'),
     version('T1 Worlds Champion Signature Edition Bundle) (Serial Numbered', 'T1S 001/005', rarity='Promo'),
     version('Champion', '101/100', rarity='Promo'), version('Top 8', '101/100', rarity='Promo'),
     *[version(f'R{n:02d}{letter}', f'R{n:02d}{letter}', ('normal', 'foil')) for n in range(1, 5) for letter in 'ab'],
@@ -134,7 +135,7 @@ STANDARD = [
 # One card of each Format Standing, two of them with a promo or an overnumbered version, to browse and open.
 STANDINGS = [
     standard_card(1, 'Synthetic Keeper', 'Champion Unit', tags=('Jinx',), identity='keeper', energy=3, power=1, might=4, rarity='Rare', rules=RULES),
-    ('Synthetic Keeper (Metal) (Prize Wall)', 'SP1/005', '24832', 'Synthetic Promos', ('foil',),
+    ('Synthetic Keeper (Metal) (Prize Wall)', 'SP1/005', '24832', 'Synthetic Promos', ('metal',),
      {'types': ('Champion Unit',), 'domains': ('Fury',), 'tags': ('Jinx',), 'identity': 'keeper', 'energy': 3, 'power': 1, 'rarity': 'Promo'}),
     standard_card(2, 'Called Shot', 'Spell', key='called shot', identity='banned', energy=2, power=0, rarity='Uncommon', rules=RULES),
     standard_card(300, 'Called Shot (Overnumbered)', 'Spell', key='called shot', identity='banned', energy=2, power=0, rarity='Showcase'),

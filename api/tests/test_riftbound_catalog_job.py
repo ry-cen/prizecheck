@@ -13,7 +13,7 @@ import httpx
 import psycopg
 import pytest
 
-from app.games.riftbound.catalog import job, review, tcgcsv
+from app.games.riftbound.catalog import job, plan, review, tcgcsv
 from test_core_baseline import admin, databases  # noqa: F401
 from test_riftbound_catalog_assess import envelope
 from test_riftbound_catalog_plan import price, product
@@ -131,6 +131,28 @@ def test_a_decision_loads_its_card_on_the_next_run_and_then_nothing_is_new(api, 
     assert 'by the owner: 1 of the accepted cards accepted, 1 rejected and not held' in out
     source.requests.clear()
     assert job.main([]) == 0 and source.requests == ['/last-updated.txt']
+
+
+def test_a_forced_run_shows_the_metal_finish_and_every_run_names_a_card_with_a_second_edition(
+        api, source, migrated, monkeypatch, capsys):  # noqa: F811
+    one, two = 'Synthetic Eta (Metal) (Best Of)', 'Synthetic Theta (Metal) (Prize Wall)'
+    source.group(901, [product(9000011, '001', 901, one), product(9000012, '002', 901, two)],
+                 [price(9000011, 'Foil'), price(9000012, 'Normal'), price(9000012, 'Foil')])
+    with monkeypatch.context() as earlier:
+        earlier.setattr(plan, 'label_finish', lambda name: None)  # as a release before #1006 loaded them
+        assert job.main([]) == 0
+    assert api.shown(set='901') == [(one, '901', '001', 'foil'), (two, '901', '002', 'foil'), (two, '901', '002', 'normal')]
+    first = state(migrated)
+    # The source has published nothing new, so only a forced run reads the cards again.
+    assert job.main([]) == 0 and state(migrated) == first
+    capsys.readouterr()
+    for revision in ('2 (new)', '2 (unchanged)'):
+        assert job.main(['--force']) == 0
+        out = capsys.readouterr().out
+        assert f'Catalog revision {revision}' in out
+        assert ('riftbound-catalog: cards with more than one Edition although their labels name one finish; every Edition '
+                f'was kept: {two} (product 9000012)\n') in out
+    assert api.shown(set='901') == [(one, '901', '001', 'metal'), (two, '901', '002', 'foil'), (two, '901', '002', 'normal')]
 
 
 def test_a_newer_snapshot_adds_its_cards(api, source, migrated):  # noqa: F811

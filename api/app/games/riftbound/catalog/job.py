@@ -21,6 +21,7 @@ import psycopg
 from app.games.riftbound import db
 
 from . import plan, prices, tcgcsv, writer
+from .normalize import label_finish
 
 ADVISORY_LOCK = 914923
 OK, UNREACHABLE, FAILED, BUSY, BROKEN, PRICES_NOT_STORED = range(6)
@@ -49,6 +50,9 @@ def summarise(conn, pulls, report):
     if planned.owner_accepted or planned.owner_rejected:
         say(f'by the owner: {len(planned.owner_accepted)} of the accepted cards accepted, '
             f'{len(planned.owner_rejected)} rejected and not held')
+    if several := [p for p in planned.printings if len(p.editions) > 1 and label_finish(p.display_name)]:
+        say('cards with more than one Edition although their labels name one finish; every Edition was kept: '
+            + ', '.join(f'{p.display_name} (product {p.source_id})' for p in several))
     card_reviews = {(r.source_id, r.kind) for r in planned.reviews if r.kind != plan.GROUP_PULL_HELD}
     if kinds := Counter(kind for _, kind in card_reviews):
         say('review reasons (a card can have several): ' + ', '.join(f'{kind} {n}' for kind, n in kinds.most_common()))

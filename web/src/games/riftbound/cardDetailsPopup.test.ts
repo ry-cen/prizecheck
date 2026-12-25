@@ -37,12 +37,15 @@ const version = (id: string, name = "Card", owned = 0): CardEdition => ({
 });
 
 it.each([
-  ["Card", "Foil"],
-  ["Card (Signature)", "Signature · Foil"],
-  ["Card (Metal) (Prize Wall)", "Metal, Prize Wall · Foil"],
-  ["Card (One) of Two", "Foil"],
-])("names the version of %s", (name, label) => {
-  expect(versionLabel(version("1", name))).toBe(label);
+  ["Card", "Foil", "Foil"],
+  ["Card", "Metal", "Metal"],
+  ["Card (Signature)", "Foil", "Signature · Foil"],
+  ["Card (Metal) (Best Of)", "Metal", "Metal, Best Of"],
+  // A card can have an Edition with another finish beside its Metal one.
+  ["Card (Metal) (Best Of)", "Foil", "Metal, Best Of · Foil"],
+  ["Card (One) of Two", "Foil", "Foil"],
+])("names the version of %s in %s", (name, finish, label) => {
+  expect(versionLabel({ ...version("1", name), finish })).toBe(label);
 });
 
 it("lists the first Editions, the owned ones and the open one of a card with many", () => {

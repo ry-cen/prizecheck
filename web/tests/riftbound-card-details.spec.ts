@@ -150,7 +150,7 @@ for (const width of [1280, 390]) {
       await stack.signIn(page);
       await open(page, "#riftbound:search=101%2F100&view=catalog");
       const metal = page.getByRole("button", {
-        name: `${LEGEND} (Metal) (Prize Wall), 101/100, Normal`,
+        name: `${LEGEND} (Metal) (Prize Wall), 101/100, Metal`,
       });
       await metal.focus();
       await page.keyboard.press("Enter");
@@ -162,7 +162,7 @@ for (const width of [1280, 390]) {
         popup(page).getByText("When you play a HIDDEN card, draw 1.")
       ).toBeVisible();
       await expect(popup(page)).not.toContainText("Disclaimer");
-      await expect(picked(page)).toContainText("Metal, Prize Wall · Normal");
+      await expect(picked(page)).toHaveText(/^Metal, Prize Wall(?! · )/);
       await expect(picker(page).getByRole("button")).toHaveCount(5);
       await expect.poll(() => fits(page)).toBe(true);
 
