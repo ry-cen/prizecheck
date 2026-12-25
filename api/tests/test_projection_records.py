@@ -53,6 +53,48 @@ def test_the_manifest_is_parsed_once_until_the_writer_replaces_it(store):
     assert len(parses) == 2
 
 
+def test_a_publish_reads_the_manifest_once_and_writes_the_same_bytes_as_before(store, monkeypatch):
+    projection, _ = store
+    odd = {'visibility': 'listed', 'snapshot': {'title': 'Pokémon "é" \u2028 \\ 😀\n', 'n': [1, 2.5, 1e30, None, True], 'empty': {}}}
+    projection.apply(A, odd)
+    reads = []
+    real = json.load
+    monkeypatch.setattr(public_projection.json, 'load', lambda stream: reads.append(1) or real(stream))
+    with projection.writer() as writer:
+        writer.apply(B, record(2))
+    assert len(reads) == 1
+    expected = projection.path.with_name('expected')
+    with expected.open('w', encoding='utf-8') as stream:
+        json.dump({'format': 1, 'revision': 2, 'decks': {A: odd, B: record(2)}}, stream, ensure_ascii=False, separators=(',', ':'))
+    assert projection.path.read_bytes() == expected.read_bytes()
+
+
+def test_a_second_write_and_a_replacement_under_the_writer_are_both_kept(store):
+    projection, _ = store
+    with projection.writer() as writer:
+        writer.apply(A, record(1))
+        writer.apply(B, record(2))
+    assert projection.read_state() == ({A: record(1), B: record(2)}, 2)
+    with projection.writer() as writer:
+        swap(projection, lambda decks: decks.update({A: record(3)}))
+        writer.apply(B, None)
+    assert projection.read_state() == ({A: record(3)}, 3)
+
+
+def test_a_write_that_fails_is_not_carried_into_the_next_one(store, monkeypatch):
+    projection, _ = store
+    projection.apply(A, record(1))
+    before = projection.path.read_bytes()
+    with projection.writer() as writer:
+        with monkeypatch.context() as patch:
+            patch.setattr(public_projection.os, 'replace', lambda *_: (_ for _ in ()).throw(OSError()))
+            with pytest.raises(ProjectionUnavailable):
+                writer.apply(A, record(2))
+        assert projection.path.read_bytes() == before
+        writer.apply(B, record(3))
+    assert projection.read_state() == ({A: record(1), B: record(3)}, 2)
+
+
 def test_each_read_is_a_fresh_object(store):
     projection, _ = store
     projection.apply(A, record(1))

@@ -45,13 +45,18 @@ class FilePublicProjection:
     def __init__(self):
         self.directory = Path(os.environ.get('PUBLIC_PROJECTION_DIR', '.local/public-projections')).resolve()
         self.path = self.directory / 'current.json'
+        self._held = None  # what writer() read, for the first apply(): (identity, decks, revision)
 
-    def read_state(self, timeout=None):
+    def _load(self):
         try:
             with self.path.open(encoding='utf-8') as stream:
-                return _manifest(json.load(stream))
+                identity = _identity(self.path, os.fstat(stream.fileno()))
+                return identity, *_manifest(json.load(stream))
         except (OSError, ValueError) as exc:
             raise ProjectionUnavailable() from exc
+
+    def read_state(self, timeout=None):
+        return self._load()[1:]
 
     def read(self):
         return self.read_state()[0]
@@ -94,18 +99,24 @@ class FilePublicProjection:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 if initialize and not self.path.exists():
                     self.replace({})
-                self.read()
-                yield self
+                self._held = self._load()
+                try:
+                    yield self
+                finally:
+                    self._held = None
         except OSError as exc:
             raise ProjectionUnavailable() from exc
 
-    def replace(self, decks):
+    def replace(self, decks, revision=None):
+        """Install the whole manifest. ``revision`` is the one it replaces, when the caller has just read it."""
         temporary = None
         try:
             with tempfile.NamedTemporaryFile(mode='w', dir=self.directory, prefix='.pending-', delete=False) as stream:
                 temporary = stream.name
-                revision = self.read_state()[1] + 1 if self.path.exists() else 0
-                json.dump({'format': 1, 'revision': revision, 'decks': decks}, stream, ensure_ascii=False, separators=(',', ':'))
+                if revision is None:
+                    revision = self.read_state()[1] if self.path.exists() else -1
+                # dumps, not dump: the same text, but dump always takes json's slow pure-Python path.
+                stream.write(json.dumps({'format': 1, 'revision': revision + 1, 'decks': decks}, ensure_ascii=False, separators=(',', ':')))
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, self.path)
@@ -125,12 +136,17 @@ class FilePublicProjection:
                     pass
 
     def apply(self, token, projection):
-        decks = self.read()
+        held, self._held = self._held, None  # used once: this changes its decks
+        try:
+            current = held and held[0] == _identity(self.path, os.stat(self.path))
+        except OSError as exc:
+            raise ProjectionUnavailable() from exc
+        _, decks, revision = held if current else self._load()
         if projection is None:
             decks.pop(token, None)
         else:
             decks[token] = projection
-        self.replace(decks)
+        self.replace(decks, revision)
 
 
 class HttpPublicProjection:
