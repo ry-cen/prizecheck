@@ -31,8 +31,9 @@ import threading
 import time
 import unicodedata
 from collections import OrderedDict
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from datetime import datetime, timezone
+from itertools import chain
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -149,19 +150,23 @@ def featured(active, facts, reviewed=None):
         found = (facts or {}).get(row.printing_ref) if row.printing_ref is not None else None
         return found.attributes if found is not None else None
 
-    pictured = []
-    for row in active.rows:
-        image, _ = public_images(row.edition_ref, row.printing_ref, row.variant, row.image_url, None,
-                                 reviewed or {}, excluded_prefixes=excluded_prefixes(), set_id=row.set_id, collector_number=row.collector_number)
-        if image:
-            pictured.append(replace(row, image_url=image))
-    pokemon = [row for row in pictured if (attributes(row) or card_attributes.UNKNOWN).card_kind == 'pokemon']
+    def picture(row):
+        return public_images(row.edition_ref, row.printing_ref, row.variant, row.image_url, None, reviewed or {},
+                             excluded_prefixes=excluded, set_id=row.set_id, collector_number=row.collector_number)[0]
+
+    excluded = excluded_prefixes()
+    pokemon = [row for row in active.rows if (attributes(row) or card_attributes.UNKNOWN).card_kind == 'pokemon']
     ruled = [row for row in pokemon if attributes(row).rule_box]
-    for rows in (ruled, pokemon):
-        if rows:
-            best = max(rows, key=lambda row: row.quantity)  # max keeps the first of equal quantities
-            return best.image_url, best.name, best.printing_ref
-    return (pictured[0].image_url, pictured[0].name, pictured[0].printing_ref) if pictured else (None, None, None)
+    most_first = [sorted(rows, key=lambda row: row.quantity, reverse=True) for rows in (ruled, pokemon)]  # equals keep their order
+    # Finding a picture reads the art store, so rows are tried best first and the first one with art ends the search.
+    tried = set()
+    for row in chain(*most_first, active.rows):
+        if id(row) not in tried:
+            tried.add(id(row))
+            image = picture(row)
+            if image:
+                return image, row.name, row.printing_ref
+    return None, None, None
 
 
 def summary(token, active, facts, states, reviewed=None) -> PublicDeckSummary:
