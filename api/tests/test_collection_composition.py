@@ -66,9 +66,8 @@ def test_old_cursor_keeps_context_and_revision_errors(monkeypatch, slot, value, 
 def test_core_requires_explicit_keyword_only_facet_composition():
     for function, names in (
         (reads.collection_holdings, ('name_conditions', 'facet_columns', 'facet_joins', 'facet_conditions', 'facet_params', 'facet_context')),
-        (reads.holding_columns, ('facet_columns',)),
-        (reads.card_joins, ('facet_joins',)),
-        (reads.holding_from, ('facet_joins',)),
+        (reads.holding_columns, ('facet_columns', 'sort')),
+        (reads.listing_joins, ('facet_joins',)),
     ):
         parameters = inspect.signature(function).parameters
         for name in names:
