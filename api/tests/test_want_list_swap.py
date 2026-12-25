@@ -261,11 +261,33 @@ def test_lines_in_no_reprint_group_with_no_will_accept_choice_allocate_nothing(s
     monkeypatch.setattr(swap_hints, "allocate", lambda *args: allocated.append(args))
     with connect() as conn:
         needed = {UUID(ids["SVE 13"]), UUID(ids["PAL 172"])}
-        found = group_editions(conn, needed)
+        found = group_editions(conn, owner, needed)
         capture = swap_hints.capture_swaps(conn, owner, needed, "all_at_once", group_editions=found)
     assert (found, allocated) == ([], [])
     assert capture == swap_hints.SwapCapture()
     assert swap_hints.hints(capture, [], lambda edition: ()) == {}
+
+
+def test_only_the_versions_the_collector_owns_or_lists_are_read(store):
+    from app.games.pokemon.decks.swap_hints import group_editions
+    ids = seed_swap_catalog()
+    owner, unsorted = new_owner()
+    other, others_unsorted = new_owner()
+    wanting = deck(owner, "Wanting", 0)
+    line(owner, wanting, ids["PAL 185"], 2)
+    hold(other, others_unsorted, ids["PAF 80"], 4)
+    line(other, deck(other, "Another collector's", 0), ids["PAL 254"], 1)
+
+    def read():
+        with connect() as conn:
+            return {str(found.edition_id) for found in group_editions(conn, owner, {UUID(ids["PAL 185"])})}
+
+    assert read() == {ids["PAL 185"]}
+    hold(owner, unsorted, ids["PAL 254"], 1)
+    assert read() == {ids["PAL 185"], ids["PAL 254"]}
+    # Another Deck's line takes part in the pass though no copy of it is owned.
+    line(owner, deck(owner, "Listing", 1), ids["PAF 80"], 1)
+    assert read() == {ids["PAL 185"], ids["PAL 254"], ids["PAF 80"]}
 
 
 def test_the_scoped_read_carries_the_same_hints_as_all_decks(store):

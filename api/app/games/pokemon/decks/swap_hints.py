@@ -9,7 +9,7 @@ from uuid import UUID
 
 from app.core.connection_reuse import keep_plan
 from app.core.decks.copy_allocation import allocate
-from app.core.decks.swap_hints import GroupEdition, SwapCapture, capture_swaps, has_rules
+from app.core.decks.swap_hints import IN_PLAY, GroupEdition, SwapCapture, capture_swaps, has_rules
 from app.core.inventory.allocation import WantListCounting
 
 # The effective groups of the given Editions' Printings.
@@ -17,8 +17,8 @@ GROUPS = """SELECT DISTINCT g.group_id FROM catalog_edition e
   JOIN catalog_reprint_group_member g ON g.printing_id=e.printing_id
   WHERE e.id=ANY(%s)"""
 
-# Every Edition of the given groups, with what the hint shows and the page's card order needs, and whether it may start
-# a new Deck List line (deck_list_printing.AVAILABLE_EDITIONS's rule).
+# The Editions in play of the given groups, with what the hint shows and the page's card order needs, and whether each may
+# start a new Deck List line (deck_list_printing.AVAILABLE_EDITIONS's rule).
 MEMBERS = """SELECT e.id AS edition_id,g.group_id,coalesce(pd.display_name,ci.display_name) AS name,
   coalesce(pd.set_id,'') AS set_id,psc.set_code AS set_code,coalesce(pd.set_name,'') AS set_name,
   coalesce(pd.collector_number,'') AS collector_number,e.descriptor,
@@ -32,15 +32,16 @@ MEMBERS = """SELECT e.id AS edition_id,g.group_id,coalesce(pd.display_name,ci.di
   JOIN catalog_printing_set_code psc ON psc.printing_id=p.id
   JOIN catalog_edition e ON e.printing_id=p.id
   LEFT JOIN catalog_printing_display pd ON pd.printing_id=p.id
-  WHERE g.group_id=ANY(%s)"""
+  WHERE g.group_id=ANY(%s) AND """ + IN_PLAY
 
 
-def group_editions(conn, needed: Iterable[UUID]) -> list[GroupEdition]:
-    """Every Edition of the Reprint Groups the ``needed`` Editions' Printings are in. An Edition whose Printing is in no
-    group brings none, not even itself."""
+def group_editions(conn, user_id: str, needed: Iterable[UUID]) -> list[GroupEdition]:
+    """The Editions in play (``swap_hints.IN_PLAY``) of the Reprint Groups the ``needed`` Editions' Printings are in. An
+    Edition whose Printing is in no group brings none, not even itself."""
     wanted = sorted(set(needed))
     groups = [row['group_id'] for row in conn.execute(GROUPS, (wanted,))] if wanted else []
-    return [GroupEdition(**row) for row in conn.execute(MEMBERS, (groups,), prepare=keep_plan(groups))] if groups else []
+    return [GroupEdition(**row) for row in conn.execute(MEMBERS, (groups, user_id, user_id),
+                                                        prepare=keep_plan(groups))] if groups else []
 
 
 def read_swaps(conn, user_id: str, deck_id: UUID | None, needed: set[UUID], counting: WantListCounting) -> SwapCapture:
@@ -52,4 +53,4 @@ def read_swaps(conn, user_id: str, deck_id: UUID | None, needed: set[UUID], coun
             'SELECT edition_id FROM deck_list_line WHERE owner_id=%s', (user_id,))}
         needed = {edition for (_, edition), line in allocate(conn, user_id, every, counting).lines.items()
                   if line.need > 0}
-    return capture_swaps(conn, user_id, needed, counting, group_editions=group_editions(conn, needed))
+    return capture_swaps(conn, user_id, needed, counting, group_editions=group_editions(conn, user_id, needed))

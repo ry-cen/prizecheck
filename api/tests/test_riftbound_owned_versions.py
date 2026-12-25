@@ -148,6 +148,19 @@ def test_two_decks_are_never_offered_the_same_copy_as_their_best(game, cards):  
     assert offers(game, user, newer) == {'Newer': expected['Newer']}
 
 
+def test_a_deck_that_lists_a_version_the_collector_has_none_of_is_still_offered_first(game, cards):  # noqa: F811
+    user = str(uuid4())
+    box = shelf(game, user)
+    deck(game, user, 'Older', [(cards['overnumbered'], 2)])
+    newer = deck(game, user, 'Newer', [(cards['normal'], 2)])
+    ok(add(game, user, box, [(cards['reprint'], 3)]))
+    # Newer's own read counts the two copies offered to Older, whose line no copy is owned of.
+    expected = {'Older': {cards['overnumbered']: [(cards['reprint'], '2', '0')]},
+                'Newer': {cards['normal']: [(cards['reprint'], '1', '0')]}}
+    assert offers(game, user) == expected
+    assert offers(game, user, newer) == {'Newer': expected['Newer']}
+
+
 def test_switching_lowers_the_need_by_the_copies_offered(game, cards):  # noqa: F811
     user = str(uuid4())
     root = tree(game, user)['Unsorted']['id']
