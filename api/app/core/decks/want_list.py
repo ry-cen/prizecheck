@@ -185,10 +185,8 @@ def capture_want_list(user_id: str, deck_id: UUID | None = None, *, connect, roo
         if deck_id is not None and (deck_id not in rows or rows[deck_id]['kind'] != 'deck'):
             error(404, 'DECK_NOT_FOUND')
         settings = read_settings(conn, user_id)
-        lists = {row['deck_id']: row['revision'] for row in conn.execute(
-            'SELECT deck_id,revision FROM deck_list WHERE owner_id=%s', (user_id,))}
-        decks = tuple(CapturedDeck(id=deck, name=rows[deck]['name'], deck_list_revision=lists[deck])
-                      for deck in deck_order(conn, user_id))
+        decks = tuple(CapturedDeck(id=deck, name=rows[deck]['name'], deck_list_revision=list_revision)
+                      for deck, list_revision in deck_order(conn, user_id).items())
         scoped = ' AND deck_id=%s' if deck_id is not None else ''
         editions = {row['edition_id'] for row in conn.execute(
             f'SELECT edition_id FROM deck_list_line WHERE owner_id=%s{scoped}',
