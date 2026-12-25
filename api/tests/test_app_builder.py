@@ -15,7 +15,6 @@ from types import SimpleNamespace
 import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
-from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core import app_builder
 from app.main import app, health, HealthResponse
@@ -55,7 +54,7 @@ def test_complete_route_identity_and_canonical_openapi_match_before_extraction()
     ('GET', '/api/private', 503, (1, 0, 0)),
     ('GET', '/api/publication', 503, (1, 0, 1)),
 ])
-def test_original_middleware_stack_and_counting_conditions(monkeypatch, method, path, status, expected):
+def test_middleware_stack_and_counting_conditions(monkeypatch, method, path, status, expected):
     from starlette.responses import Response
     recorded = []
     monkeypatch.setattr(app_builder, 'operation_counter', SimpleNamespace(record=recorded.append))
@@ -65,9 +64,7 @@ def test_original_middleware_stack_and_counting_conditions(monkeypatch, method, 
                                      lifespan_hooks=((), ()), health_endpoint=health,
                                      health_response_model=HealthResponse)
     assert len(candidate.user_middleware) == len(app.user_middleware) == 1
-    middleware = candidate.user_middleware[0]
-    assert middleware.cls is BaseHTTPMiddleware
-    assert middleware.kwargs['dispatch'].__name__ == 'bounded_operational_counts'
+    assert candidate.user_middleware[0].cls is app.user_middleware[0].cls is app_builder._Timed
     response = TestClient(candidate).request(method, path)
     assert response.status_code == status
     if expected is None:
