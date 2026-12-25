@@ -145,6 +145,9 @@ def up(args):
     sh(*compose, 'up', '-d', '--wait', '--no-deps', *(SIDES['a'] + SIDES['b'] if args.base else SERVICES[1:]))
     if args.base:
         sh(*driver('seed'))
+        # Only side b wrote that, and PostgreSQL decides how to run a kept query from its first uses on a connection. Both sides
+        # start anew, or b's connections would measure slower than a's wherever the seed asked for one to three cards.
+        sh(*compose, 'up', '-d', '--wait', '--no-deps', '--force-recreate', *SIDES['a'], *SIDES['b'])
         sh(*compose, 'run', '--rm', '-T', '--no-deps', api, 'python', '-c', 'from app.games.pokemon.catalog.public_catalog import connect, drain_to_completion\n'
            'with connect() as conn: print(drain_to_completion(conn))')  # the public records routes.sql queued
     print('Load stack ready: http://127.0.0.1:3199')
