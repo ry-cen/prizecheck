@@ -13,6 +13,7 @@ from typing import get_args
 import pytest
 
 from app.core.decks.copy_allocation import AllocationRows, allocate_rows
+from app.core.decks.want_list import together
 from app.core.inventory.settings import WantListCounting
 from test_allocate_rows import E, F, OLD, MID, NEW, OTHER, LOOSE, figures, rows
 
@@ -87,3 +88,13 @@ def test_generated_allocation_conserves_each_line_and_never_changes_inputs(seed,
         # Repeated reads must produce the same result without mutating nested pick/loan maps.
         assert allocate_rows(inputs, editions, counting) == allocation, context
         assert inputs == before, context
+
+
+@pytest.mark.parametrize('seed', range(48))
+@pytest.mark.parametrize('counting', get_args(WantListCounting))
+def test_editions_counted_apart_give_what_counting_them_together_gives(seed, counting):
+    for reservation, placement in product(('none', 'partial', 'all'), ('current', 'moved', 'deleted')):
+        inputs = generated_rows(seed, reservation, placement)
+        whole = allocate_rows(inputs, EDITIONS, counting)
+        apart = together(allocate_rows(inputs, [E], counting), allocate_rows(inputs, [F], counting), whole.order)
+        assert apart == whole, (seed, counting, reservation, placement)

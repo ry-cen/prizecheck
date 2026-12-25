@@ -5,43 +5,52 @@ the set, finish or art, read for the lines that still need copies. How many copi
 A Printing held for review now (``held_now``) is left out on both sides, since which card it is isn't settled: it is never
 offered, and a line naming it is offered nothing. Riftbound has no Will accept choices, so only the card itself counts."""
 from collections.abc import Iterable
+from dataclasses import dataclass, replace
 from uuid import UUID
 
-from app.core.decks.swap_hints import IN_PLAY, GroupEdition, SwapCapture, capture_swaps
-from app.core.inventory.allocation import WantListCounting
+from app.core.connection_reuse import keep_plan
+from app.core.decks.swap_hints import IN_PLAY, GroupEdition, SwapCapture
+from app.core.decks.want_list import WantListCapture
 from app.games.riftbound.catalog.review import held_now
 
 # The Editions in play of the given Editions' Card Identities, and whether each may start a new Deck List line, as the
 # batch route checks. The cards are found first: PostgreSQL otherwise checks which Editions of the whole Catalog are in play.
 VERSIONS = f"""WITH card AS MATERIALIZED (SELECT DISTINCT own.identity_id FROM catalog_edition line
     JOIN catalog_printing own ON own.id=line.printing_id WHERE line.id=ANY(%s)),
-  version AS MATERIALIZED (SELECT e.id,e.printing_id,p.identity_id,e.descriptor FROM card
+  version AS MATERIALIZED (SELECT e.id,e.printing_id,p.identity_id FROM card
     JOIN catalog_printing p ON p.identity_id=card.identity_id
     JOIN catalog_edition e ON e.printing_id=p.id WHERE {IN_PLAY})
-  SELECT v.id AS edition_id,v.printing_id,v.identity_id AS group_id,
-  coalesce(pd.display_name,ci.display_name) AS name,coalesce(pd.set_id,'') AS set_id,psc.set_code AS set_code,
-  coalesce(pd.set_name,'') AS set_name,coalesce(pd.collector_number,'') AS collector_number,v.descriptor,
+  SELECT v.id AS edition_id,v.printing_id,v.identity_id,
   EXISTS (SELECT 1 FROM catalog_state s
     JOIN catalog_generation_edition ge ON ge.generation_id=s.active_generation AND ge.edition_id=v.id AND ge.active
     JOIN catalog_generation_printing gp ON gp.generation_id=ge.generation_id AND gp.printing_id=ge.printing_id
     WHERE s.singleton AND NOT gp.tombstoned) AS available
-  FROM version v
-  JOIN catalog_identity ci ON ci.id=v.identity_id
-  JOIN catalog_printing_set_code psc ON psc.printing_id=v.printing_id
-  LEFT JOIN catalog_printing_display pd ON pd.printing_id=v.printing_id"""
+  FROM version v"""
 
 
-def versions(conn, user_id: str, needed: Iterable[UUID]) -> list[GroupEdition]:
-    """The Editions in play (``swap_hints.IN_PLAY``) of the ``needed`` Editions' cards, grouped by Card Identity, less
-    those of a Printing held now."""
+@dataclass(frozen=True)
+class Version:
+    identity_id: UUID   # Its card.
+    available: bool     # May start a new Deck List line.
+
+
+def read_versions(conn, user_id: str, needed: Iterable[UUID]) -> dict[UUID, Version]:
+    """The Editions in play (``swap_hints.IN_PLAY``) of the ``needed`` Editions' cards, less those of a Printing held now.
+    The Want List's capture counts those its Decks' lines don't already name."""
     wanted = sorted(set(needed))
-    rows = conn.execute(VERSIONS, (wanted, user_id, user_id)).fetchall() if wanted else []
-    held = held_now(conn, {row['printing_id'] for row in rows})
-    return [GroupEdition(**{key: value for key, value in row.items() if key != 'printing_id'})
-            for row in rows if row['printing_id'] not in held]
+    rows = conn.execute(VERSIONS, (wanted, user_id, user_id), prepare=keep_plan(wanted)).fetchall() if wanted else []
+    held = held_now(conn, {row['printing_id'] for row in rows}) if rows else frozenset()
+    return {row['edition_id']: Version(row['identity_id'], row['available'])
+            for row in rows if row['printing_id'] not in held}
 
 
-def read_owned_versions(conn, user_id: str, deck_id: UUID | None, needed: set[UUID],
-                        counting: WantListCounting) -> SwapCapture:
-    """What the versions offered to the lines in scope need, read in the Want List capture's transaction."""
-    return capture_swaps(conn, user_id, needed, counting, group_editions=versions(conn, user_id, needed))
+def swap_capture(capture: WantListCapture, display: dict[UUID, dict]) -> SwapCapture:
+    """The capture's versions and their counts, as ``swap_hints.options`` takes them. ``display`` holds each one's display
+    fields (``edition_display``)."""
+    counts, versions = capture.allocation, capture.beside
+    editions = {edition: GroupEdition(
+        edition_id=edition, group_id=version.identity_id, available=version.available, name=display[edition]['printing_name'],
+        **{key: display[edition][key] for key in ('set_id', 'set_code', 'set_name', 'collector_number', 'descriptor')})
+        for edition, version in versions.items()}
+    return SwapCapture(editions=editions, allocation=replace(
+        counts, lines={key: line for key, line in counts.lines.items() if key[1] in versions}))

@@ -106,7 +106,8 @@ def read_allocation_rows(conn, user_id: str, editions: Iterable[UUID]) -> Alloca
         'SELECT id,created_at FROM location WHERE owner_id=%s AND id=ANY(%s)', (user_id, decks))} if decks else {}
     reserved = counts.reserved_counts(conn, user_id, wanted)
     picked = counts.reserved_picks(conn, user_id, list(reserved)) if reserved else {}
-    lent = counts.lent_counts(conn, user_id, wanted)
+    # Lent copies count for Deck List lines only.
+    lent = counts.lent_counts(conn, user_id, wanted) if lines else {}
     lent_at = counts.lent_picks(conn, user_id, list(lent)) if lent else {}
     # Borrowed Copies count for the Deck they are in only, after its own copies (#254).
     borrowed = borrowed_in(conn, user_id, decks, wanted)
