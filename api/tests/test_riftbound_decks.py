@@ -154,11 +154,10 @@ def test_a_deck_is_created_renamed_listed_read_changed_and_deleted_to_unsorted(g
     # 0 removes a line; a 0 for an Edition the list doesn't have changes nothing.
     assert lines(ok(change(game, user, deck['id'], 2, [(sprite, 0), (foil, 0)]))) == {normal: '3'}
 
-    # Rename, then a stale version and the fixed root Unsorted as a parent are refused.
+    # Rename, then a stale version is refused.
     renamed = ok(edit(game, user, deck, name='Wyrms'))['location']
     assert (renamed['name'], renamed['version']) == ('Wyrms', deck['version'] + 1)
     assert refused(edit(game, user, deck, name='Stale')) == (409, 'STALE_LOCATION')
-    assert refused(edit(game, user, renamed, parent_id=root['id'], parent_version=root['version'])) == (409, 'UNSORTED_FIXED')
     assert refused(call(game, 'PATCH', f"/api/location-tree/{deck['id']}", user,
                         {'version': renamed['version'], 'name': 'Sneaky', 'idempotency_key': str(uuid4())})) == (
         409, 'DECK_REQUIRES_DECK_COMMAND')

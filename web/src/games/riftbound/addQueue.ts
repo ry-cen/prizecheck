@@ -1,6 +1,10 @@
 import type { TreeNode } from "../../location_generated";
 import type { AddQueueSource } from "../../catalog/useStoredAddQueue";
-import { indexLocations } from "../../workspace/locationTree";
+import {
+  indexLocations,
+  inTreeOrder,
+  isFolder,
+} from "../../workspace/locationTree";
 import type { CatalogReader, Edition } from "./catalog";
 import type { CollectionReader } from "./collection";
 
@@ -14,10 +18,12 @@ export function addLeaves<T extends TreeNode>(nodes: T[]): T[] {
   );
 }
 
-/** Where an Add goes until the collector chooses: the root Unsorted, else the first leaf. */
-export function defaultLeaf<T extends TreeNode>(
-  leaves: readonly T[]
-): T | undefined {
+/** Where an Add goes until the collector chooses, as in Collection Import: the root Unsorted, else the first Storage
+ * Leaf in tree order. Never a Deck, whose Deck List would grow. */
+export function defaultLeaf<T extends TreeNode>(nodes: T[]): T | undefined {
+  const leaves = inTreeOrder(indexLocations(nodes), { into: isFolder }).filter(
+    (n) => n.kind === "storage_leaf"
+  );
   return (
     leaves.find((n) => n.name === "Unsorted" && n.parent_id === null) ??
     leaves[0]

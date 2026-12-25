@@ -1,6 +1,6 @@
 """Riftbound Collection and Location writes (#662, WP-C in #683): batch Add, Move and Inventory Removal with Inventory
 Undo, and Location commands, served by the core handlers Pokémon uses, against a disposable migrated Riftbound database
-with synthetic rows. Riftbound's root Unsorted is fixed (CONTEXT.md "Unsorted", pending owner decision O3)."""
+with synthetic rows. The root Unsorted's rules are tested for both games in test_root_unsorted.py."""
 import json
 import os
 import threading
@@ -342,10 +342,9 @@ def test_a_sort_takes_300_items_and_refuses_301(game):
     assert counts(game, user, normal) == {unsorted: '301'}
 
 
-def test_location_commands_and_a_fixed_root_unsorted(game):
-    normal, _, _ = editions(game.url)
+def test_location_commands(game):
     user = str(uuid4())
-    root = tree(game, user)['Unsorted']
+    tree(game, user)
     before = revision(game, user)
     key = str(uuid4())
     shelf = ok(call(game, 'POST', '/api/location-tree', user, {'name': 'Shelf', 'idempotency_key': key}), 201)
@@ -360,26 +359,6 @@ def test_location_commands_and_a_fixed_root_unsorted(game):
     assert ok(delete(game, user, moved)) == {'deleted_id': box['id'], 'owner_revision': before + 5}
     assert sorted(tree(game, user)) == ['Shelf', 'Unsorted'] and revision(game, user) == before + 5
     assert refused(edit(game, user, shelf, name='Stale')) == (409, 'STALE_LOCATION')
-
-    # The root Unsorted is never renamed, moved, deleted or given child Locations, empty or not.
-    shelf = tree(game, user)['Shelf']
-    for stocked in (False, True):
-        if stocked:
-            ok(add(game, user, root['id'], [(normal, 2)]))
-        after = revision(game, user)
-        for attempt in (edit(game, user, root, name='Loose cards'), edit(game, user, root, name='Unsorted'),
-                        edit(game, user, root, parent_id=shelf['id'], parent_version=shelf['version']),
-                        delete(game, user, root), create(game, user, 'Inside', parent=root),
-                        create(game, user, 'Inside', parent=root, conversion='move_holdings_to_child'),
-                        edit(game, user, shelf, parent_id=root['id'], parent_version=root['version'])):
-            assert refused(attempt) == (409, 'UNSORTED_FIXED')
-        assert (node(tree(game, user)['Unsorted']), revision(game, user)) == (node(root), after)
-
-    # Any other stocked Storage Leaf still converts: its copies move into its new child.
-    ok(add(game, user, shelf['id'], [(normal, 1)]))
-    child = ok(create(game, user, 'Top shelf', parent=tree(game, user)['Shelf'], conversion='move_holdings_to_child'),
-               201)['location']
-    assert counts(game, user, normal) == {root['id']: '2', child['id']: '1'}
 
 
 STARTER = [{'key': 'binder', 'name': 'Binder'}, {'key': 'bulk-box', 'name': 'Bulk box'}, {'key': 'runes', 'name': 'Runes'},
@@ -434,7 +413,6 @@ def test_a_set_uses_top_level_locations_by_name_and_leaves_them_as_they_are(game
 def test_a_refused_set_of_locations_creates_none_of_it(game):
     normal, _, _ = editions(game.url)
     user, other = str(uuid4()), str(uuid4())
-    root = tree(game, user)['Unsorted']
     ok(create(game, user, 'Shelf'), 201)
     box = ok(create(game, user, 'Box'), 201)['location']
     ok(add(game, user, box['id'], [(normal, 1)]))
@@ -450,9 +428,6 @@ def test_a_refused_set_of_locations_creates_none_of_it(game):
     assert (stocked.status_code, stocked.json()['detail']) == (
         409, {'code': 'STOCKED_LOCATION_REQUIRES_CONVERSION', 'location_id': box['id']})
     for locations, refusal in (
-            ([new, inside(root)], (409, 'UNSORTED_FIXED')),
-            ([new, {'key': 'root', 'name': 'unsorted'}, {'key': 'in', 'name': 'Inside', 'parent_key': 'root'}],
-             (409, 'UNSORTED_FIXED')),
             ([new, {'key': 'deck', 'name': 'FURY DECK'}], (409, 'LOCATION_NAME_CONFLICT')),
             ([new, inside(theirs)], (404, 'LOCATION_NOT_FOUND')),
             ([new, inside({**before['Shelf'], 'version': 99})], (409, 'STALE_LOCATION')),
@@ -495,17 +470,6 @@ def test_two_devices_creating_the_same_set_at_once_end_with_one_of_each(game):
     names = sorted(row['name'] for row in ok(call(game, 'GET', '/api/location-tree', user))['locations'])
     assert names == ['Binder', 'Bulk box', 'Deck staging', 'Runes', 'Unsorted']
     assert revision(game, user) == before + 1
-
-
-def test_a_first_write_before_any_tree_read_still_leaves_a_root_unsorted(game):
-    """A new collector whose first request is a Move selection, not a tree read, still finds their root Unsorted on the
-    next tree read, and every later read finds the same one."""
-    user = str(uuid4())
-    ok(call(game, 'POST', '/api/moves/manifests', user, {}), 201)
-    first = tree(game, user)
-    assert list(first) == ['Unsorted']
-    assert (first['Unsorted']['kind'], first['Unsorted']['parent_id']) == ('storage_leaf', None)
-    assert node(tree(game, user)['Unsorted']) == node(first['Unsorted'])
 
 
 def test_two_owners_are_isolated(game):
@@ -565,7 +529,7 @@ def stored(url, user):
 
 def test_colliding_ids_stay_in_their_game(games):
     """One user id, one root Unsorted id, one Edition id and one idempotency key in both games' databases: each app
-    writes only its own, and only Riftbound keeps its root Unsorted fixed."""
+    writes only its own."""
     rb, pk = games['riftbound'], games['pokemon']
     edition = editions(rb.url)[0]
     pokemon_edition(pk.url, edition)
@@ -584,12 +548,9 @@ def test_colliding_ids_stay_in_their_game(games):
     assert [entry['id'] for entry in undo_records(pk, user)] == [added['pokemon']['undo_id']]
 
     root = {'id': unsorted, 'name': 'Unsorted', 'version': 1}
-    assert refused(edit(rb, user, root, name='Loose cards')) == (409, 'UNSORTED_FIXED')
     assert refused(edit(pk, user, root, name='Loose cards')) == (409, 'LOCATION_NOT_EMPTY')
-    ok(undo(pk, user, added['pokemon']['undo_id']))
-    assert ok(edit(pk, user, root, name='Loose cards'))['location']['name'] == 'Loose cards'  # Pokémon's rule, unchanged
-    assert refused(edit(rb, user, root, name='Loose cards')) == (409, 'UNSORTED_FIXED')
-    assert (list(tree(rb, user)), list(tree(pk, user))) == (['Unsorted'], ['Loose cards'])
+    ok(edit(rb, user, root, name='Loose cards'))
+    assert (list(tree(rb, user)), list(tree(pk, user))) == (['Loose cards'], ['Unsorted'])
 
 
 def test_quantities_beyond_a_double_are_exact(game):

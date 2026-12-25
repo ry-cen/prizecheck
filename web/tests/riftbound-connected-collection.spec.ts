@@ -81,6 +81,21 @@ const held = async (collector = owner) =>
       [collector]
     )
   ).map((row) => row.line);
+/** This test's Locations in the database by path, each with the copies stored directly in it. */
+const tree = async () =>
+  (
+    await stack.query(
+      `WITH RECURSIVE at AS (
+         SELECT id, name AS path FROM location WHERE owner_id = $1 AND parent_id IS NULL
+         UNION ALL
+         SELECT l.id, at.path || ' / ' || l.name FROM location l JOIN at ON l.parent_id = at.id)
+       SELECT at.path || coalesce(': ' || (SELECT sum(quantity) FROM holding WHERE location_id = at.id)::text, '') AS line
+       FROM at`,
+      [owner]
+    )
+  )
+    .map((row) => row.line as string)
+    .sort();
 const phone = (page: Page) => page.viewportSize()!.width < 640;
 const catalogResults = (page: Page) =>
   page.getByRole("region", { name: "Catalog results" });
@@ -523,9 +538,7 @@ for (const width of [1280, 390]) {
       await expect(copyTiles(page)).toHaveCount(3);
     });
 
-    test(`Location commands, with the root Unsorted fixed, at ${width}`, async ({
-      page,
-    }) => {
+    test(`Location commands at ${width}`, async ({ page }) => {
       await signIn(page);
       await open(page, COLLECTION);
       await expect(
@@ -535,7 +548,7 @@ for (const width of [1280, 390]) {
       await createLocation(page, "Box");
       await createLocation(page, "Spare");
       const settings = page.getByRole("dialog", {
-        name: /^(Box|Deck box|Spare|Unsorted)$/,
+        name: /^(Box|Deck box|Spare)$/,
       });
       const settingsFor = async (path: string) =>
         (await locations(page))
@@ -596,44 +609,201 @@ for (const width of [1280, 390]) {
       await expect(await row("Spare")).toHaveCount(0);
       await expect(await row("Deck box")).toBeVisible();
 
-      await settingsFor("Unsorted");
-      await expect(settings).toContainText(
-        "Unsorted's Locations can't be changed here."
+      expect(await tree()).toEqual(["Shelf", "Shelf / Deck box", "Unsorted"]);
+    });
+
+    /** Opens a Location's settings and chooses one of its actions. */
+    async function settingsStep(
+      page: Page,
+      path: string,
+      action: "Rename" | "Move" | "Delete"
+    ) {
+      await (
+        await locations(page)
+      )
+        .getByRole("button", { name: `Settings for ${path}`, exact: true })
+        .click();
+      const settings = page.getByRole("dialog", {
+        name: path.split(" / ").at(-1)!,
+        exact: true,
+      });
+      await choose(settings, action);
+      return settings;
+    }
+
+    test(`an empty Unsorted is renamed, moved and deleted, and cards still have a default Location, at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page, COLLECTION);
+      await createLocation(page, "Shelf");
+
+      const rename = await settingsStep(page, "Unsorted", "Rename");
+      await rename.getByRole("textbox", { name: "New Name" }).fill("Inbox");
+      await rename.getByRole("button", { name: "Save Name" }).click();
+      await expect(rename).toHaveCount(0);
+      expect(await tree()).toEqual(["Inbox", "Shelf"]);
+      const back = await settingsStep(page, "Inbox", "Rename");
+      await back.getByRole("textbox", { name: "New Name" }).fill("Unsorted");
+      await back.getByRole("button", { name: "Save Name" }).click();
+      await expect(back).toHaveCount(0);
+
+      const move = await settingsStep(page, "Unsorted", "Move");
+      await move.getByRole("combobox").selectOption({ label: "Shelf" });
+      await move
+        .getByRole("button", { name: "Move Location", exact: true })
+        .click();
+      await expect(move).toHaveCount(0);
+      expect(await tree()).toEqual(["Shelf", "Shelf / Unsorted"]);
+      await (
+        await locations(page)
+      )
+        .getByRole("button", { name: "Shelf", exact: true })
+        .click();
+      const out = await settingsStep(page, "Shelf / Unsorted", "Move");
+      await out.getByRole("combobox").selectOption({ label: "Top Level" });
+      await out
+        .getByRole("button", { name: "Move Location", exact: true })
+        .click();
+      await expect(out).toHaveCount(0);
+      expect(await tree()).toEqual(["Shelf", "Unsorted"]);
+
+      const remove = await settingsStep(page, "Unsorted", "Delete");
+      await remove
+        .getByRole("textbox", { name: "Location Name" })
+        .fill("Unsorted");
+      await remove
+        .getByRole("button", { name: "Delete Location", exact: true })
+        .click();
+      await expect(remove).toHaveCount(0);
+      expect(await tree()).toEqual(["Shelf"]);
+
+      // It stays deleted after a fresh start, and an Add offers the first Storage Leaf instead.
+      await open(page);
+      await catalogResults(page)
+        .getByRole("button", {
+          name: "One more Alpha Sprite OGN P-7 Normal",
+          exact: true,
+        })
+        .click();
+      await openQueue(addBar(page));
+      await expect(
+        addBar(page)
+          .getByRole("combobox", { name: "Location to add to" })
+          .locator("option:checked")
+      ).toHaveText("Shelf");
+      await addBar(page)
+        .getByRole("button", { name: "Add 1 Card", exact: true })
+        .click();
+      await expect(notifications(page)).toContainText("Added 1 card to Shelf");
+      expect(await tree()).toEqual(["Shelf: 1"]);
+    });
+
+    test(`a stocked Unsorted takes Locations and keeps its cards in a nested Unsorted, at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page);
+      await add(page, SPRITE, 2);
+      await toCollection(page);
+      await createLocation(page, "Binder");
+
+      // While it holds cards it can't be renamed, moved or deleted.
+      const refused = await settingsStep(page, "Unsorted", "Rename");
+      await refused.getByRole("textbox", { name: "New Name" }).fill("Inbox");
+      await refused.getByRole("button", { name: "Save Name" }).click();
+      await expect(refused.getByRole("alert")).toContainText(
+        "The top-level Unsorted Location can only be renamed or moved once it is empty."
       );
       await page.keyboard.press("Escape");
-      const tree = await stack.query(
-        `SELECT child.name, parent.name AS parent FROM location child
-         LEFT JOIN location parent ON parent.owner_id = child.owner_id AND parent.id = child.parent_id
-         WHERE child.owner_id = $1 ORDER BY child.name`,
-        [owner]
+      await expect(refused).toHaveCount(0);
+
+      // Binder moves in, and the cards go to a nested Unsorted.
+      const move = await settingsStep(page, "Binder", "Move");
+      await move.getByRole("combobox").selectOption({ label: "Unsorted" });
+      await expect(move).toContainText(
+        "Unsorted holds 2 copies. They move into a new Unsorted child inside it, so every card stays in a storage location."
       );
-      expect(tree).toEqual([
-        { name: "Deck box", parent: "Shelf" },
-        { name: "Shelf", parent: null },
-        { name: "Unsorted", parent: null },
+      await move
+        .getByRole("button", { name: "Move Location", exact: true })
+        .click();
+      await expect(move).toHaveCount(0);
+      expect(await tree()).toEqual([
+        "Unsorted",
+        "Unsorted / Binder",
+        "Unsorted / Unsorted: 2",
       ]);
-      // The root Unsorted is fixed: the API refuses to rename it, and nothing changes.
-      const refused = await page.evaluate(async () => {
-        const tree = await (await fetch("/api/riftbound/location-tree")).json();
-        const unsorted = tree.locations.find(
-          (n: { name: string; parent_id: string | null }) =>
-            n.name === "Unsorted" && n.parent_id === null
-        );
-        const response = await fetch(
-          `/api/riftbound/location-tree/${unsorted.id}`,
-          {
-            method: "PATCH",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              name: "Inbox",
-              version: unsorted.version,
-              idempotency_key: crypto.randomUUID(),
-            }),
-          }
-        );
-        return [response.status, (await response.json()).detail.code];
+
+      // The nested Unsorted is stocked in turn: a new Location in it takes the cards.
+      await (
+        await locations(page)
+      )
+        .getByRole("button", { name: "Unsorted", exact: true })
+        .click();
+      await (
+        await locations(page)
+      )
+        .getByRole("button", {
+          name: "Add Child Location to Unsorted / Unsorted",
+          exact: true,
+        })
+        .click();
+      const create = page.getByRole("dialog", {
+        name: "Create Location",
+        exact: true,
       });
-      expect(refused).toEqual([409, "UNSORTED_FIXED"]);
+      await create
+        .getByRole("textbox", { name: "Name", exact: true })
+        .fill("Pages");
+      await expect(create.getByRole("radio", { checked: true })).toHaveCount(0);
+      await create
+        .getByRole("radio", { name: "Move Existing Cards into Pages" })
+        .check();
+      await create
+        .getByRole("button", { name: "Create Location", exact: true })
+        .click();
+      await expect(create).toHaveCount(0);
+      expect(await tree()).toEqual([
+        "Unsorted",
+        "Unsorted / Binder",
+        "Unsorted / Unsorted",
+        "Unsorted / Unsorted / Pages: 2",
+      ]);
+
+      // The other choice: Pages keeps its cards in its own nested Unsorted, beside the new Location.
+      await (
+        await locations(page)
+      )
+        .getByTitle("Unsorted / Unsorted", { exact: true })
+        .click();
+      await (
+        await locations(page)
+      )
+        .getByRole("button", {
+          name: "Add Child Location to Unsorted / Unsorted / Pages",
+          exact: true,
+        })
+        .click();
+      await create
+        .getByRole("textbox", { name: "Name", exact: true })
+        .fill("Page 1");
+      await create
+        .getByRole("radio", {
+          name: "Create a Separate Unsorted Child for Existing Cards",
+        })
+        .check();
+      await create
+        .getByRole("button", { name: "Create Location", exact: true })
+        .click();
+      await expect(create).toHaveCount(0);
+      expect(await tree()).toEqual([
+        "Unsorted",
+        "Unsorted / Binder",
+        "Unsorted / Unsorted",
+        "Unsorted / Unsorted / Pages",
+        "Unsorted / Unsorted / Pages / Page 1",
+        "Unsorted / Unsorted / Pages / Unsorted: 2",
+      ]);
     });
 
     test(`an exact quantity above 2^53 lists, moves and undoes exactly at ${width}`, async ({

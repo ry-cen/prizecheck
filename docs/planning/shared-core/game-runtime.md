@@ -65,10 +65,10 @@ A runtime's `root_unsorted` is a `RootUnsorted` value. The Location commands (`a
 
 | Value | Game | Behaviour |
 | --- | --- | --- |
-| `MANAGEABLE` | Pokémon | Unchanged. An empty root Unsorted can be renamed, moved or deleted, and it can be given child Locations. |
-| `FIXED` | Riftbound | The root Unsorted is never renamed, moved or deleted, empty or not, and no Location or Deck goes under it. Each attempt answers 409 `UNSORTED_FIXED` and changes nothing. |
+| `MANAGEABLE` | Pokémon, Riftbound | An empty root Unsorted can be renamed, moved or deleted, and it can be given child Locations. |
+| `FIXED` | None | The root Unsorted is never renamed, moved or deleted, empty or not, and no Location or Deck goes under it. Each attempt answers 409 `UNSORTED_FIXED` and changes nothing. |
 
-The root Unsorted is the top-level Storage Leaf named Unsorted. The tree read creates it on a new owner's first read. `FIXED` follows CONTEXT.md "Unsorted" as an implementation hypothesis until the owner decides (#683, O3). A `create_unsorted_child` conversion under another stocked Storage Leaf still makes a nested Location named Unsorted. Whether Riftbound keeps that conversion is part of the same decision. The Riftbound UI does not offer it.
+The root Unsorted is the top-level Storage Leaf named Unsorted. It is created with a new owner, on the first tree read or the first write that locks the owner; an owner row that has no Location and no recorded command gets one on its next Location tree, Decks or settings read, or its next write through `owner_and_rows`. Under `MANAGEABLE` a collector who renamed, moved or deleted it keeps that choice: a new one is made only when cards need it, as when a Deck that holds cards is deleted or, in Pokémon, a Trade or Loan puts cards there. Riftbound was `FIXED` until #956. In both games a Location created in or moved into a stocked Storage Leaf can put its cards in a nested Location named Unsorted (`create_unsorted_child`).
 
 ## Composing a new game
 

@@ -1,5 +1,6 @@
 import {
   changedLocationFacts,
+  isStocked,
   locationFacts,
   locationParents,
   reviewedLocationParent,
@@ -8,6 +9,7 @@ import {
   LOCATION_RELOAD_FAILED_MESSAGE,
   LOCATION_REVIEW_MESSAGE,
   type LocationFactChange,
+  type LocationStep,
 } from "./locationDestinations";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "../../ui/Button";
@@ -17,6 +19,15 @@ import { SettingRow } from "../../ui/SettingRow";
 import { TextField } from "../../ui/TextField";
 import { LocationActionsMenu } from "../../workspace/LocationActionsMenu";
 import { indexLocations } from "../../workspace/locationTree";
+import {
+  CHOOSE_CONVERSION,
+  collidesWithUnsorted,
+  ConversionChoice,
+  StockedMoveWarning,
+  UNSORTED_COLLISION,
+  UNSORTED_IN_USE,
+  type LocationConversion,
+} from "../../workspace/StockedParent";
 import {
   CollectionError,
   plural,
@@ -30,10 +41,10 @@ import { ZERO } from "./quantity";
 export function locationError(
   error: unknown,
   name: string,
-  create = false,
-  moving = false,
+  step: LocationStep,
   where = "That parent"
 ): string {
+  const create = step === "create";
   const code = error instanceof CollectionError ? error.code : "";
   const messages: Record<string, string> = {
     INVALID_LOCATION_NAME: create
@@ -41,16 +52,17 @@ export function locationError(
       : "Enter a name of 1 to 120 characters, without control characters.",
     LOCATION_NAME_CONFLICT: create
       ? "A Location with that name already exists under this parent."
-      : moving
+      : step === "move"
         ? `${where} already has a Location named ${name}.`
         : "A sibling already has that name.",
     LOCATION_DEPTH_LIMIT: "Locations can be nested at most 12 levels deep.",
-    STOCKED_LOCATION_REQUIRES_CONVERSION:
-      "Choose where to keep the existing cards.",
+    STOCKED_LOCATION_REQUIRES_CONVERSION: CHOOSE_CONVERSION,
     INVALID_LOCATION_CONVERSION:
       "This Location just changed. Review the updated Locations and try again.",
     LOCATION_NOT_EMPTY:
-      "Only an empty Location with no children can be deleted.",
+      step === "delete"
+        ? "Only an empty Location with no children can be deleted."
+        : UNSORTED_IN_USE,
     LOCATION_NAME_CONFIRMATION_MISMATCH: `Type ${name} exactly to confirm.`,
     STALE_LOCATION:
       "This Location just changed. Review the updated Locations and try again.",
@@ -59,7 +71,6 @@ export function locationError(
       : "That Location no longer exists. Choose another Location.",
     LOCATION_CYCLE: "Choose a Location outside this Location and its children.",
     DECK_CANNOT_HAVE_CHILDREN: "A Deck cannot contain Locations.",
-    UNSORTED_FIXED: "Unsorted can't be changed or hold other Locations.",
     IDEMPOTENCY_KEY_REUSED:
       "This change couldn't be confirmed. Use Reload and Retry to check the list, then try again.",
   };
@@ -74,7 +85,7 @@ export const staleLocationCodes = new Set([
 ]);
 const SORT_NOTE_ID = "riftbound-location-sort-note";
 export type LocationAction = {
-  mode: "create" | "settings" | "manage" | "restricted";
+  mode: "create" | "settings" | "manage";
   id?: string;
   parentId?: string | null;
   viewKey: string;
@@ -107,7 +118,7 @@ export function LocationWriteDialog({
   const node = nodes.find((n) => n.id === id);
   const [name, setName] = useState(node?.name ?? "");
   const [parentId, setParent] = useState(action.parentId ?? "");
-  const [conversion, setConversion] = useState(false);
+  const [conversion, setConversion] = useState<LocationConversion | null>(null);
   const [confirmName, setConfirmName] = useState("");
   const [error, setError] = useState<unknown>();
   // What the alert says about the latest read of the Locations, and nothing about any change. Editing clears it; it
@@ -128,6 +139,7 @@ export function LocationWriteDialog({
   const [changes, setChanges] = useState<LocationFactChange[]>([]);
   const alertRef = useRef<HTMLElement | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   // The one command whose outcome is unknown: its exact input and key are what a retry sends.
@@ -185,9 +197,8 @@ export function LocationWriteDialog({
       ?.focus();
   }, [step]);
   const deck = node?.kind === "deck";
-  const unsorted = node?.name === "Unsorted" && node.parent_id === null;
   const parent = nodes.find((n) => n.id === parentId);
-  const stocked = parent?.kind === "storage_leaf" && parent.copyCount !== ZERO;
+  const stocked = isStocked(parent) ? parent : undefined;
   const empty =
     node &&
     node.copyCount === ZERO &&
@@ -247,6 +258,18 @@ export function LocationWriteDialog({
     if (!run?.alive || lock.current) return;
     // A command with an unknown outcome is retried as it was, before any other check or read.
     if (!attempt.current && !validInput(nodes)) return;
+    if (
+      !attempt.current &&
+      create &&
+      stocked &&
+      collidesWithUnsorted(name, conversion)
+    ) {
+      setError(new CollectionError("LOCATION_NAME_CONFLICT"));
+      setChanges([]);
+      setReload("");
+      nameRef.current?.focus();
+      return;
+    }
     lock.current = true;
     setBusy(true);
     let unsent = false;
@@ -282,14 +305,7 @@ export function LocationWriteDialog({
             name,
             parentId: parentId || null,
             ...(parentId ? { parentVersion: destination?.version } : {}),
-            ...(currentNodes.some(
-              (n) =>
-                n.id === parentId &&
-                n.kind === "storage_leaf" &&
-                n.copyCount !== ZERO
-            ) && conversion
-              ? { conversion: "move_holdings_to_child" as const }
-              : {}),
+            ...(isStocked(destination) && conversion ? { conversion } : {}),
           };
           attempt.current = {
             key,
@@ -321,6 +337,9 @@ export function LocationWriteDialog({
                     parentId: parentId || null,
                     ...(parentId
                       ? { parentVersion: destination?.version }
+                      : {}),
+                    ...(isStocked(destination)
+                      ? { conversion: "create_unsorted_child" as const }
                       : {}),
                   }),
             };
@@ -381,6 +400,12 @@ export function LocationWriteDialog({
     }
   }
   const frozen = busy || !!attempt.current;
+  const unsortedCollision =
+    create &&
+    stocked &&
+    conversion === "create_unsorted_child" &&
+    error instanceof CollectionError &&
+    error.code === "LOCATION_NAME_CONFLICT";
   const sort = onSort &&
     node?.kind === "storage_leaf" &&
     node.copyCount !== ZERO && (
@@ -401,23 +426,12 @@ export function LocationWriteDialog({
   return (
     <Dialog
       open
-      title={
-        unsorted
-          ? "Unsorted"
-          : create
-            ? "Create Location"
-            : (node?.name ?? "Manage Locations")
-      }
+      title={create ? "Create Location" : (node?.name ?? "Manage Locations")}
       onClose={onClose}
       returnFocus={returnFocus}
     >
       {deck ? (
         <p>Manage this Deck from Decks.</p>
-      ) : unsorted ? (
-        <div className="flex flex-col gap-4">
-          <p className="m-0">Unsorted's Locations can't be changed here.</p>
-          {sort}
-        </div>
       ) : !create && !node ? (
         <div className="flex flex-col gap-2">
           {(stale || error !== undefined) && (
@@ -432,11 +446,7 @@ export function LocationWriteDialog({
             </p>
           )}
           {nodes
-            .filter(
-              (n) =>
-                n.kind !== "deck" &&
-                !(n.name === "Unsorted" && n.parent_id === null)
-            )
+            .filter((n) => n.kind !== "deck")
             .map((n) => (
               <Button
                 key={n.id}
@@ -498,6 +508,7 @@ export function LocationWriteDialog({
             <TextField
               label={create ? "Name" : "New Name"}
               data-autofocus
+              ref={nameRef}
               value={name}
               disabled={frozen}
               onChange={(e) => {
@@ -515,7 +526,7 @@ export function LocationWriteDialog({
               disabled={frozen}
               onChange={(e) => {
                 setParent(e.target.value);
-                setConversion(false);
+                setConversion(null);
                 setError(undefined);
                 setChanges([]);
                 setReload((r) => (r === "needed" ? "" : r));
@@ -535,24 +546,24 @@ export function LocationWriteDialog({
             </Select>
           )}
           {create && stocked && (
-            <fieldset className="flex flex-col gap-2 rounded-control border border-border p-3">
-              <legend>Choose where to keep the existing cards.</legend>
-              <label className="flex min-h-tap items-center gap-2">
-                <input
-                  type="radio"
-                  checked={conversion}
-                  disabled={frozen}
-                  onChange={() => setConversion(true)}
-                />
-                Move Existing Cards into the New Child
-              </label>
-            </fieldset>
+            <ConversionChoice
+              parentName={stocked.name}
+              newName={name}
+              value={conversion}
+              disabled={frozen}
+              onChange={(next) => {
+                setConversion(next);
+                setError(undefined);
+                setChanges([]);
+                setReload((r) => (r === "needed" ? "" : r));
+              }}
+            />
           )}
           {!create && step === "move" && stocked && (
-            <p>
-              Move the existing cards out of that Location before moving a
-              Location into it.
-            </p>
+            <StockedMoveWarning
+              parentName={stocked.name}
+              copies={plural(stocked.copyCount, "copy", "copies")}
+            />
           )}
           {step === "delete" && (
             <>
@@ -588,13 +599,14 @@ export function LocationWriteDialog({
                     : reload === "failed"
                       ? LOCATION_RELOAD_FAILED_MESSAGE
                       : LOCATION_REVIEW_MESSAGE
-                  : locationError(
-                      error,
-                      node?.name ?? name,
-                      create,
-                      step === "move",
-                      parent ? index.path(parent.id) : "Top Level"
-                    )}
+                  : unsortedCollision
+                    ? UNSORTED_COLLISION
+                    : locationError(
+                        error,
+                        node?.name ?? name,
+                        formStep!,
+                        parent ? index.path(parent.id) : "Top Level"
+                      )}
               </p>
               {stale && changes.length > 0 && (
                 <ul className="m-0 pl-4">

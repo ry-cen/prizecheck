@@ -100,8 +100,8 @@ export function useCatalogAdd({
     id: n.id,
     label: index.path(n.id),
   }));
-  // An uncertain batch keeps its Location, even one that is gone; otherwise the chosen leaf, Unsorted, or the first.
-  const fallback = defaultLeaf(addLeaves(tree.value ?? []))?.id;
+  // An uncertain batch keeps its Location, even one that is gone; otherwise the chosen leaf, or the default.
+  const fallback = defaultLeaf(tree.value ?? [])?.id;
   const target =
     leaves.find((leaf) => leaf.id === chosen) ??
     (pending.current && chosen === pending.current.locationId

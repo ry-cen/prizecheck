@@ -1799,7 +1799,7 @@ export function DeckCommand({
                   LOCATION_NAME_CONFIRMATION_MISMATCH:
                     "Type the Deck name exactly.",
                   UNSORTED_UNAVAILABLE:
-                    "This Deck can't be deleted until the other Location named Unsorted can hold cards.",
+                    "Nothing was deleted: your top-level Unsorted can't hold cards. Make it a Storage Leaf in Collection, then try again.",
                   QUANTITY_OVERFLOW:
                     "This Deck can't be deleted: its cards would exceed the most copies one Location can hold.",
                 } as Partial<Record<string, string>>

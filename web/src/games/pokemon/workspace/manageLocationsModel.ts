@@ -6,6 +6,7 @@ import {
   isFolder,
   type LocationIndex,
 } from "../../../workspace/locationTree";
+import { UNSORTED_IN_USE } from "../../../workspace/StockedParent";
 
 /** The deepest a Location may sit; the server enforces the same limit (LOCATION_DEPTH_LIMIT). */
 export const MAX_LOCATION_DEPTH = 12;
@@ -146,7 +147,7 @@ export function locationErrorMessage(
     case "LOCATION_NOT_EMPTY":
       return context.action === "delete"
         ? "Only an empty Location with no children can be deleted."
-        : "The top-level Unsorted Location can only be renamed or moved once it is empty.";
+        : UNSORTED_IN_USE;
     case "LOCATION_HIDDEN_BY_PARENT":
       return `This Location is inside ${context.where ?? "a hidden Location"}, so it stays hidden. Show that one to Friends first.`;
     case "DECK_NOT_FOR_TRADE":

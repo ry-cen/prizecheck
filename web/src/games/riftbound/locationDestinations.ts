@@ -5,6 +5,7 @@ import {
   indexLocations,
   type LocationIndex,
 } from "../../workspace/locationTree";
+import type { LocationConversion } from "../../workspace/StockedParent";
 export const CHOOSE_LOCATION_PARENT = "__choose__";
 // These describe only the read of the Locations, never what happened to a change or who made one.
 export const LOCATION_REFRESHING_MESSAGE = "Refreshing the list…";
@@ -40,6 +41,11 @@ function lineage(where: LocationIndex, id: string): string {
     ])
   );
 }
+/** A Storage Leaf holding cards, which must go somewhere before it can hold a Location. */
+export const isStocked = (
+  node: LocationNode | undefined
+): node is LocationNode =>
+  node?.kind === "storage_leaf" && node.copyCount !== ZERO;
 /** Every fact the write form states about the Location and its destination, in the order it shows them. */
 export function locationFacts(
   step: LocationStep,
@@ -49,7 +55,7 @@ export function locationFacts(
 ): LocationFact[] {
   const where = indexLocations(tree);
   const facts: LocationFact[] = [];
-  const parentFact = (label: string) => {
+  const parentFacts = (label: string, stockLabel: string) => {
     const parent =
       parentId === CHOOSE_LOCATION_PARENT
         ? undefined
@@ -71,17 +77,16 @@ export function locationFacts(
       ),
       choice: !parentId ? "top" : parent ? "chosen" : "unchosen",
     });
-    return parent;
-  };
-  if (step === "create") {
-    const parent = parentFact("Adding To");
-    if (parent?.kind === "storage_leaf" && parent.copyCount !== ZERO)
+    if (isStocked(parent))
       facts.push({
         key: "stock",
-        label: "Copies to Move",
+        label: stockLabel,
         value: plural(parent.copyCount, "copy", "copies"),
         identity: plural(parent.copyCount, "copy", "copies"),
       });
+  };
+  if (step === "create") {
+    parentFacts("Adding To", "Copies to Move");
     return facts;
   }
   const target = tree.find((n) => n.id === id);
@@ -112,7 +117,7 @@ export function locationFacts(
       identity: String(inside),
     }
   );
-  if (step === "move") parentFact("Moving To");
+  if (step === "move") parentFacts("Moving To", "Copies Already There");
   return facts;
 }
 const describeChoice = (f: LocationFact) =>
@@ -180,7 +185,6 @@ export function locationParents(
   return nodes.filter(
     (n) =>
       n.kind !== "deck" &&
-      !(n.name === "Unsorted" && n.parent_id === null) &&
       !branch.has(n.id) &&
       (create || n.id !== node?.parent_id) &&
       n.depth + height <= 12
@@ -197,11 +201,7 @@ export function reviewedLocationParent(
     return create || nodes.find((n) => n.id === id)?.parent_id != null
       ? ""
       : CHOOSE_LOCATION_PARENT;
-  const parent = locationParents(nodes, id, create).find(
-    (n) => n.id === parentId
-  );
-  return parent &&
-    (create || parent.kind !== "storage_leaf" || parent.copyCount === ZERO)
+  return locationParents(nodes, id, create).some((n) => n.id === parentId)
     ? parentId
     : CHOOSE_LOCATION_PARENT;
 }
@@ -210,18 +210,16 @@ export function validLocationDestination(
   id: string | undefined,
   create: boolean,
   parentId: string,
-  conversion: boolean
+  conversion: LocationConversion | null
 ): boolean {
   if (
     parentId === CHOOSE_LOCATION_PARENT ||
     reviewedLocationParent(nodes, id, create, parentId) !== parentId
   )
     return false;
-  const parent = nodes.find((n) => n.id === parentId);
   return (
     !create ||
-    parent?.kind !== "storage_leaf" ||
-    parent.copyCount === ZERO ||
-    conversion
+    conversion !== null ||
+    !isStocked(nodes.find((n) => n.id === parentId))
   );
 }

@@ -166,15 +166,24 @@ def is_root_unsorted(row) -> bool:
     return row["parent_id"] is None and row["name"] == "Unsorted"
 
 
+# True for an owner who never had a Location: none now and no recorded command. An Unsorted the collector deleted, moved
+# or renamed left its command behind, so theirs is never made again (#956).
+NEVER_HAD_A_LOCATION = """(NOT EXISTS (SELECT 1 FROM location l WHERE l.owner_id=o.user_id)
+  AND NOT EXISTS (SELECT 1 FROM location_command c WHERE c.owner_id=o.user_id))"""
+
+
 def lock_tree_owner(conn, user_id: str, root_unsorted: RootUnsorted) -> int:
-    """Takes the owner lock, making the owner row and its root Unsorted on a first call, and returns the owner's revision.
-    A game whose root Unsorted is fixed makes a missing one on every call, so an owner row another route made first
-    (``inventory_core.lock_owner``) still gains it: it always exists (CONTEXT.md "Unsorted")."""
-    created = conn.execute("INSERT INTO inventory_owner (user_id) VALUES (%s) ON CONFLICT DO NOTHING RETURNING user_id", (user_id,)).fetchone()
-    owner = conn.execute("SELECT revision FROM inventory_owner WHERE user_id=%s FOR UPDATE", (user_id,)).fetchone()
-    if created or root_unsorted is RootUnsorted.FIXED:
-        conn.execute("""INSERT INTO location(id,owner_id,parent_id,name,kind) VALUES (%s,%s,NULL,'Unsorted','storage_leaf')
-          ON CONFLICT (owner_id,name) WHERE parent_id IS NULL AND name='Unsorted' DO NOTHING""", (uuid4(), user_id))
+    """Takes the owner lock, making the owner row on a first call and the root Unsorted of an owner who never had one, and
+    returns the owner's revision. A game whose root Unsorted is fixed makes a missing one on every call."""
+    conn.execute("INSERT INTO inventory_owner (user_id) VALUES (%s) ON CONFLICT DO NOTHING", (user_id,))
+    owner = conn.execute(f"SELECT o.revision, {NEVER_HAD_A_LOCATION} AS unplaced FROM inventory_owner o WHERE o.user_id=%s FOR UPDATE",
+                         (user_id,)).fetchone()
+    fixed = root_unsorted is RootUnsorted.FIXED
+    if owner["unplaced"] or fixed:
+        # Asked again under the lock: another call may have made one, and its collector changed it, during the wait.
+        conn.execute(f"""INSERT INTO location(id,owner_id,parent_id,name,kind)
+          SELECT %s,o.user_id,NULL,'Unsorted','storage_leaf' FROM inventory_owner o WHERE o.user_id=%s AND (%s OR {NEVER_HAD_A_LOCATION})
+          ON CONFLICT (owner_id,name) WHERE parent_id IS NULL AND name='Unsorted' DO NOTHING""", (uuid4(), user_id, fixed))
     return owner["revision"]
 
 
@@ -187,16 +196,16 @@ def owner_and_rows(conn, user_id: str, root_unsorted: RootUnsorted = RootUnsorte
 @contextmanager
 def owner_snapshot(connect, user_id: str, root_unsorted: RootUnsorted) -> Iterator[tuple[Any, int]]:
     """For reads only: yields a connection and the owner's revision, so the revision and everything read on the
-    connection come from one snapshot. It takes no lock, so a read never waits behind a save. A first call, or a fixed
-    root Unsorted that is missing, is created in its own transaction first. A write uses ``owner_and_rows``."""
+    connection come from one snapshot. It takes no lock, so a read never waits behind a save. A first call, or a
+    root Unsorted ``lock_tree_owner`` would make, is created in its own transaction first. A write uses ``owner_and_rows``."""
     with connect() as conn:
         for _ in range(2):
             with conn.transaction():
                 conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-                owner = conn.execute("""SELECT o.revision, EXISTS (SELECT 1 FROM location l
+                owner = conn.execute(f"""SELECT o.revision, {NEVER_HAD_A_LOCATION} AS unplaced, EXISTS (SELECT 1 FROM location l
                     WHERE l.owner_id=o.user_id AND l.parent_id IS NULL AND l.name='Unsorted') AS rooted
                   FROM inventory_owner o WHERE o.user_id=%s""", (user_id,)).fetchone()
-                if owner and (owner["rooted"] or root_unsorted is RootUnsorted.MANAGEABLE):
+                if owner and (owner["rooted"] or (root_unsorted is RootUnsorted.MANAGEABLE and not owner["unplaced"])):
                     yield conn, owner["revision"]
                     return
             with conn.transaction():

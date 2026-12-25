@@ -159,7 +159,9 @@ for (const width of [1280, 375]) {
     await dialog
       .getByRole("textbox", { name: "Name", exact: true })
       .fill("Blue pages");
-    await dialog.getByRole("radio").check();
+    await dialog
+      .getByRole("radio", { name: "Move Existing Cards into Blue pages" })
+      .check();
     await dialog
       .getByRole("button", { name: "Create Location", exact: true })
       .click();
@@ -286,22 +288,20 @@ for (const width of [1280, 375]) {
     await nav()
       .getByRole("button", { name: "Settings for Unsorted", exact: true })
       .click();
-    await expect(settings).toContainText(
-      "Unsorted's Locations can't be changed here."
-    );
-    await expect(
-      settings.getByRole("button", { name: /More Actions|Rename|Move|Delete/ })
-    ).toHaveCount(0);
-    await shot("unsorted-restricted");
-    await page.keyboard.press("Escape");
-    await nav()
-      .getByRole("button", {
-        name: "Add Child Location to Unsorted",
-        exact: true,
-      })
+    // Unsorted holds cards: the same menu as any Location, and no way to delete it yet.
+    await settings
+      .getByRole("button", { name: "More Actions for Unsorted", exact: true })
       .click();
-    await expect(settings).toContainText(
-      "Unsorted's Locations can't be changed here."
+    await expect(
+      settings.getByRole("menuitem", { name: "Delete", exact: true })
+    ).toHaveAttribute("aria-disabled", "true");
+    await shot("unsorted-actions");
+    await page.keyboard.press("Escape");
+    await choose(settings, "Rename");
+    await settings.getByRole("textbox", { name: "New Name" }).fill("Inbox");
+    await settings.getByRole("button", { name: "Save Name" }).click();
+    await expect(settings.getByRole("alert")).toContainText(
+      "The top-level Unsorted Location can only be renamed or moved once it is empty."
     );
     await page.keyboard.press("Escape");
     if (phone) await page.keyboard.press("Escape");
@@ -676,7 +676,9 @@ for (const width of [1280, 375])
     await create
       .getByRole("textbox", { name: "Name", exact: true })
       .fill("Viewed pages");
-    await create.getByRole("radio").check();
+    await create
+      .getByRole("radio", { name: "Move Existing Cards into Viewed pages" })
+      .check();
     await create
       .getByRole("button", { name: "Create Location", exact: true })
       .click();
@@ -733,4 +735,126 @@ for (const width of [1280, 375])
     expect(moved.locations.find((n: { id: string }) => n.id === "5").kind).toBe(
       "organization"
     );
+  });
+
+for (const width of [1280, 390])
+  test(`a stocked Unsorted takes Locations, keeping its cards in a nested Unsorted, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await page.goto(`${entry}#riftbound:section=collection`);
+    const phone = width === 390;
+    const drawer = page.getByRole("dialog", { name: "Locations", exact: true });
+    const nav = async () => {
+      if (phone && !(await drawer.isVisible()))
+        await page
+          .getByRole("button", { name: "Locations", exact: true })
+          .click();
+      return page
+        .getByRole("navigation", { name: "Locations", exact: true })
+        .filter({ visible: true });
+    };
+    const before = await inspect(page);
+    const copies = (
+      store: { rows: { locationId: string; quantity: number }[] },
+      id: string
+    ) =>
+      store.rows
+        .filter((r) => r.locationId === id)
+        .reduce((n, r) => n + r.quantity, 0);
+    const nested = (
+      store: { locations: { id: string; name: string; parent_id: string }[] },
+      parent: string
+    ) =>
+      store.locations.find(
+        (n) => n.name === "Unsorted" && n.parent_id === parent
+      )!.id;
+
+    await (
+      await nav()
+    )
+      .getByRole("button", {
+        name: "Add Child Location to Unsorted",
+        exact: true,
+      })
+      .click();
+    const create = page.getByRole("dialog", {
+      name: "Create Location",
+      exact: true,
+    });
+    const submit = create.getByRole("button", {
+      name: "Create Location",
+      exact: true,
+    });
+    const name = create.getByRole("textbox", { name: "Name", exact: true });
+    await expect(create.getByRole("combobox")).toHaveValue("1");
+    await name.fill("Unsorted");
+    const separate = create.getByRole("radio", {
+      name: "Create a Separate Unsorted Child for Existing Cards",
+    });
+    await expect(
+      create.getByRole("group", {
+        name: "Unsorted contains cards. Where should they go?",
+      })
+    ).toBeVisible();
+    await expect(create.getByRole("radio")).toHaveCount(2);
+    await expect(create.getByRole("radio", { checked: true })).toHaveCount(0);
+    await expect(submit).toBeDisabled();
+    await separate.check();
+    await submit.click();
+    await expect(create.getByRole("alert")).toContainText(
+      "The separate Unsorted child needs a unique name."
+    );
+    await expect(name).toBeFocused();
+    expect((await inspect(page)).revision).toBe(before.revision);
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Pages");
+    await expect(create.getByRole("alert")).toHaveCount(0);
+    await submit.click();
+    await expect(create).toHaveCount(0);
+    const added = await inspect(page);
+    expect([copies(added, "1"), copies(added, nested(added, "1"))]).toEqual([
+      0,
+      copies(before, "1"),
+    ]);
+
+    // Empty binder goes into Blue binder, whose cards stay in a nested Unsorted.
+    await (
+      await nav()
+    )
+      .getByRole("button", { name: "Settings for Empty binder", exact: true })
+      .click();
+    const settings = page.getByRole("dialog", {
+      name: "Empty binder",
+      exact: true,
+    });
+    await choose(settings, "Move");
+    await settings
+      .getByRole("combobox")
+      .selectOption({ label: "Binders / Blue binder" });
+    await expect(settings).toContainText(
+      `Blue binder holds ${copies(before, "3")} copies. They move into a new Unsorted child inside it, so every card stays in a storage location.`
+    );
+    await settings
+      .getByRole("button", { name: "Move Location", exact: true })
+      .click();
+    await expect(settings).toHaveCount(0);
+    const moved = await inspect(page);
+    expect(
+      moved.locations.find((n: { id: string }) => n.id === "5").parent_id
+    ).toBe("3");
+    expect([copies(moved, "3"), copies(moved, nested(moved, "3"))]).toEqual([
+      0,
+      copies(before, "3"),
+    ]);
+    await (
+      await nav()
+    )
+      .getByRole("button", { name: "Unsorted", exact: true })
+      .click();
+    await expect(
+      (await nav())
+        .getByRole("list", { name: "Unsorted", exact: true })
+        .getByRole("link")
+    ).toHaveText([/Pages/, /Unsorted/]);
   });

@@ -52,7 +52,8 @@ async function chooseAction(name: "Rename" | "Move" | "Delete") {
 async function mount(
   scenario: CollectionScenario = "normal",
   id?: string,
-  prepare?: (store: ReturnType<typeof collectionFixtureStore>) => void
+  prepare?: (store: ReturnType<typeof collectionFixtureStore>) => void,
+  counted = false
 ) {
   const dom = new JSDOM('<div id="root"></div>');
   vi.stubGlobal("window", dom.window);
@@ -89,7 +90,9 @@ async function mount(
       action: { mode: id ? "settings" : "create", id, viewKey: "all" },
       nodes: structuredClone(store.locations).map((n) => ({
         ...n,
-        copyCount: ZERO,
+        copyCount: counted
+          ? quantity(store.rows.filter((r) => r.locationId === n.id).length)
+          : ZERO,
       })),
       reader,
       writer,
@@ -273,34 +276,37 @@ it("reloads a genuinely stale destination and retries its new parentVersion with
   }
 });
 it.each([
-  [
-    "INVALID_LOCATION_NAME",
-    true,
-    false,
-    "Enter a name of 1 to 120 characters.",
-  ],
+  ["INVALID_LOCATION_NAME", "create", "Enter a name of 1 to 120 characters."],
   [
     "LOCATION_NAME_CONFLICT",
-    false,
-    true,
+    "move",
     "Binders already has a Location named Box.",
   ],
   [
     "LOCATION_NOT_FOUND",
-    true,
-    false,
+    "create",
     "That parent Location no longer exists. Choose another parent.",
   ],
+  ["DECK_CANNOT_HAVE_CHILDREN", "move", "A Deck cannot contain Locations."],
   [
-    "DECK_CANNOT_HAVE_CHILDREN",
-    false,
-    false,
-    "A Deck cannot contain Locations.",
+    "LOCATION_NOT_EMPTY",
+    "rename",
+    "The top-level Unsorted Location can only be renamed or moved once it is empty.",
   ],
-] as const)("maps %s per operation", (code, create, moving, message) => {
-  expect(
-    locationError(new CollectionError(code), "Box", create, moving, "Binders")
-  ).toBe(message);
+  [
+    "LOCATION_NOT_EMPTY",
+    "move",
+    "The top-level Unsorted Location can only be renamed or moved once it is empty.",
+  ],
+  [
+    "LOCATION_NOT_EMPTY",
+    "delete",
+    "Only an empty Location with no children can be deleted.",
+  ],
+] as const)("maps %s in the %s step", (code, step, message) => {
+  expect(locationError(new CollectionError(code), "Box", step, "Binders")).toBe(
+    message
+  );
 });
 it("classifies all tree-change refusals for reload and retry", () => {
   for (const code of [
@@ -313,13 +319,6 @@ it("classifies all tree-change refusals for reload and retry", () => {
     expect(staleLocationCodes.has(code)).toBe(true);
 });
 it.each([
-  [
-    "stocked",
-    "3",
-    "5",
-    { kind: "stock", id: "5" },
-    "STOCKED_LOCATION_REQUIRES_CONVERSION",
-  ],
   [
     "cycle",
     "5",
@@ -893,6 +892,150 @@ it("pauses a create whose parent gains cards to move, and a conversion must then
     await f.cleanup();
   }
 });
+it("moves into a parent that gains or loses cards only after the change is shown", async () => {
+  const f = await open("move");
+  const send = vi.spyOn(f.writer, "editLocation");
+  try {
+    addCopy(f.store, "7");
+    await act(async () => {
+      f.submit();
+      await vi.runAllTimersAsync();
+    });
+    await expect(send.mock.results[0].value).rejects.toMatchObject({
+      code: "STOCKED_LOCATION_REQUIRES_CONVERSION",
+    });
+    expect(send.mock.calls[0][0].conversion).toBeUndefined();
+    expect(document.querySelector("select")!.value).toBe("7");
+    expect(alertEl().textContent).toContain(
+      "Copies Already There: 1 copy (was none)"
+    );
+    expect(document.body.textContent).toContain(
+      "Shelf holds 1 copy. They move into a new Unsorted child inside it, so every card stays in a storage location."
+    );
+    addCopy(f.store, "7");
+    await press("retry", f);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(alertEl().textContent).toContain(
+      "Copies Already There: 2 copies (was 1 copy)"
+    );
+    await press("retry", f);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0]).toMatchObject({
+      parentId: "7",
+      conversion: "create_unsorted_child",
+    });
+    expect(f.confirmed).toHaveBeenCalledTimes(1);
+    const nested = f.store.locations.find(
+      (n) => n.parent_id === "7" && n.name === "Unsorted"
+    )!;
+    expect(f.store.rows.filter((r) => r.locationId === nested.id)).toHaveLength(
+      2
+    );
+  } finally {
+    await f.cleanup();
+  }
+});
+const pick = (conversion: string) =>
+  act(async () =>
+    document
+      .querySelector<HTMLInputElement>(`input[value="${conversion}"]`)!
+      .click()
+  );
+/** The create form with a stocked Empty binder as the parent. */
+async function openStockedCreate(name: string) {
+  const f = await mount("normal", undefined, (store) => addCopy(store), true);
+  await choose("5");
+  await typeInto("Name", name);
+  return f;
+}
+it("asks where a stocked parent's cards go, choosing neither place, and sends the choice", async () => {
+  const f = await openStockedCreate("Pages");
+  try {
+    expect(document.querySelector("legend")!.textContent).toBe(
+      "Empty binder contains cards. Where should they go?"
+    );
+    expect(
+      [...document.querySelectorAll("fieldset label")].map((l) => l.textContent)
+    ).toEqual([
+      "Move Existing Cards into Pages",
+      "Create a Separate Unsorted Child for Existing Cards",
+    ]);
+    expect(document.querySelectorAll("input:checked")).toHaveLength(0);
+    await act(async () => f.submit());
+    expect(f.create).not.toHaveBeenCalled();
+    await pick("create_unsorted_child");
+    await act(async () => {
+      f.submit();
+      await vi.runAllTimersAsync();
+    });
+    expect(f.create.mock.calls[0][0]).toMatchObject({
+      parentId: "5",
+      conversion: "create_unsorted_child",
+    });
+    expect(f.confirmed).toHaveBeenCalledTimes(1);
+  } finally {
+    await f.cleanup();
+  }
+});
+it("refuses a new Location named Unsorted beside a separate Unsorted, before or after sending", async () => {
+  const collision =
+    "The separate Unsorted child needs a unique name. Use another name for the new Location, or move the cards into it.";
+  const f = await openStockedCreate(" unsorted ");
+  try {
+    await pick("create_unsorted_child");
+    await act(async () => f.submit());
+    expect(f.create).not.toHaveBeenCalled();
+    expect(alertEl().textContent).toBe(collision);
+    expect(document.activeElement).toBe(
+      document.querySelector("[data-autofocus]")
+    );
+    await typeInto("Name", "Pages");
+    expect(alertEl()).toBe(null);
+    f.create.mockRejectedValueOnce(
+      new CollectionError("LOCATION_NAME_CONFLICT")
+    );
+    await act(async () => {
+      f.submit();
+      await vi.runAllTimersAsync();
+    });
+    expect(alertEl().textContent).toBe(collision);
+    // The cards going into the new Location need no Unsorted, so the name is free.
+    await typeInto("Name", "Unsorted");
+    await pick("move_holdings_to_child");
+    await act(async () => {
+      f.submit();
+      await vi.runAllTimersAsync();
+    });
+    expect(f.confirmed).toHaveBeenCalledTimes(1);
+  } finally {
+    await f.cleanup();
+  }
+});
+it("offers the top-level Unsorted's own actions, and explains a refusal while it holds cards", async () => {
+  const f = await mount("normal", "1", undefined, true);
+  try {
+    await chooseAction("Rename");
+    await typeInto("New Name", "Loose cards");
+    await act(async () => {
+      f.submit();
+      await vi.runAllTimersAsync();
+    });
+    expect(alertEl().textContent).toBe(
+      "The top-level Unsorted Location can only be renamed or moved once it is empty."
+    );
+    f.store.rows = f.store.rows.filter((r) => r.locationId !== "1");
+    await act(async () => {
+      f.submit();
+      await vi.runAllTimersAsync();
+    });
+    expect(f.confirmed).toHaveBeenCalledTimes(1);
+    expect(f.store.locations.find((n) => n.id === "1")!.name).toBe(
+      "Loose cards"
+    );
+  } finally {
+    await f.cleanup();
+  }
+});
 it("shows every fact in the form, and the table covers every key locationFacts returns", async () => {
   const tree = (copies: number): LocationNode[] => {
     const node = (
@@ -927,8 +1070,8 @@ it("shows every fact in the form, and the table covers every key locationFacts r
     );
   for (const step of ["create", "rename", "move", "delete"] as const) {
     const tested = new Set(cells.filter((c) => c[0] === step).map((c) => c[1]));
-    // Copies to move needs a stocked create parent; it has its own test above.
-    if (step === "create") tested.add("stock");
+    // The copies in a stocked parent have their own tests: above for a create, below for a move.
+    if (step === "create" || step === "move") tested.add("stock");
     expect(tested).toEqual(keysOf(step));
     const f = await open(step);
     try {
@@ -1340,7 +1483,11 @@ describe("moving a Location", () => {
         expect(send).toHaveBeenCalledTimes(1);
         expect(read).toHaveBeenCalledTimes(0);
         expect(alertEl().textContent).toBe(
-          locationError(new CollectionError("IDEMPOTENCY_KEY_REUSED"), "")
+          locationError(
+            new CollectionError("IDEMPOTENCY_KEY_REUSED"),
+            "",
+            "move"
+          )
         );
         await press("enter", f);
         expect(read).toHaveBeenCalledTimes(1);
@@ -1477,7 +1624,7 @@ describe("what the alert says in each state", () => {
       await press("retry", f);
       expect(send).toHaveBeenCalledTimes(2);
       expect(alertEl().textContent).toBe(
-        locationError(new CollectionError("IDEMPOTENCY_KEY_REUSED"), "")
+        locationError(new CollectionError("IDEMPOTENCY_KEY_REUSED"), "", "move")
       );
       expect(alertEl().textContent).not.toMatch(claims);
       await choose("2");
@@ -1529,7 +1676,7 @@ describe("what the alert says in each state", () => {
         await vi.runAllTimersAsync();
       });
       expect(alertEl().textContent).toBe(
-        locationError(new CollectionError("IDEMPOTENCY_KEY_REUSED"), "")
+        locationError(new CollectionError("IDEMPOTENCY_KEY_REUSED"), "", "move")
       );
       read.mockRejectedValueOnce(new Error("down"));
       await press("retry", f);

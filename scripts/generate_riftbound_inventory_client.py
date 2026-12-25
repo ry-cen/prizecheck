@@ -95,7 +95,7 @@ export function getRiftboundCollectionRevision(signal?: AbortSignal): Promise<Co
   return inventoryRequest<CollectionRevision>('/collection/revision', { signal });
 }
 
-/** The collector's Location tree with each Location's copy count; the root Unsorted always exists. */
+/** The collector's Location tree with each Location's copy count. */
 export function getRiftboundLocationTree(signal?: AbortSignal): Promise<TreeResponse> {
   return inventoryRequest<TreeResponse>('/location-tree', { signal });
 }
@@ -159,7 +159,7 @@ export function dismissRiftboundUndo(undoId: string): Promise<void> {
   return inventoryRequest<void>(`/moves/undo/${at(undoId)}`, { method: 'DELETE' });
 }
 
-/** Creates a Location; the root Unsorted is never a parent. */
+/** Creates a Location. */
 export function createRiftboundLocation(body: CreateLocation): Promise<LocationCommandResult> {
   return inventoryRequest<LocationCommandResult>('/location-tree', { method: 'POST', body });
 }
@@ -170,12 +170,12 @@ export function createRiftboundLocations(body: CreateLocations): Promise<CreateL
   return inventoryRequest<CreateLocationsResult>('/location-tree/batch', { method: 'POST', body });
 }
 
-/** Renames a Location, moves it under another parent, or both; the root Unsorted is never changed. */
+/** Renames a Location, moves it under another parent, or both. */
 export function editRiftboundLocation(locationId: string, body: EditLocation): Promise<LocationCommandResult> {
   return inventoryRequest<LocationCommandResult>(`/location-tree/${at(locationId)}`, { method: 'PATCH', body });
 }
 
-/** Deletes an empty Location, confirmed by its name; the root Unsorted is never deleted. */
+/** Deletes an empty Location, confirmed by its name. */
 export function deleteRiftboundLocation(locationId: string, body: DeleteLocation): Promise<DeleteLocationResult> {
   return inventoryRequest<DeleteLocationResult>(`/location-tree/${at(locationId)}`, { method: 'DELETE', body });
 }

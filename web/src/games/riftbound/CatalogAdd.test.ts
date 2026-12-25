@@ -30,7 +30,11 @@ const edition = (n: number): Edition => ({
   orientation: null,
 });
 const editions = Array.from({ length: 201 }, (_, n) => edition(n + 1));
-const node = (id: string, name: string): LocationNode => ({
+const node = (
+  id: string,
+  name: string,
+  extra: Partial<LocationNode> = {}
+): LocationNode => ({
   id,
   name,
   kind: "storage_leaf",
@@ -38,6 +42,7 @@ const node = (id: string, name: string): LocationNode => ({
   version: 1,
   depth: 1,
   copyCount: ZERO,
+  ...extra,
 });
 const catalog: CatalogReader = {
   scope: "riftbound",
@@ -173,6 +178,62 @@ test("Add N cards sends every queued Edition in one batch to Unsorted, with deci
   );
   expect(bar()).toBeNull();
   expect(sessionStorage.length).toBe(0);
+});
+
+test.each([
+  [
+    "a parent",
+    [
+      node("deck", "Aggro", { kind: "deck" }),
+      node("unsorted", "Unsorted", { kind: "organization" }),
+      node("zed", "Zed"),
+      node("pages", "Pages", { parent_id: "unsorted", depth: 2 }),
+    ],
+    "pages",
+  ],
+  [
+    "gone",
+    [
+      node("deck", "Aggro", { kind: "deck" }),
+      node("folder", "Boxes", { kind: "organization" }),
+      node("zed", "Zed"),
+      node("box10", "Box 10", { parent_id: "folder", depth: 2 }),
+      node("box2", "Box 2", { parent_id: "folder", depth: 2 }),
+    ],
+    "box2",
+  ],
+])(
+  "with the top-level Unsorted %s, the default is the first Storage Leaf in tree order",
+  async (_case, nodes, expected) => {
+    leaves = nodes;
+    await click("One more Card 1 OGN 1 Normal");
+    await settle();
+    expect(picker().value).toBe(expected);
+  }
+);
+
+test("with only a Deck to add to, the collector chooses it before anything is added", async () => {
+  leaves = [node("deck", "Aggro", { kind: "deck" })];
+  await click("One more Card 1 OGN 1 Normal");
+  await settle();
+  expect(picker().selectedOptions[0].textContent).toBe("Choose a Location");
+  expect(button("Add 1 Card").disabled).toBe(true);
+  await act(async () => {
+    picker().value = "deck";
+    picker().dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await click("Add 1 Card");
+  await settle();
+  expect(add.mock.calls[0][0].locationId).toBe("deck");
+});
+
+test("with no Location at all, the bar says so and adds nothing", async () => {
+  leaves = [];
+  await click("One more Card 1 OGN 1 Normal");
+  await settle();
+  expect(picker().disabled).toBe(true);
+  expect(picker().textContent).toBe("No Storage Leaves yet");
+  expect(button("Add 1 Card").disabled).toBe(true);
 });
 
 test("a batch whose answer was lost is sent again under the same key, so it adds once", async () => {

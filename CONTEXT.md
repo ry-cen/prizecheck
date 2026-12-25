@@ -139,7 +139,7 @@ An owned copy that isn't covering any Deck's own Deck List line and isn't promis
 _Avoid_: Free copy, unused copy
 
 **Unsorted**:
-The collector's root Storage Leaf that receives cards without a chosen Location. It always exists and cannot be renamed or moved.
+The root Location made once for each collector, in every game, where cards without a chosen Location go. Once it is empty the collector can rename, move or delete it, and it can hold other Locations. When there is none, a new one is made only when cards have to go there, as when a Deck that holds cards is deleted or a Trade or Loan puts cards there.
 _Avoid_: Inbox, default Location
 
 **Published Deck**:

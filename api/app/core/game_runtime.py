@@ -34,7 +34,7 @@ class Capability(StrEnum):
 class RootUnsorted(StrEnum):
     """What Location commands may do to the collector's root Unsorted, the top-level Storage Leaf named Unsorted."""
     MANAGEABLE = 'manageable'  # renamed, moved or deleted once empty, and given child Locations
-    FIXED = 'fixed'  # never renamed, moved, deleted or given child Locations (CONTEXT.md "Unsorted")
+    FIXED = 'fixed'  # never renamed, moved, deleted or given child Locations; no game uses it
 
 
 @dataclass(frozen=True)

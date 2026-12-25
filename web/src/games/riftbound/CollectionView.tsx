@@ -657,23 +657,13 @@ export function CollectionView({
           touch={touch}
           onAddChild={
             writer
-              ? (id) => {
-                  const n = index.byId.get(id);
-                  if (n?.name === "Unsorted" && n.parent_id === null)
-                    openLocation(
-                      "restricted",
-                      id,
-                      undefined,
-                      clickedLocationTool.current ?? undefined
-                    );
-                  else
-                    openLocation(
-                      "create",
-                      undefined,
-                      id,
-                      clickedLocationTool.current ?? undefined
-                    );
-                }
+              ? (id) =>
+                  openLocation(
+                    "create",
+                    undefined,
+                    id,
+                    clickedLocationTool.current ?? undefined
+                  )
               : undefined
           }
           onOpenSettings={

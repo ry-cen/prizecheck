@@ -12,6 +12,7 @@ import type {
 import { quantity, type Quantity } from "./quantity";
 import type { HoldingSort } from "./inventory_generated";
 import type { GalleryLayout } from "../../workspace/galleryModel";
+import type { LocationConversion } from "../../workspace/StockedParent";
 import type { ReadRevision } from "../../workspace/useStaleCollection";
 import type { Cursor } from "./listing";
 /** Tiles to a step of the Collection: copies, or in Piles whole Holdings. */
@@ -241,13 +242,16 @@ export type CreateLocationInput = {
   name: string;
   parentId: string | null;
   parentVersion?: number;
-  conversion?: "move_holdings_to_child";
+  /** Where a stocked parent's cards go; required then, refused otherwise. */
+  conversion?: LocationConversion;
 };
 export type EditLocationInput = {
   id: string;
   name?: string;
   parentId?: string | null;
   parentVersion?: number;
+  /** Required when the new parent is a Storage Leaf holding cards, refused otherwise. */
+  conversion?: "create_unsorted_child";
   version: number;
 };
 export type DeleteLocationInput = {
@@ -319,7 +323,6 @@ const COLLECTION_ERROR_CODES = [
   "DECK_CANNOT_HAVE_CHILDREN",
   "DECK_REQUIRES_DECK_COMMAND",
   "EMPTY_LOCATION_EDIT",
-  "UNSORTED_FIXED",
   "STALE_HOLDING",
   "INSUFFICIENT_QUANTITY",
   "SAME_LOCATION",

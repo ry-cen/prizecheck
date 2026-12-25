@@ -290,7 +290,7 @@ def test_rb_rev_06_capture_binds_revision(conn, monkeypatch):
                                 (generation(conn),)).fetchone()['revision']
         assert contents.capture_deck_contents(deck, owner).catalog_revision == revision
         assert deck_list_capture.capture_deck_list(
-            deck, owner, connect=lambda: nullcontext(conn), root_unsorted=RootUnsorted.FIXED).catalog_revision == revision
+            deck, owner, connect=lambda: nullcontext(conn), root_unsorted=RootUnsorted.MANAGEABLE).catalog_revision == revision
 
 
 def test_rb_ref_02_every_inventory_reference_survives_retirement(conn):
