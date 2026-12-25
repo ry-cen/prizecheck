@@ -125,7 +125,7 @@ it("never shows one card's details for another card", async () => {
   expect([shown.failure, shown.edition]).toEqual(["denied", null]);
 });
 
-it("steps on from the last loaded card once more arrive, unless ‹ went back meanwhile", async () => {
+it("steps on from the last loaded card once more arrive, unless ‹ or a pick moved on meanwhile", async () => {
   HTMLDialogElement.prototype.showModal ??= function () {
     this.open = true;
   };
@@ -141,42 +141,45 @@ it("steps on from the last loaded card once more arrive, unless ‹ went back me
   const popup = createRoot(host);
   let id = "";
   let count = 8;
-  const draw = () =>
-    act(async () =>
-      popup.render(
-        createElement(CardDetailsPopup, {
-          open: true,
-          id,
-          edition: version(id),
-          card: undefined,
-          failure: null,
-          retry() {},
-          rows: Array.from({ length: count }, (_, n) => version(String(n + 1))),
-          total: 20,
-          listing: {
-            canLoad: false,
-            unfinished: true,
-            failedMore: false,
-            loadMore() {},
-          },
-          onStep: (next: string) => (id = next),
-          onPick() {},
-          onClose() {},
-          returnFocus: { current: null },
-          revision: 1,
-        } as unknown as Parameters<typeof CardDetailsPopup>[0])
-      )
-    );
+  // Drawn again in the same turn as a step or a pick, as the pages do.
+  const go = (next: string) => {
+    id = next;
+    popup.render(element());
+  };
+  const element = () =>
+    createElement(CardDetailsPopup, {
+      open: true,
+      id,
+      edition: version(id),
+      card: {
+        ...card("8", "8", "8b"),
+        editions: [version("8"), version("8b", "Card (Metal)")],
+      },
+      failure: null,
+      retry() {},
+      rows: Array.from({ length: count }, (_, n) => version(String(n + 1))),
+      total: 20,
+      listing: {
+        canLoad: false,
+        unfinished: true,
+        failedMore: false,
+        loadMore() {},
+      },
+      onStep: go,
+      onPick: go,
+      onClose() {},
+      returnFocus: { current: null },
+      revision: 1,
+    } as unknown as Parameters<typeof CardDetailsPopup>[0]);
+  const draw = () => act(async () => popup.render(element()));
   const press = async (name: RegExp) => {
     const button = [...document.querySelectorAll("button")].find((b) =>
-      name.test(b.getAttribute("aria-label") ?? "")
+      name.test(b.getAttribute("aria-label") ?? b.textContent ?? "")
     )!;
     await act(async () => button.click());
-    await draw();
   };
   const arrive = async () => {
     count = 16;
-    await draw();
     await draw();
   };
   try {
@@ -190,6 +193,17 @@ it("steps on from the last loaded card once more arrive, unless ‹ went back me
     expect(id).toBe("7");
 
     count = 8;
+    id = "8";
+    await draw();
+    await press(/next/i);
+    await press(/Metal/);
+    expect(id).toBe("8b");
+    await arrive();
+    expect(id).toBe("8b");
+
+    count = 8;
+    id = "7";
+    await draw();
     id = "8";
     await draw();
     await press(/next/i);

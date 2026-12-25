@@ -131,7 +131,9 @@ for (const viewport of [
       await expectPageChecks(page, "the whole Catalog");
       // One step has no end to say.
       await search.fill("Quiet");
-      await expect(results).toContainText("Showing 1 of 1 card");
+      await expect(
+        results.getByText("Showing 1 of 1 card", { exact: true })
+      ).toBeVisible();
       await expect(results.getByText(/^All/)).toHaveCount(0);
     });
 

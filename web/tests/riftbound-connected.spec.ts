@@ -16,6 +16,7 @@ import {
   openFilters,
 } from "./support/catalog-filters";
 import { drag, handle } from "./support/range-slider";
+import { scrollToEnd } from "./support/riftbound-gallery";
 import {
   startRiftboundStack,
   type RiftboundStack,

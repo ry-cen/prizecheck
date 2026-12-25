@@ -17,6 +17,7 @@ import { startAsNewOwner } from "./support/owner";
 import { openQueue } from "./support/add-bar";
 import { expectFlushPinned, gapAbovePinned } from "./support/pinned";
 import { test, artUpstream } from "./support/art-upstream";
+import { scrollToEnd } from "./support/riftbound-gallery";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 const RIFTBOUND = `${ORIGIN}/src/games/riftbound/local/index.html`;
@@ -50,6 +51,11 @@ const results = (scope: Page | Locator) =>
   scope.getByRole("region", { name: "Catalog results" });
 const addBar = (scope: Page | Locator) =>
   scope.getByRole("region", { name: "Add to a Location" });
+/** Loads all of Riftbound's fixture Catalog, so its tiles stay put, and goes back to the top. */
+async function allTiles(page: Page, tiles: Locator) {
+  await scrollToEnd(page, tiles, 14);
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
 /** Queues one copy of the first tile, which brings up the add bar. */
 const queueFirst = (tiles: Locator) =>
   tiles
@@ -273,7 +279,7 @@ for (const size of WIDTHS) {
   test(`Riftbound's Catalog keeps search, filters and the add bar pinned at ${size.name} width (#773)`, async ({
     page,
   }) => {
-    // A short window, so one page of eight tiles scrolls at desktop width too.
+    // A short window, so its fourteen tiles scroll at desktop width too.
     await page.setViewportSize({ width: size.width, height: 560 });
     await page.goto(RIFTBOUND);
     await expect(
@@ -281,7 +287,7 @@ for (const size of WIDTHS) {
     ).toBeVisible();
     const search = page.getByRole("searchbox", { name: "Search cards" });
     const tiles = results(page).getByRole("listitem");
-    await expect(tiles).toHaveCount(8);
+    await allTiles(page, tiles);
     await scrollPast(search, tiles.last());
     await expectPinned([search]);
     await expectUncovered(filtersButton(page));
@@ -294,7 +300,7 @@ for (const size of WIDTHS) {
     await search.fill("001");
     await expect(tiles).toHaveCount(2);
     await search.fill("");
-    await expect(tiles).toHaveCount(8);
+    await allTiles(page, tiles);
 
     await expect(addBar(page)).toHaveCount(0);
     await queueFirst(tiles);
@@ -327,7 +333,7 @@ for (const size of [
     await page.goto(RIFTBOUND);
     const search = page.getByRole("searchbox", { name: "Search cards" });
     const tiles = results(page).getByRole("listitem");
-    await expect(tiles).toHaveCount(8);
+    await allTiles(page, tiles);
     await scrollPast(search, tiles.last());
     await expectScrolledAway(search);
     await expectScrolledAway(filtersButton(page));
@@ -457,9 +463,9 @@ for (const size of WIDTHS) {
 
     await page.goto(RIFTBOUND);
     const riftbound = results(page).getByRole("listitem");
-    await expect(riftbound).toHaveCount(8);
+    await allTiles(page, riftbound);
     report["Riftbound top"] = await expectTileHeld(page, riftbound.first());
-    // A short window, so Riftbound's eight tiles scroll at either width.
+    // A short window, so Riftbound's fourteen tiles scroll at either width.
     await page.setViewportSize({ width: size.width, height: 560 });
     await toMiddle(riftbound.nth(7));
     report["Riftbound scrolled"] = await expectTileHeld(page, riftbound.nth(7));

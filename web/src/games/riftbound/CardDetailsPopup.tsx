@@ -251,6 +251,7 @@ export function CardDetailsPopup({
             opened={at.row}
             showOwned={!!collection}
             onPick={(next) => {
+              setWaitingAt(null);
               setAt({ row: at.row, id: next });
               onPick(next);
             }}
