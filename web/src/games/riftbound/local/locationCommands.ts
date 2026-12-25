@@ -32,7 +32,7 @@ type Command = <T>(
   options: WriteOptions,
   apply: () => T
 ) => Promise<T>;
-/** Ordinary Location commands only. No nested-Unsorted conversion, social commands or Undo. */
+/** Ordinary Location commands only. No social commands or Undo. */
 export function locationCommands(
   store: FixtureStore,
   command: Command
@@ -84,6 +84,25 @@ export function locationCommands(
     if (node.version !== version) fail("STALE_LOCATION");
     return node;
   }
+  function leaf(name: string, parentId: string | null): TreeNode {
+    const node: TreeNode = {
+      id: crypto.randomUUID(),
+      name,
+      parent_id: parentId,
+      kind: "storage_leaf",
+      version: 1,
+      depth: 1,
+    };
+    store.locations.push(node);
+    return node;
+  }
+  function moveRows(from: string, to: string) {
+    for (const r of store.rows)
+      if (r.locationId === from) {
+        r.locationId = to;
+        r.version = store.revision + 1;
+      }
+  }
   function updateParent(id: string | null) {
     if (id === null) return;
     const node = get(id);
@@ -105,28 +124,19 @@ export function locationCommands(
         if (p && depth(p.id) >= 12) fail("LOCATION_DEPTH_LIMIT");
         unique(name, input.parentId);
         const convert = p && stocked(p);
-        if (convert && input.conversion !== "move_holdings_to_child")
+        if (convert && !input.conversion)
           fail("STOCKED_LOCATION_REQUIRES_CONVERSION");
         if (input.conversion && !convert) fail("INVALID_LOCATION_CONVERSION");
-        const node: TreeNode = {
-          id: crypto.randomUUID(),
-          name,
-          parent_id: input.parentId,
-          kind: "storage_leaf",
-          version: 1,
-          depth: 1,
-        };
+        const separate = input.conversion === "create_unsorted_child";
+        if (separate && casefold(name) === "unsorted")
+          fail("LOCATION_NAME_CONFLICT");
         if (p) {
           p.kind = "organization";
           p.version++;
         }
-        store.locations.push(node);
+        const node = leaf(name, input.parentId);
         if (convert)
-          for (const r of store.rows)
-            if (r.locationId === p.id) {
-              r.locationId = node.id;
-              r.version = store.revision + 1;
-            }
+          moveRows(p.id, separate ? leaf("Unsorted", p.id).id : node.id);
         return result(node);
       });
     },
@@ -169,7 +179,6 @@ export function locationCommands(
         const destination =
           "parentId" in input ? input.parentId! : current.parent_id;
         const moving = destination !== current.parent_id;
-        // UI gates Unsorted; retain the core's nonempty restriction for direct fixture commands.
         if (
           current.name === "Unsorted" &&
           current.parent_id === null &&
@@ -179,6 +188,8 @@ export function locationCommands(
         )
           fail("LOCATION_NOT_EMPTY");
         let p: TreeNode | undefined;
+        let convert = false;
+        if (input.conversion && !moving) fail("INVALID_LOCATION_CONVERSION");
         if (moving) {
           p = parent(destination, input.parentVersion);
           const branch = branchOf(indexLocations(store.locations), current.id);
@@ -188,7 +199,12 @@ export function locationCommands(
           );
           if (depth(destination) + 1 + relative > 12)
             fail("LOCATION_DEPTH_LIMIT");
-          if (p && stocked(p)) fail("STOCKED_LOCATION_REQUIRES_CONVERSION");
+          convert = !!p && stocked(p);
+          if (convert && !input.conversion)
+            fail("STOCKED_LOCATION_REQUIRES_CONVERSION");
+          if (input.conversion && !convert) fail("INVALID_LOCATION_CONVERSION");
+          if (convert && casefold(name ?? current.name) === "unsorted")
+            fail("LOCATION_NAME_CONFLICT");
         }
         unique(name ?? current.name, destination, current.id);
         const previous = current.parent_id;
@@ -199,6 +215,7 @@ export function locationCommands(
           if (p) {
             p.kind = "organization";
             p.version++;
+            if (convert) moveRows(p.id, leaf("Unsorted", p.id).id);
           }
           updateParent(previous);
         }

@@ -8,6 +8,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from app.core.ops.api_errors import api_error
 from ..social import counts
+from ..social.owners import ensure_owner
 
 MAX_QUANTITY = 2**63 - 1
 # Inventory Undo keeps this many records per owner, newest first (the five-record limit).
@@ -142,7 +143,7 @@ def add_in(conn, user_id: str, location_id: UUID, items: list[tuple[UUID, int]],
 
 
 def lock_owner(conn, user_id: str):
-    conn.execute("INSERT INTO inventory_owner(user_id) VALUES (%s) ON CONFLICT DO NOTHING", (user_id,))
+    ensure_owner(conn, user_id)
     return conn.execute("SELECT revision FROM inventory_owner WHERE user_id=%s FOR UPDATE", (user_id,)).fetchone()["revision"]
 
 

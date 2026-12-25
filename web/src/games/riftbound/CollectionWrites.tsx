@@ -347,7 +347,8 @@ export function CollectionWriteDialog(props: Props) {
     (n) => n.id !== onlySource
   );
   const destinationId =
-    destination || (mode === "add" ? (defaultLeaf(leaves)?.id ?? "") : "");
+    destination ||
+    (mode === "add" ? (defaultLeaf(tree.value?.nodes ?? [])?.id ?? "") : "");
   const validDestination = leaves.some((n) => n.id === destinationId);
   const total = sum(copies.map((c) => c.quantity));
   // Copies already in the destination stay where they are.
@@ -498,7 +499,9 @@ export function CollectionWriteDialog(props: Props) {
               }}
             >
               <option value="" disabled>
-                Choose a Location
+                {mode === "add" && !leaves.length
+                  ? "No Storage Leaves yet"
+                  : "Choose a Location"}
               </option>
               {leaves.map((n) => (
                 <option key={n.id} value={n.id}>

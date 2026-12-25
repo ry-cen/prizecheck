@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   changedLocationFacts,
   locationFacts,
+  locationParents,
   reviewedLocationParent,
   validLocationDestination,
   type LocationFact,
@@ -19,7 +20,6 @@ const source: LocationNode = {
 };
 const destination: LocationNode = { ...source, id: "target", name: "Target" };
 it.each([
-  ["stocked", [{ ...destination, copyCount: quantity(1) }]],
   ["cycle", [{ ...destination, parent_id: "source", depth: 2 }]],
   ["missing", []],
 ] as const)(
@@ -30,10 +30,10 @@ it.each([
       "__choose__"
     );
     expect(
-      validLocationDestination(nodes, "source", false, "target", false)
+      validLocationDestination(nodes, "source", false, "target", null)
     ).toBe(false);
     expect(
-      validLocationDestination(nodes, "source", false, "__choose__", false)
+      validLocationDestination(nodes, "source", false, "__choose__", null)
     ).toBe(false);
   }
 );
@@ -42,10 +42,29 @@ it("keeps a stocked create parent but requires its conversion", () => {
   expect(reviewedLocationParent(nodes, undefined, true, "target")).toBe(
     "target"
   );
-  expect(
-    validLocationDestination(nodes, undefined, true, "target", false)
-  ).toBe(false);
-  expect(validLocationDestination(nodes, undefined, true, "target", true)).toBe(
+  expect(validLocationDestination(nodes, undefined, true, "target", null)).toBe(
+    false
+  );
+  for (const conversion of [
+    "move_holdings_to_child",
+    "create_unsorted_child",
+  ] as const)
+    expect(
+      validLocationDestination(nodes, undefined, true, "target", conversion)
+    ).toBe(true);
+});
+it("moves into a stocked Location without a choice, and offers the top-level Unsorted as a parent", () => {
+  const nodes = [
+    source,
+    { ...destination, name: "Unsorted", copyCount: quantity(1) },
+  ];
+  expect(locationParents(nodes, "source", false).map((n) => n.id)).toEqual([
+    "target",
+  ]);
+  expect(reviewedLocationParent(nodes, "source", false, "target")).toBe(
+    "target"
+  );
+  expect(validLocationDestination(nodes, "source", false, "target", null)).toBe(
     true
   );
 });
@@ -81,6 +100,7 @@ it("totals a branch's copies and Locations inside, decks included", () => {
     copies: "7 copies",
     inside: "3",
     parent: "Box",
+    stock: "3 copies",
   });
   expect(facts.find((f) => f.key === "copies")!.label).toBe(
     "Copies, Including Locations Inside"

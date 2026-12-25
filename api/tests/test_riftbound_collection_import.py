@@ -1,7 +1,6 @@
 """Riftbound Collection Import (M6 item 8 in #683): a file read by its header or a pasted card list becomes an import
 draft, which the collector reviews and saves into one Storage Leaf with one owner revision, served by the core import
-routes Pokémon uses, against a disposable migrated Riftbound database with synthetic Catalog rows. Riftbound's root
-Unsorted stays fixed (pending owner decision O3) and is a Storage Leaf like any other."""
+routes Pokémon uses, against a disposable migrated Riftbound database with synthetic Catalog rows."""
 import json
 from uuid import uuid4
 

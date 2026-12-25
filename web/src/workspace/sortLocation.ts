@@ -144,7 +144,7 @@ const findByName = (
     .find((node) => casefold(node.name) === folded);
 };
 
-/** True for root Unsorted, which never gains children (the server's UNSORTED_FIXED). */
+/** True for root Unsorted, which a sort never puts set Locations under. */
 const isRootUnsorted = (node: StockedNode) =>
   node.parent_id === null && node.name === "Unsorted";
 

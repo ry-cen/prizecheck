@@ -601,13 +601,13 @@ describe("connected Collection writes", () => {
     await expect(
       writer.move({ items: [item()], destinationId: BINDER }, options())
     ).rejects.toEqual(new CollectionError("STALE_HOLDING"));
-    refusal = { status: 409, body: { detail: { code: "UNSORTED_FIXED" } } };
+    refusal = { status: 409, body: { detail: { code: "LOCATION_NOT_EMPTY" } } };
     await expect(
       writer.editLocation(
         { id: UNSORTED, name: "Inbox", version: 1 },
         options()
       )
-    ).rejects.toEqual(new CollectionError("UNSORTED_FIXED"));
+    ).rejects.toEqual(new CollectionError("LOCATION_NOT_EMPTY"));
     refusal = { status: 500, body: {} };
     await expect(writer.undo("undo-1", options())).rejects.toMatchObject({
       status: 500,

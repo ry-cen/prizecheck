@@ -138,9 +138,8 @@ def test_two_owners_read_only_their_own(rb):  # noqa: F811
         refused = read(rb, path, alice, **params)  # another owner's Location is not found, not listed
         assert (refused.status_code, refused.json()['detail']['code']) == (404, 'LOCATION_NOT_FOUND')
     trees = {user: read(rb, '/api/location-tree', user).json()['locations'] for user in (alice, bob)}
-    # Each owner's first tree read also makes their fixed root Unsorted.
-    assert {(row['name'], row['copy_count']) for row in trees[alice]} == {('Binder', '5'), ('Shelf', '2'), ('Unsorted', '0')}
-    assert {(row['name'], row['copy_count']) for row in trees[bob]} == {('Box', '8'), ('Unsorted', '0')}
+    assert {(row['name'], row['copy_count']) for row in trees[alice]} == {('Binder', '5'), ('Shelf', '2')}
+    assert {(row['name'], row['copy_count']) for row in trees[bob]} == {('Box', '8')}
     assert not {row['id'] for row in trees[alice]} & {row['id'] for row in trees[bob]}
 
 
@@ -377,10 +376,9 @@ def test_colliding_ids_stay_in_their_game(fresh, entry, monkeypatch):  # noqa: F
                 conn.execute("INSERT INTO location(id,owner_id,name,kind) VALUES (%s,%s,%s,'storage_leaf')", (leaf, user, name))
                 conn.execute('INSERT INTO holding(owner_id,location_id,edition_id,quantity,version) VALUES (%s,%s,%s,%s,1)',
                              (user, leaf, edition, quantity))
-        # Only Riftbound, whose root Unsorted is fixed, makes it for an owner row that has none.
-        games = ((TestClient(entry.app), RB_SECRET, ('Synthetic Dragon', 'RB shelf', '3'), 'syn01', ['Unsorted']),
-                 (TestClient(pokemon_app), pk_secret, ('Pikachu', 'PK shelf', '5'), 'base', []))
-        for client, secret, expected, set_id, unsorted in games:
+        games = ((TestClient(entry.app), RB_SECRET, ('Synthetic Dragon', 'RB shelf', '3'), 'syn01'),
+                 (TestClient(pokemon_app), pk_secret, ('Pikachu', 'PK shelf', '5'), 'base'))
+        for client, secret, expected, set_id in games:
             def get(path, **params):
                 response = client.get(path, params=params, headers=signed('GET', path, user=user, secret=secret))
                 assert response.status_code == 200, response.text
@@ -390,8 +388,7 @@ def test_colliding_ids_stay_in_their_game(fresh, entry, monkeypatch):  # noqa: F
             assert rows_of(get(f'/api/collection/editions/{edition}')) == [expected]
             assert [s['set_id'] for s in get('/api/collection/sets')['sets']] == [set_id]
             tree = {row['name']: (row['id'], row['copy_count']) for row in get('/api/location-tree')['locations']}
-            assert tree.pop(expected[1]) == (str(leaf), expected[2])
-            assert list(tree) == unsorted
+            assert tree == {expected[1]: (str(leaf), expected[2])}
 
 
 def many_holdings(url, user, count):
@@ -455,7 +452,7 @@ def test_quantities_beyond_a_double_are_exact(rb):  # noqa: F811
     spread = read(rb, f'/api/collection/editions/{dragon}', user).json()['holdings']
     assert [row['quantity'] for row in spread] == [str(LARGEST), '9007199254740993']
     tree = {row['name']: row['copy_count'] for row in read(rb, '/api/location-tree', user).json()['locations']}
-    assert tree == {'Shelf': '9007199254740993', 'Binder': str(LARGEST + BEYOND_DOUBLE - 1), 'Unsorted': '0'}
+    assert tree == {'Shelf': '9007199254740993', 'Binder': str(LARGEST + BEYOND_DOUBLE - 1)}
 
 
 def test_a_read_never_opens_the_pokemon_database(rb, monkeypatch):  # noqa: F811

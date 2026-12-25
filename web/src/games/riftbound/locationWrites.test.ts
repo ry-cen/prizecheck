@@ -211,6 +211,46 @@ describe("ordinary fixture Locations", () => {
     });
     expect(created.location.depth).toBe(3);
   });
+  it("puts a stocked Location's cards in a nested Unsorted when a Location is made in it or moved into it", async () => {
+    const { writer, store } = fixture();
+    const held = (id: string) =>
+      store.rows.filter((r) => r.locationId === id).length;
+    const nested = (id: string) =>
+      store.locations.find((n) => n.parent_id === id && n.name === "Unsorted");
+    const conversion = "create_unsorted_child" as const;
+    const loose = held("1");
+    const blue = held("3");
+    expect(loose * blue).toBeGreaterThan(0);
+    await expect(
+      settle(
+        writer.createLocation(
+          { name: "unsorted", parentId: "1", parentVersion: 1, conversion },
+          options()
+        )
+      )
+    ).rejects.toMatchObject({ code: "LOCATION_NAME_CONFLICT" });
+    await settle(
+      writer.createLocation(
+        { name: "Pages", parentId: "1", parentVersion: 1, conversion },
+        options()
+      )
+    );
+    expect([held("1"), held(nested("1")!.id)]).toEqual([0, loose]);
+    const move = { id: "5", version: 1, parentId: "3", parentVersion: 1 };
+    await expect(
+      settle(writer.editLocation(move, options()))
+    ).rejects.toMatchObject({ code: "STOCKED_LOCATION_REQUIRES_CONVERSION" });
+    await settle(writer.editLocation({ ...move, conversion }, options()));
+    expect([held("3"), held(nested("3")!.id)]).toEqual([0, blue]);
+    await expect(
+      settle(
+        writer.editLocation(
+          { id: "5", version: 2, name: "Spare", conversion },
+          options()
+        )
+      )
+    ).rejects.toMatchObject({ code: "INVALID_LOCATION_CONVERSION" });
+  });
   it("checks current and destination versions; root moves need no destination version; flips old and new parent kinds", async () => {
     const { writer, store } = fixture();
     for (const input of [

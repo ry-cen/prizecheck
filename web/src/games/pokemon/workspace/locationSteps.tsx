@@ -10,6 +10,7 @@ import { Button } from "../../../ui/Button";
 import { TextField } from "../../../ui/TextField";
 import { cleanLocationName } from "../../../workspace/locationNames";
 import { branchOf, isStockedLeaf } from "../../../workspace/locationTree";
+import { StockedMoveWarning } from "../../../workspace/StockedParent";
 import {
   copiesLabel,
   isDeck,
@@ -254,11 +255,10 @@ export function MoveStep({
             </strong>
           </p>
           {parent && isStockedLeaf(parent) && (
-            <p className="m-0 rounded-panel border border-accent-border bg-accent-wash p-3 text-warning">
-              {parent.name} holds {copiesLabel(parent.copy_count)}. They move
-              into a new Unsorted child inside it, so every card stays in a
-              storage location.
-            </p>
+            <StockedMoveWarning
+              parentName={parent.name}
+              copies={copiesLabel(parent.copy_count)}
+            />
           )}
           <div className={STEP_ACTIONS}>
             <Button

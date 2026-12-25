@@ -12,8 +12,13 @@ import {
   inTreeOrder,
   type LocationIndex,
 } from "../../../workspace/locationTree";
-
-type Conversion = "move_holdings_to_child" | "create_unsorted_child";
+import {
+  CHOOSE_CONVERSION,
+  collidesWithUnsorted,
+  ConversionChoice,
+  UNSORTED_COLLISION,
+  type LocationConversion,
+} from "../../../workspace/StockedParent";
 
 type Props = {
   index: LocationIndex;
@@ -38,9 +43,6 @@ const MESSAGES: Record<string, string> = {
   LOCATION_NOT_FOUND:
     "That parent Location no longer exists. Choose another parent.",
 };
-const UNSORTED_COLLISION =
-  "The separate Unsorted child needs a unique name. Use another name for the new Location, or move the cards into it.";
-const CHOOSE_MESSAGE = "Choose where to keep the existing cards.";
 const FALLBACK_MESSAGE = "Unable to create the Location. Please retry.";
 
 /** The Name-and-parent create form in the kit Dialog (#165), a bottom sheet on a phone. The Name field
@@ -61,7 +63,7 @@ export function CreateLocationDialog({
   const [parentId, setParentId] = useState<string | null>(initialParentId);
   // The parent the server reported as stocked; its choices show while it stays selected.
   const [stockedParentId, setStockedParentId] = useState<string | null>(null);
-  const [conversion, setConversion] = useState<Conversion | null>(null);
+  const [conversion, setConversion] = useState<LocationConversion | null>(null);
   const [error, setError] = useState("");
   const [nameInvalid, setNameInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -91,12 +93,8 @@ export function CreateLocationDialog({
     event.preventDefault();
     if (busy) return;
     if (!trimmed) return fail(NAME_MESSAGE, true);
-    if (stocked && !conversion) return fail(CHOOSE_MESSAGE, false);
-    if (
-      stocked &&
-      conversion === "create_unsorted_child" &&
-      trimmed.toLowerCase() === "unsorted"
-    )
+    if (stocked && !conversion) return fail(CHOOSE_CONVERSION, false);
+    if (stocked && collidesWithUnsorted(name, conversion))
       return fail(UNSORTED_COLLISION, true);
     setBusy(true);
     setError("");
@@ -191,41 +189,16 @@ export function CreateLocationDialog({
             </SelectBox>
           </label>
           {stocked && parent && (
-            <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-panel border border-border p-4">
-              <legend className="px-1 text-meta">
-                {parent.name} contains cards. Where should they go?
-              </legend>
-              <label className="flex items-start gap-2 text-meta phone:min-h-tap phone:items-center">
-                <input
-                  type="radio"
-                  name="conversion"
-                  value="move_holdings_to_child"
-                  className="m-0 mt-0.5 shrink-0 accent-accent phone:mt-0"
-                  checked={conversion === "move_holdings_to_child"}
-                  onChange={() => {
-                    setConversion("move_holdings_to_child");
-                    setError("");
-                    setNameInvalid(false);
-                  }}
-                />
-                Move Existing Cards into {trimmed || "the New Location"}
-              </label>
-              <label className="flex items-start gap-2 text-meta phone:min-h-tap phone:items-center">
-                <input
-                  type="radio"
-                  name="conversion"
-                  value="create_unsorted_child"
-                  className="m-0 mt-0.5 shrink-0 accent-accent phone:mt-0"
-                  checked={conversion === "create_unsorted_child"}
-                  onChange={() => {
-                    setConversion("create_unsorted_child");
-                    setError("");
-                    setNameInvalid(false);
-                  }}
-                />
-                Create a Separate Unsorted Child for Existing Cards
-              </label>
-            </fieldset>
+            <ConversionChoice
+              parentName={parent.name}
+              newName={name}
+              value={conversion}
+              onChange={(next) => {
+                setConversion(next);
+                setError("");
+                setNameInvalid(false);
+              }}
+            />
           )}
           {error && (
             <p

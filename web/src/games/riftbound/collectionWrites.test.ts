@@ -398,7 +398,7 @@ describe("write dialog lifetime and duplicate submission", () => {
       await f.cleanup();
     }
   });
-  it("falls back to the first leaf and disables Add if none exists", async () => {
+  it("falls back to the first Storage Leaf in tree order and disables Add if none exists", async () => {
     const f = await mount("normal", true);
     try {
       f.store.locations.find((n) => n.id === "leaf-1")!.name = "Loose cards";
@@ -419,12 +419,15 @@ describe("write dialog lifetime and duplicate submission", () => {
       await act(async () => {
         await vi.runAllTimersAsync();
       });
-      expect(document.querySelector("select")!.value).toBe("leaf-1");
+      expect(document.querySelector("select")!.value).toBe("leaf-3");
     } finally {
       await f.cleanup();
     }
     const empty = await mount("normal", false, true);
     try {
+      expect(document.querySelector("select")!.textContent).toBe(
+        "No Storage Leaves yet"
+      );
       expect(
         document.querySelector<HTMLButtonElement>('button[type="submit"]')!
           .disabled

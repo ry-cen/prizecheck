@@ -120,6 +120,11 @@ export function AddBar<E>({
       disabled={!options.length}
       onChange={(event) => onTarget(event.target.value)}
     >
+      {options.length > 0 && targetId === null && (
+        <option value="" disabled>
+          Choose a Location
+        </option>
+      )}
       {options.length ? (
         options.map((place) => (
           <option key={place.id} value={place.id}>

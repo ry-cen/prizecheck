@@ -1457,7 +1457,9 @@ for (const width of [1280, 375]) {
     await expect(retry).toBeFocused();
     await retry.click();
     // The fixture refuses the replay before it mutates: final, field editable.
-    await expect(dialog.getByRole("alert")).toContainText("can't be deleted");
+    await expect(dialog.getByRole("alert")).toContainText(
+      "your top-level Unsorted can't hold cards"
+    );
     await expect(dialog).not.toContainText("may not have been saved");
     await expect(dialog.getByLabel("Deck Name")).toBeEnabled();
     await expect(dialog.getByLabel("Deck Name")).toBeFocused();

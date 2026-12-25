@@ -350,7 +350,16 @@ for (const deletion of [false, true])
     }
   });
 
-for (const code of ["UNSORTED_UNAVAILABLE", "QUANTITY_OVERFLOW"] as const)
+for (const [code, message] of [
+  [
+    "UNSORTED_UNAVAILABLE",
+    "Nothing was deleted: your top-level Unsorted can't hold cards. Make it a Storage Leaf in Collection, then try again.",
+  ],
+  [
+    "QUANTITY_OVERFLOW",
+    "This Deck can't be deleted: its cards would exceed the most copies one Location can hold.",
+  ],
+] as const)
   it(`treats a Delete refused with ${code} as final: no uncertain note and a new key`, async () => {
     const send = vi
       .fn()
@@ -367,9 +376,7 @@ for (const code of ["UNSORTED_UNAVAILABLE", "QUANTITY_OVERFLOW"] as const)
       expect(document.body.textContent).not.toContain(
         "may not have been saved"
       );
-      expect(document.querySelector("[role=alert]")?.textContent).toContain(
-        "can't be deleted"
-      );
+      expect(document.querySelector("[role=alert]")?.textContent).toBe(message);
       expect(h.input().disabled).toBe(false);
       await act(async () => h.submit());
       expect(h.done).toHaveBeenCalledTimes(1);

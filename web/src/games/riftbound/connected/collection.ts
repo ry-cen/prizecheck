@@ -428,6 +428,7 @@ export function connectedCollectionWriter(owner: string): CollectionWriter {
             name: input.name,
             parent_id: input.parentId,
             parent_version: input.parentVersion,
+            conversion: input.conversion,
             version: input.version,
             idempotency_key: idempotencyKey,
           })

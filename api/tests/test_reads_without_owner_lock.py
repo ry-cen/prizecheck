@@ -21,7 +21,6 @@ from test_riftbound_catalog_read_api import entry, rb  # noqa: F401
 from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401
 from test_riftbound_inventory_writes import call, create, games, ok  # noqa: F401
 
-ROOT_UNSORTED = {'pokemon': RootUnsorted.MANAGEABLE, 'riftbound': RootUnsorted.FIXED}
 URL_VARIABLE = {'pokemon': 'DATABASE_URL', 'riftbound': 'RIFTBOUND_DATABASE_URL'}
 PAGE_READS = [(game, path) for game in ('pokemon', 'riftbound')
               for path in ('/api/settings/preferences', '/api/location-tree', '/api/decks')] + [('pokemon', '/api/settings')]
@@ -113,7 +112,7 @@ def test_a_first_read_waits_for_another_first_call(games, name):  # noqa: F811
     holder = psycopg.connect(game.url, row_factory=dict_row)
     pool = ThreadPoolExecutor(1)
     try:
-        lock_tree_owner(holder, user, ROOT_UNSORTED[name])
+        lock_tree_owner(holder, user, RootUnsorted.MANAGEABLE)
         read = pool.submit(call, game, 'GET', '/api/location-tree', user)
         with psycopg.connect(game.url, autocommit=True) as watch:
             deadline = monotonic() + 10
@@ -132,12 +131,43 @@ def test_a_first_read_waits_for_another_first_call(games, name):  # noqa: F811
     assert count(game.url, 'SELECT count(*) FROM collector_profile WHERE user_id=%s', user) == 1
 
 
-@pytest.mark.parametrize('name,roots', [('riftbound', 1), ('pokemon', 0)])
-def test_a_read_restores_only_a_fixed_root_unsorted(games, name, roots):  # noqa: F811
+@pytest.mark.parametrize('name', ['pokemon', 'riftbound'])
+def test_a_read_gives_an_owner_who_never_had_a_location_one_unsorted(games, name):  # noqa: F811
     game = games[name]
     user = f'reads-{uuid4()}'
     with psycopg.connect(game.url) as conn:
         conn.execute('INSERT INTO inventory_owner (user_id) VALUES (%s)', (user,))
-    tree = ok(call(game, 'GET', '/api/location-tree', user))
-    assert [location['name'] for location in tree['locations']] == ['Unsorted'] * roots
-    assert count(game.url, ROOTS, user) == roots
+    for _ in range(2):
+        tree = ok(call(game, 'GET', '/api/location-tree', user))
+        assert [location['name'] for location in tree['locations']] == ['Unsorted']
+        assert count(game.url, ROOTS, user) == 1
+
+
+@pytest.mark.parametrize('name', ['pokemon', 'riftbound'])
+def test_a_read_that_waited_does_not_remake_an_unsorted_deleted_meanwhile(games, name):  # noqa: F811
+    game = games[name]
+    user = f'reads-{uuid4()}'
+    with psycopg.connect(game.url) as conn:
+        conn.execute('INSERT INTO inventory_owner (user_id) VALUES (%s)', (user,))
+    holder = psycopg.connect(game.url, row_factory=dict_row)
+    pool = ThreadPoolExecutor(1)
+    try:
+        lock_tree_owner(holder, user, RootUnsorted.MANAGEABLE)
+        read = pool.submit(call, game, 'GET', '/api/location-tree', user)
+        with psycopg.connect(game.url, autocommit=True) as watch:
+            deadline = monotonic() + 10
+            while not watch.execute("""SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock'
+                    AND %s=ANY(pg_blocking_pids(pid))""", (holder.info.backend_pid,)).fetchone():
+                assert not read.done() and monotonic() < deadline, 'the read never waited for the owner lock'
+                sleep(0.01)
+        # As delete_location leaves it: no Location, and its command recorded.
+        holder.execute('DELETE FROM location WHERE owner_id=%s', (user,))
+        holder.execute("INSERT INTO location_command(owner_id,request_key,request_digest,response) VALUES (%s,%s,'deleted','{}')",
+                       (user, uuid4()))
+        holder.commit()
+        tree = ok(read.result(timeout=10))
+    finally:
+        holder.close()
+        pool.shutdown()
+    assert tree['locations'] == []
+    assert count(game.url, ROOTS, user) == 0
