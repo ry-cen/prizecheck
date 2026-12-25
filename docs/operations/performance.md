@@ -20,7 +20,36 @@ python3 scripts/load_test.py down
 
 On a busy computer, compare `cpu ms/request` and ignore the latencies: other work slows requests but doesn't change the CPU time they use.
 
-## What it models
+## Compare two commits, route by route
+
+`routes` answers a different question: did a change make each route faster, and does it still answer the same? It covers both games. It starts two copies of the app, side A from one commit and side B from another, on the same database and the same two CPUs. It then sends both the same requests from the same collectors.
+
+On GitHub, start the `Load test` workflow with `base`, and `head` if it isn't the branch you start it from. Ten shards run on three machines each, and the run's summary has one table for all of them.
+
+```sh
+gh workflow run load-test.yml --ref <branch> -f base=dev -f head=<branch>
+```
+
+Locally:
+
+```sh
+python3 scripts/load_test.py up --base origin/dev                       # side B is the files here; or name a --head
+python3 scripts/load_test.py routes --only 'decks' --report .scratch/routes.jsonl
+python3 scripts/load_test.py routes --only 'decks' --check              # compare the answers instead
+python3 scripts/load_test.py report .scratch/routes.jsonl               # merges files from several machines
+python3 scripts/load_test.py down
+```
+
+- **Load.** Two collectors send at once, each waiting for its answer. Each route is measured in an even number of rounds, A then B, then B then A, after both sides have answered the same requests once. Format results are saved in the shared database under a hash of the code that made them. When that code differs, each side also plays the flow once, unmeasured, before each of its rounds, or it would start by replacing what the other side saved. A round is 20 to 100 requests, always in whole twenties, so each has the same mix of small, medium and large collectors. One in twenty owns 10,000 Editions; the report also shows those alone, because p95 can miss them. p95 takes each request's median over the rounds first; raw p95 is over every request.
+- **Writes** come in flows that put everything back, such as add and undo. Every step with a route name is measured by itself. All the collectors of a round take one step before any takes the next, so its CPU can be told apart.
+- **CPU** is read from each container's cgroup before and after a round. The API counts its requests in the database later, in order, and that work belongs to the route that caused it. So after each round the driver sends the API one more request and waits until that one is counted. That request is part of the CPU shown on both sides, which can shift a change slightly. If the wait takes over 5 seconds, the route shows no change and the run fails.
+- **Errors.** A wrong status is counted and left out of the times, and its route then shows no change: the two sides no longer did the same work. The command fails if there was one, if an answer differed, or if a route was not measured or compared in full. The report names what is missing.
+- **Noise.** Compare a commit with itself to see how much a route moves by chance: `up --base HEAD`. "p50 by machine" and "p50 by round" show the range within a run. CPU per request moves less than times do.
+- **Answers.** `--check` sends every read, filter, sort, page and refusal to both sides, as small, medium, large and empty collectors. It compares status, content type, `Location`, `Cache-Control`, `Content-Disposition` and the body byte for byte, apart from two things that change with every answer: the random ids in `need_groups`, which are numbered in order instead, and the digits of a Format check's `computed_at`. Every read must also succeed for the collectors who own something, so two sides that fail alike don't pass.
+
+Both sides use a database migrated by the head, so the base must be able to run on it. The report says when the migrations differ. `scripts/load/flows.py` lists the requests, and the report ends with the routes left out and why. When you add a route that a screen uses, add it there.
+
+## What the ladder models
 
 - nginx, the gateway, the API and the database share CPUs 0 and 1, because production has two. k6 uses CPUs 2 and 3.
 - An active collector does one thing every 8 seconds: searches, browses the Catalog, looks through the Collection, opens a Deck, adds cards, checks Trades, or opens the app. New actions arrive on time even when earlier ones are slow.

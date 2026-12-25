@@ -1,0 +1,86 @@
+# Added to compose.yml by `load_test.py routes`: Riftbound's API, and a second copy of everything but the database ("b"),
+# so two commits answer from the same data on the same CPUs. Fixed addresses let the gateway trust the client address nginx
+# passes on (TRUSTED_PROXY_IPS), as production does. The driver gives every anonymous request its own, or the gateway's
+# 120 public requests a minute would be what is measured.
+services:
+  db:
+    healthcheck: { interval: 1h, start_period: 2m, start_interval: 1s } # its own CPU would land in some route's cost
+  api:
+    image: prizecheck-load-api:a
+  riftbound-api: &riftbound
+    image: prizecheck-load-api:a
+    init: true
+    cpuset: "0,1"
+    command:
+      [
+        uvicorn,
+        "app.riftbound_main:app",
+        --host,
+        0.0.0.0,
+        --port,
+        "8000",
+        --no-access-log,
+      ]
+    environment:
+      RIFTBOUND_DATABASE_URL: postgresql://prizecheck:load@db:5432/prizecheck_riftbound
+      RIFTBOUND_INTERNAL_AUTH_SECRET: load-test-riftbound-secret-0123456789abcdef
+    networks: [backend]
+  auth:
+    image: prizecheck-load-auth:a
+    environment: &gateway
+      OWNER_EMAIL: load-500@example.test
+      GOOGLE_CLIENT_ID: load # linking builds the provider's address and never contacts it
+      GOOGLE_CLIENT_SECRET: load
+      DISCORD_CLIENT_ID: load
+      DISCORD_CLIENT_SECRET: load
+      RIFTBOUND_API_ORIGIN: http://riftbound-api:8000
+      RIFTBOUND_INTERNAL_AUTH_SECRET: load-test-riftbound-secret-0123456789abcdef
+      TRUSTED_PROXY_IPS: 10.214.80.11
+  web:
+    networks: { backend: { ipv4_address: 10.214.80.11 } }
+    healthcheck: &quiet { interval: 1h, start_period: 2m, start_interval: 1s }
+  api-b:
+    extends: { file: compose.yml, service: api }
+    image: prizecheck-load-api:b
+  riftbound-api-b:
+    <<: *riftbound
+    image: prizecheck-load-api:b
+  auth-b:
+    extends: { file: compose.yml, service: auth }
+    image: prizecheck-load-auth:b
+    environment:
+      <<: *gateway
+      API_ORIGIN: http://api-b:8000
+      RIFTBOUND_API_ORIGIN: http://riftbound-api-b:8000
+      TRUSTED_PROXY_IPS: 10.214.80.12
+  web-b:
+    image: nginxinc/nginx-unprivileged:1.28-alpine
+    cpuset: "0,1"
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      ["../../.scratch/load/nginx-b.conf:/etc/nginx/conf.d/default.conf:ro"]
+    networks: { backend: { ipv4_address: 10.214.80.12 } }
+    healthcheck:
+      <<: *quiet
+      test:
+        ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      timeout: 5s
+      retries: 24
+  driver:
+    image: prizecheck-load-api:b # for its Python and psycopg
+    profiles: [driver]
+    cpuset: "2,3"
+    working_dir: /load
+    entrypoint: [python, routes.py]
+    environment:
+      DATABASE_URL: postgresql://prizecheck:load@db:5432/prizecheck
+      RIFTBOUND_DATABASE_URL: postgresql://prizecheck:load@db:5432/prizecheck_riftbound
+      SESSION_SECRET: load-test-session-secret-0123456789abcdef
+      PYTHONPATH: /load # not the image's own application code
+    volumes: [".:/load:ro", "/sys/fs/cgroup:/cgroup:ro"]
+    networks: { backend: { ipv4_address: 10.214.80.13 } }
+networks:
+  backend:
+    ipam:
+      config: [{ subnet: 10.214.80.0/24, ip_range: 10.214.80.128/25 }]
