@@ -15,6 +15,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app.core.decks import mass_entry_export
 from app.core.decks.mass_entry import MassEntryExport, MassEntryInputRow
 from . import deck_mass_entry
 from app.games.pokemon.publications import public_deck
@@ -35,7 +36,7 @@ class PublishedMassEntryView(BaseModel):
     text: str | None
     inline: bool
     byte_length: int
-    lines: list[deck_mass_entry.MassEntryLineView]
+    lines: list[mass_entry_export.MassEntryLineView]
     line_count: int
     less_specific_count: int
     total_copies: str
@@ -77,7 +78,7 @@ def published_mass_entry(token: str, version: int) -> tuple[public_deck.ActiveSn
 def published_mass_entry_export(request: Request, token: str, version: str):
     # Synchronous on purpose: the HTTP record-store adapter refuses to run on an event loop.
     active, export = published_mass_entry(token, public_deck.public_path(request, token, version))
-    view = PublishedMassEntryView(version=active.version, digest=active.digest, **deck_mass_entry.view_fields(export))
+    view = PublishedMassEntryView(version=active.version, digest=active.digest, **mass_entry_export.view_fields(export))
     return JSONResponse(view.model_dump(mode='json'), headers=dict(public_deck.PUBLIC_HEADERS))
 
 
@@ -87,4 +88,4 @@ def published_mass_entry_download(request: Request, token: str, version: str):
     _, export = published_mass_entry(token, public_deck.public_path(request, token, version))
     if export.status == 'empty':
         raise public_deck.error(422, 'DECK_EMPTY')
-    return deck_mass_entry.text_download(export, public_deck.PUBLIC_HEADERS)
+    return mass_entry_export.text_download(export, public_deck.PUBLIC_HEADERS)

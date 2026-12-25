@@ -1,7 +1,7 @@
 """Private Deck TCGplayer Mass Entry export: pure formatter first, then the HTTP contract against PostgreSQL."""
 from functools import partial
 
-from app.core.decks import mass_entry
+from app.core.decks import mass_entry, mass_entry_export
 from app.core.decks.mass_entry import (MAX_LINK_QUANTITY, MAX_URL_BYTES, MassEntryInputRow, iter_mass_entry_text,
                                        mass_entry_text, name_order)
 
@@ -360,7 +360,7 @@ def test_output_beyond_the_inline_limit_is_never_inlined_or_truncated(monkeypatc
     world = World(3)
     for number in (1, 2, 3):
         world.put(world.editions(number)["normal"], number)
-    monkeypatch.setattr(deck_mass_entry, "INLINE_LIMIT_BYTES", 10)
+    monkeypatch.setattr(mass_entry_export, "INLINE_LIMIT_BYTES", 10)
     view = world.export().json()
     expected = "1 Furret\n2 Furret\n3 Furret"  # same length whatever the order of same-name Printings
     assert (view["status"], view["inline"], view["text"], view["lines"], view["byte_length"]) == ("text", False, None, [], len(expected))
