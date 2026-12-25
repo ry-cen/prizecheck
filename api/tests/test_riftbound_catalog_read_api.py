@@ -232,6 +232,18 @@ def test_one_printing_with_two_finishes_is_two_editions(rb):
         assert rb.get(f"/api/catalog/editions/{edition['id']}").json().items() >= edition.items()
 
 
+def test_the_list_reads_an_odd_finish_as_the_card_popup_does(rb):
+    _, made = seed(rb.url, [('Synthetic Dragon', '001/100', 'syn01', 'Synthetic Set 900', ('normal', 'foil'))])
+    editions = made[('Synthetic Dragon', '001/100')]['editions']
+    for odd in ({'finish': 5}, {'finish': ''}, {'finish': None}, {'finish': ['foil']}, {}, {'finish': 'zinc'}):
+        with psycopg.connect(rb.url) as conn:
+            conn.execute('UPDATE catalog_edition SET descriptor=%s WHERE id=%s', (json.dumps(odd), editions[1]))
+        listed = rb.get('/api/catalog/editions').json()['editions']
+        assert [e['finish'] for e in listed] == ['normal', 'zinc' if odd.get('finish') == 'zinc' else 'unspecified'], odd
+        popup = rb.get(f"/api/catalog/editions/{listed[0]['id']}").json()['editions']
+        assert [e['id'] for e in popup] == [e['id'] for e in listed], odd
+
+
 def test_paging_boundaries_and_totals(rb):
     from app.games.riftbound.catalog.browse import PAGE_SIZE
     seed(rb.url, cards(PAGE_SIZE * 2 + 1))

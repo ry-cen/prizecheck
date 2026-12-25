@@ -6,6 +6,7 @@ Friend reads sort by (``Card.order``).
 """
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from uuid import UUID
 
 from app.core.connection_reuse import keep_plan
@@ -26,6 +27,7 @@ CARD_FACTS = """SELECT e.id AS edition_id, e.printing_id, p.identity_id,
 NUMBER_PARTS = re.compile(r'^([a-z]*)(\d*)(.*)$', re.DOTALL)
 
 
+@lru_cache(maxsize=32768)  # a Catalog page orders thousands of cards by it, the same ones every time
 def number_order(number: str) -> tuple:
     """A collector number in natural order, compared the way catalog search compares it (``catalog_browse.NUMBER_KEY``:
     zeros after a number's letters don't count, so 097 reads as 97): plain numbers by value (2 before 10), a letter

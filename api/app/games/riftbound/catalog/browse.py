@@ -133,8 +133,12 @@ COLUMNS = """e.id, e.printing_id, gp.display_name AS name, gp.set_id, gp.set_nam
 NUMBER_MATCH = "position(lower(%(q)s) in lower(gp.collector_number)) > 0"
 NUMBER_LISTED = f"SELECT 1 {VISIBLE} AND {NUMBER_MATCH} LIMIT 1"
 
+# What puts one Edition before another (``order``): all the list needs of the Editions that aren't on the page asked for.
+ORDER_COLUMNS = """e.id, e.printing_id, gp.display_name AS name, gp.set_name, gp.collector_number AS number,
+  CASE WHEN jsonb_typeof(e.descriptor->'finish') = 'string' THEN e.descriptor->>'finish' END AS finish"""
+
 # An empty key is in every name, so a q with no letters or digits can only match a number.
-EDITIONS = f"""SELECT {COLUMNS} {VISIBLE}
+EDITIONS = f"""SELECT {ORDER_COLUMNS} {VISIBLE}
   AND (%(set)s = '' OR gp.set_id = %(set)s)
   AND (%(q)s = '' OR (%(key)s <> '' AND {name_search.name_match("%(pattern)s")}) OR {NUMBER_MATCH}
        OR gp.search_words = ANY(%(close)s::text[]))
@@ -145,6 +149,8 @@ EDITIONS = f"""SELECT {COLUMNS} {VISIBLE}
   AND (%(power_min)s::int IS NULL OR f.power_cost >= %(power_min)s)
   AND (%(power_max)s::int IS NULL OR f.power_cost <= %(power_max)s)
   AND (NOT %(owned)s OR EXISTS (SELECT 1 FROM holding h WHERE h.owner_id = %(user)s AND h.edition_id = e.id))"""
+
+PAGE = f"SELECT {COLUMNS} {VISIBLE} AND e.id = ANY(%s)"
 
 # Every visible Edition of the card that the Edition asked for belongs to; none when that Edition itself isn't visible.
 CARD = f"""WITH card AS (SELECT {COLUMNS}, f.might, f.rarity, f.rules_source,
@@ -204,9 +210,18 @@ def limits(low, high) -> CostLimits | None:
     return None if low is None else CostLimits(min=low, max=high)
 
 
-def order(row):
+def order(row, finish_key):
     """Card order as the shared Card.order reads (name, set, natural collector number), then finish, then the Edition id."""
-    return row["name"].casefold(), row["set_name"], number_order(row["number"]), finish(row["descriptor"]), row["id"]
+    return row["name"].casefold(), row["set_name"], number_order(row["number"]), finish_key, row["id"]
+
+
+def list_order(row):
+    """``order`` of a row of EDITIONS, whose finish PostgreSQL has read as ``finish`` does."""
+    return order(row, row["finish"] or "unspecified")
+
+
+def card_order(row):
+    return order(row, finish(row["descriptor"]))
 
 
 @router.get("/sets", response_model=list[CatalogSet])
@@ -242,13 +257,15 @@ def editions(q: str = Query("", max_length=120, pattern=NO_NUL),
         params = {**read_name(conn, q.strip()), "set": set_id, "owned": owned, "user": user_id,
                   "type": card_type, "types": list(types_within(card_type)), "domain": domain, "energy_min": energy_min, "energy_max": energy_max,
                   "power_min": power_min, "power_max": power_max}
-        rows = sorted(conn.execute(EDITIONS, params).fetchall(), key=order)
+        rows = sorted(conn.execute(EDITIONS, params).fetchall(), key=list_order)
         if legal_in:
             standings = read_standings(conn, {row["printing_id"] for row in rows}, check_date(None))
             rows = [row for row in rows if standings[row["printing_id"]].status == "legal"]
-        present = conn.execute(ANY_EDITION).fetchone()["present"]
-    start = (page - 1) * PAGE_SIZE
-    return CatalogEditionPage(editions=[CatalogEdition(**edition_fields(row)) for row in rows[start:start + PAGE_SIZE]], total=len(rows),
+        start = (page - 1) * PAGE_SIZE
+        shown = [row["id"] for row in rows[start:start + PAGE_SIZE]]
+        found = {row["id"]: row for row in conn.execute(PAGE, (shown,)).fetchall()} if shown else {}
+        present = bool(rows) or conn.execute(ANY_EDITION).fetchone()["present"]
+    return CatalogEditionPage(editions=[CatalogEdition(**edition_fields(found[id_])) for id_ in shown], total=len(rows),
                               pages=max(1, -(-len(rows) // PAGE_SIZE)), catalog_empty=not present)
 
 
@@ -260,7 +277,7 @@ def edition_detail(edition_id: str, user_id: str = Depends(verified_user)):
         raise HTTPException(404, "Edition not found") from None
     with connect() as conn:
         conn.execute(SNAPSHOT)
-        rows = sorted(conn.execute(CARD, {"edition": found, "user": user_id}).fetchall(), key=order)
+        rows = sorted(conn.execute(CARD, {"edition": found, "user": user_id}).fetchall(), key=card_order)
         row = next((row for row in rows if row["id"] == found), None)
         if row is None:
             raise HTTPException(404, "Edition not found")
