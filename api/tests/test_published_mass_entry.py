@@ -13,6 +13,7 @@ import pytest
 
 from app.main import app, connect  # noqa: F401
 from app.games.pokemon.publications import public_deck
+from app.core.decks import mass_entry_export
 from app.games.pokemon.exports import deck_mass_entry
 from app.games.pokemon.exports import published_mass_entry
 from app.games.pokemon.catalog.public_catalog import MarketplaceState
@@ -120,7 +121,7 @@ def test_mass_entry_links_only_when_every_frozen_copy_has_a_current_verified_pro
         assert (body["status"], body["fallback_reason"], body["text"]) == ("text", "encoded_length", "5 Furret")
 
     with monkeypatch.context() as patch:
-        patch.setattr(deck_mass_entry, "INLINE_LIMIT_BYTES", 3)
+        patch.setattr(mass_entry_export, "INLINE_LIMIT_BYTES", 3)
         body = body_of(public_get(path_of(mixed, 1)))
         assert (body["inline"], body["text"], body["lines"], body["line_count"], body["byte_length"]) == (
             False, None, [], 2, len(full.encode()))
