@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from uuid import UUID
 
-from app.core.connection_reuse import keep_plan
+from app.core.connection_reuse import keep_plan, kept
 from app.core.decks.swap_hints import IN_PLAY, GroupEdition, SwapCapture
 from app.core.decks.want_list import WantListCapture
 from app.games.riftbound.catalog.review import held_now
@@ -26,6 +26,7 @@ VERSIONS = f"""WITH card AS MATERIALIZED (SELECT DISTINCT own.identity_id FROM c
     JOIN catalog_generation_printing gp ON gp.generation_id=ge.generation_id AND gp.printing_id=ge.printing_id
     WHERE s.singleton AND NOT gp.tombstoned) AS available
   FROM version v"""
+VERSIONS_KEPT = kept(VERSIONS)
 
 
 @dataclass(frozen=True)
@@ -38,8 +39,11 @@ def read_versions(conn, user_id: str, needed: Iterable[UUID]) -> dict[UUID, Vers
     """The Editions in play (``swap_hints.IN_PLAY``) of the ``needed`` Editions' cards, less those of a Printing held now.
     The Want List's capture counts those its Decks' lines don't already name."""
     wanted = sorted(set(needed))
-    rows = conn.execute(VERSIONS, (wanted, user_id, user_id), prepare=keep_plan(wanted)).fetchall() if wanted else []
-    held = held_now(conn, {row['printing_id'] for row in rows}) if rows else frozenset()
+    if not wanted:
+        return {}
+    keep = keep_plan(wanted)
+    rows = conn.execute(VERSIONS_KEPT if keep else VERSIONS, (wanted, user_id, user_id), prepare=keep).fetchall()
+    held = held_now(conn, {row['printing_id'] for row in rows})
     return {row['edition_id']: Version(row['identity_id'], row['available'])
             for row in rows if row['printing_id'] not in held}
 

@@ -134,6 +134,7 @@ def test_a_version_counts_only_the_copies_free_for_the_deck(game, cards):  # noq
     # One Deck at a time: every copy counts for Newer, up to what its line needs.
     ok(choose(game, user, 'one_at_a_time', 1))
     assert offers(game, user) == {'Older': {}, 'Newer': {cards['normal']: [(cards['reprint'], '4', '0')]}}
+    assert offers(game, user, newer) == {'Newer': {cards['normal']: [(cards['reprint'], '4', '0')]}}
 
 
 def test_two_decks_are_never_offered_the_same_copy_as_their_best(game, cards):  # noqa: F811

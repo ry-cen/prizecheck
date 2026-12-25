@@ -90,8 +90,8 @@ def deck_order(conn, user_id: str) -> tuple[UUID, ...]:
 
 
 def read_allocation_rows(conn, user_id: str, editions: Iterable[UUID]) -> AllocationRows:
-    """Everything ``allocate_rows`` reads for the owner's Deck List lines naming one of ``editions``: today's reads of
-    ``allocate``, moved unchanged. The caller holds the owner row lock. With no Editions it reads nothing."""
+    """Everything ``allocate_rows`` reads for the owner's Deck List lines naming one of ``editions``: the reads
+    of ``allocate``. The caller holds the owner row lock. With no Editions it reads nothing."""
     wanted = sorted(set(editions))
     if not wanted:
         return AllocationRows()

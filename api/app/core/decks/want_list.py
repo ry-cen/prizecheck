@@ -175,9 +175,8 @@ def capture_want_list(user_id: str, deck_id: UUID | None = None, *, connect, roo
                       timeout_ms: int | None = None, extra: ExtraRead | None = None,
                       beside: BesideRead | None = None) -> WantListCapture:
     """Raises 404 ``DECK_NOT_FOUND`` when ``deck_id`` names a missing, foreign or non-Deck Location. ``timeout_ms``
-    bounds every statement and lock wait, for a budgeted caller (#210). ``extra`` runs in the same transaction after the
-    counts, for what a game shows beside them. ``beside`` runs there too, and those of its
-    Editions the Decks in scope don't list are counted as well."""
+    bounds every statement and lock wait, for a budgeted caller (#210). After the counts, in the same
+    transaction, ``beside`` names other Editions to count, and then ``extra`` reads what a game shows beside the counts."""
     with connect() as conn, conn.transaction():
         if timeout_ms is not None:
             conn.execute(f'SET LOCAL statement_timeout = {max(1, int(timeout_ms))}')

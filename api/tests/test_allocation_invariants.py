@@ -6,6 +6,7 @@ Moved picks may be stale; reservation counts still never exceed owned Holdings.
 """
 from collections import Counter
 from copy import deepcopy
+from dataclasses import replace
 from itertools import product
 from random import Random
 from typing import get_args
@@ -94,7 +95,9 @@ def test_generated_allocation_conserves_each_line_and_never_changes_inputs(seed,
 @pytest.mark.parametrize('counting', get_args(WantListCounting))
 def test_editions_counted_apart_give_what_counting_them_together_gives(seed, counting):
     for reservation, placement in product(('none', 'partial', 'all'), ('current', 'moved', 'deleted')):
-        inputs = generated_rows(seed, reservation, placement)
+        every = generated_rows(seed, reservation, placement)
+        # The newest Deck lists neither Edition and the oldest only one, so each count knows other Decks.
+        inputs = replace(every, lines=tuple(row for row in every.lines if row[0] != NEW and row[:2] != (OLD, F)))
         whole = allocate_rows(inputs, EDITIONS, counting)
-        apart = together(allocate_rows(inputs, [E], counting), allocate_rows(inputs, [F], counting), whole.order)
-        assert apart == whole, (seed, counting, reservation, placement)
+        apart = together(allocate_rows(inputs, [F], counting), allocate_rows(inputs, [E], counting), DECKS)
+        assert apart == whole and apart.order == (OLD, MID), (seed, counting, reservation, placement)
