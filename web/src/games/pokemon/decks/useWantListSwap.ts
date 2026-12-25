@@ -5,7 +5,7 @@ import {
   type DeckListChange,
   type DeckListMove,
 } from "../decks_generated";
-import { keepPlace } from "../../../deckListOrder";
+import { swapChanges, type SwapBatch } from "../../../deckListSwap";
 import { useToast } from "../../../ui/Toast";
 import { variantLabel } from "../variantLabel";
 import type {
@@ -38,40 +38,6 @@ export function swapLabel(line: WantListLine, hint: SwapHint): string {
   const variant = variantLabel(line.descriptor);
   const own = `${line.set_name} ${line.collector_number}${variant === "Normal" ? "" : ` ${variant}`}`;
   return `Swap ${hint.count} ${line.name} ${own} for ${swapVersion(hint)}`;
-}
-
-/** A Swap's or a switch's batch and the inverse batch that Undo sends: totals, as the batch route takes them, and the
- * moves that keep a switched line's place (#880). */
-export type SwapBatch = {
-  changes: DeckListChange[];
-  moves: DeckListMove[];
-  inverse: DeckListChange[];
-  inverseMoves: DeckListMove[];
-};
-
-/** Swap's batch: the line lowered by the hint's count (0 removes it) and the owned Edition's line raised by as many
- * (from 0 adds it, in the line's place, or just after it while it keeps copies). Its Undo puts a removed line back in
- * the place of a line the Swap added. */
-export function swapChanges(line: WantListLine, hint: SwapHint): SwapBatch {
-  const count = BigInt(hint.count);
-  const quantity = BigInt(line.quantity);
-  const listed = BigInt(hint.listed);
-  const added = listed === 0n;
-  return {
-    changes: [
-      { edition_id: line.edition_id, quantity: (quantity - count).toString() },
-      { edition_id: hint.edition_id, quantity: (listed + count).toString() },
-    ],
-    moves: added ? [keepPlace(line.edition_id, hint.edition_id)] : [],
-    inverse: [
-      { edition_id: line.edition_id, quantity: line.quantity },
-      { edition_id: hint.edition_id, quantity: hint.listed },
-    ],
-    inverseMoves:
-      added && quantity === count
-        ? [keepPlace(hint.edition_id, line.edition_id)]
-        : [],
-  };
 }
 
 type UndoJob = {

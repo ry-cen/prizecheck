@@ -28,6 +28,13 @@ export type DeckListFeedback = {
   sticky: boolean;
   /** A reorder alone, which the Deck List said as it was made (useLineReorder): shown without being said again. */
   quiet?: boolean;
+  /** Its toast takes the focus: the button that asked for the change has left the page. */
+  focus?: boolean;
+};
+/** A Deck List line's switch to a version the collector owns (#952), as the offer read it. */
+export type VersionSwitch = Omit<DeckChange, "deckId"> & {
+  /** What a saved switch says, with its Undo. */
+  message: string;
 };
 const listedCover = (id: string | null, lines: DeckDetail["lines"]) =>
   lines.some((l) => l.edition.id === id) ? id : null;
@@ -110,8 +117,8 @@ export class DeckEdits {
   };
   private running = false;
   private undoing = false;
-  /** While an Undo is on its way, steps build on the totals it restores, as Pokémon queues them behind it. */
-  private undoBase: { before: DeckDetail; target: Map<string, number> } | null =
+  /** While an Undo or a switch is on its way, steps build on the totals it sets, as Pokémon queues them behind an Undo. */
+  private stepBase: { before: DeckDetail; target: Map<string, number> } | null =
     null;
   error = "";
   feedback: DeckListFeedback | null = null;
@@ -122,9 +129,9 @@ export class DeckEdits {
     message: string,
     undo: DeckListUndo | null,
     sticky = false,
-    quiet = false
+    { quiet = false, focus = false } = {}
   ) {
-    this.feedback = { id: ++this.said, message, undo, sticky, quiet };
+    this.feedback = { id: ++this.said, message, undo, sticky, quiet, focus };
     this.onSay?.(this.feedback);
   }
   private paused = false;
@@ -253,7 +260,7 @@ export class DeckEdits {
   }
   quantity(id: string) {
     return (
-      this.totals.get(id) ?? this.undoBase?.target.get(id) ?? this.listed(id)
+      this.totals.get(id) ?? this.stepBase?.target.get(id) ?? this.listed(id)
     );
   }
   private get queued() {
@@ -331,15 +338,89 @@ export class DeckEdits {
   undo() {
     const undo = this.feedback?.undo;
     if (!this.alive || !undo || this.busy || this.paused) return;
-    void this.sendUndo(undo);
+    this.undoing = true;
+    void this.sendAlone(undo.input.changes, () => this.sendUndo(undo));
   }
-  private async sendUndo(undo: DeckListUndo) {
-    this.running = this.undoing = true;
-    this.undoBase = {
+  /** Whether a switch can be sent: nothing else is waiting or on its way. */
+  get canSwitch() {
+    return this.alive && !this.held && !this.busy && !this.paused;
+  }
+  /** Switches a line to a version the collector owns as one batch of its own, all or none, at the revision the offer was
+   * read at. The queued totals never carry it: their recovery from a refusal can save part of a batch. */
+  switchVersion(offer: VersionSwitch) {
+    if (!this.canSwitch) return;
+    this.error = "";
+    this.refused = false;
+    this.feedback = null;
+    void this.sendAlone(offer.changes, () => this.sendSwitch(offer));
+  }
+  private async sendSwitch({ message, ...change }: VersionSwitch) {
+    const before = this.detail;
+    let outcome = "This Deck changed, so nothing was switched.";
+    let next = "The Deck is up to date now.";
+    // An offer read at another Deck List than the one shown is refused here: its Undo couldn't restore this one.
+    if (change.listRevision === before.listRevision)
+      try {
+        const input = { deckId: before.location.id, ...change };
+        const result = await this.writer.changeDeckList(input, {
+          signal: this.controller.signal,
+          idempotencyKey: crypto.randomUUID(),
+        });
+        if (!this.alive) return;
+        this.installAnswer(result);
+        const undo = undoFor(input, listedOf(before), result, before.lines);
+        this.say(message, undo && { ...undo, message }, false, { focus: true });
+        return;
+      } catch (e) {
+        if (!this.alive) return;
+        if (deleted(e)) return this.deckDeleted();
+        if (!(e instanceof DeckError)) {
+          outcome = "Your switch may not have been saved.";
+          next = "The Deck is up to date now: check it and try again.";
+        } else if (e.code === "EDITION_UNAVAILABLE")
+          outcome =
+            "That version can't be added any more, so nothing was switched.";
+      }
+    if (!(await this.reread()))
+      next = "Reload the page to see the Deck as it is now.";
+    if (this.alive) this.say(`${outcome} ${next}`, null, true);
+  }
+  /** Sends one batch by itself. Steps made meanwhile wait for it, then go on from the Deck List as it reads after it. */
+  private async sendAlone(
+    changes: DeckChange["changes"],
+    send: () => Promise<void>
+  ) {
+    this.running = true;
+    this.stepBase = {
       before: this.detail,
-      target: new Map(undo.input.changes.map((c) => [c.editionId, c.quantity])),
+      target: new Map(changes.map((c) => [c.editionId, c.quantity])),
     };
     this.changed();
+    try {
+      await send();
+    } finally {
+      if (this.phase !== "disposed") {
+        this.running = this.undoing = false;
+        this.rebaseSteps();
+        this.changed();
+        if (!this.paused) void this.flush();
+      }
+    }
+  }
+  /** Shows the Deck as it reads now. False when it couldn't be read; a Deck that is gone ends the edits. */
+  private async reread(): Promise<boolean> {
+    try {
+      const fresh = await this.writerRead();
+      if (!this.alive) return false;
+      if (fresh) this.installDetail(fresh);
+      else this.deckDeleted();
+      return !!fresh;
+    } catch (e) {
+      if (this.alive && deleted(e)) this.deckDeleted();
+      return false;
+    }
+  }
+  private async sendUndo(undo: DeckListUndo) {
     try {
       const result = await this.writer.changeDeckList(undo.input, {
         signal: this.controller.signal,
@@ -364,28 +445,13 @@ export class DeckEdits {
         null,
         true
       );
-      if (!stale) return;
-      try {
-        const fresh = await this.writerRead();
-        if (!this.alive) return;
-        if (!fresh) return this.deckDeleted();
-        this.installDetail(fresh);
-      } catch (reread) {
-        if (this.alive && deleted(reread)) this.deckDeleted();
-      }
-    } finally {
-      if (this.phase !== "disposed") {
-        this.running = this.undoing = false;
-        this.rebaseOnUndo();
-        this.changed();
-        if (!this.paused) void this.flush();
-      }
+      if (stale) await this.reread();
     }
   }
-  /** Moves steps made during the Undo from the totals it was to restore onto the Deck List as it now reads. */
-  private rebaseOnUndo() {
-    const base = this.undoBase;
-    this.undoBase = null;
+  /** Moves steps made during an Undo or a switch from the totals it was to set onto the Deck List as it now reads. */
+  private rebaseSteps() {
+    const base = this.stepBase;
+    this.stepBase = null;
     if (!base) return;
     for (const [id, total] of this.totals) {
       const built = base.target.get(id) ?? this.listed(id, base.before);
@@ -428,7 +494,10 @@ export class DeckEdits {
         sent.before.lines
       );
       this.feedback = null;
-      if (undo) this.say(undo.message, undo, false, !sent.input.changes.length);
+      if (undo)
+        this.say(undo.message, undo, false, {
+          quiet: !sent.input.changes.length,
+        });
       for (const c of sent.input.changes) {
         if (this.totals.get(c.editionId) === c.quantity)
           this.totals.delete(c.editionId);

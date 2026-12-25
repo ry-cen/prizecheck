@@ -31,7 +31,7 @@ Each stays outside this slice:
 - Legality and readiness, formats.
 - Prices, “to complete”, Buy missing.
 - Publishing, Discover, Published Decks.
-- Want List, Pick List, Gather, Put Away (the connected entry has them; see the parity map).
+- Want List, Pick List, Gather, Put Away, switching to an owned version (the connected entry has them; see the parity map).
 - Printing-only add, which needs Printing→Edition selection.
 - Import, export, Replace list.
 - Cover policy.
@@ -78,3 +78,9 @@ Each saved batch offers one Undo, `DeckListUndo` in `web/src/games/riftbound/dec
 Only the latest saved batch's Undo is offered. A new edit, a failed save, an Undo done or refused, or a Deck deleted elsewhere leaves no earlier Undo to fall back on (an older toast's Undo pressed while a newer edit saves does nothing, as in Pokémon, and a deleted Deck takes its toast down), which keeps the open owner question on Undo after dismissal unanswered.
 
 As in Pokémon (`useDeckListEdits.ts` `say`), each outcome is said on the app's one toast host with its Undo, so a newer toast replaces the older one, inventory toasts included, and leaving the Deck takes its toast down. Deck List Undo still sends only the inverse Deck List batch and never touches Holdings, and inventory Undo never touches the Deck List. Inside the open copy sheet, where the toast host is inert behind the modal, the words and Undo are repeated below the −1/+1, as Pokémon's `EditFeedbackLine` does (`web/src/decks/DeckListStepper.tsx:61`); that row keeps its height while empty, and so does the "Saving changes…" row above the Deck List, so the line or the +1 the collector just pressed stays under the pointer. Only one Undo is reachable at a time: the toast's, or the sheet's while the toast is inert. A step pressed while an Undo is on its way builds on the totals the Undo restores and is saved after it, as Pokémon queues it, and lands on the Deck List as it then reads when the Undo is refused. A step that takes its line off the list moves focus to the toast's Undo that brings it back; the sheet's Undo, once done, moves focus to the words that say so.
+
+## Switching to an owned version (#952)
+
+The connected entry's Complete Deck panel lists, for each line that still needs copies, the versions of its card the collector owns: every other Edition of the same Card Identity with copies free for the Deck. They come from the Want List's `versions` (`api/app/games/riftbound/decks/want_list.py`), which leaves out a Printing held for review now, both as a version and as the line, because no route tells the client what is held. The copies free follow the Want List's own allocation (`api/app/core/decks/swap_hints.py`).
+
+A switch is one Deck List batch at the revision the offer was read at, sent by `DeckEdits.switchVersion` and never through the queue of pending totals: that queue drops a refused card and saves the rest, which would leave half a switch. It is off while other changes are being saved or wait for Retry. A Deck List changed elsewhere, or a version that left the Catalog, switches nothing. A lost answer says the switch may not have been saved, shows the Deck as it now reads and offers no Undo. Undo restores the totals and the order of the lines, but a cover picked by hand clears when its line leaves the list, as on any removal.

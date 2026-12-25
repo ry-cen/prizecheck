@@ -33,7 +33,7 @@ export const MAX_MOVES = 200;
 /** The order a batch's moves apply to, as the server builds it: `order` with the batch's new lines at the end, in the
  * order named, and the lines it removes still in their places (`gone`), so a move may anchor on one. `changes` names
  * each changed Edition, in the batch's order, and whether it stays listed. */
-function orderBeforeMoves(
+export function orderBeforeMoves(
   order: readonly string[],
   changes: ListedChanges
 ): { order: string[]; gone: ReadonlySet<string> } {

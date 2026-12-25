@@ -75,6 +75,7 @@ import { GatherDialog } from "./GatherDialog";
 import { copiesText, locationsText } from "./gather";
 import { useRead } from "./read";
 import { StandardResult } from "./StandardResult";
+import { SwitchVersions } from "./SwitchVersions";
 import { useDeckCheck } from "./useDeckCheck";
 import { usePutAway, type SayPutAway } from "./usePutAway";
 import { WantListView, type SettingsLink } from "./WantListView";
@@ -1282,6 +1283,17 @@ function Editor({
               </ul>
             </CompleteDeckWay>
           )}
+          <SwitchVersions
+            wants={wants}
+            detail={detail}
+            active={completing && elsewhere + notOwned > 0}
+            disabled={!edits.canSwitch}
+            onSwitch={(offer) => {
+              // The panel closes first, so the toast and its Undo can take the focus.
+              setCompleting(false);
+              edits.switchVersion(offer);
+            }}
+          />
         </CompleteDeckPanel>
       )}
       {wants && (
@@ -1400,6 +1412,7 @@ function useDeckListToast(edits: DeckEdits) {
           !feedback.quiet &&
           !document.querySelector("dialog[open] [data-edit-feedback]"),
         sticky: feedback.sticky,
+        focus: feedback.focus,
         action: feedback.undo
           ? { label: "Undo", keepOpen: true, onAction: () => edits.undo() }
           : undefined,

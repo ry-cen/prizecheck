@@ -1487,7 +1487,7 @@ describe("Deck List order (#880)", () => {
           deckId: "deck-1",
           listRevision: added.listRevision,
           changes: [{ editionId: "2", quantity: 0 }],
-          moves: [{ edition_id: "3", side: "before", anchor_edition_id: "2" }],
+          moves: [{ edition_id: "2", side: "before", anchor_edition_id: "3" }],
         },
         options()
       )

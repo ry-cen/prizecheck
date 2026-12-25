@@ -3469,6 +3469,64 @@
     "title": "NewLocation",
     "type": "object"
    },
+   "OwnedVersion": {
+    "description": "Another Edition of the line's card, with copies the line's Deck can count.",
+    "properties": {
+     "collector_number": {
+      "title": "Collector Number",
+      "type": "string"
+     },
+     "count": {
+      "title": "Count",
+      "type": "string"
+     },
+     "descriptor": {
+      "additionalProperties": true,
+      "title": "Descriptor",
+      "type": "object"
+     },
+     "edition_id": {
+      "format": "uuid",
+      "title": "Edition Id",
+      "type": "string"
+     },
+     "image_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Url"
+     },
+     "listed": {
+      "title": "Listed",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "set_name": {
+      "title": "Set Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_id",
+     "name",
+     "set_name",
+     "collector_number",
+     "descriptor",
+     "image_url",
+     "count",
+     "listed"
+    ],
+    "title": "OwnedVersion",
+    "type": "object"
+   },
    "PickConfirmResult": {
     "properties": {
      "copy_count": {
@@ -4363,6 +4421,13 @@
      "spare": {
       "title": "Spare",
       "type": "string"
+     },
+     "versions": {
+      "items": {
+       "$ref": "#/components/schemas/OwnedVersion"
+      },
+      "title": "Versions",
+      "type": "array"
      }
     },
     "required": [
@@ -4381,7 +4446,8 @@
      "lent",
      "borrowed",
      "owned",
-     "need"
+     "need",
+     "versions"
     ],
     "title": "WantListLine",
     "type": "object"

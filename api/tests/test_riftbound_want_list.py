@@ -1,6 +1,7 @@
-"""Riftbound Want List, Deck Pick List, Gather and Put away (M6 item 7 in #683), served by the game-free core routes the
+"""Riftbound Want List, Deck Pick List, Gather and Put away (M6 item 7 in #683), served by the core routes the
 Riftbound runtime declares, against a disposable migrated Riftbound database with synthetic rows. Riftbound has no
-Friends, Loans, Swap hints or Buy missing: its Want List lines carry no Swap hint, and nothing is lent or borrowed."""
+Friends, Loans, Swap hints or Buy missing: its Want List lines carry no Swap hint, and nothing is lent or borrowed. The
+owned versions its lines list are tested in test_riftbound_owned_versions.py."""
 import json
 from uuid import uuid4
 

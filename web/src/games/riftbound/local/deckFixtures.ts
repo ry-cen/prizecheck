@@ -1,5 +1,5 @@
 import { deckListHeaders } from "./deckListFixtures";
-import { applyMoves, movable, orderAfterChanges } from "../../../deckListOrder";
+import { applyMoves, movable, orderBeforeMoves } from "../../../deckListOrder";
 import { CollectionError, type WriteOptions } from "../collection";
 import {
   DeckError,
@@ -370,17 +370,20 @@ export function deckFixture(
           )
             fail("EDITION_UNAVAILABLE");
         // New lines go to the end in the order sent (the replay key above sorts them, as the API's does), then each
-        // move in turn; a refused move refuses the whole batch before anything changes.
-        let order = orderAfterChanges(
+        // move in turn, which may anchor on a line the batch removes; a refused move refuses the whole batch before
+        // anything changes.
+        const start = orderBeforeMoves(
           header.lines.map((l) => l.edition.id),
           input.changes.map((c) => [c.editionId, c.quantity > 0])
         );
+        let { order } = start;
         for (const move of input.moves ?? []) {
           if (move.edition_id === move.anchor_edition_id)
             fail("MOVE_ONTO_ITSELF");
-          if (!movable(order, move)) fail("LINE_NOT_ON_DECK_LIST");
+          if (!movable(order, move, start.gone)) fail("LINE_NOT_ON_DECK_LIST");
           order = applyMoves(order, [move]);
         }
+        order = order.filter((id) => !start.gone.has(id));
         for (const c of input.changes) {
           const line = header.lines.find((l) => l.edition.id === c.editionId);
           if (!c.quantity)

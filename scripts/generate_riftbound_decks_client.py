@@ -13,8 +13,8 @@ import generate_riftbound_format_checks_client as format_checks
 TARGET = "web/src/games/riftbound/decks_generated.ts"
 # Every field present in the answer: the routes serialize each one, defaults included.
 ANSWERS = ("DeckCover", "DeckIndexEntry", "DeckIndexPage", "DeckListLineView", "DeckListView", "ElsewhereLocation", "LineOwnership",
-           "DeckView", "DeckListChangeResult", "DeckCoverResult", "DeleteDeckResult", "WantListDeck", "CountedFromDeck", "WantListLine",
-           "WantListSection", "CombinedDeckNeed", "CombinedRow", "WantList", "PickWarning", "PickSource", "PickRow",
+           "DeckView", "DeckListChangeResult", "DeckCoverResult", "DeleteDeckResult", "WantListDeck", "CountedFromDeck", "OwnedVersion",
+           "WantListLine", "WantListSection", "CombinedDeckNeed", "CombinedRow", "WantList", "PickWarning", "PickSource", "PickRow",
            "PutAwayHolding", "CompetingDeck", "CompetitionWarning", "PickList", "PickConfirmResult", "DecklistCard",
            "DecklistEdition", "DecklistLine", "DecklistIgnoredLine", "DecklistEntry", "DecklistTotals", "DecklistReplace",
            "DecklistReview", "DecklistImportResult", "DecklistExport")

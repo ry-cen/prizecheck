@@ -698,6 +698,18 @@ describe("connected Want List, Pick List and Gather", () => {
     counted_from: [{ deck_id: KNIGHT, quantity: "2" }],
     owned: "3",
     need: "9007199254740990",
+    versions: [
+      {
+        edition_id: KNIGHT,
+        name: "Synthetic Dragon (Overnumbered)",
+        set_name: "Synthetic Set 901",
+        collector_number: "199/100",
+        descriptor: { finish: "normal" },
+        image_url: null,
+        count: "9007199254740989",
+        listed: "1",
+      },
+    ],
   };
 
   it("reads the Want List with exact counts, and a Deck that isn't there as no Want List", async () => {
@@ -743,7 +755,18 @@ describe("connected Want List, Pick List and Gather", () => {
       spare: "0",
       owned: "3",
       countedFrom: [{ deckId: KNIGHT, quantity: "2" }],
+      versions: [
+        {
+          editionId: KNIGHT,
+          name: "Synthetic Dragon (Overnumbered)",
+          place: "Synthetic Set 901 · 199/100 · Normal",
+          art: null,
+          count: "9007199254740989",
+          listed: "1",
+        },
+      ],
     });
+    expect(list?.sections[0].listRevision).toBe(2);
     expect(await wants.wantList(KNIGHT, signal())).toBeNull();
     expect(await wants.wantList("not-a-deck", signal())).toBeNull();
     expect(calls).toHaveLength(2);
