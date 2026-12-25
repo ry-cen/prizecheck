@@ -888,7 +888,7 @@ describe("Riftbound prefix, no Pokémon route features", () => {
   });
 });
 
-describe("Riftbound prefix, Collection Import limits and downloads", () => {
+describe("Riftbound prefix, sort and Collection Import limits, and downloads", () => {
   // Riftbound's own table entries (#787), matched on the path its backend reads: the start route takes a file up to
   // 5 MiB and the changes route 64 KiB, as Pokémon's do, and the skipped and left-out rows stream as attachments.
   const FIVE_MIB = 5 * 1024 * 1024;
@@ -987,6 +987,31 @@ describe("Riftbound prefix, Collection Import limits and downloads", () => {
     );
     expect(put.status).toBe(413);
     expect(riftboundSeen).toEqual([]);
+    expect(pokemonSeen).toEqual([]);
+  });
+
+  it("gives a sort 64 KiB, so its largest 300-item body reaches Riftbound, and keeps the other Moves routes at 16 KiB", async () => {
+    const base = await start("on");
+    const id = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
+    const largest = "9223372036854775807";
+    const item = `{"edition_id": "${id}", "expected_version": ${largest}, "quantity": "${largest}", "destination_id": "${id}"}`;
+    const body = `{"source_id": "${id}", "items": [${Array(300).fill(item).join(", ")}], "idempotency_key": "${id}"}`;
+    const sort = "/api/riftbound/moves/sort";
+    expect((await post(base, sort, body)).status).toBe(200);
+    expect(riftboundSeen.map((r) => [r.url, r.body])).toEqual([
+      ["/api/moves/sort", body],
+    ]);
+    const past = " ".repeat(65_536 - 1) + "{}";
+    expect((await post(base, sort, past)).status).toBe(413);
+    for (const path of [
+      "/api/riftbound/moves/sort/",
+      "/api/riftbound/moves/manifests/x/items",
+    ])
+      expect([path, (await post(base, path, body)).status]).toEqual([
+        path,
+        413,
+      ]);
+    expect(riftboundSeen).toHaveLength(1);
     expect(pokemonSeen).toEqual([]);
   });
 

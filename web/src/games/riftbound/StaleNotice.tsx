@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 import { StaleBanner } from "../../workspace/StaleBanner";
 import {
   useStaleCollection,
@@ -29,6 +29,7 @@ export function StaleNotice({
   active = true,
   busy = false,
   selection,
+  onLatest,
 }: {
   owner: string;
   readRevision: ReadRevision;
@@ -47,6 +48,8 @@ export function StaleNotice({
     selected: Selection;
     clear: () => void;
   };
+  /** Told the newest owner revision seen, wherever the change was made. */
+  onLatest?: (ownerRevision: number) => void;
 }) {
   const staleness = useStaleCollection({
     userId: owner,
@@ -65,6 +68,10 @@ export function StaleNotice({
     busy,
     active,
   });
+  const { latest } = staleness;
+  useEffect(() => {
+    if (latest !== null) onLatest?.(latest);
+  }, [latest, onLatest]);
   return (
     <StaleBanner
       active={active}

@@ -56,7 +56,7 @@ export const MAX_SEARCH = 120;
 /** Staged Move items per request. The gateway refuses bodies over 16 KiB; the largest item is under 180 bytes. */
 export const STAGE_ITEMS = 80;
 
-function count(text: string): Quantity {
+export function count(text: string): Quantity {
   const parsed = parseQuantity(text);
   if (parsed === null) throw new UnreadableAnswer();
   return parsed;

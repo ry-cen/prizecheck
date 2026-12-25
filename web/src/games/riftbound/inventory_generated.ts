@@ -23,6 +23,7 @@ export type AccountSettings = { want_list_counting: 'all_at_once' | 'one_at_a_ti
 export type BatchAddItem = { edition_id: string; quantity: string };
 export type BatchAdd = { location_id: string; idempotency_key: string; items: BatchAddItem[] };
 export type MoveItem = { edition_id: string; quantity: string; expected_version: number; source_id?: string | null };
+export type SortItem = { edition_id: string; expected_version: number; quantity: string; destination_id: string };
 export type CreateLocation = { name: string; parent_id?: string | null; parent_version?: number | null; conversion?: string | null; idempotency_key: string };
 export type NewLocation = { key: string; name: string; parent_id?: string | null; parent_key?: string | null; parent_version?: number | null };
 export type CreateLocations = { locations: NewLocation[]; idempotency_key: string };
@@ -34,8 +35,9 @@ export type SetWantListCounting = { want_list_counting: 'all_at_once' | 'one_at_
 export type HoldingSort = 'name-asc' | 'name-desc' | 'set-asc' | 'set-desc' | 'quantity-asc' | 'quantity-desc';
 export type RiftboundHoldingQuery = { location_id?: string; sort?: HoldingSort; name?: string; set_id?: string;
   type?: string; domain?: string; energy_min?: number; energy_max?: number; power_min?: number; power_max?: number };
-/** One Undo record, newest first. An "add" has no source: ``destination_id`` is where its copies went. */
-export type RiftboundUndoEntry = { id: string; action: 'move' | 'remove' | 'add'; source_id: string | null; destination_id: string | null; source_count: number; expires_at: string };
+/** One Undo record, newest first. An "add" has no source: ``destination_id`` is where its copies went. A "sort" names
+ * neither end. */
+export type RiftboundUndoEntry = { id: string; action: 'move' | 'remove' | 'add' | 'sort'; source_id: string | null; destination_id: string | null; source_count: number; expires_at: string };
 export type RiftboundRefusalDetail = { source_id?: string; edition_id?: string; destination_id?: string };
 
 /** A failed Riftbound Collection or Location request. ``status`` is the HTTP status (401/403 denied, 404 unknown
@@ -131,6 +133,13 @@ export function putAwayRiftboundCopies(manifestId: string, destinationId: string
 export function removeRiftboundInventory(manifestId: string, idempotencyKey: string): Promise<MoveResult> {
   return inventoryRequest<MoveResult>(`/moves/manifests/${at(manifestId)}/remove`, { method: 'POST',
     body: { idempotency_key: idempotencyKey } });
+}
+
+/** Moves copies from one Storage Leaf to several as one change with one Undo record: up to 300 items, all or none. A
+ * retry with the same key and items answers the same result. */
+export function sortRiftboundHoldings(sourceId: string, items: SortItem[], idempotencyKey: string): Promise<MoveResult> {
+  return inventoryRequest<MoveResult>('/moves/sort', { method: 'POST',
+    body: { source_id: sourceId, items, idempotency_key: idempotencyKey } });
 }
 
 export function listRiftboundUndo(signal?: AbortSignal): Promise<RiftboundUndoEntry[]> {

@@ -149,7 +149,9 @@ NAMES = [
     ("Rek'Sai, Void Burrower", '003/298', '24344', 'Origins Synthetic', ('normal',)),
     ('Mega-Mech', 'P-7', '24344', 'Origins Synthetic', ('normal',)),
 ]
-SCENARIOS = {'empty': [], 'unaccepted': POPULATED, 'populated': POPULATED, 'versions': VERSIONS, 'standard': STANDARD, 'standings': STANDINGS, 'names': NAMES}
+# More Card Editions than one sort takes (300).
+MANY = [(f'Synthetic Unit {n:03d}', f'{n:03d}/310', 'syn01', 'Synthetic Set 900', ('normal',), {'types': ('Unit',)}) for n in range(1, 311)]
+SCENARIOS = {'empty': [], 'unaccepted': POPULATED, 'populated': POPULATED, 'versions': VERSIONS, 'standard': STANDARD, 'standings': STANDINGS, 'names': NAMES, 'many': MANY}
 
 
 def scenario(url: str, name: str) -> dict:

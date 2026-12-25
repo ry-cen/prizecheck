@@ -211,6 +211,15 @@ Each ready-made setup names its Locations. The review offers to create any that 
 | Pull out value | Price at least $5 to **Valuable**, every other card to **Bulk box** |
 | By card type | Pokémon to **Pokémon**, Trainers to **Trainers**, every other card to **Energy** |
 
+Riftbound's own ready-made setups ([#953](https://github.com/ry-cen/prizecheck/issues/953)) go by set and by Card Type only, since it has no prices, no For trade and no counted Deck need:
+
+| Setup | Piles in order |
+| --- | --- |
+| By Set | One Location per set under **Binder** |
+| By Card Type | Legends to **Legends**, Units to **Units**, Spells to **Spells**, Gear to **Gear**, Battlefields to **Battlefields**, Runes to **Runes**, every other card to **Other Cards** |
+
+A Card Type takes in its Champion and Signature cards. A card with several types goes to the first Pile that takes one, and a card whose type is unknown goes to **Other Cards**.
+
 The collector can change any Pile's condition, number or Location before sorting.
 
 ### Starter Locations sets
@@ -263,7 +272,7 @@ Tests assert what a collector sees: which Pile a copy goes to, where cards land 
 - Decks as Pile destinations. The Pick List puts cards into Decks.
 - Changing the Pick List's suggested sources.
 - Conditions on rarity, condition, grade or language. The Collection listing has no rarity today.
-- Riftbound beyond Stage 1. It has Starter Locations with sets of its own, but no scanner and no prices. Stage 2 can follow for Riftbound with set and type conditions once Pokémon ships.
+- Stage 3 for Riftbound, which has no scanner. It has Starter Locations and Sort Unsorted, each with its own ready-made sets and Sorting Setups ([#953](https://github.com/ry-cen/prizecheck/issues/953)).
 - Binder pages and slot positions.
 - Undo for a scanner save.
 - Sorting without a review step.

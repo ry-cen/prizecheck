@@ -22,7 +22,10 @@ import { useScrollAhead } from "../../ui/scrollAhead";
 import { LocationNav } from "../../workspace/LocationNav";
 import { StarterLocationsDialog } from "../../workspace/StarterLocationsDialog";
 import { starterNotice } from "../../workspace/starterLocations";
+import { SortLocationDialog } from "../../workspace/SortLocationDialog";
 import { STARTER_SETS } from "./starterSets";
+import type { CollectionSorter } from "./sorting";
+import { ZERO } from "./quantity";
 import { indexLocations } from "../../workspace/locationTree";
 import { MOBILE_QUERY, useMediaQuery } from "../../workspace/media";
 import {
@@ -51,7 +54,7 @@ import {
 import type { SelectionSummary } from "../../workspace/selectionModel";
 import { useSelection, type TileGesture } from "../../workspace/useSelection";
 import { useTileMarquee } from "./tileMarquee";
-import { Menu, MORE_BUTTON } from "../../ui/Menu";
+import { Menu, MORE_BUTTON, type MenuItem } from "../../ui/Menu";
 import { Icon } from "../../ui/Icon";
 import { useLift, useToast } from "../../ui/Toast";
 import { CollectionWriteDialog } from "./CollectionWrites";
@@ -155,6 +158,7 @@ export function CollectionView({
   catalog,
   listings,
   writer,
+  sorter,
   preferences,
   revision = 1,
   onConfirmed,
@@ -172,6 +176,7 @@ export function CollectionView({
   /** The listings this visit has read. */
   listings?: ListingCache;
   writer?: CollectionWriter;
+  sorter?: CollectionSorter;
   /** The collector's account preferences, when signed in to the Riftbound API. */
   preferences?: PreferencesPort;
   revision?: number;
@@ -197,6 +202,8 @@ export function CollectionView({
     viewKey: string;
     id?: string;
     label?: string;
+    /** Focus goes back only if it fell to the page: a collector who has moved on keeps their place. */
+    lost?: boolean;
   } | null>(null);
   const [locationAction, setLocationAction] = useState<LocationAction | null>(
     null
@@ -207,6 +214,8 @@ export function CollectionView({
   const starterFocus = useRef(starter);
   const emptyStarter = useRef<HTMLButtonElement>(null);
   const sidebarStarter = useRef<HTMLButtonElement>(null);
+  const [sorting, setSorting] = useState<string | null>(null);
+  const sortOpener = useRef<HTMLElement | null>(null);
   const actionsRef = useRef<HTMLElement | null>(null);
   // The pile sheet's button that opened the action, for focus return.
   const sheetAction = useRef<HTMLElement | null>(null);
@@ -355,6 +364,7 @@ export function CollectionView({
   const sheet = active && piles ? selection.details : null;
   const occupied = !!(
     starter ||
+    sorting ||
     action ||
     locationAction ||
     picking ||
@@ -395,13 +405,39 @@ export function CollectionView({
   // The tiles stay while a change is read back, and so do the names of their Locations.
   const lastNames = useRef(index.byId);
   if (nodes) lastNames.current = index.byId;
+  const shownNodes = lastNames.current;
+  const sortIndex = useMemo(
+    () =>
+      indexLocations(
+        [...shownNodes.values()].map((node) => ({
+          ...node,
+          copy_count: node.copyCount,
+        }))
+      ),
+    [shownNodes]
+  );
+  const sortNode = sorting ? sortIndex.byId.get(sorting) : undefined;
+  const sortSource = sortNode?.kind === "storage_leaf" ? sortNode : undefined;
+  const [latest, setLatest] = useState(0);
+  // Settles once the Locations have been read again, or couldn't be.
+  const treeRead = useRef<(() => void) | null>(null);
+  const readTree = () =>
+    new Promise<void>((resolve) => {
+      treeRead.current = resolve;
+      trees.retry();
+    });
+  useEffect(() => {
+    if (trees.refreshing || !(nodes || trees.failed)) return;
+    treeRead.current?.();
+    treeRead.current = null;
+  }, [trees.refreshing, nodes, trees.failed]);
   const locationName = (id: string) =>
     lastNames.current.get(id)?.name ?? "Location";
   // `nodes` goes while a change is read back. The buttons stay for it, and an open review keeps the tree it showed; one
   // opened meanwhile waits for the new tree, so it never calls a Location just created new.
-  const treeRead = useRef(false);
-  if (nodes) treeRead.current = true;
-  const starterReady = !!writer && !trees.failed && treeRead.current;
+  const treeKnown = useRef(false);
+  if (nodes) treeKnown.current = true;
+  const starterReady = !!writer && !trees.failed && treeKnown.current;
   const reviewIndex = useRef<typeof index | null>(null);
   if (!starter) reviewIndex.current = null;
   else if (nodes) reviewIndex.current = index;
@@ -414,6 +450,13 @@ export function CollectionView({
     if (!pending || !nodes) return;
     pendingLocationFocus.current = null;
     if (!active || pending.viewKey !== viewKey) return;
+    const focused = document.activeElement;
+    if (
+      pending.lost &&
+      focused !== document.body &&
+      focused !== heading.current
+    )
+      return;
     const target = pending.id
       ? document.getElementById(pending.id)
       : [...document.querySelectorAll<HTMLElement>("button")].find(
@@ -487,6 +530,7 @@ export function CollectionView({
       selection.closeDetails();
       setDrawer(false);
       setStarter(null);
+      setSorting(null);
       setAction(null);
       setWanted(null);
       setLocationAction(null);
@@ -530,6 +574,12 @@ export function CollectionView({
   useEffect(() => {
     if (wanted && !listing.refreshing) beginAction(wanted);
   }, [wanted, listing.refreshing]);
+  function openSort(id: string, opener: HTMLElement | null) {
+    sortOpener.current = opener;
+    setLocationAction(null);
+    setDrawer(false);
+    setSorting(id);
+  }
   function openLocation(
     mode: LocationAction["mode"],
     id?: string,
@@ -634,6 +684,23 @@ export function CollectionView({
         />
       </div>
     );
+  const moreActions: MenuItem[] = onImport
+    ? [{ label: "Import…", onSelect: onImport }]
+    : [];
+  const viewed = index.byId.get(query.location);
+  if (
+    sorter &&
+    viewed?.kind === "storage_leaf" &&
+    viewed.name === "Unsorted" &&
+    viewed.parent_id === null &&
+    viewed.copyCount !== ZERO
+  )
+    moreActions.push({
+      label: "Sort Unsorted",
+      // The menu has given focus back to its button, which the dialog returns it to.
+      onSelect: () =>
+        openSort(viewed.id, document.activeElement as HTMLElement),
+    });
   /** Beside the search, or on a phone, where the search needs the width, above it. */
   const viewControls = (
     <div className="ml-auto flex items-center gap-2">
@@ -656,12 +723,12 @@ export function CollectionView({
         }}
         prices={false}
       />
-      {onImport && (
+      {moreActions.length > 0 && (
         <Menu
           label="More Collection Actions"
           trigger={<Icon icon={Ellipsis} />}
           triggerClassName={MORE_BUTTON}
-          items={[{ label: "Import…", onSelect: onImport }]}
+          items={moreActions}
         />
       )}
     </div>
@@ -796,6 +863,7 @@ export function CollectionView({
               heading={heading}
               active={active}
               busy={action !== null}
+              onLatest={setLatest}
               selection={{
                 byKey: tiles.byKey,
                 selected: selection.selected,
@@ -1039,6 +1107,12 @@ export function CollectionView({
           writer={writer}
           returnFocus={locationOpener}
           onClose={() => setLocationAction(null)}
+          onSort={
+            sorter &&
+            // The gear in the drawer goes with it, so focus returns to the drawer's own opener.
+            ((id) =>
+              openSort(id, phone ? opener.current : locationOpener.current))
+          }
           onConfirmed={(result, message) => {
             const control = locationOpener.current;
             pendingLocationFocus.current = {
@@ -1082,6 +1156,39 @@ export function CollectionView({
           onCancel={() => setStarter(null)}
           onTreeChanged={trees.retry}
           returnFocus={starter}
+        />
+      )}
+      {active && sorter && sortSource && (
+        <SortLocationDialog
+          {...sorter}
+          source={sortSource}
+          index={sortIndex}
+          latestRevision={Math.max(
+            latest,
+            trees.value?.ownerRevision ?? 0,
+            head?.ownerRevision ?? 0
+          )}
+          returnFocus={sortOpener}
+          onSorted={({ result }) => {
+            const control = sortOpener.current;
+            // The tree is read again, and a gear in it with it.
+            pendingLocationFocus.current = {
+              viewKey,
+              id: control?.id || undefined,
+              label: control?.getAttribute("aria-label") ?? undefined,
+              lost: true,
+            };
+            setSorting(null);
+            selection.clear();
+            selection.closeDetails();
+            onConfirmed?.(
+              result,
+              `Sorted ${plural(result.copies, "card", "cards")} from ${sortSource.name}.`,
+              result.undo
+            );
+          }}
+          onCancel={() => setSorting(null)}
+          onTreeChanged={readTree}
         />
       )}
       {/* A pile's card sheet, at every width. It stays open under Move and Remove. */}

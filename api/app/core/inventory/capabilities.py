@@ -26,7 +26,7 @@ ROUTES: dict[Capability, APIRouter] = {
     Capability.COLLECTION_WRITES: joined(
         only(holdings.router, 'add_holdings'),
         only(moves.router, 'start_move', 'stage_items', 'cancel_move', 'commit_move', 'remove_inventory',
-             'list_undo', 'dismiss_undo', 'undo_inventory')),
+             'sort_holdings', 'list_undo', 'dismiss_undo', 'undo_inventory')),
     # Not the Hidden or For trade routes: those need Friends and Trading. ``create_locations`` still stores a For trade
     # mark sent to it; no Riftbound screen sends one.
     Capability.LOCATION_COMMANDS: only(location_tree.router, 'create_location', 'create_locations', 'edit_location',

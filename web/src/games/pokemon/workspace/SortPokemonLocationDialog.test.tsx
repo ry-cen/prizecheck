@@ -46,7 +46,7 @@ vi.mock("../../../ui/Dialog", () => ({
   Dialog: ({ title, children }: { title: string; children: ReactNode }) =>
     createElement("div", { role: "dialog", "aria-label": title }, children),
 }));
-import { SortLocationDialog } from "./SortLocationDialog";
+import { SortPokemonLocationDialog as SortLocationDialog } from "./SortPokemonLocationDialog";
 
 const leaf = (id: string, name: string, copies = "0"): TreeLocation => ({
   id,
@@ -318,5 +318,5 @@ it("sends a sort whose answer never came again unchanged, without reading the mo
   expect(api.create).toHaveBeenCalledTimes(1);
   expect(api.sort).toHaveBeenCalledTimes(2);
   expect(api.sort.mock.calls[1]).toEqual(api.sort.mock.calls[0]);
-  expect(onSorted).toHaveBeenCalledWith({ result, deckNeed: 0 });
+  expect(onSorted).toHaveBeenCalledWith({ result, deckNeed: 0n });
 });

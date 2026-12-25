@@ -30,7 +30,8 @@ _A Card Scan may save to one Storage Leaf per Pile._ Stage 3 of scan sorting ([#
 - A sort and its Undo cost the collector one tap each, and a sort takes one of the five Undo records.
 - A Move's commit still has one destination, and an Inventory Removal is unchanged.
 - During an activation overlap, or after a rollback, the previous release lists a `sort` record and offers its Undo. Undoing it answers `UNDO_INCOMPATIBLE` and changes nothing, and the collector can dismiss it. `api/tests/test_sort_moves.py` runs the previous release's Undo statements against a `sort` record.
-- The gateway accepts up to 64 KiB on this route, as on Decklist Import's (`auth/src/server.ts`), under nginx's 64k. 300 items with every number at its largest come to about 57 KB. A sort that needs more than 300 items, one per Card Edition and Pile, takes more than one command, and each takes one of the five Undo records.
+- The gateway accepts up to 64 KiB on this route for both games, as on Pokémon's Decklist Import (`auth/src/server.ts`), under nginx's 64k. 300 items with every number at its largest come to about 57 KB. A sort that needs more than 300 items, one per Card Edition and Pile, takes more than one command, and each takes one of the five Undo records.
+- Riftbound serves the same command from its own database since [#953](https://github.com/ry-cen/prizecheck/issues/953), and both games' Collections share one dialog (`web/src/workspace/SortLocationDialog.tsx`). Each game has its own Sorting Setups.
 - `CONTEXT.md`'s **Card Scan** says "all into one chosen Storage Leaf". It changes when #806 lands.
 
 **Rejected options.**

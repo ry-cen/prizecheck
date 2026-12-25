@@ -244,7 +244,7 @@ The rows in `shell/` and `ui/` that are not shared:
 
 | Path | Class | Why |
 | --- | --- | --- |
-| `sorting/**` (2 files) | pokemon | Sorting Setups and their Piles, with Pokémon's `CardCategory` conditions; only Sort Unsorted in Pokémon's Collection uses them, and Riftbound does not reach them |
+| `sorting/**` (3 files) | pokemon | Sorting Setups and their Piles, with Pokémon's `CardCategory` conditions; only Sort Unsorted in Pokémon's Collection uses them, and Riftbound does not reach them |
 
 **`threads/`**
 
@@ -263,6 +263,7 @@ The rows in `shell/` and `ui/` that are not shared:
 | Path | Class | Why |
 | --- | --- | --- |
 | `workspace/**` (41 files) | pokemon | rest of workspace/: Pokémon's Collection page and its Location, Move and Sort Unsorted dialogs (Riftbound reaches none of the new ones) |
+| `workspace/SortLocationDialog.tsx`, `workspace/sortLocation.ts` | shared | both games' Sort Unsorted since #953; each game's Sorting Setups and requests are in its own folder |
 | `workspace/StarterLocationsDialog.tsx`, `workspace/starterLocations.ts` | shared | both games' Starter Locations since #953; each game's sets are in its own folder |
 | `workspace/GalleryControls.tsx` | mixed | Riftbound uses it; typed on Pokémon's CollectionSet: take the set type in |
 | `workspace/KitLayer.tsx` | shared | Riftbound reaches it |
