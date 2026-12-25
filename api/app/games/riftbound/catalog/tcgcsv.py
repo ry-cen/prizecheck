@@ -1,6 +1,6 @@
 """Riftbound's groups, products and price rows from tcgcsv.com, whole or not at all.
 
-A price row's subtype is the only place the source names a finish, so `/prices` is read for that; no price is served.
+A price row's subtype is the only place the source names a finish, and its market price is what prices.py stores.
 Requests run one at a time, 100 ms apart, as tcgcsv.com/docs asks. Pokémon's price import has a fetcher of its own: the
 owner's 2026-11-09 decision extracts common parts later (docs/planning/riftbound/catalog-milestone.md).
 """

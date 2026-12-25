@@ -256,8 +256,8 @@ def scope_of(number, card_types, card_type_unparsed=False):
 
 
 def price_observation(row):
-    return PriceObservation(low=row.get('low'), mid=row.get('mid'), high=row.get('high'),
-                            market=row.get('market'), direct_low=row.get('directLow'))
+    return PriceObservation(low=row.get('lowPrice'), mid=row.get('midPrice'), high=row.get('highPrice'),
+                            market=row.get('marketPrice'), direct_low=row.get('directLowPrice'))
 
 
 def editions_of(rows):

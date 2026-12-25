@@ -13,7 +13,7 @@ import httpx
 import psycopg
 import pytest
 
-from app.games.riftbound.catalog import job, review, tcgcsv, writer
+from app.games.riftbound.catalog import job, review, tcgcsv
 from test_core_baseline import admin, databases  # noqa: F401
 from test_riftbound_catalog_assess import envelope
 from test_riftbound_catalog_plan import price, product
@@ -97,7 +97,8 @@ def test_a_first_run_shows_the_accepted_editions_in_the_catalog_and_prints_a_sum
         '1 left out as sealed products, 0 retired, 0 missing from the source and kept',
         'riftbound-catalog: held for review, by first reason: number shared with another product 2',
         'riftbound-catalog: review reasons (a card can have several): duplicate_number_pending 2',
-        'riftbound-catalog: Catalog revision 1 (new): 3 cards, 4 Editions; 2 of 2 listed groups accepted']
+        'riftbound-catalog: Catalog revision 1 (new): 3 cards, 4 Editions; 2 of 2 listed groups accepted',
+        'riftbound-catalog: prices: 4 stored, 0 listed with no market price']
 
 
 def test_a_second_run_with_the_same_data_changes_nothing(api, source, migrated, capsys):  # noqa: F811
@@ -160,7 +161,8 @@ def test_a_group_tcgcsv_stops_listing_keeps_its_cards_while_the_rest_loads(api, 
     assert capsys.readouterr().out.splitlines() == [
         'riftbound-catalog: cards: 3 accepted, 0 held for review, 0 left out as tokens, 0 left out as sealed products, 0 retired, '
         '0 missing from the source and kept', *dropped,
-        'riftbound-catalog: Catalog revision 2 (new): 4 cards, 5 Editions; 2 of 2 listed groups accepted']
+        'riftbound-catalog: Catalog revision 2 (new): 4 cards, 5 Editions; 2 of 2 listed groups accepted',
+        'riftbound-catalog: prices: 4 stored, 0 listed with no market price']
 
     loaded, served = state(migrated), api.everything()
     source.publish('2999-01-02T20:05:45+0000')
@@ -293,17 +295,10 @@ def test_a_run_stopped_by_a_lease_says_the_run_that_took_it_may_have_been_interr
 
 
 def test_a_summary_that_fails_after_the_load_is_saved_does_not_fail_the_run(api, source, monkeypatch, capsys):  # noqa: F811
-    apply_run = writer.apply_run
-
-    def then_lose_the_connection(conn, pulls):
-        report = apply_run(conn, pulls)
-        conn.close()
-        return report
-
-    monkeypatch.setattr(writer, 'apply_run', then_lose_the_connection)
+    monkeypatch.setattr(job, 'summarise', lambda *_: {}['synthetic'])
     assert job.main([]) == 0
     out = capsys.readouterr().out
-    assert 'Catalog revision 1 (new) is in place, but the summary failed (OperationalError)' in out
+    assert 'Catalog revision 1 (new) is in place, but the summary failed (KeyError)' in out
     assert 'nothing was changed' not in out and api.shown() == FIRST
 
 

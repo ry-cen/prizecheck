@@ -17,8 +17,8 @@ def product(pid=9000001, number='001', gid=900, name=None, **fields):
             'extendedData': [{'name': k, 'value': v} for k, v in data.items()]}
 
 
-def price(pid=9000001, finish='Foil'):
-    return {'productId': pid, 'subTypeName': finish, 'market': 2.0}
+def price(pid=9000001, finish='Foil', market=2.0):
+    return {'productId': pid, 'subTypeName': finish, 'marketPrice': market}
 
 
 def pull(products=None, prices=(), gid=900, quality='acceptable'):

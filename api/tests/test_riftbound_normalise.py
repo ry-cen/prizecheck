@@ -32,8 +32,8 @@ def product(name, number='001/100', card_type='Unit', group=900, domain='DomainA
 
 
 def price(item, subtype, market=1.5):
-    return {'productId': item['productId'], 'low': 1.0, 'mid': 1.25, 'high': 2.0, 'market': market,
-            'directLow': None, 'subTypeName': subtype}
+    return {'productId': item['productId'], 'lowPrice': 1.0, 'midPrice': 1.25, 'highPrice': 2.0, 'marketPrice': market,
+            'directLowPrice': None, 'subTypeName': subtype}
 
 
 def by_id(result):
@@ -385,7 +385,7 @@ def test_flavor_text_html_is_kept_raw_with_a_plain_copy():
 
 def test_a_price_for_a_product_not_in_the_group_is_reported():
     item = product('Synthetic Unit 01')
-    stray = {'productId': 9099999, 'market': 1.0, 'subTypeName': 'Normal'}
+    stray = {'productId': 9099999, 'marketPrice': 1.0, 'subTypeName': 'Normal'}
     result = normalise_group([item], [price(item, 'Normal'), stray])
     assert [(i.code, i.product_ids) for i in result.review] == [(FLAG_PRICE_WITHOUT_PRODUCT, (9099999,))]
 
@@ -500,6 +500,14 @@ def test_a_cost_on_a_card_type_without_costs_is_still_a_details_difference():
     assert codes(normalise_group([base, alt])) == [FLAG_PRINTING_DETAILS_DIFFER]
 
 
+def test_a_price_observation_reads_the_sources_own_fields():
+    rows = json.loads((Path(__file__).parent / 'fixtures/riftbound_tcgcsv/group-24344-prices.json').read_text())
+    [kept] = normalise_group([{**product('Brazen Buccaneer'), 'productId': 652772}], rows).printings
+    assert [(e.finish, e.prices) for e in kept.editions] == [
+        ('normal', (model.PriceObservation(low=0.01, mid=0.2, high=15.0, market=0.07, direct_low=None),)),
+        ('foil', (model.PriceObservation(low=0.04, mid=0.25, high=3.0, market=0.14, direct_low=None),))]
+
+
 def test_every_flag_the_normaliser_emits_is_in_flags():
     assert {value for name, value in vars(model).items() if name.startswith('FLAG_')} == set(FLAGS)
     directory = Path(__file__).parent / 'fixtures' / 'riftbound_synthetic'
@@ -507,7 +515,7 @@ def test_every_flag_the_normaliser_emits_is_in_flags():
                               json.loads((directory / 'group-900-prices.json').read_text()))
     repeated = product('Synthetic Unit 30')
     repeated['extendedData'].append({'name': 'Number', 'displayName': 'Number', 'value': '002/100'})
-    stray = {'productId': 9099999, 'market': 1.0, 'subTypeName': 'Normal'}
+    stray = {'productId': 9099999, 'marketPrice': 1.0, 'subTypeName': 'Normal'}
     detail = normalise_group(list(alternate_pair(domain='DomainB')), [stray])
     emitted = set()
     for result in (grouped, normalise_group([repeated], [stray]), detail):

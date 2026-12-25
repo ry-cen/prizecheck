@@ -11,7 +11,7 @@ import migration_tracks
 TABLES = set('catalog_state catalog_run catalog_identity catalog_printing catalog_edition catalog_generation catalog_generation_printing catalog_generation_edition catalog_review catalog_printing_display catalog_attribute_state catalog_public_outbox catalog_set_code'.split())
 # The Riftbound track's own tables, which Pokémon's history does not have.
 RIFTBOUND_TABLES = {'riftbound_group_snapshot', 'riftbound_identity_evidence', 'riftbound_picture_setting', 'riftbound_card_facts',
-                    'riftbound_held_card', 'riftbound_card_decision'}
+                    'riftbound_held_card', 'riftbound_card_decision', 'riftbound_price', 'riftbound_price_state'}
 VIEWS = set('catalog_printing_set_code catalog_printing_art catalog_edition_art'.split())
 FUNCTIONS = set('catalog_search_words random_public_reference immutable_catalog_public_reference remember_printing_display immutable_printing_display'.split())
 EXCLUDED = set('merged_into merge_decision_id catalog_identity_merged_into_fkey catalog_identity_merge_decision_id_fkey catalog_identity_merge_recorded catalog_identity_not_merged_into_itself default_printing_metadata default_edition_metadata stamp_format_facts_identity_change stamp_format_facts_identity catalog_printing_surviving_identity pokemon_promo_art_generation_changed'.split())
@@ -59,7 +59,8 @@ def test_entry_applies_core_then_the_riftbound_catalog_track(fresh):
              'core/005_request_latency.sql'] + [f'riftbound/{name}' for name in
         ('001_catalog.sql', '002_core_references.sql', '003_set_codes.sql', '004_writer_state.sql', '005_group_pull_review.sql',
          '006_card_pictures.sql', '007_card_facts.sql', '008_standard_target_format.sql',
-         '009_card_review.sql', '010_format_facts.sql', '011_card_details.sql')]
+         '009_card_review.sql', '010_format_facts.sql', '011_card_details.sql',
+         '012_prices.sql')]
     assert lines == [f'Applied {name}' for name in names]
     assert [row[0] for row in ledger(url)] == sorted(names)
     assert migrate(ROOT, url) == []
@@ -101,7 +102,7 @@ def test_only_seed_rows_exist(fresh, baseline):
                 assert schema_snapshot.rows_digest(conn, table) == schema_snapshot.rows_digest(core, table)
         counts = {table: schema_snapshot.rows_digest(conn, table)[0] for table in TABLES | RIFTBOUND_TABLES}
         assert {t: n for t, n in counts.items() if n} == {'catalog_state': 1, 'catalog_attribute_state': 1, 'catalog_set_code': 13,
-                                                         'riftbound_picture_setting': 1}
+                                                         'riftbound_picture_setting': 1, 'riftbound_price_state': 1}
         assert dict(conn.execute('SELECT set_id,code FROM catalog_set_code')) == dict(zip('24832 24901 24819 24698 24560 24519 24552 24344 24439 24528 24343 24502 24797'.split(), 'LGC GRFT RAD VEN UNL SFD JDG OGN OGS OPP PR RWB SGN'.split()))
 
 
@@ -145,3 +146,12 @@ def test_review_kinds_are_the_fourteen(conn):
     with pytest.raises(psycopg.errors.CheckViolation) as error, conn.transaction():
         conn.execute("INSERT INTO catalog_review(source_id,kind,source_fingerprint,detail) VALUES ('9000001','name_change','synthetic','Synthetic review')")
     assert error.value.diag.constraint_name == 'catalog_review_kind_check'
+
+
+@pytest.mark.parametrize('product,finish,amount', [('0', 'normal', 1), ('manual:1', 'normal', 1), ('9000001', 'metal', 1),
+                                                   ('9000001', 'unspecified', 1), ('9000001', 'normal', 0), ('9000001', 'normal', -1)])
+def test_a_price_names_a_product_a_source_finish_and_an_amount_above_zero(conn, product, finish, amount):
+    query = 'INSERT INTO riftbound_price(source_id,finish,market_price,seen_at,source_updated_at) VALUES (%s,%s,%s,now(),now())'
+    conn.execute(query, ('9000001', 'foil', None))
+    with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+        conn.execute(query, (product, finish, amount))

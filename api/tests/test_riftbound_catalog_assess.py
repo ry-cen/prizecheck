@@ -211,7 +211,7 @@ def complete_payload(gid):
 _BASE = complete_payload(901)
 PATHS = [('products','results',0,k) for k in ('productId','groupId','categoryId','name','cleanName','imageUrl','modifiedOn','extendedData')]
 PATHS += [('products','results',0,'extendedData',i,k) for i in range(len(_BASE['products']['results'][0]['extendedData'])) for k in ('name','value')]
-PATHS += [('prices','results',0,k) for k in ('productId','subTypeName','low','mid','high','market','directLow')]
+PATHS += [('prices','results',0,k) for k in ('productId','subTypeName','lowPrice','midPrice','highPrice','marketPrice','directLowPrice')]
 PATHS += [(envelope_name,k) for envelope_name in ('products','prices') for k in ('success','errors','results','totalItems')]
 
 
@@ -395,7 +395,7 @@ def huge_integer_payload(location, value):
     elif location == 'extended':
         raw['products']['results'][0]['extendedData'].append({'name': 'unknown', 'value': value})
     else:
-        raw['prices']['results'][0]['market'] = value
+        raw['prices']['results'][0]['marketPrice'] = value
     return raw
 
 

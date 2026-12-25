@@ -43,7 +43,7 @@ After you change either Riftbound secret, run `riftbound-provision --apply`, the
 bash $P riftbound-tool /app/scripts/riftbound_catalog_job.py
 ```
 
-The current release must include `scripts/riftbound_catalog_job.py`. The job exits 0 when the cards are loaded or nothing changed. You can run it again.
+The current release must include `scripts/riftbound_catalog_job.py`. The job loads the cards, then their [prices](#prices). It exits 0 when both are loaded or nothing changed. You can run it again.
 
 After a load, the job prints `no change` until TCGCSV publishes again. A new release does not change that. After a release that changes how cards are read, load them again with `--force`:
 
@@ -75,13 +75,14 @@ journalctl -u prizecheck-riftbound-refresh
 
 `status` shows the last run, the last success and what the job printed about the cards.
 
-**When a run fails**, the unit shows as failed, and `status`, `readiness` and the log of every deploy print a warning with the reason until a daily run succeeds. Once the first daily run has happened, they also warn when none has succeeded for 36 hours, whatever the cause. Nothing is mailed. The Catalog stays as it was: the job downloads everything first and saves it in one step. The one exception is a database connection lost, or a run stopped, just as the save ends: the new cards can then be in place, complete, although the run reports a failure. Running it again is safe.
+**When a run fails**, the unit shows as failed, and `status`, `readiness` and the log of every deploy print a warning with the reason until a daily run succeeds. Once the first daily run has happened, they also warn when none has succeeded for 36 hours, whatever the cause. Nothing is mailed. After exit code 5 the new cards are in place and only [prices](#when-prices-are-not-stored) are missing. After any other failure the Catalog stays as it was: the job downloads everything first and saves it in one step. The one exception is a database connection lost, or a run stopped, just as the save ends: the new cards can then be in place, complete, although the run reports a failure. Running it again is safe.
 
 **What counts as a success.** The daily run follows the job's own rules. These runs succeed, so they give no warning, and `status` shows the counts:
 
 - New cards were held for review, however many. See [Cards held for review](#cards-held-for-review).
 - The source stopped listing cards or a whole group. The Catalog keeps them.
-- Some groups couldn't be accepted. Each keeps its old cards and is named as held.
+- Some groups couldn't be accepted. Each keeps its old cards and prices and is named as held.
+- Some prices were refused, or their finish is unknown. Each keeps its old amount, and the job prints the product ids.
 
 A download that breaks off, or one in which no group can be accepted, fails.
 
@@ -173,6 +174,42 @@ It lists:
 - cards missing a fact the check needs.
 
 It exits 2 if a name or a set in the rules isn't in the Catalog. Missing facts alone don't fail it: those cards check as unknown. The owner's corrections are in `api/app/games/riftbound/formats/rules/reviewed_facts.toml`, which says how to approve one. [Keep Riftbound's Standard rules up to date](riftbound-format-rules.md) explains each line of the audit and has the steps for bans, set releases and rotations.
+
+### Prices
+
+The card load also stores each card's market price ([ADR 0030](../adr/0030-riftbound-prices-by-product-and-finish.md)). No screen shows them yet. After the deploy that adds prices, run the load once by hand, without `--force`. It fills them even when TCGCSV has published nothing new. Otherwise the next daily load does.
+
+To check them, run:
+
+```bash
+bash $P riftbound-tool /app/scripts/riftbound_prices.py
+```
+
+It prints whether prices are on, how many are stored, how many have an amount and when the newest ones were published. A few cards are listed without a market price, so the two counts differ.
+
+To turn prices off, for example because they are wrong, run it with `off`. It takes effect at the next read, and nothing restarts. The load goes on storing prices. Fix the cause, run the load with `--force`, then run it with `on`.
+
+### When prices are not stored
+
+The job exits 5 when the cards loaded and the prices of a whole group, or all prices, did not. The daily load then counts as failed. `status`, `readiness` and every deploy show the reason, such as:
+
+```text
+failed: exit 5, the cards loaded, but the prices of group 24344 were not stored
+```
+
+The old prices stay, the other groups' prices are stored, and each later run tries again. Look at the lines above that one, which `status` also prints:
+
+- **"would become empty"**: more than half of a group's stored prices went missing at once. This is usually a fault in the source that a later publish repairs. If those prices are really gone, run the job once with the option it printed, then run the daily load again to clear the warning:
+
+  ```bash
+  bash $P riftbound-tool /app/scripts/riftbound_catalog_job.py --accept-missing-prices 24344
+  systemctl start prizecheck-riftbound-refresh
+  ```
+
+  The option applies to every card that group lists. For a group that the load held, or that TCGCSV doesn't list, the job says so and changes nothing.
+
+- **"no price in its answer could be read"** or **"none of them could be read"**: the source sent no prices for a group that has some, gave different ones for the same cards, or changed how it writes them. No option accepts this. Wait for the next publish. If it goes on, the loader needs a fix.
+- **An error name in brackets**: the database refused the prices, or the job has a bug. Run the load again. If the connection was lost just as the prices were saved, they can be in place, complete, and that run then prints `no change`.
 
 ## Turn the card pictures off
 

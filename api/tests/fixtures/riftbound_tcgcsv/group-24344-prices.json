@@ -1,0 +1,87 @@
+{
+  "success": true,
+  "errors": [],
+  "results": [
+    {
+      "productId": 635373,
+      "lowPrice": 399.99,
+      "midPrice": 399.99,
+      "highPrice": 399.99,
+      "marketPrice": null,
+      "directLowPrice": null,
+      "subTypeName": "Normal"
+    },
+    {
+      "productId": 652772,
+      "lowPrice": 0.01,
+      "midPrice": 0.2,
+      "highPrice": 15.0,
+      "marketPrice": 0.07,
+      "directLowPrice": null,
+      "subTypeName": "Normal"
+    },
+    {
+      "productId": 652772,
+      "lowPrice": 0.04,
+      "midPrice": 0.25,
+      "highPrice": 3.0,
+      "marketPrice": 0.14,
+      "directLowPrice": null,
+      "subTypeName": "Foil"
+    },
+    {
+      "productId": 652774,
+      "lowPrice": 0.15,
+      "midPrice": 0.35,
+      "highPrice": 12.99,
+      "marketPrice": 0.3,
+      "directLowPrice": null,
+      "subTypeName": "Foil"
+    },
+    {
+      "productId": 652774,
+      "lowPrice": 0.04,
+      "midPrice": 0.25,
+      "highPrice": 13.0,
+      "marketPrice": 0.1,
+      "directLowPrice": null,
+      "subTypeName": "Normal"
+    },
+    {
+      "productId": 652909,
+      "lowPrice": 0.04,
+      "midPrice": 0.25,
+      "highPrice": 15.0,
+      "marketPrice": 0.11,
+      "directLowPrice": null,
+      "subTypeName": "Normal"
+    },
+    {
+      "productId": 652909,
+      "lowPrice": 0.4,
+      "midPrice": 0.4,
+      "highPrice": 0.4,
+      "marketPrice": null,
+      "directLowPrice": null,
+      "subTypeName": "Foil"
+    },
+    {
+      "productId": 653117,
+      "lowPrice": 0.4,
+      "midPrice": 0.4,
+      "highPrice": 0.4,
+      "marketPrice": null,
+      "directLowPrice": null,
+      "subTypeName": "Foil"
+    },
+    {
+      "productId": 653117,
+      "lowPrice": 0.09,
+      "midPrice": 0.23,
+      "highPrice": 1.58,
+      "marketPrice": 0.18,
+      "directLowPrice": null,
+      "subTypeName": "Normal"
+    }
+  ]
+}
