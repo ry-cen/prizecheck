@@ -90,7 +90,7 @@ const items = (page: Page) => results(page).getByRole("listitem");
 /** The Catalog lists `cards` cards, however many of them are loaded. */
 const listed = (page: Page, cards: number) =>
   expect(results(page).getByText(/^Showing /)).toHaveText(
-    new RegExp(`^Showing \\d+ of ${cards} cards$`)
+    new RegExp(`^Showing \\d+ of ${cards} ${cards === 1 ? "card" : "cards"}$`)
   );
 const editionRequests = (seen: Seen[]) =>
   seen.filter((s) => s.path === API + "editions");
