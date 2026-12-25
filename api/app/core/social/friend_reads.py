@@ -95,14 +95,14 @@ def friend_collection_page(conn, user_id: str, friend: dict, reached: set[UUID],
                            q: str, page: int) -> FriendCollection:
     """One page of the Collection of ``friend``, a row ``friend_by_handle`` answered. ``reached``: the Editions that
     match a card the viewer's Want List still needs, as the game decides it."""
-    copies = friend_copies(conn, user_id, [friend['collector_id']])
+    # A Friend may own thousands of cards the viewer doesn't want, so those are never read to be left out.
+    copies = friend_copies(conn, user_id, [friend['collector_id']], None if show == 'all' else reached)
     cards = card_facts(conn, [copy.edition_id for copy in copies])
     key = search_key(conn, q) if q.strip() else ''
     # A query of only punctuation has no letters or digits to match: it finds no card, not every card.
     no_match = bool(q.strip()) and key == ''
     shown = [] if no_match else sorted(
-        (copy for copy in copies
-         if (show == 'all' or copy.edition_id in reached) and key in cards[copy.edition_id].search_key),
+        (copy for copy in copies if key in cards[copy.edition_id].search_key),
         key=lambda copy: cards[copy.edition_id].order())
     identities = list(dict.fromkeys(cards[copy.edition_id].identity_id for copy in shown))
     on_page = set(identities[page * PAGE_IDENTITIES:(page + 1) * PAGE_IDENTITIES])

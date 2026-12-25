@@ -319,3 +319,18 @@ def test_no_location_or_deck_name_or_id_reaches_the_viewer(store):
         text = collection(ash, misty_handle, **params).text
         assert secret not in text and binder not in text and lugia not in text
         assert node(misty, 'Unsorted')['id'] not in text
+
+
+def test_cards_the_viewer_does_not_want_are_read_only_when_every_card_is_shown(store, monkeypatch):
+    ids = seed_swap_catalog()
+    (ash, _), (misty, misty_handle) = collector(), collector()
+    befriend(ash, misty)
+    line(ash, deck(ash, 'Charizard ex', 0), ids['SVI 166'], 2)
+    unsorted = node(misty, 'Unsorted')['id']
+    for key in ('SVI 166', 'PAL 172'):
+        hold(misty, unsorted, ids[key], 1)
+    read, facts = [], friend_reads.card_facts
+    monkeypatch.setattr(friend_reads, 'card_facts', lambda conn, found: read.append(set(found)) or facts(conn, found))
+    assert set(shown(ok(collection(ash, misty_handle)))) == {ids['SVI 166']}
+    assert set(shown(ok(collection(ash, misty_handle, show='all')))) == {ids['SVI 166'], ids['PAL 172']}
+    assert read == [{UUID(ids['SVI 166'])}, {UUID(ids['SVI 166']), UUID(ids['PAL 172'])}]
