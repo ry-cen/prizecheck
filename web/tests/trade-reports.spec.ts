@@ -409,15 +409,15 @@ test.describe("desktop, Report", () => {
     await expect(tab).toHaveAccessibleName("Trade Reports 0");
 
     // 4. Misty reads the note where she would trade; Ash, who unblocks first, finds her unavailable.
+    // The shell loads the other pages hidden, and Trades and Settings both carry the note: only the one shown counts.
+    const note = s.misty
+      .getByText(SUSPENDED_NOTE, { exact: true })
+      .filter({ visible: true });
     await s.misty.goto(`${ORIGIN}/trades`);
-    await expect(
-      s.misty.getByText(SUSPENDED_NOTE, { exact: true })
-    ).toBeVisible();
+    await expect(note).toBeVisible();
     await s.misty.goto(`${ORIGIN}/settings`);
     await openSettingsSection(s.misty, "Open Discovery");
-    await expect(
-      s.misty.getByText(SUSPENDED_NOTE, { exact: true })
-    ).toBeVisible();
+    await expect(note).toBeVisible();
     await api(s.ash, "POST", `/api/social/traders/${s.mistyTrader}/unblock`, {
       idempotency_key: randomUUID(),
     });

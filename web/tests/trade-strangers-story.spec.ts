@@ -476,7 +476,10 @@ async function storyTwo(
   await expectPageChecks(brock, `Brock's unavailable conversation, ${width}`);
   await expectNoLeaks(brock, w.ashHandle);
   await ash.goto(`${ORIGIN}/trades`);
-  await expect(ash.getByText(SUSPENDED_NOTE, { exact: true })).toBeVisible();
+  // Settings, loaded hidden, carries the note too.
+  await expect(
+    ash.getByText(SUSPENDED_NOTE, { exact: true }).filter({ visible: true })
+  ).toBeVisible();
   await ash.goto(`${ORIGIN}/collection`);
   await expect(ash).toHaveURL(`${ORIGIN}/collection`);
   await expect(main(ash).getByText("Ash Shelf").first()).toBeVisible();

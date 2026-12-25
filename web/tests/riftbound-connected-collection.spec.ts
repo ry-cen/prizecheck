@@ -159,9 +159,13 @@ async function add(page: Page, card: string, copies: number) {
   await expect(dialog).toHaveCount(0);
 }
 
-/** Opens Move or Remove for the first copy tile. */
-async function act(page: Page, action: "Move…" | "Remove…") {
-  await results(page).getByRole("button").first().click();
+/** Opens Move or Remove for a Sprite copy in `location`, where the change before left one. Until the list is read again
+ * it draws the old tiles, and a copy picked on one is dropped if its Location no longer holds the card. */
+async function act(page: Page, action: "Move…" | "Remove…", location: string) {
+  await results(page)
+    .getByRole("button", { name: `${SPRITE}, ${location}`, exact: true })
+    .first()
+    .click();
   if (phone(page))
     await page
       .getByRole("dialog")
@@ -305,7 +309,7 @@ for (const width of [1280, 390]) {
       ).toHaveCount(2);
       await createLocation(page, "Binder");
 
-      await act(page, "Move…");
+      await act(page, "Move…", "Unsorted");
       const move = page.getByRole("dialog", { name: "Move 1 Copy" });
       await move
         .getByRole("combobox", { name: "Location" })
@@ -319,7 +323,7 @@ for (const width of [1280, 390]) {
       await expect(notifications(page)).toContainText("Undone");
       await expect.poll(held).toEqual(["Unsorted: 2"]);
 
-      await act(page, "Remove…");
+      await act(page, "Remove…", "Unsorted");
       await page
         .getByRole("dialog", { name: "Remove 1 Copy from Your Collection" })
         .getByRole("button", { name: "Remove 1 Copy" })
@@ -361,8 +365,8 @@ for (const width of [1280, 390]) {
       };
       const press = (name: string) =>
         notifications(page).getByRole("button", { name, exact: true }).click();
-      const moveOne = async (destination: string) => {
-        await act(page, "Move…");
+      const moveOne = async (from: string, destination: string) => {
+        await act(page, "Move…", from);
         const move = page.getByRole("dialog", { name: "Move 1 Copy" });
         await move
           .getByRole("combobox", { name: "Location" })
@@ -377,8 +381,8 @@ for (const width of [1280, 390]) {
       await toCollection(page);
       await createLocation(page, "Binder");
       await createLocation(page, "Tin");
-      await moveOne("Binder");
-      await moveOne("Tin");
+      await moveOne("Unsorted", "Binder");
+      await moveOne("Binder", "Tin");
       const [toTin, toBinder] = await undoIds();
 
       // The moved copy leaves the Tin, so undoing the second Move is refused. The copy is back in the Binder, so the
@@ -403,12 +407,12 @@ for (const width of [1280, 390]) {
       await expect.poll(held).toEqual(["Unsorted: 1"]);
 
       // Closing a notice dismisses its Undo too. After a reload, neither dismissed Undo comes back as the earlier one.
-      await moveOne("Tin");
+      await moveOne("Unsorted", "Tin");
       const [closed] = await undoIds();
       await press("Dismiss");
       await expect.poll(undoIds).toEqual([added]);
       await page.reload();
-      await moveOne("Binder");
+      await moveOne("Tin", "Binder");
       expect(await undoIds()).not.toContain(closed);
       expect(await undoIds()).not.toContain(toTin);
       await stack.query(
@@ -438,7 +442,7 @@ for (const width of [1280, 390]) {
       await createLocation(page, "Binder");
       await createLocation(page, "Box");
       // One copy at a time still works: the first Sprite goes to Binder.
-      await act(page, "Move…");
+      await act(page, "Move…", "Unsorted");
       const single = page.getByRole("dialog", { name: "Move 1 Copy" });
       await single
         .getByRole("combobox", { name: "Location" })
@@ -458,6 +462,8 @@ for (const width of [1280, 390]) {
       });
       const bar = page.locator('[aria-label="Selected copies"]');
 
+      // The list shows the Move before the copies are selected.
+      await expect(sprite("Binder")).toHaveCount(1);
       // Every copy, from Binder and Unsorted: a marquee on desktop, Select mode taps on a phone.
       if (phone(page)) {
         const select = page.getByRole("button", {
@@ -650,7 +656,7 @@ for (const width of [1280, 390]) {
       await expect.poll(() => copyTiles(page).count()).toBeGreaterThan(loaded);
       await page.evaluate(() => window.scrollTo(0, 0));
       await createLocation(page, "Binder");
-      await act(page, "Move…");
+      await act(page, "Move…", "Unsorted");
       const move = page.getByRole("dialog", { name: "Move 1 Copy" });
       await move
         .getByRole("combobox", { name: "Location" })
@@ -1282,12 +1288,20 @@ for (const width of [1280, 390]) {
           .getByRole("alert")
           .filter({ hasText: "Cards couldn't be loaded." });
         await expect(failure).toBeVisible();
+        const locationsFailure = page
+          .getByRole("alert")
+          .filter({ hasText: "Locations couldn't be loaded." });
+        if (phone(page)) await locations(page);
+        await expect(locationsFailure).toBeVisible();
         await stack.sql("ALTER TABLE holding_unavailable RENAME TO holding");
         renamed = false;
+        await locationsFailure.getByRole("button", { name: "Retry" }).click();
+        await expect(locationsFailure).toHaveCount(0);
+        await closeLocations(page);
         await failure.getByRole("button", { name: "Retry" }).click();
         await expect(results(page).getByRole("listitem")).toHaveCount(2);
 
-        await act(page, "Move…");
+        await act(page, "Move…", "Unsorted");
         const move = page.getByRole("dialog", { name: "Move 1 Copy" });
         await move
           .getByRole("combobox", { name: "Location" })
@@ -1339,7 +1353,7 @@ for (const width of [1280, 390]) {
         await route.fetch();
         await route.abort("failed");
       });
-      await act(page, "Remove…");
+      await act(page, "Remove…", "Unsorted");
       const dialog = page.getByRole("dialog", {
         name: "Remove 1 Copy from Your Collection",
       });
