@@ -447,9 +447,12 @@ def reaching(wants: dict[UUID, Want], accepted: dict[UUID, set[UUID]]) -> dict[U
 
 def pair(wants: dict[UUID, Want], reached: dict[UUID, list[UUID]], offered: dict[UUID, int]) -> list[Matched]:
     """The cards among ``offered`` (copies by Edition) that the receiving side's ``wants`` take: the Want List parts of
-    the wants that accept a card, plus the Trade Wants line for the card itself."""
+    the wants that accept a card, plus the Trade Wants line for the card itself. In no particular order."""
     found = []
-    for edition, copies in offered.items():
+    # A collector may list thousands of cards while the other side wants a few, so go through whichever is fewer.
+    few = len(reached) + len(wants) < len(offered)
+    for edition in (reached.keys() | wants.keys()) & offered.keys() if few else offered:
+        copies = offered[edition]
         want_list_need = sum(wants[wanted].want_list_need for wanted in reached.get(edition, ()))
         trade = wants[edition].trade_wants_quantity if edition in wants else 0
         if want_list_need + trade > 0:
