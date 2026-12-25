@@ -33,24 +33,31 @@ class Match:
 # number. A step leaves out the lines it can't answer, so the next step sees them.
 Matcher = Callable[[object, UUID, list[CardLine]], dict[int, Match]]
 
-# The Printing (alias gp) has at least one active Edition.
-ACTIVE = """EXISTS (SELECT 1 FROM catalog_generation_edition ge
-  WHERE ge.generation_id=gp.generation_id AND ge.printing_id=gp.printing_id AND ge.active)"""
+# The Printing (alias gp) has at least one active Edition. Its Editions come from catalog_edition, which has an index on the
+# Printing; without it PostgreSQL reads every Edition of every generation.
+ACTIVE = """EXISTS (SELECT 1 FROM catalog_edition e
+  JOIN catalog_generation_edition ge ON ge.generation_id=gp.generation_id AND ge.edition_id=e.id AND ge.active
+  WHERE e.printing_id=gp.printing_id AND ge.printing_id=gp.printing_id)"""
 
 
 def at_code_and_number(conn, generation: UUID, wanted: list[tuple[int, str, str]]) -> dict[int, Match]:
     """Look up (line, TCGdex set ID, collector number) triples, comparing numbers as catalog search does
     (``catalog_browse.NUMBER_KEY``: zeros after a number's letters don't count, so 97 finds 097 and TG5 finds TG05).
     A line with one active Printing is Matched; several (which the set code research never found) ask the collector to
-    pick. Lines with none are left out."""
+    pick. Lines with none are left out.
+
+    NUMBER_KEY is slow, and PostgreSQL would work it out for every Printing of the generation. Numbers it calls equal are
+    also equal with every zero removed, which is quick to compare, so ``near`` finds those first."""
     if not wanted:
         return {}
-    rows = conn.execute(f"""SELECT q.line,gp.printing_id
-      FROM unnest(%s::int[],%s::text[],%s::text[]) AS q(line,set_id,number)
-      JOIN catalog_generation_printing gp ON gp.generation_id=%s AND gp.set_id=q.set_id AND NOT gp.tombstoned
-        AND {NUMBER_KEY.format('gp.collector_number')}={NUMBER_KEY.format('q.number')}
-      WHERE {ACTIVE}
-      ORDER BY q.line,gp.set_id,gp.printing_id""",
+    rows = conn.execute(f"""WITH near AS MATERIALIZED (
+        SELECT q.line,q.number,gp.generation_id,gp.printing_id,gp.set_id,gp.collector_number
+        FROM unnest(%s::int[],%s::text[],%s::text[]) AS q(line,set_id,number)
+        JOIN catalog_generation_printing gp ON gp.generation_id=%s AND gp.set_id=q.set_id AND NOT gp.tombstoned
+          AND translate(lower(gp.collector_number),'0','')=translate(lower(q.number),'0',''))
+      SELECT gp.line,gp.printing_id FROM near gp
+      WHERE {NUMBER_KEY.format('gp.collector_number')}={NUMBER_KEY.format('gp.number')} AND {ACTIVE}
+      ORDER BY gp.line,gp.set_id,gp.printing_id""",
                         ([line for line, _, _ in wanted], [set_id for _, set_id, _ in wanted],
                          [number for _, _, number in wanted], generation)).fetchall()
     found: dict[int, list[UUID]] = {}
