@@ -76,7 +76,8 @@ jobs:
         run: npm run guardrails:host-deploy
   # Optional (integration: sharded, and every pull request to main). The fast tier of the deep suites, split into legs
   # that run at once, each on its own runner with its own database server and stacks: three shards of api/tests, the
-  # auth leg (guardrails, the build and vitest, run once for every leg) and ten shards of the Playwright specs
+  # auth leg (guardrails:main, the host deploy tests that need a database, the build and vitest, run once for every leg;
+  # host-deploy-tests, which verify requires in every run, runs the other host deploy tests) and ten shards of the Playwright specs
   # (scripts/verify.py --shard). Run 43349720713 took 24m27s on browser-7: proposal-builder alone
   # used 776 test seconds alongside 1278 seconds in neighboring files. The duration-weighted planner
   # now distributes whole files using that run's measurements (scripts/browser_shard_durations.json).
@@ -105,7 +106,7 @@ jobs:
             args: --suite api --fast --shard 3/3
           - leg: auth
             timeout: 25
-            args: --suite auth --fast
+            args: --suite auth --fast --only-database-host-deploy-tests
             browsers: true
           - leg: browser-1
             timeout: 25

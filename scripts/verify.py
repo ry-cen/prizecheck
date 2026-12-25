@@ -72,6 +72,9 @@ def parse_arguments(argv=None):
     parser.add_argument('--shard', type=shard_argument,
                         help='K/N: run the K-th of N parts of --suite api or --suite browser (whole test files); a browser '
                              'shard leaves guardrails and the build to another leg')
+    parser.add_argument('--only-database-host-deploy-tests', action='store_true',
+                        help='of the host deploy tests in the guardrails, run only those that need a database, for a CI run '
+                             'whose own job runs the others; the log and result.json record the skip')
     parser.add_argument('selectors', nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     if args.selectors[:1] == ['--']:
@@ -84,6 +87,8 @@ def parse_arguments(argv=None):
         parser.error('--repeat must be at least 1')
     if args.shard and (args.burn_in or args.suite not in ('api', 'browser')):
         parser.error('--shard needs --suite api or --suite browser')
+    if args.only_database_host_deploy_tests and (args.suite == 'api' or args.shard):
+        parser.error('--only-database-host-deploy-tests needs a run that includes the guardrails: not --suite api or a shard')
     if args.selectors and args.suite not in ('api', 'browser'):
         parser.error('Selectors after -- need --suite api or --suite browser')
     if args.pytest_workers < 1 or args.browser_workers < 1:
@@ -335,15 +340,18 @@ def repeat_settings(suite, repeat, plan):
     return (repeat or 1) if suite == 'browser' else 1, (repeat or 1) if suite == 'auth' else 1
 
 
-def verify_settings(suite, fast, shard, workers, stacks, browser_repeat, vitest_repeat, plan):
+def verify_settings(suite, fast, shard, workers, stacks, browser_repeat, vitest_repeat, plan,
+                    only_database_host_deploy_tests=False):
     """The VERIFY_* settings scripts/ci.sh reads: the suite, tier and shard, the prepared pytest worker databases and
-    extra browser stacks, the repeats, and the burn-in's files. An unsharded run sets VERIFY_SHARD empty."""
+    extra browser stacks, the repeats, the burn-in's files, and whether to run only the host deploy tests that need a
+    database. An unsharded run sets VERIFY_SHARD empty."""
     return dict(VERIFY_SUITE=suite, VERIFY_FAST='1' if fast else '', VERIFY_SHARD=shard or '',
                 VERIFY_OPERATIONS='1' if runs_operations(suite, fast) else '0',
                 VERIFY_PYTEST_DATABASE_URLS=json.dumps(workers), VERIFY_EXTRA_STACKS=json.dumps(stacks),
                 VERIFY_REPEAT=str(browser_repeat), VERIFY_VITEST_REPEAT=str(vitest_repeat),
                 VERIFY_BURN_IN_VITEST=' '.join(plan['vitest']) if plan else '',
-                VERIFY_BURN_IN_SPECS=' '.join(plan['specs']) if plan else '')
+                VERIFY_BURN_IN_SPECS=' '.join(plan['specs']) if plan else '',
+                VERIFY_ONLY_DATABASE_HOST_DEPLOY_TESTS='1' if only_database_host_deploy_tests else '')
 
 
 def inherited_environment():
@@ -487,6 +495,10 @@ def main(argv=None):
     artifacts.mkdir(parents=True, mode=0o700)
     # Printed first, so a run that is stopped early still names its own directory (scripts/verify_discard.py).
     print(f'Verification run: {identifier}', flush=True)
+    if args.only_database_host_deploy_tests:
+        line = '== host deploy tests skipped, except those that need a database: --only-database-host-deploy-tests'
+        print(line, flush=True)
+        (artifacts/'verification.log').write_text(line + '\n')
     name = 'tcg_verify_'+secrets.token_hex(8)
     created = []
     result = None
@@ -504,12 +516,14 @@ def main(argv=None):
                 lines = [f'== burn-in: could not choose the tests: {error}']
             for line in lines:
                 print(line, flush=True)
-            (artifacts/'verification.log').write_text(''.join(line + '\n' for line in lines))
+            with (artifacts/'verification.log').open('a') as log:
+                log.write(''.join(line + '\n' for line in lines))
             if not plan or not (plan['vitest'] or plan['specs']):
                 result = 0 if plan else 1
                 (artifacts/'result.json').write_text(json.dumps({
                     'run': identifier, 'exit_code': result, 'suite': suite, 'selectors': [], 'browser_args': [],
-                    'fast': args.fast, 'shard': None, 'burn_in': plan, 'timing_warnings': []}))
+                    'fast': args.fast, 'shard': None, 'only_database_host_deploy_tests': args.only_database_host_deploy_tests,
+                    'burn_in': plan, 'timing_warnings': []}))
                 if os.environ.get('VERIFY_ADMISSION_RECEIPT'):
                     # Empty/invalid burn-in planning allocated no processes, workspace or databases.
                     Path(os.environ['VERIFY_ADMISSION_RECEIPT']).write_text(json.dumps({
@@ -560,7 +574,8 @@ def main(argv=None):
               API_PORT=str(api), AUTH_PORT=str(auth), WEB_PORT=str(web),
               API_ORIGIN=f'http://127.0.0.1:{api}', TEST_ORIGIN=f'http://localhost:{web}',
               TEST_SIGNUP_PORT=str(signup), TEST_SECONDARY_AUTH_PORT=str(secondary), TEST_UNAVAILABLE_AUTH_PORT=str(unavailable),
-              **verify_settings(suite, args.fast, args.shard, workers, stacks, browser_repeat, vitest_repeat, plan),
+              **verify_settings(suite, args.fast, args.shard, workers, stacks, browser_repeat, vitest_repeat, plan,
+                                args.only_database_host_deploy_tests),
               TEST_LOG_DIR=str(artifacts), TEST_BROWSER_OUTPUT=str(artifacts/'browser'), RELEASE_TEST_HISTORY_ROOT=str(ROOT))
             with psycopg.connect(args.admin_url, autocommit=True) as conn:
                 create_databases(conn, names, current_owner(identifier), created)
@@ -604,6 +619,7 @@ def main(argv=None):
             (artifacts/'result.json').write_text(json.dumps({
                 **timing_report, 'run': identifier, 'exit_code': result, 'suite': suite, 'selectors': args.selectors,
                 'browser_args': args.selectors if suite == 'browser' else [], 'fast': args.fast, 'shard': args.shard,
+                'only_database_host_deploy_tests': args.only_database_host_deploy_tests,
                 'pytest_workers': pytest_workers, 'browser_workers': browser_workers, 'ports': ports, 'databases': names,
                 'database_removed': False, 'reaper': reaper, 'reaped_databases': reaped, 'timings': timings,
                 'host_suspended_seconds': suspended,

@@ -13,7 +13,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 
 # .venv/bin/python: the setup scripts succeed, verify_resources.py prepares one stack, run_playwright.py marks that the
-# gate reached it and exits with FAKE_PLAYWRIGHT_EXIT after FAKE_PLAYWRIGHT_SLEEP seconds.
+# gate reached it and exits with FAKE_PLAYWRIGHT_EXIT after FAKE_PLAYWRIGHT_SLEEP seconds, and -m unittest records its
+# arguments and exits with FAKE_UNITTEST_EXIT.
 PYTHON = '''#!/usr/bin/env bash
 case "$1" in
   scripts/verify_resources.py)
@@ -25,6 +26,9 @@ case "$1" in
     touch "$TEST_LOG_DIR/playwright"
     sleep "${FAKE_PLAYWRIGHT_SLEEP:-0}"
     exit "${FAKE_PLAYWRIGHT_EXIT:-0}" ;;
+  -m)
+    echo "$*" > "$TEST_LOG_DIR/unittest"
+    exit "${FAKE_UNITTEST_EXIT:-0}" ;;
 esac
 '''
 # A stack server (uvicorn, and node for the gateway and vite). On SIGTERM it takes FAKE_SERVER_STOP_S to exit, then
@@ -107,6 +111,33 @@ class CiCleanupTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assert_nothing_left()
         self.assertNotIn('== cleanup', output)
+
+    def test_the_gate_runs_every_guardrail_unless_told_to_run_only_the_database_host_deploy_tests(self):
+        executable(self.checkout.parent / 'bin' / 'npm', '#!/bin/sh\necho "$*" >> "$TEST_LOG_DIR/npm"\n'
+                   'if [ "$2" = "${FAKE_NPM_FAILS:-}" ]; then exit 4; fi\n')
+        commands = self.logs / 'npm'
+        database_tests = self.logs / 'unittest'
+        for setting, guardrails in (({}, 'guardrails'), ({'VERIFY_ONLY_DATABASE_HOST_DEPLOY_TESTS': ''}, 'guardrails'),
+                                    ({'VERIFY_ONLY_DATABASE_HOST_DEPLOY_TESTS': '1'}, 'guardrails:main')):
+            with self.subTest(setting=setting):
+                commands.unlink(missing_ok=True)
+                code, output = self.run_gate(VERIFY_SHARD='', **setting)
+                self.assertEqual(code, 0, output)
+                self.assertEqual(commands.read_text().splitlines(), [f'run {guardrails}', 'run build'])
+                only_database = guardrails == 'guardrails:main'
+                self.assertEqual('== host deploy tests: only those that need a database' in output, only_database)
+                self.assertEqual(database_tests.exists(), only_database)
+                if only_database:
+                    self.assertEqual(database_tests.read_text(), '-m unittest discover -s tests/tooling '
+                                     '-p test_host_deploy_script.py -k real_postgres -k real_server -v\n')
+                    commands.unlink()
+                    code, output = self.run_gate(VERIFY_SHARD='', FAKE_UNITTEST_EXIT='5', **setting)
+                    self.assertEqual(code, 5, output)
+                    self.assertEqual(commands.read_text().splitlines(), [f'run {guardrails}'])
+                commands.unlink()
+                code, output = self.run_gate(VERIFY_SHARD='', FAKE_NPM_FAILS=guardrails, **setting)
+                self.assertEqual(code, 4, output)
+                self.assertEqual(commands.read_text().splitlines(), [f'run {guardrails}'])
 
     def test_the_gate_keeps_its_own_failure(self):
         code, output = self.run_gate(FAKE_PLAYWRIGHT_EXIT='3')

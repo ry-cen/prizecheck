@@ -146,6 +146,23 @@ class DeployPipelineTest(unittest.TestCase):
         steps = re.findall(r'(?m)^        run: (npm run guardrails\S*)$', job_body('checks') + job_body('host-deploy-tests'))
         self.assertEqual(steps, ['npm run guardrails:main', 'npm run guardrails:host-deploy'])
 
+    def test_only_the_auth_leg_leaves_the_host_deploy_tests_that_need_no_database_to_their_own_job(self):
+        flag = '--only-database-host-deploy-tests'
+        commands = {path.name: uncommented(path.read_text()) for path in (ROOT / '.github/workflows').iterdir()}
+        self.assertEqual({name: text.count(flag) for name, text in commands.items() if flag in text}, {'verify.yml': 1})
+        self.assertIn(f'            args: --suite auth --fast {flag}\n', job_body('integration-legs'))
+        self.assertNotIn(flag, (ROOT / 'package.json').read_text())
+        # Their own job has no database: every test that needs one must match the names the auth leg runs, and no other may.
+        names = re.findall(r'-k (\S+)', one(r'(?m)^ +\.venv/bin/python -m unittest .*test_host_deploy_script.*$', (ROOT / 'scripts/ci.sh').read_text()))
+        tests = re.split(r'(?m)^    def (?=\w+\()', (ROOT / 'tests/tooling/test_host_deploy_script.py').read_text())[1:]
+        needs = re.compile(r'self\.(pg_admin|private_pg16)\(|(TEST_ADMIN|RECOVERY_TEST)_DATABASE_URL')
+        tests = {body[:body.index('(')]: bool(needs.search(body)) for body in tests if body.startswith('test_')}
+        self.assertTrue(any(tests.values()))
+        self.assertEqual({name for name, database in tests.items() if database},
+                         {name for name in tests if any(part in name for part in names)})
+        # It runs for every trigger and choice: it has no condition of its own and waits for nothing.
+        self.assertNotRegex(job_body('host-deploy-tests'), r'(?m)^    (if|needs):')
+
     def test_only_the_local_hook_leaves_the_host_deploy_tests_to_what_is_staged(self):
         self.assertEqual(json.loads((ROOT / 'package.json').read_text())['scripts']['test:fast'],
                          'npm run guardrails:main && .venv/bin/python scripts/staged_host_deploy.py')
@@ -268,6 +285,15 @@ class DeployPipelineTest(unittest.TestCase):
             for result in ('failure', 'cancelled', 'skipped', ''):  # a job stopped at its time limit reports cancelled
                 with self.subTest(job=name, result=result):
                     self.assertNotEqual(code(**{name: result}), 0)
+        # The auth leg skips the host deploy tests that need no database, so their job must pass whatever the run was asked for.
+        sharded = {'LEGS_RESULT': 'success', 'SCANNER_MODEL_RESULT': 'success'}
+        for asked in ({'INTEGRATION': 'sharded', **sharded}, {'RELEASE_PR': 'true', **sharded},
+                      {'INTEGRATION': 'full', 'FULL_RESULT': 'success', 'SCANNER_MODEL_RESULT': 'success'},
+                      {'INTEGRATION': 'operations', 'OPERATIONS_RESULT': 'success'}):
+            self.assertEqual(code(**asked), 0, asked)
+            for result in ('failure', 'cancelled', 'skipped', ''):
+                with self.subTest(asked=asked, host_deploy=result):
+                    self.assertNotEqual(code(**asked, HOST_DEPLOY_RESULT=result), 0)
 
     def test_the_shared_build_gates_its_images_on_the_verify_check(self):
         self.assertRegex(between(BUILD, '\n  verify:', '\n  images:'), r'uses: \./\.github/workflows/verify\.yml')

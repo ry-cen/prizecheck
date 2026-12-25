@@ -144,7 +144,18 @@ phase setup start
 # a private page reaches a public page's static graph, or a lazy page reaches the entry.
 case "$VERIFY_SUITE:$VERIFY_SHARD" in
   api:*|browser:?*) ;;
-  *) npm run guardrails; npm run build; .venv/bin/python scripts/check_bundle_boundary.py --report "$TEST_LOG_DIR/bundle-boundary.json" ;;
+  *)
+    # scripts/verify.py --only-database-host-deploy-tests: the workflow's host-deploy-tests job runs guardrails:host-deploy,
+    # but has no database, so the tests that need one skip there and run here (test_deploy_pipeline.py checks the names).
+    if [ "${VERIFY_ONLY_DATABASE_HOST_DEPLOY_TESTS:-}" = 1 ]; then
+      echo '== host deploy tests: only those that need a database; npm run guardrails:host-deploy runs them all'
+      npm run guardrails:main
+      .venv/bin/python -m unittest discover -s tests/tooling -p test_host_deploy_script.py -k real_postgres -k real_server -v
+    else
+      npm run guardrails
+    fi
+    npm run build
+    .venv/bin/python scripts/check_bundle_boundary.py --report "$TEST_LOG_DIR/bundle-boundary.json" ;;
 esac
 case "$VERIFY_SUITE" in
   all) .venv/bin/python scripts/verify_resources.py prepare --pytest --stacks ;;
