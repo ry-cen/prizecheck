@@ -5,6 +5,7 @@ import hmac
 import json
 import os
 from datetime import datetime
+from functools import cache
 
 from fastapi import HTTPException
 
@@ -47,17 +48,25 @@ def cursor_decode(token, query, format_name, revision):
         invalid_cursor()
 
 
-def listed_snapshots(*, parse):
-    """Every Listed snapshot as ``(token, public_deck.ActiveSnapshot)``, and the manifest revision. A malformed manifest
-    or Listed record is 503, never a shorter list."""
-    try:
-        objects, revision = public_projection_store().read_state()
-        listed = []
-        for token, record in objects.items():
+@cache
+def _listed_by(parse):
+    """The one function that lists a manifest's Listed snapshots with ``parse``: ``derived`` keeps its result by it."""
+    def listed(decks, revision):
+        found = []
+        for token, record in decks.items():
             if not TOKEN.fullmatch(token) or record['visibility'] not in ('listed','unlisted'):
                 raise ProjectionUnavailable()
             if record['visibility'] == 'listed':
-                listed.append((token, parse(token, record)))
-        return listed, revision
+                found.append((token, parse(token, record)))
+        return tuple(found), revision
+    return listed
+
+
+def listed_snapshots(*, parse):
+    """Every Listed snapshot as ``(token, public_deck.ActiveSnapshot)``, and the manifest revision. A malformed manifest
+    or Listed record is 503, never a shorter list. The snapshots are shared between requests: read them, never change
+    them."""
+    try:
+        return public_projection_store().derived(_listed_by(parse))
     except (ProjectionUnavailable, KeyError, TypeError):
         raise HTTPException(503, {'code': 'PUBLIC_PROJECTION_UNAVAILABLE'}, headers=HEADERS) from None
