@@ -30,6 +30,7 @@ from app.core.decks.deck_need import Standing, read_standing
 from app.core.ops.api_errors import api_error
 from app.core.prices.price_budget import Budget, trusted_budget
 from app.db import connect
+from app.core.prices import quotes
 from app.games.pokemon.prices import prices
 from app.identity import verified_user
 from app.core.inventory.location_tree import owner_and_rows
@@ -109,7 +110,7 @@ def _read_page(conn, user_id: str, location_id: UUID, after: UUID | None) -> _Pa
                  next_cursor=editions[-1] if more else None)
 
 
-def _cents(view: prices.QuoteView) -> str | None:
+def _cents(view: quotes.QuoteView) -> str | None:
     if view.status != 'quote' or view.amount is None:
         return None
     return str(int((Decimal(view.amount) * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)))

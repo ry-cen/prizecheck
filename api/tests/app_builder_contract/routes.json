@@ -989,7 +989,7 @@
     "deck_cost",
     "app.games.pokemon.decks.cost",
     "deck_cost",
-    "<class 'app.core.prices.cost.DeckCost'>"
+    "<class 'app.games.pokemon.decks.cost.DeckCost'>"
   ],
   [
     "/api/want-list",

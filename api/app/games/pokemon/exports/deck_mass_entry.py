@@ -22,6 +22,7 @@ from app.core.decks.mass_entry import (MAX_LINK_QUANTITY, MAX_URL_BYTES, MassEnt
                                        format_mass_entry, iter_mass_entry_text, mass_entry_text)
 from app.core.inventory.location_tree import error
 from app.db import connect
+from app.games.pokemon.runtime import POKEMON
 from app.identity import verified_user
 from app.core.inventory.settings import WantListCounting
 
@@ -87,7 +88,7 @@ def input_rows(quantities: dict[UUID, int]) -> list[MassEntryInputRow]:
 
 def captured_rows(deck_id: UUID, user_id: str, scope: MassEntryScope):
     """One consistent Deck List capture, then the current mappings; no lock is held across the two."""
-    contents = capture_deck_list(deck_id, user_id)
+    contents = capture_deck_list(deck_id, user_id, connect=connect, root_unsorted=POKEMON.root_unsorted)
     if scope == 'deck_list':
         quantities = {line.edition_id: line.quantity for line in contents.lines}
     else:

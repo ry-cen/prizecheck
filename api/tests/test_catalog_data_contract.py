@@ -17,6 +17,7 @@ from app.core.art import store
 from app.core.art.urls import route_address
 from app.core.catalog.card_facts import CARD_FACTS, card_facts
 from app.core.decks import contents, deck_list_capture
+from app.core.game_runtime import RootUnsorted
 from app.core.trading.trade_wants import AVAILABLE
 from app.db import connect
 
@@ -243,11 +244,11 @@ def test_detached_shared_deck_captures_bind_the_catalog_revision(conn, monkeypat
     # Only connection ownership changes: both readers execute their real locks/SQL
     # against this transaction's fixtures instead of opening another connection.
     monkeypatch.setattr(contents, 'connect', lambda: nullcontext(conn))
-    monkeypatch.setattr(deck_list_capture, 'connect', lambda: nullcontext(conn))
     for _ in range(2):
         revision = conn.execute('UPDATE catalog_state SET revision=revision+1 WHERE singleton RETURNING revision').fetchone()['revision']
         assert contents.capture_deck_contents(deck, owner).catalog_revision == revision
-        assert deck_list_capture.capture_deck_list(deck, owner).catalog_revision == revision
+        assert deck_list_capture.capture_deck_list(
+            deck, owner, connect=lambda: nullcontext(conn), root_unsorted=RootUnsorted.MANAGEABLE).catalog_revision == revision
 
 
 def test_incompatible_view_column_is_caught_by_the_real_shared_reader_and_rolled_back(conn):

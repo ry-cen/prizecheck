@@ -15,6 +15,7 @@ import pytest
 
 from app.main import app, connect  # noqa: F401
 from app.core.prices import price_budget
+from app.core.prices import quotes
 from app.games.pokemon.prices import prices
 from test_catalog_targets import isolated_rules  # noqa: F401  (an autouse fixture)
 from test_deck_cost import store  # noqa: F401  (a fixture)
@@ -67,7 +68,7 @@ def test_each_side_reads_empty_partial_no_quotes_or_incomplete(store, monkeypatc
 
     def failing_reverse(ids, *args, **kwargs):
         views = real_quotes(ids, *args, **kwargs)
-        views[reverse["id"]] = prices._failed([reverse["id"]], "validation_unavailable")[reverse["id"]]
+        views[reverse["id"]] = quotes.failed([reverse["id"]], "validation_unavailable")[reverse["id"]]
         return views
     seed(store, reverse, "0.43")
     monkeypatch.setattr(prices, "private_edition_quotes", failing_reverse)

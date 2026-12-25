@@ -20,6 +20,7 @@ from app.core.trading.card_accepts import accepts
 from app.core.trading.trade_wants import AVAILABLE
 from app.core.inventory import collection as inventory
 from app.core.decks import contents, deck_list_capture
+from app.core.game_runtime import RootUnsorted
 from app.core.art import store
 from app.db import connect
 
@@ -283,13 +284,13 @@ def test_rb_rev_06_capture_binds_revision(conn, monkeypatch):
     owner, deck = str(uuid4()), uuid4()
     conn.execute('INSERT INTO inventory_owner(user_id) VALUES (%s)', (owner,))
     conn.execute("INSERT INTO location(id,owner_id,name,kind) VALUES (%s,%s,'Synthetic deck','deck')", (deck, owner))
-    for module in (contents, deck_list_capture):
-        monkeypatch.setattr(module, 'connect', lambda: nullcontext(conn))
+    monkeypatch.setattr(contents, 'connect', lambda: nullcontext(conn))
     for _ in range(2):
         revision = conn.execute('UPDATE catalog_state SET active_generation=%s,revision=revision+1 WHERE singleton RETURNING revision',
                                 (generation(conn),)).fetchone()['revision']
         assert contents.capture_deck_contents(deck, owner).catalog_revision == revision
-        assert deck_list_capture.capture_deck_list(deck, owner).catalog_revision == revision
+        assert deck_list_capture.capture_deck_list(
+            deck, owner, connect=lambda: nullcontext(conn), root_unsorted=RootUnsorted.FIXED).catalog_revision == revision
 
 
 def test_rb_ref_02_every_inventory_reference_survives_retirement(conn):

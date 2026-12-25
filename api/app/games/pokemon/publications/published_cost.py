@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.games.pokemon.publications import public_deck
 
-from app.games.pokemon.prices import prices
+from app.core.prices import quotes
 from app.core.prices.cost import CostStatus, IncompleteReason, summarize
 from app.core.prices.price_budget import FINAL_MARGIN_MS, Budget, trusted_budget
 from app.games.pokemon.catalog.public_catalog import marketplace_states
@@ -64,23 +64,23 @@ class PublishedDeckCost(BaseModel):
 def _label(state, printing_ref):
     """Why a frozen row has no price, or None when it has one. Fails closed for unproven references."""
     if state.state == 'unknown' or not public_deck.printing_matches(printing_ref, state.printing_ref):
-        return prices._unavailable('not_found')
+        return quotes.unavailable('not_found')
     if state.state == 'quarantined':
-        return prices._unavailable('quarantined')
+        return quotes.unavailable('quarantined')
     if state.state != 'verified':
-        return prices._unavailable('unspecified_variant' if state.reason == 'unspecified_variant' else 'unverified')
+        return quotes.unavailable('unspecified_variant' if state.reason == 'unspecified_variant' else 'unverified')
     if state.price is None:
-        return prices._unavailable('no_price')
+        return quotes.unavailable('no_price')
     return None
 
 
-def _view(state, printing_ref) -> prices.QuoteView:
+def _view(state, printing_ref) -> quotes.QuoteView:
     """A frozen row's price view: the label that explains why it has none, else the ``price:`` record's amount. No age."""
     label = _label(state, printing_ref)
     if label is not None:
         return label
     amount = parse_amount(state.price['amount'])
-    return prices.QuoteView(status='quote', amount=state.price['amount'], display_amount=prices.format_usd(amount))
+    return quotes.QuoteView(status='quote', amount=state.price['amount'], display_amount=quotes.format_usd(amount))
 
 
 def public_quotes(frozen: dict, budget: Budget, store=None) -> dict:
@@ -91,12 +91,12 @@ def public_quotes(frozen: dict, budget: Budget, store=None) -> dict:
     if not refs:
         return {}
     if budget.wait_remaining() <= 0:
-        return prices._failed(refs, 'deadline')
+        return quotes.failed(refs, 'deadline')
     try:
         store = store or public_record_store()
         states = marketplace_states(store, refs, budget.hard - _FINAL_MARGIN)
     except (ProjectionUnavailable, ValueError):
-        return prices._failed(refs, 'deadline' if budget.expired() else 'store_unavailable')
+        return quotes.failed(refs, 'deadline' if budget.expired() else 'store_unavailable')
     return {ref: _view(states[ref], frozen[ref]) for ref in refs}
 
 
@@ -124,7 +124,7 @@ def published_deck_cost(token: str, version: int, budget: Budget, store=None) ->
         quantities[key] = quantities.get(key, 0) + row.quantity
         if row.edition_ref is not None:
             frozen[key] = row.printing_ref if frozen.get(key, row.printing_ref) == row.printing_ref else None
-    views = {key: prices._unavailable('not_found') for key in quantities if key not in frozen}  # legacy: unproven
+    views = {key: quotes.unavailable('not_found') for key in quantities if key not in frozen}  # legacy: unproven
     views.update(public_quotes(frozen, budget, store))
     try:
         public_deck.revalidate(active, deadline=budget.hard - _FINAL_MARGIN)

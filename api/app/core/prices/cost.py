@@ -2,7 +2,7 @@
 
 ``summarize`` folds ``{key: positive int quantity}`` and ``{key: QuoteView}`` into the status, counts, exact amount and
 display amount that the private Deck route, the Want List route, the Trade value route and the Published Deck route all
-return, so their figures and labels match. The route modules (Pokemon) own the price reads and call it.
+return, so their figures and labels match. The game owns the price reads.
 
 Arithmetic is exact: quantities are Python integers (base-10 strings on the wire) and quote amounts are integer
 micro-dollars, so neither a bigint quantity nor a long sum can lose a digit. The only rounding is the final display.
@@ -20,7 +20,6 @@ from pydantic import BaseModel
 
 from app.core.decks.printing import choose_edition
 from app.core.prices.quote_contract import parse_amount
-from app.core.inventory.settings import WantListCounting
 
 CostStatus = Literal['priced', 'empty', 'no_quotes', 'incomplete']
 IncompleteReason = Literal['deadline', 'store_unavailable', 'validation_unavailable', 'inventory_unavailable']
@@ -84,34 +83,6 @@ class CheapestVersion(BaseModel):
     cheapest_edition_id: UUID
 
 
-class DeckCost(BaseModel):
-    deck_id: UUID
-    status: CostStatus
-    reason: IncompleteReason | None = None
-    owner_revision: int | None = None        # The inventory revision the cost belongs to; None when nothing was captured.
-    total_copies: str | None = None          # Every copy in the Deck (base-10 integer); None only when the capture failed.
-    priced_copies: str | None = None         # The coverage numerator; None unless every row was evaluated.
-    stale_copies: str | None = None          # Priced copies whose provider quote is over 48 hours old.
-    unknown_age_copies: str | None = None    # Priced copies whose provider quote time is unknown.
-    fallback_copies: str | None = None       # Always "0" now that no read refreshes (ADR 0019); kept for the clients.
-    amount: str | None = None                # Exact decimal subtotal of the priced copies.
-    display_amount: str | None = None        # The only rounded form.
-    currency: Literal['USD'] = 'USD'
-    # Deck Lists 08. The fields above stay the cost of the Deck's Holdings for today's client; the planned UI overhaul
-    # moves to these and retires them.
-    deck_list_revision: int | None = None    # The Deck List revision the figures belong to; None when nothing was captured.
-    deck_list_cost: DeckCostFigures          # Every Deck List line at its full quantity.
-    cost_to_complete: DeckCostFigures        # Only the copies still needed; ``empty`` ($0.00) when nothing needs buying.
-    # Decklist import #208: the Want List counting setting ``cost_to_complete`` follows and the settings revision it was
-    # read at (the setting moves neither revision above); None when nothing was captured.
-    want_list_counting: WantListCounting | None = None
-    settings_revision: int | None = None
-    # #794, only when asked for (``cheaper``): what the cheapest playable versions save on ``cost_to_complete``'s copies,
-    # and the cheapest version of each line with a copy still needed.
-    cheaper_versions: CheaperVersions | None = None
-    cheapest_versions: list[CheapestVersion] = []
-
-
 def _micros(amount: str) -> int:
     """An amount already validated by ``quote_contract.parse_amount`` (``^(0|[1-9]\\d{0,11})(\\.\\d{1,6})?$``)."""
     whole, _, fraction = amount.partition('.')
@@ -124,7 +95,7 @@ def _exact(micros: int) -> str:
 
 
 def _display(micros: int) -> str:
-    """Half-up to cents, once; a positive sub-cent subtotal is '<$0.01' (the same rule as ``prices.format_usd``)."""
+    """Half-up to cents, once; a positive sub-cent subtotal is '<$0.01' (the same rule as ``quotes.format_usd``)."""
     if 0 < micros < _MICRO // 100:
         return '<$0.01'
     cents = (micros + _MICRO // 200) // (_MICRO // 100)

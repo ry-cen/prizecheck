@@ -6,7 +6,8 @@ import pytest
 
 from app.main import app, connect, operation_counter  # noqa: F401
 from app.core.prices.price_budget import Budget
-from app.games.pokemon.prices.prices import format_usd, parse_amount
+from app.core.prices.quotes import format_usd
+from app.games.pokemon.prices.prices import parse_amount
 
 # ------------------------------------------------------------------ amounts and display
 
@@ -63,6 +64,7 @@ from uuid import uuid4  # noqa: E402
 import psycopg  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app.core.prices import quotes  # noqa: E402
 from app.games.pokemon.prices import prices  # noqa: E402
 from app.core.inventory.bounded_work import Lane, Late  # noqa: E402
 from app.core.prices.price_reads import price_reads_enabled  # noqa: E402
@@ -363,11 +365,11 @@ def test_staleness_uses_the_module_clock_and_the_snapshot_age(store, monkeypatch
     text = lambda moment: moment.isoformat().replace("+00:00", "Z")  # noqa: E731
     seed(store, normal, updated=text(base - timedelta(hours=48)), checked=text(base - timedelta(seconds=1)))
     seed(store, reverse, updated=text(base - timedelta(hours=48) + timedelta(seconds=1)))
-    monkeypatch.setattr(prices, "_now", lambda: base)
+    monkeypatch.setattr(quotes, "now", lambda: base)
     rows = prices_of(post(ids(normal["id"], reverse["id"])))
     assert rows[str(normal["id"])]["stale"] is False  # exactly 48 h
     assert rows[str(reverse["id"])]["stale"] is False
-    monkeypatch.setattr(prices, "_now", lambda: base + timedelta(microseconds=500))
+    monkeypatch.setattr(quotes, "now", lambda: base + timedelta(microseconds=500))
     rows = prices_of(post(ids(normal["id"], reverse["id"])))
     assert rows[str(normal["id"])]["stale"] is True and rows[str(normal["id"])]["checked_at"] == text(base - timedelta(seconds=1))
     assert rows[str(normal["id"])]["provider_updated_at"] == text(base - timedelta(hours=48))

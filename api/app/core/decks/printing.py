@@ -13,7 +13,7 @@ ChosenBy = Literal['cheapest_price', 'catalog_order']
 def choose_edition(editions: list[UUID], views: dict, *, parse_amount) -> tuple[UUID, ChosenBy]:
     """The cheapest stored quote among ``editions`` (catalog order breaks ties), else the first in catalog order.
 
-    ``views`` maps Edition id to ``prices.QuoteView``; an Edition without a view, or whose view is not a quote, is
+    ``views`` maps Edition id to ``quotes.QuoteView``; an Edition without a view, or whose view is not a quote, is
     unpriced. ``parse_amount`` is the strict amount grammar (``quote_contract.parse_amount``), passed in so core imports
     no root module. Pure."""
     cheapest: tuple[Decimal, UUID] | None = None
