@@ -9,11 +9,15 @@ so work that holds one connection while it takes a second can't deadlock, and a 
 once. A connection opens only when no idle one matches, so there are no more at once than when each piece of work opened
 its own, apart from up to ``max_idle`` idle ones opened with other options.
 
+A connection keeps the plans of the few queries that ask for it (``keep_plan``), and those inside database functions. Plans are
+all that outlives a piece of work, and a kept plan holds no values from the work that made it.
+
 There is no background thread. Surplus and stale connections close the next time work opens a connection or hands one
 back, so a server with no work at all keeps what it has.
 """
 import logging
 import select
+import sys
 import threading
 import time
 from collections import deque
@@ -28,6 +32,21 @@ IDLE_SECONDS = 60.0  # after a burst, give the memory of connections nobody need
 MAX_AGE_SECONDS = 1800.0  # a session's caches only grow, and it never sees a changed role or database default
 # A kept connection can outlive its network path. Fail unanswered sends after this, not after the kernel's 15 minutes.
 TCP_USER_TIMEOUT_MS = 10_000
+KEPT_IDS = 200  # a page of cards, or a Deck; see keep_plan
+# Everything PostgreSQL 16's DISCARD ALL does except DEALLOCATE ALL and DISCARD PLANS. The tests fail on another major version,
+# whose DISCARD ALL may do more.
+RESET = ('CLOSE ALL', 'SET SESSION AUTHORIZATION DEFAULT', 'RESET ALL', 'UNLISTEN *', 'SELECT pg_advisory_unlock_all()',
+         'DISCARD TEMP', 'DISCARD SEQUENCES')
+
+
+def keep_plan(ids) -> bool:
+    """For ``execute(..., prepare=keep_plan(ids))``, on a query that reads rows by a list of ids. Finding a plan for a query with
+    many joins takes the database several times longer than reading a page of cards with it, so the connection keeps the plan.
+    PostgreSQL may then use one plan for everybody, which suits a short list and not a long one: that is planned each time.
+
+    Only for a query that names its columns: PostgreSQL refuses a kept ``SELECT *`` once a migration adds a column. Measure a
+    query before it keeps its plan, for small and large collectors; one that filters a whole Collection gets slower."""
+    return ids is not None and len(ids) <= KEPT_IDS
 
 
 class _KeptConnection(psycopg.Connection):
@@ -85,9 +104,8 @@ class ConnectionReuse:
                 conn._lent = True
                 return conn
             conn.close()
-        # No automatic prepared statements: psycopg counts uses across the resets, and misses that DISCARD ALL dropped them
-        # server-side, so a later use fails ("prepared statement does not exist").
-        conn = _KeptConnection.connect(conninfo, row_factory=dict_row, prepare_threshold=None,
+        # Only a query run with prepare=True keeps its plan (executemany asks for that itself), never one merely run often.
+        conn = _KeptConnection.connect(conninfo, row_factory=dict_row, prepare_threshold=sys.maxsize,
                                        **{'tcp_user_timeout': TCP_USER_TIMEOUT_MS, **options})
         conn._stock, conn._key, conn._opened, conn._lent = self, key, time.monotonic(), True
         return conn
@@ -133,15 +151,16 @@ class ConnectionReuse:
 
 
 def _reset(conn) -> bool:
-    """Make the session indistinguishable from a new one, whatever the last work left: DISCARD ALL drops session locks,
-    settings, temporary tables, prepared statements and LISTENs. False when it can't, and the connection must close."""
+    """Make the session the same as a new one but for its query plans, whatever the last work left: session locks, settings,
+    temporary tables, cursors and LISTENs go. False when it can't, and the connection must close."""
     try:
         # What psycopg itself remembers and would apply to the next transaction. Refused while one is still open.
         conn.isolation_level = conn.read_only = conn.deferrable = None
-        conn.autocommit = True  # DISCARD ALL can't run in a transaction
-        conn.execute('DISCARD ALL')
+        conn.autocommit = True  # so it costs one round trip, not three
+        conn.execute('; '.join(RESET), prepare=False)
         conn.autocommit = False
-    except psycopg.Error:
+    except Exception as error:  # whatever went wrong, nobody else may have this session
+        log.warning('Reset failed (%s)', type(error).__name__)
         return False
     return True
 

@@ -8,6 +8,8 @@ import re
 from dataclasses import dataclass
 from uuid import UUID
 
+from app.core.connection_reuse import keep_plan
+
 # What a card shows, its Printing and Card Identity, and its name as Catalog's name search compares it.
 CARD_FACTS = """SELECT e.id AS edition_id, e.printing_id, p.identity_id,
   coalesce(pd.display_name, ci.display_name) AS name, psc.set_code AS set_code,
@@ -61,4 +63,4 @@ def card_facts(conn, edition_ids) -> dict[UUID, Card]:
         set_code=row['set_code'], set_name=row['set_name'],
         collector_number=row['collector_number'], descriptor=row['descriptor'],
         image_url=row['image_url'], search_key=row['search_key'] or '')
-        for row in conn.execute(CARD_FACTS, (ids,))}
+        for row in conn.execute(CARD_FACTS, (ids,), prepare=keep_plan(ids))}

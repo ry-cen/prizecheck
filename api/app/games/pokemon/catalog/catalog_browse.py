@@ -65,6 +65,7 @@ from ..formats import format_evaluator as evaluator
 from . import set_codes
 from ..formats import format_standing
 from app.core.catalog import name_search
+from app.core.connection_reuse import keep_plan
 from app.core.inventory.cursors import anchor_json, anchor_value, cursor_key, encode_cursor
 from app.games.pokemon.runtime import POKEMON
 from app.core.inventory.holdings import fail
@@ -468,7 +469,7 @@ def _page(conn, user_id, keys, text, kind, format_name, set_id, owned, deck_id, 
     page = rows[:PAGE_SIZE]
 
     ids = [row["edition_id"] for row in page]
-    display = {row["edition_id"]: row for row in conn.execute(DISPLAY, (generation, ids)).fetchall()} if ids else {}
+    display = {row["edition_id"]: row for row in conn.execute(DISPLAY, (generation, ids), prepare=keep_plan(ids)).fetchall()} if ids else {}
     copies = {row["edition_id"]: row for row in conn.execute(
         """SELECT edition_id,sum(quantity) AS owned,coalesce(sum(quantity) FILTER (WHERE location_id=%s),0) AS in_deck
           FROM holding WHERE owner_id=%s AND edition_id=ANY(%s) GROUP BY edition_id""",

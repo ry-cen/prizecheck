@@ -413,13 +413,13 @@ def test_each_read_runs_in_one_repeatable_read_snapshot(rb, monkeypatch):
         def __init__(self, conn):
             self.conn = conn
 
-        def execute(self, sql, *args):
+        def execute(self, sql, *args, **options):
             if not sql.startswith('SET TRANSACTION'):
                 level = self.conn.execute('SHOW transaction_isolation').fetchone()['transaction_isolation']
                 seen.append((level, self.conn.info.transaction_status))
             else:
                 seen.append(sql)
-            return self.conn.execute(sql, *args)
+            return self.conn.execute(sql, *args, **options)
 
     class Opened:
         def __enter__(self):

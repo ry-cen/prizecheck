@@ -235,9 +235,9 @@ def test_one_statement_and_one_reserved_read_cover_every_friend_and_edition(stor
         def __init__(self, conn):
             self.conn = conn
 
-        def execute(self, query, params=None):
+        def execute(self, query, params=None, **options):
             statements.append(query)
-            return self.conn.execute(query, params)
+            return self.conn.execute(query, params, **options)
 
     with connect() as conn:
         found = friend_copies(Counting(conn), ash)

@@ -245,10 +245,10 @@ def test_bulk_closure_prerequisite_selects_are_bounded_at_250_rounds(store):
         def __init__(self,conn):
             self.conn=conn
             self.selects=[]
-        def execute(self,query,params=None):
+        def execute(self,query,params=None, **options):
             if isinstance(query,str) and query.lstrip().upper().startswith('SELECT'):
                 self.selects.append(query)
-            return self.conn.execute(query,params)
+            return self.conn.execute(query,params, **options)
     with connect() as conn,conn.transaction():
         lock_owners(conn,ash,misty)
         counted=CountSelects(conn)

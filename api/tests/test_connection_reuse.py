@@ -1,6 +1,8 @@
 """The server reuses PostgreSQL connections, and nothing one piece of work did to a connection reaches the next (#931)."""
 import os
+import re
 import threading
+from pathlib import Path
 from uuid import uuid4
 
 import psycopg
@@ -139,48 +141,278 @@ def runs(*statements):
     return work
 
 
-STATE = """SELECT current_setting('transaction_isolation') AS isolation, current_setting('transaction_read_only') AS read_only,
-  current_setting('transaction_deferrable') AS deferrable, current_setting('lock_timeout') AS lock_timeout,
-  current_setting('statement_timeout') AS statement_timeout, current_setting('search_path') AS search_path,
-  current_setting('work_mem') AS work_mem, current_user AS role, to_regclass('pg_temp.left_behind') AS temp_table,
+SETTINGS = 'SELECT name, setting, source FROM pg_settings ORDER BY name'
+STATE = """SELECT current_user AS role, session_user AS login, coalesce(current_setting('tcg.left_behind', true), '') AS own_setting,
+  now()=statement_timestamp() AS new_transaction,
   (SELECT count(*) FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='advisory') AS locks,
-  (SELECT count(*) FROM pg_prepared_statements WHERE name='left_behind') AS prepared,
-  (SELECT count(*) FROM pg_cursors WHERE name='left_behind') AS cursors,
-  (SELECT count(*) FROM pg_listening_channels()) AS channels, now()=statement_timestamp() AS new_transaction"""
+  (SELECT count(*) FROM pg_prepared_statements WHERE name NOT LIKE '\\_pg3\\_%%') AS prepared_by_hand,
+  (SELECT count(*) FROM pg_cursors WHERE name<>'') AS cursors,
+  (SELECT count(*) FROM pg_listening_channels()) AS channels,
+  (SELECT count(*) FROM pg_class WHERE relnamespace=pg_my_temp_schema()) AS temp_relations,
+  (SELECT count(*) FROM pg_proc WHERE pronamespace=pg_my_temp_schema()) AS temp_functions,
+  (SELECT count(*) FROM pg_type WHERE typnamespace=pg_my_temp_schema()) AS temp_types"""
 
 
-@pytest.mark.parametrize('work', [
-    pytest.param(runs('SELECT pg_advisory_lock(931001)'), id='session-lock'),
-    pytest.param(runs("SET lock_timeout='1s'", "SET statement_timeout='7s'", "SET work_mem='1MB'"), id='settings'),
-    pytest.param(runs('SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL SERIALIZABLE, READ ONLY'), id='characteristics'),
-    pytest.param(runs('SET search_path=pg_catalog'), id='search-path'),
-    pytest.param(runs('SET ROLE pg_read_all_data'), id='role'),
-    pytest.param(runs('CREATE TEMP TABLE left_behind(id int)'), id='temp-table'),
-    pytest.param(runs('PREPARE left_behind AS SELECT 1'), id='prepared-statement'),
-    pytest.param(runs('DECLARE left_behind CURSOR WITH HOLD FOR SELECT 1'), id='cursor'),
-    pytest.param(runs('LISTEN left_behind'), id='listen'),
-    pytest.param(setting(isolation_level=psycopg.IsolationLevel.REPEATABLE_READ), id='isolation-level'),
-    pytest.param(setting(read_only=True), id='read-only'),
-    pytest.param(setting(isolation_level=psycopg.IsolationLevel.SERIALIZABLE, read_only=True, deferrable=True), id='deferrable'),
-    pytest.param(raises('SELECT 1/0'), id='failed-transaction'),
-])
-def test_the_next_work_gets_the_same_session_as_new(serving, url, outside, work):
+def state(conn):
+    """Everything the server can tell about a session that a new one would not have."""
+    found = conn.execute(STATE, prepare=False).fetchone()
+    found['settings'] = conn.execute(SETTINGS, prepare=False).fetchall()
+    found['client'] = (conn.isolation_level, conn.read_only, conn.deferrable, conn.autocommit)
+    try:
+        found['last_sequence_value'] = conn.execute('SELECT lastval() AS value', prepare=False).fetchone()['value']
+    except psycopg.errors.ObjectNotInPrerequisiteState:
+        found['last_sequence_value'] = None
+    conn.rollback()
+    return found
+
+
+def new_state(url):
     with psycopg.connect(url, row_factory=psycopg.rows.dict_row) as conn:
-        new = conn.execute(STATE).fetchone()
+        return state(conn)
+
+
+# What work can leave behind, and the step of the reset that takes it away. None: psycopg's own settings, or a rollback.
+LEFT_BEHIND = {
+    'cursor': ('CLOSE ALL', runs('DECLARE left_behind CURSOR WITH HOLD FOR SELECT 1')),
+    'session-authorization': ('SET SESSION AUTHORIZATION DEFAULT', runs('SET SESSION AUTHORIZATION pg_read_all_data')),
+    'role': ('SET SESSION AUTHORIZATION DEFAULT', runs('SET ROLE pg_read_all_data')),
+    'settings': ('RESET ALL', runs("SET lock_timeout='1s'", "SET statement_timeout='7s'", "SET work_mem='1MB'")),
+    'own-setting': ('RESET ALL', runs("SELECT set_config('tcg.left_behind', 'on', false)")),
+    'characteristics': ('RESET ALL', runs('SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL SERIALIZABLE, READ ONLY')),
+    'search-path': ('RESET ALL', runs('SET search_path=pg_catalog')),
+    'listen': ('UNLISTEN *', runs('LISTEN left_behind')),
+    'session-lock': ('SELECT pg_advisory_unlock_all()', runs('SELECT pg_advisory_lock(931001)')),
+    'shared-session-lock': ('SELECT pg_advisory_unlock_all()', runs('SELECT pg_advisory_lock_shared(931002, 1)')),
+    'temp-table': ('DISCARD TEMP', runs('CREATE TEMP TABLE left_behind(id int)')),
+    'temp-function': ('DISCARD TEMP', runs('CREATE FUNCTION pg_temp.left_behind() RETURNS int LANGUAGE sql AS $$SELECT 1$$')),
+    'temp-type': ('DISCARD TEMP', runs("CREATE TYPE pg_temp.left_behind_kind AS ENUM ('a')")),
+    'sequence': ('DISCARD SEQUENCES', runs('CREATE SEQUENCE IF NOT EXISTS reuse_numbers', "SELECT nextval('reuse_numbers')")),
+    'isolation-level': (None, setting(isolation_level=psycopg.IsolationLevel.REPEATABLE_READ)),
+    'read-only': (None, setting(read_only=True)),
+    'deferrable': (None, setting(isolation_level=psycopg.IsolationLevel.SERIALIZABLE, read_only=True, deferrable=True)),
+    'failed-transaction': (None, raises('SELECT 1/0')),
+    'nothing': (None, runs('SELECT 1')),
+}
+
+
+@pytest.fixture
+def numbers(outside):
+    yield
+    outside.execute('DROP SEQUENCE IF EXISTS reuse_numbers')
+
+
+def everything(conn):
+    for name, (step, work) in LEFT_BEHIND.items():
+        if step and name not in ('session-authorization', 'role', 'search-path', 'characteristics'):
+            work(conn)
+    runs('SET search_path=pg_catalog', 'SET ROLE pg_read_all_data')(conn)
+
+
+@pytest.mark.parametrize('work', [*(work for _, work in LEFT_BEHIND.values()), everything], ids=[*LEFT_BEHIND, 'everything'])
+def test_the_next_work_gets_the_same_session_as_new(serving, url, outside, numbers, work):
     with serving() as conn:
         used = pid(conn)
         work(conn)
     assert not outside.execute("SELECT 1 FROM pg_locks WHERE pid=%s AND locktype='advisory'", (used,)).fetchone()
     with serving() as conn:
         assert pid(conn) == used
-        assert conn.execute(STATE).fetchone() == new
+        assert state(conn) == new_state(url)
 
 
-def test_a_query_every_request_runs_keeps_working(serving):
-    """psycopg prepares a query it has seen five times on a connection, and the reset between leases drops it."""
+@pytest.mark.parametrize('name', [name for name, (step, _) in LEFT_BEHIND.items() if step])
+def test_the_comparison_notices_each_thing_the_reset_takes_away(serving, url, numbers, monkeypatch, name):
+    """Without the step that clears it, the state differs: the test above can't pass by not looking."""
+    step, work = LEFT_BEHIND[name]
+    monkeypatch.setattr(connection_reuse, 'RESET', tuple(other for other in connection_reuse.RESET if other != step))
+    with serving() as conn:
+        work(conn)
+    with serving() as conn:
+        assert state(conn) != new_state(url)
+        conn.close()
+
+
+def test_the_reset_leaves_what_discard_all_leaves(serving, url, numbers):
+    """Anything PostgreSQL itself clears and this reset does not shows up here, whichever of the session's views it is in."""
+    with psycopg.connect(url, row_factory=psycopg.rows.dict_row) as conn:
+        everything(conn)
+        conn.autocommit = True
+        conn.execute('DISCARD ALL')
+        conn.autocommit = False
+        discarded = state(conn)
+    with serving() as conn:
+        everything(conn)
+    with serving() as conn:
+        assert state(conn) == discarded
+
+
+def test_the_reset_was_written_for_this_postgresql(outside):
+    """DISCARD ALL grows with PostgreSQL: it learned about sequences in 9.4. On a new major version, compare RESET with the steps
+    its documentation lists for DISCARD ALL, then change the number here."""
+    assert outside.info.server_version // 10000 == 16
+
+
+def test_no_code_prepares_statements_by_hand():
+    """The reset keeps prepared statements, so only psycopg's own, which hold no values, may exist."""
+    found = [str(path) for path in Path(main.__file__).parent.rglob('*.py')
+             if re.search(r"""['"]\s*(PREPARE|EXECUTE)\s+\w+\s*(\(|AS\b|['"])""", path.read_text())]
+    assert found == []
+
+
+@pytest.mark.parametrize('broken', ['SELECT 1/0', 'SELECT pg_terminate_backend(pg_backend_pid())', "SET LOCAL statement_timeout='1ms'; SELECT pg_sleep(1)"],
+                         ids=['error', 'dropped', 'timeout'])
+@pytest.mark.parametrize('at', [0, 4, 7], ids=['first', 'middle', 'last'])
+def test_a_connection_whose_reset_fails_is_closed(serving, url, outside, monkeypatch, broken, at):
+    steps = list(connection_reuse.RESET)
+    with monkeypatch.context() as patch:
+        patch.setattr(connection_reuse, 'RESET', (*steps[:at], broken, *steps[at:]))
+        with serving() as conn:
+            used = pid(conn)
+            runs('SET ROLE pg_read_all_data', 'SELECT pg_advisory_lock(931001)')(conn)
+        assert conn.closed and ended(outside, [used])
+    with serving() as conn:
+        assert pid(conn) != used and state(conn) == new_state(url)
+
+
+def test_a_reset_that_fails_outside_postgresql_closes_the_connection_too(serving, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(connection_reuse, 'RESET', (None,))
+        with serving() as conn:
+            pass
+    assert conn.closed
+
+
+def cancelled(conn):
+    timer = threading.Timer(0.2, conn.cancel_safe)
+    timer.start()
+    try:
+        conn.execute('SELECT pg_sleep(20)')
+    finally:
+        timer.join()
+
+
+def timed_out(conn):
+    conn.execute("SET LOCAL statement_timeout='50ms'")
+    conn.execute('SELECT pg_sleep(20)')
+
+
+@pytest.mark.parametrize('fails', [cancelled, timed_out, lambda conn: conn.execute('SELECT 1/0')], ids=['cancelled', 'timed-out', 'error'])
+def test_work_that_fails_leaves_nothing_to_the_next(serving, url, numbers, fails):
+    with pytest.raises(psycopg.Error), serving() as conn:
+        used = pid(conn)
+        everything(conn)
+        conn.execute('CREATE TEMP TABLE secrets AS SELECT 1 AS id')
+        fails(conn)
+    with serving() as conn:
+        assert pid(conn) == used and state(conn) == new_state(url)
+
+
+def prepared(conn):
+    return {row['statement'] for row in conn.execute('SELECT statement FROM pg_prepared_statements', prepare=False)}
+
+
+def test_only_a_query_that_asks_for_it_keeps_its_plan(serving):
     for number in range(12):
         with serving() as conn:
             assert conn.execute('SELECT %s::int AS n', (number,)).fetchone() == {'n': number}
+            assert conn.execute('SELECT %s::int AS kept', (number,), prepare=True).fetchone() == {'kept': number}
+    with serving() as conn:
+        assert prepared(conn) == {'SELECT $1::int AS kept'}
+
+
+def test_a_long_list_of_ids_is_planned_each_time():
+    limit = connection_reuse.KEPT_IDS
+    assert [connection_reuse.keep_plan(ids) for ids in (None, [1], [1] * limit, [1] * (limit + 1))] == [False, True, True, False]
+
+
+def test_a_temporary_table_made_again_is_read_afresh(serving):
+    for number in range(8):
+        with serving() as conn:
+            conn.execute('CREATE TEMP TABLE some_work ON COMMIT DROP AS SELECT %s::int AS n', (number,))
+            assert conn.execute('SELECT n FROM some_work WHERE n>=%s', (0,), prepare=True).fetchall() == [{'n': number}]
+
+
+@pytest.fixture
+def table(outside):
+    outside.execute('DROP TABLE IF EXISTS reuse_probe')
+    outside.execute("CREATE TABLE reuse_probe(name text); INSERT INTO reuse_probe VALUES ('a')")
+    yield 'reuse_probe'
+    outside.execute('DROP TABLE reuse_probe')
+
+
+def test_a_migration_reaches_a_kept_plan(serving, outside, table):
+    """A new column and a new index change nothing for a query that names its columns."""
+    query = 'SELECT name FROM reuse_probe WHERE name=%s'
+    for change in ('ALTER TABLE reuse_probe ADD COLUMN more int', 'CREATE INDEX reuse_probe_name ON reuse_probe(name)', 'DROP INDEX reuse_probe_name',
+                   'ALTER TABLE reuse_probe DROP COLUMN more', 'ANALYZE reuse_probe', "UPDATE reuse_probe SET name='a'"):
+        for _ in range(8):
+            with serving() as conn:
+                assert conn.execute(query, ('a',), prepare=True).fetchall() == [{'name': 'a'}]
+        outside.execute(change)
+    with serving() as conn:
+        assert conn.execute(query, ('a',), prepare=True).fetchall() == [{'name': 'a'}]
+
+
+def test_a_view_a_migration_replaces_reaches_a_kept_plan(serving, outside, table):
+    outside.execute('CREATE VIEW reuse_view AS SELECT name FROM reuse_probe')
+    try:
+        for answer in ('a', 'b'):
+            for _ in range(8):
+                with serving() as conn:
+                    assert conn.execute('SELECT name FROM reuse_view', prepare=True).fetchall() == [{'name': answer}]
+            outside.execute("DROP VIEW reuse_view; CREATE VIEW reuse_view AS SELECT 'b'::text AS name FROM reuse_probe")
+    finally:
+        outside.execute('DROP VIEW reuse_view')
+
+
+def test_collectors_who_share_a_kept_plan_each_get_their_own_rows(serving, outside):
+    outside.execute('DROP TABLE IF EXISTS reuse_owned')
+    outside.execute("CREATE TABLE reuse_owned(owner text, card int); INSERT INTO reuse_owned VALUES ('ann', 1), ('ben', 2), ('ben', 3)")
+    cards = {'ann': [1], 'ben': [2, 3], 'nobody': []}
+    query = 'SELECT card FROM reuse_owned WHERE owner=%s AND card=ANY(%s) ORDER BY card'
+    try:
+        pids = set()
+        for owner in [*cards] * 4:
+            with serving() as conn:
+                pids.add(pid(conn))
+                conn.execute("SET LOCAL plan_cache_mode='force_generic_plan'")
+                assert [row['card'] for row in conn.execute(query, (owner, [1, 2, 3]), prepare=True)] == cards[owner]
+        with serving() as conn:
+            shared = conn.execute("SELECT generic_plans FROM pg_prepared_statements WHERE statement LIKE '%reuse_owned%'", prepare=False).fetchall()
+            assert len(pids) == 1 and shared == [{'generic_plans': 12}]
+    finally:
+        outside.execute('DROP TABLE reuse_owned')
+
+
+def test_a_kept_plan_obeys_the_role_and_search_path_of_the_work_that_runs_it(serving, outside, table):
+    query = 'SELECT name FROM reuse_probe'
+    outside.execute("DROP SCHEMA IF EXISTS reuse_other CASCADE; CREATE SCHEMA reuse_other; CREATE TABLE reuse_other.reuse_probe(name text)")
+    try:
+        def read(*settings):
+            with serving() as conn:
+                for setting in settings:
+                    conn.execute(setting)
+                return conn.execute(query, prepare=True).fetchall()
+
+        for _ in range(8):
+            assert read() == [{'name': 'a'}]
+            assert read('SET search_path=reuse_other') == []
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            read('SET ROLE pg_monitor')
+        assert read() == [{'name': 'a'}]
+    finally:
+        outside.execute('DROP SCHEMA reuse_other CASCADE')
+
+
+def test_a_migration_that_changes_a_columns_type_fails_one_request_a_connection_at_most(serving, outside, table):
+    query = 'SELECT name FROM reuse_probe'
+    for _ in range(8):
+        with serving() as conn:
+            conn.execute(query, prepare=True).fetchall()
+    outside.execute('ALTER TABLE reuse_probe ALTER COLUMN name TYPE varchar(9)')
+    with pytest.raises(psycopg.errors.FeatureNotSupported), serving() as conn:
+        conn.execute(query, prepare=True)
+    with serving() as conn:
+        assert conn.execute(query, prepare=True).fetchone() == {'name': 'a'}
 
 
 def test_work_that_raises_is_rolled_back_and_work_that_ends_is_committed(serving, outside):

@@ -518,11 +518,11 @@ def test_a_run_that_finishes_while_it_is_being_marked_interrupted_keeps_its_real
         def __init__(self, conn):
             self.conn = conn
 
-        def execute(self, sql, *args):
+        def execute(self, sql, *args, **options):
             if sql.lstrip().startswith("UPDATE catalog_run"):
                 with connect() as other:
                     other.execute("UPDATE catalog_run SET phase='complete',outcome='succeeded',finished_at=now() WHERE id=%s", (run_id,))
-            return self.conn.execute(sql, *args)
+            return self.conn.execute(sql, *args, **options)
 
         def __getattr__(self, name):
             return getattr(self.conn, name)
