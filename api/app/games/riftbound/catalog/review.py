@@ -19,9 +19,11 @@ class NotHeld(LookupError):
 
 def held_now(conn, printing_ids: Iterable[UUID]) -> frozenset[UUID]:
     """Those of the Printings that are held for review now. Pending catalog_review rows don't say so: nothing closes them."""
+    # Few Printings are held and a caller may ask about the whole Catalog, so the held ones are read, not the asked ones sent.
     with conn.cursor(row_factory=tuple_row) as cur:
-        return frozenset(printing_id for printing_id, in cur.execute(
-            'SELECT DISTINCT printing_id FROM riftbound_held_card WHERE printing_id = ANY(%s::uuid[])', (list(printing_ids),)))
+        held = {printing_id for printing_id, in cur.execute(
+            'SELECT DISTINCT printing_id FROM riftbound_held_card WHERE printing_id IS NOT NULL')}
+    return frozenset(held.intersection(printing_ids))
 
 
 def decide(conn, source_id: str, card_sha256: str, decision: str, note: str) -> None:

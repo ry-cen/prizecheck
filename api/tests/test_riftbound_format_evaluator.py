@@ -12,6 +12,7 @@ import pytest
 
 from app.games.riftbound.formats.format_evaluator import CardFacts, DeckLine, FormatStanding, PrintingNumber, evaluate_format, format_standing
 from app.games.riftbound.formats.format_rules import format_rules
+from app.games.riftbound.formats.standings import _standing
 from riftbound_format_rules_sample import RULES
 
 COMMITTED_BANS = format_rules("standard").bans
@@ -556,6 +557,15 @@ def test_a_cards_standing_is_what_the_deck_check_says_about_one_copy_of_it():
         assert bool(standing.reasons) == (standing.status == "not_legal"), case
         seen.add((card_type, standing.status))
     assert {status for _, status in seen} == {"legal", "not_legal", "unknown"}
+
+
+def test_the_catalogs_kept_standing_is_the_one_its_facts_give_today():
+    rules = format_rules("standard")
+    for on in (rules.covers_from - timedelta(days=1), TODAY, TODAY):  # the second TODAY is answered from the kept ones
+        for card_type, domains, tags, unique, printings, key, held in STANDING_CASES:
+            facts_ = CardFacts("New Card", frozenset({card_type}) if card_type else None, domains, tags, unique,
+                               tuple(PrintingNumber(*printing) for printing in printings))
+            assert _standing(key, facts_, held, on) == format_standing(key, facts_, held, rules, on)
 
 
 def test_a_banned_cards_standing_gives_the_date_and_a_held_one_says_nothing():
