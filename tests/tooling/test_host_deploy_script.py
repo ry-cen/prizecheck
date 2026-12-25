@@ -55,12 +55,19 @@ _TRUSTED_BASE = []
 
 
 def trusted_base():
-    """A directory whose whole ancestor chain is trusted for this user, or None."""
+    """A directory whose whole ancestor chain is trusted for this user, or None. A cache folder comes first, so a killed run leaves
+    its fixtures there and not loose in the home directory."""
     if not _TRUSTED_BASE:
         found = None
-        for candidate in (Path.home(), ROOT, Path(tempfile.gettempdir())):
+        cache = Path.home() / '.cache/prizecheck-tests'
+        try:
+            cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+            candidates = (cache, Path.home(), ROOT, Path(tempfile.gettempdir()))
+        except OSError:
+            candidates = (Path.home(), ROOT, Path(tempfile.gettempdir()))
+        for candidate in candidates:
             candidate = Path(os.path.realpath(candidate))
-            if chain_is_trusted(candidate) and os.access(candidate, os.W_OK):
+            if chain_is_trusted(candidate) and os.access(candidate, os.W_OK | os.X_OK):
                 found = candidate
                 break
         _TRUSTED_BASE.append(found)
