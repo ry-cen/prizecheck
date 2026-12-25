@@ -1,9 +1,10 @@
 import type { Edition } from "../catalog";
+import { quantity, type Quantity } from "../quantity";
 import type { FixtureStore } from "./collectionFixtures";
 
 type Header = {
   revision: number;
-  lines: { edition: Edition; quantity: number }[];
+  lines: { edition: Edition; quantity: Quantity }[];
   /** The picked cover's Edition id. */
   coverId?: string | null;
 };
@@ -65,14 +66,17 @@ export function coverDeckArrivals(
       const line = header.lines.find(
         (line) => line.edition.id === arrival.edition.id
       );
-      const listed = line?.quantity ?? 0;
-      const quantity = Math.max(
-        listed,
-        Math.min(listed, arrival.before ?? 0) + arrival.added
-      );
-      if (quantity <= listed) continue;
-      if (line) line.quantity = quantity;
-      else header.lines.push({ edition: arrival.edition, quantity });
+      const listed = BigInt(line?.quantity ?? 0);
+      const before = BigInt(arrival.before ?? 0);
+      const covered =
+        (before < listed ? before : listed) + BigInt(arrival.added);
+      if (covered <= listed) continue;
+      if (line) line.quantity = quantity(covered);
+      else
+        header.lines.push({
+          edition: arrival.edition,
+          quantity: quantity(covered),
+        });
       changed.add(header);
     }
     for (const header of changed) header.revision++;

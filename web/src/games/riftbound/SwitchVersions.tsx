@@ -4,6 +4,7 @@ import { Button } from "../../ui/Button";
 import { CompleteDeckWay, WAY_ITEM, WAY_LIST } from "../../ui/CompleteDeck";
 import type { DeckDetail, DeckWants, OwnedVersion, WantLine } from "./decks";
 import type { VersionSwitch } from "./deckEdits";
+import { quantity } from "./quantity";
 import { useRead } from "./read";
 
 /** A version as its line names it: its set, number and finish, after its own name when that differs ("(Overnumbered)"). */
@@ -29,7 +30,7 @@ function switchTo(
     listRevision,
     changes: changes.map((change) => ({
       editionId: change.edition_id,
-      quantity: Number(change.quantity),
+      quantity: quantity(BigInt(change.quantity)),
     })),
     ...(moves.length ? { moves } : {}),
     message: `Switched ${version.count} ${line.name} to ${versionText(line, version)}.`,

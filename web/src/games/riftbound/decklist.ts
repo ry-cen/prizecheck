@@ -1,6 +1,6 @@
 import type { TreeNode } from "../../location_generated";
 import type { WriteOptions } from "./collection";
-import type { Quantity } from "./quantity";
+import { sum, ZERO, type Quantity } from "./quantity";
 import { movesAfterChanges, type LineMove } from "../../deckListOrder";
 
 /**
@@ -25,7 +25,7 @@ export type DecklistLine = {
   line: number;
   text: string;
   section: string | null;
-  quantity: number;
+  quantity: Quantity;
   name: string;
   setCode: string | null;
   number: string | null;
@@ -35,7 +35,7 @@ export type DecklistLine = {
   editions: { editionId: string; finish: string }[];
   editionId: string | null;
 };
-export type DecklistEntry = { editionId: string; quantity: number };
+export type DecklistEntry = { editionId: string; quantity: Quantity };
 export type DecklistReplace = {
   deckId: string;
   name: string;
@@ -50,7 +50,7 @@ export type DecklistReview = {
   ignored: { line: number; text: string }[];
   /** What creating sends: the resolved lines merged by Edition. */
   deckList: DecklistEntry[];
-  cards: number;
+  cards: Quantity;
   toResolve: number;
   replace: DecklistReplace | null;
 };
@@ -105,15 +105,20 @@ const SECTIONS: readonly [string, string][] = [
 export function sectionsOf(lines: readonly DecklistLine[]) {
   return SECTIONS.map(([key, label]) => {
     const inSection = lines.filter((line) => (line.section ?? "none") === key);
-    const cards = inSection
-      .filter((line) => line.status !== "dropped")
-      .reduce((sum, line) => sum + line.quantity, 0);
+    const cards = sum(
+      inSection
+        .filter((line) => line.status !== "dropped")
+        .map((line) => line.quantity)
+    );
     return { key, label, cards, lines: inSection };
   }).filter((section) => section.lines.length > 0);
 }
 
-export const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count} ${count === 1 ? one : many}`;
+export const plural = (
+  count: number | Quantity,
+  one: string,
+  many = `${one}s`
+) => `${count} ${String(count) === "1" ? one : many}`;
 
 /** A card as the review names it: "Fiery Blade · OGN 027/298". */
 export const cardText = (card: DecklistCard) =>
@@ -210,9 +215,9 @@ export const fixRefused = (code: string) =>
 export const replaceMoves = (replace: DecklistReplace): LineMove[] =>
   movesAfterChanges(
     replace.current.map((row) => row.editionId),
-    replace.changes.map((row) => [row.editionId, row.quantity > 0]),
+    replace.changes.map((row) => [row.editionId, row.quantity !== ZERO]),
     replace.changes
-      .filter((row) => row.quantity > 0)
+      .filter((row) => row.quantity !== ZERO)
       .map((row) => row.editionId)
   );
 

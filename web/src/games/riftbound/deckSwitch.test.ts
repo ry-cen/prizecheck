@@ -4,11 +4,12 @@ import { DeckEdits, type VersionSwitch } from "./deckEdits";
 import { DeckError, type DeckDetail } from "./decks";
 import { resetCollectionFixtures } from "./local/collectionFixtures";
 import { deckFixture } from "./local/deckFixtures";
+import { add, quantity, type Quantity } from "./quantity";
 
 const signal = new AbortController().signal;
 const options = () => ({ signal, idempotencyKey: crypto.randomUUID() });
 const listed = (detail: DeckDetail) =>
-  detail.lines.map((line): [string, number] => [
+  detail.lines.map((line): [string, Quantity] => [
     line.edition.id,
     line.quantity,
   ]);
@@ -27,27 +28,27 @@ async function opened(count = 2) {
   const reload = vi.fn((s: AbortSignal) => api.deck("deck-1", s));
   const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = reload;
-  const offer = (quantity = line.quantity, from = count): VersionSwitch => {
+  const offer = (listed = line.quantity, from = count): VersionSwitch => {
     const { changes, moves } = swapChanges(
-      { edition_id: line.edition.id, quantity: String(quantity) },
+      { edition_id: line.edition.id, quantity: listed },
       { edition_id: "4", count: String(from), listed: "0" }
     );
     return {
       listRevision: edits.detail.listRevision,
       changes: changes.map((each) => ({
         editionId: each.edition_id,
-        quantity: Number(each.quantity),
+        quantity: quantity(BigInt(each.quantity)),
       })),
       moves,
       message: "Switched.",
     };
   };
-  const elsewhere = async (editionId: string, quantity: number) =>
+  const elsewhere = async (editionId: string, copies: number) =>
     api.changeDeckList(
       {
         deckId: "deck-1",
         listRevision: (await read()).listRevision,
-        changes: [{ editionId, quantity }],
+        changes: [{ editionId, quantity: quantity(copies) }],
       },
       options()
     );
@@ -68,7 +69,7 @@ function holdNext({ change }: Awaited<ReturnType<typeof opened>>) {
 describe("switching a line to an owned version", () => {
   it.each([
     ["every copy", 2, []],
-    ["some copies", 1, [["line", 1]]],
+    ["some copies", 1, [quantity(1)]],
   ])(
     "sends %s as one batch in the line's place, and Undo restores the totals and the order",
     async (_, count, kept) => {
@@ -78,8 +79,8 @@ describe("switching a line to an owned version", () => {
       await settled(edits);
       expect(change).toHaveBeenCalledTimes(1);
       expect(listed(await read())).toEqual([
-        ...kept.map(([, quantity]) => [line.edition.id, quantity]),
-        ["4", count],
+        ...kept.map((copies) => [line.edition.id, copies]),
+        ["4", quantity(count)],
         ...before.slice(1),
       ]);
       expect(listed(edits.detail)).toEqual(listed(await read()));
@@ -106,15 +107,18 @@ describe("switching a line to an owned version", () => {
     edits.switchVersion({
       listRevision: initial.listRevision,
       changes: [
-        { editionId: line.edition.id, quantity: 0 },
-        { editionId: other.edition.id, quantity: other.quantity + 2 },
+        { editionId: line.edition.id, quantity: quantity(0) },
+        {
+          editionId: other.edition.id,
+          quantity: add(other.quantity, quantity(2)),
+        },
       ],
       message: "Switched.",
     });
     await settled(edits);
     expect(listed(await read())[0]).toEqual([
       other.edition.id,
-      other.quantity + 2,
+      add(other.quantity, quantity(2)),
     ]);
     edits.undo();
     await settled(edits);
@@ -128,9 +132,9 @@ describe("switching a line to an owned version", () => {
     await elsewhere("2", 7);
     edits.switchVersion(stale);
     await settled(edits);
-    expect(listed(await read())).toContainEqual([line.edition.id, 2]);
+    expect(listed(await read())).toContainEqual([line.edition.id, quantity(2)]);
     expect(listed(edits.detail)).toEqual(listed(await read()));
-    expect(edits.quantity("4")).toBe(0);
+    expect(edits.quantity("4")).toBe(0n);
     expect(edits.feedback).toMatchObject({
       message:
         "This Deck changed, so nothing was switched. The Deck is up to date now.",
@@ -178,7 +182,7 @@ describe("switching a line to an owned version", () => {
     edits.switchVersion(offer());
     await settled(edits);
     expect(listed(edits.detail)).toEqual(listed(await read()));
-    expect(edits.quantity("4")).toBe(2);
+    expect(edits.quantity("4")).toBe(2n);
     expect(edits.feedback).toMatchObject({
       message:
         "Your switch may not have been saved. The Deck is up to date now: check it and try again.",
@@ -189,7 +193,7 @@ describe("switching a line to an owned version", () => {
     reload.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     edits.switchVersion({
       listRevision: edits.detail.listRevision,
-      changes: [{ editionId: "4", quantity: 1 }],
+      changes: [{ editionId: "4", quantity: quantity(1) }],
       message: "Switched.",
     });
     await settled(edits);
@@ -220,15 +224,15 @@ describe("switching a line to an owned version", () => {
     const id = saved.line.edition.id;
     let land = holdNext(saved);
     saved.edits.switchVersion(saved.offer());
-    expect(saved.edits.quantity(id)).toBe(1);
-    saved.edits.adjust(id, 1);
-    saved.edits.adjust("4", 1);
-    expect(saved.edits.quantity(id)).toBe(2);
+    expect(saved.edits.quantity(id)).toBe(1n);
+    saved.edits.adjust(id, 1n);
+    saved.edits.adjust("4", 1n);
+    expect(saved.edits.quantity(id)).toBe(2n);
     land();
     await settled(saved.edits);
     expect(listed(await saved.read()).slice(0, 2)).toEqual([
-      [id, 2],
-      ["4", 2],
+      [id, quantity(2)],
+      ["4", quantity(2)],
     ]);
     saved.edits.dispose();
 
@@ -236,12 +240,12 @@ describe("switching a line to an owned version", () => {
     const refused = await opened(1);
     land = holdNext(refused);
     refused.edits.switchVersion(refused.offer());
-    refused.edits.adjust(id, 1);
+    refused.edits.adjust(id, 1n);
     await refused.elsewhere(id, 9);
     land();
     await settled(refused.edits);
-    expect(listed(await refused.read())[0]).toEqual([id, 10]);
-    expect(refused.edits.quantity("4")).toBe(0);
+    expect(listed(await refused.read())[0]).toEqual([id, quantity(10)]);
+    expect(refused.edits.quantity("4")).toBe(0n);
     refused.edits.dispose();
   });
 
@@ -257,7 +261,7 @@ describe("switching a line to an owned version", () => {
     expect(change).toHaveBeenCalledTimes(1);
 
     change.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    edits.adjust(line.edition.id, 1);
+    edits.adjust(line.edition.id, 1n);
     await vi.waitFor(() => expect(edits.canRetry).toBe(true));
     edits.switchVersion(offer());
     expect(edits.canSwitch).toBe(false);

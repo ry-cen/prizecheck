@@ -2,13 +2,14 @@ import { expect, test } from "vitest";
 import type { Edition } from "./catalog";
 import { deckGroups, reorderGroup } from "./deckGroups";
 import type { DeckLine } from "./decks";
+import { quantity } from "./quantity";
 
 const line = (id: string, ...types: string[]): DeckLine => ({
   edition: { id, name: id, finish: "Normal", types } as Edition,
-  quantity: 1,
-  inDeck: 0,
-  elsewhere: 0,
-  notOwned: 1,
+  quantity: quantity(1),
+  inDeck: quantity(0),
+  elsewhere: quantity(0),
+  notOwned: quantity(1),
 });
 const grouped = (lines: DeckLine[]) =>
   deckGroups(lines).map((group) => [

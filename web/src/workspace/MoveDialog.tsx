@@ -59,7 +59,7 @@ type MoveProps = {
   initialExpanded: ReadonlySet<string>;
   groups: SelectedGroup[];
   borrowed?: readonly BorrowedGroup[];
-  copies: number;
+  copies: number | bigint;
   busy: boolean;
   progress: string;
   error: string;
@@ -120,7 +120,7 @@ export function MoveDialog({
   const preview = destination
     ? movePreview(groups, destination, borrowed)
     : null;
-  const canConfirm = !!destination && !!preview && preview.moving > 0;
+  const canConfirm = !!destination && !!preview && preview.moving > 0n;
 
   function toggle(id: string) {
     setExpanded((previous) => {
@@ -238,10 +238,10 @@ export function MoveDialog({
                   {index.path(destination)}
                 </p>
                 <p className="m-0">
-                  {preview.moving > 0
+                  {preview.moving > 0n
                     ? `${plural(preview.moving, "copy", "copies")} will move.`
                     : "Every selected copy is already here."}
-                  {preview.moving > 0 && preview.alreadyThere > 0
+                  {preview.moving > 0n && preview.alreadyThere > 0n
                     ? ` ${plural(preview.alreadyThere, "copy", "copies")} already here will stay.`
                     : ""}
                 </p>

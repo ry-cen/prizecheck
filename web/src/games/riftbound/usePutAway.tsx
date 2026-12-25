@@ -235,7 +235,7 @@ export function usePutAway({
         index={tree}
         initialExpanded={NOTHING_EXPANDED}
         groups={putAwayItems(deckId, cards)}
-        copies={Number(surplusTotal(cards))}
+        copies={surplusTotal(cards)}
         busy={busy}
         progress={busy ? "Putting away…" : ""}
         error={

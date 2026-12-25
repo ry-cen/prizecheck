@@ -152,5 +152,5 @@ export function tileRect(layout: GridLayout, index: number) {
 const counts = new Intl.NumberFormat("en-US");
 
 /** "1 copy", "2 copies", "25,000 copies". */
-export const plural = (n: number, one: string, many: string) =>
-  `${counts.format(n)} ${n === 1 ? one : many}`;
+export const plural = (n: number | bigint, one: string, many: string) =>
+  `${counts.format(n)} ${n === 1 || n === 1n ? one : many}`;

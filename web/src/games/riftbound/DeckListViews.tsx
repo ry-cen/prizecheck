@@ -60,25 +60,25 @@ export function Art({
   );
 }
 
-/**
- * Each copy's state for a line of `quantity` copies: the first in this Deck, then those owned elsewhere, then the rest
- * not owned. The read's counts can be a change behind the line's quantity (an edit not yet read back), so they are
- * fitted to it: never more copies in a state than the line has left.
- */
-export function copyStates(
-  quantity: number,
-  inDeck: number,
-  elsewhere: number
-): CopyState[] {
-  const here = Math.min(inDeck, quantity);
-  const away = Math.min(elsewhere, quantity - here);
-  return Array.from({ length: quantity }, (_, index) =>
+/** Each copy's state, for a line short enough to draw as marks: the first in this Deck, then those owned elsewhere,
+ * then the rest not owned. */
+function copyStates(line: DeckLine, quantity: bigint): CopyState[] {
+  const [here, away] = tally(line, quantity);
+  return Array.from({ length: Number(quantity) }, (_, index) =>
     index < here ? "here" : index < here + away ? "elsewhere" : "missing"
   );
 }
 
 /** Rows draw a line's copies as marks up to this many; a longer line gives its counts in figures. */
 const MARKER_LIMIT = 12;
+
+/** A row's count column fits this many copies. A longer count widens it and wraps, so it never covers the card's name. */
+const COUNT_LIMIT = 999;
+const ROW_COLUMNS = {
+  short:
+    "grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto] rows-narrow:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]",
+  long: "grid-cols-[2.125rem_fit-content(11rem)_minmax(0,1fr)_auto] rows-narrow:grid-cols-[2.125rem_fit-content(5rem)_minmax(0,1fr)]",
+};
 
 const TILE_GRID = {
   spread: "grid-cols-[repeat(auto-fill,minmax(var(--tile-small),1fr))]",
@@ -114,9 +114,9 @@ export function DeckListBody({
       {groups.map((group) => {
         const copies = group.lines.reduce(
           (n, l) => n + props.quantity(l.edition.id),
-          0
+          0n
         );
-        const cards = copies === 1 ? "card" : "cards";
+        const cards = copies === 1n ? "card" : "cards";
         const headingId = `${idBase}-${group.kind}`;
         return (
           <section key={group.kind} aria-labelledby={headingId}>
@@ -144,7 +144,7 @@ type GroupProps = {
   view: DeckLayout;
   group: DeckGroup;
   /** The line's quantity, with edits still saving. */
-  quantity: (editionId: string) => number;
+  quantity: (editionId: string) => bigint;
   /** Opens the copy sheet; `opener` is the control pressed, for focus return. */
   onOpen: (line: DeckLine, opener: HTMLElement) => void;
   onStep: Step;
@@ -180,6 +180,7 @@ function GroupLines({
       >
         {lines.map((l, index) => {
           const q = quantity(l.edition.id);
+          const long = q > COUNT_LIMIT;
           const tallyId = `${idBase}-${l.edition.id}`;
           const at = placeOf(index);
           const issue = flagged.has(l.edition.id);
@@ -215,12 +216,16 @@ function GroupLines({
                 aria-describedby={issue ? `${tallyId} ${issueId}` : tallyId}
                 {...lineProps(l, onStep, at)}
                 onClick={(e) => onOpen(l, e.currentTarget)}
-                className="col-start-2 m-0 box-border grid min-w-0 cursor-pointer grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text rows-narrow:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]"
+                className={`col-start-2 m-0 box-border grid min-w-0 cursor-pointer items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text ${
+                  ROW_COLUMNS[long ? "long" : "short"]
+                }`}
               >
                 <span className="w-8.5 rows-narrow:row-span-2">
                   <Art edition={l.edition} thumb />
                 </span>
-                <span className="whitespace-nowrap text-control font-semibold tabular-nums rows-narrow:row-span-2">
+                <span
+                  className={`${long ? "wrap-anywhere" : "whitespace-nowrap"} text-control font-semibold tabular-nums rows-narrow:row-span-2`}
+                >
                   {issue && (
                     <span className="mr-1 font-bold text-text-muted">!</span>
                   )}
@@ -234,11 +239,9 @@ function GroupLines({
                     {place(l.edition)} · {l.edition.finish}
                   </span>
                 </span>
-                <span className="min-w-0 text-meta tabular-nums rows-narrow:col-start-3 rows-narrow:row-start-2">
+                <span className="min-w-0 wrap-anywhere text-meta tabular-nums rows-narrow:col-start-3 rows-narrow:row-start-2">
                   {q <= MARKER_LIMIT ? (
-                    <CopyMarkers
-                      states={copyStates(q, l.inDeck, l.elsewhere)}
-                    />
+                    <CopyMarkers states={copyStates(l, q)} />
                   ) : (
                     counts(l, q)
                   )}
@@ -286,7 +289,7 @@ function GroupLines({
                 onClick={(e) => onOpen(l, e.currentTarget)}
               >
                 <Art edition={l.edition} />
-                <span className="block p-2 text-caption">
+                <span className="block p-2 wrap-anywhere text-caption">
                   <strong>{l.edition.name}</strong>
                   <span className="block">
                     {l.edition.set.code} {l.edition.number} · {l.edition.finish}
@@ -407,8 +410,8 @@ export function SurplusCards({
   );
 }
 
-/** "×4 1↻ 1○" in parts: the copies, then those owned elsewhere and not owned, each drawn whole. */
-function pileParts(line: DeckLine, quantity: number): string[] {
+/** "×4 1↻ 1○" in parts: the copies, then those owned elsewhere and not owned. */
+function pileParts(line: DeckLine, quantity: bigint): string[] {
   const [, away, missing] = tally(line, quantity);
   return [
     `×${quantity}`,
@@ -417,19 +420,22 @@ function pileParts(line: DeckLine, quantity: number): string[] {
   ];
 }
 
-/** The line's copies in this Deck, owned elsewhere and not owned, fitted to its quantity. */
-function tally(line: DeckLine, quantity: number): [number, number, number] {
-  const states = copyStates(quantity, line.inDeck, line.elsewhere);
-  const count = (state: CopyState) =>
-    states.filter((each) => each === state).length;
-  return [count("here"), count("elsewhere"), count("missing")];
+/** The line's copies in this Deck, owned elsewhere and not owned. The read's counts can be a change behind the line's
+ * quantity (an edit not yet read back), so they are fitted to it: never more copies in a state than the line has left. */
+function tally(line: DeckLine, quantity: bigint): [bigint, bigint, bigint] {
+  const inDeck = BigInt(line.inDeck);
+  const elsewhere = BigInt(line.elsewhere);
+  const here = inDeck < quantity ? inDeck : quantity;
+  const left = quantity - here;
+  const away = elsewhere < left ? elsewhere : left;
+  return [here, away, left - away];
 }
 
 /** "5 copies, 1 in this Deck, 2 owned elsewhere, 2 not owned": what a row's or pile's marks say, for a screen reader. */
-export function tallyText(line: DeckLine, quantity: number): string {
+export function tallyText(line: DeckLine, quantity: bigint): string {
   const [here, away, missing] = tally(line, quantity);
   return [
-    `${quantity} ${quantity === 1 ? "copy" : "copies"}`,
+    `${quantity} ${quantity === 1n ? "copy" : "copies"}`,
     ...(here ? [`${here} in this Deck`] : []),
     ...(away ? [`${away} owned elsewhere`] : []),
     ...(missing ? [`${missing} not owned`] : []),
@@ -450,17 +456,17 @@ function lineProps(line: DeckLine, onStep: Step, place?: Place) {
       if (place?.reorder.keyDown(event, place.group, place.index)) return;
       if (event.key !== "Delete" && event.key !== "Backspace") return;
       event.preventDefault();
-      onStep(line, -1, event.currentTarget);
+      onStep(line, -1n, event.currentTarget);
     },
     onPointerDown: (event: PointerEvent<HTMLElement>) =>
       place?.reorder.pointerDown(event, place.group, place.index, "line"),
   };
 }
 
-type Step = (line: DeckLine, delta: number, control: HTMLElement) => void;
+type Step = (line: DeckLine, delta: bigint, control: HTMLElement) => void;
 
 /** "8✓ 4↻ 2○": a long line's copies in figures. */
-function counts(line: DeckLine, quantity: number): string {
+function counts(line: DeckLine, quantity: bigint): string {
   const [here, away, missing] = tally(line, quantity);
   return [here && `${here}✓`, away && `${away}↻`, missing && `${missing}○`]
     .filter(Boolean)
@@ -479,7 +485,7 @@ function Pile({
   place,
 }: {
   line: DeckLine;
-  quantity: number;
+  quantity: bigint;
   tallyId: string;
   describedBy: string;
   onOpen: (opener: HTMLElement) => void;
@@ -500,7 +506,7 @@ function Pile({
       </PileArt>
       <span className="flex flex-wrap gap-x-1 text-meta font-semibold tabular-nums">
         {pileParts(line, quantity).map((part) => (
-          <span key={part} className="whitespace-nowrap">
+          <span key={part} className="wrap-anywhere">
             {part}
           </span>
         ))}
@@ -527,15 +533,15 @@ function LineSteps({
 }) {
   return (
     <span className={`${lineStepsClass(place)} ${className}`}>
-      {([-1, 1] as const).map((delta) => (
+      {([-1n, 1n] as const).map((delta) => (
         <button
           key={delta}
           type="button"
-          aria-label={`${delta < 0 ? "Remove" : "Add"} one ${line.edition.name} ${line.edition.finish}`}
+          aria-label={`${delta < 0n ? "Remove" : "Add"} one ${line.edition.name} ${line.edition.finish}`}
           className={lineStepClass(place)}
           onClick={(event) => onStep(line, delta, event.currentTarget)}
         >
-          <Icon icon={delta < 0 ? Minus : Plus} />
+          <Icon icon={delta < 0n ? Minus : Plus} />
         </button>
       ))}
     </span>

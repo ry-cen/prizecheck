@@ -11,6 +11,7 @@ import {
   restoringMoves,
   type LineMove,
 } from "../../deckListOrder";
+import { quantity, ZERO, type Quantity } from "./quantity";
 const deleted = (e: unknown) =>
   e instanceof DeckError && e.code === "DECK_NOT_FOUND";
 export type DeckListUndo = {
@@ -38,12 +39,15 @@ export type VersionSwitch = Omit<DeckChange, "deckId"> & {
 };
 const listedCover = (id: string | null, lines: DeckDetail["lines"]) =>
   lines.some((l) => l.edition.id === id) ? id : null;
-const copies = (n: number) => `${n} ${n === 1 ? "copy" : "copies"}`;
-type Listed = { editionId: string; quantity: number };
+const copies = (n: bigint) => `${n} ${n === 1n ? "copy" : "copies"}`;
+const atLeastZero = (n: bigint) => (n < 0n ? 0n : n);
+type Listed = { editionId: string; quantity: Quantity };
 const listedOf = (detail: Pick<DeckDetail, "lines">): Listed[] =>
   detail.lines.map((l) => ({ editionId: l.edition.id, quantity: l.quantity }));
+const targets = (changes: DeckChange["changes"]) =>
+  new Map(changes.map((c) => [c.editionId, BigInt(c.quantity)]));
 const listedChanges = (changes: DeckChange["changes"]) =>
-  changes.map((c): [string, boolean] => [c.editionId, c.quantity > 0]);
+  changes.map((c): [string, boolean] => [c.editionId, c.quantity !== ZERO]);
 /** The inverse batch of a saved change over the lines it changed, at the revision the change answered, with the moves
  * that put every line back in its place (#880) and words that say what it did; null when it changed nothing. */
 function undoFor(
@@ -52,16 +56,17 @@ function undoFor(
   after: DeckListState,
   names: readonly DeckDetail["lines"][number][]
 ): DeckListUndo | null {
-  let added = 0,
-    removed = 0;
+  let added = 0n,
+    removed = 0n;
   const changes: DeckChange["changes"] = [];
   for (const change of input.changes) {
     const was =
-      before.find((l) => l.editionId === change.editionId)?.quantity ?? 0;
+      before.find((l) => l.editionId === change.editionId)?.quantity ?? ZERO;
     if (was === change.quantity) continue;
     changes.push({ editionId: change.editionId, quantity: was });
-    if (change.quantity > was) added += change.quantity - was;
-    else removed += was - change.quantity;
+    const difference = BigInt(change.quantity) - BigInt(was);
+    if (difference > 0n) added += difference;
+    else removed -= difference;
   }
   const moves = restoringMoves(
     after.lines.map((l) => l.edition.id),
@@ -106,7 +111,7 @@ export class DeckEdits {
     return this.phase === "gone";
   }
   private controller = new AbortController();
-  private totals = new Map<string, number>();
+  private totals = new Map<string, bigint>();
   private moves: LineMove[] = [];
   private attempt?: {
     input: DeckChange;
@@ -118,7 +123,7 @@ export class DeckEdits {
   private running = false;
   private undoing = false;
   /** While an Undo or a switch is on its way, steps build on the totals it sets, as Pokémon queues them behind an Undo. */
-  private stepBase: { before: DeckDetail; target: Map<string, number> } | null =
+  private stepBase: { before: DeckDetail; target: Map<string, bigint> } | null =
     null;
   error = "";
   feedback: DeckListFeedback | null = null;
@@ -143,10 +148,7 @@ export class DeckEdits {
   private reconcile(fresh: DeckDetail, refusal = false) {
     let dropped = false;
     for (const id of this.totals.keys()) {
-      if (
-        (this.detail.lines.find((l) => l.edition.id === id)?.quantity ?? 0) !==
-        (fresh.lines.find((l) => l.edition.id === id)?.quantity ?? 0)
-      ) {
+      if (this.listed(id) !== this.listed(id, fresh)) {
         this.totals.delete(id);
         this.isolate.delete(id);
         dropped = true;
@@ -256,7 +258,9 @@ export class DeckEdits {
     return applyMoves([...lines.keys()], moves).map((id) => lines.get(id)!);
   }
   private listed(id: string, detail = this.detail) {
-    return detail.lines.find((l) => l.edition.id === id)?.quantity ?? 0;
+    return BigInt(
+      detail.lines.find((l) => l.edition.id === id)?.quantity ?? ZERO
+    );
   }
   quantity(id: string) {
     return (
@@ -278,14 +282,14 @@ export class DeckEdits {
   get canRetry() {
     return this.paused && this.queued;
   }
-  adjust(id: string, delta: number) {
+  adjust(id: string, delta: bigint) {
     if (!this.alive) return;
     if (!this.paused) {
       this.error = "";
       this.refused = false;
     }
     this.feedback = null;
-    this.totals.set(id, Math.max(0, this.quantity(id) + delta));
+    this.totals.set(id, atLeastZero(this.quantity(id) + delta));
     this.changed();
     if (!this.paused) void this.flush();
   }
@@ -393,7 +397,7 @@ export class DeckEdits {
     this.running = true;
     this.stepBase = {
       before: this.detail,
-      target: new Map(changes.map((c) => [c.editionId, c.quantity])),
+      target: targets(changes),
     };
     this.changed();
     try {
@@ -448,14 +452,15 @@ export class DeckEdits {
       if (stale) await this.reread();
     }
   }
-  /** Moves steps made during an Undo or a switch from the totals it was to set onto the Deck List as it now reads. */
+  /** Moves steps made during an Undo, a switch or a refused batch from the totals it was to set onto the Deck List as it
+   * now reads. */
   private rebaseSteps() {
     const base = this.stepBase;
     this.stepBase = null;
     if (!base) return;
     for (const [id, total] of this.totals) {
       const built = base.target.get(id) ?? this.listed(id, base.before);
-      const next = Math.max(0, this.listed(id) + total - built);
+      const next = atLeastZero(this.listed(id) + total - built);
       if (next === this.listed(id)) this.totals.delete(id);
       else this.totals.set(id, next);
     }
@@ -499,7 +504,7 @@ export class DeckEdits {
           quiet: !sent.input.changes.length,
         });
       for (const c of sent.input.changes) {
-        if (this.totals.get(c.editionId) === c.quantity)
+        if (this.totals.get(c.editionId) === BigInt(c.quantity))
           this.totals.delete(c.editionId);
         this.isolate.delete(c.editionId);
       }
@@ -518,11 +523,7 @@ export class DeckEdits {
           if (!this.alive) return;
           if (!fresh) throw new DeckError("DECK_NOT_FOUND");
           const unchanged = [...this.totals.keys()].every(
-            (id) =>
-              (baseline.lines.find((line) => line.edition.id === id)
-                ?.quantity ?? 0) ===
-              (fresh.lines.find((line) => line.edition.id === id)?.quantity ??
-                0)
+            (id) => this.listed(id, baseline) === this.listed(id, fresh)
           );
           this.installDetail(fresh);
           if (!unchanged) {
@@ -550,7 +551,7 @@ export class DeckEdits {
         // whatever the collector has queued for it since.
         const candidates = this.attempt!.input.changes.filter(
           (change) =>
-            change.quantity > 0 &&
+            change.quantity !== ZERO &&
             !baseline.lines.some((line) => line.edition.id === change.editionId)
         ).map((change) => change.editionId);
         if (candidates.length === 1) {
@@ -559,7 +560,7 @@ export class DeckEdits {
           this.isolate.delete(candidates[0]);
         } else
           for (const id of candidates) {
-            if ((this.totals.get(id) ?? 0) === 0) {
+            if (!this.totals.get(id)) {
               this.totals.delete(id);
               this.isolate.delete(id);
             } else this.isolate.add(id);
@@ -586,6 +587,17 @@ export class DeckEdits {
               "That card can't be added any more. Your other changes haven't been saved. Try again to reload and save them.";
           }
         }
+      } else if (e instanceof DeckError) {
+        // Refused for good, such as a count past the server's limit: the batch saved nothing and never will. What it
+        // asked for is dropped, and steps made while it was on its way go on from the saved Deck List.
+        const { input, before, consumed } = this.attempt!;
+        this.stepBase = { before, target: targets(input.changes) };
+        this.rebaseSteps();
+        for (const c of input.changes) this.isolate.delete(c.editionId);
+        this.moves.splice(0, consumed);
+        this.attempt = undefined;
+        this.refused = false;
+        this.error = "The Deck List couldn't be changed. Please try again.";
       } else {
         this.paused = true;
         this.error =
@@ -607,7 +619,7 @@ export class DeckEdits {
     const normal = all.filter(([id]) => !this.isolate.has(id));
     const isolated = !normal.length && all.length > 0;
     const changes = (normal.length ? normal : all.slice(0, 1)).map(
-      ([editionId, quantity]) => ({ editionId, quantity })
+      ([editionId, total]) => ({ editionId, quantity: quantity(total) })
     );
     const { moves, taken: consumed } = isolated
       ? { moves: [], taken: 0 }

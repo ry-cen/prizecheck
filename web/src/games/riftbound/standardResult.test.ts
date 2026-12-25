@@ -19,6 +19,7 @@ import { deckFixture } from "./local/deckFixtures";
 import { changeFixtureDeckLine } from "./local/deckTestHooks";
 import { fixtureReader } from "./local/fixtures";
 import type { DeckLayout } from "./navigation";
+import { quantity } from "./quantity";
 
 type Asked = {
   asOf: string | undefined;
@@ -263,15 +264,15 @@ describe("a Deck List that changes", () => {
       review: async () => ({
         lines: [],
         ignored: [],
-        deckList: [{ editionId: "1", quantity: 1 }],
-        cards: 1,
+        deckList: [{ editionId: "1", quantity: quantity(1) }],
+        cards: quantity(1),
         toResolve: 0,
         replace: {
           deckId: "deck-1",
           name: "First Light",
           listRevision: 1,
-          current: [{ editionId: "1", quantity: 2 }],
-          changes: [{ editionId: "1", quantity: 1 }],
+          current: [{ editionId: "1", quantity: quantity(2) }],
+          changes: [{ editionId: "1", quantity: quantity(1) }],
         },
       }),
       importDeck: () => Promise.reject(new Error("not used")),

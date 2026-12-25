@@ -9,8 +9,8 @@ export function movePreview(
   destinationId: string,
   borrowed: readonly BorrowedGroup[] = []
 ) {
-  let moving = 0;
-  let alreadyThere = 0;
+  let moving = 0n;
+  let alreadyThere = 0n;
   for (const group of [
     ...groups,
     ...borrowed.map((item) => ({
@@ -18,7 +18,7 @@ export function movePreview(
       quantity: item.quantity,
     })),
   ]) {
-    const copies = Number(group.quantity);
+    const copies = BigInt(group.quantity);
     if (group.source_id === destinationId) alreadyThere += copies;
     else moving += copies;
   }

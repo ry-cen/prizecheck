@@ -7,7 +7,7 @@ import {
 } from "./local/collectionFixtures";
 import { deckListHeaders } from "./local/deckListFixtures";
 import { DeckEdits } from "./deckEdits";
-import { ONE } from "./quantity";
+import { add, ONE, quantity, ZERO, type Quantity } from "./quantity";
 import { parseView, supportedView, viewHash } from "./navigation";
 import {
   DeckError,
@@ -34,8 +34,8 @@ describe("fixture Deck commands", () => {
       deckId: "deck-1",
       listRevision: initial.listRevision,
       changes: [
-        { editionId: "1", quantity: 3 },
-        { editionId: "4", quantity: 2 },
+        { editionId: "1", quantity: quantity(3) },
+        { editionId: "4", quantity: quantity(2) },
       ],
     };
     const opt = options();
@@ -47,14 +47,16 @@ describe("fixture Deck commands", () => {
         {
           ...input,
           listRevision: 99,
-          changes: [{ editionId: "1", quantity: -1 }],
+          changes: [{ editionId: "1", quantity: "-1" as Quantity }],
         },
         options()
       )
     ).rejects.toMatchObject({ code: "INVALID_QUANTITY" });
     const result = await api.changeDeckList(input, opt);
     expect(result.listRevision).toBe(2);
-    expect(result.lines.find((l) => l.edition.id === "4")?.quantity).toBe(2);
+    expect(result.lines.find((l) => l.edition.id === "4")?.quantity).toBe(
+      quantity(2)
+    );
     expect(
       await api.changeDeckList(
         {
@@ -67,7 +69,7 @@ describe("fixture Deck commands", () => {
     ).toEqual(result);
     await expect(
       api.changeDeckList(
-        { ...input, changes: [{ editionId: "1", quantity: 8 }] },
+        { ...input, changes: [{ editionId: "1", quantity: quantity(8) }] },
         opt
       )
     ).rejects.toMatchObject({ code: "IDEMPOTENCY_KEY_REUSED" });
@@ -78,7 +80,7 @@ describe("fixture Deck commands", () => {
       {
         deckId: "deck-1",
         listRevision: 2,
-        changes: [{ editionId: "4", quantity: 0 }],
+        changes: [{ editionId: "4", quantity: quantity(0) }],
       },
       options()
     );
@@ -88,18 +90,18 @@ describe("fixture Deck commands", () => {
   it("permits increasing and decreasing a retained line but refuses creating it again", async () => {
     const api = deckFixture("a");
     let revision = 1;
-    for (const quantity of [3, 1, 0]) {
+    for (const total of ["3", "1", "0"] as Quantity[]) {
       const result = await api.changeDeckList(
         {
           deckId: "deck-1",
           listRevision: revision,
-          changes: [{ editionId: "retained", quantity }],
+          changes: [{ editionId: "retained", quantity: total }],
         },
         options()
       );
       expect(
-        result.lines.find((l) => l.edition.id === "retained")?.quantity ?? 0
-      ).toBe(quantity);
+        result.lines.find((l) => l.edition.id === "retained")?.quantity ?? ZERO
+      ).toBe(total);
       revision = result.listRevision;
     }
     await expect(
@@ -107,38 +109,38 @@ describe("fixture Deck commands", () => {
         {
           deckId: "deck-1",
           listRevision: revision,
-          changes: [{ editionId: "retained", quantity: 1 }],
+          changes: [{ editionId: "retained", quantity: quantity(1) }],
         },
         options()
       )
     ).rejects.toMatchObject({ code: "EDITION_UNAVAILABLE" });
   });
   it("counts ownership per exact Edition, with no Loans", async () => {
-    expect(ownership(4, 2, 1)).toEqual({
-      inDeck: 2,
-      elsewhere: 1,
-      notOwned: 1,
+    expect(ownership(4n, 2n, 1n)).toEqual({
+      inDeck: quantity(2),
+      elsewhere: quantity(1),
+      notOwned: quantity(1),
     });
-    expect(ownership(2, 5, 6)).toEqual({
-      inDeck: 2,
-      elsewhere: 0,
-      notOwned: 0,
+    expect(ownership(2n, 5n, 6n)).toEqual({
+      inDeck: quantity(2),
+      elsewhere: quantity(0),
+      notOwned: quantity(0),
     });
     const deck = (await deckFixture("a").deck("deck-1", signal))!;
     expect(deck.lines.find((l) => l.edition.id === "1")).toMatchObject({
-      inDeck: 2,
-      elsewhere: 0,
-      notOwned: 0,
+      inDeck: quantity(2),
+      elsewhere: quantity(0),
+      notOwned: quantity(0),
     });
     expect(deck.lines.find((l) => l.edition.id === "2")).toMatchObject({
-      inDeck: 0,
-      elsewhere: 2,
-      notOwned: 2,
+      inDeck: quantity(0),
+      elsewhere: quantity(2),
+      notOwned: quantity(2),
     });
     expect(deck.lines.find((l) => l.edition.id === "3")).toMatchObject({
-      inDeck: 0,
-      elsewhere: 0,
-      notOwned: 2,
+      inDeck: quantity(0),
+      elsewhere: quantity(0),
+      notOwned: quantity(2),
     });
   });
   it("requires version/name confirmation and merges deleted holdings into Unsorted once", async () => {
@@ -168,7 +170,7 @@ describe("fixture Deck commands", () => {
       {
         deckId: "deck-1",
         listRevision: 1,
-        changes: [{ editionId: "1", quantity: 4 }],
+        changes: [{ editionId: "1", quantity: quantity(4) }],
       },
       options()
     );
@@ -185,7 +187,12 @@ describe("fixture Deck commands", () => {
       (await api.deck("deck-1", signal))?.lines.find(
         (l) => l.edition.id === "1"
       )
-    ).toMatchObject({ quantity: 4, inDeck: 3, elsewhere: 1, notOwned: 0 });
+    ).toMatchObject({
+      quantity: quantity(4),
+      inDeck: quantity(3),
+      elsewhere: quantity(1),
+      notOwned: quantity(0),
+    });
   });
   it("isolates owners with colliding ids and rejects duplicate names", async () => {
     const a = deckFixture("a"),
@@ -234,11 +241,11 @@ describe("serialized Deck edits", () => {
       () => {},
       true
     );
-    edits.adjust("1", 1);
-    edits.adjust("2", 1);
-    edits.adjust("1", 1);
+    edits.adjust("1", 1n);
+    edits.adjust("2", 1n);
+    edits.adjust("1", 1n);
     expect(change).not.toHaveBeenCalled();
-    expect(edits.quantity("1")).toBe(2);
+    expect(edits.quantity("1")).toBe(2n);
     expect(edits.busy).toBe(true);
     edits.adopt(detail.location);
     await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(1));
@@ -247,8 +254,8 @@ describe("serialized Deck edits", () => {
       listRevision: 1,
       // In the order they were added: the server places the first card first (#880).
       changes: [
-        { editionId: "1", quantity: 2 },
-        { editionId: "2", quantity: 1 },
+        { editionId: "1", quantity: quantity(2) },
+        { editionId: "2", quantity: quantity(1) },
       ],
     });
   });
@@ -264,9 +271,9 @@ describe("serialized Deck edits", () => {
       changeDeckList: change,
     };
     const edits = new DeckEdits(detail, writer, () => {});
-    edits.adjust("1", 1);
-    edits.adjust("1", 1);
-    edits.adjust("1", 1);
+    edits.adjust("1", 1n);
+    edits.adjust("1", 1n);
+    edits.adjust("1", 1n);
     expect(change).toHaveBeenCalledTimes(1);
     edits.acceptRead({ ...detail, listRevision: 9 });
     expect(edits.detail.listRevision).toBe(1);
@@ -277,7 +284,7 @@ describe("serialized Deck edits", () => {
       {
         deckId: "deck",
         listRevision: 2,
-        changes: [{ editionId: "1", quantity: 3 }],
+        changes: [{ editionId: "1", quantity: quantity(3) }],
       },
       expect.anything()
     );
@@ -300,7 +307,7 @@ describe("serialized Deck edits", () => {
       );
     const changed = vi.fn();
     const edits = new DeckEdits(detail, { changeDeckList: change }, changed);
-    edits.adjust("1", 1);
+    edits.adjust("1", 1n);
     await vi.waitFor(() =>
       expect(edits.error).toBe(
         "Your last Deck List change may not have been saved. Try again to check safely."
@@ -322,14 +329,14 @@ it("retains unambiguous stale intent at the new revision and drops intent when q
   for (const concurrent of [false, true]) {
     const fresh = structuredClone(initial);
     fresh.listRevision = 2;
-    if (concurrent) fresh.lines[0].quantity++;
+    if (concurrent) fresh.lines[0].quantity = quantity(3);
     const change = vi
       .fn<DeckWriter["changeDeckList"]>()
       .mockRejectedValueOnce(new DeckError("STALE_DECK_LIST"))
       .mockResolvedValue({ ...fresh, listRevision: 3 });
     const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     edits.reload = async () => fresh;
-    edits.adjust(initial.lines[0].edition.id, 1);
+    edits.adjust(initial.lines[0].edition.id, 1n);
     await vi.waitFor(() =>
       expect(edits.error).toContain("This Deck changed, so")
     );
@@ -362,7 +369,7 @@ it("does not say a Deck changed somewhere else when the collector's own Holding 
     options()
   );
   expect((await api.deck("deck-2", signal))?.listRevision).toBe(2);
-  edits.adjust("1", 1);
+  edits.adjust("1", 1n);
   await vi.waitFor(() => expect(edits.error).toContain("This Deck changed"));
   expect(edits.error).toBe(
     "This Deck changed, so your last change wasn't saved. Review the refreshed Deck List."
@@ -405,8 +412,8 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
     expect(
       deck.lines.map((line) => [line.edition.id, line.quantity, line.inDeck])
     ).toEqual([
-      ["1", 2, 2],
-      ["2", 1, 1],
+      ["1", "2", "2"],
+      ["2", "1", "1"],
     ]);
     expect(await writer.move(input, key)).toEqual(result);
     expect(await api.deck("deck-2", signal)).toEqual(deck);
@@ -420,7 +427,7 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
       {
         deckId: "deck-1",
         listRevision: 1,
-        changes: [{ editionId: "1", quantity: 4 }],
+        changes: [{ editionId: "1", quantity: quantity(4) }],
       },
       options()
     );
@@ -431,14 +438,14 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
     let deck = (await api.deck("deck-1", signal))!;
     expect(deck.listRevision).toBe(2);
     expect(deck.lines.find((line) => line.edition.id === "1")).toMatchObject({
-      quantity: 4,
-      inDeck: 3,
+      quantity: quantity(4),
+      inDeck: quantity(3),
     });
     await api.changeDeckList(
       {
         deckId: "deck-1",
         listRevision: 2,
-        changes: [{ editionId: "1", quantity: 1 }],
+        changes: [{ editionId: "1", quantity: quantity(1) }],
       },
       options()
     );
@@ -449,8 +456,8 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
     deck = (await api.deck("deck-1", signal))!;
     expect(deck.listRevision).toBe(4);
     expect(deck.lines.find((line) => line.edition.id === "1")).toMatchObject({
-      quantity: 2,
-      inDeck: 2,
+      quantity: quantity(2),
+      inDeck: quantity(2),
     });
     expect(
       store.rows.find(
@@ -467,7 +474,7 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
         {
           deckId: "deck-2",
           listRevision: 1,
-          changes: [{ editionId: "retained", quantity: 1 }],
+          changes: [{ editionId: "retained", quantity: quantity(1) }],
         },
         options()
       )
@@ -480,9 +487,9 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
     expect(deck.listRevision).toBe(2);
     expect(deck.lines[0]).toMatchObject({
       edition: { id: "retained" },
-      quantity: 1,
-      inDeck: 1,
-      notOwned: 0,
+      quantity: quantity(1),
+      inDeck: quantity(1),
+      notOwned: quantity(0),
     });
   });
   it("does not shrink on removal and covers ordinary Inventory Undo returns", async () => {
@@ -502,14 +509,17 @@ describe("Holdings arriving in Decks cover their Deck Lists", () => {
       {
         deckId: "deck-2",
         listRevision: 2,
-        changes: [{ editionId: "1", quantity: 0 }],
+        changes: [{ editionId: "1", quantity: quantity(0) }],
       },
       options()
     );
     await writer.undo(removed.undo!.id, options());
     const deck = (await api.deck("deck-2", signal))!;
     expect(deck.listRevision).toBe(4);
-    expect(deck.lines[0]).toMatchObject({ quantity: 1, inDeck: 1 });
+    expect(deck.lines[0]).toMatchObject({
+      quantity: quantity(1),
+      inDeck: quantity(1),
+    });
   });
 });
 
@@ -529,8 +539,8 @@ it("releases a definitive retained re-add refusal, accepts ownership reads and s
     .mockImplementation(api.changeDeckList);
   const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = (s) => api.deck("deck-1", s);
-  edits.adjust("retained", -1);
-  edits.adjust("retained", 1);
+  edits.adjust("retained", -1n);
+  edits.adjust("retained", 1n);
   release();
   await vi.waitFor(() => expect(edits.error).toContain("can't be added"));
   await vi.waitFor(() => expect(edits.busy).toBe(false));
@@ -545,12 +555,14 @@ it("releases a definitive retained re-add refusal, accepts ownership reads and s
     options()
   );
   edits.acceptRead((await api.deck("deck-1", signal))!);
-  expect(edits.detail.lines.find((l) => l.edition.id === "1")?.inDeck).toBe(3);
-  edits.adjust("1", 1);
+  expect(edits.detail.lines.find((l) => l.edition.id === "1")?.inDeck).toBe(
+    quantity(3)
+  );
+  edits.adjust("1", 1n);
   await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(3));
   await vi.waitFor(() => expect(edits.busy).toBe(false));
   expect(edits.error).toBe("");
-  expect(edits.quantity("1")).toBe(4);
+  expect(edits.quantity("1")).toBe(4n);
   expect(
     new Set(change.mock.calls.map((call) => call[1].idempotencyKey)).size
   ).toBe(3);
@@ -568,12 +580,12 @@ for (const mixed of [false, true]) {
     });
     const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     edits.reload = (s) => api.deck("deck-1", s);
-    edits.adjust("retained", -1);
-    edits.adjust("retained", 1);
-    if (mixed) edits.adjust("1", 1);
+    edits.adjust("retained", -1n);
+    edits.adjust("retained", 1n);
+    if (mixed) edits.adjust("1", 1n);
     releases[0]();
     await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(2));
-    if (!mixed) edits.adjust("1", 1);
+    if (!mixed) edits.adjust("1", 1n);
     releases[1]();
     await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(3));
     expect(edits.error).toBe(
@@ -583,14 +595,16 @@ for (const mixed of [false, true]) {
     expect(change.mock.calls[2][0]).toEqual({
       deckId: "deck-1",
       listRevision: 2,
-      changes: [{ editionId: "1", quantity: 3 }],
+      changes: [{ editionId: "1", quantity: quantity(3) }],
     });
     expect(change.mock.calls[1][0].changes).toHaveLength(mixed ? 2 : 1);
     releases[2]();
     await vi.waitFor(() => expect(edits.busy).toBe(false));
     const final = (await api.deck("deck-1", signal))!;
     expect(final.listRevision).toBe(3);
-    expect(final.lines.find((l) => l.edition.id === "1")?.quantity).toBe(3);
+    expect(final.lines.find((l) => l.edition.id === "1")?.quantity).toBe(
+      quantity(3)
+    );
     expect(final.lines.some((l) => l.edition.id === "retained")).toBe(false);
     expect(
       new Set(change.mock.calls.map((call) => call[1].idempotencyKey)).size
@@ -617,19 +631,19 @@ it("keeps a new-line total changed after dispatch and retries kept edits only af
     .fn()
     .mockRejectedValueOnce(new Error("Read failed"))
     .mockImplementation((s) => api.deck("deck-2", s));
-  edits.adjust("retained", 1);
-  edits.adjust("retained", -1); // A zero queued after dispatch must survive.
-  edits.adjust("1", 1);
+  edits.adjust("retained", 1n);
+  edits.adjust("retained", -1n); // A zero queued after dispatch must survive.
+  edits.adjust("1", 1n);
   release();
   await vi.waitFor(() => expect(edits.canRetry).toBe(true));
   expect(change).toHaveBeenCalledTimes(1);
-  expect(edits.quantity("retained")).toBe(0);
+  expect(edits.quantity("retained")).toBe(0n);
   edits.retry();
   await vi.waitFor(() => expect(edits.busy).toBe(false));
   // The sole refused-candidate line is certainly unavailable: its pending
   // total, even a zero queued after dispatch, is dropped with it.
   expect(change.mock.calls[1][0].changes).toEqual([
-    { editionId: "1", quantity: 1 },
+    { editionId: "1", quantity: quantity(1) },
   ]);
   expect(change.mock.calls[1][1].idempotencyKey).not.toBe(
     change.mock.calls[0][1].idempotencyKey
@@ -637,7 +651,7 @@ it("keeps a new-line total changed after dispatch and retries kept edits only af
   expect(edits.reload).toHaveBeenCalledTimes(2);
   expect((await api.deck("deck-2", signal))?.lines[0]).toMatchObject({
     edition: { id: "1" },
-    quantity: 1,
+    quantity: quantity(1),
   });
   edits.dispose();
 });
@@ -654,7 +668,7 @@ it("applies rename Locations immediately while busy and rejects older Location a
     },
     () => {}
   );
-  edits.adjust("1", 1);
+  edits.adjust("1", 1n);
   edits.acceptLocation({
     ...initial.location,
     name: "First rename",
@@ -668,13 +682,13 @@ it("applies rename Locations immediately while busy and rejects older Location a
     name: "Second rename",
     version: 3,
   });
-  expect(edits.quantity("1")).toBe(3);
+  expect(edits.quantity("1")).toBe(3n);
   edits.acceptLocation({ ...initial.location, name: "Old rename", version: 2 });
   const saved = {
     ...initial,
     listRevision: 2,
     lines: initial.lines.map((l) =>
-      l.edition.id === "1" ? { ...l, quantity: 3 } : l
+      l.edition.id === "1" ? { ...l, quantity: quantity(3) } : l
     ),
   };
   resolve(saved);
@@ -684,7 +698,7 @@ it("applies rename Locations immediately while busy and rejects older Location a
     name: "Second rename",
     version: 3,
   });
-  expect(edits.quantity("1")).toBe(3);
+  expect(edits.quantity("1")).toBe(3n);
   expect(edits.detail.listRevision).toBe(2);
   edits.dispose();
 });
@@ -704,15 +718,19 @@ it("isolates ambiguous additions so an available new Edition survives repeated b
     .mockImplementation(api.changeDeckList);
   const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = (s) => api.deck("deck-1", s);
-  edits.adjust("retained", -1);
-  edits.adjust("retained", 1);
-  edits.adjust("4", 1);
-  edits.adjust("1", 1);
+  edits.adjust("retained", -1n);
+  edits.adjust("retained", 1n);
+  edits.adjust("4", 1n);
+  edits.adjust("1", 1n);
   release();
   await vi.waitFor(() => expect(edits.busy).toBe(false));
   const final = (await api.deck("deck-1", signal))!;
-  expect(final.lines.find((l) => l.edition.id === "4")?.quantity).toBe(1);
-  expect(final.lines.find((l) => l.edition.id === "1")?.quantity).toBe(3);
+  expect(final.lines.find((l) => l.edition.id === "4")?.quantity).toBe(
+    quantity(1)
+  );
+  expect(final.lines.find((l) => l.edition.id === "1")?.quantity).toBe(
+    quantity(3)
+  );
   expect(final.lines.some((l) => l.edition.id === "retained")).toBe(false);
   expect(
     change.mock.calls.slice(2).map((c) => c[0].changes.map((x) => x.editionId))
@@ -747,9 +765,9 @@ for (const failed of [false, true])
       );
       return api.deck("deck-1", s);
     };
-    edits.adjust("missing", 1);
-    edits.adjust("1", 1);
-    edits.adjust("2", 1);
+    edits.adjust("missing", 1n);
+    edits.adjust("1", 1n);
+    edits.adjust("2", 1n);
     release();
     if (failed) {
       await vi.waitFor(() => expect(edits.canRetry).toBe(true));
@@ -766,10 +784,14 @@ for (const failed of [false, true])
     edits.retry();
     await vi.waitFor(() => expect(edits.busy).toBe(false));
     const final = (await api.deck("deck-1", signal))!;
-    expect(final.lines.find((l) => l.edition.id === "1")?.quantity).toBe(7);
-    expect(final.lines.find((l) => l.edition.id === "2")?.quantity).toBe(5);
+    expect(final.lines.find((l) => l.edition.id === "1")?.quantity).toBe(
+      quantity(7)
+    );
+    expect(final.lines.find((l) => l.edition.id === "2")?.quantity).toBe(
+      quantity(5)
+    );
     expect(change.mock.calls[1][0].changes).toEqual([
-      { editionId: "2", quantity: 5 },
+      { editionId: "2", quantity: quantity(5) },
     ]);
     edits.dispose();
   });
@@ -793,22 +815,24 @@ for (const reclick of ["again", "to zero"])
     const { change, releases } = gatedWriter(api, 2);
     const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     edits.reload = (s) => api.deck("deck-1", s);
-    edits.adjust("retained", -1);
-    edits.adjust("retained", 1);
-    edits.adjust("4", 1);
+    edits.adjust("retained", -1n);
+    edits.adjust("retained", 1n);
+    edits.adjust("4", 1n);
     releases[0]();
     await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(2));
     expect(change.mock.calls[1][0].changes).toEqual([
-      { editionId: "retained", quantity: 1 },
-      { editionId: "4", quantity: 1 },
+      { editionId: "retained", quantity: quantity(1) },
+      { editionId: "4", quantity: quantity(1) },
     ]);
-    edits.adjust("retained", reclick === "again" ? 1 : -1);
+    edits.adjust("retained", reclick === "again" ? 1n : -1n);
     releases[1]();
     await vi.waitFor(() => expect(edits.busy).toBe(false));
     const final = (await api.deck("deck-1", signal))!;
-    expect(final.lines.find((l) => l.edition.id === "4")?.quantity).toBe(1);
+    expect(final.lines.find((l) => l.edition.id === "4")?.quantity).toBe(
+      quantity(1)
+    );
     expect(final.lines.some((l) => l.edition.id === "retained")).toBe(false);
-    expect(edits.quantity("retained")).toBe(0);
+    expect(edits.quantity("retained")).toBe(0n);
     expect(editionsOf(change).slice(2)).toEqual(
       reclick === "again" ? [["retained"], ["4"]] : [["4"]]
     );
@@ -823,11 +847,11 @@ it("flushes ordinary totals first, then isolates and drops each of two refused a
   const { change, releases } = gatedWriter(api, 2);
   const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = (s) => api.deck("deck-1", s);
-  edits.adjust("1", 1);
-  edits.adjust("missing", 1);
-  edits.adjust("gone", 1);
-  edits.adjust("4", 1);
-  edits.adjust("2", 1);
+  edits.adjust("1", 1n);
+  edits.adjust("missing", 1n);
+  edits.adjust("gone", 1n);
+  edits.adjust("4", 1n);
+  edits.adjust("2", 1n);
   releases[0]();
   await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(2));
   releases[1]();
@@ -841,13 +865,17 @@ it("flushes ordinary totals first, then isolates and drops each of two refused a
     ["4"],
   ]);
   const final = (await api.deck("deck-1", signal))!;
-  expect(final.lines.find((l) => l.edition.id === "4")?.quantity).toBe(1);
-  expect(final.lines.find((l) => l.edition.id === "2")?.quantity).toBe(5);
+  expect(final.lines.find((l) => l.edition.id === "4")?.quantity).toBe(
+    quantity(1)
+  );
+  expect(final.lines.find((l) => l.edition.id === "2")?.quantity).toBe(
+    quantity(5)
+  );
   expect(
     final.lines.some((l) => ["missing", "gone"].includes(l.edition.id))
   ).toBe(false);
-  expect(edits.quantity("missing")).toBe(0);
-  expect(edits.quantity("gone")).toBe(0);
+  expect(edits.quantity("missing")).toBe(0n);
+  expect(edits.quantity("gone")).toBe(0n);
   edits.dispose();
 });
 it("forgets isolated additions when a stale Deck List clears the pending edits", async () => {
@@ -869,18 +897,18 @@ it("forgets isolated additions when a stale Deck List clears the pending edits",
   });
   const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
   edits.reload = (s) => api.deck("deck-1", s);
-  edits.adjust("1", 1);
-  edits.adjust("missing", 1);
-  edits.adjust("gone", 1);
-  edits.adjust("2", 1);
+  edits.adjust("1", 1n);
+  edits.adjust("missing", 1n);
+  edits.adjust("gone", 1n);
+  edits.adjust("2", 1n);
   releases[0]();
   await vi.waitFor(() => expect(edits.busy).toBe(false), { timeout: 8000 });
   expect(editionsOf(change)).toEqual([["1"], ["missing", "gone", "2"], ["2"]]);
   expect(edits.error).toContain("Review the refreshed Deck List");
-  edits.adjust("2", 1);
+  edits.adjust("2", 1n);
   await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(4));
-  edits.adjust("missing", 1);
-  edits.adjust("1", 1);
+  edits.adjust("missing", 1n);
+  edits.adjust("1", 1n);
   releases[1]();
   await vi.waitFor(() => expect(edits.busy).toBe(false));
   // A leftover isolation mark would have sent "1" without "missing".
@@ -907,7 +935,7 @@ it("keeps the Deck's Location when a Deck List change answers without one, as th
       })
   );
   const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
-  edits.adjust(id, 1);
+  edits.adjust(id, 1n);
   const renamed = {
     ...initial.location,
     name: "Renamed meanwhile",
@@ -917,14 +945,16 @@ it("keeps the Deck's Location when a Deck List change answers without one, as th
   resolve({
     listRevision: initial.listRevision + 1,
     lines: initial.lines.map((line) =>
-      line.edition.id === id ? { ...line, quantity: line.quantity + 1 } : line
+      line.edition.id === id
+        ? { ...line, quantity: add(line.quantity, ONE) }
+        : line
     ),
   });
   await vi.waitFor(() => expect(edits.busy).toBe(false));
   expect(edits.detail.location).toEqual(renamed);
   expect(edits.detail.listRevision).toBe(initial.listRevision + 1);
-  expect(edits.quantity(id)).toBe(initial.lines[0].quantity + 1);
-  edits.adjust(id, 1);
+  expect(edits.quantity(id)).toBe(BigInt(initial.lines[0].quantity) + 1n);
+  edits.adjust(id, 1n);
   expect(change).toHaveBeenLastCalledWith(
     expect.objectContaining({
       deckId: initial.location.id,
@@ -965,11 +995,11 @@ describe("a Deck's cover", () => {
 
   it("stays while its line is listed, and clears for good when the line leaves", async () => {
     const { edits, answers, list } = await open("3");
-    edits.adjust("1", 1);
+    edits.adjust("1", 1n);
     answers[0].answer(list(2));
     await settled(edits);
     expect(edits.detail.coverId).toBe("3");
-    edits.adjust("3", -2);
+    edits.adjust("3", -2n);
     answers[1].answer(list(3, "3"));
     await settled(edits);
     expect(edits.detail.coverId).toBeNull();
@@ -991,7 +1021,7 @@ describe("a Deck's cover", () => {
         {
           deckId: "deck-1",
           listRevision: 1,
-          changes: [{ editionId: "3", quantity: 0 }],
+          changes: [{ editionId: "3", quantity: quantity(0) }],
         },
         initial.lines.map((l) => ({
           editionId: l.edition.id,
@@ -1006,18 +1036,18 @@ describe("a Deck's cover", () => {
 
   it("is accepted while edits are on their way, and leaves them, the queued ones and the revision alone", async () => {
     const { edits, change, answers, list } = await open(null);
-    edits.adjust("1", 1);
-    edits.adjust("2", 1);
+    edits.adjust("1", 1n);
+    edits.adjust("2", 1n);
     edits.move("3", "before", "1");
     edits.acceptCover("2");
     expect(edits.detail).toMatchObject({ coverId: "2", listRevision: 1 });
-    expect([edits.quantity("1"), edits.quantity("2")]).toEqual([3, 5]);
+    expect([edits.quantity("1"), edits.quantity("2")]).toEqual([3n, 5n]);
     expect(edits.lines[0].edition.id).toBe("3");
     answers[0].answer(list(2));
     await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(2));
     expect(change.mock.calls[1][0]).toMatchObject({
       listRevision: 2,
-      changes: [{ editionId: "2", quantity: 5 }],
+      changes: [{ editionId: "2", quantity: quantity(5) }],
       moves: [{ edition_id: "3", side: "before", anchor_edition_id: "1" }],
     });
     expect(edits.detail.coverId).toBe("2");
@@ -1026,7 +1056,7 @@ describe("a Deck's cover", () => {
 
   it("leaves a pending Undo as it was", async () => {
     const { edits, change, answers, list } = await open(null);
-    edits.adjust("1", 1);
+    edits.adjust("1", 1n);
     answers[0].answer(list(2));
     await settled(edits);
     const feedback = edits.feedback;
@@ -1035,14 +1065,14 @@ describe("a Deck's cover", () => {
     edits.undo();
     expect(change.mock.calls[1][0]).toMatchObject({
       listRevision: 2,
-      changes: [{ editionId: "1", quantity: 2 }],
+      changes: [{ editionId: "1", quantity: quantity(2) }],
     });
     edits.dispose();
   });
 
   it("saved for a line that has left since is no pick, as the server cleared it with the line", async () => {
     const { edits, answers, list } = await open("1");
-    edits.adjust("3", -2);
+    edits.adjust("3", -2n);
     answers[0].answer(list(2, "3"));
     await settled(edits);
     edits.acceptCover("3");
@@ -1053,10 +1083,10 @@ describe("a Deck's cover", () => {
     const { initial, edits, answers, list } = await open("1");
     edits.acceptRead({ ...initial, coverId: "2" });
     expect(edits.detail.coverId).toBe("2");
-    edits.adjust("1", 1);
+    edits.adjust("1", 1n);
     edits.acceptRead({ ...initial, coverId: "3", listRevision: 9, lines: [] });
     expect(edits.detail).toMatchObject({ coverId: "3", listRevision: 1 });
-    expect(edits.quantity("1")).toBe(3);
+    expect(edits.quantity("1")).toBe(3n);
     answers[0].answer(list(2));
     await settled(edits);
     expect(edits.detail.coverId).toBe("3");
@@ -1069,7 +1099,7 @@ describe("a Deck's cover", () => {
     const { initial, edits, answers } = await open("1");
     let read!: (deck: DeckDetail) => void;
     edits.reload = () => new Promise((resolve) => (read = resolve));
-    edits.adjust("1", 1);
+    edits.adjust("1", 1n);
     answers[0].refuse(new DeckError("STALE_DECK_LIST"));
     await vi.waitFor(() => expect(read).toBeDefined());
     edits.acceptCover("2");
@@ -1094,7 +1124,7 @@ describe("a Deck's cover", () => {
     edits.missing();
     expect(edits.gone).toBe(true);
     expect(edits.error).toContain("This Deck isn't available any more");
-    edits.adjust("1", 1);
+    edits.adjust("1", 1n);
     expect(change).not.toHaveBeenCalled();
   });
 });
@@ -1123,7 +1153,7 @@ describe("a fixture Deck's cover", () => {
       {
         deckId: "deck-1",
         listRevision: 1,
-        changes: [{ editionId: "3", quantity: 0 }],
+        changes: [{ editionId: "3", quantity: quantity(0) }],
       },
       options()
     );
@@ -1133,13 +1163,13 @@ describe("a fixture Deck's cover", () => {
     const { lines } = deckListHeaders(collectionFixtureStore("a")).get(
       "deck-1"
     )!;
-    const legend = (name: string, id: string, quantity: number) => ({
+    const legend = (name: string, id: string) => ({
       edition: { ...lines[0].edition, id, name, types: ["Legend"] },
-      quantity,
+      quantity: ONE,
     });
-    lines.push(legend("Zed", "z", 1));
+    lines.push(legend("Zed", "z"));
     expect(await cover()).toEqual(["Zed", null]);
-    lines.push(legend("Yara", "y", 1));
+    lines.push(legend("Yara", "y"));
     expect(await cover()).toEqual(["Yara", null]);
     expect(await pick("2", null)).toEqual({ coverId: "2" });
     expect(await cover()).toEqual(["Ember Scout", null]);
@@ -1154,12 +1184,12 @@ describe("a Deck deleted elsewhere", () => {
       .fn<DeckWriter["changeDeckList"]>()
       .mockRejectedValue(new DeckError("DECK_NOT_FOUND"));
     const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
-    edits.adjust(initial.lines[0].edition.id, 1);
+    edits.adjust(initial.lines[0].edition.id, 1n);
     await vi.waitFor(() => expect(edits.error).toBe(gone));
     expect(edits.canRetry).toBe(false);
     expect(edits.busy).toBe(false);
     expect(edits.quantity(initial.lines[0].edition.id)).toBe(
-      initial.lines[0].quantity
+      BigInt(initial.lines[0].quantity)
     );
     expect(change).toHaveBeenCalledTimes(1);
     edits.dispose();
@@ -1173,10 +1203,10 @@ describe("a Deck deleted elsewhere", () => {
     const reload = vi.fn(async () => initial);
     const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     edits.reload = reload;
-    edits.adjust(id, 1);
+    edits.adjust(id, 1n);
     await vi.waitFor(() => expect(edits.error).toBe(gone));
-    edits.adjust(id, 1);
-    expect(edits.quantity(id)).toBe(initial.lines[0].quantity);
+    edits.adjust(id, 1n);
+    expect(edits.quantity(id)).toBe(BigInt(initial.lines[0].quantity));
     expect(edits.canRetry).toBe(false);
     edits.retry();
     await Promise.resolve();
@@ -1195,13 +1225,13 @@ describe("a Deck deleted elsewhere", () => {
       .mockRejectedValue(new DeckError("EDITION_UNAVAILABLE"));
     const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     edits.reload = async () => null;
-    edits.adjust(added, 1);
+    edits.adjust(added, 1n);
     await vi.waitFor(() => expect(edits.error).toBe(gone));
     await vi.waitFor(() => expect(edits.busy).toBe(false));
-    expect(edits.quantity(added)).toBe(0);
-    edits.adjust(initial.lines[0].edition.id, 1);
+    expect(edits.quantity(added)).toBe(0n);
+    edits.adjust(initial.lines[0].edition.id, 1n);
     expect(edits.quantity(initial.lines[0].edition.id)).toBe(
-      initial.lines[0].quantity
+      BigInt(initial.lines[0].quantity)
     );
     expect(edits.canRetry).toBe(false);
     edits.retry();
@@ -1216,7 +1246,7 @@ describe("a Deck deleted elsewhere", () => {
       .mockRejectedValue(new DeckError("STALE_DECK_LIST"));
     const edits = new DeckEdits(initial, { changeDeckList: change }, () => {});
     edits.reload = async () => null;
-    edits.adjust(initial.lines[0].edition.id, 1);
+    edits.adjust(initial.lines[0].edition.id, 1n);
     await vi.waitFor(() => expect(edits.error).toBe(gone));
     expect(edits.canRetry).toBe(false);
     expect(edits.busy).toBe(false);
@@ -1238,7 +1268,7 @@ describe("Deck List Undo", () => {
   }
   it("undoes the last saved change at the revision it answered, then offers nothing", async () => {
     const { api, line, id, change, edits } = await opened();
-    edits.adjust(id, 1);
+    edits.adjust(id, 1n);
     await idle(edits);
     expect(edits.feedback?.message).toBe(`Added 1 ${line.edition.name}.`);
     const answered = edits.detail.listRevision;
@@ -1252,7 +1282,7 @@ describe("Deck List Undo", () => {
       },
       expect.anything()
     );
-    expect(edits.quantity(id)).toBe(line.quantity);
+    expect(edits.quantity(id)).toBe(BigInt(line.quantity));
     expect(
       (await api.deck("deck-1", signal))!.lines.find((l) => l.edition.id === id)
         ?.quantity
@@ -1268,25 +1298,25 @@ describe("Deck List Undo", () => {
   });
   it("offers one Undo per saved batch, so a burst coalesced behind a save undoes only its own batch", async () => {
     const { line, id, change, edits } = await opened();
-    edits.adjust(id, 1);
-    edits.adjust(id, 1);
-    edits.adjust(id, 1);
+    edits.adjust(id, 1n);
+    edits.adjust(id, 1n);
+    edits.adjust(id, 1n);
     await idle(edits);
     expect(change).toHaveBeenCalledTimes(2);
-    expect(edits.quantity(id)).toBe(line.quantity + 3);
+    expect(edits.quantity(id)).toBe(BigInt(line.quantity) + 3n);
     expect(edits.feedback?.message).toBe(`Added 2 ${line.edition.name}.`);
     edits.undo();
     await idle(edits);
-    expect(edits.quantity(id)).toBe(line.quantity + 1);
+    expect(edits.quantity(id)).toBe(BigInt(line.quantity) + 1n);
     expect(edits.feedback?.undo).toBeNull();
     edits.dispose();
   });
   it("words a batch across several lines and restores every one of them", async () => {
     const { initial, change, edits } = await opened();
     const [a, b] = initial.lines;
-    edits.adjust(a.edition.id, 1);
-    edits.adjust(b.edition.id, -1);
-    edits.adjust(a.edition.id, 1);
+    edits.adjust(a.edition.id, 1n);
+    edits.adjust(b.edition.id, -1n);
+    edits.adjust(a.edition.id, 1n);
     await idle(edits);
     expect(change).toHaveBeenCalledTimes(2);
     expect(edits.feedback?.message).toBe(
@@ -1294,19 +1324,19 @@ describe("Deck List Undo", () => {
     );
     edits.undo();
     await idle(edits);
-    expect(edits.quantity(a.edition.id)).toBe(a.quantity + 1);
-    expect(edits.quantity(b.edition.id)).toBe(b.quantity);
+    expect(edits.quantity(a.edition.id)).toBe(BigInt(a.quantity) + 1n);
+    expect(edits.quantity(b.edition.id)).toBe(BigInt(b.quantity));
     edits.dispose();
   });
   it("refuses an Undo once the Deck List changed elsewhere, and shows the Deck List as it is now", async () => {
     const { api, line, id, edits } = await opened();
-    edits.adjust(id, 1);
+    edits.adjust(id, 1n);
     await idle(edits);
     await api.changeDeckList(
       {
         deckId: "deck-1",
         listRevision: edits.detail.listRevision,
-        changes: [{ editionId: id, quantity: 9 }],
+        changes: [{ editionId: id, quantity: quantity(9) }],
       },
       options()
     );
@@ -1316,18 +1346,18 @@ describe("Deck List Undo", () => {
       message: "Can't undo: this deck changed.",
       undo: null,
     });
-    expect(edits.quantity(id)).toBe(9);
-    expect(line.quantity).not.toBe(9);
+    expect(edits.quantity(id)).toBe(9n);
+    expect(line.quantity).not.toBe(quantity(9));
     edits.dispose();
   });
   it("keeps the Undo and its key after a lost answer, so pressing it again applies it once, with exact totals", async () => {
-    const big = Number.MAX_SAFE_INTEGER;
+    const big = 9007199254740993n;
     const detail: DeckDetail = {
       ...(await deckFixture("a").deck("deck-1", signal))!,
       listRevision: 5,
     };
     const id = detail.lines[0].edition.id;
-    detail.lines = [{ ...detail.lines[0], quantity: big - 1 }];
+    detail.lines = [{ ...detail.lines[0], quantity: quantity(big - 1n) }];
     const change = vi
       .fn<DeckWriter["changeDeckList"]>()
       .mockImplementationOnce(async (input) => ({
@@ -1338,10 +1368,10 @@ describe("Deck List Undo", () => {
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue({ ...detail, listRevision: 7 });
     const edits = new DeckEdits(detail, { changeDeckList: change }, () => {});
-    edits.adjust(id, 1);
+    edits.adjust(id, 1n);
     await idle(edits);
     expect(change.mock.calls[0][0].changes).toEqual([
-      { editionId: id, quantity: big },
+      { editionId: id, quantity: quantity(big) },
     ]);
     edits.undo();
     await idle(edits);
@@ -1355,19 +1385,45 @@ describe("Deck List Undo", () => {
     expect(change.mock.calls[1][0]).toEqual({
       deckId: detail.location.id,
       listRevision: 6,
-      changes: [{ editionId: id, quantity: big - 1 }],
+      changes: [{ editionId: id, quantity: quantity(big - 1n) }],
     });
-    expect(edits.quantity(id)).toBe(big - 1);
+    expect(edits.quantity(id)).toBe(big - 1n);
     expect(edits.feedback?.undo).toBeNull();
+    edits.dispose();
+  });
+  it("saves steps on a count above 2^53 exactly, says how many, and undoes them exactly", async () => {
+    const { api, line, id, change, edits } = await opened();
+    const HUGE = 9007199254740993n;
+    const saved = async () =>
+      (await api.deck("deck-1", signal))!.lines[0].quantity;
+    edits.adjust(id, HUGE - BigInt(line.quantity));
+    edits.adjust(id, 1n);
+    edits.adjust(id, 1n);
+    expect(edits.quantity(id)).toBe(HUGE + 2n);
+    await idle(edits);
+    expect(
+      change.mock.calls.map(([input]) => input.changes[0].quantity)
+    ).toEqual(["9007199254740993", "9007199254740995"]);
+    expect(await saved()).toBe("9007199254740995");
+    expect(edits.feedback?.message).toBe(`Added 2 ${line.edition.name}.`);
+    edits.undo();
+    await idle(edits);
+    expect(await saved()).toBe("9007199254740993");
+    expect(edits.quantity(id)).toBe(HUGE);
+    edits.adjust(id, -HUGE);
+    await idle(edits);
+    expect(edits.feedback?.message).toBe(
+      `Removed 9007199254740993 ${line.edition.name}.`
+    );
     edits.dispose();
   });
   it("offers only the latest change's Undo: a new edit or a failed save leaves no earlier one", async () => {
     const { line, id, change, edits } = await opened();
-    edits.adjust(id, 1);
+    edits.adjust(id, 1n);
     await idle(edits);
     expect(edits.feedback?.undo).not.toBeNull();
     change.mockRejectedValueOnce(new Error("offline"));
-    edits.adjust(id, 1);
+    edits.adjust(id, 1n);
     expect(edits.feedback).toBeNull();
     await vi.waitFor(() => expect(edits.canRetry).toBe(true));
     expect(edits.feedback).toBeNull();
@@ -1377,13 +1433,13 @@ describe("Deck List Undo", () => {
     edits.retry();
     await idle(edits);
     expect(edits.feedback?.undo?.input.changes).toEqual([
-      { editionId: id, quantity: line.quantity + 1 },
+      { editionId: id, quantity: add(line.quantity, ONE) },
     ]);
     edits.dispose();
   });
   it("builds a step pressed during an Undo on the totals the Undo restores, as Pokémon does", async () => {
     const { api, line, id, change, edits } = await opened();
-    edits.adjust(id, 1);
+    edits.adjust(id, 1n);
     await idle(edits);
     let land!: () => void;
     const landed = new Promise<void>((resolve) => (land = resolve));
@@ -1393,27 +1449,27 @@ describe("Deck List Undo", () => {
     });
     edits.undo();
     expect(edits.undoBusy).toBe(true);
-    edits.adjust(id, 1);
-    expect(edits.quantity(id)).toBe(line.quantity + 1);
+    edits.adjust(id, 1n);
+    expect(edits.quantity(id)).toBe(BigInt(line.quantity) + 1n);
     land();
     await idle(edits);
-    expect(edits.quantity(id)).toBe(line.quantity + 1);
+    expect(edits.quantity(id)).toBe(BigInt(line.quantity) + 1n);
     expect(
       (await api.deck("deck-1", signal))!.lines.find((l) => l.edition.id === id)
         ?.quantity
-    ).toBe(line.quantity + 1);
+    ).toBe(add(line.quantity, ONE));
     expect(edits.feedback?.message).toBe(`Added 1 ${line.edition.name}.`);
     edits.dispose();
   });
   it("puts a step pressed during a refused Undo on the Deck List as it now reads", async () => {
     const { api, id, change, edits } = await opened();
-    edits.adjust(id, 1);
+    edits.adjust(id, 1n);
     await idle(edits);
     await api.changeDeckList(
       {
         deckId: "deck-1",
         listRevision: edits.detail.listRevision,
-        changes: [{ editionId: id, quantity: 9 }],
+        changes: [{ editionId: id, quantity: quantity(9) }],
       },
       options()
     );
@@ -1424,20 +1480,20 @@ describe("Deck List Undo", () => {
       return api.changeDeckList(input, opts);
     });
     edits.undo();
-    edits.adjust(id, 1);
+    edits.adjust(id, 1n);
     land();
     await idle(edits);
-    expect(edits.quantity(id)).toBe(10);
+    expect(edits.quantity(id)).toBe(10n);
     expect(
       (await api.deck("deck-1", signal))!.lines.find((l) => l.edition.id === id)
         ?.quantity
-    ).toBe(10);
+    ).toBe(quantity(10));
     expect(edits.error).toBe("");
     edits.dispose();
   });
   it("offers no Undo once the Deck was deleted elsewhere", async () => {
     const { id, change, edits } = await opened();
-    edits.adjust(id, 1);
+    edits.adjust(id, 1n);
     await idle(edits);
     change.mockRejectedValueOnce(new DeckError("DECK_NOT_FOUND"));
     edits.undo();
@@ -1473,9 +1529,9 @@ describe("Deck List order (#880)", () => {
         deckId: "deck-1",
         listRevision: initial.listRevision,
         changes: [
-          { editionId: "5", quantity: 1 },
-          { editionId: "4", quantity: 1 },
-          { editionId: "1", quantity: 3 },
+          { editionId: "5", quantity: quantity(1) },
+          { editionId: "4", quantity: quantity(1) },
+          { editionId: "1", quantity: quantity(3) },
         ],
       },
       options()
@@ -1486,7 +1542,7 @@ describe("Deck List order (#880)", () => {
         {
           deckId: "deck-1",
           listRevision: added.listRevision,
-          changes: [{ editionId: "2", quantity: 0 }],
+          changes: [{ editionId: "2", quantity: quantity(0) }],
           moves: [{ edition_id: "2", side: "before", anchor_edition_id: "3" }],
         },
         options()
@@ -1551,13 +1607,13 @@ describe("Deck List order (#880)", () => {
   });
   it("drops a move whose line left before it was sent, and sends nothing for moves alone that can't apply", async () => {
     const { change, edits } = await opened();
-    edits.adjust("2", -4);
+    edits.adjust("2", -4n);
     // Queued behind the removal on its way: the first move's anchor is gone by the next batch.
     edits.move("3", "after", "2");
     edits.move("1", "after", "3");
     await idle(edits);
     expect(change.mock.calls.map(([input]) => input)).toMatchObject([
-      { changes: [{ editionId: "2", quantity: 0 }] },
+      { changes: [{ editionId: "2", quantity: quantity(0) }] },
       {
         changes: [],
         moves: [{ edition_id: "1", side: "after", anchor_edition_id: "3" }],
@@ -1572,16 +1628,119 @@ describe("Deck List order (#880)", () => {
   });
   it("undoing a removal puts the line back in its place", async () => {
     const { change, edits } = await opened();
-    edits.adjust("2", -4);
+    edits.adjust("2", -4n);
     await idle(edits);
     expect(order(edits.detail)).toEqual(["1", "3"]);
     edits.undo();
     await idle(edits);
     expect(change.mock.calls.at(-1)![0]).toMatchObject({
-      changes: [{ editionId: "2", quantity: 4 }],
+      changes: [{ editionId: "2", quantity: quantity(4) }],
       moves: [{ edition_id: "2", side: "after", anchor_edition_id: "1" }],
     });
     expect(order(edits.detail)).toEqual(["1", "2", "3"]);
+    edits.dispose();
+  });
+});
+describe("a change the server refuses for good", () => {
+  const MOST = 2n ** 63n - 1n;
+  const REFUSED = "The Deck List couldn't be changed. Please try again.";
+  const idle = (edits: DeckEdits) =>
+    vi.waitFor(() => expect(edits.busy).toBe(false));
+  /** The fixture Deck with its first line at 2^63 - 1, the most a line takes. */
+  async function full() {
+    const api = deckFixture("a");
+    const lines = async () =>
+      (await api.deck("deck-1", signal))!.lines.map((l) => [
+        l.edition.id,
+        l.quantity,
+      ]);
+    await api.changeDeckList(
+      {
+        deckId: "deck-1",
+        listRevision: 1,
+        changes: [{ editionId: "1", quantity: quantity(MOST) }],
+      },
+      options()
+    );
+    const change = vi.fn(api.changeDeckList);
+    const edits = new DeckEdits(
+      (await api.deck("deck-1", signal))!,
+      { changeDeckList: change },
+      () => {}
+    );
+    return { lines, change, edits };
+  }
+  it("keeps the saved count, says so with nothing to retry, and saves the next change", async () => {
+    const { lines, change, edits } = await full();
+    const before = await lines();
+    edits.adjust("1", 1n);
+    await idle(edits);
+    expect(edits.error).toBe(REFUSED);
+    expect(edits.canRetry).toBe(false);
+    expect(edits.quantity("1")).toBe(MOST);
+    expect(await lines()).toEqual(before);
+    edits.adjust("1", -1n);
+    expect(edits.error).toBe("");
+    await idle(edits);
+    expect(change).toHaveBeenCalledTimes(2);
+    expect((await lines())[0]).toEqual(["1", "9223372036854775806"]);
+    expect(edits.feedback?.undo).not.toBeNull();
+    edits.dispose();
+  });
+  it("drops the refused batch's steps and moves, and saves what was queued behind it on the saved Deck List", async () => {
+    const { lines, change, edits } = await full();
+    edits.adjust("1", 1n);
+    edits.adjust("1", -1n);
+    edits.adjust("2", 1n);
+    edits.move("3", "before", "2");
+    await idle(edits);
+    expect(change).toHaveBeenCalledTimes(2);
+    expect(await lines()).toEqual([
+      ["1", "9223372036854775806"],
+      ["3", "2"],
+      ["2", "5"],
+      ["retained", "1"],
+    ]);
+    // The first step's refusal stays up: the later changes were saved, and it wasn't.
+    expect(edits.error).toBe(REFUSED);
+    edits.dispose();
+  });
+  it("sends a queued step that goes past the limit again once, then stops", async () => {
+    const { lines, change, edits } = await full();
+    const before = await lines();
+    edits.adjust("1", 1n);
+    edits.adjust("1", 1n);
+    await idle(edits);
+    expect(change).toHaveBeenCalledTimes(2);
+    expect(edits.quantity("1")).toBe(MOST);
+    expect(edits.error).toBe(REFUSED);
+    expect(await lines()).toEqual(before);
+    edits.dispose();
+  });
+  it("lets the next change through after a retry of an unanswered batch is refused, its moves dropped with it", async () => {
+    const { lines, change, edits } = await full();
+    const before = await lines();
+    change.mockRejectedValueOnce(new Error("offline"));
+    edits.adjust("2", 1n);
+    await vi.waitFor(() => expect(edits.canRetry).toBe(true));
+    edits.adjust("2", 1n);
+    change.mockRejectedValueOnce(new DeckError("INVALID_QUANTITY"));
+    edits.retry();
+    await idle(edits);
+    expect(change.mock.calls[1]).toEqual(change.mock.calls[0]);
+    // The second step goes on from the saved 4.
+    expect(change.mock.calls[2][0].changes).toEqual([
+      { editionId: "2", quantity: "5" },
+    ]);
+
+    change.mockRejectedValueOnce(new DeckError("LINE_NOT_ON_DECK_LIST"));
+    edits.move("3", "before", "1");
+    await idle(edits);
+    expect(edits.error).toBe(REFUSED);
+    expect(edits.lines.map((l) => l.edition.id)).toEqual(
+      before.map(([id]) => id)
+    );
+    expect(change).toHaveBeenCalledTimes(4);
     edits.dispose();
   });
 });
