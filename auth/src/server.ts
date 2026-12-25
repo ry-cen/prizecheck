@@ -154,9 +154,11 @@ const IMPORT_ROUTES: ImportRoute[] = [
   },
 ];
 
-// Riftbound's Collection Import (#787), on the path its backend reads (/api/<rest> for /api/riftbound/<rest>): the same
-// start and changes limits as Pokémon's. Every other Riftbound body, its Decklist Import's included, keeps 16 KiB.
+// Riftbound's sort (#953) and Collection Import (#787), on the path its backend reads (/api/<rest> for
+// /api/riftbound/<rest>): the same limits as Pokémon's. Every other Riftbound body, its Decklist Import's included, keeps
+// 16 KiB.
 const RIFTBOUND_IMPORT_ROUTES: ImportRoute[] = [
+  { pattern: /^\/api\/moves\/sort$/, limit: IMPORT_BODY_BYTES },
   {
     pattern: /^\/api\/collection-imports\/[^/]+\/changes$/,
     limit: IMPORT_BODY_BYTES,

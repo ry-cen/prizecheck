@@ -80,7 +80,9 @@ import { selectedBorrowed, selectionScope } from "./collectionSelection";
 import { isCollectionIdle } from "../../../workspace/collectionIdle";
 import { StaleBanner } from "../../../workspace/StaleBanner";
 import { StarterLocationsDialog } from "../../../workspace/StarterLocationsDialog";
-import { SortLocationDialog, type Sorted } from "./SortLocationDialog";
+import type { MoveResult } from "../../../moves_generated";
+import type { Sorted } from "../../../workspace/SortLocationDialog";
+import { SortPokemonLocationDialog } from "./SortPokemonLocationDialog";
 import { starterNotice } from "../../../workspace/starterLocations";
 import {
   createStarterLocations,
@@ -685,13 +687,13 @@ export function Workspace({
     setDrawerOpen(false);
     setSortFrom(id);
   }
-  async function sorted({ result, deckNeed }: Sorted) {
+  async function sorted({ result, deckNeed }: Sorted<MoveResult>) {
     const from = sortFrom ? index.byId.get(sortFrom)?.name : undefined;
     setSortFrom(null);
     const message = `Sorted ${plural(Number(result.copy_count), "card", "cards")}${from ? ` from ${from}` : ""}.`;
     await actions.changed(
       deckNeed > 0
-        ? `${message} ${plural(deckNeed, "card is", "cards are")} for your Decks.`
+        ? `${message} ${plural(Number(deckNeed), "card is", "cards are")} for your Decks.`
         : message,
       result.undo_id ?? undefined,
       {
@@ -1308,7 +1310,7 @@ export function Workspace({
         />
       )}
       {active && sortSource && (
-        <SortLocationDialog
+        <SortPokemonLocationDialog
           userId={userId}
           source={sortSource}
           index={index}

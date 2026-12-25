@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Select } from "../../ui/Select";
+import { SettingRow } from "../../ui/SettingRow";
 import { TextField } from "../../ui/TextField";
 import { LocationActionsMenu } from "../../workspace/LocationActionsMenu";
 import { indexLocations } from "../../workspace/locationTree";
@@ -71,6 +72,7 @@ export const staleLocationCodes = new Set([
   "LOCATION_CYCLE",
   "LOCATION_NOT_FOUND",
 ]);
+const SORT_NOTE_ID = "riftbound-location-sort-note";
 export type LocationAction = {
   mode: "create" | "settings" | "manage" | "restricted";
   id?: string;
@@ -85,6 +87,7 @@ export function LocationWriteDialog({
   returnFocus,
   onClose,
   onConfirmed,
+  onSort,
 }: {
   action: LocationAction;
   nodes: LocationNode[];
@@ -93,6 +96,8 @@ export function LocationWriteDialog({
   returnFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
   onConfirmed: (result: WriteResult, message: string) => void;
+  /** Sort This Location: closes the settings and opens the sort. Without it the entry has no sort. */
+  onSort?: (id: string) => void;
 }) {
   const [nodes, setNodes] = useState(initialNodes);
   const [id, setId] = useState(action.id);
@@ -376,6 +381,23 @@ export function LocationWriteDialog({
     }
   }
   const frozen = busy || !!attempt.current;
+  const sort = onSort &&
+    node?.kind === "storage_leaf" &&
+    node.copyCount !== ZERO && (
+      <SettingRow
+        name="Sort"
+        note="Move its cards to several Locations in one step."
+        noteId={SORT_NOTE_ID}
+      >
+        <Button
+          aria-haspopup="dialog"
+          aria-describedby={SORT_NOTE_ID}
+          onClick={() => onSort(node.id)}
+        >
+          Sort This Location
+        </Button>
+      </SettingRow>
+    );
   return (
     <Dialog
       open
@@ -392,7 +414,10 @@ export function LocationWriteDialog({
       {deck ? (
         <p>Manage this Deck from Decks.</p>
       ) : unsorted ? (
-        <p>Unsorted's Locations can't be changed here.</p>
+        <div className="flex flex-col gap-4">
+          <p className="m-0">Unsorted's Locations can't be changed here.</p>
+          {sort}
+        </div>
       ) : !create && !node ? (
         <div className="flex flex-col gap-2">
           {(stale || error !== undefined) && (
@@ -431,21 +456,24 @@ export function LocationWriteDialog({
         </div>
       ) : !create && node && step === "list" ? (
         // The phone sheet is as tall as its content and clips the ⋯ menu, so it keeps room for it.
-        <div className="flex items-start justify-between gap-2 phone:min-h-52">
-          <p className="m-0 text-meta text-text-muted tabular-nums">
-            {plural(node.copyCount, "copy", "copies")}
-          </p>
-          <LocationActionsMenu
-            path={index.path(node.id)}
-            onRename={() => begin("rename")}
-            onMove={() => begin("move")}
-            onDelete={() => begin("delete")}
-            deleteReason={
-              empty
-                ? undefined
-                : "Only an empty Location with no children can be deleted."
-            }
-          />
+        <div className="flex flex-col gap-3 phone:min-h-52">
+          <div className="flex items-start justify-between gap-2">
+            <p className="m-0 text-meta text-text-muted tabular-nums">
+              {plural(node.copyCount, "copy", "copies")}
+            </p>
+            <LocationActionsMenu
+              path={index.path(node.id)}
+              onRename={() => begin("rename")}
+              onMove={() => begin("move")}
+              onDelete={() => begin("delete")}
+              deleteReason={
+                empty
+                  ? undefined
+                  : "Only an empty Location with no children can be deleted."
+              }
+            />
+          </div>
+          {sort}
         </div>
       ) : (
         <form

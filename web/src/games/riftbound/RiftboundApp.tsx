@@ -54,6 +54,7 @@ import {
   useCollectionFeedback,
 } from "./CollectionWrites";
 import type { CollectionWriter } from "./collection";
+import type { CollectionSorter } from "./sorting";
 import { useRead } from "./read";
 import { AddQueueAccount } from "../../catalog/useStoredAddQueue";
 import { useCatalogAdd } from "./CatalogAdd";
@@ -80,6 +81,8 @@ export function RiftboundApp(props: {
   reader: CatalogReader;
   collection?: CollectionReader;
   writer?: CollectionWriter;
+  /** Sort Unsorted and Sort This Location, for an entry whose Collection serves them. */
+  sorter?: CollectionSorter;
   decks?: DeckReader & DeckWriter;
   /** The Want List, Pick Lists and Gather; offered only beside the Decks and a Collection writer, whose Undo they use. */
   wants?: DeckWants;
@@ -110,6 +113,7 @@ function RiftboundComposition({
   reader,
   collection,
   writer,
+  sorter,
   decks,
   wants,
   checks,
@@ -122,6 +126,7 @@ function RiftboundComposition({
   reader: CatalogReader;
   collection?: CollectionReader;
   writer?: CollectionWriter;
+  sorter?: CollectionSorter;
   decks?: DeckReader & DeckWriter;
   wants?: DeckWants;
   checks?: DeckChecks;
@@ -608,6 +613,7 @@ function RiftboundComposition({
           catalog={reader}
           listings={listings}
           writer={writer}
+          sorter={sorter}
           preferences={preferences}
           revision={reads}
           onConfirmed={feedback}

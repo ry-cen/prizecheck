@@ -22,6 +22,7 @@ import { connectedDecklists, connectedDecks, connectedWants } from "./decks";
 import { connectedChecks } from "./deckChecks";
 import { riftboundImport } from "./collectionImport";
 import { connectedReader } from "./reader";
+import { connectedSorter } from "./sorting";
 import {
   getRiftboundPreferences,
   getRiftboundSettings,
@@ -38,6 +39,7 @@ function signedInAdapters(owner: string) {
   const adapters = connectedCollection(owner);
   return {
     ...adapters,
+    sorter: connectedSorter(owner),
     decks: connectedDecks(owner),
     wants: connectedWants(owner),
     checks: connectedChecks(owner),

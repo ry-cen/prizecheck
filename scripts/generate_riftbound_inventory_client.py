@@ -1,5 +1,5 @@
 """Generate the Riftbound Collection and Location client (#662, WP-B and WP-C in #683) from the Riftbound API's OpenAPI
-schema: the reads, batch Add, Move and Inventory Removal with Inventory Undo, the Location commands, the Collection
+schema: the reads, batch Add, Move, sort and Inventory Removal with Inventory Undo, the Location commands, the Collection
 preferences a collector's devices share (#793) and the account's Want List counting setting (#944).
 
 The routes are core's, so their responses also carry the social fields Pokémon shows (lent and borrowed copies, Hidden
@@ -18,7 +18,7 @@ ANSWERS = ("HoldingView", "CollectionHoldingView", "CollectionTotals", "Collecti
            "LocationCommandResult", "BatchLocation", "CreateLocationsResult", "DeleteLocationResult", "BatchAddResult",
            "MoveManifest", "MoveResult", "Preferences", "AccountSettings")
 # Fields with a default may be left out of a request.
-REQUESTS = ("BatchAddItem", "BatchAdd", "MoveItem", "CreateLocation", "NewLocation", "CreateLocations", "EditLocation",
+REQUESTS = ("BatchAddItem", "BatchAdd", "MoveItem", "SortItem", "CreateLocation", "NewLocation", "CreateLocations", "EditLocation",
             "DeleteLocation", "SetPreferences", "SetWantListCounting")
 SOCIAL = {"CollectionHoldingPage": {"lent"},
           "TreeLocation": {"hidden", "hidden_by", "own_for_trade", "for_trade", "for_trade_by"},
@@ -30,6 +30,7 @@ ROUTES = {"/api/collection/holdings": {"get"}, "/api/collection/editions/{editio
           "/api/holdings/batch": {"post"}, "/api/moves/manifests": {"post"},
           "/api/moves/manifests/{manifest_id}": {"delete"}, "/api/moves/manifests/{manifest_id}/items": {"put"},
           "/api/moves/manifests/{manifest_id}/commit": {"post"}, "/api/moves/manifests/{manifest_id}/remove": {"post"},
+          "/api/moves/sort": {"post"},
           "/api/moves/undo": {"get"}, "/api/moves/undo/{undo_id}": {"post", "delete"},
           "/api/settings/preferences": {"get", "put"}, "/api/settings": {"get"},
           "/api/settings/want-list-counting": {"put"}}
@@ -43,8 +44,9 @@ BODY = """
 export type HoldingSort = %(sort)s;
 export type RiftboundHoldingQuery = { location_id?: string; sort?: HoldingSort; name?: string; set_id?: string;
   type?: string; domain?: string; energy_min?: number; energy_max?: number; power_min?: number; power_max?: number };
-/** One Undo record, newest first. An "add" has no source: ``destination_id`` is where its copies went. */
-export type RiftboundUndoEntry = { id: string; action: 'move' | 'remove' | 'add'; source_id: string | null; destination_id: string | null; source_count: number; expires_at: string };
+/** One Undo record, newest first. An "add" has no source: ``destination_id`` is where its copies went. A "sort" names
+ * neither end. */
+export type RiftboundUndoEntry = { id: string; action: 'move' | 'remove' | 'add' | 'sort'; source_id: string | null; destination_id: string | null; source_count: number; expires_at: string };
 export type RiftboundRefusalDetail = { source_id?: string; edition_id?: string; destination_id?: string };
 
 %(error)s
@@ -134,6 +136,13 @@ export function putAwayRiftboundCopies(manifestId: string, destinationId: string
 export function removeRiftboundInventory(manifestId: string, idempotencyKey: string): Promise<MoveResult> {
   return inventoryRequest<MoveResult>(`/moves/manifests/${at(manifestId)}/remove`, { method: 'POST',
     body: { idempotency_key: idempotencyKey } });
+}
+
+/** Moves copies from one Storage Leaf to several as one change with one Undo record: up to 300 items, all or none. A
+ * retry with the same key and items answers the same result. */
+export function sortRiftboundHoldings(sourceId: string, items: SortItem[], idempotencyKey: string): Promise<MoveResult> {
+  return inventoryRequest<MoveResult>('/moves/sort', { method: 'POST',
+    body: { source_id: sourceId, items, idempotency_key: idempotencyKey } });
 }
 
 export function listRiftboundUndo(signal?: AbortSignal): Promise<RiftboundUndoEntry[]> {

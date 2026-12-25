@@ -1,43 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
-import type { Attempt } from "../../../commands/attempt";
-import {
-  getCollectionHoldings,
-  type CardCategory,
-  type CollectionHoldingView,
-  type ElementalType,
-  type TrainerType,
-} from "../collection_generated";
-import { HoldingError } from "../../../holdings_generated";
-import {
-  LocationError,
-  type NewLocation,
-  type TreeLocation,
-} from "../../../location_generated";
-import { createLocations, getLocationTree } from "../location_generated";
-import {
-  MoveError,
-  type MoveResult,
-  type SortItem,
-} from "../../../moves_generated";
-import { sortHoldings } from "../moves_generated";
-import { READY_MADE_SETUPS, type PileCondition } from "../sorting/setup";
-import { getSortingStanding } from "../sorting_generated";
-import { Button } from "../../../ui/Button";
-import { Checkbox } from "../../../ui/Checkbox";
-import { CONTROL } from "../../../ui/control";
-import { Dialog } from "../../../ui/Dialog";
-import { Icon } from "../../../ui/Icon";
-import { Select } from "../../../ui/Select";
-import { KitLayer } from "../../../workspace/KitLayer";
-import {
-  indexLocations,
-  type LocationIndex,
-} from "../../../workspace/locationTree";
-import { casefold } from "../../../workspace/locationNames";
-import { plural } from "./manageLocationsModel";
+import type { Attempt } from "../commands/attempt";
+import type { NewLocation, TreeNode } from "../location_generated";
+import type { SortItem } from "../moves_generated";
+import { Button } from "../ui/Button";
+import { Checkbox } from "../ui/Checkbox";
+import { CONTROL } from "../ui/control";
+import { Dialog } from "../ui/Dialog";
+import { Icon } from "../ui/Icon";
+import { Select } from "../ui/Select";
+import { KitLayer } from "./KitLayer";
+import type { LocationIndex, StockedNode } from "./locationTree";
+import { casefold } from "./locationNames";
 import {
   BATCH_LIMIT,
+  CollectionChanging,
   defaultChoices,
   leafChoices,
   parentChoices,
@@ -49,151 +26,71 @@ import {
   type PileReview,
   type RememberedSetup,
   type SortCard,
+  type SortSetup,
+  type SortSource,
 } from "./sortLocation";
 
 /** What a sort did, for Collection's toast. */
-export type Sorted = {
-  result: MoveResult;
-  /** Copies that moved to a Pile for Deck need: the toast offers the Decks, where each Deck's Pick List is. */
-  deckNeed: number;
+export type Sorted<Result> = {
+  result: Result;
+  /** Copies that moved to a Pile for Decks. */
+  deckNeed: bigint;
 };
 
-type Props = {
-  userId: string;
-  source: TreeLocation;
-  index: LocationIndex<TreeLocation>;
+/** What a game gives the dialog: its setups, and its own requests. */
+export type SortPorts<C extends SortCard, Result> = {
+  /** The first is chosen to start with. */
+  setups: readonly SortSetup<C>[];
+  /** Where this device keeps the collector's last setup. */
+  rememberedKey: string;
+  /** Every card in the Location. Throws CollectionChanging when it never read at one owner revision. */
+  read: (locationId: string) => Promise<SortSource<C>>;
+  /** The Locations as they are now, for their versions. */
+  readLocations: () => Promise<readonly TreeNode[]>;
+  /** Creates the batch, all or none, once per key. */
+  createLocations: (
+    locations: NewLocation[],
+    idempotencyKey: string
+  ) => Promise<readonly { key: string; location: { id: string } }[]>;
+  /** Moves every item, all or none, once per key. */
+  sort: (
+    sourceId: string,
+    items: SortItem[],
+    idempotencyKey: string
+  ) => Promise<Result>;
+  /** The code of a refusal, which changed nothing; null when no answer came, so the change may have applied. */
+  refusalCode: (cause: unknown) => string | null;
+};
+
+type Props<C extends SortCard, Result> = SortPorts<C, Result> & {
+  source: { id: string; name: string };
+  index: LocationIndex<StockedNode>;
   /** The newest owner revision Collection has seen: when it passes the one the Piles were drawn from, they are read
    * again. */
   latestRevision: number | null;
-  onSorted: (sorted: Sorted) => void | Promise<void>;
+  onSorted: (sorted: Sorted<Result>) => void | Promise<void>;
   onCancel: () => void;
   onTreeChanged: () => void | Promise<void>;
   returnFocus: React.RefObject<HTMLElement | null>;
 };
 
-const rememberedKey = (userId: string) =>
-  `prizecheck:pokemon:sorting-setup:${userId}`;
-
-function loadRemembered(userId: string): RememberedSetup | null {
+function loadRemembered(
+  key: string,
+  setups: Parameters<typeof parseRemembered>[1]
+): RememberedSetup | null {
   try {
-    const raw = localStorage.getItem(rememberedKey(userId));
-    return raw ? parseRemembered(JSON.parse(raw)) : null;
+    const raw = localStorage.getItem(key);
+    return raw ? parseRemembered(JSON.parse(raw), setups) : null;
   } catch {
     return null;
   }
 }
 
-function saveRemembered(userId: string, remembered: RememberedSetup) {
+function saveRemembered(key: string, remembered: RememberedSetup) {
   try {
-    localStorage.setItem(rememberedKey(userId), JSON.stringify(remembered));
+    localStorage.setItem(key, JSON.stringify(remembered));
   } catch {
     /* A device that can't store it starts from the first setup next time. */
-  }
-}
-
-/** Thrown when the pages kept naming different owner revisions: the Collection is changing as it is read. */
-class Changing extends Error {}
-
-/** Every Holding in the source and its standing, read until every page names one owner revision. */
-async function readSource(
-  locationId: string
-): Promise<{ revision: number; cards: SortCard[] }> {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const revisions = new Set<number>();
-    const holdings: CollectionHoldingView[] = [];
-    let cursor: string | undefined;
-    try {
-      do {
-        const page = await getCollectionHoldings(
-          { location_id: locationId, sort: "set-asc" },
-          cursor
-        );
-        revisions.add(page.owner_revision);
-        holdings.push(...page.holdings);
-        cursor = page.next_cursor ?? undefined;
-      } while (cursor !== undefined);
-    } catch (error) {
-      if (error instanceof HoldingError && error.status === 409) continue;
-      throw error;
-    }
-    const standing = new Map<
-      string,
-      { owned_outside: string; deck_need: string; price_cents: string | null }
-    >();
-    let next: string | null = null;
-    do {
-      const page = await getSortingStanding({
-        location_id: locationId,
-        cursor: next,
-      });
-      revisions.add(page.owner_revision);
-      for (const entry of page.editions) standing.set(entry.edition_id, entry);
-      next = page.next_cursor;
-    } while (next !== null);
-    if (revisions.size !== 1) continue;
-    return {
-      revision: [...revisions][0],
-      cards: holdings
-        .filter((holding) => holding.location_id === locationId)
-        .map((holding) => {
-          const facts = standing.get(holding.edition_id);
-          return {
-            editionId: holding.edition_id,
-            version: holding.version,
-            copies: Number(holding.quantity),
-            setName: holding.set_name,
-            imageUrl: holding.image_url,
-            facts: {
-              set_id: holding.set_id,
-              category: holding.category as CardCategory | null,
-              elemental_types: holding.elemental_types as ElementalType[],
-              trainer_type: holding.trainer_type as TrainerType | null,
-            },
-            standing: {
-              owned_outside: Number(facts?.owned_outside ?? 0),
-              deck_need: Number(facts?.deck_need ?? 0),
-              price_cents:
-                facts?.price_cents == null ? null : Number(facts.price_cents),
-            },
-          };
-        }),
-    };
-  }
-  throw new Changing();
-}
-
-const CATEGORY: Record<CardCategory, string> = {
-  Pokemon: "Pokémon",
-  Trainer: "Trainers",
-  Energy: "Energy",
-};
-
-const dollars = (cents: number) =>
-  `$${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)}`;
-
-/** What a Pile takes, in the collector's words. */
-function pileLabel(condition: PileCondition): string {
-  switch (condition.kind) {
-    case "deck_need":
-      return "Needed by a Deck";
-    case "beyond":
-      return `Copies Beyond ${condition.keep}`;
-    case "price_at_least":
-      return `Price at Least ${dollars(condition.cents)}`;
-    case "category":
-      return [
-        CATEGORY[condition.category],
-        condition.elemental_type,
-        condition.trainer_type,
-      ]
-        .filter(Boolean)
-        .join(" · ");
-    case "set":
-      return "Chosen Sets";
-    case "each_set":
-      return "One Location per Set";
-    case "other":
-      return "Every Other Card";
   }
 }
 
@@ -210,7 +107,9 @@ const PROBLEM: Record<PileProblem, string> = {
     "A Location for one of these sets can't hold cards. Choose another.",
 };
 
-const cards = (count: number) => plural(count, "card", "cards");
+const plural = (count: bigint | number, one: string, many: string) =>
+  `${count} ${BigInt(count) === 1n ? one : many}`;
+const cards = (count: bigint) => plural(count, "card", "cards");
 
 /** The line under a Pile: where its cards go, or why they can't. `existing` names the Location a New Location… name
  * turned out to match. */
@@ -257,20 +156,26 @@ const UNAVAILABLE = "Unable to read the cards here. Please retry.";
  * and answers with the first outcome and its Undo. */
 type Held = {
   attempt: Attempt<{ source: string; items: SortItem[] }>;
-  deckNeed: number;
+  deckNeed: bigint;
   remember: RememberedSetup;
 };
 
-type Read =
+type Read<C extends SortCard> =
   | { state: "loading" }
-  | { state: "ready"; revision: number; cards: SortCard[] }
+  | ({ state: "ready" } & SortSource<C>)
   | { state: "failed"; message: string };
 
 /** Sort Unsorted, or Sort this Location (#808): choose a ready-made Sorting Setup, see each Pile's cards and Location,
  * change a Pile's Location or untick it, and move every Pile in one sort with one Undo. Missing Locations are created
  * first. A bottom sheet on a phone. */
-export function SortLocationDialog({
-  userId,
+export function SortLocationDialog<C extends SortCard, Result>({
+  setups,
+  rememberedKey,
+  read: readSource,
+  readLocations,
+  createLocations,
+  sort,
+  refusalCode,
   source,
   index,
   latestRevision,
@@ -278,15 +183,15 @@ export function SortLocationDialog({
   onCancel,
   onTreeChanged,
   returnFocus,
-}: Props) {
-  const [remembered] = useState(() => loadRemembered(userId));
+}: Props<C, Result>) {
+  const [remembered] = useState(() => loadRemembered(rememberedKey, setups));
   const [setupName, setSetupName] = useState(
-    remembered?.setup ?? READY_MADE_SETUPS[0].name
+    remembered?.setup ?? setups[0].name
   );
   // Each setup keeps its own choices while the collector switches between them.
   const [choices, setChoices] = useState(() =>
     Object.fromEntries(
-      READY_MADE_SETUPS.map((setup) => {
+      setups.map((setup) => {
         const start = defaultChoices(setup);
         // A remembered Location that is gone falls back to the one the setup names.
         return [
@@ -302,7 +207,7 @@ export function SortLocationDialog({
       })
     )
   );
-  const [read, setRead] = useState<Read>({ state: "loading" });
+  const [read, setRead] = useState<Read<C>>({ state: "loading" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [held, setHeld] = useState<Held | null>(null);
@@ -324,10 +229,10 @@ export function SortLocationDialog({
       if (id === generation.current)
         setRead({
           state: "failed",
-          message: cause instanceof Changing ? CHANGING : UNAVAILABLE,
+          message: cause instanceof CollectionChanging ? CHANGING : UNAVAILABLE,
         });
     }
-  }, [source.id]);
+  }, [readSource, source.id]);
   useEffect(() => {
     void reload();
   }, [reload]);
@@ -345,7 +250,7 @@ export function SortLocationDialog({
       void reload();
   }, [busy, held, revision, latestRevision, reload]);
 
-  const setup = READY_MADE_SETUPS.find((entry) => entry.name === setupName)!;
+  const setup = setups.find((entry) => entry.name === setupName)!;
   const mine = choices[setupName];
   const plan =
     read.state === "ready"
@@ -365,12 +270,13 @@ export function SortLocationDialog({
   /** Creates the plan's missing Locations, batch by batch, and returns each one's id by key. */
   async function createMissing(): Promise<Map<string, string>> {
     const ids = new Map<string, string>();
-    let tree = index;
+    let nodes: ReadonlyMap<string, TreeNode> = index.byId;
     for (let at = 0; at < plan!.create.length; at += BATCH_LIMIT) {
       const batch = plan!.create.slice(at, at + BATCH_LIMIT);
       const here = new Set(batch.map((entry) => entry.key));
       // A parent from an earlier batch changed when it got its first child: send its version now.
-      if (at > 0) tree = indexLocations((await getLocationTree()).locations);
+      if (at > 0)
+        nodes = new Map((await readLocations()).map((node) => [node.id, node]));
       const locations = batch.map((entry): NewLocation => {
         const { key, name, parent } = entry;
         if (!parent) return { key, name };
@@ -381,14 +287,10 @@ export function SortLocationDialog({
           key,
           name,
           parent_id: parentId,
-          parent_version: tree.byId.get(parentId)?.version,
+          parent_version: nodes.get(parentId)?.version,
         };
       });
-      const answer = await createLocations({
-        locations,
-        idempotency_key: crypto.randomUUID(),
-      });
-      for (const entry of answer.locations)
+      for (const entry of await createLocations(locations, crypto.randomUUID()))
         ids.set(entry.key, entry.location.id);
     }
     return ids;
@@ -434,17 +336,18 @@ export function SortLocationDialog({
         };
       }
       const { command, key } = sending.attempt;
-      const result = await sortHoldings(command.source, command.items, key);
+      const result = await sort(command.source, command.items, key);
       setHeld(null);
-      saveRemembered(userId, sending.remember);
+      saveRemembered(rememberedKey, sending.remember);
       await onSorted({ result, deckNeed: sending.deckNeed });
     } catch (cause) {
-      if (cause instanceof LocationError && cause.status < 500) {
+      const code = refusalCode(cause);
+      if (code !== null && !sending) {
         setError(LOCATION_CHANGED);
         await onTreeChanged();
-      } else if (cause instanceof MoveError && cause.status < 500) {
+      } else if (code !== null) {
         setHeld(null);
-        setError(SORT_REFUSED[cause.code] ?? LOCATION_CHANGED);
+        setError(SORT_REFUSED[code] ?? LOCATION_CHANGED);
         await onTreeChanged();
         await reload();
       } else {
@@ -483,7 +386,7 @@ export function SortLocationDialog({
               setError("");
             }}
           >
-            {READY_MADE_SETUPS.map((entry) => (
+            {setups.map((entry) => (
               <option key={entry.name} value={entry.name}>
                 {entry.name}
               </option>
@@ -505,8 +408,8 @@ export function SortLocationDialog({
               {setup.piles.map((pile, at) => {
                 const review = plan.piles[at];
                 const choice = mine[at];
-                const label = `${pile.mark} · ${pileLabel(pile.condition)}`;
-                const sets = pile.condition.kind === "each_set";
+                const label = `${pile.mark} · ${pile.label}`;
+                const sets = pile.into === "each_set";
                 const options = sets ? parents : leaves;
                 const target = choice.target;
                 const pileKey = `${setupName}/${at}`;
@@ -636,7 +539,7 @@ export function SortLocationDialog({
               })}
             </ul>
           )}
-          {plan && plan.left > 0 && (
+          {plan && plan.left > 0n && (
             <p className="m-0 text-meta">
               One sort moves up to {SORT_ITEM_LIMIT} different cards and
               Locations. This one moves {cards(plan.moving)}; sort again for the
@@ -659,11 +562,11 @@ export function SortLocationDialog({
             <Button
               type="submit"
               variant="primary"
-              disabled={busy || !plan || plan.moving === 0}
+              disabled={busy || !plan || plan.moving === 0n}
             >
               {busy
                 ? "Sorting…"
-                : `Sort ${plural(plan?.moving ?? 0, "Card", "Cards")}`}
+                : `Sort ${plural(plan?.moving ?? 0n, "Card", "Cards")}`}
             </Button>
           </div>
         </form>

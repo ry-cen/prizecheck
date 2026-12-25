@@ -16,6 +16,7 @@ The gateway (`auth/src/server.ts`) answers `/api/riftbound/<rest>` and forwards 
 | `GET /api/riftbound/location-tree` | `GET /api/location-tree` |
 | `POST /api/riftbound/holdings/batch` | `POST /api/holdings/batch` |
 | `POST /api/riftbound/moves/manifests`; `PUT /api/riftbound/moves/manifests/{id}/items`; `DELETE /api/riftbound/moves/manifests/{id}`; `POST /api/riftbound/moves/manifests/{id}/commit` and `/remove` | the same paths under `/api/moves/` |
+| `POST /api/riftbound/moves/sort` | `POST /api/moves/sort` |
 | `GET /api/riftbound/moves/undo`; `POST` and `DELETE /api/riftbound/moves/undo/{id}` | the same paths under `/api/moves/` |
 | `POST /api/riftbound/location-tree` and `/location-tree/batch`; `PATCH` and `DELETE /api/riftbound/location-tree/{id}` | the same paths under `/api/location-tree` |
 | `GET` and `POST /api/riftbound/decks`; `GET`, `PATCH` and `DELETE /api/riftbound/decks/{id}`; `PUT /api/riftbound/decks/{id}/cover`; `POST /api/riftbound/decks/{id}/deck-list/changes` | the same paths under `/api/decks` |

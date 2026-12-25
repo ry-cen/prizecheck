@@ -302,7 +302,7 @@ class Emitters(unittest.TestCase):
                        "'/location-tree'", "'/location-tree/batch'", 'AbortSignal', "credentials: 'same-origin'",
                        "'RIFTBOUND_INVENTORY_REQUEST_FAILED'",
                        "'/holdings/batch'", '/moves/manifests/${at(manifestId)}/commit`', '/moves/manifests/${at(manifestId)}/remove`',
-                       '/moves/undo/${at(undoId)}`', '/location-tree/${at(locationId)}`', 'response.status === 204',
+                       '/moves/undo/${at(undoId)}`', "'/moves/sort'", '/location-tree/${at(locationId)}`', 'response.status === 204',
                        'put_away: true'):
             self.assertIn(needle, text)
         self.assertNotIn("'/api/", text)

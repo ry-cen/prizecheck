@@ -5,9 +5,7 @@ import type {
   ElementalType,
   TrainerType,
 } from "../collection_generated";
-
-export const PILE_MARKS = ["A", "B", "C", "D", "E", "F", "G", "H"] as const;
-export type PileMark = (typeof PILE_MARKS)[number];
+import { PILE_MARKS, type PileMark } from "../../../workspace/sortLocation";
 
 export type PileCondition =
   | { kind: "set"; set_ids: string[] }

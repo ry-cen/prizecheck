@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { TreeLocation } from "../../../location_generated";
-import { READY_MADE_SETUPS, type ReadyMadeSetup } from "../sorting/setup";
-import { indexLocations } from "../../../workspace/locationTree";
+import type { TreeLocation } from "../location_generated";
+import {
+  SORT_SETUPS as READY_MADE_SETUPS,
+  type PokemonSortCard as SortCard,
+} from "../games/pokemon/sorting/sortSetups";
+import { indexLocations } from "./locationTree";
 import {
   defaultChoices,
-  parseRemembered,
+  parseRemembered as parseFor,
   planSort,
   SORT_ITEM_LIMIT,
   type PileChoice,
-  type SortCard,
   type SortPlan,
+  type SortSetup,
 } from "./sortLocation";
 
 const node = (
@@ -38,7 +41,7 @@ const UNSORTED = node("unsorted", "Unsorted", { copies: "9" });
 
 const card = (
   editionId: string,
-  copies: number,
+  copies: bigint,
   {
     setId = "sv1",
     setName = "Scarlet & Violet",
@@ -73,13 +76,13 @@ const card = (
   },
 });
 
-const setup = (name: string): ReadyMadeSetup =>
+const setup = (name: string): SortSetup<SortCard> =>
   READY_MADE_SETUPS.find((entry) => entry.name === name)!;
 const DECKS_SPARES_SETS = setup("Decks, Spares, Then Sets");
 const PULL_OUT_VALUE = setup("Pull Out Value");
 
 function plan(
-  chosen: ReadyMadeSetup,
+  chosen: SortSetup<SortCard>,
   cards: SortCard[],
   nodes: TreeLocation[] = [UNSORTED],
   choices: PileChoice[] = defaultChoices(chosen)
@@ -105,8 +108,8 @@ function moves(result: SortPlan, nodes: TreeLocation[] = [UNSORTED]) {
 describe("planSort", () => {
   it("splits one Edition across Decks, spares and its set, and creates each missing Location once", () => {
     const result = plan(DECKS_SPARES_SETS, [
-      card("pikachu", 6, { deckNeed: 1 }),
-      card("eevee", 2, { setId: "sv2", setName: "Paldea Evolved" }),
+      card("pikachu", 6n, { deckNeed: 1 }),
+      card("eevee", 2n, { setId: "sv2", setName: "Paldea Evolved" }),
     ]);
     expect(moves(result)).toEqual([
       "pikachu x1 → Deck staging (new)",
@@ -121,14 +124,14 @@ describe("planSort", () => {
       "Scarlet & Violet",
       "Paldea Evolved",
     ]);
-    expect(result.moving).toBe(8);
-    expect(result.deckNeed).toBe(1);
-    expect(result.left).toBe(0);
+    expect(result.moving).toBe(8n);
+    expect(result.deckNeed).toBe(1n);
+    expect(result.left).toBe(0n);
     expect(result.ready).toBe(true);
     expect(result.piles.map((pile) => [pile.copies, pile.sets])).toEqual([
-      [1, 0],
-      [2, 0],
-      [5, 2],
+      [1n, 0],
+      [2n, 0],
+      [5n, 2],
     ]);
     expect(result.piles[2].images).toEqual([
       "https://art.example/pikachu.png",
@@ -138,7 +141,7 @@ describe("planSort", () => {
 
   it("counts copies owned outside the source before keeping 4", () => {
     const result = plan(DECKS_SPARES_SETS, [
-      card("pikachu", 3, { ownedOutside: 2 }),
+      card("pikachu", 3n, { ownedOutside: 2 }),
     ]);
     expect(moves(result)).toEqual([
       "pikachu x1 → Trade binder (new)",
@@ -151,7 +154,7 @@ describe("planSort", () => {
     choices[1] = { ...choices[1], picked: false };
     const result = plan(
       DECKS_SPARES_SETS,
-      [card("pikachu", 6, { deckNeed: 1 })],
+      [card("pikachu", 6n, { deckNeed: 1 })],
       [UNSORTED],
       choices
     );
@@ -160,7 +163,7 @@ describe("planSort", () => {
       "pikachu x3 → Binder (new) / Scarlet & Violet",
     ]);
     expect(result.piles[1]).toMatchObject({
-      copies: 2,
+      copies: 2n,
       state: { kind: "skipped" },
     });
     expect(result.create.map((entry) => entry.name)).not.toContain(
@@ -173,13 +176,13 @@ describe("planSort", () => {
     choices[1] = { ...choices[1], target: { id: "unsorted" } };
     const result = plan(
       PULL_OUT_VALUE,
-      [card("charizard", 1, { price: 2500 }), card("caterpie", 4)],
+      [card("charizard", 1n, { price: 2500 }), card("caterpie", 4n)],
       [UNSORTED],
       choices
     );
     expect(moves(result)).toEqual(["charizard x1 → Valuable (new)"]);
     expect(result.piles[1]).toMatchObject({
-      copies: 4,
+      copies: 4n,
       state: { kind: "stays" },
     });
   });
@@ -196,7 +199,7 @@ describe("planSort", () => {
       moves(
         plan(
           PULL_OUT_VALUE,
-          [card("charizard", 1, { price: 500 }), card("caterpie", 4)],
+          [card("charizard", 1n, { price: 500 }), card("caterpie", 4n)],
           nodes
         ),
         nodes
@@ -204,7 +207,7 @@ describe("planSort", () => {
     ).toEqual(["charizard x1 → Valuable", "caterpie x4 → bulk BOX"]);
     const sets = plan(
       DECKS_SPARES_SETS,
-      [card("pikachu", 2), card("eevee", 1, { setName: "Paldea Evolved" })],
+      [card("pikachu", 2n), card("eevee", 1n, { setName: "Paldea Evolved" })],
       nodes
     );
     expect(moves(sets, nodes)).toEqual([
@@ -229,7 +232,7 @@ describe("planSort", () => {
     ];
     const value = plan(
       PULL_OUT_VALUE,
-      [card("charizard", 1, { price: 900 }), card("caterpie", 1)],
+      [card("charizard", 1n, { price: 900 }), card("caterpie", 1n)],
       nodes
     );
     expect(value.piles.map((pile) => pile.state)).toEqual([
@@ -237,7 +240,7 @@ describe("planSort", () => {
       { kind: "invalid", problem: "deck" },
     ]);
     expect(value.ready).toBe(false);
-    const sets = plan(DECKS_SPARES_SETS, [card("pikachu", 1)], nodes);
+    const sets = plan(DECKS_SPARES_SETS, [card("pikachu", 1n)], nodes);
     expect(sets.piles[2].state).toEqual({
       kind: "invalid",
       problem: "stocked",
@@ -247,7 +250,7 @@ describe("planSort", () => {
 
   it("doesn't block the sort on a problem in a Pile with no cards", () => {
     const nodes = [UNSORTED, node("valuable", "Valuable", { kind: "deck" })];
-    const result = plan(PULL_OUT_VALUE, [card("caterpie", 2)], nodes);
+    const result = plan(PULL_OUT_VALUE, [card("caterpie", 2n)], nodes);
     expect(result.ready).toBe(true);
     expect(moves(result, nodes)).toEqual(["caterpie x2 → Bulk box (new)"]);
   });
@@ -257,7 +260,7 @@ describe("planSort", () => {
     choices[1] = { ...choices[1], target: { name: "binder" } };
     const result = plan(
       DECKS_SPARES_SETS,
-      [card("pikachu", 6)],
+      [card("pikachu", 6n)],
       [UNSORTED],
       choices
     );
@@ -272,7 +275,7 @@ describe("planSort", () => {
     choices[1] = { ...choices[1], target: { name: "Deck staging" } };
     const result = plan(
       DECKS_SPARES_SETS,
-      [card("pikachu", 6, { deckNeed: 1 })],
+      [card("pikachu", 6n, { deckNeed: 1 })],
       [UNSORTED],
       choices
     );
@@ -280,7 +283,7 @@ describe("planSort", () => {
       "pikachu x3 → Deck staging (new)",
       "pikachu x3 → Binder (new) / Scarlet & Violet",
     ]);
-    expect(result.deckNeed).toBe(1);
+    expect(result.deckNeed).toBe(1n);
   });
 
   it("leaves the copies whose set Location is the source where they are", () => {
@@ -295,14 +298,14 @@ describe("planSort", () => {
     const result = planSort(
       DECKS_SPARES_SETS,
       defaultChoices(DECKS_SPARES_SETS),
-      [card("pikachu", 2), card("eevee", 1, { setName: "Paldea Evolved" })],
+      [card("pikachu", 2n), card("eevee", 1n, { setName: "Paldea Evolved" })],
       "sv1-leaf",
       indexLocations(nodes)
     );
     expect(moves(result, nodes)).toEqual([
       "eevee x1 → Binder / Paldea Evolved",
     ]);
-    expect(result.moving).toBe(1);
+    expect(result.moving).toBe(1n);
   });
 
   it("refuses a folder chosen from the menu as a Pile's Location", () => {
@@ -311,7 +314,7 @@ describe("planSort", () => {
     choices[0] = { ...choices[0], target: { id: "vault" } };
     const result = plan(
       PULL_OUT_VALUE,
-      [card("charizard", 1, { price: 900 })],
+      [card("charizard", 1n, { price: 900 })],
       nodes,
       choices
     );
@@ -325,7 +328,7 @@ describe("planSort", () => {
 
   it("sends the first 300 pairs in one sort and leaves the rest for the next", () => {
     const cards = Array.from({ length: SORT_ITEM_LIMIT + 2 }, (_, at) =>
-      card(`e${String(at).padStart(3, "0")}`, 2, {
+      card(`e${String(at).padStart(3, "0")}`, 2n, {
         setId: `set${at}`,
         setName: `Set ${at}`,
       })
@@ -333,13 +336,15 @@ describe("planSort", () => {
     const result = plan(setup("By Set"), cards);
     expect(result.items).toHaveLength(SORT_ITEM_LIMIT);
     expect(result.items.at(-1)!.editionId).toBe("e299");
-    expect(result.moving).toBe(2 * SORT_ITEM_LIMIT);
-    expect(result.left).toBe(4);
+    expect(result.moving).toBe(2n * BigInt(SORT_ITEM_LIMIT));
+    expect(result.left).toBe(4n);
     // Binder and one Location per set that moves now: not the two sets left for later.
     expect(result.create).toHaveLength(SORT_ITEM_LIMIT + 1);
     expect(result.create.map((entry) => entry.name)).not.toContain("Set 300");
   });
 });
+
+const parseRemembered = (raw: unknown) => parseFor(raw, READY_MADE_SETUPS);
 
 describe("parseRemembered", () => {
   it("reads back a remembered setup and refuses one that no longer fits", () => {

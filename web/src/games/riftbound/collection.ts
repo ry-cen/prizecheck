@@ -221,8 +221,8 @@ export type SelectionItem = {
 };
 export type UndoRecord = {
   id: string;
-  action: "move" | "remove" | "add";
-  /** The one Location the copies left, or null when they left several or none. */
+  action: "move" | "remove" | "add" | "sort";
+  /** The one Location the copies left, or null when they left several or none, or were sorted. */
   sourceId: string | null;
   sourceCount: number;
   destinationId: string | null;

@@ -21,6 +21,13 @@ export function isFolder(node: TreeNode): boolean {
   return node.kind === "organization";
 }
 
+export type StockedNode = TreeNode & Pick<TreeLocation, "copy_count">;
+
+/** A Storage Leaf that holds cards. Nesting anything inside it converts it to a folder. */
+export function isStockedLeaf(node: StockedNode): boolean {
+  return node.kind === "storage_leaf" && node.copy_count !== "0";
+}
+
 /** Whether Friends can see a Location (social network #249): visible, hidden by the collector ("own"), or hidden
  * because a Location above it is ("parent", naming the nearest one the collector hid). A hidden parent wins over the
  * Location's own choice, since the Location can't be shown on its own. Read from the tree read's `hidden` and

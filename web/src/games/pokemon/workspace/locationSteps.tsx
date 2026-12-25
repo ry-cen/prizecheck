@@ -9,11 +9,10 @@ import { deleteLocation, editLocation } from "../location_generated";
 import { Button } from "../../../ui/Button";
 import { TextField } from "../../../ui/TextField";
 import { cleanLocationName } from "../../../workspace/locationNames";
-import { branchOf } from "../../../workspace/locationTree";
+import { branchOf, isStockedLeaf } from "../../../workspace/locationTree";
 import {
   copiesLabel,
   isDeck,
-  isStockedLeaf,
   locationErrorMessage,
   plural,
   STALE_CODES,

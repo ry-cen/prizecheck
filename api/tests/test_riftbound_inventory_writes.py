@@ -24,7 +24,7 @@ LARGEST = 2 ** 63 - 1  # the most one Holding holds (bigint)
 ABSENT = '6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f'  # a fixed synthetic id, so pytest ids match across xdist workers
 WRITES = [('POST', '/api/holdings/batch'), ('POST', '/api/moves/manifests'), ('PUT', f'/api/moves/manifests/{ABSENT}/items'),
           ('DELETE', f'/api/moves/manifests/{ABSENT}'), ('POST', f'/api/moves/manifests/{ABSENT}/commit'),
-          ('POST', f'/api/moves/manifests/{ABSENT}/remove'), ('GET', '/api/moves/undo'),
+          ('POST', f'/api/moves/manifests/{ABSENT}/remove'), ('POST', '/api/moves/sort'), ('GET', '/api/moves/undo'),
           ('DELETE', f'/api/moves/undo/{ABSENT}'), ('POST', f'/api/moves/undo/{ABSENT}'), ('POST', '/api/location-tree'),
           ('POST', '/api/location-tree/batch'), ('PATCH', f'/api/location-tree/{ABSENT}'), ('DELETE', f'/api/location-tree/{ABSENT}')]
 
@@ -124,6 +124,19 @@ def commit(game, user, manifest, destination, key=None):
 
 def remove(game, user, manifest, key=None):
     return call(game, 'POST', f'/api/moves/manifests/{manifest}/remove', user, {'idempotency_key': str(key or uuid4())})
+
+
+def sort(game, user, source, items, key=None):
+    """Sorts ``items`` [(Edition id, copies, destination id)] out of one Location, at their current Holding versions."""
+    return send_sort(game, user, source, [(edition, copies, held(game, user, edition)[source][1], destination)
+                                          for edition, copies, destination in items], key)
+
+
+def send_sort(game, user, source, items, key=None):
+    return call(game, 'POST', '/api/moves/sort', user, {
+        'source_id': source, 'idempotency_key': str(key or uuid4()),
+        'items': [{'edition_id': edition, 'quantity': str(copies), 'expected_version': version, 'destination_id': to}
+                  for edition, copies, version, to in items]})
 
 
 def undo(game, user, undo_id, key=None):
@@ -243,6 +256,90 @@ def test_move_and_remove_many_copies_from_many_sources_with_undo(game):
         assert ok(undo(game, user, record))['owner_revision'] == expected
     assert (counts(game, user, normal), counts(game, user, foil)) == ({unsorted: '3', shelf: '4'}, {unsorted: '2'})
     assert revision(game, user) == before + 4
+
+
+def sorting_box(game, user):
+    normal, foil, _ = editions(game.url)
+    unsorted = tree(game, user)['Unsorted']['id']
+    binder, bulk = (ok(create(game, user, name), 201)['location']['id'] for name in ('Binder', 'Bulk'))
+    ok(add(game, user, unsorted, [(normal, 5), (foil, 2)]))
+    return normal, foil, unsorted, binder, bulk
+
+
+def test_a_sort_moves_one_location_to_several_and_one_undo_puts_it_all_back(game):
+    user = str(uuid4())
+    normal, foil, unsorted, binder, bulk = sorting_box(game, user)
+    ok(add(game, user, binder, [(normal, 1)]))
+    before, key = revision(game, user), uuid4()
+    versions = {edition: held(game, user, edition)[unsorted][1] for edition in (normal, foil)}
+    items = [(normal, 3, versions[normal], binder), (normal, 2, versions[normal], bulk), (foil, 1, versions[foil], bulk)]
+    moved = ok(send_sort(game, user, unsorted, items, key))
+    assert moved == {'edition_count': 2, 'copy_count': '6', 'owner_revision': before + 1, 'source_count': 1,
+                     'already_at_destination_count': '0', 'undo_id': moved['undo_id']}
+    assert (counts(game, user, normal), counts(game, user, foil)) == ({binder: '4', bulk: '2'}, {unsorted: '1', bulk: '1'})
+    newest = undo_records(game, user)[0]
+    assert {name: newest[name] for name in ('id', 'action', 'source_id', 'destination_id', 'source_count')} == {
+        'id': moved['undo_id'], 'action': 'sort', 'source_id': None, 'destination_id': None, 'source_count': 1}
+    assert ok(send_sort(game, user, unsorted, items[::-1], key)) == moved
+    assert refused(send_sort(game, user, unsorted, items[:1], key)) == (409, 'IDEMPOTENCY_KEY_REUSED')
+    assert revision(game, user) == before + 1
+
+    assert ok(undo(game, user, moved['undo_id']))['owner_revision'] == before + 2
+    assert (counts(game, user, normal), counts(game, user, foil)) == ({unsorted: '5', binder: '1'}, {unsorted: '2'})
+    assert moved['undo_id'] not in [entry['id'] for entry in undo_records(game, user)]
+
+
+def test_a_refused_sort_changes_nothing(game):
+    user, other = str(uuid4()), str(uuid4())
+    normal, foil, unsorted, binder, bulk = sorting_box(game, user)
+    ok(add(game, user, bulk, [(foil, LARGEST - 1)]))
+    ok(create(game, user, 'Pages', parent=tree(game, user)['Binder']), 201)
+    shelf = ok(create(game, user, 'Shelf'), 201)['location']['id']
+    deck = ok(call(game, 'POST', '/api/decks', user, {'name': 'Fury Deck', 'idempotency_key': str(uuid4())}), 201)['location']['id']
+    ok(add(game, user, shelf, [(foil, 1)]))
+    theirs = tree(game, other)['Unsorted']['id']
+    ok(add(game, other, theirs, [(normal, 1)]))
+    version = held(game, user, normal)[unsorted][1]
+    foil_version = held(game, user, foil)[unsorted][1]
+    before = (revision(game, user), held(game, user, normal), held(game, user, foil), undo_records(game, user), tree(game, user))
+    others = revision(game, other), held(game, other, normal)
+    first = (normal, 1, version, shelf)
+    for source, items, refusal in (
+            (unsorted, [first, (foil, 1, foil_version + 1, shelf)], (409, 'STALE_HOLDING')),
+            (unsorted, [(normal, 3, version, shelf), (normal, 3, version, bulk)], (409, 'INSUFFICIENT_QUANTITY')),
+            (unsorted, [first, (foil, 2, foil_version, bulk)], (409, 'QUANTITY_OVERFLOW')),
+            (shelf, [(normal, 1, version, bulk)], (409, 'STALE_HOLDING')),
+            (ABSENT, [first], (404, 'LOCATION_NOT_FOUND')),
+            (unsorted, [first, (foil, 1, foil_version, ABSENT)], (404, 'LOCATION_NOT_FOUND')),
+            (unsorted, [first, (foil, 1, foil_version, binder)], (404, 'LOCATION_NOT_FOUND')),  # it holds Pages now
+            (unsorted, [first, (foil, 1, foil_version, deck)], (422, 'DESTINATION_IS_DECK')),
+            (deck, [first], (422, 'SOURCE_IS_DECK')),
+            (unsorted, [first, (foil, 1, foil_version, unsorted)], (409, 'SAME_LOCATION')),
+            (unsorted, [first, (foil, 1, foil_version, theirs)], (404, 'LOCATION_NOT_FOUND')),
+            (theirs, [first], (404, 'LOCATION_NOT_FOUND'))):
+        assert refused(send_sort(game, user, source, items)) == refusal
+    assert (revision(game, user), held(game, user, normal), held(game, user, foil), undo_records(game, user),
+            tree(game, user)) == before
+    assert (revision(game, other), held(game, other, normal)) == others
+
+
+def test_a_sort_takes_300_items_and_refuses_301(game):
+    user = str(uuid4())
+    normal, unsorted = editions(game.url)[0], tree(game, user)['Unsorted']['id']
+    boxes = [entry['location']['id'] for at in range(0, 301, 100) for entry in ok(create_set(
+        game, user, [{'key': str(n), 'name': f'Box {n}'} for n in range(at, min(at + 100, 301))]), 201)['locations']]
+    ok(add(game, user, unsorted, [(normal, 301)]))
+    version, before = held(game, user, normal)[unsorted][1], revision(game, user)
+    everywhere = [(normal, 1, version, box) for box in boxes]
+    assert len(everywhere) == 301
+    assert send_sort(game, user, unsorted, everywhere).status_code == 422
+    assert send_sort(game, user, unsorted, []).status_code == 422
+    assert (revision(game, user), counts(game, user, normal)) == (before, {unsorted: '301'})
+    moved = ok(send_sort(game, user, unsorted, everywhere[:300]))
+    assert (moved['copy_count'], moved['owner_revision']) == ('300', before + 1)
+    assert counts(game, user, normal) == {unsorted: '1', **dict.fromkeys(boxes[:300], '1')}
+    ok(undo(game, user, moved['undo_id']))
+    assert counts(game, user, normal) == {unsorted: '301'}
 
 
 def test_location_commands_and_a_fixed_root_unsorted(game):
@@ -512,8 +609,15 @@ def test_quantities_beyond_a_double_are_exact(game):
     assert {row['name']: row['copy_count'] for row in tree(game, user).values()} == {
         'Unsorted': '1', 'Shelf': str(BEYOND_DOUBLE + LARGEST)}
     ok(undo(game, user, moved['undo_id']))
-    assert (counts(game, user, normal), counts(game, user, foil)) == ({unsorted: str(BEYOND_DOUBLE + 1)},
-                                                                      {unsorted: str(LARGEST)})
+    before = {unsorted: str(BEYOND_DOUBLE + 1)}, {unsorted: str(LARGEST)}
+    assert (counts(game, user, normal), counts(game, user, foil)) == before
+    binder = ok(create(game, user, 'Binder'), 201)['location']['id']
+    spread = ok(sort(game, user, unsorted, [(normal, BEYOND_DOUBLE, shelf), (foil, LARGEST - 1, shelf), (foil, 1, binder)]))
+    assert spread['copy_count'] == str(BEYOND_DOUBLE + LARGEST)
+    assert (counts(game, user, normal), counts(game, user, foil)) == (
+        {unsorted: '1', shelf: str(BEYOND_DOUBLE)}, {shelf: str(LARGEST - 1), binder: '1'})
+    ok(undo(game, user, spread['undo_id']))
+    assert (counts(game, user, normal), counts(game, user, foil)) == before
 
 
 def test_concurrent_adds_serialise_on_the_owner(game):
@@ -623,6 +727,7 @@ def test_a_write_never_opens_the_pokemon_database(game, monkeypatch):
     assert call(game, 'DELETE', f"/api/moves/undo/{undo_records(game, user)[0]['id']}", user).status_code == 204
     ok(undo(game, user, undo_records(game, user)[0]['id']))
     assert refused(undo(game, user, added['undo_id'])) == (409, 'UNDO_INCOMPATIBLE')
+    ok(undo(game, user, ok(sort(game, user, shelf['id'], [(normal, 1, unsorted)]))['undo_id']))
     ok(edit(game, user, tree(game, user)['Shelf'], name='Binder'))
     ok(delete(game, user, ok(create(game, user, 'Empty'), 201)['location']))
     assert opened and set(opened) == {game.url}

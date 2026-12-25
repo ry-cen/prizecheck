@@ -19,11 +19,6 @@ export function isDeck(node: TreeLocation): boolean {
   return node.kind === "deck";
 }
 
-/** A Storage Leaf that holds cards. Nesting anything inside it converts it to a folder. */
-export function isStockedLeaf(node: TreeLocation): boolean {
-  return node.kind === "storage_leaf" && node.copy_count !== "0";
-}
-
 export function copiesLabel(count: string): string {
   return `${count} ${count === "1" ? "copy" : "copies"}`;
 }
