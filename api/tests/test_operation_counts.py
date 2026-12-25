@@ -117,6 +117,31 @@ def test_a_full_queue_drops_counts_instead_of_growing_or_blocking():
     counter.stop()
 
 
+def test_counts_close_together_are_written_once_without_waiting_for_a_flush():
+    gate = Gate()
+    gate.release.set()
+    counter = OperationCounter(gate)
+    for _ in range(20):
+        counter.record(Count(elapsed_ms=1))
+        time.sleep(0.005)
+    assert gate.entered.wait(5)
+    assert counter.flush()
+    assert [(count.requests, count.elapsed_ms) for count in gate.written] == [(20, 20)]
+    counter.stop()
+
+
+def test_a_busy_second_does_not_fill_the_queue():
+    gate = Gate()
+    gate.release.set()
+    counter = OperationCounter(gate, limit=4)
+    for _ in range(20):
+        counter.record(Count())
+        time.sleep(0.005)
+    assert counter.flush() and counter.dropped == 0
+    assert sum(count.requests for count in gate.written) == 20
+    counter.stop()
+
+
 def test_stop_drains_then_a_later_count_restarts_the_writer():
     got = []
     counter = OperationCounter(type("W", (), {"write": lambda self, c: got.append(c)})())

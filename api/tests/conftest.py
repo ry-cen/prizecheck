@@ -129,6 +129,14 @@ def quiet_art_warm_up():
 
 
 @pytest.fixture(autouse=True)
+def write_operation_counts():
+    """Requests are counted in the database up to a second later; none of a test's counts may reach the next test."""
+    yield
+    from app.core.ops.operation_counts import counter
+    counter.flush()
+
+
+@pytest.fixture(autouse=True)
 def join_price_rebinds():
     """The owner routes start a background price rebind; none may outlive its test."""
     yield

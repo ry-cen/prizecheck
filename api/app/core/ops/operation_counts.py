@@ -8,8 +8,9 @@ Policy for load and outages (counts are best-effort operational telemetry, never
 - The queue holds at most ``QUEUE_LIMIT`` counts. When it is full, ``record`` drops the new count
   at once (``dropped`` counts them); nothing blocks and memory cannot grow without bound while the
   database is down or slow.
-- The writer folds everything queued into one aggregate and writes it in one transaction, so a
-  backlog costs one round trip, not one per request.
+- The writer gathers counts for ``FOLD_SECONDS`` and writes them as one aggregate in one transaction,
+  so a busy server writes about once a second, not once per request. ``flush`` and ``stop`` end the
+  wait early; a server that is killed loses at most that second of counts.
 - Each step of a write (the connect, then each statement) is bounded by ``WRITE_TIMEOUT_SECONDS``
   (libpq's connect and TCP user timeouts, and ``SET LOCAL statement_timeout``), not the whole write.
   A write that fails or times out is discarded (``lost`` counts them) and never retried: the next
@@ -32,6 +33,8 @@ from typing import Callable, NamedTuple, Protocol
 from app.core.ops.request_times import KEEP_DAYS
 
 QUEUE_LIMIT = 256
+FOLD_SECONDS = 1.0
+POLL_SECONDS = 0.1  # how soon a waiting writer notices flush or stop
 WRITE_TIMEOUT_SECONDS = 2
 STOP_DRAIN_SECONDS = 2.0
 WARN_INTERVAL_SECONDS = 60
@@ -111,6 +114,7 @@ class OperationCounter:
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._stopping = threading.Event()
+        self._flushing = 0  # callers in flush; the writer stops gathering while there are any
         self.dropped = 0
         self.lost = 0
         self._last_warning = float('-inf')
@@ -133,11 +137,15 @@ class OperationCounter:
         """Wait until everything queued so far has been written or discarded."""
         deadline = time.monotonic() + timeout
         with self._queue.all_tasks_done:
-            while self._queue.unfinished_tasks:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    return False
-                self._queue.all_tasks_done.wait(remaining)
+            self._flushing += 1
+            try:
+                while self._queue.unfinished_tasks:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        return False
+                    self._queue.all_tasks_done.wait(remaining)
+            finally:
+                self._flushing -= 1
         return True
 
     def stop(self, timeout: float = STOP_DRAIN_SECONDS) -> None:
@@ -174,11 +182,18 @@ class OperationCounter:
                 batch = [self._queue.get(timeout=0.2)]
             except queue.Empty:
                 continue
+            # Taking counts off the queue while waiting keeps a busy second from filling it.
+            write_at = time.monotonic() + FOLD_SECONDS
             while True:
+                waiting = write_at - time.monotonic()
                 try:
-                    batch.append(self._queue.get_nowait())
+                    if waiting > 0 and not self._flushing and not stopping.is_set():
+                        batch.append(self._queue.get(timeout=min(waiting, POLL_SECONDS)))
+                    else:
+                        batch.append(self._queue.get_nowait())
                 except queue.Empty:
-                    break
+                    if waiting <= 0 or self._flushing or stopping.is_set():
+                        break
             try:
                 writer = self._writer
                 if writer is not None:
