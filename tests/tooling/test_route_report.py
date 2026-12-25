@@ -1,15 +1,22 @@
 """scripts/load/route_report.py: one table from the JSON lines of several machines."""
+import base64
+import importlib
 import importlib.util
+import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('route_report', ROOT/'scripts/load/route_report.py')
 report = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(report)
-sys.path.insert(0, str(ROOT/'scripts/load'))
+sys.path[:0] = [str(ROOT/'scripts/load'), str(ROOT/'scripts')]
+import flows  # noqa: E402
+import load_test  # noqa: E402
 from steady import steady  # noqa: E402
 
 COMMITS = {'commit': {'a': 'a' * 40, 'b': 'b' * 40}, 'notes': []}
@@ -47,6 +54,73 @@ class Steady(unittest.TestCase):
             self.assertNotEqual(first, steady(at(other)))
 
 
+    def test_a_catalog_cursor_may_differ_only_in_the_format_code_that_made_it(self):
+        def page(formats='code a', key=('name', 'id 1'), revision=9, sign=b'a'):
+            data = json.dumps({'context': ['catalog-editions', 'load-1', 120, [revision, formats, 'sets', 'all']], 'key': key}).encode()
+            return b'{"next_cursor":"' + base64.urlsafe_b64encode(data + sign * 32).rstrip(b'=') + b'","total":2}'
+        first, other = page(), page(formats='code b', sign=b'b')
+        self.assertNotEqual(steady(first), steady(other))
+        self.assertEqual(steady(first, own_cursors=True), steady(other, own_cursors=True))
+        for wrong in (page(key=('name', 'id 2')), page(revision=8), b'{"next_cursor":null,"total":2}', b'{"next_cursor":"","total":2}', b'{"next_cursor":"abc","total":2}'):
+            self.assertNotEqual(steady(first, own_cursors=True), steady(wrong, own_cursors=True))
+
+
+class Asking(unittest.TestCase):
+    """How `--check` asks both sides, against made-up servers."""
+    def setUp(self):
+        settings = {name: 'made up' for name in ('DATABASE_URL', 'RIFTBOUND_DATABASE_URL', 'SESSION_SECRET')}
+        with mock.patch.dict(sys.modules, {'psycopg': mock.MagicMock()}), mock.patch.dict(os.environ, settings):
+            self.routes = importlib.import_module('routes')
+        self.addCleanup(sys.modules.pop, 'routes', None)
+        self.said, self.asked = [], []
+        self.step = flows.get('GET /a', '/a')
+        self.turn = mock.Mock(id='load-1', n=1)
+        self.answers = {}
+        for name, value in {'say': lambda **line: self.said.append(line), 'HOSTS': {'a': 'a', 'b': 'b'}, 'fetch': self.fetch,
+                            'request': lambda step, turn, encoding=None: ('GET', '/a', None, {})}.items():
+            patch = mock.patch.object(self.routes, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def fetch(self, host, port, method, path, body, headers):
+        self.asked.append((host, path))
+        found = self.answers[host]
+        status, text = found.pop(0) if len(found) > 1 else found[0]
+        return mock.Mock(status=status, getheader=lambda name: None), text
+
+    def test_an_answer_that_ran_out_of_time_is_asked_again_and_counted(self):
+        late, whole = (200, b'{"reason":"deadline"}'), (200, b'{"reason":null}')
+        self.answers = {'a': [whole], 'b': [late, late, whole]}
+        self.routes.same('GET /a', self.step, self.turn)
+        self.assertEqual((self.said[0]['differs'], self.said[0]['gave_up']), ([], {'a': 0, 'b': 2}))
+        self.answers = {'a': [whole], 'b': [late]}
+        self.routes.same('GET /a', self.step, self.turn)
+        self.assertEqual((self.said[1]['differs'], self.said[1]['gave_up']), (['body'], {'a': 0, 'b': 3}))
+        self.answers = {'a': [late], 'b': [late]}
+        self.routes.same('GET /a', self.step, self.turn)
+        self.assertIn('/a as load-1', self.said[3]['skipped'])
+
+    def test_a_cursor_the_other_side_makes_differently_is_a_difference(self):
+        self.answers = {'a': [(200, b'{"next_cursor":"x"}')], 'b': [(200, b'{"next_cursor":"y"}')]}
+        for warm in (False, True):
+            with mock.patch.object(self.routes, 'WARM', warm):
+                self.routes.same('GET /a', self.step, self.turn)
+        self.assertEqual([line['differs'] for line in self.said], [['body'], ['body']])
+
+    def test_a_refused_page_is_unsound_even_when_both_sides_refuse_it(self):
+        first = [(200, b'{"next_cursor":"x"}')] * 2
+        self.answers = {side: [(409, b'{}')] for side in 'ab'}
+        self.routes.pages(self.step, self.turn, '/a', first)
+        self.assertEqual(self.asked, [('a', '/a?cursor=x'), ('b', '/a?cursor=x')])
+        self.assertTrue(report.unsound(self.said[0]))
+
+
+class HashedFiles(unittest.TestCase):
+    def test_the_warm_up_watches_every_file_the_app_hashes(self):
+        for name in load_test.HASHED:
+            self.assertTrue((ROOT / name).is_file() and load_test.SAVED_BY.search(name), name)
+
+
 class RouteReport(unittest.TestCase):
     def test_percentiles_use_the_nearest_rank(self):
         self.assertEqual([report.percentile(range(100, 0, -1), share) for share in (.5, .95, 1)], [50, 95, 100])
@@ -62,6 +136,14 @@ class RouteReport(unittest.TestCase):
         self.assertAlmostEqual(row['change']['p50'], -40)
         self.assertAlmostEqual(row['change']['cpu'], -50)
         self.assertEqual([round(value) for value in (*row['spread']['machines'], *row['spread']['rounds'])], [-50, -10, -50, 50])
+
+    def test_a_route_that_runs_out_of_time_is_not_compared(self):
+        for a, b in ((0, 30), (30, 0), (50, 50)):
+            row, = report.merge([line('a', [10] * 100, gave_up=a), line('b', [8] * 100, gave_up=b)])
+            self.assertNotIn('change', row)
+            self.assertIn(f'A {a}, B {b}', row['notes'][0])
+        row, = report.merge([line('a', [10] * 100, gave_up=1), line('b', [8] * 100, gave_up=0)])
+        self.assertAlmostEqual(row['change']['p50'], -20)
 
     def test_the_largest_collectors_are_also_reported_on_their_own(self):
         slow = [9] * 19 + [500]

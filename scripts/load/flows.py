@@ -26,6 +26,7 @@ class Step:
     status: int = 200
     check: tuple = ()  # --check also sends the path with each of these in place of its query string
     follow: bool = False  # --check follows this list's pages to the end
+    goes: str = ''  # how the address of a redirect must start
 
 
 @dataclass(frozen=True)
@@ -512,7 +513,7 @@ POKEMON_WRITES = [
      sql(lambda t: ("""INSERT INTO session(id,"expiresAt",token,"updatedAt","userId") SELECT 'load-'||n,now()+interval '30 days','load-token-'||n,now(),'load-'||n
        FROM (SELECT %s::int AS n) one ON CONFLICT DO NOTHING""", [t.n]))],
     [sql(lambda t: ("DELETE FROM auth_rate_event WHERE kind='start'", [])),
-     get('GET /auth/link/{provider}', '/auth/link/google', status=302), sql(lambda t: ('DELETE FROM verification', []))],
+     get('GET /auth/link/{provider}', '/auth/link/google', status=302, goes='https://accounts.google.com/'), sql(lambda t: ('DELETE FROM verification', []))],
     [sql(lambda t: ("""INSERT INTO account(id,"accountId","providerId","userId","updatedAt") SELECT %s||p,%s||p,p,%s,now() FROM unnest(ARRAY['google','discord']) p""", [t.id] * 3)),
      post('POST /auth/unlink/{provider}', lambda t: ('/auth/unlink/google', {})), sql(lambda t: ('DELETE FROM account WHERE "userId"=%s', [t.id]))],
     # People
