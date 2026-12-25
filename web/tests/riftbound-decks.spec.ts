@@ -795,7 +795,7 @@ for (const width of [1280, 375]) {
       await expect(deckName(page)).toHaveValue("First Light");
       const calls: {
         listRevision: number;
-        changes: { editionId: string; quantity: number }[];
+        changes: { editionId: string; quantity: string }[];
       }[] = [];
       page.on("console", (message) => {
         if (message.text().startsWith("deck-write "))
@@ -850,7 +850,7 @@ for (const width of [1280, 375]) {
       expect(calls[1].changes).toHaveLength(mixed ? 2 : 1);
       expect(calls[2]).toMatchObject({
         listRevision: 2,
-        changes: [{ editionId: "1", quantity: 3 }],
+        changes: [{ editionId: "1", quantity: "3" }],
       });
       const final = await page.evaluate(async () => {
         const decksPath = "/src/games/riftbound/local/deckFixtures.ts";
@@ -863,7 +863,7 @@ for (const width of [1280, 375]) {
         final.lines.find(
           (line: { edition: { id: string } }) => line.edition.id === "1"
         ).quantity
-      ).toBe(3);
+      ).toBe("3");
       expect(
         final.lines.some(
           (line: { edition: { id: string } }) => line.edition.id === "retained"
@@ -918,7 +918,7 @@ for (const width of [1280, 375]) {
     expect(
       final.lines.find((l: { edition: { id: string } }) => l.edition.id === "4")
         .quantity
-    ).toBe(1);
+    ).toBe("1");
     expect(
       final.lines.some(
         (l: { edition: { id: string } }) => l.edition.id === "retained"
@@ -1116,18 +1116,18 @@ for (const width of [1280, 375]) {
           () => {}
         );
         edits.reload = (s: AbortSignal) => api.deck("deck-1", s);
-        edits.adjust("retained", -1);
-        edits.adjust("retained", 1);
-        edits.adjust("4", 1);
+        edits.adjust("retained", -1n);
+        edits.adjust("retained", 1n);
+        edits.adjust("4", 1n);
         await second;
-        edits.adjust("retained", again ? 1 : -1);
+        edits.adjust("retained", again ? 1n : -1n);
         for (let i = 0; i < 200 && edits.busy; i++)
           await new Promise((r) => setTimeout(r, 100));
         const final = await api.deck("deck-1", signal);
         const quantity = (id: string) =>
           final.lines.find(
             (l: { edition: { id: string } }) => l.edition.id === id
-          )?.quantity ?? 0;
+          )?.quantity ?? "0";
         const out = {
           sent,
           busy: edits.busy,
@@ -1140,9 +1140,9 @@ for (const width of [1280, 375]) {
       }, reclick === "again");
       expect(result).toMatchObject({
         busy: false,
-        four: 1,
-        retained: 0,
-        pending: 0,
+        four: "1",
+        retained: "0",
+        pending: 0n,
       });
       expect(result.sent.slice(1)).toEqual(
         reclick === "again"
@@ -1943,7 +1943,7 @@ for (const width of [1280, 375]) {
     await expect.poll(async () => (await changes()).length).toBe(1);
     expect((await changes())[0]).toMatchObject({
       listRevision: 1,
-      changes: [{ quantity: 2 }],
+      changes: [{ quantity: "2" }],
     });
   });
 }

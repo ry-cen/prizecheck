@@ -77,6 +77,7 @@ import type { DeckLists } from "./decklist";
 import { DecklistExportDialog, DecklistImportDialog } from "./DecklistDialogs";
 import { GatherDialog } from "./GatherDialog";
 import { copiesText, locationsText } from "./gather";
+import { add, sum, ZERO } from "./quantity";
 import { useRead } from "./read";
 import { StandardResult } from "./StandardResult";
 import { SwitchVersions } from "./SwitchVersions";
@@ -580,7 +581,7 @@ function Editor({
     },
   });
   /** A step on the Deck List; a new Deck's first one creates it. */
-  const adjust = (id: string, delta: number) => {
+  const adjust = (id: string, delta: bigint) => {
     if (!created) creation.unnamed();
     edits.adjust(id, delta);
   };
@@ -709,10 +710,12 @@ function Editor({
   const groups = deckGroups(edits.lines);
   const count = detail.lines.reduce(
     (n, l) => n + edits.quantity(l.edition.id),
-    0
+    0n
   );
-  const elsewhere = detail.lines.reduce((n, l) => n + l.elsewhere, 0);
-  const notOwned = detail.lines.reduce((n, l) => n + l.notOwned, 0);
+  const inDeck = sum(detail.lines.map((l) => l.inDeck));
+  const elsewhere = sum(detail.lines.map((l) => l.elsewhere));
+  const notOwned = sum(detail.lines.map((l) => l.notOwned));
+  const toGo = BigInt(add(elsewhere, notOwned));
   // Where Complete deck's Gather finds each card: the Pick List's Locations, read while the panel is open.
   const sources = useRead(
     JSON.stringify([
@@ -727,7 +730,7 @@ function Editor({
       (s) => wants!.pickList(detail.location.id, s),
       [wants, detail.location.id]
     ),
-    completing && !!wants && elsewhere > 0
+    completing && !!wants && elsewhere !== ZERO
   );
   const sourcesOf = (editionId: string) =>
     sources.value?.rows
@@ -907,7 +910,7 @@ function Editor({
               {wants && (
                 <CompleteDeckButton
                   ref={completeButton}
-                  toGo={BigInt(elsewhere + notOwned)}
+                  toGo={toGo}
                   onOpen={() => setCompleting(true)}
                 />
               )}
@@ -1052,7 +1055,7 @@ function Editor({
                     <Button
                       aria-label={`Add ${e.name} ${e.finish}`}
                       disabled={edits.gone}
-                      onClick={() => adjust(e.id, 1)}
+                      onClick={() => adjust(e.id, 1n)}
                     >
                       + Add
                     </Button>
@@ -1116,8 +1119,8 @@ function Editor({
               <StandardResult checking={checking} lines={detail.lines} />
             </div>
             <p className="m-0 text-meta tabular-nums text-text-muted">
-              In This Deck {detail.lines.reduce((n, l) => n + l.inDeck, 0)} ·
-              Owned Elsewhere {elsewhere} · Not Owned {notOwned}
+              In This Deck {inDeck} · Owned Elsewhere {elsewhere} · Not Owned{" "}
+              {notOwned}
             </p>
           </div>
           <div className="mb-3 mt-6 flex flex-wrap items-center justify-between gap-2">
@@ -1184,7 +1187,7 @@ function Editor({
               <Button
                 aria-label="Decrease quantity"
                 disabled={edits.gone || !edits.quantity(line.edition.id)}
-                onClick={() => edits.adjust(line.edition.id, -1)}
+                onClick={() => edits.adjust(line.edition.id, -1n)}
               >
                 −1
               </Button>
@@ -1194,7 +1197,7 @@ function Editor({
               <Button
                 aria-label="Increase quantity"
                 disabled={edits.gone}
-                onClick={() => edits.adjust(line.edition.id, 1)}
+                onClick={() => edits.adjust(line.edition.id, 1n)}
               >
                 +1
               </Button>
@@ -1208,7 +1211,7 @@ function Editor({
               id={line.edition.id}
               disabled={edits.gone || !edits.quantity(line.edition.id)}
             />
-            {wants && line.elsewhere > 0 && (
+            {wants && line.elsewhere !== ZERO && (
               <Button
                 variant="primary"
                 className="self-start"
@@ -1255,10 +1258,10 @@ function Editor({
           open={completing}
           onClose={() => setCompleting(false)}
           returnFocus={completeButton}
-          toGo={BigInt(elsewhere + notOwned)}
+          toGo={toGo}
           onWantList={onWantList}
         >
-          {elsewhere > 0 && (
+          {elsewhere !== ZERO && (
             <CompleteDeckWay
               title="Gather from Your Collection"
               count={BigInt(elsewhere)}
@@ -1280,7 +1283,7 @@ function Editor({
             >
               <ul aria-label="Cards to gather" className={WAY_LIST}>
                 {detail.lines
-                  .filter((l) => l.elsewhere > 0)
+                  .filter((l) => l.elsewhere !== ZERO)
                   .map((l) => (
                     <li key={l.edition.id} className={WAY_ITEM}>
                       <span className="min-w-0 wrap-anywhere">
@@ -1304,7 +1307,7 @@ function Editor({
           <SwitchVersions
             wants={wants}
             detail={detail}
-            active={completing && elsewhere + notOwned > 0}
+            active={completing && toGo > 0n}
             disabled={!edits.canSwitch}
             onSwitch={(offer) => {
               // The panel closes first, so the toast and its Undo can take the focus.
@@ -1512,7 +1515,7 @@ function LibraryDeckList({
   /** A new Deck that couldn't be created holds every step back. */
   creation: { notice: string; retry: () => void };
   edition: Edition;
-  onChange: (id: string, delta: number) => void;
+  onChange: (id: string, delta: bigint) => void;
 }) {
   const headingId = useId();
   return (
@@ -1525,9 +1528,9 @@ function LibraryDeckList({
       </h3>
       <DeckListStepper
         cardName={`${edition.name} ${edition.finish}`}
-        quantity={BigInt(edits.quantity(edition.id))}
+        quantity={edits.quantity(edition.id)}
         disabled={edits.gone}
-        onChange={(delta) => onChange(edition.id, Number(delta))}
+        onChange={(delta) => onChange(edition.id, delta)}
       />
       {creation.notice ? (
         <div role="alert" className="flex flex-col items-start gap-2">

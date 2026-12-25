@@ -1,16 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  connectedDecklists,
-  connectedDecks,
-  connectedWants,
-  CountTooLarge,
-} from "./decks";
+import { connectedDecklists, connectedDecks, connectedWants } from "./decks";
 import { DecklistRefused, reviewErrorText } from "../decklist";
 import { UnreadableAnswer } from "./collection";
 import { DeckError, GatherRefused } from "../decks";
 import { MoveError } from "../../../moves_generated";
 import { copiesText, putAwayItems } from "../../../workspace/surplus";
-import type { Quantity } from "../quantity";
+import { quantity, type Quantity } from "../quantity";
 import {
   RiftboundDeckError,
   type DeckIndexEntry,
@@ -117,7 +112,7 @@ describe("connected Deck reads", () => {
         ? {
             status: 200,
             body: {
-              decks: [indexRow(KNIGHT, "Night deck", "9007199254740991")],
+              decks: [indexRow(KNIGHT, "Night deck", "9007199254740993")],
               owner_revision: 4,
               next_cursor: null,
             },
@@ -147,7 +142,7 @@ describe("connected Deck reads", () => {
           id: DECK,
           name: "Morning deck",
           version: 1,
-          cardCount: 12,
+          cardCount: quantity(12),
           cover: {
             name: "Dragon",
             art: "/api/riftbound/art/printing-Dragon/small",
@@ -157,7 +152,7 @@ describe("connected Deck reads", () => {
           id: KNIGHT,
           name: "Night deck",
           version: 1,
-          cardCount: 9007199254740991,
+          cardCount: "9007199254740993",
           cover: null,
         },
       ],
@@ -200,7 +195,7 @@ describe("connected Deck reads", () => {
           id: DECK,
           name: "Morning deck",
           version: 1,
-          cardCount: 11,
+          cardCount: quantity(11),
           cover: null,
         },
       ],
@@ -260,8 +255,8 @@ describe("connected Deck reads", () => {
         l.notOwned,
       ])
     ).toEqual([
-      ["Knight", 4, 0, 1, 3],
-      ["Dragon", 3, 1, 2, 0],
+      ["Knight", "4", "0", "1", "3"],
+      ["Dragon", "3", "1", "2", "0"],
     ]);
     expect(deck?.lines[1].edition).toMatchObject({
       id: DRAGON,
@@ -315,27 +310,36 @@ describe("connected Deck reads", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("refuses a count above 2^53 - 1 instead of rounding it", async () => {
+  it("reads a Deck's counts exactly up to 2^63 - 1, and sends and reads a change's exactly", async () => {
     const decks = connectedDecks("owner-a");
-    route = () => ({
-      status: 200,
-      body: {
-        decks: [indexRow(DECK, "Morning deck", "9007199254740992")],
-        owner_revision: 1,
-        next_cursor: null,
-      },
-    });
-    const total = await decks.decks(signal()).catch((e: unknown) => e);
-    expect(total).toBeInstanceOf(CountTooLarge);
-    expect((total as CountTooLarge).count).toBe("9007199254740992");
-
+    const MOST = "9223372036854775807" as Quantity;
     route = () => ({
       status: 200,
       body: {
         deck: location,
         owner_revision: 1,
+        deck_list: { revision: 1, lines: [line(DRAGON, "Dragon", MOST)] },
+        ownership: [
+          owned(DRAGON, MOST, "1", "9007199254740993", "9214364837600034813"),
+        ],
+        cover_edition_id: null,
+      },
+    });
+    expect((await decks.deck(DECK, signal()))?.lines).toMatchObject([
+      {
+        quantity: MOST,
+        inDeck: "1",
+        elsewhere: "9007199254740993",
+        notOwned: "9214364837600034813",
+      },
+    ]);
+
+    route = () => ({
+      status: 200,
+      body: {
+        deck_id: DECK,
         deck_list: {
-          revision: 1,
+          revision: 2,
           lines: [line(DRAGON, "Dragon", "9007199254740993")],
         },
         ownership: [
@@ -343,28 +347,36 @@ describe("connected Deck reads", () => {
         ],
       },
     });
-    await expect(decks.deck(DECK, signal())).rejects.toBeInstanceOf(
-      CountTooLarge
+    const changed = await decks.changeDeckList(
+      {
+        deckId: DECK,
+        listRevision: 1,
+        changes: [
+          { editionId: DRAGON, quantity: "9007199254740993" as Quantity },
+        ],
+      },
+      options()
     );
+    expect(calls.at(-1)?.body).toMatchObject({
+      changes: [{ edition_id: DRAGON, quantity: "9007199254740993" }],
+    });
+    expect(changed.lines).toMatchObject([
+      { quantity: "9007199254740993", notOwned: "9007199254740993" },
+    ]);
+  });
 
+  it("refuses a count that isn't a whole number", async () => {
     route = () => ({
       status: 200,
       body: {
-        deck_id: DECK,
-        deck_list: { revision: 2, lines: [line(DRAGON, "Dragon", "3")] },
-        ownership: [owned(DRAGON, "3", "0", "0", "18446744073709551616")],
+        decks: [indexRow(DECK, "Morning deck", "9.007e15")],
+        owner_revision: 1,
+        next_cursor: null,
       },
     });
     await expect(
-      decks.changeDeckList(
-        {
-          deckId: DECK,
-          listRevision: 1,
-          changes: [{ editionId: DRAGON, quantity: 3 }],
-        },
-        options()
-      )
-    ).rejects.toBeInstanceOf(CountTooLarge);
+      connectedDecks("owner-a").decks(signal())
+    ).rejects.toBeInstanceOf(UnreadableAnswer);
   });
 });
 
@@ -413,8 +425,8 @@ describe("connected Deck commands", () => {
           deckId: DECK,
           listRevision: 5,
           changes: [
-            { editionId: DRAGON, quantity: 3 },
-            { editionId: KNIGHT, quantity: 0 },
+            { editionId: DRAGON, quantity: quantity(3) },
+            { editionId: KNIGHT, quantity: quantity(0) },
           ],
         },
         options(keys[2])
@@ -423,10 +435,10 @@ describe("connected Deck commands", () => {
       listRevision: 6,
       lines: [
         expect.objectContaining({
-          quantity: 3,
-          inDeck: 1,
-          elsewhere: 1,
-          notOwned: 1,
+          quantity: quantity(3),
+          inDeck: quantity(1),
+          elsewhere: quantity(1),
+          notOwned: quantity(1),
         }),
       ],
     });
@@ -533,7 +545,7 @@ describe("connected Deck commands", () => {
       {
         deckId: DECK,
         listRevision: 5,
-        changes: [{ editionId: DRAGON, quantity: 3 }],
+        changes: [{ editionId: DRAGON, quantity: quantity(3) }],
       },
       options()
     );
@@ -596,7 +608,7 @@ describe("connected Deck commands", () => {
     const change = {
       deckId: DECK,
       listRevision: 5,
-      changes: [{ editionId: DRAGON, quantity: 0 }],
+      changes: [{ editionId: DRAGON, quantity: quantity(0) }],
     };
     const attempt = options();
     await expect(decks.changeDeckList(change, attempt)).rejects.toBeInstanceOf(
@@ -641,7 +653,7 @@ describe("connected Deck commands", () => {
           {
             deckId: DECK,
             listRevision: 5,
-            changes: [{ editionId: DRAGON, quantity: 1 }],
+            changes: [{ editionId: DRAGON, quantity: quantity(1) }],
           },
           options()
         )
@@ -1384,7 +1396,7 @@ describe("connected Decklist Import and export", () => {
       },
     ]);
     expect(read.lines[0]).toMatchObject({
-      quantity: 3,
+      quantity: quantity(3),
       setCode: "OGN",
       card: { printingId: "printing-blade", number: "027/298" },
       editions: [
@@ -1394,34 +1406,50 @@ describe("connected Decklist Import and export", () => {
       editionId: DRAGON,
     });
     expect(read).toMatchObject({
-      cards: 3,
+      cards: quantity(3),
       toResolve: 0,
-      deckList: [{ editionId: DRAGON, quantity: 3 }],
+      deckList: [{ editionId: DRAGON, quantity: quantity(3) }],
       replace: {
         listRevision: 7,
-        current: [{ editionId: KNIGHT, quantity: 2 }],
+        current: [{ editionId: KNIGHT, quantity: quantity(2) }],
         changes: [
-          { editionId: DRAGON, quantity: 3 },
-          { editionId: KNIGHT, quantity: 0 },
+          { editionId: DRAGON, quantity: quantity(3) },
+          { editionId: KNIGHT, quantity: quantity(0) },
         ],
       },
     });
   });
 
-  it("refuses a Deck List it can't count exactly, and names a refused review by its code", async () => {
+  it("reads a review's counts exactly above 2^53", async () => {
+    const huge = "9007199254740993";
     route = () => ({
       status: 200,
       body: {
         ...review,
+        lines: [{ ...review.lines[0], quantity: huge }],
+        deck_list: [{ edition_id: DRAGON, quantity: huge }],
+        totals: { ...review.totals, cards: "9007199254740995" },
         replace: {
           ...review.replace,
-          current: [{ edition_id: KNIGHT, quantity: "9007199254740993" }],
+          current: [{ edition_id: KNIGHT, quantity: "9007199254740997" }],
+          changes: [{ edition_id: DRAGON, quantity: huge }],
         },
       },
     });
-    await expect(
-      connectedDecklists("me").review({ text: "x", fixes: [] }, signal())
-    ).rejects.toBeInstanceOf(CountTooLarge);
+    expect(
+      await connectedDecklists("me").review({ text: "x", fixes: [] }, signal())
+    ).toMatchObject({
+      lines: [{ quantity: huge }],
+      deckList: [{ editionId: DRAGON, quantity: huge }],
+      cards: "9007199254740995",
+      replace: {
+        current: [{ editionId: KNIGHT, quantity: "9007199254740997" }],
+        changes: [{ editionId: DRAGON, quantity: huge }],
+      },
+    });
+  });
+
+  it("names a refused review by its code", async () => {
     route = () => refused(422, "IMPORT_TOO_MANY_LINES");
     await expect(
       connectedDecklists("me").review({ text: "x", fixes: [] }, signal())
@@ -1465,14 +1493,17 @@ describe("connected Decklist Import and export", () => {
     const lists = connectedDecklists("me");
     expect(
       await lists.importDeck(
-        { name: "Burn", lines: [{ editionId: DRAGON, quantity: 3 }] },
+        {
+          name: "Burn",
+          lines: [{ editionId: DRAGON, quantity: quantity(9007199254740993n) }],
+        },
         options(key)
       )
     ).toEqual({ location, ownerRevision: 5 });
     expect(calls[0].body).toEqual({
       name: "Burn",
       idempotency_key: key,
-      lines: [{ edition_id: DRAGON, quantity: "3" }],
+      lines: [{ edition_id: DRAGON, quantity: "9007199254740993" }],
     });
     expect(await lists.exportText(DECK, signal())).toEqual({
       text: "9007199254740993 Fiery Blade OGN 027/298",

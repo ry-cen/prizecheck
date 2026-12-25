@@ -3,21 +3,21 @@ import type { LineMove } from "../../deckListOrder";
 import type { PutAwayItem, SurplusCard } from "../../workspace/surplus";
 import type { Edition } from "./catalog";
 import type { SelectionResult, WriteOptions } from "./collection";
-import type { Quantity } from "./quantity";
+import { quantity, type Quantity } from "./quantity";
 export type DeckSummary = {
   id: string;
   name: string;
   version: number;
-  cardCount: number;
+  cardCount: Quantity;
   /** The card that leads the Deck's tile: the collector's pick, or else one chosen for them. Null for an empty Deck. */
   cover: { name: string; art: string | null } | null;
 };
 export type DeckLine = {
   edition: Edition;
-  quantity: number;
-  inDeck: number;
-  elsewhere: number;
-  notOwned: number;
+  quantity: Quantity;
+  inDeck: Quantity;
+  elsewhere: Quantity;
+  notOwned: Quantity;
 };
 /** The Decks index, with the owner revision it was read at. */
 export type DeckIndex = { decks: DeckSummary[]; ownerRevision: number };
@@ -47,7 +47,7 @@ export interface DeckReader {
 export type DeckChange = {
   deckId: string;
   listRevision: number;
-  changes: { editionId: string; quantity: number }[];
+  changes: { editionId: string; quantity: Quantity }[];
   /** Lines to move, in turn, after the changes (#880), in the wire's shape. */
   moves?: LineMove[];
 };
@@ -109,10 +109,15 @@ export class DeckError extends Error {
 export const deckKey = (owner: string, id = "") =>
   JSON.stringify(["riftbound", "decks", owner, id]);
 /** No Loans in these fixtures. Lent is zero, never folded into notOwned. */
-export function ownership(quantity: number, held: number, outside: number) {
-  const inDeck = Math.min(quantity, held);
-  const elsewhere = Math.min(quantity - inDeck, outside);
-  return { inDeck, elsewhere, notOwned: quantity - inDeck - elsewhere };
+export function ownership(listed: bigint, held: bigint, outside: bigint) {
+  const inDeck = listed < held ? listed : held;
+  const left = listed - inDeck;
+  const elsewhere = left < outside ? left : outside;
+  return {
+    inDeck: quantity(inDeck),
+    elsewhere: quantity(elsewhere),
+    notOwned: quantity(left - elsewhere),
+  };
 }
 /** A card as the Want List shows it: its name, its set, collector number and finish, and its small artwork or null. */
 export type WantCard = {
@@ -128,8 +133,7 @@ export type OwnedVersion = WantCard & {
   /** Its quantity on the Deck List now; zero when a switch adds its line. */
   listed: Quantity;
 };
-/** A Deck List line that still needs copies from outside the Collection. Counts are exact: Want List lines never
- * pass through a JavaScript number. */
+/** A Deck List line that still needs copies from outside the Collection. */
 export type WantLine = WantCard & {
   quantity: Quantity;
   need: Quantity;

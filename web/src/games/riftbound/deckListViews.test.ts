@@ -3,10 +3,11 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { deckGroups } from "./deckGroups";
-import { copyStates, DeckListBody } from "./DeckListViews";
+import { DeckListBody } from "./DeckListViews";
 import type { DeckLine } from "./decks";
 import type { Edition } from "./catalog";
 import type { DeckLayout } from "./navigation";
+import { ONE, quantity } from "./quantity";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const host = document.createElement("div");
@@ -29,13 +30,13 @@ const edition = {
 } as unknown as Edition;
 const line: DeckLine = {
   edition,
-  quantity: 5,
-  inDeck: 1,
-  elsewhere: 2,
-  notOwned: 2,
+  quantity: quantity(5),
+  inDeck: quantity(1),
+  elsewhere: quantity(2),
+  notOwned: quantity(2),
 };
 
-function render(view: DeckLayout, quantity = 5, lines = [line]) {
+function render(view: DeckLayout, copies = 5n, lines = [line]) {
   unmount();
   root = createRoot(host);
   const onOpen = vi.fn();
@@ -45,7 +46,7 @@ function render(view: DeckLayout, quantity = 5, lines = [line]) {
       createElement(DeckListBody, {
         view,
         groups: deckGroups(lines),
-        quantity: () => quantity,
+        quantity: () => copies,
         onOpen,
         onStep,
       })
@@ -57,8 +58,20 @@ function render(view: DeckLayout, quantity = 5, lines = [line]) {
   return { edit, onOpen, onStep };
 }
 
+/** Each mark a row draws, as the copy's state. */
+const states = (edit: HTMLElement) =>
+  [...edit.querySelectorAll("[data-copy-state]")].map((mark) =>
+    mark.getAttribute("data-copy-state")
+  );
+
 it("fits the read's counts to the line's quantity: in this Deck first, then owned elsewhere, then not owned", () => {
-  expect(copyStates(5, 1, 2)).toEqual([
+  const marks = (copies: bigint, inDeck: number, elsewhere: number) =>
+    states(
+      render("rows", copies, [
+        { ...line, inDeck: quantity(inDeck), elsewhere: quantity(elsewhere) },
+      ]).edit
+    );
+  expect(marks(5n, 1, 2)).toEqual([
     "here",
     "elsewhere",
     "elsewhere",
@@ -66,20 +79,22 @@ it("fits the read's counts to the line's quantity: in this Deck first, then owne
     "missing",
   ]);
   // An edit not yet read back: fewer copies than the read counted, or more.
-  expect(copyStates(2, 1, 2)).toEqual(["here", "elsewhere"]);
-  expect(copyStates(3, 3, 1)).toEqual(["here", "here", "here"]);
-  expect(copyStates(0, 1, 1)).toEqual([]);
+  expect(marks(2n, 1, 2)).toEqual(["here", "elsewhere"]);
+  expect(marks(3n, 3, 1)).toEqual(["here", "here", "here"]);
+  expect(marks(0n, 1, 1)).toEqual([]);
 });
 
 it("Rows draw one row per line with its quantity, its Edition and a mark per copy", () => {
   const { edit, onOpen } = render("rows");
   expect(edit.textContent).toContain("×5");
   expect(edit.textContent).toContain("OGN 001 · Normal");
-  expect(
-    [...edit.querySelectorAll("[data-copy-state]")].map((mark) =>
-      mark.getAttribute("data-copy-state")
-    )
-  ).toEqual(["here", "elsewhere", "elsewhere", "missing", "missing"]);
+  expect(states(edit)).toEqual([
+    "here",
+    "elsewhere",
+    "elsewhere",
+    "missing",
+    "missing",
+  ]);
   act(() => edit.click());
   expect(onOpen).toHaveBeenCalledWith(line, edit);
 });
@@ -91,7 +106,7 @@ it("every view draws each card-type group under a heading that counts its copies
   };
   const other = { ...line, edition: { ...edition, id: "e-3", name: "Beta" } };
   for (const view of ["rows", "spread", "piles"] as const) {
-    render(view, 7, [line, spell, other]);
+    render(view, 7n, [line, spell, other]);
     const groups = [...host.querySelectorAll("section")].map((section) => [
       section.querySelector("h3")!.getAttribute("aria-label"),
       [...section.querySelectorAll('button[aria-label^="Edit "]')].map((b) =>
@@ -103,16 +118,41 @@ it("every view draws each card-type group under a heading that counts its copies
       ["Spells, 7 cards", ["Edit Bolt Normal"]],
     ]);
   }
-  render("rows", 1);
+  render("rows", 1n);
   expect(host.querySelector("h3")!.getAttribute("aria-label")).toBe(
     "Units, 1 card"
   );
 });
 
 it("a Rows line longer than a row's marks gives its counts in figures", () => {
-  const { edit } = render("rows", 14);
+  const { edit } = render("rows", 14n);
   expect(edit.querySelectorAll("[data-copy-state]")).toHaveLength(0);
   expect(edit.textContent).toContain("1✓ 2↻ 11○");
+});
+
+it("a line far too long to draw as marks gives every count exactly, in every view", () => {
+  const huge: DeckLine = {
+    edition,
+    quantity: quantity(9007199254740995n),
+    inDeck: ONE,
+    elsewhere: quantity(9007199254740991n),
+    notOwned: quantity(3),
+  };
+  for (const [view, text] of [
+    ["rows", "1✓ 9007199254740991↻ 3○"],
+    ["spread", "9007199254740995 on Deck List"],
+    ["piles", "×90071992547409959007199254740991↻3○"],
+  ] as const) {
+    const { edit } = render(view, 9007199254740995n, [huge]);
+    expect(states(edit)).toEqual([]);
+    expect(edit.textContent).toContain(text);
+    expect(edit.textContent).toContain(
+      "9007199254740995 copies, 1 in this Deck, 9007199254740991 owned elsewhere, 3 not owned"
+    );
+    expect(host.querySelector("h3")!.getAttribute("aria-label")).toBe(
+      "Units, 9007199254740995 cards"
+    );
+  }
 });
 
 it("Spread keeps the tile with the line's quantity and counts, and Piles sum the line up", () => {
@@ -129,7 +169,7 @@ it("every view's −1 and +1 step the line", () => {
         'button[aria-label="Add one Alpha Sprite Normal"]'
       )!
       .click();
-    expect(onStep).toHaveBeenCalledWith(line, 1, expect.anything());
+    expect(onStep).toHaveBeenCalledWith(line, 1n, expect.anything());
   }
 });
 
@@ -143,7 +183,7 @@ it("a row, a tile and a pile keep their names and describe the line's copies", (
       "5 copies, 1 in this Deck, 2 owned elsewhere, 2 not owned"
     );
   }
-  render("rows", 1);
+  render("rows", 1n);
   expect(
     document.getElementById(
       host.querySelector("button")!.getAttribute("aria-describedby")!
@@ -160,7 +200,7 @@ it("Delete or Backspace on a row, tile or pile takes one copy off", () => {
           new KeyboardEvent("keydown", { key, bubbles: true })
         );
       });
-      expect(onStep).toHaveBeenCalledWith(line, -1, edit);
+      expect(onStep).toHaveBeenCalledWith(line, -1n, edit);
       expect(onOpen).not.toHaveBeenCalled();
     }
   }

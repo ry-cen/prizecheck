@@ -36,6 +36,7 @@ import {
   type Pick,
 } from "./decklist";
 import { DeckError, type DeckChange, type DeckListState } from "./decks";
+import { ZERO } from "./quantity";
 
 const FOOTER =
   "sticky bottom-0 -mx-4 -mb-4 mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-4 py-3";
@@ -49,9 +50,9 @@ function replaceText(
   const before = new Map(
     replace.current.map((row) => [row.editionId, row.quantity])
   );
-  const removed = replace.changes.filter((row) => row.quantity === 0).length;
+  const removed = replace.changes.filter((row) => row.quantity === ZERO).length;
   const changed = replace.changes.filter(
-    (row) => row.quantity > 0 && before.get(row.editionId) !== row.quantity
+    (row) => row.quantity !== ZERO && before.get(row.editionId) !== row.quantity
   ).length;
   if (!removed && !changed) return "The Deck List already matches this list.";
   return [

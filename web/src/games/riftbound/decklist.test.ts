@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   fixesFor,
   noteText,
+  plural,
   replaceMoves,
   sectionsOf,
   statusText,
@@ -9,12 +10,13 @@ import {
 } from "./decklist";
 import { DeckEdits } from "./deckEdits";
 import type { DeckDetail, DeckWriter } from "./decks";
+import { quantity } from "./quantity";
 
 const line = (overrides: Partial<DecklistLine>): DecklistLine => ({
   line: 1,
   text: "3 Fiery Blade",
   section: "main",
-  quantity: 3,
+  quantity: quantity(3),
   name: "Fiery Blade",
   setCode: null,
   number: null,
@@ -29,10 +31,15 @@ const line = (overrides: Partial<DecklistLine>): DecklistLine => ({
 describe("the decklist review's words", () => {
   it("groups lines by section in a fixed order and counts cards from the lines, dropped ones left out", () => {
     const sections = sectionsOf([
-      line({ line: 2, section: "main", quantity: 3 }),
-      line({ line: 3, section: "legend", quantity: 1 }),
-      line({ line: 4, section: "main", quantity: 2, status: "dropped" }),
-      line({ line: 5, section: null, quantity: 4 }),
+      line({ line: 2, section: "main", quantity: quantity(3) }),
+      line({ line: 3, section: "legend", quantity: quantity(1) }),
+      line({
+        line: 4,
+        section: "main",
+        quantity: quantity(2),
+        status: "dropped",
+      }),
+      line({ line: 5, section: null, quantity: quantity(4) }),
     ]);
     expect(
       sections.map(({ label, cards, lines }) => [
@@ -41,10 +48,20 @@ describe("the decklist review's words", () => {
         lines.map((l) => l.line),
       ])
     ).toEqual([
-      ["Legend", 1, [3]],
-      ["Main Deck", 3, [2, 4]],
-      ["No Section", 4, [5]],
+      ["Legend", "1", [3]],
+      ["Main Deck", "3", [2, 4]],
+      ["No Section", "4", [5]],
     ]);
+  });
+
+  it("adds a section's cards exactly above 2^53, and says one card as one", () => {
+    const [section] = sectionsOf([
+      line({ quantity: quantity(9007199254740993n) }),
+      line({ line: 2, quantity: quantity(2) }),
+    ]);
+    expect(plural(section.cards, "card")).toBe("9007199254740995 cards");
+    expect(plural(quantity(1), "card")).toBe("1 card");
+    expect(plural(1, "line")).toBe("1 line");
   });
 
   it("names a name match only when the line's set code didn't find the card", () => {
@@ -102,7 +119,10 @@ describe("a saved Replace on the Deck screen", () => {
     power: null,
     orientation: null,
   });
-  const detail = (revision: number, lines: [string, number][]): DeckDetail => ({
+  const detail = (
+    revision: number,
+    lines: [string, number | bigint][]
+  ): DeckDetail => ({
     location: {
       id: "deck",
       name: "Burn",
@@ -114,12 +134,12 @@ describe("a saved Replace on the Deck screen", () => {
     listRevision: revision,
     coverId: null,
     ownerRevision: 1,
-    lines: lines.map(([id, quantity]) => ({
+    lines: lines.map(([id, copies]) => ({
       edition: edition(id),
-      quantity,
-      inDeck: 0,
-      elsewhere: 0,
-      notOwned: quantity,
+      quantity: quantity(copies),
+      inDeck: quantity(0),
+      elsewhere: quantity(0),
+      notOwned: quantity(copies),
     })),
   });
 
@@ -145,20 +165,20 @@ describe("a saved Replace on the Deck screen", () => {
         deckId: "deck",
         listRevision: 2,
         changes: [
-          { editionId: "c", quantity: 2 },
-          { editionId: "a", quantity: 0 },
-          { editionId: "b", quantity: 0 },
+          { editionId: "c", quantity: quantity(2) },
+          { editionId: "a", quantity: quantity(0) },
+          { editionId: "b", quantity: quantity(0) },
         ],
       },
       [
-        { editionId: "a", quantity: 3 },
-        { editionId: "b", quantity: 1 },
+        { editionId: "a", quantity: quantity(3) },
+        { editionId: "b", quantity: quantity(1) },
       ],
       detail(3, [["c", 2]]),
       "Burn"
     );
     expect(edits.detail.lines.map((l) => [l.edition.id, l.quantity])).toEqual([
-      ["c", 2],
+      ["c", "2"],
     ]);
     expect(said).toEqual(["Replaced Burn's Deck List."]);
     edits.undo();
@@ -168,15 +188,46 @@ describe("a saved Replace on the Deck screen", () => {
         deckId: "deck",
         listRevision: 3,
         changes: [
-          { editionId: "c", quantity: 0 },
-          { editionId: "a", quantity: 3 },
-          { editionId: "b", quantity: 1 },
+          { editionId: "c", quantity: quantity(0) },
+          { editionId: "a", quantity: quantity(3) },
+          { editionId: "b", quantity: quantity(1) },
         ],
       },
       expect.anything()
     );
     expect(said.at(-1)).toBe("Deck List restored.");
     expect(edits.detail.listRevision).toBe(4);
+    edits.dispose();
+  });
+
+  it("restores a count above 2^53 exactly", async () => {
+    const HUGE = 9007199254740993n;
+    const change = vi.fn<DeckWriter["changeDeckList"]>(async () =>
+      detail(4, [["a", HUGE]])
+    );
+    const edits = new DeckEdits(
+      detail(2, [["a", HUGE]]),
+      { changeDeckList: change },
+      () => {}
+    );
+    edits.replaced(
+      {
+        deckId: "deck",
+        listRevision: 2,
+        changes: [{ editionId: "a", quantity: quantity(HUGE - 1n) }],
+      },
+      [{ editionId: "a", quantity: quantity(HUGE) }],
+      detail(3, [["a", HUGE - 1n]]),
+      "Burn"
+    );
+    edits.undo();
+    await vi.waitFor(() => expect(edits.busy).toBe(false));
+    expect(change.mock.calls[0][0]).toEqual({
+      deckId: "deck",
+      listRevision: 3,
+      changes: [{ editionId: "a", quantity: "9007199254740993" }],
+    });
+    expect(edits.quantity("a")).toBe(HUGE);
     edits.dispose();
   });
 
@@ -192,25 +243,25 @@ describe("a saved Replace on the Deck screen", () => {
     );
     const said: string[] = [];
     edits.onSay = (feedback) => feedback && said.push(feedback.message);
-    edits.adjust("a", 1);
+    edits.adjust("a", 1n);
     await vi.waitFor(() => expect(edits.canRetry).toBe(true));
-    expect(edits.quantity("a")).toBe(3);
+    expect(edits.quantity("a")).toBe(3n);
     expect(edits.error).not.toBe("");
     edits.replaced(
       {
         deckId: "deck",
         listRevision: 2,
         changes: [
-          { editionId: "a", quantity: 0 },
-          { editionId: "c", quantity: 1 },
+          { editionId: "a", quantity: quantity(0) },
+          { editionId: "c", quantity: quantity(1) },
         ],
       },
-      [{ editionId: "a", quantity: 2 }],
+      [{ editionId: "a", quantity: quantity(2) }],
       detail(3, [["c", 1]]),
       "Burn"
     );
-    expect(edits.quantity("a")).toBe(0);
-    expect(edits.quantity("c")).toBe(1);
+    expect(edits.quantity("a")).toBe(0n);
+    expect(edits.quantity("c")).toBe(1n);
     expect(edits.error).toBe("");
     expect(edits.canRetry).toBe(false);
     expect(said.at(-1)).toBe("Replaced Burn's Deck List.");
@@ -221,14 +272,14 @@ describe("a saved Replace on the Deck screen", () => {
         deckId: "deck",
         listRevision: 3,
         changes: [
-          { editionId: "a", quantity: 2 },
-          { editionId: "c", quantity: 0 },
+          { editionId: "a", quantity: quantity(2) },
+          { editionId: "c", quantity: quantity(0) },
         ],
       },
       expect.anything()
     );
     await vi.waitFor(() => expect(said.at(-1)).toBe("Deck List restored."));
-    expect(edits.quantity("a")).toBe(2);
+    expect(edits.quantity("a")).toBe(2n);
     edits.dispose();
   });
 
@@ -238,12 +289,12 @@ describe("a saved Replace on the Deck screen", () => {
       name: "Burn",
       listRevision: 2,
       current: [
-        { editionId: "a", quantity: 3 },
-        { editionId: "b", quantity: 1 },
+        { editionId: "a", quantity: quantity(3) },
+        { editionId: "b", quantity: quantity(1) },
       ],
       changes: [
-        { editionId: "b", quantity: 1 },
-        { editionId: "a", quantity: 3 },
+        { editionId: "b", quantity: quantity(1) },
+        { editionId: "a", quantity: quantity(3) },
       ],
     };
     const moves = replaceMoves(replace);

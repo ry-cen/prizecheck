@@ -1797,6 +1797,216 @@ for (const width of [1280, 390, 320]) {
   });
 }
 
+// Counts past 2^53 (#957). A JavaScript number would round each of these to an even neighbour.
+const HUGE = "9007199254740993";
+/** The most copies one Deck List line holds, 2^63 - 1. */
+const MOST = "9223372036854775807";
+for (const width of [1280, 390]) {
+  test(`a Deck past 2^53 copies shows every count exactly beside the other Decks, and keeps them exact through edits, Undo, Replace and Put Away at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signIn(page);
+    await open(page);
+    const small = await createDeck(page, "Morning deck");
+    await changeElsewhere(page, small, [
+      { edition_id: battlefield(), quantity: "3" },
+    ]);
+    const huge = await createDeck(page, "Huge deck");
+    await changeElsewhere(page, huge, [
+      { edition_id: dragon(), quantity: HUGE },
+      { edition_id: knight(), quantity: "2" },
+    ]);
+    const shelf = await createShelf(page);
+    await addTo(page, shelf, dragon(), 1);
+    await stack.query(
+      `UPDATE holding SET quantity = 9007199254740991 WHERE owner_id = $1 AND location_id = $2`,
+      [owner, shelf]
+    );
+
+    // One huge Deck fails nothing: every Deck is listed with its own count.
+    await toSection(page, "Decks");
+    await expect(
+      deckTile(page, "Huge deck 9007199254740995 cards in this Deck")
+    ).toBeVisible();
+    await expect(
+      deckTile(page, "Morning deck 3 cards in this Deck")
+    ).toBeVisible();
+
+    // Its own page: the total, the ownership and the line, in each view.
+    await deckTile(
+      page,
+      "Huge deck 9007199254740995 cards in this Deck"
+    ).click();
+    await page
+      .getByRole("tab", { name: "Deck 9007199254740995", exact: true })
+      .click();
+    const panel = deckPanel(page);
+    await expect(
+      panel.getByText("9007199254740995 cards", { exact: true })
+    ).toBeVisible();
+    await expect(
+      panel.getByText(
+        "In This Deck 0 · Owned Elsewhere 9007199254740991 · Not Owned 4"
+      )
+    ).toBeVisible();
+    const line = panel.getByRole("button", {
+      name: "Edit Synthetic Dragon Normal",
+      exact: true,
+    });
+    await expect(line).toContainText(`×${HUGE}`);
+    await expect(line).toHaveAccessibleDescription(
+      /^9007199254740993 copies, 9007199254740991 owned elsewhere, 2 not owned\b/
+    );
+    const box = async (locator: Locator) => (await locator.boundingBox())!;
+    const count = await box(line.getByText(`×${HUGE}`));
+    const name = await box(line.getByText("Synthetic Dragon", { exact: true }));
+    expect(count.x + count.width).toBeLessThanOrEqual(name.x);
+    expect(name.width).toBeGreaterThan(40);
+    const contained = () =>
+      expect
+        .poll(() =>
+          line.evaluate((button) => button.scrollWidth - button.clientWidth)
+        )
+        .toBeLessThanOrEqual(1);
+    await contained();
+    await panel.getByRole("radio", { name: "Spread", exact: true }).click();
+    await expect(line).toContainText(`${HUGE} on Deck List`);
+    await contained();
+    await panel.getByRole("radio", { name: "Piles", exact: true }).click();
+    await expect(line).toContainText("9007199254740991↻");
+    await contained();
+    await panel.getByRole("radio", { name: "Rows", exact: true }).click();
+
+    // A step in the copy sheet, and its Undo.
+    await line.click();
+    const sheet = page.getByRole("dialog", {
+      name: "Synthetic Dragon",
+      exact: true,
+    });
+    await sheet
+      .getByRole("button", { name: "Increase quantity", exact: true })
+      .click();
+    await expect(
+      sheet.getByText("9007199254740994 on Deck List", { exact: true })
+    ).toBeVisible();
+    await settled(page);
+    expect((await listed())[dragon()]).toBe("9007199254740994");
+    await sheet.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(
+      sheet.getByText(`${HUGE} on Deck List`, { exact: true })
+    ).toBeVisible();
+    await settled(page);
+    expect((await listed())[dragon()]).toBe(HUGE);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+
+    // Replacing the list, and the Undo that restores the count it replaced.
+    await decklistAction(page, "Import");
+    const replace = page.getByRole("dialog", {
+      name: "Replace List",
+      exact: true,
+    });
+    await replace
+      .getByRole("textbox", { name: "Decklist", exact: true })
+      .fill("4 Synthetic Knight");
+    await replace
+      .getByRole("button", { name: "Check List", exact: true })
+      .click();
+    await expect(
+      replace.getByText("1 line changes, 1 line is removed")
+    ).toBeVisible();
+    await replace
+      .getByRole("button", { name: "Replace Deck List", exact: true })
+      .click();
+    await expect(replace).toBeHidden();
+    await expect(
+      page.getByRole("tab", { name: "Deck 4", exact: true })
+    ).toBeVisible();
+    await notifications(page)
+      .getByRole("button", { name: "Undo", exact: true })
+      .click();
+    await expect(
+      page.getByRole("tab", { name: "Deck 9007199254740995", exact: true })
+    ).toBeVisible();
+    await expect
+      .poll(listed)
+      .toEqual({ [dragon()]: HUGE, [knight()]: "2", [battlefield()]: "3" });
+
+    // Copies the Deck holds past its Deck List are put away by the exact count.
+    await addTo(page, huge, sprite(), 1);
+    await stack.query(
+      `UPDATE holding SET quantity = 9007199254740993 WHERE owner_id = $1 AND edition_id = $2`,
+      [owner, sprite()]
+    );
+    await changeElsewhere(page, huge, [
+      { edition_id: sprite(), quantity: "0" },
+    ]);
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Put Away All", exact: true })
+      .click();
+    const away = page.getByRole("dialog", {
+      name: "Put Away 9,007,199,254,740,993 Copies",
+      exact: true,
+    });
+    await away.getByRole("button", { name: "Shelf", exact: true }).click();
+    await expect(away).toContainText("9,007,199,254,740,993 copies will move.");
+    await away
+      .getByRole("button", {
+        name: "Put Away 9,007,199,254,740,993 Copies",
+        exact: true,
+      })
+      .click();
+    await expect(notifications(page)).toContainText(
+      "Put away 9,007,199,254,740,993 copies to Shelf."
+    );
+    expect(await held(sprite())).toEqual([`Shelf: ${HUGE}`]);
+  });
+
+  test(`a Deck List line stops at 2^63 - 1 copies, says so, and takes the next change at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signIn(page);
+    await open(page);
+    const deck = await createDeck(page, "Full deck");
+    await changeElsewhere(page, deck, [
+      { edition_id: dragon(), quantity: MOST },
+    ]);
+    await toSection(page, "Decks");
+    await deckTile(page, `Full deck ${MOST} cards in this Deck`).click();
+    await page.getByRole("tab", { name: `Deck ${MOST}`, exact: true }).click();
+    await deckPanel(page)
+      .getByRole("button", {
+        name: "Edit Synthetic Dragon Normal",
+        exact: true,
+      })
+      .click();
+    const sheet = page.getByRole("dialog", {
+      name: "Synthetic Dragon",
+      exact: true,
+    });
+    await sheet
+      .getByRole("button", { name: "Increase quantity", exact: true })
+      .click();
+    await expect(sheet.getByRole("alert")).toContainText(
+      "The Deck List couldn't be changed."
+    );
+    await expect(
+      sheet.getByText(`${MOST} on Deck List`, { exact: true })
+    ).toBeVisible();
+    await sheet
+      .getByRole("button", { name: "Decrease quantity", exact: true })
+      .click();
+    await expect(
+      sheet.getByText("9223372036854775806 on Deck List", { exact: true })
+    ).toBeVisible();
+    await settled(page);
+    expect(await listed()).toEqual({ [dragon()]: "9223372036854775806" });
+  });
+}
+
 for (const width of [1280, 390]) {
   test.describe(`decklists at ${width}`, () => {
     test.beforeEach(async ({ page }) => {

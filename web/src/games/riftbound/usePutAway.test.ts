@@ -204,6 +204,30 @@ it("puts every surplus card away under one key, and one pressed card alone", asy
   );
 });
 
+it("counts the copies in the dialog exactly, one as one and any above 2^53", async () => {
+  surplus = [card("sprite", 9007199254740993n), card("knight", 1n)];
+  await render();
+  await openAll();
+  expect(dialog()!.querySelector("h2")!.textContent).toBe(
+    "Put Away 9,007,199,254,740,994 Copies"
+  );
+  expect(dialog()!.textContent).toContain(
+    "9,007,199,254,740,994 copies will move."
+  );
+  await press("Cancel", dialog()!);
+  await press(
+    "knight, OGN 001 · Normal: 1 copy surplus, in this Deck, not on the Deck List"
+  );
+  await press("Box", dialog()!);
+  expect(dialog()!.querySelector("h2")!.textContent).toBe("Put Away 1 Copy");
+  expect(dialog()!.textContent).toContain("1 copy will move.");
+  answers = [moved("1")];
+  await press("Put Away 1 Copy", dialog()!);
+  expect(sent[0].items).toMatchObject([
+    { edition_id: "knight", quantity: "1" },
+  ]);
+});
+
 it("sends one request for a double press, and keeps the dialog open until it is answered", async () => {
   await render();
   let answer!: (result: PutAwayResult) => void;

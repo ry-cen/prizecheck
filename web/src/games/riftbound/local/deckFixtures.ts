@@ -9,6 +9,7 @@ import {
   type DeckSummary,
   type DeckWriter,
 } from "../decks";
+import { compare, quantity, sum, ZERO } from "../quantity";
 import {
   collectionFixtureStore,
   type CollectionScenario,
@@ -19,6 +20,8 @@ import { cleanLocationName } from "./locationCommands";
 import { casefold } from "../../../workspace/locationNames";
 export type DeckScenario =
   "normal" | "decks-empty" | "decks-failure" | "decks-slow" | "deck-stale";
+/** The most copies one line or Holding takes, as the API's. */
+const MAX_QUANTITY = 2n ** 63n - 1n;
 const readEdits = new WeakMap<FixtureStore, (() => void)[]>();
 /** Test-only one-shot edit immediately before the next detail read. */
 export function queueDeckFixtureReadEdit(owner: "a" | "b", edit: () => void) {
@@ -65,14 +68,16 @@ export function deckFixture(
           ? [
               {
                 edition: { ...editions[0], name: "Beacon Keeper" },
-                quantity: 1,
+                quantity: quantity(1),
               },
             ]
           : [
-              { edition: editions[0], quantity: 2 },
-              { edition: editions[1], quantity: 4 },
-              { edition: editions[2], quantity: 2 },
-              ...(retained ? [{ edition: retained, quantity: 1 }] : []),
+              { edition: editions[0], quantity: quantity(2) },
+              { edition: editions[1], quantity: quantity(4) },
+              { edition: editions[2], quantity: quantity(2) },
+              ...(retained
+                ? [{ edition: retained, quantity: quantity(1) }]
+                : []),
             ],
     });
     headers.set("deck-2", { revision: 1, lines: [] });
@@ -129,17 +134,17 @@ export function deckFixture(
       lines: header.lines.map((line) => ({
         ...line,
         ...ownership(
-          line.quantity,
+          BigInt(line.quantity),
           store.rows
             .filter(
               (r) => r.locationId === id && r.edition.id === line.edition.id
             )
-            .reduce((n, r) => n + r.quantity, 0),
+            .reduce((n, r) => n + BigInt(r.quantity), 0n),
           store.rows
             .filter(
               (r) => r.locationId !== id && r.edition.id === line.edition.id
             )
-            .reduce((n, r) => n + r.quantity, 0)
+            .reduce((n, r) => n + BigInt(r.quantity), 0n)
         ),
       })),
       coverId: header.coverId ?? null,
@@ -152,12 +157,15 @@ export function deckFixture(
     const { lines, coverId } = headers.get(id)!;
     const legends = lines.filter((l) => l.edition.types.includes("Legend"));
     const leading = coverId || !legends.length ? lines : legends;
-    const most = Math.max(...leading.map((l) => l.quantity));
     const [lead] = leading
-      .filter((l) => (coverId ? l.edition.id === coverId : l.quantity === most))
-      .map((l) => l.edition)
-      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-    return lead ? { name: lead.name, art: lead.art } : null;
+      .filter((l) => !coverId || l.edition.id === coverId)
+      .sort(
+        (a, b) =>
+          compare(b.quantity, a.quantity) ||
+          a.edition.name.localeCompare(b.edition.name) ||
+          a.edition.id.localeCompare(b.edition.id)
+      );
+    return lead ? { name: lead.edition.name, art: lead.edition.art } : null;
   }
   function name(raw: string, except?: string) {
     let value: string;
@@ -223,9 +231,7 @@ export function deckFixture(
             id: n.id,
             name: n.name,
             version: n.version,
-            cardCount: headers
-              .get(n.id)!
-              .lines.reduce((n, l) => n + l.quantity, 0),
+            cardCount: sum(headers.get(n.id)!.lines.map((l) => l.quantity)),
             cover: cover(n.id),
           })),
         ownerRevision: store.revision,
@@ -305,7 +311,7 @@ export function deckFixture(
           );
           if (
             BigInt(target?.quantity ?? 0) + BigInt(row.quantity) >
-            2n ** 63n - 1n
+            MAX_QUANTITY
           )
             fail("QUANTITY_OVERFLOW");
         }
@@ -348,8 +354,8 @@ export function deckFixture(
       for (const change of input.changes) {
         if (seen.has(change.editionId)) fail("DUPLICATE_EDITION");
         seen.add(change.editionId);
-        if (!Number.isSafeInteger(change.quantity) || change.quantity < 0)
-          fail("INVALID_QUANTITY");
+        const total = BigInt(change.quantity);
+        if (total < 0n || total > MAX_QUANTITY) fail("INVALID_QUANTITY");
       }
       const changes = [...input.changes].sort((a, b) =>
         a.editionId.localeCompare(b.editionId)
@@ -364,7 +370,7 @@ export function deckFixture(
         if (header.revision !== input.listRevision) fail("STALE_DECK_LIST");
         for (const c of changes)
           if (
-            c.quantity &&
+            c.quantity !== ZERO &&
             !header.lines.some((l) => l.edition.id === c.editionId) &&
             !editions.some((e) => e.id === c.editionId)
           )
@@ -374,7 +380,7 @@ export function deckFixture(
         // anything changes.
         const start = orderBeforeMoves(
           header.lines.map((l) => l.edition.id),
-          input.changes.map((c) => [c.editionId, c.quantity > 0])
+          input.changes.map((c) => [c.editionId, c.quantity !== ZERO])
         );
         let { order } = start;
         for (const move of input.moves ?? []) {
@@ -386,7 +392,7 @@ export function deckFixture(
         order = order.filter((id) => !start.gone.has(id));
         for (const c of input.changes) {
           const line = header.lines.find((l) => l.edition.id === c.editionId);
-          if (!c.quantity)
+          if (c.quantity === ZERO)
             header.lines = header.lines.filter((l) => l !== line);
           else if (line) line.quantity = c.quantity;
           else

@@ -137,8 +137,8 @@ it("lists every owned version under its line, and switches the line to the one p
     {
       listRevision: 7,
       changes: [
-        { editionId: "normal", quantity: 1 },
-        { editionId: "foil", quantity: 2 },
+        { editionId: "normal", quantity: count("1") },
+        { editionId: "foil", quantity: count("2") },
       ],
       moves: [
         { edition_id: "foil", side: "after", anchor_edition_id: "normal" },
@@ -148,12 +148,29 @@ it("lists every owned version under its line, and switches the line to the one p
     {
       listRevision: 7,
       changes: [
-        { editionId: "normal", quantity: 2 },
-        { editionId: "over", quantity: 5 },
+        { editionId: "normal", quantity: count("2") },
+        { editionId: "over", quantity: count("5") },
       ],
       message:
         "Switched 1 Synthetic Dragon to Synthetic Dragon (Overnumbered), Set 900 · 199 · Foil.",
     },
+  ]);
+});
+
+it("switches counts above 2^53 exactly", async () => {
+  lines = [
+    line({
+      quantity: count("9007199254740995"),
+      versions: [
+        version({ count: count("2"), listed: count("9007199254740993") }),
+      ],
+    }),
+  ];
+  await render();
+  await press(switches()[0]);
+  expect(onSwitch.mock.calls[0][0].changes).toEqual([
+    { editionId: "normal", quantity: "9007199254740993" },
+    { editionId: "foil", quantity: "9007199254740995" },
   ]);
 });
 

@@ -300,7 +300,7 @@ export function usePutAway({ deckId, deckName, surplus, onChanged }: Options) {
         index={tree}
         initialExpanded={NOTHING_EXPANDED}
         groups={putAwayItems(deckId, cards)}
-        copies={Number(copies)}
+        copies={copies}
         busy={busy}
         progress={progress}
         error={error}

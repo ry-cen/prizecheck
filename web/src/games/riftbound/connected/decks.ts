@@ -49,7 +49,7 @@ import {
   type DecklistEntry,
   type DeckLists,
 } from "../decklist";
-import { parseQuantity, quantity, ZERO, type Quantity } from "../quantity";
+import { parseQuantity, ZERO, type Quantity } from "../quantity";
 import {
   edition,
   offered,
@@ -60,25 +60,6 @@ import {
 } from "./collection";
 import { place } from "../catalog";
 import { finishLabel, picture } from "./reader";
-
-// The Decks screen counts Deck List copies as JavaScript numbers, and the API sends them as exact decimal strings of up
-// to 2^63 - 1. A count above Number.MAX_SAFE_INTEGER would round, so it is refused with CountTooLarge: the read or
-// change fails where the collector can see it instead of showing a wrong count.
-const SAFE = BigInt(Number.MAX_SAFE_INTEGER);
-
-/** A count above Number.MAX_SAFE_INTEGER, which the Decks screen can't show exactly. */
-export class CountTooLarge extends Error {
-  constructor(readonly count: Quantity) {
-    super(`${count} copies can't be counted exactly`);
-  }
-}
-
-function count(text: string): number {
-  const exact = parseQuantity(text);
-  if (exact === null) throw new UnreadableAnswer();
-  if (BigInt(exact) > SAFE) throw new CountTooLarge(exact);
-  return Number(exact);
-}
 
 /** The Deck List's lines, each joined on its Edition with the line's ownership. */
 function deckList(
@@ -94,10 +75,10 @@ function deckList(
       return {
         // A change's answer replayed from before lines had Card Types has none.
         edition: { ...edition(line), types: line.card_types ?? [] },
-        quantity: count(line.quantity),
-        inDeck: count(counts.in_deck),
-        elsewhere: count(counts.elsewhere),
-        notOwned: count(counts.not_owned),
+        quantity: exact(line.quantity),
+        inDeck: exact(counts.in_deck),
+        elsewhere: exact(counts.elsewhere),
+        notOwned: exact(counts.not_owned),
       };
     }),
   };
@@ -151,7 +132,7 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
               id: row.id,
               name: row.name,
               version: row.version,
-              cardCount: count(row.deck_list_total),
+              cardCount: exact(row.deck_list_total),
               cover: row.cover && {
                 name: row.cover.name,
                 art: picture(row.cover.image_url),
@@ -216,7 +197,7 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
             idempotency_key: options.idempotencyKey,
             changes: changes.map((change) => ({
               edition_id: change.editionId,
-              quantity: quantity(change.quantity),
+              quantity: change.quantity,
             })),
             ...(moves?.length ? { moves } : {}),
           },
@@ -243,7 +224,8 @@ export function connectedDecks(owner: string): DeckReader & DeckWriter {
   };
 }
 
-/** An exact count of copies, which the Want List and the Pick List show and add up without a JavaScript number. */
+/** An exact count of copies. The API sends each as a decimal string that can pass 2^53, so none becomes a JavaScript
+ * number. */
 function exact(text: string): Quantity {
   const parsed = parseQuantity(text);
   if (parsed === null) throw new UnreadableAnswer();
@@ -555,7 +537,7 @@ function decklistCard(card: DecklistCardView): DecklistCard {
 
 const entry = (row: DecklistEntryView): DecklistEntry => ({
   editionId: row.edition_id,
-  quantity: count(row.quantity),
+  quantity: exact(row.quantity),
 });
 
 const finishOf = (descriptor: Record<string, unknown>) =>
@@ -565,9 +547,7 @@ const finishOf = (descriptor: Record<string, unknown>) =>
       : "unspecified"
   );
 
-/** The signed-in collector's Decklist Import and text export, through the Riftbound API. A review's counts are
- * JavaScript numbers like the Deck screen's, refused with CountTooLarge past Number.MAX_SAFE_INTEGER; the export's
- * copies are exact. */
+/** The signed-in collector's Decklist Import and text export, through the Riftbound API. */
 export function connectedDecklists(owner: string): DeckLists {
   return {
     owner,
@@ -592,7 +572,7 @@ export function connectedDecklists(owner: string): DeckLists {
             line: line.line,
             text: line.text,
             section: line.section,
-            quantity: count(line.quantity),
+            quantity: exact(line.quantity),
             name: line.name,
             setCode: line.set_code,
             number: line.number,
@@ -607,7 +587,7 @@ export function connectedDecklists(owner: string): DeckLists {
           })),
           ignored: review.ignored,
           deckList: review.deck_list.map(entry),
-          cards: count(review.totals.cards),
+          cards: exact(review.totals.cards),
           toResolve: review.totals.to_resolve,
           replace: review.replace && {
             deckId: review.replace.deck_id,
@@ -635,7 +615,7 @@ export function connectedDecklists(owner: string): DeckLists {
               idempotency_key: idempotencyKey,
               lines: lines.map((line) => ({
                 edition_id: line.editionId,
-                quantity: quantity(line.quantity),
+                quantity: line.quantity,
               })),
             },
             signal
