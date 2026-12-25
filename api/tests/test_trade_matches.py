@@ -15,6 +15,7 @@ route (#277).
 """
 import hashlib
 import json
+import random
 import threading
 from uuid import UUID, uuid4
 
@@ -1085,3 +1086,25 @@ def test_near_you_and_the_friends_read_stay_separate(store):
     assert names(near(viewer)['rows']) == ['Nearby']
     assert ok(one(viewer, friend))['display_name'] == 'Friend'
     assert call('GET', '/api/social/trade-matches/near', viewer).status_code == 200
+
+
+def test_a_long_trade_list_pairs_as_a_short_one_does():
+    """However many cards one side lists beside the ones wanted, the same cards match, with the same needs."""
+    chance = random.Random(276)
+    for _ in range(300):
+        cards = [UUID(int=n) for n in range(12)]
+        wants = {card: trade_matches.Want(want_list_need=chance.randrange(3), trade_wants_quantity=chance.randrange(3), rule='edition')
+                 for card in chance.sample(cards, chance.randrange(6))}
+        reached = {card: chance.sample(sorted(wants), chance.randint(1, len(wants)))
+                   for card in chance.sample(cards, chance.randrange(6)) if wants}
+        listed = {card: chance.randint(1, 4) for card in chance.sample(cards, chance.randrange(12))}
+        expected = set()
+        for card, copies in listed.items():
+            decks = sum(wants[wanted].want_list_need for wanted in reached.get(card, []))
+            exact = wants[card].trade_wants_quantity if card in wants else 0
+            if decks + exact:
+                expected.add(trade_matches.Matched(card, copies, decks + exact, decks))
+        unwanted = {UUID(int=1000 + n): 1 for n in range(100)}
+        for offered in (listed, {**unwanted, **listed}):
+            found = trade_matches.pair(wants, reached, offered)
+            assert len(found) == len(expected) and set(found) == expected
