@@ -910,7 +910,12 @@ for (const width of [1280, 390]) {
       await expect(names).toHaveAttribute("aria-pressed", "true");
       await expect(tile).toContainText("OGN · P-7 · Normal");
       expect(await accountPreferences(page)).toEqual({
-        preferences: { layout: "spread", card_size: "medium", names: true },
+        preferences: {
+          layout: "spread",
+          card_size: "medium",
+          names: true,
+          prices: false,
+        },
         revision: expect.any(Number),
       });
       // Two Riftbound keys hold the choice and its sync state; the Pokémon preferences and the session storage are
@@ -1433,7 +1438,12 @@ test("Layout, Card size and Names chosen on one device are where a second signed
       ).toHaveCount(0);
     }
     expect(await accountPreferences(page)).toEqual({
-      preferences: { layout: "piles", card_size: "small", names: true },
+      preferences: {
+        layout: "piles",
+        card_size: "small",
+        names: true,
+        prices: false,
+      },
       revision: 4,
     });
     // Preferences are not an inventory change.
