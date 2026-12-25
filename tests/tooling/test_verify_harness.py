@@ -143,8 +143,25 @@ class VerifyArgumentsTest(unittest.TestCase):
 
     def test_ci_sh_checks_the_bundle_boundary_after_the_build(self):
         gate = (SCRIPTS / 'ci.sh').read_text()
-        self.assertIn('npm run guardrails; npm run build; .venv/bin/python scripts/check_bundle_boundary.py '
-                      '--report "$TEST_LOG_DIR/bundle-boundary.json"', gate)
+        self.assertRegex(gate, r'npm run build\n +\.venv/bin/python scripts/check_bundle_boundary\.py '
+                               r'--report "\$TEST_LOG_DIR/bundle-boundary\.json"')
+
+    def test_only_the_database_host_deploy_tests_run_when_asked(self):
+        for argv in ([], ['--fast'], ['--suite', 'auth', '--fast'], ['--suite', 'operations'], ['--suite', 'browser'], ['--burn-in']):
+            args = verify.parse_arguments(['--admin-url', ADMIN, *argv])
+            self.assertFalse(args.only_database_host_deploy_tests, argv)
+            args = verify.parse_arguments(['--admin-url', ADMIN, *argv, '--only-database-host-deploy-tests'])
+            self.assertTrue(args.only_database_host_deploy_tests, argv)
+        # These runs have no guardrails, so there is nothing to skip.
+        for argv in (['--suite', 'api'], ['--suite', 'browser', '--shard', '1/10']):
+            with self.assertRaises(SystemExit, msg=argv):
+                verify.parse_arguments(['--admin-url', ADMIN, *argv, '--only-database-host-deploy-tests'])
+        # A setting left in the shell does not reach the gate; only the flag does.
+        with mock.patch.dict(os.environ, VERIFY_ONLY_DATABASE_HOST_DEPLOY_TESTS='1'):
+            self.assertNotIn('VERIFY_ONLY_DATABASE_HOST_DEPLOY_TESTS', verify.inherited_environment())
+        for skip, setting in ((False, ''), (True, '1')):
+            self.assertEqual(verify.verify_settings('auth', True, None, [], [], 1, 1, None, skip)['VERIFY_ONLY_DATABASE_HOST_DEPLOY_TESTS'],
+                             setting)
 
     def test_databases_and_ports_follow_the_workers(self):
         self.assertEqual(verify.database_names('run', 2, 3), ['run', 'run_gw0', 'run_gw1', 'run_s1', 'run_s2'])
@@ -886,7 +903,7 @@ class MainCleanupTest(unittest.TestCase):
     """main() fails a passing run that could not clean up, and keeps the checkout and databases of a gate that is
     still running after SIGKILL."""
 
-    def run_main(self, run_gate, admin=ADMIN):
+    def run_main(self, run_gate, admin=ADMIN, arguments=('--suite', 'api', '--pytest-workers', '2')):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
@@ -904,8 +921,10 @@ class MainCleanupTest(unittest.TestCase):
             stack.enter_context(mock.patch.object(verify, 'run_gate', side_effect=run_gate))
             drop = stack.enter_context(mock.patch.object(verify, 'drop_databases'))
             output = stack.enter_context(mock.patch('sys.stdout', new_callable=io.StringIO))
-            code = verify.main(['--admin-url', admin, '--suite', 'api', '--pytest-workers', '2'])
+            code = verify.main(['--admin-url', admin, *arguments])
         report = json.loads(next(root.glob('.scratch/verification/*/result.json')).read_text())
+        logs = list(root.glob('.scratch/verification/*/verification.log'))
+        self.log = logs[0].read_text() if logs else ''
         return code, report, drop, output.getvalue(), sorted(path.name for path in (root / 'tmp').iterdir())
 
     def test_a_passing_run_that_left_processes_running_fails(self):
@@ -916,6 +935,29 @@ class MainCleanupTest(unittest.TestCase):
         self.assertIn('CLEANUP FAILED: processes the gate started', output)
         drop.assert_called_once()
         self.assertEqual(temporary, [])
+
+    def test_a_run_reports_whether_it_left_out_host_deploy_tests(self):
+        for flag, skipped in (((), False), (('--only-database-host-deploy-tests',), True)):
+            with self.subTest(flag=flag):
+                settings = {}
+
+                def run_gate(command, cwd, env, log, outcome):
+                    settings.update(env)
+                    return gate(0)(command, cwd, env, log, outcome)
+                code, report, _, output, _ = self.run_main(run_gate, arguments=('--suite', 'auth', '--fast', *flag))
+                self.assertEqual((code, report['only_database_host_deploy_tests']), (0, skipped))
+                self.assertEqual(settings['VERIFY_ONLY_DATABASE_HOST_DEPLOY_TESTS'], '1' if skipped else '')
+                self.assertEqual('== host deploy tests skipped' in output, skipped)
+                self.assertEqual('== host deploy tests skipped' in self.log, skipped)
+
+    def test_an_empty_burn_in_reports_the_skipped_host_deploy_tests_too(self):
+        plan = {'vitest': [], 'specs': []}
+        with mock.patch.object(verify, 'plan_burn_in', return_value=(plan, ['== burn-in: nothing to run'])):
+            code, report, _, output, _ = self.run_main(gate(1), arguments=('--burn-in', '--only-database-host-deploy-tests'))
+        self.assertEqual((code, report['only_database_host_deploy_tests']), (0, True))
+        for text in (output, self.log):
+            self.assertIn('== host deploy tests skipped', text)
+            self.assertIn('== burn-in: nothing to run', text)
 
     def test_a_failing_run_keeps_its_own_exit_code(self):
         code, report, _, _, _ = self.run_main(gate(7, ['SIGTERM']))
