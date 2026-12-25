@@ -167,10 +167,11 @@ for (const width of [1280, 390]) {
       expect(new Set(all).size).toBe(29);
       // In-app navigation: the entry a card pushes is game-scoped, and Back finds the card where it was.
       const last = items(page).last().getByRole("button").first();
-      const place = await last.boundingBox();
       await last.click();
       expect(await page.evaluate(() => history.state?.game)).toBe("riftbound");
       await expect(page.getByRole("dialog")).toBeVisible();
+      // Measured once open: on a phone the open filters cover the tile's middle, so the click itself scrolls to it.
+      const place = await last.boundingBox();
       await page.goBack();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(items(page)).toHaveCount(29);
@@ -579,6 +580,7 @@ for (const width of [1280, 390]) {
       const seen = observe(page);
       await open(page);
       await listed(page, 29);
+      await scrollToEnd(page, items(page), 29); // no later step is still on its way
       seen.length = 0; // from here only the reload under the abort counts
       seen.requests.length = 0;
       const pattern = "**/api/riftbound/catalog/editions**";
