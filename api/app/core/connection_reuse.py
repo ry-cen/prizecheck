@@ -21,10 +21,12 @@ import sys
 import threading
 import time
 from collections import deque
+from uuid import UUID
 
 import psycopg
 from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
+from psycopg.types.array import ListDumper
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +56,24 @@ def kept(query: str) -> str:
     It uses a kept plan only while a new one looks no cheaper. For one to three cards a new one can, because it sees how short
     the list is, and then it plans the query on every request. Not for a long list, which is read faster knowing its length."""
     return query.replace('ANY(%s)', 'ANY(ARRAY(SELECT unnest(%s::uuid[])))')
+
+
+class _IdListDumper(ListDumper):
+    """Sends a list of ids as psycopg would, byte for byte, several times faster: psycopg handles each element on its own, and
+    matching collectors sends tens of thousands. Any other list is psycopg's to send."""
+
+    def get_key(self, obj, format):
+        return super().get_key(obj[:1] if _only_ids(obj) else obj, format)
+
+    def upgrade(self, obj, format):
+        return super().upgrade(obj[:1] if _only_ids(obj) else obj, format)
+
+    def dump(self, obj):
+        return b'{%s}' % ','.join([item.hex for item in obj]).encode() if _only_ids(obj) else super().dump(obj)
+
+
+def _only_ids(items) -> bool:
+    return set(map(type, items)) == {UUID}
 
 
 class _KeptConnection(psycopg.Connection):
@@ -114,6 +134,7 @@ class ConnectionReuse:
         # Only a query run with prepare=True keeps its plan (executemany asks for that itself), never one merely run often.
         conn = _KeptConnection.connect(conninfo, row_factory=dict_row, prepare_threshold=sys.maxsize,
                                        **{'tcp_user_timeout': TCP_USER_TIMEOUT_MS, **options})
+        conn.adapters.register_dumper(list, _IdListDumper)
         conn._stock, conn._key, conn._opened, conn._lent = self, key, time.monotonic(), True
         return conn
 
