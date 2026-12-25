@@ -16,6 +16,7 @@ import itertools
 import json
 import os
 import re
+import statistics
 import sys
 import time
 import urllib.parse
@@ -127,6 +128,9 @@ def turns(game, count):
 
 # ---------------------------------------------------------------- sending
 
+SETTLING = {}  # by side and game: what `empty_blocks` found
+
+
 def cpu(side, game):
     used = {}
     for role, name in (('db', 'db'), ('api', API[game]), ('auth', 'auth'), ('web', 'web')):
@@ -209,15 +213,27 @@ def received(step, side, answers):
     return errors
 
 
+def empty_blocks(side, game):
+    """The CPU `settled` itself uses, so a block can leave it out."""
+    used = []
+    for _ in range(10):
+        before, _ = quiet(side, game, time.monotonic() + 2)
+        after, _ = settled(side, game)
+        used.append({role: after[role] - before[role] for role in after})
+    return {role: round(statistics.median(found[role] for found in used), 1) for role in used[0]}
+
+
 def block(step, side, game, ready, users):
-    """Send one step for every turn and measure it."""
-    before, _ = quiet(side, game, time.monotonic() + 2)
+    """Send one step for every turn and measure it. Times are in the order of the turns, which is the same in every round."""
+    before, calm = quiet(side, game, time.monotonic() + 2)
     seconds, busy, answers = send(step, side, ready, users)
     after, done = settled(side, game)
+    done, own = calm and done, SETTLING.get((side, game), {})
+    answers.sort(key=lambda answer: answer[0].i)
     times = [(turn, round(ms, 2)) for turn, status, _, ms in answers if status == step.status]
     return {'n': len(answers), 'ms': [ms for _, ms in times], 'large_ms': [ms for turn, ms in times if turn.n % 20 == 0], 'settled': done,
             'errors': received(step, side, answers), 'bytes': sum(len(body) for _, _, body, _ in answers), 'seconds': round(seconds, 3),
-            'driver_ms': round(busy * 1000, 1), 'cpu': {role: round(after[role] - before[role], 1) for role in after}}
+            'driver_ms': round(busy * 1000, 1), 'cpu': {role: round(max(0, after[role] - before[role] - own.get(role, 0)), 1) for role in after}}
 
 
 def play(flow, side, count, users):
@@ -281,6 +297,10 @@ def measure(options):
     for reads in (True, False):
         flows = [flow for flow in options.flows if flow.reads == reads]
         slowest = [min(play_once(options, flow, side, 20) for side in 'ab') for flow in flows]
+        for side in 'ab':
+            for game in API:
+                SETTLING[side, game] = empty_blocks(side, game)
+                say(settling=SETTLING[side, game], side=side, game=game)
         for flow, seconds in zip(flows, slowest):
             # Whole twenties, so every block holds the same mix of collectors. Within a write flow a collector and the stranger
             # 50 further on change the same rows, so it never holds both.

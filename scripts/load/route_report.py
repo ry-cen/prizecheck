@@ -22,13 +22,21 @@ def percentile(values, share):
     return ordered[max(0, -int(-share * len(ordered) // 1) - 1)]
 
 
+def typical(lines):
+    """Each request's median time over the rounds, when every round sent the same ones."""
+    rounds = [line['ms'] for line in lines]
+    return [median(times) for times in zip(*rounds)] if len({len(times) for times in rounds}) == 1 else [ms for times in rounds for ms in times]
+
+
 def figures(lines):
-    """One side's times and CPU per request over several blocks, or None when nothing succeeded."""
+    """One side's times and CPU per request over several blocks, or None when nothing succeeded. The largest collectors are exactly
+    one request in twenty, so one stray slow answer would move a plain p95 (`raw_p95`) from the slowest of the others to the fastest
+    of them. `p95` takes each request's median over the rounds first."""
     times, large = ([ms for line in lines for ms in line[key]] for key in ('ms', 'large_ms'))
     if not times:
         return None
     sent = sum(line['n'] for line in lines)
-    found = {'p50': percentile(times, .5), 'p95': percentile(times, .95), 'bytes': sum(line['bytes'] for line in lines) / sent}
+    found = {'p50': percentile(times, .5), 'p95': percentile(typical(lines), .95), 'raw_p95': percentile(times, .95), 'bytes': sum(line['bytes'] for line in lines) / sent}
     if large:
         found.update(large_p50=percentile(large, .5), large_p95=percentile(large, .95))
     found.update({role: sum(line['cpu'][role] for line in lines) / sent for role in ROLES})
@@ -65,20 +73,20 @@ def merge(lines):
                 notes.append(f"{side.upper()} failed: {', '.join(f'{status} x{count}' for status, count in sorted(errors.items()))}")
         if any(sum(line['n'] for line in pair['a']) != sum(line['n'] for line in pair['b']) for pair in rounds):
             notes.append('the sides sent different numbers of requests')
+        late = sum(not line['settled'] for line in found)
+        if late:
+            notes.append(f'background work still running around {late} of {len(found)} blocks')
         row = {'game': game, 'route': route, 'machines': len(machines), 'n': {side: sum(line['n'] for line in found if line['side'] == side) for side in 'ab'}, 'notes': notes}
         machines, rounds = ([(figures(pair['a']), figures(pair['b'])) for pair in group] for group in (machines, rounds))
         done = [pair for pair in machines if all(pair)]
         if done:
             row.update({side: {key: median(pair[i][key] for pair in done) for key in done[0][0]} for i, side in enumerate('ab')})
         if not notes:
-            row['change'] = {key: median(change(*pair, key) for pair in machines) for key in ('p50', 'p95', 'cpu', *(['large_p50', 'large_p95'] if 'large_p50' in row['a'] else []))}
+            row['change'] = {key: median(change(*pair, key) for pair in machines) for key in ('p50', 'p95', 'raw_p95', 'cpu', *(['large_p50', 'large_p95'] if 'large_p50' in row['a'] else []))}
             row['spread'] = {name: (min(values), max(values)) for name, values in (
                 ('machines', [change(*pair, 'p50') for pair in machines]), ('rounds', [change(*pair, 'p50') for pair in rounds]))}
             if abs(change(row['a'], row['b'], 'bytes')) > 1:
                 notes.append('the answers differ in size')
-        late = sum(not line['settled'] for line in found)
-        if late:
-            notes.append(f'background work still running after {late} of {len(found)} blocks')
         if median(line['driver_ms'] / 1000 / max(line['seconds'], .001) for line in found) > .5:
             notes.append("over half of these times is the driver's own work")
         rows.append(row)
@@ -130,19 +138,19 @@ def table(lines, missing=()):
     percent = lambda row, key: f"{row['change'][key]:+.0f}%" if key in row.get('change', ()) else '-'
     number = lambda row, side, key, scale=1: f'{row[side][key] / scale:.1f}' if key in row.get(side, ()) else '-'
     if times:
-        out += ['', f'{len(good)} of {len(rows)} routes can be compared. Times are ms at the client; db, api, auth and web are CPU ms per request; a minus means B is faster or cheaper.', '',
+        out += ['', f'{len(good)} of {len(rows)} routes can be compared. Times are ms at the client; db, api, auth and web are CPU ms per request; a minus means B is faster or cheaper. p95 takes the median of the rounds for each request first; raw p95 is over every request.', '',
                 *head_of(['Game', 'Route', *(f'{side} {name}' for side in 'AB' for name in ('n', 'kB', 'p50', 'p95', *ROLES)),
-                          'p50 change', 'p95 change', 'CPU change', 'p50 by machine', 'p50 by round', 'Notes'], (2, 1))]
+                          'p50 change', 'p95 change', 'raw p95 change', 'CPU change', 'p50 by machine', 'p50 by round', 'Notes'], (2, 1))]
         for row in rows:
             sides = [cell for side in 'ab' for cell in (row['n'][side], number(row, side, 'bytes', 1024), *(number(row, side, key) for key in ('p50', 'p95', *ROLES)))]
             spreads = ['{:+.0f} to {:+.0f}'.format(*row['spread'][key]) if 'spread' in row else '-' for key in ('machines', 'rounds')]
-            out.append(row_of(row['game'], row['route'], *sides, *(percent(row, key) for key in ('p50', 'p95', 'cpu')), *spreads, '; '.join(row['notes'])))
+            out.append(row_of(row['game'], row['route'], *sides, *(percent(row, key) for key in ('p50', 'p95', 'raw_p95', 'cpu')), *spreads, '; '.join(row['notes'])))
         out += ['', 'Collectors with 10,000 Editions are one in twenty above, so p95 can miss them. On their own:', '',
                 *head_of(['Game', 'Route', 'A p50', 'A p95', 'B p50', 'B p95', 'p50 change', 'p95 change'], (2, 0))]
         out += [row_of(row['game'], row['route'], *(number(row, side, key) for side in 'ab' for key in ('large_p50', 'large_p95')),
                        *(percent(row, key) for key in ('large_p50', 'large_p95'))) for row in rows]
         out.append('')
-        for key, name in (('p50', 'p50'), ('p95', 'p95'), ('cpu', 'CPU per request'), ('large_p50', "p50 of the 10,000-Edition collectors")):
+        for key, name in (('p50', 'p50'), ('p95', 'p95'), ('raw_p95', 'raw p95'), ('cpu', 'CPU per request'), ('large_p50', "p50 of the 10,000-Edition collectors")):
             values = [row['change'][key] for row in good if key in row['change']]
             if values:
                 sizes = [abs(value) for value in values]
@@ -155,7 +163,7 @@ def table(lines, missing=()):
         wrong = [line for line in checks if line['differs'] or unsound(line)]
         statuses = Counter(str(line['status']) for line in checks)
         out += ['', f"Answers: {len(checks)} requests sent to both sides ({', '.join(f'{status} x{count}' for status, count in sorted(statuses.items()))}), "
-                    f"{sum(bool(line['differs']) for line in checks)} answered differently, {sum(map(unsound, checks))} not answered as they should be.", '']
+                    f"{sum(bool(line['differs']) for line in checks)} answered differently, {sum(map(unsound, checks))} not answered as they should be. Only reads are compared; writes are checked by status.", '']
         seen = Counter()
         for line in wrong:
             seen[line['check']] += 1
@@ -174,5 +182,5 @@ def read(paths):
 
 
 def failed(lines):
-    """Whether any request failed or any two answers differed."""
-    return any(line.get('errors') or line.get('differs') or 'check' in line and unsound(line) for line in lines)
+    """Whether any request failed, any two answers differed or any block's CPU could not be told apart."""
+    return any(line.get('errors') or line.get('settled') is False or line.get('differs') or 'check' in line and unsound(line) for line in lines)

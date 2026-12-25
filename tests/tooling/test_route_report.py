@@ -65,7 +65,16 @@ class RouteReport(unittest.TestCase):
         self.assertEqual((uneven['n'], uneven['notes']), ({'a': 2, 'b': 1}, ['the sides sent different numbers of requests']))
         self.assertNotIn('change', uneven)
         late, = report.merge([line('a', [10]), line('b', [10], settled=False, bytes=2000)])
-        self.assertEqual(late['notes'], ['the answers differ in size', 'background work still running after 1 of 2 blocks'])
+        self.assertEqual(late['notes'], ['background work still running around 1 of 2 blocks'])
+        self.assertNotIn('change', late)
+        self.assertTrue(report.failed([line('b', [10], settled=False)]))
+        self.assertEqual(report.merge([line('a', [10]), line('b', [10], bytes=2000)])[0]['notes'], ['the answers differ in size'])
+
+    def test_one_slow_answer_does_not_move_p95_to_the_largest_collectors(self):
+        usual, stray = [10] * 19 + [60], [10] * 18 + [70, 60]
+        lines = [line(side, stray if (side, number) == ('b', 1) else usual, number=number) for side in 'ab' for number in (1, 2, 3)]
+        row, = report.merge(lines)
+        self.assertEqual((row['change']['p95'], round(row['change']['raw_p95'])), (0, 500))
 
     def test_a_missing_shard_repeat_round_or_answer_is_named(self):
         whole = [plan('measure', ['GET /a'], rounds=2), plan('check', ['GET /a']), answer(), *(line(side, [1], number=number) for side in 'ab' for number in (1, 2))]
