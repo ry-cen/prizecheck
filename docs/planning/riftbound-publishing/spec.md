@@ -57,6 +57,8 @@ Applying now is better than waiting for a finished page. Riot accepts "a working
 
 **What a key would bring with it.** Riot says that a key "will require your App to integrate with" its API, and that an app "may only use" assets from it. So expect to replace TCGCSV's card data and TCGplayer's pictures, unless Riot agrees otherwise. That is separate work of unknown size, because a Riftbound card is identified by its TCGplayer product id today. Riot would also have to audit later features.
 
+**If Riot refuses,** the policy says: "If we deny you the right to use our IP, you must stop developing, publishing, or distributing your Project immediately." That would cover all of Riftbound in PrizeCheck, not only publishing. Asking makes that answer possible, but Riot can give it at any time without being asked.
+
 Only you can apply, because the form asks for your name and contact details. Riot's free-use terms also exclude any project "that involves a business or legal entity", so apply only if you run PrizeCheck as a person and not through a company.
 
 ### 2. Search engines
@@ -250,7 +252,7 @@ The other public answers hold only these fields. Each one that belongs to a Deck
 | Buy | For the main list and again for `foil`: `status`, `url`, `fallback_reason`, `text`, `inline`, `byte_length`, `lines[]` (`quantity`, `text`, `less_specific`), `line_count`, `less_specific_count`, `total_copies`. The links hold TCGplayer product ids |
 | Picture | A redirect to TCGplayer |
 
-**Discover leaves out one field that Pokémon has.** Pokémon answers `revision`, a counter that rises with every publish command, Unlisted ones included. Anyone can watch it to see how much collectors publish. Riftbound's answer omits it, and its cursor holds a keyed hash of it instead.
+**Discover leaves out one field that Pokémon has.** Pokémon answers `revision`, a counter that rises with every publish command, Unlisted ones included. Anyone can watch it to see how much collectors publish. Riftbound's answer omits it, and its cursor holds a hash of the Listed Decks instead. So an Unlisted publish changes nothing in Discover, and doesn't restart anyone's paging.
 
 **What the collector gives away by publishing:** the Deck List with its order, the title, and the time of the last publish. Pokémon's dialog says that anyone with the link can view it, but only after publishing. Riftbound's says it before, too.
 
@@ -294,16 +296,19 @@ A folder on the host, `riftbound-public`, holds two files. `riftbound-api` and `
 
 - The setting is `RIFTBOUND_PUBLIC_DIR`, passed to the shared code as an argument. Riftbound's code never reads `PUBLIC_PROJECTION_DIR`, so without the setting its publishing routes answer 503, and never use Pokémon's folder. The rest of Riftbound still starts.
 - **The folder can be rebuilt from the database.** `publication_command` keeps every stored snapshot, and `deck_publication` says which are revoked. `scripts/riftbound_public_store.py rebuild` writes both files again. The nightly Riftbound database backup therefore covers publishing, with no new archive. The same command creates the files on a new host.
-- Rebuild takes the store's writer lock before it reads the database. It starts the store's revision from the clock, so an old Discover cursor can't match by accident.
+- Rebuild takes the store's writer lock before it reads the database. It starts the store's revision from the clock, so it never repeats an earlier one.
 
-**After a database restore, a revoked link must stay revoked.** An older backup doesn't know about a revoke, or a Make Unlisted, that came after it. So `riftbound-restore` runs `rebuild --after-restore`, after the migrations and before Riftbound starts. It does this:
+**After a database restore, nothing a collector took down may come back.** An older backup doesn't know about a revoke, a Make Unlisted or a republish that came after it. The public file still on the host does, so the file wins. `riftbound-restore` runs `rebuild --after-restore`, after the migrations and before Riftbound starts. It does this:
 
 1. It turns publishing off. The restored switch isn't trusted.
-2. It compares the restored database with the public file that is still on the host. A Deck that the file no longer holds is marked revoked in the database. A Deck that the file has as Unlisted stays Unlisted.
-3. It writes the files again. A Deck published after the backup is gone from both, because the database no longer knows its owner.
-4. It prints what it changed. The owner checks, then turns publishing on.
+2. For each Deck the restored database calls published, it looks in the public file. If the file doesn't hold the Deck, it marks the Deck revoked in the database. If the file does, it copies the file's version, title, visibility and snapshot into the database.
+3. It marks every old command in the outbox as delivered, so none can replay.
+4. It writes the files again. A Deck first published after the backup is gone from both, because the database no longer knows its owner.
+5. It prints what it changed. The owner checks, then turns publishing on.
 
-If the public file is lost as well, nothing records the later revokes. The script says so and names the backup's time, and publishing stays off until the owner decides.
+`riftbound-restore` leaves a marker before it swaps the databases, and removes it when these steps succeed. While the marker is there, every start of Riftbound runs the steps first and doesn't start without them. A restore that fails halfway therefore can't bring a link back later.
+
+If the public file is lost as well, nothing records the later changes. The script says so and names the backup's time, and publishing stays off until the owner decides.
 
 **Rejected: serve public pages from Riftbound's PostgreSQL.** It would avoid the host change. But then every anonymous request would reach the database that holds Holdings and Locations, and one wrong query could expose them. [public-projections.md](../../public-projections.md) rules this out for Pokémon.
 
@@ -418,13 +423,16 @@ Slice 2 needs these, and the owner has to install them. No other slice needs any
 | --- | --- |
 | `compose.riftbound.yml` (dev) | Mount `riftbound-public` in `riftbound-api` and `riftbound-tools`, and set `RIFTBOUND_PUBLIC_DIR` |
 | `<data dir>/riftbound-public` (dev) | New folder, made by the script's `setup` with the API's owner and mode 700 |
-| `prizecheck-deploy.sh` (dev and production) | Create the folder. Accept exactly this mount and setting: today `riftbound_model_problem` refuses every mount on a Riftbound service, and the general mount check refuses unknown folders. Write `cards.json` before each Riftbound start. Run `rebuild --after-restore` in `riftbound-restore`. Ask one public Riftbound route in the smoke check |
+| `prizecheck-deploy.sh` (dev and production) | Create the folder. Accept exactly this mount and setting: today `riftbound_model_problem` refuses every mount on a Riftbound service, and the general mount check refuses unknown folders. Write `cards.json` before each Riftbound start. Run `rebuild --after-restore` in `riftbound-restore`, with its marker. In the smoke check, ask `riftbound-api` directly for a link that doesn't exist, and accept only 404. That holds in every slice, with publishing on or off, and a broken folder answers 503 |
 
 **On dev,** before the first deploy of slice 2:
 
 1. Copy `prizecheck-deploy.sh` and `compose.riftbound.yml` from the commit you will deploy.
 2. Run the script's `setup`, which makes the folder.
 3. Deploy.
+4. Run `riftbound_public_store.py rebuild` once through `riftbound-tool`, which creates `current.json`.
+
+No deploy creates `current.json` by itself, because that would hide a lost file. Without step 4, publishing answers 503.
 
 If the files don't match the commit, the deploy script refuses the whole deploy, Pokémon's included.
 
@@ -440,7 +448,7 @@ No new secret, port, timer or firewall rule is needed. `riftbound-api` still get
 | --- | --- | --- |
 | `core/publications/publish.py` | Opens Pokémon's database (`from app.db import connect`) and picks the store itself | Takes `connect` and the store as arguments. Pokémon passes today's. `mutate` also takes a check that runs for every action, because today it calls the game only for publish and republish. Riftbound uses it to refuse List while publishing is off |
 | `core/publications/public_projection.py` | Reads `PUBLIC_PROJECTION_DIR` | Takes the folder as an argument. Pokémon passes today's setting |
-| `core/publications/discovery.py` | Signs cursors with `INTERNAL_AUTH_SECRET`, puts the store's revision in them, and answers every error with `index, follow` | Takes the key, the store, the revision's form and the headers as arguments |
+| `core/publications/discovery.py` | Signs cursors with `INTERNAL_AUTH_SECRET`, puts the store's revision in them, and answers every error with `index, follow` | Takes the key, the store, the headers and the value a cursor is tied to as arguments. Pokémon passes the revision, as today |
 | The eight private routes in `games/pokemon/publications/publications.py` | Pokémon's file | Riftbound writes its own thin routes over the shared `mutate`. Pokémon's stay |
 | `public_deck.py`: path checks, version checks, the second read before an answer | Pokémon's file | The parts that name no Pokémon model move to core |
 | `PublishDialog.tsx`, `OwnerBar.tsx`, and `RevokeControl.tsx` inside them | The first two import Pokémon's client | All three move to shared web code. The first two take the game's client |
@@ -506,7 +514,9 @@ Migration `013`, `cards.json`, `scripts/riftbound_publishing.py`, `scripts/riftb
 - [ ] Two writers at once leave the newer data.
 - [ ] A failed write in the daily job keeps the new cards and prices, exits 6, and is tried again on the next run, even when the source has published nothing new.
 - [ ] `rebuild` on an empty folder restores every active publication with its visibility, and no revoked one. A command that runs at the same time isn't lost.
-- [ ] A backup is taken, then one Deck is revoked, one is made Unlisted and one is published. After a restore of that backup, the first stays revoked, the second stays Unlisted, the third is gone, and publishing is off.
+- [ ] A backup is taken. Then one Deck is revoked, one is made Unlisted, one is republished with a new title and cards, and one is published for the first time. After a restore of that backup, the first stays revoked, the second stays Unlisted, the third shows only its new title and cards, the fourth is gone, and publishing is off. A later plain `rebuild` changes none of this.
+- [ ] A restore that fails after the swap can't start Riftbound until its steps have run.
+- [ ] The four install steps on a host without the folder leave publishing ready to turn on. A deploy that finds `current.json` missing later says so and doesn't create it.
 - [ ] After a restore with the public file lost, publishing is off and the script says that later revokes are unknown.
 - [ ] Riftbound starts from a release without the new scripts. After a return from one where pictures were turned off, they are off on public pages too.
 - [ ] The file holds no account id, Deck, Location or internal UUID.
@@ -578,7 +588,7 @@ The dialog, `/riftbound/published/<token>`, the notice and the web-server addres
 - [ ] Only Listed Decks that are legal today appear, newest first, 30 to a page.
 - [ ] A Deck that is unlisted, revoked or no longer legal is gone from the next answer, on every API process. It comes back when it is legal again.
 - [ ] The page works signed in and out, at 1280 and 390 pixels wide. It shows the notice, says `noindex, nofollow`, and signing in from it returns to it.
-- [ ] The answer and its cursor don't reveal the store's revision. Its errors say `noindex, nofollow` too.
+- [ ] An Unlisted publish or revoke changes nothing in the answer, its cursor included. Its errors say `noindex, nofollow` too.
 - [ ] With publishing off, the page shows "unavailable".
 - [ ] Search finds a title and a card name. A cursor from an older list answers 409, and the page starts again.
 - [ ] A Pokémon cursor is refused here, and a Riftbound one there.
