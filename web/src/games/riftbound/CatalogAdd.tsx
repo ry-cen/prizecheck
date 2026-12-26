@@ -333,7 +333,6 @@ export function useCatalogAdd({
           count={count}
           canAdd={count > 0 ? count < MAX_ADD : hasRoom(queue)}
           onChange={(by) => change(edition, by)}
-          className="right-1.5 bottom-[calc(var(--tile-names-height)+var(--space-1))]"
         />
       );
     },

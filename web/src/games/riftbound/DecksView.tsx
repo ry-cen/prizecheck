@@ -59,6 +59,7 @@ import type { ListingCache } from "./listing";
 import { ListingEnd, ListingNotice, showing, toStartOf } from "./ListingParts";
 import { useScrollAhead } from "../../ui/scrollAhead";
 import { Art, DeckListBody } from "./DeckListViews";
+import { TilePrice } from "./EditionPrice";
 import { deckGroups, reorderGroup } from "./deckGroups";
 import { MoveButtons, useLineReorder } from "../../ui/useLineReorder";
 import type { DeckLayout } from "./navigation";
@@ -603,6 +604,7 @@ function Editor({
   const [card, setCard] = useState("");
   const librarySection = useRef<HTMLElement>(null);
   const libraryTiles = useRef<HTMLUListElement>(null);
+  const priceId = useId();
   // The dialog gives focus back to the card it was opened from; after ‹ or › it belongs on the card shown last.
   const steppedCard = useRef(false);
   useEffect(() => {
@@ -1054,27 +1056,35 @@ function Editor({
                   <li
                     key={e.id}
                     data-edition-id={e.id}
-                    className="min-w-0"
+                    // Names wrap here, so each row's prices and + Add line up at its foot.
+                    className="flex min-w-0 flex-col items-start"
                     onFocus={ahead.onTileFocus(index)}
                   >
                     <button
                       type="button"
-                      className={`${ROOT} w-full`}
+                      className={`${ROOT} flex! w-full flex-1 flex-col`}
                       aria-label={`${e.name}, ${place(e)}, ${e.finish}`}
+                      aria-describedby={`${priceId}-${index}`}
                       onClick={(event) => {
                         opener.current = event.currentTarget;
                         setCard(e.id);
                       }}
                     >
-                      <span aria-hidden="true">
+                      <span aria-hidden="true" className="flex-1">
                         <Art edition={e} />
                         <strong className="block text-caption">{e.name}</strong>
                         <span className="block text-micro text-text-muted">
                           {place(e)} · {e.finish}
                         </span>
                       </span>
+                      <TilePrice
+                        id={`${priceId}-${index}`}
+                        editionId={e.id}
+                        wraps
+                      />
                     </button>
                     <Button
+                      className="mt-1"
                       aria-label={`Add ${e.name} ${e.finish}`}
                       disabled={edits.gone}
                       onClick={() => adjust(e.id, 1n)}

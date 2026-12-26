@@ -132,7 +132,7 @@ for (const width of [1600, 390]) {
       await start(page);
       await openSort(page);
       await expect(setup(page)).toHaveValue("By Set");
-      // Riftbound has no prices, no For trade and no counted Deck need to sort by.
+      // Riftbound has no sort by price, no For trade and no counted Deck need to sort by.
       await expect(setup(page).getByRole("option")).toHaveText([
         "By Set",
         "By Card Type",

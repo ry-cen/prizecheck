@@ -504,7 +504,7 @@ for (const width of [1280, 375]) {
       filler.style.height = "4000px";
       section.append(filler);
     });
-    await page.evaluate(() => window.scrollBy(0, 800));
+    await page.evaluate(() => window.scrollBy(0, 900));
     await expect(
       library.getByRole("button", { name: "Add Ember Scout Showcase" })
     ).not.toBeInViewport();

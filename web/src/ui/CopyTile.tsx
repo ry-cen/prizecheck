@@ -36,6 +36,8 @@ type Props = Omit<
   state?: CopyState;
   /** Content for the price line under the art (fixed height), or undefined for none. */
   price?: ReactNode;
+  /** The price line may grow to a second line, on a page whose rows fit their tallest tile. */
+  priceWraps?: boolean;
   /** Id for the price line, so the tile can point aria-describedby at it. */
   priceId?: string;
   /** One line under the tile (fixed height), such as the copy's Location in All owned. */
@@ -123,6 +125,7 @@ export function CopyTile({
   state = "here",
   price,
   priceId,
+  priceWraps = false,
   caption,
   absolute = false,
   className,
@@ -196,7 +199,7 @@ export function CopyTile({
       {price !== undefined && (
         <span
           id={priceId}
-          className="box-border block h-(--tile-price-height) overflow-hidden pt-1 text-caption leading-3.5 tabular-nums"
+          className={`box-border block ${priceWraps ? "min-h-(--tile-price-height)" : "h-(--tile-price-height) overflow-hidden"} pt-1 text-caption leading-3.5 tabular-nums`}
         >
           {price}
         </span>

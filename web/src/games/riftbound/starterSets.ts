@@ -1,6 +1,6 @@
 import type { StarterSet } from "../../workspace/starterLocations";
 
-/** Riftbound's Starter Locations. No Trade binder or Valuable, since Riftbound has no Trades and no prices. */
+/** Riftbound's Starter Locations. No Trade binder or Valuable, since Riftbound has no Trades and no sort by price. */
 const BULK_BOX = { key: "bulk-box", name: "Bulk box" };
 
 export const STARTER_SETS: readonly StarterSet[] = [

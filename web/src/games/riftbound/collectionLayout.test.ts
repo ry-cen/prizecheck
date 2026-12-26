@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The Collection's Layout (#999) arriving from the account after the page has drawn: it never closes what the collector
-// has open or drops what they chose, and it starts the listing over at page 1.
+// has open or drops what they chose, and it starts the listing over at page 1. Prices, another display choice (#1009).
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -161,6 +161,27 @@ it("waits for a selection, and another display choice made meanwhile leaves the 
   await press(tiles()[0]);
   await settle();
   expect(drawnAsPiles()).toBe(true);
+});
+
+it("draws the Prices choice under each tile and remembers it", async () => {
+  await open();
+  await answer("spread");
+  const priced = () =>
+    tiles().filter((tile) => tile.querySelector(".edition-price")).length;
+  expect(priced()).toBe(0);
+  await press(button("View"));
+  await press(button("Prices"));
+  await settle();
+  expect(priced()).toBe(tiles().length);
+  expect(sent).toEqual([{ prices: true }]);
+
+  // Drawn from this browser before the account answers.
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await open();
+  expect(priced()).toBe(tiles().length);
+  await press(button("View"));
+  expect(button("Prices").ariaPressed).toBe("true");
 });
 
 it("starts the listing over when the account's layout arrives", async () => {
