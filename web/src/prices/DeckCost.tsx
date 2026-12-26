@@ -1,7 +1,5 @@
+import { unpricedCopies, withoutPrice } from "./coverage";
 import type { DeckCostSettled } from "./useDeckCost";
-
-const plural = (count: string, word: string) =>
-  `${count} ${word}${count === "1" ? "" : "s"}`;
 
 // Renders a settled cost, or "Checking prices…" while it is null; it never fetches and never sums rows.
 export function CostSection({ settled }: { settled: DeckCostSettled }) {
@@ -25,18 +23,13 @@ export function CostSection({ settled }: { settled: DeckCostSettled }) {
     else if (cost.status === "incomplete") content = <p>{unavailable()}</p>;
     else if (cost.status === "no_quotes") content = <p>No prices yet</p>;
     else {
-      const unpriced = (
-        BigInt(total) - BigInt(cost.priced_copies ?? "0")
-      ).toString();
+      const unpriced = unpricedCopies(cost);
       content = (
         <p>
           <strong>{cost.display_amount}</strong> · {cost.priced_copies}/{total}{" "}
           cards priced
           {unpriced !== "0" && (
-            <>
-              {" "}
-              · Incomplete subtotal: {plural(unpriced, "card")} without a price
-            </>
+            <> · Incomplete subtotal: {withoutPrice(unpriced)}</>
           )}
         </p>
       );

@@ -2,6 +2,7 @@ import type { TreeNode } from "../../location_generated";
 import type { LineMove } from "../../deckListOrder";
 import type { PreparedList } from "../../exports/MassEntryPanel";
 import type { MassEntryScope } from "../../exports/MassEntryScopeChoice";
+import type { WantListCost } from "../../prices/WantListCost";
 import type { PutAwayItem, SurplusCard } from "../../workspace/surplus";
 import type { Edition } from "./catalog";
 import type { SelectionResult, WriteOptions } from "./collection";
@@ -241,6 +242,11 @@ export interface DeckWants {
     deckId: string | null,
     signal: AbortSignal
   ): Promise<WantList | null>;
+  /** What the Want List of that Deck, or of every Deck, costs now. It names the Want List it was captured with. */
+  wantListCost(
+    deckId: string | null,
+    signal: AbortSignal
+  ): Promise<WantListCost>;
   /** The copies the Deck still needs, or its whole Deck List. */
   buyDeck(
     deckId: string,

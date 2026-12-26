@@ -32,6 +32,7 @@ let root: Root;
 let host: HTMLDivElement;
 let want: string | undefined;
 let id: string;
+const wantListCost = vi.fn<DeckWants["wantListCost"]>();
 const wantList = vi.fn<DeckWants["wantList"]>();
 const buyDeck = vi.fn<DeckWants["buyDeck"]>();
 const buyWantList = vi.fn<DeckWants["buyWantList"]>();
@@ -66,7 +67,8 @@ beforeEach(() => {
   wantList.mockReset().mockImplementation(fixture.wantList);
   buyDeck.mockReset().mockImplementation(fixture.buyDeck);
   buyWantList.mockReset().mockImplementation(fixture.buyWantList);
-  wants = { ...fixture, wantList, buyDeck, buyWantList };
+  wantListCost.mockReset().mockImplementation(fixture.wantListCost);
+  wants = { ...fixture, wantList, wantListCost, buyDeck, buyWantList };
   want = undefined;
   id = "deck-1";
   host = document.createElement("div");
@@ -222,6 +224,79 @@ describe("Complete Deck's Buy the Rest", () => {
   });
 });
 
+describe("Buy the Rest's costs", () => {
+  /** The Deck's 2 Foil Ember Scouts, at $1,234.50 each, and 2 Quiet Resolve without a price. */
+  const costs = [
+    "2× Ember ScoutFL 001 · Foil$2,469.00 · $1,234.50 each",
+    "2× Quiet ResolveFL 002 · StandardNo price",
+  ];
+  const lines = () =>
+    [...dialog().querySelectorAll('ul[aria-label="Cards to buy"] > li')].map(
+      (li) => li.textContent
+    );
+
+  it("shows each card's cost, read once and only while the panel is open", async () => {
+    await show();
+    await press("Export");
+    expect(wantListCost).not.toHaveBeenCalled();
+    await press("Close export", dialog());
+    await press("Complete Deck 7");
+    expect(lines()).toEqual(costs);
+    expect(wantListCost.mock.calls.map(([deck]) => deck)).toEqual(["deck-1"]);
+    await press("Buy Missing", dialog());
+    expect(wantListCost).toHaveBeenCalledTimes(1);
+    expect(dialog().textContent).not.toMatch(/estimated/i);
+  });
+
+  it("drops a cost read for a later Want List, and reads the list again once", async () => {
+    await show();
+    // The Deck List changes elsewhere between the panel's two reads.
+    wantListCost.mockImplementationOnce(async (...args) => {
+      changeFixtureDeckLine("a", "deck-1", "2", 5);
+      return wantsFixture("a").wantListCost(...args);
+    });
+    await press("Complete Deck 7");
+    await settle();
+    expect(lines()[0]).toBe(
+      "3× Ember ScoutFL 001 · Foil$3,703.50 · $1,234.50 each"
+    );
+    expect(wantList).toHaveBeenCalledTimes(2);
+    expect(wantListCost).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops at one reread when the cost still doesn't match", async () => {
+    const fixture = wantsFixture("a");
+    wantListCost.mockImplementation(async (...args) => ({
+      ...(await fixture.wantListCost(...args)),
+      owner_revision: 99,
+    }));
+    await show();
+    await press("Complete Deck 7");
+    await settle();
+    await settle();
+    expect(wantList).toHaveBeenCalledTimes(2);
+    expect(wantListCost).toHaveBeenCalledTimes(2);
+    expect(lines()).toHaveLength(2);
+    expect(dialog().textContent).not.toContain("$");
+    expect(button("Buy Missing", dialog()).disabled).toBe(false);
+  });
+
+  it.each(["failure", "slow"] as const)(
+    "keeps the cards and Buy Missing after a %s of the prices",
+    async (scenario) => {
+      wantListCost.mockImplementation(
+        wantsFixture("a", "normal", scenario).wantListCost
+      );
+      await show();
+      await press("Complete Deck 7");
+      expect(lines()).toHaveLength(2);
+      expect(wantList).toHaveBeenCalledTimes(1);
+      await press("Buy Missing", dialog());
+      expect(title()).toBe("Export");
+    }
+  );
+});
+
 describe("the builder's Export", () => {
   it("opens on the Deck List's text, and offers what's missing or the whole Deck List to TCGplayer", async () => {
     await show();
@@ -308,7 +383,7 @@ describe("the Want List's Buy on TCGplayer", () => {
     want = "";
   });
 
-  it("prepares every Deck's need as it opens, and says nothing about costs", async () => {
+  it("prepares every Deck's need as it opens, and says what the estimated costs are", async () => {
     await show();
     await press("Buy on TCGplayer");
     expect(title()).toBe("Buy the Want List Total");
@@ -319,7 +394,9 @@ describe("the Want List's Buy on TCGplayer", () => {
     expect(dialog().textContent).toContain(
       "Opening TCGplayer does not buy anything and shows no price for these cards."
     );
-    expect(dialog().textContent).not.toMatch(/estimated|cost|USD/i);
+    expect(dialog().textContent).toContain(
+      "Estimated costs on the Want List are market prices in USD and exclude shipping and taxes."
+    );
   });
 
   it("names the Deck it is scoped to, and is off when that Deck needs nothing", async () => {
@@ -364,4 +441,34 @@ describe("the Want List's Buy on TCGplayer", () => {
       expect(dialog().textContent).toContain("Ready to open");
     }
   );
+});
+
+describe("the Want List's costs", () => {
+  beforeEach(() => {
+    id = "";
+    want = "";
+  });
+  const page = () => host.textContent!;
+
+  it("shows the total, each Deck's, each line's and each combined row's", async () => {
+    await show();
+    expect(page()).toContain(
+      "Estimated Cost$2,469.002/4 cards priced2 cards without a price, not counted"
+    );
+    expect(page()).toContain("4 cards to get$2,469.00 + 2 unpriced");
+    expect(page()).toContain("Need 2 of 4$2,469.00 · $1,234.50 each");
+    expect(page()).toContain(
+      "Combined Total (Decks Only) · 4 cards · $2,469.00 + 2 unpriced"
+    );
+    expect(page()).toContain("First Light 2$2,469.00");
+    expect(page()).toContain("First Light 2No price");
+
+    want = "deck-1";
+    await show();
+    expect(page()).toContain("Estimated Cost$2,469.00");
+    expect(wantListCost.mock.calls.map(([deck]) => deck)).toEqual([
+      null,
+      "deck-1",
+    ]);
+  });
 });

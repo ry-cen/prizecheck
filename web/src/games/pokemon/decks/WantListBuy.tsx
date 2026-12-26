@@ -4,6 +4,7 @@ import {
   usePreparedExport,
 } from "../../../exports/usePreparedExport";
 import {
+  WANT_LIST_COST_NOTE,
   WantListBuyDialog,
   nothingToBuy,
 } from "../../../exports/WantListBuyDialog";
@@ -71,8 +72,7 @@ function WantListMassEntry({
     <MassEntryPanel
       checks={{
         total: list.to_get,
-        disclaimer:
-          "Estimated costs on the Want List are market prices in USD and exclude shipping and taxes.",
+        disclaimer: WANT_LIST_COST_NOTE,
       }}
       subject="these cards"
       deckWording={scoped ? "Deck" : "Decks"}

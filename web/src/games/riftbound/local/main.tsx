@@ -42,7 +42,8 @@ createRoot(document.getElementById("root")!).render(
           params.has("wants")
             ? wantsFixture(
                 params.get("owner") === "b" ? "b" : "a",
-                (params.get("collection") ?? "normal") as CollectionScenario
+                (params.get("collection") ?? "normal") as CollectionScenario,
+                prices
               )
             : undefined
         }

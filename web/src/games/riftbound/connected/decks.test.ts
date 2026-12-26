@@ -21,9 +21,9 @@ beforeEach(() => {
   calls = [];
   vi.stubGlobal(
     "fetch",
-    async (url: string, init: { method: string; body?: string }) => {
+    async (url: string, init: { method?: string; body?: string }) => {
       const call: Call = {
-        method: init.method,
+        method: init.method ?? "GET",
         path: url,
         ...(init.body ? { body: JSON.parse(init.body) } : {}),
       };
@@ -786,6 +786,41 @@ describe("connected Want List, Pick List and Gather", () => {
     expect(await wants.wantList(KNIGHT, signal())).toBeNull();
     expect(await wants.wantList("not-a-deck", signal())).toBeNull();
     expect(calls).toHaveLength(2);
+  });
+
+  it("reads what the Want List costs, for every Deck or one, as the API answers it", async () => {
+    const figure = {
+      status: "priced",
+      total_copies: "9007199254740993",
+      priced_copies: "9007199254740992",
+      display_amount: "$2,251,799,813,685,248.00",
+    };
+    const answer = {
+      want_list_counting: "one_at_a_time",
+      settings_revision: 3,
+      owner_revision: 4,
+      deck_lists_digest: "d1",
+      total: figure,
+      sections: [],
+      combined: [{ edition_id: DRAGON, need: "2", cost: figure }],
+    };
+    route = ({ path }) => ({
+      status: 200,
+      body: { ...answer, deck_id: path.includes("?deck=") ? DECK : null },
+    });
+    const wants = connectedWants("owner-a");
+    expect(await wants.wantListCost(null, signal())).toEqual({
+      ...answer,
+      deck_id: null,
+    });
+    expect((await wants.wantListCost(DECK, signal())).deck_id).toBe(DECK);
+    expect(calls.map(({ method, path }) => [method, path])).toEqual([
+      ["GET", "/api/riftbound/want-list/cost"],
+      ["GET", `/api/riftbound/want-list/cost?deck=${DECK}`],
+    ]);
+
+    route = () => ({ status: 503, body: { detail: { code: "UNAVAILABLE" } } });
+    await expect(wants.wantListCost(null, signal())).rejects.toThrow();
   });
 
   it("reads both lists to buy with exact totals, each with a download pinned to its answer", async () => {

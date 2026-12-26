@@ -386,6 +386,7 @@ describe("Settings follows the port supplied", () => {
         settingsRevision: 1,
         listsDigest: "d",
       }),
+      wantListCost: () => Promise.reject(new Error("not called")),
       buyDeck: () => Promise.reject(new Error("not called")),
       buyWantList: () => Promise.reject(new Error("not called")),
       pickList: async () => ({ listRevision: 1, rows: [] }),

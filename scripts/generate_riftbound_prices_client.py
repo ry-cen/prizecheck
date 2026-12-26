@@ -1,10 +1,11 @@
-"""Generate the Riftbound price client from the Riftbound API's OpenAPI schema: Edition prices (#1008) and the cost of a Deck
-(#1010)."""
+"""Generate the Riftbound price client from the Riftbound API's OpenAPI schema: Edition prices (#1008), the cost of a Deck
+(#1010) and the cost of the Want List (#1011)."""
 import client_generator as gen
 
 TARGET = "web/src/games/riftbound/prices_generated.ts"
-ROUTES = {"/api/prices/editions": {"post"}, "/api/decks/{deck_id}/cost": {"get"}}
-NAMES = ("PriceRow", "PricesResponse", "DeckCostFigures", "DeckCost")
+ROUTES = {"/api/prices/editions": {"post"}, "/api/decks/{deck_id}/cost": {"get"}, "/api/want-list/cost": {"get"}}
+NAMES = ("PriceRow", "PricesResponse", "DeckCostFigures", "DeckCost", "WantListLineCost", "WantListSectionCost",
+         "WantListRowCost", "WantListCost")
 # The routes always serialize every field, so every field is present even where the model has a default.
 STYLE = gen.TypeStyle(optional_marks=False)
 CLASS_DOC = """/** A failed Riftbound price request. ``status`` is the HTTP status (401/403 denied, 404 unknown Deck, 413 body too
@@ -30,6 +31,15 @@ export async function getRiftboundDeckCost(deckId: string, signal?: AbortSignal)
   const response = await fetch(`${RIFTBOUND_API_PREFIX}/decks/${encodeURIComponent(deckId)}/cost`, { credentials: 'same-origin', signal });
 %(failure)s
   return response.json() as Promise<DeckCost>;
+}
+
+/** What the Want List costs: every Deck's, or one's. Show it only for the Want List whose setting, revisions and digest it
+ * names; those are null when the Want List couldn't be read in time. */
+export async function getRiftboundWantListCost(deckId?: string | null, signal?: AbortSignal): Promise<WantListCost> {
+  const scope = deckId ? `?deck=${encodeURIComponent(deckId)}` : '';
+  const response = await fetch(`${RIFTBOUND_API_PREFIX}/want-list/cost${scope}`, { credentials: 'same-origin', signal });
+%(failure)s
+  return response.json() as Promise<WantListCost>;
 }
 """
 

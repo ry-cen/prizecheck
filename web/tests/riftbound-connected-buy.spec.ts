@@ -155,9 +155,9 @@ for (const width of [1280, 390]) {
       await expect
         .poll(async () => (await toBuy.allTextContents()).sort())
         .toEqual([
-          "1× Alpha SpriteOrigins Synthetic · P-7 · Normal",
-          "1× Synthetic DragonSynthetic Set 900 · 001/100 · Normal",
-          "2× Synthetic DragonSynthetic Set 900 · 001/100 · Foil",
+          "1× Alpha SpriteOrigins Synthetic · P-7 · NormalNo price",
+          "1× Synthetic DragonSynthetic Set 900 · 001/100 · NormalNo price",
+          "2× Synthetic DragonSynthetic Set 900 · 001/100 · FoilNo price",
         ]);
       await expectNothingCutOff(panel);
       await expectPageChecks(page, `Buy the Rest at ${width}`);
@@ -220,7 +220,9 @@ for (const width of [1280, 390]) {
       await expect(total).toContainText("6 cards, counted as");
       await expect(part(total, "Main List")).toContainText("3 copies.");
       await expect(part(total, "Foil List")).toContainText("3 copies.");
-      await expect(total).not.toContainText(/estimated/i);
+      await expect(total).toContainText(
+        "Estimated costs on the Want List are market prices in USD and exclude shipping and taxes."
+      );
       await expectNothingCutOff(total);
       await expectPageChecks(page, `the Want List's Buy at ${width}`);
 

@@ -5,6 +5,14 @@ import { DeckScopeMenu } from "../../ui/DeckScopeMenu";
 import { Icon } from "../../ui/Icon";
 import { COUNTING_OPTIONS } from "../../settings/wantListCounting";
 import { Art } from "./DeckListViews";
+import {
+  CostSummary,
+  LineCost,
+  RowCost,
+  SectionCost,
+  totalCostSuffix,
+  type CostLoad,
+} from "../../prices/WantListCost";
 import { MOBILE_QUERY, useMediaQuery } from "../../workspace/media";
 import type {
   DeckWants,
@@ -15,6 +23,7 @@ import type {
 } from "./decks";
 import type { Quantity } from "./quantity";
 import { WantListBuy } from "./WantListBuy";
+import { useWantListCost } from "./wantListCost";
 
 /** Settings at its Decks section, where the counting is changed, when the entry has a Settings page. */
 export type SettingsLink = { href: string; open: () => void };
@@ -49,10 +58,11 @@ export function countedText(
 
 /**
  * The Want List inside Decks, as in Pokémon: what every Deck still needs from outside the Collection. A summary with
- * the cards to get, how they are counted and Buy on TCGplayer; a Decks picker for All Decks or one Deck (the scope lives in the address);
- * one section per Deck, oldest first, with "Need N of M" and where the counted copies are; and the combined total,
- * a sticky column on desktop and a collapsed row on a phone, hidden when scoped to one Deck. It has no costs yet, and no
- * Swap, Friends or trading, which Riftbound doesn't have.
+ * the cards to get, their estimated cost, how they are counted and Buy on TCGplayer; a Decks picker for All Decks or one
+ * Deck (the scope lives in the address); one section per Deck, oldest first, with "Need N of M" and where the counted
+ * copies are; and the combined total, a sticky column on desktop and a collapsed row on a phone, hidden when scoped to
+ * one Deck. Costs are read after the page draws, and nothing waits for them. It has no Swap, Friends or trading, which
+ * Riftbound doesn't have.
  */
 export function WantListView({
   wants,
@@ -108,6 +118,12 @@ export function WantListView({
       onRead(null);
     };
   }, [wants, scope, revision, attempt]);
+  const reread = () => setAttempt((n) => n + 1);
+  const cost = useWantListCost(
+    wants,
+    load.kind === "ready" ? load.list : null,
+    reread
+  );
   const choose = (deckId: string | null) => {
     setNotice("");
     onScope(deckId);
@@ -120,7 +136,7 @@ export function WantListView({
         <Button
           onClick={() => {
             setLoad({ kind: "loading" });
-            setAttempt((n) => n + 1);
+            reread();
           }}
         >
           Retry
@@ -129,7 +145,11 @@ export function WantListView({
     );
   if (load.kind === "loading")
     return (
-      <p role="status" className="m-0 text-body text-text-muted">
+      <p
+        role="status"
+        data-page-loading=""
+        className="m-0 text-body text-text-muted"
+      >
         Loading the Want List…
       </p>
     );
@@ -156,6 +176,19 @@ export function WantListView({
   const counting = COUNTING_OPTIONS.find(
     (option) => option.value === list.counting
   )!;
+  const figure = (
+    <dl className="m-0 flex min-w-0 max-w-full flex-col">
+      <dt className="text-meta text-text-muted">
+        {scoped ? "Needs" : "To Get"}
+      </dt>
+      <dd className="m-0 text-display font-semibold tabular-nums wrap-anywhere">
+        {cards(list.toGet)}
+      </dd>
+    </dl>
+  );
+  const buy = (
+    <WantListBuy wants={wants} list={list} scoped={scoped} onChanged={reread} />
+  );
   const openDeck = (id: string, name: string) => (
     <a
       href={deckHref(id)}
@@ -170,6 +203,8 @@ export function WantListView({
 
   return (
     <div
+      // Costs change the page's height once they are in, so Back waits for them before it settles where the page was.
+      data-page-loading={cost.kind === "checking" ? "" : undefined}
       className={`flex min-w-0 flex-col gap-4 ${list.deckId ? "w-full max-w-[960px] self-center" : ""}`}
       aria-busy={list.deckId !== scope}
     >
@@ -183,24 +218,26 @@ export function WantListView({
         >
           {scoped ? `Want List · ${scoped}` : "Want List"}
         </h2>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-          <dl className="m-0 flex min-w-0 max-w-full flex-col">
-            <dt className="text-meta text-text-muted">
-              {scoped ? "Needs" : "To Get"}
-            </dt>
-            <dd className="m-0 text-display font-semibold tabular-nums wrap-anywhere">
-              {cards(list.toGet)}
-            </dd>
-          </dl>
-          <WantListBuy
-            wants={wants}
-            list={list}
-            scoped={scoped}
-            onChanged={() => setAttempt((n) => n + 1)}
-          />
-          {list.deckId &&
-            openDeck(list.sections[0].deckId, list.sections[0].name)}
-        </div>
+        {list.deckId ? (
+          <>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+              {figure}
+              {buy}
+            </div>
+            <CostSummary load={cost} compact />
+            <div>
+              {openDeck(list.sections[0].deckId, list.sections[0].name)}
+            </div>
+          </>
+        ) : (
+          <div className="flex min-w-0 flex-wrap items-start gap-x-8 gap-y-3">
+            {figure}
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-4 gap-y-2">
+              <CostSummary load={cost} />
+              {buy}
+            </div>
+          </div>
+        )}
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-meta text-text-muted">
           <span>
             Counting:{" "}
@@ -243,6 +280,7 @@ export function WantListView({
           <CombinedTotal
             rows={list.combined}
             toGet={list.toGet}
+            cost={cost}
             phone={phone}
             deckName={deckName}
           />
@@ -252,6 +290,7 @@ export function WantListView({
             <DeckSection
               key={section.deckId}
               section={section}
+              cost={cost}
               scoped={!!list.deckId}
               deckName={deckName}
               openDeck={openDeck}
@@ -272,11 +311,13 @@ function follow(event: MouseEvent, go: () => void) {
 
 function DeckSection({
   section,
+  cost,
   scoped,
   deckName,
   openDeck,
 }: {
   section: WantSection;
+  cost: CostLoad;
   scoped: boolean;
   deckName: (id: string) => string;
   openDeck: (id: string, name: string) => React.ReactNode;
@@ -285,7 +326,8 @@ function DeckSection({
   return (
     <section
       aria-labelledby={`${idBase}-deck`}
-      className="rounded-panel border border-border bg-surface"
+      // Beside the combined total on a tablet a Deck is as narrow as on a phone, and is laid out the same way.
+      className="@container rounded-panel border border-border bg-surface"
     >
       {scoped ? (
         <h3 id={`${idBase}-deck`} className="sr-only">
@@ -295,7 +337,7 @@ function DeckSection({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
           <h3
             id={`${idBase}-deck`}
-            className="m-0 min-w-0 flex-1 text-body font-semibold wrap-anywhere phone:basis-full"
+            className="m-0 min-w-0 flex-1 text-body font-semibold wrap-anywhere phone:basis-full @max-xl:basis-full"
           >
             {section.name}
           </h3>
@@ -304,6 +346,7 @@ function DeckSection({
               {cards(section.toGet)} to get
             </span>
           )}
+          <SectionCost load={cost} deckId={section.deckId} />
           {openDeck(section.deckId, section.name)}
         </div>
       )}
@@ -319,9 +362,9 @@ function DeckSection({
           {section.lines.map((line) => (
             <li
               key={line.editionId}
-              className="grid grid-cols-[5rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 border-b border-border px-4 py-3 last:border-b-0 phone:grid-cols-[5rem_minmax(0,1fr)] phone:grid-rows-[auto_1fr]"
+              className="grid grid-cols-[5rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 border-b border-border px-4 py-3 last:border-b-0 phone:grid-cols-[5rem_minmax(0,1fr)] phone:grid-rows-[auto_1fr] @max-xl:grid-cols-[5rem_minmax(0,1fr)] @max-xl:grid-rows-[auto_1fr]"
             >
-              <div className="phone:row-span-2">
+              <div className="phone:row-span-2 @max-xl:row-span-2">
                 <Art edition={line} />
               </div>
               <div className="min-w-0">
@@ -332,13 +375,20 @@ function DeckSection({
                   {line.place}
                 </p>
               </div>
-              <div className="min-w-0 text-right phone:text-left">
-                <p className="m-0 text-heading font-semibold tabular-nums text-accent-strong">
-                  Need {line.need}{" "}
-                  <span className="text-meta font-normal text-text-muted">
-                    of {line.quantity}
-                  </span>
-                </p>
+              <div className="min-w-0 text-right phone:text-left @max-xl:text-left">
+                <div className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-2 phone:justify-start @max-xl:justify-start">
+                  <p className="m-0 text-heading font-semibold tabular-nums text-accent-strong">
+                    Need {line.need}{" "}
+                    <span className="text-meta font-normal text-text-muted">
+                      of {line.quantity}
+                    </span>
+                  </p>
+                  <LineCost
+                    load={cost}
+                    deckId={section.deckId}
+                    editionId={line.editionId}
+                  />
+                </div>
                 <p className="m-0 text-meta text-text-muted wrap-anywhere">
                   {countedText(line, deckName)}
                 </p>
@@ -355,11 +405,13 @@ function DeckSection({
 function CombinedTotal({
   rows,
   toGet,
+  cost,
   phone,
   deckName,
 }: {
   rows: WantRow[];
   toGet: Quantity;
+  cost: CostLoad;
   phone: boolean;
   deckName: (id: string) => string;
 }) {
@@ -392,12 +444,13 @@ function CombinedTotal({
                   .map((deck) => `${deckName(deck.deckId)} ${deck.need}`)
                   .join(" · ")}
               </span>
+              <RowCost load={cost} editionId={row.editionId} />
             </span>
           </li>
         ))}
       </ul>
     );
-  const title = `Combined Total (Decks Only) · ${cards(toGet)}`;
+  const title = `Combined Total (Decks Only) · ${cards(toGet)}${totalCostSuffix(cost)}`;
   if (phone)
     return (
       <details className="col-start-1 row-start-1 rounded-panel border border-border bg-surface">

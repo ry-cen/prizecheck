@@ -59,6 +59,10 @@ export function WantListBuyDialog({
   );
 }
 
+/** What the Want List's estimated costs are, beside where they get spent. */
+export const WANT_LIST_COST_NOTE =
+  "Estimated costs on the Want List are market prices in USD and exclude shipping and taxes.";
+
 /** What an export with nothing to buy says. */
 export const nothingToBuy = (scoped: string | null) =>
   scoped

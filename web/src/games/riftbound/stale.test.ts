@@ -212,6 +212,7 @@ function decks() {
         listsDigest: "d",
       };
     },
+    wantListCost: () => Promise.reject(new Error("not used")),
     buyDeck: () => Promise.reject(new Error("not used")),
     buyWantList: () => Promise.reject(new Error("not used")),
     pickList: async () => ({ listRevision: 1, rows: [] }),
