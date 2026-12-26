@@ -6,6 +6,19 @@ export type Route = { path: string; target: string };
 /** A POST route whose body may pass the 16 KiB every other route takes, and the most bytes it takes. */
 export type ImportRoute = { pattern: RegExp; limit: number };
 
+/** The content types a backend's answers may carry, each a match on the whole header: with an attachment, and without. */
+export type AnswerTypes = { download: RegExp; other: RegExp };
+
+/**
+ * Riftbound's service answers with JSON and plain text, and its listed downloads with text or CSV. Anything else, a page
+ * above all, would run on the site's own address as the visitor. Matching the whole header also refuses two types in one
+ * answer, which fetch joins with a comma and a browser may read as the last one.
+ */
+export const RIFTBOUND_ANSWERS: AnswerTypes = {
+  download: /^text\/(?:plain|csv)(?:; ?charset=utf-8)?$/i,
+  other: /^(?:application\/json|text\/plain)(?:; ?charset=utf-8)?$/i,
+};
+
 /**
  * A game backend behind /api/ (ADR 0023, amendment 3). The gateway signs the collector's user id for it with its own key,
  * over the path it reads. Pokémon's budget, art, public-read and health routes apply only where `routeFeatures` is set.
@@ -21,6 +34,8 @@ export type Upstream = {
   importRoutes: ImportRoute[];
   /** Where an attachment answer streams with its content type and disposition, instead of being relayed as text. */
   downloads: RegExp;
+  /** The only types of answer sent on, with `nosniff`; any other is a 503. Null sends every type on as it came. */
+  answers: AnswerTypes | null;
   /** Whether the gateway follows a redirect from this backend, sending the signed request again to wherever it points. */
   redirect: "follow" | "error";
 };
