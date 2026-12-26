@@ -353,3 +353,5 @@ def test_only_the_page_s_cards_are_read_in_full_when_a_collection_is_longer_than
         assert read.pop() == {UUID(tile['edition_id']) for tile in answer['cards']} and read == []
         paged, page = [*paged, *answer['cards']], answer['next_page']
     assert paged == whole and len(whole) == 4
+    assert set(shown(ok(collection(ash, misty_handle, show='all', q='io no')))) == {ids['PAL 185']}
+    assert ok(collection(ash, misty_handle, show='all', q='!!!'))['cards'] == []

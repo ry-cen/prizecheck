@@ -5,6 +5,7 @@ deliberate incompatible view/function changes roll back; no catalog import or ne
 source is needed. See docs/planning/shared-core/catalog-data-contract.md for scope.
 """
 from contextlib import nullcontext
+import dataclasses
 from dataclasses import dataclass
 import re
 from uuid import UUID, uuid4
@@ -15,7 +16,7 @@ import pytest
 from app.core.trading import card_accepts
 from app.core.art import store
 from app.core.art.urls import route_address
-from app.core.catalog.card_facts import CARD_FACTS, card_facts
+from app.core.catalog.card_facts import CARD_FACTS, SortCard, card_facts, sort_facts
 from app.core.decks import contents, deck_list_capture
 from app.core.game_runtime import RootUnsorted
 from app.core.trading.trade_wants import AVAILABLE
@@ -138,6 +139,11 @@ def test_card_facts_preserves_bare_printings_and_set_code_join_cardinality(conn)
     assert facts[known.edition].name == 'Flabébé' and facts[known.edition].search_key == 'flabebe'
     assert facts[unknown.edition].set_code == 'contract-unmapped'
     assert card_facts(conn, []) == {}
+    # Cards are found and ordered by the same values however they are read.
+    light = sort_facts(conn, [*ids, bare.edition, uuid4()])
+    assert light == {edition: SortCard(**{field.name: getattr(card, field.name) for field in dataclasses.fields(SortCard)})
+                     for edition, card in facts.items()}
+    assert sort_facts(conn, []) == {}
 
 
 def test_shared_search_and_card_order_use_retained_display_not_generation_names(conn):
