@@ -24,7 +24,7 @@ Frozen visual reference: Pokémon M7 `ed1231d521dc1210e2ab4ca558e5b2fb9952b1d1`;
 | Prices control/data | workspace/GalleryControls.tsx, EditionPrice.tsx; B/desktop-collection.png | CollectionView.tsx | omitted (no supported price API) | DisplayControls takes `prices={false}`, so no Prices toggle shows; no provenance or price imports |
 | Multi-select, SelectionBar and Actions | workspace/SelectionBar.tsx; B/desktop-detail-collection-detail.png | CollectionView.tsx | deferred (WP2) | Single selection is deliberately local in WP1 |
 | Add, Move, Remove, Undo | games/pokemon/workspace/useInventoryActions.ts; B/desktop-detail-collection-detail.png | CollectionView.tsx | deferred (WP2) | Approved write/replay/revision contracts first |
-| Create, rename, move and settings for Locations | games/pokemon/workspace/ManageLocations.tsx; A/j3-phone-locations-drawer.png | CollectionView.tsx | deferred (after WP2) | Optional LocationNav management props stay absent |
+| Create, rename, move and settings for Locations | workspace/ManageLocations.tsx, games/pokemon/workspace/LocationSettings.tsx; A/j3-phone-locations-drawer.png | CollectionView.tsx, LocationWrites.tsx | shared-primitive (#954); settings mirrored-locally (WP3) | See Sidebar tools below |
 | Loans, social, decks, scanner and import | games/pokemon/workspace/Workspace.tsx; B/desktop-collection.png | CollectionView.tsx | omitted (outside WP1) | Do not inherit game-specific behavior through shared imports |
 | M7 stale action reopening detail above retry | games/pokemon/workspace/Workspace.tsx; B/desktop-detail-collection-detail.png | CollectionView.tsx | omitted (defect not copied) | No retained action callback; retry clears selection, selection is view-keyed |
 | M7 focus hidden behind fixed phone tabs | games/pokemon/shell/Shell.tsx; B/phone-detail-collection-detail.png | RiftboundApp.tsx | mirrored-locally (defect corrected) | Document scroll-padding-bottom covers both Catalog and Collection; test actual focus bounds |
@@ -108,7 +108,8 @@ Reference SHA: M9 `0d22c23cea23277a1a43d86efadc60043c8ff99c` (saved PNGs, read-o
 
 | Surface | Riftbound composition | Status and omissions |
 | --- | --- | --- |
-| Sidebar tools | CollectionView.tsx; shared LocationNav | Header plus and gear, row plus and gear; hover/focus/open-row behavior shared. Header gear opens “Manage locations”, a flat ordinary-Location picker. Unlike Pokémon Manage locations, it omits the full tree panel with drag handles, per-row Move picker and Add child (ManageLocations.tsx:79–82). The picker title is Manage locations; selecting a row opens the Location-named Settings dialog. Drag reorder omitted. |
+| Sidebar tools | CollectionView.tsx; shared LocationNav | Header plus and gear, row plus and gear; hover/focus/open-row behavior shared. Header gear opens the shared Manage Locations panel (workspace/ManageLocations.tsx, #954): the whole tree with Decks, drag handles, a Move picker from each handle and Add Child. It moves through each game's own API; Riftbound's Add Child opens its own Create Location dialog. Rename and Delete stay in each row gear's settings. |
+| Dragging cards onto a Location | CollectionView.tsx; shared workspace/tileDrag.tsx | Same drag, badge and highlighted places as Pokémon, in Spread and Piles, on desktop only (#954). A drop is a Move sent at once by CollectionWriteDialog, with its Undo; the dialog opens only when the drop needs the collector. Keyboard and phone use Actions > Move…. |
 | Create | LocationWrites.tsx | Name and parent, Top level, organizations and leaves; a stocked parent offers both conversions, moving its cards into the new Location or into a nested Unsorted. No Deck parent. |
 | Settings: rename | LocationWrites.tsx | M9 Location-name title, copies caption and labeled action rows with descriptions and right-aligned buttons. Name, sibling conflict feedback, unchanged-name guard and confirmed heading refresh. Hidden and For trade rows omitted (social gate). |
 | Settings: move | LocationWrites.tsx | Excludes self/descendants/Decks and excessive depth; destination version checked. A stocked destination's cards move into a nested Unsorted, as the form says. |
@@ -131,7 +132,7 @@ Reference: frozen M9 `0d22c23cea23277a1a43d86efadc60043c8ff99c`, saved PNGs only
 | Library / builder | DecksView.tsx | Exact Edition search/add through CatalogReader; no Printing-only add. |
 | Copy sheet | DecksView.tsx | Quantity −/+ and actual per-Location Holdings; the Deck's cover (#950); no price, swap or Gather (the connected entry has Gather since #747). |
 | Stale/save lifecycle | deckEdits.ts | Serialized/coalesced writes, same-key transient retry, stale reload/review, unmount guard. |
-| Collection Deck integration | CollectionWrites.tsx, LocationWrites.tsx, local/deckFixtures.ts | Move destination, shared Holdings, deletion merge; no ordinary Location management for Decks. |
+| Collection Deck integration | CollectionWrites.tsx, LocationWrites.tsx, local/deckFixtures.ts | Move destination, shared Holdings, deletion merge. A Deck's place in the tree is changed in Manage Locations through the Deck edit (`moveDeck`); rename and Delete stay in Decks. |
 
 Gates and omissions (each remains outside WP1):
 
