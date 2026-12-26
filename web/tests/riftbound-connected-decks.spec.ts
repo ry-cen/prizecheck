@@ -1014,15 +1014,22 @@ for (const width of [1280, 390]) {
           .getByRole("button", { name: "‹ All Decks", exact: true })
           .click();
       };
-      /** Opens the Deck from My Decks with its read held; gives what lets the read, and those after it, through. */
-      const reopenHeld = async (copies: number) => {
+      /** Holds the Deck's next read, and those after it, until released. */
+      const holdRead = async () => {
         let release = () => {};
         const held = new Promise<void>((resolve) => (release = resolve));
         await page.route(`**/api/riftbound/decks/${deckId}`, async (route) => {
           await held;
           await route.continue();
         });
-        const asked = page.waitForRequest(`**/api/riftbound/decks/${deckId}`);
+        return {
+          release,
+          asked: page.waitForRequest(`**/api/riftbound/decks/${deckId}`),
+        };
+      };
+      /** Opens the Deck from My Decks with its read held; gives what lets it through. */
+      const reopenHeld = async (copies: number) => {
+        const { release, asked } = await holdRead();
         await deckTile(
           page,
           `Reopened deck ${copies} cards in this Deck`
@@ -1098,6 +1105,52 @@ for (const width of [1280, 390]) {
       await press(dragonSheet);
       await saved(dragonSheet);
       expect(await picked()).toEqual([dragon()]);
+
+      // A cover answered only after leaving is the reopened Deck's cover, which nothing older stands in for.
+      let answer = () => {};
+      const unanswered = new Promise<void>((resolve) => (answer = resolve));
+      let save = () => {};
+      const saving = new Promise<void>((resolve) => (save = resolve));
+      await page.route(
+        `**/decks/${deckId}/cover`,
+        async (route) => {
+          const response = await route.fetch();
+          save();
+          await unanswered;
+          await route.fulfill({ response });
+        },
+        { times: 1 }
+      );
+      await page.keyboard.press("Escape");
+      const spriteSheet = await openCard("Alpha Sprite", "Normal");
+      await press(spriteSheet);
+      await saving;
+      await backToDecks();
+      release = await reopenHeld(4);
+      await expect(
+        page.getByText("Loading Deck…", { exact: true })
+      ).toBeVisible();
+      release();
+      await openCard("Alpha Sprite", "Normal");
+      const removes = (on: Locator) =>
+        on.getByRole("button", { name: "Remove as Cover", exact: true });
+      await expect(removes(spriteSheet)).toBeVisible();
+
+      // Its late answer doesn't replace a cover picked since: the Deck is read again, and shows the newer one meanwhile.
+      await page.keyboard.press("Escape");
+      await openCard("Synthetic Dragon", "Normal");
+      await press(dragonSheet);
+      await saved(dragonSheet);
+      const again = await holdRead();
+      answer();
+      await again.asked;
+      await expect(removes(dragonSheet)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await openCard("Alpha Sprite", "Normal");
+      await press(spriteSheet);
+      await saved(spriteSheet);
+      expect(await picked()).toEqual([sprite()]);
+      again.release();
     });
 
     test(`hover −/+ and Deck List Undo restore counts, refuse a stale Undo, and leave Holdings to inventory Undo at ${width}`, async ({

@@ -110,6 +110,9 @@ export class DeckEdits {
   get gone() {
     return this.phase === "gone";
   }
+  /** A change may have been saved without an answer, or a needed reread failed, so `detail` may be out of date. Only a
+   * later read of the Deck settles it. */
+  unsure = false;
   private controller = new AbortController();
   private totals = new Map<string, bigint>();
   private moves: LineMove[] = [];
@@ -224,20 +227,24 @@ export class DeckEdits {
   acceptRead(detail: DeckDetail) {
     if (!this.alive || this.detail === detail) return;
     this.acceptLocation(detail.location);
-    if (!this.busy) this.installDetail(detail);
-    else if (detail.listRevision >= this.detail.listRevision)
+    if (!this.busy) {
+      this.installDetail(detail);
+      this.unsure = false;
+    } else if (detail.listRevision >= this.detail.listRevision)
       this.detail = { ...this.detail, coverId: detail.coverId };
     this.changed();
   }
-  /** A saved cover pick, null when cleared. If its line has left the list since, the server has cleared the pick. */
-  acceptCover(coverId: string | null) {
-    if (!this.alive) return;
+  /** A saved cover pick, null when cleared. If its line has left the list since, the server has cleared the pick. False
+   * once the collector has left the Deck, or it is gone. */
+  acceptCover(coverId: string | null): boolean {
+    if (!this.alive) return false;
     this.coverSaves++;
     this.detail = {
       ...this.detail,
       coverId: listedCover(coverId, this.detail.lines),
     };
     this.changed();
+    return true;
   }
   /** Another command found the Deck deleted. */
   missing() {
@@ -421,6 +428,7 @@ export class DeckEdits {
       return !!fresh;
     } catch (e) {
       if (this.alive && deleted(e)) this.deckDeleted();
+      this.unsure = true;
       return false;
     }
   }
@@ -436,11 +444,13 @@ export class DeckEdits {
     } catch (e) {
       if (!this.alive) return;
       if (deleted(e)) return this.deckDeleted();
-      if (!(e instanceof DeckError))
+      if (!(e instanceof DeckError)) {
+        this.unsure = true;
         return this.say(
           "Undo may not have finished. Try again to check safely.",
           undo
         );
+      }
       const stale = e.code === "STALE_DECK_LIST";
       this.say(
         stale
