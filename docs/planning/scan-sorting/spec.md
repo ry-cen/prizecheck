@@ -211,7 +211,7 @@ Each ready-made setup names its Locations. The review offers to create any that 
 | Pull out value | Price at least $5 to **Valuable**, every other card to **Bulk box** |
 | By card type | Pokémon to **Pokémon**, Trainers to **Trainers**, every other card to **Energy** |
 
-Riftbound's own ready-made setups ([#953](https://github.com/ry-cen/prizecheck/issues/953)) go by set and by Card Type only, since it has no prices, no For trade and no counted Deck need:
+Riftbound's own ready-made setups ([#953](https://github.com/ry-cen/prizecheck/issues/953)) go by set and by Card Type only, since it has no sort by price, no For trade and no counted Deck need:
 
 | Setup | Piles in order |
 | --- | --- |
@@ -229,7 +229,7 @@ The collector can change any Pile's condition, number or Location before sorting
 | Binder and bulk | **Binder**, **Bulk box**, **Trade binder** (For trade), **Deck staging**, **Valuable** |
 | Simple | **Keep**, **Trade binder** (For trade), **Bulk box** |
 
-Riftbound has its own sets ([#953](https://github.com/ry-cen/prizecheck/issues/953)), without the trade binder and **Valuable**, since it has no Trades and no prices:
+Riftbound has its own sets ([#953](https://github.com/ry-cen/prizecheck/issues/953)), without the trade binder and **Valuable**, since it has no Trades and no sort by price:
 
 | Set | Tree |
 | --- | --- |

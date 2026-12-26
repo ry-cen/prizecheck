@@ -185,7 +185,7 @@ It exits 2 if a name or a set in the rules isn't in the Catalog. Missing facts a
 
 ### Prices
 
-The card load also stores each card's market price ([ADR 0030](../adr/0030-riftbound-prices-by-product-and-finish.md)). No screen shows them yet. After the deploy that adds prices, run the load once by hand, without `--force`. It fills them even when TCGCSV has published nothing new. Otherwise the next daily load does.
+The card load also stores each card's market price ([ADR 0030](../adr/0030-riftbound-prices-by-product-and-finish.md)). Collectors see them in the Catalog, the deck builder's Library, the card popup and Collection. After the deploy that adds prices, run the load once by hand, without `--force`. It fills them even when TCGCSV has published nothing new. Otherwise the next daily load does.
 
 To check them, run:
 

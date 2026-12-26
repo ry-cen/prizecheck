@@ -3,8 +3,8 @@ import { PageVisibility } from "../ui/PageVisibility";
 
 // A price is a cached, server-validated enrichment. The rest of the page never waits for it: each slot asks
 // for its own Edition once it comes near the viewport, the slots that come near together are batched (at
-// most the game's limit of ids each), and an answer that takes longer than the gateway budget becomes a labelled fallback instead of
-// a spinner.
+// most the game's limit of ids each), and an answer that takes longer than the gateway budget becomes a
+// labelled fallback instead of a spinner.
 const CLIENT_TIMEOUT_MS = 3_500;
 const BATCH_DELAY_MS = 15;
 // Near is within two viewport heights of the visible area. The workspace gallery mounts rows one viewport beyond
