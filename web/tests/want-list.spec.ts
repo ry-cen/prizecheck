@@ -171,6 +171,12 @@ const needs = (page: Page, name: string) =>
  */
 const settled = (page: Page) =>
   expect(page.getByRole("main").locator("[data-page-loading]")).toHaveCount(0);
+/**
+ * The costs still being read on screen. The Catalog is mounted hidden a few seconds after a page loads, and its cards ask
+ * for their prices only once it is opened, so a count of the whole document would depend on how fast the costs came.
+ */
+const checkingPrices = (page: Page) =>
+  page.getByText("Checking prices…", { exact: true }).filter({ visible: true });
 const total = (page: Page) =>
   page.getByRole("complementary", { name: /^Combined Total/ });
 const indexRow = (page: Page, name: string) =>
@@ -719,9 +725,7 @@ for (const width of [375, 1280]) {
       const firstCost = page.waitForResponse(isCost);
       await page.goto(`${ORIGIN}/decks/want-list`);
       await firstCost;
-      await expect(
-        page.getByText("Checking prices…", { exact: true })
-      ).toHaveCount(0);
+      await expect(checkingPrices(page)).toHaveCount(0);
       const open = deckSection(page, names.gardevoir).getByRole("link", {
         name: `Open Deck ${names.gardevoir}`,
       });
@@ -746,9 +750,7 @@ for (const width of [375, 1280]) {
       const costReturned = page.waitForResponse(isCost);
       releaseCost();
       await costReturned;
-      await expect(
-        page.getByText("Checking prices…", { exact: true })
-      ).toHaveCount(0);
+      await expect(checkingPrices(page)).toHaveCount(0);
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(saved);
       await expect
         .poll(() =>
@@ -765,9 +767,7 @@ for (const width of [375, 1280]) {
       const nextCost = page.waitForResponse(isCost);
       await page.goBack();
       await nextCost;
-      await expect(
-        page.getByText("Checking prices…", { exact: true })
-      ).toHaveCount(0);
+      await expect(checkingPrices(page)).toHaveCount(0);
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(saved);
     } finally {
       releaseData();
@@ -845,9 +845,7 @@ for (const width of [375, 1280]) {
       await expect(
         page.getByRole("radio", { name: "Buy", exact: true })
       ).toBeVisible();
-      await expect(
-        page.getByText("Checking prices…", { exact: true })
-      ).toHaveCount(0);
+      await expect(checkingPrices(page)).toHaveCount(0);
       const open = deckSection(page, `Published ${suffix}`).getByRole("link", {
         name: `Open Deck Published ${suffix}`,
       });
@@ -882,9 +880,7 @@ for (const width of [375, 1280]) {
       await expect(
         page.getByRole("radio", { name: "Buy", exact: true })
       ).toBeVisible();
-      await expect(
-        page.getByText("Checking prices…", { exact: true })
-      ).toHaveCount(0);
+      await expect(checkingPrices(page)).toHaveCount(0);
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(saved);
       await expect(open).toBeInViewport();
     });
