@@ -147,21 +147,22 @@ def cost(active, states) -> DiscoverCost:
 
 
 def ranked(active, facts) -> tuple:
-    """The snapshot's rows in the order they are tried as the featured card: the rule-box Pokémon (ex, V and the like) with
+    """The indexes of the snapshot's rows in the order they are tried as the featured card: the rule-box Pokémon (ex, V and the like) with
     the most copies first, then the Pokémon with the most copies, then the other rows; ties go to the snapshot's order. A
     row's kind comes from its Printing's public format facts."""
-    def rank(row):
+    def rank(index):
+        row = active.rows[index]
         found = (facts or {}).get(row.printing_ref) if row.printing_ref is not None else None
         attributes = found.attributes if found is not None else card_attributes.UNKNOWN
         if attributes.card_kind != 'pokemon':
             return 2, 0
         return 0 if attributes.rule_box else 1, -row.quantity
 
-    return tuple(sorted(active.rows, key=rank))
+    return tuple(sorted(range(len(active.rows)), key=rank))
 
 
 def featured(rows, reviewed):
-    """The featured card ``(image_url, name, printing_ref)``: the first of the ``ranked`` rows with art. Art addresses are
+    """The featured card ``(image_url, name, printing_ref)``: the first of ``rows``, in ``ranked`` order, with art. Art addresses are
     in art storage, not in the public records, so this is worked out on every request and never kept."""
     for row in rows:
         image, _ = public_images(row.edition_ref, row.printing_ref, row.variant, row.image_url, None, reviewed,
@@ -175,7 +176,7 @@ def featured(rows, reviewed):
 class Tile(NamedTuple):
     """What Discover shows of one legal snapshot, except its featured card, and what that is chosen from."""
     summary: PublicDeckSummary
-    rows: tuple          # ``ranked``
+    order: tuple         # ``ranked``
     reviewed: dict       # the reviewed art choices of the rows' Editions
 
 
@@ -265,7 +266,7 @@ def confirm(chunk, deadline, on) -> tuple[dict[str, PublicDeckSummary], bool]:
         if time.monotonic() > deadline:
             raise ProjectionUnavailable()
     except (ProjectionUnavailable, ValueError):
-        # Nothing kept stands in for a store that can't be read.
+        # Nothing kept stands in for a store that can't answer with its current generation.
         tiles, rest = {}, chunk
         states = facts = None
         readable = False
@@ -280,9 +281,10 @@ def confirm(chunk, deadline, on) -> tuple[dict[str, PublicDeckSummary], bool]:
             _keep_tiles(keys, worked)
         tiles.update(worked)
     found = {}
-    for token, tile in tiles.items():
+    for token, active in chunk:
+        tile = tiles[token]
         if tile is not None:
-            image_url, name, _ = featured(tile.rows, tile.reviewed)
+            image_url, name, _ = featured((active.rows[index] for index in tile.order), tile.reviewed)
             found[token] = tile.summary.model_copy(update={'image_url': image_url, 'featured_name': name})
     return found, readable
 

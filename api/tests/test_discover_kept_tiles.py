@@ -129,6 +129,19 @@ def test_a_tile_is_kept_only_when_every_read_behind_it_worked(store, monkeypatch
     assert tokens() == [token] == tokens() and len(worked) == 3
 
 
+def test_everything_behind_a_tile_is_read_at_the_generation_it_is_kept_under(store, monkeypatch):
+    catalog()
+    published(LEGAL)
+    current, read = generation(store), []
+    for owner, name in ((discovery, "marketplace_states"), (discovery, "selections"), (published_format_checks, "read_facts")):
+        monkeypatch.setattr(owner, name, lambda *args, real=getattr(owner, name), name=name, generation=None, **kwargs: (
+            read.append((name, generation)) or real(*args, generation=generation, **kwargs)))
+    discovery._tiles.clear()
+    listed()
+    assert sorted(read) == [(name, current) for name in ("marketplace_states", "read_facts", "selections")]
+    assert [key[3] for key in discovery._tiles] == [current]
+
+
 @pytest.mark.parametrize("reader", ["marketplace_states", "selections"])
 def test_a_change_that_lands_while_a_page_is_worked_out_is_in_the_next_answer(store, monkeypatch, reader):
     catalog()
