@@ -311,6 +311,27 @@ test.describe("desktop", () => {
     await expect(heading(page)).toHaveText("All Owned");
   });
 
+  test("Try Again reads the Locations again after they fail, and keeps the keyboard's place", async ({
+    page,
+  }) => {
+    seedImportCatalog();
+    await signIn(page);
+    let failing = true;
+    await page.route("**/api/location-tree", async (route) => {
+      if (failing) await route.fulfill({ status: 503, json: {} });
+      else await route.continue();
+    });
+    await moreAction(page, "Import…");
+    await expect(page.getByText("Your Locations didn't load.")).toBeVisible();
+    failing = false;
+    await page.getByRole("button", { name: "Try Again" }).press("Enter");
+    const picker = page.getByRole("combobox", { name: "Put Cards In" });
+    await expect(picker).toBeEnabled();
+    await expect(picker.locator("option:checked")).toHaveText("Unsorted");
+    await page.keyboard.press("Tab");
+    await expect(picker).toBeFocused();
+  });
+
   test("How do I export from my tracker? lists each tracker's steps, a file PrizeCheck can't read opens it, and a Collectr file is read without naming it", async ({
     page,
   }) => {
