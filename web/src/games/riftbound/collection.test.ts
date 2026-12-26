@@ -4,8 +4,10 @@ import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import {
   collectionKey,
+  copiesToAct,
   emptyCollectionQuery,
   loadedTiles,
+  movedCopies,
   plural,
   selectedCopies,
   takeTiles,
@@ -701,5 +703,82 @@ describe("fixture Collection", () => {
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }
+  });
+});
+
+describe("an action on copies picked before the Collection shows a Move", () => {
+  const row = (locationId: string, copies: number): HoldingRow => ({
+    edition: editions[0],
+    locationId,
+    quantity: quantity(copies),
+    version: 1,
+  });
+  /** The first `holdings` of these rows, as the only ones loaded. */
+  const listed = (rows: HoldingRow[], holdings: number, layout?: "piles") => {
+    const all = loadedTiles(takeTiles({ rows, shown: 0n }, layout).rows);
+    return new Map(all.slice(0, holdings).map((h) => [h.key, h]));
+  };
+  const move = (sent: number) => ({
+    copies: [
+      {
+        edition: editions[0],
+        editionId: editions[0].id,
+        sourceId: "2",
+        quantity: quantity(sent),
+        expectedVersion: 1,
+      },
+    ],
+    destinationId: "1",
+    ownerRevision: 2,
+  });
+  const acted = (...args: Parameters<typeof copiesToAct>) =>
+    copiesToAct(...args).map((c) => [c.sourceId, c.quantity]);
+
+  it("takes a pile's own copies to where it moved, not those picked in the pile already there", () => {
+    const before = listed([row("1", 2), row("2", 2)], 2, "piles");
+    const [there, pile] = [...before.values()];
+    const picked = toggleTile(toggleTile(new Map(), there, 0, 2), pile, 0);
+    const after = listed([row("1", 4)], 1, "piles");
+    const moved = movedCopies(move(2), before, after);
+    expect(acted(picked, after, moved, pile.key)).toEqual([["1", "1"]]);
+    expect(acted(picked, after, moved)).toEqual([["1", "3"]]);
+  });
+
+  it("takes every copy picked in a pile that moved in part", () => {
+    const before = listed([row("1", 1), row("2", 3)], 2, "piles");
+    const [, pile] = [...before.values()];
+    const after = listed([row("1", 2), row("2", 2)], 2, "piles");
+    const moved = movedCopies(move(1), before, after);
+    const last = toggleTile(new Map(), pile, 2);
+    expect(acted(last, after, moved, pile.key)).toEqual([["1", "1"]]);
+    const all = toggleTile(new Map(), pile, 0, 3);
+    expect(
+      new Map(acted(all, after, moved, pile.key) as [string, string][])
+    ).toEqual(
+      new Map([
+        ["2", "2"],
+        ["1", "1"],
+      ])
+    );
+  });
+
+  it("takes nothing in place of a copy its Holding still has past the loaded tiles", () => {
+    const before = listed([row("1", 1), row("2", 5)], 2, "piles");
+    const [, pile] = [...before.values()];
+    const after = listed([row("1", 2), row("2", 4)], 1, "piles");
+    const moved = movedCopies(move(1), before, after);
+    const picked = toggleTile(new Map(), pile, 0);
+    expect(acted(picked, after, moved)).toEqual([]);
+    expect(acted(picked, after, moved, pile.key)).toEqual([]);
+  });
+
+  it("takes a copy moved onto more copies than are loaded", () => {
+    const before = listed([row("1", 40), row("2", 1)], 2, "piles");
+    const [, pile] = [...before.values()];
+    const after = listed([row("1", 41)], 1);
+    const moved = movedCopies(move(1), before, after);
+    expect(acted(toggleTile(new Map(), pile, 0), after, moved)).toEqual([
+      ["1", "1"],
+    ]);
   });
 });

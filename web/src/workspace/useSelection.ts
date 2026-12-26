@@ -3,6 +3,8 @@ import type { GalleryStatus, TileRef } from "./galleryModel";
 import {
   addSpans,
   dropBorrowedSelection,
+  followedKey,
+  followMoved,
   EMPTY_SELECTION,
   isOnlyTile,
   isTileSelected,
@@ -13,6 +15,7 @@ import {
   summarizeSelection,
   toggleTile,
   type IndexSpans,
+  type MovedCopies,
   type SelectableHolding,
   type Selection,
   type SelectionSummary,
@@ -48,6 +51,8 @@ type Options<H extends SelectableHolding> = {
   piles?: boolean;
   /** False while the app shell shows another page: Escape there leaves this selection alone. */
   active?: boolean;
+  /** The Move the listing is the first to show, when copies could be picked on the one before it. */
+  moved?: MovedCopies;
   routeDetails?: { key: string; ordinal: number } | null;
   onDetails?: (card: Inspected<H> | null) => void;
 };
@@ -93,6 +98,7 @@ export function useSelection<H extends SelectableHolding>({
   mobile,
   piles = false,
   active = true,
+  moved,
   routeDetails,
   onDetails,
 }: Options<H>): SelectionState<H> {
@@ -121,6 +127,7 @@ export function useSelection<H extends SelectableHolding>({
     selectMode,
     status,
     focus,
+    moved,
   });
   latest.current = {
     ...latest.current,
@@ -129,6 +136,7 @@ export function useSelection<H extends SelectableHolding>({
     mobile,
     selectMode,
     status,
+    moved,
   };
 
   const commit = useCallback((next: Selection, clicked?: Inspected<H>) => {
@@ -269,8 +277,19 @@ export function useSelection<H extends SelectableHolding>({
   // Not before: a re-sort empties the gallery while it reloads, and the selection must survive that.
   useEffect(() => {
     if (status !== "ready") return;
-    const next = reconcileSelection(latest.current.selected, byKey);
-    commit(next);
+    const { selected: picked, moved: move, focus: card } = latest.current;
+    if (!move) return commit(reconcileSelection(picked, byKey));
+    /** The card where the Move took it. */
+    const follow = (from: Inspected<H>): Inspected<H> => {
+      const key = followedKey(from.holding.key, move, byKey);
+      const holding = key !== from.holding.key && byKey.get(key);
+      return holding ? { holding, ordinal: holding.copies - 1 } : from;
+    };
+    commit(
+      reconcileSelection(followMoved(picked, move, byKey), byKey),
+      card ? follow(card) : undefined
+    );
+    setDetails((open) => open && follow(open));
   }, [status, byKey, commit]);
 
   // Escape clears the selection unless a dialog, drawer or sheet is open (they handle Escape themselves).

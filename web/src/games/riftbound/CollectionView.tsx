@@ -37,8 +37,10 @@ import {
   CollectionError,
   collectionKey,
   emptyCollectionQuery,
+  copiesToAct,
   currentCopies,
   loadedTiles,
+  movedCopies,
   plural,
   selectedCopies,
   type CollectionQuery,
@@ -46,17 +48,14 @@ import {
   type CollectionStep,
   type ListedHolding,
   type LoadedHolding,
+  type Move,
   type SelectedCopies,
 } from "./collection";
 import { useListing, type ListingCache, type Step } from "./listing";
 import { ListingEnd, ListingNotice, toStartOf } from "./ListingParts";
 import { PileCopies } from "../../workspace/PileCopies";
 import { pilePressed, pileSpans, pileTile } from "../../workspace/piles";
-import {
-  isTileSelected,
-  onlyHolding,
-  reconcileSelection,
-} from "../../workspace/selectionModel";
+import { isTileSelected } from "../../workspace/selectionModel";
 import type { SelectionSummary } from "../../workspace/selectionModel";
 import { DragBadge, useTileDrag } from "../../workspace/tileDrag";
 import { useSelection, type TileGesture } from "../../workspace/useSelection";
@@ -373,6 +372,20 @@ export function CollectionView({
     margin: SCROLL_AHEAD,
     active,
   });
+  // The last Move until the list has been read again: meanwhile copies are picked on the tiles from before it.
+  const [lastMove, setLastMove] = useState<Move | null>(null);
+  const before = useRef(tiles.byKey);
+  if (listing.refreshing) before.current = tiles.byKey;
+  const moved = useMemo(
+    () =>
+      lastMove &&
+      !listing.refreshing &&
+      head &&
+      head.ownerRevision >= lastMove.ownerRevision
+        ? movedCopies(lastMove, before.current, tiles.byKey)
+        : undefined,
+    [lastMove, listing.refreshing, head, tiles.byKey]
+  );
   // Riftbound's phone keeps its own tap: it selects the copy and shows its details. So the shared hook runs its
   // desktop gestures at every width, and a Select mode tap is sent as a toggle (`gesture`). A pile's press opens its
   // sheet instead (`selection.details`).
@@ -384,7 +397,12 @@ export function CollectionView({
     mobile: false,
     piles,
     active,
+    moved,
   });
+  // The selection has followed it, in an effect before this one.
+  useEffect(() => {
+    if (moved) setLastMove(null);
+  }, [moved]);
   const drag = useTileDrag<LoadedHolding>({
     enabled: active && !phone && !!writer && !action && !wanted && !dropped,
     index,
@@ -627,10 +645,11 @@ export function CollectionView({
     const { mode, pile } = request;
     setWanted(listing.refreshing ? request : null);
     if (listing.refreshing) return;
-    const chosen = reconcileSelection(selection.selected, tiles.byKey);
-    const copies = selectedCopies(
-      pile ? onlyHolding(chosen, pile.key) : chosen,
-      tiles.byKey
+    const copies = copiesToAct(
+      selection.selected,
+      tiles.byKey,
+      moved,
+      pile?.key
     );
     if (!copies.length) return;
     sheetAction.current = pile?.opener ?? null;
@@ -1429,8 +1448,9 @@ export function CollectionView({
           copies={action.copies}
           returnFocus={sheetAction.current ? sheetAction : actionsRef}
           onClose={() => setAction(null)}
-          onConfirmed={(result, message, undo) => {
+          onConfirmed={(result, message, undo, move) => {
             focusAfterWrite.current = true;
+            if (move) setLastMove({ ...move, ...result });
             onConfirmed?.(result, message, undo);
             selection.clear();
             selection.closeDetails();
@@ -1448,7 +1468,8 @@ export function CollectionView({
           shown={active}
           returnFocus={actionsRef}
           onClose={() => setDropped(null)}
-          onConfirmed={(result, message, undo) => {
+          onConfirmed={(result, message, undo, move) => {
+            if (move) setLastMove({ ...move, ...result });
             onConfirmed?.(result, message, undo);
             if (!stayed.current) return;
             focusAfterWrite.current = actionsRef.current !== null;

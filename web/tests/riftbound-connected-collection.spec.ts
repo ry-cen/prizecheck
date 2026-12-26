@@ -538,6 +538,97 @@ for (const width of [1280, 390]) {
       await expect(copyTiles(page)).toHaveCount(3);
     });
 
+    // #1053: the list's read is held after each Move, so everything picked here is picked on the tiles from before it.
+    test(`a copy picked right after its Move stays picked when the list updates, unless it is really gone, at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page);
+      await add(page, SPRITE, 1);
+      const [{ edition }] = await stack.query(
+        `SELECT edition_id::text AS edition FROM holding WHERE owner_id = $1`,
+        [owner]
+      );
+      await add(page, KNIGHT, 1);
+      await toCollection(page);
+      await createLocation(page, "Binder");
+      await createLocation(page, "Box");
+      const tile = (location: string) =>
+        results(page).getByRole("button", {
+          name: `${SPRITE}, ${location}`,
+          exact: true,
+        });
+      const bar = page.locator('[aria-label="Selected copies"]');
+      const card = page.getByRole("dialog", {
+        name: "Alpha Sprite",
+        exact: true,
+      });
+      /** Moves the picked copy with the list's next reads held; gives what lets them through. */
+      const moveHeld = async (destination: string) => {
+        const move = page.getByRole("dialog", { name: "Move 1 Copy" });
+        await move
+          .getByRole("combobox", { name: "Location" })
+          .selectOption({ label: destination });
+        let release = () => {};
+        const free = new Promise<void>((resolve) => (release = resolve));
+        const list = /\/api\/riftbound\/collection\/holdings\?/;
+        await page.route(list, async (route) => {
+          await free;
+          await route.continue();
+        });
+        const asked = page.waitForRequest(list);
+        await move.getByRole("button", { name: "Move 1 Copy" }).click();
+        await expect(notifications(page)).toContainText(
+          `Moved 1 copy to ${destination}`
+        );
+        await asked;
+        await expect(bar).toHaveCount(0);
+        return release;
+      };
+      /** The phone's card sheet, or the selection bar, opens Move. */
+      const askToMove = async () => {
+        if (phone(page))
+          await card
+            .getByRole("button", { name: "Move…", exact: true })
+            .click();
+        else await selectionAction(page, "Move…");
+      };
+
+      await act(page, "Move…", "Unsorted");
+      let release = await moveHeld("Binder");
+      await tile("Unsorted").click();
+      await expect(bar).toContainText("1 copy selected");
+      release();
+      await expect(tile("Binder")).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        results(page).locator('li button[aria-pressed="true"]')
+      ).toHaveCount(1);
+      await expect(bar).toContainText("1 copy selected");
+      if (phone(page)) await expect(card).toBeVisible();
+
+      // Move… takes the copy from where it is now, also when it is pressed before the list has updated.
+      await askToMove();
+      release = await moveHeld("Box");
+      await tile("Binder").click();
+      await askToMove();
+      release();
+      release = await moveHeld("Unsorted");
+      expect((await held()).sort()).toEqual(["Unsorted: 1", "Unsorted: 1"]);
+
+      // Removed on another device before the list updates: nothing stays picked.
+      await tile("Box").click();
+      await expect(bar).toContainText("1 copy selected");
+      await stack.query(
+        `DELETE FROM holding WHERE owner_id = $1 AND edition_id = $2`,
+        [owner, edition]
+      );
+      release();
+      await expect(copyTiles(page)).toHaveCount(1);
+      await expect(bar).toHaveCount(0);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(await held()).toEqual(["Unsorted: 1"]);
+    });
+
     test(`Location commands at ${width}`, async ({ page }) => {
       await signIn(page);
       await open(page, COLLECTION);
