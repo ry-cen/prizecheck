@@ -1,4 +1,4 @@
-import { timedRead } from "./timedRead";
+import { timedRead } from "../../../prices/timedRead";
 import { getSettings } from "../settings_generated";
 import { useFirstReadSettled, useReadOnShow } from "../../../shell/keptRead";
 import { useEffect, useId, useRef, useState } from "react";
@@ -21,7 +21,7 @@ import { Icon } from "../../../ui/Icon";
 import { MORE_BUTTON, Menu } from "../../../ui/Menu";
 import { CopyArt } from "../../../ui/CopyTile";
 import { Pill } from "../../../ui/Pill";
-import { figureText } from "./DeckCostLine";
+import { figureText } from "../../../prices/DeckCostLine";
 import { NEW_DECK_PATH } from "./newDeck";
 import { visibilityText } from "./publication";
 import { RevokeControl } from "./RevokeControl";

@@ -29,7 +29,7 @@ Each stays outside this slice:
 - Core target_format default, which only allows standard/expanded/glc.
 - Sections, groups, counts, eligibility and targets (rules owner); no target such as /60.
 - Legality and readiness, formats.
-- Prices, “to complete”, Buy missing.
+- Prices, “to complete”, Buy missing (built since: #1009, #1010, #1013).
 - Publishing, Discover, Published Decks.
 - Want List, Pick List, Gather, Put Away, switching to an owned version (the connected entry has them; see the parity map).
 - Printing-only add, which needs Printing→Edition selection.

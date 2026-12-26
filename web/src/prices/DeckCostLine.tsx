@@ -1,5 +1,4 @@
-import type { DeckCostFigures } from "../prices_generated";
-import type { DeckCostSettled } from "./useDeckCost";
+import type { DeckCostFigures, DeckCostSettled } from "./useDeckCost";
 
 /**
  * One figure as the header reads it: "$123.45 deck (52/58 priced)". An empty figure has no copies to price

@@ -6,6 +6,7 @@ reads the Editions, their prices and the off switch (scripts/riftbound_prices.py
 price. Pokémon's PRICE_READS setting means nothing here.
 """
 import time
+from collections.abc import Iterable
 from datetime import datetime
 from uuid import UUID
 
@@ -55,9 +56,18 @@ def _row_view(row, now: datetime) -> QuoteView:
     return quotes.quote(row['market_price'], row['source_updated_at'], row['seen_at'], now)
 
 
+def own_budget(user_id: str) -> Budget:
+    """A price route's own three seconds, from here: the gateway's budget is signed with Pokémon's key, which this process
+    never holds."""
+    return Budget(hard=time.monotonic() + HARD_SECONDS, caller=f'user:{user_id}')
+
+
+def edition_quotes(edition_ids: Iterable[UUID], budget: Budget) -> dict[UUID, QuoteView]:
+    """The price view of each Edition, however many there are, from one read inside ``budget``."""
+    return quotes.edition_quotes(edition_ids, budget, read=_read_rows, view=_row_view, lane=POSTGRES_LANE)
+
+
 @router.post('/editions', response_model=PricesResponse)
 def edition_prices(body: bytes = Depends(bounded_body), user_id: str = Depends(verified_user)):
-    # Its own three seconds, from here: the gateway's budget is signed with Pokémon's key, which this process never holds.
-    budget = Budget(hard=time.monotonic() + HARD_SECONDS, caller=f'user:{user_id}')
-    return edition_prices_answer(body, lambda edition_ids: quotes.edition_quotes(
-        edition_ids, budget, read=_read_rows, view=_row_view, lane=POSTGRES_LANE))
+    budget = own_budget(user_id)
+    return edition_prices_answer(body, lambda edition_ids: edition_quotes(edition_ids, budget))

@@ -70,7 +70,7 @@ Contract column:
 | --- | --- | --- | --- |
 | Catalog browse, search, filters, card detail (`/catalog`) | partial: #670 | fixture-only in the fixture entry; the connected entry (`connected/`, #686), served at `/riftbound` where the gateway has Riftbound on (#922), reads the real Catalog API | Filters are Owned, Legal in Standard (#959), set, card type, domain, energy cost and power cost, the last four read from the loaded cards (#883). The card popup shows the same parts as Pokémon's (facts, legality, Editions with copies owned, where the copies are) plus Riftbound's Might and rules text, and opens from the deck builder's Library too (#947). Pokémon smart search and infinite loading are intentional differences. The connected entry supplies Collection and Locations too (WP-D2, [connected-collection.md](connected-collection.md)); Decks only from the fixture entry (`local/`). Identity propagation stays open (#531). |
 | Catalog add queue | built (#742, one page since #775): a signed-in collector's + on any tile queues up to 200 Editions, and the add bar, shown while something is queued, adds them as one batch with one Undo; single Add from card detail stays (#672 WP2) | real API in the connected entry; fixture store in `local/` | The queue is kept per collector in `prizecheck:riftbound:add-queue:<owner>:page` (session storage) and a reload restores it through Riftbound's Catalog and Locations only. Only the latest Undo is offered. The fixture's batch Add has no Undo. |
-| Collection gallery, inspector, Locations tree (`/collection`) | partial: #672 WP1 | real API in the connected entry (WP-B, WP-D2); fixture store in `local/` | Filters (#948), sort, Card size and Names (#739), Prices (#1009) and the Spread and Piles layouts (#999) are built. |
+| Collection gallery, inspector, Locations tree (`/collection`) | partial: #672 WP1 | real API in the connected entry (WP-B, WP-D2); fixture store in `local/` | Filters (#948), sort, Card size and Names (#739), Prices (#1009) and the Spread and Piles layouts (#999) are built. An open Deck has Pokémon's banner above its cards (`prices/DeckHeading.tsx`, #1010): what the cards in it cost, its Deck List cost, the cost to complete and the way to the deck builder. |
 | Changes made in another tab, window or device (the stale banner and Reload) | built (#748) | real API in the connected entry only; the fixture entry's store lives in one page, so it has no revision to share | As in Pokémon's Collection: each view compares the owner revision it read with the newest one seen, from this tab's reads, a revision-only read when the tab is focused or shown, and the other tabs of the same collector on `prizecheck:riftbound:owner-revision:<user>`. Collection, Decks, a Deck and the Want List show the banner; Reload reads every view again and clears the Collection selection. A Deck List change moves no owner revision, so it shows only when that Deck List is changed or read again, as in Pokémon. A view's own reads never show the banner: the Collection shown again after another page, and Decks after a change made in this tab, read again quietly and keep what they showed until the answer lands. The Location tree's revision counts apart from the tiles'. |
 | Move, Remove, Undo | partial: one copy (#672 WP2) | real API in the connected entry (WP-C, WP-D2); fixture store in `local/` | Multi-copy and multi-source moves are not built. Commit without Undo is left out. A Deck's Put Away is in the connected entry (#951). |
 | Location create, rename, move, delete (Collection sidebar `+` and gear) | partial: **WP3 fixture commands**, real API in the connected entry (WP-D2) | verified (`api/app/core/inventory/location_tree.py`), fixture store | Unsorted is managed like any other Location, as in Pokémon (#956). |
@@ -87,7 +87,7 @@ Contract column:
 | Settings, account and sign-ins (`/settings`) | partial: connected entry only (#944) | real API (core `settings.py`, `Capability.ACCOUNT_SETTINGS`; the gateway's `/auth/sign-ins`, `/auth/link` and `/auth/unlink`) | The account menu opens Settings (`section=settings` in the address), whose Decks section chooses how the Want List counts; Riftbound keeps its own choice, apart from Pokémon's. Its Sign-Ins section is Pokémon's own (`SignInsSection.tsx`), for the one account both games share, and Connect returns to the game it started from. Left out: Privacy and Open Discovery, gated on identity decisions (#531). Fixtures make no claim of real account isolation. |
 | Owner controls (`/owner`) | missing | gated | Owner catalog review is under #534. |
 | Notifications, Inbox, Friends drawer | missing | gated | Social backend. |
-| Prices (tiles, inspector, deck costs) | partial (#1009) | real API in the connected entry (`POST /api/riftbound/prices/editions`); fixture prices in `local/` | Catalog, Library, card popup and Collection show them. Missing: Deck and Want List costs (#958). |
+| Prices (tiles, inspector, deck costs) | partial (#1009, #1010) | real API in the connected entry (`POST /api/riftbound/prices/editions`, `GET /api/riftbound/decks/{deck_id}/cost`); fixture prices in `local/` | Catalog, Library, card popup and Collection show the price of a card. The deck builder, the Decks list and an open Deck in the Collection show Deck costs, with Pokémon's words from `web/src/prices/`. Missing: Want List costs (#1011). |
 
 ### Shared reuse candidates (not done; each needs a narrow, reviewed shared change)
 
@@ -126,9 +126,9 @@ Reference: frozen M9 `0d22c23cea23277a1a43d86efadc60043c8ff99c`, saved PNGs only
 | M9 surface | Riftbound file | Status |
 | --- | --- | --- |
 | Desktop/phone navigation | RiftboundApp.tsx | Collection, Decks, Catalog; Layers icon; aria-current. |
-| Desktop/phone Decks index | DecksView.tsx | Your Decks, name/create, each Deck's cover card (#950) and counts without target. |
+| Desktop/phone Decks index | DecksView.tsx | Your Decks, name/create, each Deck's cover card (#950), counts without target and the cost to complete (#1010). |
 | Deck header and bottom actions | DecksView.tsx | All Decks, rename, confirmed delete to Unsorted; unsupported bottom actions omitted. |
-| Deck tab | DecksView.tsx | Deck List under card-type headings, in the collector's order within each (#950), and three ownership counts; no game section policy. |
+| Deck tab | DecksView.tsx | Deck List under card-type headings, in the collector's order within each (#950), three ownership counts, the Deck List cost and the cost to complete, and each line's total in Rows (#1010); no game section policy. |
 | Library / builder | DecksView.tsx | Exact Edition search/add through CatalogReader; no Printing-only add. |
 | Copy sheet | DecksView.tsx | Quantity −/+ and actual per-Location Holdings; the Deck's cover (#950); no price, swap or Gather (the connected entry has Gather since #747). |
 | Stale/save lifecycle | deckEdits.ts | Serialized/coalesced writes, same-key transient retry, stale reload/review, unmount guard. |
@@ -140,7 +140,7 @@ Gates and omissions (each remains outside WP1):
 - Core target_format default, which only allows standard/expanded/glc.
 - Sections, groups, counts, eligibility and targets (rules owner); no target such as /60.
 - Legality and readiness, formats.
-- Prices, “to complete”.
+- Prices, “to complete” (built since: #1009, #1010).
 - Buy missing (the connected entry has it since #1013; the fixture entry with `?wants=1`).
 - Publishing, Discover, Published Decks.
 - Want List, Pick List, Gather, Put Away and switching to an owned version (the connected entry has them since M6 item 7, #951 and #952; the fixture entry has a Want List with `?wants=1` and none of the rest).

@@ -726,7 +726,7 @@ def test_the_entry_serves_only_health_and_the_riftbound_routes(rb, entry, monkey
                      '/api/collection-imports/{import_id}/skipped.csv',
                      '/api/collection/editions/{edition_id}', '/api/collection/holdings', '/api/collection/revision',
                      '/api/collection/sets', '/api/decks', '/api/decks/import', '/api/decks/import/review', '/api/decks/{deck_id}',
-                     '/api/decks/{deck_id}/cover', '/api/decks/{deck_id}/deck-list/changes',
+                     '/api/decks/{deck_id}/cost', '/api/decks/{deck_id}/cover', '/api/decks/{deck_id}/deck-list/changes',
                      '/api/decks/{deck_id}/exports/tcgplayer', '/api/decks/{deck_id}/exports/tcgplayer.txt',
                      '/api/decks/{deck_id}/format-checks',
                      '/api/decks/{deck_id}/pick-list',

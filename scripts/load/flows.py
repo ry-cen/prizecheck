@@ -236,6 +236,7 @@ RIFTBOUND_READS = [
     read(f'{RIFTBOUND}/art/{{id}}/small', lambda t: f'{RIFTBOUND}/art/{t.printing}/small', status=302),
     read(f'{RIFTBOUND}/art/{{id}}/large', lambda t: f'{RIFTBOUND}/art/{t.printing}/large', status=302),
     read(f'{RIFTBOUND}/decks/{{id}}/text-export', lambda t: f'{RIFTBOUND}/decks/{t.deck}/text-export'),
+    read(f'{RIFTBOUND}/decks/{{id}}/cost', lambda t: f'{RIFTBOUND}/decks/{t.deck}/cost'),
     [get(f'GET {RIFTBOUND}/decks/{{id}}/exports/tcgplayer', lambda t: f'{RIFTBOUND}/decks/{t.deck}/exports/tcgplayer', to='buy', check=('?scope=deck_list', '?scope=wrong')),
      get(f'GET {RIFTBOUND}/decks/{{id}}/exports/tcgplayer.txt', lambda t: f'{RIFTBOUND}/decks/{t.deck}/exports/tcgplayer.txt?owner_revision={t.buy["owner_revision"]}',
          check=(lambda t: f'?scope=deck_list&list=foil&owner_revision={t.buy["owner_revision"]}',))],
@@ -265,7 +266,7 @@ REFUSED = [
         f'/api/decks/{UNKNOWN}', f'/api/decks/{UNKNOWN}/cost', '/api/decks/wrong', f'/api/decks/{UNKNOWN}/format-checks', f'/api/loans/{UNKNOWN}', f'/api/trades/{UNKNOWN}',
         f'/api/pokemon/catalog/printings/{UNKNOWN}', f'/api/art/{UNKNOWN}/small', '/api/art/wrong/small', '/api/loans?group=wrong', '/api/social/invites/wrong',
         f'/api/social/traders/{UNKNOWN}', '/api/social/collections/nobody', '/api/pokemon/collection-imports/' + UNKNOWN + '/rows', '/api/scanner/cards/wrong',
-        f'{RIFTBOUND}/decks/{UNKNOWN}', f'{RIFTBOUND}/catalog/editions/{UNKNOWN}', f'{RIFTBOUND}/catalog/editions/wrong', f'{RIFTBOUND}/art/{UNKNOWN}/small')],
+        f'{RIFTBOUND}/decks/{UNKNOWN}', f'{RIFTBOUND}/decks/{UNKNOWN}/cost', f'{RIFTBOUND}/catalog/editions/{UNKNOWN}', f'{RIFTBOUND}/catalog/editions/wrong', f'{RIFTBOUND}/art/{UNKNOWN}/small')],
     *[('GET', f'/api/public/{path}', None, None, True) for path in ('decks/wrong', 'decks/' + 'a' * 43, 'invites/wrong', 'art/wrong/small', 'nothing')],
 ]
 

@@ -32,6 +32,7 @@ import {
   showFilter,
   type FoldedFilter,
 } from "../../ui/FoldedFilters";
+import { DeckCostLine } from "../../prices/DeckCostLine";
 import { HEADING } from "../../catalog/cardDetails";
 import { PINNED_CLEARANCE, PinnedControls } from "../../catalog/PinnedControls";
 import { Dialog } from "../../ui/Dialog";
@@ -69,11 +70,13 @@ import {
   deckKey,
   type DeckDetail,
   type DeckReader,
+  type DeckSummary,
   type DeckWants,
   type DeckWriter,
   type GatherResult,
 } from "./decks";
 import type { DeckChecks } from "./deckCheck";
+import { useCostsToComplete, useEditorCost } from "./deckCost";
 import { DeckEdits, type DeckListFeedback } from "./deckEdits";
 import type { DeckLists } from "./decklist";
 import { BuyTheRest } from "./BuyTheRest";
@@ -215,6 +218,9 @@ export function DecksView({
       [reader, id, epoch, inventoryRevision, stamp]
     ),
     !!id && !isNew
+  );
+  const costToComplete = useCostsToComplete(
+    !id && !onWantPage && !listing.refreshing ? listing.value : undefined
   );
   const shownDetail = isNew
     ? NEW_DECK_DETAIL
@@ -437,27 +443,12 @@ export function DecksView({
               ) : (
                 <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,232px)] gap-4 p-0 phone:grid-cols-2">
                   {listing.value.decks.map((deck) => (
-                    <li key={deck.id}>
-                      <button
-                        className="flex w-full cursor-pointer gap-3 overflow-hidden rounded-card border border-border bg-surface p-3 text-left text-text phone:flex-col"
-                        onClick={() => navigate(deck.id, "deck")}
-                      >
-                        {/* A Battlefield's picture is landscape: it shows whole, on the artwork's plain surface. */}
-                        <CopyArt
-                          name={deck.cover?.name ?? ""}
-                          imageUrl={deck.cover?.art ?? null}
-                          className="w-16 shrink-0 self-start phone:w-full [&_img]:object-contain"
-                        />
-                        <span className="block min-w-0">
-                          <strong className="block text-body">
-                            {deck.name}
-                          </strong>
-                          <span className="text-meta text-text-muted">
-                            {deck.cardCount} cards in this Deck
-                          </span>
-                        </span>
-                      </button>
-                    </li>
+                    <DeckTile
+                      key={deck.id}
+                      deck={deck}
+                      cost={costToComplete(deck)}
+                      onOpen={() => navigate(deck.id, "deck")}
+                    />
                   ))}
                 </ul>
               )}
@@ -481,6 +472,51 @@ export function DecksView({
         </>
       )}
     </main>
+  );
+}
+/** One Deck of the Decks list. Its cost to complete is the tile's description, so the tile keeps its name while the cost
+ * is read. */
+function DeckTile({
+  deck,
+  cost,
+  onOpen,
+}: {
+  deck: DeckSummary;
+  cost: string | null;
+  onOpen: () => void;
+}) {
+  const costId = useId();
+  return (
+    <li>
+      <button
+        className="flex w-full cursor-pointer gap-3 overflow-hidden rounded-card border border-border bg-surface p-3 text-left text-text phone:flex-col"
+        aria-describedby={cost === null ? undefined : costId}
+        onClick={onOpen}
+      >
+        {/* A Battlefield's picture is landscape: it shows whole, on the artwork's plain surface. */}
+        <CopyArt
+          name={deck.cover?.name ?? ""}
+          imageUrl={deck.cover?.art ?? null}
+          className="w-16 shrink-0 self-start phone:w-full [&_img]:object-contain"
+        />
+        <span className="block min-w-0">
+          <strong className="block text-body">{deck.name}</strong>
+          <span className="text-meta text-text-muted">
+            {deck.cardCount} cards in this Deck
+          </span>
+          {/* As tall as its longest usual words, so the tiles below stay put as it is read. */}
+          {cost !== null && (
+            <span
+              id={costId}
+              aria-hidden="true"
+              className="block min-h-[2lh] text-meta tabular-nums text-text-muted wrap-anywhere"
+            >
+              {cost}
+            </span>
+          )}
+        </span>
+      </button>
+    </li>
   );
 }
 function Failure({ retry }: { retry: () => void }) {
@@ -763,6 +799,12 @@ function Editor({
     reader,
     edits,
     shown: tab !== "library",
+  });
+  const cost = useEditorCost({
+    edits,
+    reader,
+    shown: tab !== "library",
+    counting: needs.list?.settingsRevision,
   });
   const putAway = usePutAway({
     wants,
@@ -1154,6 +1196,13 @@ function Editor({
               In This Deck {inDeck} · Owned Elsewhere {elsewhere} · Not Owned{" "}
               {notOwned}
             </p>
+            {/* Its own row wherever its longest words wouldn't fit beside the counts, and as tall as them on a phone, so
+                the Deck List stays put. */}
+            {cost !== undefined && (
+              <div className="compact:basis-full phone:min-h-[2lh] text-meta">
+                <DeckCostLine settled={cost} />
+              </div>
+            )}
           </div>
           <div className="mb-3 mt-6 flex flex-wrap items-center justify-between gap-2">
             <h2 className="m-0 text-heading font-semibold">Deck List</h2>

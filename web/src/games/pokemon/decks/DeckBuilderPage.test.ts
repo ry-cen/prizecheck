@@ -111,7 +111,7 @@ vi.mock("./useDeckDrag", () => ({
   dropLook: () => "",
   DeckDragBadge: () => null,
 }));
-vi.mock("./useDeckCost", () => ({
+vi.mock("../../../prices/useDeckCost", () => ({
   useDeckCost: (
     _id: string,
     _revision: number,

@@ -31,6 +31,11 @@ INSERT INTO riftbound_card_facts(printing_id,card_types,domains,energy_cost,powe
 INSERT INTO catalog_edition(id,printing_id,descriptor_key,descriptor) SELECT md5('e'||p||f)::uuid,printing_id,'{"finish": "'||f||'"}',jsonb_build_object('finish',f)
   FROM cards,unnest(ARRAY['normal','foil']) f WHERE f='normal' OR p%2=0;
 INSERT INTO catalog_generation_edition(generation_id,edition_id,printing_id) SELECT md5('g')::uuid,id,printing_id FROM catalog_edition;
+-- One product in eleven has no price, and one row in 25 has no amount.
+INSERT INTO riftbound_price(source_id,finish,market_price,seen_at,source_updated_at)
+  SELECT (600000+p)::text,e.descriptor->>'finish',CASE WHEN p%25<>0 THEN 0.05+p%300/20.0 END,now(),now()
+  FROM cards JOIN catalog_edition e USING(printing_id) WHERE p%11<>0;
+UPDATE riftbound_price_state SET source_updated_at=now(),enabled=true;
 UPDATE catalog_state SET active_generation=md5('g')::uuid,revision=1,last_success=now();
 
 SET session_replication_role=DEFAULT; -- the owner and Deck triggers make profiles and Deck Lists

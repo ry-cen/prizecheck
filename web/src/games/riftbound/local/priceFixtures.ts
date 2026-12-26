@@ -7,7 +7,7 @@ import { MAX_PRICE_EDITIONS } from "../prices_generated";
 export type PriceScenario = "normal" | "failure" | "slow";
 
 /** The fixture cards with a price, by Edition id; the rest have none. */
-const amounts: Record<string, string> = {
+export const amounts: Record<string, string> = {
   "1": "0.25",
   "2": "1234.50",
   "4": "12.34",
@@ -28,22 +28,30 @@ const rowOf = (edition_id: string): EditionPriceRow => {
   };
 };
 
-/** Prices for the fixture app. A slow read outlasts the page's time limit. */
+/** Answers a price read as `scenario` says. A slow read outlasts the page's time limit. */
+export const answerPrices = <T>(
+  scenario: PriceScenario,
+  signal: AbortSignal,
+  answer: () => T | Promise<T>
+) =>
+  new Promise<T>((resolve, reject) => {
+    signal.addEventListener("abort", () =>
+      reject(new DOMException("Aborted", "AbortError"))
+    );
+    if (scenario === "slow") return;
+    setTimeout(
+      () =>
+        scenario === "failure"
+          ? reject(new Error("Synthetic price failure"))
+          : resolve(answer()),
+      120
+    );
+  });
+
+/** Prices for the fixture app. */
 export const fixturePrices = (scenario: PriceScenario) =>
   createEditionPrices({
     limit: MAX_PRICE_EDITIONS,
     read: (ids, signal) =>
-      new Promise((resolve, reject) => {
-        signal.addEventListener("abort", () =>
-          reject(new DOMException("Aborted", "AbortError"))
-        );
-        if (scenario === "slow") return;
-        setTimeout(
-          () =>
-            scenario === "failure"
-              ? reject(new Error("Synthetic price failure"))
-              : resolve({ prices: ids.map(rowOf) }),
-          120
-        );
-      }),
+      answerPrices(scenario, signal, () => ({ prices: ids.map(rowOf) })),
   });

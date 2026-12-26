@@ -65,6 +65,8 @@ import { Menu, MORE_BUTTON, type MenuItem } from "../../ui/Menu";
 import { Icon } from "../../ui/Icon";
 import { useLift, useToast } from "../../ui/Toast";
 import { CollectionWriteDialog } from "./CollectionWrites";
+import { DeckHeading } from "./DeckHeading";
+import type { DeckReader } from "./decks";
 import { StaleNotice } from "./StaleNotice";
 import type { CollectionWriter, WriteResult, UndoRecord } from "./collection";
 import { useRead } from "./read";
@@ -195,6 +197,7 @@ export function CollectionView({
   hrefFor,
   onCatalog,
   onImport,
+  decks,
 }: {
   reader: CollectionReader;
   /** What the filters offer comes from the loaded cards, as in the Catalog. */
@@ -221,6 +224,12 @@ export function CollectionView({
   onCatalog: () => void;
   /** Opens Collection Import, for an entry that offers it. */
   onImport?: () => void;
+  /** For an entry that offers Decks: reads an open Deck for its cost, and links to it in the deck builder. */
+  decks?: {
+    reader: DeckReader;
+    hrefFor: (deckId: string) => string;
+    onOpen: (deckId: string) => void;
+  };
 }) {
   const clickedLocationTool = useRef<HTMLButtonElement | null>(null);
   const locationOpener = useRef<HTMLElement | null>(null);
@@ -887,6 +896,19 @@ export function CollectionView({
               </p>
             )}
           </div>
+          {/* Gone while Collection is hidden: a Deck List changed meanwhile moves no revision this page reads. */}
+          {active &&
+            decks &&
+            shownNodes.get(query.location)?.kind === "deck" && (
+              <DeckHeading
+                key={query.location}
+                reader={decks.reader}
+                deckId={query.location}
+                inventoryRevision={head?.ownerRevision ?? null}
+                builderHref={decks.hrefFor(query.location)}
+                onOpenBuilder={() => decks.onOpen(query.location)}
+              />
+            )}
           <div
             ref={results}
             className="flex scroll-mt-[calc(var(--spacing-header)+var(--space-4))] items-start gap-2"

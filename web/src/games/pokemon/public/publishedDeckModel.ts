@@ -1,9 +1,9 @@
+import { lineTotal } from "../../../prices/lineTotal";
 import type { DeckListLine } from "../decks_generated";
 import {
   deckLine,
   editionText,
   groupLines,
-  lineTotal,
   type DeckLine,
   type LineGroup,
 } from "../decks/deckListModel";

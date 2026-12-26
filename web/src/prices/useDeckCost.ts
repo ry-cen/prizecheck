@@ -1,20 +1,42 @@
 import { useEffect, useRef, useState } from "react";
-import { getDeckCost, type DeckCost } from "../prices_generated";
 
 // The cost route answers within the gateway's three-second budget; a slower answer becomes "unavailable".
 const CLIENT_TIMEOUT_MS = 3_500;
 
-export type DeckCostSettled =
-  { kind: "cost"; cost: DeckCost } | { kind: "unavailable" } | null;
+/** What the pages read of one figure of a Deck's cost. */
+export type DeckCostFigures = {
+  status: "priced" | "empty" | "no_quotes" | "incomplete";
+  total_copies: string | null;
+  priced_copies: string | null;
+  display_amount: string | null;
+};
+/** What the pages read of a Deck's cost: the cards in the Deck, its Deck List and what completes it. Each game's own
+ * answer has these fields. */
+export type DeckCost = DeckCostFigures & {
+  owner_revision: number | null;
+  deck_list_revision: number | null;
+  settings_revision: number | null;
+  deck_list_cost: DeckCostFigures;
+  cost_to_complete: DeckCostFigures;
+};
+/** A game's own read of a Deck's cost. */
+export type ReadDeckCost<Cost extends DeckCost = DeckCost> = (
+  deckId: string,
+  signal: AbortSignal
+) => Promise<Cost>;
+
+export type DeckCostSettled<Cost extends DeckCost = DeckCost> =
+  { kind: "cost"; cost: Cost } | { kind: "unavailable" } | null;
 
 /**
- * The Deck's cost (GET /api/decks/{id}/cost), read once per Deck read: the deck builder's header shows its
- * Deck List cost and cost to complete, and Collection's Deck banner (#181) also shows its Holdings cost from the same
- * answer. null while the request is pending.
+ * The Deck's cost (`/decks/{id}/cost`, through the game's own `read`), read once per Deck read: the deck builder's
+ * header shows its Deck List cost and cost to complete, and Collection's Deck banner (#181) also shows its Holdings cost
+ * from the same answer. null while the request is pending.
  *
  * An answer belongs to one inventory revision and one Deck List revision. An answer for the revisions drawn is
  * shown; one naming a newer revision calls `onNewerRevision` (the page reads the Deck again, which asks again);
- * one for an older revision belongs to no live request and ends as "unavailable" instead of waiting.
+ * one for an older revision belongs to no live request and ends as "unavailable" instead of waiting. So does a newer
+ * one whose `onNewerRevision` returns a promise, once that has settled and brought no other revision.
  *
  * A page that draws the Deck's need (the deck builder's Buy missing) also passes the settings revision it read (#208):
  * the cost to complete follows the Want List counting setting, which moves neither revision above.
@@ -29,22 +51,21 @@ export type DeckCostSettled =
  * drawn from the old answer (the cheaper-versions review's switches, which are relative to the Deck as read) can be
  * used in the frame before the new request starts.
  */
-export function useDeckCost(
+export function useDeckCost<Cost extends DeckCost>(
   deckId: string,
   deckListRevision: number | null,
   ownerRevision: number | null,
-  onNewerRevision: () => void,
+  onNewerRevision: (cost: Cost) => void | Promise<void>,
+  read: ReadDeckCost<Cost>,
   settingsRevision: number | null = null,
-  cardsRevision: number | null = deckListRevision,
-  /** Also read what cheaper versions save (#794): only the deck builder shows it. */
-  cheaper = false
-): DeckCostSettled {
+  cardsRevision: number | null = deckListRevision
+): DeckCostSettled<Cost> {
   const [settled, setSettled] = useState<{
     inputs: readonly unknown[];
-    value: DeckCostSettled;
+    value: DeckCostSettled<Cost>;
   } | null>(null);
   // The answer held and the inputs the last run asked for, so a Deck List revision change alone can keep a held cost.
-  const held = useRef<DeckCostSettled>(null);
+  const held = useRef<DeckCostSettled<Cost>>(null);
   const asked = useRef<readonly unknown[] | null>(null);
   const latest = useRef({
     deckList: deckListRevision,
@@ -61,7 +82,7 @@ export function useDeckCost(
     const inputs = [deckId, cardsRevision, ownerRevision, settingsRevision];
     const unchanged = asked.current !== null && same(inputs, asked.current);
     asked.current = inputs;
-    const settle = (value: DeckCostSettled) => {
+    const settle = (value: DeckCostSettled<Cost>) => {
       held.current = value;
       setSettled({ inputs, value });
     };
@@ -72,7 +93,7 @@ export function useDeckCost(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
     let live = true;
-    getDeckCost(deckId, controller.signal, cheaper)
+    read(deckId, controller.signal)
       .then((cost) => {
         if (!live) return;
         const owner = cost.owner_revision ?? null;
@@ -93,9 +114,12 @@ export function useDeckCost(
           (settingsRevision !== null &&
             settings !== null &&
             settings > (latest.current.settings ?? 0))
-        )
-          onNewerRevision();
-        else settle({ kind: "unavailable" });
+        ) {
+          const end = () => {
+            if (live) settle({ kind: "unavailable" });
+          };
+          void onNewerRevision(cost)?.then(end, end);
+        } else settle({ kind: "unavailable" });
       })
       .catch(() => {
         if (live) settle({ kind: "unavailable" });
@@ -106,7 +130,7 @@ export function useDeckCost(
       clearTimeout(timer);
       controller.abort();
     };
-    // onNewerRevision is a fresh closure on every render; only the Deck and its revisions start a new access.
+    // onNewerRevision and read are fresh closures on every render; only the Deck and its revisions start a new access.
   }, [
     deckId,
     deckListRevision,

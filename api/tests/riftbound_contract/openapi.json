@@ -1864,6 +1864,307 @@
     "title": "CreateLocationsResult",
     "type": "object"
    },
+   "DeckCost": {
+    "properties": {
+     "amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "cost_to_complete": {
+      "$ref": "#/components/schemas/DeckCostFigures"
+     },
+     "currency": {
+      "const": "USD",
+      "default": "USD",
+      "title": "Currency",
+      "type": "string"
+     },
+     "deck_id": {
+      "format": "uuid",
+      "title": "Deck Id",
+      "type": "string"
+     },
+     "deck_list_cost": {
+      "$ref": "#/components/schemas/DeckCostFigures"
+     },
+     "deck_list_revision": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deck List Revision"
+     },
+     "display_amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Display Amount"
+     },
+     "fallback_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fallback Copies"
+     },
+     "owner_revision": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner Revision"
+     },
+     "priced_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Priced Copies"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "enum": [
+         "deadline",
+         "store_unavailable",
+         "validation_unavailable",
+         "inventory_unavailable"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "settings_revision": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Settings Revision"
+     },
+     "stale_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stale Copies"
+     },
+     "status": {
+      "enum": [
+       "priced",
+       "empty",
+       "no_quotes",
+       "incomplete"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "total_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Copies"
+     },
+     "unknown_age_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unknown Age Copies"
+     },
+     "want_list_counting": {
+      "anyOf": [
+       {
+        "enum": [
+         "all_at_once",
+         "one_at_a_time"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Want List Counting"
+     }
+    },
+    "required": [
+     "deck_id",
+     "status",
+     "deck_list_cost",
+     "cost_to_complete"
+    ],
+    "title": "DeckCost",
+    "type": "object"
+   },
+   "DeckCostFigures": {
+    "description": "One cost figure over a set of copies, with the same statuses, counts and labels as the top-level fields.",
+    "properties": {
+     "amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "currency": {
+      "const": "USD",
+      "default": "USD",
+      "title": "Currency",
+      "type": "string"
+     },
+     "display_amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Display Amount"
+     },
+     "fallback_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fallback Copies"
+     },
+     "priced_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Priced Copies"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "enum": [
+         "deadline",
+         "store_unavailable",
+         "validation_unavailable",
+         "inventory_unavailable"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "stale_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stale Copies"
+     },
+     "status": {
+      "enum": [
+       "priced",
+       "empty",
+       "no_quotes",
+       "incomplete"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "total_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Copies"
+     },
+     "unknown_age_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unknown Age Copies"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "title": "DeckCostFigures",
+    "type": "object"
+   },
    "DeckCover": {
     "description": "The card a Deck's tile is led by: the collector's pick, or else the one ``deck_covers`` chooses.",
     "properties": {
@@ -7547,6 +7848,97 @@
      }
     },
     "summary": "Edit Deck",
+    "tags": [
+     "decks"
+    ]
+   }
+  },
+  "/api/decks/{deck_id}/cost": {
+   "get": {
+    "operationId": "deck_cost_api_decks__deck_id__cost_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "deck_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Deck Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-User"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-time",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Time"
+      }
+     },
+     {
+      "in": "header",
+      "name": "x-internal-signature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Internal-Signature"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeckCost"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Deck Cost",
     "tags": [
      "decks"
     ]
