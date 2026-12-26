@@ -5,11 +5,15 @@ import {
   type Edition,
   type Query,
 } from "./catalog";
-import type {
-  Selection,
-  SelectableHolding,
+import {
+  followMoved,
+  onlyHolding,
+  reconcileSelection,
+  type MovedCopies,
+  type SelectableHolding,
+  type Selection,
 } from "../../workspace/selectionModel";
-import { compare, quantity, type Quantity } from "./quantity";
+import { compare, quantity, ZERO, type Quantity } from "./quantity";
 import type { HoldingSort } from "./inventory_generated";
 import type { GalleryLayout } from "../../workspace/galleryModel";
 import type { LocationConversion } from "../../workspace/StockedParent";
@@ -97,13 +101,16 @@ export function collectionKey(owner: string, query: CollectionQuery): string {
  * whole Holding is loaded, so `copies` is its quantity. */
 export type LoadedHolding = SelectableHolding & { row: ListedHolding };
 
+const holdingKey = (locationId: string, editionId: string) =>
+  JSON.stringify([locationId, editionId]);
+
 /** The loaded Holdings as selectable tiles, in display order. A Holding that goes on from one step to the next is one
  * entry, so its tiles keep their places as it grows. */
 export function loadedTiles(rows: ListedHolding[]): LoadedHolding[] {
   let start = 0;
   const loaded: LoadedHolding[] = [];
   for (const row of rows) {
-    const key = JSON.stringify([row.locationId, row.edition.id]);
+    const key = holdingKey(row.locationId, row.edition.id);
     const { count } = row.copies;
     const last = loaded[loaded.length - 1];
     if (last?.key === key) last.copies += count;
@@ -148,6 +155,52 @@ export function selectedCopies(
         ]
       : [];
   });
+}
+
+/** A confirmed Move: the copies sent, where they went, and the owner revision it made. */
+export type Move = WriteResult & {
+  copies: SelectedCopies[];
+  destinationId: string;
+};
+
+/** What a Move did to each Holding it took copies from, by the tiles from `before` it and the first ones `after`. */
+export function movedCopies(
+  { copies, destinationId }: Move,
+  before: ReadonlyMap<string, LoadedHolding>,
+  after: ReadonlyMap<string, LoadedHolding>
+): MovedCopies {
+  const held = (tiles: ReadonlyMap<string, LoadedHolding>, key: string) =>
+    BigInt(tiles.get(key)?.row.quantity ?? ZERO);
+  const atLeastZero = (n: bigint) => Number(n < 0n ? 0n : n);
+  return new Map(
+    copies.map(({ sourceId, editionId, quantity: sent }) => {
+      const from = holdingKey(sourceId, editionId);
+      const to = holdingKey(destinationId, editionId);
+      return [
+        from,
+        {
+          sent: Number(sent),
+          left: atLeastZero(held(before, from) - BigInt(sent)),
+          to,
+          arrived: atLeastZero(held(after, to) - held(before, to)),
+        },
+      ];
+    })
+  );
+}
+
+/** The selected copies a Move or Removal takes from the listing as it now reads: all of them, or from a pile's sheet the
+ * ones picked in `pile`, wherever a Move just took them. */
+export function copiesToAct(
+  selection: Selection,
+  byKey: ReadonlyMap<string, LoadedHolding>,
+  moved?: MovedCopies,
+  pile?: string
+): SelectedCopies[] {
+  // Narrowed first: the pile the copies went to can have copies of its own selected.
+  const picked = pile ? onlyHolding(selection, pile) : selection;
+  const followed = moved ? followMoved(picked, moved, byKey) : picked;
+  return selectedCopies(reconcileSelection(followed, byKey), byKey);
 }
 
 /** Copies picked before the listing was read again, as the Move can take them now: at the version read, and no more than

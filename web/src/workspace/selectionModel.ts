@@ -303,6 +303,54 @@ export function reconcileSelection(
   return next.size ? next : EMPTY_SELECTION;
 }
 
+/** What a Move did, by the Holding its copies left: how many it sent, how many it left there, the Holding they are in
+ * now and how many more copies that one has than before. */
+export type MovedCopies = ReadonlyMap<
+  string,
+  { sent: number; left: number; to: string; arrived: number }
+>;
+
+/** The Holding a Move took all of `key`'s copies to, or `key` while it still has some. */
+export function followedKey(
+  key: string,
+  moved: MovedCopies | undefined,
+  byKey: ReadonlyMap<string, SelectableHolding>
+): string {
+  const move = moved?.get(key);
+  return move && !move.left && move.arrived && !byKey.has(key) ? move.to : key;
+}
+
+/** Copies picked on a listing from before a Move, on the first one after it: the ones past those it left are the copies
+ * it sent, and are picked where they arrived. Copies of a Holding are alike, so they are its last tiles listed. The rest
+ * go when the selection is reconciled. */
+export function followMoved(
+  selection: Selection,
+  moved: MovedCopies,
+  byKey: ReadonlyMap<string, SelectableHolding>
+): Selection {
+  let next = selection;
+  // Several Holdings of a Card Edition moved to one Location share the copies that arrived there.
+  const taken = new Map<string, number>();
+  for (const [key, entry] of selection) {
+    const move = moved.get(key);
+    const to = move && byKey.get(move.to);
+    if (!to) continue;
+    // More than the Move left are there when it was undone since.
+    const left = Math.max(move.left, byKey.get(key)?.copies ?? 0);
+    const gone = entry.runs.reduce(
+      (sum, [a, b]) => sum + Math.max(0, b - Math.max(a, left)),
+      0
+    );
+    const before = taken.get(to.key) ?? 0;
+    const end = to.copies - before;
+    const copies = Math.min(gone, move.sent, move.arrived - before, end);
+    if (copies <= 0) continue;
+    next = setTile(next, to, end - copies, copies, true);
+    taken.set(to.key, before + copies);
+  }
+  return next;
+}
+
 export function summarizeSelection(selection: Selection): SelectionSummary {
   let copies = 0;
   let borrowed = 0;

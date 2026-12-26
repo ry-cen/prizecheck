@@ -296,7 +296,9 @@ type Props = {
   onConfirmed: (
     result: WriteResult,
     message: string,
-    undo?: UndoRecord
+    undo?: UndoRecord,
+    /** Of a Move: what was sent, leaving out copies already there. */
+    move?: { copies: SelectedCopies[]; destinationId: string }
   ) => void;
   returnFocus: RefObject<HTMLElement | null>;
   /** False while another page is shown: the dialog waits closed, and its command goes on. */
@@ -408,6 +410,7 @@ export function CollectionWriteDialog(props: Props) {
         signal: run.controller.signal,
         idempotencyKey: attempt.current,
       };
+      const sent = current.filter((c) => c.sourceId !== destinationId);
       const items = (list: SelectedCopies[]) =>
         list.map(({ edition: _edition, ...item }) => item);
       const result =
@@ -422,15 +425,7 @@ export function CollectionWriteDialog(props: Props) {
               options
             )
           : mode === "move"
-            ? await writer.move(
-                {
-                  items: items(
-                    current.filter((c) => c.sourceId !== destinationId)
-                  ),
-                  destinationId,
-                },
-                options
-              )
+            ? await writer.move({ items: items(sent), destinationId }, options)
             : await writer.remove({ items: items(current) }, options);
       if (!run.current) return;
       onConfirmed(
@@ -440,7 +435,8 @@ export function CollectionWriteDialog(props: Props) {
           : mode === "move"
             ? `Moved ${plural(movingTotal, "copy", "copies")} to ${index.path(destinationId)}${staying === ZERO ? "" : `. ${plural(staying, "copy", "copies")} already there stayed.`}`
             : `Removed ${plural(total, "copy", "copies")} from your Collection`,
-        result.undo
+        result.undo,
+        mode === "move" ? { copies: sent, destinationId } : undefined
       );
       onClose();
     } catch (failure) {
