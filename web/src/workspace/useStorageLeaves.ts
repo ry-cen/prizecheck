@@ -19,26 +19,33 @@ export function useStorageLeaves(
   read: () => Promise<TreeNode[]>,
   open: boolean
 ): Places {
-  const [nodes, setNodes] = useState<TreeNode[] | null>(null);
-  const [state, setState] = useState<Places["state"]>("loading");
+  const [{ state, nodes }, setTree] = useState<{
+    state: Places["state"];
+    nodes: TreeNode[];
+  }>({ state: "loading", nodes: [] });
   const [generation, setGeneration] = useState(0);
   useEffect(() => {
     if (!open) return;
     let live = true;
+    // Leaves already read stay offered while they are read again. A failure or an empty answer is not kept that way.
+    setTree((last) =>
+      last.state === "ready" &&
+      last.nodes.some((node) => node.kind === "storage_leaf")
+        ? last
+        : { ...last, state: "loading" }
+    );
     read()
       .then((tree) => {
-        if (!live) return;
-        setNodes(tree);
-        setState("ready");
+        if (live) setTree({ state: "ready", nodes: tree });
       })
       .catch(() => {
-        if (live) setState("failed");
+        if (live) setTree((last) => ({ ...last, state: "failed" }));
       });
     return () => {
       live = false;
     };
   }, [read, open, generation]);
-  const index = useMemo(() => indexLocations(nodes ?? []), [nodes]);
+  const index = useMemo(() => indexLocations(nodes), [nodes]);
   const leaves = useMemo(
     () =>
       inTreeOrder(index, { into: isFolder })
