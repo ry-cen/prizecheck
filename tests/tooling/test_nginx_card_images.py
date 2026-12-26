@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -68,6 +69,11 @@ server {
 '''.replace('LINK', LINK).replace('IDENTITY', ''.join('$http_' + name.lower().replace('-', '_') for name in IDENTITY))
 
 
+# One worker, so the stand-in logs requests in the order it answered them; `seen` relies on that.
+ONE_WORKER = ("sed 's/^worker_processes .*/worker_processes 1;/' /etc/nginx/nginx.conf > /tmp/nginx.conf && "
+              "exec nginx -c /tmp/nginx.conf -g 'daemon off;'")
+
+
 def address(size='small', version='0a1b2c3d'):
     """A card image nginx has never been asked for."""
     return f'/api/art/{uuid.uuid4()}/{size}?v={version}'
@@ -80,15 +86,15 @@ class NginxCardImagesTest(unittest.TestCase):
         cls.network = f'prizecheck-nginx-test-{uuid.uuid4().hex[:12]}'
         docker('network', 'create', cls.network)
         cls.addClassCleanup(docker, 'network', 'rm', cls.network)
-        cls.gateway = cls.run_nginx(STAND_IN, '--network-alias', 'auth')
+        cls.gateway = cls.run_nginx(STAND_IN, '--network-alias', 'auth', command=('sh', '-c', ONE_WORKER))
         cls.web = cls.run_nginx((page.ROOT / 'deploy/docker/nginx.conf').read_text(), '--publish', '127.0.0.1::8080')
         cls.wait_for_web()
 
     @classmethod
-    def run_nginx(cls, config, *options):
+    def run_nginx(cls, config, *options, command=()):
         # The configuration goes in a volume because nothing can be copied into a read-only container.
         container = docker('create', '--network', cls.network, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL',
-                           '--security-opt', 'no-new-privileges:true', '--volume', '/etc/nginx/conf.d', *options, page.IMAGE)
+                           '--security-opt', 'no-new-privileges:true', '--volume', '/etc/nginx/conf.d', *options, page.IMAGE, *command)
         cls.addClassCleanup(docker, 'rm', '--force', '--volumes', container)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'default.conf'
@@ -117,13 +123,34 @@ class NginxCardImagesTest(unittest.TestCase):
             connection.close()
 
     def seen(self, text):
-        """What reached the stand-in for addresses holding `text`."""
-        return [line for line in docker('logs', self.gateway).splitlines() if line.startswith('SEEN') and text in line]
+        """What reached the stand-in for addresses holding `text`. nginx logs a request after answering it, and Docker
+        copies the line later still, so this sends a last request and reads the log once that one's line is there."""
+        last = f'/api/last/{uuid.uuid4()}'
+        self.assertEqual(self.ask(last, SIGNED_IN)[0], 200)
+        lines = []
+
+        def complete():
+            lines[:] = [line for line in docker('logs', self.gateway).splitlines() if line.startswith('SEEN')]
+            return any(last in line for line in lines)
+        page.NginxRiftboundPageTest.until(complete)
+        return [line for line in lines if text in line]
 
     def fill(self, path, stand_in=None):
         status, body, headers = self.ask(path, SIGNED_IN, stand_in=stand_in)
         self.assertIn(status, (200, 302))
         return body, headers
+
+    def test_a_line_docker_has_not_copied_yet_is_waited_for(self):
+        path = address()
+        early = docker('logs', self.gateway)
+        self.ask(path, SIGNED_IN)
+        self.ask(f'{path}&x', SIGNED_IN)
+        reads = iter([early])
+        with mock.patch.object(sys.modules[__name__], 'docker', lambda *args: next(reads, None) or page.docker(*args)):
+            self.assertEqual(len(self.seen(path)), 2)
+
+    def test_the_stand_in_has_one_worker(self):
+        self.assertEqual(docker('top', self.gateway).count('nginx: worker process'), 1)
 
     def test_a_current_image_is_asked_for_once_and_then_answered_the_same_for_everyone(self):
         for size in ('small', 'large'):
@@ -267,6 +294,9 @@ class NginxCardImagesTest(unittest.TestCase):
         self.fill(path)
         self.ask(path)
         self.ask(f'{path}&x')
+        # Stopping nginx is what completes its log: the workers finish their requests and Docker copies the last lines.
+        docker('restart', self.web)
+        self.wait_for_web()
         logs = subprocess.run(['docker', 'logs', self.web], capture_output=True, text=True)
         self.assertIn('nginx', logs.stdout + logs.stderr)
         self.assertNotIn('/api/', logs.stdout + logs.stderr)
