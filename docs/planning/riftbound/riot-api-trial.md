@@ -45,7 +45,7 @@ Sources: [portal documentation](https://developer.riotgames.com/docs/portal) and
 - Riot's employee [said](https://github.com/RiotGames/developer-relations/issues/1200#issuecomment-7754325760) that other key types can be approved for Riftbound "even without a sample app".
 - The [December 2026 update](https://developer.riotgames.com/devrel-update-december-2026.html) says Riot approved "several hundred Personal key requests in the past few days, including for Riftbound!" It also says that some people have waited more than 12 months.
 - The application asks for a name and contact details, a description, where the app will be offered, its platforms, and a web address. A "working prototype or detailed mock-up" is accepted ([Riftbound page](https://developer.riotgames.com/docs/riftbound)).
-- Choose Riftbound as the product. A developer reported that the list doesn't offer it. Riot's employee [answered](https://github.com/RiotGames/developer-relations/issues/1240#issuecomment-8002713450) on 2026-12-23 that requests wait until after the holidays, and to send a new one "with Riftbound as the selected product". In another case, the same employee [moved an approved League of Legends app to Riftbound](https://github.com/RiotGames/developer-relations/issues/1200).
+- Choose Riftbound as the product. A developer reported that the list doesn't offer it. Riot's employee [answered](https://github.com/RiotGames/developer-relations/issues/1240#issuecomment-8002713450) on 2026-12-23 that requests wait until after the holidays, and to send a new one "with Riftbound as the selected product". The developer replied the next day that Riftbound still isn't in the list, and Riot hasn't answered that. In another case, the same employee [moved an approved League of Legends app to Riftbound](https://github.com/RiotGames/developer-relations/issues/1200).
 - Riot's pages disagree about small apps. The portal offers personal keys for a small private community. The [Riftbound policy](https://developer.riotgames.com/policies/riftbound) lists "Apps with a small, personal audience" as a use it doesn't approve.
 
 A public PrizeCheck needs a production key. A personal key could cover the next trial.
@@ -77,7 +77,7 @@ Riot [documents](https://developer.riotgames.com/apis#riftbound-content-v1) one 
 
 Riot's [public card gallery](https://playriftbound.com/en-us/card-gallery/) holds both an id and a printed code, such as `unl-131-219` and `UNL-131/219`. The API may differ.
 
-The documented `collectorNumber` is a whole number, so it can't hold `020a` or `227*`. With set and number alone, an Alternate Art or a Signature looks the same as the ordinary card. A join needs the printed code, or an id that contains it.
+The documented `collectorNumber` is a whole number, so it can't hold `020a` or `227*`. With set and number alone, a card with a letter or star looks the same as the card without it, and `SP3` or `R03` may look the same as card 3. A join needs the printed code, or an id that contains it.
 
 Riot promises nothing about how stable its ids are. Don't use one as our own id. Store it beside our card, where it can be replaced or deleted.
 
@@ -149,11 +149,11 @@ Riot documents no finish. Of our 1,713 cards, 613 have both Normal and Foil, and
 
 - **Which cards have one:** not measured.
 - **Where they are:** unconfirmed. In [#1093](https://github.com/RiotGames/developer-relations/issues/1093), developers with access ask which host the picture addresses belong to, and nobody from Riot has answered.
-- **Size and format:** unconfirmed for the API. One picture from Riot's public card gallery is a PNG of 713 KB, and its file name says 744 by 1,040 pixels. I requested its headers only. The address answered `200` without a key or sign-in, and it lets a browser keep the picture for a year. The API may use other addresses. Ours from TCGplayer are 200 or 400 pixels wide.
+- **Size and format:** unconfirmed for the API, which may use other addresses. Pictures in Riot's public card gallery are PNGs, and most file names say 744 by 1,039 pixels. I requested the headers of 12: they range from about 250 KB to 1.3 MB, with a median of about 840 KB. All 12 answered without a key or sign-in, and let a browser keep the picture for up to a year. Ours from TCGplayer are 200 or 400 pixels wide.
 - **Known faults:** the reports list Spiritforged's Battlefields turned sideways, a wrong signature colour on Unleashed's signed cards, and one Vendetta card with an old name.
 - **Storing or linking them:** Riot's pages give no rule on either. The 2013 terms allow "displaying such Game Information to end users". Ask Riot before we store copies.
 
-At about 700 KB each, these pictures are too big for a gallery of cards. They would need smaller copies, which means storing them, or a smaller size from Riot.
+At that size, these pictures are too big for a gallery of cards. They would need smaller copies, which means storing them, or a smaller size from Riot.
 
 ## 5. Freshness and running it
 
