@@ -53,20 +53,25 @@ def selection(value, record):
     return value if value['version'] == version else None
 
 
-def read_selections(refs, *, deadline=None):
+def selections(refs, *, deadline, generation=None):
+    """The reviewed art choice of each Edition reference, read at ``generation`` when given. Raises when the records store
+    can't be read; ``read_selections`` answers no choices then."""
     refs = {ref for ref in refs if isinstance(ref, str) and REF.fullmatch(ref)}
     if not refs or not sidecars_enabled():
         return {}
+    keys = [key for ref in refs for key in (catalog_edition_key(ref), edition_art_key(ref))]
+    records = public_record_store().read_all(keys, deadline=deadline, generation=generation).records
+    result = {}
+    for ref in refs:
+        parent = records[catalog_edition_key(ref)].value
+        if isinstance(parent, dict) and parent.get('edition_ref') == ref:
+            result[ref] = selection(records[edition_art_key(ref)].value, parent)
+    return result
+
+
+def read_selections(refs, *, deadline=None):
     try:
-        keys = [key for ref in refs for key in (catalog_edition_key(ref), edition_art_key(ref))]
-        records = public_record_store().read_all(keys,
-                    deadline=deadline if deadline is not None else time.monotonic() + 2).records
-        result = {}
-        for ref in refs:
-            parent = records[catalog_edition_key(ref)].value
-            if isinstance(parent, dict) and parent.get('edition_ref') == ref:
-                result[ref] = selection(records[edition_art_key(ref)].value, parent)
-        return result
+        return selections(refs, deadline=deadline if deadline is not None else time.monotonic() + 2)
     except (ProjectionUnavailable, KeyError, TypeError, ValueError):
         return {}
 

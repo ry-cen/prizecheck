@@ -248,8 +248,8 @@ def test_legacy_public_snapshot_and_discovery_prefer_current_pc_selection_withou
     reviewed = editions.read_selections([pc['public_ref']])
     row = FrozenRow('Eevee', 'svp', 'Promos', '173', PC, 'https://example.test/old-unstamped.jpg', 1,
                     pc['public_ref'], selected['linked_art']['printing_ref'])
-    assert featured(SimpleNamespace(rows=[row]), None, reviewed)[0] == selected['small_art_url']
-    assert featured(SimpleNamespace(rows=[row]), None, {}) == (None, None, None)
+    assert featured([row], reviewed)[0] == selected['small_art_url']
+    assert featured([row], {}) == (None, None, None)
     record = {'visibility': 'unlisted', 'snapshot': {
         'title': 'Legacy deck', 'published_at': '2026-11-01T00:00:00Z', 'version': 1, 'total': '1',
         'identities': [{'name': 'Eevee', 'quantity': '1', 'editions': [{
